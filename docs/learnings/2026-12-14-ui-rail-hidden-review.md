@@ -1,4 +1,0 @@
-- A host command that shows page text natively (a menu title) refuses format characters too, not only `.control`: U+202E, U+2067, U+061C and a zero-width space are `.format`; `AppUpdates.shownVersion` lists the categories.
-- A toggle that swaps itself for another control and moves the focus there needs `e.repeat` refused on Return and Space, or a held key turns it back on the new control.
-- Playwright's `keyboard.down` on a key already down sends a keydown with `repeat: true`: a held key is testable without posting anything to the Mac.
-- PIL is not installed for `python3`; pixel boxes over baselines run in Node with Playwright's bundled `PNG` (`playwright-core/lib/utilsBundle`).

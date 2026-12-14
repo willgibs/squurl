@@ -1,5 +1,0 @@
-- A menu bar item is two rows: a `PageItem` in `MainMenu.swift`'s lists and an entry in `packages/app/src/menuBar.ts`; `menuBar.test.ts` reads the Swift file and fails when the two tables differ, and `useMenuBar` enables the item from `paletteCommands.available(id)`.
-- An `NSMenuItem` given a submenu gets the action `submenuAction:`; a table test of a menu should skip the action of submenu items.
-- Swift's synthesized `Decodable` takes `null` for an optional `Bool`: a host command that must refuse a non-boolean reads it with `contains` and `decode(Bool.self, …)`.
-- Vitest here has no DOM (no jsdom or happy-dom), so "once the shell is mounted" checks live in Playwright against a stand-in host: `App/Rail hidden`'s `window.__menuMock` records every `setMenuItems` and its `editing`.
-- AppKit's own Enter Full Screen is not in the main menu after launch and page load (smoke prints where it is: none); it is not added by the shell, so only an opened View menu (a hand check) shows whether AppKit inserts it.

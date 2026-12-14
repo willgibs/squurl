@@ -1,2 +1,0 @@
-- Parity rows hold whole features (UI, Core and shell parts); the work since 26 November was plumbing with no row of its own, so no in-progress row became done.
-- scripts/parity.mjs ignores extra keys, so a row can carry a `note:` saying what is missing.

@@ -1,5 +1,0 @@
-- 2026-12-13 (ui capture by hand): `shell.takeDrop` is async now: `ShellWebView.dropped` hands the drag pasteboard to `FileIntake.received`, which asks for a browser's promised files at once (inside `performDragOperation`) and keeps them like a paste (`PastedFiles.folder`); tests call `received` with a private pasteboard.
-- Swift 6 refuses a `Task { }` that captures values bound from an enum holding a non-Sendable (`NSFilePromiseReceiver`): copy what the task needs into a Sendable struct first.
-- Base UI toasts with `limit={1}` keep older toasts in the DOM as `data-limited`: tests must click the front toast (`.sq-toast:not([data-limited]):not([data-ending-style])`); `toasts.add({ id })` with a live id updates it in place and restarts its timer.
-- `.sq-drag` sits at the popup layer, under the modal-layer scrim: anything drawn by the pointer during a drop from outside needs its own z-index above it.
-- Neither core files a duplicate into `items.add`'s `collectionId` (LibraryStore+Bus.swift: only `insert` collects); `addPaths`/`addFiles`/`addLinks` file them with `collections.addItems` themselves.

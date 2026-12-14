@@ -1,5 +1,0 @@
-- 2026-12-14 (ui more like this): the mock's sample saves have no `mime` (only added ones do), so a rule keyed on `mime` alone hides a feature in every story; `hasPicture` (packages/data/src/similar.ts) also takes the image, GIF and video kinds.
-- Another list can feed the grid by subclassing `ItemQuery` and overriding `fetchPage` (one page, `cursor: null`); `affectedBy` decides what the shell refreshes on.
-- Something at the grid's end (not the top) can be portaled into `.sq-shell-grid` and placed at the spacer's height: an absolute child extends the scroller natively, no grid change needed.
-- A section that loads after its panel renders should render `<span data-settling hidden />` until it answers, or snapshots catch it half there.
-- Two mock-test PNGs that are the same bytes are one save (duplicates): add distinct pictures when a test counts the rows that appear.

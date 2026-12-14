@@ -1,4 +1,0 @@
-- 2026-12-14 (ui faults, review): in Playwright's Chromium two taps on one point within its double-tap time are a double tap (a click of detail 2, then dblclick), which the grid opens; WebKit keeps them two taps. A test of a second tap lands it elsewhere on the same card.
-- A story mounts the grid demo by importing `packages/app/demo`'s `source.ts`, `api.ts` and `probe.ts`; the demo itself need not change (apps/workbench/src/grid/GridDemo.stories.tsx).
-- Toast titles are not cleaned: a duplicate's name or a core error with U+202E reverses the rest of the sentence (as on main); the toast's CSS ellipsis cuts length only.
-- No PIL here: a 40-line Node PNG decoder over `node:zlib` gives the box of pixels that differ between two baselines.

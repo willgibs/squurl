@@ -1,0 +1,34 @@
+# Swift core: store, ingest, search, service, MCP and CLI
+
+## Store and undo
+- Writes go only through `WriteTx`: it records the change feed, stamps `rev` and captures the inverse. A raw SQL write silently breaks undo and sync. Ingest's derived writes are the one exception (`LibraryStore+Ingest.swift`: no activity, no rev); a new ingest-written column or table goes in `ingestOwnedItemColumns`/`ingestOwnedTables`, or undoing an add conflicts.
+- Undo replays row snapshots taken when journaled: a column added by a later migration is missing from rows put back from an older journal, so derive it at read time.
+- Apple's SQLite keeps `-wal` and `-shm` after a clean close. A damage test must delete them too, and a read-only check of a library uses `file:…?immutable=1`.
+- Every GRDB connection that MATCHes or writes `item_search`, or runs `PRAGMA quick_check`, needs the `squurl` tokenizer registered (`Configuration.searchWords`), else "no such tokenizer" or "SQL logic error".
+- An FTS5 table cannot add a column: drop and rebuild it in a migration, recreating its triggers.
+- GRDB's async `read` commits what its block wrote even when the block throws (temp tables included): empty scratch tables in a `defer`.
+
+## Text, paths and JSON
+- Zod and JSON Schema count string length in code points: compare with `unicodeScalars.count` in Swift.
+- Swift `String ==` is canonical equivalence and `hasPrefix`/`replacingOccurrences` work on Characters (a `/` plus a combining mark is one Character). Compare paths and exact texts as bytes or scalars.
+- CoreFoundation's NFC/NFKC compose supplementary code points wrongly; the core composes through ICU (`SquurlICU`).
+- APFS ignores case and Unicode composition: match files by device and inode, never by name.
+- A trailing slash makes `O_NOFOLLOW` follow a link. Open anything a client names with `O_NONBLOCK` (a planted FIFO blocks a plain open forever).
+- JSONSerialization overflows a non-main thread's stack at a few hundred nested levels and accepts UTF-16 without a BOM: run `JSONGuard` on outside bytes first.
+- ImageIO decodes truncated files without failing, and decodes BMP whole: check the declared pixel size before any decode.
+
+## Concurrency and timing
+- A task group waits for every child even after `cancelAll`; a blocked read or ImageIO call cannot be cancelled. Bound such work with a continuation resumed once (from work, timer or cancel handler) and abandon the stuck thread.
+- macOS can lose the wake-up of a thread blocked in `read` on an AF_UNIX socket after the peer's `shutdown(SHUT_WR)`. Never wait on a socket without a bound; `LineChannel` re-polls.
+- A test that `read`s a pipe must set `O_NONBLOCK`; a pipe to a child needs `F_SETNOSIGPIPE`, or the child's death kills the test runner.
+- `swift test` runs every target in one process in parallel: process-wide state (the ULID generator, static queues) is shared across suites.
+- A helper that returns a `TempDir` or `Harness` must be held: `let (_, x) = helper()` frees it at once and deletes its folder.
+
+## Service, socket and clients
+- The store holds an exclusive flock per library: one process per library. Run tests and `squurl rpc` with `--library <tmp>`.
+- `squurl rpc --stdio --library <dir> --service <support>` plus an `open app {...}` line is a whole fake app; built-binary tests use `ServiceRig` and `LineProcess`.
+- An agent's batch is the service's (per client, renewed after 10 idle minutes); the mock gives each call its own batch unless `batchId` is passed.
+- `agent` and `cli` clients are rate limited (burst 120, then 10 a second): a loop of more requests meets RATE_LIMITED.
+- A pairing request whose asking connection closes is withdrawn; only the 120 s wait timing out leaves it pending.
+- `ContractSchemas.swift` in SquurlMCP is a hand copy of contract `$defs`; `Schema.contract(name)` gives `{}` for a missing name.
+- `swift test -c release` does not build (SquurlLinkTests needs DEBUG-only symbols); judge speed from `just bench`.

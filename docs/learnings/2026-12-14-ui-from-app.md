@@ -1,4 +1,0 @@
-- 2026-12-14 (ui from app): a chip beside "In <collection>" folds behind "+1" while an app's capsule shows (the search does not widen then); a test that needs the chip visible waits for the dot's `data-working` to go (about 5 s) and does not let the app act again before it looks.
-- WebKit does not focus a button on click, so `document.activeElement` is the body there; prove "focus goes to the grid" with Return, as collection-mark.spec.ts does.
-- `timeOfDay` lives in packages/ui AgentsPage.tsx and is not exported; `batchChipTip` in packages/app messages.ts has its own three lines.
-- A condition that is not stored needs no entry in `SEARCH_SCHEMA`; `remember` leaves such a search out (as "Like" and "From").

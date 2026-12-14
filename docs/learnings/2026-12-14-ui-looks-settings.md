@@ -1,4 +1,0 @@
-- A license story presses its row by the row's text: name + version + the SHOWN license ("Apache License 2.0", not "Apache-2.0").
-- Biome rejects control characters in regex literals; test for them with charCodeAt, and it rewrites "‮" in a string to the literal character.
-- A browser id in a story must be a `BrowserId` enum value (long-name story uses "chromium").
-- Long-name pictures need the `snap-width-640` tag, or the name fits and nothing is cut.

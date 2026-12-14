@@ -195,7 +195,7 @@ squurl/
     site/          Next.js static export
     extension/     main extension        extension-sources/   optional social sources
   brand/           logo sources, icon, PROVENANCE.md
-  docs/            adr/  parity.yaml  lanes/  learnings.md  runbooks/
+  docs/            adr/  parity.yaml  lanes/  notes/  runbooks/
   scripts/  .github/  .githooks/
 ```
 
@@ -203,7 +203,7 @@ squurl/
 - **Commands:** `just bootstrap | dev | gen | build | test | lint | verify | ui-snap | smoke | bench | release | parity`.
 - **Hooks:** pre-commit formats and scans for secrets; pre-push runs `just verify`.
 - **CI:** a Linux job on every pull request (lint, types, unit tests, builds, generated-code drift, secret scan, WebKit interaction tests). A macOS job runs manually and nightly only when native code changed, to stay inside the free minutes while the repo is private.
-- **Docs:** a root `CLAUDE.md` plus one per area; short decision records in `docs/adr/`; `docs/parity.yaml` as the source of truth for scope and status; lane briefs; an append-only `docs/learnings.md`; runbooks for release, cutover, cleanup and key recovery.
+- **Docs:** a root `CLAUDE.md` plus one per area; short decision records in `docs/adr/`; `docs/parity.yaml` as the source of truth for scope and status; lane briefs; short notes by area in `docs/notes/`, searched when needed; runbooks for release, cutover, cleanup and key recovery.
 
 **Performance budgets** (`just bench`; a regression over 10% fails)
 
@@ -223,7 +223,7 @@ squurl/
 - **Lanes are subagents**, each in its own git worktree. Opus takes architecture and design-heavy work (schema, shell and bridge, canvas engine, design system, reviews). Sonnet takes well-specified implementation, tests and docs. No separate sessions unless Will asks.
 - **Scripted workflows** handle uniform fan-out with a verify stage, such as one handler plus one conformance scenario per command, or parity audits.
 - **Contract first:** a schema change is its own change, merged before dependent lanes start. UI lanes build against the mock core; core lanes build against the conformance suite.
-- **Lane briefs** name the goal, owned paths, contract version, gates and return format (ten lines or fewer plus a diff summary). Agents read `docs/learnings.md` first and append up to five lines at the end.
+- **Lane briefs** name the goal, owned paths, contract version, gates and return format (ten lines or fewer plus a diff summary). Agents search `docs/notes/` for their area when they meet trouble and add only what would save the next builder an hour.
 - **Git:** trunk-based. I commit on short-lived `lane/<lane>/<topic>` branches and squash-merge to `main` through small pull requests (under about 400 changed lines). Pushes go only to the private `willgibs/squurl`.
 - **Merge gate:** rebase, `just verify`, and for interface changes a screenshot diff and motion filmstrips.
 - **Art direction:** Will sees real visuals at checkpoints (Claude Design canvases, screenshots, short recordings).
