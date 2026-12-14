@@ -151,6 +151,27 @@ test("the search folds and Add drops its word at the toolbar's own fold points, 
   expect(p.add).toBeLessThan(720);
 });
 
+test("a double click on Add with its word asks for files once, and on its icon too", async ({
+  page,
+}) => {
+  await at(page, "app-search-chips--folded-add-icon", 1280);
+  let asked = 0;
+  page.on("filechooser", () => {
+    asked++;
+  });
+  const word = page.locator(".sq-toolbar").getByRole("button", { name: "Add", exact: true });
+  await expect(word).toHaveText("Add");
+  await word.dblclick();
+  await frames(page);
+  await frames(page);
+  expect(asked).toBe(1);
+  await page.setViewportSize({ width: 640, height: 800 });
+  await page.locator(".sq-shell-add-icon").dblclick();
+  await frames(page);
+  await frames(page);
+  expect(asked).toBe(2);
+});
+
 test("under Add's fold point a double click on its icon asks for files once", async ({ page }) => {
   await at(page, "app-search-chips--folded-add-icon", 640);
   let asked = 0;
