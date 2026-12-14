@@ -4,37 +4,6 @@ import Testing
 @testable import SquurlShell
 
 @MainActor @Suite struct MainMenuTests {
-    struct Entry: Equatable {
-        var title: String
-        var action: String?
-        var key: String
-        var modifiers: NSEvent.ModifierFlags
-
-        init(
-            _ title: String, _ action: String?, _ key: String = "",
-            _ modifiers: NSEvent.ModifierFlags = []
-        ) {
-            self.title = title
-            self.action = action
-            self.key = key
-            self.modifiers = modifiers
-        }
-
-        static func == (a: Entry, b: Entry) -> Bool {
-            a.title == b.title && a.action == b.action && a.key == b.key
-                && a.modifiers.rawValue == b.modifiers.rawValue
-        }
-    }
-
-    func entries(_ menu: NSMenu?) -> [Entry] {
-        (menu?.items ?? []).filter { !$0.isSeparatorItem }.map {
-            Entry(
-                $0.title, $0.action.map(NSStringFromSelector), $0.keyEquivalent,
-                $0.keyEquivalent.isEmpty
-                    ? [] : $0.keyEquivalentModifierMask.intersection(.deviceIndependentFlagsMask))
-        }
-    }
-
     /// One row of a menu: "-" for a separator, "# Title" for a section header, else the title,
     /// the action, the key with its modifiers and the page command, " · " between them.
     func rows(_ menu: NSMenu?) -> [String] {
@@ -135,6 +104,21 @@ import Testing
         #expect(hidden.map(\.title) == ["Restart to Update", "Most Alike", "Squurl"])
     }
 
+    @Test func installHandsTheSystemItsWindowServicesAndHelpMenus() throws {
+        let app = NSApplication.shared
+        defer {
+            app.mainMenu = nil
+            app.servicesMenu = nil
+            app.helpMenu = nil
+        }
+        MainMenu.install()
+        let menu = try #require(app.mainMenu)
+        #expect(app.windowsMenu === menu.item(withTitle: "Window")?.submenu)
+        #expect(
+            app.servicesMenu === menu.items.first?.submenu?.item(withTitle: "Services")?.submenu)
+        #expect(app.helpMenu === menu.item(withTitle: "Help")?.submenu)
+    }
+
     @Test func theDebugBuildsNameReplacesSquurl() {
         let menu = MainMenu.make(appName: "Squurl Debug")
         let titles = menu.items.flatMap { $0.submenu?.items ?? [] }.map(\.title)
@@ -226,6 +210,7 @@ import Testing
         #"{"items":[{"command":"rail.toggle","title":"Hide \u061cSidebar","enabled":true}]}"#,
         #"{"items":[{"command":"rail.toggle","title":"Hide\u200bSidebar","enabled":true}]}"#,
         #"{"items":[{"command":"rail.toggle","title":"Hide\u2028Sidebar","enabled":true}]}"#,
+        #"{"items":[{"command":"selection.openFile","title":"Open in A\ud83d\udc69\u200d\ud83d\udcbb","enabled":true}]}"#,
         #"{"items":[{"command":"rail.toggle","title":7,"enabled":true}]}"#,
         #"{"items":[{"command":7,"title":"Hide Sidebar","enabled":true}]}"#,
         #"{"items":[{"command":"rail.toggle","title":"Hide Sidebar"}]}"#,
@@ -235,6 +220,7 @@ import Testing
         #"{"items":[{"command":"rail.toggle","title":"Hide Sidebar","enabled":true}],"editing":1}"#,
         #"{"items":[{"command":"rail.toggle","title":"Hide Sidebar","enabled":true}],"editing":null}"#,
         #"{"items":[],"editing":"true"}"#,
+        #"{"items":[{"command":"rail.toggle","title":"","enabled":true}],"editing":true}"#,
         #"{"items":{}}"#, "{}", "[]", "null", "not json",
     ])
     func setMenuItemsRefusesAndChangesNothing(_ payload: String) throws {
@@ -247,6 +233,7 @@ import Testing
             #expect(error.code == "bad_request")
         }
         #expect(MainMenu.Actions.shared.pageStates == before)
+        #expect(!MainMenu.Actions.shared.editing)
     }
 
     @Test func setMenuItemsTakesEightyCharacters() throws {
@@ -256,6 +243,13 @@ import Testing
             try MainMenu.setMenuItems(
                 items([["command": "rail.toggle", "title": title, "enabled": true]])) == "null")
         #expect(MainMenu.Actions.shared.pageStates["rail.toggle"]?.title == title)
+        // Characters as the person sees them; a look-alike letter is a letter, shown as named.
+        for name in [String(repeating: "\u{1F1EB}\u{1F1F7}", count: 72), "Pr\u{0435}view"] {
+            let open = "Open in " + name
+            _ = try MainMenu.setMenuItems(
+                items([["command": "selection.openFile", "title": open, "enabled": true]]))
+            #expect(MainMenu.Actions.shared.pageStates["selection.openFile"]?.title == open)
+        }
     }
 
     @Test func pageItemEmitsItsCommand() throws {
