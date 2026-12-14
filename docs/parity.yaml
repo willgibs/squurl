@@ -112,9 +112,12 @@ rows:
     after_1_0:
       - "keeping the samples as the start of a library"
     lane: ui
-    status: planned
-    note: "Lane FL1 has not landed: no Try the sample library button, no swap to the samples, no Leave."
-    tests: []
+    status: done
+    note: "Round 14, R14-2 (lane FL1): an empty All says “Start your library” with three ways in; Try swaps the window to a fresh in-window sample core while the person's library stays open underneath, adds always go to the person's library, and Leave throws the samples away. Tested against a stand-in host and the Mac host's offer; the built app's worker and a real drag are hand checks for Will, NOT PROVEN BY A SCRIPT."
+    tests:
+      - apps/workbench/tests/interaction/first-launch.spec.ts
+      - packages/app/src/shell/firstLaunch.test.ts
+      - apps/mac-ui/src/hosts.test.ts
   - id: organize.collections
     area: organize
     title: "Collections: create, rename, delete, reorder, color, cover, and one level of nesting made by hand or by an agent; a save can be in many."
