@@ -4,6 +4,7 @@ import type { CommandName } from "@squurl/api/commands";
 import { ACTIVITY_KEEP_DAYS, TRASH_DAYS_BEFORE_DELETION as TRASH_DAYS } from "@squurl/api/limits";
 import type { AddReport } from "@squurl/data";
 import { changeWords, cleanUntrustedText } from "@squurl/ui";
+import { tagName } from "./labels.ts";
 
 export const plural = (n: number, one: string, many = `${one}s`): string =>
   `${n.toLocaleString()} ${n === 1 ? one : many}`;
@@ -263,7 +264,9 @@ export const PLACE_TEXT = "It is running from a temporary place, so browsers can
 
 // Settings → Tags (round 16, R16-2). A tag's name inside a sentence is cleaned and isolated
 // (FSI ... PDI), as `deleteForeverTitle`, so its letters cannot reorder the sentence.
-const quoted = (name: string) => `“⁨${cleanUntrustedText(name)}⁩”`;
+const quoted = (text: string) => `“⁨${cleanUntrustedText(text)}⁩”`;
+// A tag's name is shown through `tagName`, as everywhere else a tag is named.
+const quotedTag = (name: string) => `“⁨${tagName({ name })}⁩”`;
 
 /** The bar's count: "412 tags"; while finding, "4 of 412". */
 export function tagsCount(total: number, found?: number): string {
@@ -277,24 +280,24 @@ export const tagSaves = (n: number): string => plural(n, "save");
 /** The trash can's tip: "Delete “blue” · 164 saves lose it". */
 export function tagDeleteTip(name: string, saves: number): string {
   const lose = saves === 1 ? `${tagSaves(saves)} loses it` : `${tagSaves(saves)} lose it`;
-  return `Delete ${quoted(name)} · ${lose}`;
+  return `Delete ${quotedTag(name)} · ${lose}`;
 }
 
 /** The toast after a delete, with Undo: "Deleted “blue” from 164 saves". */
 export const tagDeleted = (name: string, saves: number): string =>
-  `Deleted ${quoted(name)} from ${tagSaves(saves)}`;
+  `Deleted ${quotedTag(name)} from ${tagSaves(saves)}`;
 
 /** Under the rename field: another tag has the name (or one that looks the same). */
 export const tagNameTaken = (taken: string, was: string): string =>
-  `There’s already a tag named ${quoted(taken)}. Choose another name, or press Escape to keep ${quoted(was)}.`;
+  `There’s already a tag named ${quotedTag(taken)}. Choose another name, or press Escape to keep ${quotedTag(was)}.`;
 
 /** Under the rename field: nothing typed. */
 export const tagNameEmpty = (was: string): string =>
-  `A tag needs a name. Press Escape to keep ${quoted(was)}.`;
+  `A tag needs a name. Press Escape to keep ${quotedTag(was)}.`;
 
 /** In place of the list when finding matches nothing. */
 export const tagsNoMatch = (query: string): string => `No tag matches ${quoted(query)}.`;
 
 /** The page's notice for a refusal other than a name in use, as "Could not undo: <message>". */
 export const tagRefused = (verb: "rename" | "delete", name: string, why: string): string =>
-  `Could not ${verb} ${quoted(name)}: ${cleanUntrustedText(why, 200)}`;
+  `Could not ${verb} ${quotedTag(name)}: ${cleanUntrustedText(why, 200)}`;

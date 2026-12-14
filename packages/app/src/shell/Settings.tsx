@@ -71,6 +71,7 @@ import { openAddress } from "./address.ts";
 import { folderLine, LIMIT_TIP, MAX_FOLDERS, phoneLines } from "./capture.ts";
 import { copyText as copyToClipboard } from "./clipboard.ts";
 import { byteWords } from "./details.ts";
+import { tagName } from "./labels.ts";
 import {
   ACTIVITY_KEPT,
   ACTIVITY_KEPT_LINE,
@@ -751,7 +752,8 @@ export function Settings({
           none={allTags.length === 0}
           rows={shownTags.map((t) => ({
             id: t.id,
-            name: tagShownName(t),
+            name: tagName(t),
+            fullName: tagShownName(t),
             count: tagSaves(t.itemCount),
             deleteTip: tagDeleteTip(t.name, t.itemCount),
           }))}

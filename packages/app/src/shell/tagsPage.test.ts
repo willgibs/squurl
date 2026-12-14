@@ -1,5 +1,6 @@
 import type { Tag } from "@squurl/api/types";
 import { describe, expect, it } from "vitest";
+import { tagName } from "./labels.ts";
 import {
   tagDeleted,
   tagDeleteTip,
@@ -16,6 +17,7 @@ const ZWSP = String.fromCharCode(0x200b);
 const FSI = String.fromCharCode(0x2068);
 const PDI = String.fromCharCode(0x2069);
 const RLO = String.fromCharCode(0x202e);
+const q = (s: string) => `“${FSI}${s}${PDI}”`;
 
 const tag = (name: string, itemCount = 1, id = name): Tag =>
   ({ id, name, itemCount, createdAt: "2026-12-01T00:00:00.000Z", rev: 1 }) as unknown as Tag;
@@ -94,6 +96,14 @@ describe("checkRename", () => {
   });
 });
 
+describe("a tag's name in a sentence", () => {
+  it("is shown through tagName, as everywhere a tag is named", () => {
+    const long = "m".repeat(100);
+    expect(tagDeleted(long, 2)).toBe(`Deleted ${q(tagName(tag(long)))} from 2 saves`);
+    expect(tagName(tag(long))).toHaveLength(60);
+  });
+});
+
 describe("tagShownName", () => {
   it("keeps a 100-character name whole for its tooltip", () => {
     const long = "m".repeat(100);
@@ -115,7 +125,6 @@ describe("the page's words", () => {
     expect(tagSaves(1284)).toBe("1,284 saves");
   });
   it("names the tag isolated in every sentence", () => {
-    const q = (s: string) => `“${FSI}${s}${PDI}”`;
     expect(tagDeleteTip("blue", 164)).toBe(`Delete ${q("blue")} · 164 saves lose it`);
     expect(tagDeleteTip("x", 1)).toBe(`Delete ${q("x")} · 1 save loses it`);
     expect(tagDeleted("blue", 164)).toBe(`Deleted ${q("blue")} from 164 saves`);

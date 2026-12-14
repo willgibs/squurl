@@ -19,8 +19,10 @@ import { Icon } from "./util.tsx";
 /** One tag as the page shows it; every word is the host's. */
 export interface TagRowView {
   id: string;
-  /** The whole name, cleaned for display; a long one ends in “…” by its width. */
+  /** The name as the row shows it, cleaned and cut for display; it ends in “…” by its width too. */
   name: string;
+  /** The whole name, cleaned for display: the tooltip's and the rename field's. */
+  fullName: string;
   /** "212 saves". */
   count: string;
   /** The trash can's tip: "Delete “blue” · 164 saves lose it". */
@@ -109,7 +111,7 @@ export function TagsPage(props: TagsPageProps): ReactElement {
 
   const startEditing = (row: TagRowView) => {
     sending.current = false;
-    setEditing({ id: row.id, text: row.name, error: null });
+    setEditing({ id: row.id, text: row.fullName, error: null });
   };
   const leave = (rowId: string) => {
     setEditing(null);
@@ -261,13 +263,14 @@ function TagRow(props: {
   const [tip, setTip] = useState(false);
   return (
     <li className="sq-tags-row" data-tag-id={row.id}>
-      {/* The whole name in a tooltip, only when the row's width ends it in “…”. */}
+      {/* The whole name in a tooltip, only when the row ends it in “…”. */}
       <Tooltip
-        content={row.name}
+        content={row.fullName}
         open={tip}
         onOpenChange={(next) => {
           const el = name.current;
-          setTip(next && !!el && el.scrollWidth > el.clientWidth);
+          const cut = row.fullName !== row.name || (!!el && el.scrollWidth > el.clientWidth);
+          setTip(next && cut);
         }}
       >
         {/* biome-ignore lint/a11y/noStaticElementInteractions: a pointer shortcut; the pencil is the keyboard's way. */}
