@@ -33,6 +33,12 @@ public struct ShellConfiguration: Sendable {
     public var preferencesFile: URL? {
         windowPlacementFile.map { PreferenceFile.file(in: $0.deletingLastPathComponent()) }
     }
+    /// Where the appearance `shell.setAppearance` last accepted is kept for the next launch:
+    /// `appearance.json` beside the window's file (`AppearanceMemory`). Nil without a window file:
+    /// nothing is kept and the window opens in the system's appearance.
+    var appearanceFile: URL? {
+        windowPlacementFile.map { AppearanceMemory.file(in: $0.deletingLastPathComponent()) }
+    }
     /// The window is made (it has a frame and a zoomed state) but never put on screen, and the app
     /// never takes the focus: the Debug app's checks in `just smoke`, which run while a person
     /// works.

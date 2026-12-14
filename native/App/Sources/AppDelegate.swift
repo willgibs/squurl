@@ -252,6 +252,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         failures?.register(on: host.bridge)
         opened.onArrival = { [weak host] in host?.showWindow() }
         opened.onAvailable = { [weak host] in host?.bridge.emit("shell.filesOpened") }
+        // The check sees which appearance the window was made in, on the app's own output.
+        if offScreen {
+            host.onAppearanceBeforeWindow = {
+                FileHandle.standardError.write(Data("appearance before the window: \($0)\n".utf8))
+            }
+        }
         if smoke { ShellSmoke.installFakeEffects(on: host) }
         host.start(activate: !temporary && !offScreen)
         if smoke { runSmoke(host) }

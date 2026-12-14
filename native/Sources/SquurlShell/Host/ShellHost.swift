@@ -19,6 +19,12 @@ public final class ShellHost: NSObject {
     private(set) var intake: FileIntake?
     /// Runs once when the app quits, after the colour sampler has closed: closes the library.
     public var onQuit: (@MainActor () async -> Void)?
+    /// Told the whole app's appearance once the remembered one is applied, before the window is
+    /// made (the Debug app's off-screen line for `just smoke`).
+    public var onAppearanceBeforeWindow: (@MainActor (String) -> Void)?
+    /// What gives an appearance to the whole app, at launch and for `shell.setAppearance`; a
+    /// stand-in in tests.
+    var applyAppearance: @MainActor (AppAppearance) -> Void = { $0.applyToApp() }
     private var quitting = false
     private var samplerWaiters: [CheckedContinuation<Void, Never>] = []
     private var frameProbe: FrameProbe?
@@ -56,11 +62,7 @@ public final class ShellHost: NSObject {
     /// Creates the window and starts loading the interface. With `activate` false the window is
     /// shown without taking focus (the smoke check).
     public func start(activate: Bool = true) {
-        let webConfiguration = makeWebConfiguration()
-        let controller = ShellWindowController(
-            configuration: webConfiguration, title: configuration.windowTitle,
-            vibrancy: configuration.vibrancy, placementFile: configuration.windowPlacementFile)
-        windowController = controller
+        let controller = makeWindow()
         let webView = controller.webView
         webView.navigationDelegate = self
         webView.uiDelegate = self
@@ -76,6 +78,8 @@ public final class ShellHost: NSObject {
         let native = NativeCommands(
             webView: webView, resolver: configuration.mediaResolver, effects: hostEffects)
         native.core = configuration.commandHandler
+        native.applyAppearance = applyAppearance
+        native.appearanceFile = configuration.appearanceFile
         native.register(on: bridge)
         native.onSamplingEnded = { [weak self] in self?.samplingEnded() }
         self.native = native
@@ -105,6 +109,23 @@ public final class ShellHost: NSObject {
         } else {
             controller.window.orderFrontRegardless()
         }
+    }
+
+    /// Makes the window, after giving the app the appearance `shell.setAppearance` last accepted
+    /// (`AppearanceMemory`), so its first frame is in the appearance last chosen rather than the
+    /// system's until the page starts and sends its own. Nothing kept, or nothing usable: the
+    /// system's, silently.
+    func makeWindow() -> ShellWindowController {
+        if let file = configuration.appearanceFile {
+            let choice = AppearanceMemory.load(from: file) ?? .system
+            applyAppearance(choice)
+            onAppearanceBeforeWindow?(AppAppearance.ofApp.rawValue)
+        }
+        let controller = ShellWindowController(
+            configuration: makeWebConfiguration(), title: configuration.windowTitle,
+            vibrancy: configuration.vibrancy, placementFile: configuration.windowPlacementFile)
+        windowController = controller
+        return controller
     }
 
     /// Brings the main window back after Close Window (the Dock icon, `applicationShouldHandleReopen`).
