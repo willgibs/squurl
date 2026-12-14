@@ -256,18 +256,23 @@ final class Tree {
             return 50_000
         }
         fixture.relaunch()
-        // Lets the walk go in ten seconds if nothing else does: a request that waited for it
-        // would take that long.
-        DispatchQueue.global().asyncAfter(deadline: .now() + 10) { gate.signal() }
+        // Only a guard against hanging lets the walk go on its own; it records that it did, and an
+        // answer that came after it fails the test. The proof is the order of events, not time.
+        let guardOpened = Mutex(false)
+        let guardWork = DispatchWorkItem {
+            guardOpened.withLock { $0 = true }
+            gate.signal()
+        }
+        DispatchQueue.global().asyncAfter(deadline: .now() + 60, execute: guardWork)
+        defer { guardWork.cancel() }
         let first = await fixture.call("library.storage")
         #expect(first.result != nil && first.result?["bytes"] == nil, "\(first.json)")
-        // The walk is under way (held at the gate) before anything else is asked.
-        let deadline = ContinuousClock.now + .seconds(5)
-        while walks.withLock({ $0 }) == 0, ContinuousClock.now < deadline {
+        // (i) The walk has begun and is held at the gate before anything else is asked.
+        while walks.withLock({ $0 }) == 0, !guardOpened.withLock({ $0 }) {
             try await Task.sleep(for: .milliseconds(5))
         }
         #expect(walks.withLock { $0 } == 1)
-        let started = ContinuousClock.now
+        // (ii) Every answer comes back while the gate is still closed: none waits on the walk.
         for _ in 0..<3 {
             fixture.clock.advance(61)
             let r = await fixture.call("library.storage")
@@ -275,7 +280,8 @@ final class Tree {
         }
         #expect((await fixture.call("app.info")).result != nil)
         #expect((await fixture.call("clients.list")).result != nil)
-        #expect(ContinuousClock.now - started < .seconds(5))
+        #expect(!guardOpened.withLock { $0 }, "an answer waited for the walk")
+        // (iii) Still one walk while the gate is closed; then it opens and the size settles.
         #expect(walks.withLock { $0 } == 1, "one walk at a time")
 
         gate.signal()
