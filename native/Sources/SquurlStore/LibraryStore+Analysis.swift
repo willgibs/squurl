@@ -42,12 +42,14 @@ public struct AnalysisResult: Sendable, Hashable {
     public var vectorMethod: String?
     public var vectorDimensions: Int
     /// What the picture shows (stored even when empty, so the picture is not read for it again).
-    public var labels: [String]
+    /// Nil when the labels part failed or ran out of time: no row is written, so it is tried
+    /// again.
+    public var labels: [String]?
 
     public init(
         text: String, textMethod: String, textTruncated: Bool = false, languages: [String] = [],
         tags: String? = nil, tagsMethod: String? = nil, vector: Data? = nil,
-        vectorMethod: String? = nil, vectorDimensions: Int = 0, labels: [String] = []
+        vectorMethod: String? = nil, vectorDimensions: Int = 0, labels: [String]? = []
     ) {
         self.text = text
         self.textMethod = textMethod
@@ -117,14 +119,50 @@ extension LibraryStore {
         }
     }
 
+    /// Items whose reading failed because a limit passed (its stored error is the text
+    /// `AnalysisFailure.description` writes for `.timedOut`), newest first, leaving out those
+    /// in `excluding` (already read in this launch).
+    public func timedOutAnalysisCandidates(limit: Int = 20, excluding: Set<ItemID> = [])
+        async throws -> [AnalysisCandidate]
+    {
+        let (skip, skipped) = Self.excluding(excluding)
+        return try await pool.read { db in
+            try Row.fetchAll(
+                db,
+                sql: """
+                    SELECT id, kind FROM items
+                    WHERE \(Self.analysable) AND ingest_state IN ('ready', 'failed')
+                      AND EXISTS (SELECT 1 FROM item_analysis a
+                                  WHERE a.item_id = items.id AND a.state = 'failed'
+                                    AND substr(a.error, 1, 9) = 'timedOut:')\(skip)
+                    ORDER BY rid DESC LIMIT ?
+                    """, arguments: StatementArguments(skipped + [limit.databaseValue])
+            ).map {
+                AnalysisCandidate(
+                    id: ItemID(unchecked: $0["id"]), kind: ItemKind(rawValue: $0["kind"]) ?? .image)
+            }
+        }
+    }
+
+    /// A clause leaving out `ids`, and its arguments.
+    private static func excluding(_ ids: Set<ItemID>) -> (String, [DatabaseValue]) {
+        guard !ids.isEmpty else { return ("", []) }
+        let marks = Array(repeating: "?", count: ids.count).joined(separator: ", ")
+        return ("\n  AND id NOT IN (\(marks))", ids.map(\.rawValue).sorted().map(\.databaseValue))
+    }
+
     /// The `item_text` source that holds what a picture shows: its labels joined by line feeds,
     /// an empty text when none passed. (`ocr` holds the text read in it; every `item_text` row
     /// of an item is in `item_search.body`.)
     static let labelsSource = "ai"
 
     /// Pictures read before labels were kept (a `done` reading and no labels row), newest first.
-    public func labelCandidates(limit: Int = 20) async throws -> [AnalysisCandidate] {
-        try await pool.read { db in
+    /// `excluding` leaves out the pictures already tried in this launch.
+    public func labelCandidates(limit: Int = 20, excluding: Set<ItemID> = [])
+        async throws -> [AnalysisCandidate]
+    {
+        let (skip, skipped) = Self.excluding(excluding)
+        return try await pool.read { db in
             try Row.fetchAll(
                 db,
                 sql: """
@@ -133,9 +171,11 @@ extension LibraryStore {
                       AND EXISTS (SELECT 1 FROM item_analysis a
                                   WHERE a.item_id = items.id AND a.state = 'done')
                       AND NOT EXISTS (SELECT 1 FROM item_text t
-                                      WHERE t.item_id = items.id AND t.source = ?)
+                                      WHERE t.item_id = items.id AND t.source = ?)\(skip)
                     ORDER BY rid DESC LIMIT ?
-                    """, arguments: [Self.labelsSource, limit]
+                    """,
+                arguments: StatementArguments(
+                    [Self.labelsSource.databaseValue] + skipped + [limit.databaseValue])
             ).map {
                 AnalysisCandidate(
                     id: ItemID(unchecked: $0["id"]), kind: ItemKind(rawValue: $0["kind"]) ?? .image)
@@ -219,7 +259,7 @@ extension LibraryStore {
                         """,
                     arguments: [id.rawValue, result.text, result.languages.first, now])
             }
-            try Self.insertLabels(db, id, result.labels, at: now)
+            if let labels = result.labels { try Self.insertLabels(db, id, labels, at: now) }
             if let vector = result.vector, let method = result.vectorMethod {
                 try db.execute(
                     sql: """
@@ -236,7 +276,8 @@ extension LibraryStore {
         }
     }
 
-    /// Stores that the picture could not be read; it is not tried again by this method.
+    /// Stores that the picture could not be read. Only a passed limit (`timedOut:`) is read
+    /// again, at a later launch; any other failure is not tried again by this method.
     @discardableResult
     public func recordAnalysisFailure(_ id: ItemID, method: String, reason: String) async throws
         -> Bool
