@@ -775,8 +775,10 @@
   }
 }
 /* The title row stays; once the panel has scrolled it takes a hairline (round 10). */
+/* Aside (round 15, B): out of sight, out of reach and out of the accessibility tree, but still laid
+   out, so its fields keep the height of their text for when it is brought over. */
 .sq-shell-inspector[hidden] {
-  display: none;
+  visibility: hidden;
 }
 /* Brought over, focus rests on the panel itself, as it rests on the focused view's layer. */
 .sq-shell-inspector:focus {
