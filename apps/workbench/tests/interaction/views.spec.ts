@@ -235,6 +235,7 @@ test("a double click on Oldest first does not reach the card under the menu", as
   await viewButton(page).click();
   await order(page, "Oldest first").dblclick();
   await expect(menu(page)).toBeHidden();
+  // Guard: the second click must not reach the card; only its absence can be checked.
   await page.waitForTimeout(500);
   expect(await page.locator(".sq-morph[data-open]").count()).toBe(0);
   expect(await page.getByRole("option", { selected: true }).count()).toBe(0);

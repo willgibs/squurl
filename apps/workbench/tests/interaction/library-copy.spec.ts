@@ -33,7 +33,7 @@ test("Cancel changes nothing, and Open Copy asks the host once", async ({ page }
   await expect(question).toBeVisible();
   await question.getByRole("button", { name: "Open Copy" }).dblclick();
   await expect.poll(() => opened(page)).toEqual(["2026-12-07T14:30:00Z"]);
-  // A moment later still once.
+  // Guard: still once a moment later; a second call would come after the first.
   await page.waitForTimeout(300);
   expect(await opened(page)).toEqual(["2026-12-07T14:30:00Z"]);
 });
@@ -64,6 +64,7 @@ test("by keyboard: Escape returns focus to the action, and a held Return asks on
   for (let i = 0; i < 5; i++) await page.keyboard.down("Enter");
   await page.keyboard.up("Enter");
   await expect.poll(() => opened(page)).toEqual(["2026-12-07T14:30:00Z"]);
+  // Guard: a second call would come after the first, so only its absence can be checked.
   await page.waitForTimeout(300);
   expect(await opened(page)).toEqual(["2026-12-07T14:30:00Z"]);
 });

@@ -530,8 +530,14 @@ test("pause one app from its menu and resume it from its row, by mouse", async (
   await s.getByRole("button", { name: "More for Cursor" }).click();
   await expect(page.getByRole("menuitem", { name: "Pause Cursor" })).toHaveCount(0);
   await expect(page.getByRole("menuitem", { name: "Revoke Cursor" })).toBeVisible();
+  // Escape is the menu's once focus is in it; sent before, it goes to Settings and closes that.
+  await expect
+    .poll(() => page.evaluate(() => !!document.activeElement?.closest("[role='menu']")))
+    .toBe(true);
   await page.keyboard.press("Escape");
   await expect(s).toBeVisible();
+  // The menu leaves with its own motion; a click sent while it is leaving can land on it.
+  await expect(page.getByRole("menu")).toHaveCount(0);
   await s.getByRole("button", { name: "Resume Cursor" }).click();
   await expect(group(page, "Cursor’s access")).toBeVisible();
   await expect.poll(async () => (await cursor(page))?.paused).toBeFalsy();

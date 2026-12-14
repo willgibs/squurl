@@ -73,6 +73,7 @@ test("a choice the host refuses changes nothing and is not retried", async ({ pa
   await expect(segment(page, "System")).toHaveAttribute("aria-pressed", "true");
   await expect(segment(page, "Dark")).toHaveAttribute("aria-pressed", "false");
   expect(await kept(page)).toBeNull();
+  // Guard: a second call would come after the first, so only its absence can be checked.
   await page.waitForTimeout(300);
   expect(await calls(page)).toEqual(["dark"]);
 });

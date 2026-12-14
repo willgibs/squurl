@@ -177,6 +177,7 @@ test("Cmd+Z in the samples leaves a change to the person's library; it undoes ag
   const shown = await total(page);
   await page.locator(".sq-grid-card").first().focus();
   await page.keyboard.press("ControlOrMeta+z");
+  // Guard: Cmd+Z must not undo the sample library; only its absence can be checked.
   await page.waitForTimeout(300);
   expect(await realCount(page)).toBe(11);
   expect(await total(page)).toBe(shown);
@@ -202,6 +203,7 @@ test("a search made in the samples is not kept; one in the person's library is",
   const search = page.getByRole("searchbox", { name: "Search this view" });
   await search.fill("poster");
   await search.press("Enter");
+  // Guard: a search in the samples is not kept; only its absence can be checked.
   await page.waitForTimeout(300);
   expect(await kept()).not.toContain("poster");
   await note(page).getByRole("button", { name: "Leave" }).click();

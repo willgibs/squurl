@@ -85,6 +85,7 @@ test("a double click on a toggle turns the rail once", async ({ page }) => {
   await hideToggle(page).dblclick();
   await expect(rail(page)).toHaveCount(0);
   await expect(showToggle(page)).toBeVisible();
+  // Guard: the second click must not turn the rail back; only its absence can be checked.
   await page.waitForTimeout(300);
   await expect(rail(page)).toHaveCount(0);
   expect(await buttons(page)).toEqual([null, 32]);
@@ -112,6 +113,7 @@ test("Control-Command-S turns the rail both ways, but not while a dialog is open
   await page.keyboard.press("ControlOrMeta+k");
   await expect(page.getByRole("dialog")).toBeVisible();
   await page.keyboard.press("Control+Meta+s");
+  // Guard: the key does nothing while the palette is open; only its absence can be checked.
   await page.waitForTimeout(300);
   await expect(rail(page)).toBeVisible();
   expect(await stored(page)).toBe("false");
@@ -228,6 +230,7 @@ test("a held Control-Command-S turns the rail once; its repeats are taken and do
   await page.keyboard.up("Meta");
   await page.keyboard.up("Control");
   await expect(rail(page)).toHaveCount(0);
+  // Guard: the held key's repeats must not turn the rail back; only their absence can be checked.
   await page.waitForTimeout(300);
   await expect(rail(page)).toHaveCount(0);
   expect(await buttons(page)).toEqual([null, 32]);
@@ -244,6 +247,7 @@ test("a held Return on each toggle turns the rail once, and the focus moves to t
   await page.keyboard.up("Enter");
   await expect(rail(page)).toHaveCount(0);
   await expect(showToggle(page)).toBeFocused();
+  // Guard: the held key's repeats must not turn the rail back; only their absence can be checked.
   await page.waitForTimeout(300);
   await expect(rail(page)).toHaveCount(0);
   await page.keyboard.down("Enter");
@@ -251,6 +255,7 @@ test("a held Return on each toggle turns the rail once, and the focus moves to t
   await page.keyboard.up("Enter");
   await expect(rail(page)).toBeVisible();
   await expect(hideToggle(page)).toBeFocused();
+  // Guard: the held key's repeats must not turn the rail back; only their absence can be checked.
   await page.waitForTimeout(300);
   await expect(rail(page)).toBeVisible();
   expect(await buttons(page)).toEqual([null, 32, null]);

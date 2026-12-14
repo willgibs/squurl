@@ -232,6 +232,7 @@ test("a tag shows only once the core has it; a refused edit keeps the old value 
   await mock(page, { hold: "tags.add" });
   await field.pressSequentially("early");
   await field.press("Enter");
+  // Guard: nothing is shown while the core holds its answer; only its absence can be checked.
   await page.waitForTimeout(300);
   expect(await chipTexts(page, "Tags")).toEqual(["blue", "poster", "type"]);
   await mock(page, { release: true });

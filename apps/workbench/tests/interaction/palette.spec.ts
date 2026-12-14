@@ -462,8 +462,10 @@ test("Reduce Motion: a short crossfade, no scale", async ({ page }) => {
   await page.evaluate(() => {
     document.documentElement.dataset.motion = "reduce";
   });
-  // Let the closed palette settle into the new setting before opening it.
-  await page.waitForTimeout(400);
+  // The closed palette moves to the new setting with its own transition: wait for it to end.
+  await page.waitForFunction(() =>
+    document.getAnimations().every((a) => a.playState !== "running"),
+  );
   await page.keyboard.press("ControlOrMeta+k");
   const style = await palette(page).evaluate((el) => {
     const cs = getComputedStyle(el);

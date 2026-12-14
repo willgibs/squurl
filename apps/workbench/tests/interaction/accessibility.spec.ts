@@ -224,6 +224,7 @@ test("holding J reads only the item it stops on", async ({ page }) => {
   const last =
     (await page.locator(".sq-grid [aria-posinset='9']").getAttribute("aria-label")) ?? "";
   await expect(announcer(page)).toHaveText(last);
+  // Guard: no further announcement may follow the last; only its absence can be checked.
   await page.waitForTimeout(500);
   const said = await page.evaluate(() => (window as unknown as { __said: string[] }).__said);
   expect(said.length).toBeLessThanOrEqual(2);

@@ -137,6 +137,7 @@ test("Cmd+Z undoes this session's changes newest first, once each", async ({ pag
   await expect.poll(() => total(page)).toBe(before);
   // Nothing left to undo: a further Cmd+Z changes nothing.
   await page.keyboard.press("ControlOrMeta+z");
+  // Guard: with nothing left to undo, Cmd+Z changes nothing; only its absence can be checked.
   await page.waitForTimeout(300);
   expect(await total(page)).toBe(before);
 });
@@ -149,6 +150,7 @@ test("Cmd+Z in a text field belongs to the field", async ({ page }) => {
   const search = page.getByRole("searchbox", { name: "Search this view" });
   await search.focus();
   await page.keyboard.press("ControlOrMeta+z");
+  // Guard: Cmd+Z in the search field undoes no change; only its absence can be checked.
   await page.waitForTimeout(300);
   expect(await total(page)).toBe(before - 1);
   await page.getByRole("option").first().focus();

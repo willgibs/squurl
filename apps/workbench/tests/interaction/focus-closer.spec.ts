@@ -276,6 +276,10 @@ test("the controls never recede while focus is in one or the pointer is over one
   await page.clock.install();
   await open(page);
   await pauseAhead(page);
+  // A loaded machine can take the controls' two seconds to open the story, so they may have
+  // receded before the clock paused: wake them on the paused clock, away from every control.
+  await page.mouse.move(400, 500);
+  await expect(controls(page)).not.toHaveAttribute("data-idle");
   await page.getByRole("button", { name: "Zoom in" }).focus();
   await page.clock.runFor(6000);
   await expect(controls(page)).not.toHaveAttribute("data-idle");

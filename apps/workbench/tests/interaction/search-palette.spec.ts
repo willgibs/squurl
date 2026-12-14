@@ -62,7 +62,7 @@ test("an answer for words that have changed is dropped", async ({ page }) => {
   await expect.poll(() => matchCalls(page)).toBeGreaterThan(asked);
   await page.evaluate(() => window.__searchPaletteMock?.release("items.matches"));
   await expect(page.locator(".sq-grid-card")).toHaveCount(1);
-  // Give a late answer time to land: it must not.
+  // Guard: a late answer must not land; only its absence can be checked.
   await page.waitForTimeout(300);
   await expect(captioned(page)).toHaveCount(0);
 });
@@ -144,6 +144,7 @@ test("nothing is asked before the new result has arrived, and no card moves when
   await page.evaluate(() => window.__searchPaletteMock?.hold("items.query"));
   const before = await matchCalls(page);
   await toolbar(page).fill("quay");
+  // Guard: no match is asked while the query is held; only its absence can be checked.
   await page.waitForTimeout(400);
   expect(await matchCalls(page)).toBe(before);
   await page.evaluate(() => window.__searchPaletteMock?.hold("items.matches"));

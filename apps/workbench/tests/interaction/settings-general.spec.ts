@@ -153,6 +153,7 @@ test("a double click and a held Return show the library once each, and open the 
   await page.keyboard.down("Enter");
   await page.keyboard.up("Enter");
   await expect.poll(() => hostCalls(page, "openExternal")).toHaveLength(2);
+  // Guard: a second call would come after the first, so only its absence can be checked.
   await page.waitForTimeout(300);
   expect(await hostCalls(page, "revealLibrary")).toHaveLength(2);
   expect(await hostCalls(page, "openExternal")).toHaveLength(2);
@@ -266,6 +267,7 @@ for (const where of ["translocated", "temporary", "disk_image"] as const) {
     await expect(card(page)).toHaveText(
       "Move Squurl to ApplicationsIt is running from a temporary place, so browsers can’t reach it.Show in Finder",
     );
+    // Guard: no second question may follow the first; only its absence can be checked.
     await page.waitForTimeout(200);
     expect(
       await page.evaluate(() => (window as unknown as { __asked: () => number }).__asked()),
@@ -276,6 +278,7 @@ for (const where of ["translocated", "temporary", "disk_image"] as const) {
     );
     await show.dblclick();
     await expect.poll(() => hostCalls(page, "revealApp")).toHaveLength(1);
+    // Guard: a second call would come after the first, so only its absence can be checked.
     await page.waitForTimeout(300);
     expect(await hostCalls(page, "revealApp")).toHaveLength(1);
   });

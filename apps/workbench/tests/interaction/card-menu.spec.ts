@@ -148,6 +148,7 @@ test("Cmd+C copies the selection's files; links alone copy nothing", async ({ pa
   await page.keyboard.press("Escape");
   await expect(page.getByRole("menu")).toBeHidden();
   await page.keyboard.press("ControlOrMeta+c");
+  // Guard: Cmd+C on a link copies no file; only its absence can be checked.
   await page.waitForTimeout(100);
   expect(await calls(page, "copyPicture")).toEqual([]);
 
@@ -156,6 +157,7 @@ test("Cmd+C copies the selection's files; links alone copy nothing", async ({ pa
   await row(page, "Open").click();
   await expect(page.locator(".sq-morph")).toBeVisible();
   await page.keyboard.press("ControlOrMeta+c");
+  // Guard: Cmd+C in the focused view copies no file; only its absence can be checked.
   await page.waitForTimeout(100);
   expect(await calls(page, "copyPicture")).toEqual([]);
 });
