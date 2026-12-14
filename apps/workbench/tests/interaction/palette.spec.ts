@@ -241,8 +241,8 @@ test("an older answer never replaces a newer one", async ({ page }) => {
   await expect.poll(() => searches(page)).toContain("ha");
   await page.keyboard.type("rbour");
   const shown = await answered(page, "harbour");
-  // The answer for "ha" arrives last. Waiting on a fixed time here is checking that nothing
-  // happens; the answer itself is released at once.
+  // The answer for "ha" arrives last, released at once.
+  // Guard: the late answer must not replace the shown one; only its absence can be checked.
   await page.evaluate(() => window.__paletteMock?.release("ha"));
   await page.waitForTimeout(300);
   expect(await saveTitles(page)).toEqual(shown);
