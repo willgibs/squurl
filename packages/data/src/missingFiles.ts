@@ -22,9 +22,9 @@ const soon: Later = (fn) => void setTimeout(fn, 0);
 /**
  * The session's map of missing files. `want` with the records a view loaded: each save kept as a
  * file is asked about once, in calls of at most 50. It is asked again when its record changes
- * (a `changes` event), when a `media.ready` names it while it is missing, after the transport
- * comes back, and on `recheck`. A failed ask marks nothing (it is asked again on the next of
- * those). `getSnapshot` is the set of missing ids; it changes identity only when that set does.
+ * (a `changes` event), when a `media.ready` names it while it is missing, and on `recheck` (the
+ * focused view's original failed, a host command refused it, or an add found it a duplicate).
+ * A failed ask marks nothing (it is asked again on the next of those). `getSnapshot` is the set of missing ids; it changes identity only when that set does.
  */
 export class MissingFiles {
   /** Every save kept as a file that a view loaded. */
@@ -50,8 +50,6 @@ export class MissingFiles {
     private readonly later: Later = soon,
   ) {
     this.off.push(client.subscribe((e) => this.onEvent(e)));
-    const back = client.onReconnect?.(() => void this.recheck([...this.missing]));
-    if (back) this.off.push(back);
   }
 
   subscribe = (fn: () => void): (() => void) => {

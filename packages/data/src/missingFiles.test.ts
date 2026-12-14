@@ -168,7 +168,7 @@ describe("MissingFiles", () => {
     expect(files.foundSince(id(2), mark)).toBe(false);
   });
 
-  it("asks about every missing save after a truncated media.ready or a reconnect", async () => {
+  it("asks about every missing save after a truncated media.ready, and never on a reconnect", async () => {
     const { client, calls, send, reconnect } = heldClient();
     const files = new MissingFiles(client, now);
     files.want([rec(1), rec(2), rec(3)]);
@@ -177,7 +177,7 @@ describe("MissingFiles", () => {
     send(ready([], true));
     expect(calls[1]?.ids).toEqual([id(1), id(3)]);
     reconnect();
-    expect(calls[2]?.ids).toEqual([id(1), id(3)]);
+    expect(calls).toHaveLength(2);
   });
 
   it("never lets an older answer overwrite a newer one", async () => {
