@@ -81,6 +81,39 @@ import WebKit
             ])
     }
 
+    @Test func hostileAddressesAreNotLinks() {
+        let b = board()
+        defer { b.releaseGlobally() }
+        let long = "https://example.com/" + String(repeating: "a", count: 4096 - 20)
+        b.writeObjects([
+            link("javascript:alert(1)"), link("file:///etc/passwd"), link("data:text/html,x"),
+            link("https://exa\u{0}mple.com/"), link("https://example.com/\u{7}"),
+            link("https://example.com/a b"), link("https://"), link("https:///path"),
+            link("https://user@example.com/"), link("https://ex\\ample.com/"),
+            link(long + "a"), link(long, String(repeating: "t", count: 10_000)),
+            link("https://exam\u{202E}ple.com/"),
+        ])
+        let content = DropContent.read(b)
+        #expect(content.links.map(\.url) == [long])
+        #expect(content.links.first?.title?.utf16.count == DropLink.maxTitle)
+    }
+
+    @Test func aReceivedFileCountsOnlyInsideTheDropsFolder() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(
+            path: "squurl-test-\(UUID().uuidString)", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        #expect(FileIntake.inside(folder.appending(path: "a.png"), folder))
+        #expect(!FileIntake.inside(folder.appending(path: "../a.png"), folder))
+        #expect(!FileIntake.inside(folder, folder))
+        let outside = folder.deletingLastPathComponent().appending(path: "x-\(UUID().uuidString)")
+        try Data().write(to: outside)
+        defer { try? FileManager.default.removeItem(at: outside) }
+        let link = folder.appending(path: "link.png")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: outside)
+        #expect(!FileIntake.inside(link, folder))
+    }
+
     @Test func aLongNameIsCutToTheContractsLimit() {
         #expect(DropContent.cutTitle(String(repeating: "é", count: 600)).utf16.count == 500)
         #expect(DropContent.cutTitle(String(repeating: "😀", count: 300)).utf16.count == 500)

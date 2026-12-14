@@ -180,7 +180,7 @@ final class FileIntake {
             var files: [URL] = []
             var answered = 0
             for await file in arrived.stream {
-                if let file { files.append(file) }
+                if let file, Self.inside(file, folder) { files.append(file) }
                 answered += 1
                 if answered >= expected { break }
             }
@@ -188,6 +188,14 @@ final class FileIntake {
             if answered < expected { log.info("a drop's promised files did not all arrive") }
             return Kept(files: files, release: token)
         }
+    }
+
+    /// Whether a received file lies inside the drop's private folder (a promise's name is the
+    /// source app's: one that leads elsewhere is not added).
+    nonisolated static func inside(_ file: URL, _ folder: URL) -> Bool {
+        let root = folder.standardizedFileURL.resolvingSymlinksInPath().pathComponents
+        let path = file.standardizedFileURL.resolvingSymlinksInPath().pathComponents
+        return path.count > root.count && Array(path.prefix(root.count)) == root
     }
 
     private func discardPendingDrop() {
@@ -200,8 +208,11 @@ final class FileIntake {
     func takeDrop() async -> String {
         guard let drop = pendingDrop else { return Self.paths([]) }
         pendingDrop = nil
+        // The age is the page's ask, not the end of the wait for promised files (up to
+        // `promiseWait`, longer than `dropMaxAge`): a slow promise is still answered.
+        let fresh = now() - drop.uptime <= Self.dropMaxAge
         let taken = await drop.taken.value
-        guard now() - drop.uptime <= Self.dropMaxAge else {
+        guard fresh else {
             if let token = taken.release { pasted.release(token) }
             return Self.paths([])
         }
@@ -379,8 +390,14 @@ struct DropContent {
 
     /// A name trimmed and cut to the contract's 500 UTF-16 code units, on a character boundary.
     static func cutTitle(_ text: String) -> String {
-        var title = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        while title.utf16.count > DropLink.maxTitle { title.removeLast() }
+        // One pass, whole characters only: a name of any length costs its length once.
+        var title = ""
+        var units = 0
+        for character in text.trimmingCharacters(in: .whitespacesAndNewlines) {
+            units += character.utf16.count
+            if units > DropLink.maxTitle { break }
+            title.append(character)
+        }
         return title
     }
 }
