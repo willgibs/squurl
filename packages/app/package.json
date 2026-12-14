@@ -13,7 +13,6 @@
   },
   "scripts": {
     "demo": "vite --config demo/vite.config.ts",
-    "test:e2e": "playwright test --config demo/playwright.config.ts",
     "probe": "node demo/scripts/frame-probe.mjs"
   },
   "dependencies": {

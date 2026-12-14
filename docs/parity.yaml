@@ -207,7 +207,7 @@ rows:
     lane: ui
     status: done
     tests:
-      - packages/app/demo/e2e/grid.spec.ts
+      - apps/workbench/tests/interaction/grid.spec.ts
       - packages/app/src/grid/selection.test.ts
       - apps/workbench/tests/interaction/shell.spec.ts
       - native/Tests/SquurlStoreTests/HistoryTests.swift
@@ -263,7 +263,7 @@ rows:
     status: done
     note: "Layout at 50,000, windowing, keyboard focus, selection and the lasso are tested; a card shows its record's color while its picture is held, then the picture over it (held-thumbs.spec.ts)."
     tests:
-      - packages/app/demo/e2e/grid.spec.ts
+      - apps/workbench/tests/interaction/grid.spec.ts
       - apps/workbench/tests/interaction/held-thumbs.spec.ts
       - packages/app/src/grid/layout.test.ts
       - packages/app/src/grid/window.test.ts
@@ -280,7 +280,7 @@ rows:
     status: in-progress
     note: "The morph, zoom and pan, J and K, and video play, seek and mute are tested. Missing: the Inspector does not step aside in a narrow window (the stage always leaves its width, zoom.ts stageRect), and no test of it."
     tests:
-      - packages/app/demo/e2e/grid.spec.ts
+      - apps/workbench/tests/interaction/grid.spec.ts
       - apps/workbench/tests/interaction/shell.spec.ts
       - apps/mac-ui/src/media.test.ts
   - id: view.quick-look
