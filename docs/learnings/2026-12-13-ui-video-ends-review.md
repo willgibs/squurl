@@ -1,3 +1,0 @@
-- 2026-12-13 (ui video ends, review): in Playwright WebKit, Tab skips buttons (the macOS default); press `Alt+Tab` there, as `views.spec.ts` and `reading.spec.ts` do.
-- A held Return is `keyboard.down("Enter")` more than once before `up`: the later downs arrive with `repeat` set, so `once()` can be proven without posting a real key.
-- When the focused view steps to the next item, focus that was on a control of the old player lands on the zoom capsule's segment, inside `.sq-morph`, not on the body.

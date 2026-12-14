@@ -1,5 +1,0 @@
-- 2026-12-14 (ui missing file): the page learns a missing file only from `items.media { variant: "original" }`'s `missing` (MissingFiles in packages/data); it asks only where `realHost.reveal` exists, so a browser, the sample library and stories without the fake host ask nothing.
-- The mock answers `missing` for any save of kind `file` (it has no media for one), so a story with the fake host and a `file` save draws it faded; the Mac core finds a `file` save's original.
-- The grid's source is wrapped once per query (`checkedSource`) and reads the store through a ref: a source that changed identity when the store arrived would reload the grid.
-- The Mac core opens a library whose `originals/` is gone (`LibraryPackage.checkFolders` lets a missing folder pass and `ensureFolders` makes it): every file-carrying save is then missing.
-- A Playwright test sends `media.ready` through the story's stand-in (`window.__missingFiles.ready`), which wraps `subscribe`: no core change is needed to prove a put-back.

@@ -1,5 +1,0 @@
-- 2026-12-13 (ui settings capture): `cleanUntrustedText` cuts at 40 graphemes by default (agents' names): a person's own folder name passes `max` 255 and is cut by CSS, or the board's long name loses its end twice.
-- The shell reaches the core itself through `configuration.commandHandler` (a `core.request` envelope): `NativeCommands.core` is how `shell.revealFolder` reads `inbox.folders` without the page naming a path.
-- Phone clients (kind `phone`: watched folders, the iPhone) never show on the Agents page (`isAgentClient`), so no surface revokes one in 1.0.
-- A Settings story can press controls by accessible name (`press`, `focus:` for a tooltip) and hold the picture with `until`; a Playwright click on an `aria-disabled` button needs `force: true`.
-- The mock's `inbox.updateFolder` keeps a fixture's `state` after a new `path`: a Locate… test checks the path, not `watching`.

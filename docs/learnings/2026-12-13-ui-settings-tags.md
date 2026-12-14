@@ -1,5 +1,0 @@
-- 2026-12-13 (ui settings tags): Settings takes the shell's `LibraryStore` as `library`; shown on its own (a story) it starts a store of its own while Tags is open (`useTagList`, tagsPage.ts), so the page always follows change events with no timer.
-- `tagName` cuts at 60 (chips); the Tags page shows `tagShownName` (cleaned, up to the contract's 100) so the tooltip holds the whole name and CSS ends the row.
-- The mock's seeded library already has tags: a Tags test calls `__settingsMock.untagAll()` first; `__settingsMock.refuse(command, error)` throws a real `CoreError` (with `details.reason`) once.
-- The Settings story's `press` now takes "type:<text>" and "enter" (they wait for a focused input), so a story can hold a rename refusal or a find.
-- A list row added under the Inspector's tag picker moves ArrowDown's wrap: "harbor" + ArrowDown now lands on "Manage tags…" (inspector.spec.ts adjusted).

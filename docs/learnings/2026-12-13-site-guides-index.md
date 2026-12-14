@@ -1,3 +1,0 @@
-- /guides reads `GUIDES` in apps/site/src/content/guides.tsx; a new guide is one entry there plus its `Guide guide="key"` call and a PAGES key. `src/content/guides.test.ts` fails if the list and the rendered guide pages disagree.
-- Any footer link change moves every 390 baseline with a footer (the footer wraps by a line); update with `playwright test --project=chromium --update-snapshots changed -g "390-"` after `just site-build`.
-- The 1440, 1024 and 768 baselines pass within their 0.2% tolerance after a footer or one-word change yet still draw the old words: rewrite them with `--update-snapshots=all` and check by row diff that only the intended bands moved.

@@ -1,0 +1,33 @@
+# Interface packages and stories
+
+## Base UI and React
+- Base UI 1.9 modal focus guards hand focus on a frame late and the page behind is only `aria-hidden`: a modal popup takes `holdTabInside` (Dialog.tsx) as its ref.
+- Toasts have `limit={1}`: a replaced toast stays in the DOM, `inert` and `data-limited`. Target `.sq-toast:not([data-limited]):not([data-ending-style])`. `toasts.add({ id })` with a live id updates it in place.
+- Two Base UI roots are not one floating tree: a synthetic Escape reaches every root listening on the document, and `useDismiss` stops an Escape a later panel needed. Close popups through `actionsRef`.
+- A menu unmounted in the same render that closes it gives no focus back in WebKit: keep it mounted with `open={false}`. A dialog without a Base UI trigger names its opener in `finalFocus`.
+- A focused control that unmounts or becomes `disabled` drops focus to the body: use `aria-disabled` for a control waiting on the core, and send focus to `[data-sq-focus-home]`.
+- Setting `inert` on an ancestor of the focused element drops focus at once in Chromium, before layout effects.
+- A single-select ToggleGroup lets the pressed item unpress and never reports a value of "": guard it and use a sentinel.
+- `flushSync` from an effect is deferred; hand the choice to `queueMicrotask`.
+- React StrictMode runs effect cleanups once on mount: release in cleanup, re-acquire in the effect.
+- `.sq-shell` is `position: fixed`, a stacking context: anything inside sits under body-level portals. Layers are tokens (`--sq-layer-*`); a new modal surface provides `PopupLayer` or its menus open under it.
+
+## Input
+- An assistive press arrives as a lone `click` with no pointer events: detect real input from pointer events only.
+- A held Return repeats `keydown`: buttons that act on Enter refuse `e.repeat`; a control that moves or changes what is under the pointer guards its click with `e.detail <= 1`.
+- In the focused view the Shell takes Escape, Space and arrows in the capture phase from any non-text target, open menus included.
+- Check `e.isComposing || e.keyCode === 229` before treating Enter or Escape as commit or cancel.
+- React moves a keyed node to reorder, which drops pointer capture in Chromium: a live-reordering drag listens on `window`.
+
+## Data and text
+- Every untrusted name (files, titles, tags, collections, agents) renders through `cleanName`, `tagName`, `displayName` or `cleanUntrustedText`; React text alone keeps direction and invisible characters.
+- A tag picked from a list goes to the core by its exact stored name, never the cleaned one. Cut strings for the schema in UTF-16 units but between code points.
+- `items.query` without a cursor is remembered in a ring: a per-keystroke query must debounce or it evicts the grid's cursor.
+- The grid's `RecordCache` holds records only near the visible cards: act on a whole selection after `items.get` (500 ids at most).
+- `packages/ui` cannot import `@squurl/api`: contract constants reach it as props.
+- A remembered choice is an entry in `PREFERENCES` read with `usePreference`, schemas in `zod/mini` (classic Zod would enter the page bundle).
+
+## Stories
+- Stories that load data mark `data-settling` until done; a section that loads later renders `<span data-settling hidden />`.
+- Every named export of a `*.stories.tsx` is a story: keep helpers unexported.
+- Stand-ins: `window.__useFakeHost` with `__hostMock` (`calls`, `refuse`, `hold`, `release`); many stories expose `__<name>Mock` hooks and `__remountShell()`. A story that refuses a command does so before calling the mock.

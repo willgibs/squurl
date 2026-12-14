@@ -1,3 +1,0 @@
-- A control that opens the system file picker (Add, "onAdd") must ignore the second click of a double click (`e.detail <= 1`), or the Mac app asks for files twice; Playwright's `filechooser` event counts the asks.
-- In the palette frame (`justify-content: center`) a palette wider than the frame shrinks to it rather than overflowing: between the fold point (about 820) and 900 the unfolded palette is narrower than 640 but inside the window.
-- The built toolbar (places 180, actions 156) folds the search at a window of 820 (toolbar 560) and Add's word at 660 (toolbar 400): round 15's 896 and 736 assumed a 254 px places capsule with Boards.

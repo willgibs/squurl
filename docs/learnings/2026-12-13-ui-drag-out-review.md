@@ -1,3 +1,0 @@
-- Foundation's `CharacterSet.controlCharacters` is Cc plus Cf, so it also strips direction overrides and zero-width characters, and the joiner inside an emoji sequence: a name of joined emoji comes out as separate ones.
-- In the Dragging story, `window.__dragMock.client` is the real client the logging wrapper calls by property at each call, so a test can replace its `call` to make one command fail (for example `items.get`).
-- `history.list` is both the activity and what Undo walks back: one snapshot before and after proves an action left neither.

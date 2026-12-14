@@ -1,5 +1,0 @@
-- 2026-12-13 (extension store): the extension's version comes from `AppVersion.swift` (`extensionVersion` in build-check.ts) in every mode; package.json's `version` is unused. WXT's `zip.artifactTemplate` names the store zip.
-- `checkProductionBuild(manifest, files, release)`: the third argument adds the store's rules (listing.md's short description and permission headings, the version); check-build.ts always passes it.
-- Playwright's page screenshots are 8-bit RGBA PNG; `withoutAlpha` in scripts/store-pictures.ts rewrites them as RGB with node's zlib alone.
-- A page of your own markup can borrow a built site's fonts and pictures by `context.route` on a path of the site's own origin (no CSP, no CORS).
-- The popup draws a small picture only for a capture; a right-click save keeps its glyph (EX2 decision 1).

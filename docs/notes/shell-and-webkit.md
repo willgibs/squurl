@@ -1,0 +1,27 @@
+# AppKit shell and WKWebView
+
+## WebKit inside the app
+- WKWebView paints a document white until a stylesheet or `<meta name="color-scheme">` declares `color-scheme`, even under a dark app appearance. `underPageBackgroundColor` is resolved once when set; the shell sets it again in `viewDidChangeEffectiveAppearance`.
+- `requestAnimationFrame` runs at 60 Hz on a 120 Hz display unless `PreferPageRenderingUpdatesNear60FPSEnabled` is switched off through the private feature call.
+- The web view's display link stops when the window is ordered out or the app hidden, not at alpha 0 nor off screen. An `--off-screen` copy lays the page out but never fires rAF and never delivers a `bridge.emit` to the page.
+- `takeSnapshot` with `afterScreenUpdates = false` works in a never-shown window: page pixels can be probed without the screen.
+- WKURLSchemeHandler: never call `didReceive`/`didFinish` after `stop` (crash); key live tasks by a counter, not `ObjectIdentifier`. Media error responses need the CORS headers too, or `fetch` sees "Load failed".
+- Inserting about 500 `<img>` in one frame stalls the page 100 to 400 ms; 25 a frame is clean.
+- A WKWebView drop gives the page `File`s without paths: the shell reads the drag pasteboard in `performDragOperation`, before the DOM `drop`.
+- The page must `preventDefault()` Cmd+Z outside text fields even with nothing to undo, or the menu's Undo reaches WebKit's text undo.
+
+## AppKit
+- Never call `NSApp.terminate` from a main-queue block when `applicationShouldTerminate` answers `terminateLater`: the quit's task never runs. Use `RunLoop.main.perform`.
+- `application(_:open:)` can run before `applicationDidFinishLaunching` when an open launches the app.
+- Send a test `odoc` event with `kAENoReply`; a sender awaiting a reply times out and resends.
+- The menu bar's app name is `CFBundleName`, which a generated Info.plist always derives from `PRODUCT_NAME`; the app has a written `native/App/Info.plist`.
+- A hidden `NSMenuItem` is not reliably validated: show or hide it in `menuNeedsUpdate`.
+- A window never ordered on screen delivers no mouse events through `sendEvent`, and a drag session begun from it never ends: scripted checks never begin a drag session.
+- A Debug Xcode app keeps its code in `Contents/MacOS/Squurl.debug.dylib`; Swift literals of 15 bytes or fewer are packed into instructions, so a binary grep needs a `StaticString`.
+
+## Smoke and checks
+- A check that launches the app while a person works runs the Debug app with `--off-screen`; `--smoke` uses `ServicePaths.temporary`, never the real folders. Smoke's effects go through fake `HostEffects` installed before `host.start`.
+- Smoke limits sit in one order: `worstCaseSeconds` < `watchdogSeconds` < `smoke.sh`'s `limit=`; raise them together.
+- Distributed notifications reach every process of the user: compare support folders after `realpath`.
+- A probe under `set -euo pipefail` dies on a failing `$(...)` or a `grep -q` SIGPIPE: add `|| true`.
+- The first launch of a fresh build waits on the system's scan: key a launch check to something `main.swift` does, never a sleep.

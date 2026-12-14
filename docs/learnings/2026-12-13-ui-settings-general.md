@@ -1,4 +1,0 @@
-- `shell.setAppearance` sets `NSApplication.shared.appearance`; WKWebView's `prefers-color-scheme` follows it, so the page sets no `data-scheme` in the Mac app (the smoke check proves light then dark, then gives it back to the system).
-- Settings rendered alone (a story) has no PreferencesProvider unless the story adds one: `usePreference` then falls back to one loose store per page load. The Settings story wraps General in `PreferencesProvider` with `storyPreferences()`; `window.__storyPreferencesKept` shows what was kept.
-- Boot's start call lives in `apps/mac-ui/src/hosts.ts` (`applyStoredAppearance`), so no workbench story makes it: its proof is the Vitest boot tests.
-- A bridge test that drops the `NativeCommands` it registered gets `"null"` back: the handlers hold it weakly. Keep it alive (`withExtendedLifetime`).

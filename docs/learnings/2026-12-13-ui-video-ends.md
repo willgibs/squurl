@@ -1,4 +1,0 @@
-- 2026-12-13 (ui video ends): a message over the focused view's stage goes into `.sq-focus-controls` (sized to the stage, beside the Inspector) and needs an exemption from `[data-idle] > *` or it fades with the controls.
-- The snapshot matrix takes `snap-height-<px>` beside `snap-width-<px>`: `["snap-width-640", "snap-height-420"]` is the window at its smallest.
-- FocusVideo stories read a stand-in host from `window.__videoHost` (set with `page.addInitScript`) and record opens in `window.__openedFiles`; `__opened` is already declared globally by other specs with another type.
-- A video that fails needs no file in git: a `Blob` of 64 bytes plays in neither engine (the `error` path), and an invented mime such as `video/x-squurl-unplayable` gets "" from `canPlayType` in both.

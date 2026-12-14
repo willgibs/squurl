@@ -1,3 +1,0 @@
-- 2026-12-13 (ui drag out, park pass): the grid's `RecordCache` holds records only near the visible cards; anything that acts on a whole selection must read the rest with `items.get` (at most 500 ids) before it decides by kind.
-- A name the page sends for a file is untrusted text: keep one path component (no `/`, `:`, control characters, leading dots) and take the extension from the stored file (`DragOutFiles.name`).
-- A hand-off that awaits a read must poll for the host's call in tests (`expect.poll`), not read it once after the stack goes.

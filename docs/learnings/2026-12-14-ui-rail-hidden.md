@@ -1,5 +1,0 @@
-- A menu bar item that runs a page command: add a `PageItem` to `MainMenu.viewItems` (its registry id in `representedObject`) and the id's titles to `packages/app/src/menuBar.ts`; the page describes it with `shell.setMenuItems` and runs it from `shell.menuCommand` through `paletteCommands.run(id)`.
-- `usePaletteCommands` keys its registration by id and label, so a label that turns with state ("Hide sidebar" / "Show sidebar") re-registers and the palette row turns with it.
-- Measured in a hidden NSWindow with the empty unified toolbar: the window buttons' centers sit 26 px from the top (not the board's 28); `shell.setWindowButtons` moves them by their tops from the window's top, so the system's place comes back right after a resize too.
-- The hidden rail is one CSS switch: `.sq-shell[data-rail-hidden]` sets `--sq-grid-left: 16px` and the toolbar's left to 136; the selection bar and the palette follow the token.
-- Smoke runs a menu item by its action with `NSApplication.shared.sendAction(item.action, to: item.target, from: item)`: no key or pointer event is posted.

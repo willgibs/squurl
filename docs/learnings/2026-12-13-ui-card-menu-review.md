@@ -1,4 +1,0 @@
-- 2026-12-13 (ui card menu, review): a window-wide key like Cmd+C must also skip the focused view (`state.current.focusId`) and a live text selection; the shell's key handler lets the focused view through for Cmd+Z, so later keys inherit that.
-- A menu that asks the host something when it opens (the default app, the selection's records) needs an opening counter: an answer for an earlier opening otherwise lands in the next one.
-- Both cores refuse a nested collection as a parent and the Swift core does not refuse moving a parent, so "Move into" lists the top-level collections; the dimmed row is the window's own guard.
-- A Collections-screen menu opened from the keyboard sits below its card, or above when it does not fit: in a picture it can look like the card above's menu.

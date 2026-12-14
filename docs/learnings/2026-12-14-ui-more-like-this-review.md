@@ -1,3 +1,0 @@
-- 2026-12-14 (ui more like this, review): any untrusted title shown in a new place (a chip, a toast) goes through `cleanName` in packages/app/src/shell/labels.ts; React text alone keeps control, direction and invisible characters.
-- A new button that acts on Return copies the built held-key guard (`if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault()`); a test can prove it by recording `defaultPrevented` on repeated keydowns from `page.keyboard.down` pressed twice.
-- Since NW1 the window's smallest is 720 by 500 (`snap-width-720`, `snap-height-500`); a story drawn at 640 by 420 is below it.

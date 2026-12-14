@@ -1,5 +1,5 @@
-# Which lane owns which paths. A lane edits only its own paths; anything else goes in its report.
-# docs/learnings/ is open to every lane: one new file per lane and topic, never an edit to another's.
+# Which area each path belongs to: it names branches (lane/<area>/<topic>) and the note in docs/notes/ to search.
+# A change may cross areas; one builder owns it from start to landing.
 lanes:
   foundations:
     summary: Repo skeleton, toolchain, hooks, CI, decision records, parity tooling

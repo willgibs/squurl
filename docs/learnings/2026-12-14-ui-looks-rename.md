@@ -1,5 +1,0 @@
-- Every rename-in-place field (a tag's, a collection's) goes through `useRenameField` in packages/ui (`renameField.ts`): its DOM-free `renameSession` is what the Vitest cases test; a new field uses it rather than its own onKeyDown and onBlur.
-- A Return that closes a field moves focus to a control (the pencil, the card) that a held Return's repeats would press: the hook swallows Enter repeats on window, capturing, until the key is let go.
-- The rail's mock nests one collection in every story with collections, so a rail change moves about 540 pictures (136 stories); a diff-box script over `.ui-out/results` (Playwright's bundled PNG) shows each moved only at x <= 111.
-- The shell store's start reads `items.query` too (mosaics with limit 4, the Inbox count with limit 1): refusing every `items.query` turns a story into "couldn't open your library", not the grid's error.
-- `ShellBridge.registeredCommands` lists the names on a bridge; `ShellCommandNamesTests` also scans native/Sources and native/App/Sources for `register("…")`, since ShellHost's own and AppDelegate's commands cannot be registered without a window.

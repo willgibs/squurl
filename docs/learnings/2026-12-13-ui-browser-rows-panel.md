@@ -1,3 +1,0 @@
-- The Browser page's "no browser" panel reuses the Agents fault panel classes (`sq-agents-fault*`); the "While a browser is off" group now shows only with a list.
-- Interaction specs run against the built workbench: after a source change run `pnpm --filter @squurl/workbench build` before `playwright test --project=interaction-webkit --project=interaction-chromium <file>`.
-- `browserLine` stays plain text; the row renders the never-seen line itself so the name sits in a `<bdi>` inside a one-line ellipsis clip.
