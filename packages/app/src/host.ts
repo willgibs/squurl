@@ -234,6 +234,10 @@ export interface SettingsControls {
 
 export interface HostFiles {
   readonly paths: readonly string[];
+  /** The http or https address a dropped picture came with (a browser's page or picture). */
+  readonly source?: { readonly url: string; readonly title?: string } | null;
+  /** A drop's addresses when it carried no file and no picture, each saved as a link. */
+  readonly links?: readonly { readonly url: string; readonly title?: string }[];
   /** Called once the files are added (or failed), so the host can remove temporary copies. */
   done?(): void;
 }

@@ -16,6 +16,51 @@ const REASONS: Record<AddReport["failed"][number]["reason"], [one: string, many:
   refused: ["the library refused it", "the library refused them"],
 };
 
+/** The contract's limit on an address (`HttpUrl`). */
+const ADDRESS_MAX = 4096;
+
+/**
+ * The one http or https address with a host that some pasted text is, trimmed (round 17, R17-2
+ * b); null for anything else (two words, another scheme, more than 4,096 characters).
+ */
+export function addressIn(text: string | undefined): string | null {
+  const t = (text ?? "").trim();
+  if (t.length === 0 || t.length > ADDRESS_MAX || /\s/.test(t)) return null;
+  if (!/^https?:\/\/[^/?#\\]/i.test(t)) return null;
+  try {
+    const url = new URL(t);
+    return (url.protocol === "http:" || url.protocol === "https:") && url.hostname ? t : null;
+  } catch {
+    return null;
+  }
+}
+
+/** An address the core refused (the extension's line). */
+export const ADDRESS_REFUSED = "This address can’t be saved.";
+
+/**
+ * What a paste or a drop added: "Added a link", "Added 3 links", "Added 3 items", and with a
+ * collection "Added a link to Interiors", "Added 3 items to Interiors".
+ */
+export function addedTitle(files: number, links: number, collection?: string): string {
+  const what =
+    files === 0 && links === 1
+      ? "a link"
+      : files === 0
+        ? plural(links, "link")
+        : plural(files + links, "item");
+  return collection ? `Added ${what} to ${collection}` : `Added ${what}`;
+}
+
+/** The line for saves already in the library; a link is "This link". */
+export function duplicateTitle(duplicates: AddReport["duplicates"], link: boolean): string {
+  const d = duplicates[0];
+  const where = d?.trashed ? "in the Trash" : d?.hidden ? "hidden" : "in your library";
+  if (duplicates.length !== 1)
+    return `${plural(duplicates.length, "item")} already in your library`;
+  return `${link ? "This link" : d?.name || "This item"} is already ${where}`;
+}
+
 /** One message for every file that could not be added, with the reason when they share one. */
 export function failureMessage(failed: AddReport["failed"]): string {
   const f = failed[0];

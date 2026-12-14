@@ -21,14 +21,20 @@ import WebKit
         #expect(FileIntake.folder(folder).contains(#""path":"\/Users\/you\/Shots"#))
     }
 
-    @Test func aDropIsTakenOnceAndOnlyWhileFresh() throws {
+    @Test func aDropIsTakenOnceAndOnlyWhileFresh() async throws {
         let (intake, webView, _) = makeIntake()
-        let file = URL(filePath: "/tmp/a picture.png")
-        webView.lastDrop = ([file], ProcessInfo.processInfo.systemUptime)
-        #expect(try json(intake.takeDrop())["paths"] as? [String] == ["/tmp/a picture.png"])
-        #expect(try json(intake.takeDrop())["paths"] as? [String] == [])
-        webView.lastDrop = ([file], ProcessInfo.processInfo.systemUptime - 60)
-        #expect(try json(intake.takeDrop())["paths"] as? [String] == [])
+        let board = NSPasteboard(name: NSPasteboard.Name("squurl-test-\(UUID().uuidString)"))
+        defer { board.releaseGlobally() }
+        board.clearContents()
+        board.writeObjects([URL(filePath: "/tmp/a picture.png") as NSURL])
+        webView.dropped?(board)
+        let taken = try json(await intake.takeDrop())
+        #expect(taken["paths"] as? [String] == ["/tmp/a picture.png"])
+        #expect(taken["links"] as? [Any] != nil && taken["source"] is NSNull)
+        #expect(try json(await intake.takeDrop())["paths"] as? [String] == [])
+        intake.received(board)
+        intake.now = { ProcessInfo.processInfo.systemUptime + 60 }
+        #expect(try json(await intake.takeDrop())["paths"] as? [String] == [])
     }
 
     @Test func pastedImageDataGoesThroughATemporaryFile() throws {

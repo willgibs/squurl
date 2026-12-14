@@ -34,7 +34,12 @@ describe("the table", () => {
       "notes.imageTextSeen",
       "search.recent",
       "window.appearance",
+      "inbox.arrivalsSeen",
     ]);
+    // Round 17, R17-2 d: each folder's count at the last look, per library; null before it.
+    expect(PREFERENCES.arrivalsSeen.fallback).toBeNull();
+    expect(readPreference(PREFERENCES.arrivalsSeen, '{"wf_1":3}')).toEqual({ wf_1: 3 });
+    expect(readPreference(PREFERENCES.arrivalsSeen, '{"wf_1":"3"}')).toBeNull();
     // Decision 5: the key is `search.recent:` and the library's id from library.info, unchanged.
     const key = perLibrary(PREFERENCES.recentSearches, "lib_01JD7Z0000000000000000000A").key;
     expect(key).toBe("search.recent:lib_01JD7Z0000000000000000000A");

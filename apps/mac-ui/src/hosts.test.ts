@@ -72,6 +72,32 @@ test("intake asks the shell for paths and releases a pasted temporary file", asy
   expect(seen.filter(([c]) => c === "shell.releasePasted")).toHaveLength(1);
 });
 
+test("a drop passes on the address beside a picture and the addresses alone", async () => {
+  const answers = [
+    {
+      paths: ["/tmp/k/Pasted image.png"],
+      release: "tok-2",
+      source: { url: "https://e.com/p", title: "P" },
+      links: [],
+    },
+    { paths: [], release: null, source: null, links: [{ url: "https://e.com/a", title: "A" }] },
+  ];
+  const { bridge, seen } = fakeBridge(async (command) =>
+    command === "shell.takeDrop" ? JSON.stringify(answers.shift()) : "null",
+  );
+  const intake = macIntake(bridge);
+  const picture = await intake.drop();
+  expect(picture.source).toEqual({ url: "https://e.com/p", title: "P" });
+  expect(picture.links).toBeUndefined();
+  picture.done?.();
+  const links = await intake.drop();
+  expect(links.source).toBeUndefined();
+  expect(links.links).toEqual([{ url: "https://e.com/a", title: "A" }]);
+  await vi.waitFor(() =>
+    expect(seen).toContainEqual(["shell.releasePasted", JSON.stringify({ release: "tok-2" })]),
+  );
+});
+
 test("opened files are taken with shell.takeOpened when shell.filesOpened is heard", async () => {
   const { bridge, emit, listeners, seen } = fakeBridge(async (command) =>
     JSON.stringify(

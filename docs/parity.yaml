@@ -11,12 +11,16 @@ rows:
       - "a drop dock"
       - "canvases"
     lane: ui
-    status: in-progress
-    note: "Files dropped on the window are tested. Missing: the page takes a drag only when it carries files (Shell.tsx), so a dropped link or a picture dragged from a browser is ignored; files dropped on a collection in the rail still go to the whole library. No test of either."
+    status: done
+    note: "Done by tests down to the system's edge (round 17, R17-2 a): DropContentTests read a private pasteboard in the shell's order (files, promised files, picture data with its address, addresses alone); the interaction tests drop files, links and files on a collection's row, card and open grid. Receiving a browser's promised files needs a real drag: a hand check for Will, NOT PROVEN BY A SCRIPT."
     tests:
       - native/Tests/SquurlShellTests/FileIntakeTests.swift
+      - native/Tests/SquurlShellTests/DropContentTests.swift
       - apps/mac-ui/src/hosts.test.ts
+      - packages/data/src/ingest.test.ts
+      - packages/app/src/shell/dropIn.test.ts
       - apps/workbench/tests/interaction/shell.spec.ts
+      - apps/workbench/tests/interaction/capture-by-hand.spec.ts
   - id: capture.paste
     area: capture
     title: "Paste a picture, a picture file or a web address anywhere outside a text field to add it."
@@ -25,12 +29,14 @@ rows:
       - "a prompt for a link found on the clipboard when the window comes forward"
       - "a preview of the page behind a link"
     lane: ui
-    status: in-progress
-    note: "A pasted picture or file is tested. Missing: the paste handler takes files only, so a pasted web address adds nothing; no test of one."
+    status: done
+    note: 'A pasted picture, a file or one web address (round 17, R17-2 b: saved as a link, "Added a link") is tested. The real pasteboard from a browser is a hand check for Will, NOT PROVEN BY A SCRIPT.'
     tests:
       - native/Tests/SquurlShellTests/FileIntakeTests.swift
       - apps/mac-ui/src/hosts.test.ts
+      - packages/app/src/shell/dropIn.test.ts
       - apps/workbench/tests/interaction/shell.spec.ts
+      - apps/workbench/tests/interaction/capture-by-hand.spec.ts
   - id: capture.save-url
     area: capture
     title: "Save a web address from the window, the browser extension, an agent or the command line: it is kept as a link with its address and the page it was found on, and opens in the browser. The extension can also keep a picture of the visible page."

@@ -1,6 +1,6 @@
 // Getting files in: dropped, pasted or picked files become `items.add` data inputs, sent in as
 // few calls as the contract allows (200 inputs and 32 MiB per request, about 20 MB per file).
-import type { ActivityID, AddDataInput, ItemID } from "@squurl/api/types";
+import type { ActivityID, AddDataInput, AddInput, CollectionID, ItemID } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
 import { chunk, LIMITS } from "./limits.ts";
 
@@ -25,6 +25,22 @@ export interface AddReport {
     message?: string;
   }[];
   activityIds: ActivityID[];
+  /** Duplicates put into the collection afterwards (`collections.addItems`); 0 without one. */
+  filed?: number;
+}
+
+/** An address to save, with the name a drag gave it. */
+export interface IngestLink {
+  readonly url: string;
+  readonly title?: string | undefined;
+}
+
+/** Where a drop is going, and what it came with. */
+export interface AddOptions {
+  /** Also put every new item, and every duplicate not in the Trash, into this collection. */
+  collectionId?: CollectionID | undefined;
+  /** The address the files came from (a picture dragged out of a browser). */
+  source?: IngestLink | null | undefined;
 }
 
 const EXT_MIME: Record<string, string> = {
@@ -65,7 +81,7 @@ const messageOf = (error: unknown): string =>
 const OVERHEAD = 64 * 1024;
 const PER_INPUT = 1024;
 
-export interface AddFilesOptions {
+export interface AddFilesOptions extends AddOptions {
   /** Called with each input as it is sent (hosts that show media before the core does). */
   onInput?(input: AddDataInput, file: IngestFile): void;
 }
@@ -77,7 +93,11 @@ const baseName = (path: string): string => path.slice(path.lastIndexOf("/") + 1)
  * files are (the Mac app): the core copies them, so no bytes pass through the page. Only the app
  * and the CLI may add by path. Never throws for one bad file; see the report.
  */
-export async function addPaths(client: CoreClient, paths: readonly string[]): Promise<AddReport> {
+export async function addPaths(
+  client: CoreClient,
+  paths: readonly string[],
+  options: AddOptions = {},
+): Promise<AddReport> {
   const report: AddReport = { added: [], duplicates: [], failed: [], activityIds: [] };
   const media: string[] = [];
   for (const path of paths) {
@@ -87,7 +107,8 @@ export async function addPaths(client: CoreClient, paths: readonly string[]): Pr
   for (const group of chunk(media, LIMITS.addInputs)) {
     try {
       const res = await client.call("items.add", {
-        inputs: group.map((path) => ({ kind: "file" as const, path })),
+        inputs: group.map((path) => ({ kind: "file" as const, path, ...sourceOf(options) })),
+        ...into(options),
       });
       if (res.activityId) report.activityIds.push(res.activityId);
       for (const o of res.outcomes) {
@@ -103,7 +124,7 @@ export async function addPaths(client: CoreClient, paths: readonly string[]): Pr
       }
     }
   }
-  return report;
+  return fileDuplicates(client, report, options.collectionId);
 }
 
 /** Adds media files to the library. Never throws for one bad file; see the report. */
@@ -122,7 +143,10 @@ export async function addFiles(
     batch = [];
     bytes = OVERHEAD;
     try {
-      const res = await client.call("items.add", { inputs: sent.map((b) => b.input) });
+      const res = await client.call("items.add", {
+        inputs: sent.map((b) => b.input),
+        ...into(options),
+      });
       if (res.activityId) report.activityIds.push(res.activityId);
       for (const o of res.outcomes) {
         const name = sent[o.index]?.file.name ?? "";
@@ -161,6 +185,7 @@ export async function addFiles(
       mime,
       base64,
       ...(file.name ? { fileName: file.name.slice(0, 255) } : {}),
+      ...sourceOf(options),
     };
     const size = base64.length + PER_INPUT + (input.fileName?.length ?? 0) * 3;
     if (batch.length >= LIMITS.addInputs || bytes + size > LIMITS.requestBytes) await send();
@@ -169,5 +194,86 @@ export async function addFiles(
     options.onInput?.(input, file);
   }
   await send();
+  return fileDuplicates(client, report, options.collectionId);
+}
+
+/**
+ * Saves addresses as links (`items.add` url inputs with the core's default, `link`: nothing is
+ * fetched), 200 to a call. A duplicate is named by its title, else its address.
+ */
+export async function addLinks(
+  client: CoreClient,
+  links: readonly IngestLink[],
+  options: Pick<AddOptions, "collectionId"> = {},
+): Promise<AddReport> {
+  const report: AddReport = { added: [], duplicates: [], failed: [], activityIds: [] };
+  for (const group of chunk(links, LIMITS.addInputs)) {
+    const name = (l: IngestLink | undefined) => l?.title || l?.url || "";
+    try {
+      const inputs: AddInput[] = group.map((l) => ({
+        kind: "url",
+        url: l.url,
+        ...(l.title ? { title: l.title } : {}),
+      }));
+      const res = await client.call("items.add", { inputs, ...into(options) });
+      if (res.activityId) report.activityIds.push(res.activityId);
+      for (const o of res.outcomes) {
+        const n = name(group[o.index]);
+        if (o.status === "added") report.added.push(o.id);
+        else if (o.status === "duplicate") {
+          report.duplicates.push({ id: o.id, name: n, trashed: o.trashed, hidden: o.hidden });
+        } else report.failed.push({ name: n, reason: "refused", message: o.error.message });
+      }
+    } catch (error) {
+      for (const l of group) {
+        report.failed.push({ name: name(l), reason: "refused", message: messageOf(error) });
+      }
+    }
+  }
+  return fileDuplicates(client, report, options.collectionId);
+}
+
+const into = (o: AddOptions) => (o.collectionId ? { collectionId: o.collectionId } : {});
+
+const sourceOf = (o: AddOptions) =>
+  o.source
+    ? { sourceUrl: o.source.url, ...(o.source.title ? { sourceTitle: o.source.title } : {}) }
+    : {};
+
+/**
+ * Neither core puts a duplicate into the call's collection, so the duplicates not in the Trash
+ * are filed by `collections.addItems` (its activity joins the report's, for one Undo). A failed
+ * filing leaves them unfiled; `filed` counts the ones that were.
+ */
+async function fileDuplicates(
+  client: CoreClient,
+  report: AddReport,
+  collectionId: CollectionID | undefined,
+): Promise<AddReport> {
+  if (!collectionId) return report;
+  report.filed = 0;
+  const ids = report.duplicates.filter((d) => !d.trashed).map((d) => d.id);
+  for (const part of chunk(ids, LIMITS.ids)) {
+    try {
+      const res = await client.call("collections.addItems", { id: collectionId, itemIds: part });
+      if (res.activityId) report.activityIds.push(res.activityId);
+      report.filed += part.length - res.missing.length;
+    } catch {
+      // Left unfiled: the duplicate line says they are already in the library.
+    }
+  }
   return report;
+}
+
+/** Two reports as one (a drop that carried files and links). */
+export function joinReports(a: AddReport, b: AddReport): AddReport {
+  return {
+    added: [...a.added, ...b.added],
+    duplicates: [...a.duplicates, ...b.duplicates],
+    failed: [...a.failed, ...b.failed],
+    activityIds: [...a.activityIds, ...b.activityIds],
+    ...(a.filed !== undefined || b.filed !== undefined
+      ? { filed: (a.filed ?? 0) + (b.filed ?? 0) }
+      : {}),
+  };
 }

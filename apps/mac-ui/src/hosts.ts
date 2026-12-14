@@ -38,6 +38,9 @@ interface Paths {
   paths: string[];
   /** A pasted image the shell wrote to a temporary file; released once it is added. */
   release: string | null;
+  /** `shell.takeDrop` only: the address beside a dropped picture, and the addresses alone. */
+  source?: { url: string; title?: string } | null;
+  links?: { url: string; title?: string }[];
 }
 
 /**
@@ -46,9 +49,13 @@ interface Paths {
  */
 export function macIntake(bridge: SquurlBridge): HostIntake {
   const ask = async (command: string): Promise<HostFiles> => {
-    const { paths, release } = JSON.parse(await bridge.request(command, "{}")) as Paths;
+    const { paths, release, source, links } = JSON.parse(
+      await bridge.request(command, "{}"),
+    ) as Paths;
     return {
       paths,
+      ...(source ? { source } : {}),
+      ...(links?.length ? { links } : {}),
       done: () => {
         if (release) {
           void bridge.request("shell.releasePasted", JSON.stringify({ release })).catch(() => {});

@@ -72,6 +72,15 @@ export const PREFERENCES = {
    * newer build wrote shows "System" and is kept until the person chooses again.
    */
   appearance: entry<Appearance>("window.appearance", z.enum(APPEARANCES), "system"),
+  /**
+   * Each watched folder's `added` at the last look (round 17, R17-2 d), so what arrived while
+   * Squurl was closed is said once; null before the first look. Per library: `perLibrary`.
+   */
+  arrivalsSeen: entry<Record<string, number> | null>(
+    "inbox.arrivalsSeen",
+    z.nullable(z.record(z.string(), z.number())),
+    null,
+  ),
 } as const;
 
 /** The stored appearance as the host keeps it at the start (boot's call, before the first render). */
