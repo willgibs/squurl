@@ -49,6 +49,8 @@ interface Carry {
   seeds?: number[];
   links?: string[];
   steps: ("dragenter" | "dragover" | "drop" | "dragleave")[];
+  /** More types on the drag, as a browser lists them beside a link. */
+  data?: Record<string, string>;
 }
 
 /** A drag from outside the window, as the page sees it. */
@@ -63,6 +65,7 @@ async function carry(page: Page, c: Carry): Promise<void> {
       dt.items.add(new File([bytes], `drop-${s}.png`, { type: "image/png" }));
     }
     if (o.links) dt.setData("text/uri-list", o.links.join("\r\n"));
+    for (const [type, value] of Object.entries(o.data ?? {})) dt.setData(type, value);
     const el = [...document.querySelectorAll(o.over)].find(
       (e) => o.text === undefined || e.textContent?.includes(o.text),
     );
@@ -208,6 +211,31 @@ test("files on a collection's card on the Collections screen are filed", async (
   await carry(page, { over: card, text: "Interiors", seeds: [31, 32, 33], steps: ["drop"] });
   await expect(page.getByText("Added 3 items to Interiors")).toBeVisible();
   await expect.poll(() => countOf(page, "Interiors")).toBe(before + 3);
+});
+
+test("the words by the pointer count files only: one link of three types has no number", async ({
+  page,
+}) => {
+  const url = "https://journal.example.org/notes/grids";
+  await carry(page, {
+    over: ROW,
+    text: "Interiors",
+    data: {
+      "text/uri-list": url,
+      "text/plain": url,
+      "text/html": `<a href="${url}">Grids</a>`,
+    },
+    steps: ["dragenter", "dragover"],
+  });
+  await expect(page.locator(".sq-shell-drop-pointer")).toHaveText("Add to Interiors");
+  await carry(page, { over: ROW, text: "Interiors", steps: ["dragleave"] });
+  await carry(page, {
+    over: ROW,
+    text: "Interiors",
+    seeds: [41],
+    steps: ["dragenter", "dragover"],
+  });
+  await expect(page.locator(".sq-shell-drop-pointer")).toHaveText("Add 1 item to Interiors");
 });
 
 test("files anywhere on an open collection's grid are filed into it", async ({ page }) => {

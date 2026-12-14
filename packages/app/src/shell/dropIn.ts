@@ -69,6 +69,14 @@ export function dropTarget(
 }
 
 /** The words by the pointer over a collection: "Add 3 items to Interiors", or with no count given. */
+/**
+ * How many files a drag from outside carries: its entries of kind "file". One dragged link lists
+ * several types (uri-list, plain text, html), none of them a file, so it counts 0.
+ */
+export function draggedFiles(items: ArrayLike<{ kind: string }> | undefined): number {
+  return Array.from(items ?? []).filter((item) => item.kind === "file").length;
+}
+
 export function dropWords(into: DropInto, count: number): string {
   return count > 0 ? `Add ${plural(count, "item")} to ${into.name}` : `Add to ${into.name}`;
 }

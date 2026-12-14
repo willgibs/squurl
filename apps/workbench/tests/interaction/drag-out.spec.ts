@@ -301,6 +301,8 @@ test.describe("with a host that drags out", () => {
     await expect(held(page)).toHaveCount(0);
     // The drag could not begin: the window takes drops again, and the next drag works.
     await page.evaluate(() => window.__dragOut?.fail?.(new Error("badRequest")));
+    // The read that failed is said, once (FX1, A).
+    await expect(page.getByText("Could not drag: refused")).toHaveCount(1);
     await dropFile(page, true);
     await expect.poll(async () => (await writes(page)).length).toBeGreaterThan(0);
     await lift(page, 2);

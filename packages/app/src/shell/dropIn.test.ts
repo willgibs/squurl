@@ -1,7 +1,7 @@
 import type { ActivityID, CollectionID, ItemID } from "@squurl/api/types";
 import type { AddReport } from "@squurl/data";
 import { describe, expect, it } from "vitest";
-import { addedToasts, droppedLinks, dropWords, pastedAddress } from "./dropIn.ts";
+import { addedToasts, draggedFiles, droppedLinks, dropWords, pastedAddress } from "./dropIn.ts";
 import { addedTitle, addressIn, duplicateTitles } from "./messages.ts";
 
 const data = (entries: Record<string, string>) =>
@@ -214,6 +214,15 @@ describe("the words of a save by hand", () => {
 
   it("the label by the pointer, with and without a count", () => {
     expect(dropWords(INTERIORS, 3)).toBe("Add 3 items to Interiors");
+    expect(dropWords(INTERIORS, 1)).toBe("Add 1 item to Interiors");
     expect(dropWords(INTERIORS, 0)).toBe("Add to Interiors");
+  });
+
+  it("counts the files a drag carries, never a link's several types", () => {
+    const kinds = (...k: string[]) => k.map((kind) => ({ kind }));
+    expect(draggedFiles(kinds("string", "string", "string"))).toBe(0);
+    expect(draggedFiles(kinds("file"))).toBe(1);
+    expect(draggedFiles(kinds("file", "string", "file", "file"))).toBe(3);
+    expect(draggedFiles(undefined)).toBe(0);
   });
 });
