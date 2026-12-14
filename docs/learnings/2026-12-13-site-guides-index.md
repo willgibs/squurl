@@ -1,0 +1,2 @@
+- /guides reads `GUIDES` in apps/site/src/content/guides.tsx; a new guide is one entry there plus its `Guide guide="key"` call and a PAGES key. `src/content/guides.test.ts` fails if the list and the rendered guide pages disagree.
+- Any footer link change moves every 390 baseline with a footer (the footer wraps by a line); update with `playwright test --project=chromium --update-snapshots changed -g "390-"` after `just site-build`.
