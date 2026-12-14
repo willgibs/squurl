@@ -42,6 +42,7 @@ import {
   History,
   LayoutGrid,
   type LucideIcon,
+  Search as SearchIcon,
   TagIcon,
   TagX,
   X,
@@ -58,6 +59,7 @@ import {
 } from "react";
 import { DatePicker } from "./DatePicker.tsx";
 import { marked, usePickList } from "./PickList.tsx";
+import { searchButtonName, searchCount } from "./toolbarFold.ts";
 import { kindsChip } from "./views.ts";
 
 /** What the capsule needs beyond the words and the kinds (lane VB's chip). */
@@ -99,6 +101,8 @@ export interface SearchCapsuleProps extends SearchConditions {
   kindIcon: LucideIcon;
   tag: string | null;
   onClearTag(): void;
+  /** Round 15: the toolbar is too narrow for the field, so the search is a button. */
+  folded?: boolean;
 }
 
 /** The typed words keep at least this much of the capsule (decision 1, c). */
@@ -199,6 +203,12 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
   // The picker of chosen dates (round 13, w1), open in place of the list; `words` are the words
   // with the `added:` form it took out of them (Back puts them back), absent when a chip opened it.
   const [dates, setDates] = useState<{ span: DateSpan; words?: string } | null>(null);
+  // Round 15: folded, the search is a button until it is opened across the toolbar.
+  const folded = p.folded === true;
+  const [opened, setOpened] = useState(false);
+  const shut = folded && !opened;
+  const button = useRef<HTMLButtonElement>(null);
+  const refocus = useRef(false);
 
   // The chips in the order shown: tags and collections, the kinds (lane VB's chip), the rest.
   const kindsCondition: Condition | null =
@@ -325,6 +335,13 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
       e.preventDefault();
       e.stopPropagation();
     };
+    // Opened across, Escape folds it (after closing its list); its conditions and words stay.
+    if (folded && opened && e.key === "Escape" && !open && dates === null) {
+      take();
+      refocus.current = true;
+      setOpened(false);
+      return;
+    }
     if (e.target === input.current) {
       const atStart = input.current.selectionStart === 0 && input.current.selectionEnd === 0;
       if (open && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
@@ -419,6 +436,56 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
       el.removeEventListener("blur", onBlur);
     };
   }, []);
+  // Round 15: any way into the field opens the folded search (⌘F, the palette, a chip's remove);
+  // widened past the fold point, it is the field again.
+  const foldedNow = useRef(folded);
+  foldedNow.current = folded;
+  useEffect(() => {
+    const el = input.current;
+    if (!el) return;
+    const onFocus = () => {
+      if (foldedNow.current) setOpened(true);
+    };
+    el.addEventListener("focus", onFocus);
+    return () => el.removeEventListener("focus", onFocus);
+  }, []);
+  useEffect(() => {
+    if (!folded) setOpened(false);
+  }, [folded]);
+  // Opened, a click outside or Tab out folds it. Its own menus ("+N") are not outside.
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = root.current;
+    if (!folded || !opened || !el) return;
+    const outside = (t: EventTarget | null) =>
+      t instanceof Node && !el.contains(t) && !(t instanceof Element && t.closest(".sq-menu"));
+    const onDown = (e: PointerEvent) => {
+      if (outside(e.target)) setOpened(false);
+    };
+    const onOut = (e: FocusEvent) => {
+      if (outside(e.relatedTarget)) setOpened(false);
+    };
+    document.addEventListener("pointerdown", onDown, true);
+    el.addEventListener("focusout", onOut);
+    return () => {
+      document.removeEventListener("pointerdown", onDown, true);
+      el.removeEventListener("focusout", onOut);
+    };
+  }, [folded, opened]);
+  // Folded and shut, the field stays in the page (so focusing it opens it) but out of the tab
+  // order and out of the accessibility tree; Escape gives the focus back to the button.
+  useLayoutEffect(() => {
+    const cap = input.current?.closest<HTMLElement>(".sq-search");
+    if (!cap) return;
+    cap.toggleAttribute("aria-hidden", shut);
+    for (const c of cap.querySelectorAll<HTMLElement>("input, button")) {
+      if (shut) c.tabIndex = -1;
+      else if (c === input.current || c.classList.contains("sq-search-clear"))
+        c.removeAttribute("tabindex");
+    }
+    if (shut && refocus.current) button.current?.focus();
+    refocus.current = false;
+  });
   // Leaving the field keeps a search with words or chips as a recent one, and closes the list.
   const remembered = useRef({ search: all(), remember: p.onRemember });
   remembered.current = { search: all(), remember: p.onRemember };
@@ -509,10 +576,42 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
   };
   // The scope chip shows once a search starts: focus, words or a chip of this lane (lane VB's
   // kinds alone keep the capsule as it was built).
-  const chipsShown = p.scope !== null && (focused || p.search !== "" || p.chips.length > 0);
+  const chipsShown =
+    !shut && p.scope !== null && (focused || p.search !== "" || p.chips.length > 0);
+  // Folded, the button counts what the search holds: each chip, and the words as one more.
+  const count = searchCount(
+    ordered.length +
+      (p.tag !== null ? 1 : 0) +
+      (p.scope !== null && (p.search !== "" || p.chips.length > 0) ? 1 : 0),
+    p.search,
+  );
 
   return (
-    <div className="sq-shell-search">
+    <div
+      ref={root}
+      className={folded ? "sq-shell-search sq-shell-search-folded" : "sq-shell-search"}
+      data-open={folded && opened ? "" : undefined}
+    >
+      {shut ? (
+        <Tooltip content="Search (⌘F)">
+          <button
+            ref={button}
+            type="button"
+            className="sq-unbutton sq-glass sq-shell-search-button"
+            data-shape="capsule"
+            data-pressed={count > 0 ? "" : undefined}
+            aria-label={searchButtonName(count)}
+            onClick={() => input.current?.focus()}
+          >
+            <Icon icon={SearchIcon} />
+            {count > 0 ? (
+              <span className="sq-shell-search-count" aria-hidden="true">
+                {count}
+              </span>
+            ) : null}
+          </button>
+        </Tooltip>
+      ) : null}
       <SearchField
         label="Search this view"
         // DERIVED: only text search exists in the core today, so the placeholder says so.
@@ -523,7 +622,7 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
         // With a chip the capsule's clear button shows and clears words and chips (decision 8).
         onClear={ordered.length > 0 || chipsShown ? p.onClearAll : undefined}
         inputRef={setInput}
-        {...(fit.wide ? { className: "sq-shell-search-wide" } : {})}
+        {...(fit.wide && !folded ? { className: "sq-shell-search-wide" } : {})}
       >
         {chipsShown && p.scope !== null ? (
           <Chip
@@ -538,7 +637,7 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
             }}
           />
         ) : null}
-        {p.tag !== null ? (
+        {p.tag !== null && !shut ? (
           <Tag
             className="sq-shell-tag-token"
             onRemove={p.onClearTag}
@@ -547,8 +646,8 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
             <span className="sq-shell-tag-token-text">{p.tag}</span>
           </Tag>
         ) : null}
-        {ordered.map(chipFor)}
-        {hidden.length > 0 ? (
+        {shut ? null : ordered.map(chipFor)}
+        {hidden.length > 0 && !shut ? (
           <Menu>
             <Tooltip content={also}>
               <MenuTrigger

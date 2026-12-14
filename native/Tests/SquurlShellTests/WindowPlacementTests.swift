@@ -76,6 +76,39 @@ import WebKit
         #expect(back.size == CGSize(width: 640, height: 452))
     }
 
+    /// The window never narrows past 720 by 500 (round 15): the toolbar is whole from there up.
+    @Test func theMinimumIs720By500() {
+        #expect(ShellChrome.minimumContentSize == CGSize(width: 720, height: 500))
+    }
+
+    /// A frame saved at an older, smaller minimum opens at the minimum, at its own top-left.
+    @Test func aSmallSavedFrameGrowsFromItsTopLeft() {
+        let minimum = CGSize(width: 720, height: 500)
+        let small = CGRect(x: 2000, y: 300, width: 640, height: 420)
+        let grown = WindowPlacement.restore(
+            small, screens: screens, primary: primary, minimum: minimum)
+        #expect(grown == CGRect(x: 2000, y: 220, width: 720, height: 500))
+    }
+
+    /// Wide enough but too short: only its height grows, its top edge stays.
+    @Test func aShortSavedFrameGrowsOnlyInHeight() {
+        let minimum = CGSize(width: 720, height: 500)
+        let short = CGRect(x: 100, y: 300, width: 1000, height: 420)
+        let grown = WindowPlacement.restore(
+            short, screens: screens, primary: primary, minimum: minimum)
+        #expect(grown == CGRect(x: 100, y: 220, width: 1000, height: 500))
+    }
+
+    /// A small frame whose grown self would leave its screen is refitted onto the main one.
+    @Test func aSmallFrameThatCannotGrowInPlaceIsRefitted() {
+        let minimum = CGSize(width: 720, height: 500)
+        let corner = CGRect(x: 1000, y: 0, width: 640, height: 420)
+        let back = WindowPlacement.restore(
+            corner, screens: [primary], primary: primary, minimum: minimum)
+        #expect(back.size == minimum)
+        #expect(primary.contains(back))
+    }
+
     /// No saved frame, or a damaged one: nothing to restore, so the window opens at its default.
     @Test func noSavedFrameOpensAtTheDefault() throws {
         let folder = FileManager.default.temporaryDirectory.appending(

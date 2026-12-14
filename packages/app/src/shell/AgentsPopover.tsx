@@ -319,40 +319,43 @@ export function AgentsPopoverContent({
       >
         {paused ? (a.resuming ? "Resuming…" : "Resume all") : a.pausing ? "Pausing…" : "Pause all"}
       </Button>
-      {a.connected.length > 0 ? (
-        <ul className="sq-shell-agents-apps">
-          {a.connected.map((app) => (
-            <li key={app.id} className="sq-shell-agents-app">
-              <span className="sq-activity-tile" aria-hidden="true">
-                {tileLetter(app.name)}
-              </span>
-              <bdi className="sq-shell-agents-name">
-                {cleanUntrustedText(app.name) || "Unnamed app"}
-              </bdi>
-              <span className="sq-shell-agents-state">
-                <span
-                  className={app.working ? "sq-agents-dot" : "sq-shell-agents-dot"}
-                  aria-hidden="true"
-                />
-                {app.working ? "Working now" : "Connected"}
-              </span>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      {a.rows.length > 0 ? (
-        <>
-          {a.connected.length > 0 ? <hr className="sq-menu-separator" /> : null}
-          <h3 id={label} className="sq-menu-group-label sq-shell-agents-label">
-            Just now
-          </h3>
-          <ul className="sq-shell-agents-done" aria-labelledby={label}>
-            {a.rows.map((r) => (
-              <Done key={r.key} row={r} onUndo={a.undo} />
+      {/* Round 15: between the head and the foot, the apps and "Just now" scroll as one. */}
+      <div className="sq-shell-agents-middle">
+        {a.connected.length > 0 ? (
+          <ul className="sq-shell-agents-apps">
+            {a.connected.map((app) => (
+              <li key={app.id} className="sq-shell-agents-app">
+                <span className="sq-activity-tile" aria-hidden="true">
+                  {tileLetter(app.name)}
+                </span>
+                <bdi className="sq-shell-agents-name">
+                  {cleanUntrustedText(app.name) || "Unnamed app"}
+                </bdi>
+                <span className="sq-shell-agents-state">
+                  <span
+                    className={app.working ? "sq-agents-dot" : "sq-shell-agents-dot"}
+                    aria-hidden="true"
+                  />
+                  {app.working ? "Working now" : "Connected"}
+                </span>
+              </li>
             ))}
           </ul>
-        </>
-      ) : null}
+        ) : null}
+        {a.rows.length > 0 ? (
+          <>
+            {a.connected.length > 0 ? <hr className="sq-menu-separator" /> : null}
+            <h3 id={label} className="sq-menu-group-label sq-shell-agents-label">
+              Just now
+            </h3>
+            <ul className="sq-shell-agents-done" aria-labelledby={label}>
+              {a.rows.map((r) => (
+                <Done key={r.key} row={r} onUndo={a.undo} />
+              ))}
+            </ul>
+          </>
+        ) : null}
+      </div>
       <div className="sq-shell-agents-foot">
         <span>{ACTIVITY_KEPT}</span>
         <button

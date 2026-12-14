@@ -338,7 +338,24 @@
   border-radius: 3px;
   background: var(--sq-text-secondary);
 }
-.sq-shell-agents-pop > hr.sq-menu-separator {
+/* Round 15: the popover never comes nearer than 24 px to the window's foot (it opens 8 px under
+   the toolbar); its head and foot stay and the middle scrolls. */
+.sq-shell-agents-pop {
+  grid-template-rows: 36px minmax(0, auto) auto;
+  align-content: start;
+  max-height: calc(100vh - var(--sq-toolbar-top) - var(--sq-control-lg) - 8px - 24px);
+}
+.sq-shell-agents-middle {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.sq-shell-agents-middle:empty {
+  display: none;
+}
+.sq-shell-agents-middle > hr.sq-menu-separator {
   border: 0;
 }
 .sq-shell-agents-label {
@@ -1661,6 +1678,84 @@
 .sq-shell-toolbar-wrap
   .sq-toolbar:has(.sq-shell-search-wide):not(:has(.sq-agent-capsule:not([data-folded]))) {
   grid-template-columns: max-content minmax(200px, 1fr) max-content;
+}
+/* Round 15, option C: under the first fold point (the toolbar's own width, ShellToolbar.tsx) the
+   search is a 40 px glass button 12 px before the actions capsule; opened, it lies across the
+   toolbar from its left edge to the actions capsule, over the places. */
+.sq-shell-toolbar-wrap .sq-toolbar.sq-shell-toolbar.sq-shell-toolbar-folded {
+  grid-template-columns: max-content minmax(0, 1fr) max-content;
+}
+.sq-shell-toolbar-folded > :first-child {
+  grid-area: 1 / 1;
+}
+.sq-shell-toolbar-folded > :nth-child(2) {
+  display: flex;
+  grid-area: 1 / 2;
+  justify-content: flex-end;
+  min-width: 0;
+}
+.sq-shell-toolbar-folded > :last-child {
+  grid-area: 1 / 3;
+}
+.sq-shell-toolbar-folded > :nth-child(2):has(.sq-shell-search[data-open]) {
+  grid-column: 1 / 3;
+  z-index: 1;
+}
+.sq-shell-search-folded:not([data-open]) {
+  width: auto;
+}
+.sq-shell-search-folded:not([data-open]) > .sq-search {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  opacity: 0;
+  pointer-events: none;
+}
+.sq-shell-search-folded[data-open] > .sq-search {
+  background: var(--sq-glass-overlay-tint);
+  -webkit-backdrop-filter: var(--sq-blur-overlay);
+  backdrop-filter: var(--sq-blur-overlay);
+  box-shadow: var(--sq-focus-ring), var(--sq-overlay-shadow);
+}
+.sq-shell-search-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  box-sizing: border-box;
+  min-width: var(--sq-control-lg);
+  height: var(--sq-control-lg);
+  padding: 0 12px;
+  color: var(--sq-text-on-glass);
+}
+.sq-shell-search-button:not([data-pressed]) {
+  padding: 0;
+}
+.sq-shell-search-button:focus-visible {
+  outline: none;
+  box-shadow: var(--sq-focus-ring), var(--sq-glass-shadow);
+}
+/* Holding something: the pressed segment's fill, and a neutral count. */
+.sq-shell-search-button[data-pressed] {
+  background: var(--sq-fill-segment-on);
+  box-shadow: var(--sq-segment-on-shadow);
+  color: var(--sq-text-primary);
+}
+.sq-shell-search-button[data-pressed]:focus-visible {
+  box-shadow: var(--sq-focus-ring), var(--sq-segment-on-shadow);
+}
+.sq-shell-search-count {
+  font: var(--sq-type-ui);
+  font-weight: var(--sq-weight-medium);
+  font-variant-numeric: tabular-nums;
+}
+/* Under the second fold point Add is its icon alone: an ink circle the button's height. */
+.sq-button.sq-shell-add-icon {
+  width: var(--sq-control-md);
+  padding: 0;
 }
 .sq-shell-search-chip {
   flex: none;
