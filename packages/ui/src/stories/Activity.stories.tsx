@@ -178,6 +178,8 @@ interface Args {
   filter?: string;
   /** The page's filter, when not the three apps every story has. */
   filterApps?: { id: string; name: string }[];
+  /** Board R13-2 A: the history cannot be read. */
+  unreadable?: boolean;
 }
 
 function Story({
@@ -187,6 +189,7 @@ function Story({
   page = false,
   filter,
   filterApps,
+  unreadable = false,
 }: Args): ReactElement {
   const heading = useRef<HTMLHeadingElement>(null);
   const feed = {
@@ -196,6 +199,7 @@ function Story({
     now: NOW,
     timeZone: "UTC",
     kept: KEPT,
+    ...(unreadable ? { status: "error" as const, onRetry: noop } : {}),
   };
   const notices = notice ? [{ id: "n1", text: notice }] : [];
   return (
@@ -288,6 +292,12 @@ export const PageOneApp: S = {
 };
 /** R8-6 B with nothing yet (the column's empty state). */
 export const PageEmpty: S = { args: { page: true, sessions: [] } };
+
+/** Board R13-2 A: the history cannot be read; one panel with Try again, and no "Show all". */
+export const Unreadable: S = { args: { sessions: [], unreadable: true } };
+
+/** NOT DRAWN: the Activity page shows the same panel under its header. */
+export const PageUnreadable: S = { args: { page: true, sessions: [], unreadable: true } };
 /** R8-6 A: a session of reads only: "read only", no "Undo session", its row without Undo. */
 export const ReadOnly: S = { args: { sessions: [claude(), cursorRead, tool] } };
 /** A session with reads and changes: the header counts the changes; the read has no Undo. */

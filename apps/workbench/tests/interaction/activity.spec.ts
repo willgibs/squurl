@@ -132,15 +132,40 @@ test("a double click and a held Return send one undo; nothing shows undone befor
   await expect(settings(page).getByRole("alert")).toHaveCount(0);
 });
 
-test("a history that cannot be read shows no list, never Nothing yet", async ({ page }) => {
+test("a history that cannot be read shows its panel on both surfaces, and Try again brings the list", async ({
+  page,
+}) => {
   await page.clock.install();
   await openStory(page, "app-settings-in-app--worked");
   await page.evaluate(() => window.__settingsMock?.fail("history.list", true));
   await page.keyboard.press("ControlOrMeta+,");
-  await expect(recent(page)).toBeVisible();
+  const fault = (where: ReturnType<typeof settings>) =>
+    where.getByRole("status", { name: "Recent activity can’t be read" });
+  await expect(fault(recent(page))).toBeVisible();
+  await expect(fault(recent(page))).toContainText(
+    "Squurl couldn’t open its record of what apps did. Your library isn’t affected." +
+      "Until it can be read, nothing here can be undone.",
+  );
   await expect(recent(page)).not.toContainText("Nothing yet");
   await expect(recent(page).getByRole("list")).toHaveCount(0);
   await expect(recent(page).getByRole("button", { name: "Show all" })).toHaveCount(0);
+  // Read again and still unreadable: the panel stays.
+  const reads = () => page.evaluate(() => window.__settingsMock?.sent("history.list") ?? 0);
+  const before = await reads();
+  await fault(recent(page)).getByRole("button", { name: "Try again" }).click();
+  await expect.poll(reads).toBeGreaterThan(before);
+  await expect(fault(recent(page))).toBeVisible();
+  // The Activity page shows the same panel, and Try again there brings the list.
+  await settings(page).getByRole("link", { name: "Activity" }).click();
+  await expect(fault(settings(page))).toBeVisible();
+  await expect(settings(page)).not.toContainText("Nothing yet");
+  await page.evaluate(() => window.__settingsMock?.fail("history.list", false));
+  await fault(settings(page)).getByRole("button", { name: "Try again" }).click();
+  await expect(settings(page).getByText("Created collection Picks")).toBeVisible();
+  await expect(fault(settings(page))).toHaveCount(0);
+  await settings(page).getByRole("link", { name: "Agents" }).click();
+  await expect(recent(page).getByRole("button", { name: "Show all" })).toBeVisible();
+  await expect(fault(recent(page))).toHaveCount(0);
 });
 
 test("an undo from the feed is the person's change: Cmd+Z, once Settings is closed, takes it back", async ({

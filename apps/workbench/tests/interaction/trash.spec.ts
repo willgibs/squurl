@@ -60,6 +60,28 @@ test("the line, and days left on a card only while it is hovered", async ({ page
   await expect(caption).toHaveCSS("opacity", "1");
   await page.mouse.move(640, 790);
   await expect(caption).toHaveCSS("opacity", "0");
+  // The person moved it: the days only, on one line.
+  await expect(caption.locator(".sq-grid-caption-line")).toHaveCount(0);
+});
+
+test("a card an agent moved names the app over its days left (board R13-2 w1)", async ({
+  page,
+}) => {
+  await open(page, "moved-by-an-app");
+  const moved = await page.evaluate(() => window.__trashMock?.moved[0] ?? "");
+  const idx = (await grid(page)).rows.indexOf(moved);
+  const card = page.locator(`.sq-shell-grid [role='option'][data-idx='${idx}']`);
+  const lines = card.locator(".sq-grid-caption .sq-grid-caption-line");
+  await expect(lines).toHaveText(["\u2068Claude Desktop\u2069 moved this", "12 days left"]);
+  await expect(lines.first().locator(".sq-agent-mark")).toHaveCount(1);
+  await card.hover();
+  await expect(card.locator(".sq-grid-caption")).toHaveCSS("opacity", "1");
+  // Both lines sit inside the card.
+  const [box, chip] = await Promise.all([
+    card.boundingBox(),
+    card.locator(".sq-grid-caption").boundingBox(),
+  ]);
+  expect(chip && box && chip.y + chip.height <= box.y + box.height).toBe(true);
 });
 
 test("Delete Forever: the cards leave once the core has deleted them, with no Undo", async ({

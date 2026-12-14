@@ -1,5 +1,6 @@
 import { commandTable } from "@squurl/api/commands";
 import { ACTIVITY_KEEP_DAYS, TRASH_DAYS_BEFORE_DELETION } from "@squurl/api/limits";
+import type { ClientKind, ClientStamp } from "@squurl/api/types";
 import { changeWords } from "@squurl/ui";
 import { describe, expect, it, vi } from "vitest";
 import { byteWords } from "./details.ts";
@@ -38,6 +39,7 @@ import {
   TRASH_EMPTY_TEXT,
   TRASH_KEPT_LINE,
   TRASH_LINE,
+  trashedByLine,
 } from "./messages.ts";
 
 describe("failureMessage", () => {
@@ -78,6 +80,24 @@ describe("the Trash's words", () => {
     expect(at(-HOUR)).toBe("Less than a day left");
     expect(daysLeft(undefined, due)).toBeNull();
     expect(daysLeft("not a date", due)).toBeNull();
+  });
+
+  it("names the agent or command-line tool that moved an item, and nobody else", () => {
+    const by = (clientKind?: ClientKind, clientName?: string) =>
+      trashedByLine({ clientId: "cl_1" as ClientStamp["clientId"], clientName, clientKind });
+    const shown = (words: string | null) => words?.replace(/[\u2068\u2069]/g, "");
+    expect(shown(by("agent", "Claude Desktop"))).toBe("Claude Desktop moved this");
+    expect(shown(by("cli", "squurl"))).toBe("squurl moved this");
+    // The name it had then, cleaned and isolated as the Agents page shows it.
+    expect(by("agent", "Cursor")).toBe("\u2068Cursor\u2069 moved this");
+    expect(shown(by("agent", "Bad\u202Ename"))).toBe("Badname moved this");
+    expect(shown(by("agent"))).toBe("Unnamed app moved this");
+    // The person, the extension and the phone, an unknown kind, and items trashed before 0.16.0.
+    expect(by("app", "Squurl")).toBeNull();
+    expect(by("extension", "Chrome")).toBeNull();
+    expect(by("phone", "Phone")).toBeNull();
+    expect(by(undefined, "Claude Desktop")).toBeNull();
+    expect(trashedByLine(undefined)).toBeNull();
   });
 
   it("takes the number of days from the contract", () => {

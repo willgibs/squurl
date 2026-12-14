@@ -1,4 +1,4 @@
-import { Terminal } from "lucide-react";
+import { History, Terminal } from "lucide-react";
 import { type ReactElement, type RefObject, useEffect, useId, useRef } from "react";
 import { lastUsed, timeOfDay } from "./AgentsPage.tsx";
 import { Button } from "./Button.tsx";
@@ -9,8 +9,8 @@ import { cleanUntrustedText, tileLetter } from "./untrusted.ts";
 // page behind "Show all" (option B). Sessions sit under a small app tile with a header (app, when,
 // count) and "Undo session"; a change shows "Undo" only while its row is hovered or holds keyboard
 // focus. An undone session stays, marked "Undone", and its rows say "Undone by you" (or "Undone"
-// when the app undid the change itself). A history that could not be read shows no list at all:
-// "Nothing yet" would be false (UNDRAWN).
+// when the app undid the change itself). A history that could not be read shows one panel in place
+// of the list (board R13-2, A), never "Nothing yet", which would be false.
 // A read is a row without Undo ("Reading changes nothing"); a session of reads only says "read
 // only" and has no "Undo session"; elsewhere a session counts its changes only. The host passes the
 // sentence on how long activity is kept (the number is the contract's). Times follow the person's
@@ -47,8 +47,10 @@ export interface ActivityFeedProps {
   /** Undos on their way, as `activity:<id>` or `batch:<id>`: shown as pending, nothing undone yet. */
   undoing: ReadonlySet<string>;
   onUndo: (target: ActivityUndo) => void;
-  /** error: the history could not be read; no list is shown, never "Nothing yet". */
+  /** error: the history could not be read; a panel with Try again, never "Nothing yet". */
   status?: "loading" | "ready" | "error" | undefined;
+  /** Try again on that panel: reads the history again. */
+  onRetry?: (() => void) | undefined;
   /** Clock and time zone (stories pin both). */
   now?: number | undefined;
   timeZone?: string | undefined;
@@ -249,10 +251,52 @@ function Sessions(props: ActivityFeedProps): ReactElement {
   );
 }
 
-/** The list, "Nothing yet" once the history is read and empty, or nothing while it cannot be. */
-function List(props: ActivityFeedProps): ReactElement | null {
+/**
+ * The list, "Nothing yet" once the history is read and empty, nothing while it is being read, or
+ * the panel that says it cannot be read.
+ */
+function List(props: ActivityFeedProps & { level: 2 | 3 }): ReactElement | null {
+  if (props.status === "error") return <Unreadable level={props.level} onRetry={props.onRetry} />;
   if (props.sessions.length > 0) return <Sessions {...props} />;
   return (props.status ?? "ready") === "ready" ? <Empty kept={props.kept} /> : null;
+}
+
+/**
+ * Board R13-2 A: the history cannot be read. One panel in place of the list, in the form of the
+ * Agents page's own (R8-5): what happened, that the library is fine, what it costs, Try again.
+ */
+function Unreadable({
+  level,
+  onRetry,
+}: {
+  level: 2 | 3;
+  onRetry: (() => void) | undefined;
+}): ReactElement {
+  const id = useId();
+  const Title = level === 2 ? "h2" : "h3";
+  return (
+    <section
+      className="sq-agents-panel sq-agents-fault sq-activity-fault"
+      role="status"
+      aria-labelledby={id}
+    >
+      <span className="sq-agents-fault-icon" aria-hidden="true">
+        <History size={16} absoluteStrokeWidth focusable="false" />
+      </span>
+      <Title id={id} className="sq-agents-fault-title">
+        Recent activity can’t be read
+      </Title>
+      <p className="sq-agents-fault-text">
+        Squurl couldn’t open its record of what apps did. Your library isn’t affected.
+      </p>
+      <p className="sq-agents-fault-text">Until it can be read, nothing here can be undone.</p>
+      <span className="sq-agents-fault-actions">
+        <Button variant="neutral" onClick={() => onRetry?.()}>
+          Try again
+        </Button>
+      </span>
+    </section>
+  );
 }
 
 function Empty({ kept }: { kept?: string | undefined }): ReactElement {
@@ -279,13 +323,13 @@ export function RecentActivity(props: ActivityFeedProps & { onShowAll: () => voi
         <h2 id={id} className="sq-agents-h2">
           Recent activity
         </h2>
-        {recent.length > 0 ? (
+        {recent.length > 0 && props.status !== "error" ? (
           <button type="button" className="sq-unbutton sq-activity-link" onClick={props.onShowAll}>
             Show all
           </button>
         ) : null}
       </div>
-      <List {...props} sessions={recent} />
+      <List {...props} sessions={recent} level={3} />
       {recent.length > 0 && props.kept ? (
         <p className="sq-agents-sub sq-activity-kept">{props.kept}</p>
       ) : null}
@@ -361,7 +405,7 @@ export function ActivityPage(props: ActivityPageProps): ReactElement {
         </div>
       ))}
       {/* The lede says how long activity is kept; the page's empty state is not drawn with it. */}
-      <List {...props} kept={undefined} />
+      <List {...props} kept={undefined} level={2} />
       <div ref={end} aria-hidden="true" />
     </section>
   );

@@ -575,6 +575,8 @@ export function Settings({
     sessions: activity.snap?.sessions ?? [],
     undoing: activity.snap?.undoing ?? new Set<string>(),
     onUndo: undo,
+    // Board R13-2: Try again on the panel that says the history cannot be read.
+    onRetry: () => void activity.store?.refresh(),
     ...(now === undefined ? {} : { now }),
     timeZone,
     // The number is the contract's (ACTIVITY_KEEP_DAYS), the same sentence as the toolbar popover's.

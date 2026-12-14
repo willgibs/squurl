@@ -78,6 +78,12 @@ export interface MasonryGridProps<Id, R> {
   captionOf?(record: R): string | null;
   captionIcon?: ReactNode;
   /**
+   * A first line over the caption, with `captionLeadIcon` before it (board R13-2 w1: the app that
+   * moved an item to the Trash). Shown only with a caption; null or "" draws none.
+   */
+  captionLeadOf?(record: R): string | null;
+  captionLeadIcon?: ReactNode;
+  /**
    * A caption shown at rest, in the hover caption's place, which it replaces (round 11, board 3,
    * w8: the search matched only the text read in the picture). Null draws none.
    */
@@ -153,6 +159,8 @@ interface CardProps<Id, R> {
   label: string;
   caption: string | null | undefined;
   captionIcon: ReactNode;
+  captionLead: string | null | undefined;
+  captionLeadIcon: ReactNode;
   note: GridNote | null;
   /** The query total, for aria-setsize. */
   setSize: number;
@@ -214,11 +222,28 @@ function CardImpl<Id, R>(p: CardProps<Id, R>): ReactElement {
         // The card recipe's source chip (§4), revealed by grid.css on hover or focus.
         <span
           className="sq-glass sq-card-source sq-grid-caption"
+          data-lines={p.captionLead ? "2" : undefined}
           data-material="chip"
           aria-hidden="true"
         >
-          {p.captionIcon}
-          <span>{p.caption}</span>
+          {p.captionLead ? (
+            // Two lines (board R13-2 w1): who moved it, over the caption.
+            <>
+              <span className="sq-grid-caption-line" data-lead="">
+                {p.captionLeadIcon}
+                <span>{p.captionLead}</span>
+              </span>
+              <span className="sq-grid-caption-line">
+                {p.captionIcon}
+                <span>{p.caption}</span>
+              </span>
+            </>
+          ) : (
+            <>
+              {p.captionIcon}
+              <span>{p.caption}</span>
+            </>
+          )}
         </span>
       ) : null}
       {p.selected ? (
@@ -588,6 +613,7 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
   const tabStop = ctl.tabStop();
   const labelOf = props.labelOf;
   const captionOf = props.captionOf;
+  const captionLeadOf = props.captionLeadOf;
   const noteOf = props.noteOf;
   const imageOf = props.imageOf;
   const lasso = ctl.lassoBox();
@@ -663,6 +689,8 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
                 label={(rec !== undefined && labelOf?.(rec, id)) || `Item ${idx + 1}`}
                 caption={rec !== undefined ? captionOf?.(rec) : null}
                 captionIcon={props.captionIcon}
+                captionLead={rec !== undefined ? captionLeadOf?.(rec) : null}
+                captionLeadIcon={props.captionLeadIcon}
                 note={noteOf?.(id) ?? null}
                 setSize={ctl.total}
                 held={held?.has(id) ?? false}

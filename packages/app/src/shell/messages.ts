@@ -2,7 +2,8 @@
 // without a DOM.
 import type { CommandName } from "@squurl/api/commands";
 import { ACTIVITY_KEEP_DAYS, TRASH_DAYS_BEFORE_DELETION as TRASH_DAYS } from "@squurl/api/limits";
-import type { AddReport } from "@squurl/data";
+import type { ClientStamp } from "@squurl/api/types";
+import { type AddReport, isAgentClient } from "@squurl/data";
 import { changeWords, cleanUntrustedText } from "@squurl/ui";
 import { byteWords } from "./details.ts";
 import { tagName } from "./labels.ts";
@@ -106,6 +107,16 @@ export function daysLeft(trashedAt: string | undefined, now: number): string | n
   if (left < DAY_MS) return "Less than a day left";
   const days = Math.ceil(left / DAY_MS);
   return days === 1 ? "1 day left" : `${days.toLocaleString()} days left`;
+}
+
+/**
+ * Board R13-2 w1: the first line of a trashed card's caption, when an agent or a command-line tool
+ * moved it, by the name it had then. Null when the person, another kind of client or nobody known
+ * moved it (items trashed before contract 0.16.0 carry no stamp): those show the days only.
+ */
+export function trashedByLine(by: ClientStamp | undefined): string | null {
+  if (by?.clientKind === undefined || !isAgentClient({ kind: by.clientKind })) return null;
+  return `${agentName(by.clientName ?? "")} moved this`;
 }
 
 /**

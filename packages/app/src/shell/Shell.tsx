@@ -43,6 +43,7 @@ import {
   withOptimisticRemoval,
 } from "@squurl/data";
 import {
+  AgentMark,
   Button,
   createToastManager,
   Icon,
@@ -122,7 +123,7 @@ import type { SimilarSource } from "./InspectorSimilar.tsx";
 import { inspectorPlace, pictureRoom } from "./inspectorPlace.ts";
 import { LikeEndLine } from "./LikeEnd.tsx";
 import { cleanName, tagName as cleanTagName, itemLabel } from "./labels.ts";
-import { daysLeft, deletedForever, plural, TRASH_LINE } from "./messages.ts";
+import { daysLeft, deletedForever, plural, TRASH_LINE, trashedByLine } from "./messages.ts";
 import { takeOpenedFiles } from "./opened.ts";
 import { PairingPrompt, usePairingStore } from "./Pairing.tsx";
 import { useAppPlace } from "./PlaceNote.tsx";
@@ -215,6 +216,9 @@ const LINED_GRID_OPTIONS = { ...GRID_OPTIONS, paddingTop: PAD_TOP + 48 };
 
 /** Board R11-1 w1: a trashed card's hover caption, its days left, after the board's clock. */
 const trashCaption = (item: Item): string | null => daysLeft(item.trashedAt, Date.now());
+/** Board R13-2 w1: over the days, the agent that moved it there, after the 12 px acorn. */
+const trashedByOf = (item: Item): string | null => trashedByLine(item.trashedBy);
+const ACORN = <AgentMark />;
 const CLOCK = (
   <svg
     width="14"
@@ -2261,7 +2265,12 @@ export function Shell({
               labelOf={itemLabel}
               // NOT DRAWN: the Trash ordered by Most viewed keeps the Trash's own caption.
               {...(inTrash
-                ? { captionOf: trashCaption, captionIcon: CLOCK }
+                ? {
+                    captionOf: trashCaption,
+                    captionIcon: CLOCK,
+                    captionLeadOf: trashedByOf,
+                    captionLeadIcon: ACORN,
+                  }
                 : shownOrder === "most_viewed"
                   ? { captionOf: viewedOf, captionIcon: VIEWED }
                   : {})}

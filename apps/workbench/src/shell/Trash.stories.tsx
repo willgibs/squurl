@@ -38,6 +38,8 @@ const IN_TRASH = 13;
 
 interface Setup {
   initial?: InitialState;
+  /** An agent of this name moves the story's items to the Trash (board R13-2 w1), not the person. */
+  agent?: string;
   /** Steps on the core before the app mounts, after the Trash is filled. */
   prepare?: (client: CoreClient) => Promise<void>;
   /** Steps on the page once it has settled; the screenshot waits for them. */
@@ -76,7 +78,11 @@ const hover = (card: HTMLElement) => {
   card.dataset.preview = "hover";
 };
 
-async function fill(client: CoreClient, library: MockLibrary): Promise<ItemID[]> {
+async function fill(
+  client: CoreClient,
+  library: MockLibrary,
+  agent: string | undefined,
+): Promise<ItemID[]> {
   const { trashCount } = await client.call("library.info");
   const { rows } = await client.call("items.query", { filter: {}, sort: "newest" });
   const ids = rows.map((r: LayoutRow) => r[0] as ItemID);
@@ -87,12 +93,15 @@ async function fill(client: CoreClient, library: MockLibrary): Promise<ItemID[]>
     0,
     Math.max(0, IN_TRASH - trashCount),
   );
-  await client.call("items.trash", { ids: moved });
+  const mover = agent
+    ? createCoreClient(inProcessTransport(library.connect({ name: agent, kind: "agent" })))
+    : client;
+  await mover.call("items.trash", { ids: moved });
   library.advanceClock(AGO);
   return moved;
 }
 
-function TrashStory({ initial, prepare, drive }: Setup): ReactElement {
+function TrashStory({ initial, agent, prepare, drive }: Setup): ReactElement {
   const [env] = useState(() => {
     const library = new MockLibrary({
       items: 60,
@@ -144,7 +153,7 @@ function TrashStory({ initial, prepare, drive }: Setup): ReactElement {
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs once per story.
   useEffect(() => {
     void (async () => {
-      env.hooks.moved = await fill(env.real, env.library);
+      env.hooks.moved = await fill(env.real, env.library, agent);
       await prepare?.(env.real);
       env.hooks.calls.length = 0;
       setReady(true);
@@ -183,6 +192,19 @@ export const Open: Story = { args: {} };
 /** w1: a card shows its days left on hover. */
 export const DaysLeft: Story = {
   args: { drive: async () => hover(await until(() => movedCard())) },
+};
+
+/** Board R13-2 w1: an agent moved the card there; its caption names the app over the days left. */
+export const MovedByAnApp: Story = {
+  args: { agent: "Claude Desktop", drive: async () => hover(await until(() => movedCard())) },
+};
+
+/** NOT DRAWN: a name of 120 characters is cut with an ellipsis, as the days never are. */
+export const MovedByAnAppLongName: Story = {
+  args: {
+    agent: `Claude Desktop ${"with a very long name ".repeat(6)}`.slice(0, 120),
+    drive: async () => hover(await until(() => movedCard())),
+  },
 };
 
 /** w3: three selected; the bar offers Restore and Delete Forever…. */
