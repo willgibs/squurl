@@ -29,8 +29,9 @@ interface Setup {
   initial?: InitialState;
   /** The data is the sample library: the shell shows the marker. */
   sample?: boolean;
-  /** "loading" never answers queries; "locked" refuses every call (the error state). */
-  core?: "ok" | "loading" | "locked" | "damaged";
+  /** "loading" never answers queries; "busy" refuses only the grid's page read (the error
+   * state); "locked" refuses every call. */
+  core?: "ok" | "loading" | "busy" | "locked" | "damaged";
   /** The library did not open for this reason: the Mac app's sentence and host (lane LO2). */
   failure?: Reason;
   /** With `core: "damaged"`: the copy's action is pressed, so the question shows. */
@@ -86,6 +87,26 @@ function ShellStory({
           real.call(...args).catch((e: unknown) => {
             throw Object.assign(e as Error, { message: SENTENCES[failure] });
           })) as CoreClient["call"],
+      };
+    }
+    if (core === "busy") {
+      // The library opened; the grid's page read meets the core's busy refusal, as the real app
+      // can: the mock's own refusal, from a locked library of its own for that one command.
+      const real = client;
+      const locked = new MockLibrary({ items: 0 });
+      locked.locked = true;
+      const busy = createCoreClient(inProcessTransport(locked.connect()));
+      client = {
+        subscribe: real.subscribe,
+        onReconnect: (h) => real.onReconnect?.(h) ?? (() => {}),
+        // The grid reads pages; the rail's mosaics (4) and the Inbox count (1) read a few rows.
+        call: ((command: string, ...args: unknown[]) =>
+          (
+            (command === "items.query" && ((args[0] as { limit?: number })?.limit ?? 5) > 4
+              ? busy
+              : real
+            ).call as (c: string, ...a: unknown[]) => Promise<unknown>
+          )(command, ...args)) as CoreClient["call"],
       };
     }
     if (core === "loading") {
@@ -192,8 +213,8 @@ export const Loading: Story = { args: { core: "loading" } };
 export const Selection: Story = { args: { initial: { select: 3 } } };
 /** A search that matches nothing. */
 export const NoResults: Story = { args: { initial: { search: "zzzz" } } };
-/** The core refuses every call. */
-export const ErrorState: Story = { args: { core: "locked" } };
+/** The library opened, and the grid's page read is refused: the library is busy. */
+export const ErrorState: Story = { args: { core: "busy" } };
 /** The sample library, marked as such at the foot of the rail. */
 /** The library did not open (lane LO2): each failure's sentence and actions. */
 export const NotOpenLocked: Story = { args: { failure: "locked" } };

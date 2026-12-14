@@ -234,3 +234,26 @@ test("not-created: no Show in Finder, nothing is there to show", async ({ page }
   await page.waitForTimeout(500);
   expect(await actions(page)).toEqual(["Try again"]);
 });
+
+test("the screen's body is balanced; the other states' bodies are not", async ({ page }) => {
+  await openStory(page, "app-shell--not-open-linked-folder");
+  const body = page.getByRole("alert").locator(".sq-shell-state-text").first();
+  await expect(body).toBeVisible();
+  expect(await body.evaluate((el) => getComputedStyle(el).textWrap)).toContain("balance");
+  await openStory(page, "app-shell--no-results");
+  const other = page.locator(".sq-shell-state-text").first();
+  await expect(other).toBeVisible();
+  expect(await other.evaluate((el) => getComputedStyle(el).textWrap)).not.toContain("balance");
+});
+
+test("the error-state story pairs the grid's title with the core's busy refusal", async ({
+  page,
+}) => {
+  await openStory(page, "app-shell--error-state");
+  const alert = page.getByRole("alert");
+  await expect(alert.getByRole("heading")).toHaveText("The library could not be loaded");
+  await expect(alert.locator(".sq-shell-state-text")).toHaveText(
+    "The library is busy; try again shortly.",
+  );
+  await expect(page.getByText(TITLE)).toHaveCount(0);
+});
