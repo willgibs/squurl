@@ -221,11 +221,11 @@ open(sys.argv[1],"wb").write(b"\x89PNG\r\n\x1a\n"+c(b"IHDR",struct.pack(">IIBBBB
   printf '%s' '{"appearance":"dark"}' >"$sandbox/appearance.json"
   printf '%s' '{"window.appearance":"\"light\""}' >"$sandbox/preferences.json"
   # The appearance lines a copy wrote after line $1 of the log.
-  told() { tail -n "+$(($1 + 1))" "$sandbox.log" | grep "^appearance before the window: " | tr '\n' ' '; }
+  told() { tail -n "+$(($1 + 1))" "$sandbox.log" | grep "^appearance before the window: " | tr '\n' ' ' || true; }
   # Waits up to 10 s for line $1 in the log after line $2.
   seen() {
     for t in $(seq 1 100); do
-      tail -n "+$(($2 + 1))" "$sandbox.log" | grep -qx "$1" && return 0
+      tail -n "+$(($2 + 1))" "$sandbox.log" | grep -x "$1" >/dev/null && return 0
       sleep 0.1
     done
     return 1
