@@ -258,3 +258,36 @@ test("a run of arrivals is one toast that counts up; Show opens the Inbox with t
     .toBe(3);
   await expect(page.locator(".sq-toast:not([data-ending-style])")).toHaveCount(0);
 });
+
+test("a 200-character collection name is cut inside the smallest window, by the pointer and in the capsule", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 640, height: 420 });
+  const name = `Long${"n".repeat(196)}`;
+  await page.evaluate(async (n) => {
+    await window.__captureMock?.client.call("collections.create", { name: n });
+  }, name);
+  const row = page.locator(ROW, { hasText: "Longnnn" });
+  await expect(row).toBeVisible();
+  const inside = (selector: string) =>
+    page.evaluate((s) => {
+      const el = document.querySelector<HTMLElement>(s);
+      if (!el) return "missing";
+      const r = el.getBoundingClientRect();
+      // Cut: the name is shortened with an ellipsis (as the rail's labels are), or the words
+      // run past the box and the box's own ellipsis cuts them.
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const cut =
+        (el.textContent ?? "").includes("…") ||
+        range.getBoundingClientRect().width > el.clientWidth;
+      return r.left >= 0 && r.right <= window.innerWidth && cut ? "inside, cut" : "outside";
+    }, selector);
+  await carry(page, { over: ROW, text: "Longnnn", seeds: [21], steps: ["dragenter", "dragover"] });
+  await expect.poll(() => inside(".sq-shell-drop-pointer .sq-drag-label")).toBe("inside, cut");
+  await carry(page, { over: ROW, text: "Longnnn", seeds: [21], steps: ["dragleave"] });
+  await row.click();
+  await carry(page, { over: ".sq-shell-grid", seeds: [22], steps: ["dragenter", "dragover"] });
+  await expect(page.locator(".sq-shell-drop-label")).toContainText("Drop to add to Longnnn");
+  await expect.poll(() => inside(".sq-shell-drop-label")).toBe("inside, cut");
+});
