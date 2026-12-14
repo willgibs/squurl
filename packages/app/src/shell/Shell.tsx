@@ -1424,7 +1424,9 @@ export function Shell({
         !e.altKey &&
         e.key.toLowerCase() === "c" &&
         host.copyPicture &&
-        state.current.selected > 0
+        state.current.selected > 0 &&
+        !state.current.focusId &&
+        (document.getSelection()?.toString() ?? "") === ""
       ) {
         // Cmd+C copies the selection's files as the card's menu does; taken, so the menu bar's
         // Copy is not sent too. A selection with no file copies nothing and says nothing.

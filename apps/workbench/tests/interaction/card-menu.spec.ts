@@ -150,6 +150,14 @@ test("Cmd+C copies the selection's files; links alone copy nothing", async ({ pa
   await page.keyboard.press("ControlOrMeta+c");
   await page.waitForTimeout(100);
   expect(await calls(page, "copyPicture")).toEqual([]);
+
+  // In the focused view Cmd+C is not the grid's: it copies no file.
+  await picture(page);
+  await row(page, "Open").click();
+  await expect(page.locator(".sq-morph")).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+c");
+  await page.waitForTimeout(100);
+  expect(await calls(page, "copyPicture")).toEqual([]);
 });
 
 test("Move into nests a collection and Top level takes it out, each with Undo", async ({
@@ -198,6 +206,9 @@ test("Move into nests a collection and Top level takes it out, each with Undo", 
   await top.click();
   await expect(toast(page, "Moved Swiss to the top level")).toBeVisible();
   await expect.poll(parentOf).toBe(null);
+  // Undo puts it back in the collection it was in.
+  await toast(page, "Moved Swiss to the top level").getByRole("button", { name: "Undo" }).click();
+  await expect.poll(parentOf).toBe("Posters");
 });
 
 test("a collection that holds others has Move into dimmed", async ({ page }) => {

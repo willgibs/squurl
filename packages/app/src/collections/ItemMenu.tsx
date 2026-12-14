@@ -138,11 +138,15 @@ export function ItemMenu(p: ItemMenuProps): ReactElement {
   const [appName, setAppName] = useState<string | null>(null);
   // A row that moves focus elsewhere (Open, Rename…) keeps the menu from giving it to the grid.
   const keepFocus = useRef(false);
+  // Each opening's number: an answer for an earlier opening does not reach this one's rows.
+  const openings = useRef(0);
   const { grid, actions } = p;
 
   // Each opening reads what the rows need: the selection's records, the default app's name.
   const opened = useCallback(
     (item: Item | undefined) => {
+      const opening = ++openings.current;
+      const current = () => opening === openings.current;
       setTarget(item);
       setCounts(null);
       const mime = item?.mime;
@@ -150,7 +154,9 @@ export function ItemMenu(p: ItemMenuProps): ReactElement {
       if (!actions) return;
       const ids = actions.selectedIds();
       if (ids.length > 1) {
-        void actions.records(ids).then((records) => setCounts(countsOf(records, ids)));
+        void actions.records(ids).then((records) => {
+          if (current()) setCounts(countsOf(records, ids));
+        });
       } else if (item && hasFile(item) && actions.defaultApp && actions.openFile) {
         const key = item.mime ?? "";
         if (mime && appNames.has(mime)) return;
@@ -158,7 +164,7 @@ export function ItemMenu(p: ItemMenuProps): ReactElement {
           .defaultApp(item.id)
           .then((name) => {
             if (key) appNames.set(key, name);
-            setAppName(name);
+            if (current()) setAppName(name);
           })
           .catch(() => {});
       }
