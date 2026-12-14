@@ -25,6 +25,7 @@ export {
   AgentsPage,
   type AgentsPageProps,
   lastUsed,
+  timeOfDay,
 } from "./components/AgentsPage.tsx";
 export {
   BrowserPage,

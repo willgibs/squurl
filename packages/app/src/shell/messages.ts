@@ -4,7 +4,7 @@ import type { CommandName } from "@squurl/api/commands";
 import { ACTIVITY_KEEP_DAYS, TRASH_DAYS_BEFORE_DELETION as TRASH_DAYS } from "@squurl/api/limits";
 import type { ClientStamp } from "@squurl/api/types";
 import { type AddReport, isAgentClient } from "@squurl/data";
-import { changeWords, cleanUntrustedText } from "@squurl/ui";
+import { changeWords, cleanUntrustedText, timeOfDay } from "@squurl/ui";
 import { byteWords } from "./details.ts";
 import { tagName } from "./labels.ts";
 
@@ -269,14 +269,6 @@ export const collectionAddedThese = (name: string, items: number, ago: string): 
     ? `${agentName(name)} added this item ${ago}.`
     : `${agentName(name)} added these ${items} items ${ago}.`;
 
-/** A time of day in the person's locale and hour cycle ("2:20 PM", "14:20"). */
-const timeOfDay = (at: number, timeZone?: string, locale?: string): string =>
-  new Intl.DateTimeFormat(locale, {
-    ...(timeZone ? { timeZone } : {}),
-    hour: "numeric",
-    minute: "2-digit",
-  }).format(at);
-
 /** The "From" chip's tooltip (round 14, w11): "The 12 items Claude Desktop added at 2:20 PM". */
 export const batchChipTip = (
   name: string,
@@ -523,8 +515,13 @@ export function missingWords(count: number): string {
 }
 /** The focused view's panel: MF0 puts the file back when the same file is added again. */
 export const FILE_MISSING_PANEL = `${FILE_MISSING} Add the same file again to put it back.`;
-/** The toast when a missing file is there again, in place of the duplicate's. */
+/** The toast when a missing file is there again, in place of the duplicate's; and several. */
 export const FILE_FOUND = "Found. Squurl copied it back into its library.";
+export const FILES_FOUND = "Found. Squurl copied them back into its library.";
+/** The sentence for `count` missing files that are there again. */
+export function foundWords(count: number): string {
+  return count === 1 ? FILE_FOUND : FILES_FOUND;
+}
 /** A card's accessible name, and the Inspector's File row, for a save whose file is missing. */
 export const missingLabel = (name: string): string => `${name}, file missing`;
 export const missingFileRow = (fileName: string): string => `${fileName} · missing`;

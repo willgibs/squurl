@@ -128,8 +128,8 @@ import { cleanName, tagName as cleanTagName, itemLabel } from "./labels.ts";
 import {
   daysLeft,
   deletedForever,
-  FILE_FOUND,
   FILE_MISSING_PANEL,
+  foundWords,
   missingLabel,
   missingWords,
   plural,
@@ -1506,7 +1506,7 @@ export function Shell({
   useEffect(
     () =>
       fileCheck?.onFound((ids) => {
-        toast(FILE_FOUND);
+        toast(foundWords(ids.length));
         const id = focusShown.current;
         const rec = id && ids.includes(id) ? recordOf(id) : undefined;
         const full = rec && mediaOf(rec, "focus");
