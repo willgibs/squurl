@@ -12,7 +12,7 @@ import {
   MenuTrigger,
   Tooltip,
 } from "@squurl/ui";
-import { ChevronLeft, ChevronRight, Minus, Plus } from "lucide-react";
+import { ChevronLeft, ChevronRight, Minus, PanelRight, Plus } from "lucide-react";
 import {
   type ReactElement,
   type MouseEvent as ReactMouseEvent,
@@ -26,6 +26,7 @@ import {
   useState,
 } from "react";
 import { FocusPlayer, type Player, type PlayerHandle } from "./FocusPlayer.tsx";
+import { roomRight } from "./inspectorPlace.ts";
 import {
   clampView,
   fitScale,
@@ -83,6 +84,9 @@ export interface FocusStageProps {
   count: number;
   /** The width the Inspector takes at the window's right, its insets included. */
   inspector: number;
+  /** Under 832 (round 15, option B): the Inspector is aside, or brought over the picture by the
+   * Inspector button at the stage's top right. Absent while the Inspector is beside. */
+  inspectorAside?: InspectorAside | undefined;
   picture: () => StagePicture | null;
   onStep(dir: 1 | -1): void;
   /** A click on the ground beside the picture closes, as the backdrop's did. */
@@ -91,6 +95,13 @@ export interface FocusStageProps {
   player?: Player | undefined;
   announce(text: string): void;
   ref?: Ref<FocusStageHandle>;
+}
+
+export interface InspectorAside {
+  over: boolean;
+  /** The Inspector's id, for the button's aria-controls. */
+  controls: string;
+  onToggle(): void;
 }
 
 /** Where the picture is drawn for a view (null: where it opens), on whole pixels so a picture
@@ -141,12 +152,14 @@ export function FocusStage(props: FocusStageProps): ReactElement {
 
   // The window or the item's size changed (a size that arrives late): the picture follows the
   // view as it is now, not where the morph placed it at open.
-  const placedFor = useRef({ key: props.itemKey, w: n.w, h: n.h, sw: s.w, sh: s.h });
+  const placedFor = useRef({ key: props.itemKey, w: n.w, h: n.h, sw: s.w, sh: s.h, si: inspector });
   useLayoutEffect(() => {
     const was = placedFor.current;
-    placedFor.current = { key: props.itemKey, w: n.w, h: n.h, sw: s.w, sh: s.h };
+    placedFor.current = { key: props.itemKey, w: n.w, h: n.h, sw: s.w, sh: s.h, si: inspector };
     if (was.key !== props.itemKey) return;
-    if (was.w === n.w && was.h === n.h && was.sw === s.w && was.sh === s.h) return;
+    // The Inspector's room changes as the view crosses 832 (round 15, B).
+    if (was.w === n.w && was.h === n.h && was.sw === s.w && was.sh === s.h && was.si === inspector)
+      return;
     props.picture()?.setView(placed(held, n, s));
   });
 
@@ -438,6 +451,7 @@ export function FocusStage(props: FocusStageProps): ReactElement {
   const stage = stageRect(s);
   const capsule = useRef<HTMLDivElement>(null);
   const over = overflows(v, n, s);
+  const aside = props.inspectorAside;
   const first = props.index <= 0;
   const last = props.index >= props.count - 1;
   const hold = {
@@ -566,7 +580,7 @@ export function FocusStage(props: FocusStageProps): ReactElement {
           at={placed(held, n, s)}
           room={{
             left: over ? 12 + o.w + 12 + 12 : 0,
-            right: stage.w,
+            right: roomRight(stage.w, aside ? (aside.over ? "over" : "aside") : "beside"),
             bottom: stage.h,
           }}
           pixels={pixels}
@@ -601,6 +615,7 @@ export function FocusStage(props: FocusStageProps): ReactElement {
         }}
         className="sq-focus-controls"
         data-idle={idle || undefined}
+        data-inspector={aside ? (aside.over ? "over" : "aside") : undefined}
         style={{ width: stage.w }}
       >
         <Glass
@@ -669,6 +684,7 @@ export function FocusStage(props: FocusStageProps): ReactElement {
             </IconButton>
           </Tooltip>
         </Glass>
+        {aside ? <InspectorButton {...aside} hold={hold} /> : null}
         {first ? null : (
           <IconButton
             label="Previous"
@@ -728,5 +744,34 @@ export function FocusStage(props: FocusStageProps): ReactElement {
         ) : null}
       </div>
     </>
+  );
+}
+
+/** The Inspector button (round 15): a 40 px glass circle that brings the Inspector over the
+ * picture and sends it away again; pressed while the Inspector is over. */
+function InspectorButton(
+  p: InspectorAside & { hold: { onPointerEnter(): void; onPointerLeave(): void } },
+): ReactElement {
+  const label = p.over ? "Hide Inspector" : "Show Inspector";
+  return (
+    <Tooltip content={label} keys={["⌘", "I"]}>
+      <button
+        type="button"
+        className="sq-unbutton sq-glass sq-focus-inspector-button"
+        data-shape="capsule"
+        data-pressed={p.over || undefined}
+        aria-label={label}
+        aria-expanded={p.over}
+        aria-controls={p.controls}
+        // The second click of a double click and a held Return's repeats are not more presses.
+        onClick={(e) => e.detail <= 1 && p.onToggle()}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && e.repeat) e.preventDefault();
+        }}
+        {...p.hold}
+      >
+        <Icon icon={PanelRight} />
+      </button>
+    </Tooltip>
   );
 }

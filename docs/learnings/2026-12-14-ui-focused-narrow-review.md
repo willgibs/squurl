@@ -1,0 +1,3 @@
+- `apps/workbench` interaction specs run against the built `storybook-static`, not the sources: rebuild (`pnpm --filter @squurl/workbench build`) before a single-spec run, or it tests the old bundle and passes.
+- `--update-snapshots` rewrites only pictures over the tolerance; a 94% overlay change (a capsule hidden under it) stays under it, so re-record such stories with `--update-snapshots=all` and a `-g` filter.
+- Under Reduce Motion the built panels still fade (`--sq-dur-reduced`, shift 0): a test for "no motion" checks that nothing moves, not that no animation runs.

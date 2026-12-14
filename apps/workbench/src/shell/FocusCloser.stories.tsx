@@ -185,19 +185,46 @@ interface Setup {
   item: Title;
   show: Show;
   unsized?: boolean;
+  /** Under 832: the Inspector brought over the picture by its button (round 15, B). */
+  over?: boolean;
+  /** The picture saved under a long title, with twelve tags. */
+  long?: boolean;
 }
+
+// Invented for Squurl: a title that wraps in the Inspector's head, and twelve tags.
+const LONG_TITLE =
+  "Stripes and squares, a test card for a print run of festival posters, kept for its color blocks and its rhythm";
+const TWELVE_TAGS = [
+  "pattern",
+  "geometry",
+  "stripes",
+  "print",
+  "color blocks",
+  "rhythm",
+  "festival",
+  "poster",
+  "test card",
+  "references",
+  "spring identity",
+  "grid systems",
+];
 
 // The pointer keeps moving where the story says (the controls stay), as a hand on a trackpad would.
 let keepAwake: ReturnType<typeof setInterval> | undefined;
 
-async function drive({ item, show }: Setup): Promise<void> {
+async function drive({ item, show, over, long }: Setup): Promise<void> {
   await until(settled);
-  const c = await until(() => card(item));
+  const c = await until(() => card(long ? LONG_TITLE : item));
   await until(() => window.__squurlShell?.grid?.controller.record(0));
   c.focus();
   c.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
   await until(() => document.querySelector(".sq-focus-controls"));
   await animationsDone();
+  if (over) {
+    (await until(() => document.querySelector<HTMLElement>(".sq-focus-inspector-button"))).click();
+    await frame();
+    await animationsDone();
+  }
   const stageW = window.innerWidth - 392;
   let at = { x: stageW / 2, y: window.innerHeight / 2 };
   if (show === "zoomed") key("1", true);
@@ -225,7 +252,7 @@ function FocusStory(setup: Setup): ReactElement {
     const urls = new Map<string, string>();
     const host: HostServices = {
       mediaUrl: (it: Item) => {
-        const title = (it.title ?? "") as Title;
+        const title = (it.title === LONG_TITLE ? "Stripes and squares" : (it.title ?? "")) as Title;
         if (!(title in PICTURES) && !(title in UNSIZED)) return undefined;
         const p = picture(title);
         if (!urls.has(title)) urls.set(title, p.draw());
@@ -246,11 +273,20 @@ function FocusStory(setup: Setup): ReactElement {
           kind: "data" as const,
           mime: "image/png",
           base64: sized(picture(title).w, picture(title).h),
-          title,
+          title: setup.long && title === "Stripes and squares" ? LONG_TITLE : title,
         })),
       })
-      .then(() => setReady(true));
-  }, [client, setup.unsized]);
+      .then(async (added) => {
+        if (setup.long) {
+          const ids = added.outcomes.flatMap((r) => ("id" in r ? [r.id] : []));
+          const row = ids[Object.keys(PICTURES).indexOf("Stripes and squares")];
+          for (const name of TWELVE_TAGS) {
+            if (row) await client.call("tags.add", { name, itemIds: [row] });
+          }
+        }
+        setReady(true);
+      });
+  }, [client, setup.unsized, setup.long]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs once per story.
   useEffect(() => {
     if (ready)
@@ -294,6 +330,33 @@ export const Tiny: Story = { args: { item: "Tree icon", show: "open" } };
 export const Wide: Story = { args: { item: "Valley panorama", show: "open" } };
 /** A busy, high-contrast picture at 100% under the Inspector's glass (the glass check). */
 export const BusyUnderGlass: Story = { args: { item: "Stripes and squares", show: "zoomed" } };
+/** Under 832 the Inspector is aside and the picture takes the view; its button at the top right. */
+export const NarrowAside: Story = {
+  args: { item: "Stripes and squares", show: "open" },
+  tags: ["snap-width-720"],
+};
+
+export const NarrowAside831: Story = {
+  args: { item: "Stripes and squares", show: "open" },
+  tags: ["snap-width-831"],
+};
+
+/** Brought over the picture, on the overlay surface; the zoom capsule is not there while it is. */
+export const NarrowOver: Story = {
+  args: { item: "Stripes and squares", show: "open", over: true },
+  tags: ["snap-width-720"],
+};
+
+export const NarrowOver831: Story = {
+  args: { item: "Stripes and squares", show: "open", over: true },
+  tags: ["snap-width-831"],
+};
+
+/** A long title and twelve tags in the brought-over Inspector, the window at its smallest. */
+export const NarrowOverLong: Story = {
+  args: { item: "Stripes and squares", show: "open", over: true, long: true },
+  tags: ["snap-width-720", "snap-height-500"],
+};
 /** For interaction tests: an item with no stated size fills the stage at Fit, as before. */
 export const Unsized: Story = {
   args: { item: "No stated size", show: "plain", unsized: true },

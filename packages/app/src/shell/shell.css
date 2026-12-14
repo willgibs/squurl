@@ -774,6 +774,25 @@
     transform: translateX(var(--sq-shift-panel));
   }
 }
+/* Aside (round 15, B): out of sight, out of reach and out of the accessibility tree, but still laid
+   out, so its fields keep the height of their text for when it is brought over. */
+.sq-shell-inspector[hidden] {
+  visibility: hidden;
+}
+/* Brought over, it comes in with the motion it has when it appears beside the picture. */
+.sq-shell-inspector[data-material="overlay"] {
+  animation-name: sq-panel-over;
+}
+@keyframes sq-panel-over {
+  from {
+    opacity: 0;
+    transform: translateX(var(--sq-shift-panel));
+  }
+}
+/* Brought over, focus rests on the panel itself, as it rests on the focused view's layer. */
+.sq-shell-inspector:focus {
+  outline: none;
+}
 /* The title row stays; once the panel has scrolled it takes a hairline (round 10). */
 .sq-shell-inspector-head {
   flex: none;
@@ -1351,6 +1370,43 @@
 }
 .sq-focus-zoom {
   right: 12px;
+}
+/* Under 832 (round 15, B): the Inspector button at the stage's top right, the zoom capsule before
+   it. Brought over, the button sits 12 px left of the Inspector's left edge, pressed, and what the
+   Inspector covers is not there: the zoom capsule is out of sight and reach until it goes aside. */
+.sq-focus-controls[data-inspector] > .sq-focus-zoom {
+  right: 64px;
+}
+.sq-focus-controls[data-inspector="over"] > .sq-focus-zoom {
+  visibility: hidden;
+}
+.sq-focus-inspector-button {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: var(--sq-control-lg);
+  height: var(--sq-control-lg);
+  padding: 0;
+  color: var(--sq-text-on-glass);
+}
+.sq-focus-controls[data-inspector="over"] > .sq-focus-inspector-button {
+  right: 392px;
+}
+.sq-focus-inspector-button:focus-visible {
+  outline: none;
+  box-shadow: var(--sq-focus-ring), var(--sq-glass-shadow);
+}
+.sq-focus-inspector-button[data-pressed] {
+  background: var(--sq-fill-segment-on);
+  box-shadow: var(--sq-segment-on-shadow);
+  color: var(--sq-text-primary);
+}
+.sq-focus-inspector-button[data-pressed]:focus-visible {
+  box-shadow: var(--sq-focus-ring), var(--sq-segment-on-shadow);
 }
 .sq-focus-count {
   padding: 0 6px;

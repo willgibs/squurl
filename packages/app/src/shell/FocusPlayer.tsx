@@ -386,7 +386,7 @@ export function FocusPlayer(props: FocusPlayerProps): ReactElement | null {
     ) : (
       <Glass
         className="sq-focus-capsule sq-focus-video"
-        style={capsulePlace(left, right, bottom)}
+        style={capsulePlace(left, right, bottom, room.right)}
         role="group"
         aria-label="Playback"
         {...props.hold}
@@ -407,7 +407,13 @@ export function FocusPlayer(props: FocusPlayerProps): ReactElement | null {
 
   const words = openFileWords(!!props.file, app);
   const panel = said ? (
-    <Glass material="overlay" shape="float" className="sq-focus-failed">
+    <Glass
+      material="overlay"
+      shape="float"
+      className="sq-focus-failed"
+      // Centered in the room, which ends at the Inspector's left edge while it is over the picture.
+      style={{ left: room.right / 2, maxWidth: room.right - 24 }}
+    >
       <div className="sq-focus-failed-said" role="status">
         <Icon icon={FileVideo} size={24} />
         <p className="sq-focus-failed-title">{CANNOT_PLAY}</p>
@@ -431,12 +437,14 @@ export function FocusPlayer(props: FocusPlayerProps): ReactElement | null {
   );
 }
 
-function capsulePlace(left: number, right: number, bottom: number) {
+function capsulePlace(left: number, right: number, bottom: number, end: number) {
   let x = left + 12;
   let w = right - left - 24;
   if (w < MIN_CAPSULE) {
     x -= (MIN_CAPSULE - w) / 2;
     w = MIN_CAPSULE;
+    // Widened, it still ends 12 px inside the room (before the Inspector when it is over).
+    x = Math.max(12, Math.min(x, end - 12 - w));
   }
   return { left: Math.round(x), top: Math.round(bottom - 40), width: Math.round(w) };
 }

@@ -33,6 +33,7 @@ import { InspectorPalette } from "./InspectorPalette.tsx";
 import { InspectorSimilar, type SimilarSource } from "./InspectorSimilar.tsx";
 import { InspectorTags } from "./InspectorTags.tsx";
 import { InspectorText } from "./InspectorText.tsx";
+import type { InspectorPlace } from "./inspectorPlace.ts";
 import { cleanName } from "./labels.ts";
 import { shownPalette } from "./paletteValue.ts";
 
@@ -65,6 +66,11 @@ export interface InspectorProps {
   onClose(): void;
   /** The "Similar" section's four nearest and "More like this" (round 14); absent: no section. */
   similar?: SimilarSource | undefined;
+  /** For the Inspector button's aria-controls. */
+  id?: string | undefined;
+  /** Beside the picture (glass, as built), aside (hidden) or over the picture (the overlay
+   * surface, never see-through glass), round 15's option B. */
+  place?: InspectorPlace | undefined;
 }
 
 const host = (url: string): string => {
@@ -258,6 +264,8 @@ export function Inspector({
   imageTexts,
   onClose,
   similar,
+  id,
+  place = "beside",
 }: InspectorProps): ReactElement {
   const title = useDraft(item?.title ?? "", item?.id, (text) => {
     const next = text.trim();
@@ -275,7 +283,12 @@ export function Inspector({
       className="sq-glass sq-shell-inspector"
       data-shape="float"
       data-scrolled={scrolled ? "" : undefined}
+      data-material={place === "over" ? "overlay" : undefined}
       aria-label="Inspector"
+      id={id}
+      hidden={place === "aside"}
+      // Brought over, focus moves to the panel itself (no field starts editing).
+      tabIndex={-1}
     >
       <div className="sq-sheet-header sq-shell-inspector-head">
         {/* DERIVED: the title edits in place, as a field styled like the title. It wraps but
@@ -303,7 +316,14 @@ export function Inspector({
             }
           }}
         />
-        <IconButton label="Close" size={28} tone="on-glass" onClick={onClose}>
+        <IconButton
+          label="Close"
+          size={28}
+          tone="on-glass"
+          // Brought over by a double click on the Inspector button, the second click can land
+          // here: it is not a press of Close.
+          onClick={(e) => e.detail <= 1 && onClose()}
+        >
           <Icon icon={X} />
         </IconButton>
       </div>
