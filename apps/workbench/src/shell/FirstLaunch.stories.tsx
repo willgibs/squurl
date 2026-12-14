@@ -5,7 +5,12 @@
 // events with a built DataTransfer; nothing reaches the system's drag or pasteboard.
 import { App, type HostServices, type SampleSession, type UpdateState } from "@squurl/app";
 import "@squurl/app/styles.css";
-import { type CoreClient, createCoreClient, inProcessTransport } from "@squurl/core-client";
+import {
+  type CoreClient,
+  createCoreClient,
+  inProcessTransport,
+  type Transport,
+} from "@squurl/core-client";
 import { MockLibrary } from "@squurl/core-mock";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type ReactElement, useEffect, useState } from "react";
@@ -87,10 +92,21 @@ function FirstLaunchStory({ items = 0, noSamples, failing, update, drive }: Setu
       const library = new MockLibrary({ items: 200, seed: 7, name: "Sample library" });
       hooks.samples.push(library);
       if (failing) library.locked = true;
+      // As the Mac app's ended worker: once closed, nothing answers and no event comes.
+      const core = inProcessTransport(library.connect());
+      let ended = false;
+      const transport: Transport = {
+        send: (request) => (ended ? new Promise(() => {}) : core.send(request)),
+        subscribe: (handler) =>
+          core.subscribe((event) => {
+            if (!ended) handler(event);
+          }),
+      };
       return {
-        client: createCoreClient(inProcessTransport(library.connect())),
+        client: createCoreClient(transport),
         mediaUrl: () => undefined,
         close: () => {
+          ended = true;
           hooks.closed++;
         },
       };

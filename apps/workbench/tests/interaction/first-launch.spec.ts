@@ -268,3 +268,68 @@ test("at the smallest window the buttons stack, 200 wide, and the start stays in
   });
   expect(rows).toBeGreaterThanOrEqual(3);
 });
+
+const focusInWindow = (page: Page) =>
+  page.evaluate(() => !!document.activeElement && document.activeElement !== document.body);
+
+test("the focus stays in the window as Try and Leave go; a double click on Try opens one core", async ({
+  page,
+}) => {
+  await open(page, "empty");
+  await page.getByRole("button", { name: "Try the sample library" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(note(page)).toBeVisible();
+  await expect.poll(() => focusInWindow(page)).toBe(true);
+  await note(page).getByRole("button", { name: "Leave" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(start(page)).toBeVisible();
+  await expect.poll(() => focusInWindow(page)).toBe(true);
+  await page.getByRole("button", { name: "Try the sample library" }).dblclick();
+  await expect(note(page)).toBeVisible();
+  expect(await page.evaluate(() => window.__firstLaunch?.samples.length)).toBe(2);
+});
+
+test("a drop on a sample collection's row goes to the person's library; the row takes no edge", async ({
+  page,
+}) => {
+  await open(page, "empty");
+  await trySamples(page);
+  const row = ".sq-shell-rail-list [data-drop]:not([data-drop='trash']):not([data-drop='hidden'])";
+  await expect(page.locator(row).first()).toBeVisible();
+  await dragOver(page, row);
+  await expect(page.locator("[data-drop-target]")).toHaveCount(0);
+  await expect(page.locator(".sq-shell-drop-pointer")).toHaveCount(0);
+  await page.evaluate((sel) => {
+    const el = document.querySelector(sel);
+    const dt = new DataTransfer();
+    dt.items.add(new File([new Uint8Array([137, 80, 78, 71])], "b.png", { type: "image/png" }));
+    el?.dispatchEvent(new DragEvent("drop", { dataTransfer: dt, bubbles: true, cancelable: true }));
+  }, row);
+  await expect(front(page)).toContainText("Added 1 item to your library");
+  await expect.poll(() => realCount(page)).toBe(1);
+});
+
+test("leaving while an undo in the samples runs leaves the person's undo working", async ({
+  page,
+}) => {
+  await open(page, "with-saves");
+  await palette(page, "Try the sample library");
+  await expect.poll(() => total(page)).toBeGreaterThan(100);
+  await page.locator(".sq-grid-card").first().click();
+  await page.keyboard.press("ControlOrMeta+Backspace");
+  await expect(front(page).getByRole("button", { name: "Undo" })).toBeVisible();
+  // The undo goes out as the samples end: their core never answers it.
+  await page.evaluate(() => {
+    const buttons = [...document.querySelectorAll<HTMLButtonElement>("button")];
+    buttons.find((b) => b.textContent === "Undo" && b.closest(".sq-toast"))?.click();
+    buttons.find((b) => b.textContent === "Leave")?.click();
+  });
+  await expect(note(page)).toHaveCount(0);
+  await expect.poll(() => total(page)).toBe(12);
+  await page.locator(".sq-grid-card").first().click();
+  await page.keyboard.press("ControlOrMeta+Backspace");
+  await expect.poll(() => realCount(page)).toBe(11);
+  await page.locator(".sq-grid-card").first().focus();
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(() => realCount(page)).toBe(12);
+});

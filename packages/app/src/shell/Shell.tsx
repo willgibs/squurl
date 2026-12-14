@@ -621,18 +621,24 @@ export function Shell({
   const undoLog = useRef<UndoEntry[]>([]);
   // The person's own log, set aside while the samples show (decision 11).
   const realLog = useRef<UndoEntry[] | null>(null);
-  const undoChain = useRef<Promise<void>>(Promise.resolve());
+  // One chain per client: an undo in the samples that never answers (they were left while it
+  // ran, and their core ended) never holds up one in the person's library.
+  const undoChains = useRef(new WeakMap<CoreClient, Promise<void>>());
   const runUndo = useCallback(
     (entry: UndoEntry) => {
       if (entry.undone) return;
       entry.undone = true;
       if (entry.toastId) toasts.close(entry.toastId);
-      undoChain.current = undoChain.current.then(() =>
-        undo(entry.client, entry.activityIds).then(
-          () => announce("Undone"),
-          (e: unknown) => {
-            toasts.add({ title: `Could not undo: ${message(e)}` });
-          },
+      const chain = undoChains.current.get(entry.client) ?? Promise.resolve();
+      undoChains.current.set(
+        entry.client,
+        chain.then(() =>
+          undo(entry.client, entry.activityIds).then(
+            () => announce("Undone"),
+            (e: unknown) => {
+              toasts.add({ title: `Could not undo: ${message(e)}` });
+            },
+          ),
         ),
       );
     },
@@ -683,11 +689,22 @@ export function Shell({
       }),
     [toasts],
   );
+  // The client that shows now (the samples' while they are open).
+  const shownClient = useRef<CoreClient>(real);
+  shownClient.current = client;
   const toast = useCallback(
-    (title: string, activityIds?: readonly ActivityID[]) => {
+    (title: string, activityIds?: readonly ActivityID[], on: CoreClient = client) => {
+      // A change goes on its own client's log: the person's (set aside while the samples show)
+      // or the samples' while they are open; a change of samples already left has none.
+      const log =
+        on === real
+          ? (realLog.current ?? undoLog.current)
+          : on === shownClient.current
+            ? undoLog.current
+            : null;
       const entry: UndoEntry | null =
-        activityIds && activityIds.length > 0
-          ? { client, activityIds: [...activityIds], undone: false }
+        log && activityIds && activityIds.length > 0
+          ? { client: on, activityIds: [...activityIds], undone: false }
           : null;
       const id = toasts.add({
         title,
@@ -702,14 +719,13 @@ export function Shell({
           : {}),
       });
       if (entry) undoShowing.current++;
-      if (entry) {
+      if (entry && log) {
         entry.toastId = id;
-        const log = undoLog.current;
         log.push(entry);
         if (log.length > UNDO_LIMIT) log.splice(0, log.length - UNDO_LIMIT);
       }
     },
-    [toasts, runUndo, arrivals, client],
+    [toasts, runUndo, arrivals, client, real],
   );
   // An undo made in Settings' activity feed: the person's own change, on the same log, so Cmd+Z
   // (once Settings is closed) takes it back. No toast: the feed itself shows the result.
@@ -1164,9 +1180,10 @@ export function Shell({
     ) => {
       let fromFiles: AddReport | null = null;
       let fromLinks: AddReport | null = null;
-      // While the samples show, every add goes to the person's own library (decision 8).
-      const yours = samplesOpen.current;
-      const collectionId = yours ? undefined : into?.id;
+      // While the samples show, every add goes to the person's own library (decision 8): a sample
+      // collection is not theirs.
+      const target = samplesOpen.current ? null : into;
+      const collectionId = target?.id;
       const client = real;
       try {
         const named = native ? await native() : null;
@@ -1186,9 +1203,11 @@ export function Shell({
         toast(`Could not add: ${message(e)}`);
         return;
       }
-      for (const t of addedToasts(fromFiles, fromLinks, yours ? null : into, yours)) {
+      // The toasts say what shows as the add ends (the samples may have opened or gone since).
+      const yours = samplesOpen.current;
+      for (const t of addedToasts(fromFiles, fromLinks, yours ? null : target, yours)) {
         if (t.show) showToast(t.title, t.show);
-        else toast(t.title, t.activityIds);
+        else toast(t.title, t.activityIds, real);
       }
     },
     [real, toast, showToast],
@@ -1663,6 +1682,16 @@ export function Shell({
     clearChips([]);
   };
   sampleFailed.current = (title) => void toasts.add({ title });
+  // A control that went with the swap (the start's Try, the palette's grid) leaves the focus in
+  // the window: on the new grid, unless the rail's foot already took it.
+  useEffect(() => {
+    if (generation === 0) return;
+    const frame = requestAnimationFrame(() => {
+      const a = document.activeElement;
+      if (!a || a === document.body) grid.current?.focus();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [generation]);
 
   const { startCreate } = collections;
   // The focused view steps through the view behind: J/K and the arrows, ‹ › and the edge arrows.
