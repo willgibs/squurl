@@ -94,7 +94,7 @@ export interface MasonryGridProps<Id, R> {
    * The save's file is missing (lane MF1, board R14-3): the card's picture fades and goes gray,
    * and `missingIcon` rests in a round glass mark at its bottom left.
    */
-  missingOf?(id: Id): boolean;
+  missingOf?: ((id: Id) => boolean) | undefined;
   missingIcon?: ReactNode;
   options?: Partial<Omit<GridOptions, "columns" | "reducedMotion">>;
   /** Defaults to the `prefers-reduced-motion` media query. */

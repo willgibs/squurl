@@ -86,6 +86,8 @@ export interface ItemMenuActions {
   defaultApp?(id: ItemID): Promise<string | null>;
   /** The pictures nearest to this one, as a search (More like this). */
   moreLike?(id: ItemID): void;
+  /** The save's file is missing (lane MF1): the rows that need it are dimmed or leave it out. */
+  isMissing?(id: ItemID): boolean;
 }
 
 export interface ItemMenuProps {
@@ -107,22 +109,30 @@ const appNames = new Map<string, string | null>();
 
 /** Several selected: how many have a file, and how many have a file or an address. */
 interface Counts {
+  /** The files that are there; `missing` counts the others. */
   files: ItemID[];
   links: string[];
+  missing: number;
 }
 
-function countsOf(records: ReadonlyMap<ItemID, Item>, ids: readonly ItemID[]): Counts {
+function countsOf(
+  records: ReadonlyMap<ItemID, Item>,
+  ids: readonly ItemID[],
+  isMissing: (id: ItemID) => boolean = () => false,
+): Counts {
   const files: ItemID[] = [];
   const links: string[] = [];
+  let missing = 0;
   for (const id of ids) {
     const r = records.get(id);
-    if (hasFile(r)) files.push(id);
+    if (hasFile(r) && isMissing(id)) missing++;
+    else if (hasFile(r)) files.push(id);
     else {
       const link = linkAddress(r);
       if (link) links.push(link);
     }
   }
-  return { files, links };
+  return { files, links, missing };
 }
 
 /** The highlighted row's right edge, where the share picker shows. */
@@ -157,7 +167,7 @@ export function ItemMenu(p: ItemMenuProps): ReactElement {
       const ids = actions.selectedIds();
       if (ids.length > 1) {
         void actions.records(ids).then((records) => {
-          if (current()) setCounts(countsOf(records, ids));
+          if (current()) setCounts(countsOf(records, ids, actions.isMissing));
         });
       } else if (item && hasFile(item) && actions.defaultApp && actions.openFile) {
         const key = item.mime ?? "";
@@ -223,6 +233,8 @@ export function ItemMenu(p: ItemMenuProps): ReactElement {
     files: counts ? counts.files.length : null,
     shareable: counts ? counts.files.length + counts.links.length : null,
     appName,
+    fileMissing: !!one && !!actions?.isMissing?.(one.id),
+    missing: counts ? counts.missing : null,
   });
   const run = (id: RowId) => {
     const item = one;
@@ -349,6 +361,7 @@ export function ItemMenu(p: ItemMenuProps): ReactElement {
           <MenuItem
             key={row.id}
             {...(row.shortcut ? { shortcut: row.shortcut } : {})}
+            {...(row.disabled ? { disabled: true, title: row.why } : {})}
             onClick={() => run(row.id)}
           >
             {row.text}

@@ -46,11 +46,12 @@ import {
   AgentMark,
   Button,
   createToastManager,
+  Icon,
   modalOpen,
   type SettingsPage,
   ToastProvider,
 } from "@squurl/ui";
-import { PanelLeft } from "lucide-react";
+import { FileQuestion, PanelLeft } from "lucide-react";
 import {
   type ReactElement,
   useCallback,
@@ -124,7 +125,17 @@ import type { SimilarSource } from "./InspectorSimilar.tsx";
 import { inspectorPlace, pictureRoom } from "./inspectorPlace.ts";
 import { LikeEndLine } from "./LikeEnd.tsx";
 import { cleanName, tagName as cleanTagName, itemLabel } from "./labels.ts";
-import { daysLeft, deletedForever, plural, TRASH_LINE, trashedByLine } from "./messages.ts";
+import {
+  daysLeft,
+  deletedForever,
+  FILE_FOUND,
+  FILE_MISSING_PANEL,
+  missingLabel,
+  missingWords,
+  plural,
+  TRASH_LINE,
+  trashedByLine,
+} from "./messages.ts";
 import { takeOpenedFiles } from "./opened.ts";
 import { PairingPrompt, usePairingStore } from "./Pairing.tsx";
 import { useAppPlace } from "./PlaceNote.tsx";
@@ -147,6 +158,7 @@ import { showItemView } from "./show-item.ts";
 import { onlyFirstReturn, type TrashAsk, TrashQuestion } from "./Trash.tsx";
 import { type UpdateNoteView, updatedToast, updateNote, useUpdateState } from "./updates.ts";
 import { focusViewWidth, useInspectorPlace } from "./useInspectorPlace.ts";
+import { checkedSource, useMissingFiles, useMissingSet } from "./useMissingFiles.ts";
 import { usePictureCaptions } from "./usePictureCaptions.tsx";
 import { samplesHost, useRealCounts, useSampleLibrary } from "./useSampleLibrary.ts";
 import { type SearchClockOptions, useSearchConditions } from "./useSearchConditions.tsx";
@@ -207,6 +219,8 @@ declare global {
 
 const NONE: never[] = [];
 const NO_MOSAICS = new Map();
+/** The missing glyph in a missing file's mark (lane MF1, board R14-3's `missing`). */
+const MISSING_MARK = <Icon icon={FileQuestion} size={14} />;
 const GAP = 16; // --sq-grid-gutter
 const PAD = 16;
 // DERIVED: the grid's top inset clears the floating toolbar (12 + 40 + 12).
@@ -304,6 +318,26 @@ export function Shell({
   );
   const samplesOpen = useRef(false);
   samplesOpen.current = samples.session !== null;
+  // A save whose file went missing (lane MF1): asked about only in the person's own library in
+  // the Mac app; the sample library and a browser have no files to miss.
+  const fileCheck = useMissingFiles(real, realHost.reveal !== undefined);
+  const fileCheckNow = useRef(fileCheck);
+  fileCheckNow.current = fileCheck;
+  const missingIds = useMissingSet(samples.session ? null : fileCheck);
+  const isMissing = useCallback((id: ItemID) => missingIds.has(id), [missingIds]);
+  /** Whether a command that needs the file must leave this save out (read when it runs). */
+  const missingNow = useCallback(
+    (id: ItemID) => !samplesOpen.current && !!fileCheckNow.current?.isMissing(id),
+    [],
+  );
+  /** A host command refused these saves: their files may have gone since they were asked about. */
+  const refused = useCallback((ids: readonly ItemID[]) => {
+    if (!samplesOpen.current) void fileCheckNow.current?.recheck(ids);
+  }, []);
+  const cardLabel = useCallback(
+    (r: Item, id: ItemID) => (missingIds.has(id) ? missingLabel(itemLabel(r)) : itemLabel(r)),
+    [missingIds],
+  );
   const { store, snap } = useLibrary(client, library);
   // One pairing store for the panel and for Settings, whose "Review request" brings the panel up.
   const pairing = usePairingStore(real);
@@ -373,6 +407,10 @@ export function Shell({
   );
   // The limit is not part of the query's key: Show 50 more asks again in place (below).
   const query = useItemQuery(client, viewQuery, likeQ);
+  const gridSource = useMemo(
+    () => query && checkedSource(query, () => (samplesOpen.current ? null : fileCheckNow.current)),
+    [query],
+  );
   const [likeAnswer, setLikeAnswer] = useState<{
     state: SimilarState;
     got: number;
@@ -442,10 +480,18 @@ export function Shell({
   const onReveal = useMemo(
     () =>
       reveal
-        ? (id: ItemID) =>
-            reveal(id).catch(() => void toasts.add({ title: "Could not show the file in Finder." }))
+        ? (id: ItemID) => {
+            if (missingNow(id)) {
+              toasts.add({ title: missingWords(1) });
+              return Promise.resolve();
+            }
+            return reveal(id).catch(() => {
+              refused([id]);
+              toasts.add({ title: "Could not show the file in Finder." });
+            });
+          }
         : undefined,
-    [reveal, toasts],
+    [reveal, toasts, missingNow, refused],
   );
   const [announcer, announce] = useAnnouncer();
   useReadingNote(store, snap?.reading ?? null, announce);
@@ -1082,8 +1128,11 @@ export function Shell({
     const ids = selectedIds().slice(0, 500);
     const records = await recordsFor(ids);
     const files = ids.filter((id) => hasFile(records.get(id)));
-    if (files.length > 0) await copyPictures(files);
-  }, [recordsFor, selectedIds]);
+    // A missing file is left out; when every file is missing, that is said (lane MF1).
+    const there = files.filter((id) => !missingNow(id));
+    if (there.length > 0) await copyPictures(there);
+    else if (files.length > 0) toasts.add({ title: missingWords(files.length) });
+  }, [recordsFor, selectedIds, missingNow, toasts]);
   const onItemDragStart = useCallback(
     (info: ItemDragStart<ItemID>, e: PointerEvent): ItemDragSession | undefined => {
       const total = grid.current?.controller.total ?? 0;
@@ -1096,6 +1145,7 @@ export function Shell({
         !!rail && x >= rail.left && x <= rail.right && y >= rail.top && y <= rail.bottom;
       const { pictures, grab } = info;
       let saidTooMany = false;
+      let saidMissing = false;
       // A read of the records that failed (then nothing may leave the window), said once.
       let unread: { error: unknown } | null = null;
       let saidUnread = false;
@@ -1137,7 +1187,14 @@ export function Shell({
             return undefined;
           }
           // The pressed save goes last and is named, so it stays on top of the system's picture.
-          const order = ids();
+          // A save whose file is missing is left out; when every one is, that is said, once.
+          const all = ids();
+          const order = all.filter((id) => !missingNow(id));
+          if (order.length === 0) {
+            if (!saidMissing) toast(missingWords(all.length));
+            saidMissing = true;
+            return undefined;
+          }
           const records = known ?? recordsFor(order, readFailed);
           return () => {
             draggedOut.current = true;
@@ -1157,7 +1214,7 @@ export function Shell({
         },
       });
     },
-    [act, idsIn, host.dragOut, toast, recordsFor],
+    [act, idsIn, host.dragOut, toast, recordsFor, missingNow],
   );
 
   // ------------------------------------------------------------ getting in
@@ -1343,7 +1400,10 @@ export function Shell({
       const rec = known ?? recordOf(id);
       // The card's image stands in if the focus image cannot be shown.
       const card = rec ? mediaOf(rec, "card") : undefined;
-      const src = rec ? (mediaOf(rec, "focus") ?? card ?? "") : "";
+      // A missing file has no full size to ask for (lane MF1): the card's image stands in.
+      const gone = !samplesOpen.current && fileCheckNow.current?.isMissing(id);
+      const src = rec ? ((gone ? card : mediaOf(rec, "focus")) ?? card ?? "") : "";
+      if (rec && !samplesOpen.current) fileCheckNow.current?.want([rec]);
       if (how === "open") morph.current?.open(id, src, card);
       else morph.current?.go(id, src, card);
       focusShown.current = id;
@@ -1405,6 +1465,42 @@ export function Shell({
 
   const onOpen = useCallback((id: ItemID) => showFocus(id, "open"), [showFocus]);
 
+  // A missing file in the focused view (lane MF1): its picture faded and gray, and a full size
+  // that fails to load asks about the file again.
+  const focusMissing = focusId !== null && missingIds.has(focusId);
+  useLayoutEffect(() => {
+    if (focusId) morph.current?.image?.toggleAttribute("data-missing", focusMissing);
+  }, [focusId, focusMissing]);
+  useEffect(() => {
+    const img = focusId ? morph.current?.image : null;
+    const failed = () => {
+      const id = focusShown.current;
+      if (id && !samplesOpen.current) void fileCheckNow.current?.recheck([id]);
+    };
+    img?.addEventListener("error", failed);
+    return () => img?.removeEventListener("error", failed);
+  }, [focusId]);
+  // Found again (MF0 put it back when the same file was added): said once, with no Undo, and the
+  // focused view shows its full size.
+  useEffect(
+    () =>
+      fileCheck?.onFound((ids) => {
+        toast(FILE_FOUND);
+        const id = focusShown.current;
+        const rec = id && ids.includes(id) ? recordOf(id) : undefined;
+        const full = rec && mediaOf(rec, "focus");
+        const img = morph.current?.image;
+        if (img && full) img.src = full;
+      }),
+    [fileCheck, toast, recordOf, mediaOf],
+  );
+  const trashFocused = useCallback(() => {
+    const id = focusShown.current;
+    if (!id) return;
+    closeFocus();
+    void act({ kind: "trash" }, [id]);
+  }, [closeFocus, act]);
+
   // More like this, from the card's menu or the Inspector: the grid shows the pictures nearest
   // to this one as a search, with a "Like" chip (one at a time; asking again replaces it).
   const moreLike = useCallback(
@@ -1447,11 +1543,16 @@ export function Shell({
     if (!ctl || !host.quickLook) return;
     const ids = selectedIds();
     const focused = ctl.focusIdx >= 0 ? ctl.rows.idAt(ctl.focusIdx) : null;
-    const list = ids.length > 1 ? ids : focused ? [focused] : ids;
-    if (list.length === 0) return;
+    const all = ids.length > 1 ? ids : focused ? [focused] : ids;
+    // A missing file has nothing to show: left out, and said when nothing is left (lane MF1).
+    const list = all.filter((id) => !missingNow(id));
+    if (list.length === 0) {
+      if (all.length > 0) toasts.add({ title: missingWords(all.length) });
+      return;
+    }
     quickLook.current = true;
     host.quickLook(list.slice(0, 500), Math.max(0, focused ? list.indexOf(focused) : 0));
-  }, [host, selectedIds]);
+  }, [host, selectedIds, missingNow, toasts]);
 
   // The card's menu's rows that are not collection actions (R17-3 A); each host command is
   // absent where the host has none.
@@ -1473,20 +1574,25 @@ export function Shell({
             reveal: (ids: readonly ItemID[]) => {
               const shown =
                 ids.length === 1 && reveal ? reveal(ids[0] as ItemID) : revealItems?.(ids);
-              void shown?.catch(
-                () => void toasts.add({ title: "Could not show the file in Finder." }),
-              );
+              void shown?.catch(() => {
+                refused(ids);
+                toasts.add({ title: "Could not show the file in Finder." });
+              });
             },
           }
         : {}),
       ...(openFile
         ? {
             openFile: (id: ItemID) =>
-              void openFile(id).catch(() => void toasts.add({ title: "Could not open the file." })),
+              void openFile(id).catch(() => {
+                refused([id]);
+                toasts.add({ title: "Could not open the file." });
+              }),
           }
         : {}),
       ...(defaultApp ? { defaultApp } : {}),
       moreLike,
+      isMissing: missingNow,
     }),
     [
       moreLike,
@@ -1502,6 +1608,8 @@ export function Shell({
       openFile,
       defaultApp,
       toasts,
+      missingNow,
+      refused,
     ],
   );
 
@@ -1900,7 +2008,7 @@ export function Shell({
   // menu, the Inspector button and the View menu call. Open in <app> names the default app of
   // the one selected file, asked once per kind of file.
   const soleRecord = sole ? grid.current?.controller.records?.get(sole) : undefined;
-  const soleFile = sole && hasFile(soleRecord) ? sole : null;
+  const soleFile = sole && hasFile(soleRecord) && !missingNow(sole) ? sole : null;
   const appKey = soleRecord?.mime ?? sole ?? "";
   const [appNames, setAppNames] = useState<ReadonlyMap<string, string | null>>(new Map());
   useEffect(() => {
@@ -1919,8 +2027,8 @@ export function Shell({
     const records = grid.current?.controller.records;
     return selectedIds()
       .slice(0, 500)
-      .filter((id) => hasFile(records?.get(id)));
-  }, [selectedIds]);
+      .filter((id) => hasFile(records?.get(id)) && !missingNow(id));
+  }, [selectedIds, missingNow]);
   const inspectorButton =
     focusId !== null && inspector.place !== "beside" ? inspector.place : "none";
   const viewOrder: ViewOrder = likeQ ? (likeQ.sort ?? "alike") : sentOrder;
@@ -2434,11 +2542,13 @@ export function Shell({
               key={`${line ? "lined" : "plain"}:${generation}`}
               ref={grid}
               className="sq-shell-grid"
-              source={query}
+              source={gridSource}
               columns={columns}
               options={line ? LINED_GRID_OPTIONS : GRID_OPTIONS}
               imageOf={imageOf}
-              labelOf={itemLabel}
+              labelOf={cardLabel}
+              missingOf={missingIds.size > 0 ? isMissing : undefined}
+              missingIcon={MISSING_MARK}
               {...(inTrash
                 ? {
                     captionOf: trashCaption,
@@ -2600,7 +2710,12 @@ export function Shell({
               onStep={step}
               onDismiss={closeFocus}
               player={
-                focusItem ? playerOf(focusItem, mediaOf(focusItem, "play"), menuActions) : undefined
+                focusItem && !focusMissing
+                  ? playerOf(focusItem, mediaOf(focusItem, "play"), menuActions)
+                  : undefined
+              }
+              missing={
+                focusMissing ? { title: FILE_MISSING_PANEL, onTrash: trashFocused } : undefined
               }
               announce={announce}
             />
@@ -2614,6 +2729,7 @@ export function Shell({
               tags={snap?.tags ?? []}
               edits={inspectorEdits}
               onReveal={onReveal}
+              fileMissing={focusMissing}
               imageTexts={store?.imageTexts}
               similar={similarSection}
               onShowColor={showColor}
