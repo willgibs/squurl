@@ -40,6 +40,12 @@ final class ShellWindowController: NSObject, NSWindowDelegate {
     /// frames it passes through on the way are never taken for the person's.
     private var inFullScreen = false
     private var lastSaved: WindowPlacement?
+    /// Where the page asked the window buttons' centers to sit, from the window's top
+    /// (`shell.setWindowButtons`); nil leaves them where AppKit puts them.
+    private(set) var buttonsCenterY: CGFloat?
+    /// The buttons' tops (from the window's top) and the title bar's height before the page first
+    /// moved them, put back when it hands the place back to the system.
+    private var systemButtonPlace: (tops: [CGFloat], titlebarHeight: CGFloat?)?
 
     init(
         configuration: WKWebViewConfiguration, title: String, vibrancy: Bool,
@@ -157,8 +163,8 @@ final class ShellWindowController: NSObject, NSWindowDelegate {
     func windowDidFailToEnterFullScreen(_ window: NSWindow) { inFullScreen = false }
 
     func windowDidExitFullScreen(_ notification: Notification) {
-        positionTrafficLights()
         inFullScreen = false
+        positionTrafficLights()
         savePlacement()
     }
 
@@ -193,7 +199,47 @@ final class ShellWindowController: NSObject, NSWindowDelegate {
 
     // MARK: Custom inset (only used when `ShellChrome.trafficLights` is `.customInset`)
 
+    /// The highest center `shell.setWindowButtons` takes, in CSS pixels from the window's top.
+    static let maxButtonsCenterY: Double = 120
+
+    /// `centerY` must be present: a number, or null for the system's place.
+    struct WindowButtonsPayload: Decodable {
+        var centerY: Double?
+        enum CodingKeys: String, CodingKey { case centerY }
+        init(from decoder: any Decoder) throws {
+            let keys = try decoder.container(keyedBy: CodingKeys.self)
+            guard keys.contains(.centerY) else {
+                throw DecodingError.keyNotFound(
+                    CodingKeys.centerY, .init(codingPath: [], debugDescription: "no centerY"))
+            }
+            centerY = try keys.decode(Double?.self, forKey: .centerY)
+        }
+    }
+
+    /// `shell.setWindowButtons`: `{centerY}` in CSS pixels from the window's top, or null for the
+    /// system's place. A value outside 0 to 120 (or not a number) is refused.
+    static func decodeWindowButtons(_ payload: String) throws -> CGFloat? {
+        guard let value = try ShellPayload.decode(WindowButtonsPayload.self, payload).centerY
+        else { return nil }
+        guard value.isFinite, value >= 0, value <= maxButtonsCenterY else {
+            throw BridgeError.badRequest("centerY is 0 to \(Int(maxButtonsCenterY)) or null")
+        }
+        return CGFloat(value)
+    }
+
+    /// Moves the window buttons' centers to `centerY` from the window's top, keeping their
+    /// horizontal place, or gives them back to the system (nil). Reapplied wherever AppKit lays
+    /// the title bar out again; never in full screen.
+    func setWindowButtons(centerY: CGFloat?) {
+        buttonsCenterY = centerY
+        positionTrafficLights()
+    }
+
     private func positionTrafficLights() {
+        if placement == .standardToolbar {
+            positionButtonsVertically()
+            return
+        }
         guard case .customInset(let x, let y) = placement,
             let close = window.standardWindowButton(.closeButton),
             let mini = window.standardWindowButton(.miniaturizeButton),
@@ -217,6 +263,54 @@ final class ShellWindowController: NSObject, NSWindowDelegate {
                     x: x + CGFloat(index) * spacing,
                     y: container.frame.height - y - buttonHeight))
         }
+    }
+
+    private var windowButtons: [NSButton] {
+        [.closeButton, .miniaturizeButton, .zoomButton].compactMap {
+            window.standardWindowButton($0)
+        }
+    }
+
+    /// The page's center for the buttons (private layout, as the custom inset is): each button's
+    /// origin moves so its center is `buttonsCenterY` from the window's top, the title bar
+    /// growing first only if it is too short to hold them there. The system's place is kept as
+    /// distances from the window's top, so it is put back right after a resize too.
+    private func positionButtonsVertically() {
+        let buttons = windowButtons
+        guard buttons.count == 3, let container = buttons[0].superview,
+            !inFullScreen, !window.styleMask.contains(.fullScreen)
+        else { return }
+        let titlebar = container.superview
+        let height = window.frame.height
+        func topOf(_ button: NSButton) -> CGFloat {
+            height - container.convert(button.frame, to: nil).maxY
+        }
+        func place(_ button: NSButton, top: CGFloat) {
+            let y = container.convert(NSPoint(x: 0, y: height - top), from: nil).y
+            button.setFrameOrigin(
+                NSPoint(x: button.frame.minX, y: container.isFlipped ? y : y - button.frame.height))
+        }
+        guard let centerY = buttonsCenterY else {
+            guard let saved = systemButtonPlace else { return }
+            if let titlebar, let tall = saved.titlebarHeight, titlebar.frame.height != tall {
+                titlebar.frame = NSRect(
+                    x: titlebar.frame.minX, y: height - tall, width: titlebar.frame.width,
+                    height: tall)
+            }
+            for (button, top) in zip(buttons, saved.tops) { place(button, top: top) }
+            systemButtonPlace = nil
+            return
+        }
+        if systemButtonPlace == nil {
+            systemButtonPlace = (buttons.map(topOf), titlebar?.frame.height)
+        }
+        let buttonHeight = buttons[0].frame.height
+        if let titlebar, titlebar.frame.height < centerY + buttonHeight / 2 {
+            let tall = centerY + buttonHeight / 2
+            titlebar.frame = NSRect(
+                x: titlebar.frame.minX, y: height - tall, width: titlebar.frame.width, height: tall)
+        }
+        for button in buttons { place(button, top: centerY - buttonHeight / 2) }
     }
 
     // AppKit lays the title bar out again on these (and on a resize and leaving full screen,

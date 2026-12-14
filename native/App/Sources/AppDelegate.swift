@@ -203,6 +203,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             host?.showWindow()
             host?.bridge.emit("shell.settings")
         }
+        // A View item (Hide Sidebar) runs the page's command of the same id, the window first.
+        MainMenu.onPageCommand { [weak host] payload in
+            host?.showWindow()
+            host?.bridge.emit("shell.menuCommand", payload: payload)
+        }
         // Updates: off (and never online) without the bundle's key, from a vanishing place, or in
         // the checks' runs. "Check for Updates…" starts a check and opens Settings at General.
         let updates = AppUpdates.forApp(
