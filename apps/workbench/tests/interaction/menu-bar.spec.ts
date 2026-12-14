@@ -41,25 +41,41 @@ test("every page item is described once the page has loaded, enabled exactly whe
 }) => {
   await open(page);
   const all = await described(page);
-  expect(Object.keys(all)).toHaveLength(34);
-  expect(all).toMatchObject({
+  // The whole table: each item as its command's available() gives it, checks as the window's.
+  expect(all).toEqual({
     "collection.new": "New Collection:true",
     "library.add": "Add…:true",
-    "selection.trash": "Move to Trash:false",
-    "selection.none": "Deselect All:false",
+    "item.openFocused": "Open:false",
+    "selection.reveal": "Show in Finder:false",
     "selection.openFile": "Open in Default App:false",
+    "selection.trash": "Move to Trash:false",
     "history.undo": "Undo:false",
     "selection.all": "Select All:true",
+    "selection.none": "Deselect All:false",
     "view.search": "Find…:true",
     "order.alike": "Most Alike:false",
     "order.newest": "Newest First:true:checked",
     "order.oldest": "Oldest First:true",
+    "order.most_viewed": "Most Viewed:true",
     "kinds.all": "All Kinds:true:checked",
+    "kinds.image": "Images:true",
+    "kinds.gif": "GIFs:true",
+    "kinds.video": "Videos:true",
+    "kinds.url": "Links:true",
+    "kinds.post": "Posts:true",
+    "kinds.note": "Notes:true",
+    "kinds.file": "Files:true",
+    "cards.small": "Small:true",
+    "cards.medium": "Medium:true:checked",
+    "cards.large": "Large:true",
     "focus.inspector": "Show Inspector:false",
     "rail.toggle": "Hide Sidebar:true",
     "palette.open": "Command Palette…:true",
     "mode.library": "Library:false",
     "mode.collections": "Collections:true",
+    "view.all": "All:true",
+    "view.inbox": "Inbox:true",
+    "view.hidden": "Hidden:true",
     "view.trash": "Trash:true",
   });
   expect(await editing(page)).toBe(false);
@@ -67,6 +83,7 @@ test("every page item is described once the page has loaded, enabled exactly whe
   await cards(page).first().click();
   await expect.poll(() => item(page, "selection.none")).toBe("Deselect All:true");
   await expect.poll(() => item(page, "selection.trash")).toBe("Move to Trash:true");
+  expect(await item(page, "item.openFocused")).toBe("Open:true");
   // Under a dialog (Settings) nothing acts on the library; Hide Sidebar stays as built.
   await page.keyboard.press("ControlOrMeta+Comma");
   await expect(page.getByRole("dialog")).toBeVisible();
