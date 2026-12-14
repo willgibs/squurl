@@ -13,6 +13,8 @@ type Command =
   | "chooseFolder"
   | "revealFolder"
   | "setAppearance"
+  | "quickLook"
+  | "closeQuickLook"
   | "checkForUpdates"
   | "setAutomaticUpdateChecks"
   | "restartToUpdate"
@@ -78,6 +80,9 @@ export function withFakeHost(base: HostServices, update?: UpdateState): HostServ
     revealFolder: (id) => run("revealFolder", id),
     // Recorded only: the story's scheme stays the workbench's.
     setAppearance: (appearance) => run("setAppearance", appearance),
+    // Quick Look never opens: the call is recorded as "<ids joined by a comma>@<index>".
+    quickLook: (ids, index) => void run("quickLook", `${ids.join(",")}@${index}`),
+    closeQuickLook: () => void run("closeQuickLook", ""),
   };
 }
 

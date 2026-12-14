@@ -1,0 +1,4 @@
+- The workbench `app-shell--playground` story has no fake host (so no Quick Look) and no pictures (noArt); `app-temporary-place--card` has the fake host and 60 items. A held-thumbnail test needs a story with art AND colors: none exists (new items get no `color` from the mock).
+- Tag toasts read "Tagged 3 items “name”" (plural helper), not "Tagged 3 “name”".
+- On the wait-for.py call give the Bash tool timeout 200000, or the call is moved to the background at 120 s.
+- No workbench story serves a routable thumbnail: the shell stories give `mediaUrl: () => undefined`, the focus stories data: or blob: URLs, which Playwright's `page.route` cannot hold; `__shellMock.library.tables` (playground only) is how a test reads the mock's state.

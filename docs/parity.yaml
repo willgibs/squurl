@@ -68,11 +68,12 @@ rows:
     reference: "SHA-256 duplicate detection with an 'already in your library' toast"
     lane: core
     status: in-progress
-    note: "The core says duplicate, trashed or hidden (scenario 03), and the toast for one duplicate in the library is tested. Missing: no test of the window's words for a duplicate in the Trash or hidden (Shell.tsx has the branches), and for several duplicates the toast always says 'in your library', wherever they are."
+    note: "The core says duplicate, trashed or hidden (scenario 03), and the window's words for one duplicate in the library, in the Trash and hidden are tested (shell.spec.ts, duplicates.spec.ts). Missing: for several duplicates the toast always says 'in your library', wherever they are (Shell.tsx)."
     tests:
       - native/Tests/SquurlStoreTests/BusStoreTests.swift
       - packages/api/conformance/scenarios/03-duplicate-add.yaml
       - apps/workbench/tests/interaction/shell.spec.ts
+      - apps/workbench/tests/interaction/duplicates.spec.ts
   - id: capture.media
     area: capture
     title: "Every picture gets thumbnails and every video a poster; videos play in the focused view, and a video that cannot be played says so."
@@ -135,11 +136,12 @@ rows:
       - "suggestions to merge tags that look alike"
     lane: core
     status: in-progress
-    note: "Autocomplete, tagging, and renaming and deleting through the core are tested. Missing: no test of tagging a whole selection from the selection bar (the button exists), and no Tags page in Settings (its pages are General, Browser, Agents, Activity, About)."
+    note: "Autocomplete, tagging, and renaming and deleting through the core are tested, and tagging a whole selection from the selection bar (a new name, a name picked from the list: selection-tag.spec.ts). Missing: no Tags page in Settings (TG1)."
     tests:
       - native/Tests/SquurlStoreTests/BusStoreTests.swift
       - packages/api/conformance/scenarios/09-tags.yaml
       - packages/api/conformance/scenarios/20-tags-update.yaml
+      - apps/workbench/tests/interaction/selection-tag.spec.ts
   - id: organize.smart-views
     area: organize
     title: "Views: All, Inbox (what is in no collection), Hidden and Trash; filter by kind; order by newest, oldest or most viewed; three card sizes."
@@ -272,10 +274,12 @@ rows:
     title: "Space on a selection opens the Mac's Quick Look, and Space again closes it."
     reference: "Quick Look on spacebar"
     lane: shell
-    status: in-progress
-    note: "The only test is that a reload clears the Quick Look items. Missing: a test that Space on a selected save reaches shell.quickLook and that a second Space closes it."
+    status: done
+    note: "Space on a selection reaches the host once with the ids and the focused one's place, a second Space closes it, and a change of view closes it (quick-look.spec.ts, with the fake host: the system's panel never opens); the Mac host's messages are tested in hosts.test.ts, a reload clearing the items in NativeCommandTests. The panel itself is a hand check."
     tests:
       - native/Tests/SquurlShellTests/NativeCommandTests.swift
+      - apps/workbench/tests/interaction/quick-look.spec.ts
+      - apps/mac-ui/src/hosts.test.ts
   - id: view.detail-panel
     area: view
     title: "The Inspector: title, date added, source, palette, tags, collections, a note, the text in the picture, the file's facts and similar saves."
@@ -370,8 +374,8 @@ rows:
     after_1_0:
       - "the text of tweets"
     lane: core
-    status: in-progress
-    note: "Title, note, source, file name, tags, the text in the picture and what the picture shows (its labels) are found by both cores, with a reason for each match (scenarios 39, 43, 58, 59, 71). Missing: no test for matching in every script."
+    status: done
+    note: "Title, note, source, file name, tags, the text in the picture and what the picture shows are found by both cores, with a reason for each match (scenarios 39, 43, 58, 59, 71), and in every script (SearchScriptsTests, text-search.test.ts)."
     tests:
       - packages/api/conformance/scenarios/16-query-filters.yaml
       - packages/api/conformance/scenarios/39-text-search.yaml
@@ -389,6 +393,8 @@ rows:
       - native/Tests/SquurlStoreTests/AnalysisStoreTests.swift
       - native/Tests/SquurlIntelligenceTests/TextRecognitionTests.swift
       - native/Tests/SquurlCoreTests/AnalysisVisionTests.swift
+      - native/Tests/SquurlStoreTests/SearchScriptsTests.swift
+      - packages/core-mock/src/text-search.test.ts
   - id: search.color
     area: search
     title: "Pick a color and find the saves that hold it, those with most of it first."
@@ -492,7 +498,7 @@ rows:
       - "export and wipe"
     lane: ui
     status: in-progress
-    note: "General, Browser, Agents, Activity and About pages exist and are tested (settings.spec.ts, settings-general.spec.ts, settings-browser.spec.ts). Missing: Capture (folders Squurl watches, the iPhone), a Tags page, appearance and updates; General shows what is kept for how long, but no test asserts it."
+    note: "General (appearance, the library's place and size, what is kept for how long, updates), Capture, Browser, Agents, Activity and About exist and are tested (settings.spec.ts, settings-general.spec.ts, settings-appearance.spec.ts, updates.spec.ts, settings-capture.spec.ts, settings-browser.spec.ts), General's 30 days for the Trash and for agent activity in settings-kept.spec.ts. Missing: the Tags page (TG1)."
     tests:
       - apps/workbench/tests/interaction/settings.spec.ts
       - packages/api/conformance/scenarios/63-app-info.yaml
@@ -501,6 +507,7 @@ rows:
       - native/Tests/SquurlIPCTests/Service/SettingsFactsTests.swift
       - native/Tests/SquurlIPCTests/Service/ServiceTwinsTests.swift
       - native/Tests/SquurlShellTests/HostCommandTests.swift
+      - apps/workbench/tests/interaction/settings-kept.spec.ts
   - id: system.snapshots
     area: system
     title: "Squurl copies the library's index every day (seven daily and four weekly copies are kept), checks the library for damage, and offers the newest copy when the library cannot be opened."
@@ -508,11 +515,14 @@ rows:
     after_1_0:
       - "exporting the library as a zip"
     lane: core
-    status: in-progress
-    note: "Daily copies with seven daily and four weekly kept, and the integrity check, are tested (SnapshotTests, HardeningTests). Missing: a library that cannot be opened is said so (LibraryOpenFailureTests) but nothing offers the newest copy."
+    status: done
+    note: "Daily copies with seven daily and four weekly kept, and the integrity check, are tested (SnapshotTests, HardeningTests); the copy is taken while the app runs and at its own open (DailySnapshotCoreTests, LibraryCopiesTests), and a library that cannot be opened is offered the newest good copy (LibraryCopiesTests, library-copy.spec.ts)."
     tests:
       - native/Tests/SquurlStoreTests/SnapshotTests.swift
       - native/Tests/SquurlStoreTests/HardeningTests.swift
+      - native/Tests/SquurlShellTests/LibraryCopiesTests.swift
+      - native/Tests/SquurlCoreTests/DailySnapshotCoreTests.swift
+      - apps/workbench/tests/interaction/library-copy.spec.ts
   - id: system.chrome
     area: system
     title: "One running copy that remembers its window; a first launch that offers the sample library; a toast with Undo; What's new; updates checked once a day; an app icon and a complete menu bar."
@@ -542,14 +552,15 @@ rows:
       - "Cmd+Shift+R (Rediscover)"
       - "the canvas tool keys"
     lane: ui
-    status: in-progress
-    note: "Cmd+K, Cmd+F, Cmd+1 and 2, Cmd+N, Cmd+comma, Cmd+V, Cmd+A, Delete, J and K and Escape are tested. Missing: no test that Space reaches Quick Look from the grid."
+    status: done
+    note: "Cmd+K, Cmd+F, Cmd+1 and 2, Cmd+N, Cmd+comma, Cmd+V, Cmd+A, Delete, J and K, Escape and Space are tested (Space in quick-look.spec.ts)."
     tests:
       - apps/workbench/tests/interaction/shell.spec.ts
       - apps/workbench/tests/interaction/palette.spec.ts
       - apps/workbench/tests/interaction/settings.spec.ts
       - packages/app/src/grid/keyboard.test.ts
       - native/Tests/SquurlShellTests/MainMenuTests.swift
+      - apps/workbench/tests/interaction/quick-look.spec.ts
   - id: extension.save
     area: extension
     title: "Right-click to save any image, link or page, keeping where it came from and the page's title."
@@ -575,10 +586,14 @@ rows:
       - "a panel inside the page"
       - "capturing an area"
     lane: extension
-    status: in-progress
-    note: "The popup's connection state is tested (popup.test.ts). Missing: the popup has no Save this page, Keep the visible page, Show in Squurl or Open Squurl, and no count of waiting saves (lane EX2 has not landed)."
+    status: done
+    note: "The panel's Save this page, Keep the visible page, Show in Squurl, Open Squurl, the connection's state and the count of saves waiting are tested (panel.test.ts, popup.test.ts, the popup and real-host end-to-end runs, ShowOpenTests)."
     tests:
       - apps/extension/src/popup.test.ts
+      - apps/extension/src/panel.test.ts
+      - apps/extension/e2e/popup.e2e.ts
+      - apps/extension/e2e/real-host.e2e.ts
+      - native/Tests/SquurlNativeHostTests/ShowOpenTests.swift
   - id: extension.x-sync
     area: extension
     title: "X bookmark sync (optional sources extension, opt-in and visible)"

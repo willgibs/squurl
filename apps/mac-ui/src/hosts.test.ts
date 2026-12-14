@@ -1,3 +1,4 @@
+import type { ItemID } from "@squurl/api/types";
 import { sampleHost } from "@squurl/app/sample";
 import type { SquurlBridge } from "@squurl/core-client";
 import { createMockCore } from "@squurl/core-mock";
@@ -385,4 +386,24 @@ test("updates: the event hands on each readable state; a refused command rejects
   expect(listeners.get("shell.updateChanged")?.size ?? 0).toBe(0);
   await expect(updates.restart()).rejects.toThrow("no update is ready");
   await expect(updates.state()).rejects.toThrow();
+});
+
+test("Quick Look: the ids go to the shell as originals with the index, and closing sends none", () => {
+  const { bridge, seen } = fakeBridge(async () => "{}");
+  const host = macHost(bridge);
+  host.quickLook?.(["a" as ItemID, "b" as ItemID], 1);
+  host.closeQuickLook?.();
+  expect(seen).toEqual([
+    [
+      "shell.quickLook",
+      JSON.stringify({
+        items: [
+          { id: "a", variant: "original" },
+          { id: "b", variant: "original" },
+        ],
+        index: 1,
+      }),
+    ],
+    ["shell.quickLook", JSON.stringify({ items: [] })],
+  ]);
 });
