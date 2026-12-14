@@ -52,7 +52,7 @@ const SENTENCES: Record<Reason, string> = {
   damaged:
     "Part of your library is damaged, so Squurl didn’t open it. Your saves are still in its folder.",
   "linked-folder":
-    "Squurl didn’t open your library because its “snapshots” folder is a link to another place. Put a real folder there, then try again.",
+    "The “snapshots” folder in your library is a link to another place. Put a real folder there, then try again.",
   "not-a-library":
     "There is a folder where your library should be, but Squurl can’t read it as a library.",
   "not-allowed":

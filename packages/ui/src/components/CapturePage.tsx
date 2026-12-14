@@ -3,6 +3,7 @@ import {
   CloudOff,
   FileQuestion,
   FolderDown,
+  FolderLock,
   MoreHorizontal,
   Smartphone,
 } from "lucide-react";
@@ -28,6 +29,7 @@ import {
   MenuTrigger,
 } from "./Menu.tsx";
 import { Tooltip } from "./Tooltip.tsx";
+import { cleanUntrustedText } from "./untrusted.ts";
 import { Icon } from "./util.tsx";
 
 /** One watched folder as the page shows it; the line is written by the host (app). */
@@ -181,18 +183,19 @@ function FolderRow({
 }: { folder: CaptureFolderView } & CapturePageProps): ReactElement {
   const id = useId();
   const off = folder.state !== "watching";
+  // The folder's name is text from outside: cleaned, at the contract's own 255.
+  const name = cleanUntrustedText(folder.name, 255);
   return (
     <li className="sq-settings-row sq-capture-row" data-state={folder.state}>
       <span className="sq-capture-tile" aria-hidden="true">
-        <Icon icon={off ? FileQuestion : FolderDown} size={18} />
+        <Icon
+          icon={folder.state === "denied" ? FolderLock : off ? FileQuestion : FolderDown}
+          size={18}
+        />
       </span>
       <div className="sq-settings-row-text sq-capture-text">
-        <bdi
-          id={`${id}-name`}
-          className="sq-settings-row-title sq-capture-name"
-          title={folder.name}
-        >
-          {folder.name}
+        <bdi id={`${id}-name`} className="sq-settings-row-title sq-capture-name" title={name}>
+          {name}
         </bdi>
         <PathText path={folder.path} />
         <span className="sq-settings-row-detail">{folder.line}</span>
@@ -246,7 +249,7 @@ function FolderRow({
         </Button>
       ) : null}
       <RowMenu
-        name={folder.name}
+        name={name}
         items={[
           ...(onShowFolder ? [["Show in Finder", () => onShowFolder(folder.id)] as const] : []),
           ["Stop Watching", () => onStop(folder.id)] as const,

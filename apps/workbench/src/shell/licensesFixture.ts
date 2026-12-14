@@ -86,3 +86,46 @@ export const LONG_LICENSES: LicensePackage[] = [
   },
   ...LICENSES.slice(0, 3),
 ];
+
+/** An excerpt of the Apache License 2.0 as the files are written: indented throughout. */
+const APACHE_EXCERPT = `                                 Apache License
+                           Version 2.0, January 2004
+                        http://www.apache.org/licenses/
+
+   TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
+
+   1. Definitions.
+
+      "License" shall mean the terms and conditions for use, reproduction,
+      and distribution as defined by Sections 1 through 9 of this document.
+
+      "Licensor" shall mean the copyright owner or entity authorized by
+      the copyright owner that is granting the License.
+
+   2. Grant of Copyright License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      copyright license to reproduce, prepare Derivative Works of,
+      publicly display, publicly perform, sublicense, and distribute the
+      Work and such Derivative Works in Source or Object form.
+
+   4. Redistribution. You may reproduce and distribute copies of the
+      Work or Derivative Works thereof in any medium, with or without
+      modifications, and in Source or Object form, provided that You
+      meet the following conditions:
+
+      (a) You must give any other recipients of the Work or
+          Derivative Works a copy of this License; and
+
+      (b) You must cause any modified files to carry prominent notices
+          stating that You changed the files; and
+
+      (c) You must retain, in the Source form of any Derivative Works
+          that You distribute, all copyright, patent, trademark, and
+          attribution notices from the Source form of the Work.`;
+
+/** The Apache excerpt first, then three more: reflowed with its numbered sections and its list. */
+export const APACHE_LICENSES: LicensePackage[] = [
+  { name: "thread-queue", version: "4.4.0", license: "Apache-2.0", text: APACHE_EXCERPT },
+  ...LICENSES.slice(0, 3),
+];

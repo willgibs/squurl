@@ -1,5 +1,6 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { type ReactElement, type Ref, useId, useState } from "react";
+import { reflowLicense } from "./licenseText.ts";
 import { Icon } from "./util.tsx";
 
 /** One library as the page shows it: the license is already its name ("MIT License"). */
@@ -48,7 +49,7 @@ function Library({ library }: { library: LicenseView }): ReactElement {
         </span>
       </button>
       <div id={id} className="sq-whatsnew-unfolded" hidden={!open}>
-        {open ? <pre className="sq-licenses-text">{library.text}</pre> : null}
+        {open ? <pre className="sq-licenses-text">{reflowLicense(library.text)}</pre> : null}
       </div>
     </div>
   );

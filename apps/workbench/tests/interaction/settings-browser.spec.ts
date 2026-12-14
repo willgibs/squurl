@@ -366,3 +366,26 @@ test("when the list replaces the panel, focus goes to the page's heading", async
   await expect(settings(page).getByRole("switch", { name: "Brave, extension" })).toBeVisible();
   await expect(heading(page)).toBeFocused();
 });
+
+test("a 64-character browser name ends before its switch, cleaned, and its tooltip holds it whole", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 640, height: 700 });
+  await openStory(page, "app-settings--browser-long-name");
+  const name = settings(page).locator(".sq-browser-name-text", { hasText: "Ember Browser" });
+  await expect(name).toBeVisible();
+  const whole = await name.getAttribute("title");
+  expect(whole).toBe("Ember Browser Developer Edition with a very long name, 64 chars");
+  expect(whole).not.toContain("\u0007");
+  const tile = await name.evaluate((el) => ({
+    cut: el.scrollWidth > el.clientWidth,
+    ellipsis: getComputedStyle(el).textOverflow,
+    right: el.getBoundingClientRect().right,
+  }));
+  expect(tile.ellipsis).toBe("ellipsis");
+  const sw = settings(page).getByRole("switch", {
+    name: "Ember Browser Developer Edition with a very long name, 64 chars, extension",
+  });
+  const switchLeft = await sw.evaluate((el) => el.getBoundingClientRect().left);
+  expect(tile.right).toBeLessThanOrEqual(switchLeft);
+});

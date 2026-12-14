@@ -17,12 +17,14 @@ import { type ConnectApp, type SettingsPage, ToastProvider } from "@squurl/ui";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useEffect, useState } from "react";
 import { storyPreferences, withFakeHost } from "./fakeHost.ts";
-import { LONG_LICENSES } from "./licensesFixture.ts";
+import { APACHE_LICENSES, LONG_LICENSES } from "./licensesFixture.ts";
 import { type TagsFixture, tagsLibrary } from "./tagsFixture.ts";
 
 /** Friday 13 November 2026, 21:45 UTC. */
 const NOW = Date.UTC(2026, 10, 13, 21, 45);
 const MINUTE = 60_000;
+/** 64 characters (the contract's longest) with a bell (U+0007) inside. */
+const LONG_BROWSER_NAME = `Ember Browser Developer Edition \u0007with a very long name, 64 chars`;
 const DAY = 86_400_000;
 
 interface App {
@@ -58,7 +60,7 @@ interface Setup {
   /** library.storage: the longest path, or no size measured yet. */
   storage?: "long-path" | "not-measured";
   /** extension.browsers: one browser in each state (R11-4 w2), or none found. */
-  browsers?: "each" | "none";
+  browsers?: "each" | "none" | "long-name";
   /** The app runs from a temporary place: no browser can be turned on or off (w6). */
   blocked?: boolean;
   /** extension.setBrowser never answers, or is refused as the core refuses it. */
@@ -73,7 +75,7 @@ interface Setup {
    * About's host for the licenses: a list of seventeen (default), none found, one very long
    * license, a file the host cannot read, or no host member at all (a browser).
    */
-  licenses?: "list" | "empty" | "long" | "refused" | "none";
+  licenses?: "list" | "empty" | "long" | "apache" | "refused" | "none";
   /** About's open-source licenses, open from the start. */
   licensesOpen?: boolean;
   /** Copy details reads "Copied" from the start. */
@@ -230,6 +232,7 @@ function SettingsStory({
       if (window.__hostMock) {
         if (licenses === "empty") window.__hostMock.licenses = [];
         if (licenses === "long") window.__hostMock.licenses = LONG_LICENSES;
+        if (licenses === "apache") window.__hostMock.licenses = APACHE_LICENSES;
         if (licenses === "refused") window.__hostMock.refuse = "licenses";
       }
       return fake;
@@ -277,7 +280,7 @@ function SettingsStory({
     lib.service.agentAccess = access;
     lib.service.agentsPaused = paused;
     if (browsers === "none") lib.service.browsers = [];
-    if (browsers === "each") {
+    if (browsers === "each" || browsers === "long-name") {
       // The board's line for the browser that is on: a save today at 14:02.
       lib.service.browsers = MOCK_BROWSERS_EACH_STATE.map((b) =>
         b.id === "chrome"
@@ -288,6 +291,15 @@ function SettingsStory({
             }
           : { ...b },
       );
+      // A name from outside: 64 characters, with a bell in it (cleaned, cut before the switch).
+      if (browsers === "long-name") {
+        lib.service.browsers.push({
+          id: "chromium",
+          name: LONG_BROWSER_NAME,
+          enabled: true,
+          extensionSeenAt: new Date(NOW - 5 * MINUTE).toISOString(),
+        });
+      }
     }
     if (blocked) lib.service.browsersBlocked = "transient_place";
     if (capture) {
@@ -595,6 +607,21 @@ export const LicensesUnfolded: Story = {
     until: ".sq-licenses-text",
   },
 };
+/** The same text at the window's narrowest: paragraphs, with no short second lines. */
+export const LicensesUnfoldedNarrow: Story = {
+  ...LicensesUnfolded,
+  tags: ["snap-width-640"],
+};
+/** An Apache-2.0 excerpt, indented as the file is, unfolded: sections and (a) items kept apart. */
+export const LicensesApache: Story = {
+  args: {
+    page: "about",
+    licensesOpen: true,
+    licenses: "apache",
+    press: ["thread-queue4.4.0Apache-2.0"],
+    until: ".sq-licenses-text",
+  },
+};
 /** The file could not be read: the sentence in place of the box (not on the board). */
 export const LicensesRefused: Story = {
   args: { page: "about", licensesOpen: true, licenses: "refused" },
@@ -656,6 +683,8 @@ export const UpdatesHostileVersion: Story = {
 };
 /** R11-4 w2: Browser, one browser in each state the page draws (the board's last save at 14:02). */
 export const Browser: Story = { args: { page: "browser", browsers: "each" } };
+/** A browser with a 64-character name holding a bell: cleaned, and cut with an ellipsis. */
+export const BrowserLongName: Story = { args: { page: "browser", browsers: "long-name" } };
 /** Brave turned on, its change on its way: the switch stays off, still, and says so. */
 export const BrowserTurning: Story = {
   args: { page: "browser", browsers: "each", setBrowser: "hold", turn: "Brave" },
