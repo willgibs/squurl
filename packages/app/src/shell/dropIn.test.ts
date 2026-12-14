@@ -38,6 +38,23 @@ describe("the address a paste is", () => {
     expect(addressIn(`${long}a`)).toBeNull();
   });
 
+  it("takes no hostile text for an address", () => {
+    for (const t of [
+      "javascript:alert(1)",
+      "file:///etc/passwd",
+      "data:text/html,<b>x</b>",
+      "https://exa mple.com/",
+      "https://example.com/a\u2028b",
+      "https://exam\u0000ple.com/",
+      "https://exam\u202Eple.com/",
+      "https://\u200B/",
+      "https://?x",
+      "https://#x",
+    ]) {
+      expect(addressIn(t), JSON.stringify(t)).toBeNull();
+    }
+  });
+
   it("reads text/uri-list first, else the plain text", () => {
     expect(pastedAddress(data({ "text/uri-list": "# a comment\nhttps://a.com/" }))).toBe(
       "https://a.com/",
@@ -105,6 +122,16 @@ describe("the words of a save by hand", () => {
     expect(addedToasts(files, null, INTERIORS)).toEqual([
       { title: "Added 1 item to Interiors", activityIds: ["act_3"] },
       { title: "b.png is already in the Trash" },
+    ]);
+  });
+
+  it("into a collection still says the duplicates a failed filing left out", () => {
+    const files = report({
+      duplicates: [{ id: "itm_1" as ItemID, name: "a.png", trashed: false, hidden: false }],
+      filed: 0,
+    });
+    expect(addedToasts(files, null, INTERIORS)).toEqual([
+      { title: "a.png is already in your library" },
     ]);
   });
 

@@ -453,18 +453,32 @@ export function Shell({
   // per run, after any Undo toast of the person's own (counted here) has gone.
   const undoShowing = useRef(0);
   const showArrivals = useRef<(ids: readonly ItemID[]) => void>(() => {});
+  // Called as an arrival toast is shown: the kept counts take what it says (R17-2 d).
+  const arrivalsSaid = useRef<() => void>(() => {});
   const arrivals = useMemo(
     () =>
       createArrivalRun({
         visible: () => document.visibilityState !== "hidden",
         waiting: () => undoShowing.current > 0,
-        show: (id, title, onShow, gone) =>
-          void toasts.add({
+        show: (id, title, onShow, gone) => {
+          // Show acts once (a double click opens the Inbox once) and the toast then goes.
+          let shown = false;
+          toasts.add({
             id,
             title,
-            actionProps: { children: "Show", onClick: onShow },
+            actionProps: {
+              children: "Show",
+              onClick: () => {
+                if (shown) return;
+                shown = true;
+                toasts.close(id);
+                onShow();
+              },
+            },
             onClose: gone,
-          }),
+          });
+          arrivalsSaid.current();
+        },
         open: (ids) => showArrivals.current(ids),
       }),
     [toasts],
@@ -1104,6 +1118,19 @@ export function Shell({
   );
   const seenNow = useRef({ seen, setSeen });
   seenNow.current = { seen, setSeen };
+  // Each folder's arrivals not yet said by a toast; the kept counts take them when one is shown
+  // (an arrival gathered while hidden, or waiting behind an Undo toast, is not yet seen).
+  const unsaid = useRef<Record<string, number>>({});
+  arrivalsSaid.current = () => {
+    const kept = seenNow.current.seen;
+    const add = unsaid.current;
+    unsaid.current = {};
+    if (!kept || Object.keys(add).length === 0) return;
+    const next = { ...kept };
+    for (const [id, n] of Object.entries(add)) next[id] = (next[id] ?? 0) + n;
+    seenNow.current.seen = next;
+    seenNow.current.setSeen(next);
+  };
   useEffect(() => {
     if (!libraryId) return;
     let live = true;
@@ -1111,21 +1138,21 @@ export function Shell({
       const r = await client.call("inbox.folders", {}).catch(() => null);
       if (!r || !live) return;
       const n = arrivedWhileClosed(r.folders, seenNow.current.seen);
+      // The look's counts hold every arrival so far, said or not.
+      unsaid.current = {};
+      const kept = seenCounts(r.folders);
+      seenNow.current.seen = kept;
+      seenNow.current.setSeen(kept);
       if (n) arrivals.closed(n);
-      seenNow.current.setSeen(seenCounts(r.folders));
     };
     void look();
     const off = client.subscribe((e) => {
       if (e.event !== "inbox.arrived") return;
+      // The event's `count` moves the folder's `added` by as much (both count a file already in
+      // the library), so the kept count moves by it once the toast says it: no read is added
+      // to Settings' own.
+      unsaid.current[e.folderId] = (unsaid.current[e.folderId] ?? 0) + e.count;
       arrivals.arrived(e);
-      // The kept count moves with the event (a folder added since the look starts from 0), so
-      // no read is added to Settings' own.
-      const kept = seenNow.current.seen;
-      if (kept) {
-        const next = { ...kept, [e.folderId]: (kept[e.folderId] ?? 0) + e.count };
-        seenNow.current.seen = next;
-        seenNow.current.setSeen(next);
-      }
     });
     const seenAgain = () => arrivals.flush();
     document.addEventListener("visibilitychange", seenAgain);

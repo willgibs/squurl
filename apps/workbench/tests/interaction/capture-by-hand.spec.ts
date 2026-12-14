@@ -99,6 +99,38 @@ test("a pasted address is saved as a link, once; other text adds nothing", async
   expect(await total(page)).toBe(before + 1);
 });
 
+test("an address pasted into a text field, or while a panel is up, adds nothing", async ({
+  page,
+}) => {
+  const before = await total(page);
+  await page.evaluate(() => {
+    const dt = new DataTransfer();
+    dt.setData("text/plain", "https://field.example.org/");
+    document
+      .querySelector("input[type='search']")
+      ?.dispatchEvent(
+        new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }),
+      );
+  });
+  // A panel stands in as the window's modal rule sees one (`data-sq-modal`).
+  await page.evaluate(() => {
+    const panel = document.createElement("div");
+    panel.setAttribute("data-sq-modal", "");
+    panel.id = "stand-in-panel";
+    document.body.append(panel);
+  });
+  await paste(page, "https://panel.example.org/");
+  await carry(page, {
+    over: ".sq-shell-grid",
+    links: ["https://panel.example.org/drop"],
+    steps: ["dragenter", "dragover", "drop"],
+  });
+  await page.evaluate(() => document.getElementById("stand-in-panel")?.remove());
+  await paste(page, "https://after.example.org/");
+  await expect(page.getByText("Added a link")).toBeVisible();
+  await expect.poll(() => total(page)).toBe(before + 1);
+});
+
 test("a dropped text/uri-list saves each address as a link in one go", async ({ page }) => {
   const before = await total(page);
   await carry(page, {
@@ -218,9 +250,11 @@ test("a run of arrivals is one toast that counts up; Show opens the Inbox with t
   await arrive(ids.slice(1));
   await expect(page.getByText("3 pictures arrived from iPhone")).toBeVisible();
   await expect(page.locator(".sq-toast:not([data-ending-style])")).toHaveCount(1);
-  await page.locator(FRONT).getByRole("button", { name: "Show" }).click();
+  // Show acts once on a double click, and its toast then goes.
+  await page.locator(FRONT).getByRole("button", { name: "Show" }).dblclick();
   await expect(page.getByRole("link", { name: /^Inbox/ })).toHaveAttribute("aria-current", "page");
   await expect
     .poll(() => page.locator(".sq-shell-grid [role='option'][aria-selected='true']").count())
     .toBe(3);
+  await expect(page.locator(".sq-toast:not([data-ending-style])")).toHaveCount(0);
 });

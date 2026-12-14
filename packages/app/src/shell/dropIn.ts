@@ -88,9 +88,13 @@ export function addedToasts(
       activityIds: [...(files?.activityIds ?? []), ...(links?.activityIds ?? [])],
     });
   }
-  // Into a collection, the duplicates were filed there; only those in the Trash are said.
-  const said = (r: AddReport | null) =>
-    (r?.duplicates ?? []).filter((d) => !into || d.trashed || r?.filed === undefined);
+  // Into a collection, the duplicates were filed there; only those in the Trash are said, unless
+  // the filing fell short (then the duplicate line says they are already in the library).
+  const said = (r: AddReport | null) => {
+    const all = r?.duplicates ?? [];
+    const short = (r?.filed ?? 0) < all.filter((d) => !d.trashed).length;
+    return all.filter((d) => !into || d.trashed || r?.filed === undefined || short);
+  };
   const fileDuplicates = said(files);
   const linkDuplicates = said(links);
   const duplicates = [...fileDuplicates, ...linkDuplicates];
