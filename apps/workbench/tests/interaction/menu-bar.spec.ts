@@ -77,6 +77,8 @@ test("every page item is described once the page has loaded, enabled exactly whe
     "view.inbox": "Inbox:true",
     "view.hidden": "Hidden:true",
     "view.trash": "Trash:true",
+    // Help › Sample Library (FL1 decision 9): this story's host offers no samples (decision 2).
+    "library.sample": "Sample Library:false",
   });
   expect(await editing(page)).toBe(false);
   // A selection enables the items that act on it.
