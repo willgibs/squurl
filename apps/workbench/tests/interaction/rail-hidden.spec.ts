@@ -101,6 +101,8 @@ test("Control-Command-S turns the rail both ways, but not while a dialog is open
   await expect(rail(page)).toHaveCount(0);
   await page.keyboard.press("Control+Meta+s");
   await expect(rail(page)).toBeVisible();
+  // It types nothing there.
+  await expect(page.getByRole("searchbox", { name: "Search this view" })).toHaveValue("");
   // The palette is open: the key does nothing.
   await page.keyboard.press("ControlOrMeta+k");
   await expect(page.getByRole("dialog")).toBeVisible();
@@ -205,4 +207,65 @@ test("the toggle works while the library loads, and the empty library centers in
   const box = await state.boundingBox();
   // The grid area runs from 0 to 1280 with the rail hidden: its center is the window's.
   expect(box && Math.abs(box.x + box.width / 2 - 640)).toBeLessThan(2);
+});
+
+test("a held Control-Command-S turns the rail once; its repeats are taken and do nothing", async ({
+  page,
+}) => {
+  await open(page, SHOWN);
+  await page.keyboard.down("Control");
+  await page.keyboard.down("Meta");
+  // A second and a third keydown of a key still down are repeats.
+  await page.keyboard.down("s");
+  await page.keyboard.down("s");
+  await page.keyboard.down("s");
+  await page.keyboard.up("s");
+  await page.keyboard.up("Meta");
+  await page.keyboard.up("Control");
+  await expect(rail(page)).toHaveCount(0);
+  await page.waitForTimeout(300);
+  await expect(rail(page)).toHaveCount(0);
+  expect(await buttons(page)).toEqual([null, 32]);
+});
+
+test("a held Return on each toggle turns the rail once, and the focus moves to the other toggle", async ({
+  page,
+}) => {
+  await open(page, SHOWN);
+  await hideToggle(page).focus();
+  await page.keyboard.down("Enter");
+  await page.keyboard.down("Enter");
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect(rail(page)).toHaveCount(0);
+  await expect(showToggle(page)).toBeFocused();
+  await page.waitForTimeout(300);
+  await expect(rail(page)).toHaveCount(0);
+  await page.keyboard.down("Enter");
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect(rail(page)).toBeVisible();
+  await expect(hideToggle(page)).toBeFocused();
+  await page.waitForTimeout(300);
+  await expect(rail(page)).toBeVisible();
+  expect(await buttons(page)).toEqual([null, 32, null]);
+});
+
+test("hidden, the window drags by its top left of the toolbar, the 40 px toggle excepted", async ({
+  page,
+}) => {
+  await open(page, HIDDEN, 500);
+  // As the bridge script collects them for shell.setDragRegions.
+  const regions = await page.evaluate(() => {
+    const rect = (el: Element) => {
+      const r = el.getBoundingClientRect();
+      return [r.x, r.y, r.width, r.height].map(Math.round);
+    };
+    return {
+      drag: [...document.querySelectorAll("[data-drag-region]")].map(rect),
+      noDrag: [...document.querySelectorAll("[data-no-drag]")].map(rect),
+    };
+  });
+  expect(regions.drag).toEqual([[0, 0, 136, 64]]);
+  expect(regions.noDrag).toContainEqual([84, 12, 40, 40]);
 });
