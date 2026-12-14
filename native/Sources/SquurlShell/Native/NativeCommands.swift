@@ -70,9 +70,10 @@ final class NativeCommands {
     /// The app `shell.revealApp` shows; a made-up one in tests.
     var appBundle = Bundle.main.bundleURL
     /// What `shell.setAppearance` does: the whole app's appearance; a stand-in in tests.
-    var applyAppearance: @MainActor (AppAppearance) -> Void = {
-        NSApplication.shared.appearance = $0.appearance
-    }
+    var applyAppearance: @MainActor (AppAppearance) -> Void = { $0.applyToApp() }
+    /// Where `shell.setAppearance` keeps the value it last accepted for the next launch
+    /// (`AppearanceMemory`); nil keeps none.
+    var appearanceFile: URL?
     /// The notices file `shell.licenses` reads: the app's own Resources; a temporary folder's in
     /// tests.
     var licensesFile: URL? = Bundle.main.url(
