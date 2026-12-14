@@ -3,7 +3,7 @@
 import type { Collection, Item } from "@squurl/api/types";
 import { hasPicture } from "@squurl/data";
 import { foundOnPage, linkAddress } from "../shell/address.ts";
-import { plural } from "../shell/messages.ts";
+import { FILE_MISSING, FILES_MISSING, plural } from "../shell/messages.ts";
 import { displayName } from "./names.ts";
 
 export type RowId =
@@ -29,6 +29,9 @@ export interface Row {
   id: RowId;
   text: string;
   shortcut?: string;
+  /** Dimmed, with `why` as its tooltip (lane MF1: the file it needs is missing). */
+  disabled?: boolean;
+  why?: string;
 }
 
 /** What the host can do (a browser has none of these). */
@@ -57,6 +60,10 @@ export interface MenuCase {
   shareable: number | null;
   /** The name of the app the original opens in; null while unknown or when there is none. */
   appName: string | null;
+  /** One selected: its file is missing. Several: how many of their files are missing (not
+   * counted in `files`), null while unknown. */
+  fileMissing?: boolean;
+  missing?: number | null;
 }
 
 /** A save kept as a file (a picture, a GIF, a video, a document), not a link, post or note. */
@@ -81,13 +88,20 @@ export function menuRows(c: MenuCase): { label?: string; groups: Row[][] } {
   });
   let groups: Row[][];
   if (c.count > 1) {
+    // Each acts on the saves whose files are there; with none left, the row is dimmed (MF1).
+    const missing = c.missing ?? 0;
+    const gone = (row: Row, left: number | null): Row[] =>
+      (left ?? 0) > 0 ? [row] : missing > 0 ? [{ ...row, disabled: true, why: FILES_MISSING }] : [];
     groups = [
-      when(c.host.quickLook, QUICK_LOOK),
+      when(
+        c.host.quickLook,
+        missing >= c.count ? { ...QUICK_LOOK, disabled: true, why: FILES_MISSING } : QUICK_LOOK,
+      ),
       [
-        ...when(c.host.copy && (c.files ?? 0) > 0, COPY),
-        ...when(c.host.share && (c.shareable ?? 0) > 0, SHARE),
+        ...(c.host.copy ? gone(COPY, c.files) : []),
+        ...(c.host.share ? gone(SHARE, c.shareable) : []),
       ],
-      when(c.host.reveal && (c.files ?? 0) > 0, REVEAL),
+      c.host.reveal ? gone(REVEAL, c.files) : [],
       [ADD, ...(c.here ? [uncollect(c.here)] : [])],
       [hide, TRASH],
     ];
@@ -105,16 +119,25 @@ export function menuRows(c: MenuCase): { label?: string; groups: Row[][] } {
   // Round 14 (R14-1) and round 17 (R17-3): its own group after Open and Quick Look.
   const like = when(c.host.similar && hasPicture(item), { id: "moreLike", text: "More like this" });
   if (file || item === undefined) {
+    const gone = (row: Row): Row =>
+      c.fileMissing ? { ...row, disabled: true, why: FILE_MISSING } : row;
     groups = [
-      [open, ...when(c.host.quickLook, QUICK_LOOK)],
+      [open, ...when(c.host.quickLook, gone(QUICK_LOOK))],
       like,
-      [...when(c.host.copy && file, COPY), ...copyLink, ...when(c.host.share && file, SHARE)],
       [
-        ...when(c.host.reveal && file, REVEAL),
-        ...when(c.host.openFile && file, {
-          id: "openIn",
-          text: c.appName ? `Open in ${c.appName}` : "Open in default app",
-        }),
+        ...when(c.host.copy && file, gone(COPY)),
+        ...copyLink,
+        ...when(c.host.share && file, gone(SHARE)),
+      ],
+      [
+        ...when(c.host.reveal && file, gone(REVEAL)),
+        ...when(
+          c.host.openFile && file,
+          gone({
+            id: "openIn",
+            text: c.appName ? `Open in ${c.appName}` : "Open in default app",
+          }),
+        ),
       ],
       [ADD, ...here, ...rename],
       [hide, TRASH],

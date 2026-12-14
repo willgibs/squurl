@@ -504,3 +504,20 @@ export function openFileWords(canOpen: boolean, app: string | null | undefined):
   const name = app ? cleanUntrustedText(app, 120) : "";
   return name ? `Open in ${name}` : "Open in default app";
 }
+
+// ------------------------------------------------------- a missing file (lane MF1)
+
+/** What a command that needs the file says of one save whose file is missing, and of several. */
+export const FILE_MISSING = "The file for this save is missing.";
+export const FILES_MISSING = "The files for these saves are missing.";
+/** The sentence for `count` saves left out because their files are missing. */
+export function missingWords(count: number): string {
+  return count === 1 ? FILE_MISSING : FILES_MISSING;
+}
+/** The focused view's panel: MF0 puts the file back when the same file is added again. */
+export const FILE_MISSING_PANEL = `${FILE_MISSING} Add the same file again to put it back.`;
+/** The toast when a missing file is there again, in place of the duplicate's. */
+export const FILE_FOUND = "Found. Squurl copied it back into its library.";
+/** A card's accessible name, and the Inspector's File row, for a save whose file is missing. */
+export const missingLabel = (name: string): string => `${name}, file missing`;
+export const missingFileRow = (fileName: string): string => `${fileName} · missing`;

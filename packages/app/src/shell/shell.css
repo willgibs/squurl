@@ -1427,6 +1427,11 @@
 .sq-shell .sq-morph-image[data-pixels] {
   image-rendering: pixelated;
 }
+/* A save whose file is missing (lane MF1, R10-5 w2): the card's image, faded and gray. A filter,
+ * so the morph's own opacity is left alone. */
+.sq-shell .sq-morph-image[data-missing] {
+  filter: grayscale(1) opacity(0.35);
+}
 .sq-focus-stage {
   position: absolute;
   inset: 0;
@@ -1536,6 +1541,11 @@
   background: var(--sq-fill-segment-on);
   font-weight: var(--sq-weight-semibold);
   box-shadow: var(--sq-segment-on-shadow);
+}
+/* Zoom is off while a missing file's panel shows (R10-5 w2 draws the capsule dimmed). */
+.sq-focus-seg[aria-disabled="true"] {
+  opacity: var(--sq-opacity-disabled);
+  pointer-events: none;
 }
 .sq-focus-seg:focus-visible {
   outline: none;

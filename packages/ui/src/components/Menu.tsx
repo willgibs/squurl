@@ -79,6 +79,8 @@ export interface MenuItemProps {
   onClick?: () => void;
   disabled?: boolean;
   label?: string;
+  /** A tooltip: why a disabled row cannot be chosen. */
+  title?: string | undefined;
   /** One choice of several (a size, a sort): the item becomes a menuitemradio with this state. */
   checked?: boolean;
   /**
@@ -100,6 +102,7 @@ export function MenuItem({
   onClick,
   disabled,
   label,
+  title,
   checked,
   multiple = false,
   checkbox = false,
@@ -126,6 +129,7 @@ export function MenuItem({
           }
         : {})}
       {...(label ? { label } : {})}
+      {...(title ? { title } : {})}
       {...(checked === undefined
         ? {}
         : {

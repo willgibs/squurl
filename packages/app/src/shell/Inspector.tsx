@@ -35,6 +35,7 @@ import { InspectorTags } from "./InspectorTags.tsx";
 import { InspectorText } from "./InspectorText.tsx";
 import type { InspectorPlace } from "./inspectorPlace.ts";
 import { cleanName } from "./labels.ts";
+import { missingFileRow } from "./messages.ts";
 import { shownPalette } from "./paletteValue.ts";
 
 export interface InspectorEdits {
@@ -61,6 +62,8 @@ export interface InspectorProps {
   edits: InspectorEdits;
   /** Shows the item's file in Finder; only where the host can (the Mac app). */
   onReveal?: ((id: ItemID) => Promise<void>) | undefined;
+  /** The item's file is missing (lane MF1): the File row says so. */
+  fileMissing?: boolean | undefined;
   /** The text read in pictures, kept by the data layer (the shell's library). */
   imageTexts?: ImageTextStore | null | undefined;
   onClose(): void;
@@ -215,13 +218,16 @@ function Note({
 function Details({
   item,
   onReveal,
+  fileMissing,
 }: {
   item: Item;
   onReveal?: ((id: ItemID) => Promise<void>) | undefined;
+  fileMissing?: boolean | undefined;
 }): ReactElement {
   const reveal = useOnce(() => onReveal?.(item.id));
   const size = sizeWords(item);
-  const file = fileWords(item);
+  const name = fileWords(item);
+  const file = name && fileMissing ? missingFileRow(name) : name;
   const added = addedWords(item.addedAt);
   const rows: [string, string][] = [
     ["Kind", kindWords(item)],
@@ -263,6 +269,7 @@ export function Inspector({
   tags,
   edits,
   onReveal,
+  fileMissing,
   imageTexts,
   onClose,
   similar,
@@ -397,7 +404,7 @@ export function Inspector({
           <InspectorPalette itemId={item.id} palette={palette} onShowColor={onShowColor} />
         ) : null}
         {item && similar ? <InspectorSimilar item={item} source={similar} /> : null}
-        {item ? <Details item={item} onReveal={onReveal} /> : null}
+        {item ? <Details item={item} onReveal={onReveal} fileMissing={fileMissing} /> : null}
       </div>
     </aside>
   );

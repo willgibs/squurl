@@ -213,3 +213,48 @@ describe("More like this", () => {
     expect(shown({ host: like, item: undefined })).not.toContain("More like this");
   });
 });
+
+describe("a missing file (lane MF1)", () => {
+  const ONE = "The file for this save is missing.";
+  const SEVERAL = "The files for these saves are missing.";
+  /** The dimmed rows, each with its tooltip. */
+  const dimmed = (c: Partial<MenuCase>) =>
+    menuRows({ ...base, ...c })
+      .groups.flat()
+      .filter((r) => r.disabled)
+      .map((r) => `${r.text}: ${r.why}`);
+
+  test("one missing save: the rows that need the file are dimmed and say why; the rest act", () => {
+    expect(dimmed({ fileMissing: true })).toEqual([
+      `Quick Look: ${ONE}`,
+      `Copy: ${ONE}`,
+      `Share…: ${ONE}`,
+      `Show in Finder: ${ONE}`,
+      `Open in Preview: ${ONE}`,
+    ]);
+    // The same rows in the same places as a save whose file is there.
+    expect(shown({ fileMissing: true })).toEqual(shown({}));
+    expect(dimmed({})).toEqual([]);
+  });
+
+  test("several with some missing: the rows act on the others and none is dimmed", () => {
+    const several = { count: 3, item: undefined, files: 2, shareable: 2, missing: 1 };
+    expect(dimmed(several)).toEqual([]);
+    expect(shown(several)).toContain("Copy (⌘C)");
+    expect(shown(several)).toContain("Show in Finder");
+  });
+
+  test("several, every file missing: the rows are dimmed as for one, in the plural", () => {
+    expect(dimmed({ count: 2, item: undefined, files: 0, shareable: 0, missing: 2 })).toEqual([
+      `Quick Look: ${SEVERAL}`,
+      `Copy: ${SEVERAL}`,
+      `Share…: ${SEVERAL}`,
+      `Show in Finder: ${SEVERAL}`,
+    ]);
+    // A link among them can still be shared and looked at; Copy and Show in Finder cannot.
+    expect(dimmed({ count: 3, item: undefined, files: 0, shareable: 1, missing: 2 })).toEqual([
+      `Copy: ${SEVERAL}`,
+      `Show in Finder: ${SEVERAL}`,
+    ]);
+  });
+});

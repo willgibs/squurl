@@ -155,3 +155,4 @@ export function queryKey(command: string, input?: unknown): readonly unknown[] {
 }
 export * from "./conditions.ts";
 export { MATCHES_MAX_IDS, PictureTextMatches, pictureTextOnly } from "./matches.ts";
+export { keptAsFile, type Later, MEDIA_MAX_IDS, MissingFiles } from "./missingFiles.ts";

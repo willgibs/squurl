@@ -2,6 +2,7 @@
 // the corner overview, next and previous, and controls that recede. The picture is the morph's own
 // image; the stage only moves it with a transform (FocusMorph.setView), never with layout.
 import {
+  Button,
   Glass,
   Icon,
   IconButton,
@@ -12,7 +13,7 @@ import {
   MenuTrigger,
   Tooltip,
 } from "@squurl/ui";
-import { ChevronLeft, ChevronRight, Minus, PanelRight, Plus } from "lucide-react";
+import { ChevronLeft, ChevronRight, FileQuestion, Minus, PanelRight, Plus } from "lucide-react";
 import {
   type ReactElement,
   type MouseEvent as ReactMouseEvent,
@@ -93,6 +94,9 @@ export interface FocusStageProps {
   onDismiss(): void;
   /** A video or an animated picture: what plays over the poster, and from where. */
   player?: Player | undefined;
+  /** The save's file is missing (lane MF1): one panel over the stage says so, and zoom is off
+   * (there is no full size to zoom into). */
+  missing?: { title: string; onTrash(): void } | undefined;
   announce(text: string): void;
   ref?: Ref<FocusStageHandle>;
 }
@@ -136,6 +140,7 @@ export function FocusStage(props: FocusStageProps): ReactElement {
   const moving = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const show = useCallback((next: View | null) => {
     const L = latest.current;
+    if (next && L.props.missing) return;
     const at = next ?? openingView(L.n, L.s);
     L.v = at;
     L.held = next;
@@ -226,6 +231,7 @@ export function FocusStage(props: FocusStageProps): ReactElement {
   };
   /** A control's action, then the announcer says the zoom. */
   const said = (act: () => void) => () => {
+    if (latest.current.props.missing) return;
     act();
     say();
   };
@@ -421,7 +427,7 @@ export function FocusStage(props: FocusStageProps): ReactElement {
         }
         if (e.altKey || e.shiftKey) return false;
         if (e.key === "Escape") {
-          if (atFit()) return false;
+          if (atFit() || L.props.missing) return false;
           toFit();
           say();
           return true;
@@ -463,9 +469,11 @@ export function FocusStage(props: FocusStageProps): ReactElement {
       wake();
     },
   };
+  const off = props.missing !== undefined;
   const seg = (on: boolean) => ({
     className: "sq-unbutton sq-focus-seg",
     "aria-pressed": on,
+    "aria-disabled": off || undefined,
   });
   const readoutButton =
     r.on === "readout" ? (
@@ -485,7 +493,12 @@ export function FocusStage(props: FocusStageProps): ReactElement {
       >
         <MenuTrigger
           render={
-            <button type="button" className="sq-unbutton sq-focus-seg" data-on="">
+            <button
+              type="button"
+              className="sq-unbutton sq-focus-seg"
+              data-on=""
+              aria-disabled={off || undefined}
+            >
               {r.text}
             </button>
           }
@@ -567,6 +580,7 @@ export function FocusStage(props: FocusStageProps): ReactElement {
     frameDrag.current = null;
   };
 
+  const missingRoom = roomRight(stage.w, aside ? (aside.over ? "over" : "aside") : "beside");
   return (
     <>
       {props.player ? (
@@ -659,7 +673,7 @@ export function FocusStage(props: FocusStageProps): ReactElement {
             <IconButton
               label="Zoom out"
               tone="on-glass"
-              aria-disabled={near(v.k, fit) || undefined}
+              aria-disabled={near(v.k, fit) || off || undefined}
               onClick={said(() => step(-1))}
             >
               <Icon icon={Minus} />
@@ -677,7 +691,7 @@ export function FocusStage(props: FocusStageProps): ReactElement {
             <IconButton
               label="Zoom in"
               tone="on-glass"
-              aria-disabled={v.k >= 8 - 1e-6 || undefined}
+              aria-disabled={v.k >= 8 - 1e-6 || off || undefined}
               onClick={said(() => step(1))}
             >
               <Icon icon={Plus} />
@@ -740,6 +754,27 @@ export function FocusStage(props: FocusStageProps): ReactElement {
                 }}
               />
             </div>
+          </Glass>
+        ) : null}
+        {props.missing ? (
+          // FV1's panel (R10-5 w2), centered in the room left of an Inspector over the picture.
+          <Glass
+            material="overlay"
+            shape="float"
+            className="sq-focus-failed"
+            style={{ left: missingRoom / 2, maxWidth: missingRoom - 24 }}
+          >
+            <div className="sq-focus-failed-said" role="status">
+              <Icon icon={FileQuestion} size={24} />
+              <p className="sq-focus-failed-title">{props.missing.title}</p>
+            </div>
+            <Button
+              variant="neutral"
+              size="sm"
+              onClick={(e) => e.detail <= 1 && props.missing?.onTrash()}
+            >
+              Move to Trash
+            </Button>
           </Glass>
         ) : null}
       </div>
