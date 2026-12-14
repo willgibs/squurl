@@ -1,5 +1,5 @@
 import { Switch as BaseSwitch } from "@base-ui/react/switch";
-import { Lock, MoreHorizontal, Plus, Settings, Terminal, Trash2 } from "lucide-react";
+import { Info, Lock, MoreHorizontal, Plus, Settings, Terminal, Trash2 } from "lucide-react";
 import { type ReactElement, type ReactNode, type RefObject, useId, useRef, useState } from "react";
 import { AgentMark } from "./AgentMark.tsx";
 import { Button, IconButton } from "./Button.tsx";
@@ -38,12 +38,20 @@ export interface AgentAppView {
   lastUsedAt?: string | undefined;
   /** Paused on its own (R8-1), apart from the pause of every agent. */
   paused?: boolean | undefined;
+  /** When it was paired (ISO). */
+  pairedAt?: string | undefined;
+  /**
+   * Another active app's name reads the same (the core's `nameShared`): the row adds its pairing
+   * date, the list says so, and the row's menu offers Rename… (board R13-2 A).
+   */
+  nameShared?: boolean | undefined;
   /** A change sent and not answered yet: the row shows it as pending, not as done. */
   change?:
     | { kind: "level"; level: PairingLevel }
     | { kind: "revoke" }
     | { kind: "pause"; paused: boolean }
     | { kind: "remove" }
+    | { kind: "rename"; name: string }
     | undefined;
 }
 
@@ -94,6 +102,8 @@ export interface AgentsPageProps {
   onRemove?: (id: string) => void;
   /** Pauses (true) or resumes (false) one app on its own. */
   onPause?: (id: string, paused: boolean) => void;
+  /** Rename… (board R13-2 A): a name of the person's own, 1 to 120 characters, trimmed. */
+  onRename?: ((id: string, name: string) => void) | undefined;
   /** Brings up the pairing panel for a waiting request. Settings never answers one itself. */
   onReview: (id: string) => void;
   onRetry?: () => void;
@@ -114,6 +124,8 @@ export interface AgentsPageProps {
     | {
         menu?: string | undefined;
         remove?: string | undefined;
+        /** The Rename dialog of this app. */
+        rename?: string | undefined;
         reset?: boolean | undefined;
         /** The Connect an app panel, with this app picked and a copy state held. */
         connect?: { app: ConnectApp; copy?: "copied" | "refused" | undefined } | undefined;
@@ -302,6 +314,10 @@ function AgentsOn(props: AgentsPageProps): ReactElement {
   const asked = revoked.find((a) => a.id === removing);
   // The Remove button that asked: Cancel returns focus there (WebKit does not focus a clicked button).
   const opener = useRef<HTMLElement | null>(null);
+  // Rename… (board R13-2 A): the app being renamed, and the menu button that asked.
+  const [renaming, setRenaming] = useState<string | null>(props.initialOpen?.rename ?? null);
+  const renameOpener = useRef<HTMLElement | null>(null);
+  const twins = sharedNames(apps);
   // Connect an app (R8-3 B): the button that opened the panel gets focus back.
   const held = props.initialOpen?.connect;
   const [connecting, setConnecting] = useState(held !== undefined);
@@ -391,7 +407,7 @@ function AgentsOn(props: AgentsPageProps): ReactElement {
                 )}
               </div>
             ) : (
-              <ul className="sq-agents-panel sq-agents-list">
+              <PairedList twins={twins}>
                 {apps.map((a) => (
                   <AppRow
                     key={a.id}
@@ -402,10 +418,18 @@ function AgentsOn(props: AgentsPageProps): ReactElement {
                     onLevelChange={props.onLevelChange}
                     onRevoke={props.onRevoke}
                     onPause={props.onPause}
+                    onRename={
+                      props.onRename
+                        ? (button) => {
+                            renameOpener.current = button;
+                            setRenaming(a.id);
+                          }
+                        : undefined
+                    }
                     menuOpen={props.initialOpen?.menu === a.id}
                   />
                 ))}
-              </ul>
+              </PairedList>
             )}
           </Section>
           {revoked.length > 0 ? (
@@ -432,6 +456,17 @@ function AgentsOn(props: AgentsPageProps): ReactElement {
             onRemove={(id) => {
               setRemoving(null);
               props.onRemove?.(id);
+            }}
+          />
+          <RenameDialog
+            app={apps.find((a) => a.id === renaming)}
+            timeZone={props.timeZone}
+            home={props.headingRef}
+            opener={renameOpener}
+            onCancel={() => setRenaming(null)}
+            onRename={(id, name) => {
+              setRenaming(null);
+              props.onRename?.(id, name);
             }}
           />
           {props.connect ? (
@@ -635,6 +670,200 @@ function AppName({ name, id }: { name: string; id?: string }): ReactElement {
   );
 }
 
+/** The names that more than one active app shares, as the core flags them: each name and how many. */
+export function sharedNames(apps: readonly AgentAppView[]): { name: string; count: number }[] {
+  const groups = new Map<string, { name: string; count: number }>();
+  for (const a of apps) {
+    if (!a.nameShared || a.state !== "active") continue;
+    // As the core compares names (`nameInUse`): as shown, NFKC, spaces collapsed, each code point
+    // lower-cased on its own, NFKC again; so the rows it flagged group as it grouped them.
+    const nfkc = cleanUntrustedText(a.name, 1000).normalize("NFKC").replace(/\s+/gu, " ").trim();
+    const key = Array.from(nfkc, (c) => c.toLowerCase())
+      .join("")
+      .normalize("NFKC");
+    const g = groups.get(key);
+    if (g) g.count++;
+    else groups.set(key, { name: a.name, count: 1 });
+  }
+  return [...groups.values()].filter((g) => g.count > 1);
+}
+
+/** "Two apps are named Claude Code. …", "3 apps are named …" (board R13-2 A); the name apart. */
+export function twinsLine(count: number): [string, string] {
+  return [
+    `${count === 2 ? "Two" : count.toLocaleString()} apps are named `,
+    ". Rename one from its menu to tell them apart.",
+  ];
+}
+
+/**
+ * Paired apps' panel: the rows and, while names are shared, one line under them for each name
+ * (board R13-2 A). The rows keep one parent as the lines come and go, so focus stays in a row.
+ */
+function PairedList({
+  twins,
+  children,
+}: {
+  twins: readonly { name: string; count: number }[];
+  children: ReactNode;
+}): ReactElement {
+  return (
+    <div className="sq-agents-panel">
+      <ul className="sq-agents-list">{children}</ul>
+      {twins.map((t) => {
+        const [before, after] = twinsLine(t.count);
+        return (
+          <p key={t.name} className="sq-agents-twins">
+            <Icon icon={Info} size={14} />
+            <span>
+              {before}
+              <bdi>{shownName(t.name)}</bdi>
+              {after}
+            </span>
+          </p>
+        );
+      })}
+    </div>
+  );
+}
+
+/**
+ * Rename… (board R13-2 A, w7): a name of the person's own, kept by Squurl; the app is not told.
+ * The field opens holding the current name; Rename is off while the field is empty after trimming.
+ * The list shows the new name once the core confirms. Cancel gives focus back to the row's menu
+ * button; renamed, there too (the row stays), or to the heading if the row went meanwhile.
+ */
+function RenameDialog({
+  app,
+  timeZone,
+  home,
+  opener,
+  onCancel,
+  onRename,
+}: {
+  app: AgentAppView | undefined;
+  timeZone: string | undefined;
+  home: RefObject<HTMLHeadingElement | null> | undefined;
+  opener: RefObject<HTMLElement | null>;
+  onCancel: () => void;
+  onRename: (id: string, name: string) => void;
+}): ReactElement {
+  // Kept while the dialog fades out, so its title never reads "Rename this ".
+  const last = useRef<AgentAppView | undefined>(undefined);
+  if (app) last.current = app;
+  const shown = last.current ? shownName(last.current.name) : "";
+  const [text, setText] = useState("");
+  const [forId, setForId] = useState<string | null>(null);
+  if (app && forId !== app.id) {
+    // A dialog opened for an app: the field holds its name as the page shows it, uncut.
+    setForId(app.id);
+    setText(cleanUntrustedText(app.name, RENAME_MAX));
+  }
+  const field = useRef<HTMLInputElement>(null);
+  const name = text.trim();
+  const ok = name.length > 0;
+  const hintId = useId();
+  const send = () => {
+    if (!app || !ok) return;
+    onRename(app.id, name);
+  };
+  const paired = last.current?.pairedAt ? shortDate(last.current.pairedAt, timeZone) : "";
+  const level = last.current ? levelName(last.current.level) : "";
+  return (
+    <Dialog
+      open={app !== undefined}
+      onOpenChange={(open) => {
+        if (!open) onCancel();
+      }}
+    >
+      <DialogContent
+        nested
+        title={`Rename this ${shown}`}
+        className="sq-agents-confirm sq-agents-rename"
+        initialFocus={field}
+        finalFocus={() => {
+          setForId(null);
+          return opener.current?.isConnected ? opener.current : (home?.current ?? true);
+        }}
+        description="The new name shows on this page, in the activity list and while the app works. The app isn’t told."
+        actions={
+          <>
+            <DialogClose render={<Button variant="neutral">Cancel</Button>} />
+            <Button variant="ink" disabled={!ok} onClick={send}>
+              Rename
+            </Button>
+          </>
+        }
+      >
+        <div className="sq-agents-rename-body">
+          <input
+            ref={field}
+            className="sq-agents-rename-field"
+            aria-label="Name"
+            aria-describedby={hintId}
+            value={text}
+            autoComplete="off"
+            spellCheck={false}
+            onChange={(e) => setText([...e.target.value].slice(0, RENAME_MAX).join(""))}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                if (!e.repeat) send();
+              }
+            }}
+          />
+          <p id={hintId} className="sq-agents-rename-hint">
+            {paired ? `Paired ${paired} · ${level}` : level}
+          </p>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** The longest name `clients.update` takes (`ClientName`, in characters). */
+const RENAME_MAX = 120;
+
+/**
+ * A paired app's sub line. R4: "Organize · last used 9:42 PM"; while everything is paused,
+ * "Paused". R8-1: an app paused on its own says what it gets back, and that Resume all leaves it
+ * paused (the core keeps the two pauses apart). A change on its way says what it will do; the state
+ * shown stays the confirmed one (a rename on its way says nothing). Board R13-2 A: while another
+ * app's name reads the same, when it was paired, and "used" for "last used".
+ */
+export function appSubLine(
+  app: AgentAppView,
+  everyPaused: boolean,
+  now: number,
+  timeZone?: string,
+  locale?: string,
+): string {
+  const change = app.change?.kind === "rename" ? undefined : app.change;
+  const used = app.lastUsedAt ? lastUsed(app.lastUsedAt, now, timeZone, locale) : null;
+  const paired = app.nameShared && app.pairedAt ? shortDate(app.pairedAt, timeZone, locale) : "";
+  if (change) {
+    return change.kind === "revoke"
+      ? "Revoking…"
+      : change.kind === "pause"
+        ? change.paused
+          ? "Pausing…"
+          : "Resuming…"
+        : change.kind === "level"
+          ? `Changing to ${levelName(change.level)}…`
+          : "Removing…";
+  }
+  if (app.paused === true) {
+    return everyPaused
+      ? "Paused by you · stays paused after Resume all"
+      : `Paused by you · ${levelName(app.level)} when resumed`;
+  }
+  if (everyPaused) return "Paused";
+  const when = used ? `${paired ? "used" : "last used"} ${used}` : "not used yet";
+  return paired
+    ? `${levelName(app.level)} · paired ${paired} · ${when}`
+    : `${levelName(app.level)} · ${when}`;
+}
+
 function AppRow({
   app,
   paused,
@@ -643,6 +872,7 @@ function AppRow({
   onLevelChange,
   onRevoke,
   onPause,
+  onRename,
   menuOpen,
 }: {
   app: AgentAppView;
@@ -653,33 +883,19 @@ function AppRow({
   onLevelChange: (id: string, level: PairingLevel) => void;
   onRevoke: (id: string) => void;
   onPause: ((id: string, paused: boolean) => void) | undefined;
+  /** Opens Rename… for this row; the menu's button is where focus goes back. */
+  onRename: ((button: HTMLElement | null) => void) | undefined;
   menuOpen: boolean;
 }): ReactElement {
+  const more = useRef<HTMLButtonElement | null>(null);
   const name = shownName(app.name);
-  const used = app.lastUsedAt ? lastUsed(app.lastUsedAt, now ?? Date.now(), timeZone) : null;
-  const change = app.change;
+  // A rename on its way shows nothing: the row keeps its confirmed name and words. Its controls
+  // still wait, as for any change on its way (the store would drop a second change meanwhile).
+  const change = app.change?.kind === "rename" ? undefined : app.change;
+  const busy = app.change !== undefined;
   const own = app.paused === true;
   const quiet = paused || own;
-  // R4: "Organise · last used 21:42"; while everything is paused, "Paused". R8-1: an app paused on
-  // its own says what it gets back, and that Resume all leaves it paused (the core keeps the two
-  // pauses apart). A change on its way says what it will do; the state shown stays the confirmed one.
-  const sub = change
-    ? change.kind === "revoke"
-      ? "Revoking…"
-      : change.kind === "pause"
-        ? change.paused
-          ? "Pausing…"
-          : "Resuming…"
-        : change.kind === "level"
-          ? `Changing to ${levelName(change.level)}…`
-          : "Removing…"
-    : own
-      ? paused
-        ? "Paused by you · stays paused after Resume all"
-        : `Paused by you · ${levelName(app.level)} when resumed`
-      : paused
-        ? "Paused"
-        : `${levelName(app.level)} · ${used ? `last used ${used}` : "not used yet"}`;
+  const sub = appSubLine(app, paused, now ?? Date.now(), timeZone);
   const resuming = change?.kind === "pause" && !change.paused;
   return (
     <li
@@ -713,10 +929,10 @@ function AppRow({
           className="sq-agents-resume"
           icon={<PlayGlyph />}
           aria-label={`Resume ${name}`}
-          aria-disabled={change ? true : undefined}
+          aria-disabled={busy || undefined}
           aria-busy={resuming || undefined}
           onClick={() => {
-            if (!change) onPause?.(app.id, false);
+            if (!busy) onPause?.(app.id, false);
           }}
         >
           Resume
@@ -728,26 +944,39 @@ function AppRow({
           options={LEVELS.map((l) => ({ value: l.value, label: l.label }))}
           value={app.level}
           onValueChange={(v) => {
-            if (!change) onLevelChange(app.id, v as PairingLevel);
+            if (!busy) onLevelChange(app.id, v as PairingLevel);
           }}
         />
       )}
       <MenuRoot {...(menuOpen ? { defaultOpen: true } : {})}>
         <MenuTrigger
           render={
-            <IconButton label={`More for ${name}`} size={28} tone="muted">
+            <IconButton ref={more} label={`More for ${name}`} size={28} tone="muted">
               <Icon icon={MoreHorizontal} size={14} />
             </IconButton>
           }
         />
         {/* R8-1 B draws "Revoke <app>…"; Revoke asks nothing, so no ellipsis. */}
         <MenuContent align="end" className="sq-agents-menu">
+          {app.nameShared && onRename ? (
+            <>
+              <MenuItem
+                disabled={busy}
+                onClick={() => {
+                  if (!busy) onRename(more.current);
+                }}
+              >
+                Rename…
+              </MenuItem>
+              <MenuSeparator />
+            </>
+          ) : null}
           {own ? null : (
             <>
               <MenuItem
-                disabled={!!change}
+                disabled={busy}
                 onClick={() => {
-                  if (!change) onPause?.(app.id, true);
+                  if (!busy) onPause?.(app.id, true);
                 }}
               >
                 Pause <bdi>{name}</bdi>
@@ -756,9 +985,9 @@ function AppRow({
             </>
           )}
           <MenuItem
-            disabled={!!change}
+            disabled={busy}
             onClick={() => {
-              if (!change) onRevoke(app.id);
+              if (!busy) onRevoke(app.id);
             }}
           >
             Revoke <bdi>{name}</bdi>
@@ -962,7 +1191,18 @@ export function lastUsed(iso: string, now: number, timeZone?: string, locale?: s
   if (now - at < 6 * 86_400_000 && at <= now) {
     return new Intl.DateTimeFormat(locale, { ...tz, weekday: "long" }).format(at);
   }
-  return new Intl.DateTimeFormat(locale, { ...tz, day: "numeric", month: "short" }).format(at);
+  return shortDate(iso, timeZone, locale);
+}
+
+/** A day and short month in the person's locale ("Nov 12", "12 Nov"), as `lastUsed` writes a date. */
+export function shortDate(iso: string, timeZone?: string, locale?: string): string {
+  const at = Date.parse(iso);
+  if (Number.isNaN(at)) return "";
+  return new Intl.DateTimeFormat(locale, {
+    ...(timeZone ? { timeZone } : {}),
+    day: "numeric",
+    month: "short",
+  }).format(at);
 }
 
 /** A time of day in the person's locale and hour cycle ("9:38 PM", "21:38"); tests pin a locale. */

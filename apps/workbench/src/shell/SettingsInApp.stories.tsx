@@ -55,11 +55,15 @@ declare global {
   }
 }
 
+const DAY = 86_400_000;
+
 function SettingsInAppStory({
   access = false,
   apps = [],
   activity = false,
   reads = false,
+  undid = false,
+  twins = false,
   general = false,
 }: {
   access?: boolean;
@@ -71,12 +75,27 @@ function SettingsInAppStory({
    * its session; after them, Cursor read items in a session of its own.
    */
   reads?: boolean;
+  /** Cursor then undid its own tagging, in the same session (board R13-2 A). */
+  undid?: boolean;
+  /** Claude Code paired twice, ten days apart, under one name (board R13-2 A). */
+  twins?: boolean;
   /** Settings opens on General the first time, as in the app; otherwise these stories start on Agents. */
   general?: boolean;
 }): ReactElement {
   const [env] = useState(() => {
-    const library = new MockLibrary({ items: 24, seed: 5, agentAccess: true });
+    const library = new MockLibrary({
+      items: 24,
+      seed: 5,
+      agentAccess: true,
+      ...(twins ? { startTime: Date.now() - 20 * DAY } : {}),
+    });
     for (const name of apps) library.connect({ kind: "agent", name, scopes: ["read"] }).close();
+    if (twins) {
+      for (const label of ["claude-code", "claude-code-2"]) {
+        library.connect({ kind: "agent", name: "Claude Code", label, scopes: ["read"] }).close();
+        library.advanceClock(10 * DAY);
+      }
+    }
     library.service.agentAccess = access;
     const real = createCoreClient(inProcessTransport(library.connect()));
     // Another app on the same library: its changes reach the page only through change events.
@@ -110,6 +129,16 @@ function SettingsInAppStory({
         if (reads) await claude.call("items.query", {}, batchId ? { batchId } : {});
         const cursor = agent("Cursor");
         await cursor.call("tags.add", { name: "wayfinding", itemIds: ids.slice(2, 5) });
+        if (undid) {
+          const tagged = (await real.call("history.list", { limit: 1 })).activities[0];
+          if (tagged) {
+            await cursor.call(
+              "history.undo",
+              { target: { kind: "activity", id: tagged.id } },
+              { batchId: tagged.batchId },
+            );
+          }
+        }
         if (reads) await cursor.call("items.get", { ids: ids.slice(0, 3) });
       })();
     }
@@ -244,6 +273,10 @@ export const Fresh: Story = { args: {} };
 export const Paired: Story = { args: { access: true, apps: ["Claude Desktop", "Cursor"] } };
 /** Agents on, and two apps that changed things in two sessions (R8-6). */
 export const Worked: Story = { args: { access: true, activity: true } };
+/** Claude Code paired twice under one name, beside Claude Desktop (board R13-2 A). */
+export const Twins: Story = { args: { access: true, apps: ["Claude Desktop"], twins: true } };
+/** Worked, and Cursor undid its own tagging (board R13-2 A). */
+export const WorkedAndUndid: Story = { args: { access: true, activity: true, undid: true } };
 /** Worked, with reads and with the history of an app the person removed. */
 export const ReadsAndRemoved: Story = { args: { access: true, activity: true, reads: true } };
 /** As the app starts: Settings opens on General the first time, then on the page open last. */

@@ -170,6 +170,41 @@ describe("ClientsStore", () => {
     expect(list.clients[0]?.scopes).toEqual(["read", "add", "organize"]);
   });
 
+  it("renames an app only once the service agrees, once for a double press (board R13-2 A)", async () => {
+    const t = setup();
+    t.lib.connect({ kind: "agent", name: "Claude Code", label: "claude-code" });
+    t.lib.connect({ kind: "agent", name: "Claude Code", label: "claude-code-2" });
+    await started(t);
+    const shared = () => t.store.getSnapshot().clients.map((c) => [c.name, c.nameShared ?? false]);
+    expect(shared()).toEqual([
+      ["Claude Code", true],
+      ["Claude Code", true],
+    ]);
+    const id = t.store.getSnapshot().clients[1]?.id as ClientID;
+    t.hold("clients.update");
+    const a = t.store.rename(id, "Claude Code (garden site)");
+    const b = t.store.rename(id, "Claude Code (garden site)");
+    expect(b).toBe(a);
+    expect(t.store.getSnapshot().clients[1]?.name).toBe("Claude Code");
+    expect(t.store.getSnapshot().changing.clients.get(id)).toEqual({
+      kind: "rename",
+      name: "Claude Code (garden site)",
+    });
+    t.hold();
+    t.release("clients.update");
+    await a;
+    expect(t.calls("clients.update")).toBe(1);
+    await t.store.refresh();
+    expect(shared()).toEqual([
+      ["Claude Code", false],
+      ["Claude Code (garden site)", false],
+    ]);
+    // A refusal keeps the name and rethrows, for the page's notice.
+    t.fail("clients.update");
+    await expect(t.store.rename(id, "Other")).rejects.toThrow();
+    expect(t.store.getSnapshot().clients[1]?.name).toBe("Claude Code (garden site)");
+  });
+
   it("revokes only once the service agrees, and keeps the app on error", async () => {
     const t = setup();
     t.pair("Cursor");

@@ -11,7 +11,10 @@ const history = (page: Page) => page.evaluate(() => window.__settingsMock?.histo
 const undone = async (page: Page) =>
   ((await history(page)) ?? []).filter((a) => a.undone).map((a) => a.command);
 
-async function open(page: Page, story: "worked" | "paired" | "reads-and-removed"): Promise<void> {
+async function open(
+  page: Page,
+  story: "worked" | "paired" | "reads-and-removed" | "worked-and-undid",
+): Promise<void> {
   await page.clock.install();
   await openStory(page, `app-settings-in-app--${story}`);
   await page.keyboard.press("ControlOrMeta+,");
@@ -132,15 +135,63 @@ test("a double click and a held Return send one undo; nothing shows undone befor
   await expect(settings(page).getByRole("alert")).toHaveCount(0);
 });
 
-test("a history that cannot be read shows no list, never Nothing yet", async ({ page }) => {
+test("an app's own undo is its own row with no Undo, and the change says who undid it and when", async ({
+  page,
+}) => {
+  await open(page, "worked-and-undid");
+  const rows = recent(page).getByRole("listitem");
+  const undid = rows.filter({ hasText: "Undid “Tagged 3 items with wayfinding”" }).last();
+  await expect(undid).toBeVisible();
+  await expect(undid.locator(".sq-activity-undid")).toHaveCount(1);
+  await undid.hover();
+  await expect(undid.getByRole("button")).toHaveCount(0);
+  const tagged = rows.filter({ hasText: "Tagged 3 items with wayfinding", hasNotText: "Undid" });
+  const time = /\d{1,2}:\d{2}(\s?[AP]M)?$/;
+  await expect(tagged.locator(".sq-agents-sub")).toHaveText(/^Undone by Cursor at /);
+  await expect(tagged.locator(".sq-agents-sub")).toHaveText(time);
+  await expect(tagged.getByRole("button", { name: /^Undo/ })).toHaveCount(0);
+  // The person's own undo names "you", with its time.
+  const added = rows.filter({ hasText: "Added 2 items to Picks" }).last();
+  await added.hover();
+  await added.getByRole("button", { name: "Undo: Added 2 items to Picks" }).click();
+  await expect(added.locator(".sq-agents-sub")).toHaveText(/^Undone by you at /);
+  await expect(added.locator(".sq-agents-sub")).toHaveText(time);
+});
+
+test("a history that cannot be read shows its panel on both surfaces, and Try again brings the list", async ({
+  page,
+}) => {
   await page.clock.install();
   await openStory(page, "app-settings-in-app--worked");
   await page.evaluate(() => window.__settingsMock?.fail("history.list", true));
   await page.keyboard.press("ControlOrMeta+,");
-  await expect(recent(page)).toBeVisible();
+  const fault = (where: ReturnType<typeof settings>) =>
+    where.getByRole("status", { name: "Recent activity can’t be read" });
+  await expect(fault(recent(page))).toBeVisible();
+  await expect(fault(recent(page))).toContainText(
+    "Squurl couldn’t open its record of what apps did. Your library isn’t affected." +
+      "Until it can be read, nothing here can be undone.",
+  );
   await expect(recent(page)).not.toContainText("Nothing yet");
   await expect(recent(page).getByRole("list")).toHaveCount(0);
   await expect(recent(page).getByRole("button", { name: "Show all" })).toHaveCount(0);
+  // Read again and still unreadable: the panel stays.
+  const reads = () => page.evaluate(() => window.__settingsMock?.sent("history.list") ?? 0);
+  const before = await reads();
+  await fault(recent(page)).getByRole("button", { name: "Try again" }).click();
+  await expect.poll(reads).toBeGreaterThan(before);
+  await expect(fault(recent(page))).toBeVisible();
+  // The Activity page shows the same panel, and Try again there brings the list.
+  await settings(page).getByRole("link", { name: "Activity" }).click();
+  await expect(fault(settings(page))).toBeVisible();
+  await expect(settings(page)).not.toContainText("Nothing yet");
+  await page.evaluate(() => window.__settingsMock?.fail("history.list", false));
+  await fault(settings(page)).getByRole("button", { name: "Try again" }).click();
+  await expect(settings(page).getByText("Created collection Picks")).toBeVisible();
+  await expect(fault(settings(page))).toHaveCount(0);
+  await settings(page).getByRole("link", { name: "Agents" }).click();
+  await expect(recent(page).getByRole("button", { name: "Show all" })).toBeVisible();
+  await expect(fault(recent(page))).toHaveCount(0);
 });
 
 test("an undo from the feed is the person's change: Cmd+Z, once Settings is closed, takes it back", async ({
@@ -272,4 +323,42 @@ test("Undo session on a mixed session and on a removed app's session sends one u
   ]);
   // Focus left the pressed Undo session: it is on the page's heading, never the page body.
   await expect(settings(page).getByRole("heading", { name: "Activity", level: 1 })).toBeFocused();
+});
+
+test("Try again reads once on a double click and on a held Return; read at last, focus stays on the page", async ({
+  page,
+}) => {
+  await page.clock.install();
+  await openStory(page, "app-settings-in-app--worked");
+  await page.evaluate(() => window.__settingsMock?.fail("history.list", true));
+  await page.keyboard.press("ControlOrMeta+,");
+  const fault = settings(page).getByRole("status", { name: "Recent activity can’t be read" });
+  const again = fault.getByRole("button", { name: "Try again" });
+  await expect(again).toBeVisible();
+  const reads = () => page.evaluate(() => window.__settingsMock?.sent("history.list") ?? 0);
+  // A double click while the read is on its way: one read, and the button waits.
+  let before = await reads();
+  await page.evaluate(() => window.__settingsMock?.hold("history.list"));
+  await again.dblclick();
+  await expect(again).toHaveAttribute("aria-busy", "true");
+  await page.evaluate(() => window.__settingsMock?.release("history.list"));
+  await expect(again).not.toHaveAttribute("aria-busy", "true");
+  await page.waitForTimeout(300);
+  expect(await reads()).toBe(before + 1);
+  // A held Return: one read.
+  before = await reads();
+  await again.focus();
+  await page.evaluate(() => window.__settingsMock?.hold("history.list"));
+  for (let i = 0; i < 5; i++) await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await page.evaluate(() => window.__settingsMock?.release("history.list"));
+  await expect(again).not.toHaveAttribute("aria-busy", "true");
+  await page.waitForTimeout(300);
+  expect(await reads()).toBe(before + 1);
+  // Read at last from the keyboard: the panel goes, and focus goes to the page's heading.
+  await page.evaluate(() => window.__settingsMock?.fail("history.list", false));
+  await again.focus();
+  await page.keyboard.press("Enter");
+  await expect(fault).toHaveCount(0);
+  await expect(settings(page).getByRole("heading", { name: "Agents", level: 1 })).toBeFocused();
 });

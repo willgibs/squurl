@@ -55,7 +55,8 @@ export type ClientChange =
   | { kind: "level"; level: PairingLevel }
   | { kind: "revoke" }
   | { kind: "pause"; paused: boolean }
-  | { kind: "remove" };
+  | { kind: "remove" }
+  | { kind: "rename"; name: string };
 
 export interface ClientsChanging {
   /** Agent access is being turned to this. */
@@ -239,6 +240,17 @@ export class ClientsStore {
     const scopes = scopesFor(level);
     return this.change(`client:${id}`, { id, change: { kind: "level", level } }, async () => {
       const r = await this.client.call("clients.update", { id, scopes });
+      this.replaceClient(r.client);
+    });
+  }
+
+  /**
+   * Gives a paired app a name of the person's own (board R13-2 A); the list shows it once the core
+   * confirms. The app is not told.
+   */
+  rename(id: ClientID, name: string): Promise<void> {
+    return this.change(`client:${id}`, { id, change: { kind: "rename", name } }, async () => {
+      const r = await this.client.call("clients.update", { id, name });
       this.replaceClient(r.client);
     });
   }

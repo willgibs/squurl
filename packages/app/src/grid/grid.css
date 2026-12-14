@@ -153,9 +153,35 @@
     -webkit-backdrop-filter 0s linear var(--sq-dur-hover-out),
     backdrop-filter 0s linear var(--sq-dur-hover-out);
 }
-.sq-grid-caption > span {
+.sq-grid-caption > span,
+.sq-grid-caption-line > span {
   overflow: hidden;
   text-overflow: ellipsis;
+}
+/* Two lines (R13-2 w1): who moved it, after the 12 px acorn in the clock's column, over the days. */
+.sq-grid-caption[data-lines="2"] {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 1px;
+  height: auto;
+  padding: 6px 10px 7px;
+  border-radius: 12px;
+}
+.sq-grid-caption-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--sq-text-on-glass-muted);
+}
+.sq-grid-caption-line[data-lead] {
+  color: inherit;
+  font-weight: var(--sq-weight-medium);
+}
+.sq-grid-caption-line > .sq-agent-mark {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  margin: 0 1px;
 }
 .sq-grid-card:hover > .sq-grid-caption,
 .sq-grid-card:focus-visible > .sq-grid-caption,

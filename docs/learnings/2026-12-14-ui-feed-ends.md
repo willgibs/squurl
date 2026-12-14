@@ -1,0 +1,5 @@
+- 2026-12-14 (ui feed ends): a wrapper that switches its root element (a `<ul>` alone, then a `<div>` around it) remounts every row, so focus on a row's button is lost; keep one parent while lines under the list come and go (`PairedList` in AgentsPage.tsx).
+- `getByRole("button", { name: "More for Claude Code" })` also matches "More for Claude Code (garden site)": names are matched as substrings unless `exact: true`.
+- An `onFocus` that moves an input's caret races Playwright's `fill` (Base UI focuses in the next frame): the text was appended, not replaced. Setting `value` already leaves the caret at the end.
+- Mock twins need their own `label` each (the default is derived from the name); give them different pairing dates with `startTime` set back and `advanceClock` between the connects.
+- The feed's who-undid fields, the undo row's `undid` and a session's `pairedAt` are built in packages/data activity.ts; a paired app's sub line is the pure `appSubLine` in AgentsPage.tsx (unit-testable, no DOM tests in packages/ui).
