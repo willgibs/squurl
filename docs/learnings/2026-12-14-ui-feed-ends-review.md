@@ -1,0 +1,5 @@
+- 2026-12-14 (ui feed ends, review): `ActivityStore.refresh()` called while a read is on its way reads once more afterwards, so a button that calls it twice (double click, held Return) sends two reads; guard the button itself (a ref plus aria-busy/aria-disabled while the promise runs).
+- A panel whose own button makes it go (Try again that succeeds) drops focus to the body; in a `useLayoutEffect` cleanup the node is still attached, so move focus there to the page's `[data-sq-focus-home]` heading.
+- Zod 4 `.max()`, JSON Schema and the generated Swift `APICheck.string` all count code points (not UTF-16 units, not graphemes); the Swift registry also refuses a stored client name over 120 code points.
+- To group names as the core's `nameInUse` does, lower-case each code point on its own and apply NFKC again; whole-string `toLowerCase()` turns a final Σ into ς and splits a pair the core flagged.
+- A probe on main without touching the main checkout: `git worktree add --detach <scratch>/main-probe <sha>`, `pnpm install --frozen-lockfile`, build the workbench, run the spec, `git worktree remove --force` in the same script.
