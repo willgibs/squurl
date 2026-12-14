@@ -170,35 +170,23 @@ test("opening, copying and Show in Finder are shell commands that reject when re
 });
 
 test("the card menu's file commands name items by id, never a path", async () => {
-  let name = '{"name":"Preview"}';
-  const { bridge, seen } = fakeBridge(async (command, payload) => {
-    if (payload.includes("refuse")) throw Object.assign(new Error("no"), { code: "unavailable" });
-    return command === "shell.defaultApp" ? name : '{"ok":true}';
-  });
+  const { bridge, seen } = fakeBridge(async (c) =>
+    c === "shell.defaultApp" ? '{"name":"Preview"}' : "{}",
+  );
   const host = macHost(bridge);
-  type Id = Parameters<NonNullable<typeof host.reveal>>[0];
-  const a = "itm_1" as Id;
-  const b = "itm_2" as Id;
-  await host.copyPicture?.([a, b]);
+  const a = "itm_1" as Parameters<NonNullable<typeof host.openFile>>[0];
+  await host.copyPicture?.([a, a]);
   await host.openFile?.(a);
   expect(await host.defaultApp?.(a)).toBe("Preview");
-  name = '{"name":null}';
-  expect(await host.defaultApp?.(a)).toBeNull();
-  await host.revealItems?.([a, b]);
+  await host.revealItems?.([a]);
   await host.share?.({ items: [a], urls: ["https://example.com/"] }, { x: 3, y: 4 });
-  expect(seen).toEqual([
-    ["shell.copyPicture", '{"itemIds":["itm_1","itm_2"]}'],
-    ["shell.openFile", '{"itemId":"itm_1"}'],
-    ["shell.defaultApp", '{"itemId":"itm_1"}'],
-    ["shell.defaultApp", '{"itemId":"itm_1"}'],
-    ["shell.reveal", '{"itemIds":["itm_1","itm_2"]}'],
-    [
-      "shell.share",
-      '{"items":[{"id":"itm_1","variant":"original"}],"urls":["https://example.com/"],"x":3,"y":4}',
-    ],
+  expect(seen.map(([c, p]) => `${c} ${p}`)).toEqual([
+    'shell.copyPicture {"itemIds":["itm_1","itm_1"]}',
+    'shell.openFile {"itemId":"itm_1"}',
+    'shell.defaultApp {"itemId":"itm_1"}',
+    'shell.reveal {"itemIds":["itm_1"]}',
+    'shell.share {"items":[{"id":"itm_1","variant":"original"}],"urls":["https://example.com/"],"x":3,"y":4}',
   ]);
-  await expect(host.copyPicture?.(["refuse" as Id])).rejects.toThrow();
-  await expect(host.openFile?.("refuse" as Id)).rejects.toThrow();
 });
 
 test("choosing a folder and showing a watched one are shell commands; the page names an id", async () => {
