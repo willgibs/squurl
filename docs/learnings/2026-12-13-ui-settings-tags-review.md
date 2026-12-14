@@ -1,0 +1,4 @@
+- A picture-diff script that converts baselines (sips to .bmp) must write into a scratch folder: TG1's wrote 364 BMPs (1.5 GB) beside the baselines and they were committed; check `git diff --stat main..HEAD | grep -v '\.png'` before handing back.
+- Judge a typed tag name by what it shows (`cleanUntrustedText(name, 100)`), not only as typed: an invisible character typed otherwise makes a look-alike or an empty-looking tag.
+- `tagName` cuts at 60 graphemes while the contract allows 100: a tooltip that must hold the whole name needs the same cleaning at 100, and its "is it cut" test must compare the two strings, not only the width.
+- Every Playwright run in apps/workbench writes to the same `.ui-out/results`: run a snap diff last, or its before/after images are gone.
