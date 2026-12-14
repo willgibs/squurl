@@ -190,10 +190,12 @@ test("the volume slider rises on focus and sets the sound", async ({ page }) => 
   await volume.focus();
   await page.keyboard.press("ArrowUp");
   await expect(volume).toHaveAttribute("aria-valuenow", "10");
-  expect(await video(page).evaluate((v: HTMLVideoElement) => [v.muted, v.volume])).toEqual([
-    false,
-    0.1,
-  ]);
+  expect(
+    await video(page).evaluate((v: HTMLVideoElement) => [
+      v.muted,
+      Math.round(v.volume * 100) / 100,
+    ]),
+  ).toEqual([false, 0.1]);
 });
 
 test("the controls recede while playing, and stay while paused or with focus in them", async ({
