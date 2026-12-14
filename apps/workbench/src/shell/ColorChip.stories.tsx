@@ -63,6 +63,8 @@ async function run(drive: Drive): Promise<void> {
   const field = await until(() =>
     document.querySelector<HTMLInputElement>("input[aria-label='Search this view']"),
   );
+  // Folded (the smallest window), the search opens across the toolbar first.
+  document.querySelector<HTMLElement>(".sq-shell-search-button")?.click();
   if (drive === "popover") (await find(".sq-search .sq-shell-search-chip-open")).click();
   else if (drive === "add") {
     field.focus();
