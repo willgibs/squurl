@@ -37,7 +37,8 @@ import Testing
 
     @Test func standardMenusOnly() throws {
         let menu = MainMenu.make()
-        #expect(menu.items.map { $0.submenu?.title } == ["Squurl", "File", "Edit", "Window"])
+        #expect(
+            menu.items.map { $0.submenu?.title } == ["Squurl", "File", "Edit", "View", "Window"])
         #expect(
             entries(menu.items[0].submenu) == [
                 Entry("About Squurl", "orderFrontStandardAboutPanel:"),
@@ -65,13 +66,18 @@ import Testing
             ])
         #expect(
             entries(menu.items[3].submenu) == [
+                Entry("Hide Sidebar", "pageCommand:", "s", [.control, .command])
+            ])
+        #expect(menu.items[3].submenu?.items.first?.representedObject as? String == "rail.toggle")
+        #expect(
+            entries(menu.items[4].submenu) == [
                 Entry("Minimize", "performMiniaturize:", "m", .command),
                 Entry("Zoom", "performZoom:"),
                 Entry("Bring All to Front", "arrangeInFront:"),
             ])
-        // No targets except Settings… and the two update items: every item goes to the first
-        // responder.
-        let targeted = ["Settings…", "Check for Updates…", "Restart to Update"]
+        // No targets except Settings…, the two update items and the page's item: every item goes
+        // to the first responder.
+        let targeted = ["Settings…", "Check for Updates…", "Restart to Update", "Hide Sidebar"]
         for item in menu.items.flatMap({ $0.submenu?.items ?? [] })
         where !targeted.contains(item.title) {
             #expect(item.target == nil)
@@ -125,5 +131,85 @@ import Testing
         let taken = all(MainMenu.make()).filter { MainMenu.pageKeys.contains($0.keyEquivalent) }
         #expect(taken.map(\.title) == [])
         #expect(MainMenu.pageKeys == ["0", "1", "=", "+", "-"])
+    }
+
+    // MARK: The View menu's page item
+
+    func hideSidebar() throws -> NSMenuItem {
+        try #require(
+            MainMenu.make().items.first { $0.title == "View" }?.submenu?.items.first)
+    }
+
+    func items(_ list: [[String: Any]]) -> String { json(["items": list]) }
+
+    @Test func pageItemIsDisabledUntilThePageDescribesIt() throws {
+        defer { MainMenu.Actions.shared.reset() }
+        let item = try hideSidebar()
+        let target = try #require(item.target as? MainMenu.Actions)
+        MainMenu.onPageCommand { _ in }
+        #expect(!target.validateMenuItem(item), "not described yet")
+        _ = try MainMenu.setMenuItems(
+            items([["command": "rail.toggle", "title": "Show Sidebar", "enabled": true]]))
+        #expect(target.validateMenuItem(item))
+        #expect(item.title == "Show Sidebar")
+        _ = try MainMenu.setMenuItems(
+            items([["command": "rail.toggle", "title": "Hide Sidebar", "enabled": false]]))
+        #expect(!target.validateMenuItem(item))
+        #expect(item.title == "Hide Sidebar")
+        _ = try MainMenu.setMenuItems(items([]))
+        #expect(!target.validateMenuItem(item), "left out of the list: disabled")
+    }
+
+    @Test(arguments: [
+        #"{"items":[{"command":"rail.nope","title":"Hide Sidebar","enabled":true}]}"#,
+        #"{"items":[{"command":"rail.toggle","title":"","enabled":true}]}"#,
+        #"{"items":[{"command":"rail.toggle","title":""# + String(repeating: "a", count: 81)
+            + #"","enabled":true}]}"#,
+        #"{"items":[{"command":"rail.toggle","title":"Hide\u0007","enabled":true}]}"#,
+        #"{"items":[{"command":"rail.toggle","title":"Hide\nSidebar","enabled":true}]}"#,
+        #"{"items":[{"command":"rail.toggle","title":"Hide \u202eSidebar","enabled":true}]}"#,
+        #"{"items":[{"command":"rail.toggle","title":"Hide \u2067Sidebar","enabled":true}]}"#,
+        #"{"items":[{"command":"rail.toggle","title":"Hide \u061cSidebar","enabled":true}]}"#,
+        #"{"items":[{"command":"rail.toggle","title":"Hide\u200bSidebar","enabled":true}]}"#,
+        #"{"items":[{"command":"rail.toggle","title":"Hide\u2028Sidebar","enabled":true}]}"#,
+        #"{"items":[{"command":"rail.toggle","title":7,"enabled":true}]}"#,
+        #"{"items":[{"command":7,"title":"Hide Sidebar","enabled":true}]}"#,
+        #"{"items":[{"command":"rail.toggle","title":"Hide Sidebar"}]}"#,
+        #"{"items":[{"command":"rail.toggle","title":"Hide Sidebar","enabled":"yes"}]}"#,
+        #"{"items":{}}"#, "{}", "[]", "null", "not json",
+    ])
+    func setMenuItemsRefusesAndChangesNothing(_ payload: String) throws {
+        defer { MainMenu.Actions.shared.reset() }
+        _ = try MainMenu.setMenuItems(
+            items([["command": "rail.toggle", "title": "Show Sidebar", "enabled": true]]))
+        let before = MainMenu.Actions.shared.pageStates
+        #expect(throws: BridgeError.self) { try MainMenu.setMenuItems(payload) }
+        do { _ = try MainMenu.setMenuItems(payload) } catch let error as BridgeError {
+            #expect(error.code == "bad_request")
+        }
+        #expect(MainMenu.Actions.shared.pageStates == before)
+    }
+
+    @Test func setMenuItemsTakesEightyCharacters() throws {
+        defer { MainMenu.Actions.shared.reset() }
+        let title = String(repeating: "a", count: 80)
+        #expect(
+            try MainMenu.setMenuItems(
+                items([["command": "rail.toggle", "title": title, "enabled": true]])) == "null")
+        #expect(MainMenu.Actions.shared.pageStates["rail.toggle"]?.title == title)
+    }
+
+    @Test func pageItemEmitsItsCommand() throws {
+        defer { MainMenu.Actions.shared.reset() }
+        var sent: [String] = []
+        MainMenu.onPageCommand { sent.append($0) }
+        let item = try hideSidebar()
+        let target = try #require(item.target as? MainMenu.Actions)
+        target.pageCommand(item)
+        #expect(sent.isEmpty, "not described yet")
+        _ = try MainMenu.setMenuItems(
+            items([["command": "rail.toggle", "title": "Hide Sidebar", "enabled": true]]))
+        #expect(NSApplication.shared.sendAction(item.action!, to: item.target, from: item))
+        #expect(sent == [#"{"command":"rail.toggle"}"#])
     }
 }

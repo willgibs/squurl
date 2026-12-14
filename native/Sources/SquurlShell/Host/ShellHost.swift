@@ -140,6 +140,12 @@ public final class ShellHost: NSObject {
             self?.windowController?.webView.dragRegions = regions
             return "null"
         }
+        bridge.register("shell.setMenuItems") { try MainMenu.setMenuItems($0) }
+        bridge.register("shell.setWindowButtons") { [weak self] payload in
+            let centerY = try ShellWindowController.decodeWindowButtons(payload)
+            self?.windowController?.setWindowButtons(centerY: centerY)
+            return "null"
+        }
     }
 
     func info() -> String {

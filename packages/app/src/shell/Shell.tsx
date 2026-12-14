@@ -47,7 +47,7 @@ import {
   type SettingsPage,
   ToastProvider,
 } from "@squurl/ui";
-import { History } from "lucide-react";
+import { History, PanelLeft } from "lucide-react";
 import {
   type ReactElement,
   useCallback,
@@ -90,7 +90,9 @@ import {
   type MediaUse,
   type SettingsControls,
 } from "../host.ts";
+import { menuItems } from "../menuBar.ts";
 import { ShellPalette } from "../palette/index.tsx";
+import { paletteCommands, usePaletteCommands } from "../palette/registry.ts";
 import { PREFERENCES, perLibrary, usePreference } from "../preferences.ts";
 import { type AgentsAtWorkOptions, useAgentsAtWork } from "./AgentsPopover.tsx";
 import { useAnnouncer } from "./Announcer.tsx";
@@ -121,6 +123,7 @@ import { takeOpenedFiles } from "./opened.ts";
 import { PairingPrompt, usePairingStore } from "./Pairing.tsx";
 import { useAppPlace } from "./PlaceNote.tsx";
 import { dropLabel, Rail, railDrop } from "./Rail.tsx";
+import { RailToggle } from "./RailToggle.tsx";
 import { useReadingNote } from "./ReadingNote.tsx";
 import { type BarAction, SelectionBar } from "./SelectionBar.tsx";
 import { Settings } from "./Settings.tsx";
@@ -410,6 +413,81 @@ export function Shell({
   const [announcer, announce] = useAnnouncer();
   useReadingNote(store, snap?.reading ?? null, announce);
   const place = useAppPlace(client);
+  // Round 15, R15-1: the rail hidden by hand, remembered as the card size is. While the app runs
+  // from a temporary place the rail shows whatever is stored (its note says how to move the app);
+  // the toggle still hides it for the session and writes nothing.
+  const [storedRailHidden, setStoredRailHidden] = usePreference(PREFERENCES.railHidden);
+  const [sessionRailHidden, setSessionRailHidden] = useState<boolean | null>(null);
+  const temporary = !!place;
+  const railHidden = sessionRailHidden ?? (temporary ? false : storedRailHidden);
+  const railHiddenNow = useRef(railHidden);
+  railHiddenNow.current = railHidden;
+  const toggleRail = useCallback(() => {
+    const next = !railHiddenNow.current;
+    if (temporary) setSessionRailHidden(next);
+    else setStoredRailHidden(next);
+  }, [temporary, setStoredRailHidden]);
+  // A toggle that was clicked is gone once the rail turns: the other one takes the focus.
+  const toggleRailByButton = useCallback(() => {
+    const hiding = !railHiddenNow.current;
+    toggleRail();
+    requestAnimationFrame(() => {
+      const active = document.activeElement;
+      if (active && active !== document.body && active.isConnected) return;
+      const other = shellRoot.current?.querySelector<HTMLElement>(
+        hiding ? ".sq-shell-rail-show" : ".sq-shell-rail-hide",
+      );
+      other?.focus({ preventScroll: true });
+    });
+  }, [toggleRail]);
+  usePaletteCommands([
+    {
+      id: "rail.toggle",
+      label: railHidden ? "Show sidebar" : "Hide sidebar",
+      keywords: ["rail"],
+      shortcut: ["⌃", "⌘", "S"],
+      icon: PanelLeft,
+      run: toggleRail,
+      order: 45,
+    },
+  ]);
+  // ⌃⌘S from anywhere in the window but under a dialog; taken, so View › Hide Sidebar does not
+  // run too (WebKit offers the key to the page first).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || !e.ctrlKey || !e.metaKey || e.shiftKey || e.altKey) return;
+      if (e.code !== "KeyS" && e.key.toLowerCase() !== "s") return;
+      if (modalOpen()) return;
+      e.preventDefault();
+      if (!e.repeat) toggleRail();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [toggleRail]);
+  // The menu bar: a chosen item runs the registry's command of its id, if available now.
+  const { onMenuCommand, setMenuItems, setWindowButtons } = host;
+  useEffect(() => onMenuCommand?.((id) => void paletteCommands.run(id)), [onMenuCommand]);
+  // Its titles and states, once per frame at most; the window buttons on the toolbar's line
+  // while the rail is hidden (the board's 32: the toolbar's top plus half its height).
+  useEffect(() => {
+    if (!setMenuItems) return;
+    const send = () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
+      setMenuItems(menuItems({ "rail.toggle": { on: railHidden, enabled: true } }));
+    };
+    const frame = requestAnimationFrame(send);
+    // A window that cannot be seen (covered, the screen locked) gets no frames; the menu bar is
+    // told anyway.
+    const timer = setTimeout(send, 100);
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
+    };
+  }, [setMenuItems, railHidden]);
+  useEffect(() => {
+    setWindowButtons?.(railHidden ? 32 : null);
+  }, [setWindowButtons, railHidden]);
   const revealApp = host.revealApp;
   const onShowApp = useMemo(
     () => (revealApp ? () => void revealApp().catch(() => {}) : undefined),
@@ -2039,6 +2117,7 @@ export function Shell({
         className="sq-shell"
         data-settling={settled ? undefined : ""}
         data-window-controls={host.windowControls ? "" : undefined}
+        data-rail-hidden={railHidden ? "" : undefined}
       >
         <main ref={area} className="sq-shell-grid-area">
           {/* Before the grid, so a screen reader meets the line before the cards it describes. */}
@@ -2107,19 +2186,28 @@ export function Shell({
           ) : null}
           {overlay}
         </main>
-        <Rail
-          view={mode !== "library" ? ("none" as ViewId) : tagId ? "all" : view}
-          onView={onView}
-          collections={snap?.collections ?? []}
-          mosaics={snap?.mosaics ?? new Map()}
-          inboxCount={snap?.inboxCount ?? null}
-          sample={host.sample === true}
-          reading={snap?.reading ?? null}
-          temporaryPlace={!!place}
-          onShowApp={onShowApp}
-          update={note}
-          marks={changed.marks}
-        />
+        {railHidden ? (
+          <div className="sq-shell-rail-hidden">
+            {/* The rail's drag strip went with it: the window drags by its top left. */}
+            <span className="sq-shell-drag" data-drag-region="" aria-hidden="true" />
+            <RailToggle hidden onToggle={toggleRailByButton} />
+          </div>
+        ) : (
+          <Rail
+            onHide={toggleRailByButton}
+            view={mode !== "library" ? ("none" as ViewId) : tagId ? "all" : view}
+            onView={onView}
+            collections={snap?.collections ?? []}
+            mosaics={snap?.mosaics ?? new Map()}
+            inboxCount={snap?.inboxCount ?? null}
+            sample={host.sample === true}
+            reading={snap?.reading ?? null}
+            temporaryPlace={!!place}
+            onShowApp={onShowApp}
+            update={note}
+            marks={changed.marks}
+          />
+        )}
         <div className="sq-shell-toolbar-wrap">
           <ShellToolbar
             mode={mode}

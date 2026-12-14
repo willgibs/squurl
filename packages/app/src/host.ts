@@ -6,6 +6,14 @@ import type { SettingsPage } from "@squurl/ui";
  * or an animated picture's file, served so the web view can seek it by byte ranges). */
 export type MediaUse = "card" | "focus" | "play";
 
+/** A menu bar item as the page describes it (`shell.setMenuItems`): menuBar.ts makes these. */
+export interface MenuItemState {
+  /** The palette registry's command id the item runs, e.g. "rail.toggle". */
+  command: string;
+  title: string;
+  enabled: boolean;
+}
+
 /** A copy of the library's database (`shell.libraryCopies`). */
 export interface LibraryCopy {
   /** When it was taken, ISO 8601. */
@@ -138,6 +146,24 @@ export interface HostServices {
    * command. Rejects when the host refused, and then nothing changed.
    */
   setAppearance?(appearance: Appearance): Promise<void>;
+  /**
+   * A menu bar item was chosen (the Mac app's `shell.menuCommand`): calls `listener` with the
+   * palette registry's command id; returns the unsubscribe. The window has already come forward.
+   * Absent in a browser, which has no menu bar.
+   */
+  onMenuCommand?(listener: (command: string) => void): () => void;
+  /**
+   * Tells the menu bar each page item's title and whether it is enabled (the Mac app's
+   * `shell.setMenuItems`), the whole list each time; an item left out is disabled. For the app's
+   * own interface only. Absent in a browser.
+   */
+  setMenuItems?(items: readonly MenuItemState[]): void;
+  /**
+   * Where the window buttons' centers sit, in CSS pixels from the window's top, or `null` for the
+   * system's place (the Mac app's `shell.setWindowButtons`): 32 while the rail is hidden, on the
+   * toolbar's line. Absent in a browser, which has no window buttons.
+   */
+  setWindowButtons?(centerY: number | null): void;
   /**
    * What Squurl is built from, for About's "Open-source licenses": the packages of the notices
    * file in the app's own Resources (the Mac app's `shell.licenses`), in the file's order. For

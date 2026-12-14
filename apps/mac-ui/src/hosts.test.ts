@@ -10,6 +10,7 @@ import {
   loadPreferences,
   macHost,
   macIntake,
+  macMenuBar,
   macPreferences,
   macSettings,
   macShowItem,
@@ -489,4 +490,41 @@ test("licenses: the shell's packages as they are; anything else is a refusal", a
     else await expect(licenses?.()).rejects.toThrow();
     expect(seen).toEqual([["shell.licenses", "{}"]]);
   }
+});
+
+test("the menu bar's channel: a chosen item's command reaches the page; titles and the buttons' place go out", async () => {
+  const { bridge, emit, listeners, seen } = fakeBridge(async () => "null");
+  const heard = vi.fn();
+  const menu = macMenuBar(bridge);
+  const off = menu.onMenuCommand(heard);
+  emit("shell.menuCommand", '{"command":"rail.toggle"}');
+  for (const odd of ['{"command":""}', '{"command":7}', "null", "not json", "{}"]) {
+    emit("shell.menuCommand", odd);
+  }
+  expect(heard.mock.calls).toEqual([["rail.toggle"]]);
+  off();
+  expect(listeners.get("shell.menuCommand")?.size ?? 0).toBe(0);
+  menu.setMenuItems([{ command: "rail.toggle", title: "Show Sidebar", enabled: true }]);
+  menu.setWindowButtons(32);
+  menu.setWindowButtons(null);
+  expect(seen).toEqual([
+    [
+      "shell.setMenuItems",
+      '{"items":[{"command":"rail.toggle","title":"Show Sidebar","enabled":true}]}',
+    ],
+    ["shell.setWindowButtons", '{"centerY":32}'],
+    ["shell.setWindowButtons", '{"centerY":null}'],
+  ]);
+  const host = macHost(bridge);
+  expect(host.onMenuCommand && host.setMenuItems && host.setWindowButtons).toBeDefined();
+});
+
+test("a refused menu description or window buttons' place is forgotten, never thrown", async () => {
+  const { bridge } = fakeBridge(async () => {
+    throw new Error("bad_request");
+  });
+  const menu = macMenuBar(bridge);
+  expect(() => menu.setMenuItems([])).not.toThrow();
+  expect(() => menu.setWindowButtons(32)).not.toThrow();
+  await Promise.resolve();
 });

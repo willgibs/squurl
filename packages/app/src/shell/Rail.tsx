@@ -14,6 +14,7 @@ import { memo, type ReactElement } from "react";
 import { displayName, fullName } from "../collections/names.ts";
 import { collectionDot, plural } from "./messages.ts";
 import { PlaceNote } from "./PlaceNote.tsx";
+import { RailToggle } from "./RailToggle.tsx";
 import { ReadingNote } from "./ReadingNote.tsx";
 import type { BarAction } from "./SelectionBar.tsx";
 import { UpdateNote } from "./UpdateNote.tsx";
@@ -39,6 +40,8 @@ const hex = (c: RGB24 | null | undefined): string =>
   c === null || c === undefined ? EMPTY : `#${c.toString(16).padStart(6, "0")}`;
 
 export interface RailProps {
+  /** Hides the rail (round 15, R15-1): its toggle sits at the right of the rail's top row. */
+  onHide?(): void;
   view: ViewId;
   onView(view: ViewId): void;
   collections: readonly Collection[];
@@ -121,6 +124,7 @@ export const Rail = memo(function Rail(props: RailProps): ReactElement {
       {/* The window's own controls sit here in the Mac app; the strip drags the window. */}
       <RailHeader>
         <span className="sq-shell-drag" data-drag-region="" aria-hidden="true" />
+        {props.onHide ? <RailToggle hidden={false} onToggle={props.onHide} /> : null}
       </RailHeader>
       <RailNav label="Library views">
         {/* Board R11-2: the list scrolls when collections are many; the two bins stay at the foot. */}

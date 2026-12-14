@@ -84,6 +84,42 @@ public enum ShellSmoke {
     /// hangs, which no inner wait bounds) is named instead of a bare time-out.
     nonisolated public static var currentStep: String { step.withLock { $0 } }
     nonisolated private static let step = Mutex("opening the library")
+    /// View › Hide Sidebar: enabled once the page has described it; run by its action (no key,
+    /// no pointer), it hides the rail and the page names it "Show Sidebar"; run again, it shows
+    /// the rail and the page names it "Hide Sidebar" again.
+    private static func checkViewMenu(_ check: (String, Bool, String) -> Void) async {
+        begin("the View menu")
+        let actions = MainMenu.Actions.shared
+        let item = NSApplication.shared.mainMenu?.item(withTitle: "View")?.submenu?.items.first {
+            $0.representedObject as? String == "rail.toggle"
+        }
+        func settle(_ done: () -> Bool) async -> Bool {
+            for _ in 0..<200 {
+                if done() { return true }
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+            return done()
+        }
+        guard let item, let action = item.action else {
+            check("View › Hide Sidebar in the menu", false, "missing")
+            return
+        }
+        let enabled = await settle { actions.validateMenuItem(item) }
+        check(
+            "View › Hide Sidebar enabled once the page has loaded",
+            enabled && item.keyEquivalent == "s"
+                && item.keyEquivalentModifierMask.intersection(.deviceIndependentFlagsMask)
+                    == [.control, .command],
+            item.title)
+        for title in ["Show Sidebar", "Hide Sidebar"] {
+            NSApplication.shared.sendAction(action, to: item.target, from: item)
+            let turned = await settle { actions.pageStates["rail.toggle"]?.title == title }
+            check(
+                "View › Hide Sidebar by its action: the page names it \(title)", turned,
+                actions.pageStates["rail.toggle"]?.title ?? "not described")
+        }
+    }
+
     nonisolated public static func begin(_ name: String) { step.withLock { $0 = name } }
 
     /// Gives `host` the smoke run's fake effects, before `start` so that nothing the page asks
@@ -120,7 +156,7 @@ public enum ShellSmoke {
             withTitle: "Paste")
         check(
             "main menu installed",
-            menus.dropFirst() == ["File", "Edit", "Window"]
+            menus.dropFirst() == ["File", "Edit", "View", "Window"]
                 && paste?.action == #selector(NSText.paste(_:)),
             menus.joined(separator: ", "))
         let settings = NSApplication.shared.mainMenu?.items.first?.submenu?.item(
@@ -173,6 +209,7 @@ public enum ShellSmoke {
                 "real core, no sample library",
                 page["booted"] as? Bool == true && page["sample"] as? Bool == false,
                 "booted \(text(page["booted"])), sample \(text(page["sample"]))")
+            await checkViewMenu(check)
             check(
                 "CSP enforced (eval blocked)", page["evalBlocked"] as? Bool == true,
                 text(page["evalBlocked"]))

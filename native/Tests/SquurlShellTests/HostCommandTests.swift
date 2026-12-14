@@ -550,3 +550,46 @@ func json(_ object: [String: Any]) -> String {
             macOSVersionText(.init(majorVersion: 15, minorVersion: 0, patchVersion: 0)) == "15.0")
     }
 }
+
+/// `shell.setWindowButtons`: the page moves the window buttons' centers to the toolbar's line
+/// while the rail is hidden, and gives them back to the system. The window is never shown.
+@MainActor @Suite struct SetWindowButtonsTests {
+    @Test(arguments: [
+        #"{"centerY":-1}"#, #"{"centerY":121}"#, #"{"centerY":"32"}"#, #"{"centerY":true}"#,
+        "{}", "[]", "null", "not json", #"{"centerY":1e400}"#,
+    ])
+    func refusesAnythingElse(_ payload: String) {
+        #expect(throws: BridgeError.self) { try ShellWindowController.decodeWindowButtons(payload) }
+        do { _ = try ShellWindowController.decodeWindowButtons(payload) } catch let error
+            as BridgeError
+        { #expect(error.code == "bad_request") } catch { Issue.record("\(error)") }
+    }
+
+    @Test func takesZeroToOneHundredTwentyAndNull() throws {
+        #expect(try ShellWindowController.decodeWindowButtons(#"{"centerY":null}"#) == nil)
+        #expect(try ShellWindowController.decodeWindowButtons(#"{"centerY":0}"#) == 0)
+        #expect(try ShellWindowController.decodeWindowButtons(#"{"centerY":32}"#) == 32)
+        #expect(try ShellWindowController.decodeWindowButtons(#"{"centerY":120}"#) == 120)
+    }
+
+    @Test func movesTheButtonsVerticallyAndBack() throws {
+        let controller = ShellWindowController(
+            configuration: WKWebViewConfiguration(), title: "t", vibrancy: false)
+        let system = controller.trafficLightFrames()
+        try #require(system.count == 3)
+        controller.setWindowButtons(centerY: 32)
+        let moved = controller.trafficLightFrames()
+        for (before, after) in zip(system, moved) {
+            #expect(after.minX == before.minX, "the horizontal place is kept")
+            #expect(abs(after.midY - 32) < 0.5, "\(after)")
+        }
+        // AppKit lays the title bar out again on a resize; the place is applied again.
+        controller.window.setContentSize(NSSize(width: 900, height: 600))
+        controller.windowDidResize(Notification(name: NSWindow.didResizeNotification))
+        for frame in controller.trafficLightFrames() { #expect(abs(frame.midY - 32) < 0.5) }
+        controller.setWindowButtons(centerY: nil)
+        let back = controller.trafficLightFrames()
+        for (before, after) in zip(system, back) { #expect(after.midY == before.midY) }
+        controller.window.close()
+    }
+}

@@ -74,4 +74,21 @@ describe("shellCommands", () => {
     expect(a.add).toHaveBeenCalledOnce();
     expect(a.undo).toHaveBeenCalledOnce();
   });
+
+  it("runs a command by id only while it is available, as a menu bar item asks", () => {
+    const run = vi.fn();
+    let available = true;
+    const off = paletteCommands.register({
+      id: "t.m",
+      label: "M",
+      available: () => available,
+      run,
+    });
+    expect(paletteCommands.run("t.m")).toBe(true);
+    available = false;
+    expect(paletteCommands.run("t.m")).toBe(false);
+    expect(paletteCommands.run("t.none")).toBe(false);
+    expect(run).toHaveBeenCalledTimes(1);
+    off();
+  });
 });
