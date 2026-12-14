@@ -349,6 +349,35 @@ test("the title wraps, stays one line of text, and commits with Return", async (
   await expect(panel(page)).toBeVisible();
 });
 
+test("the title by the rename rule: leaving saves a change, Escape puts back, empty is Untitled", async ({
+  page,
+}) => {
+  const title = panel(page).getByRole("textbox", { name: "Title" });
+  const details = panel(page).getByRole("heading", { name: "Details" });
+  await title.click();
+  await title.press("ControlOrMeta+a");
+  await title.pressSequentially("Harbor poster");
+  await details.click();
+  await expect(title).not.toBeFocused();
+  await expect.poll(async () => (await stored(page)).title).toBe("Harbor poster");
+  // Escape puts back the stored title and leaves the field.
+  await title.click();
+  await title.press("ControlOrMeta+a");
+  await title.pressSequentially("Something else");
+  await title.press("Escape");
+  await expect(title).not.toBeFocused();
+  await expect(title).toHaveValue("Harbor poster");
+  expect((await stored(page)).title).toBe("Harbor poster");
+  // Emptied, leaving saves no title and the field shows its placeholder.
+  await title.click();
+  await title.press("ControlOrMeta+a");
+  await title.press("Backspace");
+  await page.keyboard.press("Tab");
+  await expect.poll(async () => (await stored(page)).title ?? null).toBeNull();
+  await expect(title).toHaveValue("");
+  await expect(title).toHaveAttribute("placeholder", "Untitled");
+});
+
 test("the panel scrolls as one, the title row stays and takes a hairline", async ({ page }) => {
   await page.setViewportSize({ width: 1200, height: 520 });
   const head = panel(page).locator(".sq-shell-inspector-head");

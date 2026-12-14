@@ -20,6 +20,7 @@ import {
   Popover,
   PopoverContent,
   SwatchButton,
+  useRenameField,
 } from "@squurl/ui";
 import { Check, ChevronDown, Ellipsis } from "lucide-react";
 import {
@@ -569,7 +570,10 @@ function virtualPoint(x: number, y: number): MenuState["anchor"] {
   return { getBoundingClientRect: () => new DOMRect(x, y, 0, 0) };
 }
 
-/** The name field for a new or renamed collection. Enter keeps, Escape cancels, leaving keeps. */
+/**
+ * The name field for a new or renamed collection, by the one rename rule (`useRenameField`):
+ * Return keeps, Escape cancels, leaving keeps; an empty or unchanged name keeps the old one.
+ */
 function NameField({
   initial,
   label,
@@ -581,15 +585,19 @@ function NameField({
   placeholder?: string;
   onDone(name: string | null): void;
 }): ReactElement {
-  const done = useRef(false);
   // The text the field opened with: the name may change elsewhere while it is open.
   const [opened] = useState(initial);
-  const finish = (name: string | null) => {
-    if (done.current) return;
-    done.current = true;
-    // An untouched field changes nothing, so it never puts back a name changed meanwhile.
-    onDone(name !== null && name !== opened.trim() ? name : null);
-  };
+  const field = useRenameField({
+    keep: (text) => {
+      const name = text.trim() || null;
+      // An untouched field changes nothing, so it never puts back a name changed meanwhile.
+      onDone(name !== null && name !== opened.trim() ? name : null);
+      return null;
+    },
+    close: (how) => {
+      if (how === "canceled") onDone(null);
+    },
+  });
   return (
     <input
       className="sq-collection-field"
@@ -602,14 +610,8 @@ function NameField({
       // biome-ignore lint/a11y/noAutofocus: the field appears because the person asked to name.
       autoFocus
       onFocus={(e) => e.currentTarget.select()}
-      onKeyDown={(e) => {
-        if (e.key === "Enter") finish(e.currentTarget.value.trim() || null);
-        else if (e.key === "Escape") finish(null);
-        else return;
-        e.preventDefault();
-        e.stopPropagation();
-      }}
-      onBlur={(e) => finish(e.currentTarget.value.trim() || null)}
+      onKeyDown={field.onKeyDown}
+      onBlur={field.onBlur}
     />
   );
 }

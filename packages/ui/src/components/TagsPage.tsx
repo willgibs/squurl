@@ -1,6 +1,5 @@
 import { Pencil, Search, Tag, Trash2, TriangleAlert, X } from "lucide-react";
 import {
-  type KeyboardEvent,
   type ReactElement,
   type Ref,
   useEffect,
@@ -12,6 +11,7 @@ import {
 import type { AgentsNotice } from "./AgentsPage.tsx";
 import { Button, IconButton } from "./Button.tsx";
 import { Kbd } from "./Kbd.tsx";
+import { type RenameClose, useRenameField } from "./renameField.ts";
 import { SegmentedControl } from "./SegmentedControl.tsx";
 import { Tooltip } from "./Tooltip.tsx";
 import { Icon } from "./util.tsx";
@@ -49,8 +49,9 @@ export interface TagsPageProps {
   /** One line in place of the list when finding matches nothing. */
   noMatch?: string | undefined;
   /**
-   * Return in the rename field. Answers the sentence to show under the field (it stays open), or
-   * null when the field closes (renamed, unchanged, or refused with a notice).
+   * Return in the rename field, or leaving it. Answers the sentence to show under the field (after
+   * Return it stays open; left, it closes with the old name), or null when the field closes
+   * (renamed, unchanged, or refused with a notice).
    */
   onRename: (id: string, text: string) => Promise<string | null>;
   /** The trash can: the row leaves at once and the host offers Undo. */
@@ -62,7 +63,6 @@ export interface TagsPageProps {
 interface Editing {
   id: string;
   text: string;
-  error: string | null;
 }
 
 /**
@@ -76,8 +76,6 @@ export function TagsPage(props: TagsPageProps): ReactElement {
   const page = useRef<HTMLElement>(null);
   const find = useRef<HTMLInputElement>(null);
   const [editing, setEditing] = useState<Editing | null>(null);
-  // A Return on its way: a held Return or a second press sends nothing more.
-  const sending = useRef(false);
   // Where focus goes once the list has drawn: a row's control, else the heading.
   const focusNext = useRef<{ id: string | null; act: "rename" | "delete" } | null>(null);
 
@@ -110,27 +108,13 @@ export function TagsPage(props: TagsPageProps): ReactElement {
   }, []);
 
   const startEditing = (row: TagRowView) => {
-    sending.current = false;
-    setEditing({ id: row.id, text: row.fullName, error: null });
+    setEditing({ id: row.id, text: row.fullName });
   };
-  const leave = (rowId: string) => {
-    setEditing(null);
-    focusNext.current = { id: rowId, act: "rename" };
-  };
-  const keep = (e: Editing) => {
-    if (sending.current) return;
-    sending.current = true;
-    void props.onRename(e.id, e.text).then(
-      (error) => {
-        sending.current = false;
-        if (error === null) leave(e.id);
-        else setEditing((now) => (now && now.id === e.id ? { ...now, error } : now));
-      },
-      () => {
-        sending.current = false;
-        leave(e.id);
-      },
-    );
+  const leave = (rowId: string, how: RenameClose) => {
+    // Another row's field may have opened meanwhile: only this one closes.
+    setEditing((now) => (now?.id === rowId ? null : now));
+    // Left by a click or Tab, focus stays where it went; otherwise it goes back to the pencil.
+    if (how !== "left") focusNext.current = { id: rowId, act: "rename" };
   };
   const remove = (rowId: string) => {
     const i = props.rows.findIndex((r) => r.id === rowId);
@@ -235,9 +219,9 @@ export function TagsPage(props: TagsPageProps): ReactElement {
                     key={row.id}
                     row={row}
                     editing={editing}
-                    onText={(text) => setEditing({ ...editing, text, error: null })}
-                    onKeep={() => keep(editing)}
-                    onLeave={() => leave(row.id)}
+                    onText={(text) => setEditing({ ...editing, text })}
+                    onKeep={(text) => props.onRename(row.id, text)}
+                    onClose={(how) => leave(row.id, how)}
                   />
                 ) : (
                   <TagRow
@@ -312,28 +296,20 @@ function RenameRow(props: {
   row: TagRowView;
   editing: Editing;
   onText: (text: string) => void;
-  onKeep: () => void;
-  onLeave: () => void;
+  onKeep: (text: string) => Promise<string | null>;
+  onClose: (how: RenameClose) => void;
 }): ReactElement {
   const field = useRef<HTMLInputElement>(null);
   const errorId = useId();
+  // Return keeps once (a held Return sends once); Escape leaves the field, never Settings; leaving
+  // keeps a name that can be kept, else closes with the old one and no sentence.
+  const rule = useRenameField({ keep: props.onKeep, close: props.onClose });
   // The name selected as the field opens.
   useLayoutEffect(() => {
     field.current?.focus();
     field.current?.select();
   }, []);
-  const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Enter") {
-      e.preventDefault();
-      if (!e.repeat) props.onKeep();
-    } else if (e.key === "Escape") {
-      // Leaves the field, never Settings.
-      e.preventDefault();
-      e.stopPropagation();
-      props.onLeave();
-    }
-  };
-  const error = props.editing.error;
+  const error = rule.message;
   return (
     <li className="sq-tags-row sq-tags-editing" data-tag-id={props.row.id}>
       <div className="sq-tags-edit">
@@ -346,8 +322,12 @@ function RenameRow(props: {
           value={props.editing.text}
           autoComplete="off"
           spellCheck={false}
-          onChange={(e) => props.onText(e.target.value)}
-          onKeyDown={onKey}
+          onChange={(e) => {
+            rule.typed();
+            props.onText(e.target.value);
+          }}
+          onKeyDown={rule.onKeyDown}
+          onBlur={rule.onBlur}
         />
         <span className="sq-tags-hint" aria-hidden="true">
           <Kbd variant="key">↵</Kbd>Keep<Kbd variant="key">esc</Kbd>Leave

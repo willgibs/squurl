@@ -143,6 +143,60 @@ test("a name in use or an empty name is refused under the field before anything 
   await expect(names(page)).toHaveText(["poster", "blue", "grid"]);
 });
 
+test("leaving the field (a click elsewhere, Tab) keeps a new name once", async ({ page }) => {
+  await open(page);
+  await pencil(page, "blue").click();
+  await field(page, "blue").fill("navy");
+  await heading(page).click();
+  await expect(row(page, "navy")).toContainText("6 saves");
+  await expect(settings(page).locator(".sq-tags-field")).toHaveCount(0);
+  expect(await sent(page, "tags.rename")).toBe(1);
+  await pencil(page, "grid").click();
+  await field(page, "grid").fill("lattice");
+  await page.keyboard.press("Tab");
+  await expect(row(page, "lattice")).toContainText("3 saves");
+  await expect(settings(page).locator(".sq-tags-field")).toHaveCount(0);
+  expect(await sent(page, "tags.rename")).toBe(2);
+});
+
+test("leaving with an empty, unchanged or in-use name closes the field, sends nothing and leaves no sentence", async ({
+  page,
+}) => {
+  await open(page);
+  for (const text of ["  ", "blue", "POSTER"]) {
+    await pencil(page, "blue").click();
+    await field(page, "blue").fill(text);
+    await heading(page).click();
+    await expect(settings(page).locator(".sq-tags-field")).toHaveCount(0);
+    await expect(settings(page).getByRole("alert")).toHaveCount(0);
+    await expect(names(page)).toHaveText(["poster", "blue", "grid"]);
+  }
+  // The in-use sentence shows while the field has focus, and goes with it.
+  await pencil(page, "blue").click();
+  await field(page, "blue").fill("grid");
+  await field(page, "blue").press("Enter");
+  await expect(settings(page).getByRole("alert")).toContainText("There’s already a tag named");
+  await expect(field(page, "blue")).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(settings(page).locator(".sq-tags-field")).toHaveCount(0);
+  await expect(settings(page).getByRole("alert")).toHaveCount(0);
+  expect(await sent(page, "tags.rename")).toBe(0);
+});
+
+test("a held Return in the field sends once", async ({ page }) => {
+  await open(page);
+  await pencil(page, "blue").click();
+  await field(page, "blue").fill("navy");
+  await page.keyboard.down("Enter");
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  // The repeat neither sends again nor presses the pencil that took focus.
+  await expect(row(page, "navy")).toBeVisible();
+  await expect(pencil(page, "navy")).toBeFocused();
+  await expect(settings(page).locator(".sq-tags-field")).toHaveCount(0);
+  expect(await sent(page, "tags.rename")).toBe(1);
+});
+
 test("the core's name_taken refusal shows the same sentence; another refusal a notice", async ({
   page,
 }) => {
