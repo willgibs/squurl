@@ -2,7 +2,7 @@ import { Toast as BaseToast } from "@base-ui/react/toast";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { ToastItem } from "./Toast.tsx";
+import { cleanToastText, ToastItem } from "./Toast.tsx";
 
 const RLO = String.fromCharCode(0x202e);
 const draw = (toast: { title?: string; description?: string | string[] }) =>
@@ -53,5 +53,18 @@ describe("ToastItem", () => {
     const html = draw({ title: "Moved to Trash" });
     expect(html).not.toContain("data-lines");
     expect(html).not.toContain("sq-toast-description");
+  });
+
+  it("keeps the app's own isolates around a name, and cleans inside and around them", () => {
+    const FSI = String.fromCharCode(0x2068);
+    const PDI = String.fromCharCode(0x2069);
+    expect(cleanToastText(`Deleted “${FSI}blue${PDI}” from 6 saves`)).toBe(
+      `Deleted “${FSI}blue${PDI}” from 6 saves`,
+    );
+    expect(cleanToastText(`Added ${FSI}a${RLO}b${PDI} to ${FSI}Interiors${PDI}`)).toBe(
+      `Added ${FSI}ab${PDI} to ${FSI}Interiors${PDI}`,
+    );
+    // A stray isolate, with no pair, goes as the one rule says.
+    expect(cleanToastText(`one ${PDI}two${FSI} three`)).toBe("one two three");
   });
 });

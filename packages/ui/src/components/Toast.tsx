@@ -50,14 +50,38 @@ export function ToastProvider({
   );
 }
 
-/** Every toast's words pass the one rule for outside text, uncut (the CSS ellipsis cuts). */
+/** One run of a toast's words by the one rule, keeping a space at either end it had. */
+const cleanRun = (run: string): string => {
+  const words = cleanUntrustedText(run, 1000);
+  if (!words) return /\s/u.test(run) ? " " : "";
+  return `${/^\s/u.test(run) ? " " : ""}${words}${/\s$/u.test(run) ? " " : ""}`;
+};
+
+/**
+ * Every toast's words pass the one rule for outside text, uncut (the CSS ellipsis cuts). The
+ * app's own isolates around a name ("Deleted “⁨blue⁩” from 6 saves") are kept as pairs; every
+ * run between them, and inside them, is cleaned, so a stray isolate or override is still removed.
+ */
+export function cleanToastText(text: string): string {
+  return text
+    .split(/(\u2068[^\u2068\u2069]*\u2069)/u)
+    .map((part) =>
+      part.length >= 2 && part.startsWith("\u2068") && part.endsWith("\u2069")
+        ? `\u2068${cleanRun(part.slice(1, -1)).trim()}\u2069`
+        : cleanRun(part),
+    )
+    .join("")
+    .replace(/ {2,}/gu, " ")
+    .trim();
+}
+
 const clean = (node: ReactNode): ReactNode =>
-  typeof node === "string" ? cleanUntrustedText(node, 1000) : node;
+  typeof node === "string" ? cleanToastText(node) : node;
 
 /** A description given as lines: each its own line under the title, the toast a line taller. */
 const linesOf = (node: ReactNode): string[] | null =>
   Array.isArray(node) && node.length > 0 && node.every((x) => typeof x === "string")
-    ? node.map((x: string) => cleanUntrustedText(x, 1000))
+    ? node.map((x: string) => cleanToastText(x))
     : null;
 
 const LINE = { overflow: "hidden", textOverflow: "ellipsis" } as const;
