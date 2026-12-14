@@ -72,6 +72,8 @@ interface Setup {
   capture?: Capture;
   /** Tags (R16-2): a library given whole whose saves carry tags; absent, no tags. */
   tags?: TagsFixture;
+  /** tags.delete is refused before the mock sees it (the page's notice, NOT DRAWN). */
+  refuseDelete?: boolean;
   /**
    * Pressed in order once the page shows (accessible names); the picture waits for `until`.
    * "focus:<name>" focuses instead; "type:<text>" types into the focused field; "enter" presses
@@ -197,6 +199,7 @@ function SettingsStory({
   until,
   clock,
   tags,
+  refuseDelete = false,
 }: Setup) {
   const [host] = useState<HostServices>(() => {
     const base = { mediaUrl: () => undefined, revealLibrary: noReveal, revealApp: noReveal };
@@ -272,6 +275,9 @@ function SettingsStory({
     // A working app: the activity event it sent a moment ago, replayed to the page's store.
     const c: CoreClient = {
       call: ((command: string, ...args: unknown[]) => {
+        if (command === "tags.delete" && refuseDelete) {
+          return Promise.reject(new Error("The service did not answer"));
+        }
         // Held or refused before the mock sees it: nothing changes in the core.
         if (command === "extension.setBrowser" && setBrowser) {
           return setBrowser === "hold"
@@ -767,4 +773,14 @@ export const TagsOddNames: Story = {
 export const TagsNarrow: Story = {
   args: { page: "tags", tags: "many", until: TAGS_SETTLED },
   tags: ["snap-width-640"],
+};
+
+export const TagsRefused: Story = {
+  args: {
+    page: "tags",
+    tags: "many",
+    refuseDelete: true,
+    press: ["Delete “blue”"],
+    until: "[role='alert']",
+  },
 };
