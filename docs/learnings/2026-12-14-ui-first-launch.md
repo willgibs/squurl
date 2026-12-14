@@ -2,3 +2,4 @@
 - `useLibrary` and `useItemQuery` return null for one render after their client changes (the store or query of the old client is never shown as the new one's): a client swap shows the loading state, never the other library.
 - `App/First launch` stories stand in for the Mac host: `sampleLibrary` makes a fresh `MockLibrary` each Try; `window.__firstLaunch` holds the person's library, every sample library made and how many were closed.
 - The start's buttons stack by measured width (`buttonsStack`), not by a window width: their widths are read in the row, so a font or word change moves the stack point by itself.
+- MB1's menu-bar.spec pins the whole menu table by each command's available(): a page item added to `MENU_BAR` (as Help › Sample Library) needs its row there too, disabled in that story when its host lacks what the command needs.
