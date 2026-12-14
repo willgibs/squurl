@@ -1,6 +1,6 @@
 import type { Collection, CollectionID } from "@squurl/api/types";
 import { describe, expect, it } from "vitest";
-import { dropLabel, railDrop } from "./Rail.tsx";
+import { dropLabel, railDrop, readingFolds } from "./Rail.tsx";
 
 const interiors = { id: "col_interiors" as CollectionID, name: "Interiors" } as Collection;
 
@@ -51,5 +51,18 @@ describe("dragging onto the rail (board R11-5)", () => {
     // A long name is cut to 40 characters with an ellipsis, as the toast cuts it.
     expect(words("a".repeat(200))).toBe(`Add 3 items to ${"a".repeat(39)}\u2026`);
     expect(words("b".repeat(5000))).toBe(`Add 3 items to ${"b".repeat(39)}\u2026`);
+  });
+});
+
+describe("the reading note's one-line form", () => {
+  it("folds when the list would keep fewer than three rows, and not before", () => {
+    // 94 px of rows and 8 px of padding is 102 px of list.
+    expect(readingFolds(102, 35, false)).toBe(false);
+    expect(readingFolds(101, 35, false)).toBe(true);
+  });
+  it("judges a folded note by the room it would leave unfolded, so it does not flap", () => {
+    // Folded, the list gained 35 px: it unfolds only when it still has 102 px unfolded.
+    expect(readingFolds(136, 35, true)).toBe(true);
+    expect(readingFolds(137, 35, true)).toBe(false);
   });
 });
