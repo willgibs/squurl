@@ -120,6 +120,11 @@ test("Most alike leads the Order; another order re-sorts the same set, not the s
     "aria-checked",
     "true",
   );
+  await expect(menu.getByRole("group", { name: "Order" }).getByRole("menuitemradio")).toHaveText([
+    "Most alike",
+    "Newest first",
+    "Oldest first",
+  ]);
   await menu.getByRole("menuitemradio", { name: "Oldest first" }).click();
   await expect.poll(async () => (await shown(page)).join()).not.toEqual(alike.join());
   expect([...(await shown(page))].sort()).toEqual([...alike].sort());

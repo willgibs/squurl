@@ -15,7 +15,6 @@ import {
   queryFor,
   tagView,
   type ViewId,
-  viewedCaption,
   viewLine,
 } from "./views.ts";
 
@@ -23,11 +22,12 @@ const TYPOGRAPHY = collectionView("col_typography" as CollectionID);
 const SERIF = tagView("tag_serif" as TagID);
 
 describe("the View menu's choices", () => {
-  it("are the contract's orders and kinds, each once", () => {
-    // nearest_color orders only a search by color (the color chip), never the whole window.
-    const window = ItemSort.options.filter((o) => o !== "nearest_color");
-    expect([...ORDERS]).toEqual(window);
-    expect(Object.keys(ORDER_LABELS).sort()).toEqual([...window].sort());
+  it("are two of the contract's orders, and its kinds, each once", () => {
+    // nearest_color orders only a search by color (the color chip), never the whole window;
+    // most_viewed waits until views are counted (no command of 1.0.0 records one).
+    expect([...ORDERS]).toEqual(["newest", "oldest"]);
+    expect(ORDERS.every((o) => ItemSort.options.includes(o))).toBe(true);
+    expect(ORDER_LABELS).toEqual({ newest: "Newest first", oldest: "Oldest first" });
     expect(KINDS.map((k) => k.id)).toEqual(ItemKind.options);
   });
 
@@ -47,9 +47,9 @@ describe("the query a view builds", () => {
     [SERIF, { tagIds: ["tag_serif"] }],
   ])("%s: its scope, the window's order and kinds", (view, scope) => {
     expect(queryFor(view, "")).toEqual({ filter: scope, sort: "newest" });
-    expect(queryFor(view, "", "most_viewed", ["video", "gif"])).toEqual({
+    expect(queryFor(view, "", "oldest", ["video", "gif"])).toEqual({
       filter: { ...scope, kinds: ["video", "gif"] },
-      sort: "most_viewed",
+      sort: "oldest",
     });
     expect(queryFor(view, "  poster  ", "oldest").filter.text).toBe("poster");
   });
@@ -111,13 +111,6 @@ describe("what the window says", () => {
     for (const v of ["all", "hidden", "trash", TYPOGRAPHY, SERIF] as ViewId[]) {
       expect(viewLine(v)).toBeNull();
     }
-  });
-
-  it("captions a view count, and nothing for none", () => {
-    expect(viewedCaption(0)).toBeNull();
-    expect(viewedCaption(1)).toBe("Viewed once");
-    expect(viewedCaption(2)).toBe("Viewed 2 times");
-    expect(viewedCaption(11)).toBe("Viewed 11 times");
   });
 });
 

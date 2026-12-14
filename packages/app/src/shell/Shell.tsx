@@ -46,12 +46,11 @@ import {
   AgentMark,
   Button,
   createToastManager,
-  Icon,
   modalOpen,
   type SettingsPage,
   ToastProvider,
 } from "@squurl/ui";
-import { History, PanelLeft } from "lucide-react";
+import { PanelLeft } from "lucide-react";
 import {
   type ReactElement,
   useCallback,
@@ -165,7 +164,6 @@ import {
   tagView,
   type ViewId,
   type ViewOrder,
-  viewedCaption,
   viewLine,
 } from "./views.ts";
 import { openingRect, type Size } from "./zoom.ts";
@@ -238,9 +236,6 @@ const CLOCK = (
     <path d="M12 7.5V12l3 2" />
   </svg>
 );
-/** Board R11-2 w8: under Most viewed, a card's hover caption says how often it was viewed. */
-const viewedOf = (item: Item): string | null => viewedCaption(item.viewCount);
-const VIEWED = <Icon icon={History} size={14} />;
 
 /** The failure screen's title for a library that did not open (the grid's own keeps its own). */
 const NOT_OPEN = "Squurl couldn’t open your library";
@@ -377,7 +372,6 @@ export function Shell({
   );
   // The limit is not part of the query's key: Show 50 more asks again in place (below).
   const query = useItemQuery(client, viewQuery, likeQ);
-  const shownOrder = likeQ ? likeQ.sort : sentOrder;
   const [likeAnswer, setLikeAnswer] = useState<{
     state: SimilarState;
     got: number;
@@ -2421,7 +2415,6 @@ export function Shell({
               options={line ? LINED_GRID_OPTIONS : GRID_OPTIONS}
               imageOf={imageOf}
               labelOf={itemLabel}
-              // NOT DRAWN: the Trash ordered by Most viewed keeps the Trash's own caption.
               {...(inTrash
                 ? {
                     captionOf: trashCaption,
@@ -2429,9 +2422,7 @@ export function Shell({
                     captionLeadOf: trashedByOf,
                     captionLeadIcon: ACORN,
                   }
-                : shownOrder === "most_viewed"
-                  ? { captionOf: viewedOf, captionIcon: VIEWED }
-                  : {})}
+                : {})}
               noteOf={pictureNotes.noteOf}
               onVisibleIds={pictureNotes.onVisibleIds}
               aria-label={collection ? "Collection" : "Library"}

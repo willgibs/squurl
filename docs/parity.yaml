@@ -156,16 +156,17 @@ rows:
       - apps/workbench/tests/interaction/selection-tag.spec.ts
   - id: organize.smart-views
     area: organize
-    title: "Views: All, Inbox (what is in no collection), Hidden and Trash; filter by kind; order by newest, oldest or most viewed; three card sizes."
+    title: "Views: All, Inbox (what is in no collection), Hidden and Trash; filter by kind; order by newest or oldest; three card sizes."
     reference: "Smart views (All, Saved, Unsorted, Hidden, Trash, On this day), filters by type and source, sort, card-size slider"
     after_1_0:
       - "Saved (from the Sources extension)"
       - "On this day"
       - "a filter by source"
       - "a slider for the card size"
+      - "order by most viewed"
     lane: ui
     status: in-progress
-    note: "All, Inbox, Hidden, Trash, the kind filter, newest and oldest first, and three card sizes are tested (views.spec.ts, trash.spec.ts, dragging.spec.ts for Hidden, preferences.spec.ts). Missing: nothing counts a view (no command or core code raises view_count, so on the Mac every save stays at 0), and no test asserts that Most viewed puts the most viewed save first."
+    note: "All, Inbox, Hidden, Trash, the kind filter, newest and oldest first, and three card sizes are tested (views.spec.ts, trash.spec.ts, dragging.spec.ts for Hidden, preferences.spec.ts). The Order holds Newest first and Oldest first; a stored Most viewed reads as Newest first (views.spec.ts, preferences.test.ts)."
     tests:
       - packages/api/conformance/scenarios/16-query-filters.yaml
       - packages/api/conformance/scenarios/07-trash-hide.yaml
