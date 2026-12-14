@@ -1,5 +1,5 @@
-// The grid's interaction tests, in WebKit and Chromium, against the grid demo mounted as a story
-// (src/grid/GridDemo.stories.tsx: the demo's own component, source and hooks). Positions come
+// The grid's interaction tests, in WebKit and Chromium, against the grid mounted as the demo
+// mounts it (src/grid/GridDemo.stories.tsx: the demo's source and hooks). Positions come
 // from the grid's model through window.__grid, never from guessing the DOM. Moved from
 // packages/app/demo/e2e (lane FX1); the cases a gated test already covers were left out.
 import { expect, type Page, test } from "@playwright/test";
@@ -672,13 +672,7 @@ test("a lasso that ends over a card, or a release outside the grid, leaves nothi
 test.describe("touch", () => {
   test.use({ hasTouch: true });
 
-  test("a tap selects once; a second tap on the same card keeps it selected", async ({
-    page,
-    browserName,
-  }) => {
-    // Known, outside lane FX1: in Chromium the tap on the second card leaves it unselected. It
-    // failed the same way in packages/app/demo/e2e, a suite no gate ran, on main's demo (8c702038).
-    test.fail(browserName === "chromium", "the tap on a second card does not select it");
+  test("a tap selects once; a second tap on the same card keeps it selected", async ({ page }) => {
     await load(page);
     const cards = await onScreen(page);
     const [a, b] = [cards[1], cards[4]];
@@ -688,7 +682,9 @@ test.describe("touch", () => {
     // A tap's click can arrive in a later task than its pointerup; give it time to land.
     await page.waitForTimeout(300);
     expect(await isSel(page, a.idx)).toBe(true);
-    await page.touchscreen.tap(center(a).x, center(a).y);
+    // The second tap lands away from the first: Chromium makes two taps on one point within its
+    // double-tap time a double tap (a click of detail 2 and a dblclick), which opens the card.
+    await page.touchscreen.tap(center(a).x + 0.3 * a.w, center(a).y + 0.3 * a.h);
     await page.waitForTimeout(300);
     expect(await selected(page)).toBe(1);
     expect(await isSel(page, a.idx)).toBe(true);
