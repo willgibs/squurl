@@ -126,11 +126,13 @@ test("a drag from empty space lassos and autoscrolls; a drag from a card drags t
   // Hold at the bottom edge: the grid autoscrolls and the lasso keeps growing.
   await page.mouse.move(box.left + 500, box.top + box.h - 2, { steps: 3 });
   // Autoscroll runs per frame, so how far it gets in a given time depends on the machine: wait
-  // for the distance, not for a length of time.
-  await expect
-    .poll(() => page.evaluate(() => window.__grid.ctl?.scrollTop ?? 0))
-    .toBeGreaterThan(200);
-  await expect.poll(() => selected(page)).toBeGreaterThan(lassoed);
+  // for the distance and the grown lasso, not for a length of time. Watched inside the page:
+  // while the pointer holds the edge every frame scrolls and selects, and on a loaded machine
+  // that leaves little room for round trips from the test.
+  await page.waitForFunction((n) => {
+    const c = window.__grid.ctl;
+    return !!c && c.scrollTop > 200 && c.selection.size(c.layout.count) > n;
+  }, lassoed);
   await page.mouse.up();
   await expect(page.locator(".sq-grid-lasso")).toHaveCount(0);
   expect(await page.evaluate(() => window.__grid.drags())).toBe(0);
@@ -243,7 +245,9 @@ test("column changes keep the anchor in place and the focus ring rides the card"
       };
     }, cols);
     expect(mid.focusVisible).toBe(true);
-    await expect.poll(() => page.evaluate(() => window.__grid.ctl?.animating)).toBe(false);
+    // The flight lands when its animation finishes, which a loaded machine can take seconds to
+    // reach: wait for it inside the page, as openStory waits for a render.
+    await page.waitForFunction(() => window.__grid.ctl?.animating === false);
     const after = await page.evaluate(() => {
       const c = window.__grid.ctl;
       if (!c) throw new Error("no controller");
