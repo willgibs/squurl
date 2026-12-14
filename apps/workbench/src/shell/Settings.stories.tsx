@@ -17,6 +17,7 @@ import { type ConnectApp, type SettingsPage, ToastProvider } from "@squurl/ui";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useEffect, useState } from "react";
 import { storyPreferences, withFakeHost } from "./fakeHost.ts";
+import { type TagsFixture, tagsLibrary } from "./tagsFixture.ts";
 
 /** Friday 13 November 2026, 21:45 UTC. */
 const NOW = Date.UTC(2026, 10, 13, 21, 45);
@@ -69,7 +70,15 @@ interface Setup {
   whatsNew?: boolean;
   /** Capture (R16-1): the folders watched, the iPhone's state and iCloud Drive. */
   capture?: Capture;
-  /** Pressed in order once the page shows (accessible names); the picture waits for `until`. */
+  /** Tags (R16-2): a library given whole whose saves carry tags; absent, no tags. */
+  tags?: TagsFixture;
+  /** tags.delete is refused before the mock sees it (the page's notice, NOT DRAWN). */
+  refuseDelete?: boolean;
+  /**
+   * Pressed in order once the page shows (accessible names); the picture waits for `until`.
+   * "focus:<name>" focuses instead; "type:<text>" types into the focused field; "enter" presses
+   * Return there.
+   */
   press?: string[];
   /** What the folder panel answers for the presses (a path under the mock's home, or `/`). */
   folder?: string;
@@ -189,6 +198,8 @@ function SettingsStory({
   folder,
   until,
   clock,
+  tags,
+  refuseDelete = false,
 }: Setup) {
   const [host] = useState<HostServices>(() => {
     const base = { mediaUrl: () => undefined, revealLibrary: noReveal, revealApp: noReveal };
@@ -208,7 +219,13 @@ function SettingsStory({
   });
   const [client] = useState(() => {
     // Requests are made "a moment ago": the mock clock starts just before NOW.
-    const lib = new MockLibrary({ items: 0, seed: 9, agentAccess: true, startTime: NOW - MINUTE });
+    const lib = new MockLibrary({
+      items: 0,
+      seed: 9,
+      agentAccess: true,
+      startTime: NOW - MINUTE,
+      ...(tags ? { library: tagsLibrary(tags) } : {}),
+    });
     const working: { id: ClientID; name: string }[] = [];
     for (const a of apps) {
       const c = lib.connect({
@@ -258,6 +275,9 @@ function SettingsStory({
     // A working app: the activity event it sent a moment ago, replayed to the page's store.
     const c: CoreClient = {
       call: ((command: string, ...args: unknown[]) => {
+        if (command === "tags.delete" && refuseDelete) {
+          return Promise.reject(new Error("The service did not answer"));
+        }
         // Held or refused before the mock sees it: nothing changes in the core.
         if (command === "extension.setBrowser" && setBrowser) {
           return setBrowser === "hold"
@@ -325,11 +345,30 @@ function SettingsStory({
     let live = true;
     const frame = () => new Promise((r) => requestAnimationFrame(r));
     const find = (name: string) =>
-      [...document.querySelectorAll<HTMLElement>("button, [role='menuitem']")].find(
+      [...document.querySelectorAll<HTMLElement>("button, [role='menuitem'], input")].find(
         (el) => (el.getAttribute("aria-label") ?? el.textContent?.trim()) === name,
       );
     void (async () => {
       for (const step of press) {
+        // Typing and Return wait for a field to hold focus (the rename field opens a frame later).
+        if (step.startsWith("type:") || step === "enter") {
+          while (live && !(document.activeElement instanceof HTMLInputElement)) await frame();
+        }
+        const field = document.activeElement;
+        if (step.startsWith("type:") && field instanceof HTMLInputElement) {
+          // As a person types: the value setter, then an input event React hears.
+          const proto = Object.getPrototypeOf(field) as object;
+          Object.getOwnPropertyDescriptor(proto, "value")?.set?.call(field, step.slice(5));
+          field.dispatchEvent(new Event("input", { bubbles: true }));
+          await frame();
+          continue;
+        }
+        if (step === "enter" && field instanceof HTMLElement) {
+          const down = { key: "Enter", bubbles: true, cancelable: true };
+          field.dispatchEvent(new KeyboardEvent("keydown", down));
+          await frame();
+          continue;
+        }
         // "focus:<name>" moves focus there (a tip shows on keyboard focus) instead of clicking.
         const name = step.replace(/^focus:/, "");
         while (live && !find(name)) await frame();
@@ -665,4 +704,83 @@ export const CaptureICloudOff: Story = {
 export const CaptureNarrow: Story = {
   args: { page: "capture", capture: { folders: "three", phone: "set" }, clock: CAPTURE_NOW },
   tags: ["snap-width-720"],
+};
+
+// Tags (round 16, R16-2 A): the list, renaming, the refusals, delete with Undo, finding.
+const TAGS_SETTLED = ".sq-tags-list, .sq-tags-none, .sq-capture-empty";
+
+export const Tags: Story = { args: { page: "tags", tags: "many", until: TAGS_SETTLED } };
+
+export const TagsHovered: Story = {
+  args: {
+    page: "tags",
+    tags: "many",
+    press: ["focus:Delete “blue”"],
+    until: "[role='tooltip'], .sq-tooltip",
+  },
+};
+
+export const TagsRenaming: Story = {
+  args: { page: "tags", tags: "many", press: ["Rename “blue”"], until: ".sq-tags-field" },
+};
+
+export const TagsNameInUse: Story = {
+  args: {
+    page: "tags",
+    tags: "many",
+    press: ["Rename “blue”", "type:poster", "enter"],
+    until: ".sq-tags-error",
+  },
+};
+
+export const TagsEmptyName: Story = {
+  args: {
+    page: "tags",
+    tags: "many",
+    press: ["Rename “blue”", "type:", "enter"],
+    until: ".sq-tags-error",
+  },
+};
+
+export const TagsDeleted: Story = {
+  args: { page: "tags", tags: "many", press: ["Delete “blue”"], until: ".sq-toast" },
+};
+
+export const TagsFinding: Story = {
+  args: {
+    page: "tags",
+    tags: "find",
+    press: ["focus:Find a tag", "type:ty"],
+    until: ".sq-tags-list",
+  },
+};
+
+export const TagsNoMatch: Story = {
+  args: {
+    page: "tags",
+    tags: "find",
+    press: ["focus:Find a tag", "type:tyq"],
+    until: ".sq-tags-none",
+  },
+};
+
+export const TagsNone: Story = { args: { page: "tags", until: TAGS_SETTLED } };
+
+export const TagsOddNames: Story = {
+  args: { page: "tags", tags: "odd", press: ["Name"], until: "[aria-pressed='true']:last-child" },
+};
+
+export const TagsNarrow: Story = {
+  args: { page: "tags", tags: "many", until: TAGS_SETTLED },
+  tags: ["snap-width-640"],
+};
+
+export const TagsRefused: Story = {
+  args: {
+    page: "tags",
+    tags: "many",
+    refuseDelete: true,
+    press: ["Delete “blue”"],
+    until: "[role='alert']",
+  },
 };

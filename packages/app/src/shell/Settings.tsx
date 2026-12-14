@@ -13,7 +13,7 @@ import type {
   PairingRequestID,
   WatchedFolderID,
 } from "@squurl/api/types";
-import type { CoreClient } from "@squurl/core-client";
+import { type CoreClient, CoreError } from "@squurl/core-client";
 import {
   type ActivitySnapshot,
   ActivityStore,
@@ -24,9 +24,11 @@ import {
   type FoldersSnapshot,
   FoldersStore,
   isAgentClient,
+  type LibraryStore,
   levelOf,
   type PairingStore,
   setupText,
+  undo as undoActivities,
   undoRefusal,
 } from "@squurl/data";
 import {
@@ -48,6 +50,8 @@ import {
   type SettingsPage,
   SettingsSurface,
   SITE_URL,
+  type TagsOrder,
+  TagsPage,
   type UpdatesGroupView,
   useToast,
   WhatsNewPage,
@@ -67,6 +71,7 @@ import { openAddress } from "./address.ts";
 import { folderLine, LIMIT_TIP, MAX_FOLDERS, phoneLines } from "./capture.ts";
 import { copyText as copyToClipboard } from "./clipboard.ts";
 import { byteWords } from "./details.ts";
+import { tagName } from "./labels.ts";
 import {
   ACTIVITY_KEPT,
   ACTIVITY_KEPT_LINE,
@@ -75,9 +80,18 @@ import {
   PLACE_TEXT,
   PLACE_TITLE,
   TRASH_KEPT_LINE,
+  tagDeleted,
+  tagDeleteTip,
+  tagNameEmpty,
+  tagNameTaken,
+  tagRefused,
+  tagSaves,
+  tagsCount,
+  tagsNoMatch,
 } from "./messages.ts";
 import { usePairingSnapshot } from "./Pairing.tsx";
 import { allVersionsUrl, RELEASE_NOTES } from "./releaseNotes.ts";
+import { checkRename, findTags, orderTags, tagShownName, useTagList } from "./tagsPage.ts";
 import { noUpdates, type UpdateAction, updatesWords, useUpdateState } from "./updates.ts";
 
 /** The Connect panel says a refused copy in its own line: no toast as well. */
@@ -307,6 +321,11 @@ export interface SettingsProps {
    * them on its undo log, so Cmd+Z takes the feed's undo back like any change the person made.
    */
   onUndone?: (activityIds: readonly ActivityID[]) => void;
+  /**
+   * The shell's library store: the Tags page lists its tags, read again on the core's change
+   * events. Without it (Settings shown on its own) the page keeps a store of its own.
+   */
+  library?: LibraryStore | null;
 }
 
 export function Settings({
@@ -324,6 +343,7 @@ export function Settings({
   itemCount = null,
   inboxCount = null,
   onUndone,
+  library = null,
 }: SettingsProps): ReactElement | null {
   const [open, setOpen] = useState(initialOpen);
   // Mounted through the exit motion, so the page does not vanish while it fades.
@@ -400,6 +420,12 @@ export function Settings({
   const askingAppearance = useRef<Appearance | null>(null);
   const browsers = useBrowsers(client, mounted && page === "browser");
   const folders = useFolders(client, mounted && page === "capture");
+  const tagList = useTagList(client, library, mounted && page === "tags");
+  const [tagQuery, setTagQuery] = useState("");
+  const [tagOrder, setTagOrder] = useState<TagsOrder>("used");
+  // Deleted tags leave the list at once, before the store reads the list again; Undo or a
+  // refusal brings them back.
+  const [tagsGone, setTagsGone] = useState<ReadonlySet<string>>(new Set());
   // The iPhone's code shown again (Show Code); it folds by itself at each arrival (R16-1, 6).
   const [phoneCode, setPhoneCode] = useState(false);
   const phoneArrived = folders.snap?.phone?.lastArrivedAt;
@@ -563,6 +589,70 @@ export function Settings({
     choose(pick, (path) => folders.store?.add(path) ?? Promise.resolve());
   const locateFolder = (pick: () => Promise<string | null>, id: string) =>
     choose(pick, (path) => folders.store?.locate(id as WatchedFolderID, path) ?? Promise.resolve());
+  // Tags (round 16, R16-2 A): the library store's tags, found and ordered on the page.
+  const allTags = tagList.tags.filter((t) => !tagsGone.has(t.id));
+  const shownTags = orderTags(findTags(allTags, tagQuery), tagOrder);
+  // The sentence is already cleaned and its names isolated.
+  const say = (text: string) =>
+    setNotices((list) => [...list, { id: String(noticeId.current++), text }]);
+  const showGone = (id: string, gone: boolean) =>
+    setTagsGone((was) => {
+      const next = new Set(was);
+      if (gone) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  // Answers the sentence under the field, or null when the field closes. Nothing is sent for an
+  // unchanged name, an empty one, or one another tag has (or looks like).
+  const renameTag = async (id: string, text: string): Promise<string | null> => {
+    const tag = allTags.find((t) => t.id === id);
+    if (!tag) return null;
+    const check = checkRename(allTags, tag, text);
+    if (check.kind === "unchanged") return null;
+    if (check.kind === "empty") return tagNameEmpty(tagShownName(tag));
+    if (check.kind === "taken") return tagNameTaken(tagShownName(check.tag), tagShownName(tag));
+    try {
+      await client.call("tags.rename", { id: tag.id, name: check.name });
+      return null;
+    } catch (e) {
+      if (e instanceof CoreError && e.error.details?.reason === "name_taken") {
+        const other = allTags.find((t) => t.id === e.error.details?.existingId);
+        return tagNameTaken(other ? tagShownName(other) : check.name, tagShownName(tag));
+      }
+      say(tagRefused("rename", tagShownName(tag), message(e)));
+      return null;
+    }
+  };
+  const deleteTag = (id: string) => {
+    const tag = allTags.find((t) => t.id === id);
+    if (!tag) return;
+    showGone(tag.id, true);
+    client.call("tags.delete", { id: tag.id }).then(
+      ({ untagged, activityId }) => {
+        // Undo acts once: a double click or a held Return sends one undo.
+        let undone = false;
+        toasts.add({
+          title: tagDeleted(tag.name, untagged),
+          actionProps: {
+            children: "Undo",
+            onClick: () => {
+              if (undone) return;
+              undone = true;
+              showGone(tag.id, false);
+              // A refusal is said as the shell's own Undo says it.
+              undoActivities(client, [activityId]).catch((e: unknown) => {
+                toasts.add({ title: `Could not undo: ${message(e)}` });
+              });
+            },
+          },
+        });
+      },
+      (e: unknown) => {
+        showGone(tag.id, false);
+        say(tagRefused("delete", tagShownName(tag), message(e)));
+      },
+    );
+  };
   const requests: AgentRequestView[] = (pairingSnap?.pending ?? snap?.pending ?? []).map((r) => ({
     id: r.requestId,
     name: r.name,
@@ -586,7 +676,8 @@ export function Settings({
         (page === "general" && !!host.updates && update === undefined) ||
         (page === "about" && facts.info === undefined) ||
         (page === "browser" && (!browsers.snap || browsers.snap.status === "loading")) ||
-        (page === "capture" && (!folders.snap || folders.snap.status === "loading"))
+        (page === "capture" && (!folders.snap || folders.snap.status === "loading")) ||
+        (page === "tags" && tagList.status === "loading")
       }
       page={page}
       onPage={turn}
@@ -651,6 +742,35 @@ export function Settings({
             folders.store?.addPhone().catch(refused);
           }}
           onShowCode={() => setPhoneCode(true)}
+          notices={notices}
+          onDismissNotice={dismiss}
+        />
+      ) : page === "tags" ? (
+        <TagsPage
+          headingRef={heading}
+          status={tagList.status}
+          none={allTags.length === 0}
+          rows={shownTags.map((t) => ({
+            id: t.id,
+            name: tagName(t),
+            fullName: tagShownName(t),
+            count: tagSaves(t.itemCount),
+            deleteTip: tagDeleteTip(t.name, t.itemCount),
+          }))}
+          count={
+            tagQuery.trim()
+              ? tagsCount(allTags.length, shownTags.length)
+              : tagsCount(allTags.length)
+          }
+          query={tagQuery}
+          onQuery={setTagQuery}
+          order={tagOrder}
+          onOrder={setTagOrder}
+          noMatch={
+            tagQuery.trim() && shownTags.length === 0 ? tagsNoMatch(tagQuery.trim()) : undefined
+          }
+          onRename={renameTag}
+          onDelete={deleteTag}
           notices={notices}
           onDismissNotice={dismiss}
         />

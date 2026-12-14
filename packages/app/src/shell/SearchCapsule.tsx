@@ -85,6 +85,8 @@ export interface SearchConditions {
   onDismissed(words: string | null): void;
   /** Words, chips and kinds: the capsule's clear button and the no-results button. */
   onClearAll(): void;
+  /** "Manage tags…" at the foot of the list of tags: opens Settings at Tags (R16-2). */
+  onManageTags?: (() => void) | undefined;
 }
 
 export interface SearchCapsuleProps extends SearchConditions {
@@ -238,6 +240,18 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
       add(c.condition);
     },
   }));
+  // Round 16 (R16-2): "Manage tags…" last in the list of tags, under a rule. It closes the list
+  // (the field gives up focus) and opens Settings at Tags.
+  const onManageTags = p.onManageTags;
+  const managing = typed?.form === "tag" && offered.length > 0 && !!onManageTags;
+  if (managing && onManageTags)
+    rows.push({
+      key: "manage",
+      choose: () => {
+        input.current?.blur();
+        onManageTags();
+      },
+    });
   // Round 11 lists "Choose dates…" last among the dates.
   const choosing =
     typed?.form === "added" &&
@@ -621,6 +635,22 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
                 )}
               </Option>
             ))}
+            {managing ? (
+              <>
+                <div className="sq-menu-separator" role="presentation" />
+                <Option
+                  id={`${list.id}-${offered.length}`}
+                  on={offered.length === at}
+                  row={rows[offered.length]}
+                  list={list}
+                  i={offered.length}
+                >
+                  {/* No icon (the Inspector's list draws none); the slot keeps the names aligned. */}
+                  <span className="sq-shell-suggest-icon" style={{ width: 14 }} />
+                  <span className="sq-menu-label">Manage tags…</span>
+                </Option>
+              </>
+            ) : null}
             {choosing ? (
               <Option
                 id={`${list.id}-${offered.length}`}

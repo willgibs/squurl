@@ -116,6 +116,12 @@ export {
 export { Swatch, SwatchButton } from "./components/Swatch.tsx";
 export { Switch } from "./components/Switch.tsx";
 export { Tag } from "./components/Tag.tsx";
+export {
+  type TagRowView,
+  type TagsOrder,
+  TagsPage,
+  type TagsPageProps,
+} from "./components/TagsPage.tsx";
 export { createToastManager, ToastProvider, useToast } from "./components/Toast.tsx";
 export { Tooltip, TooltipProvider } from "./components/Tooltip.tsx";
 export {
