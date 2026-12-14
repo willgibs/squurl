@@ -618,6 +618,13 @@
     border-radius: 6px;
     font-size: 12px;
   }
+  /* The line that names a browser stays on one line and ends in an ellipsis. */
+  .sq-browser-line-clip {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
   .sq-browser-place {
     display: flex;
     align-items: center;

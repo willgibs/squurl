@@ -668,6 +668,15 @@ export const BrowserRefused: Story = {
 export const BrowserBlocked: Story = { args: { page: "browser", browsers: "each", blocked: true } };
 /** No browser found on this Mac (not drawn): the list is absent and the lede stays. */
 export const BrowserNone: Story = { args: { page: "browser", browsers: "none" } };
+/** R13-3 A: no browser, in a narrow window (the panel's text wraps, the button stays whole). */
+export const BrowserNoneNarrow: Story = {
+  args: { page: "browser", browsers: "none" },
+  tags: ["snap-width-640"],
+};
+/** R13-3 A: no browser while the app runs from a temporary place (the note stays above the panel). */
+export const BrowserNoneBlocked: Story = {
+  args: { page: "browser", browsers: "none", blocked: true },
+};
 
 /** R16-1: Capture with nothing watched and the iPhone never set up. */
 export const CaptureEmpty: Story = { args: { page: "capture", capture: {}, clock: CAPTURE_NOW } };

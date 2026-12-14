@@ -1,5 +1,5 @@
 import { Switch as BaseSwitch } from "@base-ui/react/switch";
-import { Info } from "lucide-react";
+import { Globe, Info } from "lucide-react";
 import { type ReactElement, type Ref, useId, useLayoutEffect, useRef } from "react";
 import { type AgentsNotice, lastUsed, timeOfDay } from "./AgentsPage.tsx";
 import { Button } from "./Button.tsx";
@@ -32,6 +32,8 @@ export interface BrowserPageProps {
   /** "Show in Finder" in the note; absent where the host cannot show the app. */
   onShowApp?: (() => void) | undefined;
   onChange: (id: string, enabled: boolean) => void;
+  /** "Look again" on the panel for no browser: reads the list again. */
+  onLookAgain?: (() => void) | undefined;
   notices?: readonly AgentsNotice[];
   onDismissNotice?: (id: string) => void;
   now?: number;
@@ -50,7 +52,11 @@ export function browserLine(
     blocked = false,
   }: { now: number; timeZone?: string | undefined; blocked?: boolean },
 ): string {
-  if (!b.enabled) return b.extensionSeenAt ? "Extension installed · turned off" : "Turned off";
+  if (!b.enabled) {
+    return b.extensionSeenAt
+      ? "Extension installed · turned off"
+      : `Off · the extension has never connected from ${b.name}`;
+  }
   if (!b.extensionSeenAt) {
     return "No extension found. Install it from the browser’s store, then come back.";
   }
@@ -64,6 +70,11 @@ export function browserLine(
   // A time of day is today's: "today at 14:02". Other days as the Agents page writes them.
   const today = when === timeOfDay(at, timeZone);
   return `Extension connected · last save ${today ? `today at ${when}` : when}`;
+}
+
+/** Off and never seen: the line that names the browser, whose name is set apart (R13-3 A). */
+function offNeverSeen(b: BrowserView): boolean {
+  return !b.enabled && !b.extensionSeenAt;
 }
 
 /**
@@ -125,20 +136,22 @@ export function BrowserPage(props: BrowserPageProps): ReactElement {
                   />
                 ))}
               </ul>
-            </>
-          ) : null}
-          <h2 className="sq-agents-h2">While a browser is off</h2>
-          <div className="sq-agents-panel">
-            <div className="sq-settings-row">
-              <div className="sq-settings-row-text">
-                <span className="sq-settings-row-title">Saves are not kept</span>
-                <span className="sq-settings-row-detail">
-                  The extension says Squurl is off and saves nothing. Turn the browser on here to
-                  save again.
-                </span>
+              <h2 className="sq-agents-h2">While a browser is off</h2>
+              <div className="sq-agents-panel">
+                <div className="sq-settings-row">
+                  <div className="sq-settings-row-text">
+                    <span className="sq-settings-row-title">Saves are not kept</span>
+                    <span className="sq-settings-row-detail">
+                      The extension says Squurl is off and saves nothing. Turn the browser on here
+                      to save again.
+                    </span>
+                  </div>
+                </div>
               </div>
-            </div>
-          </div>
+            </>
+          ) : (
+            <NoBrowser onLookAgain={props.onLookAgain} />
+          )}
         </>
       )}
     </section>
@@ -174,7 +187,19 @@ function BrowserRow({
           <bdi className="sq-settings-row-title">{browser.name}</bdi>
         </span>
         <span id={`${id}-line`} className="sq-settings-row-detail" aria-live="polite">
-          {pending ? (turning ? "Turning on…" : "Turning off…") : line}
+          {pending ? (
+            turning ? (
+              "Turning on…"
+            ) : (
+              "Turning off…"
+            )
+          ) : offNeverSeen(browser) ? (
+            <span className="sq-browser-line-clip">
+              Off · the extension has never connected from <bdi>{browser.name}</bdi>
+            </span>
+          ) : (
+            line
+          )}
         </span>
       </div>
       <BaseSwitch.Root
@@ -241,5 +266,38 @@ function PlaceNote({
         </Button>
       ) : null}
     </div>
+  );
+}
+
+/** No browser found (R13-3 A): one panel in place of the list, with the way forward. */
+function NoBrowser({ onLookAgain }: { onLookAgain: (() => void) | undefined }): ReactElement {
+  const id = useId();
+  return (
+    <section className="sq-agents-panel sq-agents-fault" role="status" aria-labelledby={id}>
+      <span className="sq-agents-fault-icon" aria-hidden="true">
+        <Icon icon={Globe} />
+      </span>
+      <h2 id={id} className="sq-agents-fault-title">
+        No browser on this Mac can use the extension
+      </h2>
+      <p className="sq-agents-fault-text">
+        Squurl’s extension works in Google Chrome, Microsoft Edge, Brave, Arc and Chromium. Install
+        one of them, then choose Look again.
+      </p>
+      <span className="sq-agents-fault-actions">
+        <Button
+          variant="ink"
+          onClick={(e) => {
+            // A double click reads once: its second click is not another.
+            if (e.detail <= 1) onLookAgain?.();
+          }}
+          onKeyDown={(e) => {
+            if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault();
+          }}
+        >
+          Look again
+        </Button>
+      </span>
+    </section>
   );
 }
