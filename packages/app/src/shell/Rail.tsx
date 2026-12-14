@@ -231,6 +231,7 @@ export const Rail = memo(function Rail(props: RailProps): ReactElement {
                         />
                       }
                       current={view === id}
+                      depth={c.parentId ? 1 : 0}
                       onNavigate={() => onView(id)}
                       data-drop={id}
                     >

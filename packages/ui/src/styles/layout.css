@@ -129,6 +129,11 @@
   .sq-rail-row::after {
     bottom: -1px;
   }
+  /* A collection inside another starts one step in: the parent's mosaic and the row's gap, so the
+     child's mosaic sits under the parent's name. Only the left edge moves; the fills follow it. */
+  .sq-rail-row[data-depth="1"] {
+    margin-left: 22px;
+  }
   .sq-rail-row:hover,
   .sq-rail-row[data-preview~="hover"] {
     background: var(--sq-fill-control);
