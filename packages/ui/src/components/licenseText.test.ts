@@ -91,6 +91,16 @@ modification, are permitted provided that the following conditions are met:
     expect(reflowLicense("one\r\ntwo\r\n\r\n\r\n\r\nthree\r\n")).toBe("one two\n\nthree");
   });
 
+  it("reads lone CR breaks, tab indents, trailing spaces and lines of spaces like the rest", () => {
+    expect(reflowLicense("\tone  \r\ttwo\t\r   \r\r three")).toBe("one two\n\nthree");
+  });
+
+  it("joins a number that is not a list mark and keeps a letter in parentheses apart", () => {
+    expect(reflowLicense("a value of\n1.5 times\n(c) 2024 Someone")).toBe(
+      "a value of 1.5 times\n(c) 2024 Someone",
+    );
+  });
+
   it("an empty text stays empty", () => {
     expect(reflowLicense("")).toBe("");
     expect(reflowLicense("\n  \n\n")).toBe("");

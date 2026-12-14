@@ -380,9 +380,16 @@ test("a 64-character browser name ends before its switch, cleaned, and its toolt
     right: el.getBoundingClientRect().right,
   }));
   expect(tile.ellipsis).toBe("ellipsis");
+  // At the narrowest the name is longer than its room: it is cut, not wrapped.
+  expect(tile.cut).toBe(true);
   const sw = settings(page).getByRole("switch", {
     name: "Ember Browser Developer Edition with a very long name, 64 chars, extension",
   });
-  const switchLeft = await sw.evaluate((el) => el.getBoundingClientRect().left);
-  expect(tile.right).toBeLessThanOrEqual(switchLeft);
+  // It ends before the switch by at least the row's own gap (var(--sq-space-3)).
+  const { switchLeft, gap } = await sw.evaluate((el) => ({
+    switchLeft: el.getBoundingClientRect().left,
+    gap: Number.parseFloat(getComputedStyle(el.closest("li") as Element).columnGap),
+  }));
+  expect(gap).toBeGreaterThan(0);
+  expect(tile.right).toBeLessThanOrEqual(switchLeft - gap + 0.5);
 });
