@@ -85,3 +85,41 @@ test("two files already in the Trash are counted there", async ({ page }) => {
   await expect(page.getByText("2 items already in the Trash")).toBeVisible();
   await expect(page.getByText(/already in your library/)).toHaveCount(0);
 });
+
+test("a mix of places is one sentence of numbers", async ({ page }) => {
+  await dropThenMove(page, "binned.png", 15, () => page.keyboard.press("Delete"));
+  const before = await total(page);
+  await dropPng(page, "kept.png", 16);
+  await expect.poll(() => total(page)).toBe(before + 1);
+  await dropPngs(page, [
+    ["kept.png", 16],
+    ["binned.png", 15],
+  ]);
+  const toast = page.locator(".sq-toast");
+  await expect(toast).toHaveCount(1);
+  await expect(toast).toContainText("Already in Squurl: 1 in your library, 1 in the Trash");
+  await expect(page.getByText(/is already/)).toHaveCount(0);
+});
+
+test("a drop that adds one and meets one is one toast, and its Undo undoes the add", async ({
+  page,
+}) => {
+  // The name carries U+202E: the toast's words pass the one rule, so the sentence stays in order.
+  const odd = `Harbor${String.fromCharCode(0x202e)}poster.png`;
+  const before = await total(page);
+  await dropPng(page, odd, 17);
+  await expect.poll(() => total(page)).toBe(before + 1);
+  await dropPngs(page, [
+    ["fresh.png", 18],
+    [odd, 17],
+  ]);
+  const toast = page.locator(".sq-toast");
+  await expect(toast).toHaveCount(1);
+  await expect(toast.locator(".sq-toast-title")).toHaveText("Added 1 item");
+  await expect(toast.locator(".sq-toast-description")).toHaveText(
+    "Harborposter.png is already in your library",
+  );
+  await expect.poll(() => total(page)).toBe(before + 2);
+  await toast.getByRole("button", { name: "Undo" }).click();
+  await expect.poll(() => total(page)).toBe(before + 1);
+});

@@ -61,19 +61,26 @@ const PLACES = ["in your library", "in the Trash", "hidden"] as const;
 const placeOf = (d: Duplicate) => (d.trashed ? PLACES[1] : d.hidden ? PLACES[2] : PLACES[0]);
 
 /**
- * The lines for saves already in the library, one for each place they are in (library, Trash,
- * hidden): one save is named ("Harbor poster is already in the Trash"; a link is "This link"),
- * several are counted ("2 items already in the Trash").
+ * The line for saves already in the library. In one place, one save is named ("Harbor poster is
+ * already in the Trash"; a link is "This link") and several are counted ("2 items already in the
+ * Trash"). In several places it is one line of numbers, library, Trash, hidden: "Already in
+ * Squurl: 2 in your library, 1 in the Trash, 1 hidden". At most one line; none without duplicates.
  */
 export function duplicateTitles(files: Duplicate[], links: Duplicate[]): string[] {
   const all = [...files.map((d) => ({ d, link: false })), ...links.map((d) => ({ d, link: true }))];
-  return PLACES.flatMap((place) => {
-    const group = all.filter((x) => placeOf(x.d) === place);
-    const one = group[0];
-    if (!one) return [];
-    if (group.length > 1) return [`${plural(group.length, "item")} already ${place}`];
-    return [`${one.link ? "This link" : one.d.name || "This item"} is already ${place}`];
-  });
+  const groups = PLACES.map((place) => ({
+    place,
+    group: all.filter((x) => placeOf(x.d) === place),
+  })).filter((g) => g.group.length > 0);
+  if (groups.length > 1) {
+    const parts = groups.map(({ place, group }) => `${group.length.toLocaleString()} ${place}`);
+    return [`Already in Squurl: ${parts.join(", ")}`];
+  }
+  const only = groups[0];
+  const one = only?.group[0];
+  if (!only || !one) return [];
+  if (only.group.length > 1) return [`${plural(only.group.length, "item")} already ${only.place}`];
+  return [`${one.link ? "This link" : one.d.name || "This item"} is already ${only.place}`];
 }
 
 /** One message for every file that could not be added, with the reason when they share one. */

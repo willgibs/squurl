@@ -81,10 +81,11 @@ describe("adding while the samples are open", () => {
       failed: [],
       activityIds: ["a1" as ActivityID],
     });
-    const [first, ...rest] = addedToasts(report(["i1", "i2"]), report(["i3"]), null, true);
-    expect(first).toEqual({ title: "Added 3 items to your library", show: ["i1", "i2", "i3"] });
-    expect(rest).toEqual([]);
-    expect(addedToasts(report(["i1"]), null, null)[0]).toEqual({
+    expect(addedToasts(report(["i1", "i2"]), report(["i3"]), null, true)).toEqual({
+      title: "Added 3 items to your library",
+      show: ["i1", "i2", "i3"],
+    });
+    expect(addedToasts(report(["i1"]), null, null)).toEqual({
       title: "Added 1 item",
       activityIds: ["a1"],
     });

@@ -81,29 +81,30 @@ export function dropWords(into: DropInto, count: number): string {
   return count > 0 ? `Add ${plural(count, "item")} to ${into.name}` : `Add to ${into.name}`;
 }
 
-/** The toasts for one paste or drop: what was added (with every activity), then the rest. */
+/** The one toast of a paste or drop: its title, the lines under it, and its Undo or Show. */
+export interface AddedToast {
+  title: string;
+  /** Each line under the title, in order: duplicates, failed files, a refused address. */
+  description?: string[];
+  activityIds?: ActivityID[];
+  show?: ItemID[];
+}
+
+/**
+ * The one toast for one paste or drop: what was added (with every activity, or Show with the
+ * samples open) as its title and the rest as its lines; with nothing added, the first of the rest
+ * is the title. Null when there is nothing to say.
+ */
 export function addedToasts(
   files: AddReport | null,
   links: AddReport | null,
   into: DropInto | null,
   /** The samples are open: what was added went to the person's own library, shown by Show. */
   yours = false,
-): { title: string; activityIds?: ActivityID[]; show?: ItemID[] }[] {
-  const out: { title: string; activityIds?: ActivityID[]; show?: ItemID[] }[] = [];
+): AddedToast | null {
   const count = (r: AddReport | null) => (r ? r.added.length + (r.filed ?? 0) : 0);
   const fileCount = count(files);
   const linkCount = count(links);
-  if (yours && fileCount + linkCount > 0) {
-    out.push({
-      title: addedToYourLibrary(fileCount + linkCount),
-      show: [...(files?.added ?? []), ...(links?.added ?? [])],
-    });
-  } else if (fileCount + linkCount > 0) {
-    out.push({
-      title: addedTitle(fileCount, linkCount, into?.name),
-      activityIds: [...(files?.activityIds ?? []), ...(links?.activityIds ?? [])],
-    });
-  }
   // Into a collection, the duplicates were filed there; only those in the Trash are said, unless
   // the filing fell short (then the duplicate line says they are already in the library).
   const said = (r: AddReport | null) => {
@@ -111,10 +112,28 @@ export function addedToasts(
     const short = (r?.filed ?? 0) < all.filter((d) => !d.trashed).length;
     return all.filter((d) => !into || d.trashed || r?.filed === undefined || short);
   };
-  for (const title of duplicateTitles(said(files), said(links))) out.push({ title });
-  if (files && files.failed.length > 0) out.push({ title: failureMessage(files.failed) });
-  if (links && links.failed.length > 0) out.push({ title: ADDRESS_REFUSED });
-  return out;
+  const lines = [
+    ...duplicateTitles(said(files), said(links)),
+    ...(files && files.failed.length > 0 ? [failureMessage(files.failed)] : []),
+    ...(links && links.failed.length > 0 ? [ADDRESS_REFUSED] : []),
+  ];
+  const under = (rest: string[]) => (rest.length > 0 ? { description: rest } : {});
+  if (fileCount + linkCount === 0) {
+    const [title, ...rest] = lines;
+    return title === undefined ? null : { title, ...under(rest) };
+  }
+  if (yours) {
+    return {
+      title: addedToYourLibrary(fileCount + linkCount),
+      ...under(lines),
+      show: [...(files?.added ?? []), ...(links?.added ?? [])],
+    };
+  }
+  return {
+    title: addedTitle(fileCount, linkCount, into?.name),
+    ...under(lines),
+    activityIds: [...(files?.activityIds ?? []), ...(links?.activityIds ?? [])],
+  };
 }
 
 /**

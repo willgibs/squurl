@@ -734,7 +734,12 @@ export function Shell({
   const shownClient = useRef<CoreClient>(real);
   shownClient.current = client;
   const toast = useCallback(
-    (title: string, activityIds?: readonly ActivityID[], on: CoreClient = client) => {
+    (
+      title: string,
+      activityIds?: readonly ActivityID[],
+      on: CoreClient = client,
+      description?: readonly string[],
+    ) => {
       // A change goes on its own client's log: the person's (set aside while the samples show)
       // or the samples' while they are open; a change of samples already left has none.
       const log =
@@ -749,6 +754,7 @@ export function Shell({
           : null;
       const id = toasts.add({
         title,
+        ...(description ? { description } : {}),
         ...(entry
           ? {
               actionProps: { children: "Undo", onClick: () => runUndo(entry) },
@@ -1227,10 +1233,11 @@ export function Shell({
   // "Added 3 items to your library" · Show: the samples go and All shows them (w9).
   const showAdded = useRef<(ids: readonly ItemID[]) => void>(() => {});
   const showToast = useCallback(
-    (title: string, ids: readonly ItemID[]) => {
+    (title: string, ids: readonly ItemID[], description?: readonly string[]) => {
       let shown = false;
       const id = toasts.add({
         title,
+        ...(description ? { description } : {}),
         actionProps: {
           children: "Show",
           onClick: () => {
@@ -1291,10 +1298,9 @@ export function Shell({
       }
       // The toasts say what shows as the add ends (the samples may have opened or gone since).
       const yours = samplesOpen.current;
-      for (const t of addedToasts(fromFiles, fromLinks, yours ? null : target, yours)) {
-        if (t.show) showToast(t.title, t.show);
-        else toast(t.title, t.activityIds, real);
-      }
+      const t = addedToasts(fromFiles, fromLinks, yours ? null : target, yours);
+      if (t?.show) showToast(t.title, t.show, t.description);
+      else if (t) toast(t.title, t.activityIds, real, t.description);
     },
     [real, toast, showToast],
   );

@@ -3,6 +3,7 @@ import { timing } from "@squurl/tokens";
 import { X } from "lucide-react";
 import type { ReactElement, ReactNode } from "react";
 import { IconButton } from "./Button.tsx";
+import { cleanUntrustedText } from "./untrusted.ts";
 import { Icon } from "./util.tsx";
 
 /** `const toast = useToast(); toast.add({ title: "Moved to Trash", actionProps: {…} })`. */
@@ -49,33 +50,75 @@ export function ToastProvider({
   );
 }
 
+/** Every toast's words pass the one rule for outside text, uncut (the CSS ellipsis cuts). */
+const clean = (node: ReactNode): ReactNode =>
+  typeof node === "string" ? cleanUntrustedText(node, 1000) : node;
+
+/** A description given as lines: each its own line under the title, the toast a line taller. */
+const linesOf = (node: ReactNode): string[] | null =>
+  Array.isArray(node) && node.length > 0 && node.every((x) => typeof x === "string")
+    ? node.map((x: string) => cleanUntrustedText(x, 1000))
+    : null;
+
+const LINE = { overflow: "hidden", textOverflow: "ellipsis" } as const;
+
 function ToastList(): ReactElement {
   const { toasts } = BaseToast.useToastManager();
   return (
     <>
       {toasts.map((toast) => (
-        <BaseToast.Root
-          key={toast.id}
-          toast={toast}
-          className="sq-glass sq-toast"
-          data-shape="capsule"
-        >
-          <BaseToast.Content style={{ display: "contents" }}>
-            <BaseToast.Title className="sq-toast-title" />
-            <BaseToast.Description className="sq-toast-description" />
-            {toast.actionProps ? (
-              <BaseToast.Action className="sq-unbutton sq-button" data-variant="quiet" />
-            ) : null}
-            <BaseToast.Close
-              render={
-                <IconButton label="Dismiss" size={32} tone="on-glass">
-                  <Icon icon={X} />
-                </IconButton>
-              }
-            />
-          </BaseToast.Content>
-        </BaseToast.Root>
+        <ToastItem key={toast.id} toast={toast} />
       ))}
     </>
+  );
+}
+
+type ToastObject = ReturnType<typeof BaseToast.useToastManager>["toasts"][number];
+
+/** One toast as drawn (exported for its test; the app adds toasts through `useToast`). */
+export function ToastItem({ toast }: { toast: ToastObject }): ReactElement {
+  const lines = linesOf(toast.description);
+  const title = <BaseToast.Title className="sq-toast-title">{clean(toast.title)}</BaseToast.Title>;
+  return (
+    <BaseToast.Root
+      toast={toast}
+      className="sq-glass sq-toast"
+      data-shape="capsule"
+      data-lines={lines ? lines.length + 1 : undefined}
+      style={lines ? { height: "auto", paddingBlock: 8 } : undefined}
+    >
+      <BaseToast.Content style={{ display: "contents" }}>
+        {lines ? (
+          <div style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
+            {title}
+            <BaseToast.Description className="sq-toast-description" render={<div />}>
+              {lines.map((line, i) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: the lines are fixed for a toast
+                <div key={i} style={LINE}>
+                  {line}
+                </div>
+              ))}
+            </BaseToast.Description>
+          </div>
+        ) : (
+          <>
+            {title}
+            <BaseToast.Description className="sq-toast-description">
+              {clean(toast.description)}
+            </BaseToast.Description>
+          </>
+        )}
+        {toast.actionProps ? (
+          <BaseToast.Action className="sq-unbutton sq-button" data-variant="quiet" />
+        ) : null}
+        <BaseToast.Close
+          render={
+            <IconButton label="Dismiss" size={32} tone="on-glass">
+              <Icon icon={X} />
+            </IconButton>
+          }
+        />
+      </BaseToast.Content>
+    </BaseToast.Root>
   );
 }
