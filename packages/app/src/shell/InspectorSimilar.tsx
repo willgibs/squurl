@@ -4,7 +4,7 @@
 // answers no rows.
 import type { Item, ItemID } from "@squurl/api/types";
 import { hasPicture } from "@squurl/data";
-import { type ReactElement, useEffect, useState } from "react";
+import { type KeyboardEvent, type ReactElement, useEffect, useState } from "react";
 import { itemLabel } from "./labels.ts";
 
 /** What the section asks of the shell. */
@@ -17,6 +17,11 @@ export interface SimilarSource {
   /** The grid with a "Like" chip for this picture. */
   onMore(id: ItemID): void;
 }
+
+/** A held Return or Space acts once, as the built buttons do. */
+const once = (e: KeyboardEvent<HTMLButtonElement>) => {
+  if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault();
+};
 
 const hex = (c: number | null | undefined): string | undefined =>
   c === null || c === undefined ? undefined : `#${c.toString(16).padStart(6, "0")}`;
@@ -60,6 +65,7 @@ export function InspectorSimilar({
           type="button"
           className="sq-unbutton sq-shell-link"
           onClick={(e) => e.detail <= 1 && source.onMore(item.id)}
+          onKeyDown={once}
         >
           More like this
         </button>
@@ -75,6 +81,7 @@ export function InspectorSimilar({
               aria-label={itemLabel(n)}
               style={{ background: hex(n.color) }}
               onClick={(e) => e.detail <= 1 && source.onOpen(n)}
+              onKeyDown={once}
             >
               {src ? (
                 <img

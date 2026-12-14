@@ -38,7 +38,15 @@ export function LikeEndLine({
     <div className="sq-shell-like-end" style={{ top }} role="status">
       <p>{end.text}</p>
       {more !== null ? (
-        <Button variant="neutral" size="sm" onClick={(e) => e.detail <= 1 && onMore(more)}>
+        <Button
+          variant="neutral"
+          size="sm"
+          onClick={(e) => e.detail <= 1 && onMore(more)}
+          // A held Return asks once, as the built buttons do.
+          onKeyDown={(e) => {
+            if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault();
+          }}
+        >
           Show 50 more
         </Button>
       ) : null}

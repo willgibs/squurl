@@ -111,6 +111,9 @@ test("Most alike leads the Order; another order re-sorts the same set, not the s
   await open(page, "like-chip");
   const alike = await nearest(page, 50);
   const view = page.getByRole("button", { name: "View" });
+  const stored = () =>
+    page.evaluate(() => window.__storyPreferencesKept?.initial["library.order"] ?? null);
+  const before = await stored();
   await view.click();
   const menu = page.locator(".sq-shell-view-menu");
   await expect(menu.getByRole("menuitemradio", { name: "Most alike" })).toHaveAttribute(
@@ -120,6 +123,7 @@ test("Most alike leads the Order; another order re-sorts the same set, not the s
   await menu.getByRole("menuitemradio", { name: "Oldest first" }).click();
   await expect.poll(async () => (await shown(page)).join()).not.toEqual(alike.join());
   expect([...(await shown(page))].sort()).toEqual([...alike].sort());
+  expect(await stored()).toBe(before);
 
   await page.getByRole("button", { name: /^Like .*\. Remove$/ }).click();
   await expect(likeChip(page)).toHaveCount(0);
@@ -166,4 +170,47 @@ test("while pictures are read the end line says so, and the rows grow after anal
   await page.evaluate(() => window.__likeMock?.library.finishAnalysis());
   await expect.poll(async () => (await shown(page)).length).toBe(before + 2);
   await expect(endLine(page)).not.toContainText("More may appear.");
+});
+
+test("a hostile title is shown in the chip as cleaned text, never markup", async ({ page }) => {
+  await open(page, "like-chip");
+  const title = "Poster\u0000\u202Egnp.exe\u200B <img src=x onerror=alert(1)>";
+  await page.evaluate(async (title) => {
+    const m = window.__likeMock;
+    await m?.client.call("items.update", { id: m.source, title });
+  }, title);
+  const chip = page.getByRole("button", { name: /^Like Poster.*\. Remove$/ });
+  await expect(chip).toBeVisible();
+  const name = (await chip.getAttribute("aria-label")) ?? "";
+  const hidden = (t: string) => ["\u0000", "\u202E", "\u200B"].some((c) => t.includes(c));
+  expect(hidden(name)).toBe(false);
+  const text = (await page.locator(".sq-search").textContent()) ?? "";
+  expect(text).toContain("<img src=x onerror=alert(1)>");
+  expect(hidden(text)).toBe(false);
+  await expect(page.locator(".sq-search img[src='x']")).toHaveCount(0);
+});
+
+test("Show 50 more asks once under a held Return", async ({ page }) => {
+  await open(page, "end-line");
+  const more = endLine(page).getByRole("button", { name: "Show 50 more" });
+  await more.focus();
+  // A held key repeats its keydown; the button refuses each repeat, so only the first press acts.
+  await page.evaluate(() => {
+    const w = window as unknown as { __repeats: boolean[] };
+    w.__repeats = [];
+    document.addEventListener("keydown", (e) => {
+      if (e.repeat) w.__repeats.push(e.defaultPrevented);
+    });
+  });
+  await page.keyboard.down("Enter");
+  await expect(endLine(page)).toContainText("These are the 100 pictures that look most like it.");
+  await more.focus();
+  await page.keyboard.down("Enter");
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  const repeats = await page.evaluate(
+    () => (window as unknown as { __repeats: boolean[] }).__repeats,
+  );
+  expect(repeats).toEqual([true, true]);
+  await expect(endLine(page)).toContainText("These are the 100 pictures that look most like it.");
 });

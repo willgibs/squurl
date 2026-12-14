@@ -114,7 +114,7 @@ import { useDebounced, useItemQuery, useLibrary } from "./hooks.ts";
 import { Inspector } from "./Inspector.tsx";
 import type { SimilarSource } from "./InspectorSimilar.tsx";
 import { LikeEndLine } from "./LikeEnd.tsx";
-import { tagName as cleanTagName, itemLabel } from "./labels.ts";
+import { cleanName, tagName as cleanTagName, itemLabel } from "./labels.ts";
 import { daysLeft, deletedForever, plural, TRASH_LINE } from "./messages.ts";
 import { takeOpenedFiles } from "./opened.ts";
 import { PairingPrompt, usePairingStore } from "./Pairing.tsx";
@@ -711,7 +711,8 @@ export function Shell({
     () =>
       likeItem
         ? {
-            title: likeItem.title?.trim() || null,
+            // Titles are untrusted (pages and agents write them): cleaned as every name is.
+            title: cleanName(likeItem.title) || null,
             src: withVersion(
               host.mediaUrl(likeItem, "card"),
               store?.mediaVersion(likeItem.id) ?? 0,
