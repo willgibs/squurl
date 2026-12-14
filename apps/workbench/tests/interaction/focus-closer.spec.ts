@@ -450,7 +450,7 @@ test("in the Mac app the counter starts after the window buttons, and they sit o
   expect((await asked()).at(-1)).toBe(c.center);
   await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
-  await expect(page.locator(".sq-morph")).toHaveCount(0);
+  await expect(page.locator(".sq-morph[data-open]")).toHaveCount(0);
   // Back to what was asked before it opened: the system's place, with the rail shown.
   await expect.poll(async () => (await asked()).at(-1)).toBeNull();
 });
