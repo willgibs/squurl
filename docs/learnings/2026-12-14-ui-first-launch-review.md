@@ -1,0 +1,4 @@
+- 2026-12-14 (ui first launch, review): an ended Web Worker never answers what was sent to it, and nothing rejects: any promise chain shared between the samples' client and the person's (the undo chain was one) stalls for good. Keep chains per client.
+- A stand-in session whose `close()` only counts hides that: the `App/First launch` stories' samples now stop answering and stop sending events once closed, as the Mac's ended worker does.
+- A toast's form (Undo, or "to your library" with Show) is decided when the add ends, not when it starts: the samples can open or go while an add runs, and its Undo belongs on the client it was made on.
+- The repository's pre-commit hook stages whole files it checks: to split one file's hunks across commits, put each commit's version in the working tree before committing it.
