@@ -426,3 +426,36 @@ test("a resized window keeps the zoomed picture and its overview in step", async
   await page.keyboard.press("Meta+0");
   await expect.poll(async () => Math.round((await box(page)).height)).toBe(700 - 2 * MARGIN);
 });
+
+/** The counter capsule's box, in the window's pixels. */
+const counterBox = (page: Page) =>
+  page.locator(".sq-focus-counter").evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return { left: r.left, center: r.top + r.height / 2 };
+  });
+
+test("in the Mac app the counter starts after the window buttons, and they sit on its line while it is open", async ({
+  page,
+}) => {
+  await open(page, "focused-with-window-controls");
+  await expect(page.locator(".sq-shell")).toHaveAttribute("data-window-controls", "");
+  const c = await counterBox(page);
+  // Where the hidden rail's toggle starts: the first control after the buttons.
+  const toggle = await page
+    .locator(".sq-shell")
+    .evaluate((el) => getComputedStyle(el).getPropertyValue("--sq-window-controls-end").trim());
+  expect(toggle).toBe("84px");
+  expect(c.left).toBe(84);
+  const asked = () => page.evaluate(() => window.__windowButtons ?? []);
+  expect((await asked()).at(-1)).toBe(c.center);
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".sq-morph[data-open]")).toHaveCount(0);
+  // Back to what was asked before it opened: the system's place, with the rail shown.
+  await expect.poll(async () => (await asked()).at(-1)).toBeNull();
+});
+
+test("without the window's own buttons the counter stays at 12", async ({ page }) => {
+  await open(page, "at-fit");
+  expect((await counterBox(page)).left).toBe(12);
+});

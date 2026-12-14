@@ -521,6 +521,10 @@ describe("a missing file (lane MF1)", () => {
     );
     expect(m.FILE_FOUND).toBe("Found. Squurl copied it back into its library.");
   });
+  it("says Found for one file and for several", () => {
+    expect(m.foundWords(1)).toBe("Found. Squurl copied it back into its library.");
+    expect(m.foundWords(2)).toBe("Found. Squurl copied them back into its library.");
+  });
   it("names the card and the File row", () => {
     expect(m.missingLabel("Harbor poster")).toBe("Harbor poster, file missing");
     expect(m.missingFileRow("harbor-poster-final.png")).toBe("harbor-poster-final.png · missing");

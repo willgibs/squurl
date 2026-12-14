@@ -3,6 +3,7 @@
 // in for the Mac app's: the person's library is one mock core and `sampleLibrary` makes a fresh
 // second one each time, as the Mac app makes a fresh worker. Drags and pastes are the page's own
 // events with a built DataTransfer; nothing reaches the system's drag or pasteboard.
+import type { ItemID } from "@squurl/api/types";
 import { App, type HostServices, type SampleSession, type UpdateState } from "@squurl/app";
 import "@squurl/app/styles.css";
 import {
@@ -24,6 +25,8 @@ declare global {
       client: CoreClient;
       samples: MockLibrary[];
       closed: number;
+      /** The extension's Show in Squurl, as the Mac host sends it (`onShowItem`). */
+      showItem?: (id: ItemID) => void;
     };
   }
 }
@@ -86,7 +89,12 @@ function FirstLaunchStory({ items = 0, noSamples, failing, update, drive }: Setu
   const [env] = useState(() => {
     const real = new MockLibrary({ items, seed: 3, agentAccess: true });
     const client = createCoreClient(inProcessTransport(real.connect()));
-    const hooks = { real, client, samples: [] as MockLibrary[], closed: 0 };
+    const hooks: NonNullable<Window["__firstLaunch"]> = {
+      real,
+      client,
+      samples: [],
+      closed: 0,
+    };
     window.__firstLaunch = hooks;
     const sampleLibrary = (): SampleSession => {
       const library = new MockLibrary({ items: 200, seed: 7, name: "Sample library" });
@@ -114,6 +122,12 @@ function FirstLaunchStory({ items = 0, noSamples, failing, update, drive }: Setu
     const base: HostServices = {
       mediaUrl: () => undefined,
       ...(noSamples ? {} : { sampleLibrary }),
+      onShowItem: (listener) => {
+        hooks.showItem = listener;
+        return () => {
+          if (hooks.showItem === listener) delete hooks.showItem;
+        };
+      },
     };
     return { client, host: storyHost(base, false, {}, update ? READY : undefined) };
   });

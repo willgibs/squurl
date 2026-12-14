@@ -647,9 +647,23 @@
     font: var(--sq-type-body);
     color: var(--sq-text-secondary);
   }
-  /* The line breaks between its facts only. */
+  /* The line breaks between its facts only, and broken it shows no separator: the second fact
+     takes its own line and the separator, out of the flow, is clipped from sight but still read
+     (and measured: AboutPage.tsx's VersionLine). */
   .sq-settings-about-fact {
     white-space: nowrap;
+  }
+  .sq-settings-about-version[data-broken] > .sq-settings-about-sep {
+    position: absolute;
+    white-space: pre;
+    clip-path: inset(50%);
+  }
+  .sq-settings-about-version[data-broken]
+    > .sq-settings-about-fact
+    + .sq-settings-about-sep
+    + .sq-settings-about-fact {
+    display: block;
+    width: fit-content;
   }
   /* Browser (board R11-4, w2 and w6): a row is the board's 60 px, its 24 px letter tile (radius 6)
      beside the name and the state line under both; the note leads the page while the app runs

@@ -128,8 +128,8 @@ import { cleanName, tagName as cleanTagName, itemLabel } from "./labels.ts";
 import {
   daysLeft,
   deletedForever,
-  FILE_FOUND,
   FILE_MISSING_PANEL,
+  foundWords,
   missingLabel,
   missingWords,
   plural,
@@ -230,6 +230,9 @@ const GRID_OPTIONS = { gap: GAP, padding: PAD, paddingTop: PAD_TOP };
 // A view's line under the toolbar: its 40 px box and an 8 px gap above the cards (board R11-2).
 const LINED_GRID_OPTIONS = { ...GRID_OPTIONS, paddingTop: PAD_TOP + 48 };
 
+/** The window buttons' centers, from the window's top: on the toolbar's line, or the counter's. */
+const TOOLBAR_LINE = 32;
+const FOCUS_COUNTER_LINE = 32;
 /** Board R11-1 w1: a trashed card's hover caption, its days left, after the board's clock. */
 const trashCaption = (item: Item): string | null => daysLeft(item.trashedAt, Date.now());
 /** Board R13-2 w1: over the days, the agent that moved it there, after the 12 px acorn. */
@@ -548,13 +551,9 @@ export function Shell({
     return () => window.removeEventListener("keydown", onKey);
   }, [toggleRail]);
   // The menu bar: a chosen item runs the registry's command of its id, if available now (its
-  // titles and states: `useMenuBar` below). The window buttons sit on the toolbar's line while
-  // the rail is hidden (the board's 32: the toolbar's top plus half its height).
+  // titles and states: `useMenuBar` below).
   const { onMenuCommand, setMenuItems, setWindowButtons } = host;
   useEffect(() => onMenuCommand?.((id) => void paletteCommands.run(id)), [onMenuCommand]);
-  useEffect(() => {
-    setWindowButtons?.(railHidden ? 32 : null);
-  }, [setWindowButtons, railHidden]);
   const revealApp = host.revealApp;
   const onShowApp = useMemo(
     () => (revealApp ? () => void revealApp().catch(() => {}) : undefined),
@@ -580,6 +579,13 @@ export function Shell({
   const closed = useRef(false);
   closed.current = snap?.status === "error";
   const [focusId, setFocusId] = useState<ItemID | null>(null);
+  // The window buttons sit on the toolbar's line while the rail is hidden (the board's 32: the
+  // toolbar's top plus half its height), and on the focused view's counter line while it is open
+  // (FX4 decision 12: its top, 12, plus half its 40); back to what was asked before as it closes.
+  const focusOpen = focusId !== null;
+  useEffect(() => {
+    setWindowButtons?.(focusOpen ? FOCUS_COUNTER_LINE : railHidden ? TOOLBAR_LINE : null);
+  }, [setWindowButtons, railHidden, focusOpen]);
   const [focusItem, setFocusItem] = useState<Item | null>(null);
   // Under 832 the Inspector is aside and the picture takes the focused view (round 15, B).
   const inspector = useInspectorPlace(shellRoot, focusId !== null);
@@ -734,7 +740,12 @@ export function Shell({
   const shownClient = useRef<CoreClient>(real);
   shownClient.current = client;
   const toast = useCallback(
-    (title: string, activityIds?: readonly ActivityID[], on: CoreClient = client) => {
+    (
+      title: string,
+      activityIds?: readonly ActivityID[],
+      on: CoreClient = client,
+      description?: readonly string[],
+    ) => {
       // A change goes on its own client's log: the person's (set aside while the samples show)
       // or the samples' while they are open; a change of samples already left has none.
       const log =
@@ -749,6 +760,7 @@ export function Shell({
           : null;
       const id = toasts.add({
         title,
+        ...(description ? { description } : {}),
         ...(entry
           ? {
               actionProps: { children: "Undo", onClick: () => runUndo(entry) },
@@ -900,6 +912,14 @@ export function Shell({
         : null,
     [likeItem, host, store],
   );
+  // The live session's batch, kept the same object while its values are (the line is rebuilt on
+  // every render), so the capsule's conditions change only when the count or time does.
+  const lineBatch = changed.line?.batch;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the batch's values are its identity
+  const liveBatch = useMemo(
+    () => lineBatch,
+    [lineBatch?.batchId, lineBatch?.items, lineBatch?.at, lineBatch?.clientName],
+  );
   const searchConditions = useMemo(
     () => ({
       ...conditions.props,
@@ -908,8 +928,9 @@ export function Shell({
       loadColors: () =>
         client.call("library.colors").then((answer) => answer.colors.map((c) => c.color)),
       sampleColor: host.sampleColor,
+      liveBatch,
     }),
-    [conditions.props, manageTags, likeChip, client, host.sampleColor],
+    [conditions.props, manageTags, likeChip, client, host.sampleColor, liveBatch],
   );
   // Under a "Like" chip the View menu's Order holds "Most alike" first; another order re-sorts
   // the same set and leaves the window's stored order as it was (decision 7).
@@ -1227,10 +1248,11 @@ export function Shell({
   // "Added 3 items to your library" · Show: the samples go and All shows them (w9).
   const showAdded = useRef<(ids: readonly ItemID[]) => void>(() => {});
   const showToast = useCallback(
-    (title: string, ids: readonly ItemID[]) => {
+    (title: string, ids: readonly ItemID[], description?: readonly string[]) => {
       let shown = false;
       const id = toasts.add({
         title,
+        ...(description ? { description } : {}),
         actionProps: {
           children: "Show",
           onClick: () => {
@@ -1291,10 +1313,9 @@ export function Shell({
       }
       // The toasts say what shows as the add ends (the samples may have opened or gone since).
       const yours = samplesOpen.current;
-      for (const t of addedToasts(fromFiles, fromLinks, yours ? null : target, yours)) {
-        if (t.show) showToast(t.title, t.show);
-        else toast(t.title, t.activityIds, real);
-      }
+      const t = addedToasts(fromFiles, fromLinks, yours ? null : target, yours);
+      if (t?.show) showToast(t.title, t.show, t.description);
+      else if (t) toast(t.title, t.activityIds, real, t.description);
     },
     [real, toast, showToast],
   );
@@ -1500,7 +1521,7 @@ export function Shell({
   useEffect(
     () =>
       fileCheck?.onFound((ids) => {
-        toast(FILE_FOUND);
+        toast(foundWords(ids.length));
         const id = focusShown.current;
         const rec = id && ids.includes(id) ? recordOf(id) : undefined;
         const full = rec && mediaOf(rec, "focus");
@@ -1754,13 +1775,21 @@ export function Shell({
   };
   useEffect(
     () =>
-      host.onShowItem?.((id) => {
-        void client.call("items.get", { ids: [id] }).then(
+      realHost.onShowItem?.((id) => {
+        void real.call("items.get", { ids: [id] }).then(
           (r) => {
             const target = showItemView(r.items[0]);
             if (target === null) return;
             const now = state.current;
-            if (now.mode === "library" && now.view === target && showFromGrid.current(id)) return;
+            if (
+              !samplesOpen.current &&
+              now.mode === "library" &&
+              now.view === target &&
+              showFromGrid.current(id)
+            )
+              return;
+            // A save of the person's own: the samples go first, as Leave takes them.
+            samples.leave();
             pendingShow.current = id;
             setMode("library");
             setView(target);
@@ -1771,7 +1800,7 @@ export function Shell({
           () => {},
         );
       }),
-    [host, client, clearChips],
+    [realHost, real, clearChips, samples.leave],
   );
   showAdded.current = (ids) => {
     const first = ids[0];
@@ -1806,6 +1835,12 @@ export function Shell({
       }
       undoLog.current = realLog.current ?? [];
       realLog.current = null;
+    }
+    // Quick Look and the focused view close first (FX4 decision 7). Quick Look is the Mac's own
+    // panel, opened on the real host; the samples' host cannot close it.
+    if (quickLook.current) {
+      quickLook.current = false;
+      realHost.closeQuickLook?.();
     }
     closeFocus();
     setGeneration((g) => g + 1);

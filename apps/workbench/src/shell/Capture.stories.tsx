@@ -204,3 +204,73 @@ export const ArrivedWhileClosed: Story = {
 
 /** For the interaction tests: the library at rest, with its watched folders. */
 export const Playground: Story = { args: { folders: true }, tags: ["no-snap"] };
+
+/** A 2 x 2 PNG per name, each `seed` changing one pixel so every file is its own content. */
+function pngs(list: [name: string, seed: number][]): DataTransfer {
+  const b64 =
+    "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP4z8DAwMDAxMDAwMDAAAANHQEDasKb6QAAAABJRU5ErkJggg==";
+  const dt = new DataTransfer();
+  for (const [name, seed] of list) {
+    const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+    bytes[bytes.length - 20] = seed;
+    dt.items.add(new File([bytes], name, { type: "image/png" }));
+  }
+  return dt;
+}
+
+/** Drops files on the grid (the page's own drag events) and waits for the library to hold them. */
+async function dropAndWait(list: [string, number][], grows: number): Promise<ItemID[]> {
+  const mock = await until(() => window.__captureMock);
+  const total = async () => (await mock.client.call("items.query", { limit: 1 })).total;
+  const before = await total();
+  const grid = await until(() => document.querySelector(".sq-grid"));
+  const dt = pngs(list);
+  for (const type of ["dragenter", "dragover", "drop"]) {
+    grid.dispatchEvent(new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true }));
+  }
+  for (;;) {
+    if ((await total()) >= before + grows) break;
+    await frame();
+  }
+  const page = await mock.client.call("items.query", { limit: Math.max(grows, 1) });
+  return page.rows.map((r) => r[0] as ItemID);
+}
+
+/** One save in the library and one in the Trash, both dropped again: "Already in Squurl: …". */
+export const MixedDuplicates: Story = {
+  args: {
+    drive: async () => {
+      const mock = await until(() => window.__captureMock);
+      const binned = await dropAndWait([["Studio wall.png", 21]], 1);
+      await mock.client.call("items.trash", { ids: binned });
+      await dropAndWait([["Harbor poster.png", 22]], 1);
+      await dropAndWait(
+        [
+          ["Harbor poster.png", 22],
+          ["Studio wall.png", 21],
+        ],
+        0,
+      );
+      await until(() =>
+        document.querySelector(".sq-toast")?.textContent?.includes("Already in Squurl"),
+      );
+    },
+  },
+};
+
+/** One new file and one already saved, in one drop: "Added 1 item" with Undo, the other under it. */
+export const AddedWithDuplicate: Story = {
+  args: {
+    drive: async () => {
+      await dropAndWait([["Harbor poster.png", 22]], 1);
+      await dropAndWait(
+        [
+          ["Kerning study.png", 23],
+          ["Harbor poster.png", 22],
+        ],
+        1,
+      );
+      await until(() => document.querySelector(".sq-toast .sq-toast-description"));
+    },
+  },
+};

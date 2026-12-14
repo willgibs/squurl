@@ -3,10 +3,12 @@
  * narrower, so every line would wrap again and leave a short second line. The lines of a
  * paragraph are joined with one space instead. A break is kept at a blank line (as one blank
  * line), before a line that, after its indent, begins with a list mark (`-`, `*`, `(a)`, `1.`),
- * and before a line that begins with "Copyright" or ©. All leading indent is removed.
+ * and before a line that begins a copyright notice: the word Copyright in any case, a space, then
+ * `(c)`, ©, a digit or `[`. Any other line that begins with the word ("COPYRIGHT HOLDERS BE
+ * LIABLE…", "copyright notice and this…") is mid-sentence and joins. All leading indent is removed.
  */
 const LIST_MARK = /^(?:[-*]|\([\p{L}\p{N}]{1,4}\)|\d{1,3}\.)(?=\s|$)/u;
-const NOTICE = /^(?:copyright\b|©)/iu;
+const NOTICE = /^copyright (?:\(c\)|©|\d|\[)/iu;
 
 export function reflowLicense(text: string): string {
   const out: string[] = [];

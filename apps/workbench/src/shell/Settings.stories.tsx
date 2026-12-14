@@ -60,7 +60,7 @@ interface Setup {
   /** library.storage: the longest path, or no size measured yet. */
   storage?: "long-path" | "not-measured";
   /** extension.browsers: one browser in each state (R11-4 w2), or none found. */
-  browsers?: "each" | "none" | "long-name";
+  browsers?: "each" | "none" | "long-name" | "unnamed";
   /** The app runs from a temporary place: no browser can be turned on or off (w6). */
   blocked?: boolean;
   /** extension.setBrowser never answers, or is refused as the core refuses it. */
@@ -103,7 +103,7 @@ interface Setup {
 }
 
 interface Capture {
-  folders?: "two" | "three" | "missing-and-refused" | "sixteen";
+  folders?: "two" | "three" | "missing-and-refused" | "sixteen" | "unnamed";
   phone?: "waiting" | "set";
   iCloudDrive?: "off";
 }
@@ -136,6 +136,8 @@ const CAPTURE_FOLDERS: Record<NonNullable<Capture["folders"]>, WatchedFolderFixt
   ],
   three: [SHOTS, LONG, MISSING],
   "missing-and-refused": [SHOTS, MISSING, REFUSED],
+  // A name from outside that nothing is left of after cleaning (an override and a zero width).
+  unnamed: [SHOTS, { ...LONG, name: "\u202e\u200b" }],
   sixteen: Array.from({ length: 16 }, (_, i) => {
     const n = String(i + 1).padStart(2, "0");
     return {
@@ -280,7 +282,7 @@ function SettingsStory({
     lib.service.agentAccess = access;
     lib.service.agentsPaused = paused;
     if (browsers === "none") lib.service.browsers = [];
-    if (browsers === "each" || browsers === "long-name") {
+    if (browsers === "each" || browsers === "long-name" || browsers === "unnamed") {
       // The board's line for the browser that is on: a save today at 14:02.
       lib.service.browsers = MOCK_BROWSERS_EACH_STATE.map((b) =>
         b.id === "chrome"
@@ -299,6 +301,10 @@ function SettingsStory({
           enabled: true,
           extensionSeenAt: new Date(NOW - 5 * MINUTE).toISOString(),
         });
+      }
+      // A name from outside that nothing is left of after cleaning, never connected.
+      if (browsers === "unnamed") {
+        lib.service.browsers.push({ id: "chromium", name: "\u202e\u200b", enabled: false });
       }
     }
     if (blocked) lib.service.browsersBlocked = "transient_place";
@@ -688,6 +694,8 @@ export const BrowserLongName: Story = {
   args: { page: "browser", browsers: "long-name" },
   tags: ["snap-width-640"],
 };
+/** A browser whose name is empty after cleaning: "Unnamed browser", its tile keeps "?". */
+export const BrowserUnnamed: Story = { args: { page: "browser", browsers: "unnamed" } };
 /** Brave turned on, its change on its way: the switch stays off, still, and says so. */
 export const BrowserTurning: Story = {
   args: { page: "browser", browsers: "each", setBrowser: "hold", turn: "Brave" },
@@ -713,6 +721,10 @@ export const BrowserNoneBlocked: Story = {
 /** R16-1: Capture with nothing watched and the iPhone never set up. */
 export const CaptureEmpty: Story = { args: { page: "capture", capture: {}, clock: CAPTURE_NOW } };
 
+/** A folder whose name is empty after cleaning: "Unnamed folder". */
+export const CaptureUnnamed: Story = {
+  args: { page: "capture", capture: { folders: "unnamed", phone: "set" }, clock: CAPTURE_NOW },
+};
 /** Two folders: one set to Move it to the Trash, the screenshot folder with its line (SHOW WILL). */
 export const CaptureTwoFolders: Story = {
   args: { page: "capture", capture: { folders: "two", phone: "set" }, clock: CAPTURE_NOW },

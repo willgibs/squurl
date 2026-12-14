@@ -105,6 +105,11 @@ export interface SearchConditions {
   loadColors?: (() => Promise<readonly RGB24[]>) | undefined;
   /** The Mac's color sampler; absent in a browser, where its button is left out. */
   sampleColor?: (() => Promise<RGB24 | null>) | undefined;
+  /**
+   * The live session's batch, as the line under the toolbar counts it: a "From" chip of the same
+   * batch reads its count and time from here, not from the moment the chip was added.
+   */
+  liveBatch?: Extract<Condition, { type: "batch" }> | undefined;
 }
 
 export interface SearchCapsuleProps extends SearchConditions {
@@ -148,6 +153,12 @@ const hexOf = (c: RGB24) => `#${colorHex(c)}`;
 const chipText = (c: Condition, name: string) =>
   c.type === "color" ? `Color ${name}` : c.type === "batch" ? `From ${name}` : name;
 const items = (n: number) => `${n} ${n === 1 ? "item" : "items"}`;
+
+/** A "From" chip's tooltip, with the live count and time while its session is the line's. */
+function batchTip(c: Extract<Condition, { type: "batch" }>, p: SearchConditions): string {
+  const live = p.liveBatch?.batchId === c.batchId ? p.liveBatch : c;
+  return batchChipTip(c.clientName, live.items, live.at, p.clock.timeZone, p.clock.locale);
+}
 
 function iconOf(c: Condition, p: SearchConditions, kindIcon: LucideIcon): ReactNode {
   if (c.type === "collection") return p.markOf(c.id);
@@ -646,13 +657,7 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
           span
             ? spanTip(span, p.clock)
             : s.condition.type === "batch"
-              ? batchChipTip(
-                  s.condition.clientName,
-                  s.condition.items,
-                  s.condition.at,
-                  p.clock.timeZone,
-                  p.clock.locale,
-                )
+              ? batchTip(s.condition, p)
               : chipText(s.condition, s.name)
         }
         collapsed={collapsed}

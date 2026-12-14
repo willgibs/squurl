@@ -11,7 +11,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type ReactElement, useEffect, useState } from "react";
 import { storyHost } from "./fakeHost.ts";
 
-type Show = "three" | "every" | "focus" | "video" | "details" | "menu";
+type Show = "three" | "every" | "focus" | "video" | "details" | "menu" | "chip" | "caption";
 interface Setup {
   show: Show;
 }
@@ -142,6 +142,14 @@ async function drive(show: Show, ids: ItemID[]): Promise<void> {
       details.scrollIntoView({ block: "start" });
     }
   }
+  if (id && show === "chip") {
+    await until(() => cardOf(id)?.querySelector(".sq-card-source:not(.sq-grid-caption)"));
+  }
+  if (id && show === "caption") {
+    const c = await until(() => cardOf(id));
+    c.dataset.preview = "hover";
+    await until(() => c.querySelector(".sq-grid-caption"));
+  }
   if (id && show === "menu") {
     const c = await until(() => cardOf(id));
     const r = c.getBoundingClientRect();
@@ -166,6 +174,15 @@ function MissingStory({ show }: Setup): ReactElement {
     // The Details' File row needs a file name (the seed gives none): R14's own.
     const row = ids[0] ? library.tables.item.get(ids[0]) : undefined;
     if (row && show !== "every") row.fileName = "harbor-poster-final.png";
+    // The hover caption is the Trash's ("29 days"): the missing save was moved there a day ago.
+    if (show === "caption" && row) row.trashedAt = Date.now() - 86_400_000;
+    // Found only by the text read in its picture: the picture-text chip at rest.
+    if (show === "chip" && ids[0]) {
+      const own = library.analysis.searchText.bind(library.analysis);
+      const read = ids[0];
+      library.analysis.searchText = (id) =>
+        id === read ? "QUAYSIDE 26\nsummer festival on the quay" : own(id);
+    }
     const client = standIn(createCoreClient(inProcessTransport(library.connect())), new Set(ids));
     // A drag out is handed to a recording stand-in when a test installs one (drag-out.spec.ts).
     const base: HostServices = {
@@ -183,7 +200,14 @@ function MissingStory({ show }: Setup): ReactElement {
   }, []);
   return (
     <div style={{ display: "contents" }}>
-      <App client={env.client} host={env.host} initial={{ view: "all" }} />
+      <App
+        client={env.client}
+        host={env.host}
+        initial={{
+          view: show === "caption" ? "trash" : "all",
+          ...(show === "chip" ? { search: "quayside" } : {}),
+        }}
+      />
       {driving ? <span data-settling="" data-story-driving="" hidden /> : null}
     </div>
   );
@@ -209,6 +233,10 @@ export const FocusedVideo: Story = { args: { show: "video" } };
 export const InspectorDetails: Story = { args: { show: "details" } };
 /** The card's menu for a missing save: the rows that need the file are dimmed. */
 export const CardMenu: Story = { args: { show: "menu" } };
+/** A missing save found by its picture's text: the chip at rest sits beside the mark. */
+export const MissingWithChip: Story = { args: { show: "chip" } };
+/** A missing save in the Trash, its caption on hover: the mark stays above it, the words clear. */
+export const MissingWithCaption: Story = { args: { show: "caption" } };
 /** The window at its smallest (720 by 500): the panel still fits over the stage. */
 export const FocusedSmallest: Story = {
   args: { show: "focus" },

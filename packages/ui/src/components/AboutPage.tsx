@@ -1,10 +1,10 @@
 import { ArrowUpRight, ChevronRight } from "lucide-react";
 import {
   type ReactElement,
-  type ReactNode,
   type Ref,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -95,18 +95,44 @@ function DetailsBox({
 }
 
 /**
- * The version line breaks only between its two facts: each stays whole on its line and the
- * separator stays at the end of the first. The facts are split at the last " · " (the second
- * fact is the host's own words; the version before it is isolated text from outside).
+ * The version line breaks only between its two facts, each whole on its line. Unbroken it reads
+ * "Version 1.0.0 (214) · free, and stays on this Mac"; broken, the separator shows on neither
+ * line (FX4 decision 5): it is its own element, measured, and only clipped from sight while the
+ * facts sit on two lines, so a screen reader reads the same words. The facts are split at the last
+ * " · " (the second is the host's own words; the version before it is isolated text from outside).
  */
-function versionFacts(line: string): ReactNode {
+function VersionLine({ line }: { line: string }): ReactElement {
+  const ref = useRef<HTMLParagraphElement | null>(null);
+  const [broken, setBroken] = useState(false);
   const at = line.lastIndexOf(" · ");
-  if (at < 0) return line;
+  useLayoutEffect(() => {
+    const p = ref.current;
+    const head = p?.closest(".sq-settings-about");
+    if (!p || !head || at < 0) return;
+    // Every width read here is the element's own, whichever way the line is drawn, so the
+    // answer never depends on the last one: the facts and the separator side by side, against
+    // the room from the line's start to the header's end.
+    const measure = () => {
+      const [first, sep, second] = [...p.children].map((c) => c.getBoundingClientRect().width);
+      const room =
+        head.getBoundingClientRect().right -
+        Number.parseFloat(getComputedStyle(head).paddingRight || "0") -
+        p.getBoundingClientRect().left;
+      setBroken((first ?? 0) + (sep ?? 0) + (second ?? 0) > room + 0.5);
+    };
+    measure();
+    const watch = new ResizeObserver(measure);
+    watch.observe(head);
+    watch.observe(p);
+    return () => watch.disconnect();
+  }, [at]);
+  if (at < 0) return <p className="sq-settings-about-version">{line}</p>;
   return (
-    <>
-      <span className="sq-settings-about-fact">{line.slice(0, at)} ·</span>{" "}
+    <p ref={ref} className="sq-settings-about-version" data-broken={broken ? "" : undefined}>
+      <span className="sq-settings-about-fact">{line.slice(0, at)}</span>
+      <span className="sq-settings-about-sep"> · </span>
       <span className="sq-settings-about-fact">{line.slice(at + 3)}</span>
-    </>
+    </p>
   );
 }
 
@@ -129,9 +155,7 @@ export function AboutPage(props: AboutPageProps): ReactElement {
           <h1 id={id} ref={props.headingRef} tabIndex={-1} className="sq-agents-title">
             Squurl
           </h1>
-          {props.version ? (
-            <p className="sq-settings-about-version">{versionFacts(props.version)}</p>
-          ) : null}
+          {props.version ? <VersionLine line={props.version} /> : null}
         </div>
       </header>
       <div className="sq-agents-panel">

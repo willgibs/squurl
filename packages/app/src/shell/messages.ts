@@ -4,7 +4,7 @@ import type { CommandName } from "@squurl/api/commands";
 import { ACTIVITY_KEEP_DAYS, TRASH_DAYS_BEFORE_DELETION as TRASH_DAYS } from "@squurl/api/limits";
 import type { ClientStamp } from "@squurl/api/types";
 import { type AddReport, isAgentClient } from "@squurl/data";
-import { changeWords, cleanUntrustedText } from "@squurl/ui";
+import { changeWords, cleanUntrustedText, timeOfDay } from "@squurl/ui";
 import { byteWords } from "./details.ts";
 import { tagName } from "./labels.ts";
 
@@ -61,19 +61,26 @@ const PLACES = ["in your library", "in the Trash", "hidden"] as const;
 const placeOf = (d: Duplicate) => (d.trashed ? PLACES[1] : d.hidden ? PLACES[2] : PLACES[0]);
 
 /**
- * The lines for saves already in the library, one for each place they are in (library, Trash,
- * hidden): one save is named ("Harbor poster is already in the Trash"; a link is "This link"),
- * several are counted ("2 items already in the Trash").
+ * The line for saves already in the library. In one place, one save is named ("Harbor poster is
+ * already in the Trash"; a link is "This link") and several are counted ("2 items already in the
+ * Trash"). In several places it is one line of numbers, library, Trash, hidden: "Already in
+ * Squurl: 2 in your library, 1 in the Trash, 1 hidden". At most one line; none without duplicates.
  */
 export function duplicateTitles(files: Duplicate[], links: Duplicate[]): string[] {
   const all = [...files.map((d) => ({ d, link: false })), ...links.map((d) => ({ d, link: true }))];
-  return PLACES.flatMap((place) => {
-    const group = all.filter((x) => placeOf(x.d) === place);
-    const one = group[0];
-    if (!one) return [];
-    if (group.length > 1) return [`${plural(group.length, "item")} already ${place}`];
-    return [`${one.link ? "This link" : one.d.name || "This item"} is already ${place}`];
-  });
+  const groups = PLACES.map((place) => ({
+    place,
+    group: all.filter((x) => placeOf(x.d) === place),
+  })).filter((g) => g.group.length > 0);
+  if (groups.length > 1) {
+    const parts = groups.map(({ place, group }) => `${group.length.toLocaleString()} ${place}`);
+    return [`Already in Squurl: ${parts.join(", ")}`];
+  }
+  const only = groups[0];
+  const one = only?.group[0];
+  if (!only || !one) return [];
+  if (only.group.length > 1) return [`${plural(only.group.length, "item")} already ${only.place}`];
+  return [`${one.link ? "This link" : one.d.name || "This item"} is already ${only.place}`];
 }
 
 /** One message for every file that could not be added, with the reason when they share one. */
@@ -261,14 +268,6 @@ export const collectionAddedThese = (name: string, items: number, ago: string): 
   items === 1
     ? `${agentName(name)} added this item ${ago}.`
     : `${agentName(name)} added these ${items} items ${ago}.`;
-
-/** A time of day in the person's locale and hour cycle ("2:20 PM", "14:20"). */
-const timeOfDay = (at: number, timeZone?: string, locale?: string): string =>
-  new Intl.DateTimeFormat(locale, {
-    ...(timeZone ? { timeZone } : {}),
-    hour: "numeric",
-    minute: "2-digit",
-  }).format(at);
 
 /** The "From" chip's tooltip (round 14, w11): "The 12 items Claude Desktop added at 2:20 PM". */
 export const batchChipTip = (
@@ -516,8 +515,13 @@ export function missingWords(count: number): string {
 }
 /** The focused view's panel: MF0 puts the file back when the same file is added again. */
 export const FILE_MISSING_PANEL = `${FILE_MISSING} Add the same file again to put it back.`;
-/** The toast when a missing file is there again, in place of the duplicate's. */
+/** The toast when a missing file is there again, in place of the duplicate's; and several. */
 export const FILE_FOUND = "Found. Squurl copied it back into its library.";
+export const FILES_FOUND = "Found. Squurl copied them back into its library.";
+/** The sentence for `count` missing files that are there again. */
+export function foundWords(count: number): string {
+  return count === 1 ? FILE_FOUND : FILES_FOUND;
+}
 /** A card's accessible name, and the Inspector's File row, for a save whose file is missing. */
 export const missingLabel = (name: string): string => `${name}, file missing`;
 export const missingFileRow = (fileName: string): string => `${fileName} · missing`;
