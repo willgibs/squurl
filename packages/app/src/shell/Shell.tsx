@@ -1130,9 +1130,11 @@ export function Shell({
     const files = ids.filter((id) => hasFile(records.get(id)));
     // A missing file is left out; when every file is missing, that is said (lane MF1).
     const there = files.filter((id) => !missingNow(id));
-    if (there.length > 0) await copyPictures(there);
-    else if (files.length > 0) toasts.add({ title: missingWords(files.length) });
-  }, [recordsFor, selectedIds, missingNow, toasts]);
+    if (there.length > 0) {
+      // A refusal may mean a file went since it was asked about: asked again.
+      if (!(await copyPictures(there))) refused(there);
+    } else if (files.length > 0) toasts.add({ title: missingWords(files.length) });
+  }, [recordsFor, selectedIds, missingNow, toasts, refused]);
   const onItemDragStart = useCallback(
     (info: ItemDragStart<ItemID>, e: PointerEvent): ItemDragSession | undefined => {
       const total = grid.current?.controller.total ?? 0;
@@ -1580,7 +1582,14 @@ export function Shell({
       selectedIds: () => selectedIds().slice(0, 500),
       records: recordsFor,
       ...(host.quickLook ? { quickLook: openQuickLook } : {}),
-      ...(hostCopy ? { copy: (ids: readonly ItemID[]) => void copyPictures(ids) } : {}),
+      ...(hostCopy
+        ? {
+            copy: (ids: readonly ItemID[]) =>
+              void copyPictures(ids).then((ok) => {
+                if (!ok) refused(ids);
+              }),
+          }
+        : {}),
       ...(share ? { share: (what, at) => void share(what, at).catch(() => {}) } : {}),
       ...(revealItems || reveal
         ? {

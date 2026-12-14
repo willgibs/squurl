@@ -277,3 +277,25 @@ test("a drag out of one missing save says why and hands nothing to the system", 
     await page.evaluate(() => (window as unknown as { __outCalls: unknown[] }).__outCalls),
   ).toEqual([]);
 });
+
+test("a host command that refuses a save asks about its file again, and the card fades", async ({
+  page,
+}) => {
+  await openStory(page, "app-missing-file--three-missing");
+  const there = page.locator(".sq-grid-card:not([data-missing])").first();
+  const id = await idOf(there);
+  // The file went after it was asked about: the core now calls it missing, and the copy refuses.
+  await page.evaluate((i) => {
+    window.__missingFiles?.ids.add(i as never);
+    if (window.__hostMock) window.__hostMock.refuse = "copyPicture";
+  }, id);
+  const before = await page.evaluate(() => window.__missingFiles?.asked.length ?? 0);
+  await there.click();
+  await page.keyboard.press("ControlOrMeta+c");
+  await expect(toast(page, "Could not copy.")).toBeVisible();
+  await expect
+    .poll(() => page.evaluate(() => window.__missingFiles?.asked.slice(-1)[0]?.map(String)))
+    .toEqual([id]);
+  expect(await page.evaluate(() => window.__missingFiles?.asked.length ?? 0)).toBe(before + 1);
+  await expect(page.locator(".sq-grid-card[data-missing]")).toHaveCount(4);
+});
