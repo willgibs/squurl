@@ -1162,6 +1162,10 @@
   text-overflow: ellipsis;
 }
 /* A collection's card under a drop from outside rises above the scrim with DR1's ink edge. */
+/* The words by the pointer stay above the scrim and the card that rose. */
+.sq-drag.sq-shell-drop-pointer {
+  z-index: calc(var(--sq-layer-modal) + 2);
+}
 .sq-shell .sq-collection[data-drop-target] {
   z-index: calc(var(--sq-layer-modal) + 1);
 }
