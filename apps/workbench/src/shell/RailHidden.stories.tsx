@@ -18,6 +18,8 @@ declare global {
     /** Test hooks: what the page told the menu bar and the window buttons, and a chosen item. */
     __menuMock?: {
       items: MenuItemState[][];
+      /** Each description's `editing`: a text field had focus. */
+      editing: boolean[];
       buttons: (number | null)[];
       choose(command: string): void;
     };
@@ -64,6 +66,7 @@ function RailHiddenStory({
     const listeners = new Set<(command: string) => void>();
     const mock: NonNullable<Window["__menuMock"]> = {
       items: [],
+      editing: [],
       buttons: [],
       choose: (command) => {
         for (const l of listeners) l(command);
@@ -80,7 +83,10 @@ function RailHiddenStory({
         listeners.add(listener);
         return () => listeners.delete(listener);
       },
-      setMenuItems: (list) => void mock.items.push(list.map((i) => ({ ...i }))),
+      setMenuItems: (list, editing = false) => {
+        mock.items.push(list.map((i) => ({ ...i })));
+        mock.editing.push(editing);
+      },
       setWindowButtons: (centerY) => void mock.buttons.push(centerY),
     };
     return { client, host };

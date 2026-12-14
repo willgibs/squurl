@@ -17,7 +17,12 @@ const showToggle = (page: Page) => page.getByRole("button", { name: "Show Sideba
 const stored = (page: Page) =>
   page.evaluate(() => window.__storyPreferencesKept?.initial["rail.hidden"] ?? null);
 const lastItems = (page: Page) =>
-  page.evaluate(() => window.__menuMock?.items.at(-1)?.map((i) => `${i.title}:${i.enabled}`));
+  page.evaluate(() =>
+    window.__menuMock?.items
+      .at(-1)
+      ?.filter((i) => i.command === "rail.toggle")
+      .map((i) => `${i.title}:${i.enabled}`),
+  );
 const buttons = (page: Page) => page.evaluate(() => window.__menuMock?.buttons ?? []);
 
 /** The cards' left edges in the first row, from the window's left. */
