@@ -216,7 +216,7 @@ test("/privacy: what this site promises holds: no cookie, no other origin, only 
   context.on("request", (r) => {
     urls.push(r.url());
   });
-  for (const route of ["/", "/privacy", "/agents", "/iphone", "/download", "/changes"]) {
+  for (const route of ["/", "/privacy", "/agents", "/iphone", "/guides", "/download", "/changes"]) {
     const res = await page.goto(route);
     expect(res?.headers()["set-cookie"], route).toBeUndefined();
     const scripts = await page
@@ -261,3 +261,53 @@ for (const [name, url, width, scheme] of [
     await context.close();
   });
 }
+
+test("/guides answers without JavaScript, lists the three guides in order and ends on What’s new", async ({
+  browser,
+  baseURL,
+}) => {
+  const context = await browser.newContext({ javaScriptEnabled: false, baseURL });
+  const page = await context.newPage();
+  const res = await page.goto("/guides");
+  expect(res?.status()).toBe(200);
+  await expect(page).toHaveTitle("Guides · Squurl");
+  await expect(page.locator("meta[name=description]")).toHaveAttribute(
+    "content",
+    "Every guide to Squurl, in one place.",
+  );
+  await expect(page.locator("link[rel=canonical]")).toHaveAttribute(
+    "href",
+    "https://squurl.com/guides",
+  );
+  const main = page.locator("main");
+  await expect(main.locator("h1")).toHaveText("Guides");
+  await expect(main.locator("h2 a")).toHaveText([
+    "Save from your iPhone",
+    "Let your AI agent work with your library",
+    "Your library stays on your Mac",
+  ]);
+  expect(
+    await main.locator("h2 a").evaluateAll((as) => as.map((a) => a.getAttribute("href"))),
+  ).toEqual(["/iphone", "/agents", "/privacy"]);
+  await expect(main.locator("section p")).toHaveText([
+    "A shortcut on your iPhone saves pictures and links to your iCloud Drive.",
+    "Squurl has an MCP server built in.",
+    "Squurl is free and has no account.",
+  ]);
+  await expect(main.locator("article > p")).toHaveText(
+    "What changed in each version is in What’s new.",
+  );
+  await expect(main.getByRole("link", { name: "What’s new" })).toHaveAttribute("href", "/changes");
+  await context.close();
+});
+
+test("the two sentences write the shortcut in lowercase", async ({ page }) => {
+  await page.goto("/privacy");
+  await expect(page.locator("main")).toContainText(
+    "Saves from the shortcut travel through your own iCloud Drive, from your iPhone to your Mac.",
+  );
+  await page.goto("/");
+  await expect(page.locator("main")).toContainText(
+    "Share a picture or link to the Squurl shortcut. It arrives in your Inbox through your iCloud Drive.",
+  );
+});

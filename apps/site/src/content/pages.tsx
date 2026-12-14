@@ -8,7 +8,7 @@ import { APPEARANCE, appearanceAttrs } from "../site.config.ts";
 import { Changes } from "./changes.tsx";
 import { Layout } from "./chrome.tsx";
 import { Download } from "./download.tsx";
-import { Agents, IPhone, Privacy } from "./guides.tsx";
+import { Agents, Guides, IPhone, Privacy } from "./guides.tsx";
 import { HEADLINE, Home } from "./home.tsx";
 
 const ORIGIN = "https://squurl.com";
@@ -57,6 +57,12 @@ const PAGES: Record<PageKey, Page> = {
     description: "Saving to Squurl from your iPhone.",
     path: "/iphone",
     body: <IPhone />,
+  },
+  guides: {
+    title: "Guides · Squurl",
+    description: "Every guide to Squurl, in one place.",
+    path: "/guides",
+    body: <Guides />,
   },
   download: {
     title: "Download · Squurl",

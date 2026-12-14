@@ -19,7 +19,7 @@ import {
 } from "../src/content/samples.ts";
 import { APPEARANCE, CHROME_STORE_URL } from "../src/site.config.ts";
 
-const ROUTES = ["/", "/privacy", "/agents", "/iphone", "/download", "/changes"] as const;
+const ROUTES = ["/", "/privacy", "/agents", "/iphone", "/guides", "/download", "/changes"] as const;
 const SECTIONS = [
   "Save it the moment you see it",
   "Sort it when you’re ready",
@@ -477,6 +477,7 @@ test("the header and footer links lead where round 19 says, on every page", asyn
     ).toEqual([
       ["Download", "/download"],
       ["What’s new", "/changes"],
+      ["Guides", "/guides"],
       ["Chrome extension", chrome],
       ["iPhone", "/iphone"],
       ["Agents", "/agents"],

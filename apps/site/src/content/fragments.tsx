@@ -114,7 +114,7 @@ export function CollectFragment(): ReactElement {
         <div className="from-phone">
           <AppIcon size={48} />
           <p className="small">
-            Share a picture or link to the Squurl Shortcut. It arrives in your Inbox through your
+            Share a picture or link to the Squurl shortcut. It arrives in your Inbox through your
             iCloud Drive.
           </p>
         </div>

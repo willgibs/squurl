@@ -7,10 +7,72 @@ import { Layout } from "./chrome.tsx";
 import { PairingPlate } from "./fragments.tsx";
 import { qrMatrix, qrPath } from "./qr.ts";
 
+/** The one list of guides: each guide below and the page at /guides read it. */
+export const GUIDES = [
+  {
+    key: "iphone",
+    path: "/iphone",
+    title: "Save from your iPhone",
+    lede: "A shortcut on your iPhone saves pictures and links to your iCloud Drive. Squurl on your Mac picks them up and puts them in your Inbox. No Squurl server is involved.",
+  },
+  {
+    key: "agents",
+    path: "/agents",
+    title: "Let your AI agent work with your library",
+    lede: "Squurl has an MCP server built in. An agent app on this Mac, like Claude Desktop, Claude Code, Cursor or VS Code, can search your library, add to it and organize it, once you allow it.",
+  },
+  {
+    key: "privacy",
+    path: "/privacy",
+    title: "Your library stays on your Mac",
+    lede: "Squurl is free and has no account. Here is everything it keeps, everything it fetches, and who can see what.",
+  },
+] as const;
+type GuideKey = (typeof GUIDES)[number]["key"];
+
+function guideOf(key: GuideKey) {
+  return GUIDES.find((g) => g.key === key) ?? GUIDES[0];
+}
+
+/** The first sentence of a lede. */
+function opening(lede: string): string {
+  const end = lede.indexOf(". ");
+  return end < 0 ? lede : lede.slice(0, end + 1);
+}
+
+/** /guides: every guide, the guide's own title and opening words. */
+export function Guides(): ReactElement {
+  return (
+    <Layout>
+      <article className="doc">
+        <div className="doc-head doc-head-list">
+          <h1 className="doc-h1">Guides</h1>
+        </div>
+        {GUIDES.map((g) => (
+          <section className="entry" key={g.key} aria-labelledby={`${g.key}-guide`}>
+            <h2 id={`${g.key}-guide`} className="doc-h2">
+              <a className="doc-link" href={g.path}>
+                {g.title}
+              </a>
+            </h2>
+            <p className="doc-p">{opening(g.lede)}</p>
+          </section>
+        ))}
+        <p className="doc-p">
+          What changed in each version is in{" "}
+          <a className="doc-link" href="/changes">
+            What’s new
+          </a>
+          .
+        </p>
+      </article>
+    </Layout>
+  );
+}
+
 function Guide(props: {
   eyebrow: string;
-  title: string;
-  lede: string;
+  guide: GuideKey;
   after?: ReactNode;
   children: ReactNode;
 }): ReactElement {
@@ -19,8 +81,8 @@ function Guide(props: {
       <article className="doc guide">
         <div className="doc-head">
           <p className="eyebrow">{props.eyebrow}</p>
-          <h1 className="doc-h1">{props.title}</h1>
-          <p className="doc-lede">{props.lede}</p>
+          <h1 className="doc-h1">{guideOf(props.guide).title}</h1>
+          <p className="doc-lede">{guideOf(props.guide).lede}</p>
           {props.after}
         </div>
         {props.children}
@@ -154,11 +216,7 @@ const ASKS = [
 
 export function Agents(): ReactElement {
   return (
-    <Guide
-      eyebrow="Agents"
-      title="Let your AI agent work with your library"
-      lede="Squurl has an MCP server built in. An agent app on this Mac, like Claude Desktop, Claude Code, Cursor or VS Code, can search your library, add to it and organize it, once you allow it."
-    >
+    <Guide eyebrow="Agents" guide="agents">
       <Section id="connect" title="Connect an app" fragment={<AppList />}>
         <Steps
           steps={[
@@ -319,8 +377,7 @@ export function IPhone({
   return (
     <Guide
       eyebrow="iPhone"
-      title="Save from your iPhone"
-      lede="A shortcut on your iPhone saves pictures and links to your iCloud Drive. Squurl on your Mac picks them up and puts them in your Inbox. No Squurl server is involved."
+      guide="iphone"
       after={shortcutUrl ? <AddShortcut url={shortcutUrl} /> : null}
     >
       <Section id="set-up" title="Set it up" fragment={<CapturePhone />}>
@@ -360,11 +417,7 @@ export function IPhone({
 
 export function Privacy(): ReactElement {
   return (
-    <Guide
-      eyebrow="Privacy"
-      title="Your library stays on your Mac"
-      lede="Squurl is free and has no account. Here is everything it keeps, everything it fetches, and who can see what."
-    >
+    <Guide eyebrow="Privacy" guide="privacy">
       <Section id="stays" title="What stays on your Mac">
         <p className="doc-p">
           Everything you save, its tags and collections, the words read from your pictures, the
@@ -406,7 +459,7 @@ export function Privacy(): ReactElement {
       </Section>
       <Section id="iphone" title="Your iPhone">
         <p className="doc-p">
-          Saves from the Shortcut travel through your own iCloud Drive, from your iPhone to your
+          Saves from the shortcut travel through your own iCloud Drive, from your iPhone to your
           Mac.
         </p>
       </Section>
