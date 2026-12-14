@@ -2,7 +2,7 @@
 // (`tag:`, `in:`, `kind:`, `added:`, `untagged`), keeps the list of conditions and makes the
 // core's filter from it. Plain functions, no page and no React: the search capsule and the
 // command palette use the same ones. The core never sees a typed form, only the filter.
-import type { CollectionID, ItemFilter, ItemKind, TagID } from "@squurl/api/types";
+import type { CollectionID, ItemFilter, ItemID, ItemKind, TagID } from "@squurl/api/types";
 
 export const DATE_RANGES = ["today", "last7", "last30", "thisYear", "beforeThisYear"] as const;
 /** A range is kept as its name and worked out again each time the query runs. */
@@ -29,7 +29,9 @@ export type Condition =
   | { type: "kinds"; kinds: ItemKind[] }
   | { type: "added"; range: DateRange }
   | ({ type: "added" } & DateSpan)
-  | { type: "untagged" };
+  | { type: "untagged" }
+  /** More like this (round 14, R14-1 A): the pictures nearest to one, never typed. */
+  | { type: "like"; id: ItemID };
 export type ConditionType = Condition["type"];
 
 /** What a recent search keeps: the words and the conditions, by id. */
@@ -56,7 +58,7 @@ export const FORM_LABELS: Record<Form, string> = {
   added: "Added",
   untagged: "Untagged",
 };
-const FORM_OF: Record<ConditionType, Form> = {
+const FORM_OF: Record<Exclude<ConditionType, "like">, Form> = {
   tag: "tag",
   collection: "in",
   kinds: "kind",
@@ -165,11 +167,12 @@ export function choose(search: Search, typed: Typed, condition: Condition): Sear
   };
 }
 
-const ORDER: ConditionType[] = ["tag", "collection", "kinds", "added", "untagged"];
+const ORDER: ConditionType[] = ["like", "tag", "collection", "kinds", "added", "untagged"];
 
 /**
  * The conditions with one more, each kind of condition in its place: a tag or a collection once
- * each, kinds joined into the one kinds condition, one date range (the newest replaces it).
+ * each, kinds joined into the one kinds condition, one date range and one "Like" (the newest
+ * replaces it).
  */
 export function addCondition(list: readonly Condition[], c: Condition): Condition[] {
   let out: Condition[];
@@ -178,7 +181,7 @@ export function addCondition(list: readonly Condition[], c: Condition): Conditio
     const kinds = [...(old?.type === "kinds" ? old.kinds : [])];
     for (const k of c.kinds) if (!kinds.includes(k)) kinds.push(k);
     out = [...list.filter((x) => x.type !== "kinds"), { type: "kinds", kinds }];
-  } else if (c.type === "added" || c.type === "untagged") {
+  } else if (c.type === "added" || c.type === "untagged" || c.type === "like") {
     out = [...list.filter((x) => x.type !== c.type), c];
   } else if (list.some((x) => sameCondition(x, c))) return [...list];
   else out = [...list, c];
@@ -197,6 +200,7 @@ export function sameCondition(a: Condition, b: Condition): boolean {
   switch (a.type) {
     case "tag":
     case "collection":
+    case "like":
       return a.id === (b as typeof a).id;
     case "kinds": {
       const k = (b as typeof a).kinds;
@@ -243,14 +247,25 @@ export function conditionName(
       return "range" in c ? DATE_LABELS[c.range] : spanWords(c, clock);
     case "untagged":
       return FORM_LABELS.untagged;
+    case "like":
+      return LIKE_UNTITLED;
   }
 }
 
+/** The "Like" chip's name for a picture with no title (the capsule names it by its title). */
+export const LIKE_UNTITLED = "this picture";
+
 /** What a screen reader says for a chip's remove control: "Tag: poster. Remove". */
 export function removeLabel(c: Condition, name: string): string {
-  return c.type === "untagged"
-    ? `${FORM_LABELS.untagged}. Remove`
-    : `${FORM_LABELS[FORM_OF[c.type]]}: ${name}. Remove`;
+  if (c.type === "untagged") return `${FORM_LABELS.untagged}. Remove`;
+  if (c.type === "like") return `Like: ${name}. Remove`;
+  return `${FORM_LABELS[FORM_OF[c.type]]}: ${name}. Remove`;
+}
+
+/** The picture a "Like" condition stands for, or null when the conditions have none. */
+export function likeOf(list: readonly Condition[]): ItemID | null {
+  const c = list.find((x) => x.type === "like");
+  return c?.type === "like" ? c.id : null;
 }
 
 /** The clock a query is worked out by: now, the person's time zone and locale (the system's). */
@@ -571,7 +586,7 @@ export function monthDays(y: number, m: number, clock: SearchClock): (Day | null
 /** The contract allows at most this many tags and collections in one filter. */
 export const MAX_IDS = 20;
 
-/** The core's filter for the conditions: every one must hold. */
+/** The core's filter for the conditions: every one must hold ("Like" is the call, not a filter). */
 export function conditionsFilter(list: readonly Condition[], clock: SearchClock): ItemFilter {
   const filter: ItemFilter = {};
   const tagIds: TagID[] = [];
@@ -592,10 +607,14 @@ export function conditionsFilter(list: readonly Condition[], clock: SearchClock)
 /** At most this many recent searches. */
 export const RECENT_MAX = 5;
 
-/** The recent searches with this one at the top: the same search again moves up. */
+/**
+ * The recent searches with this one at the top: the same search again moves up. A search with a
+ * "Like" chip is not kept (round 14 left it open; the brief chose the smallest).
+ */
 export function remember(list: readonly Search[], search: Search): Search[] {
   const s = { words: search.words.trim(), conditions: search.conditions };
   if (!s.words && s.conditions.length === 0) return [...list];
+  if (likeOf(s.conditions) !== null) return [...list];
   return [s, ...list.filter((x) => !sameSearch(x, s))].slice(0, RECENT_MAX);
 }
 

@@ -101,12 +101,7 @@ export class ItemQuery {
       this.generation++;
       this.loaded = false;
     }
-    const res = await this.client.call(
-      "items.query",
-      cursor === null
-        ? { filter: this.query.filter, sort: this.query.sort, limit: this.pageSize }
-        : { cursor, limit: this.pageSize },
-    );
+    const res = await this.fetchPage(cursor);
     signal.throwIfAborted();
     if (cursor === null) this.base = [];
     for (const row of res.rows) this.base.push(row);
@@ -131,6 +126,21 @@ export class ItemQuery {
     }
     signal.throwIfAborted();
     return out;
+  }
+
+  /** One page from the core; `cursor` null asks from the start. Another list overrides it. */
+  protected fetchPage(cursor: string | null): Promise<ItemsQueryResult> {
+    return this.client.call(
+      "items.query",
+      cursor === null
+        ? { filter: this.query.filter, sort: this.query.sort, limit: this.pageSize }
+        : { cursor, limit: this.pageSize },
+    );
+  }
+
+  /** Whether a change of these entities can alter the rows (the shell refreshes on it). */
+  affectedBy(entities: readonly ChangeEntity[]): boolean {
+    return affectsQuery(this.query.filter, entities);
   }
 
   // ------------------------------------------------------------ live rows
@@ -212,12 +222,7 @@ export class ItemQuery {
         let total = 0;
         let cursor: string | null = null;
         do {
-          const res: ItemsQueryResult = await this.client.call(
-            "items.query",
-            cursor === null
-              ? { filter: this.query.filter, sort: this.query.sort, limit: this.pageSize }
-              : { cursor, limit: this.pageSize },
-          );
+          const res: ItemsQueryResult = await this.fetchPage(cursor);
           for (const row of res.rows) rows.push(row);
           total = res.total;
           cursor = res.cursor;
