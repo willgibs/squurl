@@ -1,0 +1,5 @@
+- 2026-12-14 (ui loose ends, review): splitting text into runs before `cleanUntrustedText` resets its combining-mark count per run; `cleanToastText` counts marks across the app's isolate pairs and drops a pair around nothing.
+- Biome's fix can write a `"́"` escape back as the raw character: spell invisible test characters with `String.fromCharCode`.
+- A memo that depends on an object rebuilt every render (`changed.line?.batch`) recomputes every render: depend on its values.
+- A lane cut before LK2 whose new stories show the rail must re-record them after rebasing (only the nested Motion row moves).
+- A CSS-only "separator that hides when a line breaks" needs the separator's width as a constant, which moves the unbroken line's pixels; About's line keeps the measured `data-broken`.
