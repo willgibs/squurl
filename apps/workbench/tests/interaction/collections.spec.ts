@@ -100,6 +100,9 @@ test("leaving the name field (a click elsewhere, Tab) keeps a new name once", as
   await expect(card(page, "Zurich")).toBeVisible();
   await expect(page.locator(".sq-collection-field")).toHaveCount(0);
   expect(await calls(page, "collections.update")).toBe(2);
+  // Focus stays where Tab took it, never pulled back to the renamed card.
+  await expect(card(page, "Zurich")).not.toBeFocused();
+  expect(await page.evaluate(() => document.activeElement?.tagName ?? "BODY")).not.toBe("BODY");
 });
 
 test("leaving with an empty or unchanged name closes the field and keeps the old name", async ({
@@ -138,6 +141,26 @@ test("a held Return in the name field renames once", async ({ page }) => {
   await expect(card(page, "Prints")).toBeFocused();
   await expect(board(page)).toBeVisible();
   expect(await calls(page, "collections.update")).toBe(1);
+});
+
+test("after a held Return is let go, F2 and Return rename again; a name stops at 200", async ({
+  page,
+}) => {
+  await toCollections(page);
+  await focusCard(page, card(page, "Posters"));
+  await page.keyboard.press("F2");
+  await page.getByRole("textbox", { name: "Rename Posters" }).fill("Prints");
+  await page.keyboard.down("Enter");
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect(card(page, "Prints")).toBeFocused();
+  await page.keyboard.press("F2");
+  const field = page.getByRole("textbox", { name: "Rename Prints" });
+  await field.fill("p".repeat(250));
+  await expect(field).toHaveValue("p".repeat(200));
+  await page.keyboard.press("Enter");
+  await expect(card(page, "p".repeat(200))).toBeVisible();
+  expect(await calls(page, "collections.update")).toBe(2);
 });
 
 // The sample's collections, in order: Typography, Motion (inside Typography), Interiors,
