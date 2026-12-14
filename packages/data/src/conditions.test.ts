@@ -289,6 +289,25 @@ describe("a color (round 14, R14-1 A)", () => {
       expect(searchWords(words, catalog), words).toBe(words);
     }
   });
+  it("makes no chip from hostile text: controls, direction marks, invisibles, look-alikes", () => {
+    const hostile = [
+      "color:\u0000f05a28",
+      "color:f05a28\u0007",
+      "color:\u202ef05a28",
+      "color:f05a\u200b28",
+      "color:\uff46\uff10\uff15\uff41\uff12\uff18",
+      "color:f05\u0430\u0032\u0038",
+      "color:\u0661\u0662\u0663\u0664\u0665\u0666",
+      `color:${"f".repeat(500)}`,
+      `color:#${"0".repeat(499)}`,
+    ];
+    for (const words of hostile) {
+      const typed = typedForm(words);
+      if (!typed) continue;
+      expect(choices(typed, catalog), words).toEqual([]);
+      expect(colorBegun(typed), words).toBe(false);
+    }
+  });
   it("is kept in recent searches", () => {
     const s: Search = { words: "", conditions: [color(0xf05a28)] };
     expect(remember([], s)).toEqual([s]);

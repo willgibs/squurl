@@ -219,11 +219,14 @@ test("Pick a color on screen… is the existing shell.sampleColor: a cancel is n
   expect(await host.sampleColor?.()).toBeNull();
   answer = '{"cancelled":false,"hex":"red"}';
   expect(await host.sampleColor?.()).toBeNull();
-  expect(seen).toEqual([
-    ["shell.sampleColor", "{}"],
-    ["shell.sampleColor", "{}"],
-    ["shell.sampleColor", "{}"],
-  ]);
+  for (const hex of ["#f05a2", "#f05a28ff", "f05a28", "#f05a28\n", "#\uff46\uff10\uff15a28"]) {
+    answer = JSON.stringify({ cancelled: false, hex });
+    expect(await host.sampleColor?.(), hex).toBeNull();
+  }
+  answer = '{"cancelled":false,"hex":7}';
+  expect(await host.sampleColor?.()).toBeNull();
+  expect(seen).toHaveLength(9);
+  expect(new Set(seen.map((s) => s.join(" ")))).toEqual(new Set(["shell.sampleColor {}"]));
   const { host: sample } = sampleHost(createMockCore({ items: 0 }));
   expect(sample.sampleColor).toBeUndefined();
 });

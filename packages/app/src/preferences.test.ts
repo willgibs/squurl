@@ -100,6 +100,11 @@ describe("the table", () => {
     expect(readPreference(colors, "[15751720,3030952]")).toEqual([15751720, 3030952]);
     expect(readPreference(colors, '[1,"#000002",-1,16777216,2.5,3,4]')).toEqual([1, 3, 4]);
     expect(readPreference(colors, '{"0":1}')).toEqual([]);
+    expect(readPreference(colors, "1e400")).toEqual([]);
+    expect(readPreference(colors, "[null,true,[1],{},1e400,-0.5,9007199254740993]")).toEqual([]);
+    expect(
+      readPreference(colors, JSON.stringify(Array.from({ length: 1000 }, (_, i) => i))),
+    ).toEqual([0, 1, 2]);
     expect(PREFERENCES.imageTextSeen.fallback).toBe(false);
     expect(readPreference(PREFERENCES.imageTextSeen, "true")).toBe(true);
     expect(readPreference(PREFERENCES.imageTextSeen, '"yes"')).toBe(false);
