@@ -1761,13 +1761,21 @@ export function Shell({
   };
   useEffect(
     () =>
-      host.onShowItem?.((id) => {
-        void client.call("items.get", { ids: [id] }).then(
+      realHost.onShowItem?.((id) => {
+        void real.call("items.get", { ids: [id] }).then(
           (r) => {
             const target = showItemView(r.items[0]);
             if (target === null) return;
             const now = state.current;
-            if (now.mode === "library" && now.view === target && showFromGrid.current(id)) return;
+            if (
+              !samplesOpen.current &&
+              now.mode === "library" &&
+              now.view === target &&
+              showFromGrid.current(id)
+            )
+              return;
+            // A save of the person's own: the samples go first, as Leave takes them.
+            samples.leave();
             pendingShow.current = id;
             setMode("library");
             setView(target);
@@ -1778,7 +1786,7 @@ export function Shell({
           () => {},
         );
       }),
-    [host, client, clearChips],
+    [realHost, real, clearChips, samples.leave],
   );
   showAdded.current = (ids) => {
     const first = ids[0];
@@ -1813,6 +1821,12 @@ export function Shell({
       }
       undoLog.current = realLog.current ?? [];
       realLog.current = null;
+    }
+    // Quick Look and the focused view close first (FX4 decision 7). Quick Look is the Mac's own
+    // panel, opened on the real host; the samples' host cannot close it.
+    if (quickLook.current) {
+      quickLook.current = false;
+      realHost.closeQuickLook?.();
     }
     closeFocus();
     setGeneration((g) => g + 1);

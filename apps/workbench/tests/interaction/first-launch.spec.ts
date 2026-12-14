@@ -333,3 +333,68 @@ test("leaving while an undo in the samples runs leaves the person's undo working
   await page.keyboard.press("ControlOrMeta+z");
   await expect.poll(() => realCount(page)).toBe(12);
 });
+
+/** The host's calls the fake host recorded, by command. */
+const calls = (page: Page, command: string) =>
+  page.evaluate((c) => (window.__hostMock?.calls ?? []).filter(([k]) => k === c).length, command);
+const focused = (page: Page) => page.locator(".sq-focus-stage");
+
+test("opening the samples closes Quick Look through the Mac's host, once", async ({ page }) => {
+  await page.addInitScript(() => {
+    window.__useFakeHost = true;
+  });
+  await open(page, "with-saves");
+  await page.locator(".sq-grid-card").first().click();
+  await page.keyboard.press(" ");
+  await expect.poll(() => calls(page, "quickLook")).toBe(1);
+  await palette(page, "Try the sample library");
+  await expect(note(page)).toBeVisible();
+  await expect.poll(() => calls(page, "closeQuickLook")).toBe(1);
+  await expect.poll(() => total(page)).toBeGreaterThan(100);
+  expect(await calls(page, "closeQuickLook")).toBe(1);
+});
+
+test("opening and leaving the samples close the focused view", async ({ page }) => {
+  await open(page, "with-saves");
+  await page.locator(".sq-grid-card").first().click();
+  await page.keyboard.press("Enter");
+  await expect(focused(page)).toBeVisible();
+  await palette(page, "Try the sample library");
+  await expect(note(page)).toBeVisible();
+  await expect(focused(page)).toHaveCount(0);
+  await expect.poll(() => total(page)).toBeGreaterThan(100);
+  await page.locator(".sq-grid-card").first().click();
+  await page.keyboard.press("Enter");
+  await expect(focused(page)).toBeVisible();
+  await palette(page, "Leave the sample library");
+  await expect(note(page)).toHaveCount(0);
+  await expect(focused(page)).toHaveCount(0);
+  await expect.poll(() => total(page)).toBe(12);
+});
+
+test("Show in Squurl for a save of the person's while the samples show: they leave and it is focused", async ({
+  page,
+}) => {
+  await open(page, "with-saves");
+  const id = await page.evaluate(async () => {
+    const r = await window.__firstLaunch?.client.call("items.query", { limit: 3 });
+    return String(r?.rows[2]?.[0]);
+  });
+  await palette(page, "Try the sample library");
+  await expect(note(page)).toBeVisible();
+  await expect.poll(() => total(page)).toBeGreaterThan(100);
+  await page.evaluate((x) => window.__firstLaunch?.showItem?.(x as never), id);
+  await expect(note(page)).toHaveCount(0);
+  await expect.poll(() => total(page)).toBe(12);
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const ctl = window.__squurlShell?.grid?.controller;
+        if (!ctl) return [];
+        const s = ctl.selection;
+        return (s.all ? s.toArray(ctl.rows.rows.map((r) => r[0])) : s.toArray(s.set)).map(String);
+      }),
+    )
+    .toEqual([id]);
+  expect(await page.evaluate(() => window.__firstLaunch?.closed)).toBe(1);
+});
