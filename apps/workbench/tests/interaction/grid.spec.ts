@@ -61,6 +61,23 @@ const selected = (page: Page) =>
     return c ? c.selection.size(c.layout.count) : -1;
   });
 
+/**
+ * Scrolls the grid and waits until its controller has handled that scroll and placed the card
+ * at the top of the new window: a scroll event lands a frame later, later still on a loaded
+ * machine, so a test that reads at once reads the old window.
+ */
+async function scrollGrid(page: Page, top: number): Promise<void> {
+  await page.evaluate((t) => {
+    const el = document.querySelector<HTMLElement>(".sq-grid");
+    if (el) el.scrollTop = t;
+  }, top);
+  await page.waitForFunction(() => {
+    const el = document.querySelector<HTMLElement>(".sq-grid");
+    const c = window.__grid.ctl;
+    return !!el && !!c && c.scrollTop === el.scrollTop && !!c.elementAt(c.firstOnScreen());
+  });
+}
+
 test("lays out 50,000 items and mounts only a window of them", async ({ page }) => {
   const errors = await load(page);
   const info = await page.evaluate(() => {
@@ -108,10 +125,14 @@ test("a drag from empty space lassos and autoscrolls; a drag from a card drags t
   await expect(page.locator(".sq-grid-lasso")).toBeVisible();
   // Hold at the bottom edge: the grid autoscrolls and the lasso keeps growing.
   await page.mouse.move(box.left + 500, box.top + box.h - 2, { steps: 3 });
-  await page.waitForTimeout(800);
-  const scrolled = await page.evaluate(() => window.__grid.ctl?.scrollTop ?? 0);
-  expect(scrolled).toBeGreaterThan(200);
-  expect(await selected(page)).toBeGreaterThan(lassoed);
+  // Autoscroll runs per frame, so how far it gets in a given time depends on the machine: wait
+  // for the distance and the grown lasso, not for a length of time. Watched inside the page:
+  // while the pointer holds the edge every frame scrolls and selects, and on a loaded machine
+  // that leaves little room for round trips from the test.
+  await page.waitForFunction((n) => {
+    const c = window.__grid.ctl;
+    return !!c && c.scrollTop > 200 && c.selection.size(c.layout.count) > n;
+  }, lassoed);
   await page.mouse.up();
   await expect(page.locator(".sq-grid-lasso")).toHaveCount(0);
   expect(await page.evaluate(() => window.__grid.drags())).toBe(0);
@@ -197,11 +218,7 @@ test("column changes keep the anchor in place and the focus ring rides the card"
   page,
 }) => {
   await load(page);
-  await page.evaluate(() => {
-    const el = document.querySelector<HTMLElement>(".sq-grid");
-    if (el) el.scrollTop = 40_000;
-  });
-  await page.waitForTimeout(200);
+  await scrollGrid(page, 40_000);
   const card = (await onScreen(page))[4];
   if (!card) throw new Error("no card");
   await page.mouse.click(center(card).x, center(card).y);
@@ -228,7 +245,9 @@ test("column changes keep the anchor in place and the focus ring rides the card"
       };
     }, cols);
     expect(mid.focusVisible).toBe(true);
-    await expect.poll(() => page.evaluate(() => window.__grid.ctl?.animating)).toBe(false);
+    // The flight lands when its animation finishes, which a loaded machine can take seconds to
+    // reach: wait for it inside the page, as openStory waits for a render.
+    await page.waitForFunction(() => window.__grid.ctl?.animating === false);
     const after = await page.evaluate(() => {
       const c = window.__grid.ctl;
       if (!c) throw new Error("no controller");
@@ -267,11 +286,10 @@ test("a library taller than the browser's element cap still scrolls to its end",
   expect(m.ratio).toBeGreaterThan(5);
   expect(m.doc).toBeGreaterThan(10_000_000);
 
-  await page.evaluate(() => {
-    const el = document.querySelector<HTMLElement>(".sq-grid");
-    if (el) el.scrollTop = el.scrollHeight;
-  });
-  await page.waitForTimeout(300);
+  await scrollGrid(
+    page,
+    await page.evaluate(() => document.querySelector(".sq-grid")?.scrollHeight ?? 0),
+  );
   const bottom = await page.evaluate(() => {
     const c = window.__grid.ctl;
     if (!c) throw new Error("no controller");
@@ -292,11 +310,7 @@ test("a library taller than the browser's element cap still scrolls to its end",
   expect(Math.abs(bottom.lastBottom - bottom.modelBottom)).toBeLessThanOrEqual(1);
 
   // Middle of the library: what the model says is on screen is what the DOM shows.
-  await page.evaluate(() => {
-    const el = document.querySelector<HTMLElement>(".sq-grid");
-    if (el) el.scrollTop = 1_234_567;
-  });
-  await page.waitForTimeout(200);
+  await scrollGrid(page, 1_234_567);
   const mid = await page.evaluate(() => {
     const c = window.__grid.ctl;
     if (!c) throw new Error("no controller");
@@ -323,28 +337,27 @@ test("the morph pins its source, survives scrolling, reverses and settles", asyn
   expect(during.pins).toBe(1);
 
   // Scroll far away underneath: the pinned source card stays mounted.
-  await page.evaluate(() => {
-    const el = document.querySelector<HTMLElement>(".sq-grid");
-    if (el) el.scrollTop = 60_000;
-  });
-  await page.waitForTimeout(150);
+  await scrollGrid(page, 60_000);
   const stillMounted = await page.evaluate((idx) => !!window.__grid.ctl?.elementAt(idx), card.idx);
   expect(stillMounted).toBe(true);
 
   await page.keyboard.press("Escape");
-  await page.waitForTimeout(900);
-  const after = await page.evaluate((idx) => {
-    const c = window.__grid.ctl;
-    if (!c) throw new Error("no controller");
-    const r = c.viewportRect(idx);
-    return {
-      hidden: c.hiddenId,
-      pins: c.pinCount,
-      open: window.__grid.morph?.openId ?? null,
-      inView: !!r && r.y >= c.box.top - 1 && r.y + r.h <= c.box.top + c.viewportH + 1,
-    };
-  }, card.idx);
-  expect(after).toEqual({ hidden: null, pins: 0, open: null, inView: true });
+  // The closing flight takes as many frames as it takes: wait for the settled state.
+  await expect
+    .poll(() =>
+      page.evaluate((idx) => {
+        const c = window.__grid.ctl;
+        if (!c) throw new Error("no controller");
+        const r = c.viewportRect(idx);
+        return {
+          hidden: c.hiddenId,
+          pins: c.pinCount,
+          open: window.__grid.morph?.openId ?? null,
+          inView: !!r && r.y >= c.box.top - 1 && r.y + r.h <= c.box.top + c.viewportH + 1,
+        };
+      }, card.idx),
+    )
+    .toEqual({ hidden: null, pins: 0, open: null, inView: true });
   await expect(page.locator(".sq-morph")).not.toHaveAttribute("data-open", "true");
 
   await page.evaluate(() => window.__grid.morphScenario());
@@ -388,8 +401,7 @@ test("reduced motion: instant relayout and a crossfade morph", async ({ page }) 
   });
   expect(morph).toEqual({ opacity: true, transform: false, hidden: null });
   await page.keyboard.press("Escape");
-  await page.waitForTimeout(400);
-  expect(await page.evaluate(() => window.__grid.ctl?.pinCount)).toBe(0);
+  await expect.poll(() => page.evaluate(() => window.__grid.ctl?.pinCount)).toBe(0);
 });
 
 test("stays responsive while pages arrive at 300 ms latency", async ({ page }) => {
@@ -413,7 +425,10 @@ test("stays responsive while pages arrive at 300 ms latency", async ({ page }) =
   const before = await page.evaluate(() =>
     Array.from(window.__grid.ctl?.layout.rects.slice(0, 400) ?? []),
   );
-  await page.waitForTimeout(1000);
+  // Wait for a later page to land, the event the check is about, rather than for a time.
+  await expect
+    .poll(() => page.evaluate(() => window.__grid.ctl?.layout.count ?? 0))
+    .toBeGreaterThan(later);
   const afterRects = await page.evaluate(() =>
     Array.from(window.__grid.ctl?.layout.rects.slice(0, 400) ?? []),
   );
@@ -427,11 +442,7 @@ test("a pinned card far from the window never stretches a capped scroller", asyn
   if (!card) throw new Error("no card");
   await page.mouse.click(center(card).x, center(card).y);
   await page.keyboard.press("End"); // focus (and pin) the last card, at the bottom
-  await page.evaluate(() => {
-    const el = document.querySelector<HTMLElement>(".sq-grid");
-    if (el) el.scrollTop = 0;
-  });
-  await page.waitForTimeout(100);
+  await scrollGrid(page, 0);
   const m = await page.evaluate(() => {
     const el = document.querySelector<HTMLElement>(".sq-grid");
     const c = window.__grid.ctl;
@@ -452,11 +463,7 @@ test("a card focused with Tab stays focused while the grid scrolls", async ({ pa
   const idx = await page.evaluate(() =>
     Number((document.activeElement as HTMLElement).dataset.idx),
   );
-  await page.evaluate(() => {
-    const el = document.querySelector<HTMLElement>(".sq-grid");
-    if (el) el.scrollTop = 80_000;
-  });
-  await page.waitForTimeout(100);
+  await scrollGrid(page, 80_000);
   const after = await page.evaluate(() => ({
     active: Number((document.activeElement as HTMLElement | null)?.dataset.idx ?? -1),
     focusIdx: window.__grid.ctl?.focusIdx,
@@ -522,13 +529,9 @@ test("options carry their position in the whole query as the window moves", asyn
       );
     });
   expect(await check()).toBe(true);
-  await page.evaluate(() => {
-    const el = document.querySelector<HTMLElement>(".sq-grid");
-    if (el) el.scrollTop = 500_000;
-  });
-  // The window moves on the next frames; a slow machine takes longer than a fixed wait.
-  await expect(page.locator('.sq-grid [aria-posinset="1"]')).toHaveCount(0);
-  await expect.poll(check).toBe(true);
+  await scrollGrid(page, 500_000);
+  expect(await check()).toBe(true);
+  expect(await page.locator('.sq-grid [aria-posinset="1"]').count()).toBe(0);
 });
 
 test("selection changes are announced politely, once they settle", async ({ page }) => {
@@ -556,13 +559,40 @@ const isSel = (page: Page, idx: number) =>
     const c = window.__grid.ctl;
     return c ? c.selection.has(c.rows.idAt(i)) : false;
   }, idx);
-/** A click after this long belongs to nobody's pointer (the grid's quiet time is 1 s). */
-const QUIET = 1100;
+/**
+ * Waits until the grid's quiet time (1 s after the last pointer input, measured on event
+ * timestamps) has passed, read on the same clock the grid reads: a click after it belongs to
+ * nobody's pointer. Event timestamps are the engine's, so `page.clock` cannot move them.
+ */
+async function pointerQuiet(page: Page): Promise<void> {
+  await page.waitForFunction(() => performance.now() - window.__lastPointer > 1000);
+}
+/** Records the last pointer input as the grid does (pointerdown, pointerup, pointercancel). */
+async function watchPointer(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    window.__lastPointer = Number.NEGATIVE_INFINITY;
+    for (const type of ["pointerdown", "pointerup", "pointercancel"])
+      window.addEventListener(
+        type,
+        (e) => {
+          window.__lastPointer = Math.max(window.__lastPointer, e.timeStamp);
+        },
+        { capture: true },
+      );
+  });
+}
+declare global {
+  interface Window {
+    __lastPointer: number;
+    __clicks: number;
+  }
+}
 
 test("an assistive press toggles a card; mouse clicks are never handled twice", async ({
   page,
 }) => {
   await load(page);
+  await watchPointer(page);
   const cards = await onScreen(page);
   const [a, b, c, d] = [cards[0], cards[3], cards[7], cards[9]];
   if (!a || !b || !c || !d) throw new Error("not enough cards on screen");
@@ -625,7 +655,7 @@ test("an assistive press toggles a card; mouse clicks are never handled twice", 
   await expect(page.locator(".sq-morph")).not.toHaveAttribute("data-open");
 
   // Once the pointer has been still a while, an assistive press works again.
-  await page.waitForTimeout(QUIET);
+  await pointerQuiet(page);
   await card(c.idx).dispatchEvent("click");
   expect(await selected(page)).toBe(2);
 });
@@ -634,6 +664,7 @@ test("a lasso that ends over a card, or a release outside the grid, leaves nothi
   page,
 }) => {
   await load(page);
+  await watchPointer(page);
   const box = await page.evaluate(() => {
     const c = window.__grid.ctl;
     if (!c) throw new Error("no controller");
@@ -645,6 +676,12 @@ test("a lasso that ends over a card, or a release outside the grid, leaves nothi
   await page.mouse.move(box.left + 40, box.top + 6);
   await page.mouse.down();
   await page.mouse.move(center(end).x, center(end).y, { steps: 5 });
+  // The lasso has reached the card it ends over once that card is selected: wait for that, so
+  // the count read is the whole lasso's and not one from a pointer move still on its way.
+  await page.waitForFunction((i) => {
+    const c = window.__grid.ctl;
+    return !!c && c.selection.has(c.rows.idAt(i));
+  }, end.idx);
   const lassoed = await selected(page);
   expect(lassoed).toBeGreaterThan(1);
   await page.mouse.up();
@@ -662,7 +699,7 @@ test("a lasso that ends over a card, or a release outside the grid, leaves nothi
   await expect(page.locator(".sq-grid-lasso")).toHaveCount(0);
   expect(await selected(page)).toBe(0);
   // And no stale state stops a later assistive press.
-  await page.waitForTimeout(QUIET);
+  await pointerQuiet(page);
   const first = cards[0];
   if (!first) throw new Error("no card");
   await page.locator(`[data-idx="${first.idx}"]`).dispatchEvent("click");
@@ -674,22 +711,31 @@ test.describe("touch", () => {
 
   test("a tap selects once; a second tap on the same card keeps it selected", async ({ page }) => {
     await load(page);
+    // A tap's click can arrive in a later task than its pointerup: count clicks once the page
+    // has handled them (a bubbling listener on the window runs after the grid's own), and check
+    // the selection only after each tap's click has landed.
+    await page.evaluate(() => {
+      window.__clicks = 0;
+      window.addEventListener("click", () => {
+        window.__clicks++;
+      });
+    });
+    const clicked = (n: number) => page.waitForFunction((k) => window.__clicks >= k, n);
     const cards = await onScreen(page);
     const [a, b] = [cards[1], cards[4]];
     if (!a || !b) throw new Error("not enough cards on screen");
     await page.touchscreen.tap(center(a).x, center(a).y);
+    await clicked(1);
     await expect.poll(() => selected(page)).toBe(1);
-    // A tap's click can arrive in a later task than its pointerup; give it time to land.
-    await page.waitForTimeout(300);
     expect(await isSel(page, a.idx)).toBe(true);
     // The second tap lands away from the first: Chromium makes two taps on one point within its
     // double-tap time a double tap (a click of detail 2 and a dblclick), which opens the card.
     await page.touchscreen.tap(center(a).x + 0.3 * a.w, center(a).y + 0.3 * a.h);
-    await page.waitForTimeout(300);
+    await clicked(2);
     expect(await selected(page)).toBe(1);
     expect(await isSel(page, a.idx)).toBe(true);
     await page.touchscreen.tap(center(b).x, center(b).y);
-    await page.waitForTimeout(300);
+    await clicked(3);
     expect(await selected(page)).toBe(1);
     expect(await isSel(page, b.idx)).toBe(true);
   });

@@ -223,7 +223,7 @@ test("Command Palette… chosen while a menu of the window is open opens the pal
   });
   await expect(page.getByRole("menu")).toHaveCount(0);
   await expect(field).toBeFocused();
-  // The menu's exit has ended and focus stayed in the palette.
+  // Guard: focus must not leave the palette later; only its absence can be checked.
   await page.waitForTimeout(1200);
   await expect(field).toBeFocused();
 });
@@ -247,6 +247,7 @@ test("Move to Trash chosen twice at once acts once: one save moved, one change t
   });
   await expect.poll(() => item(page, "selection.trash")).toBe("Move to Trash:false");
   await expect.poll(() => item(page, "history.undo")).toBe("Undo:true");
+  // Guard: no second move may follow the first; only its absence can be checked.
   await page.waitForTimeout(500);
   await expect(page.getByText("Moved 1 item to Trash")).toHaveCount(1);
   await choose(page, "history.undo");

@@ -172,6 +172,7 @@ test("a held Return copies once", async ({ page }) => {
   await page.keyboard.down("Enter");
   await page.keyboard.up("Enter");
   await expect.poll(() => copied(page)).toEqual(["#EDE6D8"]);
+  // Guard: a second call would come after the first, so only its absence can be checked.
   await page.waitForTimeout(200);
   expect(await copied(page)).toEqual(["#EDE6D8"]);
 });

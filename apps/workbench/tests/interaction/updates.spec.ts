@@ -48,6 +48,7 @@ test("Check now asks once on a double click or a held Return; the row then says 
   await expect.poll(() => calls(page, "checkForUpdates")).toHaveLength(1);
   await holdReturn(page, button);
   await expect.poll(() => calls(page, "checkForUpdates")).toHaveLength(2);
+  // Guard: a second call would come after the first, so only its absence can be checked.
   await page.waitForTimeout(200);
   expect(await calls(page, "checkForUpdates")).toHaveLength(2);
   await page.evaluate(() => {
@@ -109,6 +110,7 @@ test("the note: Restart to update asks once on a double click", async ({ page })
   await openStory(page, "app-updates--note");
   await note(page).getByRole("button", { name: "Restart to update" }).dblclick();
   await expect.poll(() => calls(page, "restartToUpdate")).toHaveLength(1);
+  // Guard: a second call would come after the first, so only its absence can be checked.
   await page.waitForTimeout(200);
   expect(await calls(page, "restartToUpdate")).toHaveLength(1);
 });
@@ -159,6 +161,7 @@ test("the switch changes once on a double click or a held Return", async ({ page
   await expect.poll(() => calls(page, "setAutomaticUpdateChecks")).toHaveLength(1);
   await holdReturn(page, sw);
   await expect.poll(() => calls(page, "setAutomaticUpdateChecks")).toHaveLength(2);
+  // Guard: a second call would come after the first, so only its absence can be checked.
   await page.waitForTimeout(200);
   expect(await calls(page, "setAutomaticUpdateChecks")).toHaveLength(2);
 });
@@ -171,6 +174,7 @@ test("the note: a double click on Later puts it away once and opens nothing unde
   await expect(current).toHaveCount(0);
   await note(page).getByRole("button", { name: "Later" }).dblclick();
   await expect(note(page)).toHaveCount(0);
+  // Guard: a second call would come after the first, so only its absence can be checked.
   await page.waitForTimeout(200);
   expect(await calls(page, "dismissUpdateNote")).toEqual([["dismissUpdateNote", "1.1"]]);
   await expect(current).toHaveCount(0);
@@ -183,6 +187,7 @@ test("the note: a held Return on Restart to update or Try again asks once", asyn
   await openStory(page, "app-updates--note-not-installed");
   await holdReturn(page, note(page).getByRole("button", { name: "Try again" }));
   await expect.poll(() => calls(page, "checkForUpdates")).toHaveLength(1);
+  // Guard: a second call would come after the first, so only its absence can be checked.
   await page.waitForTimeout(200);
   expect(await calls(page, "checkForUpdates")).toHaveLength(1);
 });

@@ -85,6 +85,7 @@ test("Try again asks once on a double click, and stays busy", async ({ page }) =
   await expect(again).toHaveAttribute("aria-disabled", "true");
   // Busy: a later press asks nothing more (dispatched, since an aria-disabled button waits).
   await again.dispatchEvent("click");
+  // Guard: a press while busy asks nothing; only its absence can be checked.
   await page.waitForTimeout(300);
   expect(await calls(page)).toEqual(["relaunch"]);
 });
@@ -96,6 +97,7 @@ test("Try again asks once on a held Return", async ({ page }) => {
   for (let i = 0; i < 5; i++) await page.keyboard.down("Enter");
   await page.keyboard.up("Enter");
   await expect.poll(() => calls(page)).toEqual(["relaunch"]);
+  // Guard: a second call would come after the first, so only its absence can be checked.
   await page.waitForTimeout(300);
   expect(await calls(page)).toEqual(["relaunch"]);
 });
@@ -104,6 +106,7 @@ test("Show in Finder asks the host once", async ({ page }) => {
   await openStory(page, "app-shell--not-open-linked-folder");
   await page.getByRole("button", { name: "Show in Finder" }).dblclick();
   await expect.poll(() => calls(page)).toEqual(["revealLibrary"]);
+  // Guard: a second call would come after the first, so only its absence can be checked.
   await page.waitForTimeout(300);
   expect(await calls(page)).toEqual(["revealLibrary"]);
 });
@@ -161,6 +164,7 @@ test("a file dropped or pasted adds nothing and shows nothing", async ({ page })
       new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }),
     );
   });
+  // Guard: a drop or paste adds nothing; only its absence can be checked.
   await page.waitForTimeout(500);
   await expect(page.locator(".sq-toast")).toHaveCount(0);
   await expect(page.locator(".sq-shell-drop")).toHaveCount(0);
@@ -189,6 +193,7 @@ test("the library's keys do nothing and say nothing", async ({ page }) => {
   for (const key of ["Meta+2", "Meta+1", "Meta+n", "Meta+f", "Meta+z", "Meta+a"]) {
     await page.keyboard.press(key);
   }
+  // Guard: the library's keys do nothing; only their absence can be checked.
   await page.waitForTimeout(500);
   await expect(current).toHaveText("Library");
   await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -230,7 +235,7 @@ test("not-created: no Show in Finder, nothing is there to show", async ({ page }
     alert.getByText("Squurl couldn’t make a library in your Pictures folder.", { exact: true }),
   ).toBeVisible();
   await expect.poll(() => calls(page)).toEqual([]);
-  // The reason has arrived (the sentence is the core's; the actions wait on the host's answer).
+  // Guard: a later host answer (the copies) must add no action; only its absence can be checked.
   await page.waitForTimeout(500);
   expect(await actions(page)).toEqual(["Try again"]);
 });

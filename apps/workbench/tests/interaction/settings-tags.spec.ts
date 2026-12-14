@@ -287,6 +287,7 @@ test("a refused delete brings the row back and shows the notice", async ({ page 
 test("the page follows a tag added elsewhere, with no timer", async ({ page }) => {
   await open(page);
   const reads = await sent(page, "tags.list");
+  // Guard: the page reads on no timer; only the absence of a read can be checked.
   await page.waitForTimeout(1500);
   expect(await sent(page, "tags.list")).toBe(reads);
   await page.evaluate(() => window.__settingsMock?.tag("amber", 12));

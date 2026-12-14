@@ -113,6 +113,7 @@ test("Cmd+C, Space and the card's menu on one missing save say why and do nothin
   await page.keyboard.press("ControlOrMeta+c");
   await expect(toast(page, ONE)).toBeVisible();
   await page.keyboard.press("Space");
+  // Guard: Cmd+C and Space reach no host call; only their absence can be checked.
   await page.waitForTimeout(100);
   expect(await calls(page, "copyPicture")).toEqual([]);
   expect(await calls(page, "quickLook")).toEqual([]);
@@ -198,6 +199,7 @@ test("Move to Trash takes focus only by Tab, acts once on a held Return, and han
   await page.keyboard.down("Enter");
   await page.keyboard.up("Enter");
   await expect(toast(page, "Moved 1 item to Trash")).toHaveCount(1);
+  // Guard: no second move may follow the first; only its absence can be checked.
   await page.waitForTimeout(300);
   await expect(page.locator(".sq-toast", { hasText: "to Trash" })).toHaveCount(1);
   await expect
@@ -209,6 +211,7 @@ test("a double click on Move to Trash moves the save once", async ({ page }) => 
   await openStory(page, "app-missing-file--focused-picture");
   await page.locator(".sq-focus-failed").getByRole("button", { name: "Move to Trash" }).dblclick();
   await expect(toast(page, "Moved 1 item to Trash")).toHaveCount(1);
+  // Guard: no second move may follow the first; only its absence can be checked.
   await page.waitForTimeout(300);
   await expect(page.locator(".sq-toast", { hasText: "to Trash" })).toHaveCount(1);
 });

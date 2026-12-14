@@ -83,6 +83,7 @@ for (const name of ["Open link", "Open page it was found on", "Copy link address
     await openStory(page, "app-link-address--menu-found-on-a-page");
     await holdReturn(page, item(page, name));
     await expect.poll(() => calls(page)).toHaveLength(1);
+    // Guard: a second call would come after the first, so only its absence can be checked.
     await page.waitForTimeout(200);
     expect(await calls(page)).toHaveLength(1);
     expect(await opened(page)).toEqual([]);

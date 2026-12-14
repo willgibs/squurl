@@ -135,6 +135,7 @@ test("Rename… from the keyboard: Tab stays inside, Escape gives focus back, a 
   for (let i = 0; i < 5; i++) await page.keyboard.down("Enter");
   await page.keyboard.up("Enter");
   await expect(rows.filter({ hasText: "Claude Code at work" })).toHaveCount(1);
+  // Guard: a second call would come after the first, so only its absence can be checked.
   await page.waitForTimeout(300);
   expect(await page.evaluate(() => window.__settingsMock?.sent("clients.update"))).toBe(1);
 });

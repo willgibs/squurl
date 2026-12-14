@@ -220,6 +220,7 @@ test("an undo from the feed is the person's change: Cmd+Z, once Settings is clos
   expect(await agentUndone()).toBe(true);
   // Inside Settings, Cmd+Z is not the shell's (Settings is a dialog): the feed's undo stays.
   await page.keyboard.press("ControlOrMeta+z");
+  // Guard: Cmd+Z inside Settings must undo nothing; only its absence can be checked.
   await page.waitForTimeout(300);
   expect(await agentUndone()).toBe(true);
   await page.keyboard.press("Escape");
@@ -343,6 +344,7 @@ test("Try again reads once on a double click and on a held Return; read at last,
   await expect(again).toHaveAttribute("aria-busy", "true");
   await page.evaluate(() => window.__settingsMock?.release("history.list"));
   await expect(again).not.toHaveAttribute("aria-busy", "true");
+  // Guard: no second read may follow the first; only its absence can be checked.
   await page.waitForTimeout(300);
   expect(await reads()).toBe(before + 1);
   // A held Return: one read.
@@ -353,6 +355,7 @@ test("Try again reads once on a double click and on a held Return; read at last,
   await page.keyboard.up("Enter");
   await page.evaluate(() => window.__settingsMock?.release("history.list"));
   await expect(again).not.toHaveAttribute("aria-busy", "true");
+  // Guard: no second read may follow the first; only its absence can be checked.
   await page.waitForTimeout(300);
   expect(await reads()).toBe(before + 1);
   // Read at last from the keyboard: the panel goes, and focus goes to the page's heading.

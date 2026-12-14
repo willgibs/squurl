@@ -44,10 +44,21 @@ const viewport = (page: Page) =>
 const board = (page: Page) => page.getByRole("listbox", { name: "Spring identity" });
 const node = (page: Page, id: string) => page.locator(`[data-node-id="${id}"]`);
 
+/**
+ * The centre of an element on screen. The canvas draws its overlay afresh on every redraw, so a
+ * handle seen a moment ago may have been replaced: read the box from one still in the document.
+ */
 async function center(l: Locator): Promise<{ x: number; y: number }> {
-  const b = await l.boundingBox();
+  let b: Awaited<ReturnType<Locator["boundingBox"]>> = null;
+  await expect
+    .poll(async () => {
+      b = await l.boundingBox();
+      return b !== null;
+    })
+    .toBe(true);
   if (!b) throw new Error("not visible");
-  return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+  const { x, y, width, height } = b;
+  return { x: x + width / 2, y: y + height / 2 };
 }
 
 /** Drags in steps, the way a hand does, so every move goes through a frame. */

@@ -176,7 +176,8 @@ test("a long or hostile name is plain text on one line, cleaned, in rows and the
   await expect(hostileRows).toHaveCount(2);
   for (const row of await hostileRows.all()) {
     const box = await row.boundingBox();
-    expect(box?.height).toBe(48);
+    // A measure, compared to the hundredth of a pixel: layout can land at 47.9995.
+    expect(box?.height).toBeCloseTo(48, 2);
     const text = (await row.locator(".sq-palette-title").textContent()) ?? "";
     expect(text).not.toMatch(/[\u202E\u200B]/u);
     expect(text).not.toMatch(/\p{M}{4}/u);
@@ -241,8 +242,8 @@ test("an older answer never replaces a newer one", async ({ page }) => {
   await expect.poll(() => searches(page)).toContain("ha");
   await page.keyboard.type("rbour");
   const shown = await answered(page, "harbour");
-  // The answer for "ha" arrives last. Waiting on a fixed time here is checking that nothing
-  // happens; the answer itself is released at once.
+  // The answer for "ha" arrives last, released at once.
+  // Guard: the late answer must not replace the shown one; only its absence can be checked.
   await page.evaluate(() => window.__paletteMock?.release("ha"));
   await page.waitForTimeout(300);
   expect(await saveTitles(page)).toEqual(shown);
@@ -462,8 +463,10 @@ test("Reduce Motion: a short crossfade, no scale", async ({ page }) => {
   await page.evaluate(() => {
     document.documentElement.dataset.motion = "reduce";
   });
-  // Let the closed palette settle into the new setting before opening it.
-  await page.waitForTimeout(400);
+  // The closed palette moves to the new setting with its own transition: wait for it to end.
+  await page.waitForFunction(() =>
+    document.getAnimations().every((a) => a.playState !== "running"),
+  );
   await page.keyboard.press("ControlOrMeta+k");
   const style = await palette(page).evaluate((el) => {
     const cs = getComputedStyle(el);

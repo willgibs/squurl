@@ -77,12 +77,14 @@ test("a double click sends one command, answered fast or slow", async ({ page })
   await open(page);
   await chrome(page).dblclick();
   await expect(chrome(page)).toBeChecked();
+  // Guard: a second call would come after the first, so only its absence can be checked.
   await page.waitForTimeout(100);
   expect(await sent(page)).toBe(1);
   await page.evaluate(() => window.__settingsMock?.hold("extension.setBrowser"));
   await chrome(page).dblclick();
   await page.evaluate(() => window.__settingsMock?.release("extension.setBrowser"));
   await expect(chrome(page)).not.toBeChecked();
+  // Guard: a second call would come after the first, so only its absence can be checked.
   await page.waitForTimeout(100);
   expect(await sent(page)).toBe(2);
   expect(await enabled(page)).toBe(false);
@@ -187,6 +189,7 @@ test("a held Return turns a browser once", async ({ page }) => {
   await page.keyboard.down("Enter");
   await page.keyboard.up("Enter");
   await expect(chrome(page)).toBeChecked();
+  // Guard: a second call would come after the first, so only its absence can be checked.
   await page.waitForTimeout(100);
   expect(await sent(page)).toBe(1);
 });
@@ -266,6 +269,7 @@ test("no browser: one panel in place of the list, and a double click on Look aga
   const before = await reads(page);
   await lookAgain(page).dblclick();
   await expect.poll(() => reads(page)).toBe(before + 1);
+  // Guard: a second call would come after the first, so only its absence can be checked.
   await page.waitForTimeout(300);
   expect(await reads(page)).toBe(before + 1);
 });
@@ -281,6 +285,7 @@ test("a held Return on Look again reads once", async ({ page }) => {
   for (let i = 0; i < 4; i++) await page.keyboard.down("Enter");
   await page.keyboard.up("Enter");
   await expect.poll(() => reads(page)).toBe(before + 1);
+  // Guard: a second call would come after the first, so only its absence can be checked.
   await page.waitForTimeout(300);
   expect(await reads(page)).toBe(before + 1);
 });
@@ -339,6 +344,7 @@ test("Look again is still while its read is on its way, and keeps its label", as
   await lookAgain(page).click();
   await expect(lookAgain(page)).toBeEnabled();
   await expect(lookAgain(page)).toHaveText("Look again");
+  // Guard: no read may start while one is on its way; only its absence can be checked.
   await page.waitForTimeout(300);
   expect(await reads(page)).toBe(before + 1);
   await page.evaluate(() => window.__settingsMock?.release("extension.browsers"));

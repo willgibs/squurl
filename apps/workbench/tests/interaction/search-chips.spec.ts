@@ -154,7 +154,7 @@ test("Escape keeps a typed form as words, and words are what the core searches",
   const before = await total(page);
   await input(page).fill("tag:ser");
   await expect(option(page, /serif/)).toBeVisible();
-  // Being written, the form is not sent: the grid stays as it was.
+  // Guard: the form is not sent while it is written; only its absence can be checked.
   await page.waitForTimeout(400);
   expect(await total(page)).toBe(before);
   await input(page).press("Escape");

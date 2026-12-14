@@ -81,6 +81,7 @@ test("Copy puts all of the text on the clipboard and says so; a double click cop
   await expect(toast(page, "Copied the text")).toBeVisible();
   await copyButton(page).dblclick();
   await expect.poll(() => copied(page)).toHaveLength(2);
+  // Guard: a second call would come after the first, so only its absence can be checked.
   await page.waitForTimeout(300);
   expect(await copied(page)).toEqual([SEVEN, SEVEN]);
 });
@@ -94,6 +95,7 @@ test("Return on Copy copies once, held or not", async ({ page }) => {
   for (let i = 0; i < 4; i++) await page.keyboard.down("Enter");
   await page.keyboard.up("Enter");
   await expect.poll(() => copied(page)).toHaveLength(2);
+  // Guard: a second call would come after the first, so only its absence can be checked.
   await page.waitForTimeout(300);
   expect(await copied(page)).toHaveLength(2);
   await expect(toast(page, "Copied the text")).toBeVisible();
@@ -153,6 +155,7 @@ test("the section arrives with analysis.ready, after Note and before Palette", a
   expect(await reads(page)).toBe(0);
   await page.evaluate(() => window.__inspectorMock?.library.finishAnalysis());
   await expect(text(page)).toHaveText(SEVEN.split("\n").slice(0, 3).join("\n"));
+  // Guard: no second read may follow the first; only its absence can be checked.
   await page.waitForTimeout(300);
   expect(await reads(page)).toBe(1);
   await expect(section(page).getByText("Reading the text in this picture…")).toHaveCount(0);
@@ -205,6 +208,7 @@ test("a tag an agent added carries the acorn; the person's tags do not", async (
 test("the text is read once each time its item is focused", async ({ page }) => {
   await openStory(page, "app-inspector--edit-text");
   await expect(text(page)).toHaveText(SEVEN);
+  // Guard: no second read may follow the first; only its absence can be checked.
   await page.waitForTimeout(300);
   expect(await reads(page)).toBe(1);
   const title = panel(page).getByRole("textbox", { name: "Title" });
@@ -219,6 +223,7 @@ test("the text is read once each time its item is focused", async ({ page }) => 
   await page.keyboard.press(back);
   await expect(title).toHaveValue("Harbor Festival poster");
   await expect.poll(() => reads(page)).toBe(3);
+  // Guard: no fourth read may follow the third; only its absence can be checked.
   await page.waitForTimeout(300);
   expect(await reads(page)).toBe(3);
 });
@@ -242,10 +247,12 @@ test("Show all and Show less act once on a double click and on a held Return", a
   const more = section(page).getByRole("button", { name: /^Show all · \d+ words$/ });
   const less = section(page).getByRole("button", { name: "Show less" });
   await more.dblclick();
+  // Guard: the second click must not fold it again; only its absence can be checked.
   await page.waitForTimeout(300);
   await expect(less).toHaveAttribute("aria-expanded", "true");
   await less.focus();
   await hold(page, "Enter");
+  // Guard: the held key's repeats must not unfold it again; only their absence can be checked.
   await page.waitForTimeout(300);
   await expect(more).toBeFocused();
   await expect(more).toHaveAttribute("aria-expanded", "false");
@@ -260,6 +267,7 @@ test("the line's × closes it once on a held Return, and its repeats copy nothin
   await hold(page, "Enter");
   await expect(once(page)).toHaveCount(0);
   await expect(copyButton(page)).toBeFocused();
+  // Guard: the held Return copies nothing; only its absence can be checked.
   await page.waitForTimeout(300);
   expect(await copied(page)).toEqual([]);
   await expect(page.locator(".sq-morph[data-open]")).toBeAttached();
@@ -269,6 +277,7 @@ test("the line's × closes it on a double click, and nothing else happens", asyn
   await openStory(page, "app-inspector--edit-text");
   await section(page).getByRole("button", { name: "Dismiss" }).dblclick();
   await expect(once(page)).toHaveCount(0);
+  // Guard: the second click copies nothing; only its absence can be checked.
   await page.waitForTimeout(300);
   expect(await copied(page)).toEqual([]);
   await expect(text(page)).toHaveAttribute("data-stopped", "");

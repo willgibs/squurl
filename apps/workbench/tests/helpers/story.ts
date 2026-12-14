@@ -55,3 +55,22 @@ export async function remountStory(
   await page.waitForFunction((e) => !e?.isConnected, el);
   await page.waitForFunction(() => !document.querySelector("[data-settling]"));
 }
+
+/**
+ * Waits until an element and everything in it is at rest: not entering or leaving (Base UI's
+ * `data-starting-style` and `data-ending-style`) and with no animation or transition running. A
+ * pointer sent to a surface still moving can land beside it, and a hover is one position.
+ */
+export async function atRest(target: Locator): Promise<void> {
+  const el = await target.elementHandle();
+  await target
+    .page()
+    .waitForFunction(
+      (e) =>
+        !!e?.isConnected &&
+        !e.closest("[data-starting-style], [data-ending-style]") &&
+        !e.querySelector("[data-starting-style], [data-ending-style]") &&
+        e.getAnimations({ subtree: true }).every((a) => a.playState !== "running"),
+      el,
+    );
+}

@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { openStory } from "../helpers/story.ts";
+import { atRest, openStory } from "../helpers/story.ts";
 
 // An agent at work, seen from the main window (round 12, board 1, option A), on the mock core
 // (App/Agents at work › Live): agent apps connect and act through `__agentsMock.app(name)`.
@@ -166,6 +166,9 @@ test("Undo on a row undoes that change and the row says so; Cmd+Z takes the undo
   const row = popover(page).getByRole("listitem").filter({ hasText: "Picks" });
   const undo = row.getByRole("button", { name: /^Undo: / });
   await expect(undo).toHaveCSS("opacity", "0");
+  // A hover is one pointer position: if the popover is still coming in, the row slides out from
+  // under it and nothing hovers it again.
+  await atRest(popover(page));
   await row.hover();
   await expect(undo).toHaveCSS("opacity", "1");
   await undo.click();

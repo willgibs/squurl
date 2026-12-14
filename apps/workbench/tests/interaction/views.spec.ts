@@ -235,6 +235,7 @@ test("a double click on Oldest first does not reach the card under the menu", as
   await viewButton(page).click();
   await order(page, "Oldest first").dblclick();
   await expect(menu(page)).toBeHidden();
+  // Guard: the second click must not reach the card; only its absence can be checked.
   await page.waitForTimeout(500);
   expect(await page.locator(".sq-morph[data-open]").count()).toBe(0);
   expect(await page.getByRole("option", { selected: true }).count()).toBe(0);
@@ -570,6 +571,9 @@ test("a change of view keeps the typed words, and the chip does the same", async
   // Words and kinds with no result: Show all kinds lifts the kinds and keeps focus on the page.
   await field.fill("zzzz");
   const state = page.locator(".sq-shell-state");
+  // The overlay is chosen per render: wait for the one that answers "zzzz", or the click can land
+  // on the one for "dusk" as it is replaced, and a click on a replaced element does nothing.
+  await expect(state.getByText("No results for “zzzz”")).toBeVisible();
   await state.getByRole("button", { name: "Show all kinds" }).click();
   await expect(chip(page)).toHaveCount(0);
   await expect(field).toHaveValue("zzzz");

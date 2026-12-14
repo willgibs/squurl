@@ -54,7 +54,13 @@ function expectSameOrigin(urls: readonly string[], base: string) {
 }
 
 async function demoFrame(page: Page): Promise<Frame> {
-  await expect(page.locator(".window[data-state='live']")).toBeVisible();
+  // The demo goes live after a chain of events (the page's load, an idle callback, the window
+  // seen, the iframe and the app's bundle loaded, the app's READY); under load the bundle and the
+  // first render take the time. Wait for that one event until the test's own limit, a guard
+  // against hanging, not the expect's shorter one (decided for TF3, 14 December).
+  await expect(page.locator(".window[data-state='live']")).toBeVisible({
+    timeout: test.info().timeout,
+  });
   const handle = await page.locator("iframe.demo-app").elementHandle();
   const frame = await handle?.contentFrame();
   if (!frame) throw new Error("no demo frame");

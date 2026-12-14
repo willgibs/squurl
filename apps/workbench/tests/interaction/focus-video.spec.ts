@@ -201,6 +201,8 @@ test("the volume slider rises on focus and sets the sound", async ({ page }) => 
 test("the controls recede while playing, and stay while paused or with focus in them", async ({
   page,
 }) => {
+  // The controls' two seconds pass on the page's clock.
+  await page.clock.install();
   await open(page);
   await video(page).evaluate((v: HTMLVideoElement) => {
     v.playbackRate = 0.2;
@@ -209,11 +211,11 @@ test("the controls recede while playing, and stay while paused or with focus in 
   await expect(controls(page)).toHaveAttribute("data-idle", "true", { timeout: 4000 });
   await page.mouse.move(410, 300);
   await track(page).focus();
-  await page.waitForTimeout(2600);
+  await page.clock.runFor(2600);
   await expect(controls(page)).not.toHaveAttribute("data-idle", "true");
   await page.keyboard.press("p");
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-  await page.waitForTimeout(2600);
+  await page.clock.runFor(2600);
   await expect(controls(page)).not.toHaveAttribute("data-idle", "true");
   await expect(capsule(page)).toBeVisible();
 });
@@ -269,6 +271,7 @@ test("a loop: one button and P pause it on the frame it stopped on", async ({ pa
       .locator("canvas.sq-focus-media")
       .evaluate((c: HTMLCanvasElement) => c.toDataURL().length + c.toDataURL().slice(-64));
   const still = await pixels();
+  // Guard: paused, no frame may be drawn; only its absence can be checked.
   await page.waitForTimeout(400);
   expect(await pixels()).toBe(still);
   await button.click();
@@ -279,6 +282,7 @@ test("a loop: one button and P pause it on the frame it stopped on", async ({ pa
 test("with reduced motion a video and a loop open paused", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await open(page);
+  // Guard: under Reduce Motion nothing may start playing; only its absence can be checked.
   await page.waitForTimeout(300);
   expect(await paused(page)).toBe(true);
   await expect(capsule(page).getByRole("button", { name: "Play" })).toBeVisible();
@@ -311,6 +315,7 @@ test("a menu opened by keyboard in the view keeps its keys; Escape closes it fir
   // P, M and Shift-arrows are the menu's too: playback does not change.
   await video(page).evaluate((v: HTMLVideoElement) => v.pause());
   for (const key of ["p", "m", "Shift+ArrowRight"]) await page.keyboard.press(key);
+  // Guard: the menu's keys must not change playback; only its absence can be checked.
   await page.waitForTimeout(200);
   expect(await paused(page)).toBe(true);
   expect(await video(page).evaluate((v: HTMLVideoElement) => v.muted)).toBe(true);
@@ -382,6 +387,7 @@ test("play or pause and sound act once on a double click and on a held Return", 
   await open(page);
   await expect.poll(() => paused(page)).toBe(false);
   await capsule(page).getByRole("button", { name: "Pause" }).dblclick();
+  // Guard: the second click must not play again; only its absence can be checked.
   await page.waitForTimeout(150);
   expect(await paused(page)).toBe(true);
   await capsule(page).getByRole("button", { name: "Play" }).focus();
@@ -389,6 +395,7 @@ test("play or pause and sound act once on a double click and on a held Return", 
   await page.keyboard.down("Enter");
   await page.keyboard.down("Enter");
   await page.keyboard.up("Enter");
+  // Guard: the held key's repeats must not pause again; only their absence can be checked.
   await page.waitForTimeout(150);
   expect(await paused(page)).toBe(false);
   const sound = capsule(page).getByRole("button", { name: "Sound" });
@@ -524,6 +531,7 @@ test("an animated picture that cannot be opened keeps its still picture and show
   page,
 }) => {
   await openFailing(page, "damaged-loop-playground");
+  // Guard: a damaged loop shows no panel; only its absence can be checked.
   await page.waitForTimeout(500);
   await expect(panel(page)).toHaveCount(0);
   await expect(page.getByText(CANNOT)).toHaveCount(0);
@@ -542,10 +550,12 @@ test("with reduced motion a video card stays its poster, and the view opens paus
   const poster = page.locator(".sq-shell-grid [role='option'][aria-label*='Dusk'] img");
   await expect(poster).toHaveAttribute("src", /^data:image\/png/);
   await expect(page.locator(".sq-focus-media[data-shown]")).toBeAttached();
+  // Guard: under Reduce Motion nothing may start playing; only its absence can be checked.
   await page.waitForTimeout(300);
   expect(await paused(page)).toBe(true);
   await expect(capsule(page).getByRole("button", { name: "Play" })).toBeVisible();
   await open(page, "loop-playground");
+  // Guard: under Reduce Motion the loop must not start; only its absence can be checked.
   await page.waitForTimeout(300);
   await expect(page.locator(".sq-focus-loop").getByRole("button")).toHaveAccessibleName("Play");
 });

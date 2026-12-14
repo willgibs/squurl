@@ -140,6 +140,8 @@ test("the mock's own pictures: 100 added show the note, reading them all takes i
 test("heard once when it appears: not again as the count grows or the window comes back", async ({
   page,
 }) => {
+  // The announcer's settle time and the two-second limit pass on the page's clock.
+  await page.clock.install();
   await openStory(page, "app-reading--quiet");
   await expect(page.locator(".sq-shell-rail-foot")).toBeVisible();
   await page.evaluate(() => {
@@ -164,7 +166,7 @@ test("heard once when it appears: not again as the count grows or the window com
   await expect(done(page)).toHaveText(/^100 done\./);
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   // Longer than the announcer's settle time and the two-second limit.
-  await page.waitForTimeout(2500);
+  await page.clock.runFor(2500);
   expect(await said()).toHaveLength(1);
   await setPending(page, 0);
   await expect.poll(said).toHaveLength(2);
