@@ -63,6 +63,35 @@ import Testing
         #expect(lane.statistics == (2, 1))
     }
 
+    /// When a time limit answers `Bounded.run`'s caller, the work has already been told to stop,
+    /// so an abandoned request that gets the lane later leaves without running. The caller runs
+    /// on an executor that counts the jobs it is handed; a suspended caller is handed back to it
+    /// when it is answered, so the work's cancellation handler sees whether the answer came first.
+    /// (A caller answered by its own cancellation cannot show it: the runtime holds that task's
+    /// status while its cancellation handler runs, so it resumes only after the cleanup.)
+    @Test func aTimeoutCancelsTheWorkBeforeItAnswers() async throws {
+        let executor = CountingExecutor()
+        let (heard, hear) = AsyncStream<(began: Bool, answered: Bool)>.makeStream()
+        await withTaskExecutorPreference(executor) {
+            await #expect(throws: AnalysisFailure.self) {
+                try await Bounded.run(within: 0.5) {
+                    let jobs = executor.jobs
+                    let began = Mutex(false)
+                    try await withTaskCancellationHandler {
+                        began.withLock { $0 = true }
+                        try await Task.sleep(for: .seconds(60))
+                    } onCancel: {
+                        hear.yield((began.withLock { $0 }, executor.jobs > jobs))
+                        hear.finish()
+                    }
+                }
+            }
+        }
+        let seen = try #require(await firstOf(heard), "the work was never cancelled")
+        #expect(seen.began, "the limit came before the work began")
+        #expect(!seen.answered, "the caller was answered before the work was cancelled")
+    }
+
     /// Four analyses asked for at once, each with all three parts: twelve Vision requests, never
     /// two at a time.
     @Test func realAnalysesSideBySideNeverOverlapInVision() async throws {
@@ -80,5 +109,33 @@ import Testing
         #expect(results.allSatisfy { $0.text.value?.text == "ONE AT A TIME" })
         #expect(VisionLane.statistics.completed - before >= 12)
         #expect(VisionLane.statistics.peak == 1)
+    }
+}
+
+/// Runs the jobs it is handed on its own queue and counts them.
+private final class CountingExecutor: TaskExecutor {
+    private let count = Mutex(0)
+    private let queue = DispatchQueue(label: "counting executor")
+
+    var jobs: Int { count.withLock { $0 } }
+
+    func enqueue(_ job: consuming ExecutorJob) {
+        count.withLock { $0 += 1 }
+        let job = UnownedJob(job)
+        queue.async { job.runSynchronously(on: self.asUnownedTaskExecutor()) }
+    }
+}
+
+/// The first value of `stream`. The 60-second limit only guards against a hang.
+private func firstOf<T: Sendable>(_ stream: AsyncStream<T>) async -> T? {
+    await withTaskGroup(of: T?.self) { group in
+        group.addTask { await stream.first { _ in true } }
+        group.addTask {
+            try? await Task.sleep(for: .seconds(60))
+            return nil
+        }
+        let first = await group.next() ?? nil
+        group.cancelAll()
+        return first
     }
 }

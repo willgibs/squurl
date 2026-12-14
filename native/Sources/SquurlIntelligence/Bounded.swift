@@ -110,7 +110,9 @@ private final class Gate<T: Sendable>: Sendable {
                 state.continuation = nil
                 return (continuation, cleanup)
             }
-        continuation?.resume(with: result)
+        // The work is cancelled before the caller hears, so a request whose caller was told it
+        // timed out never starts later (a lane checks for cancellation when its turn comes).
         cleanup?()
+        continuation?.resume(with: result)
     }
 }
