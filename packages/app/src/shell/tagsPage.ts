@@ -48,15 +48,16 @@ export type RenameCheck =
  */
 export function checkRename(all: readonly Tag[], tag: Tag, text: string): RenameCheck {
   const name = typedTagName(text);
-  if (!name) return { kind: "empty" };
-  if (name === tag.name || name === tagShownName(tag)) return { kind: "unchanged" };
-  const key = name.toLowerCase();
+  // What the typed name shows as: a name that holds characters the list never shows is judged
+  // by what a person sees, so it can neither look empty nor look like another tag.
+  const shown = cleanUntrustedText(name, NAME_MAX);
+  if (!shown) return { kind: "empty" };
+  if (name === tag.name || shown === tagShownName(tag)) return { kind: "unchanged" };
+  const keys = [name.toLowerCase(), shown.toLowerCase()];
   const taken = all.find(
     (t) =>
       t.id !== tag.id &&
-      (t.name.toLowerCase() === key ||
-        tagName(t).toLowerCase() === key ||
-        tagShownName(t).toLowerCase() === key),
+      [t.name, tagName(t), tagShownName(t)].some((n) => keys.includes(n.toLowerCase())),
   );
   return taken ? { kind: "taken", tag: taken } : { kind: "send", name };
 }

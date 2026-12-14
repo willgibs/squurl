@@ -77,6 +77,17 @@ describe("checkRename", () => {
   it("refuses a typed name with an invisible character that equals another's stored name", () => {
     expect(checkRename(all, blue, `gr${ZWSP}id`)).toMatchObject({ kind: "taken" });
   });
+  it("refuses a typed name that shows as another tag's name (an invisible character typed)", () => {
+    expect(checkRename(all, blue, `pos${ZWSP}ter`)).toMatchObject({
+      kind: "taken",
+      tag: { name: "poster" },
+    });
+    expect(checkRename(all, blue, `${RLO}Poster`)).toMatchObject({ kind: "taken" });
+  });
+  it("a name that shows as nothing is empty; one that shows as its own is unchanged", () => {
+    expect(checkRename(all, blue, ZWSP)).toEqual({ kind: "empty" });
+    expect(checkRename(all, blue, `bl${ZWSP}ue`)).toEqual({ kind: "unchanged" });
+  });
   it("cuts the name at 100 UTF-16 units between code points", () => {
     const r = checkRename(all, blue, `${"x".repeat(99)}😀tail`);
     expect(r).toEqual({ kind: "send", name: "x".repeat(99) });
