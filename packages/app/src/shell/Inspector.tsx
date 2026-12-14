@@ -2,7 +2,7 @@
 // Link or Source, Tags, Collections, Note, Text in image (round 12), Palette, Similar (round 14) and Details. The title
 // row stays; the rest scrolls as one. Link and post items show their own address under "Link"
 // (round 9, A).
-import type { Collection, Item, ItemID, Tag as TagRecord } from "@squurl/api/types";
+import type { Collection, Item, ItemID, RGB24, Tag as TagRecord } from "@squurl/api/types";
 import type { ImageTextStore } from "@squurl/data";
 import { Icon, IconButton, Tooltip } from "@squurl/ui";
 import { X } from "lucide-react";
@@ -71,6 +71,8 @@ export interface InspectorProps {
   /** Beside the picture (glass, as built), aside (hidden) or over the picture (the overlay
    * surface, never see-through glass), round 15's option B. */
   place?: InspectorPlace | undefined;
+  /** The palette swatch's "Show items of this color" (round 14): the grid under that Color chip. */
+  onShowColor?: ((color: RGB24) => void) | undefined;
 }
 
 const host = (url: string): string => {
@@ -266,6 +268,7 @@ export function Inspector({
   similar,
   id,
   place = "beside",
+  onShowColor,
 }: InspectorProps): ReactElement {
   const title = useDraft(item?.title ?? "", item?.id, (text) => {
     const next = text.trim();
@@ -390,7 +393,9 @@ export function Inspector({
         ) : null}
         {item ? <Note item={item} onSave={onNote} /> : null}
         {item ? <InspectorText item={item} texts={imageTexts} /> : null}
-        {item && palette ? <InspectorPalette itemId={item.id} palette={palette} /> : null}
+        {item && palette ? (
+          <InspectorPalette itemId={item.id} palette={palette} onShowColor={onShowColor} />
+        ) : null}
         {item && similar ? <InspectorSimilar item={item} source={similar} /> : null}
         {item ? <Details item={item} onReveal={onReveal} /> : null}
       </div>

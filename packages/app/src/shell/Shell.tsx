@@ -7,6 +7,7 @@ import type {
   ItemID,
   ItemKind,
   ItemSort,
+  RGB24,
   SimilarState,
   Tag,
 } from "@squurl/api/types";
@@ -21,6 +22,7 @@ import {
   addToCollection,
   type Condition,
   changeState,
+  colorOf,
   deleteForever,
   emptyTrash,
   type IngestFile,
@@ -315,9 +317,17 @@ export function Shell({
       : searchWords(raw, conditions.props.catalog);
   const text = words.trim() === "" ? "" : words;
   const clearChips = conditions.setChips;
+  // A Color chip (round 14) sends `nearest_color` and shows "Closest color" in the Order; another
+  // order chosen under it re-sorts the same set and leaves the stored order as it was. A new
+  // color starts nearest first again; under a "Like" chip "Most alike" rules.
+  const chipColor = likeOf(conditions.chips) === null ? colorOf(conditions.chips) : null;
+  const [colorSort, setColorSort] = useState<{ color: RGB24; sort: ItemSort } | null>(null);
+  const colorOrder: ItemSort | null =
+    chipColor === null ? null : colorSort?.color === chipColor ? colorSort.sort : "nearest_color";
+  const sentOrder = colorOrder ?? order;
   const viewQuery = useMemo(
-    () => (mode === "library" ? queryFor(view, text, order, kinds, chipFilter) : null),
-    [mode, view, text, order, kinds, chipFilter],
+    () => (mode === "library" ? queryFor(view, text, sentOrder, kinds, chipFilter) : null),
+    [mode, view, text, sentOrder, kinds, chipFilter],
   );
   // More like this (round 14, R14-1 A): a "Like" chip makes the grid the pictures nearest to
   // one, the other conditions narrowing them. "Show 50 more" and another order are this chip's
@@ -335,7 +345,7 @@ export function Shell({
   );
   // The limit is not part of the query's key: Show 50 more asks again in place (below).
   const query = useItemQuery(client, viewQuery, likeQ);
-  const shownOrder = likeQ ? likeQ.sort : order;
+  const shownOrder = likeQ ? likeQ.sort : sentOrder;
   const [likeAnswer, setLikeAnswer] = useState<{
     state: SimilarState;
     got: number;
@@ -808,17 +818,26 @@ export function Shell({
     [likeItem, host, store],
   );
   const searchConditions = useMemo(
-    () => ({ ...conditions.props, onManageTags: manageTags, like: likeChip }),
-    [conditions.props, manageTags, likeChip],
+    () => ({
+      ...conditions.props,
+      onManageTags: manageTags,
+      like: likeChip,
+      loadColors: () =>
+        client.call("library.colors").then((answer) => answer.colors.map((c) => c.color)),
+      sampleColor: host.sampleColor,
+    }),
+    [conditions.props, manageTags, likeChip, client, host.sampleColor],
   );
   // Under a "Like" chip the View menu's Order holds "Most alike" first; another order re-sorts
   // the same set and leaves the window's stored order as it was (decision 7).
   const onOrder = useCallback(
     (o: ViewOrder) => {
       if (likeQ) setLikeAsk({ ...likeQ, sort: o === "alike" ? null : o });
+      else if (chipColor !== null)
+        setColorSort({ color: chipColor, sort: o === "alike" ? "nearest_color" : o });
       else if (o !== "alike") setOrder(o);
     },
-    [likeQ, setOrder],
+    [likeQ, chipColor, setOrder],
   );
   const setAgentsOpen = agents.setOpen;
   const openAgentsPage = useCallback(() => {
@@ -1303,6 +1322,14 @@ export function Shell({
       if (focusShown.current) closeFocus();
       setLikeAsk({ id, limit: LIKE_FIRST, sort: null });
       clearChips(addCondition(chipsNow.current, { type: "like", id }));
+    },
+    [closeFocus, clearChips],
+  );
+  // "Show items of this color" from the Inspector's palette (round 14): the grid under that chip.
+  const showColor = useCallback(
+    (color: RGB24) => {
+      if (focusShown.current) closeFocus();
+      clearChips(addCondition(chipsNow.current, { type: "color", color }));
     },
     [closeFocus, clearChips],
   );
@@ -2217,9 +2244,10 @@ export function Shell({
             searchRef={searchRef}
             size={size}
             onSize={setSize}
-            order={likeQ ? (likeQ.sort ?? "alike") : order}
+            order={likeQ ? (likeQ.sort ?? "alike") : sentOrder}
             onOrder={onOrder}
             alike={likeQ !== null}
+            closest={colorOrder !== null}
             kinds={kinds}
             onKinds={setKinds}
             onClearKinds={clearKinds}
@@ -2333,6 +2361,7 @@ export function Shell({
               onReveal={onReveal}
               imageTexts={store?.imageTexts}
               similar={similarSection}
+              onShowColor={showColor}
               onClose={closeFocus}
               id={inspector.id}
               place={inspector.place}

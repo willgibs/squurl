@@ -32,6 +32,8 @@ export const ORDER_LABELS: Record<(typeof ORDERS)[number], string> = {
 /** Under a "Like" chip the Order holds "Most alike" first (round 14, R14-1 A). */
 export type ViewOrder = ItemSort | "alike";
 export const ALIKE_LABEL = "Most alike";
+/** Under a Color chip (and no "Like" chip) the Order holds "Closest color" first (round 14). */
+export const CLOSEST_LABEL = "Closest color";
 
 /** The View menu's kinds, in its order: the menu's label and the word a sentence uses. */
 export const KINDS: readonly { id: ItemKind; label: string; word: string }[] = [

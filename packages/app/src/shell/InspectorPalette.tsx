@@ -1,9 +1,9 @@
 // The Inspector's Palette (round 10, board 3, order A): the picture's colors in the palette's
 // order, largest share first, each a 40 px swatch over its hex. A click copies the value and says
 // so under the swatch for 1.5 s; the right-click menu (or the grid's keys for a menu, Shift+F10
-// and the menu key) has Copy. "Show items of this color" waits for a color search. Shown only
-// once the picture has been read and has a palette.
-import type { PaletteEntry } from "@squurl/api/types";
+// and the menu key) has Copy and, where the window can search by color (round 14), "Show items
+// of this color". Shown only once the picture has been read and has a palette.
+import type { PaletteEntry, RGB24 } from "@squurl/api/types";
 import { Menu, MenuContent, MenuItem, Tooltip, useToast } from "@squurl/ui";
 import { type CSSProperties, type ReactElement, useEffect, useRef, useState } from "react";
 import { copyText } from "./clipboard.ts";
@@ -17,9 +17,12 @@ type Anchor = Element | { getBoundingClientRect(): DOMRect };
 export function InspectorPalette({
   itemId,
   palette,
+  onShowColor,
 }: {
   itemId: string;
   palette: readonly PaletteEntry[];
+  /** "Show items of this color": absent, the row is left out. */
+  onShowColor?: ((color: RGB24) => void) | undefined;
 }): ReactElement {
   const toasts = useToast();
   const row = useRef<HTMLDivElement>(null);
@@ -153,6 +156,17 @@ export function InspectorPalette({
             >
               Copy
             </MenuItem>
+            {onShowColor ? (
+              <MenuItem
+                onClick={() => {
+                  const color = palette[menu.index]?.color;
+                  closeMenu();
+                  if (color !== undefined) onShowColor(color);
+                }}
+              >
+                Show items of this color
+              </MenuItem>
+            ) : null}
           </MenuContent>
         ) : null}
       </Menu>

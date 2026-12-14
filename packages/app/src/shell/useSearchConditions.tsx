@@ -4,16 +4,18 @@ import type { CollectionID, ItemFilter, ItemKind, RGB24 } from "@squurl/api/type
 import {
   type Catalog,
   type Condition,
+  colorOf,
   conditionsFilter,
   fitSearches,
   liveSearches,
   remember,
+  rememberColor,
   type Search,
   type SearchClock,
   sameSearch,
 } from "@squurl/data";
 import { RailMosaic } from "@squurl/ui";
-import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { fullName } from "../collections/names.ts";
 import { PREFERENCES, perLibrary, usePreference } from "../preferences.ts";
 import { tagName } from "./labels.ts";
@@ -69,7 +71,7 @@ export function useSearchConditions(o: {
   focusSearch(): void;
   clock?: SearchClockOptions | undefined;
 }): SearchConditionsState {
-  const [chips, setChips] = useState<readonly Condition[]>(o.initial ?? []);
+  const [chips, setChipsNow] = useState<readonly Condition[]>(o.initial ?? []);
   const [dismissed, setDismissed] = useState<string | null>(null);
   const day = useDay(chips.some((c) => c.type === "added"));
   const c = o.clock;
@@ -103,6 +105,25 @@ export function useSearchConditions(o: {
   const [stored, store] = usePreference(pref);
   const recent = useMemo(() => liveSearches(stored, catalog), [stored, catalog]);
   const { mosaics, onView, setSearch, setKinds, focusSearch, view, libraryId } = o;
+  // Recent colors (round 14): each color that becomes the Color chip, by any way in, goes first.
+  const colorsPref = useMemo(
+    () => perLibrary(PREFERENCES.recentColors, o.libraryId ?? "none"),
+    [o.libraryId],
+  );
+  const [recentColors, storeColors] = usePreference(colorsPref);
+  const now = useRef({ chips, recentColors });
+  now.current = { chips, recentColors };
+  const setChips = useCallback(
+    (list: Condition[]) => {
+      const color = colorOf(list);
+      const was = now.current;
+      setChipsNow(list);
+      if (color === null || color === colorOf(was.chips) || !libraryId) return;
+      const next = rememberColor(was.recentColors, color);
+      if (JSON.stringify(next) !== JSON.stringify(was.recentColors)) storeColors(next);
+    },
+    [libraryId, storeColors],
+  );
   const scopeId = collectionOf(view);
   const scope = scopeId ? (catalog.collections.find((c) => c.id === scopeId)?.name ?? null) : null;
 
@@ -135,6 +156,7 @@ export function useSearchConditions(o: {
       scope,
       onClearScope: () => onView("all"),
       recent,
+      recentColors,
       dismissed,
       onDismissed: setDismissed,
       onRemember,
@@ -162,6 +184,8 @@ export function useSearchConditions(o: {
       scope,
       onView,
       recent,
+      recentColors,
+      setChips,
       dismissed,
       onRemember,
       onForget,

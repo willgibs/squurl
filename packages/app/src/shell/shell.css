@@ -1884,6 +1884,15 @@
 .sq-shell-search-chip:has(.sq-shell-search-chip-thumb) {
   padding-left: 4px;
 }
+/* Round 14, R14-1 A: the Color chip's swatch, 14 px with round corners. */
+.sq-shell-search-chip-swatch {
+  flex: none;
+  display: block;
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 0.5px var(--sq-line-divider);
+}
 .sq-shell-search-chip-thumb {
   flex: none;
   display: block;
@@ -2316,4 +2325,39 @@
 .sq-shell-similar-grid > button:focus-visible {
   outline: none;
   box-shadow: var(--sq-focus-ring);
+}
+
+/* Round 14, R14-1 A: the color popover in the same place (recipes §8, the board's sizes). The
+   chosen color's swatch is drawn at 72% inside its Ember ring (the accepted ring). */
+.sq-shell-search:has(.sq-shell-colors:focus-within) .sq-search {
+  box-shadow: var(--sq-focus-ring), var(--sq-glass-lift);
+}
+.sq-shell-colors {
+  right: auto;
+  box-sizing: border-box;
+  width: 304px;
+  max-width: calc(100vw - 16px);
+  padding: 16px;
+  border-radius: var(--sq-radius-float);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  outline: none;
+}
+.sq-shell-colors-head {
+  margin: 0;
+  font: var(--sq-type-label);
+  color: var(--sq-text-secondary);
+}
+.sq-shell-colors-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  min-height: 28px;
+}
+.sq-shell-colors .sq-swatch-button[aria-pressed="true"] > span {
+  transform: scale(0.72);
+}
+.sq-shell-colors-pick {
+  align-self: flex-start;
 }
