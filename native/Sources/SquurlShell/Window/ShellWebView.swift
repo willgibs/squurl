@@ -10,22 +10,6 @@ public final class ShellWebView: WKWebView {
     private(set) var lastMouseDown: NSEvent?
     private(set) var lastMouseDragged: NSEvent?
 
-    /// The page's ground under the page (no vibrancy). WebKit resolves a dynamic color once, when it
-    /// is set, so it is set again, resolved, at every change of appearance.
-    var groundsUnderPage = false {
-        didSet { applyGroundUnderPage() }
-    }
-
-    public override func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        applyGroundUnderPage()
-    }
-
-    private func applyGroundUnderPage() {
-        guard groundsUnderPage else { return }
-        underPageBackgroundColor = PageGround.resolved(for: effectiveAppearance)
-    }
-
     /// Top-left-origin point in view coordinates (CSS px at zoom 1).
     func pagePoint(_ event: NSEvent) -> CGPoint {
         let p = convert(event.locationInWindow, from: nil)

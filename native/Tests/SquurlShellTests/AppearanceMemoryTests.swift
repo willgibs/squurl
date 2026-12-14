@@ -140,6 +140,29 @@ final class AppearanceFolder {
         AppearanceMemory.remember(.dark, in: folder.url.appending(path: "gone/appearance.json"))
     }
 
+    /// Hostile bytes in the file's place are nothing remembered, never a near match or a throw.
+    @Test func hostileContentIsNothingRemembered() throws {
+        let folder = try AppearanceFolder()
+        let values = [
+            "dark ", " dark", "DARK", "\u{FF44}\u{FF41}\u{FF52}\u{FF4B}", "dark\u{0}", "da\u{7}rk",
+            "dark\n", "\u{202E}krad", "\u{200B}dark", "d\u{0430}rk",
+            String(repeating: "dark", count: 900),
+        ]
+        for value in values {
+            let data = try JSONEncoder().encode(AppearanceMemory.Stored(appearance: value))
+            try data.write(to: folder.file)
+            #expect(AppearanceMemory.load(from: folder.file) == nil, "\(value.prefix(12))")
+        }
+        for bytes: [UInt8] in [
+            Array(#"{"appearance":""#.utf8) + [0xFF, 0xFE] + Array(#""}"#.utf8),
+            [0xEF, 0xBB, 0xBF] + Array(#"{"appearance":{"appearance":"dark"}}"#.utf8),
+            Array(#"{"appearance":"#.utf8) + Array(repeating: UInt8(ascii: "["), count: 2000),
+        ] {
+            try Data(bytes).write(to: folder.file)
+            #expect(AppearanceMemory.load(from: folder.file) == nil)
+        }
+    }
+
     /// A newer build's value is not this build's to use, and is left until the page sets one.
     @Test func anUnknownValueIsKeptUntilThePageSetsOne() throws {
         let folder = try AppearanceFolder()
