@@ -30,6 +30,7 @@ describe("the table", () => {
   it("holds the card size, the library's order, the line said once, the recent searches and the appearance, whose fallbacks are the defaults", () => {
     expect(Object.values(PREFERENCES).map((p) => p.key)).toEqual([
       "grid.cardSize",
+      "rail.hidden",
       "library.order",
       "notes.imageTextSeen",
       "search.recent",
@@ -108,6 +109,23 @@ describe("a stored value", () => {
   it("that parses shows, from the host's values at the start", () => {
     expect(shown(memoryPreferences({ [SIZE.key]: '"large"' }))).toBe("large");
     expect(shown(undefined)).toBe("medium");
+  });
+});
+
+describe("the rail hidden by hand", () => {
+  it.each([
+    ["missing", undefined],
+    ["a word", '"yes"'],
+    ["a number", "1"],
+    ["not JSON", "yes"],
+  ])("%s shows the rail", (_, stored) => {
+    expect(PREFERENCES.railHidden.key).toBe("rail.hidden");
+    expect(readPreference(PREFERENCES.railHidden, stored)).toBe(false);
+  });
+
+  it("true hides it and false shows it", () => {
+    expect(readPreference(PREFERENCES.railHidden, "true")).toBe(true);
+    expect(readPreference(PREFERENCES.railHidden, "false")).toBe(false);
   });
 });
 
