@@ -51,9 +51,13 @@ describe("browserLine", () => {
     ).toBe(line);
   });
 
-  it("off and never seen says only that it is off", () => {
-    expect(browserLine({ ...chrome, enabled: false }, at)).toBe("Turned off");
-    expect(browserLine({ ...chrome, enabled: false, lastSaveAt: seen }, at)).toBe("Turned off");
+  it("off and never seen says so and names the browser", () => {
+    const line = "Off · the extension has never connected from Google Chrome";
+    expect(browserLine({ ...chrome, enabled: false }, at)).toBe(line);
+    expect(browserLine({ ...chrome, enabled: false, lastSaveAt: seen }, at)).toBe(line);
+    expect(browserLine({ id: "brave", name: "Brave", enabled: false }, at)).toBe(
+      "Off · the extension has never connected from Brave",
+    );
   });
 
   it("from a temporary place, the browser that is on and connected says why it cannot connect", () => {

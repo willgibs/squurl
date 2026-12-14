@@ -38,7 +38,7 @@ test("the rail opens Browser between Capture and Agents", async ({ page }) => {
   await settings(page).getByRole("link", { name: "Browser" }).click();
   await expect(heading(page)).toBeFocused();
   await expect(chrome(page)).not.toBeChecked();
-  await expect(line(page)).toHaveText("Turned off");
+  await expect(line(page)).toHaveText("Off · the extension has never connected from Google Chrome");
 });
 
 test("a browser is turned on and off by mouse, shown only once the core agrees", async ({
@@ -57,7 +57,7 @@ test("a browser is turned on and off by mouse, shown only once the core agrees",
   expect(await enabled(page)).toBe(true);
   await chrome(page).click();
   await expect(chrome(page)).not.toBeChecked();
-  await expect(line(page)).toHaveText("Turned off");
+  await expect(line(page)).toHaveText("Off · the extension has never connected from Google Chrome");
   expect(await enabled(page)).toBe(false);
   expect(await sent(page)).toBe(2);
 });
@@ -96,7 +96,7 @@ test("a refusal leaves the switch as it was and says why", async ({ page }) => {
     /^Could not turn on Google Chrome\. The service did not answer/,
   );
   await expect(chrome(page)).not.toBeChecked();
-  await expect(line(page)).toHaveText("Turned off");
+  await expect(line(page)).toHaveText("Off · the extension has never connected from Google Chrome");
   expect(await enabled(page)).toBe(false);
 });
 
@@ -127,7 +127,7 @@ test("from a temporary place the note leads the page and every switch is still",
   await expect(line(page).first()).toHaveText(
     "Can’t connect while Squurl runs from a temporary place",
   );
-  await expect(line(page).last()).toHaveText("Turned off");
+  await expect(line(page).last()).toHaveText("Off · the extension has never connected from Arc");
   await settings(page).getByRole("button", { name: "Show in Finder" }).dblclick();
   await expect
     .poll(() =>
@@ -226,7 +226,8 @@ test("refused because the browser is gone: the list empties, focus stays", async
     "Could not turn on Google Chrome. That browser is not on this Mac.Dismiss",
   );
   await expect(settings(page).getByText("Browsers on this Mac")).toHaveCount(0);
-  await expect(settings(page).getByText("Saves are not kept")).toBeVisible();
+  await expect(settings(page).getByText("Saves are not kept")).toHaveCount(0);
+  await expect(lookAgain(page)).toBeVisible();
   expect(await page.evaluate(() => document.activeElement === document.body)).toBe(false);
 });
 
@@ -243,4 +244,125 @@ test("from a temporary place, a browser that never connected keeps its own line"
   await expect(line(page)).toHaveText(
     "No extension found. Install it from the browser’s store, then come back.",
   );
+});
+
+const lookAgain = (page: Page) => settings(page).getByRole("button", { name: "Look again" });
+const reads = (page: Page) =>
+  page.evaluate(() => window.__settingsMock?.sent("extension.browsers") ?? -1);
+
+test("no browser: one panel in place of the list, and a double click on Look again reads once", async ({
+  page,
+}) => {
+  await open(page, () => {
+    const lib = window.__settingsMock?.library;
+    if (lib) lib.service.browsers = [];
+  });
+  const panel = settings(page).getByRole("status");
+  await expect(
+    panel.getByRole("heading", { name: "No browser on this Mac can use the extension" }),
+  ).toBeVisible();
+  await expect(panel).toContainText(
+    "Squurl’s extension works in Google Chrome, Microsoft Edge, Brave, Arc and Chromium. Install one of them, then choose Look again.",
+  );
+  await expect(settings(page).getByText("While a browser is off")).toHaveCount(0);
+  await expect(settings(page).getByText("Browsers on this Mac")).toHaveCount(0);
+  const before = await reads(page);
+  await lookAgain(page).dblclick();
+  await expect.poll(() => reads(page)).toBe(before + 1);
+  await page.waitForTimeout(300);
+  expect(await reads(page)).toBe(before + 1);
+});
+
+test("a held Return on Look again reads once", async ({ page }) => {
+  await open(page, () => {
+    const lib = window.__settingsMock?.library;
+    if (lib) lib.service.browsers = [];
+  });
+  const before = await reads(page);
+  await lookAgain(page).focus();
+  await page.keyboard.down("Enter");
+  for (let i = 0; i < 4; i++) await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect.poll(() => reads(page)).toBe(before + 1);
+  await page.waitForTimeout(300);
+  expect(await reads(page)).toBe(before + 1);
+});
+
+test("a browser that appears before Look again replaces the panel with the list", async ({
+  page,
+}) => {
+  await open(page, () => {
+    const lib = window.__settingsMock?.library;
+    if (lib) lib.service.browsers = [];
+  });
+  await expect(lookAgain(page)).toBeVisible();
+  await page.evaluate(() => {
+    const lib = window.__settingsMock?.library;
+    if (lib) lib.service.browsers = [{ id: "brave", name: "Brave", enabled: false }];
+  });
+  await lookAgain(page).click();
+  await expect(lookAgain(page)).toHaveCount(0);
+  await expect(settings(page).getByRole("switch", { name: "Brave, extension" })).toBeVisible();
+  await expect(line(page)).toHaveText("Off · the extension has never connected from Brave");
+  await expect(settings(page).getByText("While a browser is off")).toBeVisible();
+});
+
+test("a long browser name ends the new line in an ellipsis, on one line", async ({ page }) => {
+  await open(page, () => {
+    const lib = window.__settingsMock?.library;
+    if (lib) {
+      lib.service.browsers = [
+        { id: "arc", name: `Browser ${"with a very long name ".repeat(8)}end`, enabled: false },
+      ];
+    }
+  });
+  const clip = settings(page).locator(".sq-browser-line-clip");
+  await expect(clip).toBeVisible();
+  const box = await clip.evaluate((el) => ({
+    clipped: el.scrollWidth > el.clientWidth,
+    ellipsis: getComputedStyle(el).textOverflow,
+    height: el.getBoundingClientRect().height,
+  }));
+  expect(box.clipped).toBe(true);
+  expect(box.ellipsis).toBe("ellipsis");
+  expect(box.height).toBeLessThan(24);
+});
+
+test("Look again is still while its read is on its way, and keeps its label", async ({ page }) => {
+  await open(page, () => {
+    const lib = window.__settingsMock?.library;
+    if (lib) lib.service.browsers = [];
+  });
+  const before = await reads(page);
+  await page.evaluate(() => window.__settingsMock?.hold("extension.browsers"));
+  await lookAgain(page).focus();
+  await page.keyboard.press("Enter");
+  await expect.poll(() => reads(page)).toBe(before + 1);
+  await page.keyboard.press("Enter");
+  await lookAgain(page).click();
+  await expect(lookAgain(page)).toBeEnabled();
+  await expect(lookAgain(page)).toHaveText("Look again");
+  await page.waitForTimeout(300);
+  expect(await reads(page)).toBe(before + 1);
+  await page.evaluate(() => window.__settingsMock?.release("extension.browsers"));
+  await expect(lookAgain(page)).toBeVisible();
+  // Answered, it reads again (a clicked button takes no focus in WebKit: focus it again).
+  await lookAgain(page).focus();
+  await page.keyboard.press("Enter");
+  await expect.poll(() => reads(page)).toBe(before + 2);
+});
+
+test("when the list replaces the panel, focus goes to the page's heading", async ({ page }) => {
+  await open(page, () => {
+    const lib = window.__settingsMock?.library;
+    if (lib) lib.service.browsers = [];
+  });
+  await page.evaluate(() => {
+    const lib = window.__settingsMock?.library;
+    if (lib) lib.service.browsers = [{ id: "brave", name: "Brave", enabled: false }];
+  });
+  await lookAgain(page).focus();
+  await page.keyboard.press("Enter");
+  await expect(settings(page).getByRole("switch", { name: "Brave, extension" })).toBeVisible();
+  await expect(heading(page)).toBeFocused();
 });
