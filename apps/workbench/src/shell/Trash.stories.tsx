@@ -93,10 +93,11 @@ async function fill(
     0,
     Math.max(0, IN_TRASH - trashCount),
   );
-  const mover = agent
-    ? createCoreClient(inProcessTransport(library.connect({ name: agent, kind: "agent" })))
-    : client;
+  // The agent leaves once it has moved them, as an app that finished its work does.
+  const session = agent ? library.connect({ name: agent, kind: "agent" }) : null;
+  const mover = session ? createCoreClient(inProcessTransport(session)) : client;
   await mover.call("items.trash", { ids: moved });
+  session?.close();
   library.advanceClock(AGO);
   return moved;
 }
@@ -197,6 +198,12 @@ export const DaysLeft: Story = {
 /** Board R13-2 w1: an agent moved the card there; its caption names the app over the days left. */
 export const MovedByAnApp: Story = {
   args: { agent: "Claude Desktop", drive: async () => hover(await until(() => movedCard())) },
+};
+
+/** NOT DRAWN: the two lines on a card in the window at its smallest. */
+export const MovedByAnAppSmallest: Story = {
+  ...MovedByAnApp,
+  tags: ["snap-width-720", "snap-height-500"],
 };
 
 /** NOT DRAWN: a name of 120 characters is cut with an ellipsis, as the days never are. */
