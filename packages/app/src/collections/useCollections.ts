@@ -48,6 +48,8 @@ export interface CollectionsController {
   rename(c: Collection, name: string): Promise<void>;
   setColor(c: Collection, hex: HexColor | null): Promise<void>;
   setCover(c: Collection, item: ItemID | null): Promise<void>;
+  /** Moves `c` into `parent` (one level only), or to the top level for null (R17-3 d9). */
+  nest(c: Collection, parent: Collection | null): Promise<void>;
   /** Moves `c` to `toIndex` in `shown` (the order on screen). */
   move(c: Collection, shown: readonly Collection[], toIndex: number): Promise<void>;
   /** Deletes `c` and the collections inside it (`all` is the list it is in). */
@@ -198,6 +200,19 @@ export function useCollections({
     [change, client],
   );
 
+  const nest = useCallback(
+    (c: Collection, parent: Collection | null) =>
+      change(
+        "Could not move the collection",
+        null,
+        () => updateCollection(client, c.id, { parentId: parent?.id ?? null }),
+        parent
+          ? `Moved ${displayName(c)} into ${displayName(parent)}`
+          : `Moved ${displayName(c)} to the top level`,
+      ),
+    [change, client],
+  );
+
   const move = useCallback(
     async (c: Collection, shown: readonly Collection[], toIndex: number) => {
       const plan = reorderPlan(shown, c.id, toIndex);
@@ -258,6 +273,7 @@ export function useCollections({
       rename,
       setColor,
       setCover,
+      nest,
       move,
       remove,
     }),
@@ -272,6 +288,7 @@ export function useCollections({
       rename,
       setColor,
       setCover,
+      nest,
       move,
       remove,
     ],

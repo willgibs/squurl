@@ -14,6 +14,7 @@ import {
   MenuContent,
   MenuItem,
   MenuSeparator,
+  MenuSubmenu,
   MenuTrigger,
   modalOpen,
   Popover,
@@ -341,6 +342,8 @@ export function CollectionsView(p: CollectionsViewProps): ReactElement {
             onColor={() => setColorFor(menu.collection)}
             onResetCover={() => void ctl.setCover(menu.collection, null)}
             onMove={(d) => moveBy(menu.collection, d)}
+            all={p.collections}
+            onNest={(parent) => void ctl.nest(menu.collection, parent)}
             onDelete={() => remove(menu.collection)}
           />
         ) : null}
@@ -641,6 +644,12 @@ function NewCollectionCard({
 
 // ------------------------------------------------------------------ menus
 
+const tick = (on: boolean): ReactElement => (
+  <span className="sq-menu-check" aria-hidden="true">
+    {on ? <Icon icon={Check} size={14} /> : null}
+  </span>
+);
+
 function CollectionMenu({
   state,
   canMove,
@@ -652,6 +661,8 @@ function CollectionMenu({
   onColor,
   onResetCover,
   onMove,
+  all,
+  onNest,
   onDelete,
 }: {
   state: MenuState;
@@ -664,9 +675,16 @@ function CollectionMenu({
   onColor(): void;
   onResetCover(): void;
   onMove(delta: number): void;
+  /** Every collection, for Move into. */
+  all: readonly Collection[];
+  onNest(parent: Collection | null): void;
   onDelete(): void;
 }): ReactElement {
   const c = state.collection;
+  // Move into: the collections at the top level (one level of nesting: a collection inside
+  // another cannot take one), without this one, its own parent checked. Dimmed for a parent.
+  const holdsOthers = all.some((x) => x.parentId === c.id);
+  const into = all.filter((x) => x.id !== c.id && !x.parentId);
   // Rename and Colour move focus on themselves; everything else gives it back to the card.
   const keep = useRef(false);
   return (
@@ -707,7 +725,35 @@ function CollectionMenu({
             Move later
           </MenuItem>
         </>
-      ) : null}
+      ) : (
+        <MenuSeparator />
+      )}
+      <MenuSubmenu label="Move into" disabled={holdsOthers}>
+        <MenuItem
+          icon={tick(!c.parentId)}
+          checked={!c.parentId}
+          checkbox
+          disabled={!c.parentId}
+          onClick={() => onNest(null)}
+        >
+          Top level
+        </MenuItem>
+        {into.length > 0 ? <MenuSeparator /> : null}
+        {into.map((x) => (
+          <MenuItem
+            key={x.id}
+            icon={tick(x.id === c.parentId)}
+            checked={x.id === c.parentId}
+            checkbox
+            label={displayName(x)}
+            onClick={() => {
+              if (x.id !== c.parentId) onNest(x);
+            }}
+          >
+            {displayName(x)}
+          </MenuItem>
+        ))}
+      </MenuSubmenu>
       <MenuSeparator />
       <MenuItem shortcut="⌫" onClick={onDelete}>
         Delete collection
