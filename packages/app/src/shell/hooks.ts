@@ -4,6 +4,8 @@ import {
   type LibrarySnapshot,
   LibraryStore,
   type LibraryStoreOptions,
+  type LikeAsk,
+  SimilarQuery,
   type ViewQuery,
 } from "@squurl/data";
 import { useEffect, useState, useSyncExternalStore } from "react";
@@ -34,9 +36,17 @@ export function useLibrary(
   return { store, snap };
 }
 
-/** One live query per view and search; disposed when either changes. */
-export function useItemQuery(client: CoreClient, query: ViewQuery | null): ItemQuery | null {
-  const key = query ? JSON.stringify(query) : "";
+/**
+ * One live query per view and search; disposed when either changes. With `like`, the list is
+ * the pictures nearest to one (More like this), the view's filter narrowing them.
+ */
+export function useItemQuery(
+  client: CoreClient,
+  query: ViewQuery | null,
+  like: LikeAsk | null = null,
+): ItemQuery | null {
+  // A larger limit asks again in place (`SimilarQuery.more`), so it is not part of the key.
+  const key = query ? JSON.stringify([query, like && { id: like.id, sort: like.sort }]) : "";
   const [current, setCurrent] = useState<ItemQuery | null>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: keyed by the query's JSON.
   useEffect(() => {
@@ -44,7 +54,7 @@ export function useItemQuery(client: CoreClient, query: ViewQuery | null): ItemQ
       setCurrent(null);
       return;
     }
-    const q = new ItemQuery(client, query);
+    const q = like ? new SimilarQuery(client, query, like) : new ItemQuery(client, query);
     setCurrent(q);
     return () => q.dispose();
   }, [client, key]);

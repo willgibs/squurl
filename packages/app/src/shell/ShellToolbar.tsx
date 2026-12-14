@@ -1,4 +1,4 @@
-import type { ItemKind, ItemSort } from "@squurl/api/types";
+import type { ItemKind } from "@squurl/api/types";
 import {
   AgentCapsule,
   AgentMark,
@@ -49,7 +49,15 @@ import { type AgentsAtWork, AgentsPopoverContent } from "./AgentsPopover.tsx";
 import { AGENTS_PAUSED, agentIsVerb, agentsConnected, agentsWorking } from "./messages.ts";
 import { SearchCapsule, type SearchConditions } from "./SearchCapsule.tsx";
 import { type ToolbarFold, toolbarFold } from "./toolbarFold.ts";
-import { type CardSize, KINDS, type Mode, ORDER_LABELS, ORDERS } from "./views.ts";
+import {
+  ALIKE_LABEL,
+  type CardSize,
+  KINDS,
+  type Mode,
+  ORDER_LABELS,
+  ORDERS,
+  type ViewOrder,
+} from "./views.ts";
 
 const MODES: { id: Mode; label: string; href: string }[] = [
   { id: "library", label: "Library", href: "#library" },
@@ -88,8 +96,10 @@ export interface ShellToolbarProps {
   size: CardSize;
   onSize(size: CardSize): void;
   /** The library's order and the kinds it shows: one choice for the whole window. */
-  order: ItemSort;
-  onOrder(order: ItemSort): void;
+  order: ViewOrder;
+  onOrder(order: ViewOrder): void;
+  /** A "Like" chip is on: "Most alike" stands first in the Order. */
+  alike?: boolean;
   kinds: readonly ItemKind[];
   onKinds(kinds: readonly ItemKind[]): void;
   /** The chip's remove button: every kind again. */
@@ -212,6 +222,15 @@ export const ShellToolbar = memo(function ShellToolbar(p: ShellToolbarProps): Re
                 <MenuContent align="end" className="sq-shell-view-menu">
                   <MenuGroup>
                     <MenuGroupLabel>Order</MenuGroupLabel>
+                    {p.alike ? (
+                      <MenuItem
+                        icon={tick(p.order === "alike")}
+                        checked={p.order === "alike"}
+                        onClick={() => p.onOrder("alike")}
+                      >
+                        {ALIKE_LABEL}
+                      </MenuItem>
+                    ) : null}
                     {ORDERS.map((o) => (
                       <MenuItem
                         key={o}

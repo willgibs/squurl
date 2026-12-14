@@ -28,7 +28,7 @@ describe("the Like condition", () => {
     expect(two).toEqual([b, tag]);
     expect(removeCondition(two, b)).toEqual([tag]);
     expect(likeOf([tag])).toBeNull();
-    expect(removeLabel(a, "Harbor poster")).toBe("Like: Harbor poster. Remove");
+    expect(removeLabel(a, "Like Harbor poster")).toBe("Like Harbor poster. Remove");
   });
 
   it("is the call's id, not part of its filter", () => {

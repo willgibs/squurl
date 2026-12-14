@@ -84,6 +84,8 @@ export interface ItemMenuActions {
   reveal?(ids: readonly ItemID[]): void;
   openFile?(id: ItemID): void;
   defaultApp?(id: ItemID): Promise<string | null>;
+  /** The pictures nearest to this one, as a search (More like this). */
+  moreLike?(id: ItemID): void;
 }
 
 export interface ItemMenuProps {
@@ -216,6 +218,7 @@ export function ItemMenu(p: ItemMenuProps): ReactElement {
       share: !!actions?.share,
       reveal: !!actions?.reveal,
       openFile: !!actions?.openFile,
+      similar: !!actions?.moreLike,
     },
     files: counts ? counts.files.length : null,
     shareable: counts ? counts.files.length + counts.links.length : null,
@@ -247,6 +250,9 @@ export function ItemMenu(p: ItemMenuProps): ReactElement {
       }
       case "quickLook":
         actions?.quickLook?.();
+        return;
+      case "moreLike":
+        if (item) actions?.moreLike?.(item.id);
         return;
       case "copy":
         actions?.copy?.(item ? [item.id] : (counts?.files ?? []));

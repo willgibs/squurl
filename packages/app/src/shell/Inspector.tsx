@@ -1,5 +1,5 @@
 // The focused view's inspector (recipes §6, round 10 order A): the title (editable, wrapping),
-// Link or Source, Tags, Collections, Note, Text in image (round 12), Palette and Details. The title
+// Link or Source, Tags, Collections, Note, Text in image (round 12), Palette, Similar (round 14) and Details. The title
 // row stays; the rest scrolls as one. Link and post items show their own address under "Link"
 // (round 9, A).
 import type { Collection, Item, ItemID, Tag as TagRecord } from "@squurl/api/types";
@@ -30,6 +30,7 @@ import { addedWords, fileWords, hasLength, kindWords, lengthWords, sizeWords } f
 import { useDraft, useGrow } from "./draft.ts";
 import { InspectorCollections } from "./InspectorCollections.tsx";
 import { InspectorPalette } from "./InspectorPalette.tsx";
+import { InspectorSimilar, type SimilarSource } from "./InspectorSimilar.tsx";
 import { InspectorTags } from "./InspectorTags.tsx";
 import { InspectorText } from "./InspectorText.tsx";
 import { cleanName } from "./labels.ts";
@@ -62,6 +63,8 @@ export interface InspectorProps {
   /** The text read in pictures, kept by the data layer (the shell's library). */
   imageTexts?: ImageTextStore | null | undefined;
   onClose(): void;
+  /** The "Similar" section's four nearest and "More like this" (round 14); absent: no section. */
+  similar?: SimilarSource | undefined;
 }
 
 const host = (url: string): string => {
@@ -254,6 +257,7 @@ export function Inspector({
   onReveal,
   imageTexts,
   onClose,
+  similar,
 }: InspectorProps): ReactElement {
   const title = useDraft(item?.title ?? "", item?.id, (text) => {
     const next = text.trim();
@@ -367,6 +371,7 @@ export function Inspector({
         {item ? <Note item={item} onSave={onNote} /> : null}
         {item ? <InspectorText item={item} texts={imageTexts} /> : null}
         {item && palette ? <InspectorPalette itemId={item.id} palette={palette} /> : null}
+        {item && similar ? <InspectorSimilar item={item} source={similar} /> : null}
         {item ? <Details item={item} onReveal={onReveal} /> : null}
       </div>
     </aside>

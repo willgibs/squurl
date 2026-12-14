@@ -1,0 +1,80 @@
+// The Inspector's "Similar" section (round 14, R14-1 A, w2; recipes §6 `.similar`): the four
+// pictures nearest to this one in the library, shown whole at 64 px on their own color, and
+// "More like this" at the title's right. Left out when the item has no picture or the core
+// answers no rows.
+import type { Item, ItemID } from "@squurl/api/types";
+import { hasPicture } from "@squurl/data";
+import { type ReactElement, useEffect, useState } from "react";
+import { itemLabel } from "./labels.ts";
+
+/** What the section asks of the shell. */
+export interface SimilarSource {
+  /** The nearest four's records, nearest first. */
+  load(id: ItemID): Promise<readonly Item[]>;
+  srcOf(item: Item): string | undefined;
+  /** Opens one of the four in the focused view. */
+  onOpen(item: Item): void;
+  /** The grid with a "Like" chip for this picture. */
+  onMore(id: ItemID): void;
+}
+
+const hex = (c: number | null | undefined): string | undefined =>
+  c === null || c === undefined ? undefined : `#${c.toString(16).padStart(6, "0")}`;
+
+export function InspectorSimilar({
+  item,
+  source,
+}: {
+  item: Item;
+  source: SimilarSource;
+}): ReactElement | null {
+  const [near, setNear] = useState<{ id: ItemID; items: readonly Item[] } | null>(null);
+  const picture = hasPicture(item);
+  // Asked again when the item is read (its analysis changes) or another item is shown.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: keyed by the item and its analysis.
+  useEffect(() => {
+    if (!picture) return;
+    let live = true;
+    source.load(item.id).then(
+      (items) => live && setNear({ id: item.id, items }),
+      () => live && setNear({ id: item.id, items: [] }),
+    );
+    return () => {
+      live = false;
+    };
+  }, [source, item.id, item.analysis, picture]);
+  if (!picture || near?.id !== item.id || near.items.length === 0) return null;
+  return (
+    <section className="sq-sheet-section sq-shell-similar" aria-labelledby="sq-inspector-similar">
+      <h3>
+        <span id="sq-inspector-similar">Similar</span>
+        <button
+          type="button"
+          className="sq-unbutton sq-shell-link"
+          onClick={(e) => e.detail <= 1 && source.onMore(item.id)}
+        >
+          More like this
+        </button>
+      </h3>
+      <div className="sq-shell-similar-grid">
+        {near.items.map((n) => {
+          const src = source.srcOf(n);
+          return (
+            <button
+              key={n.id}
+              type="button"
+              className="sq-unbutton"
+              aria-label={itemLabel(n)}
+              style={{ background: hex(n.color) }}
+              onClick={(e) => e.detail <= 1 && source.onOpen(n)}
+            >
+              {src ? (
+                <img className="sq-shell-thumb-img" src={src} alt="" draggable={false} />
+              ) : null}
+            </button>
+          );
+        })}
+      </div>
+    </section>
+  );
+}

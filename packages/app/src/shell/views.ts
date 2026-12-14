@@ -29,6 +29,10 @@ export const ORDER_LABELS: Record<(typeof ORDERS)[number], string> = {
   most_viewed: "Most viewed",
 };
 
+/** Under a "Like" chip the Order holds "Most alike" first (round 14, R14-1 A). */
+export type ViewOrder = ItemSort | "alike";
+export const ALIKE_LABEL = "Most alike";
+
 /** The View menu's kinds, in its order: the menu's label and the word a sentence uses. */
 export const KINDS: readonly { id: ItemKind; label: string; word: string }[] = [
   { id: "image", label: "Images", word: "images" },

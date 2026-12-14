@@ -258,7 +258,7 @@ export const LIKE_UNTITLED = "this picture";
 /** What a screen reader says for a chip's remove control: "Tag: poster. Remove". */
 export function removeLabel(c: Condition, name: string): string {
   if (c.type === "untagged") return `${FORM_LABELS.untagged}. Remove`;
-  if (c.type === "like") return `Like: ${name}. Remove`;
+  if (c.type === "like") return `${name}. Remove`;
   return `${FORM_LABELS[FORM_OF[c.type]]}: ${name}. Remove`;
 }
 

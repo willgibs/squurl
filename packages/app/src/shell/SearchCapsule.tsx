@@ -16,6 +16,7 @@ import {
   FORM_TEXT,
   FORMS,
   type Form,
+  LIKE_UNTITLED,
   removeCondition,
   removeLabel,
   type Search,
@@ -89,6 +90,8 @@ export interface SearchConditions {
   onClearAll(): void;
   /** "Manage tags…" at the foot of the list of tags: opens Settings at Tags (R16-2). */
   onManageTags?: (() => void) | undefined;
+  /** The picture a "Like" chip stands for (round 14): its title and its card image. */
+  like?: { title: string | null; src: string | undefined; color: string } | null | undefined;
 }
 
 export interface SearchCapsuleProps extends SearchConditions {
@@ -128,6 +131,14 @@ const items = (n: number) => `${n} ${n === 1 ? "item" : "items"}`;
 
 function iconOf(c: Condition, p: SearchConditions, kindIcon: LucideIcon): ReactNode {
   if (c.type === "collection") return p.markOf(c.id);
+  if (c.type === "like")
+    return (
+      <span className="sq-shell-search-chip-thumb" style={{ background: p.like?.color }}>
+        {p.like?.src ? (
+          <img className="sq-shell-thumb-img" src={p.like.src} alt="" draggable={false} />
+        ) : null}
+      </span>
+    );
   if (c.type === "kinds") return <Icon icon={kindIcon} size={14} />;
   const form: Form = c.type === "tag" ? "tag" : c.type === "added" ? "added" : "untagged";
   return <Icon icon={FORM_ICONS[form]} size={14} />;
@@ -214,11 +225,19 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
   const kindsCondition: Condition | null =
     p.kinds.length > 0 ? { type: "kinds", kinds: [...p.kinds] } : null;
   const ordered: Shown[] = [];
-  const lead: Condition[] = p.chips.filter((c) => c.type === "tag" || c.type === "collection");
+  // The "Like" chip leads (round 14, w5: the tag chip after it).
+  const lead: Condition[] = p.chips.filter(
+    (c) => c.type === "like" || c.type === "tag" || c.type === "collection",
+  );
   for (const c of lead
     .concat(kindsCondition ? [kindsCondition] : [])
     .concat(p.chips.filter((c) => c.type === "added" || c.type === "untagged"))) {
-    const name = c.type === "kinds" ? kindsChip(p.kinds) : conditionName(c, p.catalog, p.clock);
+    const name =
+      c.type === "kinds"
+        ? kindsChip(p.kinds)
+        : c.type === "like"
+          ? `Like ${p.like?.title || LIKE_UNTITLED}`
+          : conditionName(c, p.catalog, p.clock);
     if (name !== null) ordered.push({ condition: c, name });
   }
   const all = (): Search => ({

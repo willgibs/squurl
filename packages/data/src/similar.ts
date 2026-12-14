@@ -88,14 +88,24 @@ export function sortRows(
 export class SimilarQuery extends ItemQuery {
   /** The core's last answer: `ready`, `pending` or `none`; null until it has answered. */
   state: SimilarState | null = null;
+  /** How many rows the last answer held. */
+  got = 0;
   private readonly stateListeners = new Set<() => void>();
 
   constructor(
     client: CoreClient,
     query: ViewQuery,
-    readonly like: LikeAsk,
+    /** What it asks; "Show 50 more" raises the limit in place (`more`). */
+    public like: LikeAsk,
   ) {
     super(client, query);
+  }
+
+  /** Asks again with a larger limit; the new rows replace the old, the grid kept where it is. */
+  more(limit: number): Promise<void> {
+    if (limit === this.like.limit) return Promise.resolve();
+    this.like = { ...this.like, limit };
+    return this.refresh();
   }
 
   protected override async fetchPage(): Promise<ItemsQueryResult> {
@@ -106,6 +116,7 @@ export class SimilarQuery extends ItemQuery {
     });
     const rows = this.like.sort ? await this.sorted(res.rows, this.like.sort) : res.rows;
     this.state = res.state;
+    this.got = rows.length;
     for (const l of this.stateListeners) l();
     return { rows, total: rows.length, cursor: null };
   }
