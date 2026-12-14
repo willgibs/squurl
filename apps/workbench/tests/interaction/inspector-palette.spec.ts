@@ -124,15 +124,14 @@ test("Tab reaches the next swatch and Return copies it", async ({ page, browserN
   await expect(page.locator(".sq-tooltip").filter({ hasText: "Copied #1F2A44" })).toBeVisible();
 });
 
-test("the right-click menu has Copy, and only Copy", async ({ page }) => {
+test("the right-click menu has Copy, then Show items of this color", async ({ page }) => {
   await openStory(page, "app-inspector--edit");
   await swatch(page, "#D9C7A3").click({ button: "right" });
   const menu = page.getByRole("menu", { name: "#D9C7A3" });
-  await expect(menu.getByRole("menuitem")).toHaveText(["Copy"]);
+  await expect(menu.getByRole("menuitem")).toHaveText(["Copy", "Show items of this color"]);
   await menu.getByRole("menuitem", { name: "Copy" }).click();
   await expect.poll(() => copied(page)).toEqual(["#D9C7A3"]);
   await expect(menu).toBeHidden();
-  // Only "Copy": "Show items of this color" waits for a color search.
   await expect(page.locator(".sq-tooltip").filter({ hasText: "Copied #D9C7A3" })).toBeVisible();
 });
 
@@ -229,4 +228,20 @@ test("in the focused view a swatch's menu opened by keyboard keeps its keys", as
   await expect(count).not.toHaveText(before ?? "");
   await page.keyboard.press("Escape");
   await expect(page.locator(".sq-morph[data-open]")).toHaveCount(0);
+});
+
+test("Show items of this color closes the focused view and shows the grid under that chip", async ({
+  page,
+}) => {
+  await openStory(page, "app-inspector--edit");
+  await swatch(page, "#F05A28").click({ button: "right" });
+  await page
+    .getByRole("menu", { name: "#F05A28" })
+    .getByRole("menuitem", { name: "Show items of this color" })
+    .click();
+  await expect(panel(page)).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Color: F05A28. Remove", exact: true }),
+  ).toBeVisible();
+  expect(await copied(page)).toEqual([]);
 });

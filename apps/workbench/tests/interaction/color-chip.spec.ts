@@ -1,0 +1,222 @@
+import { expect, type Page, test } from "@playwright/test";
+import type { ItemFilter, ItemSort } from "@squurl/api/types";
+import { openStory } from "../helpers/story.ts";
+
+// Color as a search condition (round 14, R14-1 A) on the mock core: the popover's ways in, the
+// chip, Recent, the typed form, the sampler through a fake host only, and "Closest color".
+
+const input = (page: Page) => page.locator("input[aria-label='Search this view']");
+const popover = (page: Page) => page.locator(".sq-shell-colors");
+const chip = (page: Page) =>
+  page.locator(".sq-search .sq-shell-search-chip").filter({ hasText: /^Color [0-9A-F]{6}$/ });
+const section = (page: Page, heading: string) =>
+  popover(page).locator(`h3:text-is("${heading}") + *`);
+const swatchesOf = (page: Page, heading: string) =>
+  section(page, heading).locator(".sq-swatch-button");
+const shown = (page: Page) =>
+  page.evaluate(() => {
+    const ctl = window.__squurlShell?.grid?.controller;
+    if (!ctl) return [] as string[];
+    return Array.from({ length: ctl.rows.count }, (_, i) => String(ctl.rows.idAt(i)));
+  });
+/** What the core answers for a filter and an order (the window's rows must equal it). */
+const answer = (page: Page, filter: ItemFilter, sort: ItemSort) =>
+  page.evaluate(
+    async ([filter, sort]) => {
+      const c = window.__colorMock?.client;
+      const r = await c?.call("items.query", { filter, sort, limit: 200 });
+      return (r?.rows ?? []).map((row) => String(row[0]));
+    },
+    [filter, sort] as const,
+  );
+const libraryColors = (page: Page) =>
+  page.evaluate(async () => {
+    const r = await window.__colorMock?.client.call("library.colors");
+    return (r?.colors ?? []).map((c) => `#${c.color.toString(16).padStart(6, "0").toUpperCase()}`);
+  });
+const hexNumber = (hex: string) => Number.parseInt(hex.slice(1), 16);
+
+async function open(page: Page, story: string): Promise<void> {
+  await openStory(page, `app-color--${story}`);
+  await page.waitForFunction(() => !document.querySelector("[data-settling]"));
+}
+async function addColor(page: Page): Promise<void> {
+  await input(page).click();
+  await page.locator(".sq-shell-suggest-form", { hasText: /^Color$/ }).click();
+  await expect(popover(page)).toBeVisible();
+}
+
+test("Color in Add a condition opens the popover; a swatch makes the chip, nearest first", async ({
+  page,
+}) => {
+  await open(page, "plain");
+  await addColor(page);
+  const colors = await libraryColors(page);
+  expect(colors.length).toBeGreaterThan(1);
+  await expect(swatchesOf(page, "Colors in your library")).toHaveCount(colors.length);
+  // Each swatch is named by its hex with "#", heaviest first.
+  for (const [i, hex] of colors.entries())
+    await expect(swatchesOf(page, "Colors in your library").nth(i)).toHaveAccessibleName(hex);
+  await expect(popover(page).getByRole("button", { name: "Pick a color on screen…" })).toHaveCount(
+    0,
+  );
+  const hex = colors[1] as string;
+  await swatchesOf(page, "Colors in your library").nth(1).click();
+  await expect(popover(page)).toHaveCount(0);
+  await expect(chip(page)).toHaveText(`Color ${hex.slice(1)}`);
+  await expect(input(page)).toBeFocused();
+  const want = await answer(page, { color: hexNumber(hex) }, "nearest_color");
+  expect(want.length).toBeGreaterThan(0);
+  await expect.poll(() => shown(page)).toEqual(want);
+});
+
+test("the chip's click opens the popover with its color ringed; × and ⌫ remove it", async ({
+  page,
+}) => {
+  await open(page, "chip");
+  const hex = `#${((await chip(page).textContent()) ?? "").slice(6)}`;
+  await chip(page).locator(".sq-shell-search-chip-open").click();
+  const ringed = popover(page).locator(".sq-swatch-button[aria-pressed='true']");
+  await expect(ringed).toHaveCount(1);
+  await expect(ringed).toHaveAccessibleName(hex);
+  await page.keyboard.press("Escape");
+  await expect(popover(page)).toHaveCount(0);
+  await expect(input(page)).toBeFocused();
+
+  await page.getByRole("button", { name: `Color: ${hex.slice(1)}. Remove`, exact: true }).click();
+  await expect(chip(page)).toHaveCount(0);
+  await expect.poll(() => shown(page)).toEqual(await answer(page, {}, "newest"));
+
+  await addColor(page);
+  await swatchesOf(page, "Colors in your library").first().click();
+  await expect(chip(page)).toHaveCount(1);
+  await page.keyboard.press("Backspace");
+  await expect(chip(page)).toHaveCount(0);
+});
+
+test("Recent lists the colors chosen, newest first; a click outside closes the popover", async ({
+  page,
+}) => {
+  await open(page, "chip");
+  await chip(page).locator(".sq-shell-search-chip-open").click();
+  await expect(popover(page).locator("h3", { hasText: "Recent" })).toHaveCount(0);
+  const colors = await libraryColors(page);
+  await swatchesOf(page, "Colors in your library").nth(2).click();
+  await chip(page).locator(".sq-shell-search-chip-open").click();
+  await swatchesOf(page, "Colors in your library").nth(4).click();
+  await chip(page).locator(".sq-shell-search-chip-open").click();
+  const recent = swatchesOf(page, "Recent");
+  await expect(recent).toHaveCount(2);
+  await expect(recent.nth(0)).toHaveAccessibleName(colors[4] as string);
+  await expect(recent.nth(1)).toHaveAccessibleName(colors[2] as string);
+  await expect(recent.nth(0)).toHaveAttribute("aria-pressed", "true");
+  await page.locator(".sq-shell-grid").click({ position: { x: 5, y: 5 } });
+  await expect(popover(page)).toHaveCount(0);
+});
+
+test("color: with six hex digits makes the chip; a beginning offers Choose a color…", async ({
+  page,
+}) => {
+  await open(page, "typed");
+  const rows = page.locator(".sq-shell-suggest [role='option']");
+  await expect(rows).toHaveText(["F05A28", "Choose a color…"]);
+  await page.keyboard.press("Enter");
+  await expect(chip(page)).toHaveText("Color F05A28");
+  await expect(input(page)).toHaveValue("");
+
+  await input(page).fill("poster color:#f0");
+  await expect(rows).toHaveText(["Choose a color…"]);
+  await page.keyboard.press("Enter");
+  await expect(popover(page)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(input(page)).toHaveValue("poster color:#f0");
+
+  // Anything else stays words: no list.
+  await input(page).fill("color:red");
+  await expect(page.locator(".sq-shell-suggest")).toHaveCount(0);
+});
+
+test("Pick a color on screen… asks the host's sampler; a cancel changes nothing", async ({
+  page,
+}) => {
+  await open(page, "popover");
+  const pick = popover(page).getByRole("button", { name: "Pick a color on screen…" });
+  await page.evaluate(() => {
+    if (window.__hostMock) window.__hostMock.sampled = null;
+  });
+  const before = await chip(page).textContent();
+  await pick.click();
+  await expect.poll(() => page.evaluate(() => window.__hostMock?.calls.length)).toBe(1);
+  await expect(popover(page)).toBeVisible();
+  await expect(chip(page)).toHaveText(before ?? "");
+
+  await page.evaluate(() => {
+    if (window.__hostMock) window.__hostMock.sampled = 0x16d85e;
+  });
+  await pick.click();
+  await expect(chip(page)).toHaveText("Color 16D85E");
+  await expect(popover(page)).toHaveCount(0);
+  expect(await page.evaluate(() => window.__hostMock?.calls)).toEqual([
+    ["sampleColor", ""],
+    ["sampleColor", ""],
+  ]);
+});
+
+test("a library with no colors read says so; a color with no pictures shows No results", async ({
+  page,
+}) => {
+  await open(page, "no-colors-read");
+  await expect(popover(page).locator("h3")).toHaveText(["Colors in your library"]);
+  await expect(popover(page).getByText("No colors read yet.")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await input(page).fill("color:F05A28");
+  await page.keyboard.press("Enter");
+  await expect(chip(page)).toHaveText("Color F05A28");
+  await expect(page.getByText("No results")).toBeVisible();
+  await expect(page.locator(".sq-button", { hasText: "Clear search" })).toBeVisible();
+});
+
+test("Closest color leads the Order; another order re-sorts the same set, not the stored one", async ({
+  page,
+}) => {
+  await open(page, "chip");
+  const color = hexNumber(`#${((await chip(page).textContent()) ?? "").slice(6)}`);
+  const nearest = await answer(page, { color }, "nearest_color");
+  await expect.poll(() => shown(page)).toEqual(nearest);
+  const stored = () =>
+    page.evaluate(() => window.__storyPreferencesKept?.initial["library.order"] ?? null);
+  const before = await stored();
+  const view = page.getByRole("button", { name: "View" });
+  const menu = page.locator(".sq-shell-view-menu");
+  await view.click();
+  await expect(menu.getByRole("menuitemradio").first()).toHaveText("Closest color");
+  await expect(menu.getByRole("menuitemradio", { name: "Closest color" })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+  await menu.getByRole("menuitemradio", { name: "Oldest first" }).click();
+  await expect.poll(() => shown(page)).toEqual(await answer(page, { color }, "oldest"));
+  expect(await stored()).toBe(before);
+
+  await chip(page).locator(".sq-tag-remove").click();
+  await view.click();
+  await expect(menu.getByRole("menuitemradio", { name: "Closest color" })).toHaveCount(0);
+  await expect(menu.getByRole("menuitemradio", { name: "Newest first" })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+});
+
+test("with a Like chip too, Most alike rules the Order and the color narrows it", async ({
+  page,
+}) => {
+  await open(page, "like-and-color");
+  await expect(chip(page)).toHaveCount(1);
+  await page.getByRole("button", { name: "View" }).click();
+  const menu = page.locator(".sq-shell-view-menu");
+  await expect(menu.getByRole("menuitemradio", { name: "Most alike" })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+  await expect(menu.getByRole("menuitemradio", { name: "Closest color" })).toHaveCount(0);
+});

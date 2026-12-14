@@ -84,7 +84,7 @@ const HOSTILE_TAGS = [
   "x".repeat(100),
 ];
 const HOSTILE_COLLECTION = `${RLO}<b>Swiss</b>\u200B ${"y".repeat(150)}`;
-type Show = "inspector" | "tags" | "collections" | "note" | "swatch" | "textOpen";
+type Show = "inspector" | "tags" | "collections" | "note" | "swatch" | "swatchMenu" | "textOpen";
 
 interface Setup {
   item: Kind;
@@ -292,6 +292,19 @@ async function drive({ show, scroll, text, pending }: Setup): Promise<void> {
     // Focused as by keyboard: nothing in the story has used the pointer.
     const swatch = await until(() => panel.querySelector<HTMLElement>(".sq-shell-palette button"));
     swatch.focus();
+  } else if (show === "swatchMenu") {
+    // A swatch's menu, as by a right-click: Copy and "Show items of this color" (round 14).
+    const swatch = await until(() => panel.querySelector<HTMLElement>(".sq-shell-palette button"));
+    const r = swatch.getBoundingClientRect();
+    swatch.dispatchEvent(
+      new MouseEvent("contextmenu", {
+        bubbles: true,
+        cancelable: true,
+        clientX: r.x + 20,
+        clientY: r.y + 20,
+      }),
+    );
+    await until(() => document.querySelector("[role='menu']"));
   }
   if (scroll) {
     const body = panel.querySelector<HTMLElement>(".sq-shell-inspector-body");
@@ -486,6 +499,10 @@ export const PaletteOne: Story = {
 };
 /** A picture not read yet: no Palette section. */
 export const PalettePending: Story = { args: { item: "image", show: "inspector", pending: true } };
+/** A swatch's menu: Copy, then "Show items of this color" (round 14). */
+export const PaletteMenu: Story = {
+  args: { item: "image", show: "swatchMenu", palette: BOARD },
+};
 /** A swatch focused by keyboard. */
 export const PaletteFocused: Story = {
   args: { item: "image", show: "swatch", palette: BOARD },
