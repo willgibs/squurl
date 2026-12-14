@@ -81,15 +81,19 @@ export function macIntake(bridge: SquurlBridge): HostIntake {
 export function macSettings(bridge: SquurlBridge): (controls: SettingsControls) => () => void {
   return (controls) =>
     bridge.subscribe("shell.settings", (payload) => {
-      // "Check for Updates…" sends `{ page: "general" }`; Settings… sends nothing.
+      // "Check for Updates…" sends `{ page: "general" }`, About Squurl `{ page: "about" }`,
+      // Help › What's New `{ page: "whats-new" }`; Settings… sends nothing.
       let page: unknown;
       try {
         page = (JSON.parse(payload) as { page?: unknown } | null)?.page;
       } catch {
         page = undefined;
       }
-      if (page === "general") controls.open("general");
-      else controls.open();
+      if (page === "general" || page === "about") controls.open(page);
+      else if (page === "whats-new") {
+        if (controls.openWhatsNew) controls.openWhatsNew();
+        else controls.open("about");
+      } else controls.open();
     });
 }
 
@@ -205,9 +209,15 @@ export function macMenuBar(
           // Not JSON: nothing to run.
         }
       }),
-    setMenuItems: (items) =>
+    setMenuItems: (items, editing = false) =>
       send("shell.setMenuItems", {
-        items: items.map(({ command, title, enabled }) => ({ command, title, enabled })),
+        items: items.map(({ command, title, enabled, checked }) => ({
+          command,
+          title,
+          enabled,
+          checked: checked === true,
+        })),
+        editing,
       }),
     setWindowButtons: (centerY) => send("shell.setWindowButtons", { centerY }),
   };

@@ -120,6 +120,52 @@ public enum ShellSmoke {
         }
     }
 
+    /// The menu bar after the page has loaded: every page item described (none left as the
+    /// shell made it), and Go › Collections run by its action switches the window, the page then
+    /// naming Collections disabled and Library enabled; Go › Library takes it back.
+    private static func checkMenuBar(_ check: (String, Bool, String) -> Void) async {
+        begin("the menu bar")
+        let actions = MainMenu.Actions.shared
+        func settle(_ done: () -> Bool) async -> Bool {
+            for _ in 0..<200 {
+                if done() { return true }
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+            return done()
+        }
+        let all = await settle { MainMenu.pageCommands.isSubset(of: actions.pageStates.keys) }
+        let missing = MainMenu.pageCommands.subtracting(actions.pageStates.keys).sorted()
+        // Where AppKit put its own Enter Full Screen (the menu adds none of its own).
+        let menus = NSApplication.shared.mainMenu?.items ?? []
+        let fullScreen = menus.first {
+            $0.submenu?.items.contains { $0.action == #selector(NSWindow.toggleFullScreen(_:)) }
+                == true
+        }
+        check(
+            "every page item of the menu bar described once the page has loaded", all,
+            missing.isEmpty
+                ? "full screen item: \(fullScreen?.title ?? "none")"
+                : "missing: \(missing.joined(separator: ", "))")
+        let go = NSApplication.shared.mainMenu?.item(withTitle: "Go")?.submenu
+        func run(_ id: String) {
+            guard let item = go?.items.first(where: { $0.representedObject as? String == id }),
+                let action = item.action
+            else { return }
+            NSApplication.shared.sendAction(action, to: item.target, from: item)
+        }
+        run("mode.collections")
+        let switched = await settle {
+            actions.pageStates["mode.collections"]?.enabled == false
+                && actions.pageStates["mode.library"]?.enabled == true
+        }
+        check(
+            "Go › Collections by its action: Collections disabled, Library enabled", switched,
+            "collections \(actions.pageStates["mode.collections"]?.enabled.description ?? "?"), "
+                + "library \(actions.pageStates["mode.library"]?.enabled.description ?? "?")")
+        run("mode.library")
+        _ = await settle { actions.pageStates["mode.library"]?.enabled == false }
+    }
+
     nonisolated public static func begin(_ name: String) { step.withLock { $0 = name } }
 
     /// Gives `host` the smoke run's fake effects, before `start` so that nothing the page asks
@@ -156,7 +202,7 @@ public enum ShellSmoke {
             withTitle: "Paste")
         check(
             "main menu installed",
-            menus.dropFirst() == ["File", "Edit", "View", "Window"]
+            menus.dropFirst() == ["File", "Edit", "View", "Go", "Window", "Help"]
                 && paste?.action == #selector(NSText.paste(_:)),
             menus.joined(separator: ", "))
         let settings = NSApplication.shared.mainMenu?.items.first?.submenu?.item(
@@ -210,6 +256,7 @@ public enum ShellSmoke {
                 page["booted"] as? Bool == true && page["sample"] as? Bool == false,
                 "booted \(text(page["booted"])), sample \(text(page["sample"]))")
             await checkViewMenu(check)
+            await checkMenuBar(check)
             check(
                 "CSP enforced (eval blocked)", page["evalBlocked"] as? Bool == true,
                 text(page["evalBlocked"]))

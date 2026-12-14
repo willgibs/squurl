@@ -1,0 +1,4 @@
+- A page title that names something from outside (an app's name) must pass the host's own refusal rule, not only `cleanName`: `cleanName` keeps joiners inside emoji and scripts (format characters), and `shell.setMenuItems` refuses the whole list for one, leaving every item stale.
+- A page key handler that ignores `e.repeat` without `preventDefault()` hands the repeats to the menu bar item of the same key: take the repeats, act once (⌘K, as ⌃⌘S already did).
+- A menu item hidden between two separators leaves two in a row: hide one separator with it (Window › Squurl).
+- Inside a page menu or a non-modal dialog the page lets ⌘Z, ⌘A and ⌘⌫ through, so the menu bar's Undo, Select All and Move to Trash act there; check any new key item against those early returns in Shell.tsx.

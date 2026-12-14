@@ -93,7 +93,8 @@ import {
   type MediaUse,
   type SettingsControls,
 } from "../host.ts";
-import { menuItems } from "../menuBar.ts";
+import { type MenuItemTurn, openInTitle, useMenuBar, viewChecks } from "../menuBar.ts";
+import { windowCommands } from "../palette/builtins.ts";
 import { ShellPalette } from "../palette/index.tsx";
 import { paletteCommands, usePaletteCommands } from "../palette/registry.ts";
 import { PREFERENCES, perLibrary, usePreference } from "../preferences.ts";
@@ -478,27 +479,11 @@ export function Shell({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [toggleRail]);
-  // The menu bar: a chosen item runs the registry's command of its id, if available now.
+  // The menu bar: a chosen item runs the registry's command of its id, if available now (its
+  // titles and states: `useMenuBar` below). The window buttons sit on the toolbar's line while
+  // the rail is hidden (the board's 32: the toolbar's top plus half its height).
   const { onMenuCommand, setMenuItems, setWindowButtons } = host;
   useEffect(() => onMenuCommand?.((id) => void paletteCommands.run(id)), [onMenuCommand]);
-  // Its titles and states, once per frame at most; the window buttons on the toolbar's line
-  // while the rail is hidden (the board's 32: the toolbar's top plus half its height).
-  useEffect(() => {
-    if (!setMenuItems) return;
-    const send = () => {
-      cancelAnimationFrame(frame);
-      clearTimeout(timer);
-      setMenuItems(menuItems({ "rail.toggle": { on: railHidden, enabled: true } }));
-    };
-    const frame = requestAnimationFrame(send);
-    // A window that cannot be seen (covered, the screen locked) gets no frames; the menu bar is
-    // told anyway.
-    const timer = setTimeout(send, 100);
-    return () => {
-      cancelAnimationFrame(frame);
-      clearTimeout(timer);
-    };
-  }, [setMenuItems, railHidden]);
   useEffect(() => {
     setWindowButtons?.(railHidden ? 32 : null);
   }, [setWindowButtons, railHidden]);
@@ -514,6 +499,8 @@ export function Shell({
   });
   const [gridError, setGridError] = useState<unknown>(null);
   const [selected, setSelected] = useState(0);
+  // The one selected save, for File › Open in Default App.
+  const [sole, setSole] = useState<ItemID | null>(null);
   const [columns, setColumns] = useState(4);
   // A drop from outside on its way: where it goes, the words by the pointer over a collection.
   const [dropping, setDropping] = useState<{
@@ -1751,6 +1738,71 @@ export function Shell({
     toggleInspector,
   ]);
 
+  // The window's commands for the palette and the menu bar: what ⌘N, Escape, ⌘⌫, the card's
+  // menu, the Inspector button and the View menu call. Open in <app> names the default app of
+  // the one selected file, asked once per kind of file.
+  const soleRecord = sole ? grid.current?.controller.records?.get(sole) : undefined;
+  const soleFile = sole && hasFile(soleRecord) ? sole : null;
+  const appKey = soleRecord?.mime ?? sole ?? "";
+  const [appNames, setAppNames] = useState<ReadonlyMap<string, string | null>>(new Map());
+  useEffect(() => {
+    if (!soleFile || !defaultApp || appNames.has(appKey)) return;
+    let live = true;
+    defaultApp(soleFile).then(
+      (name) => live && setAppNames((m) => new Map(m).set(appKey, name)),
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, [soleFile, appKey, defaultApp, appNames]);
+  const soleApp = soleFile ? (appNames.get(appKey) ?? null) : null;
+  const selectedFiles = useCallback((): ItemID[] => {
+    const records = grid.current?.controller.records;
+    return selectedIds()
+      .slice(0, 500)
+      .filter((id) => hasFile(records?.get(id)));
+  }, [selectedIds]);
+  const inspectorButton =
+    focusId !== null && inspector.place !== "beside" ? inspector.place : "none";
+  const viewOrder: ViewOrder = likeQ ? (likeQ.sort ?? "alike") : sentOrder;
+  const { reveal: revealSaves, openFile: openSave } = menuActions;
+  usePaletteCommands(
+    windowCommands({
+      inLibrary: () => state.current.mode === "library",
+      newCollection: startCreate,
+      selected: () => state.current.selected,
+      inTrash: () => state.current.view === "trash",
+      clearSelection,
+      trash: () => void runAction({ kind: "trash" }),
+      reveal: revealSaves && {
+        can: () => selectedFiles().length > 0,
+        run: () => revealSaves(selectedFiles()),
+      },
+      openFile: openSave && {
+        can: () => soleFile !== null,
+        run: () => soleFile && openSave(soleFile),
+        app: soleApp,
+      },
+      inspector: inspectorButton,
+      toggleInspector,
+      order: () => viewOrder,
+      alike: () => likeQ !== null,
+      setOrder: onOrder,
+      kinds: () => kinds,
+      setKinds,
+    }),
+  );
+  useMenuBar(setMenuItems, () => {
+    const turns: Record<string, MenuItemTurn> = {
+      ...viewChecks(viewOrder, kinds, size),
+      "rail.toggle": { on: railHidden },
+      "focus.inspector": { on: inspectorButton === "over" },
+      "selection.openFile": { title: openInTitle(soleApp) },
+    };
+    return { closed: closed.current, editing: isTextField(document.activeElement), turns };
+  });
+
   // Edit > Copy chosen with the pointer: the window's copy event outside a text field.
   useEffect(() => {
     if (!host.copyPicture) return;
@@ -1802,10 +1854,15 @@ export function Shell({
     } else setStatus((s) => (s.state === "loading" ? s : { state: "loading", total }));
   }, []);
 
-  const onSelectionChange = useCallback((s: Selection<ItemID>) => {
-    const ctl = grid.current?.controller;
-    setSelected(s.size(ctl?.total ?? 0));
-  }, []);
+  const onSelectionChange = useCallback(
+    (s: Selection<ItemID>) => {
+      const ctl = grid.current?.controller;
+      const n = s.size(ctl?.total ?? 0);
+      setSelected(n);
+      setSole(n === 1 ? (idsIn(s)[0] ?? null) : null);
+    },
+    [idsIn],
+  );
 
   const onGridError = useCallback((e: unknown) => {
     setGridError(e);
@@ -2259,7 +2316,7 @@ export function Shell({
             searchRef={searchRef}
             size={size}
             onSize={setSize}
-            order={likeQ ? (likeQ.sort ?? "alike") : sentOrder}
+            order={viewOrder}
             onOrder={onOrder}
             alike={likeQ !== null}
             closest={chipOrder !== null}

@@ -1,20 +1,38 @@
 // The shell's own commands: only what the app already does from its toolbar, rail, grid and
 // keys. Other features register theirs with `usePaletteCommands` where they live.
+import type { ItemKind } from "@squurl/api/types";
 import {
+  ArrowDownUp,
+  ExternalLink,
   EyeOff,
+  FolderOpen,
+  FolderPlus,
   Inbox,
   Layers,
   LayoutGrid,
   Library,
+  ListFilter,
   type LucideIcon,
   Maximize2,
+  PanelRight,
   Plus,
   Search,
   SquareCheck,
+  SquareX,
   Trash2,
   Undo2,
 } from "lucide-react";
-import type { CardSize, FixedView, Mode } from "../shell/views.ts";
+import { cleanName } from "../shell/labels.ts";
+import {
+  ALIKE_LABEL,
+  type CardSize,
+  type FixedView,
+  KINDS,
+  type Mode,
+  ORDER_LABELS,
+  ORDERS,
+  type ViewOrder,
+} from "../shell/views.ts";
 import { type PaletteCommand, usePaletteCommands } from "./registry.ts";
 
 export interface ShellCommandActions {
@@ -134,6 +152,136 @@ export function shellCommands(a: ShellCommandActions): PaletteCommand[] {
         available: inLibrary,
         run: () => a.setSize(s.size),
         order: 80 + i,
+      }),
+    ),
+  ];
+}
+
+/**
+ * The window's commands the palette had not listed (the menu bar runs them too): each calls what
+ * its built control calls, ⌘N, Escape, the card's menu, the selection's ⌘⌫, the focused view's
+ * Inspector button, the View menu's orders and kinds.
+ */
+export interface WindowCommandActions {
+  inLibrary(): boolean;
+  /** ⌘N's new collection, named in place. */
+  newCollection(): void;
+  /** How many saves are selected, and whether the Trash is shown (where ⌫ trashes nothing). */
+  selected(): number;
+  inTrash(): boolean;
+  clearSelection(): void;
+  trash(): void;
+  /** Show in Finder for the selection's saves kept as files; absent where the host has none. */
+  reveal?: { can(): boolean; run(): void } | undefined;
+  /** Open in <app> for one selected save kept as a file; `app` once the host has named it. */
+  openFile?: { can(): boolean; run(): void; app: string | null } | undefined;
+  /** The focused view's Inspector where its button shows (under 832), else "none". */
+  inspector: "none" | "aside" | "over";
+  toggleInspector(): void;
+  order(): ViewOrder;
+  /** A "Like" chip is on: the Order holds "Most alike". */
+  alike(): boolean;
+  setOrder(order: ViewOrder): void;
+  kinds(): readonly ItemKind[];
+  setKinds(kinds: readonly ItemKind[]): void;
+}
+
+/** The window's commands, built from its actions. Pure, for tests. */
+export function windowCommands(a: WindowCommandActions): PaletteCommand[] {
+  const some = () => a.inLibrary() && a.selected() > 0;
+  const orders: ViewOrder[] = ["alike", ...ORDERS];
+  const app = cleanName(a.openFile?.app ?? undefined);
+  return [
+    {
+      id: "collection.new",
+      label: "New collection",
+      keywords: ["create", "folder"],
+      shortcut: ["⌘", "N"],
+      icon: FolderPlus,
+      run: a.newCollection,
+      order: 90,
+    },
+    {
+      id: "selection.reveal",
+      label: "Show in Finder",
+      keywords: ["file", "reveal"],
+      icon: FolderOpen,
+      available: () => some() && (a.reveal?.can() ?? false),
+      run: () => a.reveal?.run(),
+      order: 91,
+    },
+    {
+      id: "selection.openFile",
+      label: app ? `Open in ${app}` : "Open in default app",
+      keywords: ["file", "app"],
+      icon: ExternalLink,
+      available: () => a.inLibrary() && a.selected() === 1 && (a.openFile?.can() ?? false),
+      run: () => a.openFile?.run(),
+      order: 92,
+    },
+    {
+      id: "selection.trash",
+      label: "Move to Trash",
+      keywords: ["delete", "remove"],
+      shortcut: ["⌘", "⌫"],
+      icon: Trash2,
+      available: () => some() && !a.inTrash(),
+      run: a.trash,
+      order: 93,
+    },
+    {
+      id: "selection.none",
+      label: "Clear selection",
+      keywords: ["deselect", "selection"],
+      icon: SquareX,
+      available: some,
+      run: a.clearSelection,
+      order: 94,
+    },
+    {
+      id: "focus.inspector",
+      label: a.inspector === "over" ? "Hide Inspector" : "Show Inspector",
+      keywords: ["details", "info"],
+      shortcut: ["⌘", "I"],
+      icon: PanelRight,
+      available: () => a.inspector !== "none",
+      run: a.toggleInspector,
+      order: 95,
+    },
+    ...orders.map(
+      (o, i): PaletteCommand => ({
+        id: `order.${o}`,
+        label: `Order: ${o === "alike" ? ALIKE_LABEL : ORDER_LABELS[o as (typeof ORDERS)[number]]}`,
+        keywords: ["order", "sort"],
+        icon: ArrowDownUp,
+        available: () => a.inLibrary() && (o !== "alike" || a.alike()),
+        run: () => a.setOrder(o),
+        order: 100 + i,
+      }),
+    ),
+    {
+      id: "kinds.all",
+      label: "Show: All kinds",
+      keywords: ["kind", "filter"],
+      icon: ListFilter,
+      available: a.inLibrary,
+      run: () => {
+        if (a.kinds().length > 0) a.setKinds([]);
+      },
+      order: 110,
+    },
+    ...KINDS.map(
+      (k, i): PaletteCommand => ({
+        id: `kinds.${k.id}`,
+        label: `Show: ${k.label}`,
+        keywords: ["kind", "filter"],
+        icon: ListFilter,
+        available: a.inLibrary,
+        run: () => {
+          const now = a.kinds();
+          a.setKinds(now.includes(k.id) ? now.filter((x) => x !== k.id) : [...now, k.id]);
+        },
+        order: 111 + i,
       }),
     ),
   ];

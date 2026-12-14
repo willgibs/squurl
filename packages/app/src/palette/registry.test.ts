@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
-import { type ShellCommandActions, shellCommands } from "./builtins.ts";
+import {
+  type ShellCommandActions,
+  shellCommands,
+  type WindowCommandActions,
+  windowCommands,
+} from "./builtins.ts";
 import { paletteCommands } from "./registry.ts";
 
 describe("paletteCommands", () => {
@@ -90,5 +95,81 @@ describe("shellCommands", () => {
     expect(paletteCommands.run("t.none")).toBe(false);
     expect(run).toHaveBeenCalledTimes(1);
     off();
+  });
+});
+
+describe("windowCommands", () => {
+  function actions(over: Partial<WindowCommandActions> = {}): WindowCommandActions {
+    return {
+      inLibrary: () => true,
+      newCollection: vi.fn(),
+      selected: () => 2,
+      inTrash: () => false,
+      clearSelection: vi.fn(),
+      trash: vi.fn(),
+      reveal: { can: () => true, run: vi.fn() },
+      openFile: { can: () => true, run: vi.fn(), app: null },
+      inspector: "aside",
+      toggleInspector: vi.fn(),
+      order: () => "newest",
+      alike: () => false,
+      setOrder: vi.fn(),
+      kinds: () => ["gif"],
+      setKinds: vi.fn(),
+      ...over,
+    };
+  }
+  const byId = (a: WindowCommandActions, id: string) => {
+    const c = windowCommands(a).find((x) => x.id === id);
+    if (!c) throw new Error(id);
+    return c;
+  };
+  const can = (a: WindowCommandActions, id: string) => byId(a, id).available?.() ?? true;
+
+  it("each runs what its built control calls", () => {
+    const a = actions();
+    for (const c of windowCommands(a)) c.run();
+    expect(a.newCollection).toHaveBeenCalledTimes(1);
+    expect(a.clearSelection).toHaveBeenCalledTimes(1);
+    expect(a.trash).toHaveBeenCalledTimes(1);
+    expect(a.reveal?.run).toHaveBeenCalledTimes(1);
+    expect(a.openFile?.run).toHaveBeenCalledTimes(1);
+    expect(a.toggleInspector).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(a.setOrder).mock.calls).toEqual([
+      ["alike"],
+      ["newest"],
+      ["oldest"],
+      ["most_viewed"],
+    ]);
+    // All kinds clears them; a kind turns on or off, as the View menu's rows do.
+    expect(vi.mocked(a.setKinds).mock.calls.slice(0, 3)).toEqual([[[]], [["gif", "image"]], [[]]]);
+  });
+
+  it("is available exactly where its control acts", () => {
+    expect(can(actions(), "selection.trash")).toBe(true);
+    expect(can(actions({ inTrash: () => true }), "selection.trash")).toBe(false);
+    expect(can(actions({ selected: () => 0 }), "selection.none")).toBe(false);
+    expect(can(actions({ inLibrary: () => false }), "selection.none")).toBe(false);
+    expect(can(actions(), "selection.openFile")).toBe(false);
+    expect(can(actions({ selected: () => 1 }), "selection.openFile")).toBe(true);
+    expect(can(actions({ selected: () => 1, openFile: undefined }), "selection.openFile")).toBe(
+      false,
+    );
+    expect(can(actions({ reveal: { can: () => false, run: vi.fn() } }), "selection.reveal")).toBe(
+      false,
+    );
+    expect(can(actions(), "order.alike")).toBe(false);
+    expect(can(actions({ alike: () => true }), "order.alike")).toBe(true);
+    expect(can(actions({ inLibrary: () => false }), "kinds.image")).toBe(false);
+    expect(can(actions({ inspector: "none" }), "focus.inspector")).toBe(false);
+    expect(can(actions({ inLibrary: () => false }), "collection.new")).toBe(true);
+  });
+
+  it("turns its labels with the state: the Inspector, the default app", () => {
+    expect(byId(actions(), "focus.inspector").label).toBe("Show Inspector");
+    expect(byId(actions({ inspector: "over" }), "focus.inspector").label).toBe("Hide Inspector");
+    expect(byId(actions(), "selection.openFile").label).toBe("Open in default app");
+    const named = actions({ openFile: { can: () => true, run: vi.fn(), app: "Pre\u202eview" } });
+    expect(byId(named, "selection.openFile").label).toBe("Open in Preview");
   });
 });

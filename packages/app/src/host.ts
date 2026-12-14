@@ -12,6 +12,8 @@ export interface MenuItemState {
   command: string;
   title: string;
   enabled: boolean;
+  /** Shown with a check (the View menu's chosen order, kinds and card size). */
+  checked?: boolean;
 }
 
 /** A copy of the library's database (`shell.libraryCopies`). */
@@ -153,11 +155,12 @@ export interface HostServices {
    */
   onMenuCommand?(listener: (command: string) => void): () => void;
   /**
-   * Tells the menu bar each page item's title and whether it is enabled (the Mac app's
-   * `shell.setMenuItems`), the whole list each time; an item left out is disabled. For the app's
-   * own interface only. Absent in a browser.
+   * Tells the menu bar each page item's title, whether it is enabled and checked (the Mac app's
+   * `shell.setMenuItems`), the whole list each time; an item left out is disabled. `editing`: a
+   * text field has focus, so Undo and Select All are the field's own and the items that act on
+   * saves are disabled. For the app's own interface only. Absent in a browser.
    */
-  setMenuItems?(items: readonly MenuItemState[]): void;
+  setMenuItems?(items: readonly MenuItemState[], editing?: boolean): void;
   /**
    * Where the window buttons' centers sit, in CSS pixels from the window's top, or `null` for the
    * system's place (the Mac app's `shell.setWindowButtons`): 32 while the rail is hidden, on the
