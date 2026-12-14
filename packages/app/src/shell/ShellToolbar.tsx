@@ -293,7 +293,8 @@ export const ShellToolbar = memo(function ShellToolbar(p: ShellToolbarProps): Re
                   data-icon-only=""
                   aria-label="Add"
                   icon={<Icon icon={Plus} size={14} />}
-                  onClick={p.onAdd}
+                  // The second click of a double click must not ask for files again.
+                  onClick={(e) => e.detail <= 1 && p.onAdd()}
                 />
               </Tooltip>
             ) : (

@@ -151,6 +151,18 @@ test("the search folds and Add drops its word at the toolbar's own fold points, 
   expect(p.add).toBeLessThan(720);
 });
 
+test("under Add's fold point a double click on its icon asks for files once", async ({ page }) => {
+  await at(page, "app-search-chips--folded-add-icon", 640);
+  let asked = 0;
+  page.on("filechooser", () => {
+    asked++;
+  });
+  await page.locator(".sq-shell-add-icon").dblclick();
+  await frames(page);
+  await frames(page);
+  expect(asked).toBe(1);
+});
+
 for (const width of [832, 896]) {
   test(`at ${width} the field is at least 200 wide and nothing ends outside the toolbar`, async ({
     page,
