@@ -21,6 +21,24 @@ public enum ShellChrome {
     public static let minimumContentSize = NSSize(width: 720, height: 500)
 }
 
+/// The page's ground (`--sq-ground` in tokens.css), as the window's background under the page.
+/// `PageGroundTokenTests` fails when these differ from the tokens.
+enum PageGround {
+    static let light: UInt32 = 0xF6F6F5  // --sq-ref-grey-50
+    static let dark: UInt32 = 0x0F0F10  // --sq-ref-grey-950
+
+    static func srgb(_ hex: UInt32) -> NSColor {
+        NSColor(
+            srgbRed: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255,
+            blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
+    }
+
+    /// One dynamic color: the light ground under a light appearance, the dark under a dark one.
+    static let color = NSColor(name: "SquurlPageGround") { appearance in
+        appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? srgb(dark) : srgb(light)
+    }
+}
+
 /// The main window: full-size content view, transparent title bar, traffic lights per
 /// `ShellChrome.trafficLights`, and optional vibrancy behind a transparent web view.
 @MainActor
@@ -99,6 +117,10 @@ final class ShellWindowController: NSObject, NSWindowDelegate {
             webView.frame = effect.bounds
             effect.addSubview(webView)
         } else {
+            // The web view draws nothing of its own, so the window's ground (the page's) shows
+            // until the page paints the same color: no system grey, no white before the stylesheet.
+            webView.setValue(false, forKey: "drawsBackground")
+            window.backgroundColor = PageGround.color
             window.contentView = webView
         }
         restorePlacement()
