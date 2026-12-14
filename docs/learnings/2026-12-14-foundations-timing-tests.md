@@ -1,3 +1,4 @@
 - `scripts/slot` makes `slot-N` before it records its pid or forks the command: a test that signals at the folder can lose the signal; wait for a line the command itself writes.
 - A timing test proves an order of events (began, answered while held, then released) with a 60 s guard that records that it fired; no short timer and no wall-clock bound.
 - A stress run for a flake: one `yes` per core, started and stopped by pid in a trap, whole run in one `scripts/slot`; before and after showed 0/30 on this machine at load 25 to 35, so the cause rests on the code and a window demo.
+- In Vitest a `finally` does not run when the test's own timeout ends it; clean up spawned processes in `onTestFinished`, which does.
