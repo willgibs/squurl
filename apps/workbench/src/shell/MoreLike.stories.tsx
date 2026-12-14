@@ -175,8 +175,8 @@ export const InspectorSimilar: Story = { args: { drive: "inspector" } };
 /** A title of 500 characters: the chip stops at its width with an ellipsis. */
 export const LongTitle: Story = { args: { title: `Harbor Festival poster ${"a".repeat(477)}` } };
 
-/** The window at its smallest (640 by 420): the chip in the built search. */
+/** The window at its smallest (720 by 500 since NW1): the chip in the built folded search. */
 export const Smallest: Story = {
   args: {},
-  tags: ["snap-width-640", "snap-height-420"],
+  tags: ["snap-width-720", "snap-height-500"],
 };
