@@ -101,7 +101,10 @@ import Testing
         }
         // Shown only sometimes: Restart to Update, Most Alike, Window › Squurl.
         let hidden = menu.items.flatMap { $0.submenu?.items ?? [] }.filter(\.isHidden)
-        #expect(hidden.map(\.title) == ["Restart to Update", "Most Alike", "Squurl"])
+        #expect(
+            hidden.map { $0.isSeparatorItem ? "-" : $0.title } == [
+                "Restart to Update", "Most Alike", "Squurl", "-",
+            ])
     }
 
     @Test func installHandsTheSystemItsWindowServicesAndHelpMenus() throws {
@@ -368,12 +371,18 @@ import Testing
         MainMenu.onWindow(open: { open }, show: { shown += 1 })
         let window = try #require(MainMenu.make().item(withTitle: "Window")?.submenu)
         let reopen = try #require(window.items.first { $0.title == "Squurl" })
+        // What shows: never two separators in a row.
+        func visible() -> [String] {
+            window.items.filter { !$0.isHidden }.map { $0.isSeparatorItem ? "-" : $0.title }
+        }
+        #expect(visible() == ["Minimize", "Zoom", "-", "Bring All to Front"])
         #expect(reopen.isHidden)
         #expect(!target.validateMenuItem(reopen))
         target.showMainWindow(reopen)
         #expect(shown == 0)
         open = false
         target.menuNeedsUpdate(window)
+        #expect(visible() == ["Minimize", "Zoom", "-", "Squurl", "-", "Bring All to Front"])
         #expect(!reopen.isHidden)
         #expect(target.validateMenuItem(reopen))
         target.showMainWindow(reopen)
@@ -381,6 +390,7 @@ import Testing
         open = true
         target.menuNeedsUpdate(window)
         #expect(reopen.isHidden)
+        #expect(visible() == ["Minimize", "Zoom", "-", "Bring All to Front"])
     }
 
     @Test func checkForUpdatesIsHiddenWithoutTheFeedOnly() throws {

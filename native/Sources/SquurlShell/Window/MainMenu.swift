@@ -332,7 +332,10 @@ public enum MainMenu {
         let reopen = targeted(appName, #selector(Actions.showMainWindow(_:)))
         reopen.isHidden = actions.windowOpen()
         window.addItem(reopen)
-        window.addItem(.separator())
+        // Its separator hides with it, so two never stand in a row.
+        let gap = NSMenuItem.separator()
+        gap.isHidden = reopen.isHidden
+        window.addItem(gap)
         window.addItem(item("Bring All to Front", #selector(NSApplication.arrangeInFront(_:))))
         main.addItem(submenu: window, title: "Window")
 
@@ -475,7 +478,11 @@ public enum MainMenu {
         for entry in menu.items {
             if let sub = entry.submenu { refresh(sub) }
             switch entry.action {
-            case #selector(Actions.showMainWindow(_:)): entry.isHidden = actions.windowOpen()
+            case #selector(Actions.showMainWindow(_:)):
+                entry.isHidden = actions.windowOpen()
+                if let gap = menu.item(at: menu.index(of: entry) + 1), gap.isSeparatorItem {
+                    gap.isHidden = entry.isHidden
+                }
             case #selector(Actions.checkForUpdates(_:)): entry.isHidden = actions.updatesHidden
             case #selector(Actions.restartToUpdate(_:)):
                 entry.isHidden = actions.updatePhase() != .ready
