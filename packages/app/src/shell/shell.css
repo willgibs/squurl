@@ -1161,11 +1161,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.sq-shell-drop-pointer .sq-drag-label {
-  max-width: min(360px, calc(100vw - 16px));
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
 /* A collection's card under a drop from outside rises above the scrim with DR1's ink edge. */
 .sq-shell .sq-collection[data-drop-target] {
   z-index: calc(var(--sq-layer-modal) + 1);
@@ -1233,6 +1228,12 @@
   color: var(--sq-button-ink-text);
   font: var(--sq-type-caption);
   white-space: nowrap;
+}
+/* Round 17, R17-2 a2: the same words for a drop from outside, cut inside the window. */
+.sq-shell-drop-pointer .sq-drag-label {
+  max-width: min(360px, calc(100vw - 16px));
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 @media (prefers-reduced-motion: reduce) {
   .sq-drag-picture {

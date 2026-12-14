@@ -62,7 +62,7 @@ import {
   type ItemDragStart,
   MasonryGrid,
   neighbor,
-  type Selection,
+  Selection,
 } from "../grid/index.ts";
 import { TrashMenu } from "../grid/TrashMenu.tsx";
 import {
@@ -75,9 +75,10 @@ import {
   type SettingsControls,
 } from "../host.ts";
 import { ShellPalette } from "../palette/index.tsx";
-import { PREFERENCES, usePreference } from "../preferences.ts";
+import { PREFERENCES, perLibrary, usePreference } from "../preferences.ts";
 import { type AgentsAtWorkOptions, useAgentsAtWork } from "./AgentsPopover.tsx";
 import { useAnnouncer } from "./Announcer.tsx";
+import { arrivedWhileClosed, createArrivalRun, seenCounts } from "./arrivals.ts";
 import { CollectionLineContent, useCollectionMarks } from "./CollectionMark.tsx";
 import { addedWords } from "./details.ts";
 import {
@@ -448,6 +449,26 @@ export function Shell({
     }
   }, [runUndo]);
 
+  // Pictures arriving from a watched folder or the iPhone (round 17, R17-2 c): one quiet toast
+  // per run, after any Undo toast of the person's own (counted here) has gone.
+  const undoShowing = useRef(0);
+  const showArrivals = useRef<(ids: readonly ItemID[]) => void>(() => {});
+  const arrivals = useMemo(
+    () =>
+      createArrivalRun({
+        visible: () => document.visibilityState !== "hidden",
+        waiting: () => undoShowing.current > 0,
+        show: (id, title, onShow, gone) =>
+          void toasts.add({
+            id,
+            title,
+            actionProps: { children: "Show", onClick: onShow },
+            onClose: gone,
+          }),
+        open: (ids) => showArrivals.current(ids),
+      }),
+    [toasts],
+  );
   const toast = useCallback(
     (title: string, activityIds?: readonly ActivityID[]) => {
       const entry: UndoEntry | null =
@@ -456,8 +477,17 @@ export function Shell({
           : null;
       const id = toasts.add({
         title,
-        ...(entry ? { actionProps: { children: "Undo", onClick: () => runUndo(entry) } } : {}),
+        ...(entry
+          ? {
+              actionProps: { children: "Undo", onClick: () => runUndo(entry) },
+              onClose: () => {
+                undoShowing.current = Math.max(0, undoShowing.current - 1);
+                arrivals.flush();
+              },
+            }
+          : {}),
       });
+      if (entry) undoShowing.current++;
       if (entry) {
         entry.toastId = id;
         const log = undoLog.current;
@@ -465,7 +495,7 @@ export function Shell({
         if (log.length > UNDO_LIMIT) log.splice(0, log.length - UNDO_LIMIT);
       }
     },
-    [toasts, runUndo],
+    [toasts, runUndo, arrivals],
   );
   // An undo made in Settings' activity feed: the person's own change, on the same log, so Cmd+Z
   // (once Settings is closed) takes it back. No toast: the feed itself shows the result.
@@ -1065,6 +1095,40 @@ export function Shell({
     [clearChips],
   );
 
+  // Arrivals: each `inbox.arrived` feeds the run; the page being seen says what waited. When a
+  // library opens, what arrived while Squurl was closed is said once (R17-2 d); the counts kept
+  // for that are written after each look at `inbox.folders`.
+  const libraryId = snap?.info?.id;
+  const [seen, setSeen] = usePreference(
+    useMemo(() => perLibrary(PREFERENCES.arrivalsSeen, libraryId ?? "none"), [libraryId]),
+  );
+  const seenNow = useRef({ seen, setSeen });
+  seenNow.current = { seen, setSeen };
+  useEffect(() => {
+    if (!libraryId) return;
+    let live = true;
+    const look = async (say: boolean) => {
+      const r = await client.call("inbox.folders", {}).catch(() => null);
+      if (!r || !live) return;
+      const n = say ? arrivedWhileClosed(r.folders, seenNow.current.seen) : null;
+      if (n) arrivals.closed(n);
+      seenNow.current.setSeen(seenCounts(r.folders));
+    };
+    void look(true);
+    const off = client.subscribe((e) => {
+      if (e.event !== "inbox.arrived") return;
+      arrivals.arrived(e);
+      void look(false);
+    });
+    const seenAgain = () => arrivals.flush();
+    document.addEventListener("visibilitychange", seenAgain);
+    return () => {
+      live = false;
+      off();
+      document.removeEventListener("visibilitychange", seenAgain);
+    };
+  }, [client, libraryId, arrivals]);
+
   // ----------------------------------------------------------------- keyboard
 
   const state = useRef({ mode, view, selected, focusId });
@@ -1074,6 +1138,22 @@ export function Shell({
   // and scrolled into view in the Inbox, or in All once it is filed; a trashed or hidden one, or
   // one that is not there, is not shown (the window has already come forward).
   const pendingShow = useRef<ItemID | null>(null);
+  // Show on an arrival toast: the Inbox, with the run's items selected once it has loaded.
+  const pendingSelect = useRef<readonly ItemID[] | null>(null);
+  showArrivals.current = (ids) => {
+    const now = state.current;
+    const ctl = grid.current?.controller;
+    if (now.mode === "library" && now.view === "inbox" && ctl) {
+      if (ids.length > 0) ctl.setSelection(Selection.of(ids));
+      return;
+    }
+    pendingSelect.current = ids;
+    setMode("library");
+    setView("inbox");
+    setSearch("");
+    setKinds([]);
+    clearChips([]);
+  };
   const showFromGrid = useRef<(id: ItemID) => boolean>(() => false);
   showFromGrid.current = (id: ItemID) => {
     const ctl = grid.current?.controller;
@@ -1279,6 +1359,9 @@ export function Shell({
       if (shown) showFromGrid.current(shown);
       const n = initialSelect.current;
       const ctl = grid.current?.controller;
+      const arrived = pendingSelect.current;
+      pendingSelect.current = null;
+      if (arrived?.length && ctl) queueMicrotask(() => ctl.setSelection(Selection.of(arrived)));
       if (n > 0 && ctl && ctl.rows.count > 0) {
         initialSelect.current = 0;
         const ids: ItemID[] = [];
