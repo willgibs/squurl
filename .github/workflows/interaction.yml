@@ -1,9 +1,11 @@
 name: interaction
 
-# The interaction tests on Linux, started by hand only. They gate every landing on the Mac, in
-# both engines, through `just ui-test`; here they cost some 40 runner-minutes a run, which a private
-# repository cannot spend per pull request. Screenshot baselines are macOS-only and skip on Linux.
-# The schedule returns when the repository is public.
+# The interaction tests on Linux, started by hand only. Linux WebKit and Linux fonts are not the
+# Mac's, and Squurl ships on the Mac: these tests gate every landing there, in WebKit and
+# Chromium, through `just ui-test`. Known to fail here (14 December): rail-foot.spec.ts 159, 180
+# and 203 (row counts in the Mac's system font, both engines); in WebKit focus-closer.spec.ts 273,
+# palette.spec.ts 460, views.spec.ts 225, resize.spec.ts 7 and canvas.spec.ts 141 (some only on
+# some runs). Screenshot baselines are macOS-only and skip on Linux.
 on:
   workflow_dispatch:
 

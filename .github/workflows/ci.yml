@@ -19,8 +19,11 @@ env:
 
 jobs:
   web:
-    # Draft pull requests are skipped; pushes to main always run.
-    if: github.event.pull_request.draft != true
+    # Draft pull requests are skipped. A push to main runs only while the repository is public:
+    # on a private one, the squash of a pull request just checked would pay for the same tree twice.
+    if: >-
+      github.event.pull_request.draft != true &&
+      (github.event_name == 'pull_request' || github.event.repository.visibility == 'public')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
