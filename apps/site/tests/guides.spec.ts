@@ -256,7 +256,6 @@ for (const [name, url, width, scheme] of [
     }, scheme);
     await expect(page).toHaveScreenshot(`${name}.png`, {
       fullPage: true,
-      maxDiffPixelRatio: 0.002,
     });
     await context.close();
   });
