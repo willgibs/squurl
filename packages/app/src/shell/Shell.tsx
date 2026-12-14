@@ -914,8 +914,9 @@ export function Shell({
       loadColors: () =>
         client.call("library.colors").then((answer) => answer.colors.map((c) => c.color)),
       sampleColor: host.sampleColor,
+      liveBatch: changed.line?.batch,
     }),
-    [conditions.props, manageTags, likeChip, client, host.sampleColor],
+    [conditions.props, manageTags, likeChip, client, host.sampleColor, changed.line?.batch],
   );
   // Under a "Like" chip the View menu's Order holds "Most alike" first; another order re-sorts
   // the same set and leaves the window's stored order as it was (decision 7).

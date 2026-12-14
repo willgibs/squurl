@@ -188,3 +188,39 @@ test("Undo on the line under the chip ends at No results, and Clear search leave
   await page.locator(".sq-shell-state").getByRole("button", { name: "Clear search" }).click();
   await expect(fromChip(page)).toHaveCount(0);
 });
+
+test("the chip's tooltip counts up with the line while the session adds more, and reads its newest time", async ({
+  page,
+}) => {
+  await opened(page, [2, 3]);
+  await only(page).click();
+  await expect(fromChip(page)).toBeVisible();
+  const tip = page.locator(".sq-tooltip");
+  await fromChip(page).hover();
+  await expect(tip).toHaveText(new RegExp(`^The 5 items ${named("Claude Desktop")} added at `));
+  const before = (await tip.textContent()) ?? "";
+  await page.mouse.move(0, 0);
+  await expect(tip).toHaveCount(0);
+  // An hour on, the same session adds two more to Interiors.
+  await page.clock.runFor(61 * 60_000);
+  await page.evaluate(async () => {
+    const c = window.__agentsMock?.app("Claude Desktop");
+    if (!c) throw new Error("No story");
+    const { collections } = await c.call("collections.list", {});
+    const id = collections.find((x) => x.name === "Interiors")?.id;
+    if (!id) throw new Error("No Interiors");
+    const batchId = (await c.call("history.list", {})).activities.find((a) => a.batchId)?.batchId;
+    const there = new Set(
+      (await c.call("items.query", { filter: { collectionIds: [id] } })).rows.map((r) => r[0]),
+    );
+    const free = (await c.call("items.query", {})).rows
+      .map((r) => r[0])
+      .filter((x) => !there.has(x));
+    await c.call("collections.addItems", { id, itemIds: free.slice(0, 2) }, { batchId } as never);
+  });
+  await idle(page);
+  await expect(line(page)).toContainText("added these 7 items");
+  await fromChip(page).hover();
+  await expect(tip).toHaveText(new RegExp(`^The 7 items ${named("Claude Desktop")} added at `));
+  expect(await tip.textContent()).not.toBe(before.replace("The 5 items", "The 7 items"));
+});
