@@ -29,6 +29,9 @@ export function InspectorSimilar({
   source: SimilarSource;
 }): ReactElement | null {
   const [near, setNear] = useState<{ id: ItemID; items: readonly Item[] } | null>(null);
+  // The pictures whose image has loaded or failed: until then the section is still settling.
+  const [done, setDone] = useState<ReadonlySet<string>>(new Set());
+  const finish = (src: string) => setDone((d) => (d.has(src) ? d : new Set(d).add(src)));
   const picture = hasPicture(item);
   // Asked again when the item is read (its analysis changes) or another item is shown.
   // biome-ignore lint/correctness/useExhaustiveDependencies: keyed by the item and its analysis.
@@ -47,6 +50,8 @@ export function InspectorSimilar({
   // Until the core answers, a picture waits for the four (as a capture page waits for its modules).
   if (near?.id !== item.id) return <span data-settling="" hidden />;
   if (near.items.length === 0) return null;
+  const srcs = near.items.map((n) => source.srcOf(n));
+  const waiting = srcs.some((src) => src !== undefined && !done.has(src));
   return (
     <section className="sq-sheet-section sq-shell-similar" aria-labelledby="sq-inspector-similar">
       <h3>
@@ -60,8 +65,8 @@ export function InspectorSimilar({
         </button>
       </h3>
       <div className="sq-shell-similar-grid">
-        {near.items.map((n) => {
-          const src = source.srcOf(n);
+        {near.items.map((n, i) => {
+          const src = srcs[i];
           return (
             <button
               key={n.id}
@@ -72,12 +77,20 @@ export function InspectorSimilar({
               onClick={(e) => e.detail <= 1 && source.onOpen(n)}
             >
               {src ? (
-                <img className="sq-shell-thumb-img" src={src} alt="" draggable={false} />
+                <img
+                  className="sq-shell-thumb-img"
+                  src={src}
+                  alt=""
+                  draggable={false}
+                  onLoad={() => finish(src)}
+                  onError={() => finish(src)}
+                />
               ) : null}
             </button>
           );
         })}
       </div>
+      {waiting ? <span data-settling="" hidden /> : null}
     </section>
   );
 }
