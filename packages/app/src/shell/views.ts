@@ -1,6 +1,6 @@
 // The rail's rows as Core API queries, and the words the library's views say about them.
-import type { CollectionID, ItemFilter, ItemKind, ItemSort, TagID } from "@squurl/api/types";
-import type { ViewQuery } from "@squurl/data";
+import type { CollectionID, ItemFilter, ItemKind, ItemSort, RGB24, TagID } from "@squurl/api/types";
+import { type Condition, colorOf, likeOf, type ViewQuery } from "@squurl/data";
 
 export type FixedView = "all" | "inbox" | "hidden" | "trash";
 /** `tag:` is the library narrowed to one tag (opened from the command palette). */
@@ -32,6 +32,25 @@ export const ORDER_LABELS: Record<(typeof ORDERS)[number], string> = {
 /** Under a "Like" chip the Order holds "Most alike" first (round 14, R14-1 A). */
 export type ViewOrder = ItemSort | "alike";
 export const ALIKE_LABEL = "Most alike";
+/** Under a Color chip (and no "Like" chip) the Order holds "Closest color" first (round 14). */
+export const CLOSEST_LABEL = "Closest color";
+
+/** An order chosen in the View menu under a Color chip: it holds for that color only. */
+export interface ColorSort {
+  color: RGB24;
+  sort: ItemSort;
+}
+
+/**
+ * The order a Color chip sends (round 14, decision 7), or null when the window's stored order
+ * stands: no Color chip, or a "Like" chip too ("Most alike" rules). Nearest first unless another
+ * order was chosen under this same color; the stored order is never touched.
+ */
+export function colorOrder(chips: readonly Condition[], chosen: ColorSort | null): ItemSort | null {
+  const color = likeOf(chips) === null ? colorOf(chips) : null;
+  if (color === null) return null;
+  return chosen?.color === color ? chosen.sort : "nearest_color";
+}
 
 /** The View menu's kinds, in its order: the menu's label and the word a sentence uses. */
 export const KINDS: readonly { id: ItemKind; label: string; word: string }[] = [

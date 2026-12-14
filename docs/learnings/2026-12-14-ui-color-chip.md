@@ -1,0 +1,4 @@
+- 2026-12-14 (ui color chip): recent searches (`search.recent`) are read entry by entry since CO1: a search with a chip shape this build does not know is left out alone, so a new condition no longer empties an older build's list; still add its shape to `SEARCH_SCHEMA` in packages/app/src/preferences.ts or it is never kept.
+- The mock's seeded items are always read (they have palettes even with `analysis: "manual"`); for a library with no colors use `items: 0` and add pictures after the start.
+- A chip whose words open a panel (dates, color) has an opener whose accessible name Playwright reads as "Color: F05A28. Remove Clear…": match its × with `exact: true`.
+- A popover in the search's place (dates, color) must be listed in the field's blur check (`:is(.sq-shell-dates, .sq-shell-colors)` in SearchCapsule.tsx), or moving into it ends the search's focus.

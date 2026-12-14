@@ -52,6 +52,7 @@ import { type ToolbarFold, toolbarFold } from "./toolbarFold.ts";
 import {
   ALIKE_LABEL,
   type CardSize,
+  CLOSEST_LABEL,
   KINDS,
   type Mode,
   ORDER_LABELS,
@@ -100,6 +101,8 @@ export interface ShellToolbarProps {
   onOrder(order: ViewOrder): void;
   /** A "Like" chip is on: "Most alike" stands first in the Order. */
   alike?: boolean;
+  /** A Color chip is on (and no "Like" chip): "Closest color" stands first in the Order. */
+  closest?: boolean;
   kinds: readonly ItemKind[];
   onKinds(kinds: readonly ItemKind[]): void;
   /** The chip's remove button: every kind again. */
@@ -229,6 +232,15 @@ export const ShellToolbar = memo(function ShellToolbar(p: ShellToolbarProps): Re
                         onClick={() => p.onOrder("alike")}
                       >
                         {ALIKE_LABEL}
+                      </MenuItem>
+                    ) : null}
+                    {p.closest ? (
+                      <MenuItem
+                        icon={tick(p.order === "nearest_color")}
+                        checked={p.order === "nearest_color"}
+                        onClick={() => p.onOrder("nearest_color")}
+                      >
+                        {CLOSEST_LABEL}
                       </MenuItem>
                     ) : null}
                     {ORDERS.map((o) => (

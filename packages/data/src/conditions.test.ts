@@ -8,13 +8,17 @@ import {
   type Condition,
   choices,
   choose,
+  colorBegun,
+  colorOf,
   complete,
   conditionName,
   conditionsFilter,
   fitSearches,
   liveSearches,
+  RECENT_COLORS_MAX,
   rangeBounds,
   remember,
+  rememberColor,
   removeLabel,
   type Search,
   searchWords,
@@ -230,5 +234,90 @@ describe("recent searches", () => {
     const list = [s("x".repeat(40)), s("b"), s("c")];
     expect(fitSearches(list, 40).map((x) => x.words)).toEqual(["b"]);
     expect(fitSearches(list, 1000)).toEqual(list);
+  });
+});
+
+describe("a color (round 14, R14-1 A)", () => {
+  const color = (c: number): Condition => ({ type: "color", color: c });
+  it("is one chip: another color replaces it, and it goes into the filter as color", () => {
+    let list = addCondition([tag("t1")], color(0xf05a28));
+    list = addCondition(list, { type: "untagged" });
+    expect(list).toEqual([tag("t1"), color(0xf05a28), { type: "untagged" }]);
+    list = addCondition(list, color(0x2e3fa8));
+    expect(list).toEqual([tag("t1"), color(0x2e3fa8), { type: "untagged" }]);
+    expect(colorOf(list)).toBe(0x2e3fa8);
+    expect(conditionsFilter(list, { now: new Date() })).toEqual({
+      tagIds: ["t1"],
+      color: 0x2e3fa8,
+      untagged: true,
+    });
+    list = list.filter((c) => c.type !== "color");
+    expect(colorOf(list)).toBeNull();
+    expect(conditionsFilter(list, { now: new Date() }).color).toBeUndefined();
+  });
+  it("is named by its six upper-case digits, and its remove control says so", () => {
+    expect(conditionName(color(0x0a0b0c), catalog)).toBe("0A0B0C");
+    expect(removeLabel(color(0xf05a28), "F05A28")).toBe("Color: F05A28. Remove");
+  });
+  it("is typed as color: with six hex digits, either case, with or without #", () => {
+    for (const words of ["color:F05A28", "color:#f05a28", "Color: #F05a28 ", "red color:f05A28"]) {
+      const typed = typedForm(words);
+      expect(typed?.form, words).toBe("color");
+      if (!typed) continue;
+      expect(choices(typed, catalog), words).toEqual([
+        { condition: color(0xf05a28), name: "F05A28" },
+      ]);
+      expect(colorBegun(typed), words).toBe(true);
+      expect(choose({ words, conditions: [] }, typed, color(0xf05a28)).conditions).toEqual([
+        color(0xf05a28),
+      ]);
+    }
+  });
+  it("offers Choose a color for a beginning, and leaves other text as words", () => {
+    for (const words of ["color:", "color:#", "color:f0", "color:#F05A2"]) {
+      const typed = typedForm(words);
+      if (!typed) throw new Error(words);
+      expect(choices(typed, catalog), words).toEqual([]);
+      expect(colorBegun(typed), words).toBe(true);
+      expect(searchWords(`red ${words}`, catalog), words).toBe("red ");
+    }
+    for (const words of ["color:red", "color:F05A28F", "color:##F05A28", "color:F0 5A28"]) {
+      const typed = typedForm(words);
+      if (!typed) throw new Error(words);
+      expect(choices(typed, catalog), words).toEqual([]);
+      expect(colorBegun(typed), words).toBe(false);
+      expect(searchWords(words, catalog), words).toBe(words);
+    }
+  });
+  it("makes no chip from hostile text: controls, direction marks, invisibles, look-alikes", () => {
+    const hostile = [
+      "color:\u0000f05a28",
+      "color:f05a28\u0007",
+      "color:\u202ef05a28",
+      "color:f05a\u200b28",
+      "color:\uff46\uff10\uff15\uff41\uff12\uff18",
+      "color:f05\u0430\u0032\u0038",
+      "color:\u0661\u0662\u0663\u0664\u0665\u0666",
+      `color:${"f".repeat(500)}`,
+      `color:#${"0".repeat(499)}`,
+    ];
+    for (const words of hostile) {
+      const typed = typedForm(words);
+      if (!typed) continue;
+      expect(choices(typed, catalog), words).toEqual([]);
+      expect(colorBegun(typed), words).toBe(false);
+    }
+  });
+  it("is kept in recent searches", () => {
+    const s: Search = { words: "", conditions: [color(0xf05a28)] };
+    expect(remember([], s)).toEqual([s]);
+    expect(liveSearches([s], catalog)).toEqual([s]);
+  });
+  it("keeps three recent colors, newest first, the same again moving up", () => {
+    let list: number[] = [];
+    for (const c of [1, 2, 3, 4]) list = rememberColor(list, c);
+    expect(RECENT_COLORS_MAX).toBe(3);
+    expect(list).toEqual([4, 3, 2]);
+    expect(rememberColor(list, 2)).toEqual([2, 4, 3]);
   });
 });

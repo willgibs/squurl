@@ -210,6 +210,27 @@ test("choosing a folder and showing a watched one are shell commands; the page n
   expect(sample.revealFolder).toBeUndefined();
 });
 
+test("Pick a color on screen… is the existing shell.sampleColor: a cancel is null", async () => {
+  let answer = '{"cancelled":false,"r":0.94,"g":0.35,"b":0.16,"a":1,"hex":"#f05a28"}';
+  const { bridge, seen } = fakeBridge(async () => answer);
+  const host = macHost(bridge);
+  expect(await host.sampleColor?.()).toBe(0xf05a28);
+  answer = '{"cancelled":true}';
+  expect(await host.sampleColor?.()).toBeNull();
+  answer = '{"cancelled":false,"hex":"red"}';
+  expect(await host.sampleColor?.()).toBeNull();
+  for (const hex of ["#f05a2", "#f05a28ff", "f05a28", "#f05a28\n", "#\uff46\uff10\uff15a28"]) {
+    answer = JSON.stringify({ cancelled: false, hex });
+    expect(await host.sampleColor?.(), hex).toBeNull();
+  }
+  answer = '{"cancelled":false,"hex":7}';
+  expect(await host.sampleColor?.()).toBeNull();
+  expect(seen).toHaveLength(9);
+  expect(new Set(seen.map((s) => s.join(" ")))).toEqual(new Set(["shell.sampleColor {}"]));
+  const { host: sample } = sampleHost(createMockCore({ items: 0 }));
+  expect(sample.sampleColor).toBeUndefined();
+});
+
 test("why the library did not open, and Try again, are shell commands", async () => {
   const answers: Record<string, string> = {
     "shell.libraryFailure": '{"reason":"linked-folder","folder":"snapshots"}',

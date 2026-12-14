@@ -1,8 +1,8 @@
 // A search is words plus conditions (round 11, board 3, A). This module reads the typed forms
-// (`tag:`, `in:`, `kind:`, `added:`, `untagged`), keeps the list of conditions and makes the
+// (`tag:`, `in:`, `kind:`, `added:`, `color:`, `untagged`), keeps the list of conditions and makes the
 // core's filter from it. Plain functions, no page and no React: the search capsule and the
 // command palette use the same ones. The core never sees a typed form, only the filter.
-import type { CollectionID, ItemFilter, ItemID, ItemKind, TagID } from "@squurl/api/types";
+import type { CollectionID, ItemFilter, ItemID, ItemKind, RGB24, TagID } from "@squurl/api/types";
 
 export const DATE_RANGES = ["today", "last7", "last30", "thisYear", "beforeThisYear"] as const;
 /** A range is kept as its name and worked out again each time the query runs. */
@@ -30,6 +30,8 @@ export type Condition =
   | { type: "added"; range: DateRange }
   | ({ type: "added" } & DateSpan)
   | { type: "untagged" }
+  /** A color (round 14, R14-1 A): pictures that hold it, the nearest first. One at a time. */
+  | { type: "color"; color: RGB24 }
   /** More like this (round 14, R14-1 A): the pictures nearest to one, never typed. */
   | { type: "like"; id: ItemID };
 export type ConditionType = Condition["type"];
@@ -41,13 +43,14 @@ export interface Search {
 }
 
 /** The typed forms, in the order the footer and the buttons show them. */
-export const FORMS = ["tag", "in", "kind", "added", "untagged"] as const;
+export const FORMS = ["tag", "in", "kind", "added", "color", "untagged"] as const;
 export type Form = (typeof FORMS)[number];
 export const FORM_TEXT: Record<Form, string> = {
   tag: "tag:",
   in: "in:",
   kind: "kind:",
   added: "added:",
+  color: "color:",
   untagged: "untagged",
 };
 /** The word for each condition: the buttons of an empty search and the start of a chip's name. */
@@ -56,6 +59,7 @@ export const FORM_LABELS: Record<Form, string> = {
   in: "Collection",
   kind: "Kind",
   added: "Added",
+  color: "Color",
   untagged: "Untagged",
 };
 const FORM_OF: Record<Exclude<ConditionType, "like">, Form> = {
@@ -63,6 +67,7 @@ const FORM_OF: Record<Exclude<ConditionType, "like">, Form> = {
   collection: "in",
   kinds: "kind",
   added: "added",
+  color: "color",
   untagged: "untagged",
 };
 
@@ -138,9 +143,32 @@ export function choices(typed: Typed, catalog: Catalog): Choice[] {
         condition: { type: "added", range },
         name: DATE_LABELS[range],
       }));
+    case "color": {
+      const color = parseColor(t);
+      return color === null ? [] : [{ condition: { type: "color", color }, name: colorHex(color) }];
+    }
     case "untagged":
       return [{ condition: { type: "untagged" }, name: FORM_LABELS.untagged }];
   }
+}
+
+/** Six hex digits, either case, with or without "#", as a color; anything else is null. */
+export function parseColor(text: string): RGB24 | null {
+  const t = text.trim();
+  return /^#?[0-9a-f]{6}$/i.test(t) ? Number.parseInt(t.replace("#", ""), 16) : null;
+}
+
+/** A color as its chip and the palette caption show it: six upper-case hex digits, no "#". */
+export function colorHex(color: RGB24): string {
+  return (Math.trunc(color) & 0xffffff).toString(16).padStart(6, "0").toUpperCase();
+}
+
+/**
+ * A typed `color:` still on its way to six hex digits (nothing yet, or a beginning of them): the
+ * list offers "Choose a color…", last, and the form is not searched as words.
+ */
+export function colorBegun(typed: Typed): boolean {
+  return typed.form === "color" && /^#?[0-9a-f]{0,6}$/i.test(typed.value.trim());
 }
 
 /**
@@ -149,7 +177,9 @@ export function choices(typed: Typed, catalog: Catalog): Choice[] {
  */
 export function searchWords(words: string, catalog: Catalog): string {
   const typed = typedForm(words);
-  return typed && choices(typed, catalog).length > 0 ? words.slice(0, typed.start) : words;
+  return typed && (choices(typed, catalog).length > 0 || colorBegun(typed))
+    ? words.slice(0, typed.start)
+    : words;
 }
 
 /** The words with the typed form's value completed to a name (Tab). */
@@ -167,12 +197,12 @@ export function choose(search: Search, typed: Typed, condition: Condition): Sear
   };
 }
 
-const ORDER: ConditionType[] = ["like", "tag", "collection", "kinds", "added", "untagged"];
+const ORDER: ConditionType[] = ["like", "tag", "collection", "kinds", "added", "color", "untagged"];
 
 /**
  * The conditions with one more, each kind of condition in its place: a tag or a collection once
- * each, kinds joined into the one kinds condition, one date range and one "Like" (the newest
- * replaces it).
+ * each, kinds joined into the one kinds condition, one date range, one color and one "Like" (the
+ * newest replaces it).
  */
 export function addCondition(list: readonly Condition[], c: Condition): Condition[] {
   let out: Condition[];
@@ -181,7 +211,7 @@ export function addCondition(list: readonly Condition[], c: Condition): Conditio
     const kinds = [...(old?.type === "kinds" ? old.kinds : [])];
     for (const k of c.kinds) if (!kinds.includes(k)) kinds.push(k);
     out = [...list.filter((x) => x.type !== "kinds"), { type: "kinds", kinds }];
-  } else if (c.type === "added" || c.type === "untagged" || c.type === "like") {
+  } else if (["added", "untagged", "like", "color"].includes(c.type)) {
     out = [...list.filter((x) => x.type !== c.type), c];
   } else if (list.some((x) => sameCondition(x, c))) return [...list];
   else out = [...list, c];
@@ -211,6 +241,8 @@ export function sameCondition(a: Condition, b: Condition): boolean {
       const y = b as AddedFields;
       return x.range === y.range && x.from === y.from && x.to === y.to;
     }
+    case "color":
+      return a.color === (b as typeof a).color;
     case "untagged":
       return true;
   }
@@ -245,6 +277,8 @@ export function conditionName(
       return c.kinds.map((k) => catalog.kinds.find((n) => n.id === k)?.name ?? k).join(", ");
     case "added":
       return "range" in c ? DATE_LABELS[c.range] : spanWords(c, clock);
+    case "color":
+      return colorHex(c.color);
     case "untagged":
       return FORM_LABELS.untagged;
     case "like":
@@ -598,6 +632,7 @@ export function conditionsFilter(list: readonly Condition[], clock: SearchClock)
     else if (c.type === "added")
       Object.assign(filter, "range" in c ? rangeBounds(c.range, clock) : spanBounds(c, clock));
     else if (c.type === "untagged") filter.untagged = true;
+    else if (c.type === "color") filter.color = c.color;
   }
   if (tagIds.length > 0) filter.tagIds = tagIds.slice(0, MAX_IDS);
   if (collectionIds.length > 0) filter.collectionIds = collectionIds.slice(0, MAX_IDS);
@@ -616,6 +651,20 @@ export function remember(list: readonly Search[], search: Search): Search[] {
   if (!s.words && s.conditions.length === 0) return [...list];
   if (likeOf(s.conditions) !== null) return [...list];
   return [s, ...list.filter((x) => !sameSearch(x, s))].slice(0, RECENT_MAX);
+}
+
+/** The color of the conditions' Color chip, or null when they have none. */
+export function colorOf(list: readonly Condition[]): RGB24 | null {
+  const c = list.find((x) => x.type === "color");
+  return c?.type === "color" ? c.color : null;
+}
+
+/** At most this many recent colors (round 14's board draws three). */
+export const RECENT_COLORS_MAX = 3;
+
+/** The recent colors with this one first: the same color again moves up. */
+export function rememberColor(list: readonly RGB24[], color: RGB24): RGB24[] {
+  return [color, ...list.filter((x) => x !== color)].slice(0, RECENT_COLORS_MAX);
 }
 
 /** The recent searches whose tags and collections all still exist. */

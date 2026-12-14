@@ -18,6 +18,7 @@ type Command =
   | "revealLibrary"
   | "revealApp"
   | "chooseFolder"
+  | "sampleColor"
   | "revealFolder"
   | "setAppearance"
   | "licenses"
@@ -54,6 +55,8 @@ declare global {
       release(): void;
       /** What the folder panel answers ("Add Folder…", "Locate…"): a path, or null (canceled). */
       folder: string | null;
+      /** What the color sampler answers ("Pick a color on screen…"): a color, or null (canceled). */
+      sampled: number | null;
       /** What `shell.licenses` answers. */
       licenses: LicensePackage[];
       /** What `defaultApp` answers (the card's menu's "Open in …"); null: no app. */
@@ -72,6 +75,7 @@ export function withFakeHost(base: HostServices, update?: UpdateState): HostServ
     refuse: null,
     hold: null,
     folder: null,
+    sampled: 0x16d85e,
     licenses: LICENSES,
     appName: "Preview",
     release() {
@@ -97,6 +101,7 @@ export function withFakeHost(base: HostServices, update?: UpdateState): HostServ
     revealApp: () => run("revealApp", ""),
     chooseFolder: () => run("chooseFolder", "").then(() => mock.folder),
     revealFolder: (id) => run("revealFolder", id),
+    sampleColor: () => run("sampleColor", "").then(() => mock.sampled),
     licenses: () => run("licenses", "").then(() => mock.licenses),
     macOS: "26.7",
     // Recorded only: the story's scheme stays the workbench's.

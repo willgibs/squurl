@@ -1,7 +1,7 @@
 // Round 11, board 3 (A): a search is words plus conditions, each condition a chip inside the search
 // capsule. The typed forms, the list under the capsule and the recent searches come from
 // `@squurl/data` (conditions.ts); this file only shows them and takes the keys.
-import type { CollectionID, ItemKind } from "@squurl/api/types";
+import type { CollectionID, ItemKind, RGB24 } from "@squurl/api/types";
 import {
   addCondition,
   type Catalog,
@@ -9,6 +9,9 @@ import {
   type Condition,
   choices,
   choose,
+  colorBegun,
+  colorHex,
+  colorOf,
   complete,
   conditionName,
   type DateSpan,
@@ -43,6 +46,7 @@ import {
   History,
   LayoutGrid,
   type LucideIcon,
+  Palette,
   Search as SearchIcon,
   TagIcon,
   TagX,
@@ -58,6 +62,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { ColorPopover } from "./ColorPopover.tsx";
 import { DatePicker } from "./DatePicker.tsx";
 import { marked, usePickList } from "./PickList.tsx";
 import { searchButtonName, searchCount } from "./toolbarFold.ts";
@@ -92,6 +97,12 @@ export interface SearchConditions {
   onManageTags?: (() => void) | undefined;
   /** The picture a "Like" chip stands for (round 14): its title and its card image. */
   like?: { title: string | null; src: string | undefined; color: string } | null | undefined;
+  /** The colors that became a Color chip lately, newest first (round 14). */
+  recentColors: readonly RGB24[];
+  /** The library's colors for the color popover (`library.colors`). */
+  loadColors?: (() => Promise<readonly RGB24[]>) | undefined;
+  /** The Mac's color sampler; absent in a browser, where its button is left out. */
+  sampleColor?: (() => Promise<RGB24 | null>) | undefined;
 }
 
 export interface SearchCapsuleProps extends SearchConditions {
@@ -116,6 +127,7 @@ const FORM_ICONS: Record<Form, LucideIcon> = {
   in: Folder,
   kind: LayoutGrid,
   added: CalendarDays,
+  color: Palette,
   untagged: TagX,
 };
 // "Tags" and "Added" are the board's; "Collections" is the rail's; the kinds' list has no title.
@@ -124,9 +136,14 @@ const TYPED_TITLES: Record<Form, string | undefined> = {
   in: "Collections",
   kind: undefined,
   added: "Added",
+  color: undefined,
   untagged: "Untagged",
 };
 const CHOOSE = "Choose dates…";
+const CHOOSE_COLOR = "Choose a color…";
+const hexOf = (c: RGB24) => `#${colorHex(c)}`;
+/** A chip's words: "Color F05A28" for a color (round 14), else its name. */
+const chipText = (c: Condition, name: string) => (c.type === "color" ? `Color ${name}` : name);
 const items = (n: number) => `${n} ${n === 1 ? "item" : "items"}`;
 
 function iconOf(c: Condition, p: SearchConditions, kindIcon: LucideIcon): ReactNode {
@@ -140,6 +157,8 @@ function iconOf(c: Condition, p: SearchConditions, kindIcon: LucideIcon): ReactN
       </span>
     );
   if (c.type === "kinds") return <Icon icon={kindIcon} size={14} />;
+  if (c.type === "color")
+    return <span className="sq-shell-search-chip-swatch" style={{ background: hexOf(c.color) }} />;
   const form: Form = c.type === "tag" ? "tag" : c.type === "added" ? "added" : "untagged";
   return <Icon icon={FORM_ICONS[form]} size={14} />;
 }
@@ -214,6 +233,8 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
   // The picker of chosen dates (round 13, w1), open in place of the list; `words` are the words
   // with the `added:` form it took out of them (Back puts them back), absent when a chip opened it.
   const [dates, setDates] = useState<{ span: DateSpan; words?: string } | null>(null);
+  // The color popover (round 14) in the same place; `words` as for the dates.
+  const [colors, setColors] = useState<{ words?: string } | null>(null);
   // Round 15: folded, the search is a button until it is opened across the toolbar.
   const folded = p.folded === true;
   const [opened, setOpened] = useState(false);
@@ -231,7 +252,9 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
   );
   for (const c of lead
     .concat(kindsCondition ? [kindsCondition] : [])
-    .concat(p.chips.filter((c) => c.type === "added" || c.type === "untagged"))) {
+    .concat(
+      p.chips.filter((c) => c.type === "added" || c.type === "color" || c.type === "untagged"),
+    )) {
     const name =
       c.type === "kinds"
         ? kindsChip(p.kinds)
@@ -286,6 +309,17 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
     typed?.form === "added" &&
     dismissed !== p.search &&
     CHOOSE.toLowerCase().includes(typed.value.trim().toLowerCase());
+  // A typed `color:` on its way to six digits offers "Choose a color…", last (round 14).
+  const colorChoosing = !!typed && dismissed !== p.search && colorBegun(typed);
+  if (colorChoosing && typed)
+    rows.push({
+      key: "colors",
+      choose: () => {
+        setColors({ words: p.search });
+        const words = p.search.slice(0, typed.start).trimEnd();
+        p.onSearch(words ? `${words} ` : "");
+      },
+    });
   if (choosing && typed)
     rows.push({
       key: "dates",
@@ -310,6 +344,7 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
         key: `f${form}`,
         choose: () => {
           if (form === "untagged") add({ type: "untagged" });
+          else if (form === "color") setColors({});
           else p.onSearch(FORM_TEXT[form]);
           setEmptyOpen(false);
           setDismissed(null);
@@ -317,7 +352,7 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
       });
     }
   }
-  const open = rows.length > 0 && dates === null;
+  const open = rows.length > 0 && dates === null && colors === null;
   const at = Math.min(list.active, rows.length - 1);
   const onRecent = empty && at < recent.length;
   // After a remove the highlight goes to the next one, else the one before (round 13, w4).
@@ -355,7 +390,7 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
       e.stopPropagation();
     };
     // Opened across, Escape folds it (after closing its list); its conditions and words stay.
-    if (folded && opened && e.key === "Escape" && !open && dates === null) {
+    if (folded && opened && e.key === "Escape" && !open && dates === null && colors === null) {
       take();
       refocus.current = true;
       setOpened(false);
@@ -437,11 +472,11 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
     const onKey = (e: KeyboardEvent) => keys.current(e);
     const onDown = () => setEmptyOpen(true);
     const onFocus = () => setFocused(true);
-    // Moving into the picker of dates is not leaving the search.
+    // Moving into the picker of dates or the color popover is not leaving the search.
     const onBlur = (e: FocusEvent) => {
       const to = e.relatedTarget as Node | null;
-      if (!cap.closest(".sq-shell-search")?.querySelector(".sq-shell-dates")?.contains(to))
-        setFocused(false);
+      const panel = ":is(.sq-shell-dates, .sq-shell-colors)";
+      if (!cap.closest(".sq-shell-search")?.querySelector(panel)?.contains(to)) setFocused(false);
     };
     cap.addEventListener("keydown", onKey);
     el.addEventListener("pointerdown", onDown);
@@ -572,7 +607,7 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
 
   const hidden = ordered.slice(Math.min(fit.shown, ordered.length));
   // The board's words for what waits behind "+N" (w3).
-  const also = `Also: ${hidden.map((s) => s.name).join(" · ")}`;
+  const also = `Also: ${hidden.map((s) => chipText(s.condition, s.name)).join(" · ")}`;
   const chipFor = (s: Shown, i: number): ReactElement => {
     const collapsed = i >= fit.shown;
     if (s.condition.type === "kinds") {
@@ -594,11 +629,12 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
       <Chip
         key={JSON.stringify(s.condition)}
         icon={iconOf(s.condition, p, p.kindIcon)}
-        name={s.name}
+        name={chipText(s.condition, s.name)}
         label={removeLabel(s.condition, s.name)}
-        tip={span ? spanTip(span, p.clock) : s.name}
+        tip={span ? spanTip(span, p.clock) : chipText(s.condition, s.name)}
         collapsed={collapsed}
         {...(span ? { onOpen: () => setDates({ span }) } : {})}
+        {...(s.condition.type === "color" ? { onOpen: () => setColors({}) } : {})}
         onRemove={() => {
           remove(s.condition);
           requestAnimationFrame(() => input.current?.focus());
@@ -705,7 +741,9 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
                     requestAnimationFrame(() => input.current?.focus());
                   }}
                 >
-                  <bdi className="sq-shell-search-chip-more-name">{s.name}</bdi>
+                  <bdi className="sq-shell-search-chip-more-name">
+                    {chipText(s.condition, s.name)}
+                  </bdi>
                   <Icon icon={X} size={12} />
                 </MenuItem>
               ))}
@@ -731,6 +769,29 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
             p.onChips(addCondition(p.chips, c));
             setDates(null);
             input.current?.focus();
+          }}
+        />
+      ) : colors ? (
+        <ColorPopover
+          current={colorOf(p.chips)}
+          recent={p.recentColors}
+          load={p.loadColors}
+          sample={p.sampleColor}
+          onChoose={(color) => {
+            p.onChips(addCondition(p.chips, { type: "color", color }));
+            setColors(null);
+            input.current?.focus();
+          }}
+          onBack={() => {
+            if (colors.words !== undefined) p.onSearch(colors.words);
+            setColors(null);
+            input.current?.focus();
+          }}
+          onLeave={(to) => {
+            setColors(null);
+            // A click on nothing that takes the focus gives it back to the field.
+            if (to === null) input.current?.focus();
+            else if (to !== input.current) setFocused(false);
           }}
         />
       ) : open ? (
@@ -796,6 +857,20 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
                 <span className="sq-menu-label">{CHOOSE}</span>
               </Option>
             ) : null}
+            {colorChoosing ? (
+              <Option
+                id={`${list.id}-${offered.length}`}
+                on={offered.length === at}
+                row={rows[offered.length]}
+                list={list}
+                i={offered.length}
+              >
+                <span className="sq-shell-suggest-icon">
+                  <Icon icon={Palette} size={14} />
+                </span>
+                <span className="sq-menu-label">{CHOOSE_COLOR}</span>
+              </Option>
+            ) : null}
             {recent.length > 0 ? (
               <div className="sq-menu-group-label sq-shell-suggest-recent" role="presentation">
                 Recent
@@ -834,7 +909,9 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
                     return (
                       <span key={JSON.stringify(c)} className="sq-tag sq-shell-search-chip">
                         {iconOf(c, p, p.kindIcon)}
-                        <bdi className="sq-shell-tag-token-text">{name}</bdi>
+                        <bdi className="sq-shell-tag-token-text">
+                          {name === null ? null : chipText(c, name)}
+                        </bdi>
                       </span>
                     );
                   })}

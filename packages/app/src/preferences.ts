@@ -2,8 +2,8 @@
 // (HostServices.preferences): one table of every preference the interface knows, and one hook.
 // Nothing in the interface reads or writes a preference any other way.
 
-import { ItemKindValues, type ItemSort } from "@squurl/api/types";
-import { DATE_RANGES, isDay, RECENT_MAX, type Search } from "@squurl/data";
+import { ItemKindValues, type ItemSort, type RGB24 } from "@squurl/api/types";
+import { DATE_RANGES, isDay, RECENT_COLORS_MAX, RECENT_MAX, type Search } from "@squurl/data";
 import {
   createContext,
   createElement,
@@ -33,26 +33,46 @@ function entry<T>(key: string, schema: z.ZodMiniType<T>, fallback: NoInfer<T>): 
 
 const ID = z.string().check(z.maxLength(64));
 const DAY = z.string().check(z.refine(isDay));
-const RECENT_SCHEMA = z
-  .array(
-    z.object({
-      words: z.string(),
-      conditions: z.array(
-        z.union([
-          z.object({ type: z.literal("tag"), id: ID }),
-          z.object({ type: z.literal("collection"), id: ID }),
-          z.object({ type: z.literal("kinds"), kinds: z.array(z.enum(ItemKindValues)) }),
-          z.object({ type: z.literal("added"), range: z.enum(DATE_RANGES) }),
-          // Chosen dates (round 13): local days, either end open.
-          z
-            .object({ type: z.literal("added"), from: z.optional(DAY), to: z.optional(DAY) })
-            .check(z.refine((o) => o.from !== undefined || o.to !== undefined)),
-          z.object({ type: z.literal("untagged") }),
-        ]),
-      ),
-    }),
-  )
-  .check(z.maxLength(RECENT_MAX)) as unknown as z.ZodMiniType<Search[]>;
+const COLOR = z.int().check(z.minimum(0), z.maximum(0xffffff));
+const SEARCH_SCHEMA = z.object({
+  words: z.string(),
+  conditions: z.array(
+    z.union([
+      z.object({ type: z.literal("tag"), id: ID }),
+      z.object({ type: z.literal("collection"), id: ID }),
+      z.object({ type: z.literal("kinds"), kinds: z.array(z.enum(ItemKindValues)) }),
+      z.object({ type: z.literal("added"), range: z.enum(DATE_RANGES) }),
+      // Chosen dates (round 13): local days, either end open.
+      z
+        .object({ type: z.literal("added"), from: z.optional(DAY), to: z.optional(DAY) })
+        .check(z.refine((o) => o.from !== undefined || o.to !== undefined)),
+      z.object({ type: z.literal("untagged") }),
+      // A color (round 14, R14-1 A).
+      z.object({ type: z.literal("color"), color: COLOR }),
+    ]),
+  ),
+});
+/**
+ * One stored search this build does not know (a later version's chip, a damaged entry) is left
+ * out alone: the others are kept, so a new kind of chip never empties an older build's list.
+ */
+const RECENT_SCHEMA = z.pipe(
+  z.array(z.unknown()),
+  z.transform((list) =>
+    list
+      .flatMap((s) => {
+        const parsed = SEARCH_SCHEMA.safeParse(s);
+        return parsed.success ? [parsed.data] : [];
+      })
+      .slice(0, RECENT_MAX),
+  ),
+) as unknown as z.ZodMiniType<Search[]>;
+const RECENT_COLORS_SCHEMA = z.pipe(
+  z.array(z.unknown()),
+  z.transform((list) =>
+    list.filter((c): c is number => COLOR.safeParse(c).success).slice(0, RECENT_COLORS_MAX),
+  ),
+) as unknown as z.ZodMiniType<RGB24[]>;
 
 /** Every preference the interface keeps. A lane that needs another adds its entry here. */
 export const PREFERENCES = {
@@ -72,6 +92,11 @@ export const PREFERENCES = {
    * under one key per library: read and write it through `perLibrary`.
    */
   recentSearches: entry<Search[]>("search.recent", RECENT_SCHEMA, []),
+  /**
+   * A library's recent colors (round 14, R14-1 A): those that became a Color chip, newest first,
+   * at most three. Per library, beside the recent searches: read and write it through `perLibrary`.
+   */
+  recentColors: entry<RGB24[]>("search.recentColors", RECENT_COLORS_SCHEMA, []),
   /**
    * Settings → General's Appearance: the whole app's (`HostServices.setAppearance`). A value a
    * newer build wrote shows "System" and is kept until the person chooses again.

@@ -358,10 +358,11 @@ rows:
     after_1_0:
       - "a condition for an author"
     lane: ui
-    status: in-progress
-    note: "Tag, collection, kind, preset and chosen dates, untagged, recent searches and filtering in place are tested. Missing: the color chip (CO1 has not landed; ItemFilter.color, the order nearest_color and library.colors are in the contract and the mock since 0.22.0, color.test.ts and scenarios 76 to 78; the Swift core answers them with lane CN2)."
+    status: done
+    note: "Tag, collection, kind, preset and chosen dates, untagged, a color (CO1: the Color chip and its popover, color-chip.spec.ts), recent searches and filtering in place are tested."
     tests:
       - apps/workbench/tests/interaction/shell.spec.ts
+      - apps/workbench/tests/interaction/color-chip.spec.ts
       - apps/workbench/tests/interaction/palette.spec.ts
       - packages/api/conformance/scenarios/57-filter-conditions.yaml
       - packages/api/conformance/scenarios/70-filter-batch.yaml
@@ -378,11 +379,12 @@ rows:
       - "is:hidden"
       - "before: and after:"
     lane: core
-    status: in-progress
-    note: "tag:, in:, kind:, added: and untagged turn into chips (conditions.test.ts, search-chips.spec.ts). Missing: color:, which waits for the color filter (CO1)."
+    status: done
+    note: "tag:, in:, kind:, added:, untagged and color: (six hex digits, CO1) turn into chips (conditions.test.ts, search-chips.spec.ts, color-chip.spec.ts)."
     tests:
       - packages/data/src/conditions.test.ts
       - apps/workbench/tests/interaction/search-chips.spec.ts
+      - apps/workbench/tests/interaction/color-chip.spec.ts
   - id: search.full-text
     area: search
     title: "Words find saves by title, note, source, file name, tags, the text in the picture and what the picture shows, in every script, and each result says why it matched."
@@ -416,10 +418,16 @@ rows:
     title: "Pick a color and find the saves that hold it, those with most of it first."
     reference: "Color search by Delta-E in LAB against stored palettes"
     lane: core
-    status: in-progress
-    note: "Palettes are stored in Lab (ColourTests). Missing: no way to find saves by color; the color filter in the API and the chip wait for CO0 and CO1."
+    status: done
+    note: "Palettes are stored in Lab (ColourTests). ItemFilter.color, the order nearest_color and library.colors in the contract, the mock and agents (scenarios 76 to 78, color.test.ts, ColorToolsTests); the window's Color chip, its popover and Closest color (CO1, color-chip.spec.ts)."
     tests:
       - native/Tests/SquurlIngestTests/ColourTests.swift
+      - packages/api/conformance/scenarios/76-color-condition.yaml
+      - packages/api/conformance/scenarios/77-color-order.yaml
+      - packages/api/conformance/scenarios/78-library-colors.yaml
+      - packages/core-mock/src/color.test.ts
+      - native/Tests/SquurlMCPTests/ColorToolsTests.swift
+      - apps/workbench/tests/interaction/color-chip.spec.ts
   - id: search.semantic
     area: search
     title: "Semantic search by embeddings"

@@ -1,6 +1,6 @@
 // What the host offers the interface besides the core. The Mac app fills it from the bridge's
 // shell commands; a browser gets the safe fallbacks. The app never touches window.squurlBridge.
-import type { Item, ItemID } from "@squurl/api/types";
+import type { Item, ItemID, RGB24 } from "@squurl/api/types";
 import type { SettingsPage } from "@squurl/ui";
 /** What an image is for: a card in the grid, the focused view, or what plays there (a video's
  * or an animated picture's file, served so the web view can seek it by byte ranges). */
@@ -182,6 +182,11 @@ export interface HostServices {
    * command. Absent in a browser, where the page hides both controls.
    */
   chooseFolder?(): Promise<string | null>;
+  /**
+   * The Mac's own color sampler (the search's "Pick a color on screen…"): the color picked, or
+   * `null` when the person canceled. Absent in a browser, where the button is left out.
+   */
+  sampleColor?(): Promise<RGB24 | null>;
   /**
    * Shows a watched folder in Finder by its id: the host finds the path in the core's own list
    * (`inbox.folders`) and rejects an id it does not know, so the page never names a path.

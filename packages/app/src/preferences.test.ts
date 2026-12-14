@@ -34,6 +34,7 @@ describe("the table", () => {
       "library.order",
       "notes.imageTextSeen",
       "search.recent",
+      "search.recentColors",
       "window.appearance",
       "inbox.arrivalsSeen",
     ]);
@@ -56,7 +57,7 @@ describe("the table", () => {
       { words: "", conditions: [{ type: "added", range: "today" }] },
     ];
     expect(readPreference(PREFERENCES.recentSearches, JSON.stringify(dates))).toEqual(dates);
-    // A kept day that names no real date, or a date chip with neither end, is refused whole.
+    // A kept day that names no real date, or a date chip with neither end, is not kept.
     for (const bad of [
       { type: "added", from: "2026-02-30" },
       { type: "added", from: "0000-00-00" },
@@ -69,6 +70,41 @@ describe("the table", () => {
       const kept = JSON.stringify([{ words: "", conditions: [bad] }]);
       expect(readPreference(PREFERENCES.recentSearches, kept), JSON.stringify(bad)).toEqual([]);
     }
+    // A color chip (round 14) is kept and read back with the others.
+    const colored = [
+      { words: "red", conditions: [{ type: "color", color: 0xf05a28 }] },
+      { words: "", conditions: [{ type: "tag", id: "tag_1" }] },
+    ];
+    expect(readPreference(PREFERENCES.recentSearches, JSON.stringify(colored))).toEqual(colored);
+    // A search this build does not know (a later chip, a damaged one) is left out alone.
+    const later = [
+      colored[0],
+      { words: "", conditions: [{ type: "from", app: "Safari" }] },
+      { words: "", conditions: [{ type: "color", color: 0x1000000 }] },
+      { words: "", conditions: [{ type: "color", color: "#F05A28" }] },
+      "plain",
+      colored[1],
+    ];
+    expect(readPreference(PREFERENCES.recentSearches, JSON.stringify(later))).toEqual(colored);
+    // More than five (a later build's limit) keeps the newest five.
+    const many = Array.from({ length: 7 }, (_, i) => ({ words: `w${i}`, conditions: [] }));
+    expect(readPreference(PREFERENCES.recentSearches, JSON.stringify(many))).toEqual(
+      many.slice(0, 5),
+    );
+    // Recent colors: per library, at most three, colors only.
+    const colors = PREFERENCES.recentColors;
+    expect(colors.fallback).toEqual([]);
+    expect(perLibrary(colors, "lib_01JD7Z0000000000000000000A").key).toBe(
+      "search.recentColors:lib_01JD7Z0000000000000000000A",
+    );
+    expect(readPreference(colors, "[15751720,3030952]")).toEqual([15751720, 3030952]);
+    expect(readPreference(colors, '[1,"#000002",-1,16777216,2.5,3,4]')).toEqual([1, 3, 4]);
+    expect(readPreference(colors, '{"0":1}')).toEqual([]);
+    expect(readPreference(colors, "1e400")).toEqual([]);
+    expect(readPreference(colors, "[null,true,[1],{},1e400,-0.5,9007199254740993]")).toEqual([]);
+    expect(
+      readPreference(colors, JSON.stringify(Array.from({ length: 1000 }, (_, i) => i))),
+    ).toEqual([0, 1, 2]);
     expect(PREFERENCES.imageTextSeen.fallback).toBe(false);
     expect(readPreference(PREFERENCES.imageTextSeen, "true")).toBe(true);
     expect(readPreference(PREFERENCES.imageTextSeen, '"yes"')).toBe(false);
