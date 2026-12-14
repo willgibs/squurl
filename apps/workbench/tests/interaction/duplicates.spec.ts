@@ -67,12 +67,21 @@ test("a file that is hidden says so", async ({ page }) => {
 });
 
 test("two files already in the Trash are counted there", async ({ page }) => {
-  await dropThenMove(page, "first.png", 13, () => page.keyboard.press("Delete"));
-  await dropThenMove(page, "second.png", 14, () => page.keyboard.press("Delete"));
-  await dropPngs(page, [
+  const pair: [string, number][] = [
     ["first.png", 13],
     ["second.png", 14],
-  ]);
+  ];
+  const before = await total(page);
+  await dropPngs(page, pair);
+  await expect(page.getByText("Added 2 items")).toBeVisible();
+  await expect.poll(() => total(page)).toBe(before + 2);
+  const card = (name: string) =>
+    page.getByRole("option", { name: new RegExp(name.replace(".", "\\.")) }).first();
+  await card("first.png").click();
+  await card("second.png").click({ modifiers: ["ControlOrMeta"] });
+  await page.keyboard.press("Delete");
+  await expect.poll(() => total(page)).toBe(before);
+  await dropPngs(page, pair);
   await expect(page.getByText("2 items already in the Trash")).toBeVisible();
   await expect(page.getByText(/already in your library/)).toHaveCount(0);
 });

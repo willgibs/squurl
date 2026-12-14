@@ -255,4 +255,41 @@ private func make(_ url: URL, _ path: String) throws -> String {
         await f.service.setFolderWatcher(told)
         #expect(told.places.withLock { $0 }.isEmpty, "what the watcher remembers is kept")
     }
+
+    // After Reset paired apps the Settings page stops watching every listed entry itself (FX1):
+    // `inbox.removeFolder` takes the iPhone's entry, and a reset does not refuse it.
+
+    @Test func removeFolderTakesThePhonesEntry() async throws {
+        let (f, home) = try fixture()
+        _ = try make(home, "Library/Mobile Documents/com~apple~CloudDocs")
+        _ = try make(home, "Library/Mobile Documents/iCloud~is~workflow~my~workflows/Documents")
+        let r = await f.call("inbox.addFolder", ["kind": "phone"])
+        let id = try #require(
+            (r.result?["folder"] as? [String: Any])?["id"] as? String, "\(r.json)")
+        let removed = await f.call("inbox.removeFolder", ["id": id])
+        #expect((removed.result?["folder"] as? [String: Any])?["kind"] as? String == "phone")
+        let list = await f.call("inbox.folders")
+        #expect((list.result?["folders"] as? [Any])?.isEmpty == true, "\(list.json)")
+    }
+
+    @Test func removeFolderIsAllowedRightAfterAReset() async throws {
+        let (f, home) = try fixture()
+        _ = try make(home, "Library/Mobile Documents/com~apple~CloudDocs")
+        _ = try make(home, "Library/Mobile Documents/iCloud~is~workflow~my~workflows/Documents")
+        var ids: [String] = []
+        for params: [String: Any] in [["path": try make(home, "Drop")], ["kind": "phone"]] {
+            let r = await f.call("inbox.addFolder", params)
+            ids.append(
+                try #require((r.result?["folder"] as? [String: Any])?["id"] as? String, "\(r.json)")
+            )
+        }
+        let reset = await f.call("clients.resetRegistry")
+        #expect(reset.ok, "\(reset.json)")
+        for id in ids {
+            let r = await f.call("inbox.removeFolder", ["id": id])
+            #expect(r.ok, "\(r.json)")
+        }
+        let list = await f.call("inbox.folders")
+        #expect((list.result?["folders"] as? [Any])?.isEmpty == true, "\(list.json)")
+    }
 }

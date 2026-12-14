@@ -589,7 +589,7 @@ function RegistryUnreadable({
             reset.current = false;
             return gone ? (home?.current ?? true) : (resetButton.current ?? true);
           }}
-          description="Every app is unpaired and any waiting request is canceled. Agent access turns off; when you turn it back on, each app asks to connect again."
+          description="Every app is unpaired and any waiting request is canceled. Agent access turns off; when you turn it back on, each app asks to connect again. Watched folders and your iPhone stop saving until you add them again on the Capture page."
           actions={
             <>
               <DialogClose render={<Button variant="neutral">Cancel</Button>} />
