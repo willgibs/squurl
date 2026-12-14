@@ -202,27 +202,28 @@ test("the size is asked for every 10 s while unknown, and not once it is known o
   await expect.poll(sent).toBe(1);
   await page.clock.runFor(10_000);
   await expect.poll(sent).toBe(2);
-  // Another page: General is not open, so nothing is asked.
+  // About asks once when it opens (for Copy details), never again on a timer.
   await settings(page).getByRole("link", { name: "About" }).click();
+  await expect.poll(sent).toBe(3);
   await page.clock.runFor(30_000);
-  expect(await sent()).toBe(2);
+  expect(await sent()).toBe(3);
   // Back on General: asked again at once.
   await settings(page).getByRole("link", { name: "General" }).click();
-  await expect.poll(sent).toBe(3);
+  await expect.poll(sent).toBe(4);
   // Closed: nothing is asked.
   await toggleKey(page);
   await expect(settings(page)).toBeHidden();
   await page.clock.runFor(30_000);
-  expect(await sent()).toBe(3);
+  expect(await sent()).toBe(4);
   // Open again, then measured: the size shows and nothing more is asked.
   await toggleKey(page);
-  await expect.poll(sent).toBe(4);
+  await expect.poll(sent).toBe(5);
   await measured(4_200_000_000);
   await page.clock.runFor(10_000);
   await expect(row(page, "Size").locator(".sq-settings-value")).toHaveText("4.2 GB");
-  expect(await sent()).toBe(5);
+  expect(await sent()).toBe(6);
   await page.clock.runFor(60_000);
-  expect(await sent()).toBe(5);
+  expect(await sent()).toBe(6);
 });
 
 test("the Size line counts the library and the Inbox as the rail does", async ({ page }) => {

@@ -73,6 +73,10 @@ final class NativeCommands {
     var applyAppearance: @MainActor (AppAppearance) -> Void = {
         NSApplication.shared.appearance = $0.appearance
     }
+    /// The notices file `shell.licenses` reads: the app's own Resources; a temporary folder's in
+    /// tests.
+    var licensesFile: URL? = Bundle.main.url(
+        forResource: "THIRD-PARTY-NOTICES", withExtension: "json")
     private let log = Logger(subsystem: "com.squurl.app", category: "native")
 
     private var menuOpen = false

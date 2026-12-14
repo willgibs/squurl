@@ -79,7 +79,7 @@ Coordinates are CSS pixels in the viewport, origin top-left (the web view's magn
 | command | payload | reply |
 |---|---|---|
 | `shell.ping` | any JSON | the same JSON |
-| `shell.info` | `{}` | `{frameRateOverride: "applied" \| "featureNotFound" \| "apiMissing" \| "didNotStick", screenMaxFPS, titlebarHeight, trafficLights: [[x,y,w,h]×3], vibrancy, devServer, sampleLibrary}` |
+| `shell.info` | `{}` | `{frameRateOverride: "applied" \| "featureNotFound" \| "apiMissing" \| "didNotStick", screenMaxFPS, titlebarHeight, trafficLights: [[x,y,w,h]×3], vibrancy, devServer, sampleLibrary, macOS}` (`macOS` is the system's major and minor version and the patch when it is not 0, for example `"26.7"`; About's Copy details writes it) |
 | `shell.takeDrop` | `{}` | `{paths: string[], release: string \| null, source: {url, title?} \| null, links: {url, title?}[]}`: what the drop that just reached the page carried (once, within 10 s) |
 | `shell.takeOpened` | `{}` | `{paths: string[], release: string \| null}`: the files opened with the app, once (at most 10,000 paths; nothing while the library opens, nothing when none is open). Picture data from the Services item comes one file at a time with a `release` token, as a paste does; more to take is said by `shell.filesOpened` again |
 | `shell.chooseFiles` | `{}` | `{paths: string[], release: null}`: the open panel as a sheet (images and movies); empty when cancelled |
@@ -103,6 +103,7 @@ Coordinates are CSS pixels in the viewport, origin top-left (the web view's magn
 | `shell.revealApp` | `{}` (not read) | `{shown: true}`: the running app selected in Finder |
 | `shell.revealFolder` | `{id}` (a watched folder's id) | `{shown: true}`: the folder selected in Finder; the path is the core's own (`inbox.folders`), so an id it does not list, or a folder that is not there, is refused `unavailable` |
 | `shell.setAppearance` | `{appearance: "light" \| "dark" \| "system"}` | `{}` once the whole app (every window, menu and panel) takes it; `"system"` gives the choice back to macOS. The web view's `prefers-color-scheme` follows, so the page sets no `data-scheme`. Any other value is refused `bad_request` and changes nothing. Settings → General calls it at start with the stored `window.appearance` and on each choice |
+| `shell.licenses` | `{}` (not read: the page cannot name a file) | `{packages: [{name, version, license, text}]}` from the `THIRD-PARTY-NOTICES.json` in the app's own Resources and nothing else; a missing, unreadable, malformed or over-1 MiB file is `failed`. For About's "Open-source licenses"; never a Core API command |
 | `shell.loadPreferences` | `{}` | `{values: {[key]: string}}`: every stored preference |
 | `shell.setPreference` | `{key: string, value: string \| null}` | `{}` once kept; a `null` value removes the key |
 | `shell.updateState` | `{}` | the update state (see "Updates"); it only answers |

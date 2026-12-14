@@ -1,0 +1,4 @@
+- `shell.licenses` reads `NativeCommands.licensesFile` (Bundle.main's THIRD-PARTY-NOTICES.json); tests point it at a temp folder. `shell.info` carries `macOS`; boot reads `shell.info` once and hands `macOS` to the page as `HostServices.macOS`.
+- About reads `library.info` and `library.storage` once when it opens (storage only retries on a timer on General); Copy details text is built before the press (`detailsText` in messages.ts).
+- A pointer `dblclick` works in WebKit and Chromium with `navigator.clipboard` replaced by a recorder (the reviewer's probe); stub `document.execCommand` too when the recorder refuses, or the helper falls through to the real pasteboard. `AboutRealCopy` (no-snap) uses the real helper; other About stories use a stand-in.
+- `wait-for.py` waits 170 s: give the Bash call a 200000 ms timeout or it is moved to the background.

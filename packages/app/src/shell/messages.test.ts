@@ -21,9 +21,13 @@ import {
   daysLeft,
   deletedForever,
   deleteForeverTitle,
+  detailsText,
   emptyTrashText,
   failureMessage,
   libraryContents,
+  licenseName,
+  licensesCount,
+  licenseText,
   READ_ALL,
   readingDone,
   readingTitle,
@@ -352,6 +356,83 @@ describe("a collection an agent app changed (round 12, board 1, w7 to w9)", () =
     expect(collectionDot("Сlaude", false)).toBe(`Changed by ${iso("Сlaude")}`);
     expect(collectionAdded("", 2, "a minute ago")).toBe(
       `${iso("Unnamed app")} added 2 items here a minute ago.`,
+    );
+  });
+});
+
+describe("Copy details", () => {
+  const full = {
+    app: { version: "1.0.0", build: "214" },
+    macOS: "26.7",
+    library: { apiVersion: "1.0.0", itemCount: 1284, collectionCount: 12, tagCount: 40 },
+    storage: { bytes: 4_200_000_000 },
+  };
+  it("a full set of facts, one per line, in order", () => {
+    expect(detailsText(full)).toBe(
+      [
+        "Squurl 1.0.0 (214)",
+        "macOS 26.7",
+        "Core API 1.0.0",
+        `Saves: ${(1284).toLocaleString()}`,
+        "Collections: 12",
+        "Tags: 40",
+        "Library size: 4.2 GB",
+      ].join("\n"),
+    );
+  });
+  it("leaves out the build, the macOS line, the size and the library when unknown", () => {
+    expect(detailsText({ ...full, app: { version: "1.0.0" } }).split("\n")[0]).toBe("Squurl 1.0.0");
+    expect(detailsText({ ...full, macOS: undefined })).not.toContain("macOS");
+    expect(detailsText({ ...full, storage: { bytes: undefined } })).not.toContain("Library size");
+    expect(detailsText({ ...full, storage: null })).not.toContain("Library size");
+    expect(detailsText({ ...full, library: null })).toBe(
+      "Squurl 1.0.0 (214)\nmacOS 26.7\nLibrary size: 4.2 GB",
+    );
+    expect(detailsText({ app: null, library: undefined, storage: undefined })).toBe("");
+  });
+  it("holds no path, name or id even when what About read carries them", () => {
+    const read = {
+      ...full,
+      app: { version: "1.0.0", build: "214", name: "Squurl", path: "/Users/x/App" },
+      library: {
+        ...full.library,
+        name: "Will's inspiration",
+        id: "lib_01JEZ00000000000000000000A",
+        caller: { name: "Claude Desktop" },
+      },
+      storage: { bytes: 5, displayPath: "~/Pictures/Squurl" },
+    };
+    const text = detailsText(read);
+    for (const secret of ["Will", "lib_", "Claude", "/Users", "~/Pictures", "Pictures"]) {
+      expect(text).not.toContain(secret);
+    }
+    expect(text.split("\n")).toHaveLength(7);
+  });
+  it("cleans hostile versions", () => {
+    const text = detailsText({ ...full, macOS: "26.7\u202Etxt\nExtra line" });
+    expect(text.split("\n")).toHaveLength(7);
+    expect(text).not.toContain("\u202E");
+  });
+});
+
+describe("open-source licenses", () => {
+  it("names the three ids as the board does, and any other as it is", () => {
+    expect(licenseName("MIT")).toBe("MIT License");
+    expect(licenseName("Apache-2.0")).toBe("Apache License 2.0");
+    expect(licenseName("ISC")).toBe("ISC License");
+    expect(licenseName("BSD-3-Clause")).toBe("BSD-3-Clause");
+    expect(licenseName("toString")).toBe("toString");
+  });
+  it("counts libraries", () => {
+    const tail = " The list is made from the app’s own build.";
+    expect(licensesCount(38)).toBe(`38 libraries.${tail}`);
+    expect(licensesCount(1)).toBe(`1 library.${tail}`);
+    expect(licensesCount(0)).toBe(`0 libraries.${tail}`);
+  });
+  it("keeps a text's lines and drops controls and direction overrides", () => {
+    expect(licenseText("a\r\nb\tc\u0007\u202Ed\u2066e")).toBe("a\nb\tcde");
+    expect(licenseText("<script>x</script> &amp; \u061Cf\u200Fg")).toBe(
+      "<script>x</script> &amp; fg",
     );
   });
 });

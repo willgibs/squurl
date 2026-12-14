@@ -253,11 +253,37 @@ export function macPreferences(
  * Media, Quick Look, file intake, the Settings menu item, opening addresses, copying and "Show in
  * Finder" (an original, the library folder, the app) through the shell (BRIDGE.md).
  */
+/**
+ * What Squurl is built from, through the shell's `shell.licenses` (the app's own notices file):
+ * the packages, each with its four text fields; anything else the shell answers is a refusal.
+ */
+export function macLicenses(bridge: SquurlBridge): NonNullable<HostServices["licenses"]> {
+  return async () => {
+    const answer = JSON.parse(await bridge.request("shell.licenses", "{}")) as {
+      packages?: unknown;
+    };
+    if (!Array.isArray(answer.packages)) throw new Error("the licenses are not a list");
+    return answer.packages.map((p: Record<string, unknown>) => {
+      const { name, version, license, text } = p;
+      if (
+        typeof name !== "string" ||
+        typeof version !== "string" ||
+        typeof license !== "string" ||
+        typeof text !== "string"
+      ) {
+        throw new Error("a license is not text");
+      }
+      return { name, version, license, text };
+    });
+  };
+}
+
 export function macHost(bridge: SquurlBridge): HostServices {
   const call = (command: string, payload: unknown) =>
     bridge.request(command, JSON.stringify(payload)).catch(() => {});
   return {
     windowControls: true,
+    licenses: macLicenses(bridge),
     mediaUrl: macMediaUrl,
     quickLook: (ids, index) =>
       void call("shell.quickLook", {
@@ -359,7 +385,11 @@ function workerTransport(worker: Worker): Transport {
  * The sample library. In the Mac app (`bridge` given) the menu's Settings… still reaches it and
  * the shell keeps the preferences; in a browser, the page's localStorage does.
  */
-function sampleBoot(bridge?: SquurlBridge, preferences?: HostPreferences): Boot {
+function sampleBoot(
+  bridge?: SquurlBridge,
+  preferences?: HostPreferences,
+  facts: Pick<HostServices, "macOS"> = {},
+): Boot {
   const params = new URLSearchParams(location.search);
   const items = Number(params.get("items") ?? "") || 200;
   const latency = Number(params.get("latency") ?? "") || 0;
@@ -373,6 +403,8 @@ function sampleBoot(bridge?: SquurlBridge, preferences?: HostPreferences): Boot 
           ...host,
           windowControls: true,
           connectSettings: macSettings(bridge),
+          licenses: macLicenses(bridge),
+          ...facts,
           ...macCommands(bridge),
           ...(preferences ? { preferences } : {}),
         }
@@ -387,16 +419,23 @@ function sampleBoot(bridge?: SquurlBridge, preferences?: HostPreferences): Boot 
   };
 }
 
+/** What `shell.info` says at boot; nothing when the shell does not answer. */
+async function shellInfo(
+  bridge: SquurlBridge,
+): Promise<{ sampleLibrary?: unknown; macOS?: unknown }> {
+  try {
+    return JSON.parse(await bridge.request("shell.info", "{}")) as {
+      sampleLibrary?: unknown;
+      macOS?: unknown;
+    };
+  } catch {
+    return {};
+  }
+}
+
 /** True only when the app was started with the explicit sample switch (`--sample-library`). */
 export async function sampleRequested(bridge: SquurlBridge): Promise<boolean> {
-  try {
-    const info = JSON.parse(await bridge.request("shell.info", "{}")) as {
-      sampleLibrary?: unknown;
-    };
-    return info.sampleLibrary === true;
-  } catch {
-    return false;
-  }
+  return (await shellInfo(bridge)).sampleLibrary === true;
 }
 
 /**
@@ -414,9 +453,12 @@ async function bootHost(): Promise<Boot> {
   const bridge = window.squurlBridge;
   if (!bridge) return sampleBoot();
   // The stored preferences are read beside the switch, so the first render already shows them.
-  const [sample, stored] = await Promise.all([sampleRequested(bridge), loadPreferences(bridge)]);
+  const [info, stored] = await Promise.all([shellInfo(bridge), loadPreferences(bridge)]);
+  const sample = info.sampleLibrary === true;
   const preferences = macPreferences(bridge, stored);
-  if (sample) return sampleBoot(bridge, preferences);
+  // The host's facts: the macOS version, when the shell says it.
+  const facts = typeof info.macOS === "string" && info.macOS ? { macOS: info.macOS } : {};
+  if (sample) return sampleBoot(bridge, preferences, facts);
   const client = createCoreClient(bridgeTransport(bridge));
-  return { client, host: { ...macHost(bridge), preferences } };
+  return { client, host: { ...macHost(bridge), preferences, ...facts } };
 }

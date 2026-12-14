@@ -17,6 +17,7 @@ import { type ConnectApp, type SettingsPage, ToastProvider } from "@squurl/ui";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useEffect, useState } from "react";
 import { storyPreferences, withFakeHost } from "./fakeHost.ts";
+import { LONG_LICENSES } from "./licensesFixture.ts";
 import { type TagsFixture, tagsLibrary } from "./tagsFixture.ts";
 
 /** Friday 13 November 2026, 21:45 UTC. */
@@ -68,6 +69,17 @@ interface Setup {
   update?: Partial<UpdateState>;
   /** About's list of what changed, open. */
   whatsNew?: boolean;
+  /**
+   * About's host for the licenses: a list of seventeen (default), none found, one very long
+   * license, a file the host cannot read, or no host member at all (a browser).
+   */
+  licenses?: "list" | "empty" | "long" | "refused" | "none";
+  /** About's open-source licenses, open from the start. */
+  licensesOpen?: boolean;
+  /** Copy details reads "Copied" from the start. */
+  detailsCopied?: boolean;
+  /** Copy details goes through the page's own clipboard (a test replaces it), not a stand-in. */
+  realCopy?: boolean;
   /** Capture (R16-1): the folders watched, the iPhone's state and iCloud Drive. */
   capture?: Capture;
   /** Tags (R16-2): a library given whole whose saves carry tags; absent, no tags. */
@@ -193,6 +205,10 @@ function SettingsStory({
   turn,
   update,
   whatsNew = false,
+  licenses = "list",
+  licensesOpen = false,
+  detailsCopied = false,
+  realCopy = false,
   capture,
   press,
   folder,
@@ -207,6 +223,16 @@ function SettingsStory({
     if (page === "general") {
       const fake = withFakeHost(base, update ? { ...UPDATE_IDLE, ...update } : undefined);
       return { ...fake, preferences: storyPreferences() };
+    }
+    if (page === "about") {
+      if (licenses === "none") return base;
+      const fake = withFakeHost(base);
+      if (window.__hostMock) {
+        if (licenses === "empty") window.__hostMock.licenses = [];
+        if (licenses === "long") window.__hostMock.licenses = LONG_LICENSES;
+        if (licenses === "refused") window.__hostMock.refuse = "licenses";
+      }
+      return fake;
     }
     if (update) return withFakeHost(base, { ...UPDATE_IDLE, ...update });
     if (page !== "capture") return base;
@@ -394,6 +420,9 @@ function SettingsStory({
             initialOpen
             initialPage={page}
             initialWhatsNew={whatsNew}
+            initialLicenses={licensesOpen}
+            initialDetailsCopied={detailsCopied}
+            {...(realCopy ? {} : { copyDetails: noCopy })}
             itemCount={1284}
             inboxCount={38}
             now={clock ?? NOW}
@@ -549,6 +578,45 @@ export const GeneralLongPath: Story = { args: { page: "general", storage: "long-
 /** R11-4 w3: About, as far as it is built, with What's new (R13-3 A). */
 export const About: Story = { args: { page: "about" } };
 /** R13-3 A w2: About's list of what changed, in place (release/changes.json as shipped). */
+/** The Details box and its button are not on the board: as built. */
+export const AboutNarrow: Story = { args: { page: "about" }, tags: ["snap-width-640"] };
+/** "Copied" after a press of Copy details (not on the board). */
+export const AboutCopied: Story = { args: { page: "about", detailsCopied: true } };
+/** A browser: the host has no licenses, so About has no such row. */
+export const AboutNoLicenses: Story = { args: { page: "about", licenses: "none" } };
+/** R13-3 A w3: the libraries, in place. */
+export const Licenses: Story = { args: { page: "about", licensesOpen: true } };
+/** One license unfolded, as the board draws its first row. */
+export const LicensesUnfolded: Story = {
+  args: {
+    page: "about",
+    licensesOpen: true,
+    press: ["lattice-ui4.0.2MIT License"],
+    until: ".sq-licenses-text",
+  },
+};
+/** The file could not be read: the sentence in place of the box (not on the board). */
+export const LicensesRefused: Story = {
+  args: { page: "about", licensesOpen: true, licenses: "refused" },
+};
+/** A file with no packages: no box, "0 libraries." (not on the board). */
+export const LicensesNone: Story = {
+  args: { page: "about", licensesOpen: true, licenses: "empty" },
+};
+/** A license of 400 lines, and a package name too long for its row (not on the board). */
+export const LicensesLong: Story = {
+  args: {
+    page: "about",
+    licensesOpen: true,
+    licenses: "long",
+    press: [
+      "an-open-source-library-with-a-very-long-package-name-that-cannot-fit-in-its-row12.0.0-beta.17MIT License",
+    ],
+    until: ".sq-licenses-text",
+  },
+};
+/** For the interaction tests: Copy details goes through the page's clipboard, which they replace. */
+export const AboutRealCopy: Story = { args: { page: "about", realCopy: true }, tags: ["no-snap"] };
 export const AboutWhatsNew: Story = { args: { page: "about", whatsNew: true } };
 
 /** Round 16 A: up to date, last checked this morning. */

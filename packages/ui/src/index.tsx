@@ -88,6 +88,11 @@ export {
 } from "./components/Glass.tsx";
 export { Kbd, KeyCombo } from "./components/Kbd.tsx";
 export {
+  LicensesPage,
+  type LicensesPageProps,
+  type LicenseView,
+} from "./components/LicensesPage.tsx";
+export {
   Menu,
   MenuContent,
   MenuGroup,

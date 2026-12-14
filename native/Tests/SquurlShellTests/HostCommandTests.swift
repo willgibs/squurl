@@ -417,3 +417,117 @@ func json(_ object: [String: Any]) -> String {
         #expect(chosen.values.isEmpty)
     }
 }
+
+/// `shell.licenses` reads the notices file of the app's own Resources and nothing else; a
+/// temporary folder stands in for Resources.
+@MainActor @Suite struct LicensesCommandTests {
+    func ask(_ native: NativeCommands) async -> (String?, Bool) {
+        let bridge = ShellBridge(commandHandler: { _, _ in "null" }, isAllowedOrigin: { _ in true })
+        native.register(on: bridge)
+        defer { withExtendedLifetime(native) {} }
+        let reply = await bridge.handle(["v": 1, "cmd": "shell.licenses", "payload": "{}"])
+        return (reply.0 as? String, reply.1 == nil)
+    }
+
+    func file(_ dir: TempDir, _ text: String) throws -> URL {
+        let url = dir.url.appending(path: "THIRD-PARTY-NOTICES.json")
+        try Data(text.utf8).write(to: url)
+        return url
+    }
+
+    @Test func answersTheFilesPackagesInOrderAndNothingElse() async throws {
+        let dir = try TempDir()
+        let (native, _) = hostCommands()
+        native.licensesFile = try file(
+            dir,
+            #"{"generated":"x","packages":[{"name":"b","version":"2","license":"MIT","text":"T\nU","usedBy":["x"]},{"name":"a","version":"1","license":"ISC","text":"V","usedBy":[]}]}"#
+        )
+        let (answer, ok) = await ask(native)
+        #expect(ok)
+        let object =
+            try JSONSerialization.jsonObject(with: Data((answer ?? "").utf8)) as? [String: Any]
+        let packages = try #require(object?["packages"] as? [[String: String]])
+        #expect(packages.map { $0["name"] } == ["b", "a"])
+        #expect(Set(packages[0].keys) == ["name", "version", "license", "text"])
+        #expect(packages[0]["text"] == "T\nU")
+    }
+
+    @Test func aFileWithNoPackagesAnswersAnEmptyList() async throws {
+        let dir = try TempDir()
+        let (native, _) = hostCommands()
+        native.licensesFile = try file(dir, #"{"packages":[]}"#)
+        let (answer, ok) = await ask(native)
+        #expect(ok && answer == #"{"packages":[]}"#)
+    }
+
+    @Test func aMissingMalformedOrOversizedFileIsAnError() async throws {
+        let dir = try TempDir()
+        let (native, _) = hostCommands()
+        native.licensesFile = nil
+        #expect(await ask(native).1 == false)
+        native.licensesFile = dir.url.appending(path: "gone.json")
+        #expect(await ask(native).1 == false)
+        for bad in ["", "not json", #"{"packages":[{"name":"a"}]}"#, #"{"packages":{}}"#, "[]"] {
+            native.licensesFile = try file(dir, bad)
+            #expect(await ask(native).1 == false, "\(bad)")
+        }
+        let big = String(repeating: "x", count: Licenses.maxBytes)
+        native.licensesFile = try file(
+            dir, #"{"packages":[{"name":"a","version":"1","license":"MIT","text":"\#(big)"}]}"#)
+        #expect(await ask(native).1 == false)
+    }
+
+    @Test func exactlyOneMebibyteIsReadAndOneByteMoreIsAnError() async throws {
+        let dir = try TempDir()
+        let (native, _) = hostCommands()
+        let head = #"{"packages":[{"name":"a","version":"1","license":"MIT","text":""#
+        let tail = #""}]}"#
+        let fill = Licenses.maxBytes - head.utf8.count - tail.utf8.count
+        native.licensesFile = try file(dir, head + String(repeating: "x", count: fill) + tail)
+        #expect(await ask(native).1 == true)
+        native.licensesFile = try file(dir, head + String(repeating: "x", count: fill + 1) + tail)
+        #expect(await ask(native).1 == false)
+    }
+
+    @Test func oddValuesAnswerAsTheFileHasThemAndAWrongTypeIsAnError() async throws {
+        let dir = try TempDir()
+        let (native, _) = hostCommands()
+        let long = String(repeating: "n", count: 10_000)
+        let lines = Array(repeating: "line", count: 400).joined(separator: "\\n")
+        native.licensesFile = try file(
+            dir,
+            #"{"packages":[{"name":"\#(long)","version":"1\u0007‮","license":"​X","text":"\#(lines)"}]}"#
+        )
+        let (answer, ok) = await ask(native)
+        #expect(ok)
+        let object =
+            try JSONSerialization.jsonObject(with: Data((answer ?? "").utf8)) as? [String: Any]
+        let packages = try #require(object?["packages"] as? [[String: String]])
+        #expect(packages.first?["name"]?.count == 10_000)
+        #expect(packages.first?["version"] == "1\u{7}\u{202E}")
+        #expect(packages.first?["text"]?.split(separator: "\n").count == 400)
+        native.licensesFile = try file(
+            dir, #"{"packages":[{"name":"a","version":1,"license":"MIT","text":"t"}]}"#)
+        #expect(await ask(native).1 == false)
+    }
+
+    @Test func theBuildsOwnFileIsAcceptedWhenPresent() throws {
+        // The repository's notices file is the one the build copies into Resources.
+        let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .appending(path: "THIRD-PARTY-NOTICES.json")
+        let answer = try Licenses.read(root)
+        #expect(answer.hasPrefix(#"{"packages":[{"#))
+    }
+}
+
+@Suite struct MacOSVersionTests {
+    @Test func majorAndMinorAndThePatchOnlyWhenItIsNotZero() {
+        #expect(
+            macOSVersionText(.init(majorVersion: 26, minorVersion: 7, patchVersion: 0)) == "26.7")
+        #expect(
+            macOSVersionText(.init(majorVersion: 26, minorVersion: 7, patchVersion: 1)) == "26.7.1")
+        #expect(
+            macOSVersionText(.init(majorVersion: 15, minorVersion: 0, patchVersion: 0)) == "15.0")
+    }
+}

@@ -17,6 +17,7 @@ export {
   type HostPreferences,
   type HostServices,
   type HostUpdates,
+  type LicensePackage,
   type MediaUse,
   type SettingsControls,
   type UpdateState,

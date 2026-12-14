@@ -4,6 +4,7 @@ import type { CommandName } from "@squurl/api/commands";
 import { ACTIVITY_KEEP_DAYS, TRASH_DAYS_BEFORE_DELETION as TRASH_DAYS } from "@squurl/api/limits";
 import type { AddReport } from "@squurl/data";
 import { changeWords, cleanUntrustedText } from "@squurl/ui";
+import { byteWords } from "./details.ts";
 import { tagName } from "./labels.ts";
 
 export const plural = (n: number, one: string, many = `${one}s`): string =>
@@ -346,3 +347,98 @@ export const tagsNoMatch = (query: string): string => `No tag matches ${quoted(q
 /** The page's notice for a refusal other than a name in use, as "Could not undo: <message>". */
 export const tagRefused = (verb: "rename" | "delete", name: string, why: string): string =>
   `Could not ${verb} ${quotedTag(name)}: ${cleanUntrustedText(why, 200)}`;
+
+/** The licenses page's box is a row per library; these are its words (round 13, R13-3 A). */
+export const LICENSES_TITLE = "Open-source licenses";
+export const LICENSES_DETAIL = "The libraries Squurl is built with, and their licenses.";
+export const LICENSES_LEDE =
+  "Squurl is built with these libraries and uses each under the license shown. Choose one to read it.";
+export const LICENSES_REFUSED = "Could not read the licenses.";
+
+const LICENSE_NAMES: Readonly<Record<string, string>> = {
+  MIT: "MIT License",
+  "Apache-2.0": "Apache License 2.0",
+  ISC: "ISC License",
+};
+
+/** An SPDX id as a person reads it ("MIT License"); any other id is shown as it is, cleaned. */
+export function licenseName(spdx: string): string {
+  return Object.hasOwn(LICENSE_NAMES, spdx)
+    ? (LICENSE_NAMES[spdx] as string)
+    : cleanUntrustedText(spdx, 64);
+}
+
+/** Under the licenses box: the file's count, and where the list comes from. */
+export function licensesCount(n: number): string {
+  return `${n} ${n === 1 ? "library" : "libraries"}. The list is made from the app’s own build.`;
+}
+
+/** What About has read, for Copy details: only the fields that go into the text are named. */
+export interface DetailsFacts {
+  app: { version: string; build?: string | undefined } | null | undefined;
+  /** The host's macOS version ("26.7"); absent, the line is left out. */
+  macOS?: string | undefined;
+  library:
+    | {
+        apiVersion: string;
+        itemCount: number;
+        collectionCount: number;
+        tagCount: number;
+      }
+    | null
+    | undefined;
+  storage: { bytes?: number | undefined } | null | undefined;
+}
+
+/**
+ * The text "Copy details" puts on the clipboard: one fact per line, in this order, and nothing
+ * that says who the person is (no path, no library name, no client, no address, no id). A line
+ * whose fact is unknown is left out. Everything taken from outside is cleaned first.
+ */
+export function detailsText(facts: DetailsFacts): string {
+  const lines: string[] = [];
+  const version = facts.app ? cleanUntrustedText(facts.app.version, VERSION_MAX) : "";
+  if (facts.app && version) {
+    const build = facts.app.build ? cleanUntrustedText(facts.app.build, VERSION_MAX) : "";
+    lines.push(`Squurl ${version}${build ? ` (${build})` : ""}`);
+  }
+  const mac = facts.macOS ? cleanUntrustedText(facts.macOS, VERSION_MAX) : "";
+  if (mac) lines.push(`macOS ${mac}`);
+  const library = facts.library;
+  if (library) {
+    const api = cleanUntrustedText(library.apiVersion, VERSION_MAX);
+    if (api) lines.push(`Core API ${api}`);
+    lines.push(`Saves: ${library.itemCount.toLocaleString()}`);
+    lines.push(`Collections: ${library.collectionCount.toLocaleString()}`);
+    lines.push(`Tags: ${library.tagCount.toLocaleString()}`);
+  }
+  const bytes = facts.storage?.bytes;
+  if (bytes !== undefined) lines.push(`Library size: ${byteWords(bytes)}`);
+  return lines.join("\n");
+}
+
+const KEPT_IN_TEXT = new Set([0x09, 0x0a]);
+
+/**
+ * A license's text as the page shows it: line breaks and tabs kept, every other control
+ * character and every direction override or isolate dropped, so the text cannot be reordered
+ * or hide anything. Shown as plain text, never markup.
+ */
+export function licenseText(text: string): string {
+  let out = "";
+  for (const ch of text.replace(/\r\n?/g, "\n")) {
+    const c = ch.codePointAt(0) as number;
+    const control = c < 0x20 || (c >= 0x7f && c <= 0x9f);
+    const direction = (c >= 0x202a && c <= 0x202e) || (c >= 0x2066 && c <= 0x2069);
+    if (
+      (control && !KEPT_IN_TEXT.has(c)) ||
+      direction ||
+      c === 0x200e ||
+      c === 0x200f ||
+      c === 0x061c
+    )
+      continue;
+    out += ch;
+  }
+  return out;
+}

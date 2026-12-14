@@ -150,6 +150,7 @@ extension NativeCommands {
             try await self?.revealFolder($0) ?? "null"
         }
         registerAppearanceCommand(on: bridge)
+        registerLicensesCommand(on: bridge)
     }
 
     // MARK: shell.openExternal

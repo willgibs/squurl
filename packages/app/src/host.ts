@@ -45,6 +45,14 @@ export interface DragOutSaves {
   pressed?: { kind: "items" | "links" | "notes"; index: number };
 }
 
+/** One library of the notices file: its name, version, SPDX license id and full license text. */
+export interface LicensePackage {
+  name: string;
+  version: string;
+  license: string;
+  text: string;
+}
+
 export interface HostServices {
   /**
    * URL of an image for an item, for a use. The host owns media addresses and decides which
@@ -111,6 +119,18 @@ export interface HostServices {
    * command. Rejects when the host refused, and then nothing changed.
    */
   setAppearance?(appearance: Appearance): Promise<void>;
+  /**
+   * What Squurl is built from, for About's "Open-source licenses": the packages of the notices
+   * file in the app's own Resources (the Mac app's `shell.licenses`), in the file's order. For
+   * the app's own interface only, never a Core API command. Rejects when the file cannot be read.
+   * Absent in a browser, where About has no such row.
+   */
+  licenses?(): Promise<LicensePackage[]>;
+  /**
+   * The macOS version the host reports in `shell.info` ("26.7"), for About's Copy details. Absent
+   * in a browser, where the details leave the line out.
+   */
+  macOS?: string;
   /**
    * The Mac's open panel for one folder (Settings → Capture's "Add Folder…" and "Locate…"): its
    * path, or `null` when the person canceled. For the app's own interface only, never a Core API
