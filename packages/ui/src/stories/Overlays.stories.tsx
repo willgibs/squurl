@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { Copy, Ellipsis, FolderPlus, Palette, Trash2 } from "lucide-react";
+import { Check, Copy, Ellipsis, FolderPlus, Palette, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button, IconButton } from "../components/Button.tsx";
 import {
@@ -18,6 +18,7 @@ import {
   MenuGroupLabel,
   MenuItem,
   MenuSeparator,
+  MenuSubmenu,
   MenuTrigger,
 } from "../components/Menu.tsx";
 import { Popover, PopoverContent, PopoverTrigger } from "../components/Popover.tsx";
@@ -128,6 +129,45 @@ function ItemMenu({ tone, open }: { tone: Tone; open?: boolean }) {
 export const MenuOverPale: Story = { render: () => <ItemMenu tone="pale" open /> };
 export const MenuOverDark: Story = { render: () => <ItemMenu tone="dark" open /> };
 export const MenuClosed: Story = { render: () => <ItemMenu tone="pale" /> };
+
+/** A row that opens a second menu, open, with a checked row and a dimmed one. */
+function SubmenuStage({ tone }: { tone: Tone }) {
+  const tick = (on: boolean) => (
+    <span className="sq-menu-check" aria-hidden="true">
+      {on ? <Icon icon={Check} size={14} /> : null}
+    </span>
+  );
+  return (
+    <Stage tone={tone}>
+      <Menu defaultOpen>
+        <MenuTrigger
+          render={
+            <IconButton label="More">
+              <Icon icon={Ellipsis} />
+            </IconButton>
+          }
+        />
+        <MenuContent align="center">
+          <MenuItem>Open</MenuItem>
+          <MenuSeparator />
+          <MenuSubmenu label="Add to collection" defaultOpen>
+            <MenuItem icon={tick(false)}>Typography</MenuItem>
+            <MenuItem icon={tick(true)} checked>
+              Posters
+            </MenuItem>
+            <MenuSeparator />
+            <MenuItem icon={tick(false)}>New collection…</MenuItem>
+          </MenuSubmenu>
+          <MenuSubmenu label="Move into" disabled>
+            <MenuItem>Top level</MenuItem>
+          </MenuSubmenu>
+        </MenuContent>
+      </Menu>
+    </Stage>
+  );
+}
+
+export const SubmenuOverPale: Story = { render: () => <SubmenuStage tone="pale" /> };
 
 function Tip({ tone, open }: { tone: Tone; open?: boolean }) {
   return (

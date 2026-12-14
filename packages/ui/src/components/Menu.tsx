@@ -1,7 +1,8 @@
 import { Menu as BaseMenu } from "@base-ui/react/menu";
+import { ChevronRight } from "lucide-react";
 import type { ComponentProps, KeyboardEvent, MouseEvent, ReactElement, ReactNode } from "react";
 import { usePopupLayerClass, usePopupRoot } from "../modal.ts";
-import { cx } from "./util.tsx";
+import { cx, Icon } from "./util.tsx";
 
 /** Root: `open`, `defaultOpen`, `onOpenChange`. Closes when a modal surface opens over it. */
 export function Menu({ actionsRef, ...props }: ComponentProps<typeof BaseMenu.Root>): ReactElement {
@@ -136,4 +137,61 @@ export function MenuSeparator(): ReactElement {
 
 export function MenuGroupLabel({ children }: { children: ReactNode }): ReactElement {
   return <BaseMenu.GroupLabel className="sq-menu-group-label">{children}</BaseMenu.GroupLabel>;
+}
+
+export interface MenuSubmenuProps {
+  /** The row's visible name, which is also its accessible name. */
+  label: string;
+  /** The submenu's rows. */
+  children: ReactNode;
+  icon?: ReactNode;
+  /** Dimmed: the row stays in the menu but does not open. */
+  disabled?: boolean;
+  /** Opens with the menu (stories). */
+  defaultOpen?: boolean;
+  className?: string;
+}
+
+/**
+ * A row that opens a second menu beside it (Base UI's submenu): → or a hover opens it, ← or
+ * Escape closes it. The second menu is the same overlay surface, its first row level with the
+ * row that opened it and its edge just over the first menu's.
+ */
+export function MenuSubmenu({
+  label,
+  children,
+  icon,
+  disabled = false,
+  defaultOpen,
+  className,
+}: MenuSubmenuProps): ReactElement {
+  const layer = usePopupLayerClass();
+  return (
+    <BaseMenu.SubmenuRoot {...(defaultOpen ? { defaultOpen } : {})}>
+      <BaseMenu.SubmenuTrigger className="sq-menu-item" disabled={disabled}>
+        {icon}
+        <span className="sq-menu-label">{label}</span>
+        <span className="sq-menu-chevron" aria-hidden="true">
+          <Icon icon={ChevronRight} size={12} />
+        </span>
+      </BaseMenu.SubmenuTrigger>
+      <BaseMenu.Portal>
+        <BaseMenu.Positioner
+          className={layer}
+          side="right"
+          align="start"
+          sideOffset={-6}
+          alignOffset={-6}
+        >
+          <BaseMenu.Popup
+            className={cx("sq-glass sq-menu", className)}
+            data-material="overlay"
+            aria-label={label}
+          >
+            {children}
+          </BaseMenu.Popup>
+        </BaseMenu.Positioner>
+      </BaseMenu.Portal>
+    </BaseMenu.SubmenuRoot>
+  );
 }
