@@ -125,7 +125,14 @@ async function posterOf(src: string): Promise<string> {
   const c = document.createElement("canvas");
   c.width = v.videoWidth;
   c.height = v.videoHeight;
-  c.getContext("2d")?.drawImage(v, 0, 0);
+  const g = c.getContext("2d", { willReadFrequently: true });
+  // WebKit can answer loadeddata before the first frame can be drawn: an empty poster would show
+  // nothing where the still frame stands, so it is drawn again until the frame is there.
+  for (let tries = 0; g && tries < 120; tries++) {
+    g.drawImage(v, 0, 0);
+    if ((g.getImageData(c.width >> 1, c.height >> 1, 1, 1).data[3] ?? 0) > 0) break;
+    await frame();
+  }
   v.removeAttribute("src");
   v.load();
   return c.toDataURL("image/png");
@@ -174,7 +181,8 @@ interface Setup {
 const realPlay = HTMLMediaElement.prototype.play;
 let keepAwake: ReturnType<typeof setInterval> | undefined;
 
-async function drive({ item, show, at = 1.5, hover = 0.6 }: Setup): Promise<void> {
+async function drive(setup: Setup): Promise<void> {
+  const { item, show, at = 1.5, hover = 0.6 } = setup;
   // The view's own start is held until the video stands at its time (released below).
   if (show !== "plain" && show !== "loop" && show !== "failed")
     HTMLMediaElement.prototype.play = () => Promise.resolve();
@@ -193,6 +201,12 @@ async function drive({ item, show, at = 1.5, hover = 0.6 }: Setup): Promise<void
         .querySelector(".sq-focus-failed .sq-button:not(:empty)")
         ?.textContent?.match(/^Open in (?!default app)/),
     );
+    // The still frame stands decoded before the picture (the panel can come first).
+    const still = document.querySelector<HTMLImageElement>(".sq-morph-image");
+    if (still && !setup.noFrame) {
+      await until(() => still.complete && still.naturalWidth > 0);
+      await still.decode().catch(() => {});
+    }
     const box = document.querySelector(".sq-focus-stage")?.getBoundingClientRect();
     if (box) {
       move(box.x + box.width / 2, box.y + 40);
