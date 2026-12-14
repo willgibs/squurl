@@ -618,7 +618,7 @@ export const LicensesApache: Story = {
     page: "about",
     licensesOpen: true,
     licenses: "apache",
-    press: ["thread-queue4.4.0Apache-2.0"],
+    press: ["thread-queue4.4.0Apache License 2.0"],
     until: ".sq-licenses-text",
   },
 };
@@ -683,8 +683,11 @@ export const UpdatesHostileVersion: Story = {
 };
 /** R11-4 w2: Browser, one browser in each state the page draws (the board's last save at 14:02). */
 export const Browser: Story = { args: { page: "browser", browsers: "each" } };
-/** A browser with a 64-character name holding a bell: cleaned, and cut with an ellipsis. */
-export const BrowserLongName: Story = { args: { page: "browser", browsers: "long-name" } };
+/** A browser with a 64-character name holding a bell: cleaned, and cut with an ellipsis (narrowest). */
+export const BrowserLongName: Story = {
+  args: { page: "browser", browsers: "long-name" },
+  tags: ["snap-width-640"],
+};
 /** Brave turned on, its change on its way: the switch stays off, still, and says so. */
 export const BrowserTurning: Story = {
   args: { page: "browser", browsers: "each", setBrowser: "hold", turn: "Brave" },
