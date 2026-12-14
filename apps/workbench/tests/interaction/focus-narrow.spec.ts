@@ -300,21 +300,36 @@ for (const motion of ["allowed", "reduce"] as const) {
   }) => {
     await page.emulateMedia({ reducedMotion: motion === "reduce" ? "reduce" : "no-preference" });
     await open(page, 720);
-    await button(page).click();
-    // Just after the press the panel's own animation runs; held at its start, it shows where it
-    // comes from: shifted, or under Reduce Motion in place (the built rule: a fade only).
-    const at = await inspector(page).evaluate((el) => {
-      const run = el.getAnimations().filter((a) => a.playState === "running") as CSSAnimation[];
-      const names = run.map((a) => a.animationName);
-      for (const a of run) {
-        a.pause();
-        a.currentTime = 0;
-      }
-      const t = getComputedStyle(el).transform;
-      return { names, moves: t !== "none" && t !== "matrix(1, 0, 0, 1, 0, 0)" };
+    // The panel's own animation, caught as it starts (a short fade can be over before a later
+    // look) and held at its start: it shows where the panel comes from, shifted, or under Reduce
+    // Motion in place (the built rule: a fade only).
+    await page.evaluate(() => {
+      const w = window as unknown as { __panelAt?: { names: string[]; moves: boolean } };
+      document.addEventListener(
+        "animationstart",
+        (e) => {
+          const el = e.target as HTMLElement;
+          if (w.__panelAt || !el.matches(".sq-shell-inspector")) return;
+          const run = el.getAnimations().filter((a) => a.playState === "running") as CSSAnimation[];
+          const names = run.map((a) => a.animationName);
+          for (const a of run) {
+            a.pause();
+            a.currentTime = 0;
+          }
+          const t = getComputedStyle(el).transform;
+          w.__panelAt = { names, moves: t !== "none" && t !== "matrix(1, 0, 0, 1, 0, 0)" };
+        },
+        { capture: true },
+      );
     });
-    expect(at.names).toContain("sq-panel-over");
-    expect(at.moves).toBe(motion === "allowed");
+    await button(page).click();
+    const at = await (
+      await page.waitForFunction(
+        () => (window as unknown as { __panelAt?: { names: string[]; moves: boolean } }).__panelAt,
+      )
+    ).jsonValue();
+    expect(at?.names).toContain("sq-panel-over");
+    expect(at?.moves).toBe(motion === "allowed");
   });
 }
 

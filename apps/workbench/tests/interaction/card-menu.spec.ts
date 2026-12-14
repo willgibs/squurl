@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { openStory } from "../helpers/story.ts";
+import { atRest, openStory } from "../helpers/story.ts";
 
 // The card's menu, complete (R17-3 A), and Move into, on the mock core with a recording stand-in
 // for the Mac app's host: nothing reaches the pasteboard, Finder, an app or a share picker.
@@ -184,10 +184,15 @@ test("Move into nests a collection and Top level takes it out, each with Undo", 
 
   // Nested again, then back to the top level from the menu.
   await openStory(page, "app-collections--move-into");
-  await page
-    .getByRole("menu", { name: "Move into" })
-    .getByRole("menuitemcheckbox", { name: "Posters" })
-    .click();
+  // As in the first half: the submenu at rest before the click, or the pointer can arrive where
+  // the entering submenu is not yet, and resting outside it closes it.
+  const again = page.getByRole("menu", { name: "Move into" });
+  await expect(again.getByRole("menuitemcheckbox", { name: "Top level" })).toHaveAttribute(
+    "aria-disabled",
+    "true",
+  );
+  await atRest(again);
+  await again.getByRole("menuitemcheckbox", { name: "Posters" }).click();
   await expect.poll(parentOf).toBe("Posters");
   const swiss = page
     .getByRole("list", { name: "Collections" })
