@@ -16,6 +16,7 @@ import {
   agentsConnected,
   agentsWorking,
   agentVerb,
+  CANNOT_PLAY,
   collectionAdded,
   collectionDot,
   daysLeft,
@@ -28,6 +29,7 @@ import {
   licenseName,
   licensesCount,
   licenseText,
+  openFileWords,
   READ_ALL,
   readingDone,
   readingTitle,
@@ -434,5 +436,27 @@ describe("open-source licenses", () => {
     expect(licenseText("<script>x</script> &amp; \u061Cf\u200Fg")).toBe(
       "<script>x</script> &amp; fg",
     );
+  });
+});
+
+describe("a video that cannot be played", () => {
+  it("says one sentence, with the curly apostrophe", () => {
+    expect(CANNOT_PLAY).toBe("This video can\u2019t be played here.");
+  });
+  it("names the default app once the host answers, as the card's menu does", () => {
+    expect(openFileWords(true, "QuickTime Player")).toBe("Open in QuickTime Player");
+  });
+  it("reads Open in default app until the host answers, or when it has no name", () => {
+    expect(openFileWords(true, undefined)).toBe("Open in default app");
+    expect(openFileWords(true, null)).toBe("Open in default app");
+    expect(openFileWords(true, " \u200b ")).toBe("Open in default app");
+  });
+  it("has no button when the host cannot open a file", () => {
+    expect(openFileWords(false, "QuickTime Player")).toBeNull();
+  });
+  it("keeps a long name whole and takes out direction overrides", () => {
+    const long = "A".repeat(60);
+    expect(openFileWords(true, long)).toBe(`Open in ${long}`);
+    expect(openFileWords(true, "Viewer\u202Egpj.exe")).toBe("Open in Viewergpj.exe");
   });
 });

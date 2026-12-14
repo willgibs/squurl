@@ -2019,7 +2019,9 @@ export function Shell({
               picture={() => morph.current}
               onStep={step}
               onDismiss={closeFocus}
-              player={focusItem ? playerOf(focusItem, mediaOf(focusItem, "play")) : undefined}
+              player={
+                focusItem ? playerOf(focusItem, mediaOf(focusItem, "play"), menuActions) : undefined
+              }
               announce={announce}
             />
           ) : null}
