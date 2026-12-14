@@ -1,5 +1,13 @@
 import { ArrowUpRight, ChevronRight } from "lucide-react";
-import { type ReactElement, type Ref, useEffect, useId, useRef, useState } from "react";
+import {
+  type ReactElement,
+  type ReactNode,
+  type Ref,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import { AgentMark } from "./AgentMark.tsx";
 import { Button } from "./Button.tsx";
 import { COPIED_MS } from "./ConnectAppPanel.tsx";
@@ -87,6 +95,22 @@ function DetailsBox({
 }
 
 /**
+ * The version line breaks only between its two facts: each stays whole on its line and the
+ * separator stays at the end of the first. The facts are split at the last " · " (the second
+ * fact is the host's own words; the version before it is isolated text from outside).
+ */
+function versionFacts(line: string): ReactNode {
+  const at = line.lastIndexOf(" · ");
+  if (at < 0) return line;
+  return (
+    <>
+      <span className="sq-settings-about-fact">{line.slice(0, at)} ·</span>{" "}
+      <span className="sq-settings-about-fact">{line.slice(at + 3)}</span>
+    </>
+  );
+}
+
+/**
  * Settings → About (board R11-4, w3; round 13, R13-3 A): the app's mark, name and version, What's
  * new, Credits (the open-source licenses, the site) and Details (Copy details).
  */
@@ -105,7 +129,9 @@ export function AboutPage(props: AboutPageProps): ReactElement {
           <h1 id={id} ref={props.headingRef} tabIndex={-1} className="sq-agents-title">
             Squurl
           </h1>
-          {props.version ? <p className="sq-settings-about-version">{props.version}</p> : null}
+          {props.version ? (
+            <p className="sq-settings-about-version">{versionFacts(props.version)}</p>
+          ) : null}
         </div>
       </header>
       <div className="sq-agents-panel">

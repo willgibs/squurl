@@ -156,7 +156,9 @@ test("the page reads again when the extension connects", async ({ page }) => {
 });
 
 test("rows follow the core's order and show its names as text", async ({ page }) => {
-  const long = `Browser ${"with a very long name ".repeat(8)}end`;
+  // Past the contract's 64 characters (the mock does not hold it) the helper cuts with an ellipsis,
+  // and the direction override is cleaned away.
+  const cut = "Browser with a very long name with a very long name with a very…";
   await open(page, () => {
     const lib = window.__settingsMock?.library;
     if (!lib) return;
@@ -168,12 +170,7 @@ test("rows follow the core's order and show its names as text", async ({ page })
     ];
   });
   const names = settings(page).locator(".sq-browser-row .sq-settings-row-title");
-  await expect(names).toHaveText([
-    "Google Chrome",
-    `<img src=x>${String.fromCharCode(0x202e)}evil`,
-    "Brave",
-    long,
-  ]);
+  await expect(names).toHaveText(["Google Chrome", "<img src=x>evil", "Brave", cut]);
   await expect(settings(page).locator(".sq-browser-row img")).toHaveCount(0);
   // What a screen reader says for a switch: its role, its name and whether it is on.
   await expect(chrome(page)).toMatchAriaSnapshot(`- switch "Google Chrome, extension" [checked]`);
@@ -365,4 +362,34 @@ test("when the list replaces the panel, focus goes to the page's heading", async
   await page.keyboard.press("Enter");
   await expect(settings(page).getByRole("switch", { name: "Brave, extension" })).toBeVisible();
   await expect(heading(page)).toBeFocused();
+});
+
+test("a 64-character browser name ends before its switch, cleaned, and its tooltip holds it whole", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 640, height: 700 });
+  await openStory(page, "app-settings--browser-long-name");
+  const name = settings(page).locator(".sq-browser-name-text", { hasText: "Ember Browser" });
+  await expect(name).toBeVisible();
+  const whole = await name.getAttribute("title");
+  expect(whole).toBe("Ember Browser Developer Edition with a very long name, 64 chars");
+  expect(whole).not.toContain("\u0007");
+  const tile = await name.evaluate((el) => ({
+    cut: el.scrollWidth > el.clientWidth,
+    ellipsis: getComputedStyle(el).textOverflow,
+    right: el.getBoundingClientRect().right,
+  }));
+  expect(tile.ellipsis).toBe("ellipsis");
+  // At the narrowest the name is longer than its room: it is cut, not wrapped.
+  expect(tile.cut).toBe(true);
+  const sw = settings(page).getByRole("switch", {
+    name: "Ember Browser Developer Edition with a very long name, 64 chars, extension",
+  });
+  // It ends before the switch by at least the row's own gap (var(--sq-space-3)).
+  const { switchLeft, gap } = await sw.evaluate((el) => ({
+    switchLeft: el.getBoundingClientRect().left,
+    gap: Number.parseFloat(getComputedStyle(el.closest("li") as Element).columnGap),
+  }));
+  expect(gap).toBeGreaterThan(0);
+  expect(tile.right).toBeLessThanOrEqual(switchLeft - gap + 0.5);
 });

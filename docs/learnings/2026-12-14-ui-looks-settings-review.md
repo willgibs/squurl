@@ -1,0 +1,4 @@
+- The license reflow's rule (3), "Copyright in any case", also breaks mid-sentence lines in real texts: MIT's "AUTHORS OR / COPYRIGHT HOLDERS", ISC's "the above / copyright notice", Apache's "irrevocable / copyright license"; THIRD-PARTY-NOTICES.json is the file to test a reflow against.
+- Chromium returns two client rects for one line of inline text holding FSI/PDI isolates; count distinct tops, not rects, when proving "one line".
+- zsh does not word-split `set -- $var`; use `${=var}` in a loop over "name w h" strings.
+- Start the gates only after the last commit (learnings included): `verified-tree` must be the tree the gates ran on.

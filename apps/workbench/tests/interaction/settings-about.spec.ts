@@ -187,3 +187,44 @@ test("a refused copy leaves the button as it was", async ({ page }) => {
   await expect(settings(page).getByRole("button", { name: "Copied", exact: true })).toHaveCount(0);
   expect(await copied(page)).toEqual([]);
 });
+
+test("in the narrowest About the version line breaks only between its two facts", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 640, height: 600 });
+  await openStory(page, "app-settings--about-narrow");
+  const facts = settings(page).locator(".sq-settings-about-fact");
+  await expect(facts).toHaveCount(2);
+  const [first, second] = await facts.evaluateAll((els) =>
+    els.map((el) => {
+      const r = el.getBoundingClientRect();
+      return { left: r.left, top: r.top, height: r.height };
+    }),
+  );
+  const left = await settings(page)
+    .locator(".sq-settings-about-version")
+    .evaluate((el) => el.getBoundingClientRect().left);
+  if (!first || !second) throw new Error("no facts");
+  // Each fact is one line high, and the second is beside the first or starts the next line.
+  expect(first.height).toBeLessThan(24);
+  expect(second.height).toBeLessThan(24);
+  const sameLine = Math.abs(second.top - first.top) < 4;
+  expect(sameLine || Math.abs(second.left - left) < 1).toBe(true);
+  // The version and the build are isolated (U+2068 ... U+2069); the words are as built.
+  const words = await settings(page)
+    .locator(".sq-settings-about-version")
+    .evaluate((el) => (el.textContent ?? "").replace(/[\u2066-\u2069]/g, ""));
+  expect(words).toBe("Version 1.0.0 (214) · free, and stays on this Mac");
+});
+
+test("a license reads in paragraphs: no line of the text begins with an indent", async ({
+  page,
+}) => {
+  await openStory(page, "app-settings--licenses-apache");
+  const text = await settings(page)
+    .locator(".sq-licenses-text")
+    .evaluate((el) => el.textContent);
+  expect(text).toContain("1. Definitions.");
+  expect(text).toContain("(a) You must give any other recipients");
+  expect(text?.split("\n").every((l) => l === l.trimStart())).toBe(true);
+});

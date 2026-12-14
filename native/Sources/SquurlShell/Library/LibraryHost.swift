@@ -290,7 +290,7 @@ public struct LibraryOpenFailure: Sendable, Equatable {
         case .damaged:
             "Part of your library is damaged, so Squurl didn\u{2019}t open it. Your saves are still in its folder."
         case .linkedFolder:
-            "Squurl didn\u{2019}t open your library because its \u{201C}\(folder ?? "")\u{201D} folder is a link to another place. Put a real folder there, then try again."
+            "The \u{201C}\(folder ?? "")\u{201D} folder in your library is a link to another place. Put a real folder there, then try again."
         case .notALibrary:
             "There is a folder where your library should be, but Squurl can\u{2019}t read it as a library."
         case .notAllowed:

@@ -30,7 +30,7 @@ const CASES: [string, string, string[]][] = [
   ],
   [
     "linked-folder",
-    "Squurl didn’t open your library because its “snapshots” folder is a link to another place. Put a real folder there, then try again.",
+    "The “snapshots” folder in your library is a link to another place. Put a real folder there, then try again.",
     ["Try again", "Show in Finder"],
   ],
   [

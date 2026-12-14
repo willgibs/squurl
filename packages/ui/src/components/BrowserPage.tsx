@@ -3,7 +3,7 @@ import { Globe, Info } from "lucide-react";
 import { type ReactElement, type Ref, useId, useLayoutEffect, useRef } from "react";
 import { type AgentsNotice, lastUsed, timeOfDay } from "./AgentsPage.tsx";
 import { Button } from "./Button.tsx";
-import { tileLetter } from "./untrusted.ts";
+import { cleanUntrustedText, tileLetter } from "./untrusted.ts";
 import { Icon } from "./util.tsx";
 
 /** One browser on this Mac as the core lists it (`extension.browsers`). */
@@ -40,6 +40,11 @@ export interface BrowserPageProps {
   timeZone?: string | undefined;
 }
 
+/** A browser's name from outside as a row shows it: cleaned, at the contract's own 64. */
+function browserName(name: string): string {
+  return cleanUntrustedText(name, 64);
+}
+
 /**
  * What a browser's row says (R11-4, w2 and w6), from what the core knows and nothing more: the
  * app cannot tell whether the extension is installed in a browser it has never heard from.
@@ -55,7 +60,7 @@ export function browserLine(
   if (!b.enabled) {
     return b.extensionSeenAt
       ? "Extension installed · turned off"
-      : `Off · the extension has never connected from ${b.name}`;
+      : `Off · the extension has never connected from ${browserName(b.name)}`;
   }
   if (!b.extensionSeenAt) {
     return "No extension found. Install it from the browser’s store, then come back.";
@@ -177,6 +182,7 @@ function BrowserRow({
   // The second click of a double click is not another change.
   const repeated = useRef(false);
   const pending = turning !== undefined;
+  const name = browserName(browser.name);
   return (
     <li className="sq-settings-row sq-browser-row" aria-busy={pending || undefined}>
       <div className="sq-settings-row-text sq-browser-text">
@@ -184,7 +190,9 @@ function BrowserRow({
           <span className="sq-agents-tile sq-browser-tile" aria-hidden="true">
             {tileLetter(browser.name)}
           </span>
-          <bdi className="sq-settings-row-title">{browser.name}</bdi>
+          <bdi className="sq-settings-row-title sq-browser-name-text" title={name}>
+            {name}
+          </bdi>
         </span>
         <span id={`${id}-line`} className="sq-settings-row-detail" aria-live="polite">
           {pending ? (
@@ -195,7 +203,7 @@ function BrowserRow({
             )
           ) : offNeverSeen(browser) ? (
             <span className="sq-browser-line-clip">
-              Off · the extension has never connected from <bdi>{browser.name}</bdi>
+              Off · the extension has never connected from <bdi>{name}</bdi>
             </span>
           ) : (
             line
@@ -209,7 +217,7 @@ function BrowserRow({
         checked={browser.enabled}
         disabled={still}
         readOnly={pending}
-        aria-label={`${browser.name}, extension`}
+        aria-label={`${name}, extension`}
         aria-describedby={`${id}-line`}
         onClickCapture={(e) => {
           repeated.current = e.detail > 1;
