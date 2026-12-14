@@ -317,6 +317,8 @@ export function ItemMenu(p: ItemMenuProps): ReactElement {
       <MenuItem
         icon={tick(false)}
         onClick={() => {
+          // The dialog takes focus; the menu must not give it to the grid after.
+          keepFocus.current = true;
           close();
           p.onNewCollection();
         }}

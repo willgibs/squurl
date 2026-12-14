@@ -201,6 +201,9 @@ export function MenuSubmenu({
             className={cx("sq-glass sq-menu", className)}
             data-material="overlay"
             aria-label={label}
+            // A row chosen here closes the whole menu: the first menu says where focus goes
+            // (a dialog the row opened keeps it).
+            finalFocus={false}
           >
             {children}
           </BaseMenu.Popup>
