@@ -1,0 +1,3 @@
+- A guard that checks several things (kind, then SHA-256) needs a test per condition: a note row without `sha256` passed the "kind" test on the SHA-256 alone.
+- `items.sha256` is UNIQUE: a test that gives several rows the same digest sets them one at a time.
+- A step that only a race reaches (the exclusive rename after `lstat`) is tested by making it its own small function, not by racing.

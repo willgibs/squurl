@@ -1,0 +1,5 @@
+- `ItemAddOutcome.duplicate` has a fourth value, `putBack: PutBack? = nil` (internal, not on the wire): patterns over it need four elements; `.restored` or `.failed(line)` come from `LibraryStore+PutBack.swift`.
+- `prepare` is shared by `items.add` and `sync.upsert`, so a sync upsert also puts a lost original back, but only `items.add` raises `media.ready` and queues previews for it.
+- `IngestWorker.enqueue` re-queues an item whose probe job is `done` or `failed` (`ON CONFLICT … WHERE jobs.state IN ('done','failed')`), so a ready or failed save runs ingest again; without `force` the small step skips a thumbnail that still exists.
+- A `media.ready` from an earlier add can arrive after a later command's answer: a test waiting for one event filters by its variants, not just the id.
+- `Row` is not Sendable: return a tuple or a `[String: DatabaseValue]` from `pool.read`.
