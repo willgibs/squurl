@@ -1097,7 +1097,7 @@ export function Shell({
 
   // Arrivals: each `inbox.arrived` feeds the run; the page being seen says what waited. When a
   // library opens, what arrived while Squurl was closed is said once (R17-2 d); the counts kept
-  // for that are written after each look at `inbox.folders`.
+  // for that are written after that look and moved by each arrival.
   const libraryId = snap?.info?.id;
   const [seen, setSeen] = usePreference(
     useMemo(() => perLibrary(PREFERENCES.arrivalsSeen, libraryId ?? "none"), [libraryId]),
@@ -1107,18 +1107,25 @@ export function Shell({
   useEffect(() => {
     if (!libraryId) return;
     let live = true;
-    const look = async (say: boolean) => {
+    const look = async () => {
       const r = await client.call("inbox.folders", {}).catch(() => null);
       if (!r || !live) return;
-      const n = say ? arrivedWhileClosed(r.folders, seenNow.current.seen) : null;
+      const n = arrivedWhileClosed(r.folders, seenNow.current.seen);
       if (n) arrivals.closed(n);
       seenNow.current.setSeen(seenCounts(r.folders));
     };
-    void look(true);
+    void look();
     const off = client.subscribe((e) => {
       if (e.event !== "inbox.arrived") return;
       arrivals.arrived(e);
-      void look(false);
+      // The kept count moves with the event (a folder added since the look starts from 0), so
+      // no read is added to Settings' own.
+      const kept = seenNow.current.seen;
+      if (kept) {
+        const next = { ...kept, [e.folderId]: (kept[e.folderId] ?? 0) + e.count };
+        seenNow.current.seen = next;
+        seenNow.current.setSeen(next);
+      }
     });
     const seenAgain = () => arrivals.flush();
     document.addEventListener("visibilitychange", seenAgain);
