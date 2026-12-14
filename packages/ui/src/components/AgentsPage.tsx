@@ -675,8 +675,12 @@ export function sharedNames(apps: readonly AgentAppView[]): { name: string; coun
   const groups = new Map<string, { name: string; count: number }>();
   for (const a of apps) {
     if (!a.nameShared || a.state !== "active") continue;
-    // As the core compares names, closely enough to group the rows it flagged.
-    const key = cleanUntrustedText(a.name, 1000).normalize("NFKC").toLowerCase();
+    // As the core compares names (`nameInUse`): as shown, NFKC, spaces collapsed, each code point
+    // lower-cased on its own, NFKC again; so the rows it flagged group as it grouped them.
+    const nfkc = cleanUntrustedText(a.name, 1000).normalize("NFKC").replace(/\s+/gu, " ").trim();
+    const key = Array.from(nfkc, (c) => c.toLowerCase())
+      .join("")
+      .normalize("NFKC");
     const g = groups.get(key);
     if (g) g.count++;
     else groups.set(key, { name: a.name, count: 1 });

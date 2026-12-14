@@ -65,6 +65,13 @@ describe("the line under the paired apps", () => {
       { name: "Cursor", count: 3 },
     ]);
     expect(sharedNames([app({ id: "a" }), app({ id: "b" })])).toEqual([]);
+    // As the core's rule groups them: full-width letters, a final sigma, a space run, an
+    // invisible character (each code point lower-cased on its own, NFKC again).
+    const odd = [
+      app({ id: "g", name: "\uff23laude  ToolΣ", nameShared: true }),
+      app({ id: "h", name: "claude tool\u03c3\u200b", nameShared: true }),
+    ];
+    expect(sharedNames(odd)).toEqual([{ name: "\uff23laude  ToolΣ", count: 2 }]);
     expect(twinsLine(2).join("Claude Code")).toBe(
       "Two apps are named Claude Code. Rename one from its menu to tell them apart.",
     );
