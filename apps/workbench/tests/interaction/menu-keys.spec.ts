@@ -62,6 +62,7 @@ test("in an open card menu ⌘Z, ⌘A and ⌘⌫ are taken and nothing is undone
   await expect(selected(page)).toHaveCount(1);
   await threeKeysTaken(page);
   await expect(menu).toBeVisible();
+  // Guard: no undo, select or move may follow the keys; only its absence can be checked.
   await page.waitForTimeout(300);
   await expect(cards(page)).toHaveCount(count);
   await expect(selected(page)).toHaveCount(1);
@@ -183,14 +184,15 @@ test("while the open panel Add opened is open, every Add does nothing; once it s
   const add = page.locator(".sq-toolbar").getByRole("button", { name: "Add", exact: true });
   await add.click();
   await expect.poll(picks).toBe(1);
-  // Past the double click's window: a second click of Add, File › Add… and the palette's Add.
-  await page.waitForTimeout(700);
+  // A second click of Add (a click of its own, not a double click's second), File › Add… and
+  // the palette's Add.
   await add.click();
   await choose(page, "library.add");
   await page.keyboard.press("ControlOrMeta+k");
   await paletteField(page).fill("Add");
   await palette(page).getByRole("option", { name: /^Add/ }).first().click();
   await expect(palette(page)).toHaveCount(0);
+  // Guard: no second panel may be asked for; only its absence can be checked.
   await page.waitForTimeout(300);
   expect(await picks()).toBe(1);
   await expect(page.getByText(/Could not add/)).toHaveCount(0);
