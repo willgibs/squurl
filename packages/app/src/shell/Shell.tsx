@@ -1256,6 +1256,9 @@ export function Shell({
       const target = samplesOpen.current ? null : into;
       const collectionId = target?.id;
       const client = real;
+      // Adding the same file as a save whose file is missing puts it back (MF0).
+      const check = fileCheckNow.current;
+      const before = check?.mark() ?? 0;
       try {
         const named = native ? await native() : null;
         if (named && named.paths.length > 0) {
@@ -1273,6 +1276,16 @@ export function Shell({
       } catch (e) {
         toast(`Could not add: ${message(e)}`);
         return;
+      }
+      // A duplicate of a save held as missing is asked about again; one found again since the add
+      // began is said by the found toast (below), not as a duplicate.
+      const back = fromFiles && check;
+      if (back && fromFiles) {
+        await back.recheck(
+          fromFiles.duplicates.map((d) => d.id).filter((id) => back.isMissing(id)),
+        );
+        const duplicates = fromFiles.duplicates.filter((d) => !back.foundSince(d.id, before));
+        fromFiles = { ...fromFiles, duplicates };
       }
       // The toasts say what shows as the add ends (the samples may have opened or gone since).
       const yours = samplesOpen.current;
