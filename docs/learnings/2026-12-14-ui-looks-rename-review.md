@@ -1,0 +1,3 @@
+- CollectionsView's `onRenamed` refocused the card after every close, so a name field left by Tab snapped focus back; `NameField` now reports `left` and the card is focused only after Return or Escape.
+- A new collection named by leaving its field is still focused through `ctl.created` (the controller's effect), not by the field.
+- Pixel diffs of baselines between two revisions need no new dependency: playwright-core's `lib/utilsBundle.js` exports `PNG` (pngjs), and `git show <rev>:<path>` gives each side.
