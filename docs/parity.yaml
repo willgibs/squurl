@@ -296,10 +296,11 @@ rows:
       - "the boards a save is on"
       - "a thumbnail that tilts"
     lane: ui
-    status: in-progress
-    note: "Title, date, source, palette, tags, collections, note, picture text and file facts are tested. Missing: similar saves (lane ML1 has not landed)."
+    status: done
+    note: "Title, date, source, palette, tags, collections, note, picture text and file facts are tested. Similar (round 14, R14-1 A): the four nearest pictures in the library after Palette, each opening in the focused view, and More like this at the title's right; left out for a save with no picture or no rows."
     tests:
       - apps/workbench/tests/interaction/shell.spec.ts
+      - apps/workbench/tests/interaction/more-like-this.spec.ts
   - id: view.find-similar
     area: view
     title: "More like this: the saves whose pictures look most like one, found on this Mac, for a person in the window and for agents and the command line; it says so while pictures are still being read."
@@ -307,9 +308,11 @@ rows:
     after_1_0:
       - "falling back to the palette when a picture has not been read"
     lane: intelligence
-    status: in-progress
-    note: "items.similar answers on both cores, for agents as find_similar and on the command line as squurl similar, and says when pictures are still being read (SimilarToolTests, CLITests). Missing: the window has no way to ask (lane ML1 has not landed)."
+    status: done
+    note: "items.similar answers on both cores, for agents as find_similar and on the command line as squurl similar, and says when pictures are still being read (SimilarToolTests, CLITests). In the window (round 14, R14-1 A): More like this in the card's menu and the Inspector gives a search with a Like chip, the 50 nearest first, Show 50 more up to 200, Most alike in the View menu's Order, every other chip narrowing it, and the line while pictures are still being read. Whether the first ten look alike on a real library is a hand check for Will, NOT PROVEN BY A SCRIPT."
     tests:
+      - apps/workbench/tests/interaction/more-like-this.spec.ts
+      - packages/data/src/similar.test.ts
       - native/Tests/SquurlIntelligenceTests/SimilarityTests.swift
       - packages/api/conformance/scenarios/49-similar-pictures.yaml
       - packages/core-mock/src/similar.test.ts
@@ -326,12 +329,13 @@ rows:
       - "save a copy elsewhere"
     lane: shell
     status: done
-    note: "Round 17, R17-3 A: Open, Quick Look, Copy (the original; one picture with its image data), Copy link address, Share…, Show in Finder (several in one window), Open in <the default app>, Add to collection as a submenu with checks, Remove from, Use as cover, Rename…, Hide or Unhide and Move to Trash, for one picture or video, one link, post or note, and several; in the Trash, Open, Restore and Delete Forever. Cmd+C copies the selection's files. More like this comes with lane ML1. Pasting into another app, the share picker, Finder and the default app opening are hand checks for Will, NOT PROVEN BY A SCRIPT."
+    note: "Round 17, R17-3 A: Open, Quick Look, Copy (the original; one picture with its image data), Copy link address, Share…, Show in Finder (several in one window), Open in <the default app>, Add to collection as a submenu with checks, Remove from, Use as cover, Rename…, Hide or Unhide and Move to Trash, for one picture or video, one link, post or note, and several; in the Trash, Open, Restore and Delete Forever. Cmd+C copies the selection's files. More like this, in its own group after Open and Quick Look, for one save with a picture (lane ML1). Pasting into another app, the share picker, Finder and the default app opening are hand checks for Will, NOT PROVEN BY A SCRIPT."
     tests:
       - apps/workbench/tests/interaction/card-menu.spec.ts
       - apps/workbench/tests/interaction/collections.spec.ts
       - apps/workbench/tests/interaction/host-commands.spec.ts
       - packages/app/src/collections/itemMenuRows.test.ts
+      - apps/workbench/tests/interaction/more-like-this.spec.ts
       - apps/mac-ui/src/hosts.test.ts
       - native/Tests/SquurlShellTests/HostCommandTests.swift
       - native/Tests/SquurlShellTests/FileCommandTests.swift
