@@ -676,6 +676,12 @@ test("a lasso that ends over a card, or a release outside the grid, leaves nothi
   await page.mouse.move(box.left + 40, box.top + 6);
   await page.mouse.down();
   await page.mouse.move(center(end).x, center(end).y, { steps: 5 });
+  // The lasso has reached the card it ends over once that card is selected: wait for that, so
+  // the count read is the whole lasso's and not one from a pointer move still on its way.
+  await page.waitForFunction((i) => {
+    const c = window.__grid.ctl;
+    return !!c && c.selection.has(c.rows.idAt(i));
+  }, end.idx);
   const lassoed = await selected(page);
   expect(lassoed).toBeGreaterThan(1);
   await page.mouse.up();

@@ -176,7 +176,8 @@ test("a long or hostile name is plain text on one line, cleaned, in rows and the
   await expect(hostileRows).toHaveCount(2);
   for (const row of await hostileRows.all()) {
     const box = await row.boundingBox();
-    expect(box?.height).toBe(48);
+    // A measure, compared to the hundredth of a pixel: layout can land at 47.9995.
+    expect(box?.height).toBeCloseTo(48, 2);
     const text = (await row.locator(".sq-palette-title").textContent()) ?? "";
     expect(text).not.toMatch(/[\u202E\u200B]/u);
     expect(text).not.toMatch(/\p{M}{4}/u);
