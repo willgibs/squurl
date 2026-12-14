@@ -245,9 +245,16 @@ public enum MainMenu {
             guard count >= 1, count <= maxTitle else {
                 throw BridgeError.badRequest("a title is 1 to \(maxTitle) characters")
             }
+            // Control and format characters (direction overrides and isolates, invisible
+            // characters), separators, private-use and unassigned ones, as a feed's version is read.
             guard
                 !entry.title.unicodeScalars.contains(where: {
-                    $0.properties.generalCategory == .control
+                    switch $0.properties.generalCategory {
+                    case .control, .format, .lineSeparator, .paragraphSeparator, .privateUse,
+                        .surrogate, .unassigned:
+                        true
+                    default: false
+                    }
                 })
             else { throw BridgeError.badRequest("a title holds a control character") }
             states[entry.command] = PageItemState(title: entry.title, enabled: entry.enabled)
