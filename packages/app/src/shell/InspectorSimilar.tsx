@@ -43,7 +43,10 @@ export function InspectorSimilar({
       live = false;
     };
   }, [source, item.id, item.analysis, picture]);
-  if (!picture || near?.id !== item.id || near.items.length === 0) return null;
+  if (!picture) return null;
+  // Until the core answers, a picture waits for the four (as a capture page waits for its modules).
+  if (near?.id !== item.id) return <span data-settling="" hidden />;
+  if (near.items.length === 0) return null;
   return (
     <section className="sq-sheet-section sq-shell-similar" aria-labelledby="sq-inspector-similar">
       <h3>

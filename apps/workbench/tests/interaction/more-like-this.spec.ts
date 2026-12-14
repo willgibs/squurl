@@ -1,0 +1,169 @@
+import { expect, type Page, test } from "@playwright/test";
+import type { ItemFilter, ItemID } from "@squurl/api/types";
+import { openStory } from "../helpers/story.ts";
+
+// More like this (round 14, R14-1 A) on the mock core: the card's menu and the Inspector ask,
+// the grid shows the nearest pictures under a "Like" chip, and every other chip narrows them.
+
+const input = (page: Page) => page.locator("input[aria-label='Search this view']");
+const likeChip = (page: Page) => page.locator(".sq-search .sq-shell-search-chip-thumb");
+const endLine = (page: Page) => page.locator(".sq-shell-like-end");
+const shown = (page: Page) =>
+  page.evaluate(() => {
+    const ctl = window.__squurlShell?.grid?.controller;
+    if (!ctl) return [] as string[];
+    return Array.from({ length: ctl.rows.count }, (_, i) => String(ctl.rows.idAt(i)));
+  });
+/** What the core answers for the story's picture (the window's rows must equal it). */
+const nearest = (page: Page, limit: number, filter: ItemFilter = {}) =>
+  page.evaluate(
+    async ([limit, filter]) => {
+      const m = window.__likeMock;
+      if (!m) return [] as string[];
+      const r = await m.client.call("items.similar", { id: m.source, limit, filter });
+      return r.rows.map((row) => String(row[0]));
+    },
+    [limit, filter] as const,
+  );
+
+async function open(page: Page, story: string): Promise<void> {
+  await openStory(page, `app-more-like-this--${story}`);
+  await page.waitForFunction(() => !document.querySelector("[data-settling]"));
+}
+
+test("More like this in the card's menu gives the chip and the nearest pictures first", async ({
+  page,
+}) => {
+  await openStory(page, "app-collections--item-menu-picture");
+  const row = page.getByRole("menu").getByRole("menuitem", { name: "More like this" });
+  await expect(row).toBeVisible();
+  const id = await page.evaluate(() => {
+    const card = document.querySelector<HTMLElement>(
+      ".sq-grid [role='option'][aria-selected='true']",
+    );
+    const ctl = window.__squurlShell?.grid?.controller;
+    return ctl && card ? String(ctl.rows.idAt(Number(card.dataset.idx))) : "";
+  });
+  await row.click();
+  await expect(likeChip(page)).toBeVisible();
+  const want = await page.evaluate(async (id) => {
+    const c = window.__collectionsMock?.client;
+    const r = await c?.call("items.similar", {
+      id: id as ItemID,
+      limit: 50,
+      filter: { kinds: ["image"] },
+    });
+    return (r?.rows ?? []).map((x) => String(x[0]));
+  }, id);
+  expect(want.length).toBeGreaterThan(0);
+  await expect.poll(() => shown(page)).toEqual(want);
+  expect(want).not.toContain(id);
+});
+
+test("a tag chip narrows the pictures compared; × leaves and the window's order returns", async ({
+  page,
+}) => {
+  await open(page, "like-chip");
+  const all = await nearest(page, 50);
+  await expect.poll(() => shown(page)).toEqual(all);
+  const some = all.filter((_, i) => i % 3 === 0);
+  await page.evaluate(async (ids) => {
+    await window.__likeMock?.client.call("tags.add", {
+      itemIds: ids as ItemID[],
+      name: "thirds",
+    });
+  }, some);
+  await input(page).fill("tag:third");
+  await page
+    .locator(".sq-shell-suggest")
+    .getByRole("option", { name: /thirds/ })
+    .waitFor();
+  await input(page).press("Enter");
+  await expect(page.getByRole("button", { name: "Tag: thirds. Remove" })).toBeVisible();
+  await expect.poll(() => shown(page)).toEqual(some);
+
+  await page.getByRole("button", { name: /^Like .*\. Remove$/ }).click();
+  await expect(likeChip(page)).toHaveCount(0);
+  const tagged = await page.evaluate(async () => {
+    const m = window.__likeMock;
+    const tags = (await m?.client.call("tags.list", {}))?.tags ?? [];
+    const t = tags.find((x) => x.name === "thirds");
+    const r = await m?.client.call("items.query", {
+      filter: { tagIds: [t?.id as never] },
+      sort: "newest",
+    });
+    return (r?.rows ?? []).map((x) => String(x[0]));
+  });
+  await expect.poll(() => shown(page)).toEqual(tagged);
+});
+
+test("Show 50 more asks again with 100, in place", async ({ page }) => {
+  await open(page, "end-line");
+  await expect(endLine(page)).toContainText("These are the 50 pictures that look most like it.");
+  await endLine(page).getByRole("button", { name: "Show 50 more" }).click();
+  await expect(endLine(page)).toContainText("These are the 100 pictures that look most like it.");
+  await expect.poll(() => shown(page)).toEqual(await nearest(page, 100));
+});
+
+test("Most alike leads the Order; another order re-sorts the same set, not the stored one", async ({
+  page,
+}) => {
+  await open(page, "like-chip");
+  const alike = await nearest(page, 50);
+  const view = page.getByRole("button", { name: "View" });
+  await view.click();
+  const menu = page.locator(".sq-shell-view-menu");
+  await expect(menu.getByRole("menuitemradio", { name: "Most alike" })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+  await menu.getByRole("menuitemradio", { name: "Oldest first" }).click();
+  await expect.poll(async () => (await shown(page)).join()).not.toEqual(alike.join());
+  expect([...(await shown(page))].sort()).toEqual([...alike].sort());
+
+  await page.getByRole("button", { name: /^Like .*\. Remove$/ }).click();
+  await expect(likeChip(page)).toHaveCount(0);
+  await view.click();
+  await expect(menu.getByRole("menuitemradio", { name: "Most alike" })).toHaveCount(0);
+  await expect(menu.getByRole("menuitemradio", { name: "Newest first" })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+});
+
+test("the Inspector's four nearest open in the focused view; its button gives the chip", async ({
+  page,
+}) => {
+  await open(page, "inspector-similar");
+  const section = page.locator(".sq-shell-similar");
+  const four = section.locator(".sq-shell-similar-grid > button");
+  await expect(four).toHaveCount(4);
+  const name = (await four.nth(1).getAttribute("aria-label")) ?? "";
+  await four.nth(1).click();
+  await expect(page.getByRole("textbox", { name: "Title" })).toHaveValue(name);
+
+  await section.getByRole("button", { name: "More like this" }).click();
+  await expect(page.locator(".sq-shell-inspector")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: `Like ${name}. Remove` })).toBeVisible();
+});
+
+test("the picture the chip stands for goes to the Trash: the chip goes", async ({ page }) => {
+  await open(page, "like-chip");
+  await expect(likeChip(page)).toBeVisible();
+  await page.evaluate(async () => {
+    const m = window.__likeMock;
+    await m?.client.call("items.trash", { ids: [m.source] });
+  });
+  await expect(likeChip(page)).toHaveCount(0);
+});
+
+test("while pictures are read the end line says so, and the rows grow after analysis.ready", async ({
+  page,
+}) => {
+  await open(page, "pending");
+  await expect(endLine(page)).toContainText("More may appear.");
+  const before = (await shown(page)).length;
+  await page.evaluate(() => window.__likeMock?.library.finishAnalysis());
+  await expect.poll(async () => (await shown(page)).length).toBe(before + 2);
+  await expect(endLine(page)).not.toContainText("More may appear.");
+});

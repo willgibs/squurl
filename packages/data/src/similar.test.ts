@@ -79,7 +79,10 @@ describe("hasPicture", () => {
   it("needs media whose picture could be read", () => {
     expect(hasPicture(item({}))).toBe(true);
     expect(hasPicture(item({ analysis: "pending" }))).toBe(true);
-    expect(hasPicture(item({ mime: undefined }) as Item)).toBe(false);
+    expect(hasPicture(item({ kind: "note", mime: undefined }))).toBe(false);
+    expect(hasPicture(item({ kind: "url", mime: undefined }))).toBe(false);
+    expect(hasPicture(item({ kind: "url", mime: "image/jpeg" }))).toBe(true);
+    expect(hasPicture(item({ kind: "image", mime: undefined }))).toBe(true);
     expect(hasPicture(item({ analysis: "failed" }))).toBe(false);
     expect(hasPicture(undefined)).toBe(false);
   });

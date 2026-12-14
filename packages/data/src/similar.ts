@@ -21,12 +21,16 @@ export const LIKE_FIRST = SIMILAR_LIMIT_DEFAULT;
 export const LIKE_STEP = 50;
 export const LIKE_MOST = SIMILAR_LIMIT_MAX;
 
+const PICTURE_KINDS: readonly Item["kind"][] = ["image", "gif", "video"];
+
 /**
  * Whether an item has a picture to compare: it has media (an item with no `mime` is a note or a
- * link without a preview) and its picture could be read (`analysis` is not `failed`).
+ * link without a preview; a picture, GIF or video always has one, though the mock's sample
+ * saves leave `mime` out) and its picture could be read (`analysis` is not `failed`).
  */
 export function hasPicture(item: Item | undefined): boolean {
-  return !!item?.mime && item.analysis !== "failed";
+  if (!item || item.analysis === "failed") return false;
+  return !!item.mime || PICTURE_KINDS.includes(item.kind);
 }
 
 /** What the list asks for: the picture, how many, and the order (null: most alike first). */
