@@ -1,0 +1,222 @@
+// Round 15, option C: the window narrows to 720 by 500. Under the first fold point the search is a
+// button, opened across the toolbar on demand; under the second Add is its icon. The palette and
+// the agents popover end at least 24 px above the window's foot.
+import { expect, type Page, test } from "@playwright/test";
+import { openStory } from "../helpers/story.ts";
+
+const HOLDING = "app-search-chips--folded-holding";
+const EMPTY = "app-search-chips--folded";
+
+const button = (page: Page) => page.locator(".sq-toolbar .sq-shell-search-button");
+const field = (page: Page) => page.getByRole("searchbox", { name: "Search this view" });
+const box = async (page: Page, selector: string) => {
+  const b = await page.locator(selector).first().boundingBox();
+  if (!b) throw new Error(`No box for ${selector}`);
+  return { left: b.x, right: b.x + b.width, top: b.y, bottom: b.y + b.height, width: b.width };
+};
+const frames = (page: Page) =>
+  page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+
+async function at(page: Page, story: string, width: number, height = 800) {
+  await page.setViewportSize({ width, height });
+  await openStory(page, story);
+  await frames(page);
+}
+
+/** Opened, the search lies from the toolbar's left edge to 12 px before the actions capsule. */
+async function expectAcross(page: Page) {
+  const bar = await box(page, ".sq-toolbar");
+  const search = await box(page, ".sq-toolbar .sq-search");
+  const actions = await box(page, ".sq-toolbar-actions");
+  expect(Math.abs(search.left - bar.left)).toBeLessThan(1);
+  expect(Math.abs(actions.left - 12 - search.right)).toBeLessThan(1);
+}
+
+for (const width of [720, 800]) {
+  test(`at ${width} the search is a button; a click and Cmd+F open it across, Escape and a click outside fold it`, async ({
+    page,
+  }) => {
+    await at(page, HOLDING, width);
+    await expect(button(page)).toBeVisible();
+    await expect(field(page)).toHaveCount(0);
+    // 12 px before the actions capsule.
+    const b = await box(page, ".sq-toolbar .sq-shell-search-button");
+    const actions = await box(page, ".sq-toolbar-actions");
+    expect(Math.abs(actions.left - 12 - b.right)).toBeLessThan(1);
+
+    await button(page).click();
+    await expect(field(page)).toBeFocused();
+    await expectAcross(page);
+    await expect(field(page)).toHaveValue("grid");
+    // Its chips, shown or folded into "+N" at the width it has (SC2's rule).
+    await expect(page.locator(".sq-toolbar .sq-search")).toContainText(/poster|\+2/);
+    // The places are covered, out of sight and out of the tab order.
+    await expect(page.getByRole("link", { name: "Collections", exact: true })).toBeHidden();
+
+    await page.keyboard.press("Escape");
+    await expect(field(page)).toHaveCount(0);
+    await expect(button(page)).toBeFocused();
+    await expect(button(page)).toHaveAccessibleName("Search, 3 conditions");
+
+    await page.keyboard.press("ControlOrMeta+f");
+    await expect(field(page)).toBeFocused();
+    await expectAcross(page);
+
+    // A click outside (on the grid's empty foot) folds it, with its chips and words kept.
+    const grid = await box(page, ".sq-shell-grid-area");
+    await page.mouse.click(grid.left + 8, grid.bottom - 8);
+    await expect(field(page)).toHaveCount(0);
+    await expect(button(page)).toHaveAccessibleName("Search, 3 conditions");
+  });
+}
+
+test("folded, the button counts what the search holds and reads as pressed", async ({ page }) => {
+  await at(page, HOLDING, 720);
+  await expect(button(page)).toHaveAccessibleName("Search, 3 conditions");
+  await expect(button(page)).toHaveAttribute("data-pressed", "");
+  await expect(button(page).locator(".sq-shell-search-count")).toHaveText("3");
+  await at(page, EMPTY, 720);
+  await expect(button(page)).toHaveAccessibleName("Search");
+  await expect(button(page)).not.toHaveAttribute("data-pressed", /.*/);
+  await expect(button(page).locator(".sq-shell-search-count")).toHaveCount(0);
+});
+
+test("a double click on the folded button opens the search once and keeps it open", async ({
+  page,
+}) => {
+  await at(page, HOLDING, 720);
+  await button(page).dblclick();
+  await expect(field(page)).toBeFocused();
+  await expectAcross(page);
+  // The second click did not clear the search.
+  await expect(field(page)).toHaveValue("grid");
+  await expect(page.locator(".sq-toolbar .sq-search")).toContainText(/poster|\+2/);
+});
+
+test("Tab out of the opened search folds it", async ({ page }) => {
+  await at(page, EMPTY, 720);
+  await button(page).focus();
+  await page.keyboard.press("Enter");
+  await expect(field(page)).toBeFocused();
+  // Out past the field and its clear button, whatever comes next.
+  for (let i = 0; i < 4 && (await field(page).count()) > 0; i++) await page.keyboard.press("Tab");
+  await expect(field(page)).toHaveCount(0);
+  await expect(button(page)).toBeVisible();
+});
+
+test("the palette's Search this view opens the folded search", async ({ page }) => {
+  await at(page, EMPTY, 720);
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.keyboard.type("search this");
+  await expect(page.getByRole("option", { name: /Search this view/ })).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(field(page)).toBeFocused();
+  await expectAcross(page);
+});
+
+/** The fold points from the toolbar's parts, as the rule reads them (Add with its word). */
+const points = (page: Page) =>
+  page.evaluate(() => {
+    const w = (sel: string) => document.querySelector(sel)?.getBoundingClientRect().width ?? 0;
+    const bar = document.querySelector(".sq-toolbar") as HTMLElement;
+    const gap = Number.parseFloat(getComputedStyle(bar).columnGap);
+    const before = w(".sq-toolbar > :first-child") + 2 * gap + w(".sq-toolbar-actions");
+    const inset = window.innerWidth - w(".sq-toolbar");
+    return { search: before + 200 + inset, add: before + 40 + inset };
+  });
+
+test("the search folds and Add drops its word at the toolbar's own fold points, the same both ways", async ({
+  page,
+}) => {
+  await at(page, EMPTY, 1280);
+  const p = await points(page);
+  const add = page.locator(".sq-toolbar-actions .sq-button[data-variant='ink']");
+  const sizes = (edge: number) => [Math.ceil(edge) + 1, Math.floor(edge) - 1];
+  for (const pass of ["down", "up"]) {
+    const widths = [...sizes(p.search), ...sizes(p.add)];
+    for (const width of pass === "down" ? widths : widths.reverse()) {
+      await page.setViewportSize({ width, height: 800 });
+      await frames(page);
+      const where = `${width} (${pass})`;
+      await expect(button(page), where).toHaveCount(width < p.search ? 1 : 0);
+      if (width < p.add) {
+        await expect(add, where).toHaveText("");
+        await expect(add, where).toHaveAccessibleName("Add");
+        const b = await box(page, ".sq-toolbar-actions .sq-button[data-variant='ink']");
+        expect(Math.abs(b.width - (b.bottom - b.top)), where).toBeLessThan(0.5);
+      } else await expect(add, where).toHaveText("Add");
+    }
+  }
+  // The window's minimum keeps Add's word (its fold point is under 720 with these places).
+  expect(p.add).toBeLessThan(720);
+});
+
+test("under Add's fold point a double click on its icon asks for files once", async ({ page }) => {
+  await at(page, "app-search-chips--folded-add-icon", 640);
+  let asked = 0;
+  page.on("filechooser", () => {
+    asked++;
+  });
+  await page.locator(".sq-shell-add-icon").dblclick();
+  await frames(page);
+  await frames(page);
+  expect(asked).toBe(1);
+});
+
+for (const width of [832, 896]) {
+  test(`at ${width} the field is at least 200 wide and nothing ends outside the toolbar`, async ({
+    page,
+  }) => {
+    await at(page, "app-search-chips--holding-at-the-fold-point", width);
+    await expect(button(page)).toHaveCount(0);
+    const bar = await box(page, ".sq-toolbar");
+    const search = await box(page, ".sq-toolbar .sq-search");
+    const actions = await box(page, ".sq-toolbar-actions");
+    expect(search.width).toBeGreaterThanOrEqual(200 - 0.5);
+    expect(actions.right).toBeLessThanOrEqual(bar.right + 0.5);
+    expect(search.right).toBeLessThanOrEqual(actions.left);
+  });
+}
+
+test("in Collections at 720 New collection keeps its word and fits", async ({ page }) => {
+  await at(page, EMPTY, 720);
+  await page.getByRole("link", { name: "Collections", exact: true }).click();
+  const add = page.locator(".sq-toolbar-actions .sq-button[data-variant='ink']");
+  await expect(add).toHaveText("New collection");
+  const bar = await box(page, ".sq-toolbar");
+  const b = await box(page, ".sq-toolbar-actions");
+  expect(b.right).toBeLessThanOrEqual(bar.right + 0.5);
+});
+
+test("with the search folded the palette is centered on the window and ends 24 px above its foot", async ({
+  page,
+}) => {
+  await at(page, "app-search-palette--palette-folded", 720, 500);
+  const palette = await box(page, ".sq-palette");
+  expect(Math.abs((palette.left + palette.right) / 2 - 360)).toBeLessThan(1);
+  expect(palette.bottom).toBeLessThanOrEqual(500 - 24 + 0.5);
+  await expect(page.locator(".sq-palette-input")).toBeVisible();
+});
+
+test("the agents popover with twelve apps ends 24 px above the foot; its head and foot stay, its middle scrolls", async ({
+  page,
+}) => {
+  await at(page, "app-agents-at-work--popover-twelve-apps", 720, 500);
+  const pop = await box(page, ".sq-shell-agents-pop");
+  expect(pop.bottom).toBeLessThanOrEqual(500 - 24 + 0.5);
+  const within = async (selector: string) => {
+    const b = await box(page, selector);
+    expect(b.top, selector).toBeGreaterThanOrEqual(pop.top - 0.5);
+    expect(b.bottom, selector).toBeLessThanOrEqual(pop.bottom + 0.5);
+  };
+  await within(".sq-shell-agents-pop .sq-popover-title");
+  await within(".sq-shell-agents-pop .sq-shell-agents-all");
+  await within(".sq-shell-agents-pop .sq-shell-agents-link");
+  const middle = page.locator(".sq-shell-agents-middle");
+  const [scroll, client] = await middle.evaluate((el) => [el.scrollHeight, el.clientHeight]);
+  expect(scroll).toBeGreaterThan(client);
+  await middle.evaluate((el) => {
+    el.scrollTop = el.scrollHeight;
+  });
+  await expect(page.locator(".sq-shell-agents-done")).toBeInViewport();
+});

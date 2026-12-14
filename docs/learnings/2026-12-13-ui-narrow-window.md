@@ -1,0 +1,5 @@
+- The built places capsule is 180 px (Library, Collections), not round 15's 254 (it drew Boards): measured, the search folds under a window of about 820 and Add under about 660, so Add never drops its word at the 720 minimum.
+- A grid of auto height with max-height does not shrink a minmax(0, auto) row; bound the scrolling child itself (the agents popover's middle).
+- The Collections toolbar had a 200 px empty search column and overflowed under about 860: `.sq-shell-toolbar-bare` drops it.
+- A field kept mounted but visually hidden (aria-hidden "true", tabindex -1) lets every existing `searchRef.current.focus()` open a folded search with no change at the callers.
+- Matrix stories take `snap-height-<px>` beside `snap-width-<px>`.

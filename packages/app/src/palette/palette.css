@@ -6,12 +6,11 @@
   --sq-palette-left: calc(var(--sq-grid-left) + 12px);
   --sq-palette-right: 28px;
 }
-/* DERIVED: a window too narrow for the toolbar's insets centres the palette in the window. */
-@media (max-width: 920px) {
-  .sq-shell-palette {
-    --sq-palette-left: 0px;
-    --sq-palette-right: 0px;
-  }
+/* Round 15: with the search folded (the toolbar's own width), the palette is centered on the
+   window at the toolbar's top. */
+.sq-shell:has(.sq-shell-toolbar-folded) .sq-shell-palette {
+  --sq-palette-left: 0px;
+  --sq-palette-right: 0px;
 }
 .sq-shell:has(.sq-shell-palette[data-open]) .sq-shell-toolbar .sq-search {
   visibility: hidden;

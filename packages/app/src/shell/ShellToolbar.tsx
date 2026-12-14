@@ -48,6 +48,7 @@ import {
 import { type AgentsAtWork, AgentsPopoverContent } from "./AgentsPopover.tsx";
 import { AGENTS_PAUSED, agentIsVerb, agentsConnected, agentsWorking } from "./messages.ts";
 import { SearchCapsule, type SearchConditions } from "./SearchCapsule.tsx";
+import { type ToolbarFold, toolbarFold } from "./toolbarFold.ts";
 import { type CardSize, KINDS, type Mode, ORDER_LABELS, ORDERS } from "./views.ts";
 
 const MODES: { id: Mode; label: string; href: string }[] = [
@@ -125,11 +126,56 @@ function Shut({ closed, children }: { closed: boolean; children: ReactNode }): R
   );
 }
 
+/**
+ * Round 15, option C: the fold points, measured from the toolbar's own width as lane AE1's rule
+ * 4d does. Add is the probe: the folds matter only where it is (in Library), and from it the
+ * toolbar and the actions capsule are found. Add's width with its word is remembered from when it
+ * last showed it, so the measure is the same folded or not.
+ */
+function useToolbarFold(on: boolean): [Ref<HTMLButtonElement>, ToolbarFold] {
+  const add = useRef<HTMLButtonElement>(null);
+  const word = useRef(0);
+  const [fold, setFold] = useState<ToolbarFold>({ search: false, add: false });
+  const measure = useCallback(() => {
+    const el = add.current;
+    const bar = el?.closest<HTMLElement>(".sq-toolbar");
+    const actions = el?.closest(".sq-toolbar-actions");
+    if (!el || !bar || !actions) return;
+    const width = (x: Element | null) => x?.getBoundingClientRect().width ?? 0;
+    if (!el.hasAttribute("data-icon-only")) word.current = width(el);
+    const next = toolbarFold({
+      bar: width(bar),
+      places: width(bar.firstElementChild),
+      gap: Number.parseFloat(getComputedStyle(bar).columnGap) || 0,
+      actions: width(actions) - width(el) + word.current,
+    });
+    setFold((f) => (f.search === next.search && f.add === next.add ? f : next));
+  }, []);
+  useLayoutEffect(measure);
+  useEffect(() => {
+    const bar = add.current?.closest(".sq-toolbar");
+    if (!on || !bar) return;
+    const watch = new ResizeObserver(measure);
+    for (const el of [bar, bar.firstElementChild, add.current?.closest(".sq-toolbar-actions")])
+      if (el) watch.observe(el);
+    return () => watch.disconnect();
+  }, [on, measure]);
+  return [add, on ? fold : { search: false, add: false }];
+}
+
 export const ShellToolbar = memo(function ShellToolbar(p: ShellToolbarProps): ReactElement {
   const closed = p.closed === true;
+  const [addRef, fold] = useToolbarFold(!p.onNewCollection);
+  const folded = fold.search && p.libraryControls;
   return (
     <Toolbar
-      className="sq-shell-toolbar"
+      className={
+        folded
+          ? "sq-shell-toolbar sq-shell-toolbar-folded"
+          : p.libraryControls
+            ? "sq-shell-toolbar"
+            : "sq-shell-toolbar sq-shell-toolbar-bare"
+      }
       label="Toolbar"
       start={
         <Shut closed={closed}>
@@ -150,6 +196,7 @@ export const ShellToolbar = memo(function ShellToolbar(p: ShellToolbarProps): Re
               kindIcon={KIND_ICONS[p.kinds[0] ?? "image"]}
               tag={p.tag}
               onClearTag={p.onClearTag}
+              folded={folded}
             />
           </Shut>
         ) : null
@@ -236,8 +283,27 @@ export const ShellToolbar = memo(function ShellToolbar(p: ShellToolbarProps): Re
               >
                 New collection
               </Button>
+            ) : fold.add ? (
+              // Round 15: under the second fold point, Add is its icon alone.
+              <Tooltip content="Add">
+                <Button
+                  ref={addRef}
+                  variant="ink"
+                  className="sq-shell-add-icon"
+                  data-icon-only=""
+                  aria-label="Add"
+                  icon={<Icon icon={Plus} size={14} />}
+                  // The second click of a double click must not ask for files again.
+                  onClick={(e) => e.detail <= 1 && p.onAdd()}
+                />
+              </Tooltip>
             ) : (
-              <Button variant="ink" icon={<Icon icon={Plus} size={14} />} onClick={p.onAdd}>
+              <Button
+                ref={addRef}
+                variant="ink"
+                icon={<Icon icon={Plus} size={14} />}
+                onClick={p.onAdd}
+              >
                 Add
               </Button>
             )}

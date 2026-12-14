@@ -200,6 +200,10 @@ export const Palette: Story = {
   },
 };
 
+/** Round 15: with the search folded, the palette is centered on the window at the toolbar's top
+ * and ends at least 24 px above the window's foot, its list scrolling. */
+export const PaletteFolded: Story = { ...Palette, tags: ["snap-width-720", "snap-height-500"] };
+
 /** w9 inside a collection: the place is named in the first row. */
 export const PaletteInCollection: Story = {
   args: {

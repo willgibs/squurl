@@ -36,7 +36,9 @@ public struct WindowPlacement: Codable, Equatable, Sendable {
     /// (the whole strip inside that screen top to bottom, and at least `reachable` of it across)
     /// and it fits that screen; otherwise brought onto `primary`, no larger than it, and centred
     /// there. Every rect is a screen's visible frame (without the menu bar and Dock). Never
-    /// smaller than `minimum`.
+    /// smaller than `minimum`: a kept frame under it (saved while the minimum was smaller) grows
+    /// to it from its top-left corner when the grown frame still lies inside its screen, and is
+    /// refitted otherwise.
     public static func restore(
         _ saved: CGRect, screens: [CGRect], primary: CGRect, minimum: CGSize = .zero
     ) -> CGRect {
@@ -47,7 +49,14 @@ public struct WindowPlacement: Codable, Equatable, Sendable {
             return !overlap.isNull && overlap.width >= reachable
                 && overlap.height >= Self.titleBar
         }
-        if let home, saved.width <= home.width, saved.height <= home.height { return saved }
+        if let home, saved.width <= home.width, saved.height <= home.height {
+            if saved.width >= minimum.width, saved.height >= minimum.height { return saved }
+            let width = max(saved.width, minimum.width)
+            let height = max(saved.height, minimum.height)
+            let grown = CGRect(
+                x: saved.minX, y: saved.maxY - height, width: width, height: height)
+            if home.contains(grown) { return grown }
+        }
         let size = CGSize(
             width: max(minimum.width, min(saved.width, primary.width)),
             height: max(minimum.height, min(saved.height, primary.height)))

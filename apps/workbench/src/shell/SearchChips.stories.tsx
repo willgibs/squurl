@@ -233,3 +233,43 @@ export const HostileInList: Story = {
     },
   },
 };
+
+// Round 15: under the first fold point the search is a button; under the second, Add is its icon.
+// Measured from the built toolbar (places 180, actions 156, gaps 12, the toolbar the window less
+// 260): the search folds under a window of about 820, Add under about 660, below the minimum.
+const nothing = async () => ({ initial: {} });
+/** Two chips and words: a tag, a collection and "grid". */
+const twoAndWords = async (client: CoreClient) => {
+  const { tag, col } = await ids(client);
+  return { initial: { search: "grid", conditions: [await tag("poster"), col(1)] } };
+};
+
+/** 720, the smallest window: the search button; Add keeps its word. */
+export const Folded: Story = { tags: ["snap-width-720"], args: { prepare: nothing } };
+
+/** 800: still folded. */
+export const FoldedWider: Story = { tags: ["snap-width-800"], args: { prepare: nothing } };
+
+/** 640, under Add's fold point (narrower than the Mac window goes): Add is its icon. */
+export const FoldedAddIcon: Story = { tags: ["snap-width-640"], args: { prepare: nothing } };
+
+/** Folded, holding two chips and words: pressed, with its count. */
+export const FoldedHolding: Story = { tags: ["snap-width-720"], args: { prepare: twoAndWords } };
+
+/** 832, just past the first fold point: the field again, at least 200 wide. */
+export const HoldingAtTheFoldPoint: Story = {
+  tags: ["snap-width-832"],
+  args: { prepare: twoAndWords },
+};
+
+/** Opened across the toolbar, from its left edge to the actions capsule. */
+export const FoldedOpened: Story = {
+  tags: ["snap-width-720"],
+  args: { drive: "focus", prepare: twoAndWords },
+};
+
+/** Opened across at 800. */
+export const FoldedOpenedWider: Story = {
+  tags: ["snap-width-800"],
+  args: { drive: "focus", prepare: twoAndWords },
+};

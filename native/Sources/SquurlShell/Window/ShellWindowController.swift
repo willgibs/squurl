@@ -18,7 +18,7 @@ public enum ShellChrome {
     /// this constant once he has picked one from screenshots.
     public static let trafficLights: TrafficLightPlacement = .standardToolbar
     public static let defaultContentSize = NSSize(width: 1200, height: 780)
-    public static let minimumContentSize = NSSize(width: 640, height: 420)
+    public static let minimumContentSize = NSSize(width: 720, height: 500)
 }
 
 /// The main window: full-size content view, transparent title bar, traffic lights per
