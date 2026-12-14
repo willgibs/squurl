@@ -1,0 +1,224 @@
+// Saves by hand and arrivals (round 17, R17-2), against the mock core: a pasted address, a
+// dropped link, files dropped on a collection's row, its card and its open grid (filed, one Undo
+// takes all back), the rows that never light, and a run of arrivals said by one toast. Drags and
+// pastes are the page's own events with built DataTransfer objects: nothing reaches the system.
+import { expect as baseExpect, type Page, test } from "@playwright/test";
+import { openStory } from "../helpers/story.ts";
+
+test.describe.configure({ timeout: 180_000 });
+const expect = baseExpect.configure({ timeout: 60_000 });
+
+const STORY = "app-capture--playground";
+
+const total = (page: Page) =>
+  page.evaluate(() => window.__squurlShell?.grid?.controller.total ?? -1);
+
+/** The count the core keeps for a collection. */
+const countOf = (page: Page, name: string) =>
+  page.evaluate(async (n) => {
+    const r = await window.__captureMock?.client.call("collections.list", {});
+    return r?.collections.find((c) => c.name === n)?.itemCount ?? -1;
+  }, name);
+
+/** Keeps toasts from leaving on their own timer while a test reads them (shell.spec's rule). */
+async function holdToasts(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const hold = () => {
+      if (document.querySelector(".sq-toast")) window.dispatchEvent(new FocusEvent("blur"));
+      requestAnimationFrame(hold);
+    };
+    requestAnimationFrame(hold);
+  });
+}
+
+async function paste(page: Page, text: string): Promise<void> {
+  await page.evaluate((t) => {
+    const dt = new DataTransfer();
+    dt.setData("text/plain", t);
+    document.body.dispatchEvent(
+      new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }),
+    );
+  }, text);
+}
+
+interface Carry {
+  /** CSS selector of the element the drag rests over; `text` picks one by its text. */
+  over: string;
+  text?: string;
+  /** PNG files by seed (each seed is new content), or addresses. */
+  seeds?: number[];
+  links?: string[];
+  steps: ("dragenter" | "dragover" | "drop" | "dragleave")[];
+}
+
+/** A drag from outside the window, as the page sees it. */
+async function carry(page: Page, c: Carry): Promise<void> {
+  await page.evaluate((o) => {
+    const b64 =
+      "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP4z8DAwMDAxMDAwMDAAAANHQEDasKb6QAAAABJRU5ErkJggg==";
+    const dt = new DataTransfer();
+    for (const s of o.seeds ?? []) {
+      const bytes = Uint8Array.from(atob(b64), (ch) => ch.charCodeAt(0));
+      bytes[bytes.length - 20] = s;
+      dt.items.add(new File([bytes], `drop-${s}.png`, { type: "image/png" }));
+    }
+    if (o.links) dt.setData("text/uri-list", o.links.join("\r\n"));
+    const el = [...document.querySelectorAll(o.over)].find(
+      (e) => o.text === undefined || e.textContent?.includes(o.text),
+    );
+    if (!el) throw new Error(`nothing at ${o.over}`);
+    const r = el.getBoundingClientRect();
+    const at = { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
+    for (const type of o.steps) {
+      el.dispatchEvent(
+        new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true, ...at }),
+      );
+    }
+  }, c);
+}
+
+const ROW = ".sq-shell-rail .sq-rail-row";
+
+test.beforeEach(async ({ page }) => {
+  await openStory(page, STORY);
+  await expect(page.locator(".sq-shell")).not.toHaveAttribute("data-settling");
+  await holdToasts(page);
+});
+
+test("a pasted address is saved as a link, once; other text adds nothing", async ({ page }) => {
+  const before = await total(page);
+  await paste(page, "two words");
+  await paste(page, "ftp://example.com/file");
+  await paste(page, "  https://journal.example.org/notes/grids \n");
+  await expect(page.getByText("Added a link")).toBeVisible();
+  await expect.poll(() => total(page)).toBe(before + 1);
+  await paste(page, "https://journal.example.org/notes/grids");
+  await expect(page.getByText("This link is already in your library")).toBeVisible();
+  expect(await total(page)).toBe(before + 1);
+});
+
+test("a dropped text/uri-list saves each address as a link in one go", async ({ page }) => {
+  const before = await total(page);
+  await carry(page, {
+    over: ".sq-shell-grid",
+    links: ["https://a.example.com/", "# a comment", "https://b.example.com/x"],
+    steps: ["dragenter", "dragover", "drop"],
+  });
+  await expect(page.getByText("Added 2 links")).toBeVisible();
+  await expect.poll(() => total(page)).toBe(before + 2);
+});
+
+test("files on a collection's row are filed, duplicates too, and one Undo takes all back", async ({
+  page,
+}) => {
+  await carry(page, {
+    over: ".sq-shell-grid",
+    seeds: [11],
+    steps: ["dragenter", "dragover", "drop"],
+  });
+  await expect(page.getByText("Added 1 item")).toBeVisible();
+  const all = await total(page);
+  const before = await countOf(page, "Interiors");
+  await carry(page, {
+    over: ROW,
+    text: "Interiors",
+    seeds: [11, 12],
+    steps: ["dragenter", "dragover"],
+  });
+  const row = page.locator(`${ROW}[data-drop-target]`);
+  await expect(row).toHaveText("Interiors");
+  await expect(page.locator(".sq-shell-drop-pointer")).toHaveText("Add 2 items to Interiors");
+  await expect(page.locator(".sq-shell-drop-label")).toHaveCount(0);
+  await carry(page, { over: ROW, text: "Interiors", seeds: [11, 12], steps: ["drop"] });
+  await expect(page.locator("[data-drop-target]")).toHaveCount(0);
+  await expect(page.getByText("Added 2 items to Interiors")).toBeVisible();
+  await expect.poll(() => countOf(page, "Interiors")).toBe(before + 2);
+  expect(await total(page)).toBe(all + 1);
+  await page.locator(".sq-toast").getByRole("button", { name: "Undo" }).click();
+  await expect.poll(() => countOf(page, "Interiors")).toBe(before);
+  await expect.poll(() => total(page)).toBe(all);
+});
+
+test("Hidden and Trash do not light; a drop there adds to the library", async ({ page }) => {
+  for (const name of ["Hidden", "Trash", "Inbox"]) {
+    await carry(page, { over: ROW, text: name, seeds: [21], steps: ["dragenter", "dragover"] });
+    await expect(page.locator("[data-drop-target]")).toHaveCount(0);
+    await expect(page.locator(".sq-shell-drop-label")).toHaveText("Drop to add to your library");
+    await carry(page, { over: ROW, text: name, seeds: [21], steps: ["dragleave"] });
+    await expect(page.locator(".sq-shell-drop")).toHaveCount(0);
+  }
+  const before = await total(page);
+  await carry(page, {
+    over: ROW,
+    text: "Trash",
+    seeds: [22],
+    steps: ["dragenter", "dragover", "drop"],
+  });
+  await expect(page.getByText("Added 1 item", { exact: true })).toBeVisible();
+  await expect.poll(() => total(page)).toBe(before + 1);
+});
+
+test("files on a collection's card on the Collections screen are filed", async ({ page }) => {
+  await page.getByRole("link", { name: "Collections", exact: true }).click();
+  const card = ".sq-collection[data-drop]";
+  await expect(page.locator(card).first()).toBeVisible();
+  const before = await countOf(page, "Interiors");
+  await carry(page, {
+    over: card,
+    text: "Interiors",
+    seeds: [31, 32, 33],
+    steps: ["dragenter", "dragover"],
+  });
+  await expect(page.locator(`${card}[data-drop-target]`)).toContainText("Interiors");
+  await expect(page.locator(".sq-shell-drop-pointer")).toHaveText("Add 3 items to Interiors");
+  await carry(page, { over: card, text: "Interiors", seeds: [31, 32, 33], steps: ["drop"] });
+  await expect(page.getByText("Added 3 items to Interiors")).toBeVisible();
+  await expect.poll(() => countOf(page, "Interiors")).toBe(before + 3);
+});
+
+test("files anywhere on an open collection's grid are filed into it", async ({ page }) => {
+  await page.locator(ROW, { hasText: "Interiors" }).click();
+  const before = await countOf(page, "Interiors");
+  await carry(page, { over: ".sq-shell-grid", seeds: [41], steps: ["dragenter", "dragover"] });
+  await expect(page.locator(".sq-shell-drop-label")).toHaveText("Drop to add to Interiors");
+  await carry(page, { over: ".sq-shell-grid", seeds: [41], steps: ["drop"] });
+  await expect(page.getByText("Added 1 item to Interiors")).toBeVisible();
+  await expect.poll(() => countOf(page, "Interiors")).toBe(before + 1);
+  await page.locator(".sq-toast").getByRole("button", { name: "Undo" }).click();
+  await expect.poll(() => countOf(page, "Interiors")).toBe(before);
+});
+
+test("a run of arrivals is one toast that counts up; Show opens the Inbox with them selected", async ({
+  page,
+}) => {
+  const ids = await page.evaluate(async () => {
+    const mock = window.__captureMock;
+    const r = await mock?.client.call("items.add", {
+      inputs: [1, 2, 3].map((i) => ({ kind: "note" as const, text: `arrived ${i}` })),
+    });
+    return (r?.outcomes ?? []).flatMap((o) => (o.status === "added" ? [o.id] : []));
+  });
+  expect(ids).toHaveLength(3);
+  const arrive = (itemIds: string[]) =>
+    page.evaluate((its) => {
+      window.__captureMock?.library.emit({
+        event: "inbox.arrived",
+        at: new Date().toISOString(),
+        folderId: "wf_01JEZ0000000000000000000P4",
+        name: "Squurl",
+        kind: "phone",
+        count: its.length,
+        itemIds: its,
+      } as never);
+    }, itemIds);
+  await arrive(ids.slice(0, 1));
+  await expect(page.getByText("1 picture arrived from iPhone")).toBeVisible();
+  await arrive(ids.slice(1));
+  await expect(page.getByText("3 pictures arrived from iPhone")).toBeVisible();
+  await expect(page.locator(".sq-toast:not([data-ending-style])")).toHaveCount(1);
+  await page.locator(".sq-toast").getByRole("button", { name: "Show" }).click();
+  await expect(page.getByRole("link", { name: /^Inbox/ })).toHaveAttribute("aria-current", "page");
+  await expect
+    .poll(() => page.locator(".sq-shell-grid [role='option'][aria-selected='true']").count())
+    .toBe(3);
+});
