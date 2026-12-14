@@ -8,7 +8,7 @@ import {
   ADDRESS_REFUSED,
   addedTitle,
   addressIn,
-  duplicateTitle,
+  duplicateTitles,
   failureMessage,
   plural,
 } from "./messages.ts";
@@ -103,12 +103,7 @@ export function addedToasts(
     const short = (r?.filed ?? 0) < all.filter((d) => !d.trashed).length;
     return all.filter((d) => !into || d.trashed || r?.filed === undefined || short);
   };
-  const fileDuplicates = said(files);
-  const linkDuplicates = said(links);
-  const duplicates = [...fileDuplicates, ...linkDuplicates];
-  if (duplicates.length > 0) {
-    out.push({ title: duplicateTitle(duplicates, fileDuplicates.length === 0) });
-  }
+  for (const title of duplicateTitles(said(files), said(links))) out.push({ title });
   if (files && files.failed.length > 0) out.push({ title: failureMessage(files.failed) });
   if (links && links.failed.length > 0) out.push({ title: ADDRESS_REFUSED });
   return out;

@@ -74,12 +74,13 @@ rows:
     reference: "SHA-256 duplicate detection with an 'already in your library' toast"
     lane: core
     status: in-progress
-    note: "The core says duplicate, trashed or hidden (scenario 03), and the window's words for one duplicate in the library, in the Trash and hidden are tested (shell.spec.ts, duplicates.spec.ts). Missing: for several duplicates the toast always says 'in your library', wherever they are (Shell.tsx)."
+    note: "The core says duplicate, trashed or hidden (scenario 03), and the window's words for one duplicate in the library, in the Trash and hidden are tested (shell.spec.ts, duplicates.spec.ts). Several duplicates are counted by where they are, one line for each place (dropIn.test.ts; two in the Trash in duplicates.spec.ts)."
     tests:
       - native/Tests/SquurlStoreTests/BusStoreTests.swift
       - packages/api/conformance/scenarios/03-duplicate-add.yaml
       - apps/workbench/tests/interaction/shell.spec.ts
       - apps/workbench/tests/interaction/duplicates.spec.ts
+      - packages/app/src/shell/dropIn.test.ts
   - id: capture.media
     area: capture
     title: "Every picture gets thumbnails and every video a poster; videos play in the focused view, and a video that cannot be played says so."

@@ -54,13 +54,26 @@ export function addedTitle(files: number, links: number, collection?: string): s
   return collection ? `Added ${what} to ${collection}` : `Added ${what}`;
 }
 
-/** The line for saves already in the library; a link is "This link". */
-export function duplicateTitle(duplicates: AddReport["duplicates"], link: boolean): string {
-  const d = duplicates[0];
-  const where = d?.trashed ? "in the Trash" : d?.hidden ? "hidden" : "in your library";
-  if (duplicates.length !== 1)
-    return `${plural(duplicates.length, "item")} already in your library`;
-  return `${link ? "This link" : d?.name || "This item"} is already ${where}`;
+type Duplicate = AddReport["duplicates"][number];
+
+/** Where a save already is, in the order its line comes: a save in the Trash is said there. */
+const PLACES = ["in your library", "in the Trash", "hidden"] as const;
+const placeOf = (d: Duplicate) => (d.trashed ? PLACES[1] : d.hidden ? PLACES[2] : PLACES[0]);
+
+/**
+ * The lines for saves already in the library, one for each place they are in (library, Trash,
+ * hidden): one save is named ("Harbor poster is already in the Trash"; a link is "This link"),
+ * several are counted ("2 items already in the Trash").
+ */
+export function duplicateTitles(files: Duplicate[], links: Duplicate[]): string[] {
+  const all = [...files.map((d) => ({ d, link: false })), ...links.map((d) => ({ d, link: true }))];
+  return PLACES.flatMap((place) => {
+    const group = all.filter((x) => placeOf(x.d) === place);
+    const one = group[0];
+    if (!one) return [];
+    if (group.length > 1) return [`${plural(group.length, "item")} already ${place}`];
+    return [`${one.link ? "This link" : one.d.name || "This item"} is already ${place}`];
+  });
 }
 
 /** One message for every file that could not be added, with the reason when they share one. */
