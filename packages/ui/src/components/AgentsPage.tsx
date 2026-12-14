@@ -889,9 +889,10 @@ function AppRow({
 }): ReactElement {
   const more = useRef<HTMLButtonElement | null>(null);
   const name = shownName(app.name);
-  // A rename on its way shows nothing: the row keeps its confirmed name and words.
+  // A rename on its way shows nothing: the row keeps its confirmed name and words. Its controls
+  // still wait, as for any change on its way (the store would drop a second change meanwhile).
   const change = app.change?.kind === "rename" ? undefined : app.change;
-  const renaming = app.change?.kind === "rename";
+  const busy = app.change !== undefined;
   const own = app.paused === true;
   const quiet = paused || own;
   const sub = appSubLine(app, paused, now ?? Date.now(), timeZone);
@@ -928,10 +929,10 @@ function AppRow({
           className="sq-agents-resume"
           icon={<PlayGlyph />}
           aria-label={`Resume ${name}`}
-          aria-disabled={change ? true : undefined}
+          aria-disabled={busy || undefined}
           aria-busy={resuming || undefined}
           onClick={() => {
-            if (!change) onPause?.(app.id, false);
+            if (!busy) onPause?.(app.id, false);
           }}
         >
           Resume
@@ -943,7 +944,7 @@ function AppRow({
           options={LEVELS.map((l) => ({ value: l.value, label: l.label }))}
           value={app.level}
           onValueChange={(v) => {
-            if (!change) onLevelChange(app.id, v as PairingLevel);
+            if (!busy) onLevelChange(app.id, v as PairingLevel);
           }}
         />
       )}
@@ -960,9 +961,9 @@ function AppRow({
           {app.nameShared && onRename ? (
             <>
               <MenuItem
-                disabled={!!change || renaming}
+                disabled={busy}
                 onClick={() => {
-                  if (!change && !renaming) onRename(more.current);
+                  if (!busy) onRename(more.current);
                 }}
               >
                 Rename…
@@ -973,9 +974,9 @@ function AppRow({
           {own ? null : (
             <>
               <MenuItem
-                disabled={!!change}
+                disabled={busy}
                 onClick={() => {
-                  if (!change) onPause?.(app.id, true);
+                  if (!busy) onPause?.(app.id, true);
                 }}
               >
                 Pause <bdi>{name}</bdi>
@@ -984,9 +985,9 @@ function AppRow({
             </>
           )}
           <MenuItem
-            disabled={!!change}
+            disabled={busy}
             onClick={() => {
-              if (!change) onRevoke(app.id);
+              if (!busy) onRevoke(app.id);
             }}
           >
             Revoke <bdi>{name}</bdi>

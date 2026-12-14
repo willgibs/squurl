@@ -71,6 +71,11 @@ test("Rename sends once, the name changes once the core confirms, and the line g
   await dialog.getByRole("button", { name: "Rename" }).dblclick();
   await expect(dialog).toHaveCount(0);
   await expect(paired(page).getByText(LINE)).toBeVisible();
+  // While it is on its way the row's other changes wait, as for any change on its way.
+  await more.click();
+  await expect(page.getByRole("menuitem", { name: "Pause Claude Code" })).toBeDisabled();
+  await expect(page.getByRole("menuitem", { name: "Revoke Claude Code" })).toBeDisabled();
+  await page.keyboard.press("Escape");
   await page.evaluate(() => window.__settingsMock?.release("clients.update"));
   await expect(rows.nth(2)).toContainText("Claude Code (garden site)");
   expect(await page.evaluate(() => window.__settingsMock?.sent("clients.update"))).toBe(1);
