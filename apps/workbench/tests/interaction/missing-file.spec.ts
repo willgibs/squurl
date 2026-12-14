@@ -299,3 +299,85 @@ test("a host command that refuses a save asks about its file again, and the card
   expect(await page.evaluate(() => window.__missingFiles?.asked.length ?? 0)).toBe(before + 1);
   await expect(page.locator(".sq-grid-card[data-missing]")).toHaveCount(4);
 });
+
+/** The missing mark's box, and the boxes of what sits in the card's lower left beside it. */
+const corner = (page: Page) =>
+  page
+    .locator(".sq-grid-card[data-missing]:has(.sq-card-source)")
+    .first()
+    .evaluate((card) => {
+      const box = (el: Element | null) => {
+        const r = el?.getBoundingClientRect();
+        return r ? { left: r.left, right: r.right, top: r.top, bottom: r.bottom } : null;
+      };
+      const mark = card.querySelector(".sq-grid-missing");
+      const source = card.querySelector(".sq-card-source");
+      // Every glyph and icon of the source's words (the leaf spans' text and the svgs).
+      const words: { left: number; right: number; top: number; bottom: number }[] = [];
+      if (source) {
+        const walk = document.createTreeWalker(source, NodeFilter.SHOW_TEXT);
+        for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+          if (!n.textContent?.trim()) continue;
+          const range = document.createRange();
+          range.selectNodeContents(n);
+          for (const r of range.getClientRects()) words.push(r);
+        }
+        for (const svg of source.querySelectorAll("svg")) {
+          const b = box(svg);
+          if (b) words.push(b);
+        }
+      }
+      return {
+        mark: box(mark),
+        source: box(source),
+        markOpacity: mark ? Number(getComputedStyle(mark).opacity) : 0,
+        sourceOpacity: source ? Number(getComputedStyle(source).opacity) : 0,
+        words,
+      };
+    });
+const meet = (
+  a: { left: number; right: number; top: number; bottom: number },
+  b: { left: number; right: number; top: number; bottom: number },
+) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+
+test("a missing card's mark is never covered: the chip at rest sits beside it", async ({
+  page,
+}) => {
+  await openStory(page, "app-missing-file--missing-with-chip");
+  await expect(page.locator(".sq-shell")).not.toHaveAttribute("data-settling");
+  const c = await corner(page);
+  if (!c.mark || !c.source) throw new Error("no mark or chip");
+  expect(c.markOpacity).toBe(1);
+  expect(meet(c.mark, c.source)).toBe(false);
+  // Six pixels apart, the chip's own gap.
+  expect(Math.round(c.source.left - c.mark.right)).toBe(6);
+});
+
+test("a missing card's mark stays shown above its hover caption, and no word lies under it", async ({
+  page,
+}) => {
+  await openStory(page, "app-missing-file--missing-with-caption");
+  await expect(page.locator(".sq-shell")).not.toHaveAttribute("data-settling");
+  await expect.poll(async () => (await corner(page)).sourceOpacity).toBe(1);
+  const c = await corner(page);
+  if (!c.mark || !c.source) throw new Error("no mark or caption");
+  expect(c.markOpacity).toBe(1);
+  expect(meet(c.mark, c.source)).toBe(true);
+  // Drawn above the caption: both are placed in the card with no z-index, the mark after it.
+  const above = await page
+    .locator(".sq-grid-card[data-missing]:has(.sq-card-source)")
+    .first()
+    .evaluate((card) => {
+      const mark = card.querySelector(".sq-grid-missing");
+      const caption = card.querySelector(".sq-grid-caption");
+      if (!mark || !caption) return false;
+      const z = (el: Element) => getComputedStyle(el).zIndex;
+      return (
+        z(mark) === z(caption) &&
+        !!(caption.compareDocumentPosition(mark) & Node.DOCUMENT_POSITION_FOLLOWING)
+      );
+    });
+  expect(above).toBe(true);
+  expect(c.words.length).toBeGreaterThan(0);
+  for (const w of c.words) expect(meet(w, c.mark)).toBe(false);
+});

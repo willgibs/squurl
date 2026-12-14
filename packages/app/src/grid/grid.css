@@ -101,13 +101,6 @@
   border-radius: 14px;
   pointer-events: none;
 }
-/* A caption in the mark's place covers it: at rest (a note), or while shown on hover or focus. */
-.sq-card-source:not(.sq-grid-caption) + .sq-grid-missing,
-.sq-grid-card:is(:hover, :focus-visible, [data-preview~="hover"])
-  > .sq-grid-caption
-  + .sq-grid-missing {
-  opacity: 0;
-}
 
 /* Screen-reader only: the polite selection announcement. */
 .sq-grid-live {
@@ -220,4 +213,14 @@
   backdrop-filter: var(--sq-blur-chip);
   transition-duration: var(--sq-dur-hover-in), 0s, 0s;
   transition-delay: 0s;
+}
+
+/* The missing mark is never covered (FX4 decision 10): the chip at rest sits 6 px to its right,
+ * and the hover caption, under the mark, starts its words 6 px after it (one line or two). */
+.sq-grid-card[data-missing] .sq-card-source:not(.sq-grid-caption) {
+  left: 44px;
+  max-width: calc(100% - 54px);
+}
+.sq-grid-card[data-missing] .sq-grid-caption {
+  padding-left: 34px;
 }

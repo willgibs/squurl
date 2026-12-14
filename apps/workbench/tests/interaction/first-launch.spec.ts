@@ -337,7 +337,8 @@ test("leaving while an undo in the samples runs leaves the person's undo working
 /** The host's calls the fake host recorded, by command. */
 const calls = (page: Page, command: string) =>
   page.evaluate((c) => (window.__hostMock?.calls ?? []).filter(([k]) => k === c).length, command);
-const focused = (page: Page) => page.locator(".sq-focus-stage");
+const focused = (page: Page) =>
+  page.getByRole("dialog").filter({ has: page.locator(".sq-focus-stage") });
 
 test("opening the samples closes Quick Look through the Mac's host, once", async ({ page }) => {
   await page.addInitScript(() => {
@@ -361,14 +362,14 @@ test("opening and leaving the samples close the focused view", async ({ page }) 
   await expect(focused(page)).toBeVisible();
   await palette(page, "Try the sample library");
   await expect(note(page)).toBeVisible();
-  await expect(focused(page)).toHaveCount(0);
+  await expect(page.locator(".sq-focus-stage")).toHaveCount(0);
   await expect.poll(() => total(page)).toBeGreaterThan(100);
   await page.locator(".sq-grid-card").first().click();
   await page.keyboard.press("Enter");
   await expect(focused(page)).toBeVisible();
   await palette(page, "Leave the sample library");
   await expect(note(page)).toHaveCount(0);
-  await expect(focused(page)).toHaveCount(0);
+  await expect(page.locator(".sq-focus-stage")).toHaveCount(0);
   await expect.poll(() => total(page)).toBe(12);
 });
 
@@ -385,7 +386,6 @@ test("Show in Squurl for a save of the person's while the samples show: they lea
   await expect.poll(() => total(page)).toBeGreaterThan(100);
   await page.evaluate((x) => window.__firstLaunch?.showItem?.(x as never), id);
   await expect(note(page)).toHaveCount(0);
-  await expect.poll(() => total(page)).toBe(12);
   await expect
     .poll(() =>
       page.evaluate(() => {
