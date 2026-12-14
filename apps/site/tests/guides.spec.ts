@@ -264,9 +264,8 @@ for (const [name, url, width, scheme] of [
 
 test("/guides answers without JavaScript, lists the three guides in order and ends on What’s new", async ({
   browser,
-  baseURL,
 }) => {
-  const context = await browser.newContext({ javaScriptEnabled: false, baseURL });
+  const context = await browser.newContext({ javaScriptEnabled: false });
   const page = await context.newPage();
   const res = await page.goto("/guides");
   expect(res?.status()).toBe(200);
