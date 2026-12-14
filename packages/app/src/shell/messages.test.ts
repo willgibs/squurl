@@ -459,4 +459,13 @@ describe("a video that cannot be played", () => {
     expect(openFileWords(true, long)).toBe(`Open in ${long}`);
     expect(openFileWords(true, "Viewer\u202Egpj.exe")).toBe("Open in Viewergpj.exe");
   });
+  it("shows a hostile name as plain words of bounded length", () => {
+    expect(openFileWords(true, "Quick\u0000Time\u0007\n Player\u200b\u2066")).toBe(
+      "Open in QuickTime Player",
+    );
+    expect(openFileWords(true, "<b>App</b>")).toBe("Open in <b>App</b>");
+    const words = openFileWords(true, "B".repeat(200)) ?? "";
+    expect(words.length).toBeLessThanOrEqual("Open in ".length + 120);
+    expect(words.endsWith("\u2026")).toBe(true);
+  });
 });
