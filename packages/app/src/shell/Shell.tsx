@@ -117,6 +117,7 @@ import {
 } from "./dropIn.ts";
 import { playerOf } from "./FocusPlayer.tsx";
 import { FocusStage, type FocusStageHandle } from "./FocusStage.tsx";
+import { START_DROP, whichEmpty } from "./firstLaunch.ts";
 import { useDebounced, useItemQuery, useLibrary } from "./hooks.ts";
 import { Inspector } from "./Inspector.tsx";
 import type { SimilarSource } from "./InspectorSimilar.tsx";
@@ -139,6 +140,7 @@ import {
   LoadingState,
   NoKindResults,
   NoResults,
+  type StartWays,
   ViewLine,
 } from "./States.tsx";
 import { showItemView } from "./show-item.ts";
@@ -146,6 +148,7 @@ import { onlyFirstReturn, type TrashAsk, TrashQuestion } from "./Trash.tsx";
 import { type UpdateNoteView, updatedToast, updateNote, useUpdateState } from "./updates.ts";
 import { focusViewWidth, useInspectorPlace } from "./useInspectorPlace.ts";
 import { usePictureCaptions } from "./usePictureCaptions.tsx";
+import { samplesHost, useRealCounts, useSampleLibrary } from "./useSampleLibrary.ts";
 import { type SearchClockOptions, useSearchConditions } from "./useSearchConditions.tsx";
 import {
   type ColorSort,
@@ -258,6 +261,8 @@ function isTextField(target: EventTarget | null): boolean {
 
 /** One change this session made, undoable from its toast or with Cmd+Z. */
 interface UndoEntry {
+  /** The client the change was made on (the person's library, or the samples). */
+  client: CoreClient;
   activityIds: ActivityID[];
   undone: boolean;
   toastId?: string;
@@ -279,16 +284,33 @@ function placeOf(view: ViewId): "library" | "hidden" | "trash" {
 }
 
 export function Shell({
-  client,
-  host = browserHost,
+  client: real,
+  host: realHost = browserHost,
   initial,
   library,
   agents: agentOptions,
   search: searchClock,
 }: AppProps): ReactElement {
+  // The sample library at run time (round 14, R14-2): while it shows, `client` and `host` are its
+  // own; the person's library stays open underneath on `real`, which Settings, the pairing
+  // prompt, the agents capsule and every add keep using.
+  const swapped = useRef<(open: boolean) => void>(() => {});
+  const sampleFailed = useRef<(title: string) => void>(() => {});
+  const samples = useSampleLibrary(
+    realHost,
+    useCallback((open: boolean) => swapped.current(open), []),
+    useCallback((title: string) => sampleFailed.current(title), []),
+  );
+  const client = samples.session?.client ?? real;
+  const host = useMemo(
+    () => (samples.session ? samplesHost(realHost, samples.session) : realHost),
+    [realHost, samples.session],
+  );
+  const samplesOpen = useRef(false);
+  samplesOpen.current = samples.session !== null;
   const { store, snap } = useLibrary(client, library);
   // One pairing store for the panel and for Settings, whose "Review request" brings the panel up.
-  const pairing = usePairingStore(client);
+  const pairing = usePairingStore(real);
   const [mode, setMode] = useState<Mode>(initial?.mode ?? "library");
   const [view, setView] = useState<ViewId>(initial?.view ?? "all");
   const [search, setSearch] = useState(initial?.search ?? "");
@@ -306,6 +328,7 @@ export function Shell({
   const conditions = useSearchConditions({
     initial: initial?.conditions,
     libraryId: snap?.info?.id,
+    keepRecents: !samples.session,
     tags: snap?.tags ?? NONE,
     collections: snap?.collections ?? NONE,
     mosaics: snap?.mosaics ?? NO_MOSAICS,
@@ -431,7 +454,7 @@ export function Shell({
   );
   const [announcer, announce] = useAnnouncer();
   useReadingNote(store, snap?.reading ?? null, announce);
-  const place = useAppPlace(client);
+  const place = useAppPlace(real);
   // Round 15, R15-1: the rail hidden by hand, remembered as the card size is. While the app runs
   // from a temporary place the rail shows whatever is stored (its note says how to move the app);
   // the toggle still hides it for the session and writes nothing.
@@ -596,6 +619,8 @@ export function Shell({
   // Changes made in this session, oldest first, for Cmd+Z. Each is undone once, from its toast
   // or from the keyboard, whichever comes first; undos run one after another.
   const undoLog = useRef<UndoEntry[]>([]);
+  // The person's own log, set aside while the samples show (decision 11).
+  const realLog = useRef<UndoEntry[] | null>(null);
   const undoChain = useRef<Promise<void>>(Promise.resolve());
   const runUndo = useCallback(
     (entry: UndoEntry) => {
@@ -603,7 +628,7 @@ export function Shell({
       entry.undone = true;
       if (entry.toastId) toasts.close(entry.toastId);
       undoChain.current = undoChain.current.then(() =>
-        undo(client, entry.activityIds).then(
+        undo(entry.client, entry.activityIds).then(
           () => announce("Undone"),
           (e: unknown) => {
             toasts.add({ title: `Could not undo: ${message(e)}` });
@@ -611,7 +636,7 @@ export function Shell({
         ),
       );
     },
-    [toasts, client, announce],
+    [toasts, announce],
   );
   const undoLatest = useCallback(() => {
     const log = undoLog.current;
@@ -662,7 +687,7 @@ export function Shell({
     (title: string, activityIds?: readonly ActivityID[]) => {
       const entry: UndoEntry | null =
         activityIds && activityIds.length > 0
-          ? { activityIds: [...activityIds], undone: false }
+          ? { client, activityIds: [...activityIds], undone: false }
           : null;
       const id = toasts.add({
         title,
@@ -684,19 +709,23 @@ export function Shell({
         if (log.length > UNDO_LIMIT) log.splice(0, log.length - UNDO_LIMIT);
       }
     },
-    [toasts, runUndo, arrivals],
+    [toasts, runUndo, arrivals, client],
   );
   // An undo made in Settings' activity feed: the person's own change, on the same log, so Cmd+Z
   // (once Settings is closed) takes it back. No toast: the feed itself shows the result.
-  const recordUndo = useCallback((activityIds: readonly ActivityID[]) => {
-    const log = undoLog.current;
-    log.push({ activityIds: [...activityIds], undone: false });
-    if (log.length > UNDO_LIMIT) log.splice(0, log.length - UNDO_LIMIT);
-  }, []);
+  // Settings, the agents capsule and the collection marks act on the person's library.
+  const recordUndo = useCallback(
+    (activityIds: readonly ActivityID[]) => {
+      const log = realLog.current ?? undoLog.current;
+      log.push({ client: real, activityIds: [...activityIds], undone: false });
+      if (log.length > UNDO_LIMIT) log.splice(0, log.length - UNDO_LIMIT);
+    },
+    [real],
+  );
 
   // The toolbar's acorn (round 12, board 1): an undo from its popover goes on the same log.
   const notice = useCallback((title: string) => void toasts.add({ title }), [toasts]);
-  const agents = useAgentsAtWork(client, {
+  const agents = useAgentsAtWork(real, {
     clock: agentOptions?.clock,
     announce,
     onUndone: recordUndo,
@@ -727,7 +756,7 @@ export function Shell({
     };
     requestAnimationFrame(keep);
   }, []);
-  const changed = useCollectionMarks(client, agents.watch, {
+  const changed = useCollectionMarks(real, agents.watch, {
     current: mode === "library" ? collectionOf(view) : null,
     collections: snap?.collections ?? NO_COLLECTIONS,
     announce,
@@ -739,18 +768,20 @@ export function Shell({
   const settings = useRef<SettingsControls | null>(null);
   const settingsHost = useMemo<HostServices>(
     () => ({
-      ...host,
+      ...realHost,
       connectSettings: (controls) => {
         settings.current = controls;
-        const off = host.connectSettings?.(controls);
+        const off = realHost.connectSettings?.(controls);
         return () => {
           if (settings.current === controls) settings.current = null;
           off?.();
         };
       },
     }),
-    [host],
+    [realHost],
   );
+  // Settings' Library line counts the person's library while the samples show (decision 10).
+  const realCounts = useRealCounts(real, !!samples.session, library?.countInbox ?? true);
   // Squurl's own updates (round 18): the note at the rail's foot and the toast once after one.
   const update = useUpdateState(host);
   // Notes put away with "Later" in this run, by note and version.
@@ -1104,6 +1135,26 @@ export function Shell({
   // `native` asks the host for paths (added by path); with none, the event's files are read.
   // `into` is the collection a drop went to; `links` are addresses the page read itself (a paste,
   // or a drop in a browser), used when the host gave nothing.
+  // "Added 3 items to your library" · Show: the samples go and All shows them (w9).
+  const showAdded = useRef<(ids: readonly ItemID[]) => void>(() => {});
+  const showToast = useCallback(
+    (title: string, ids: readonly ItemID[]) => {
+      let shown = false;
+      const id = toasts.add({
+        title,
+        actionProps: {
+          children: "Show",
+          onClick: () => {
+            if (shown) return;
+            shown = true;
+            toasts.close(id);
+            showAdded.current(ids);
+          },
+        },
+      });
+    },
+    [toasts],
+  );
   const ingest = useCallback(
     async (
       files: readonly IngestFile[],
@@ -1113,7 +1164,10 @@ export function Shell({
     ) => {
       let fromFiles: AddReport | null = null;
       let fromLinks: AddReport | null = null;
-      const collectionId = into?.id;
+      // While the samples show, every add goes to the person's own library (decision 8).
+      const yours = samplesOpen.current;
+      const collectionId = yours ? undefined : into?.id;
+      const client = real;
       try {
         const named = native ? await native() : null;
         if (named && named.paths.length > 0) {
@@ -1132,9 +1186,12 @@ export function Shell({
         toast(`Could not add: ${message(e)}`);
         return;
       }
-      for (const t of addedToasts(fromFiles, fromLinks, into)) toast(t.title, t.activityIds);
+      for (const t of addedToasts(fromFiles, fromLinks, yours ? null : into, yours)) {
+        if (t.show) showToast(t.title, t.show);
+        else toast(t.title, t.activityIds);
+      }
     },
-    [client, toast],
+    [real, toast, showToast],
   );
 
   // A drop from outside the window (files, a link, a picture from a browser) anywhere on it, or
@@ -1152,6 +1209,11 @@ export function Shell({
       lit = el;
     };
     const blocked = () => modalOpen() || closed.current || draggedOut.current;
+    // While the samples show, their collections are not the person's: none takes a drop.
+    const outsideTarget = (target: EventTarget | null) =>
+      samplesOpen.current
+        ? dropTarget(target, [], null)
+        : dropTarget(target, railCollections.current ?? [], dropOpen.current);
     const end = () => {
       depth = 0;
       light(null);
@@ -1166,7 +1228,7 @@ export function Shell({
       e.preventDefault();
       if (e.dataTransfer) e.dataTransfer.dropEffect = blocked() ? "none" : "copy";
       if (blocked()) return;
-      const { el, into } = dropTarget(e.target, railCollections.current ?? [], dropOpen.current);
+      const { el, into } = outsideTarget(e.target);
       light(el);
       const label = el && into ? dropWords(into, e.dataTransfer?.items.length ?? 0) : null;
       setDropping((d) =>
@@ -1185,7 +1247,7 @@ export function Shell({
       e.preventDefault();
       end();
       if (blocked()) return;
-      const { into } = dropTarget(e.target, railCollections.current ?? [], dropOpen.current);
+      const { into } = outsideTarget(e.target);
       const files = [...(e.dataTransfer?.files ?? [])];
       void ingest(files, host.intake?.drop, into, droppedLinks(e.dataTransfer));
     };
@@ -1438,7 +1500,9 @@ export function Shell({
   // Arrivals: each `inbox.arrived` feeds the run; the page being seen says what waited. When a
   // library opens, what arrived while Squurl was closed is said once (R17-2 d); the counts kept
   // for that are written after that look and moved by each arrival.
-  const libraryId = snap?.info?.id;
+  const realLibraryId = useRef<string | undefined>(undefined);
+  if (!samples.session && snap?.info?.id) realLibraryId.current = snap.info.id;
+  const libraryId = realLibraryId.current;
   const [seen, setSeen] = usePreference(
     useMemo(() => perLibrary(PREFERENCES.arrivalsSeen, libraryId ?? "none"), [libraryId]),
   );
@@ -1461,7 +1525,7 @@ export function Shell({
     if (!libraryId) return;
     let live = true;
     const look = async () => {
-      const r = await client.call("inbox.folders", {}).catch(() => null);
+      const r = await real.call("inbox.folders", {}).catch(() => null);
       if (!r || !live) return;
       const n = arrivedWhileClosed(r.folders, seenNow.current.seen);
       // The look's counts hold every arrival so far, said or not.
@@ -1472,7 +1536,7 @@ export function Shell({
       if (n) arrivals.closed(n);
     };
     void look();
-    const off = client.subscribe((e) => {
+    const off = real.subscribe((e) => {
       if (e.event !== "inbox.arrived") return;
       // The event's `count` moves the folder's `added` by as much (both count a file already in
       // the library), so the kept count moves by it once the toast says it: no read is added
@@ -1487,7 +1551,7 @@ export function Shell({
       off();
       document.removeEventListener("visibilitychange", seenAgain);
     };
-  }, [client, libraryId, arrivals]);
+  }, [real, libraryId, arrivals]);
 
   // ----------------------------------------------------------------- keyboard
 
@@ -1503,10 +1567,12 @@ export function Shell({
   showArrivals.current = (ids) => {
     const now = state.current;
     const ctl = grid.current?.controller;
-    if (now.mode === "library" && now.view === "inbox" && ctl) {
+    // Arrivals are the person's: the samples go first (decision 8).
+    if (!samplesOpen.current && now.mode === "library" && now.view === "inbox" && ctl) {
       if (ids.length > 0) ctl.setSelection(Selection.of(ids));
       return;
     }
+    samples.leave();
     pendingSelect.current = ids;
     setMode("library");
     setView("inbox");
@@ -1525,13 +1591,21 @@ export function Shell({
   };
   useEffect(
     () =>
-      host.onShowItem?.((id) => {
-        void client.call("items.get", { ids: [id] }).then(
+      realHost.onShowItem?.((id) => {
+        void real.call("items.get", { ids: [id] }).then(
           (r) => {
             const target = showItemView(r.items[0]);
             if (target === null) return;
             const now = state.current;
-            if (now.mode === "library" && now.view === target && showFromGrid.current(id)) return;
+            if (
+              !samplesOpen.current &&
+              now.mode === "library" &&
+              now.view === target &&
+              showFromGrid.current(id)
+            )
+              return;
+            // A save of the person's own: the samples go first.
+            samples.leave();
             pendingShow.current = id;
             setMode("library");
             setView(target);
@@ -1542,8 +1616,53 @@ export function Shell({
           () => {},
         );
       }),
-    [host, client, clearChips],
+    [realHost, real, clearChips, samples.leave],
   );
+  showAdded.current = (ids) => {
+    const first = ids[0];
+    const now = state.current;
+    const ctl = grid.current?.controller;
+    if (!samplesOpen.current && now.mode === "library" && now.view === "all" && ctl && first) {
+      if (showFromGrid.current(first)) {
+        ctl.setSelection(Selection.of(ids));
+        return;
+      }
+    }
+    samples.leave();
+    pendingShow.current = first ?? null;
+    pendingSelect.current = ids;
+    setMode("library");
+    setView("all");
+    setSearch("");
+    setKinds([]);
+    clearChips([]);
+  };
+  // The swap (decision 5): All at the top, nothing focused or selected, the log of the client
+  // that shows. The samples' own log goes with them.
+  const [generation, setGeneration] = useState(0);
+  swapped.current = (open) => {
+    if (open) {
+      realLog.current = undoLog.current;
+      undoLog.current = [];
+    } else {
+      for (const entry of undoLog.current) {
+        entry.undone = true;
+        if (entry.toastId) toasts.close(entry.toastId);
+      }
+      undoLog.current = realLog.current ?? [];
+      realLog.current = null;
+    }
+    closeFocus();
+    setGeneration((g) => g + 1);
+    setStatus({ state: "loading", total: 0 });
+    setSelected(0);
+    setMode("library");
+    setView("all");
+    setSearch("");
+    setKinds([]);
+    clearChips([]);
+  };
+  sampleFailed.current = (title) => void toasts.add({ title });
 
   const { startCreate } = collections;
   // The focused view steps through the view behind: J/K and the arrows, ‹ › and the edge arrows.
@@ -2124,6 +2243,12 @@ export function Shell({
     mode !== "library" ||
     (status.state !== "loading" && snap?.status === "ready" && !counting && place !== undefined);
 
+  // The empty library's ways in (R14-2 w1): Settings on Browser or Agents, and the samples.
+  const ways: StartWays = {
+    onBrowser: () => settings.current?.open("browser"),
+    onAgents: () => settings.current?.open("agents"),
+    onSamples: samples.offered && !samples.session ? samples.open : undefined,
+  };
   let overlay: ReactElement | null = null;
   if (mode === "collections") {
     overlay = libraryError ? (
@@ -2176,8 +2301,19 @@ export function Shell({
           }
         />
       );
-    } else overlay = <EmptyState view={emptyKind} />;
+    } else overlay = <EmptyState view={emptyKind} ways={emptyKind === "all" ? ways : undefined} />;
   }
+  // The start shows (All empty, nothing searched): a drop over it draws the edge (R14-2 w4).
+  const starting =
+    mode === "library" &&
+    !error &&
+    status.state !== "loading" &&
+    status.total === 0 &&
+    emptyKind === "all" &&
+    whichEmpty({
+      searching: !!text || conditions.chips.length > 0,
+      kinds: kinds.length > 0,
+    }) === "empty";
   const inTrash = mode === "library" && view === "trash";
   const line =
     mode === "library"
@@ -2254,8 +2390,9 @@ export function Shell({
           ) : null}
           {mode === "library" ? (
             <MasonryGrid<ItemID, Item>
-              // The line's room is the grid's top inset, which is set when the grid is made.
-              key={line ? "lined" : "plain"}
+              // The line's room is the grid's top inset, which is set when the grid is made; a
+              // new grid for each swap of the samples starts at the top.
+              key={`${line ? "lined" : "plain"}:${generation}`}
               ref={grid}
               className="sq-shell-grid"
               source={query}
@@ -2314,6 +2451,7 @@ export function Shell({
             onShowApp={onShowApp}
             update={note}
             marks={changed.marks}
+            onLeaveSamples={samples.session ? samples.leave : undefined}
           />
         )}
         <div className="sq-shell-toolbar-wrap">
@@ -2449,7 +2587,9 @@ export function Shell({
             />
           ) : null}
         </FocusMorphLayer>
-        {dropping ? (
+        {dropping && starting && !dropping.over ? (
+          <div className="sq-shell-drop-edge" aria-hidden="true" />
+        ) : dropping ? (
           <div className="sq-shell-drop" aria-hidden="true">
             {dropping.over ? null : (
               <div className="sq-glass sq-shell-drop-label" data-shape="capsule">
@@ -2458,7 +2598,7 @@ export function Shell({
             )}
           </div>
         ) : null}
-        {dropping?.label ? (
+        {dropping?.label || (dropping && starting) ? (
           <div
             ref={(el) => {
               dropLabelEl.current = el;
@@ -2467,7 +2607,7 @@ export function Shell({
             className="sq-drag sq-shell-drop-pointer"
             aria-hidden="true"
           >
-            <span className="sq-drag-label">{dropping.label}</span>
+            <span className="sq-drag-label">{dropping.label ?? START_DROP}</span>
           </div>
         ) : null}
         <input
@@ -2514,17 +2654,19 @@ export function Shell({
               const ctl = grid.current?.controller;
               if (ctl && ctl.focusIdx >= 0) showFocus(ctl.rows.idAt(ctl.focusIdx), "open");
             },
+            samples: () => (samples.session ? "open" : samples.offered ? "closed" : null),
+            toggleSamples: () => (samples.session ? samples.leave() : samples.open()),
           }}
         />
-        <PairingPrompt client={client} store={pairing} onError={toast} />
+        <PairingPrompt client={real} store={pairing} onError={toast} />
         <Settings
-          client={client}
+          client={real}
           host={settingsHost}
           pairing={pairing}
           onUndone={recordUndo}
-          library={store}
-          itemCount={snap?.info?.itemCount ?? null}
-          inboxCount={snap?.inboxCount ?? null}
+          library={samples.session ? null : store}
+          itemCount={realCounts ? realCounts.itemCount : (snap?.info?.itemCount ?? null)}
+          inboxCount={realCounts ? realCounts.inboxCount : (snap?.inboxCount ?? null)}
           {...(initial?.settings ? { initialPage: initial.settings } : {})}
         />
         {announcer}

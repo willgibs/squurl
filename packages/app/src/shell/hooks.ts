@@ -20,14 +20,16 @@ export function useLibrary(
   client: CoreClient,
   options: LibraryStoreOptions | undefined,
 ): { store: LibraryStore | null; snap: LibrarySnapshot | null } {
-  const [store, setStore] = useState<LibraryStore | null>(null);
+  const [held, setHeld] = useState<{ client: CoreClient; store: LibraryStore } | null>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: options are read once per client.
   useEffect(() => {
     const s = new LibraryStore(client, options);
-    setStore(s);
+    setHeld({ client, store: s });
     void s.start();
     return () => s.dispose();
   }, [client]);
+  // A store of another client (the samples opened or left) is never shown as this one's.
+  const store = held?.client === client ? held.store : null;
   const snap = useSyncExternalStore(
     store ? store.subscribe : noop,
     () => store?.getSnapshot() ?? null,
@@ -47,7 +49,7 @@ export function useItemQuery(
 ): ItemQuery | null {
   // A larger limit asks again in place (`SimilarQuery.more`), so it is not part of the key.
   const key = query ? JSON.stringify([query, like && { id: like.id, sort: like.sort }]) : "";
-  const [current, setCurrent] = useState<ItemQuery | null>(null);
+  const [current, setCurrent] = useState<{ client: CoreClient; query: ItemQuery } | null>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: keyed by the query's JSON.
   useEffect(() => {
     if (!query) {
@@ -55,10 +57,10 @@ export function useItemQuery(
       return;
     }
     const q = like ? new SimilarQuery(client, query, like) : new ItemQuery(client, query);
-    setCurrent(q);
+    setCurrent({ client, query: q });
     return () => q.dispose();
   }, [client, key]);
-  return current;
+  return current?.client === client ? current.query : null;
 }
 
 /** The value after it has been still for `ms`. */

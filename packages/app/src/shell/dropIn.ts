@@ -1,8 +1,9 @@
 // Saves that come in by hand (round 17, R17-2 a and b): what a paste or a drop from outside the
 // window carries, which collection it goes into, and what the toasts then say. Kept apart from
 // the shell so the rules and the words are tested without a window.
-import type { ActivityID, Collection, CollectionID } from "@squurl/api/types";
+import type { ActivityID, Collection, CollectionID, ItemID } from "@squurl/api/types";
 import type { AddReport, IngestLink } from "@squurl/data";
+import { addedToYourLibrary } from "./firstLaunch.ts";
 import {
   ADDRESS_REFUSED,
   addedTitle,
@@ -77,12 +78,19 @@ export function addedToasts(
   files: AddReport | null,
   links: AddReport | null,
   into: DropInto | null,
-): { title: string; activityIds?: ActivityID[] }[] {
-  const out: { title: string; activityIds?: ActivityID[] }[] = [];
+  /** The samples are open: what was added went to the person's own library, shown by Show. */
+  yours = false,
+): { title: string; activityIds?: ActivityID[]; show?: ItemID[] }[] {
+  const out: { title: string; activityIds?: ActivityID[]; show?: ItemID[] }[] = [];
   const count = (r: AddReport | null) => (r ? r.added.length + (r.filed ?? 0) : 0);
   const fileCount = count(files);
   const linkCount = count(links);
-  if (fileCount + linkCount > 0) {
+  if (yours && fileCount + linkCount > 0) {
+    out.push({
+      title: addedToYourLibrary(fileCount + linkCount),
+      show: [...(files?.added ?? []), ...(links?.added ?? [])],
+    });
+  } else if (fileCount + linkCount > 0) {
     out.push({
       title: addedTitle(fileCount, linkCount, into?.name),
       activityIds: [...(files?.activityIds ?? []), ...(links?.activityIds ?? [])],
