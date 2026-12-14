@@ -851,7 +851,7 @@ export function Settings({
           changing={browsers.snap?.changing}
           blocked={browsers.snap?.blocked ? { title: PLACE_TITLE, text: PLACE_TEXT } : undefined}
           onShowApp={revealApp ? () => void revealApp().catch(() => {}) : undefined}
-          onLookAgain={() => void browsers.store?.refresh()}
+          onLookAgain={() => browsers.store?.refresh()}
           onChange={(id, on) => {
             const b = browsers.snap?.browsers.find((x) => x.id === id);
             if (!b || !browsers.store) return;

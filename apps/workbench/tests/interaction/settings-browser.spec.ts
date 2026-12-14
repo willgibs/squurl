@@ -327,3 +327,42 @@ test("a long browser name ends the new line in an ellipsis, on one line", async 
   expect(box.ellipsis).toBe("ellipsis");
   expect(box.height).toBeLessThan(24);
 });
+
+test("Look again is still while its read is on its way, and keeps its label", async ({ page }) => {
+  await open(page, () => {
+    const lib = window.__settingsMock?.library;
+    if (lib) lib.service.browsers = [];
+  });
+  const before = await reads(page);
+  await page.evaluate(() => window.__settingsMock?.hold("extension.browsers"));
+  await lookAgain(page).focus();
+  await page.keyboard.press("Enter");
+  await expect.poll(() => reads(page)).toBe(before + 1);
+  await page.keyboard.press("Enter");
+  await lookAgain(page).click();
+  await expect(lookAgain(page)).toBeEnabled();
+  await expect(lookAgain(page)).toHaveText("Look again");
+  await page.waitForTimeout(300);
+  expect(await reads(page)).toBe(before + 1);
+  await page.evaluate(() => window.__settingsMock?.release("extension.browsers"));
+  await expect(lookAgain(page)).toBeVisible();
+  // Answered, it reads again (a clicked button takes no focus in WebKit: focus it again).
+  await lookAgain(page).focus();
+  await page.keyboard.press("Enter");
+  await expect.poll(() => reads(page)).toBe(before + 2);
+});
+
+test("when the list replaces the panel, focus goes to the page's heading", async ({ page }) => {
+  await open(page, () => {
+    const lib = window.__settingsMock?.library;
+    if (lib) lib.service.browsers = [];
+  });
+  await page.evaluate(() => {
+    const lib = window.__settingsMock?.library;
+    if (lib) lib.service.browsers = [{ id: "brave", name: "Brave", enabled: false }];
+  });
+  await lookAgain(page).focus();
+  await page.keyboard.press("Enter");
+  await expect(settings(page).getByRole("switch", { name: "Brave, extension" })).toBeVisible();
+  await expect(heading(page)).toBeFocused();
+});

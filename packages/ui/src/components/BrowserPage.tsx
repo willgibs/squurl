@@ -32,8 +32,8 @@ export interface BrowserPageProps {
   /** "Show in Finder" in the note; absent where the host cannot show the app. */
   onShowApp?: (() => void) | undefined;
   onChange: (id: string, enabled: boolean) => void;
-  /** "Look again" on the panel for no browser: reads the list again. */
-  onLookAgain?: (() => void) | undefined;
+  /** "Look again" on the panel for no browser: reads the list again; still until it answers. */
+  onLookAgain?: (() => Promise<void> | void) | undefined;
   notices?: readonly AgentsNotice[];
   onDismissNotice?: (id: string) => void;
   now?: number;
@@ -270,8 +270,14 @@ function PlaceNote({
 }
 
 /** No browser found (R13-3 A): one panel in place of the list, with the way forward. */
-function NoBrowser({ onLookAgain }: { onLookAgain: (() => void) | undefined }): ReactElement {
+function NoBrowser({
+  onLookAgain,
+}: {
+  onLookAgain: (() => Promise<void> | void) | undefined;
+}): ReactElement {
   const id = useId();
+  // Still, with its label, while its read is on its way (as a switch is while its change is).
+  const reading = useRef(false);
   return (
     <section className="sq-agents-panel sq-agents-fault" role="status" aria-labelledby={id}>
       <span className="sq-agents-fault-icon" aria-hidden="true">
@@ -289,7 +295,13 @@ function NoBrowser({ onLookAgain }: { onLookAgain: (() => void) | undefined }): 
           variant="ink"
           onClick={(e) => {
             // A double click reads once: its second click is not another.
-            if (e.detail <= 1) onLookAgain?.();
+            if (e.detail > 1 || reading.current) return;
+            const read = onLookAgain?.();
+            if (!read) return;
+            reading.current = true;
+            void read.finally(() => {
+              reading.current = false;
+            });
           }}
           onKeyDown={(e) => {
             if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault();
