@@ -164,8 +164,8 @@ public enum ShellSmoke {
         check(
             "Go › Collections by its action: Collections checked, Library not, both enabled",
             switched,
-            "collections \(actions.pageStates["mode.collections"].map(\.checked).description), "
-                + "library \(actions.pageStates["mode.library"].map(\.checked).description)")
+            "collections \(actions.pageStates["mode.collections"]?.checked.description ?? "?"), "
+                + "library \(actions.pageStates["mode.library"]?.checked.description ?? "?")")
         run("mode.library")
         _ = await settle { actions.pageStates["mode.library"]?.checked == true }
     }
