@@ -430,7 +430,14 @@ export function licenseText(text: string): string {
     const c = ch.codePointAt(0) as number;
     const control = c < 0x20 || (c >= 0x7f && c <= 0x9f);
     const direction = (c >= 0x202a && c <= 0x202e) || (c >= 0x2066 && c <= 0x2069);
-    if ((control && !KEPT_IN_TEXT.has(c)) || direction || c === 0x200e || c === 0x200f) continue;
+    if (
+      (control && !KEPT_IN_TEXT.has(c)) ||
+      direction ||
+      c === 0x200e ||
+      c === 0x200f ||
+      c === 0x061c
+    )
+      continue;
     out += ch;
   }
   return out;

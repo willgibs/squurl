@@ -477,6 +477,40 @@ func json(_ object: [String: Any]) -> String {
         #expect(await ask(native).1 == false)
     }
 
+    @Test func exactlyOneMebibyteIsReadAndOneByteMoreIsAnError() async throws {
+        let dir = try TempDir()
+        let (native, _) = hostCommands()
+        let head = #"{"packages":[{"name":"a","version":"1","license":"MIT","text":""#
+        let tail = #""}]}"#
+        let fill = Licenses.maxBytes - head.utf8.count - tail.utf8.count
+        native.licensesFile = try file(dir, head + String(repeating: "x", count: fill) + tail)
+        #expect(await ask(native).1 == true)
+        native.licensesFile = try file(dir, head + String(repeating: "x", count: fill + 1) + tail)
+        #expect(await ask(native).1 == false)
+    }
+
+    @Test func oddValuesAnswerAsTheFileHasThemAndAWrongTypeIsAnError() async throws {
+        let dir = try TempDir()
+        let (native, _) = hostCommands()
+        let long = String(repeating: "n", count: 10_000)
+        let lines = Array(repeating: "line", count: 400).joined(separator: "\\n")
+        native.licensesFile = try file(
+            dir,
+            #"{"packages":[{"name":"\#(long)","version":"1\u0007‮","license":"​X","text":"\#(lines)"}]}"#
+        )
+        let (answer, ok) = await ask(native)
+        #expect(ok)
+        let object =
+            try JSONSerialization.jsonObject(with: Data((answer ?? "").utf8)) as? [String: Any]
+        let packages = try #require(object?["packages"] as? [[String: String]])
+        #expect(packages.first?["name"]?.count == 10_000)
+        #expect(packages.first?["version"] == "1\u{7}\u{202E}")
+        #expect(packages.first?["text"]?.split(separator: "\n").count == 400)
+        native.licensesFile = try file(
+            dir, #"{"packages":[{"name":"a","version":1,"license":"MIT","text":"t"}]}"#)
+        #expect(await ask(native).1 == false)
+    }
+
     @Test func theBuildsOwnFileIsAcceptedWhenPresent() throws {
         // The repository's notices file is the one the build copies into Resources.
         let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()

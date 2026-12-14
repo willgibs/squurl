@@ -431,5 +431,8 @@ describe("open-source licenses", () => {
   });
   it("keeps a text's lines and drops controls and direction overrides", () => {
     expect(licenseText("a\r\nb\tc\u0007\u202Ed\u2066e")).toBe("a\nb\tcde");
+    expect(licenseText("<script>x</script> &amp; \u061Cf\u200Fg")).toBe(
+      "<script>x</script> &amp; fg",
+    );
   });
 });
