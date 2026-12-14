@@ -1,0 +1,5 @@
+- The rail foot's hairline and the reading note's fold are hooks in `packages/app/src/shell/Rail.tsx` (`useFoldedReading`, `useFootEdge`); the fold judges the list as it would be unfolded (list height minus the second line), so it never flaps.
+- The folded second line is `height: 0; overflow: hidden`, not `display: none`, so a screen reader still reads it and `scrollHeight` still measures it.
+- At 720 by 500 the place note plus reading just fits unfolded (list 103 px); with the update note it folds. The list's top holds two views and a "Collections" title, so "three rows" is measured scrolled into the middle.
+- A fold test needs a story below the window's minimum (640 by 420: tags `snap-width-640 snap-height-420`).
+- The update note's root is `sq-shell-place sq-shell-update`: test for `sq-shell-update` first.

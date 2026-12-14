@@ -71,6 +71,24 @@
   padding: 4px;
   overflow-y: auto;
 }
+/* A hairline where the list runs above the foot, while the list holds more below its end. */
+.sq-shell-rail-foot {
+  position: relative;
+}
+.sq-shell-rail-foot::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 0.5px;
+  background: var(--sq-line-divider);
+  opacity: 0;
+  pointer-events: none;
+}
+.sq-shell-rail-foot[data-edge]::before {
+  opacity: 1;
+}
 .sq-shell-rail-views,
 .sq-shell-rail-foot {
   display: flex;
@@ -127,6 +145,15 @@
 .sq-shell-reading-done {
   margin: 0;
   color: var(--sq-text-on-glass-muted);
+}
+/* The one-line form at the window's smallest height: the second line keeps its place in the page
+   for a screen reader and loses its height. */
+.sq-shell-reading[data-folded] .sq-shell-reading-title {
+  margin-bottom: 0;
+}
+.sq-shell-reading[data-folded] .sq-shell-reading-done {
+  height: 0;
+  overflow: hidden;
 }
 .sq-shell-reading-bar {
   height: 3px;

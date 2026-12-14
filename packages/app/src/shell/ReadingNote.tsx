@@ -6,9 +6,16 @@ import { READ_ALL, readingDone, readingTitle } from "./messages.ts";
  * The note at the foot of the rail while many pictures wait to be read (board R12-2, w9). It is
  * not a control: no role, no focus, nothing happens on a click.
  */
-export function ReadingNote({ reading }: { reading: ReadingProgress }): ReactElement {
+export function ReadingNote({
+  reading,
+  folded = false,
+}: {
+  reading: ReadingProgress;
+  /** The one-line form: the second line stays in the page for a screen reader, with no height. */
+  folded?: boolean;
+}): ReactElement {
   return (
-    <div className="sq-shell-reading">
+    <div className="sq-shell-reading" data-folded={folded ? "" : undefined}>
       <p className="sq-shell-reading-title">{readingTitle(reading.total)}</p>
       <p className="sq-shell-reading-done">{readingDone(reading.done)}</p>
       <div className="sq-shell-reading-bar" aria-hidden="true">

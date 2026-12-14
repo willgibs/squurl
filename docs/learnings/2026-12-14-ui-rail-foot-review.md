@@ -1,0 +1,4 @@
+- A story's mock core takes commands from a test through `window.__footMock.library.connect().handle({ v: 1, id, command, params })`: collections can be added and removed mid-test without a new story.
+- A fold rule pinned only by "rows in view >= 3" survives a broken threshold; pin which pair folds at 720 by 500 (update and reading fold, place and reading do not).
+- Playwright's bundled pngjs (`playwright-core/lib/utilsBundle.js`, `PNG`) compares baselines pixel by pixel when no image library is installed; `sips --cropOffset` did not crop where asked.
+- `kill $P` in zsh does not split a list held in a scalar: use an array, `P=(...)`, then `kill ${P[@]}`.

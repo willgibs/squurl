@@ -10,7 +10,7 @@ import {
   SidebarRail,
 } from "@squurl/ui";
 import { EyeOff, Inbox, LayoutGrid, type LucideIcon, Trash2 } from "lucide-react";
-import { memo, type ReactElement } from "react";
+import { memo, type ReactElement, type RefObject, useLayoutEffect, useRef, useState } from "react";
 import { displayName, fullName } from "../collections/names.ts";
 import { collectionDot, plural } from "./messages.ts";
 import { PlaceNote } from "./PlaceNote.tsx";
@@ -101,8 +101,88 @@ function ordered(collections: readonly Collection[]): Collection[] {
   return out;
 }
 
+/** Three rows in view (3 x 30 px and two 2 px gaps), the least the list keeps. */
+const LIST_MIN_ROWS_HEIGHT = 94;
+/** The list's own padding, 4 px above and below, around its rows. */
+const LIST_PADDING = 8;
+
+/**
+ * Whether the reading note shows its one-line form. `listHeight` is the list's height as it is
+ * now; `saved` is what the note's second line takes when unfolded. The rule judges the list as
+ * it would be with the note unfolded, so folding never makes it unfold again.
+ */
+export function readingFolds(listHeight: number, saved: number, folded: boolean): boolean {
+  const unfolded = folded ? listHeight - saved : listHeight;
+  return unfolded - LIST_PADDING < LIST_MIN_ROWS_HEIGHT;
+}
+
+/** Folds the reading note while the list, with the note unfolded, would keep under three rows. */
+export function useFoldedReading(
+  list: RefObject<HTMLElement | null>,
+  foot: RefObject<HTMLElement | null>,
+  active: boolean,
+): boolean {
+  const [folded, setFolded] = useState(false);
+  useLayoutEffect(() => {
+    const listEl = list.current;
+    const footEl = foot.current;
+    if (!active || !listEl || !footEl) {
+      setFolded(false);
+      return;
+    }
+    const measure = () => {
+      const done = footEl.querySelector<HTMLElement>(".sq-shell-reading-done");
+      const title = footEl.querySelector<HTMLElement>(".sq-shell-reading-title");
+      if (!done || !title) return;
+      const saved = done.scrollHeight + 2;
+      setFolded((now) => readingFolds(listEl.clientHeight, saved, now));
+    };
+    measure();
+    const watch = new ResizeObserver(measure);
+    watch.observe(listEl);
+    watch.observe(footEl);
+    return () => watch.disconnect();
+  }, [list, foot, active]);
+  return folded;
+}
+
+/**
+ * Marks the foot (`data-edge`) while the list holds more below its visible end, so a hairline
+ * shows where the list runs above the notes. It goes when the list is scrolled to its end or fits.
+ */
+export function useFootEdge(
+  list: RefObject<HTMLElement | null>,
+  foot: RefObject<HTMLElement | null>,
+  watch: unknown,
+): void {
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `watch` re-reads the list's rows.
+  useLayoutEffect(() => {
+    const listEl = list.current;
+    const footEl = foot.current;
+    if (!listEl || !footEl) return;
+    const set = () => {
+      const more = listEl.scrollTop + listEl.clientHeight < listEl.scrollHeight - 1;
+      if (more) footEl.setAttribute("data-edge", "");
+      else footEl.removeAttribute("data-edge");
+    };
+    set();
+    listEl.addEventListener("scroll", set, { passive: true });
+    const sizes = new ResizeObserver(set);
+    sizes.observe(listEl);
+    for (const child of Array.from(listEl.children)) sizes.observe(child);
+    return () => {
+      listEl.removeEventListener("scroll", set);
+      sizes.disconnect();
+    };
+  }, [list, foot, watch]);
+}
+
 export const Rail = memo(function Rail(props: RailProps): ReactElement {
   const { view, onView } = props;
+  const listRef = useRef<HTMLDivElement>(null);
+  const footRef = useRef<HTMLDivElement>(null);
+  const folded = useFoldedReading(listRef, footRef, Boolean(props.reading));
+  useFootEdge(listRef, footRef, props.collections.length);
   const row = (v: { id: FixedView; label: string }) => (
     <RailLink
       key={v.id}
@@ -128,7 +208,7 @@ export const Rail = memo(function Rail(props: RailProps): ReactElement {
       </RailHeader>
       <RailNav label="Library views">
         {/* Board R11-2: the list scrolls when collections are many; the two bins stay at the foot. */}
-        <div className="sq-shell-rail-list" data-drop-scroll="">
+        <div className="sq-shell-rail-list" data-drop-scroll="" ref={listRef}>
           <div className="sq-shell-rail-views">{FIXED_VIEWS.map(row)}</div>
           {props.collections.length > 0 ? (
             <>
@@ -171,9 +251,11 @@ export const Rail = memo(function Rail(props: RailProps): ReactElement {
             </>
           ) : null}
         </div>
-        <div className="sq-shell-rail-foot">
+        <div className="sq-shell-rail-foot" ref={footRef}>
+          {/* The note that passes sits above the one that stays (the update, or the place; the
+              two never show together): a note that appears never moves one already there. */}
+          {props.reading ? <ReadingNote reading={props.reading} folded={folded} /> : null}
           {props.temporaryPlace ? <PlaceNote onShow={props.onShowApp} /> : null}
-          {props.reading ? <ReadingNote reading={props.reading} /> : null}
           {props.update ? <UpdateNote key={props.update.key} note={props.update} /> : null}
           {FOOT_VIEWS.map(row)}
         </div>
