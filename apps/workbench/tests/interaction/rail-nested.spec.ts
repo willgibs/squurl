@@ -83,10 +83,10 @@ test("a long name in a nested row ends in “…”, and the current row's fill 
   await row.scrollIntoViewIfNeeded();
   await row.click();
   await expect(row).toHaveAttribute("aria-current", "page");
-  const fill = await row.evaluate((el) => {
-    const b = el.getBoundingClientRect();
-    return { left: b.left, bg: getComputedStyle(el).backgroundColor };
-  });
-  expect(fill.bg).not.toBe("rgba(0, 0, 0, 0)");
+  // The fill eases in: wait for it, then read where it starts.
+  await expect
+    .poll(() => row.evaluate((el) => getComputedStyle(el).backgroundColor))
+    .not.toBe("rgba(0, 0, 0, 0)");
+  const fill = await row.evaluate((el) => ({ left: el.getBoundingClientRect().left }));
   expect(fill.left).toBe(box.x);
 });
