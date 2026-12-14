@@ -125,9 +125,9 @@ test("About Squurl with Settings already open turns Settings to About, focus at 
   await open(page);
   await page.keyboard.press("ControlOrMeta+Comma");
   const settings = page.getByRole("dialog", { name: "Settings" });
-  await expect(settings.getByRole("heading", { level: 2, name: "General" })).toBeVisible();
+  await expect(settings.getByRole("heading", { level: 1, name: "General" })).toBeVisible();
   await page.evaluate(() => window.__menuMock?.about());
-  const about = settings.getByRole("heading", { level: 2, name: "About" });
+  const about = settings.getByRole("heading", { level: 1, name: "Squurl" });
   await expect(about).toBeVisible();
   await expect(about).toBeFocused();
 });

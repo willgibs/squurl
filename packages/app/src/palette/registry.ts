@@ -104,6 +104,9 @@ export function usePaletteCommands(commands: readonly PaletteCommand[]): void {
           const now = latest.current.find((x) => x.id === c.id);
           return now?.available?.() ?? true;
         },
+        ...(c.checked
+          ? { checked: () => latest.current.find((x) => x.id === c.id)?.checked?.() ?? false }
+          : {}),
         run: () => latest.current.find((x) => x.id === c.id)?.run(),
       }),
     );
