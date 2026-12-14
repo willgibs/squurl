@@ -13,3 +13,4 @@
 - `just parity` never checks that a named test file exists.
 - Biome formats YAML and JSON: run `pnpm exec biome format --write` after a script writes them.
 - `scripts/slot` keeps its locks in one per-user folder (`SQUURL_SLOT_DIR`); test it only with a temporary one. Killing the wrapper's pid frees the slot at once.
+- `just build` on an unchanged tree still took 10 minutes under load (`build-native`, 14 December), so `just smoke` skips the builds when `scripts/built-tree.sh` says both apps came from the clean tree checked out now. Anything that builds the apps another way should `forget` then `mark` the same way.

@@ -31,6 +31,7 @@ icons:
 
 # Build the interface bundle, the Swift package and Squurl.app.
 build: build-ui build-native
+    @scripts/built-tree.sh mark release
 
 build-ui:
     pnpm build
@@ -44,6 +45,7 @@ resolve-native:
 
 # Xcode's package cache is seeded from the clone SwiftPM just made, so Xcode does not fetch again.
 build-native: resolve-native
+    @scripts/built-tree.sh forget release
     @! grep -rn --include='*.swift' -e '"SQUURL_SUPPORT' -e '"SQUURL_SOCKET' -e '"SQUURL_UPDATE_FEED' native/Sources native/App/Sources | grep -v ': StaticString = "' || { echo "error: name a debug-only override only through SocketLocation's DebugOverride, so the release check below can see it"; exit 1; }
     swift build -c release --disable-keychain --package-path native
     @s=0; grep -rqa -e SQUURL_SUPPORT -e SQUURL_SOCKET -e SQUURL_UPDATE_FEED native/.build/release/squurl native/.build/release/SquurlNativeHost || s=$?; [ "$s" -eq 1 ] || { echo "error: a release helper contains a debug-only override, or is missing (grep status $s)"; exit 1; }
@@ -59,6 +61,7 @@ build-native: resolve-native
 
 # A Debug app and debug helpers for a whole session on a temporary folder (docs/dev/debug-session.md).
 build-debug: build-ui resolve-native
+    @scripts/built-tree.sh forget debug
     swift build --disable-keychain --package-path native --product squurl
     swift build --disable-keychain --package-path native --product SquurlNativeHost
     xcodegen generate --spec native/App/project.yml --project native/App --quiet
@@ -68,6 +71,7 @@ build-debug: build-ui resolve-native
     xcodebuild -project native/App/Squurl.xcodeproj -scheme Squurl -configuration Debug -destination 'platform=macOS,arch=arm64' \
         -derivedDataPath {{ xcode_derived }} -packageCachePath "{{ xcode_packages }}" -quiet build
     @echo "built {{ xcode_derived }}/Build/Products/Debug/Squurl.app"
+    @scripts/built-tree.sh mark debug
 
 # Swift and TypeScript unit tests, and the conformance suite against the real core.
 test: resolve-native
@@ -170,5 +174,9 @@ update-test: build-debug
 
 # Launch the built app headless: scheme, bridge both ways, media range, 120 Hz override; then the
 # Debug app on a temporary folder: its name, one copy per folder, a signal during launch, the window.
-smoke: build build-debug
+# An app last built from this clean checkout's tree is not built again (scripts/built-tree.sh): after
+# `just verify` only the Debug app is built.
+smoke:
+    @if scripts/built-tree.sh check release; then echo "smoke: the Release app is built from this tree"; else just build; fi
+    @if scripts/built-tree.sh check debug; then echo "smoke: the Debug app is built from this tree"; else just build-debug; fi
     native/App/scripts/smoke.sh
