@@ -113,6 +113,7 @@ export {
 } from "./components/PairingPanel.tsx";
 export { Popover, PopoverClose, PopoverContent, PopoverTrigger } from "./components/Popover.tsx";
 export { displayPath, libraryPath, middleTruncatePath } from "./components/path.ts";
+export { useRenameField } from "./components/renameField.ts";
 export { SearchField, type SearchFieldProps } from "./components/SearchField.tsx";
 export { SegmentedControl, type SegmentOption } from "./components/SegmentedControl.tsx";
 export {

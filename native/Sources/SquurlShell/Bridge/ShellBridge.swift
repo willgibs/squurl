@@ -54,6 +54,9 @@ public final class ShellBridge: NSObject, WKScriptMessageHandlerWithReply {
         self.webView = webView
     }
 
+    /// The shell-local command names registered so far, sorted (for tests).
+    var registeredCommands: [String] { localCommands.keys.sorted() }
+
     /// Registers a shell-local command. Names must start with `shell.`.
     public func register(_ command: String, _ body: @escaping LocalCommand) {
         precondition(command.hasPrefix("shell.") && BridgeRequest.isValidName(command))

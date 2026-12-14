@@ -80,6 +80,89 @@ test("rename in place with F2; Escape cancels; Cmd+Z undoes", async ({ page }) =
   await expect(card(page, "Prints")).toHaveCount(0);
 });
 
+const calls = (page: Page, command: string) =>
+  page.evaluate((c) => window.__collectionsMock?.calls(c) ?? -1, command);
+
+test("leaving the name field (a click elsewhere, Tab) keeps a new name once", async ({ page }) => {
+  await toCollections(page);
+  await focusCard(page, card(page, "Posters"));
+  await page.keyboard.press("F2");
+  await page.getByRole("textbox", { name: "Rename Posters" }).fill("Prints");
+  // A click on the board's margin, away from every card.
+  await page.locator(".sq-collections").click({ position: { x: 4, y: 4 } });
+  await expect(card(page, "Prints")).toBeVisible();
+  await expect(page.locator(".sq-collection-field")).toHaveCount(0);
+  expect(await calls(page, "collections.update")).toBe(1);
+  await focusCard(page, card(page, "Swiss"));
+  await page.keyboard.press("F2");
+  await page.getByRole("textbox", { name: "Rename Swiss" }).fill("Zurich");
+  await page.keyboard.press("Tab");
+  await expect(card(page, "Zurich")).toBeVisible();
+  await expect(page.locator(".sq-collection-field")).toHaveCount(0);
+  expect(await calls(page, "collections.update")).toBe(2);
+  // Focus stays where Tab took it, never pulled back to the renamed card.
+  await expect(card(page, "Zurich")).not.toBeFocused();
+  expect(await page.evaluate(() => document.activeElement?.tagName ?? "BODY")).not.toBe("BODY");
+});
+
+test("leaving with an empty or unchanged name closes the field and keeps the old name", async ({
+  page,
+}) => {
+  await toCollections(page);
+  for (const text of ["  ", "Posters"]) {
+    await focusCard(page, card(page, "Posters"));
+    await page.keyboard.press("F2");
+    await page.getByRole("textbox", { name: "Rename Posters" }).fill(text);
+    await page.keyboard.press("Tab");
+    await expect(page.locator(".sq-collection-field")).toHaveCount(0);
+    await expect(card(page, "Posters")).toBeVisible();
+  }
+  // A new collection left empty is not made.
+  const before = (await names(page)).length;
+  await page.getByRole("button", { name: "New collection" }).click();
+  await expect(page.getByRole("textbox", { name: "New collection name" })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(page.locator(".sq-collection-field")).toHaveCount(0);
+  expect((await names(page)).length).toBe(before);
+  expect(await calls(page, "collections.update")).toBe(0);
+  expect(await calls(page, "collections.create")).toBe(0);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
+test("a held Return in the name field renames once", async ({ page }) => {
+  await toCollections(page);
+  await focusCard(page, card(page, "Posters"));
+  await page.keyboard.press("F2");
+  await page.getByRole("textbox", { name: "Rename Posters" }).fill("Prints");
+  await page.keyboard.down("Enter");
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  // The repeat neither renames again nor opens the card that took focus.
+  await expect(card(page, "Prints")).toBeFocused();
+  await expect(board(page)).toBeVisible();
+  expect(await calls(page, "collections.update")).toBe(1);
+});
+
+test("after a held Return is let go, F2 and Return rename again; a name stops at 200", async ({
+  page,
+}) => {
+  await toCollections(page);
+  await focusCard(page, card(page, "Posters"));
+  await page.keyboard.press("F2");
+  await page.getByRole("textbox", { name: "Rename Posters" }).fill("Prints");
+  await page.keyboard.down("Enter");
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect(card(page, "Prints")).toBeFocused();
+  await page.keyboard.press("F2");
+  const field = page.getByRole("textbox", { name: "Rename Prints" });
+  await field.fill("p".repeat(250));
+  await expect(field).toHaveValue("p".repeat(200));
+  await page.keyboard.press("Enter");
+  await expect(card(page, "p".repeat(200))).toBeVisible();
+  expect(await calls(page, "collections.update")).toBe(2);
+});
+
 // The sample's collections, in order: Typography, Motion (inside Typography), Interiors,
 // Posters, Swiss, Color studies. These tests use top-level collections with no children.
 const swap = (list: string[], i: number, j: number) => {

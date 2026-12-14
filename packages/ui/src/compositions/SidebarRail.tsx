@@ -65,6 +65,8 @@ export interface RailLinkProps {
   /** Only Inbox shows a count at rest. */
   count?: number;
   current?: boolean;
+  /** 1 for a collection inside another: the row starts one step in from its parent's. */
+  depth?: number;
   onNavigate?: () => void;
   "data-preview"?: string | undefined;
   /** Marks the row as a place saves can be dropped on (what a drop means is the app's). */
@@ -78,6 +80,7 @@ export function RailLink({
   icon,
   count,
   current = false,
+  depth = 0,
   onNavigate,
   "data-preview": preview,
   "data-drop": drop,
@@ -94,6 +97,7 @@ export function RailLink({
           : undefined
       }
       aria-current={current ? "page" : undefined}
+      data-depth={depth > 0 ? depth : undefined}
       data-preview={preview}
       data-drop={drop}
       onClick={

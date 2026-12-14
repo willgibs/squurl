@@ -20,6 +20,7 @@ import {
   Popover,
   PopoverContent,
   SwatchButton,
+  useRenameField,
 } from "@squurl/ui";
 import { Check, ChevronDown, Ellipsis } from "lucide-react";
 import {
@@ -312,9 +313,10 @@ export function CollectionsView(p: CollectionsViewProps): ReactElement {
             onFocus={() => setActiveId(c.id)}
             onPointerDown={(e) => onPointerDown(e, c)}
             onRename={() => setRenaming(c.id)}
-            onRenamed={(name) => {
+            onRenamed={(name, left) => {
               setRenaming(null);
-              focusCard(c.id);
+              // Left by a click or Tab, focus stays where it went.
+              if (!left) focusCard(c.id);
               // `c` is the collection as it is now: another client may have renamed it while
               // the field was open, and an untouched field never puts the old name back.
               if (name !== null) void ctl.rename(c, name);
@@ -390,7 +392,7 @@ interface CardProps {
   onPointerDown(e: ReactPointerEvent<HTMLElement>): void;
   onRename(): void;
   /** The new name, or null when renaming was cancelled. */
-  onRenamed(name: string | null): void;
+  onRenamed(name: string | null, left: boolean): void;
   onMenu(anchor: MenuState["anchor"]): void;
 }
 
@@ -472,7 +474,7 @@ function CollectionCard(p: CardProps): ReactElement {
         <NameField
           initial={name}
           label={`Rename ${displayName(c)}`}
-          onDone={(next) => p.onRenamed(next)}
+          onDone={(next, left) => p.onRenamed(next, left)}
         />
       ) : (
         // biome-ignore lint/a11y/noStaticElementInteractions: a pointer shortcut; the card's link and F2 do the same from the keyboard.
@@ -569,7 +571,10 @@ function virtualPoint(x: number, y: number): MenuState["anchor"] {
   return { getBoundingClientRect: () => new DOMRect(x, y, 0, 0) };
 }
 
-/** The name field for a new or renamed collection. Enter keeps, Escape cancels, leaving keeps. */
+/**
+ * The name field for a new or renamed collection, by the one rename rule (`useRenameField`):
+ * Return keeps, Escape cancels, leaving keeps; an empty or unchanged name keeps the old one.
+ */
 function NameField({
   initial,
   label,
@@ -579,17 +584,21 @@ function NameField({
   initial: string;
   label: string;
   placeholder?: string;
-  onDone(name: string | null): void;
+  /** `left`: focus went elsewhere (a click, Tab), and stays there. */
+  onDone(name: string | null, left: boolean): void;
 }): ReactElement {
-  const done = useRef(false);
   // The text the field opened with: the name may change elsewhere while it is open.
   const [opened] = useState(initial);
-  const finish = (name: string | null) => {
-    if (done.current) return;
-    done.current = true;
-    // An untouched field changes nothing, so it never puts back a name changed meanwhile.
-    onDone(name !== null && name !== opened.trim() ? name : null);
-  };
+  const kept = useRef<string | null>(null);
+  const field = useRenameField({
+    keep: (text) => {
+      const name = text.trim() || null;
+      // An untouched field changes nothing, so it never puts back a name changed meanwhile.
+      kept.current = name !== null && name !== opened.trim() ? name : null;
+      return null;
+    },
+    close: (how) => onDone(how === "canceled" ? null : kept.current, how === "left"),
+  });
   return (
     <input
       className="sq-collection-field"
@@ -602,14 +611,8 @@ function NameField({
       // biome-ignore lint/a11y/noAutofocus: the field appears because the person asked to name.
       autoFocus
       onFocus={(e) => e.currentTarget.select()}
-      onKeyDown={(e) => {
-        if (e.key === "Enter") finish(e.currentTarget.value.trim() || null);
-        else if (e.key === "Escape") finish(null);
-        else return;
-        e.preventDefault();
-        e.stopPropagation();
-      }}
-      onBlur={(e) => finish(e.currentTarget.value.trim() || null)}
+      onKeyDown={field.onKeyDown}
+      onBlur={field.onBlur}
     />
   );
 }
@@ -630,11 +633,11 @@ function NewCollectionCard({
         initial=""
         label="New collection name"
         placeholder="Collection name"
-        onDone={(name) => {
+        onDone={(name, left) => {
           if (name) void ctl.create(name);
           else {
             ctl.cancelCreate();
-            onDone();
+            if (!left) onDone();
           }
         }}
       />
