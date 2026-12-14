@@ -16,8 +16,10 @@ import {
   agentsConnected,
   agentsWorking,
   agentVerb,
+  batchChipTip,
   CANNOT_PLAY,
   collectionAdded,
+  collectionAddedThese,
   collectionDot,
   daysLeft,
   deletedForever,
@@ -340,6 +342,24 @@ describe("a collection an agent app changed (round 12, board 1, w7 to w9)", () =
     );
     expect(collectionDot("Cursor", true)).toBe(`${iso("Cursor")} is working here`);
     expect(collectionDot("Cursor", false)).toBe(`Changed by ${iso("Cursor")}`);
+  });
+  it("words the line and the tooltip of the From chip, with one item and twelve", () => {
+    expect(collectionAddedThese("Claude Desktop", 12, "a minute ago")).toBe(
+      `${iso("Claude Desktop")} added these 12 items a minute ago.`,
+    );
+    expect(collectionAddedThese("Claude Desktop", 1, "a minute ago")).toBe(
+      `${iso("Claude Desktop")} added this item a minute ago.`,
+    );
+    const at = Date.UTC(2026, 11, 14, 14, 20);
+    expect(batchChipTip("Claude Desktop", 12, at, "UTC", "en-US").replace(/\s/g, " ")).toBe(
+      `The 12 items ${iso("Claude Desktop")} added at 2:20 PM`,
+    );
+    expect(batchChipTip("Claude Desktop", 1, at, "UTC", "en-US").replace(/\s/g, " ")).toBe(
+      `The item ${iso("Claude Desktop")} added at 2:20 PM`,
+    );
+    const bad = `${String.fromCodePoint(0x202e)}Cl\u0007aude ${"x".repeat(5000)}`;
+    expect(batchChipTip(bad, 3, at, "UTC", "en-US").length).toBeLessThan(400);
+    expect(batchChipTip(bad, 3, at, "UTC", "en-US")).not.toContain(String.fromCodePoint(0x202e));
   });
   it("keeps a hostile app name from breaking or reordering the line and the dot's name", () => {
     const rlo = String.fromCodePoint(0x202e);

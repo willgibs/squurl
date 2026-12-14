@@ -20,6 +20,7 @@ import {
   addPaths,
   addTag,
   addToCollection,
+  batchOf,
   type Condition,
   changeState,
   colorOf,
@@ -2156,7 +2157,18 @@ export function Shell({
               key={view}
               text={
                 line === "agent" && changed.line ? (
-                  <CollectionLineContent line={changed.line} />
+                  <CollectionLineContent
+                    line={changed.line}
+                    only={
+                      changed.line.batch !== undefined &&
+                      batchOf(conditions.chips) === changed.line.batch.batchId
+                    }
+                    onShowOnly={(batch) => {
+                      // The button goes with the chip: focus goes to the grid, as after Undo.
+                      if (document.activeElement?.closest(".sq-shell-view-line")) focusGrid();
+                      clearChips(addCondition(chipsNow.current, batch));
+                    }}
+                  />
                 ) : (
                   line
                 )

@@ -232,6 +232,30 @@ export function addedAgo(ms: number): string {
 export const collectionAdded = (name: string, items: number, ago: string): string =>
   `${agentName(name)} added ${plural(items, "item")} here ${ago}.`;
 
+/** The same line while the "From" chip shows this session (round 14, w11): what it holds. */
+export const collectionAddedThese = (name: string, items: number, ago: string): string =>
+  items === 1
+    ? `${agentName(name)} added this item ${ago}.`
+    : `${agentName(name)} added these ${items} items ${ago}.`;
+
+/** A time of day in the person's locale and hour cycle ("2:20 PM", "14:20"). */
+const timeOfDay = (at: number, timeZone?: string, locale?: string): string =>
+  new Intl.DateTimeFormat(locale, {
+    ...(timeZone ? { timeZone } : {}),
+    hour: "numeric",
+    minute: "2-digit",
+  }).format(at);
+
+/** The "From" chip's tooltip (round 14, w11): "The 12 items Claude Desktop added at 2:20 PM". */
+export const batchChipTip = (
+  name: string,
+  items: number,
+  at: number,
+  timeZone?: string,
+  locale?: string,
+): string =>
+  `The ${items === 1 ? "item" : `${items} items`} ${agentName(name)} added at ${timeOfDay(at, timeZone, locale)}`;
+
 /** The popover's foot (w6): shown because the contract keeps activity this long. */
 export const ACTIVITY_KEPT = `Kept on this Mac for ${ACTIVITY_KEEP_DAYS} days`;
 

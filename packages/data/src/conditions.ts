@@ -2,7 +2,15 @@
 // (`tag:`, `in:`, `kind:`, `added:`, `color:`, `untagged`), keeps the list of conditions and makes the
 // core's filter from it. Plain functions, no page and no React: the search capsule and the
 // command palette use the same ones. The core never sees a typed form, only the filter.
-import type { CollectionID, ItemFilter, ItemID, ItemKind, RGB24, TagID } from "@squurl/api/types";
+import type {
+  BatchID,
+  CollectionID,
+  ItemFilter,
+  ItemID,
+  ItemKind,
+  RGB24,
+  TagID,
+} from "@squurl/api/types";
 
 export const DATE_RANGES = ["today", "last7", "last30", "thisYear", "beforeThisYear"] as const;
 /** A range is kept as its name and worked out again each time the query runs. */
@@ -33,7 +41,13 @@ export type Condition =
   /** A color (round 14, R14-1 A): pictures that hold it, the nearest first. One at a time. */
   | { type: "color"; color: RGB24 }
   /** More like this (round 14, R14-1 A): the pictures nearest to one, never typed. */
-  | { type: "like"; id: ItemID };
+  | { type: "like"; id: ItemID }
+  /**
+   * "Show only these" (round 14, R14-1 A): what one session of an app added or changed, by the
+   * contract's `batchId`. Never typed, never kept; `clientName` is untrusted, `items` and `at`
+   * (the store's clock) are the collection line's count and time, for the tooltip.
+   */
+  | { type: "batch"; batchId: BatchID; clientName: string; items: number; at: number };
 export type ConditionType = Condition["type"];
 
 /** What a recent search keeps: the words and the conditions, by id. */
@@ -62,7 +76,7 @@ export const FORM_LABELS: Record<Form, string> = {
   color: "Color",
   untagged: "Untagged",
 };
-const FORM_OF: Record<Exclude<ConditionType, "like">, Form> = {
+const FORM_OF: Record<Exclude<ConditionType, "like" | "batch">, Form> = {
   tag: "tag",
   collection: "in",
   kinds: "kind",
@@ -197,7 +211,16 @@ export function choose(search: Search, typed: Typed, condition: Condition): Sear
   };
 }
 
-const ORDER: ConditionType[] = ["like", "tag", "collection", "kinds", "added", "color", "untagged"];
+const ORDER: ConditionType[] = [
+  "like",
+  "tag",
+  "collection",
+  "batch",
+  "kinds",
+  "added",
+  "color",
+  "untagged",
+];
 
 /**
  * The conditions with one more, each kind of condition in its place: a tag or a collection once
@@ -211,7 +234,7 @@ export function addCondition(list: readonly Condition[], c: Condition): Conditio
     const kinds = [...(old?.type === "kinds" ? old.kinds : [])];
     for (const k of c.kinds) if (!kinds.includes(k)) kinds.push(k);
     out = [...list.filter((x) => x.type !== "kinds"), { type: "kinds", kinds }];
-  } else if (["added", "untagged", "like", "color"].includes(c.type)) {
+  } else if (["added", "untagged", "like", "color", "batch"].includes(c.type)) {
     out = [...list.filter((x) => x.type !== c.type), c];
   } else if (list.some((x) => sameCondition(x, c))) return [...list];
   else out = [...list, c];
@@ -243,6 +266,8 @@ export function sameCondition(a: Condition, b: Condition): boolean {
     }
     case "color":
       return a.color === (b as typeof a).color;
+    case "batch":
+      return a.batchId === (b as typeof a).batchId;
     case "untagged":
       return true;
   }
@@ -283,6 +308,8 @@ export function conditionName(
       return FORM_LABELS.untagged;
     case "like":
       return LIKE_UNTITLED;
+    case "batch":
+      return c.clientName;
   }
 }
 
@@ -293,6 +320,7 @@ export const LIKE_UNTITLED = "this picture";
 export function removeLabel(c: Condition, name: string): string {
   if (c.type === "untagged") return `${FORM_LABELS.untagged}. Remove`;
   if (c.type === "like") return `${name}. Remove`;
+  if (c.type === "batch") return `From: ${name}. Remove`;
   return `${FORM_LABELS[FORM_OF[c.type]]}: ${name}. Remove`;
 }
 
@@ -633,6 +661,7 @@ export function conditionsFilter(list: readonly Condition[], clock: SearchClock)
       Object.assign(filter, "range" in c ? rangeBounds(c.range, clock) : spanBounds(c, clock));
     else if (c.type === "untagged") filter.untagged = true;
     else if (c.type === "color") filter.color = c.color;
+    else if (c.type === "batch") filter.batchId = c.batchId;
   }
   if (tagIds.length > 0) filter.tagIds = tagIds.slice(0, MAX_IDS);
   if (collectionIds.length > 0) filter.collectionIds = collectionIds.slice(0, MAX_IDS);
@@ -649,8 +678,15 @@ export const RECENT_MAX = 5;
 export function remember(list: readonly Search[], search: Search): Search[] {
   const s = { words: search.words.trim(), conditions: search.conditions };
   if (!s.words && s.conditions.length === 0) return [...list];
-  if (likeOf(s.conditions) !== null) return [...list];
+  if (likeOf(s.conditions) !== null || s.conditions.some((c) => c.type === "batch"))
+    return [...list];
   return [s, ...list.filter((x) => !sameSearch(x, s))].slice(0, RECENT_MAX);
+}
+
+/** The batch of the conditions' "From" chip, or null when they have none. */
+export function batchOf(list: readonly Condition[]): BatchID | null {
+  const c = list.find((x) => x.type === "batch");
+  return c?.type === "batch" ? c.batchId : null;
 }
 
 /** The color of the conditions' Color chip, or null when they have none. */

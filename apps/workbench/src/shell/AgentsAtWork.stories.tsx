@@ -314,6 +314,15 @@ const opens = (name: string) => async (d: Drive) => {
   await until(() => document.querySelector(".sq-shell-collection-line"));
   await until(() => document.querySelector(".sq-grid-card"));
 };
+/** Clicks a button of the collection's line, as a person does, and waits for the page to settle. */
+const clicksOnLine = (label: string) => async () => {
+  const button = await until(() =>
+    [...document.querySelectorAll<HTMLButtonElement>(".sq-shell-view-line button")].find(
+      (b) => b.textContent === label,
+    ),
+  );
+  button.click();
+};
 /** Every character a name must not use against the sentence: an override, controls, 112 letters. */
 const HOSTILE = `${String.fromCodePoint(0x202e)}Moodboard${String.fromCodePoint(0x0007, 0x200b)} ${"Research ".repeat(11)}`;
 
@@ -353,6 +362,48 @@ export const CollectionCreated: Story = {
 /** The line with a long, hostile app name: isolated and shortened, the line never wraps. */
 export const CollectionHostileName: Story = {
   args: { connected: [HOSTILE], drive: addsTo(HOSTILE, opens("Interiors")) },
+};
+/** Round 14, w11: "Show only these" is clicked: the chip joins the scope chip, the line changes. */
+export const CollectionShowOnly: Story = {
+  args: {
+    connected: ["Claude Desktop"],
+    drive: addsTo("Claude Desktop", async (d) => {
+      await opens("Interiors")(d);
+      await clicksOnLine("Show only these")();
+      await until(() => document.querySelector(".sq-shell-search-chip-mark"));
+      await until(() =>
+        document.querySelector(".sq-shell-view-line")?.textContent?.includes("added these 12"),
+      );
+    }),
+  },
+};
+/** The chip with a long, hostile app name: cut at 170 px; the line's words isolate it too. */
+export const CollectionShowOnlyHostileName: Story = {
+  args: {
+    connected: [HOSTILE],
+    drive: addsTo(HOSTILE, async (d) => {
+      await opens("Interiors")(d);
+      await clicksOnLine("Show only these")();
+      await until(() => document.querySelector(".sq-shell-search-chip-mark"));
+    }),
+  },
+};
+/** Undo on the line under the chip: every save of the session is gone, so "No results". */
+export const CollectionShowOnlyEmpty: Story = {
+  args: {
+    connected: ["Claude Desktop"],
+    drive: addsTo("Claude Desktop", async (d) => {
+      await opens("Interiors")(d);
+      await clicksOnLine("Show only these")();
+      await until(() => document.querySelector(".sq-shell-search-chip-mark"));
+      await clicksOnLine("Undo")();
+      await until(() =>
+        [...document.querySelectorAll(".sq-shell-state, [role=status]")].find((e) =>
+          e.textContent?.includes("No results"),
+        ),
+      );
+    }),
+  },
 };
 /** Many collections: the list scrolls with a dotted one in view, the bins stay at the foot. */
 export const CollectionScrolled: Story = {
