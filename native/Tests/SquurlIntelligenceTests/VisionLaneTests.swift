@@ -63,6 +63,34 @@ import Testing
         #expect(lane.statistics == (2, 1))
     }
 
+    /// When a time limit answers `Bounded.run`'s caller, the work has already been told to stop,
+    /// so an abandoned request that gets the lane later leaves without running. The work's
+    /// cancellation handler holds the cleanup until the caller has looked (or a second has
+    /// passed), so a cleanup that runs after the answer is seen every time rather than by luck.
+    /// (A caller answered by its own cancellation cannot show it: the runtime holds that task's
+    /// status while its cancellation handler runs, so it resumes only after the cleanup.)
+    @Test func aTimeoutCancelsTheWorkBeforeItAnswers() async throws {
+        let looked = DispatchSemaphore(value: 0)
+        let cancelled = Mutex(false)
+        let began = Mutex(false)
+        await #expect(throws: AnalysisFailure.self) {
+            // The work begins long before the limit: its task is started before the timer's.
+            try await Bounded.run(within: 0.5) {
+                try await withTaskCancellationHandler {
+                    began.withLock { $0 = true }
+                    try await Task.sleep(for: .seconds(60))
+                } onCancel: {
+                    _ = looked.wait(timeout: .now() + 1)
+                    cancelled.withLock { $0 = true }
+                }
+            }
+        }
+        let seen = cancelled.withLock { $0 }
+        looked.signal()
+        #expect(began.withLock { $0 })
+        #expect(seen, "the caller was answered before the work was cancelled")
+    }
+
     /// Four analyses asked for at once, each with all three parts: twelve Vision requests, never
     /// two at a time.
     @Test func realAnalysesSideBySideNeverOverlapInVision() async throws {
