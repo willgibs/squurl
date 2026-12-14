@@ -35,30 +35,39 @@ import WebKit
         #expect(try Self.ground(after: ":root:not([data-scheme]) {") == PageGround.dark)
     }
 
-    /// Resolved under a named appearance, never the running app's.
-    @MainActor @Test func theGroundFollowsTheAppearance() throws {
-        func resolved(_ name: NSAppearance.Name) throws -> UInt32 {
-            var hex: UInt32 = 0
-            try #require(NSAppearance(named: name)).performAsCurrentDrawingAppearance {
-                let c = PageGround.color.usingColorSpace(.sRGB)!
-                hex =
-                    UInt32((c.redComponent * 255).rounded()) << 16
-                    | UInt32((c.greenComponent * 255).rounded()) << 8
-                    | UInt32((c.blueComponent * 255).rounded())
-            }
-            return hex
+    /// A color resolved under a named appearance, never the running app's.
+    @MainActor static func resolved(_ color: NSColor, _ name: NSAppearance.Name) throws -> UInt32 {
+        var hex: UInt32 = 0
+        try #require(NSAppearance(named: name)).performAsCurrentDrawingAppearance {
+            let c = color.usingColorSpace(.sRGB)!
+            hex =
+                UInt32((c.redComponent * 255).rounded()) << 16
+                | UInt32((c.greenComponent * 255).rounded()) << 8
+                | UInt32((c.blueComponent * 255).rounded())
         }
-        #expect(try resolved(.aqua) == PageGround.light)
-        #expect(try resolved(.darkAqua) == PageGround.dark)
+        return hex
+    }
+
+    @MainActor @Test func theGroundFollowsTheAppearance() throws {
+        #expect(try Self.resolved(PageGround.color, .aqua) == PageGround.light)
+        #expect(try Self.resolved(PageGround.color, .darkAqua) == PageGround.dark)
     }
 
     /// Without vibrancy the web view draws no background and the window's is the page's ground.
-    @MainActor @Test func theWebViewIsClearOverThePageGround() {
+    @MainActor @Test func theWebViewIsClearOverThePageGround() throws {
         let controller = ShellWindowController(
             configuration: WKWebViewConfiguration(), title: "t", vibrancy: false,
             placementFile: nil)
         #expect(controller.window.backgroundColor == PageGround.color)
-        #expect(controller.webView.underPageBackgroundColor == PageGround.color)
+        // WebKit resolves the under-page color once: it is set again at each change of the
+        // window's appearance (the window's, never the running app's).
+        for (name, hex) in [
+            (NSAppearance.Name.darkAqua, PageGround.dark), (.aqua, PageGround.light),
+        ] {
+            controller.window.appearance = NSAppearance(named: name)
+            let under = try #require(controller.webView.underPageBackgroundColor)
+            #expect(try Self.resolved(under, .aqua) == hex)
+        }
         #expect((controller.webView.value(forKey: "drawsBackground") as? Bool) == false)
         #expect(controller.window.contentView === controller.webView)
     }
