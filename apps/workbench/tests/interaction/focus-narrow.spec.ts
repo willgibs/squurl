@@ -92,12 +92,11 @@ test("a click brings the Inspector over the picture, which does not move", async
   await expect(button(page)).toHaveAccessibleName("Hide Inspector");
   await expect(button(page)).toHaveAttribute("aria-expanded", "true");
   await expect(button(page)).toHaveAttribute("data-pressed", "true");
-  // Pressed, 12 px left of the Inspector's left edge; the zoom capsule waits under it.
+  // Pressed, 12 px left of the Inspector's left edge; what the Inspector covers is not there.
   const bt = await box(page, button(page));
   await expect.poll(async () => Math.round((await box(page, inspector(page))).x)).toBe(720 - EDGE);
   expect(Math.round(bt.x + bt.width)).toBe(720 - EDGE - 12);
-  const zoom = await box(page, page.locator(".sq-focus-zoom"));
-  expect(Math.round(zoom.x + zoom.width)).toBe(720 - 64);
+  await expect(page.locator(".sq-focus-zoom")).toBeHidden();
   // Tab reaches the Inspector's controls.
   await page.keyboard.press("Tab");
   expect(await page.evaluate(() => !!document.activeElement?.closest(".sq-shell-inspector"))).toBe(
@@ -230,4 +229,121 @@ test("the panel of a video that cannot be played stays left of the brought-over 
   const p = await box(page, panel);
   expect(p.x).toBeGreaterThanOrEqual(12);
   expect(Math.round(p.x + p.width)).toBeLessThanOrEqual(720 - EDGE - 12);
+});
+
+const zoomControl = (p: Page) =>
+  p.evaluate(() => !!document.activeElement?.closest(".sq-focus-zoom"));
+
+test("with the Inspector over the zoom capsule is out of reach; sent aside it is back", async ({
+  page,
+}) => {
+  await open(page, 720);
+  await button(page).click();
+  await expect(page.locator(".sq-focus-zoom")).toBeHidden();
+  await button(page).focus();
+  for (let i = 0; i < 12; i++) {
+    await page.keyboard.press("Tab");
+    expect(await zoomControl(page)).toBe(false);
+  }
+  await button(page).focus();
+  for (let i = 0; i < 12; i++) {
+    await page.keyboard.press("Shift+Tab");
+    expect(await zoomControl(page)).toBe(false);
+  }
+  // Zooming by the keys works while it is over (from outside a field).
+  await inspector(page).focus();
+  const fit = await box(page);
+  await page.keyboard.press("Meta+1");
+  await expect.poll(async () => (await box(page)).width).not.toBe(fit.width);
+  await page.keyboard.press("Meta+0");
+  await expect.poll(async () => (await box(page)).width).toBe(fit.width);
+  await button(page).click();
+  await expect(inspector(page)).toBeHidden();
+  await expect(page.locator(".sq-focus-zoom")).toBeVisible();
+  const zoom = await box(page, page.locator(".sq-focus-zoom"));
+  expect(Math.round(zoom.x + zoom.width)).toBe(720 - 64);
+});
+
+test("Escape closes the Inspector, then a zoomed picture goes to Fit, then the view", async ({
+  page,
+}) => {
+  await open(page, 720);
+  const fit = await box(page);
+  await page.keyboard.press("Meta+1");
+  await expect.poll(async () => (await box(page)).width).not.toBe(fit.width);
+  await page.keyboard.press("Meta+i");
+  await expect(inspector(page)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(inspector(page)).toBeHidden();
+  expect((await box(page)).width).not.toBe(fit.width);
+  await page.keyboard.press("Escape");
+  await expect.poll(async () => (await box(page)).width).toBe(fit.width);
+  await expect(page.locator(".sq-morph[data-open]")).toBeAttached();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".sq-morph[data-open]")).toHaveCount(0);
+});
+
+test("a held Return on the button brings the Inspector over once", async ({ page }) => {
+  await open(page, 720);
+  await button(page).focus();
+  await page.keyboard.down("Enter");
+  await page.keyboard.down("Enter");
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect(inspector(page)).toBeVisible();
+  await expect(button(page)).toHaveAttribute("aria-expanded", "true");
+});
+
+for (const motion of ["allowed", "reduce"] as const) {
+  test(`brought over, the panel comes in with the built motion (motion ${motion})`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: motion === "reduce" ? "reduce" : "no-preference" });
+    await open(page, 720);
+    await button(page).click();
+    // Just after the press the panel's own animation runs; held at its start, it shows where it
+    // comes from: shifted, or under Reduce Motion in place (the built rule: a fade only).
+    const at = await inspector(page).evaluate((el) => {
+      const run = el.getAnimations().filter((a) => a.playState === "running") as CSSAnimation[];
+      const names = run.map((a) => a.animationName);
+      for (const a of run) {
+        a.pause();
+        a.currentTime = 0;
+      }
+      const t = getComputedStyle(el).transform;
+      return { names, moves: t !== "none" && t !== "matrix(1, 0, 0, 1, 0, 0)" };
+    });
+    expect(at.names).toContain("sq-panel-over");
+    expect(at.moves).toBe(motion === "allowed");
+  });
+}
+
+test("hostile words and twelve tags in the brought-over Inspector at 720 by 500 scroll inside it", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 720, height: 500 });
+  await openStory(page, "app-focused-view--narrow-over-long");
+  await expect(inspector(page)).toHaveAttribute("data-material", "overlay");
+  const places = async () => ({
+    button: await box(page, button(page)),
+    counter: await box(page, page.locator(".sq-focus-counter")),
+  });
+  const before = await places();
+  const hostile = `\u0007bell\u202Eright to left\u2067isolate\u061Cmark\u200B\u2060\uFEFFinvisible раураl ${"W".repeat(1000)}`;
+  await title(page).click();
+  await page.keyboard.press("Meta+a");
+  await page.keyboard.insertText(hostile);
+  await inspector(page).focus();
+  const body = page.locator(".sq-shell-inspector-body");
+  expect(await body.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+  expect(await places()).toEqual(before);
+  const p = await box(page, inspector(page));
+  expect(Math.round(p.x + p.width)).toBe(720 - 12);
+  expect(Math.round(p.y + p.height)).toBe(500 - 12);
+  expect(
+    await page.evaluate(() => [
+      document.documentElement.scrollWidth,
+      document.documentElement.scrollHeight,
+    ]),
+  ).toEqual([720, 500]);
 });

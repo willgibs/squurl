@@ -390,12 +390,11 @@ export const CannotPlay: Story = { args: { item: "A damaged reel", show: "failed
 export const CannotPlayNoFrame: Story = {
   args: { item: "A damaged reel", show: "failed", noFrame: true },
 };
-/** The same in the window at its smallest, beside the Inspector. */
+/** The same in the window at its smallest, the Inspector aside: the panel centered on the view. */
 export const CannotPlaySmall: Story = {
   args: { item: "A damaged reel", show: "failed" },
-  tags: ["snap-width-640", "snap-height-420"],
+  tags: ["snap-width-720", "snap-height-500"],
 };
-/** For interaction tests: a video whose bytes fail, open. */
 /** Under 832 the Inspector brought over the picture: the video's capsule ends at its left edge. */
 export const InspectorOver: Story = {
   args: { item: "Dusk over the bay", show: "playing", over: true },
@@ -412,7 +411,7 @@ export const CannotPlayInspectorOver: Story = {
   args: { item: "A damaged reel", show: "failed", over: true },
   tags: ["snap-width-720"],
 };
-
+/** For interaction tests: a video whose bytes fail, open. */
 export const CannotPlayPlayground: Story = {
   args: { item: "A damaged reel", show: "plain" },
   tags: ["no-snap"],

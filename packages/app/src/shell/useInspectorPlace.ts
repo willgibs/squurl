@@ -5,7 +5,7 @@ const BUTTON = ".sq-focus-inspector-button";
 
 /** The focused view's own width: the layer it fills, never the window. */
 export function focusViewWidth(root: HTMLElement | null): number {
-  return root?.querySelector<HTMLElement>(".sq-morph")?.clientWidth ?? window.innerWidth;
+  return root?.querySelector<HTMLElement>(".sq-morph")?.clientWidth ?? root?.clientWidth ?? 0;
 }
 
 export interface InspectorPlacing {

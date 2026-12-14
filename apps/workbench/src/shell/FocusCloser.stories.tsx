@@ -330,7 +330,6 @@ export const Tiny: Story = { args: { item: "Tree icon", show: "open" } };
 export const Wide: Story = { args: { item: "Valley panorama", show: "open" } };
 /** A busy, high-contrast picture at 100% under the Inspector's glass (the glass check). */
 export const BusyUnderGlass: Story = { args: { item: "Stripes and squares", show: "zoomed" } };
-/** For interaction tests: an item with no stated size fills the stage at Fit, as before. */
 /** Under 832 the Inspector is aside and the picture takes the view; its button at the top right. */
 export const NarrowAside: Story = {
   args: { item: "Stripes and squares", show: "open" },
@@ -342,7 +341,7 @@ export const NarrowAside831: Story = {
   tags: ["snap-width-831"],
 };
 
-/** Brought over the picture, on the overlay surface; the zoom capsule waits under it. */
+/** Brought over the picture, on the overlay surface; the zoom capsule is not there while it is. */
 export const NarrowOver: Story = {
   args: { item: "Stripes and squares", show: "open", over: true },
   tags: ["snap-width-720"],
@@ -358,7 +357,7 @@ export const NarrowOverLong: Story = {
   args: { item: "Stripes and squares", show: "open", over: true, long: true },
   tags: ["snap-width-720", "snap-height-500"],
 };
-
+/** For interaction tests: an item with no stated size fills the stage at Fit, as before. */
 export const Unsized: Story = {
   args: { item: "No stated size", show: "plain", unsized: true },
   tags: ["no-snap"],
