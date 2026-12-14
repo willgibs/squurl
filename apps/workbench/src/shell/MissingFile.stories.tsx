@@ -174,6 +174,8 @@ function MissingStory({ show }: Setup): ReactElement {
     // The Details' File row needs a file name (the seed gives none): R14's own.
     const row = ids[0] ? library.tables.item.get(ids[0]) : undefined;
     if (row && show !== "every") row.fileName = "harbor-poster-final.png";
+    // The hover caption is the Trash's ("29 days"): the missing save was moved there a day ago.
+    if (show === "caption" && row) row.trashedAt = Date.now() - 86_400_000;
     // Found only by the text read in its picture: the picture-text chip at rest.
     if (show === "chip" && ids[0]) {
       const own = library.analysis.searchText.bind(library.analysis);
@@ -201,7 +203,10 @@ function MissingStory({ show }: Setup): ReactElement {
       <App
         client={env.client}
         host={env.host}
-        initial={{ view: "all", ...(show === "chip" ? { search: "quayside" } : {}) }}
+        initial={{
+          view: show === "caption" ? "trash" : "all",
+          ...(show === "chip" ? { search: "quayside" } : {}),
+        }}
       />
       {driving ? <span data-settling="" data-story-driving="" hidden /> : null}
     </div>
@@ -230,7 +235,7 @@ export const InspectorDetails: Story = { args: { show: "details" } };
 export const CardMenu: Story = { args: { show: "menu" } };
 /** A missing save found by its picture's text: the chip at rest sits beside the mark. */
 export const MissingWithChip: Story = { args: { show: "chip" } };
-/** A missing save's caption on hover: the mark stays shown above it, the words clear of it. */
+/** A missing save in the Trash, its caption on hover: the mark stays above it, the words clear. */
 export const MissingWithCaption: Story = { args: { show: "caption" } };
 /** The window at its smallest (720 by 500): the panel still fits over the stage. */
 export const FocusedSmallest: Story = {

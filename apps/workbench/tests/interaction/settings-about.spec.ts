@@ -228,3 +228,53 @@ test("a license reads in paragraphs: no line of the text begins with an indent",
   expect(text).toContain("(a) You must give any other recipients");
   expect(text?.split("\n").every((l) => l === l.trimStart())).toBe(true);
 });
+
+/** About's version line as drawn: each part's text, box and whether it is clipped from sight. */
+const versionLine = (page: Page) =>
+  page.locator(".sq-settings-about-version").evaluate((p) => {
+    const parts = [...p.children].map((c) => {
+      const r = c.getBoundingClientRect();
+      return {
+        text: c.textContent ?? "",
+        top: Math.round(r.top),
+        left: r.left,
+        hidden: getComputedStyle(c).clipPath === "inset(50%)",
+      };
+    });
+    return {
+      broken: p.hasAttribute("data-broken"),
+      left: p.getBoundingClientRect().left,
+      text: p.textContent,
+      parts,
+    };
+  });
+const WHOLE = "Version ⁨1.0.0⁩ (⁨214⁩) · free, and stays on this Mac";
+
+test("About's line at the narrowest width breaks between its facts with no separator on either line", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 640, height: 600 });
+  await openStory(page, "app-settings--about-narrow");
+  await expect(page.locator(".sq-settings-about-version")).toHaveAttribute("data-broken", "");
+  const v = await versionLine(page);
+  const [first, sep, second] = v.parts;
+  if (!first || !sep || !second) throw new Error("no facts");
+  // Two lines, the second at the line's start; neither visible line holds a separator.
+  expect(second.top).toBeGreaterThan(first.top);
+  expect(Math.abs(second.left - v.left)).toBeLessThan(1);
+  expect(first.text).not.toContain("·");
+  expect(second.text).not.toContain("·");
+  expect(sep.hidden).toBe(true);
+  // A screen reader reads the same words as today.
+  expect(v.text).toBe(WHOLE);
+});
+
+test("About's line at full width is the whole line on one line", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openStory(page, "app-settings--about");
+  const v = await versionLine(page);
+  expect(v.broken).toBe(false);
+  expect(new Set(v.parts.map((x) => x.top)).size).toBe(1);
+  expect(v.parts.some((x) => x.hidden)).toBe(false);
+  expect(v.text).toBe(WHOLE);
+});
