@@ -284,7 +284,7 @@ function Story({
     now: NOW,
     timeZone: "UTC",
     kept: KEPT,
-    ...(unreadable ? { status: "error" as const, onRetry: noop } : {}),
+    ...(unreadable ? { status: "error" as const, onRetry: () => undefined } : {}),
   };
   const notices = notice ? [{ id: "n1", text: notice }] : [];
   return (

@@ -324,3 +324,41 @@ test("Undo session on a mixed session and on a removed app's session sends one u
   // Focus left the pressed Undo session: it is on the page's heading, never the page body.
   await expect(settings(page).getByRole("heading", { name: "Activity", level: 1 })).toBeFocused();
 });
+
+test("Try again reads once on a double click and on a held Return; read at last, focus stays on the page", async ({
+  page,
+}) => {
+  await page.clock.install();
+  await openStory(page, "app-settings-in-app--worked");
+  await page.evaluate(() => window.__settingsMock?.fail("history.list", true));
+  await page.keyboard.press("ControlOrMeta+,");
+  const fault = settings(page).getByRole("status", { name: "Recent activity can’t be read" });
+  const again = fault.getByRole("button", { name: "Try again" });
+  await expect(again).toBeVisible();
+  const reads = () => page.evaluate(() => window.__settingsMock?.sent("history.list") ?? 0);
+  // A double click while the read is on its way: one read, and the button waits.
+  let before = await reads();
+  await page.evaluate(() => window.__settingsMock?.hold("history.list"));
+  await again.dblclick();
+  await expect(again).toHaveAttribute("aria-busy", "true");
+  await page.evaluate(() => window.__settingsMock?.release("history.list"));
+  await expect(again).not.toHaveAttribute("aria-busy", "true");
+  await page.waitForTimeout(300);
+  expect(await reads()).toBe(before + 1);
+  // A held Return: one read.
+  before = await reads();
+  await again.focus();
+  await page.evaluate(() => window.__settingsMock?.hold("history.list"));
+  for (let i = 0; i < 5; i++) await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await page.evaluate(() => window.__settingsMock?.release("history.list"));
+  await expect(again).not.toHaveAttribute("aria-busy", "true");
+  await page.waitForTimeout(300);
+  expect(await reads()).toBe(before + 1);
+  // Read at last from the keyboard: the panel goes, and focus goes to the page's heading.
+  await page.evaluate(() => window.__settingsMock?.fail("history.list", false));
+  await again.focus();
+  await page.keyboard.press("Enter");
+  await expect(fault).toHaveCount(0);
+  await expect(settings(page).getByRole("heading", { name: "Agents", level: 1 })).toBeFocused();
+});

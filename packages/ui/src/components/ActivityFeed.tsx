@@ -1,5 +1,13 @@
 import { History, Terminal, Undo2 } from "lucide-react";
-import { type ReactElement, type RefObject, useEffect, useId, useRef } from "react";
+import {
+  type ReactElement,
+  type RefObject,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { lastUsed, shortDate, timeOfDay } from "./AgentsPage.tsx";
 import { Button } from "./Button.tsx";
 import { SegmentedControl } from "./SegmentedControl.tsx";
@@ -57,8 +65,8 @@ export interface ActivityFeedProps {
   onUndo: (target: ActivityUndo) => void;
   /** error: the history could not be read; a panel with Try again, never "Nothing yet". */
   status?: "loading" | "ready" | "error" | undefined;
-  /** Try again on that panel: reads the history again. */
-  onRetry?: (() => void) | undefined;
+  /** Try again on that panel: reads the history again; while that read is on its way, it waits. */
+  onRetry?: (() => Promise<void> | undefined) | undefined;
   /** Clock and time zone (stories pin both). */
   now?: number | undefined;
   timeZone?: string | undefined;
@@ -324,12 +332,38 @@ function Unreadable({
   onRetry,
 }: {
   level: 2 | 3;
-  onRetry: (() => void) | undefined;
+  onRetry: (() => Promise<void> | undefined) | undefined;
 }): ReactElement {
   const id = useId();
   const Title = level === 2 ? "h2" : "h3";
+  // Try again reads once: while that read is on its way, a second press (a double click, a held
+  // Return) asks nothing more, as the library's own Try again (aria-busy, aria-disabled).
+  const [trying, setTrying] = useState(false);
+  const busy = useRef(false);
+  const retry = () => {
+    const read = busy.current ? undefined : onRetry?.();
+    if (!read) return;
+    busy.current = true;
+    setTrying(true);
+    void read.finally(() => {
+      busy.current = false;
+      setTrying(false);
+    });
+  };
+  // Read at last, the panel goes with its button: focus goes to the page's heading, not the body.
+  const panel = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    const el = panel.current;
+    return () => {
+      if (!el?.contains(document.activeElement)) return;
+      let up = el.parentElement;
+      while (up && !up.querySelector("[data-sq-focus-home]")) up = up.parentElement;
+      up?.querySelector<HTMLElement>("[data-sq-focus-home]")?.focus();
+    };
+  }, []);
   return (
     <section
+      ref={panel}
       className="sq-agents-panel sq-agents-fault sq-activity-fault"
       role="status"
       aria-labelledby={id}
@@ -345,7 +379,12 @@ function Unreadable({
       </p>
       <p className="sq-agents-fault-text">Until it can be read, nothing here can be undone.</p>
       <span className="sq-agents-fault-actions">
-        <Button variant="neutral" onClick={() => onRetry?.()}>
+        <Button
+          variant="neutral"
+          aria-disabled={trying || undefined}
+          aria-busy={trying || undefined}
+          onClick={retry}
+        >
           Try again
         </Button>
       </span>
