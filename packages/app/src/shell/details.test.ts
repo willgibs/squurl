@@ -24,6 +24,15 @@ describe("Kind", () => {
     expect(kindWords(of({ kind: "url" }))).toBe("Link");
   });
 
+  it("reads application/octet-stream as no type: the extension, else no type word", () => {
+    const octet = "application/octet-stream";
+    expect(kindWords(of({ kind: "file", mime: octet, fileName: "reel.mkv" }))).toBe("File · MKV");
+    expect(kindWords(of({ kind: "file", mime: octet, fileName: "README" }))).toBe("File");
+    expect(kindWords(of({ kind: "file", mime: "application/zip", fileName: "a.bin" }))).toBe(
+      "File · ZIP",
+    );
+  });
+
   it("never lets a hostile type through", () => {
     const word = kindWords(of({ mime: `image/\u202Epng${"x".repeat(100)}` }));
     expect(word).not.toMatch(/\u202E/u);

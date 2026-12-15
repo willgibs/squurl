@@ -16,6 +16,15 @@ const base = {
 } as unknown as Item;
 
 describe("itemLabel", () => {
+  it("names a link or a post with no title by its address, a titled one by its title", () => {
+    const url = "https://www.example.com/type-specimens?ref=1";
+    const link = { ...base, kind: "url", url, sourceUrl: url } as Item;
+    expect(itemLabel(link)).toBe("example.com/type-specimens");
+    expect(itemLabel({ ...link, kind: "post" } as Item)).toBe("example.com/type-specimens");
+    expect(itemLabel({ ...link, title: "Type specimens" } as Item)).toBe("Type specimens");
+    expect(itemLabel({ ...link, sourceTitle: "Specimens" } as Item)).toBe("Specimens");
+  });
+
   it("prefers the title, then the source page, then the file name", () => {
     expect(itemLabel({ ...base, title: " Poster ", sourceTitle: "Page" })).toBe("Poster");
     expect(itemLabel({ ...base, sourceTitle: "Page", fileName: "a.png" })).toBe("Page");

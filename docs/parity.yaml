@@ -261,10 +261,13 @@ rows:
       - "a toolbar that rolls away on scroll"
     lane: ui
     status: done
-    note: "Layout at 50,000, windowing, keyboard focus, selection and the lasso are tested; a card shows its record's color while its picture is held, then the picture over it (held-thumbs.spec.ts)."
+    note: "Layout at 50,000, windowing, keyboard focus, selection and the lasso are tested; a card shows its record's color while its picture is held, then the picture over it (held-thumbs.spec.ts). A save without a picture (a note, a link, a file, a video with no frame) shows its own words on the card's ground (cards-without-pictures.spec.ts)."
     tests:
       - apps/workbench/tests/interaction/grid.spec.ts
       - apps/workbench/tests/interaction/held-thumbs.spec.ts
+      - apps/workbench/tests/interaction/cards-without-pictures.spec.ts
+      - packages/app/src/grid/face.test.ts
+      - packages/app/src/shell/cardWords.test.ts
       - packages/app/src/grid/layout.test.ts
       - packages/app/src/grid/window.test.ts
       - packages/app/src/grid/controller.test.ts

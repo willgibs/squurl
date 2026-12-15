@@ -153,6 +153,11 @@ export class GridController<Id, R> {
    * the library's size.
    */
   readonly imageLoaded = new Set<Id>();
+  /**
+   * The address whose image failed to load, by id (lane KC1): the card shows its words instead.
+   * Kept by address, so a new one (after `media.ready`) is asked for once more. Bounded as above.
+   */
+  readonly imageFailed = new Map<Id, string>();
   private lastScroll = { t: 0, top: 0 };
   private settleTimer = 0;
   private retryTimer = 0;
@@ -325,6 +330,7 @@ export class GridController<Id, R> {
     if (had.all || had.set.size > 0) this.callbacks.onSelectionChange?.(this.sel.selection);
     this.lasso = null;
     this.imageLoaded.clear();
+    this.imageFailed.clear();
     this.visible = [];
     this.records = null;
     if (!source) {
@@ -529,6 +535,7 @@ export class GridController<Id, R> {
     }
     if (this.hiddenId !== null && !next.has(this.hiddenId)) this.hiddenId = null;
     for (const id of this.imageLoaded) if (!next.has(id)) this.imageLoaded.delete(id);
+    for (const id of this.imageFailed.keys()) if (!next.has(id)) this.imageFailed.delete(id);
 
     // 5. Survivors fly from where they were; newcomers fade in.
     const from = new Map<number, Rect>();
@@ -740,6 +747,21 @@ export class GridController<Id, R> {
         break;
       }
     }
+  }
+
+  /** The image at `src` failed to load: the card redraws with its words (when it has some). */
+  markFailed(id: Id, src: string): void {
+    const failed = this.imageFailed;
+    if (failed.get(id) === src) return;
+    failed.delete(id);
+    failed.set(id, src);
+    if (failed.size > IMAGE_MEMORY) {
+      for (const old of failed.keys()) {
+        failed.delete(old);
+        break;
+      }
+    }
+    this.emit();
   }
 
   /** Scrolls so that layout y range [y, y + h] is in view. Writes, never reads. */

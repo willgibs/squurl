@@ -103,6 +103,7 @@ import { type AgentsAtWorkOptions, useAgentsAtWork } from "./AgentsPopover.tsx";
 import { useAnnouncer } from "./Announcer.tsx";
 import { arrivedWhileClosed, createArrivalRun, seenCounts } from "./arrivals.ts";
 import { CollectionLineContent, useCollectionMarks } from "./CollectionMark.tsx";
+import { cardWordsOf } from "./cardWords.tsx";
 import { copyPictures } from "./clipboard.ts";
 import { addedWords } from "./details.ts";
 import {
@@ -2410,6 +2411,8 @@ export function Shell({
   }, [act, client, focusId, takeFocusItem, toast, manageTags]);
 
   const imageOf = useCallback((r: Item) => mediaOf(r, "card"), [mediaOf]);
+  // A save without a picture shows its own words, laid out for the card size (lane KC1).
+  const wordsOf = useCallback((r: Item) => cardWordsOf(r, size), [size]);
   // The item's size as stated (0 by 0 when unknown; the zoom model sizes that itself, where the
   // grid's natural size would make it a 1 px file).
   const statedSize = useCallback((id: ItemID): Size => {
@@ -2630,6 +2633,7 @@ export function Shell({
               options={line ? LINED_GRID_OPTIONS : GRID_OPTIONS}
               imageOf={imageOf}
               labelOf={cardLabel}
+              wordsOf={wordsOf}
               missingOf={missingIds.size > 0 ? isMissing : undefined}
               missingIcon={MISSING_MARK}
               {...(inTrash
