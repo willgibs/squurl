@@ -406,3 +406,46 @@ test("Tab completes a suggestion once, then leaves the field; Shift-Tab always l
   await page.keyboard.press("Shift+Tab");
   await expect(search).not.toBeFocused();
 });
+
+/** The ring round a card (its ::before), as drawn: "none" when it is not there. */
+const cardRing = (target: Locator) =>
+  target.evaluate((el) => {
+    const s = getComputedStyle(el, "::before");
+    return Number(s.opacity) === 0 ? "none" : s.boxShadow;
+  });
+
+test("a card focused by a key wears the focus ring", async ({ page, browserName }) => {
+  await shell(page);
+  await tabTo(page, browserName, card(page, 1));
+  await expect.poll(() => cardRing(card(page, 1))).toMatch(/inset/);
+});
+
+test("with the pointer alone no card wears the focus ring; the next key brings it back", async ({
+  page,
+}) => {
+  await shell(page);
+  // Pressed but not yet selected is when the ring would show: a selected card has its own.
+  for (const n of [1, 2]) {
+    const box = await card(page, n).boundingBox();
+    if (!box) throw new Error("no card");
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await expect(card(page, n)).toBeFocused();
+    expect(await cardRing(card(page, n))).not.toMatch(/inset/);
+    await page.mouse.move(x + 40, y + 40, { steps: 5 });
+    expect(await cardRing(card(page, n))).not.toMatch(/inset/);
+    await page.mouse.up();
+  }
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".sq-grid-card:focus")).toHaveCount(1);
+  await expect.poll(() => cardRing(page.locator(".sq-grid-card:focus"))).toMatch(/inset/);
+});
+
+test("samples opened by the pointer show no focus ring", async ({ page }) => {
+  await shell(page, "app-first-launch--empty");
+  await page.getByRole("button", { name: "Try the sample library" }).click();
+  await expect(card(page, 1)).toBeVisible();
+  expect(await cardRing(card(page, 1))).not.toMatch(/inset/);
+});
