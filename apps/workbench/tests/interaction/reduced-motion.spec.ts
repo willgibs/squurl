@@ -17,6 +17,17 @@ async function watch(page: Page, selector: string): Promise<() => Promise<string
     w.__watching = true;
     const first = new Map<Element, string>();
     const moving = /^(transform|translate|scale|rotate|left|top|right|bottom|inset|width|height)$/;
+    // A loaded machine can draw no frame during a short flight, so what starts is kept as well.
+    const started: Animation[] = [];
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function (...args) {
+      const a = animate.apply(this, args);
+      started.push(a);
+      return a;
+    };
+    document.addEventListener("transitionrun", () => started.push(...document.getAnimations()), {
+      capture: true,
+    });
     const frame = () => {
       for (const el of document.querySelectorAll(sel)) {
         const r = el.getBoundingClientRect();
@@ -26,7 +37,7 @@ async function watch(page: Page, selector: string): Promise<() => Promise<string
         if (was === undefined) first.set(el, box);
         else if (was !== box) w.__moved.push(`${sel} box ${was} -> ${box}`);
       }
-      for (const a of document.getAnimations()) {
+      for (const a of [...started.splice(0), ...document.getAnimations()]) {
         const effect = a.effect as KeyframeEffect | null;
         const target = effect?.target as Element | null;
         for (const k of effect?.getKeyframes() ?? []) {

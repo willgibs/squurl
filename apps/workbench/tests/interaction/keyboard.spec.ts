@@ -107,6 +107,21 @@ async function tabTo(page: Page, browserName: string, target: Locator, max = 60)
   await expect(target).toBeFocused();
 }
 
+/**
+ * Arrows down an open menu to `item`. The menu takes focus a frame or more after it opens, and a
+ * key sent before then is lost, so each press waits until focus is on one of its items.
+ */
+async function arrowTo(page: Page, item: Locator): Promise<void> {
+  await expect(item).toBeVisible();
+  const menu = page.getByRole("menu").filter({ has: item }).last();
+  for (let i = 0; i < 30; i++) {
+    await expect.poll(() => menu.evaluate((el) => el.contains(document.activeElement))).toBe(true);
+    if (await item.evaluate((el) => el === document.activeElement)) return;
+    await page.keyboard.press("ArrowDown");
+  }
+  await expect(item).toBeFocused();
+}
+
 const grid = (page: Page) => page.getByRole("listbox", { name: "Library" });
 const card = (page: Page, n: number) => page.locator(`.sq-grid [aria-posinset='${n}']`);
 
@@ -228,15 +243,7 @@ test("menus: opened by Return and Shift-F10, worked by arrows, Escape back to th
   const menu = page.getByRole("menu");
   await expect(menu).toBeVisible();
   await expect(menu.getByRole("menuitemradio", { name: "Large" })).toBeVisible();
-  for (let i = 0; i < 20; i++) {
-    if (
-      await menu
-        .getByRole("menuitemradio", { name: "Large" })
-        .evaluate((el) => el === document.activeElement)
-    )
-      break;
-    await page.keyboard.press("ArrowDown");
-  }
+  await arrowTo(page, page.getByRole("menuitemradio", { name: "Large" }));
   await page.keyboard.press("Enter");
   await expect(menu).toHaveCount(0);
   await expect(view).toBeFocused();
@@ -296,16 +303,10 @@ test("a dialog from a card's menu: every control reached, Escape back to the car
   await tabTo(page, browserName, first);
   await page.keyboard.press("Shift+F10");
   const add = page.getByRole("menuitem", { name: "Add to collection" });
-  for (let i = 0; i < 20; i++) {
-    if (await add.evaluate((el) => el === document.activeElement)) break;
-    await page.keyboard.press("ArrowDown");
-  }
+  await arrowTo(page, add);
   await page.keyboard.press("ArrowRight");
   const create = page.getByRole("menuitem", { name: "New collection…" });
-  for (let i = 0; i < 20; i++) {
-    if (await create.evaluate((el) => el === document.activeElement)) break;
-    await page.keyboard.press("ArrowDown");
-  }
+  await arrowTo(page, create);
   await page.keyboard.press("Enter");
   const ask = page.getByRole("dialog", { name: "New collection" });
   await expect(ask.getByRole("textbox", { name: "Collection name" })).toBeFocused();
