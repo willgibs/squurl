@@ -17,6 +17,8 @@ export interface PaletteCommand {
   icon?: LucideIcon;
   /** Listed only while this says so (read each time the palette lists commands). */
   available?: () => boolean;
+  /** A command that turns something on and off: whether it is on (read as `available` is). */
+  checked?: () => boolean;
   /**
    * Runs after the palette has closed and given focus back, so a command may move focus.
    */
@@ -102,6 +104,9 @@ export function usePaletteCommands(commands: readonly PaletteCommand[]): void {
           const now = latest.current.find((x) => x.id === c.id);
           return now?.available?.() ?? true;
         },
+        ...(c.checked
+          ? { checked: () => latest.current.find((x) => x.id === c.id)?.checked?.() ?? false }
+          : {}),
         run: () => latest.current.find((x) => x.id === c.id)?.run(),
       }),
     );

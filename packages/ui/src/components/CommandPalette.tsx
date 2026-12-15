@@ -1,4 +1,4 @@
-import { Search, X } from "lucide-react";
+import { Check, Search, X } from "lucide-react";
 import {
   type KeyboardEvent,
   type ReactElement,
@@ -24,6 +24,8 @@ export interface PaletteOption {
   leading?: ReactNode;
   /** Key caps at the end of the row (commands), e.g. ["⌘", "1"]. */
   shortcut?: readonly string[];
+  /** A row that turns something on and off: whether it is on (the menus' check at its end). */
+  checked?: boolean;
   /** Shown with ↵ at the end of the row while it is the active row, e.g. "Open". */
   hint?: string;
   /** A 40 px row (commands) instead of 48 px. */
@@ -324,6 +326,7 @@ export function CommandPalette({
                       id={optionId(o.id)}
                       role="option"
                       aria-selected={on}
+                      aria-checked={o.checked}
                       className="sq-palette-option"
                       data-compact={o.compact ? "" : undefined}
                       onPointerMove={() => {
@@ -341,7 +344,13 @@ export function CommandPalette({
                       ) : (
                         <Title text={o.title} match={o.plain ? undefined : match} />
                       )}
-                      {o.shortcut ? (
+                      {o.checked ? (
+                        <span className="sq-palette-end">
+                          <span className="sq-menu-check" aria-hidden="true">
+                            <Icon icon={Check} size={14} />
+                          </span>
+                        </span>
+                      ) : o.shortcut ? (
                         <span className="sq-palette-end">
                           <span className="sq-kbd-group" aria-hidden="true">
                             {o.shortcut.map((k) => (

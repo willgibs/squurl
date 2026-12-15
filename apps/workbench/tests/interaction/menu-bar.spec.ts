@@ -54,6 +54,7 @@ test("every page item is described once the page has loaded, enabled exactly whe
     "selection.none": "Deselect All:false",
     "view.search": "Find…:true",
     "order.alike": "Most Alike:false",
+    "order.nearest_color": "Closest Color:false",
     "order.newest": "Newest First:true:checked",
     "order.oldest": "Oldest First:true",
     "kinds.all": "All Kinds:true:checked",
@@ -70,9 +71,10 @@ test("every page item is described once the page has loaded, enabled exactly whe
     "focus.inspector": "Show Inspector:false",
     "rail.toggle": "Hide Sidebar:true",
     "palette.open": "Command Palette…:true",
-    "mode.library": "Library:false",
+    // Go checks where the window is and dims nothing for being current (FX3 decision 8).
+    "mode.library": "Library:true:checked",
     "mode.collections": "Collections:true",
-    "view.all": "All:true",
+    "view.all": "All:true:checked",
     "view.inbox": "Inbox:true",
     "view.hidden": "Hidden:true",
     "view.trash": "Trash:true",
@@ -85,7 +87,7 @@ test("every page item is described once the page has loaded, enabled exactly whe
   await expect.poll(() => item(page, "selection.none")).toBe("Deselect All:true");
   await expect.poll(() => item(page, "selection.trash")).toBe("Move to Trash:true");
   expect(await item(page, "item.openFocused")).toBe("Open:true");
-  // Under a dialog (Settings) nothing acts on the library; Hide Sidebar stays as built.
+  // Under a dialog (Settings) nothing acts on the library, Hide Sidebar included, as ⌃⌘S.
   await page.keyboard.press("ControlOrMeta+Comma");
   await expect(page.getByRole("dialog")).toBeVisible();
   await expect
@@ -94,7 +96,8 @@ test("every page item is described once the page has loaded, enabled exactly whe
         .filter(([, v]) => v.includes(":true"))
         .map(([k]) => k),
     )
-    .toEqual(["rail.toggle"]);
+    .toEqual([]);
+  expect(await item(page, "rail.toggle")).toBe("Hide Sidebar:false");
 });
 
 test("the page says editing while the search has focus, and not after", async ({ page }) => {
@@ -131,7 +134,7 @@ test("a chosen item acts as the built control does: Trash, Oldest First, Deselec
   await expect.poll(() => item(page, "selection.none")).toBe("Deselect All:false");
 });
 
-test("Go › Collections switches the window; then Collections is disabled and Library enabled", async ({
+test("Go › Collections switches the window; Go checks where it is and dims neither", async ({
   page,
 }) => {
   await open(page);
@@ -139,12 +142,22 @@ test("Go › Collections switches the window; then Collections is disabled and L
   await expect(
     page.getByRole("navigation", { name: "Mode" }).getByRole("link", { name: "Collections" }),
   ).toHaveAttribute("aria-current", "page");
-  await expect.poll(() => item(page, "mode.collections")).toBe("Collections:false");
+  await expect.poll(() => item(page, "mode.collections")).toBe("Collections:true:checked");
   expect(await item(page, "mode.library")).toBe("Library:true");
+  // In Collections no place is checked.
+  for (const id of ["view.all", "view.inbox", "view.hidden", "view.trash"])
+    expect(await item(page, id)).not.toContain(":checked");
   // The View menu's choices are the library's: disabled here, as the window has no View menu.
   expect(await item(page, "order.newest")).toBe("Newest First:false:checked");
   await choose(page, "mode.library");
-  await expect.poll(() => item(page, "mode.library")).toBe("Library:false");
+  await expect.poll(() => item(page, "mode.library")).toBe("Library:true:checked");
+  expect(await item(page, "view.all")).toBe("All:true:checked");
+  await choose(page, "view.trash");
+  await expect.poll(() => item(page, "view.trash")).toBe("Trash:true:checked");
+  expect(await item(page, "view.all")).toBe("All:true");
+  // Choosing the page that shows changes nothing.
+  await choose(page, "mode.library");
+  await expect(railLink(page, "Trash")).toHaveAttribute("aria-current", "page");
 });
 
 test("editing follows every text field: a field in Settings, a new collection's name, the note; never left on after a field goes", async ({

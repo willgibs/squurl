@@ -42,6 +42,8 @@ interface Setup {
   start: (ids: Ids) => InitialState | Promise<InitialState>;
   /** Open the palette with Cmd+K once the grid has settled. */
   palette?: boolean;
+  /** Typed in the palette once it is open, and the row it waits for (its title's start). */
+  typed?: { text: string; until: string };
 }
 interface Ids {
   tag(name: string): Promise<Condition>;
@@ -60,7 +62,13 @@ const settled = () =>
   !document.querySelector(".sq-shell [data-settling]:not([data-story-driving])") &&
   !document.querySelector(".sq-shell[data-settling]");
 
-function SearchPaletteStory({ titles = [], readings = [], start, palette }: Setup): ReactElement {
+function SearchPaletteStory({
+  titles = [],
+  readings = [],
+  start,
+  palette,
+  typed,
+}: Setup): ReactElement {
   const [env, setEnv] = useState<{
     client: CoreClient;
     host: HostServices;
@@ -143,6 +151,19 @@ function SearchPaletteStory({ titles = [], readings = [], start, palette }: Setu
         await until(() =>
           /^Show /.test(document.querySelector(".sq-palette [role='option']")?.textContent ?? ""),
         );
+        if (typed) {
+          const field = await until(() =>
+            document.querySelector<HTMLInputElement>(".sq-palette [role='combobox']"),
+          );
+          const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+          set?.call(field, typed.text);
+          field.dispatchEvent(new Event("input", { bubbles: true }));
+          await until(() =>
+            [...document.querySelectorAll(".sq-palette [role='option']")].some((o) =>
+              o.textContent?.startsWith(typed.until),
+            ),
+          );
+        }
       } else if (readings.length > 0) {
         await until(() => document.querySelector(".sq-grid-card[aria-description]"));
       }
@@ -212,5 +233,29 @@ export const PaletteInCollection: Story = {
       view: `collection:${ids.collection}` as never,
       conditions: [await ids.tag("poster")],
     }),
+  },
+};
+
+/** FX3: a row that turns a kind on and off carries the menus' check at its end while it is on. */
+export const PaletteKindOn: Story = {
+  args: {
+    palette: true,
+    typed: { text: "Show:", until: "Show: Images" },
+    start: () => ({ kinds: ["image"] }),
+  },
+};
+
+/** FX3 at the window's smallest, 720 by 500: the check sits in the row's end. */
+export const PaletteKindOnFolded: Story = {
+  ...PaletteKindOn,
+  tags: ["snap-width-720", "snap-height-500"],
+};
+
+/** FX3: under a Color chip the Order's rows hold Closest color, after Most alike's place. */
+export const PaletteClosestColor: Story = {
+  args: {
+    palette: true,
+    typed: { text: "Order:", until: "Order: Closest color" },
+    start: () => ({ conditions: [{ type: "color", color: 0xf05a28 }] }),
   },
 };

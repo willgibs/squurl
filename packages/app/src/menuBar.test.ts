@@ -65,6 +65,7 @@ function registered(): Set<string> {
     toggleInspector: none,
     order: () => "newest",
     alike: no,
+    closest: no,
     setOrder: none,
     kinds: () => [],
     setKinds: none,
@@ -87,23 +88,47 @@ it("names a registered command for every item, and the shell's menu has exactly 
   expect(new Set(named)).toEqual(new Set(Object.keys(MENU_BAR)));
 });
 
-it("checks the View menu's choices as the window's View menu does", () => {
-  const checks = viewChecks("oldest", ["gif", "video"], "large");
-  const on = Object.entries(checks)
+const checkedIn = (turns: ReturnType<typeof viewChecks>) =>
+  Object.entries(turns)
     .filter(([, t]) => t.checked)
     .map(([id]) => id);
-  expect(on).toEqual(["order.oldest", "kinds.gif", "kinds.video", "cards.large"]);
-  expect(Object.keys(checks)).toHaveLength(3 + 8 + 3);
-  expect(viewChecks("alike", [], "small")).toMatchObject({
+
+it("checks the View menu's choices as the window's View menu does", () => {
+  const checks = viewChecks("oldest", ["gif", "video"], "large", "library", "all");
+  expect(checkedIn(checks)).toEqual([
+    "order.oldest",
+    "kinds.gif",
+    "kinds.video",
+    "cards.large",
+    "mode.library",
+    "view.all",
+  ]);
+  expect(Object.keys(checks)).toHaveLength(4 + 8 + 3 + 2 + 4);
+  expect(viewChecks("alike", [], "small", "library", "all")).toMatchObject({
     "order.alike": { checked: true },
     "kinds.all": { checked: true },
     "cards.small": { checked: true },
   });
-  // Under a Color chip ("Closest color", not in the menu bar) no order is checked.
-  const color = viewChecks("nearest_color", [], "medium");
-  expect(Object.entries(color).filter(([id, t]) => id.startsWith("order.") && t.checked)).toEqual(
-    [],
-  );
+  // Under a Color chip the Order holds Closest Color, checked while it is the order.
+  const color = viewChecks("nearest_color", [], "medium", "library", "all");
+  expect(checkedIn(color).filter((id) => id.startsWith("order."))).toEqual(["order.nearest_color"]);
+  expect(viewChecks("newest", [], "medium", "library", "all")["order.nearest_color"]).toEqual({
+    checked: false,
+  });
+});
+
+it("checks in Go the page that shows and the Library's place, and no place elsewhere", () => {
+  const go = (mode: string, view: string) =>
+    checkedIn(viewChecks("newest", [], "medium", mode, view)).filter(
+      (id) => id.startsWith("mode.") || id.startsWith("view."),
+    );
+  expect(go("library", "all")).toEqual(["mode.library", "view.all"]);
+  expect(go("library", "trash")).toEqual(["mode.library", "view.trash"]);
+  expect(go("library", "collection:c1")).toEqual(["mode.library"]);
+  expect(go("library", "tag:t1")).toEqual(["mode.library"]);
+  expect(go("collections", "all")).toEqual(["mode.collections"]);
+  // Find… is not a place.
+  expect(viewChecks("newest", [], "medium", "library", "all")["view.search"]).toBeUndefined();
 });
 
 it("enables an item exactly when its command can run, never with no library or under a dialog", () => {
@@ -112,12 +137,29 @@ it("enables an item exactly when its command can run, never with no library or u
   const open = menuStates(view, can, false);
   expect(open["view.trash"]?.enabled).toBe(true);
   expect(open["history.undo"]?.enabled).toBe(false);
+  // Under a dialog nothing runs, Hide Sidebar included, in both its titles (as ⌃⌘S does not).
   const dialog = menuStates(view, can, true);
-  expect(Object.entries(dialog).filter(([, s]) => s.enabled)).toEqual([
-    ["rail.toggle", { enabled: true }],
-  ]);
+  expect(Object.values(dialog).some((s) => s.enabled)).toBe(false);
+  const hidden = menuStates({ ...view, turns: { "rail.toggle": { on: true } } }, can, true);
+  expect(hidden["rail.toggle"]).toEqual({ on: true, enabled: false });
+  expect(menuItems(hidden).find((i) => i.command === "rail.toggle")).toMatchObject({
+    title: "Show Sidebar",
+    enabled: false,
+  });
   const closed = menuStates({ ...view, closed: true }, can, false);
   expect(Object.values(closed).some((s) => s.enabled)).toBe(false);
+});
+
+it("never dims Go's page for being the one that shows (the palette hides its row, as built)", () => {
+  const view = { closed: false, editing: false, turns: {} };
+  const library = (id: string) => id !== "mode.library";
+  const states = menuStates(view, library, false);
+  expect(states["mode.library"]?.enabled).toBe(true);
+  expect(states["mode.collections"]?.enabled).toBe(true);
+  expect(menuStates(view, library, true)["mode.library"]?.enabled).toBe(false);
+  expect(menuStates({ ...view, closed: true }, library, false)["mode.library"]?.enabled).toBe(
+    false,
+  );
 });
 
 it("names the default app in File › Open in, cleaned and short enough for the menu", () => {

@@ -64,6 +64,7 @@ import Testing
         #expect(
             rows(menu.items[3].submenu) == [
                 "# Order", "Most Alike · pageCommand: · order.alike",
+                "Closest Color · pageCommand: · order.nearest_color",
                 "Newest First · pageCommand: · order.newest",
                 "Oldest First · pageCommand: · order.oldest", "-",
                 "# Show", "All Kinds · pageCommand: · kinds.all",
@@ -99,11 +100,11 @@ import Testing
             let ours = item.action.map { MainMenu.Actions.shared.responds(to: $0) } ?? false
             #expect((item.target === MainMenu.Actions.shared) == ours, "\(item.title)")
         }
-        // Shown only sometimes: Restart to Update, Most Alike, Window › Squurl.
+        // Shown only sometimes: Restart to Update, Most Alike, Closest Color, Window › Squurl.
         let hidden = menu.items.flatMap { $0.submenu?.items ?? [] }.filter(\.isHidden)
         #expect(
             hidden.map { $0.isSeparatorItem ? "-" : $0.title } == [
-                "Restart to Update", "Most Alike", "Squurl", "-",
+                "Restart to Update", "Most Alike", "Closest Color", "Squurl", "-",
             ])
     }
 
@@ -296,13 +297,13 @@ import Testing
         #expect(Set(items.compactMap { $0.representedObject as? String }) == MainMenu.pageCommands)
         #expect(items.count == MainMenu.pageCommands.count, "each command once")
         for item in items { #expect(!target.validateMenuItem(item), "\(item.title)") }
-        try describe(MainMenu.pageCommands, checked: ["order.oldest", "kinds.gif", "cards.large"])
+        let on: Set = ["order.oldest", "kinds.gif", "cards.large", "mode.library", "view.all"]
+        try describe(MainMenu.pageCommands, checked: on)
         for item in items {
             let id = try #require(item.representedObject as? String)
             #expect(target.validateMenuItem(item), "\(id)")
             #expect(item.title == "T \(id)")
-            let on = ["order.oldest", "kinds.gif", "cards.large"].contains(id)
-            #expect(item.state == (on ? .on : .off), "\(id)")
+            #expect(item.state == (on.contains(id) ? .on : .off), "\(id)")
         }
         try describe(MainMenu.pageCommands, enabled: false)
         for item in items { #expect(!target.validateMenuItem(item)) }
@@ -361,6 +362,51 @@ import Testing
         #expect(!alike.isHidden)
         try describe(["order.alike"], enabled: false)
         #expect(alike.isHidden)
+        // Closest Color the same: under a Color chip only, in Most Alike's place.
+        let closest = try #require(pageItems(menu).first { $0.title == "Closest Color" })
+        #expect(closest.isHidden)
+        try describe(["order.nearest_color"], checked: ["order.nearest_color"])
+        #expect(!closest.isHidden && closest.state == .on)
+        try describe(["order.nearest_color"], enabled: false)
+        #expect(closest.isHidden)
+    }
+
+    /// The app's items carry a symbol as the system's do; the system's items are left to it, and
+    /// an item that carries a check has none.
+    @Test func theAppsItemsCarryTheirSymbols() throws {
+        defer { MainMenu.Actions.shared.reset() }
+        let symbols: [String: String] = [
+            "About Squurl": "info.circle", "Check for Updates…": "arrow.down.circle",
+            "Restart to Update": "arrow.clockwise", "Settings…": "gearshape",
+            "New Collection": "folder.badge.plus", "Add…": "plus",
+            "Open": "arrow.up.forward.square", "Show in Finder": "folder",
+            "Open in Default App": "arrow.up.forward.app", "Move to Trash": "trash",
+            "Undo": "arrow.uturn.backward", "Select All": "checkmark.circle",
+            "Find…": "magnifyingglass", "Show Inspector": "sidebar.right",
+            "Hide Sidebar": "sidebar.left", "Command Palette…": "command",
+            "Squurl Help": "questionmark.circle", "What’s New": "sparkles",
+            "Sample Library": "photo.on.rectangle",
+        ]
+        for name in Set(symbols.values) {
+            #expect(
+                NSImage(systemSymbolName: name, accessibilityDescription: nil) != nil, "\(name)")
+        }
+        let menu = MainMenu.make()
+        var seen: Set<String> = []
+        for item in menu.items.flatMap({ $0.submenu?.items ?? [] }) where !item.isSeparatorItem {
+            guard let name = symbols[item.title] else {
+                // The system gives its own items theirs; the app's other items have none.
+                if item.target === MainMenu.Actions.shared {
+                    #expect(item.image == nil, "\(item.title)")
+                }
+                continue
+            }
+            seen.insert(item.title)
+            let want = try #require(MainMenu.symbolImage(name))
+            let image = try #require(item.image, "\(item.title)")
+            #expect(image.tiffRepresentation == want.tiffRepresentation, "\(item.title): \(name)")
+        }
+        #expect(seen == Set(symbols.keys))
     }
 
     @Test func windowSquurlShowsOnlyWhileTheWindowIsClosed() throws {

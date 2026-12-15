@@ -172,13 +172,16 @@ public enum MainMenu {
         var whileEditing: Selector?
         /// Shown only while the page says it can run (View › Most Alike).
         var hiddenWhenOff = false
+        /// The SF Symbol beside its title, as the system draws one beside its own items; none
+        /// for an item that carries a check.
+        var symbol: String?
     }
 
     private static func page(
         _ command: String, _ title: String, _ key: String = "",
-        _ modifiers: NSEvent.ModifierFlags = .command
+        _ modifiers: NSEvent.ModifierFlags = .command, symbol: String? = nil
     ) -> PageItem {
-        PageItem(command: command, title: title, key: key, modifiers: modifiers)
+        PageItem(command: command, title: title, key: key, modifiers: modifiers, symbol: symbol)
     }
 
     /// The items that act on saves: disabled while a text field has focus (it keeps ⌘⌫ and ⌘A).
@@ -189,22 +192,27 @@ public enum MainMenu {
 
     /// File's page items, in groups (a separator between two).
     static let fileItems: [[PageItem]] = [
-        [page("collection.new", "New Collection", "n"), page("library.add", "Add…")],
         [
-            page("item.openFocused", "Open"), page("selection.reveal", "Show in Finder"),
-            page("selection.openFile", "Open in Default App"),
+            page("collection.new", "New Collection", "n", symbol: "folder.badge.plus"),
+            page("library.add", "Add…", symbol: "plus"),
         ],
-        [page("selection.trash", "Move to Trash", "\u{8}")],
+        [
+            page("item.openFocused", "Open", symbol: "arrow.up.forward.square"),
+            page("selection.reveal", "Show in Finder", symbol: "folder"),
+            page("selection.openFile", "Open in Default App", symbol: "arrow.up.forward.app"),
+        ],
+        [page("selection.trash", "Move to Trash", "\u{8}", symbol: "trash")],
     ]
 
     static let undoItem = PageItem(
-        command: "history.undo", title: "Undo", key: "z", whileEditing: Selector(("undo:")))
+        command: "history.undo", title: "Undo", key: "z", whileEditing: Selector(("undo:")),
+        symbol: "arrow.uturn.backward")
     static let selectAllItem = PageItem(
         command: "selection.all", title: "Select All", key: "a",
-        whileEditing: #selector(NSText.selectAll(_:)))
+        whileEditing: #selector(NSText.selectAll(_:)), symbol: "checkmark.circle")
     static let editItems: [PageItem] = [
         undoItem, selectAllItem, page("selection.none", "Deselect All"),
-        page("view.search", "Find…", "f"),
+        page("view.search", "Find…", "f", symbol: "magnifyingglass"),
     ]
 
     /// View's groups under their section headers (macOS 14 and later; the app needs 26).
@@ -213,6 +221,8 @@ public enum MainMenu {
             "Order",
             [
                 PageItem(command: "order.alike", title: "Most Alike", hiddenWhenOff: true),
+                PageItem(
+                    command: "order.nearest_color", title: "Closest Color", hiddenWhenOff: true),
                 page("order.newest", "Newest First"), page("order.oldest", "Oldest First"),
             ]
         ),
@@ -235,14 +245,16 @@ public enum MainMenu {
     ]
     static let viewItems: [[PageItem]] = [
         [
-            page("focus.inspector", "Show Inspector", "i"),
-            page("rail.toggle", "Hide Sidebar", "s", [.control, .command]),
+            page("focus.inspector", "Show Inspector", "i", symbol: "sidebar.right"),
+            page("rail.toggle", "Hide Sidebar", "s", [.control, .command], symbol: "sidebar.left"),
         ],
-        [page("palette.open", "Command Palette…", "k")],
+        [page("palette.open", "Command Palette…", "k", symbol: "command")],
     ]
 
     /// Help's page items, after What's New: the sample library, tried and left (round 14).
-    static let helpItems: [PageItem] = [page("library.sample", "Sample Library")]
+    static let helpItems: [PageItem] = [
+        page("library.sample", "Sample Library", symbol: "photo.on.rectangle")
+    ]
 
     /// Go: the window's two screens (Library has no key: "1" is the focused view's), then the
     /// rail's places in the rail's order.
@@ -269,15 +281,20 @@ public enum MainMenu {
         let actions = Actions.shared
 
         let app = NSMenu(title: appName)
-        app.addItem(targeted("About \(appName)", #selector(Actions.showAbout(_:))))
-        let check = targeted("Check for Updates…", #selector(Actions.checkForUpdates(_:)))
+        app.addItem(
+            targeted("About \(appName)", #selector(Actions.showAbout(_:)), symbol: "info.circle"))
+        let check = targeted(
+            "Check for Updates…", #selector(Actions.checkForUpdates(_:)),
+            symbol: "arrow.down.circle")
         check.isHidden = actions.updatesHidden
         app.addItem(check)
-        let restart = targeted("Restart to Update", #selector(Actions.restartToUpdate(_:)))
+        let restart = targeted(
+            "Restart to Update", #selector(Actions.restartToUpdate(_:)), symbol: "arrow.clockwise")
         restart.isHidden = actions.updatePhase() != .ready
         app.addItem(restart)
         app.addItem(.separator())
-        app.addItem(targeted("Settings…", #selector(Actions.showSettings(_:)), ","))
+        app.addItem(
+            targeted("Settings…", #selector(Actions.showSettings(_:)), ",", symbol: "gearshape"))
         app.addItem(.separator())
         let services = NSMenu(title: "Services")
         app.addItem(submenu: services, title: "Services")
@@ -342,8 +359,11 @@ public enum MainMenu {
         main.addItem(submenu: window, title: "Window")
 
         let help = NSMenu(title: "Help")
-        help.addItem(targeted("\(appName) Help", #selector(Actions.showHelp(_:))))
-        help.addItem(targeted("What’s New", #selector(Actions.showWhatsNew(_:))))
+        help.addItem(
+            targeted(
+                "\(appName) Help", #selector(Actions.showHelp(_:)), symbol: "questionmark.circle"))
+        help.addItem(
+            targeted("What’s New", #selector(Actions.showWhatsNew(_:)), symbol: "sparkles"))
         for page in helpItems { help.addItem(pageEntry(page)) }
         main.addItem(submenu: help, title: "Help")
 
@@ -525,16 +545,24 @@ public enum MainMenu {
     private static func pageEntry(_ page: PageItem) -> NSMenuItem {
         let entry = item(page.title, #selector(Actions.pageCommand(_:)), page.key, page.modifiers)
         entry.representedObject = page.command
+        entry.image = symbolImage(page.symbol)
         apply(to: entry)
         return entry
     }
 
-    private static func targeted(_ title: String, _ action: Selector, _ key: String = "")
-        -> NSMenuItem
-    {
+    private static func targeted(
+        _ title: String, _ action: Selector, _ key: String = "", symbol: String? = nil
+    ) -> NSMenuItem {
         let entry = item(title, action, key)
         entry.target = Actions.shared
+        entry.image = symbolImage(symbol)
         return entry
+    }
+
+    /// The system draws a symbol beside its own items on macOS 26 (the app's floor): the app's
+    /// items carry one too, so a menu reads as one list.
+    static func symbolImage(_ name: String?) -> NSImage? {
+        name.flatMap { NSImage(systemSymbolName: $0, accessibilityDescription: nil) }
     }
 
     /// Items have no target, so they go to the first responder (the web view, a text field).
