@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
+import { FRONT_TOAST } from "../../../../packages/ui/src/components/toastFront.ts";
 import { openStory } from "../helpers/story.ts";
 
 // Squurl's own updates (rounds 13, 16 and 18): Settings' Updates group, the note at the rail's
@@ -11,8 +12,7 @@ const heading = (page: Page, name: string) =>
 const calls = (page: Page, command: string) =>
   page.evaluate((c) => (window.__hostMock?.calls ?? []).filter(([k]) => k === c), command);
 const note = (page: Page) => page.locator(".sq-shell-rail-foot .sq-shell-update");
-const toast = (page: Page) =>
-  page.locator(".sq-toast:not([data-limited]):not([data-ending-style])");
+const toast = (page: Page) => page.locator(FRONT_TOAST);
 
 async function holdReturn(page: Page, control: Locator): Promise<void> {
   await control.focus();

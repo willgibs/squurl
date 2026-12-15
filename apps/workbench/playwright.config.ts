@@ -1,5 +1,10 @@
 import { createHash } from "node:crypto";
 import { defineConfig, devices } from "@playwright/test";
+import { staleBuild } from "./scripts/fresh-build.ts";
+
+// A build older than its sources would test the old bundle and pass: stop and name the fix.
+const stale = staleBuild();
+if (stale) throw new Error(stale);
 
 // One port per checkout, and never a running server: worktrees share the machine, and reusing
 // another checkout's server on a fixed port would test (and baseline) its build instead.

@@ -248,7 +248,7 @@ const versionLine = (page: Page) =>
       parts,
     };
   });
-const WHOLE = "Version ⁨1.0.0⁩ (⁨214⁩) · free, and stays on this Mac";
+const WHOLE = "Version \u20681.0.0\u2069 (\u2068214\u2069) · free, and stays on this Mac";
 
 test("About's line at the narrowest width breaks between its facts with no separator on either line", async ({
   page,

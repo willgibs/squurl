@@ -1,4 +1,5 @@
 import { expect as baseExpect, type Page, test } from "@playwright/test";
+import { FRONT_TOAST } from "../../../../packages/ui/src/components/toastFront.ts";
 import { openStory } from "../helpers/story.ts";
 
 // A dropped file that is already in the library says where it is (capture.duplicates): in the
@@ -95,7 +96,7 @@ test("a mix of places is one sentence of numbers", async ({ page }) => {
     ["kept.png", 16],
     ["binned.png", 15],
   ]);
-  const toast = page.locator(".sq-toast:not([data-limited]):not([data-ending-style])");
+  const toast = page.locator(FRONT_TOAST);
   await expect(toast).toHaveCount(1);
   await expect(toast).toContainText("Already in Squurl: 1 in your library, 1 in the Trash");
   await expect(page.getByText(/is already/)).toHaveCount(0);
@@ -113,7 +114,7 @@ test("a drop that adds one and meets one is one toast, and its Undo undoes the a
     ["fresh.png", 18],
     [odd, 17],
   ]);
-  const toast = page.locator(".sq-toast:not([data-limited]):not([data-ending-style])");
+  const toast = page.locator(FRONT_TOAST);
   await expect(toast).toHaveCount(1);
   await expect(toast.locator(".sq-toast-title")).toHaveText("Added 1 item");
   await expect(toast.locator(".sq-toast-description")).toHaveText(

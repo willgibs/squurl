@@ -808,7 +808,7 @@ export function Settings({
               // The name shortened as the built dialogs shorten one, and isolated (FSI ... PDI)
               // so its letters cannot reorder the sentence (as `deleteForeverTitle`).
               toasts.add({
-                title: `Stopped watching “⁨${cleanUntrustedText(f.name)}⁩”. What it added stays in your library.`,
+                title: `Stopped watching “\u2068${cleanUntrustedText(f.name)}\u2069”. What it added stays in your library.`,
                 actionProps: {
                   children: "Undo",
                   onClick: () => {

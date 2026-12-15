@@ -14,8 +14,8 @@ import {
 
 /** Friday 13 November 2026, 21:45 UTC (the stories' clock). */
 const NOW = Date.UTC(2026, 10, 13, 21, 45);
-const FSI = "⁨";
-const PDI = "⁩";
+const FSI = "\u2068";
+const PDI = "\u2069";
 const v = (s: string) => `${FSI}${s}${PDI}`;
 
 const IDLE: UpdateState = {
@@ -104,12 +104,12 @@ describe("Settings › General › Updates", () => {
   });
 
   it("a hostile version is cleaned, cut to 32 characters and isolated", () => {
-    const hostile = `‮1.1${"\u0007"}${"9".repeat(40)}`;
+    const hostile = `\u202E1.1${"\u0007"}${"9".repeat(40)}`;
     const shown = cleanUntrustedText(hostile, 32);
     expect(shown.length).toBeLessThanOrEqual(32);
     const title = at({ phase: "ready", available: hostile }).status.title;
     expect(title).toBe(`Squurl ${v(shown)} is ready`);
-    expect(title).not.toContain("‮");
+    expect(title).not.toContain("\u202E");
     expect(updateNote({ ...IDLE, phase: "ready", available: hostile }, new Set())?.title).toBe(
       title,
     );

@@ -6,10 +6,10 @@ describe("the picture-text caption", () => {
     expect(pictureCaption("HARBOR 26")).toBe("Text in the picture: “HARBOR 26”");
   });
   it("removes direction overrides, controls and invisible characters", () => {
-    expect(snippetText("‮evil‬ har​bor\u0007 ⁦x⁩")).toBe("evil harbor x");
+    expect(snippetText("\u202Eevil\u202C har\u200Bbor\u0007 \u2066x\u2069")).toBe("evil harbor x");
   });
   it("makes one line of several", () => {
-    expect(snippetText("Harbor\nFestival\r\n2026 end")).toBe("Harbor Festival 2026 end");
+    expect(snippetText("Harbor\nFestival\r\n2026\u2028end")).toBe("Harbor Festival 2026 end");
   });
   it("cuts a long snippet with an ellipsis, never inside an emoji", () => {
     const out = snippetText(`${"a".repeat(119)}👍🏽 more`);
@@ -29,6 +29,6 @@ describe("the picture-text caption", () => {
     expect(pictureCaption("")).toBeNull();
   });
   it("draws nothing for a snippet with nothing to show", () => {
-    expect(pictureCaption("​‮ ")).toBeNull();
+    expect(pictureCaption("\u200B\u202E ")).toBeNull();
   });
 });

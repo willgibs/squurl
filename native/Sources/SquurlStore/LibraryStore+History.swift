@@ -332,6 +332,9 @@ extension LibraryStore {
             "rev", "rid", "updated_at", "last_seen_at", "last_viewed_at", "view_count",
             "undone_by",
         ]
+        // Ingest's own tables and `items` columns are skipped (`ingestOwnedTables`,
+        // `ingestOwnedItemColumns` in LibraryStore+Ingest.swift): a new column or table that
+        // ingest writes must be added there, or this check refuses the undo.
         for (table, key, row) in expected.values where !ingestOwnedTables.contains(table) {
             let columns = key.keys.sorted()
             let clause = columns.map { "\($0.quotedDatabaseIdentifier) = ?" }

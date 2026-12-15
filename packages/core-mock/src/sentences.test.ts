@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { sentence } from "./sentences.ts";
 
 const a58 = "a".repeat(58);
-const family = "\u{1F468}‍\u{1F469}‍\u{1F467}";
+const family = "\u{1F468}\u200D\u{1F469}\u200D\u{1F467}";
 const flag = "\u{1F1E8}\u{1F1ED}";
 const accented = "é";
 

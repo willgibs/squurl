@@ -41,7 +41,8 @@ const settled = () =>
   !document.querySelector(".sq-shell[data-settling]");
 
 /** A tag name from outside: direction marks, a line break and far too long. */
-const HOSTILE = "‮an-unusually-long-tag-name​ that goes on\nand on past any chip, ⁦right⁩";
+const HOSTILE =
+  "\u202Ean-unusually-long-tag-name\u200B that goes on\nand on past any chip, \u2066right\u2069";
 
 /** Ids for names, making the tag on the first items when it is missing. */
 async function ids(client: CoreClient) {

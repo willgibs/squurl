@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { FRONT_TOAST } from "../../../../packages/ui/src/components/toastFront.ts";
 import { atRest, openStory } from "../helpers/story.ts";
 
 // The card's menu, complete (R17-3 A), and Move into, on the mock core with a recording stand-in
@@ -6,7 +7,7 @@ import { atRest, openStory } from "../helpers/story.ts";
 
 const PICTURE = "app-collections--item-menu-picture";
 const toast = (page: Page, text: string | RegExp) =>
-  page.locator(".sq-toast:not([data-limited]):not([data-ending-style])").filter({ hasText: text });
+  page.locator(FRONT_TOAST).filter({ hasText: text });
 const row = (page: Page, name: string | RegExp) =>
   page.getByRole("menu").getByRole("menuitem", { name, exact: typeof name === "string" });
 const calls = (page: Page, command: string) =>

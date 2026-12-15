@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { tabKey } from "../helpers/keys.ts";
 import { openStory } from "../helpers/story.ts";
 
 // A save whose file went missing (lane MF1). The stories' stand-in (src/shell/MissingFile.stories
@@ -170,14 +171,14 @@ test("put back by adding it again: media.ready asks again, the card unfades and 
   await expect(page.locator(".sq-grid-card[data-missing]")).toHaveCount(0);
 });
 
-/** Presses Tab until `target` has focus (at most `n` times); WebKit reaches buttons with Alt+Tab. */
+/** Presses Tab until `target` has focus (at most `n` times). */
 async function tabTo(
   page: Page,
   browserName: string,
   target: ReturnType<Page["locator"]>,
   n = 12,
 ): Promise<void> {
-  const tab = browserName === "webkit" ? "Alt+Tab" : "Tab";
+  const tab = tabKey(browserName);
   for (let i = 0; i < n; i++) {
     if (await target.evaluate((el) => el === document.activeElement)) return;
     await page.keyboard.press(tab);

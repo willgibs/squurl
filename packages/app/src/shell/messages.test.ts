@@ -224,7 +224,7 @@ describe("an agent at work", () => {
   });
 
   it("says who works, who is connected and when, with names isolated and shortened", () => {
-    const iso = (s: string) => `⁨${s}⁩`;
+    const iso = (s: string) => `\u2068${s}\u2069`;
     expect(agentsWorking([{ name: "Claude Desktop", command: "tags.add" }])).toBe(
       `${iso("Claude Desktop")} is tagging`,
     );

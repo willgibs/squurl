@@ -1,5 +1,6 @@
 // Choosing dates and forgetting recent searches (round 13, board 1, A).
 import { expect as baseExpect, type Page, test } from "@playwright/test";
+import { tabKey } from "../helpers/keys.ts";
 import { openStory, remountStory } from "../helpers/story.ts";
 
 const expect = baseExpect.configure({ timeout: 60_000 });
@@ -77,8 +78,7 @@ test("Choose dates… by keyboard: arrows, Page Up and Down, Return on a day, Es
 });
 
 test("Tab goes From, To, the month, Add", async ({ page, browserName }) => {
-  // WebKit, as Safari by default, Tabs only to fields; Option-Tab reaches buttons too.
-  const tab = browserName === "webkit" ? "Alt+Tab" : "Tab";
+  const tab = tabKey(browserName);
   await open(page, "picker-filled");
   await from(page).focus();
   await page.keyboard.press(tab);

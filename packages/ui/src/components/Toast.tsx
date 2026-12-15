@@ -6,7 +6,12 @@ import { IconButton } from "./Button.tsx";
 import { cleanUntrustedText } from "./untrusted.ts";
 import { Icon } from "./util.tsx";
 
-/** `const toast = useToast(); toast.add({ title: "Moved to Trash", actionProps: {…} })`. */
+export { FRONT_TOAST } from "./toastFront.ts";
+
+/**
+ * `const toast = useToast(); toast.add({ title: "Moved to Trash", actionProps: {…} })`. An `add`
+ * whose `id` is a toast still showing updates that toast in place.
+ */
 export function useToast(): ReturnType<typeof BaseToast.useToastManager> {
   return BaseToast.useToastManager();
 }
@@ -59,7 +64,7 @@ const cleanRun = (run: string): string => {
 
 /**
  * Every toast's words pass the one rule for outside text, uncut (the CSS ellipsis cuts). The
- * app's own isolates around a name ("Deleted “⁨blue⁩” from 6 saves") are kept as pairs; every
+ * app's own isolates around a name ("Deleted “\u2068blue\u2069” from 6 saves") are kept as pairs; every
  * run between them, and inside them, is cleaned, so a stray isolate or override is still removed.
  */
 export function cleanToastText(text: string): string {
@@ -88,7 +93,7 @@ export function cleanToastText(text: string): string {
       out += ch;
     }
   }
-  return out.replaceAll("⁨⁩", "").replace(/ {2,}/gu, " ").trim();
+  return out.replaceAll("\u2068\u2069", "").replace(/ {2,}/gu, " ").trim();
 }
 
 const clean = (node: ReactNode): ReactNode =>

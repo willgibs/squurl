@@ -6,7 +6,7 @@ import { CapturePage } from "./CapturePage.tsx";
 
 // A name from outside shows without control characters or direction overrides, in its row, its
 // tooltip, its switch's label and the never-seen line.
-const HOSTILE = "Fox\u0007\u0000\u007F‮Browser";
+const HOSTILE = "Fox\u0007\u0000\u007F\u202EBrowser";
 const CLEAN = "FoxBrowser";
 
 /** Any control character or direction override left in the text. */

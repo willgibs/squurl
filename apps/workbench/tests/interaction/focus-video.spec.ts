@@ -1,4 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
+import { FRONT_TOAST } from "../../../../packages/ui/src/components/toastFront.ts";
+import { tabKey } from "../helpers/keys.ts";
 import { openStory } from "../helpers/story.ts";
 
 // A video and a loop in the focused view (round 10, R10-2, option A), in WebKit and Chromium:
@@ -427,8 +429,7 @@ test("the zoom capsule works on a video as on a picture: Fit and 100%", async ({
 
 const CANNOT = "This video can’t be played here.";
 const panel = (p: Page) => p.locator(".sq-focus-failed");
-const toast = (p: Page, text: string) =>
-  p.locator(".sq-toast:not([data-limited]):not([data-ending-style])").filter({ hasText: text });
+const toast = (p: Page, text: string) => p.locator(FRONT_TOAST).filter({ hasText: text });
 
 /** Opens a story whose video cannot be played, with the stand-in host set as given. */
 async function openFailing(
@@ -577,7 +578,7 @@ test("Tab reaches the panel's button; Escape and the arrows keep the view's mean
   page,
   browserName,
 }) => {
-  const tab = browserName === "webkit" ? "Alt+Tab" : "Tab";
+  const tab = tabKey(browserName);
   await openFailing(page, "cannot-play-playground");
   const open = panel(page).getByRole("button", { name: "Open in QuickTime Player" });
   await expect(open).toBeVisible();

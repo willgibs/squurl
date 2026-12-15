@@ -411,7 +411,7 @@ test("hostile text in the popup is text only; Copy address copies exactly; Try a
   setMode("running");
   const page = await context.newPage();
   await page.goto(POPUP);
-  const name = `‮gnp.exe<img src=x onerror="document.title='owned'">​${"n".repeat(2000)}`;
+  const name = `\u202Egnp.exe<img src=x onerror="document.title='owned'">\u200B${"n".repeat(2000)}`;
   const address = "javascript:document.title='owned'";
   await page.evaluate(
     ([n, a]) =>
@@ -421,7 +421,7 @@ test("hostile text in the popup is text only; Copy address copies exactly; Try a
           phase: "failed",
           kind: "image",
           name: n,
-          site: `⁧${"s".repeat(2000)}`,
+          site: `\u2067${"s".repeat(2000)}`,
           address: a,
           reason: "unsupported_url",
           at: Date.now(),
@@ -437,7 +437,7 @@ test("hostile text in the popup is text only; Copy address copies exactly; Try a
   expect(shown.startsWith(" gnp.exe<img") || shown.startsWith("gnp.exe<img")).toBe(true);
   expect(Array.from(shown).length).toBe(44);
   expect(shown).toContain("…");
-  expect(shown).not.toMatch(/[‮⁧​]/);
+  expect(shown).not.toMatch(/[\u202E\u2067\u200B]/);
   const markup = await page.evaluate(() =>
     Array.from(document.querySelectorAll("img, iframe, script:not([src])"), (n) => n.outerHTML),
   );

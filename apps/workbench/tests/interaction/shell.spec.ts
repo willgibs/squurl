@@ -1,4 +1,5 @@
 import { expect as baseExpect, type Locator, type Page, test } from "@playwright/test";
+import { FRONT_TOAST } from "../../../../packages/ui/src/components/toastFront.ts";
 import { openStory } from "../helpers/story.ts";
 
 // The app shell end to end on the mock core, with real pointer and keyboard events, in WebKit and
@@ -55,8 +56,7 @@ async function holdToasts(page: Page): Promise<void> {
 }
 
 /** The toast in front: not replaced by a newer one, not leaving, not marked by `markToastSeen`. */
-const frontToast = (page: Page) =>
-  page.locator(".sq-toast:not([data-limited]):not([data-ending-style]):not([data-test-seen])");
+const frontToast = (page: Page) => page.locator(`${FRONT_TOAST}:not([data-test-seen])`);
 
 /** Marks the toast in front, so a later `settledToastButton` waits for a newer one. */
 async function markToastSeen(page: Page): Promise<void> {

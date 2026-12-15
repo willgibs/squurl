@@ -149,7 +149,7 @@ describe("the section", () => {
 describe("hostile text and tags", () => {
   const done = (text: string) => item({ analysis: "done", imageTextLength: text.length });
   it("leaves the section out when nothing is left to show once cleaned", async () => {
-    for (const blank of ["   ", "\n\n \n", " ​\n\u0007\n‮⁦ ⁩", "\r\n\t"])
+    for (const blank of ["   ", "\n\n \n", " \u200B\n\u0007\n\u202E\u2066 \u2069", "\r\n\t"])
       expect(await render(done(blank), blank)).toBe("");
   });
   it("keeps markup, scripts, addresses and Markdown as plain text", async () => {
@@ -167,7 +167,7 @@ describe("hostile text and tags", () => {
     expect(html).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
   });
   it("drops direction controls and keeps right-to-left lines as they are", () => {
-    const controls = "‪‫‬‭‮⁦⁧⁨⁩‎‏؜";
+    const controls = "\u202A\u202B\u202C\u202D\u202E\u2066\u2067\u2068\u2069\u200E\u200F\u061C";
     expect(shownText(`${controls}Copy${controls}\nمرحبا بالعالم\nשלום עולם`)).toBe(
       "Copy\nمرحبا بالعالم\nשלום עולם",
     );

@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { tabKey } from "../helpers/keys.ts";
 import { openStory } from "../helpers/story.ts";
 
 // What agents did (R8-6) in the whole app on the mock core (App/Settings in app › Worked): Claude
@@ -262,8 +263,7 @@ test("a read row has no Undo, by mouse or by keyboard; a session of reads says r
   page,
   browserName,
 }) => {
-  // WebKit on macOS moves focus to buttons with Option+Tab.
-  const tab = browserName === "webkit" ? "Alt+Tab" : "Tab";
+  const tab = tabKey(browserName);
   await open(page, "reads-and-removed");
   const reading = recent(page).getByRole("listitem", { name: "Cursor" }).first();
   await expect(reading).toContainText("read only");

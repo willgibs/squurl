@@ -76,7 +76,9 @@ public enum ShellSmoke {
     /// rendering, the CSP report, the changes event), ingest, the media card, the native event and
     /// the service checks (pairing and the Inbox import).
     /// The app's watchdog and the script's outer limit are both larger, so a slow run ends on the
-    /// check that timed out, never on a bare "killed after N s".
+    /// check that timed out, never on a bare "killed after N s". The order is `worstCaseSeconds` <
+    /// `watchdogSeconds` < `limit=` in native/App/scripts/smoke.sh: raise them together
+    /// (SmokeLimitsTests holds it).
     nonisolated public static let worstCaseSeconds =
         3 * ceilingMilliseconds / 1000 + ingestSeconds
         + 2 * ceilingMilliseconds / 1000 + ServiceSmoke.worstCaseSeconds

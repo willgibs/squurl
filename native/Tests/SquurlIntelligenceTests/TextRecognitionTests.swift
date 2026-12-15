@@ -82,6 +82,6 @@ private func squashed(_ text: String) -> String {
 
     @Test func hygieneDropsControlAndBidiCharacters() {
         #expect(TextHygiene.clean("  a\u{0}b\u{202E}c\u{7}\td  ") == "abc d")
-        #expect(TextHygiene.clean("👩‍💻 ok") == "👩‍💻 ok")
+        #expect(TextHygiene.clean("👩\u{200D}💻 ok") == "👩\u{200D}💻 ok")
     }
 }

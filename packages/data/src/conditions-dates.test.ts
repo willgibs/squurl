@@ -192,7 +192,7 @@ describe("typed days", () => {
       "yesterday",
       "Mar 9, 2026 noon",
       "3/9/2026/1",
-      "‮Mar 9",
+      "\u202EMar 9",
       "Mar-9-2026",
       "Mar/9/2026",
       "Mar 9 2026",

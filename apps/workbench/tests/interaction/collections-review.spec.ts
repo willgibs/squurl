@@ -150,7 +150,7 @@ test("a hostile name from an agent shows as plain, cleaned text", async ({ page 
   await open(page);
   await toCollections(page);
   // A right-to-left override, a zero-width space, a line break and markup.
-  await agentRename(page, "Swiss", "Sw‮iss​\n<img src=x onerror=alert(1)>");
+  await agentRename(page, "Swiss", "Sw\u202Eiss\u200B\n<img src=x onerror=alert(1)>");
   const shown = "Swiss <img src=x onerror=alert(1)>";
   await expect(board(page).locator(".sq-collection-title", { hasText: "Swiss" })).toHaveText(shown);
   // The agent changed it, so its row also carries the collection mark, named after the app.

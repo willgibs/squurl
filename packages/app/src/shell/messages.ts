@@ -360,9 +360,9 @@ export const PLACE_TEXT = "It is running from a temporary place, so browsers can
 
 // Settings → Tags (round 16, R16-2). A tag's name inside a sentence is cleaned and isolated
 // (FSI ... PDI), as `deleteForeverTitle`, so its letters cannot reorder the sentence.
-const quoted = (text: string) => `“⁨${cleanUntrustedText(text)}⁩”`;
+const quoted = (text: string) => `“\u2068${cleanUntrustedText(text)}\u2069”`;
 // A tag's name is shown through `tagName`, as everywhere else a tag is named.
-const quotedTag = (name: string) => `“⁨${tagName({ name })}⁩”`;
+const quotedTag = (name: string) => `“\u2068${tagName({ name })}\u2069”`;
 
 /** The bar's count: "412 tags"; while finding, "4 of 412". */
 export function tagsCount(total: number, found?: number): string {

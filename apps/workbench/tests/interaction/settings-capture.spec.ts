@@ -141,7 +141,9 @@ test("Stop Watching asks nothing; Undo brings the same folder back", async ({ pa
   await page.getByRole("menuitem", { name: "Stop Watching" }).click();
   await expect(rows(page)).toHaveCount(1);
   const toast = page.locator(".sq-toast");
-  await expect(toast).toContainText("Stopped watching “⁨01⁩”. What it added stays in your library.");
+  await expect(toast).toContainText(
+    "Stopped watching “\u206801\u2069”. What it added stays in your library.",
+  );
   await toast.getByRole("button", { name: "Undo" }).click();
   await expect(rows(page)).toHaveCount(2);
   expect(await sent(page, "inbox.restoreFolder")).toBe(1);
@@ -311,7 +313,7 @@ test("the dimmed Add Folder… says why on hover", async ({ page }) => {
 
 test("hostile names and paths keep the row's shape and the sentence's order", async ({ page }) => {
   const long = `${"Ω".repeat(5000)}`;
-  const hostile = `‮evil\u0007​${"а".repeat(3)}${long}`;
+  const hostile = `\u202Eevil\u0007\u200B${"а".repeat(3)}${long}`;
   await open(page, (p) =>
     p.evaluate(
       ({ hostile, long }) => {
@@ -364,5 +366,7 @@ test("hostile names and paths keep the row's shape and the sentence's order", as
   await rows(page).first().getByRole("button").last().click();
   await page.getByRole("menuitem", { name: "Stop Watching" }).click();
   const toast = page.locator(".sq-toast");
-  await expect(toast).toContainText(/^Stopped watching “⁨evilааа.{32}…⁩”\. What it added/);
+  await expect(toast).toContainText(
+    /^Stopped watching “\u2068evilааа.{32}…\u2069”\. What it added/,
+  );
 });

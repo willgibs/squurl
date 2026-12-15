@@ -58,7 +58,7 @@ export const NoteNotInstalled: Story = {
 export const NoteAndReading: Story = { args: { pending: 1240 } };
 /** A hostile version from the feed: a direction override, a control character, 40 characters. */
 export const NoteHostileVersion: Story = {
-  args: { update: { available: `‮1.1\u0007${"9".repeat(34)}‬` } },
+  args: { update: { available: `\u202E1.1\u0007${"9".repeat(34)}\u202C` } },
 };
 /** R18-3, What's new B (w8): once after an update, the toast with What's new. */
 export const Updated: Story = {

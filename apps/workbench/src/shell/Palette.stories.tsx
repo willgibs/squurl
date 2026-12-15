@@ -29,7 +29,7 @@ declare global {
 const plainHost: HostServices = { mediaUrl: () => undefined };
 
 function PaletteStory({ items = 60 }: { items?: number }): ReactElement {
-  // A large library skips the Inbox count, which the mock core computes slowly (see learnings).
+  // A large library skips the Inbox count, which the mock core computes slowly.
   const [library] = useState(() => (items > 5000 ? { countInbox: false } : undefined));
   const [client] = useState(() => {
     const library = new MockLibrary({ items, seed: 3 });

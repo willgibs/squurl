@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { tabKey } from "../helpers/keys.ts";
 import { openStory } from "../helpers/story.ts";
 
 // The Inspector, complete (round 10) in WebKit and Chromium: tags and collections edited in
@@ -462,8 +463,7 @@ test("every control has a name, and Tab reaches them in reading order", async ({
   page,
   browserName,
 }) => {
-  // WebKit on a Mac tabs to buttons and links with Option+Tab, as Safari does by default.
-  const tab = browserName === "webkit" ? "Alt+Tab" : "Tab";
+  const tab = tabKey(browserName);
   const names: string[] = [];
   await panel(page).getByRole("textbox", { name: "Title" }).focus();
   for (let i = 0; i < 20; i++) {

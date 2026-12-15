@@ -165,8 +165,8 @@ it("never dims Go's page for being the one that shows (the palette hides its row
 it("names the default app in File › Open in, cleaned and short enough for the menu", () => {
   expect(openInTitle(null)).toBe("Open in Default App");
   expect(openInTitle("")).toBe("Open in Default App");
-  expect(openInTitle("​‮")).toBe("Open in Default App");
-  expect(openInTitle("Pre‮view")).toBe("Open in Preview");
+  expect(openInTitle("\u200B\u202E")).toBe("Open in Default App");
+  expect(openInTitle("Pre\u202Eview")).toBe("Open in Preview");
   const long = openInTitle("A".repeat(200));
   expect([...long].length).toBeLessThanOrEqual(80);
   expect(long.startsWith("Open in AAA")).toBe(true);
@@ -179,14 +179,14 @@ it("never names an app in a title the host would refuse, so one name cannot leav
   const seen = (t: string) =>
     [...new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(t)].length;
   const names = [
-    "Fancy \u{1F469}‍\u{1F4BB} Editor", // a joiner inside an emoji
-    "می‌خواهم", // a non-joiner between two Persian letters
+    "Fancy \u{1F469}\u200D\u{1F4BB} Editor", // a joiner inside an emoji
+    "می\u200Cخواهم", // a non-joiner between two Persian letters
     "\u{1F3F4}\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F} Maps", // a flag's tag characters
-    "Pre​view",
+    "Pre\u200Bview",
     "\u0007Bell",
-    "Line Break",
+    "Line\u2028Break",
     "Private",
-    "\u{1F469}‍\u{1F4BB}".repeat(50),
+    "\u{1F469}\u200D\u{1F4BB}".repeat(50),
     "Á".repeat(100),
   ];
   for (const name of names) {
@@ -195,7 +195,7 @@ it("never names an app in a title the host would refuse, so one name cannot leav
     expect(seen(title), JSON.stringify(name)).toBeLessThanOrEqual(80);
     expect(seen(title)).toBeGreaterThan(0);
   }
-  expect(openInTitle("Fancy \u{1F469}‍\u{1F4BB} Editor")).toBe("Open in Default App");
+  expect(openInTitle("Fancy \u{1F469}\u200D\u{1F4BB} Editor")).toBe("Open in Default App");
   // Look-alikes are letters: shown as the system names the app.
   expect(openInTitle("Prеview")).toBe("Open in Prеview");
 });

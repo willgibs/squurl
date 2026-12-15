@@ -16,8 +16,8 @@ describe("displayPath", () => {
   });
 
   it("is untrusted text: controls, overrides and invisibles go", () => {
-    expect(displayPath("/usr/bin/‮evil​\nname")).toBe("/usr/bin/evil name");
-    expect(displayPath("​")).toBe("");
+    expect(displayPath("/usr/bin/\u202Eevil\u200B\nname")).toBe("/usr/bin/evil name");
+    expect(displayPath("\u200B")).toBe("");
     expect(displayPath(undefined)).toBe("");
   });
 });

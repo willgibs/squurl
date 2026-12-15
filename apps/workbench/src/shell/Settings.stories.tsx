@@ -628,7 +628,7 @@ export const ConnectHostileText: Story = {
   args: {
     ...one,
     connect: { app: "claude_desktop" },
-    helperPath: `/Applications/‮${"Folder ".repeat(14_300)}/squurl`,
+    helperPath: `/Applications/\u202E${"Folder ".repeat(14_300)}/squurl`,
   },
   tags: ["no-snap"],
 };
