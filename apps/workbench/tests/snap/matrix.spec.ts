@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import { listStories, openStory, type Scheme } from "../helpers/story.ts";
 
 // Every story x scheme x reduced motion. Baseline: baselines/<story-id>--<scheme>--<motion>.png
@@ -8,6 +8,21 @@ const motions = [
   { name: "full", reducedMotion: "no-preference" },
   { name: "reduced", reducedMotion: "reduce" },
 ] as const;
+
+/**
+ * The focused view's controls recede two seconds after the last pointer or key (FocusStage's
+ * IDLE_MS), so a picture taken late on a loaded machine would lack them. While one is open a lone
+ * Shift keeps coming, which wakes them and does nothing else. A story about the controls at rest
+ * is tagged `snap-controls-receded`.
+ */
+async function keepControls(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    if (!document.querySelector(".sq-focus-controls")) return;
+    const wake = () => window.dispatchEvent(new KeyboardEvent("keydown", { key: "Shift" }));
+    wake();
+    setInterval(wake, 500);
+  });
+}
 
 for (const story of listStories().filter((s) => !s.tags.includes("no-snap"))) {
   // A narrower window for a `snap-wide` story: tag it `snap-width-<px>` as well.
@@ -25,6 +40,7 @@ for (const story of listStories().filter((s) => !s.tags.includes("no-snap"))) {
         });
         test("matches baseline", async ({ page }) => {
           await openStory(page, story.id, scheme);
+          if (!story.tags.includes("snap-controls-receded")) await keepControls(page);
           await expect(page).toHaveScreenshot(`${story.id}--${scheme}--${motion.name}.png`, {
             animations: "disabled",
           });

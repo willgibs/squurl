@@ -369,7 +369,10 @@ type Story = StoryObj<typeof VideoStory>;
 /** Playing, with the capsule shown by pointer movement (R10-2 w1). */
 export const Playing: Story = { args: { item: "Dusk over the bay", show: "playing" } };
 /** At rest: a playing video shows nothing but itself (R10-2 w3). */
-export const AtRest: Story = { args: { item: "Dusk over the bay", show: "rest" } };
+export const AtRest: Story = {
+  args: { item: "Dusk over the bay", show: "rest" },
+  tags: ["snap-controls-receded"],
+};
 /** Paused, so the controls stay with the pointer still. */
 export const Paused: Story = { args: { item: "Dusk over the bay", show: "paused", at: 2.5 } };
 /** Over the track: it grows, the knob shows and the time under the pointer (R10-2 w4). */
