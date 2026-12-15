@@ -56,30 +56,48 @@ public final class CoreConnection: Sendable {
     /// Forwards the session's events to the page, one at a time, in the order the core sent them.
     @MainActor
     public func forwardEvents(to bridge: ShellBridge) -> Task<Void, Never> {
-        forwardEvents { [weak bridge] name, payload in bridge?.emit(name, payload: payload) }
+        forwardEvents(
+            { [weak bridge] name, payload in bridge?.emit(name, payload: payload) },
+            missed: { [weak bridge] in bridge?.markEventsMissed() })
+    }
+
+    /// Passes on each event of `events` in order; before one, calls `missed` when `dropped`
+    /// says the stream lost events since the last.
+    @MainActor
+    static func forward(
+        _ events: AsyncStream<Data>, dropped: @escaping @Sendable () -> Bool,
+        _ emit: @MainActor (String, String) -> Void, _ missed: @MainActor () -> Void
+    ) async {
+        for await event in events {
+            if Task.isCancelled { return }
+            if dropped() { missed() }
+            emit(eventName, String(decoding: event, as: UTF8.self))
+        }
     }
 
     /// The same, to any sink (tests).
+    /// When either stream dropped events (the main thread stalled past its buffer), `missed` is
+    /// called before the next event from that stream is passed on, so the page gets one
+    /// `core.reconnected` and reads again, as on the bridge's own overflow.
     @MainActor
-    func forwardEvents(_ emit: @escaping @MainActor (String, String) -> Void) -> Task<Void, Never> {
+    func forwardEvents(
+        _ emit: @escaping @MainActor (String, String) -> Void,
+        missed: @escaping @MainActor () -> Void = {}
+    ) -> Task<Void, Never> {
         let session = self.session
         let service = self.service
         // The core session's events and the service's own (presence and pairing), each stream in
         // the order it was raised. Cancelling the task ends both.
         return Task { @MainActor in
             let fromService = Task { @MainActor in
-                guard let events = await service?.value?.events else { return }
-                for await event in events {
-                    if Task.isCancelled { return }
-                    emit(Self.eventName, String(decoding: event, as: UTF8.self))
-                }
+                guard let running = await service?.value else { return }
+                let drops = running.eventDrops
+                await Self.forward(running.events, dropped: { drops.take() }, emit, missed)
             }
             await withTaskCancellationHandler {
-                if let events = try? await session.value.events {
-                    for await event in events {
-                        if Task.isCancelled { break }
-                        emit(Self.eventName, String(decoding: event, as: UTF8.self))
-                    }
+                if let session = try? await session.value {
+                    await Self.forward(
+                        session.events, dropped: { session.takeDroppedEvents() }, emit, missed)
                 }
                 await fromService.value
             } onCancel: {

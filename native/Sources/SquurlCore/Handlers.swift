@@ -270,7 +270,11 @@ enum Handlers {
             zip(accepted, outcomes).compactMap { item, outcome in
                 if case .added(let id) = outcome, item.hasFile { id } else { nil }
             })
-        await putBack(call, outcomes)
+        await putBack(
+            call,
+            outcomes.compactMap {
+                if case .duplicate(let id, _, _, let result?) = $0 { (id, result) } else { nil }
+            })
         var stored = outcomes.makeIterator()
         let results = checked.enumerated().map { index, entry -> API.AddOutcome in
             switch entry {
@@ -294,11 +298,12 @@ enum Handlers {
         return API.ItemsAddResult(outcomes: results, activityId: activity)
     }
 
-    /// After an add put a save's lost original back: its previews are queued when they are not
-    /// there, `media.ready` names it with `original`, and a failed put-back is logged.
-    private static func putBack(_ call: Call, _ outcomes: [ItemAddOutcome]) async {
+    /// After an add or an upsert put a save's lost original back: its previews are queued when
+    /// they are not there, `media.ready` names it with `original`, and a failed put-back is
+    /// logged. One rule for a put-back, whoever makes it.
+    private static func putBack(_ call: Call, _ putBacks: [(id: ItemID, result: PutBack)]) async {
         var restored: [ItemID] = []
-        for case .duplicate(let id, _, _, let putBack?) in outcomes {
+        for (id, putBack) in putBacks {
             switch putBack {
             case .restored: restored.append(id)
             case .failed(let line): call.core.log(line)
@@ -682,7 +687,7 @@ enum Handlers {
                     tags: record.tags ?? [])
             }
         }
-        let (outcomes, activity) = try await call.store.upsert(
+        let (outcomes, activity, putBacks) = try await call.store.upsertReportingPutBacks(
             system: params.system, checked.compactMap { try? $0.get() },
             collection: params.collectionId, force: params.force ?? false,
             tagOrigin: call.tagOrigin, measure: call.core.measure, context: call.context)
@@ -692,6 +697,7 @@ enum Handlers {
             zip(accepted, outcomes).compactMap { record, outcome in
                 if case .created(let id) = outcome, record.item.hasFile { id } else { nil }
             })
+        await putBack(call, putBacks)
         var stored = outcomes.makeIterator()
         let results = checked.enumerated().map { index, entry -> API.UpsertOutcome in
             switch entry {

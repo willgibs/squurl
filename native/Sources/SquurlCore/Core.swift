@@ -31,6 +31,11 @@ public final class Core: Sendable {
     /// Services stopped first by `stop()` (the Inbox importer).
     let services = CoreServices()
     private let subscribers = Mutex<[UUID: AsyncStream<Data>.Continuation]>([:])
+    /// Each session's note of a dropped event (its stream is bounded).
+    private let eventDrops = Mutex<[UUID: EventDrops]>([:])
+    /// How many events a session's stream keeps for a consumer that has not taken them. Lowered
+    /// only by tests.
+    let sessionEventBuffer = Mutex(1024)
 
     /// Downloads url inputs that expect media.
     let fetcher: MediaFetcher
@@ -337,8 +342,9 @@ public final class Core: Sendable {
         announcer.begin(at: try await store.feedCursor())
         let caller = API.CallerInfo(id: id, name: name, kind: kind, scopes: scopes)
         let (stream, continuation) = AsyncStream.makeStream(
-            of: Data.self, bufferingPolicy: .bufferingNewest(1024))
+            of: Data.self, bufferingPolicy: .bufferingNewest(sessionEventBuffer.withLock { $0 }))
         let token = UUID()
+        eventDrops.withLock { $0[token] = EventDrops() }
         subscribers.withLock { $0[token] = continuation }
         return Session(
             core: self, caller: caller, options: options, events: stream, token: token)
@@ -347,13 +353,47 @@ public final class Core: Sendable {
     func unsubscribe(_ token: UUID) {
         let continuation = subscribers.withLock { $0.removeValue(forKey: token) }
         continuation?.finish()
+        eventDrops.withLock { _ = $0.removeValue(forKey: token) }
+    }
+
+    /// Whether the session's stream dropped an event since the last ask.
+    func takeDroppedEvents(_ token: UUID) -> Bool {
+        eventDrops.withLock { $0[token] }?.take() ?? false
     }
 
     /// Sends an event envelope to every open session.
     func broadcast(_ event: API.Event) {
         guard let data = try? APICoders.encoder().encode(event) else { return }
-        let all = subscribers.withLock { Array($0.values) }
-        for continuation in all { continuation.yield(data) }
+        let all = subscribers.withLock { Array($0) }
+        let drops = eventDrops.withLock { $0 }
+        for (token, continuation) in all { drops[token]?.note(continuation.yield(data)) }
+    }
+}
+
+extension Session {
+    /// True once after this session's event stream dropped events its consumer had not taken
+    /// (the consumer stalled): the consumer then tells its client to read again.
+    public func takeDroppedEvents() -> Bool { core.takeDroppedEvents(token) }
+}
+
+/// The note a bounded event stream's producer keeps when `yield` dropped an event, so its
+/// consumer can say so before it passes on the next one.
+public final class EventDrops: Sendable {
+    private let dropped = Mutex(false)
+
+    public init() {}
+
+    /// Notes `yield`'s answer.
+    public func note<Element>(_ result: AsyncStream<Element>.Continuation.YieldResult) {
+        if case .dropped = result { dropped.withLock { $0 = true } }
+    }
+
+    /// True once after a drop.
+    public func take() -> Bool {
+        dropped.withLock { dropped in
+            defer { dropped = false }
+            return dropped
+        }
     }
 }
 

@@ -103,4 +103,47 @@ import WebKit
         intake.removeAllPasted()
         #expect(!FileManager.default.fileExists(atPath: root.path))
     }
+
+    /// The promises' answers as a stream: each a file inside the folder, outside it, or an
+    /// error (nil); the stream then ends, as when the wait runs out.
+    nonisolated static func answers(_ list: [URL?]) -> AsyncStream<URL?> {
+        let (stream, continuation) = AsyncStream<URL?>.makeStream()
+        for answer in list { continuation.yield(answer) }
+        continuation.finish()
+        return stream
+    }
+
+    @Test func aDropCountsThePromisedFilesThatDidNotArrive() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(
+            path: "squurl-drop-\(UUID().uuidString)", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let a = folder.appending(path: "a.png")
+        let b = folder.appending(path: "b.png")
+        let c = folder.appending(path: "c.png")
+        let outside = folder.deletingLastPathComponent().appending(path: "elsewhere.png")
+
+        // Three expected, one arrived, then the wait ran out.
+        var got = await FileIntake.gather(Self.answers([a]), expected: 3, in: folder)
+        #expect(got.files == [a] && got.missing == 2)
+        // All arrived.
+        got = await FileIntake.gather(Self.answers([a, b, c]), expected: 3, in: folder)
+        #expect(got.files == [a, b, c] && got.missing == 0)
+        // An error answer and a file outside the folder each count as missing.
+        got = await FileIntake.gather(Self.answers([a, nil, outside]), expected: 3, in: folder)
+        #expect(got.files == [a] && got.missing == 2)
+        // The wait ending early (the stream ends) with nothing answered: all count.
+        let none = await FileIntake.gather(Self.answers([]), expected: 2, in: folder)
+        #expect(none.files.isEmpty && none.missing == 2)
+
+        // The answer carries `missing` only above zero; a drop with no promises never does.
+        let short = FileIntake.TakenDrop(files: [a], missing: 2).json
+        let whole = FileIntake.TakenDrop(files: [a]).json
+        let parse = { (json: String) in
+            try JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any] ?? [:]
+        }
+        #expect(try parse(short)["missing"] as? Int == 2)
+        #expect(try parse(whole)["missing"] == nil)
+        #expect(Set(try parse(whole).keys) == ["paths", "release", "source", "links"])
+    }
 }

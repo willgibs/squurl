@@ -120,6 +120,8 @@ public final class AppService: Sendable {
     /// the order the service raised them. One consumer: the bridge's app session.
     public let events: AsyncStream<Data>
     let eventSink: AsyncStream<Data>.Continuation
+    /// Noted when `events` dropped an event the page had not taken.
+    let eventDrops: EventDrops
 
     static let log = Logger(subsystem: "com.squurl.app", category: "service")
 
@@ -153,6 +155,8 @@ public final class AppService: Sendable {
             bufferingPolicy: .bufferingNewest(10_000))
         self.events = events
         eventSink = sink
+        let drops = EventDrops()
+        eventDrops = drops
         let lock = try held ?? InstanceLock.acquire(paths.socket)
         self.lock = lock
         let browser = BrowserExtension(paths: paths)
@@ -203,9 +207,9 @@ public final class AppService: Sendable {
         service.setHooks(
             ServiceHooks(
                 directive: { join.apply($0) },
-                presence: { Self.post(.clientPresence($0), to: sink) },
+                presence: { Self.post(.clientPresence($0), to: sink, drops: drops) },
                 // To the page (the bridge's app session) only, never to a socket client.
-                pairing: { Self.post($0, to: sink) }))
+                pairing: { Self.post($0, to: sink, drops: drops) }))
         if let importer { service.setInbox(ImporterInbox(importer: importer)) }
         server = try SocketServer.start(
             location: paths.socket, lock: lock, authenticator: join, sessions: join,
@@ -228,9 +232,12 @@ public final class AppService: Sendable {
 
     /// Hands an event to the page's stream and returns: never back into the service or the join
     /// from a hook. `yield` keeps the order the hooks were called in.
-    static func post(_ event: API.Event, to sink: AsyncStream<Data>.Continuation) {
+    /// A drop (the stream is bounded) is noted in `drops`.
+    static func post(
+        _ event: API.Event, to sink: AsyncStream<Data>.Continuation, drops: EventDrops
+    ) {
         guard let data = try? APICoders.encoder().encode(event) else { return }
-        sink.yield(data)
+        drops.note(sink.yield(data))
     }
 
     /// Starts serving once `library` has opened or failed to open (`LibraryHost.open` logs why).

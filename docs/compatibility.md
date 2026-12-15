@@ -7,7 +7,7 @@ What Squurl 1.0 writes, every later version reads. Squurl updates often and you 
 - A library is a folder with a manifest, `library.json`, whose `formatVersion` is 1 today. (`native/Tests/SquurlStoreTests/LibraryTests.swift` › `refusesANewerFormatInTheManifestOrTheDatabase`)
 - A library written by an earlier Squurl opens in a later one: the later one runs the migrations the library lacks, and every item, collection, tag and activity row keeps its id. Migrations only go forward. (`native/Tests/SquurlStoreTests/FixtureLibraryTests.swift` › `aLibraryAnEarlierBuildWroteOpensWhole`)
 - Before a migration changes anything, a copy of the database is kept in the library's `snapshots` folder. (same test)
-- A library written by a newer Squurl is refused with one sentence, "This library was last opened by a newer version of Squurl. Update Squurl to open it. Nothing in it was changed.", and nothing in it changes: no file is added, removed or rewritten, apart from SQLite's shared-memory index (`squurl.db-shm`), which every reader of a database updates. That holds whether the newer version raised `formatVersion` or only added a migration. (`native/Tests/SquurlShellTests/NewerLibraryTests.swift` › `aNewerManifestIsRefusedAndNothingChanges`, `aNewerDatabaseIsRefusedAndNothingChanges`)
+- A library written by a newer Squurl is refused with one sentence, "This library was last opened by a newer version of Squurl. Update Squurl to open it. Nothing in it was changed.", and nothing in it changes: no file is removed or rewritten, and the only files that may be added are an empty lock file, `squurl.lock`, and SQLite's shared-memory index, `squurl.db-shm`, when either was missing, which every reader of a database updates. That holds whether the newer version raised `formatVersion` or only added a migration. (`native/Tests/SquurlShellTests/NewerLibraryTests.swift` › `aNewerManifestIsRefusedAndNothingChanges`, `aNewerDatabaseIsRefusedAndNothingChanges`, `aRefusedOpenAddsOnlyAnEmptyLockAndTheSharedMemoryIndex`)
 - Libraries written by released versions are kept in this repository and opened by every build. Every release that adds a migration adds its own, and none is ever removed. (`native/Tests/Fixtures/libraries/`, `FixtureLibraryTests`)
 
 ## The Core API
@@ -28,7 +28,7 @@ What Squurl 1.0 writes, every later version reads. Squurl updates often and you 
 
 ## The Inbox
 
-- Each entry in the Inbox folder names its format, `spool: 1`. An entry written in a newer format is left where it is, for a Squurl that can read it. (`native/Tests/SquurlSpoolTests/SpoolTests.swift` › `sourceRootAndVersionRules`)
+- Each entry in the Inbox folder names its format, `spool: 1`. An entry written in a newer format is left where it is, for a Squurl that can read it. (`native/Tests/SquurlCoreTests/InboxImporterTests.swift` › `anEntryInANewerFormatIsLeftWhereItIs`)
 
 ## Connected apps
 
@@ -51,5 +51,4 @@ The extension updates through the browser's store, the app by its own updates, s
 
 ## What a reading was made with
 
-- Each reading of a picture that Squurl stores (its text, the classifier's tags, its likeness vector) is stored with the name of the method that made it. (`native/Tests/SquurlCoreTests/AnalysisVisionTests.swift` › `aGeneratedPictureIsReadFoundAndItsPaletteKept`)
-- A version that reads better names a new method, and reads older items again in the background before it does. Until then the methods stay as they are. (`native/Tests/SquurlShellTests/ReaderMethodTests.swift` › `theThreeReadersNameTheirMethods`)
+- Each reader names its method, and every stored reading keeps the name of the method that made it. A version that reads better will name a new method. (`native/Tests/SquurlShellTests/ReaderMethodTests.swift` › `theThreeReadersNameTheirMethods`; `native/Tests/SquurlCoreTests/AnalysisVisionTests.swift` › `aGeneratedPictureIsReadFoundAndItsPaletteKept`)

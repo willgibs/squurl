@@ -228,4 +228,47 @@ import Testing
         #expect(await store.putBack(id, digest: digest, from: .data(bytes)) == nil)
         #expect(!FileManager.default.fileExists(atPath: dir.url.appending(path: "nowhere").path))
     }
+
+    /// Rows waiting in `pending_removals`.
+    func pendingRemovals(_ store: LibraryStore) async throws -> Int {
+        try await store.pool.read { db in
+            try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM pending_removals") ?? 0
+        }
+    }
+
+    /// Delete forever commits, and its pass finds no file, between the put-back's read of the
+    /// row and its rename: the file the put-back placed is removed by the put-back itself.
+    @Test func aDeleteForeverInsideThePutBackLeavesNoFile() async throws {
+        let dir = try TempDir()
+        let store = try makeStore(dir)
+        let (id, original) = try await saved(store, dir)
+        try await store.trash([id])
+        try FileManager.default.removeItem(at: original)
+        store.putBackWillRename.withLock { hook in
+            hook = {
+                let outcome = try? await store.deleteForever([id])
+                #expect(outcome?.deleted == 1)
+            }
+        }
+        let digest = LibraryStore.sha256(bytes)
+        #expect(await store.putBack(id, digest: digest, from: .data(bytes)) == nil)
+        #expect(!FileManager.default.fileExists(atPath: original.path))
+        #expect(try leftovers(original.deletingLastPathComponent()).isEmpty)
+        #expect(try await pendingRemovals(store) == 0)
+    }
+
+    /// The other order: the rename lands first, then delete forever's pass removes the file.
+    @Test func aDeleteForeverAfterThePutBackRemovesTheFile() async throws {
+        let dir = try TempDir()
+        let store = try makeStore(dir)
+        let (id, original) = try await saved(store, dir)
+        try await store.trash([id])
+        try FileManager.default.removeItem(at: original)
+        let digest = LibraryStore.sha256(bytes)
+        #expect(await store.putBack(id, digest: digest, from: .data(bytes)) == .restored)
+        #expect(FileManager.default.fileExists(atPath: original.path))
+        #expect(try await store.deleteForever([id]).deleted == 1)
+        #expect(!FileManager.default.fileExists(atPath: original.path))
+        #expect(try await pendingRemovals(store) == 0)
+    }
 }

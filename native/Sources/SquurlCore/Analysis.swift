@@ -19,7 +19,9 @@ public protocol PictureAnalyzing: Sendable {
     /// Reads the first of `pictures` that loads (best first). Throws only `CancellationError`.
     func analyze(_ pictures: [URL]) async throws -> PictureOutcome
     /// What the first of `pictures` that loads shows, for a picture read before labels were
-    /// kept; empty when it cannot be read. Throws only `CancellationError`.
+    /// kept; empty when no picture loads or the system cannot read it (no later try differs).
+    /// Throws `CancellationError`, or any other error when the reading failed or ran out of
+    /// time: then no row is written and it is tried again at most once per launch.
     func labels(_ pictures: [URL]) async throws -> [String]
 }
 
@@ -79,12 +81,22 @@ public struct VisionPictureAnalyzer: PictureAnalyzing {
                 tagsMethod: found.tags.value?.method, vector: found.vector.value?.bytes,
                 vectorMethod: found.vector.value?.method,
                 vectorDimensions: found.vector.value?.dimension ?? 0,
-                labels: found.labels.value ?? []))
+                labels: Self.labels(from: found.labels)))
     }
 
     public func labels(_ pictures: [URL]) async throws -> [String] {
         guard let image = Self.load(pictures).image else { return [] }
-        return try await analyzer.analyze(image: image, parts: .tags).labels.value ?? []
+        let part = try await analyzer.analyze(image: image, parts: .tags).labels
+        if let labels = Self.labels(from: part) { return labels }
+        throw part.failure ?? AnalysisFailure(.failed, "no labels reading")
+    }
+
+    /// The labels to store from what the labels part answered: empty when the picture itself
+    /// could not be read (no later try differs); nil, so no row is written and it is tried
+    /// again, when it failed, ran out of time or did not answer.
+    static func labels(from part: PartOutcome<[String]>) -> [String]? {
+        if let labels = part.value { return labels }
+        return part.failure?.kind == .unreadableImage ? [] : nil
     }
 
     private static func load(_ pictures: [URL]) -> (image: CGImage?, problem: String) {
@@ -115,6 +127,11 @@ final class AnalysisWorker: Sendable {
     private let log: @Sendable (String) -> Void
     /// Called with each item that left pending, and with nil when the queue goes idle.
     private let finished: @Sendable (ItemID?) -> Void
+    /// What this launch must not read again (memory only): readings that failed in it or were
+    /// read again in it, and labels that failed or ran out of time in it. Only failures go in,
+    /// so neither grows with the library (each becomes a `NOT IN` list in its query).
+    private let readAgain = Mutex<Set<ItemID>>([])
+    private let labelsTried = Mutex<Set<ItemID>>([])
 
     init(
         store: LibraryStore, configuration: AnalysisConfiguration,
@@ -160,9 +177,17 @@ final class AnalysisWorker: Sendable {
                 continue
             }
             paused.withLock { $0 = nil }
-            let next: AnalysisCandidate?
+            var next: AnalysisCandidate?
             do {
                 next = try await store.analysisCandidates(limit: 1).first
+                // After the pending ones: a reading that ran out of time at an earlier launch.
+                if next == nil {
+                    let done = readAgain.withLock { $0 }
+                    next = try await store.timedOutAnalysisCandidates(limit: 1, excluding: done)
+                        .first
+                    // Read again at most once in this launch, whatever its outcome.
+                    if let next { readAgain.withLock { _ = $0.insert(next.id) } }
+                }
             } catch {
                 log("analysis could not read its queue: \(error)")
                 await wakeup.wait(configuration.idlePoll)
@@ -200,6 +225,9 @@ final class AnalysisWorker: Sendable {
                 switch outcome {
                 case .done(let result): kept = try await store.recordAnalysis(next.id, result)
                 case .failed(let reason):
+                    // A first reading that failed is not read again in this launch. Only
+                    // failures go in the set, so it stays small and so does its query.
+                    readAgain.withLock { _ = $0.insert(next.id) }
                     kept = try await store.recordAnalysisFailure(
                         next.id, method: analyzer.method, reason: reason)
                 }
@@ -223,13 +251,16 @@ final class AnalysisWorker: Sendable {
         return pictures
     }
 
-    /// Reads the labels of one picture read before labels were kept. True when one was handled
-    /// (stored, empty when it could not be read or ran out of time, so it is not read again),
-    /// false when none waits or the queue could not be read, nil when cancelled.
+    /// Reads the labels of one picture with a done reading and no labels row. True when one was
+    /// handled (stored, empty when the picture cannot be read; nothing stored when the reading
+    /// failed or ran out of time, and not picked again in this launch), false when none waits
+    /// or the queue could not be read, nil when cancelled.
     private func readEarlierLabels(_ locator: MediaLocator) async -> Bool? {
         let next: AnalysisCandidate
         do {
-            guard let found = try await store.labelCandidates(limit: 1).first else { return false }
+            let tried = labelsTried.withLock { $0 }
+            guard let found = try await store.labelCandidates(limit: 1, excluding: tried).first
+            else { return false }
             next = found
         } catch {
             log("analysis could not read the pictures waiting for labels: \(error)")
@@ -237,7 +268,7 @@ final class AnalysisWorker: Sendable {
         }
         let analyzer = configuration.analyzer
         let found = await Self.pictures(of: next, locator)
-        var labels: [String] = []
+        let labels: [String]
         do {
             labels = try await Bounded.run(within: configuration.itemLimit) {
                 try await analyzer.labels(found)
@@ -246,6 +277,14 @@ final class AnalysisWorker: Sendable {
             return nil
         } catch {
             log("analysis could not read the labels of \(next.id.rawValue): \(error)")
+            // Cannot load at all (no picture, or the system cannot read it): no try differs.
+            guard (error as? AnalysisFailure)?.kind == .unreadableImage else {
+                // No row: not picked again in this launch. Only these go in the set (a stored
+                // row leaves the candidates by itself), so it stays small and so does its query.
+                labelsTried.withLock { _ = $0.insert(next.id) }
+                return true
+            }
+            labels = []
         }
         if Task.isCancelled { return nil }
         do {

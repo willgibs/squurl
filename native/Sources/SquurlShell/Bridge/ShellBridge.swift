@@ -112,6 +112,12 @@ public final class ShellBridge: NSObject, WKScriptMessageHandlerWithReply {
         startFrames()
     }
 
+    /// Core events were lost upstream: the next batch starts with one `core.reconnected`.
+    public func markEventsMissed() {
+        queue.markMissed()
+        startFrames()
+    }
+
     /// How many events may wait before the core's are replaced by one `core.reconnected`.
     /// Lowered only by the smoke run.
     public var eventLimit: Int {

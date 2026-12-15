@@ -493,6 +493,31 @@ import Testing
         #expect((large.result["media"] as? [[String: Any]])?.count == 1)
         await h.core.stop()
     }
+
+    /// A save whose original was removed from `originals/` is missing, not described or
+    /// pending; its thumbnail is still described.
+    @Test func itemsMediaReportsADeletedOriginalAsMissing() async throws {
+        let h = try Harness()
+        try await h.core.start()
+        let app = try await h.session()
+        let add = try await app.send(
+            "items.add", ["inputs": [["kind": "data", "mime": "image/png", "base64": Self.png]]])
+        let id = try #require(
+            (add.result["outcomes"] as? [[String: Any]])?.first?["id"] as? String)
+        #expect(await h.core.waitUntilIngestIdle(timeout: .seconds(60)))
+        let file = try #require(
+            await MediaLocator(store: h.core.store).locate(ItemID(unchecked: id), .original))
+        try FileManager.default.removeItem(at: file)
+        let original = try await app.send("items.media", ["ids": [id], "variant": "original"])
+        #expect(original.result["missing"] as? [String] == [id])
+        #expect((original.result["media"] as? [[String: Any]] ?? []).isEmpty)
+        #expect((original.result["pending"] as? [String] ?? []).isEmpty)
+        let thumb = try await app.send("items.media", ["ids": [id], "variant": "thumbnail"])
+        let described = try #require((thumb.result["media"] as? [[String: Any]])?.first)
+        #expect(described["id"] as? String == id)
+        #expect((thumb.result["missing"] as? [String] ?? []).isEmpty)
+        await h.core.stop()
+    }
 }
 
 @Suite struct MediaReadyTests {
