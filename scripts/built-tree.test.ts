@@ -42,6 +42,8 @@ function repo() {
 it("matches only the clean tree both apps were built from", () => {
   const r = repo();
   expect(r.run("check", "release", "debug")).toBe(1);
+  expect(r.run("forget", "release")).toBe(0);
+  expect(r.run("forget", "debug")).toBe(0);
   r.build("Release");
   r.build("Debug");
   expect(r.run("mark", "release")).toBe(0);
@@ -68,8 +70,9 @@ it("matches only the clean tree both apps were built from", () => {
   expect(r.run("check", "release", "debug")).toBe(1);
 });
 
-it("does not mark a dirty checkout or a missing app", () => {
+it("does not mark a dirty checkout, a missing app or a tree committed during the build", () => {
   const r = repo();
+  expect(r.run("forget", "release")).toBe(0);
   expect(r.run("mark", "release")).toBe(0);
   r.build("Release");
   writeFileSync(join(r.dir, "a.txt"), "dirty\n");
@@ -77,4 +80,17 @@ it("does not mark a dirty checkout or a missing app", () => {
   r.git("checkout", "-q", "a.txt");
   expect(r.run("check", "release")).toBe(1);
   expect(r.run("check", "nonsense")).toBe(1);
+
+  // A commit while the build ran: the app is from the tree before it, so nothing is marked.
+  expect(r.run("forget", "release")).toBe(0);
+  writeFileSync(join(r.dir, "a.txt"), "three\n");
+  r.git("commit", "-qam", "three");
+  expect(r.run("mark", "release")).toBe(0);
+  expect(r.run("check", "release")).toBe(1);
+  // Marking again changes nothing until a build starts afresh from this tree.
+  expect(r.run("mark", "release")).toBe(0);
+  expect(r.run("check", "release")).toBe(1);
+  expect(r.run("forget", "release")).toBe(0);
+  expect(r.run("mark", "release")).toBe(0);
+  expect(r.run("check", "release")).toBe(0);
 });
