@@ -1926,8 +1926,105 @@
   text-align: start;
   overflow-wrap: anywhere;
 }
+/* A save with no picture (lane KC2, R10-4): the morph's empty image never shows; a note is set
+ * as a page and a link as a raised card in the room left of the Inspector; a file has FV1's panel
+ * with its name, its facts and the host's verbs. */
+.sq-shell .sq-morph-image[data-page] {
+  visibility: hidden;
+}
+.sq-focus-page-scroll {
+  /* The note's type, 15/22 (no token for it): written once here. */
+  --sq-focus-page-size: 15px;
+  --sq-focus-page-leading: 22px;
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+  overscroll-behavior: contain;
+  animation: sq-focus-controls-in var(--sq-dur-focus-open) var(--sq-ease-standard);
+}
+.sq-focus-page {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  gap: 14px;
+  box-sizing: border-box;
+  width: min(560px, 100% - 48px);
+  margin: auto;
+  padding: 28px;
+  border-radius: var(--sq-radius-card);
+  background: var(--sq-surface-raised);
+  /* The link's card is raised, as the board drew it. */
+  box-shadow: var(--sq-card-shadow);
+  color: var(--sq-text-primary);
+  cursor: auto;
+  overflow-wrap: anywhere;
+}
+.sq-focus-page[data-kind="note"] {
+  /* A page, not a card: from the top, 48 px clear below its end, and the hairline of a picture. */
+  margin: 96px auto var(--sq-space-12);
+  padding: 40px 44px;
+  box-shadow: 0 0 0 0.5px var(--sq-line-outline);
+  user-select: text;
+  -webkit-user-select: text;
+  cursor: text;
+}
+.sq-focus-page-title {
+  margin: 0;
+  font: var(--sq-type-title);
+  letter-spacing: var(--sq-type-title-tracking);
+}
+.sq-focus-page-text {
+  margin: 0;
+  font: 400 var(--sq-focus-page-size) / var(--sq-focus-page-leading) var(--sq-font-ui);
+  white-space: pre-wrap;
+}
+.sq-focus-page-site {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  font: var(--sq-type-body);
+  color: var(--sq-text-secondary);
+}
+.sq-focus-page-tile {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--sq-radius-key);
+  background: var(--sq-fill-control);
+  font: var(--sq-weight-semibold) 12px / 1 var(--sq-font-ui);
+  color: var(--sq-text-primary);
+}
+.sq-focus-page-address {
+  margin: 0;
+  font: var(--sq-type-body);
+  color: var(--sq-text-secondary);
+}
+.sq-shell .sq-focus-file .sq-focus-failed-title {
+  overflow-wrap: anywhere;
+}
+.sq-focus-file-facts {
+  margin: 0;
+  font: var(--sq-type-caption);
+  color: var(--sq-text-secondary);
+}
+.sq-focus-file-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sq-space-2);
+  max-width: 100%;
+}
 @media (prefers-reduced-motion: reduce) {
   .sq-focus-controls {
+    animation: none;
+  }
+  .sq-focus-page-scroll {
     animation: none;
   }
   .sq-shell .sq-focus-controls > *,

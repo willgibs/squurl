@@ -100,6 +100,9 @@ export class FocusMorph<Id> {
   private view: Rect | null = null;
   private fade: Fade | null = null;
   private imageFade: Fade | null = null;
+  /** The open save stands as a page, not a picture: it opens, steps and closes without the
+   * flight (only an `<img>` can fly) and its card is never hidden. */
+  private still = false;
   private unpin: (() => void) | null = null;
 
   constructor(
@@ -219,7 +222,7 @@ export class FocusMorph<Id> {
   }
 
   /** `fallback` replaces `src` if it fails to load (an original the web view cannot show). */
-  open(id: Id, src: string, fallback?: string): void {
+  open(id: Id, src: string, fallback?: string, still = false): void {
     const reversing = this.busy_ && !this.open_ && this.id === id;
     if (this.open_ && this.id === id) return;
     if (!reversing && this.id !== null) this.finishClose();
@@ -231,13 +234,16 @@ export class FocusMorph<Id> {
       this.unpin = this.host.pin(id);
       this.place(id, src, fallback);
     }
+    this.still = still;
     this.open_ = true;
     this.busy_ = true;
     const root = this.el.root.style;
     root.visibility = "visible";
     root.pointerEvents = "auto";
     this.el.root.dataset.open = "true";
-    if (this.reduced() || !from) {
+    if (this.reduced() || !from || still) {
+      // A reversed close of a flown card leaves it hidden: a still opening shows it again.
+      if (still) this.host.setHidden(null);
       this.el.image.style.transform = "";
       this.fadeBackdrop(1, CROSSFADE_MS);
       this.settle(this.fadeImage(1), true);
@@ -257,7 +263,7 @@ export class FocusMorph<Id> {
     this.busy_ = true;
     this.el.root.style.pointerEvents = "none";
     delete this.el.root.dataset.open;
-    if (this.reduced()) {
+    if (this.reduced() || this.still) {
       this.fadeBackdrop(0, CROSSFADE_MS);
       this.settle(this.fadeImage(0), false, () => this.finishClose());
       return;
@@ -276,13 +282,14 @@ export class FocusMorph<Id> {
   }
 
   /** Switches the focused item while open (arrow keys in the focused view). */
-  go(id: Id, src: string, fallback?: string): void {
+  go(id: Id, src: string, fallback?: string, still = false): void {
     if (!this.open_ || this.id === id) return;
+    this.still = still;
     this.unpin?.();
     this.id = id;
     this.unpin = this.host.pin(id);
     this.host.reveal(id);
-    if (!this.reduced()) this.host.setHidden(id);
+    if (!this.reduced()) this.host.setHidden(still ? null : id);
     // Cancelling the opening flight rejects its settle, so settle here instead.
     const settling = this.busy_ && this.flight !== null;
     this.flight?.anim.cancel();
@@ -339,6 +346,7 @@ export class FocusMorph<Id> {
     this.unpin?.();
     this.unpin = null;
     this.id = null;
+    this.still = false;
     this.busy_ = false;
   }
 

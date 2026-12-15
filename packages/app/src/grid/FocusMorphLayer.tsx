@@ -14,9 +14,10 @@ import type { Rect } from "./layout.ts";
 import { FocusMorph, type MorphHost, type MorphOptions } from "./morph.ts";
 
 export interface FocusMorphHandle<Id> {
-  open(id: Id, src: string, fallback?: string): void;
+  /** `still` opens without the flight: a save that stands as a page has no picture to fly. */
+  open(id: Id, src: string, fallback?: string, still?: boolean): void;
   close(): void;
-  go(id: Id, src: string, fallback?: string): void;
+  go(id: Id, src: string, fallback?: string, still?: boolean): void;
   readonly openId: Id | null;
   readonly busy: boolean;
   /** Moves keyboard focus into the layer (a modal dialog when `label` is set). */
@@ -145,10 +146,10 @@ export function FocusMorphLayer<Id>(props: FocusMorphLayerProps<Id>): ReactEleme
   useImperativeHandle(
     props.ref,
     (): FocusMorphHandle<Id> => ({
-      open: (id, src, fallback) => get()?.open(id, src, fallback),
+      open: (id, src, fallback, still) => get()?.open(id, src, fallback, still),
       close: () => get()?.close(),
       focus: () => root.current?.focus({ preventScroll: true }),
-      go: (id, src, fallback) => get()?.go(id, src, fallback),
+      go: (id, src, fallback, still) => get()?.go(id, src, fallback, still),
       setView: (r) => morph.current?.setView(r),
       get image() {
         return image.current;

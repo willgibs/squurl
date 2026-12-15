@@ -211,6 +211,7 @@ test("Move into nests a collection and Top level takes it out, each with Undo", 
       .getByRole("menu", { name: "Move into" })
       .getByRole("menuitemcheckbox", { name: "Posters" }),
   ).toHaveAttribute("aria-checked", "true");
+  await atRest(page.getByRole("menu", { name: "Move into" }));
   await top.click();
   await expect(toast(page, "Moved Swiss to the top level")).toBeVisible();
   await expect.poll(parentOf).toBe(null);

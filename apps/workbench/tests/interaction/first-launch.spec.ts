@@ -406,7 +406,8 @@ async function seenFocused(page: Page): Promise<void> {
 
 /** Double clicks a card, sees the focused view, and Escape brings the grid back. */
 async function openAndClose(page: Page, nth = 0): Promise<void> {
-  const card = page.locator(".sq-grid-card").nth(nth);
+  // A picture's card: a note (a words card) opens as a page, without the flight (lane KC2).
+  const card = page.locator(".sq-grid-card:not([data-words])").nth(nth);
   await card.dblclick();
   await seenFocused(page);
   // Only the flight hides its card: a morph reading a grid since remounted opens without it.

@@ -281,11 +281,12 @@ rows:
       - "a strip of neighboring pictures"
     lane: ui
     status: in-progress
-    note: "The morph, zoom and pan, J and K, and video play, seek and mute are tested. A save whose file is missing says so: its card faded with a mark, one panel over the stage with Move to Trash, the Inspector's File row, and the commands that need the file (missing-file.spec.ts, missingFiles.test.ts). Missing: the Inspector does not step aside in a narrow window (the stage always leaves its width, zoom.ts stageRect), and no test of it."
+    note: "The morph, zoom and pan, J and K, and video play, seek and mute are tested. A save whose file is missing says so: its card faded with a mark, one panel over the stage with Move to Trash, the Inspector's File row, and the commands that need the file (missing-file.spec.ts, missingFiles.test.ts). Missing: the Inspector does not step aside in a narrow window (the stage always leaves its width, zoom.ts stageRect), and no test of it. A note opens as a page, a link with no picture as a card with Open link, and a file with no preview as a panel with Open in and Show in Finder (focus-without-pictures.spec.ts)."
     tests:
       - apps/workbench/tests/interaction/grid.spec.ts
       - apps/workbench/tests/interaction/shell.spec.ts
       - apps/workbench/tests/interaction/missing-file.spec.ts
+      - apps/workbench/tests/interaction/focus-without-pictures.spec.ts
       - apps/mac-ui/src/media.test.ts
   - id: view.quick-look
     area: view
