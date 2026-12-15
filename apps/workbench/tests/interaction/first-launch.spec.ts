@@ -440,3 +440,64 @@ test("on an empty library a sample opens in the focused view", async ({ page }) 
   await trySamples(page);
   await openAndClose(page);
 });
+
+const picture = (page: Page) => page.locator(".sq-morph-image");
+const cardPictures = (page: Page) =>
+  page.locator(".sq-grid-card > img").evaluateAll((els) => els.map((e) => e.getAttribute("src")));
+
+/** The museum samples (lane SL2) at a card size, opened from the empty start. */
+async function museum(page: Page, size = "medium"): Promise<void> {
+  await page.goto(
+    `/iframe.html?id=${story("samples-museum")}&viewMode=story&args=size:${size}&globals=scheme:light`,
+  );
+  await expect(note(page)).toBeVisible();
+  await expect.poll(() => total(page)).toBe(184);
+}
+
+test("the museum samples: 184 works; one opens on its full file, after Leave and Try again too", async ({
+  page,
+}) => {
+  await museum(page);
+  await page.locator(".sq-grid-card").first().dblclick();
+  await seenFocused(page);
+  await expect(picture(page)).toHaveAttribute("src", /^\.\/samples\/full\/[a-z]+-\d+\.webp/);
+  await page.keyboard.press("Escape");
+  await expect(focused(page)).toHaveCount(0);
+  await note(page).getByRole("button", { name: "Leave" }).click();
+  // The person's library is empty again: the start returns.
+  await expect(start(page)).toBeVisible();
+  await trySamples(page);
+  await expect.poll(() => total(page)).toBe(184);
+  await openAndClose(page, 4);
+  // The Inbox draws the grid lined (a remount): a sample still opens.
+  await page.locator(".sq-rail-row", { hasText: "Inbox" }).first().click();
+  await expect.poll(() => total(page)).toBe(33);
+  await openAndClose(page, 1);
+});
+
+for (const [size, file] of [
+  ["small", "grid"],
+  ["medium", "grid"],
+  ["large", "full"],
+] as const) {
+  test(`museum cards at ${size} show the ${file} file`, async ({ page }) => {
+    await museum(page, size);
+    await expect.poll(async () => (await cardPictures(page)).length).toBeGreaterThan(0);
+    for (const src of await cardPictures(page)) {
+      expect(src).toMatch(new RegExp(`^\\./samples/${file}/[a-z]+-\\d+\\.webp`));
+    }
+  });
+}
+
+test("a sample whose full file fails to load shows the card's picture and the counter", async ({
+  page,
+}) => {
+  await page.route("**/samples/full/**", (route) => route.abort());
+  await museum(page);
+  await page.locator(".sq-grid-card").first().dblclick();
+  await seenFocused(page);
+  await expect(picture(page)).toHaveAttribute("src", /^\.\/samples\/grid\/[a-z]+-\d+\.webp/);
+  await expect
+    .poll(() => picture(page).evaluate((img: HTMLImageElement) => img.naturalWidth))
+    .toBeGreaterThan(0);
+});
