@@ -30,7 +30,7 @@ export function DownloadButton({ href = "/download" }: { href?: string }): React
 export function SendButton(): ReactElement {
   return (
     <button className="button-primary send" type="button" data-share>
-      Send this page to your Mac
+      Send This Page to Your Mac
     </button>
   );
 }
@@ -162,15 +162,15 @@ export function Home(): ReactElement {
           id="collect"
           eyebrow="Collect"
           title="Save it the moment you see it"
-          text="Drop files on the window or the Dock icon, paste with ⌘V, or right-click an image, a link or a page in Chrome. Squurl can watch a folder, like the one your screenshots go to, and a Shortcut saves from your iPhone. Saves made while Squurl is closed arrive when you open it."
+          text="Drop files on the window or the Dock icon, paste with ⌘V, or right-click an image, a link or a page in Chrome. Squurl can watch a folder, like the one your screenshots go to, and a shortcut saves from your iPhone. What you save while Squurl is closed arrives when you open it."
         >
           <CollectFragment />
         </Chapter>
         <Chapter
           id="organize"
           eyebrow="Organize"
-          title="Sort it when you’re ready"
-          text="Collections keep things in order, and one can sit inside another. Tags cross the lines between them. The Inbox holds what you haven’t sorted yet, and Hidden and Trash keep things out of the way, with Undo."
+          title="Sort it when you are ready"
+          text="Collections keep things in order, and one can sit inside another. Tags cross the lines between them. The Inbox holds what you have not sorted yet, and Hidden and Trash keep things out of the way, with Undo."
         >
           <OrganizeFragment />
         </Chapter>
@@ -178,7 +178,7 @@ export function Home(): ReactElement {
           id="find"
           eyebrow="Find"
           title="Find it by what it looks like"
-          text="Search by words, including the words inside pictures. Search by color. Start from any save and ask for more like it. Narrow a search by kind, tag, collection or when it was added. All of it is worked out on your Mac."
+          text="Search by words, including the words inside pictures. Search by color. Start from any item and ask for more like it. Narrow a search by kind, tag, collection or when it was added. All of it is worked out on your Mac."
         >
           <FindFragment />
         </Chapter>

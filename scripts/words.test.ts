@@ -12,6 +12,8 @@ const files = execFileSync(
     "packages/app/src",
     "packages/ui/src/components",
     "apps/extension/src",
+    "apps/site/src/content",
+    "apps/site/src/client",
     "native/Sources",
   ],
   { cwd: root, encoding: "utf8" },
@@ -55,6 +57,7 @@ describe("every sentence is in one voice (docs/design/words.md)", () => {
       "packages/app/src/shell/messages.ts",
       "packages/ui/src/components/AgentsPage.tsx",
       "apps/extension/src/popup-view.ts",
+      "apps/site/src/content/guides.tsx",
       "native/Sources/SquurlMCP/ReadTools.swift",
       "native/Sources/squurl/CLIParsing.swift",
     ])

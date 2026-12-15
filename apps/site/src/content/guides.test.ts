@@ -35,7 +35,7 @@ describe("the guides page", () => {
   it("keeps the footer's order and ends on a line to What’s new", () => {
     expect(links.map((l) => l.path)).toEqual(["/iphone", "/agents", "/privacy"]);
     expect(list).toContain(
-      'What changed in each version is in <a class="doc-link" href="/changes">What’s new</a>.',
+      'What changed in each version is in <a class="doc-link" href="/changes">What’s New</a>.',
     );
   });
 });

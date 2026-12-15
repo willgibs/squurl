@@ -73,12 +73,12 @@ export function CollectFragment(): ReactElement {
       <Panel title="Right-click in Chrome" className="collect">
         {/* The extension's own item (apps/extension background.ts). */}
         <ul className="context-menu" aria-label="Chrome’s menu for an image">
-          <li>Open image in new tab</li>
+          <li>Open Image in New Tab</li>
           <li className="context-current">
             <Acorn size={14} />
-            Save image to Squurl
+            Save Image to Squurl
           </li>
-          <li>Copy image</li>
+          <li>Copy Image</li>
         </ul>
       </Panel>
       <Panel title="Or save the whole page" className="collect">
@@ -89,11 +89,11 @@ export function CollectFragment(): ReactElement {
           </li>
           <li className="context-current">
             <PageGlyph />
-            Save this page
+            Save This Page
           </li>
           <li>
             <CameraGlyph />
-            Capture visible page
+            Capture Visible Page
           </li>
         </ul>
       </Panel>
@@ -106,7 +106,7 @@ export function CollectFragment(): ReactElement {
               <br />
               <span className="small">Your Mac saves screenshots here</span>
             </span>
-            <span className="small mini-end">Leave it</span>
+            <span className="small mini-end">Leave It</span>
           </div>
         </div>
       </Panel>
@@ -184,7 +184,7 @@ export function OrganizeFragment(): ReactElement {
       </Panel>
       <Panel title="Inbox">
         <p className="small">
-          New saves land here until you file them, so nothing gets lost in the pile.
+          New items land here until you file them, so nothing gets lost in the pile.
         </p>
       </Panel>
       <Panel title="Hidden and Trash">
@@ -204,8 +204,8 @@ export function OrganizeFragment(): ReactElement {
 
 const WAYS = [
   ["By words", "Including the words inside pictures"],
-  ["By color", "Pick a color, or one from a save"],
-  ["More like this", "Start from any save"],
+  ["By color", "Pick a color, or one from an item"],
+  ["More Like This", "Start from any item"],
 ] as const;
 
 export function FindFragment(): ReactElement {
@@ -245,14 +245,14 @@ export function FindFragment(): ReactElement {
 }
 
 const POINTS = [
-  ["Off until you turn it on", "Agents can’t reach your library until you allow it in Settings."],
+  ["Off until you turn it on", "Agents cannot reach your library until you allow it in Settings."],
   ["Each app asks once", "You see which app is asking, and where it lives on your Mac."],
-  ["You choose how far it goes", "Read, Add or Organize. Nothing can delete for good."],
+  ["You choose how far it goes", "Read, Add or Organize. No agent can delete anything forever."],
   ["Every action is logged", "See what happened, and undo any of it."],
 ] as const;
 
 const LEVELS = [
-  ["Read", "See saves, collections and tags"],
+  ["Read", "See items, collections and tags"],
   ["Add", "Also save new items to your Inbox"],
   ["Organize", "Also tag, file, arrange and move to Trash"],
 ] as const;

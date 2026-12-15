@@ -84,14 +84,14 @@ export const DropGlyph = () => (
   </Stroke>
 );
 
-/** A page, for the extension's "Save this page". */
+/** A page, for the extension's "Save This Page". */
 export const PageGlyph = () => (
   <Stroke size={14} className="glyph-fine">
     <path d="M3.5 1.5h6l3 3v10h-9z" />
   </Stroke>
 );
 
-/** A camera, for the extension's "Capture visible page". */
+/** A camera, for the extension's "Capture Visible Page". */
 export const CameraGlyph = () => (
   <Stroke size={14} className="glyph-fine">
     <rect x="1.5" y="4" width="13" height="9.5" rx="2" />

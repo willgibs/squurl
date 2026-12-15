@@ -15,11 +15,16 @@ const GUIDES = {
     "Connect an app",
     "Things to ask",
     "What an agent can do",
-    "What it can’t do",
+    "What it cannot do",
     "Undo anything",
     "The command line",
   ],
-  "/iphone": ["Save from your iPhone", "Set it up", "What it needs", "If something doesn’t arrive"],
+  "/iphone": [
+    "Save from your iPhone",
+    "Set it up",
+    "What it needs",
+    "If something does not arrive",
+  ],
   "/privacy": [
     "Your library stays on your Mac",
     "What stays on your Mac",
@@ -54,7 +59,7 @@ test("/agents: the steps, the requests with their scopes, and every fragment's w
   const main = page.locator("main");
   await expect(main.locator(".guide-steps li")).toHaveText([
     "1In Squurl, open Settings, then Agents, and turn on Allow agents.",
-    "2Choose Connect an app, pick your app and copy the setup into it. Squurl doesn’t change other apps’ settings.",
+    "2Choose Connect an App, pick your app and copy the setup into it. Squurl does not change other apps’ settings.",
     "3The first time your app reaches Squurl, Squurl asks. Choose Read, Add or Organize, then Allow. Each app asks once.",
   ]);
   await expect(main.locator(".guide-ask span")).toHaveText([
@@ -66,13 +71,13 @@ test("/agents: the steps, the requests with their scopes, and every fragment's w
     "“Tag everything in my Inbox that has hand-drawn lettering as lettering.”Needs Organize",
   );
   await expect(main.locator(".guide-mini li")).toHaveText(
-    ["Claude Desktop", "Claude Code", "Cursor", "VS Code"].map((n) => `${n[0]}${n}Copy setup`),
+    ["Claude Desktop", "Claude Code", "Cursor", "VS Code"].map((n) => `${n[0]}${n}Copy Setup`),
   );
-  await expect(main.locator(".consent-plate")).toContainText("See saves, collections and tags");
+  await expect(main.locator(".consent-plate")).toContainText("See items, collections and tags");
   await expect(main.locator(".guide-row-tall")).toHaveText(
     "Allow agentsOff disconnects every app at once",
   );
-  await expect(main.locator(".guide-toast")).toHaveText("Undo session");
+  await expect(main.locator(".guide-toast")).toHaveText("Undo Session");
   await expect(main.locator(".code-line code")).toHaveText([
     "squurl search poster --json",
     "squurl search --color 1f6feb",
@@ -129,11 +134,11 @@ test("/iphone: the Capture page's iPhone section after set-up, each line in orde
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/iphone");
     await expect(page.locator("main .guide-mini")).toHaveText(
-      "From your iPhoneLast arrived 2 minutes ago · 14 savesEach one leaves iCloud Drive › Shortcuts › Squurl once it’s added.",
+      "From your iPhoneLast arrived 2 minutes ago · 14 itemsEach one leaves iCloud Drive › Shortcuts › Squurl once it is added.",
     );
     await expect(page.locator("main .guide-mini strong")).toHaveText([
       "From your iPhone",
-      "Last arrived 2 minutes ago · 14 saves",
+      "Last arrived 2 minutes ago · 14 items",
     ]);
     await expect(page.locator("main .guide-steps li").first()).toHaveText(
       "1Add the shortcut, then tap Add Shortcut.",
@@ -178,7 +183,7 @@ test("no byte of qrcode-generator ships", () => {
 test("/privacy: the Chrome extension sees a page only when it is used", async ({ page }) => {
   await page.goto("/privacy");
   await expect(page.locator("[aria-labelledby=chrome] .doc-p")).toHaveText(
-    "It sees a page only when you use it: when you right-click and choose Save to Squurl, or save or capture the page from its panel. What you save goes to Squurl on this Mac and nowhere else. It doesn’t read your history or the pages you don’t save.",
+    "It sees a page only when you use it: when you right-click and choose Save to Squurl, or save or capture the page from its panel. What you save goes to Squurl on this Mac and nowhere else. It does not read your history or the pages you do not save.",
   );
 });
 
@@ -288,21 +293,21 @@ test("/guides answers without JavaScript, lists the three guides in order and en
     await main.locator("h2 a").evaluateAll((as) => as.map((a) => a.getAttribute("href"))),
   ).toEqual(["/iphone", "/agents", "/privacy"]);
   await expect(main.locator("section p")).toHaveText([
-    "A shortcut on your iPhone saves pictures and links to your iCloud Drive.",
-    "Squurl has an MCP server built in.",
-    "Squurl is free and has no account.",
+    "Share a picture or a link on your iPhone, and it arrives in Squurl on your Mac.",
+    "Connect an agent app, choose what it can do, and undo anything it did.",
+    "What Squurl keeps, the two things it fetches, and who can see what.",
   ]);
   await expect(main.locator("article > p")).toHaveText(
-    "What changed in each version is in What’s new.",
+    "What changed in each version is in What’s New.",
   );
-  await expect(main.getByRole("link", { name: "What’s new" })).toHaveAttribute("href", "/changes");
+  await expect(main.getByRole("link", { name: "What’s New" })).toHaveAttribute("href", "/changes");
   await context.close();
 });
 
 test("the two sentences write the shortcut in lowercase", async ({ page }) => {
   await page.goto("/privacy");
   await expect(page.locator("main")).toContainText(
-    "Saves from the shortcut travel through your own iCloud Drive, from your iPhone to your Mac.",
+    "Items from the shortcut travel through your own iCloud Drive, from your iPhone to your Mac.",
   );
   await page.goto("/");
   await expect(page.locator("main")).toContainText(

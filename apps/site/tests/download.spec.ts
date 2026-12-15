@@ -16,7 +16,7 @@ const PICTURE = "/first-open/opening-squurl-the-first-time.png";
 const STEP_TITLES = [
   "Open Squurl from Applications",
   "Allow it in System Settings",
-  "Confirm, and you’re in",
+  "Confirm, and you are in",
 ];
 const LABELS = [
   "macOS’s own message (schematic)",
@@ -31,25 +31,25 @@ function pageWords(released: boolean): string {
   const steps = [
     [
       "Open Squurl from Applications",
-      "macOS says it can’t check Squurl, because Squurl is free and not registered with Apple. Close the message. Don’t move Squurl to the Trash.",
+      "macOS says it cannot check Squurl, because Squurl is free and not registered with Apple. Close the message. Do not move Squurl to the Trash.",
     ],
     [
       "Allow it in System Settings",
       "Open System Settings, then Privacy & Security. Scroll down to Security and click Open Anyway beside the line about Squurl. The button is there for about an hour after step 1.",
     ],
     [
-      "Confirm, and you’re in",
-      "macOS asks once more. Choose Open Anyway, then use Touch ID or your password. Squurl opens, and macOS won’t ask again.",
+      "Confirm, and you are in",
+      "macOS asks once more. Choose Open Anyway, then use Touch ID or your password. Squurl opens, and macOS will not ask again.",
     ],
   ];
   return [
     "Download Squurl",
     "Free, for macOS 26 or later. Your library stays on your Mac.",
     released
-      ? "Download for Mac Squurl 1.0 · 24 MB disk image · What’s new"
+      ? "Download for Mac Squurl 1.0 · 24 MB disk image · What’s New"
       : "Squurl is not out yet, so there is nothing to download.",
     "Opening Squurl the first time",
-    "Drag Squurl to Applications first. Because Squurl is free and isn’t registered with Apple, macOS stops it the first time you open it. Allowing it takes three steps, once.",
+    "Drag Squurl to Applications first. Because Squurl is free and is not registered with Apple, macOS stops it the first time you open it. Allowing it takes three steps, once.",
     // Inside the schematic windows only "Open Anyway" is written (decision 2), in steps 2 and 3.
     ...steps.flatMap(([title, words], i) => [
       ...(i > 0 ? ["Open Anyway"] : []),
@@ -58,7 +58,7 @@ function pageWords(released: boolean): string {
       title,
       words,
     ]),
-    "Can’t find Open Anyway? Open Squurl from Applications again, then go back to step 2. Save these steps as a picture",
+    "Cannot find Open Anyway? Open Squurl from Applications again, then go back to step 2. Save these steps as a picture",
     "The pictures are simplified; the words in macOS’s windows are the system’s own.",
     ...(released
       ? [
@@ -69,7 +69,7 @@ function pageWords(released: boolean): string {
         ]
       : []),
     "Save from Chrome",
-    "Right-click an image, a link or a page and choose Save to Squurl. The extension’s small panel saves the page you’re on, or a picture of what the tab shows. It talks only to Squurl on this Mac.",
+    "Right-click an image, a link or a page and choose Save to Squurl. The extension’s small panel saves the page you are on, or a picture of what the tab shows. It talks only to Squurl on this Mac.",
     ...(released ? ["Add to Chrome Free · needs Squurl on this Mac"] : []),
   ].join(" ");
 }
@@ -163,9 +163,9 @@ test("released: the button, its facts, Terminal with Copy, and Add to Chrome", a
   const button = main(page).getByRole("link", { name: "Download for Mac" });
   await expect(button).toHaveAttribute("href", RELEASE.url);
   await expect(main(page).locator(".doc-row .small").first()).toHaveText(
-    "Squurl 1.0 · 24 MB disk image · What’s new",
+    "Squurl 1.0 · 24 MB disk image · What’s New",
   );
-  await expect(page.getByRole("link", { name: "What’s new" }).first()).toHaveAttribute(
+  await expect(page.getByRole("link", { name: "What’s New" }).first()).toHaveAttribute(
     "href",
     "/changes",
   );
@@ -215,7 +215,7 @@ test("on a touch screen the released page offers to send itself to a Mac", async
   const page = await context.newPage();
   await page.goto(`${FIXTURE}/download`);
   await expect(
-    main(page).getByRole("button", { name: "Send this page to your Mac" }),
+    main(page).getByRole("button", { name: "Send This Page to Your Mac" }),
   ).toBeVisible();
   await expect(main(page).getByRole("link", { name: "Download for Mac" })).toBeHidden();
   await context.close();
@@ -331,7 +331,7 @@ test("What’s new lists every version of release/changes.json, in order, each w
   const context = await browser.newContext({ javaScriptEnabled: false });
   const page = await context.newPage();
   await page.goto("/changes");
-  await expect(page.locator("h1")).toHaveText("What’s new");
+  await expect(page.locator("h1")).toHaveText("What’s New");
   await expect(page.getByRole("link", { name: "the download" })).toHaveAttribute(
     "href",
     "/download",
