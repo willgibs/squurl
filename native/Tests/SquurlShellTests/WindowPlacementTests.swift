@@ -193,12 +193,15 @@ import WebKit
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
         let file = WindowPlacement.file(in: folder)
-        let before = CGRect(x: 120, y: 90, width: 1000, height: 700)
-        WindowPlacement(frame: before, zoomed: false).save(to: file)
+        WindowPlacement(frame: CGRect(x: 120, y: 90, width: 1000, height: 700), zoomed: false)
+            .save(to: file)
         let controller = ShellWindowController(
             configuration: WKWebViewConfiguration(), title: "t", vibrancy: false,
             placementFile: file)
         let window = controller.window
+        // The frame the window opened at: the saved one, or that frame brought onto a screen too
+        // small for it (a virtual Mac's screen is 1024 by 768).
+        let before = window.frame
         let note = Notification(name: NSWindow.willEnterFullScreenNotification, object: window)
         controller.windowWillEnterFullScreen(note)
         window.setFrame(CGRect(x: 0, y: 0, width: 1512, height: 982), display: false)

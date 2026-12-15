@@ -54,5 +54,12 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - run: swift build --package-path native
-      - run: swift test --package-path native
+      - run: swift build --package-path native --build-tests
+      # The runner is a virtual Mac with three cores, so Swift runs async code on three threads.
+      # Run side by side, the tests that work a processor hard (a debug build of image and vector
+      # code) held all three, and tests with real deadlines (a hello within ten seconds, a probe's
+      # limit) missed them. One at a time, each test has the machine; a local run stays parallel.
+      - run: swift test --package-path native --skip-build --no-parallel
+        env:
+          # A crash prints the stack of every thread, so the log names the test that crashed.
+          SWIFT_BACKTRACE: enable=yes

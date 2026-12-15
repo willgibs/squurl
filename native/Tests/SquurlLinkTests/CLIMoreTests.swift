@@ -94,6 +94,7 @@ final class Sent: @unchecked Sendable {
             ])
         #expect(printed.err == ["No item \(Self.b)."])
         let asked = sent.all
+        try #require(asked.count >= 2)
         #expect(asked[0].1["ids"] as? [String] == [Self.a, Self.b])
         #expect(asked[1].1["variant"] as? String == "original")
 
@@ -149,6 +150,7 @@ final class Sent: @unchecked Sendable {
             printed.out == ["tagged 3, already 1, missing 0", "removed 2, not tagged 1"])
         #expect(printed.err == ["No tag named nope."])
         let asked = sent.all
+        try #require(asked.count >= 3)
         #expect(asked[0].1["name"] as? String == "swiss")
         #expect(asked[2].1["id"] as? String == tag)
 
@@ -235,6 +237,7 @@ final class Sent: @unchecked Sendable {
         #expect(printed.out == Array(repeating: "undone 2 activities", count: 3))
         let undos = sent.all.filter { $0.0 == "history.undo" }.map(\.1)
         let targets = undos.map { $0["target"] as? [String: String] }
+        try #require(undos.count == 3)
         #expect(targets[0] == ["kind": "activity", "id": Self.activity])
         #expect(targets[1] == ["kind": "batch", "id": Self.batch])
         #expect(targets[2] == ["kind": "batch", "id": Self.batch])
@@ -276,6 +279,7 @@ final class Sent: @unchecked Sendable {
         let cli = CLI(link: cliLink(app.location), output: printed.output())
         let params = try CLI.rpcParams(#"{"a":1,"b":[true,"x"]}"#)
         #expect(await cli.rpc(command: "library.info", params: params) == 0)
+        try #require(!printed.out.isEmpty && !sent.all.isEmpty)
         #expect(object(Data(printed.out[0].utf8))["itemCount"] as? Int == 3)
         #expect(sent.all[0].1["a"] as? Int == 1)
         #expect(await cli.rpc(command: "nope.nothing", params: [:]) == 10)
@@ -318,7 +322,7 @@ final class Sent: @unchecked Sendable {
         let code = await CLI(link: cliLink(app.location), output: printed.output())
             .rpcStream { lines.withLock { $0.isEmpty ? nil : $0.removeFirst() } }
         #expect(code == 0)
-        #expect(printed.out.count == 2)
+        try #require(printed.out.count == 2)
         let first = object(Data(printed.out[0].utf8))
         #expect(first["id"] as? String == "one" && first["status"] as? String == "ok")
         #expect(object(Data(printed.out[1].utf8))["id"] as? String == "two")
