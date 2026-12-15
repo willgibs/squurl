@@ -1,4 +1,5 @@
 import Foundation
+import SquurlIPC
 import Synchronization
 import Testing
 
@@ -251,6 +252,84 @@ struct MCPBinaryTests {
 
         #expect(await reader.finish() == 0)
         reader.expectPureProtocol()
+    }
+
+    /// Two helper processes of one agent app draw from one bucket, the service's: each helper's own
+    /// would let twice as much through. A helper refuses with "Too many tool calls", the service
+    /// with "Too many requests". Another agent app is not held back.
+    @Test func twoHelpersOfOneAgentShareTheServicesBucket() async throws {
+        let rig = try await ServiceRig()
+        defer { rig.stop() }
+        try await rig.turnAgentsOn()
+        let first = try rig.agent("twins")
+        defer { first.stop() }
+        _ = try await first.initialize()
+        _ = try await rig.pair(label: "twins", kind: "agent", scopes: ["read"]) {
+            try await first.call("library_info")
+        }
+        let second = try rig.agent("twins")
+        defer { second.stop() }
+        _ = try await second.initialize()
+        let other = try rig.agent("other")
+        defer { other.stop() }
+        _ = try await other.initialize()
+        _ = try await rig.pair(label: "other", kind: "agent", scopes: ["read"]) {
+            try await other.call("library_info")
+        }
+
+        // Both call as fast as they can until the service refuses each.
+        let start = ContinuousClock.now
+        let answered = try await withThrowingTaskGroup(of: Int.self) { group in
+            for agent in [first, second] {
+                group.addTask {
+                    var answered = 0
+                    while true {
+                        try #require(
+                            ContinuousClock.now - start < .seconds(60), "the service never refused")
+                        let result = try await agent.call("library_info")
+                        if !result.isError {
+                            answered += 1
+                            continue
+                        }
+                        #expect(result.error?["code"] as? String == "RATE_LIMITED")
+                        let message = result.error?["message"] as? String ?? ""
+                        if message.hasPrefix("Too many requests") { return answered }
+                        try #require(message.hasPrefix("Too many tool calls"), "\(message)")
+                        try await Task.sleep(for: .milliseconds(5))
+                    }
+                }
+            }
+            return try await group.reduce(into: [Int]()) { $0.append($1) }
+        }
+        let refilled = (ContinuousClock.now - start) / .seconds(1) * RateLimit.perSecond
+        #expect(answered.allSatisfy { $0 > 0 }, "\(answered)")
+        // Never more than one bucket for the two of them, and all of it.
+        let total = Double(answered.reduce(0, +))
+        #expect(
+            total <= Double(RateLimit.burst) + refilled + 1, "\(answered), \(refilled) refilled")
+        #expect(total >= Double(RateLimit.burst) - 10, "\(answered)")
+        #expect(try await !other.call("library_info").isError)
+    }
+
+    /// A refused call takes no token from the service's bucket, so it must not be able to fill the
+    /// activity record or the log.
+    @Test func refusedCallsAreNeitherRecordedNorLogged() async throws {
+        let rig = try await ServiceRig()
+        defer { rig.stop() }
+        try await rig.turnAgentsOn()
+        let agent = try rig.agent("paused")
+        defer { agent.stop() }
+        _ = try await agent.initialize()
+        let (_, client) = try await rig.pair(label: "paused", kind: "agent", scopes: ["read"]) {
+            try await agent.call("search_items")
+        }
+        let id = try #require(client["id"] as? String)
+        _ = try await rig.app("clients.setPaused", ["id": id, "paused": true])
+        let before = try await rig.app("history.list") as NSDictionary
+        let logged = rig.host.stderr
+        for _ in 0..<200 { #expect(try await agent.call("search_items").isError) }
+        #expect(try await rig.app("history.list") as NSDictionary == before)
+        #expect(rig.host.stderr == logged)
     }
 
     static func expectRevoked(_ result: ToolResult) {

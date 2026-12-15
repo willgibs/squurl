@@ -80,6 +80,48 @@ final class StepClock: Sendable {
         #expect(try await send(other, 1).first?.ok == true)
     }
 
+    /// A refused client's requests are answered before the bucket, so nothing slows them: they must
+    /// leave nothing behind either. A thousand from a paused agent, and fifty hellos with a
+    /// revoked token, reach no core session, write no log line and change no file.
+    @Test func refusedRequestsLeaveNoTraceHoweverMany() async throws {
+        let f = Fixture()
+        await f.setAccess(["agentAccess": true])
+        let clock = StepClock()
+        let rig = try JoinRig(f, timing: clock.timing())
+        defer { rig.finish() }
+        let socket = try await rig.paired("cursor")
+        let id = try #require(rig.opener.opened.withLock { $0.first?.id.rawValue })
+        #expect((await f.call("clients.setPaused", ["id": id, "paused": true])).ok)
+        #expect((try await line(socket))["state"] as? String == "paused")
+        let before = try files(in: f.folder)
+        #expect(!before.isEmpty)
+        #expect(try await send(socket, 1000).allSatisfy { $0.reason == "paused" })
+        #expect(try files(in: f.folder) == before)
+
+        let token = f.token("cursor")
+        #expect((await f.call("clients.revoke", ["id": id])).ok)
+        let revoked = try files(in: f.folder)
+        for _ in 0..<50 {
+            let (_, answer) = try await rig.connect("cursor", token: token)
+            #expect(answer["reason"] as? String == "revoked", "\(answer)")
+        }
+        #expect(try files(in: f.folder) == revoked)
+        #expect(handled(rig) == 0)
+        #expect(f.recorder.logged.withLock { $0 } == [])
+    }
+
+    /// Every file under `folder` by its path, with its bytes.
+    func files(in folder: URL) throws -> [String: Data] {
+        var out: [String: Data] = [:]
+        for path in try FileManager.default.subpathsOfDirectory(atPath: folder.path) {
+            let file = folder.appendingPathComponent(path)
+            if try file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true {
+                out[path] = try Data(contentsOf: file)
+            }
+        }
+        return out
+    }
+
     @Test func theExtensionIsNeverLimited() async throws {
         let f = Fixture()
         let clock = StepClock()
