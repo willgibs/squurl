@@ -3,7 +3,7 @@
 Facts about the shared Mac and the agent tools that cost earlier builders an hour or more.
 
 ## Keeping the owner's machine safe
-- Quit any app you start in the same command that started it (`trap 'kill -TERM "$pid"' EXIT`, then wait). A leftover `--off-screen` Debug copy made every later `just smoke` fail with "processes left".
+- Quit any app you start in the same command that started it (`trap 'kill -TERM "$pid"' EXIT`, then wait).
 - Debug builds never touch the person's folders: without `SQUURL_SUPPORT` they use `~/Library/Application Support/Squurl Debug`. A release `squurl` or native host ignores `SQUURL_SOCKET`/`HOME` and reaches the real socket, so a test that starts a built tool must check that the binary is a debug one first.
 - Foundation ignores `HOME` but follows `CFFIXED_USER_HOME`: that is how a child process gets a scratch home.
 - Chrome passes its environment to a native host only when started from the shell binary; `open -a` drops it, and a host without `SQUURL_SUPPORT` uses the real folders.
@@ -25,7 +25,7 @@ Facts about the shared Mac and the agent tools that cost earlier builders an hou
 - A git hook exports `GIT_DIR`: a test that runs git in a temporary folder must drop `git rev-parse --local-env-vars` from its children, or it commits into the real repository.
 
 ## Agent tools
-- The Write and Edit tools, Bash heredocs and `biome --write` can turn `\uXXXX` escapes into the raw characters (a raw U+2028 ends a regex literal). Build such strings in code (`String.fromCharCode`, Python `chr(92)`) and scan new files with `LC_ALL=C grep -n '[^ -~]'`.
+- The Write and Edit tools, Bash heredocs and `biome --write` can turn `\uXXXX` escapes into the raw characters (a raw U+2028 ends a comment or a regex literal); `node scripts/invisible-chars.mjs`, in `just lint` and the pre-commit hook, names them. Build such strings in code (`String.fromCharCode`, Python `chr(92)`).
 - The pre-commit hook formats and re-adds whole staged files: `git add -p` cannot split a Swift or TypeScript file across commits. Put each commit's version on disk before committing it.
 - `git checkout -- <file>` to undo a deliberate break also throws away your uncommitted fix in that file: commit first, or break a copy.
 - zsh does not word-split an unquoted `$var` (use arrays, `${=var}` or bash), reads `$6:white` as a history modifier, and has `log` as a builtin (`/usr/bin/log`).

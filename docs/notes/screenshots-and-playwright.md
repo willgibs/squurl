@@ -1,7 +1,6 @@
 # Screenshots and Playwright
 
 ## Running
-- Workbench specs run against the built `storybook-static`: run `pnpm --filter @squurl/workbench build` after every source change, or the test passes on the old bundle.
 - `playwright test <file>` without `--project` also runs the whole snapshot matrix: pass `--project=interaction-webkit --project=interaction-chromium`.
 - Every run writes to the same `.ui-out/results`: run a picture diff last.
 - The site's tests read `dist/`: rebuild before every probe, and do not build the site while `just site-test` runs (`emptyOutDir` turns pages into 404s).
@@ -16,7 +15,6 @@
 - A rail change moves hundreds of pictures; diff each to a changed-pixel box to prove they moved only in the rail.
 
 ## Engines
-- Playwright's WebKit does not Tab to buttons or links (Safari default): press `Alt+Tab` there, or check Tab order in Chromium only.
 - WebKit does not focus a button on click: focus it again before pressing a key, and prove "focus went to the grid" with Return.
 - Chromium's touch tap sends `click` a task after `pointerup`; two taps on one point are a double tap.
 - `keyboard.down(key)` on a key already down sends `repeat: true`: three downs and one up is a held key.

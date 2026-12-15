@@ -2,7 +2,6 @@
 
 ## Base UI and React
 - Base UI 1.9 modal focus guards hand focus on a frame late and the page behind is only `aria-hidden`: a modal popup takes `holdTabInside` (Dialog.tsx) as its ref.
-- Toasts have `limit={1}`: a replaced toast stays in the DOM, `inert` and `data-limited`. Target `.sq-toast:not([data-limited]):not([data-ending-style])`. `toasts.add({ id })` with a live id updates it in place.
 - Two Base UI roots are not one floating tree: a synthetic Escape reaches every root listening on the document, and `useDismiss` stops an Escape a later panel needed. Close popups through `actionsRef`.
 - A menu unmounted in the same render that closes it gives no focus back in WebKit: keep it mounted with `open={false}`. A dialog without a Base UI trigger names its opener in `finalFocus`.
 - A focused control that unmounts or becomes `disabled` drops focus to the body: use `aria-disabled` for a control waiting on the core, and send focus to `[data-sq-focus-home]`.

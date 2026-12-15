@@ -1,10 +1,9 @@
 # Swift core: store, ingest, search, service, MCP and CLI
 
 ## Store and undo
-- Writes go only through `WriteTx`: it records the change feed, stamps `rev` and captures the inverse. A raw SQL write silently breaks undo and sync. Ingest's derived writes are the one exception (`LibraryStore+Ingest.swift`: no activity, no rev); a new ingest-written column or table goes in `ingestOwnedItemColumns`/`ingestOwnedTables`, or undoing an add conflicts.
+- Writes go only through `WriteTx`: it records the change feed, stamps `rev` and captures the inverse. A raw SQL write silently breaks undo and sync. Ingest's derived writes are the one exception (`LibraryStore+Ingest.swift`: no activity, no rev).
 - Undo replays row snapshots taken when journaled: a column added by a later migration is missing from rows put back from an older journal, so derive it at read time.
 - Apple's SQLite keeps `-wal` and `-shm` after a clean close. A damage test must delete them too, and a read-only check of a library uses `file:…?immutable=1`.
-- Every GRDB connection that MATCHes or writes `item_search`, or runs `PRAGMA quick_check`, needs the `squurl` tokenizer registered (`Configuration.searchWords`), else "no such tokenizer" or "SQL logic error".
 - An FTS5 table cannot add a column: drop and rebuild it in a migration, recreating its triggers.
 - GRDB's async `read` commits what its block wrote even when the block throws (temp tables included): empty scratch tables in a `defer`.
 

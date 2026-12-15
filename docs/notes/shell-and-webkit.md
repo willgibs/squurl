@@ -21,7 +21,6 @@
 
 ## Smoke and checks
 - A check that launches the app while a person works runs the Debug app with `--off-screen`; `--smoke` uses `ServicePaths.temporary`, never the real folders. Smoke's effects go through fake `HostEffects` installed before `host.start`.
-- Smoke limits sit in one order: `worstCaseSeconds` < `watchdogSeconds` < `smoke.sh`'s `limit=`; raise them together.
 - Distributed notifications reach every process of the user: compare support folders after `realpath`.
 - A probe under `set -euo pipefail` dies on a failing `$(...)` or a `grep -q` SIGPIPE: add `|| true`.
 - The first launch of a fresh build waits on the system's scan: key a launch check to something `main.swift` does, never a sleep.
