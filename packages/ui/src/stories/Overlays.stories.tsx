@@ -42,10 +42,10 @@ const colors = [
   ["Paper", "#FFFFFF"],
 ] as const;
 
-function ColorPopover({ tone, open }: { tone: Tone; open?: boolean }) {
+function ColorPopover({ tone, open, fields }: { tone: Tone; open?: boolean; fields?: boolean }) {
   const [chosen, setChosen] = useState("Saffron");
   return (
-    <Stage tone={tone} align="start">
+    <Stage tone={tone} align="start" fields={fields}>
       <Popover {...(open ? { defaultOpen: true } : {})}>
         <Glass style={{ padding: 4 }}>
           <PopoverTrigger
@@ -83,15 +83,17 @@ function ColorPopover({ tone, open }: { tone: Tone; open?: boolean }) {
   );
 }
 
-/** Search by colour (§8): the 94% overlay holding text, over pale artwork. */
+/** Search by colour (§8): the 97% overlay holding text, over pale artwork. */
 export const PopoverOverPale: Story = { render: () => <ColorPopover tone="pale" open /> };
 export const PopoverOverDark: Story = { render: () => <ColorPopover tone="dark" open /> };
 /** Closed, for the keyboard tests. */
+/** Over saturated red, blue and yellow: the surface reads as solid, each a faint tint at most. */
+export const PopoverOverFields: Story = { render: () => <ColorPopover tone="pale" open fields /> };
 export const PopoverClosed: Story = { render: () => <ColorPopover tone="pale" /> };
 
-function ItemMenu({ tone, open }: { tone: Tone; open?: boolean }) {
+function ItemMenu({ tone, open, fields }: { tone: Tone; open?: boolean; fields?: boolean }) {
   return (
-    <Stage tone={tone} align="start">
+    <Stage tone={tone} align="start" fields={fields}>
       <Menu {...(open ? { defaultOpen: true } : {})}>
         <Glass style={{ padding: 4 }}>
           <MenuTrigger
@@ -128,10 +130,12 @@ function ItemMenu({ tone, open }: { tone: Tone; open?: boolean }) {
 
 export const MenuOverPale: Story = { render: () => <ItemMenu tone="pale" open /> };
 export const MenuOverDark: Story = { render: () => <ItemMenu tone="dark" open /> };
+/** Over saturated red, blue and yellow: the surface reads as solid, each a faint tint at most. */
+export const MenuOverFields: Story = { render: () => <ItemMenu tone="pale" open fields /> };
 export const MenuClosed: Story = { render: () => <ItemMenu tone="pale" /> };
 
 /** A row that opens a second menu, open, with a checked row and a dimmed one. */
-function SubmenuStage({ tone }: { tone: Tone }) {
+function SubmenuStage({ tone, closed = false }: { tone: Tone; closed?: boolean }) {
   const tick = (on: boolean) => (
     <span className="sq-menu-check" aria-hidden="true">
       {on ? <Icon icon={Check} size={14} /> : null}
@@ -150,7 +154,7 @@ function SubmenuStage({ tone }: { tone: Tone }) {
         <MenuContent align="center">
           <MenuItem>Open</MenuItem>
           <MenuSeparator />
-          <MenuSubmenu label="Add to collection" defaultOpen>
+          <MenuSubmenu label="Add to collection" defaultOpen={!closed}>
             <MenuItem icon={tick(false)}>Typography</MenuItem>
             <MenuItem icon={tick(true)} checked>
               Posters
@@ -168,6 +172,11 @@ function SubmenuStage({ tone }: { tone: Tone }) {
 }
 
 export const SubmenuOverPale: Story = { render: () => <SubmenuStage tone="pale" /> };
+/** The first menu open and its submenu closed, for the tests of each way in. */
+export const SubmenuClosed: Story = {
+  tags: ["no-snap"],
+  render: () => <SubmenuStage tone="pale" closed />,
+};
 
 function Tip({ tone, open }: { tone: Tone; open?: boolean }) {
   return (
@@ -208,9 +217,9 @@ export const TooltipNeighbors: Story = {
   ),
 };
 
-function TrashDialog({ tone, open }: { tone: Tone; open?: boolean }) {
+function TrashDialog({ tone, open, fields }: { tone: Tone; open?: boolean; fields?: boolean }) {
   return (
-    <Stage tone={tone}>
+    <Stage tone={tone} fields={fields}>
       <Dialog {...(open ? { defaultOpen: true } : {})}>
         <DialogTrigger render={<Button variant="glass">Empty Trash…</Button>} />
         <DialogContent
@@ -231,6 +240,8 @@ function TrashDialog({ tone, open }: { tone: Tone; open?: boolean }) {
 /** The overlay recipe over the scrim (recipes §14). */
 export const DialogOverPale: Story = { render: () => <TrashDialog tone="pale" open /> };
 export const DialogOverDark: Story = { render: () => <TrashDialog tone="dark" open /> };
+/** Over saturated red, blue and yellow: the surface reads as solid, each a faint tint at most. */
+export const DialogOverFields: Story = { render: () => <TrashDialog tone="pale" open fields /> };
 export const DialogClosed: Story = { render: () => <TrashDialog tone="pale" /> };
 
 function Inspector({ tone, open }: { tone: Tone; open?: boolean }) {

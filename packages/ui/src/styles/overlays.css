@@ -1,5 +1,5 @@
 /*
- * Floating surfaces. Popovers and menus follow the palette recipe (§7, §8): the 94% overlay,
+ * Floating surfaces. Popovers and menus follow the palette recipe (§7, §8): the 97% overlay,
  * scale from .98 and fade, in --sq-dur-palette-in, out --sq-dur-palette-out. Inside them,
  * secondary text is --sq-text-secondary, never tertiary.
  */

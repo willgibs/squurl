@@ -38,6 +38,43 @@ describe("tokens.css", () => {
     expect(bySystem.decls).toEqual(byAttr.decls);
   });
 
+  // A menu, popover, palette or dialog reads as solid over any picture: 97% is the lowest
+  // opacity at which a field of pure red, blue or yellow behind it (after the overlay's saturate)
+  // moves the surface by no more than 8 of 255 on any channel from the same surface over the
+  // ground, in both schemes.
+  test("the overlay tint is 97% opaque in light, dark and the system's dark copy", () => {
+    const alpha = (r: (typeof rules)[number]) =>
+      parseColor(r.decls.get("--sq-glass-overlay-tint") ?? "")[3];
+    const lightRoot = find((r) => !r.media && r.decls.has("--sq-glass-overlay-tint"));
+    const byAttr = find((r) => !r.media && r.selector.startsWith(':root[data-scheme="dark"]'));
+    const bySystem = find((r) => r.media?.includes("prefers-color-scheme: dark") ?? false);
+    expect([lightRoot, byAttr, bySystem].map(alpha)).toEqual([0.97, 0.97, 0.97]);
+  });
+
+  test("the overlay over a saturated field differs from it over the ground by at most 8", () => {
+    const saturate = ([r = 0, g = 0, b = 0]: number[], s = 1.4) =>
+      [
+        [0.213 + 0.787 * s, 0.715 - 0.715 * s, 0.072 - 0.072 * s],
+        [0.213 - 0.213 * s, 0.715 + 0.285 * s, 0.072 - 0.072 * s],
+        [0.213 - 0.213 * s, 0.715 - 0.715 * s, 0.072 + 0.928 * s],
+      ].map(([x = 0, y = 0, z = 0]) => Math.min(255, Math.max(0, x * r + y * g + z * b)));
+    const hex = (c: number[]) => `rgb(${c.join(",")})`;
+    expect(light.get("--sq-blur-overlay")).toContain("saturate(140%)");
+    for (const t of [light, dark]) {
+      const tint = t.get("--sq-glass-overlay-tint") ?? "";
+      const over = (field: string) => composite(hex(saturate(parseColor(field).slice(0, 3))), tint);
+      const ground = over(t.get("--sq-ground") ?? "");
+      for (const field of ["#ff0000", "#0000ff", "#ffff00"]) {
+        const s = over(field);
+        expect(
+          Math.max(...s.slice(0, 3).map((v, i) => Math.abs(v - (ground[i] ?? 0)))),
+        ).toBeLessThanOrEqual(8);
+        for (const ink of ["--sq-text-on-glass", "--sq-text-on-glass-muted"])
+          expect(contrast(parseColor(t.get(ink) ?? ""), s)).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
+
   test("the system reduced-motion block matches the forced block", () => {
     const byAttr = find((r) => !r.media && r.selector === ':root[data-motion="reduce"]');
     const bySystem = find((r) => r.media?.includes("prefers-reduced-motion") ?? false);

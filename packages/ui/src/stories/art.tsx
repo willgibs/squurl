@@ -146,17 +146,33 @@ export function ArtGrid({
 }
 
 /**
+ * Three bands of fully saturated red, blue and yellow, the hardest ground for an overlay that has
+ * to read as solid: each one shows through as no more than a faint tint.
+ */
+export function Fields({ style }: { style?: CSSProperties }): ReactElement {
+  return (
+    <div aria-hidden="true" style={{ display: "flex", ...style }}>
+      {["#ff0000", "#0000ff", "#ffff00"].map((c) => (
+        <div key={c} style={{ flex: 1, background: c }} />
+      ))}
+    </div>
+  );
+}
+
+/**
  * A full-frame stage: artwork behind, the subject centred on top. `tone` decides what the glass
- * sits over.
+ * sits over; `fields` puts the three saturated bands there instead.
  */
 export function Stage({
   tone,
   children,
   align = "center",
+  fields = false,
 }: {
   tone: Tone;
   children: ReactNode;
   align?: "center" | "start";
+  fields?: boolean | undefined;
 }): ReactElement {
   return (
     <div
@@ -167,7 +183,11 @@ export function Stage({
         background: "var(--sq-ground)",
       }}
     >
-      <ArtGrid tone={tone} columns={3} style={{ position: "absolute", inset: "-40px 8px 0" }} />
+      {fields ? (
+        <Fields style={{ position: "absolute", inset: 0 }} />
+      ) : (
+        <ArtGrid tone={tone} columns={3} style={{ position: "absolute", inset: "-40px 8px 0" }} />
+      )}
       <div
         style={{
           position: "absolute",

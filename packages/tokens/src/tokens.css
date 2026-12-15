@@ -180,7 +180,7 @@
   /* Glass */
   --sq-glass-tint: rgba(240, 240, 238, 0.72);
   --sq-glass-rail-tint: rgba(240, 240, 238, 0.72);
-  --sq-glass-overlay-tint: rgba(252, 252, 251, 0.94);
+  --sq-glass-overlay-tint: rgba(252, 252, 251, 0.97);
   --sq-glass-chip-tint: rgba(240, 240, 238, 0.72);
   --sq-glass-specular: inset 0 0.5px 0 rgba(255, 255, 255, 0.95);
   --sq-glass-rim: inset 0 0 0 0.5px rgba(255, 255, 255, 0.5);
@@ -268,7 +268,7 @@
 
   --sq-glass-tint: rgba(52, 52, 56, 0.72);
   --sq-glass-rail-tint: rgba(30, 30, 32, 0.72);
-  --sq-glass-overlay-tint: rgba(44, 44, 46, 0.94); /* PLACEHOLDER: dark overlay tint */
+  --sq-glass-overlay-tint: rgba(44, 44, 46, 0.97); /* PLACEHOLDER: dark overlay tint */
   --sq-glass-chip-tint: rgba(52, 52, 56, 0.72);
   --sq-glass-specular: inset 0 0.5px 0 rgba(255, 255, 255, 0.2);
   --sq-glass-rim: inset 0 0 0 0.5px rgba(255, 255, 255, 0.1);
@@ -352,7 +352,7 @@
 
     --sq-glass-tint: rgba(52, 52, 56, 0.72);
     --sq-glass-rail-tint: rgba(30, 30, 32, 0.72);
-    --sq-glass-overlay-tint: rgba(44, 44, 46, 0.94); /* PLACEHOLDER: dark overlay tint */
+    --sq-glass-overlay-tint: rgba(44, 44, 46, 0.97); /* PLACEHOLDER: dark overlay tint */
     --sq-glass-chip-tint: rgba(52, 52, 56, 0.72);
     --sq-glass-specular: inset 0 0.5px 0 rgba(255, 255, 255, 0.2);
     --sq-glass-rim: inset 0 0 0 0.5px rgba(255, 255, 255, 0.1);
