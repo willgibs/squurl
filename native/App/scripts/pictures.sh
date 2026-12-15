@@ -84,7 +84,10 @@ json.dump({
 }, open(seed_file, "w"))
 EOF
 
-env ${only:+"SQUURL_PICTURES_ONLY=$only"} SQUURL_SUPPORT="$sandbox" "$bin" --pictures "$out" >"$sandbox.log" 2>&1 &
+# A clone of the app (copy on write, so nearly free) under the sandbox: `just smoke`'s check that
+# no Debug copy is left behind looks for the build folder's path, and must not see this run.
+cp -Rc "$app" "$sandbox/Squurl.app"
+env ${only:+"SQUURL_PICTURES_ONLY=$only"} SQUURL_SUPPORT="$sandbox" "$sandbox/Squurl.app/Contents/MacOS/Squurl" --pictures "$out" >"$sandbox.log" 2>&1 &
 pid=$!
 # The app's own watchdog (ShellPictures.watchdogSeconds, 3000 s) names the step it stopped in.
 status=0
