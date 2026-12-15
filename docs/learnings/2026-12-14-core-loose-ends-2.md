@@ -1,5 +1,0 @@
-- An `AsyncStream` whose stream value is released answers every `yield` with `.terminated`, never `.dropped`: a test of `bufferingNewest` drops keeps the stream alive (`withExtendedLifetime`).
-- `#require(queue.drain())` on a mutating method fails to compile inside the macro ("'$0' is immutable"): call it first, then require the result.
-- A test that loops `for await` on a session's events hangs forever when the event never comes; race it against a sleep in a task group (`PutBackCoreTests.restoredEvent`).
-- The analysis worker keeps two in-memory sets (`readAgain`, `labelsTried`): a `timedOut:` failure is read again at a later launch only, a failed labels reading once more in the same launch; no column holds either.
-- The December fixture's ledger ends at v13, so a migration inserted after it passes `aLibraryAnEarlierBuildWroteOpensWhole`; only a change inside the ledger fails it.
