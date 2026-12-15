@@ -397,3 +397,110 @@ test("Show in Squurl for a save of the person's while the samples show: they lea
     .toEqual([id]);
   expect(await page.evaluate(() => window.__firstLaunch?.closed)).toBe(1);
 });
+
+/** The focused view as a person sees it: its layer shown and its counter in view. */
+async function seenFocused(page: Page): Promise<void> {
+  await expect(page.locator(".sq-morph[data-open]")).toBeVisible();
+  await expect(page.locator(".sq-focus-count")).toBeVisible();
+}
+
+/** Double clicks a card, sees the focused view, and Escape brings the grid back. */
+async function openAndClose(page: Page, nth = 0): Promise<void> {
+  const card = page.locator(".sq-grid-card").nth(nth);
+  await card.dblclick();
+  await seenFocused(page);
+  // Only the flight hides its card: a morph reading a grid since remounted opens without it.
+  await expect(card).toHaveCSS("visibility", "hidden");
+  await page.keyboard.press("Escape");
+  await expect(focused(page)).toHaveCount(0);
+  await expect(page.locator(".sq-shell-grid-area")).not.toHaveJSProperty("inert", true);
+}
+
+/** Opens the samples from the palette (a library with saves shows no start). */
+async function paletteTry(page: Page): Promise<void> {
+  await palette(page, "Try the sample library");
+  await expect(note(page)).toBeVisible();
+  await expect.poll(() => total(page)).toBeGreaterThan(100);
+}
+
+test("a sample opens in the focused view, after Leave and Try again, and in the person's library after", async ({
+  page,
+}) => {
+  await open(page, "with-saves");
+  await openAndClose(page);
+  await paletteTry(page);
+  await openAndClose(page, 3);
+  await note(page).getByRole("button", { name: "Leave" }).click();
+  await expect(note(page)).toHaveCount(0);
+  await expect.poll(() => total(page)).toBe(12);
+  await openAndClose(page, 1);
+  await paletteTry(page);
+  await openAndClose(page, 2);
+});
+
+test("on an empty library a sample opens in the focused view", async ({ page }) => {
+  await open(page, "empty");
+  await trySamples(page);
+  await openAndClose(page);
+});
+
+const picture = (page: Page) => page.locator(".sq-morph-image");
+const cardPictures = (page: Page) =>
+  page.locator(".sq-grid-card > img").evaluateAll((els) => els.map((e) => e.getAttribute("src")));
+
+/** The museum samples (lane SL2) at a card size, opened from the empty start. */
+async function museum(page: Page, size = "medium"): Promise<void> {
+  await page.goto(
+    `/iframe.html?id=${story("samples-museum")}&viewMode=story&args=size:${size}&globals=scheme:light`,
+  );
+  await expect(note(page)).toBeVisible();
+  await expect.poll(() => total(page)).toBe(184);
+}
+
+test("the museum samples: 184 works; one opens on its full file, after Leave and Try again too", async ({
+  page,
+}) => {
+  await museum(page);
+  await page.locator(".sq-grid-card").first().dblclick();
+  await seenFocused(page);
+  await expect(picture(page)).toHaveAttribute("src", /^\.\/samples\/full\/[a-z]+-\d+\.webp/);
+  await page.keyboard.press("Escape");
+  await expect(focused(page)).toHaveCount(0);
+  await note(page).getByRole("button", { name: "Leave" }).click();
+  // The person's library is empty again: the start returns.
+  await expect(start(page)).toBeVisible();
+  await trySamples(page);
+  await expect.poll(() => total(page)).toBe(184);
+  await openAndClose(page, 4);
+  // The Inbox draws the grid lined (a remount): a sample still opens.
+  await page.locator(".sq-rail-row", { hasText: "Inbox" }).first().click();
+  await expect.poll(() => total(page)).toBe(33);
+  await openAndClose(page, 1);
+});
+
+for (const [size, file] of [
+  ["small", "grid"],
+  ["medium", "grid"],
+  ["large", "full"],
+] as const) {
+  test(`museum cards at ${size} show the ${file} file`, async ({ page }) => {
+    await museum(page, size);
+    await expect.poll(async () => (await cardPictures(page)).length).toBeGreaterThan(0);
+    for (const src of await cardPictures(page)) {
+      expect(src).toMatch(new RegExp(`^\\./samples/${file}/[a-z]+-\\d+\\.webp`));
+    }
+  });
+}
+
+test("a sample whose full file fails to load shows the card's picture and the counter", async ({
+  page,
+}) => {
+  await page.route("**/samples/full/**", (route) => route.abort());
+  await museum(page);
+  await page.locator(".sq-grid-card").first().dblclick();
+  await seenFocused(page);
+  await expect(picture(page)).toHaveAttribute("src", /^\.\/samples\/grid\/[a-z]+-\d+\.webp/);
+  await expect
+    .poll(() => picture(page).evaluate((img: HTMLImageElement) => img.naturalWidth))
+    .toBeGreaterThan(0);
+});

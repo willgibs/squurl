@@ -7,11 +7,11 @@ import "./demo.css";
 import type { Event, RequestEnvelope, ResponseEnvelope } from "@squurl/api/types";
 import { App, type HostServices } from "@squurl/app";
 import { sampleHost } from "@squurl/app/sample";
+import sampleLibrary from "@squurl/app/sample-library";
 import { createCoreClient, type Transport } from "@squurl/core-client";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import type { FromWorker, ToWorker } from "./demo-worker.ts";
-import sampleLibrary from "./sample-library.json";
 
 /** protocol.ts READY, written out: importing it would split it into a chunk the shell then has
  * to fetch as a second script. The tests fail if the two drift apart (the demo never goes live). */

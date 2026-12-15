@@ -17,6 +17,7 @@ import {
   macUpdates,
   readUpdateState,
   sampleRequested,
+  sampleSession,
 } from "./hosts.ts";
 
 function fakeBridge(reply: (command: string, payload: string) => Promise<string>) {
@@ -633,10 +634,16 @@ test("the run-time sample library is offered with the real core only; close() en
   const first = real.host.sampleLibrary?.();
   const second = real.host.sampleLibrary?.();
   expect(FakeWorker.made).toHaveLength(2);
-  expect(FakeWorker.made[0]?.posted[0]).toEqual({ type: "init", items: 200, latency: 0 });
+  expect(FakeWorker.made[0]?.posted[0]).toEqual({
+    type: "init",
+    items: 0,
+    latency: 0,
+    museum: true,
+  });
   first?.close();
   expect(FakeWorker.made.map((w) => w.ended)).toEqual([true, false]);
-  expect(second?.mediaUrl({ id: "a" } as never, "card")).toMatch(/^\.\/sample-art\/\d+\.png$/);
+  // A save of no museum work has no generated art in the museum samples: its colour shows.
+  expect(second?.mediaUrl({ id: "a" } as never, "card")).toBeUndefined();
 
   // A worker that fails refuses what waits and what follows, so the window can say so.
   const asking = second?.client.call("library.info");
@@ -660,5 +667,70 @@ test("the run-time sample library is offered with the real core only; close() en
   );
   await new Promise((r) => setTimeout(r, 10));
   expect(await Promise.race([later, "waiting"])).toBe("waiting");
+  vi.unstubAllGlobals();
+});
+
+/** A museum session whose worker has sent its pictures, as the real worker does at init. */
+function museumSession() {
+  const session = sampleSession();
+  const worker = FakeWorker.made.at(-1) as FakeWorker;
+  const pictures = [["https://museum.example/1", "cma-122190"]];
+  worker.onmessage?.({
+    data: { type: "pictures", json: JSON.stringify(pictures) },
+  } as MessageEvent);
+  return { session, worker };
+}
+
+test("a museum sample's card takes the grid file at Small and Medium, the full one at Large and open", () => {
+  vi.stubGlobal("Worker", FakeWorker);
+  const { session } = museumSession();
+  const work = { id: "w", sourceUrl: "https://museum.example/1" } as never;
+  expect(session.mediaUrl(work, "card", "small")).toBe("./samples/grid/cma-122190.webp");
+  expect(session.mediaUrl(work, "card", "medium")).toBe("./samples/grid/cma-122190.webp");
+  expect(session.mediaUrl(work, "card")).toBe("./samples/grid/cma-122190.webp");
+  expect(session.mediaUrl(work, "card", "large")).toBe("./samples/full/cma-122190.webp");
+  expect(session.mediaUrl(work, "focus", "small")).toBe("./samples/full/cma-122190.webp");
+  expect(session.mediaUrl(work, "play")).toBe("./samples/full/cma-122190.webp");
+  session.close();
+  vi.unstubAllGlobals();
+});
+
+test("a picture added to the museum samples shows from its own bytes", async () => {
+  vi.stubGlobal("Worker", FakeWorker);
+  const { session, worker } = museumSession();
+  const adding = session.client.call("items.add", {
+    inputs: [{ kind: "data", base64: btoa("png"), mime: "image/png", filename: "a.png" }],
+  } as never);
+  const req = JSON.parse((worker.posted.at(-1) as { json: string }).json) as { id: string };
+  const outcomes = [{ status: "added", index: 0, id: "new" }];
+  worker.onmessage?.({
+    data: { type: "res", json: JSON.stringify({ id: req.id, result: { outcomes } }) },
+  } as MessageEvent);
+  await adding;
+  const added = { id: "new", sourceUrl: "https://museum.example/1" } as never;
+  expect(session.mediaUrl(added, "card", "large")).toMatch(/^blob:/);
+  session.close();
+  vi.unstubAllGlobals();
+});
+
+test("--sample-library's boot asks for the museum works; a browser's keeps the generated set", async () => {
+  vi.stubGlobal("Worker", FakeWorker);
+  vi.stubGlobal("location", { search: "?items=40" });
+  const bridge = fakeBridge(async (command) =>
+    command === "shell.info" ? JSON.stringify({ sampleLibrary: true }) : "{}",
+  ).bridge;
+  vi.stubGlobal("window", { squurlBridge: bridge });
+  vi.stubGlobal("document", { documentElement: { dataset: {} } });
+  await boot();
+  expect(FakeWorker.made.at(-1)?.posted[0]).toMatchObject({ type: "init", museum: true });
+  vi.stubGlobal("window", { localStorage: undefined });
+  const browser = await boot();
+  expect(FakeWorker.made.at(-1)?.posted[0]).toEqual({
+    type: "init",
+    items: 40,
+    latency: 0,
+    museum: false,
+  });
+  expect(browser.host.mediaUrl({ id: "a" } as never, "card")).toMatch(/^\.\/sample-art\/\d+\.png$/);
   vi.unstubAllGlobals();
 });

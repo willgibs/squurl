@@ -105,12 +105,24 @@ export function FocusMorphLayer<Id>(props: FocusMorphLayerProps<Id>): ReactEleme
   const propsRef = useRef(props);
   propsRef.current = props;
 
+  // The morph asks for the host on every call, never keeps the one it first saw: the grid it
+  // reads is remounted (the samples opened or left, its plain or lined form) and an old grid's
+  // controller knows none of the new cards, so the flight would never start.
+  const fresh: MorphHost<Id> = {
+    sourceRect: (id) => propsRef.current.host()?.sourceRect(id) ?? null,
+    naturalSize: (id) => propsRef.current.host()?.naturalSize(id) ?? null,
+    reveal: (id) => propsRef.current.host()?.reveal(id),
+    pin: (id) => propsRef.current.host()?.pin(id) ?? (() => {}),
+    setHidden: (id) => propsRef.current.host()?.setHidden(id),
+  };
+
   const get = (): FocusMorph<Id> | null => {
     if (morph.current) return morph.current;
-    const host = propsRef.current.host();
-    if (!host || !root.current || !backdrop.current || !image.current) return null;
+    if (!propsRef.current.host() || !root.current || !backdrop.current || !image.current) {
+      return null;
+    }
     morph.current = new FocusMorph(
-      host,
+      fresh,
       { root: root.current, backdrop: backdrop.current, image: image.current },
       {
         ...propsRef.current.options,

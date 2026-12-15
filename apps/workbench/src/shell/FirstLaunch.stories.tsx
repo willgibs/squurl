@@ -4,8 +4,15 @@
 // second one each time, as the Mac app makes a fresh worker. Drags and pastes are the page's own
 // events with a built DataTransfer; nothing reaches the system's drag or pasteboard.
 import type { ItemID } from "@squurl/api/types";
-import { App, type HostServices, type SampleSession, type UpdateState } from "@squurl/app";
+import {
+  App,
+  type CardSize,
+  type HostServices,
+  type SampleSession,
+  type UpdateState,
+} from "@squurl/app";
 import "@squurl/app/styles.css";
+import museum from "@squurl/app/sample-library";
 import {
   type CoreClient,
   createCoreClient,
@@ -40,6 +47,10 @@ interface Setup {
   failing?: boolean;
   /** An update is ready: its note sits at the rail's foot. */
   update?: boolean;
+  /** The samples are the museum works with their pictures, as in the Mac app. */
+  museum?: boolean;
+  /** The card size the window starts at. */
+  size?: CardSize;
   /** Steps on the page once it has settled; the screenshot waits for them. */
   drive?: () => Promise<void>;
 }
@@ -85,7 +96,25 @@ async function trySamples(): Promise<void> {
   await until(settled);
 }
 
-function FirstLaunchStory({ items = 0, noSamples, failing, update, drive }: Setup): ReactElement {
+/** Each museum work's picture by its source address, as the Mac app's sample session has it. */
+const PICTURES = new Map(museum.items.map((item) => [item.sourceUrl, item.file]));
+
+/** The Mac app's choice of file (apps/mac-ui `museumPicture`), from the workbench's copy. */
+const museumUrl: HostServices["mediaUrl"] = (item, use, size) => {
+  const file = item.sourceUrl === undefined ? undefined : PICTURES.get(item.sourceUrl);
+  if (file === undefined) return undefined;
+  return `./samples/${use !== "card" || size === "large" ? "full" : "grid"}/${file}.webp`;
+};
+
+function FirstLaunchStory({
+  items = 0,
+  noSamples,
+  failing,
+  update,
+  museum: works,
+  size,
+  drive,
+}: Setup): ReactElement {
   const [env] = useState(() => {
     const real = new MockLibrary({ items, seed: 3, agentAccess: true });
     const client = createCoreClient(inProcessTransport(real.connect()));
@@ -97,7 +126,9 @@ function FirstLaunchStory({ items = 0, noSamples, failing, update, drive }: Setu
     };
     window.__firstLaunch = hooks;
     const sampleLibrary = (): SampleSession => {
-      const library = new MockLibrary({ items: 200, seed: 7, name: "Sample library" });
+      const library = works
+        ? new MockLibrary({ library: museum, name: "Sample library" })
+        : new MockLibrary({ items: 200, seed: 7, name: "Sample library" });
       hooks.samples.push(library);
       if (failing) library.locked = true;
       // As the Mac app's ended worker: once closed, nothing answers and no event comes.
@@ -112,7 +143,7 @@ function FirstLaunchStory({ items = 0, noSamples, failing, update, drive }: Setu
       };
       return {
         client: createCoreClient(transport),
-        mediaUrl: () => undefined,
+        mediaUrl: works ? museumUrl : () => undefined,
         close: () => {
           ended = true;
           hooks.closed++;
@@ -129,7 +160,8 @@ function FirstLaunchStory({ items = 0, noSamples, failing, update, drive }: Setu
         };
       },
     };
-    return { client, host: storyHost(base, false, {}, update ? READY : undefined) };
+    const preferences = size ? { "grid.cardSize": JSON.stringify(size) } : {};
+    return { client, host: storyHost(base, false, preferences, update ? READY : undefined) };
   });
   const [driving, setDriving] = useState(!!drive);
   useEffect(() => {
@@ -214,3 +246,88 @@ export const SamplesAdded: Story = {
 export const NoSamples: Story = { args: { noSamples: true }, tags: ["no-snap"] };
 export const Failing: Story = { args: { failing: true }, tags: ["no-snap"] };
 export const WithSaves: Story = { args: { items: 12 }, tags: ["no-snap"] };
+
+/** Opens the museum work drawn from `file` in the focused view, as a double click does. */
+async function openWork(file: string): Promise<void> {
+  const source = museum.items.find((item) => item.file === file)?.sourceUrl;
+  const library = window.__firstLaunch?.samples.at(-1);
+  const row = [...(library?.tables.item.values() ?? [])].find((r) => r.sourceUrl === source);
+  const ctl = await until(() => window.__squurlShell?.grid?.controller);
+  const idx = ctl.rows.indexOf(row?.id as ItemID);
+  ctl.scrollToIndex(idx);
+  const card = await until(() => document.querySelector(`.sq-grid [data-idx='${idx}']`));
+  // Its record has come, as for a card a person can see.
+  await until(() => ctl.records?.get(row?.id as ItemID));
+  card.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, cancelable: true }));
+  await until(() => document.querySelector(".sq-morph[data-open] .sq-focus-count"));
+  await until(() => document.querySelector<HTMLImageElement>(".sq-morph-image")?.complete);
+  await Promise.all(document.getAnimations().map((a) => a.finished));
+}
+
+/** Until every card's picture in view has loaded. */
+const tryMuseumPictures = () =>
+  until(() => {
+    const pictures = [...document.querySelectorAll<HTMLImageElement>(".sq-grid-card > img")];
+    return pictures.length > 0 && pictures.every((img) => img.complete);
+  });
+
+/** The museum samples drawn with their pictures loaded. */
+async function tryMuseum(): Promise<void> {
+  await trySamples();
+  await tryMuseumPictures();
+}
+
+/**
+ * The Mac app's sample library: the site's museum works with their pictures (lane SL2). Real
+ * photographs would add large baselines to git, so these are left out of the matrix; the
+ * interaction tests prove their states.
+ */
+export const SamplesMuseum: Story = {
+  args: { museum: true, drive: tryMuseum },
+  argTypes: { size: { control: "inline-radio", options: ["small", "medium", "large"] } },
+  tags: ["no-snap"],
+};
+
+/** One of the museum set's collections. */
+export const SamplesMuseumCollection: Story = {
+  args: {
+    museum: true,
+    drive: async () => {
+      await trySamples();
+      const row = await until(() =>
+        [...document.querySelectorAll<HTMLElement>(".sq-rail-row")].find((r) =>
+          r.textContent?.includes("Woodblock prints"),
+        ),
+      );
+      row.click();
+      await frame();
+      await until(settled);
+      await tryMuseumPictures();
+    },
+  },
+  tags: ["no-snap"],
+};
+
+/** The tallest work (468 by 1400) in the focused view. */
+export const SamplesMuseumFocusTall: Story = {
+  args: {
+    museum: true,
+    drive: async () => {
+      await tryMuseum();
+      await openWork("cma-122190");
+    },
+  },
+  tags: ["no-snap"],
+};
+
+/** The widest work (1400 by 628) in the focused view. */
+export const SamplesMuseumFocusWide: Story = {
+  args: {
+    museum: true,
+    drive: async () => {
+      await tryMuseum();
+      await openWork("cma-164834");
+    },
+  },
+  tags: ["no-snap"],
+};

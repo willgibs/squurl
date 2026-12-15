@@ -23,7 +23,7 @@ public enum BenchReport {
     }
 
     public static let budgets: [Budget] = [
-        Budget(key: "download", name: "app zipped", unit: "MB", limit: 30),
+        Budget(key: "download", name: "app zipped", unit: "MB", limit: 45),
         Budget(
             key: "launchLaidOut", name: "launch to the grid laid out (not painted), 10k", unit: "s",
             limit: nil),

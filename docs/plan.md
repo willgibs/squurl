@@ -209,7 +209,7 @@ squurl/
 
 | Budget | Target |
 |---|---|
-| Download size | 30 MB or less |
+| Download size | 45 MB or less |
 | Cold launch to an interactive grid (10k items) | 1.0 s or less |
 | Scrolling 50k items | No frame over 16 ms in a 5 s scroll; 8.3 ms target on 120 Hz |
 | Search p95 (50k items) | 50 ms or less |
