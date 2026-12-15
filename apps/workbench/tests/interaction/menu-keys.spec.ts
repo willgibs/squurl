@@ -77,6 +77,60 @@ test("in an open card menu ⌘Z, ⌘A and ⌘⌫ are taken and nothing is undone
   expect(await item(page, "history.undo")).toBe("Undo:true");
 });
 
+/** A menu is open: an item the menu bar runs closes it first, and then runs. */
+test("a menu bar item closes an open card menu and then runs: Undo, and Find… with the focus", async ({
+  page,
+}) => {
+  await open(page);
+  await cards(page).first().click();
+  await expect.poll(() => item(page, "selection.trash")).toBe("Move to Trash:true");
+  const full = Number(await setSize(page));
+  await choose(page, "selection.trash");
+  await expect.poll(() => setSize(page)).toBe(String(full - 1));
+  await expect.poll(() => item(page, "history.undo")).toBe("Undo:true");
+  const menu = page.getByRole("menu");
+  await cards(page).nth(1).click({ button: "right" });
+  await expect(menu).toBeVisible();
+  await choose(page, "history.undo");
+  await expect(menu).toHaveCount(0);
+  await expect.poll(() => setSize(page)).toBe(String(full));
+
+  // With its submenu open too. The menu gives focus back as it closes; the field takes it after.
+  await cards(page).nth(1).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Add to Collection" }).hover();
+  await expect(menu).toHaveCount(2);
+  await choose(page, "view.search");
+  await expect(menu).toHaveCount(0);
+  const search = page.locator("input[aria-label='Search this view']");
+  await expect(search).toBeFocused();
+  // Guard: the grid must not take the focus back; only its absence can be checked.
+  await page.waitForTimeout(300);
+  await expect(search).toBeFocused();
+});
+
+test("a menu bar item closes a trash card's menu and a collection's menu, and then runs", async ({
+  page,
+}) => {
+  await open(page);
+  await cards(page).first().click();
+  await expect.poll(() => item(page, "selection.trash")).toBe("Move to Trash:true");
+  await choose(page, "selection.trash");
+  await choose(page, "view.trash");
+  const menu = page.getByRole("menu");
+  await cards(page).first().click({ button: "right" });
+  await expect(menu.getByRole("menuitem", { name: "Delete Forever…" })).toBeVisible();
+  await choose(page, "rail.toggle");
+  await expect(menu).toHaveCount(0);
+  await expect.poll(() => item(page, "rail.toggle")).toBe("Show Sidebar:true");
+
+  await choose(page, "mode.collections");
+  await page.locator(".sq-collection-link").first().click({ button: "right" });
+  await expect(menu.getByRole("menuitem", { name: "Delete Collection" })).toBeVisible();
+  await choose(page, "rail.toggle");
+  await expect(menu).toHaveCount(0);
+  await expect.poll(() => item(page, "rail.toggle")).toBe("Hide Sidebar:true");
+});
+
 test("in the open Color popover and the Kinds menu the three keys are taken and do nothing", async ({
   page,
 }) => {

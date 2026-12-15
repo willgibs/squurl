@@ -162,6 +162,7 @@ export function UiPlaceholder({ label }: { label: string }): ReactElement {
   return <span>{label}</span>;
 }
 export {
+  closeMenus,
   MODAL_SELECTOR,
   type ModalLevel,
   modalOpen,

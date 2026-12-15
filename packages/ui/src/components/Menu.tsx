@@ -4,9 +4,12 @@ import type { ComponentProps, KeyboardEvent, MouseEvent, ReactElement, ReactNode
 import { usePopupLayerClass, usePopupRoot } from "../modal.ts";
 import { cx, Icon } from "./util.tsx";
 
-/** Root: `open`, `defaultOpen`, `onOpenChange`. Closes when a modal surface opens over it. */
+/**
+ * Root: `open`, `defaultOpen`, `onOpenChange`. Closes when a modal surface opens over it and when
+ * the menu bar runs a command (`closeMenus`).
+ */
 export function Menu({ actionsRef, ...props }: ComponentProps<typeof BaseMenu.Root>): ReactElement {
-  return <BaseMenu.Root {...props} {...usePopupRoot(props, actionsRef)} />;
+  return <BaseMenu.Root {...props} {...usePopupRoot(props, actionsRef, true)} />;
 }
 /** Pass your button through `render`. Enter, Space or Down opens the menu on the first item. */
 export function MenuTrigger(props: ComponentProps<typeof BaseMenu.Trigger>): ReactElement {

@@ -1,7 +1,7 @@
 // The shell's palette: its commands, Cmd+K, and the palette itself. The palette's code is a
 // separate chunk fetched just after the shell mounts (never on the first frame), so opening it
 // later is instant and the page's first load does not carry it.
-import { modalOpen } from "@squurl/ui";
+import { closeMenus, modalOpen } from "@squurl/ui";
 import { Command } from "lucide-react";
 import {
   type ComponentType,
@@ -65,23 +65,14 @@ export function ShellPalette(props: ShellPaletteProps): ReactElement | null {
       e.stopPropagation();
       // A held Cmd+K toggles once: its repeats are taken too, or View › Command Palette… would.
       if (e.repeat) return;
-      // A menu (Base UI, modal) holds focus while open: it is dismissed as Escape would, and the
-      // palette opens once it has let go, so focus goes back to its trigger when the palette closes.
-      const menu = document.querySelector("[role='menu']");
-      if (menu && !openRef.current) {
-        menu.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-        // The menu hands focus back to its trigger as it unmounts, after its exit: wait for that
-        // (a second at most), or it would take focus from the palette's field.
-        const started = performance.now();
-        const whenGone = () => {
-          if (document.querySelector("[role='menu']") && performance.now() - started < 1000) {
-            requestAnimationFrame(whenGone);
-          } else if (!modalOpen()) requestAnimationFrame(() => setOpen(true));
-        };
-        requestAnimationFrame(whenGone);
-        return;
+      // A menu (Base UI, modal) holds focus while open: it closes first and the palette opens once
+      // it has let go, so focus goes back to its trigger when the palette closes.
+      if (openRef.current) setOpen(false);
+      else {
+        closeMenus(() => {
+          if (!modalOpen()) setOpen(true);
+        });
       }
-      setOpen(!openRef.current);
     };
     window.addEventListener("keydown", onKey, { capture: true });
     return () => window.removeEventListener("keydown", onKey, { capture: true });

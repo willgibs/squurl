@@ -82,14 +82,51 @@ interface PopupRootProps<D> {
   onOpenChange?: ((open: boolean, details: D) => void) | undefined;
 }
 
+/** The open menus' own ways to close (`usePopupRoot` with `menu`). */
+const openMenus = new Set<() => void>();
+
+/** `fn` on the next frame, or 100 ms later in a window that gets no frames (covered, out). */
+function nextFrame(fn: () => void): void {
+  const run = () => {
+    cancelAnimationFrame(frame);
+    clearTimeout(timer);
+    fn();
+  };
+  const frame = requestAnimationFrame(run);
+  const timer = setTimeout(run, 100);
+}
+
+/**
+ * Closes every open menu and then calls `then`: at once when none is open, else once they are gone
+ * and have given focus back (a second at most), or a command that moves focus would lose it to
+ * the grid or the menu's trigger. Popovers stay: they are forms, not menus.
+ */
+export function closeMenus(then: () => void): void {
+  const up = () => document.querySelector("[role='menu']") !== null;
+  for (const close of [...openMenus]) close();
+  if (!up()) {
+    then();
+    return;
+  }
+  const started = performance.now();
+  const whenGone = () => {
+    if (up() && performance.now() - started < 1000) nextFrame(whenGone);
+    // A menu hands focus back just after it has left the page.
+    else nextFrame(then);
+  };
+  nextFrame(whenGone);
+}
+
 /**
  * For a menu's or a popover's root: follows whether it is open (controlled or not) and closes it
  * through Base UI's own actions when a modal surface opens over it, so its `onOpenChange` hears
- * of it as of any other close. The caller's `actionsRef`, if any, is the one passed on.
+ * of it as of any other close. With `menu`, `closeMenus` closes it the same way. The caller's
+ * `actionsRef`, if any, is the one passed on.
  */
 export function usePopupRoot<D, A extends { close: () => void }>(
   props: PopupRootProps<D>,
   actionsRef: RefObject<A | null> | undefined,
+  menu = false,
 ): { actionsRef: RefObject<A | null>; onOpenChange: (open: boolean, details: D) => void } {
   const own = useRef<A | null>(null);
   const actions = actionsRef ?? own;
@@ -100,7 +137,16 @@ export function usePopupRoot<D, A extends { close: () => void }>(
     handler.current?.(next, details);
     setTracked(next);
   }, []);
-  useCloseOnModal(props.open ?? tracked, () => actions.current?.close());
+  const open = props.open ?? tracked;
+  useCloseOnModal(open, () => actions.current?.close());
+  useEffect(() => {
+    if (!menu || !open) return;
+    const close = () => actions.current?.close();
+    openMenus.add(close);
+    return () => {
+      openMenus.delete(close);
+    };
+  }, [menu, open, actions]);
   return { actionsRef: actions, onOpenChange };
 }
 
