@@ -12,6 +12,7 @@ import { lastUsed, shortDate, timeOfDay } from "./AgentsPage.tsx";
 import { Button } from "./Button.tsx";
 import { SegmentedControl } from "./SegmentedControl.tsx";
 import { cleanUntrustedText, tileLetter } from "./untrusted.ts";
+import { usePageNarrow } from "./usePageNarrow.ts";
 
 // What agents did (board R8-6): "Recent activity" beside Paired apps (option A) and the Activity
 // page behind "Show all" (option B). Sessions sit under a small app tile with a header (app, when,
@@ -448,6 +449,7 @@ export interface ActivityPageProps extends ActivityFeedProps {
 export function ActivityPage(props: ActivityPageProps): ReactElement {
   const id = useId();
   const end = useRef<HTMLDivElement>(null);
+  const [page, fold] = usePageNarrow<HTMLElement>();
   const { hasMore, onLoadMore } = props;
   useEffect(() => {
     const el = end.current;
@@ -459,7 +461,12 @@ export function ActivityPage(props: ActivityPageProps): ReactElement {
     return () => io.disconnect();
   }, [hasMore, onLoadMore]);
   return (
-    <section className="sq-agents sq-activity sq-activity-page" aria-labelledby={id}>
+    <section
+      ref={page}
+      className="sq-agents sq-activity sq-activity-page"
+      data-narrow={fold.narrow ? "" : undefined}
+      aria-labelledby={id}
+    >
       <header className="sq-agents-header sq-activity-page-header">
         <div className="sq-agents-intro">
           <h1

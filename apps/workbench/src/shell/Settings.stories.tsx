@@ -41,6 +41,8 @@ interface App {
   revoked?: boolean;
   /** Paused on its own (R8-1). */
   paused?: boolean;
+  /** Made a collection of this name before the page reads its history (needs Organize). */
+  made?: string;
 }
 
 interface Setup {
@@ -88,6 +90,8 @@ interface Setup {
   tags?: TagsFixture;
   /** tags.delete is refused before the mock sees it (the page's notice, NOT DRAWN). */
   refuseDelete?: boolean;
+  /** history.list is refused before the mock sees it: Recent activity cannot be read. */
+  refuseHistory?: boolean;
   /**
    * Pressed in order once the page shows (accessible names); the picture waits for `until`.
    * "focus:<name>" focuses instead; "type:<text>" types into the focused field; "enter" presses
@@ -220,6 +224,7 @@ function SettingsStory({
   clock,
   tags,
   refuseDelete = false,
+  refuseHistory = false,
 }: Setup) {
   const [host] = useState<HostServices>(() => {
     const base = { mediaUrl: () => undefined, revealLibrary: noReveal, revealApp: noReveal };
@@ -258,6 +263,7 @@ function SettingsStory({
       ...(tags ? { library: tagsLibrary(tags) } : {}),
     });
     const working: { id: ClientID; name: string }[] = [];
+    const made: Promise<unknown>[] = [];
     for (const a of apps) {
       const c = lib.connect({
         kind: a.kind ?? "agent",
@@ -269,6 +275,10 @@ function SettingsStory({
       if (row && a.usedAgo !== undefined) row.lastSeenAt = NOW - a.usedAgo * MINUTE;
       if (row && a.revoked) row.state = "revoked";
       if (row && a.paused) row.paused = true;
+      if (a.made) {
+        const own = createCoreClient(inProcessTransport(c));
+        made.push(own.call("collections.create", { name: a.made }));
+      }
       if (!a.connected) c.close();
       if (a.working) working.push({ id: c.client.id, name: a.name });
     }
@@ -319,6 +329,9 @@ function SettingsStory({
     // A working app: the activity event it sent a moment ago, replayed to the page's store.
     const c: CoreClient = {
       call: ((command: string, ...args: unknown[]) => {
+        if (command === "history.list" && refuseHistory) {
+          return Promise.reject(new Error("The service did not answer"));
+        }
         if (command === "tags.delete" && refuseDelete) {
           return Promise.reject(new Error("The service did not answer"));
         }
@@ -328,10 +341,10 @@ function SettingsStory({
             ? new Promise(() => {})
             : Promise.reject(new Error(REGISTRY_UNREADABLE));
         }
-        const result = (real.call as (c: string, ...a: unknown[]) => Promise<unknown>)(
-          command,
-          ...args,
-        );
+        const call = () =>
+          (real.call as (c: string, ...a: unknown[]) => Promise<unknown>)(command, ...args);
+        // The apps' own changes are in the history before the page first reads it.
+        const result = made.length > 0 ? Promise.all(made).then(call) : call();
         if (command !== "clients.setupText") return result;
         if (setupText === "hold") return new Promise(() => {});
         if (setupText === "fail") {
@@ -528,6 +541,45 @@ export const HostileNames: Story = {
     ],
     asking: [`${"W".repeat(118)}!!`],
   },
+};
+
+/** The window at its smallest (720): one column, twins and a 40-character name on one line each. */
+export const AgentsNarrow: Story = {
+  args: {
+    apps: [
+      claude,
+      { name: "Claude Code", label: "claude-code", kind: "cli", connected: true, usedAgo: 12 },
+      { name: "Claude Code", label: "claude-code-2", kind: "cli", usedAgo: 4 * 24 * 60 },
+      {
+        name: "Moodboard Research Assistant for Studios",
+        label: "moodboard",
+        connected: true,
+        working: true,
+        usedAgo: 1,
+      },
+      { ...cursor, paused: true },
+    ],
+  },
+  tags: ["snap-width-720"],
+};
+/** At 720, Recent activity cannot be read: its panel under Paired apps. */
+export const AgentsNarrowFeedUnreadable: Story = {
+  args: { apps: [claude, cursor], refuseHistory: true },
+  // Tall enough to show the feed's panel under the rules.
+  tags: ["snap-width-720", "snap-height-1200"],
+};
+/** At 720, no apps paired: the empty panel, then Recent activity under it. */
+export const AgentsNarrowNoApps: Story = { args: {}, tags: ["snap-width-720"] };
+/** The Activity page at 720: the Show filter of two apps under the intro. */
+export const ActivityNarrow: Story = {
+  args: {
+    page: "activity",
+    apps: [
+      { ...claude, working: false, made: "Moodboard" },
+      { ...cursor, scopes: ["read", "add", "organize"], connected: true, made: "References" },
+    ],
+  },
+  tags: ["snap-width-720"],
 };
 
 /** R8-3 B: "Connect an app" beside Paired apps, with one app paired as the board draws. */

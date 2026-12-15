@@ -224,6 +224,12 @@
   .sq-agents-app .sq-agents-stack {
     gap: 4px;
   }
+  /* A row's line under its name is one line too, ending as the name does; it never wraps. */
+  .sq-agents-row .sq-agents-sub {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
   .sq-agents-tile {
     display: flex;
     flex-shrink: 0;
@@ -1003,5 +1009,61 @@
   .sq-tags-error > .sq-icon {
     flex: none;
     margin-top: 1px;
+  }
+
+  /* The Agents and Activity pages in a narrow window: last, so they win over the rules above. */
+  /*
+   * Below 916 px of the page's own width (`PAGE_ONE_COLUMN_BELOW`, usePageNarrow.ts, where the
+   * measure is written; a window of 1200) the Agents and Activity pages read in one column: the
+   * title, the intro at full width, the Allow agents card (or Activity's Show filter) under it,
+   * then Paired apps and Recent activity under them. From that width up nothing moves.
+   */
+  .sq-agents[data-narrow] .sq-agents-header {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .sq-agents[data-narrow] .sq-agents-lede {
+    max-width: none;
+  }
+  .sq-agents[data-narrow] .sq-activity-filter {
+    align-self: flex-start;
+    max-width: 100%;
+  }
+  /* Recent activity follows Paired apps as one section follows another (activity.css's 36 px lines
+     it up beside them). */
+  .sq-agents[data-narrow] .sq-agents-columns {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: var(--sq-space-6);
+  }
+  .sq-agents[data-narrow] .sq-agents-column > .sq-activity {
+    margin-top: 0;
+  }
+  .sq-agents[data-narrow] .sq-agents-master {
+    justify-content: space-between;
+  }
+  /*
+   * Below 516 px (`ROWS_STACKED_BELOW`) a paired app's control (or Resume) goes under its name and
+   * line, left aligned with them; More stays at the row's right.
+   */
+  .sq-agents[data-stacked] .sq-agents-app {
+    display: grid;
+    grid-template-areas: "tile stack more" ". control control";
+    grid-template-columns: 32px minmax(0, 1fr) 28px;
+    row-gap: var(--sq-space-3);
+    padding-block: 14px;
+  }
+  .sq-agents[data-stacked] .sq-agents-app > .sq-agents-tile {
+    grid-area: tile;
+  }
+  .sq-agents[data-stacked] .sq-agents-app > .sq-agents-grow {
+    grid-area: stack;
+  }
+  .sq-agents[data-stacked] .sq-agents-app > .sq-agents-levels,
+  .sq-agents[data-stacked] .sq-agents-app > .sq-agents-resume {
+    grid-area: control;
+    justify-self: start;
+  }
+  .sq-agents[data-stacked] .sq-agents-app > :last-child {
+    grid-area: more;
   }
 }
