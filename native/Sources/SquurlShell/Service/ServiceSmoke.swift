@@ -136,6 +136,23 @@ import SquurlSpool
             "add through the socket", outcome?["status"] as? String == "added" && got != nil,
             "\(outcome?["status"] ?? "no outcome"), items.get \(got == nil ? "failed" : "ok")")
 
+        // A container the system has no type for is a video by its extension, as `squurl add`
+        // sends it: a few bytes nothing can play, so no size is invented.
+        let reel = folder.appending(path: "Socket reel.mkv")
+        try? Data([0x1A, 0x45, 0xDF, 0xA3, 1, 2, 3, 4]).write(to: reel)
+        let reelAdded = await call(
+            client, "items.add",
+            ["inputs": [["kind": "file", "path": reel.path(percentEncoded: false)]]])
+        let reelID = (reelAdded?["outcomes"] as? [[String: Any]])?.first?["id"] as? String ?? ""
+        let reelItem =
+            (await call(client, "items.get", ["ids": [reelID]])?["items"] as? [[String: Any]])?
+            .first
+        check(
+            "an mkv is a video by its extension",
+            reelItem?["kind"] as? String == "video"
+                && reelItem?["mime"] as? String == "video/x-matroska",
+            "kind \(reelItem?["kind"] ?? "none"), mime \(reelItem?["mime"] ?? "none")")
+
         // The extension's link, made as SquurlNativeHost makes it (kind, label, token, origin):
         // the Release host reads only the real support folder, so the smoke run cannot start it.
         setStep("relaying as the native host")
