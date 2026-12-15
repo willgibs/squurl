@@ -16,7 +16,7 @@ const PICTURE = "/first-open/opening-squurl-the-first-time.png";
 const STEP_TITLES = [
   "Open Squurl from Applications",
   "Allow it in System Settings",
-  "Confirm, and you are in",
+  "Confirm once more",
 ];
 const LABELS = [
   "macOS’s own message (schematic)",
@@ -38,7 +38,7 @@ function pageWords(released: boolean): string {
       "Open System Settings, then Privacy & Security. Scroll down to Security and click Open Anyway beside the line about Squurl. The button is there for about an hour after step 1.",
     ],
     [
-      "Confirm, and you are in",
+      "Confirm once more",
       "macOS asks once more. Choose Open Anyway, then use Touch ID or your password. Squurl opens, and macOS will not ask again.",
     ],
   ];
@@ -58,7 +58,7 @@ function pageWords(released: boolean): string {
       title,
       words,
     ]),
-    "Cannot find Open Anyway? Open Squurl from Applications again, then go back to step 2. Save these steps as a picture",
+    "If Open Anyway is not there, open Squurl from Applications again, then go back to step 2. Save these steps as a picture",
     "The pictures are simplified; the words in macOS’s windows are the system’s own.",
     ...(released
       ? [

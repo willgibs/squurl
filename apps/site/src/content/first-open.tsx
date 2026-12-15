@@ -111,7 +111,7 @@ export const STEPS = [
     label: "System Settings › Privacy & Security (schematic)",
   },
   {
-    title: "Confirm, and you are in",
+    title: "Confirm once more",
     words:
       "macOS asks once more. Choose Open Anyway, then use Touch ID or your password. Squurl opens, and macOS will not ask again.",
     label: "Touch ID or password (schematic)",

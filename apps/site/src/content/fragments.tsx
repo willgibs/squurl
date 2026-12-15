@@ -195,7 +195,7 @@ export function OrganizeFragment(): ReactElement {
       </Panel>
       <Panel title="Undo">
         <span className="toast">
-          Moved 3 items to Trash<b className="toast-action">Undo</b>
+          Moved 3 items to Trash.<b className="toast-action">Undo</b>
         </span>
       </Panel>
     </div>

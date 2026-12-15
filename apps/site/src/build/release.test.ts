@@ -80,7 +80,7 @@ describe("the release files", () => {
     for (const size of [-1, 0, 1.5, 1e300, "24"]) expect(ok({ size })).toBe(false);
     const said = (line: string) =>
       ChangesFileSchema.safeParse([{ version: "1.0", date: null, changes: [line] }]).success;
-    expect(said("Find by color, and by More like this.")).toBe(true);
+    expect(said("Find by color, and by More Like This.")).toBe(true);
     for (const line of [
       "a\u0000b",
       "a\nb",

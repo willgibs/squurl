@@ -82,7 +82,8 @@ export function Download({ release }: { release: Release | null }): ReactElement
           </p>
           <FirstOpenSteps />
           <p className="doc-note">
-            Cannot find Open Anyway? Open Squurl from Applications again, then go back to step 2.{" "}
+            If Open Anyway is not there, open Squurl from Applications again, then go back to step
+            2.{" "}
             <a className="doc-link doc-link-own-line" href={STEPS_PICTURE} download>
               Save these steps as a picture
             </a>
