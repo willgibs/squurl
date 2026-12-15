@@ -672,7 +672,6 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
   const missingOf = props.missingOf;
   const wordsOf = props.wordsOf;
   const lasso = ctl.lassoBox();
-  const empty = ctl.visible.length === 0;
 
   // The mounted cards, told after each change (never during a render).
   const onVisibleIds = props.onVisibleIds;
@@ -713,7 +712,9 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
         aria-label={props["aria-label"] ?? "Library"}
         aria-description={OPEN_HINT}
         aria-busy={ctl.loading}
-        tabIndex={empty ? 0 : -1}
+        // Never a Tab stop: with saves a card is the stop; empty, it has nothing to act on. It can
+        // still be given focus, as after the Trash is emptied.
+        tabIndex={-1}
         data-columns={L.cols}
         data-reduced-motion={reducedMotion ? "" : undefined}
       >

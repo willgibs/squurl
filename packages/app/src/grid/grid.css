@@ -10,8 +10,10 @@
   --sq-image-fade: 220ms;
   --sq-image-blur: 12px;
   --sq-card-words-fade: var(--sq-image-fade);
-  --sq-focus-ring: 2px solid Highlight;
-  --sq-focus-ring-offset: 2px;
+  /* Its own names: --sq-focus-ring is the design system's, a shadow, and a button inside the grid
+   * draws with it. Redefining it here as an outline left those buttons with no ring. */
+  --sq-grid-focus-ring: 2px solid Highlight;
+  --sq-grid-focus-ring-offset: 2px;
   --sq-selected-ring: 2px solid Highlight;
   --sq-selected-ring-offset: 2px;
   --sq-lasso-fill: color-mix(in srgb, Highlight 15%, transparent);
@@ -59,8 +61,8 @@
 }
 
 .sq-grid-card:focus-visible {
-  outline: var(--sq-focus-ring);
-  outline-offset: var(--sq-focus-ring-offset);
+  outline: var(--sq-grid-focus-ring);
+  outline-offset: var(--sq-grid-focus-ring-offset);
 }
 
 /* Blur up from the placeholder colour. */

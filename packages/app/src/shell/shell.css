@@ -725,7 +725,7 @@
 .sq-shell .sq-grid-card[aria-selected="true"]::before {
   opacity: 1;
 }
-.sq-shell .sq-grid-card:focus-visible::before {
+.sq-shell:not([data-by-pointer]) .sq-grid-card:focus-visible::before {
   box-shadow: var(--sq-focus-ring);
   opacity: 1;
 }

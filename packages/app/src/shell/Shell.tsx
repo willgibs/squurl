@@ -475,6 +475,26 @@ export function Shell({
   const morph = useRef<FocusMorphHandle<ItemID>>(null);
   const stage = useRef<FocusStageHandle>(null);
   const shellRoot = useRef<HTMLDivElement>(null);
+  // Which input came last, for the focus ring on a card. A press focuses its card from script, which
+  // browsers count as keyboard focus, so :focus-visible alone would ring a card only clicked. Kept
+  // here, not by the grid: a new grid (the samples opened, a mode changed) must know it too.
+  useEffect(() => {
+    const el = shellRoot.current;
+    if (!el) return;
+    const onPointer = () => {
+      el.dataset.byPointer = "";
+    };
+    const onKey = (e: KeyboardEvent) => {
+      // A modifier held for a click is still the pointer's.
+      if (!["Meta", "Shift", "Control", "Alt"].includes(e.key)) delete el.dataset.byPointer;
+    };
+    window.addEventListener("pointerdown", onPointer, { capture: true });
+    window.addEventListener("keydown", onKey, { capture: true });
+    return () => {
+      window.removeEventListener("pointerdown", onPointer, { capture: true });
+      window.removeEventListener("keydown", onKey, { capture: true });
+    };
+  }, []);
   // Set when the focused view opens; focus moves into it once it has rendered.
   const focusDialog = useRef(false);
   // Set by Rename… in the card's menu: the focused view opens with focus in the title field.
