@@ -18,6 +18,7 @@ const item = (page: Page, command: string) =>
 const choose = (page: Page, command: string) =>
   page.evaluate((c) => window.__menuMock?.choose(c), command);
 const cards = (page: Page) => page.locator(".sq-grid [aria-setsize]");
+const setSize = (page: Page) => cards(page).first().getAttribute("aria-setsize");
 const selected = (page: Page) => page.locator(".sq-grid [aria-selected='true']");
 const palette = (page: Page) => page.getByRole("dialog", { name: "Command palette" });
 const paletteField = (page: Page) =>
@@ -59,7 +60,9 @@ test("in an open card menu ⌘Z, ⌘A and ⌘⌫ are taken and nothing is undone
   await expect.poll(() => item(page, "selection.trash")).toBe("Move to Trash:true");
   await choose(page, "selection.trash");
   await expect.poll(() => item(page, "history.undo")).toBe("Undo:true");
-  const count = await cards(page).count();
+  // The library's size, not the cards drawn: a card can come into the window after the trash
+  // settles (seen under load), where only an undo or a second move changes the size.
+  const count = await setSize(page);
   await cards(page).nth(1).click({ button: "right" });
   const menu = page.getByRole("menu");
   await expect(menu).toBeVisible();
@@ -68,7 +71,7 @@ test("in an open card menu ⌘Z, ⌘A and ⌘⌫ are taken and nothing is undone
   await expect(menu).toBeVisible();
   // Guard: no undo, select or move may follow the keys; only its absence can be checked.
   await page.waitForTimeout(300);
-  await expect(cards(page)).toHaveCount(count);
+  expect(await setSize(page)).toBe(count);
   await expect(selected(page)).toHaveCount(1);
   expect(await item(page, "history.undo")).toBe("Undo:true");
 });
