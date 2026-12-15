@@ -244,7 +244,7 @@ Rules that go with it:
 
 ## Must be re-measured inside the real shell (WKWebView, macOS 26, built-in 120 Hz display)
 
-1. **rAF rate.** Whether WKWebView delivers 120 Hz, or 60 because of `PreferPageRenderingUpdatesNear60FPSEnabled` (see learnings). Every frame number above is at 60 Hz.
+1. **rAF rate.** Whether WKWebView delivers 120 Hz, or 60 because of `PreferPageRenderingUpdatesNear60FPSEnabled` (see `docs/notes/shell-and-webkit.md`). Every frame number above is at 60 Hz.
 2. **Threaded scrolling.** WKWebView scrolls on the UI process's scrolling thread, and JS sees scroll events late. Fast trackpad flicks with momentum may show unmounted gaps that the headless synchronous `scrollTop` test cannot produce. Tune overscan (and possibly overscan in the scroll direction) with real trackpad input.
 3. **Image path.** Throughput and decode of 50k distinct URLs through the `squurl-media://` `WKURLSchemeHandler`, at the real thumbnail sizes and at @2x, plus whether the gate threshold of 4 px/ms is right.
 4. **Memory** of the WebContent process and the app, with Instruments or `footprint`, against the 250 MB idle budget, after a long scroll session.
