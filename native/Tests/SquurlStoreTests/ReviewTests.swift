@@ -89,7 +89,7 @@ import Testing
         let store = try makeStore(dir, clock: clock)
         _ = try await store.addItem(fromFile: try dir.png("a.png"))
         let snapshot = try store.snapshot()
-        try store.close()
+        try await store.close()
         let database = store.package.databaseURL
         for suffix in ["", "-wal", "-shm"] {
             try? FileManager.default.removeItem(at: URL(filePath: database.path + suffix))
@@ -101,7 +101,7 @@ import Testing
         try LibraryStore.restore(libraryAt: dir.libraryURL, from: snapshot, now: clock.now)
         let restored = try LibraryStore.open(at: dir.libraryURL, options: clock.options)
         #expect(try await restored.queryLayout().total == 1)
-        try restored.close()
+        try await restored.close()
     }
 
     /// A damaged database is reported as an integrity failure (so the app offers a restore),
@@ -112,7 +112,7 @@ import Testing
         let store = try makeStore(dir, clock: clock)
         _ = try await store.addItem(fromFile: try dir.png("a.png"))
         let snapshot = try store.snapshot()
-        try store.close()
+        try await store.close()
         let database = store.package.databaseURL
         try Data(repeating: 0x5A, count: 64 * 1024).write(to: database)
         // GRDB keeps the WAL after close; drop it so the damage is not masked.
@@ -129,6 +129,6 @@ import Testing
         let kept = try FileManager.default.contentsOfDirectory(
             atPath: store.package.snapshotsURL.path)
         #expect(kept.contains { $0.contains("prerestore") })
-        try restored.close()
+        try await restored.close()
     }
 }

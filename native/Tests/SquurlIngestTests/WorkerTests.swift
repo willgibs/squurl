@@ -177,7 +177,7 @@ import UniformTypeIdentifiers
                 type: .png)
         ).itemID
         #expect(try await store.jobCounts(prefix: "ingest.").running == 2)
-        try store.close()
+        try await store.close()
 
         // Relaunch.
         store = try LibraryStore.open(at: scratch.libraryURL)
@@ -195,7 +195,7 @@ import UniformTypeIdentifiers
         }
         #expect(try await store.jobCounts(prefix: "ingest.") == JobCounts())
         await worker.stop()
-        try store.close()
+        try await store.close()
     }
 
     @Test func aJobThatKeepsKillingTheAppIsParkedNotLooped() async throws {

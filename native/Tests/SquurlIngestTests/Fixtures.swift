@@ -347,7 +347,7 @@ struct Harness {
 
     func finish() async {
         await worker.stop()
-        try? store.close()
+        try? await store.close()
     }
 }
 

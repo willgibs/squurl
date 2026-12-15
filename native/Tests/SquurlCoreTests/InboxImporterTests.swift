@@ -287,7 +287,7 @@ private final class Signal: Sendable {
 
         // The next run imports all three, once each.
         let libraryURL = h.dir.url.appending(path: "Test.squurllibrary")
-        try h.core.store.close()
+        try await h.core.store.close()
         let store = try LibraryStore.open(at: libraryURL)
         let core = Core(store: store)
         var configuration = InboxImporter.Configuration()
@@ -303,7 +303,7 @@ private final class Signal: Sendable {
             id: store.appClientID, name: "app", kind: .app, scopes: [.read])
         #expect(try await itemCount(reader) == 3)
         await core.stop()
-        try store.close()
+        try await store.close()
     }
 
     private func isStopping(_ inbox: InboxImporter) async -> Bool {

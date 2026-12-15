@@ -92,7 +92,7 @@ import Testing
         let url = try await Self.library(in: root)
         var options = LibraryStore.OpenOptions(dailySnapshot: false)
         options.extraMigrations = [("v999_future", { db in try db.execute(sql: "SELECT 1") })]
-        try LibraryStore.open(at: url, options: options).close()
+        try await LibraryStore.open(at: url, options: options).close()
         try await Self.expectRefusedUntouched(url)
 
         // And with no `-wal` or `-shm` beside it (checkpointed first, so nothing is lost).

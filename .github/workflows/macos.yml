@@ -59,7 +59,29 @@ jobs:
       # Run side by side, the tests that work a processor hard (a debug build of image and vector
       # code) held all three, and tests with real deadlines (a hello within ten seconds, a probe's
       # limit) missed them. One at a time, each test has the machine; a local run stays parallel.
-      - run: swift test --package-path native --skip-build --no-parallel
+      - name: swift test
+        run: |
+          sw_vers; swift --version; sysctl hw.ncpu hw.memsize
+          cat > "$RUNNER_TEMP/cap.swift" <<'SWIFT'
+          var b: [Int8] = []; let v = [Int8](repeating: 1, count: 768); var rows = 0
+          for _ in 0..<100_000 {
+            if b.count + 768 > b.capacity { let r = rows + max(1024, rows / 8); b.reserveCapacity(r * 768); print("asked", r * 768, "got", b.capacity) }
+            rows += 1; b.append(contentsOf: v)
+          }
+          SWIFT
+          swiftc "$RUNNER_TEMP/cap.swift" -o "$RUNNER_TEMP/cap" && "$RUNNER_TEMP/cap" | tail -n 5
+          log="$RUNNER_TEMP/swift-test.log"; : > "$log"
+          (swift test --package-path native --skip-build --no-parallel 2>&1 | tee "$log"; exit "${PIPESTATUS[0]}") &
+          test=$!
+          while kill -0 "$test" 2>/dev/null; do
+            sleep 10
+            if [ $(( $(date +%s) - $(stat -f %m "$log") )) -gt 180 ]; then
+              echo "No output for three minutes: the stacks of the test process."
+              for p in $(pgrep -f swiftpm-testing-helper); do sample "$p" 5 -file "$RUNNER_TEMP/s-$p.txt" > /dev/null 2>&1; cat "$RUNNER_TEMP/s-$p.txt"; done
+              pkill -KILL -f swiftpm-testing-helper; break
+            fi
+          done
+          wait "$test"
         env:
           # A crash prints the stack of every thread, so the log names the test that crashed.
           SWIFT_BACKTRACE: enable=yes

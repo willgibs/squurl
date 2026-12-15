@@ -128,7 +128,17 @@ import Testing
     }
 
     /// One line out and one line back over the raw socket, as a client that has no token would.
-    static func exchange(_ socket: String, _ lines: [String]) throws -> [String] {
+    /// It blocks, so it has a thread of its own: the service answers on Swift's cooperative pool,
+    /// which on a Mac with few cores may have no thread but the one a test would hold.
+    static func exchange(_ socket: String, _ lines: [String]) async throws -> [String] {
+        try await withCheckedThrowingContinuation { done in
+            DispatchQueue.global().async {
+                done.resume(with: Result { try blockingExchange(socket, lines) })
+            }
+        }
+    }
+
+    private static func blockingExchange(_ socket: String, _ lines: [String]) throws -> [String] {
         let fd = Darwin.socket(AF_UNIX, SOCK_STREAM, 0)
         try #require(fd >= 0)
         defer { close(fd) }
@@ -205,7 +215,7 @@ import Testing
                 timeout: .seconds(10))
         }
         // A cli with no token may ask, and nothing else: its request is refused `not_paired`.
-        let replies = try Self.exchange(
+        let replies = try await Self.exchange(
             paths.socket.primarySocket,
             [
                 #"{"control":"hello","protocol":1,"apiVersion":"0.4.0","client":{"kind":"cli","label":"t-cli","name":"T"},"events":[]}"#,

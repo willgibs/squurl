@@ -61,7 +61,6 @@ import Testing
             ]
         }
         let store = try LibraryStore.open(at: url, options: options)
-        defer { try? store.close() }
 
         // It migrated, and a copy from before the migration was kept.
         let applied = try await store.pool.read { db in
@@ -114,5 +113,6 @@ import Testing
         // One search finds what it should.
         let found = try await store.queryLayout(ItemFilter(text: expected.search.text)).rows
         #expect(found.map(\.id.rawValue) == expected.search.finds)
+        try await store.close()
     }
 }

@@ -57,11 +57,11 @@ import Testing
         }
 
         // Reopening keeps the same app client and runs no migration.
-        try store.close()
+        try await store.close()
         let reopened = try LibraryStore.open(at: dir.libraryURL, options: TestClock().options)
         #expect(reopened.appClientID == store.appClientID)
         #expect(try reopened.snapshots().isEmpty)
-        try reopened.close()
+        try await reopened.close()
         #expect(throws: StoreError.alreadyExists("Test.squurllibrary")) {
             try LibraryStore.create(at: dir.libraryURL, name: "Again")
         }

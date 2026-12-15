@@ -16,7 +16,7 @@ import Testing
         clock.advance(5)
         _ = try await store.addItem(fromFile: try dir.png("b.png", seed: 2))
         #expect(try await store.queryLayout().total == 2)
-        try store.close()
+        try await store.close()
 
         clock.advance(5)
         try LibraryStore.restore(libraryAt: dir.libraryURL, from: snapshot, now: clock.now)
@@ -27,11 +27,11 @@ import Testing
         #expect(reasons == [.prerestore, .manual])
         // The pre-restore snapshot holds the state that was replaced.
         let undoRestore = try #require(try restored.snapshots().first)
-        try restored.close()
+        try await restored.close()
         try LibraryStore.restore(libraryAt: dir.libraryURL, from: undoRestore, now: clock.now)
         let again = try LibraryStore.open(at: dir.libraryURL, options: clock.options)
         #expect(try await again.queryLayout().total == 2)
-        try again.close()
+        try await again.close()
     }
 
     @Test func snapshotsBeforeAMigration() async throws {
@@ -39,7 +39,7 @@ import Testing
         let clock = TestClock()
         let store = try makeStore(dir, clock: clock)
         _ = try await store.addItem(fromFile: try dir.png("a.png"))
-        try store.close()
+        try await store.close()
 
         var options = clock.options
         options.extraMigrations = [
@@ -53,7 +53,7 @@ import Testing
         #expect(snapshots.map(\.reason) == [.premigration])
         let columns = try await upgraded.pool.read { db in try db.columns(in: "items").map(\.name) }
         #expect(columns.contains("test_extra"))
-        try upgraded.close()
+        try await upgraded.close()
 
         // The snapshot is a readable database from before the migration, with the data.
         let queue = try DatabaseQueue(path: snapshots[0].url.path, configuration: .searchWords)

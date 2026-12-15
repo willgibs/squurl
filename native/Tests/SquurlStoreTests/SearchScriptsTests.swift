@@ -89,7 +89,7 @@ import Testing
         #expect(check == ["ok"])
         let copy = try store.snapshot()
         #expect(LibraryStore.snapshotPassesCheck(copy))
-        try store.close()
+        try await store.close()
     }
 
     /// v15_search_composed: an index built before text was composed is built again, so words
@@ -108,7 +108,7 @@ import Testing
         #expect(try await found(store, "か").isEmpty)
         #expect(try await found(store, "タワー") == ["itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4A"])
         #expect(try await found(store, "creme") == ["itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4D"])
-        try store.close()
+        try await store.close()
     }
 
     /// A rebuild that fails part-way (here: a connection without the tokenizer, so creating the

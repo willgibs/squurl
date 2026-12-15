@@ -23,7 +23,20 @@ public enum BenchWriter {
         let store =
             FileManager.default.fileExists(atPath: url.path(percentEncoded: false))
             ? try LibraryStore.open(at: url) : try LibraryStore.create(at: url, name: "Bench")
-        defer { try? store.close() }
+        let added: Result<Int, any Error>
+        do {
+            added = .success(
+                try await fill(
+                    store, count: count, seed: seed, scratch: scratch, progress: progress))
+        } catch { added = .failure(error) }
+        try? await store.close()
+        return try added.get()
+    }
+
+    private static func fill(
+        _ store: LibraryStore, count: Int, seed: UInt64, scratch: URL,
+        progress: @Sendable (Int) -> Void
+    ) async throws -> Int {
         let worker = IngestWorker(store: store)
         let locator = MediaLocator(store: store)
         try await worker.start()

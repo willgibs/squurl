@@ -258,7 +258,7 @@ import Testing
         var store: LibraryStore? = try makeStore(dir, clock: clock)
         let id = try await picture(try #require(store), dir, seed: 1)
         try await store?.trash([id])
-        try store?.close()
+        try await store?.close()
         store = nil
         clock.advance(31 * day)
         let reopened = try LibraryStore.open(at: dir.libraryURL, options: clock.options)
@@ -284,7 +284,7 @@ import Testing
         #expect(try await store.deleteForever([id]).deleted == 1)
         #expect(FileManager.default.fileExists(atPath: original.path))
         #expect(store.retryPendingRemovals() == 1)
-        try store.close()
+        try await store.close()
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path)
         let reopened = try LibraryStore.open(at: dir.libraryURL, options: clock.options)
         #expect(!FileManager.default.fileExists(atPath: original.path))
@@ -344,7 +344,7 @@ import Testing
             try await store.undo(batch: try #require(left.first?.batchID))
         }
         // The library still opens and lists, and no row points at a missing one.
-        try store.close()
+        try await store.close()
         let reopened = try LibraryStore.open(at: dir.libraryURL, options: clock.options)
         #expect(try await reopened.activity().map(\.id) == [undo])
         let broken = try await reopened.pool.read { db in

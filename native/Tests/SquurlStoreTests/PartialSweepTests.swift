@@ -26,7 +26,7 @@ import Testing
         let png = try dir.png("keep.png")
         let store = try makeStore(dir)
         let id = try await store.addItem(fromFile: png).itemID
-        try store.close()
+        try await store.close()
 
         let folder = try month(dir)
         let leftover = try plant(folder, ".partial-\(UUID().uuidString)")
@@ -42,13 +42,13 @@ import Testing
             dir.libraryURL.appending(path: "derived"), ".partial-\(UUID().uuidString)")
 
         let reopened = try LibraryStore.open(at: dir.libraryURL, options: TestClock().options)
-        defer { try? reopened.close() }
         #expect(!files.fileExists(atPath: leftover.path))
         for url in lookalikes + [shallow, derived] {
             #expect(files.fileExists(atPath: url.path), "\(url.lastPathComponent) was removed")
         }
         let original = try #require(try await reopened.ingestTarget(id)?.originalURL)
         #expect(files.fileExists(atPath: original.path))
+        try await reopened.close()
     }
 
     /// A temporary an add in this process is still writing is not touched.
