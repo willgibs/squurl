@@ -187,7 +187,24 @@ final class ShellWindowController: NSObject, NSWindowDelegate {
         savePlacement()
     }
 
-    func windowDidFailToEnterFullScreen(_ window: NSWindow) { inFullScreen = false }
+    /// In full screen macOS draws the window's toolbar as a solid strip, and the empty one that
+    /// places the window buttons covered the page's header with it. Hidden with the menu bar, it
+    /// comes down with it at the top edge, the buttons in it, and goes when the pointer leaves.
+    /// The toolbar itself stays on the window, so nothing has to be put back on the way out.
+    func window(
+        _ window: NSWindow,
+        willUseFullScreenPresentationOptions proposedOptions: NSApplication.PresentationOptions
+    ) -> NSApplication.PresentationOptions {
+        // AppKit takes `autoHideToolbar` only with `autoHideMenuBar`, and that only with a hidden
+        // Dock.
+        proposedOptions.union([.autoHideToolbar, .autoHideMenuBar, .autoHideDock])
+    }
+
+    /// Still a window: the buttons go where the page asked, also what it asked on the way in.
+    func windowDidFailToEnterFullScreen(_ window: NSWindow) {
+        inFullScreen = false
+        positionTrafficLights()
+    }
 
     func windowDidExitFullScreen(_ notification: Notification) {
         inFullScreen = false
