@@ -257,6 +257,9 @@ test("menus: opened by Return and Shift-F10, worked by arrows, Escape back to th
   );
   await page.keyboard.press("Escape");
   await expect(view).toBeFocused();
+  // Focus is back before the menu has left: on a loaded machine it was still leaving when the
+  // card's opened, and two menus answered to the name.
+  await expect(menu).toHaveCount(0);
   // A card's menu, from the keyboard alone.
   await tabTo(page, browserName, card(page, 1));
   await page.keyboard.press("Shift+F10");

@@ -49,6 +49,7 @@ import {
   LicensesPage,
   type LicenseView,
   modalOpen,
+  pointerOnUndo,
   RecentActivity,
   type SettingsPage,
   SettingsSurface,
@@ -213,7 +214,7 @@ export function useActivity(
   const [store, setStore] = useState<ActivityStore | null>(null);
   useEffect(() => {
     if (!active) return;
-    const s = new ActivityStore(client);
+    const s = new ActivityStore(client, undefined, { holdReads: pointerOnUndo });
     setStore(s);
     void s.start();
     return () => {

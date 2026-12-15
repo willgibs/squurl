@@ -13,6 +13,7 @@ export {
   type ActivitySessionView,
   type ActivityUndo,
   changeWords,
+  pointerOnUndo,
   RecentActivity,
   sessionWhen,
 } from "./components/ActivityFeed.tsx";
@@ -162,6 +163,7 @@ export function UiPlaceholder({ label }: { label: string }): ReactElement {
   return <span>{label}</span>;
 }
 export {
+  closeMenus,
   MODAL_SELECTOR,
   type ModalLevel,
   modalOpen,

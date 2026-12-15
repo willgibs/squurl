@@ -45,6 +45,7 @@ import {
 import {
   AgentMark,
   Button,
+  closeMenus,
   createToastManager,
   Icon,
   modalOpen,
@@ -575,9 +576,13 @@ export function Shell({
     return () => window.removeEventListener("keydown", onKey);
   }, [toggleRail]);
   // The menu bar: a chosen item runs the registry's command of its id, if available now (its
-  // titles and states: `useMenuBar` below).
+  // titles and states: `useMenuBar` below). A menu left open in the page would stay where it was
+  // while the command changes what is under it: it closes first, as another menu would.
   const { onMenuCommand, setMenuItems, setWindowButtons } = host;
-  useEffect(() => onMenuCommand?.((id) => void paletteCommands.run(id)), [onMenuCommand]);
+  useEffect(
+    () => onMenuCommand?.((id) => closeMenus(() => void paletteCommands.run(id))),
+    [onMenuCommand],
+  );
   const revealApp = host.revealApp;
   const onShowApp = useMemo(
     () => (revealApp ? () => void revealApp().catch(() => {}) : undefined),

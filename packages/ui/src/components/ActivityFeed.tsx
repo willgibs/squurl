@@ -12,7 +12,6 @@ import { lastUsed, shortDate, timeOfDay } from "./AgentsPage.tsx";
 import { Button } from "./Button.tsx";
 import { SegmentedControl } from "./SegmentedControl.tsx";
 import { cleanUntrustedText, tileLetter } from "./untrusted.ts";
-import { usePageNarrow } from "./usePageNarrow.ts";
 
 // What agents did (board R8-6): "Recent activity" beside Paired apps (option A) and the Activity
 // page behind "Show All" (option B). Sessions sit under a small app tile with a header (app, when,
@@ -175,6 +174,14 @@ function Tile({ s }: { s: ActivitySessionView }): ReactElement {
   );
 }
 
+/**
+ * Whether the pointer is on an Undo of a feed: the list then keeps still for an agent's reads,
+ * which change nothing (the store's `holdReads`).
+ */
+export function pointerOnUndo(): boolean {
+  return document.querySelector("[data-activity-undo]:hover") !== null;
+}
+
 /** A button that sends an undo once, on a double click or a held Return. */
 function UndoButton({
   pending,
@@ -193,6 +200,7 @@ function UndoButton({
     <Button
       size="sm"
       className={className}
+      data-activity-undo=""
       aria-label={pending ? undefined : label}
       aria-disabled={pending || undefined}
       aria-busy={pending || undefined}
@@ -449,7 +457,6 @@ export interface ActivityPageProps extends ActivityFeedProps {
 export function ActivityPage(props: ActivityPageProps): ReactElement {
   const id = useId();
   const end = useRef<HTMLDivElement>(null);
-  const [page, fold] = usePageNarrow<HTMLElement>();
   const { hasMore, onLoadMore } = props;
   useEffect(() => {
     const el = end.current;
@@ -461,12 +468,7 @@ export function ActivityPage(props: ActivityPageProps): ReactElement {
     return () => io.disconnect();
   }, [hasMore, onLoadMore]);
   return (
-    <section
-      ref={page}
-      className="sq-agents sq-activity sq-activity-page"
-      data-narrow={fold.narrow ? "" : undefined}
-      aria-labelledby={id}
-    >
+    <section className="sq-agents sq-activity sq-activity-page" aria-labelledby={id}>
       <header className="sq-agents-header sq-activity-page-header">
         <div className="sq-agents-intro">
           <h1

@@ -20,10 +20,12 @@ export {
   ACTIVITY_PAGE,
   type ActivityApp,
   type ActivityChange,
+  type ActivityOptions,
   type ActivitySession,
   type ActivitySnapshot,
   ActivityStore,
   type ActivityUndoTarget,
+  READS_SHOWN_MS,
   undoKey,
   undoRefusal,
 } from "./activity.ts";

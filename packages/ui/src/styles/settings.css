@@ -1011,59 +1011,76 @@
     margin-top: 1px;
   }
 
-  /* The Agents and Activity pages in a narrow window: last, so they win over the rules above. */
   /*
-   * Below 916 px of the page's own width (`PAGE_ONE_COLUMN_BELOW`, usePageNarrow.ts, where the
-   * measure is written; a window of 1200) the Agents and Activity pages read in one column: the
-   * title, the intro at full width, the Allow agents card (or Activity's Show filter) under it,
-   * then Paired apps and Recent activity under them. From that width up nothing moves.
+   * The Agents and Activity pages in a narrow window: last, so they win over the rules above. The
+   * page is the container and its own width decides (not the window's), in the same layout that
+   * gives it that width: no frame shows two columns in a page too narrow for them, however late
+   * the page's script runs. Either fold only makes the page taller, so a scroll bar it brings
+   * narrows the page further and the choice holds: nothing flips back and forth at a threshold.
+   *
+   * Both widths were measured in WebKit and Chromium on the stories. 916: beside the Allow agents
+   * card the intro keeps its 520 px lede down to 834 px; a paired app's name keeps 120 px in the
+   * left column down to 774 px; and the longest sub line the stories give, a twin's "Read · paired
+   * Nov 24 · not used yet" (199 px beside the Read / Add / Organize control, 172 px), stays whole
+   * down to 914 px. The largest of the three, rounded up: a window of 1200 (Settings' content is
+   * the window less 284 px). 516: beside the control the name line holds the name and its presence
+   * ("Working now", 88 px with its dot and gap), and the name keeps 120 px of it down to 516 px, so
+   * at the window's smallest (436 px) it would not.
    */
-  .sq-agents[data-narrow] .sq-agents-header {
-    flex-direction: column;
-    align-items: stretch;
+  .sq-agents {
+    container: sq-agents / inline-size;
   }
-  .sq-agents[data-narrow] .sq-agents-lede {
-    max-width: none;
+  /* Below 916 px of page they read in one column: the title, the intro at full width, the Allow
+     agents card (or Activity's Show filter) under it, then Paired apps and Recent activity under
+     them. From that width up nothing moves. */
+  @container sq-agents (width < 916px) {
+    .sq-agents .sq-agents-header {
+      flex-direction: column;
+      align-items: stretch;
+    }
+    .sq-agents .sq-agents-lede {
+      max-width: none;
+    }
+    .sq-agents .sq-activity-filter {
+      align-self: flex-start;
+      max-width: 100%;
+    }
+    /* Recent activity follows Paired apps as one section follows another (activity.css's 36 px
+       lines it up beside them). */
+    .sq-agents .sq-agents-columns {
+      grid-template-columns: minmax(0, 1fr);
+      row-gap: var(--sq-space-6);
+    }
+    .sq-agents .sq-agents-column > .sq-activity {
+      margin-top: 0;
+    }
+    .sq-agents .sq-agents-master {
+      justify-content: space-between;
+    }
   }
-  .sq-agents[data-narrow] .sq-activity-filter {
-    align-self: flex-start;
-    max-width: 100%;
-  }
-  /* Recent activity follows Paired apps as one section follows another (activity.css's 36 px lines
-     it up beside them). */
-  .sq-agents[data-narrow] .sq-agents-columns {
-    grid-template-columns: minmax(0, 1fr);
-    row-gap: var(--sq-space-6);
-  }
-  .sq-agents[data-narrow] .sq-agents-column > .sq-activity {
-    margin-top: 0;
-  }
-  .sq-agents[data-narrow] .sq-agents-master {
-    justify-content: space-between;
-  }
-  /*
-   * Below 516 px (`ROWS_STACKED_BELOW`) a paired app's control (or Resume) goes under its name and
-   * line, left aligned with them; More stays at the row's right.
-   */
-  .sq-agents[data-stacked] .sq-agents-app {
-    display: grid;
-    grid-template-areas: "tile stack more" ". control control";
-    grid-template-columns: 32px minmax(0, 1fr) 28px;
-    row-gap: var(--sq-space-3);
-    padding-block: 14px;
-  }
-  .sq-agents[data-stacked] .sq-agents-app > .sq-agents-tile {
-    grid-area: tile;
-  }
-  .sq-agents[data-stacked] .sq-agents-app > .sq-agents-grow {
-    grid-area: stack;
-  }
-  .sq-agents[data-stacked] .sq-agents-app > .sq-agents-levels,
-  .sq-agents[data-stacked] .sq-agents-app > .sq-agents-resume {
-    grid-area: control;
-    justify-self: start;
-  }
-  .sq-agents[data-stacked] .sq-agents-app > :last-child {
-    grid-area: more;
+  /* Below 516 px a paired app's control (or Resume) goes under its name and line, left aligned
+     with them; More stays at the row's right. */
+  @container sq-agents (width < 516px) {
+    .sq-agents .sq-agents-app {
+      display: grid;
+      grid-template-areas: "tile stack more" ". control control";
+      grid-template-columns: 32px minmax(0, 1fr) 28px;
+      row-gap: var(--sq-space-3);
+      padding-block: 14px;
+    }
+    .sq-agents .sq-agents-app > .sq-agents-tile {
+      grid-area: tile;
+    }
+    .sq-agents .sq-agents-app > .sq-agents-grow {
+      grid-area: stack;
+    }
+    .sq-agents .sq-agents-app > .sq-agents-levels,
+    .sq-agents .sq-agents-app > .sq-agents-resume {
+      grid-area: control;
+      justify-self: start;
+    }
+    .sq-agents .sq-agents-app > :last-child {
+      grid-area: more;
+    }
   }
 }

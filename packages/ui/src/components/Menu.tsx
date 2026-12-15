@@ -4,9 +4,12 @@ import type { ComponentProps, KeyboardEvent, MouseEvent, ReactElement, ReactNode
 import { usePopupLayerClass, usePopupRoot } from "../modal.ts";
 import { cx, Icon } from "./util.tsx";
 
-/** Root: `open`, `defaultOpen`, `onOpenChange`. Closes when a modal surface opens over it. */
+/**
+ * Root: `open`, `defaultOpen`, `onOpenChange`. Closes when a modal surface opens over it and when
+ * the menu bar runs a command (`closeMenus`).
+ */
 export function Menu({ actionsRef, ...props }: ComponentProps<typeof BaseMenu.Root>): ReactElement {
-  return <BaseMenu.Root {...props} {...usePopupRoot(props, actionsRef)} />;
+  return <BaseMenu.Root {...props} {...usePopupRoot(props, actionsRef, true)} />;
 }
 /** Pass your button through `render`. Enter, Space or Down opens the menu on the first item. */
 export function MenuTrigger(props: ComponentProps<typeof BaseMenu.Trigger>): ReactElement {
@@ -24,7 +27,8 @@ export interface MenuContentProps {
   className?: string;
   /**
    * What to place the menu against instead of its trigger: an element, or a point (a context
-   * menu opened at the pointer).
+   * menu opened at the pointer). Such a menu opens below or above it when there is room; with room
+   * for it on neither side it moves along, over the anchor, until every row is inside the window.
    */
   anchor?: ComponentProps<typeof BaseMenu.Positioner>["anchor"];
   /** Where focus goes when the menu closes; by default its trigger. */
@@ -56,7 +60,10 @@ export function MenuContent({
         side={side}
         align={align}
         sideOffset={sideOffset}
-        {...(anchor ? { anchor } : {})}
+        // `sticky` is Base UI's word for letting the menu come off its anchor: without it a menu
+        // too tall for either side only shrinks to the larger one and scrolls. A menu under its
+        // own trigger keeps off it: the click that opened it would end on a row.
+        {...(anchor ? { anchor, sticky: true } : {})}
       >
         <BaseMenu.Popup
           className={cx("sq-glass sq-menu", className)}
