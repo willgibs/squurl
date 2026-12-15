@@ -54,5 +54,30 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - run: swift build --package-path native
-      - run: swift test --package-path native
+      - run: swift build --package-path native --build-tests
+      # The runner is a virtual Mac with three cores, so Swift runs async code on three threads.
+      # Run side by side, the tests that work a processor hard (a debug build of image and vector
+      # code) held all three, and tests with real deadlines (a hello within ten seconds, a probe's
+      # limit) missed them. One at a time, each test has the machine; a local run stays parallel.
+      - name: swift test
+        run: |
+          log="$RUNNER_TEMP/swift-test.log"
+          : > "$log"
+          (set -o pipefail; swift test --package-path native --skip-build --no-parallel 2>&1 | tee "$log") &
+          # A test that hangs says nothing, and the job's limit ends it without a name: after ten
+          # quiet minutes, print where every thread of the test process is and stop it. (A run that
+          # passes is quiet for up to four: a slow test, and output that arrives in blocks.)
+          while kill -0 $! 2>/dev/null; do
+            sleep 5
+            if [ $(($(date +%s) - $(stat -f %m "$log"))) -gt 600 ]; then
+              echo "No output for ten minutes. The test process is here:"
+              sample swiftpm-testing-helper 3 -file "$RUNNER_TEMP/sample.txt" > /dev/null 2>&1 || true
+              cat "$RUNNER_TEMP/sample.txt" || true
+              pkill -KILL -f swiftpm-testing-helper || true
+              break
+            fi
+          done
+          wait $!
+        env:
+          # A crash prints the stack of every thread, so the log names the test that crashed.
+          SWIFT_BACKTRACE: enable=yes

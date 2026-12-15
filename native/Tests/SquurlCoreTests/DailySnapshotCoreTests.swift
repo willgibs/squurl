@@ -74,7 +74,7 @@ import Testing
         #expect(o.daily.count == 2)
         o.core.copyIfDue(now: o.clock.now)
         #expect(o.daily.count == 2)
-        try o.store.close()
+        try await o.store.close()
     }
 
     @Test func aQuietMinuteEndsThePutOff() async throws {
@@ -86,6 +86,6 @@ import Testing
         o.clock.advance(60)
         o.core.copyIfDue(now: o.clock.now)
         #expect(o.daily.count == 1)
-        try o.store.close()
+        try await o.store.close()
     }
 }

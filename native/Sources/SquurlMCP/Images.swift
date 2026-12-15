@@ -184,15 +184,38 @@ enum ImageTools {
         }.map(\.element)
     }
 
-    /// Every entry at once, each conversion on the preview queue; answers keep the entries' order.
+    /// How many pictures of one call are converted at once. Without a hardware HEIC decoder (a
+    /// virtual Mac, however many cores it has) large previews decode one after another, 0.3 s each:
+    /// eight together outlast the deadline, four do not. With one, four at once are as quick.
+    static let picturesAtOnce = min(4, ProcessInfo.processInfo.activeProcessorCount)
+
+    /// Each conversion on the preview queue, a few at once; answers keep the entries' order. A
+    /// picture's deadline starts when its turn comes, so it is not spent waiting on the others.
     static func showAll(_ entries: [JSON], variant: String, _ context: Context) async -> [Shown] {
-        await withTaskGroup(of: (Int, Shown).self) { group in
-            for (index, entry) in entries.enumerated() {
-                group.addTask { (index, await show(entry, variant: variant, context)) }
+        await map(entries, atOnce: picturesAtOnce) {
+            // Nobody reads a cancelled call's answer: it starts no more conversions.
+            if Task.isCancelled { return Shown(reason: Reason.timedOut) }
+            return await show($0, variant: variant, context)
+        }
+    }
+
+    /// `body` of every item, at most `limit` running at once; the answers keep the items' order.
+    static func map<Item: Sendable, Answer: Sendable>(
+        _ items: [Item], atOnce limit: Int, _ body: @escaping @Sendable (Item) async -> Answer
+    ) async -> [Answer] {
+        await withTaskGroup(of: (Int, Answer).self) { group in
+            var answers = [Answer?](repeating: nil, count: items.count)
+            var waiting = items.enumerated().makeIterator()
+            func startNext() {
+                guard let (index, item) = waiting.next() else { return }
+                group.addTask { (index, await body(item)) }
             }
-            var shown = [Shown](repeating: Shown(), count: entries.count)
-            for await (index, one) in group { shown[index] = one }
-            return shown
+            for _ in 0..<max(1, limit) { startNext() }
+            while let (index, answer) = await group.next() {
+                answers[index] = answer
+                startNext()
+            }
+            return answers.compactMap(\.self)
         }
     }
 

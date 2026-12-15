@@ -114,6 +114,22 @@ import Testing
         #expect(result.structured["unavailable"]?.array?.first?["id"] == "itm_3")
     }
 
+    /// Nobody reads a cancelled call's answer: no picture still waiting its turn is converted.
+    @Test func aCancelledCallConvertsNothingMore() async throws {
+        let picture = entry("itm_a", try file("a.png", makeImage()))
+        let context = Context(
+            link: harness([:]).1, session: FakeLink.session(root: root.path),
+            configuration: MCPConfiguration(), ids: RequestIDs())
+        let call = Task {
+            while !Task.isCancelled { await Task.yield() }
+            return await ImageTools.showAll(
+                Array(repeating: picture, count: 8), variant: "large", context)
+        }
+        call.cancel()
+        let shown = await call.value
+        #expect(shown.count == 8 && shown.allSatisfy { $0.block == nil })
+    }
+
     @Test func refusesFilesOutsideTheLibraryAndLinks() async throws {
         let png = makeImage()
         let secret = try file("secret.png", png, in: outside)

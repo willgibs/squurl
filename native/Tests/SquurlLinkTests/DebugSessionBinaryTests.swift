@@ -80,6 +80,8 @@ struct DebugSessionBinaryTests {
         let received = Mutex(Data())
         output.fileHandleForReading.readabilityHandler = { handle in
             let chunk = handle.availableData
+            // Nothing to read is the end; a handler left in place there is called without pause.
+            if chunk.isEmpty { handle.readabilityHandler = nil }
             received.withLock { $0.append(chunk) }
         }
         try service.run()
@@ -139,7 +141,10 @@ struct DebugSessionBinaryTests {
         // Nothing listening: the host spools into the session's Inbox.
         try? input.fileHandleForWriting.close()
         service.terminate()
-        service.waitUntilExit()
+        // Not `waitUntilExit`: after an `await`, so on another thread than `run()`, it can miss the
+        // exit and wait for ever.
+        for _ in 0..<500 where service.isRunning { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(!service.isRunning)
         try? FileManager.default.removeItem(atPath: socket)
         let queued = try await Self.relay(nativeHost, add("q1"), environment)
         #expect(queued["host"] as? String == "queued", "\(queued)")
@@ -177,6 +182,8 @@ struct DebugSessionBinaryTests {
         let received = Mutex(Data())
         output.fileHandleForReading.readabilityHandler = { handle in
             let chunk = handle.availableData
+            // Nothing to read is the end; a handler left in place there is called without pause.
+            if chunk.isEmpty { handle.readabilityHandler = nil }
             received.withLock { $0.append(chunk) }
         }
         try process.run()

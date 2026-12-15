@@ -260,11 +260,27 @@ public final class LibraryStore: Sendable {
     }
 
     /// Closes the database and releases the library. The store cannot be used afterwards.
+    ///
+    /// It holds its thread until every read has ended, and an async read ends on a thread of
+    /// Swift's cooperative pool, which has one per core. From a task, use the async `close()`: this
+    /// one would hold such a thread, and on a Mac with few cores the read it waits for might never
+    /// get one, so the close (and the quit it belongs to) would never end.
+    @available(*, noasync, message: "From a task, use `try await close()`.")
     public func close() throws {
         try pool.close()
         // Lets the next open skip `quick_check` if one ran in the last day.
         FileManager.default.createFile(atPath: package.cleanCloseURL.path, contents: nil)
         lock.release()
+    }
+
+    /// Closes the database and releases the library, waiting for reads in flight on a thread of
+    /// its own (see the other `close()`). The store cannot be used afterwards.
+    public func close() async throws {
+        try await withCheckedThrowingContinuation { (done: CheckedContinuation<Void, any Error>) in
+            DispatchQueue.global(qos: .userInitiated).async {
+                done.resume(with: Result { try self.close() })
+            }
+        }
     }
 
     /// The app's own client row is seeded with rev 0: it predates the change feed and must not

@@ -69,6 +69,7 @@ func serve(_ peer: Peer, _ answer: (String, [String: Any]) -> String?) {
         let cli = CLI(link: cliLink(app.location), output: printed.output(json: true))
         #expect(await cli.search(CLI.SearchRequest(text: "x")) == 4)
         #expect(printed.err == [CLI.notPaired])
+        try #require(printed.out.count == 1)
         let error = object(Data(printed.out[0].utf8))["error"] as? [String: Any]
         #expect(error?["code"] as? String == "ACCESS_DENIED")
         #expect(lines.withLock { $0 }.isEmpty)
@@ -134,7 +135,7 @@ func serve(_ peer: Peer, _ answer: (String, [String: Any]) -> String?) {
             ])
         #expect(printed.err == ["failed /etc/../tmp/x: Not a file."])
         let inputs = sent.value?["inputs"] as? [[String: Any]] ?? []
-        #expect(inputs.map { $0["kind"] as? String } == ["file", "url", "file"])
+        try #require(inputs.map { $0["kind"] as? String } == ["file", "url", "file"])
         // Never normalised by text: `link/..` is the file system's to resolve (link may be a
         // symbolic link to another folder), as the person's shell would.
         #expect(inputs[0]["path"] as? String == "/private/tmp/work/link/../a.png")

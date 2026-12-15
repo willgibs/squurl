@@ -27,7 +27,7 @@ import Testing
             records.map(\.sourceURL) == [
                 "https://example.com/gallery", "https://example.com/alone", nil,
             ])
-        try store.close()
+        try await store.close()
     }
 
     /// v6_link_url, on a library file left at v5_bus: every link gets its address from what the

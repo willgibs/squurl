@@ -439,7 +439,7 @@ extension Harness {
         let search = try await app.send("items.query", ["filter": ["text": "polka"]])
         #expect((search.result["rows"] as? [[Any]])?.count == read.count)
         await core.stop()
-        try store.close()
+        try await store.close()
     }
 
     @Test func paletteMergesEqualColorsAndSharesAddUpTo1000() {

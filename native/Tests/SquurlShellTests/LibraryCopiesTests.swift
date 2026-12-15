@@ -69,7 +69,7 @@ import Testing
             try? FileManager.default.removeItem(at: URL(filePath: folder.database.path + suffix))
         }
         do {
-            try LibraryStore.open(at: folder.library).close()
+            try await LibraryStore.open(at: folder.library).close()
             Issue.record("a garbage database opened")
         } catch StoreError.integrityCheckFailed {
         } catch { Issue.record("the open failed with \(error)") }

@@ -20,11 +20,11 @@ import Testing
         #expect(throws: StoreError.libraryLocked) {
             try LibraryStore.restore(libraryAt: dir.libraryURL, from: snapshot, now: clock.now)
         }
-        try store.close()
+        try await store.close()
         let again = try LibraryStore.open(at: dir.libraryURL, options: clock.options)
-        try again.close()
+        try await again.close()
         try LibraryStore.restore(libraryAt: dir.libraryURL, from: snapshot, now: clock.now)
-        try LibraryStore.open(at: dir.libraryURL, options: clock.options).close()
+        try await LibraryStore.open(at: dir.libraryURL, options: clock.options).close()
     }
 
     /// A restore rewinds the change feed, so cursors from before it must be refused.
@@ -39,7 +39,7 @@ import Testing
         #expect(try await store.changes(after: before).changes.isEmpty)
         let token = before.token
         #expect(FeedCursor(token: token) == before)
-        try store.close()
+        try await store.close()
 
         try LibraryStore.restore(libraryAt: dir.libraryURL, from: snapshot, now: clock.now)
         let restored = try LibraryStore.open(at: dir.libraryURL, options: clock.options)
@@ -50,7 +50,7 @@ import Testing
         #expect(fresh.cursor.epoch != before.epoch)
         #expect(try await restored.changes(after: fresh.cursor).changes.isEmpty)
         #expect(try await restored.feedCursor() == fresh.cursor)
-        try restored.close()
+        try await restored.close()
     }
 
     /// Undone state stays right through undo, redo, undo again, and every flip is in the feed.
@@ -165,11 +165,11 @@ import Testing
         let clock = TestClock()
         let created = try makeStore(dir, clock: clock)
         #expect(created.ranIntegrityCheck)
-        try created.close()
+        try await created.close()
 
         let quick = try LibraryStore.open(at: dir.libraryURL, options: clock.options)
         #expect(!quick.ranIntegrityCheck)
-        try quick.close()
+        try await quick.close()
 
         clock.advance(25 * 3600)
         let daily = try LibraryStore.open(at: dir.libraryURL, options: clock.options)
@@ -179,7 +179,7 @@ import Testing
 
         let afterCrash = try LibraryStore.open(at: dir.libraryURL, options: clock.options)
         #expect(afterCrash.ranIntegrityCheck)
-        try afterCrash.close()
+        try await afterCrash.close()
     }
 
     /// Premigration and prerestore snapshots keep the newest 3 of each; manual ones all stay.
@@ -208,11 +208,11 @@ import Testing
         #expect(newest == clock.now.addingTimeInterval(-3600))
 
         // A restore prunes too, without waiting for the next daily snapshot.
-        try store.close()
+        try await store.close()
         try LibraryStore.restore(libraryAt: dir.libraryURL, from: manual, now: clock.now)
         let reopened = try LibraryStore.open(at: dir.libraryURL, options: clock.options)
         #expect(try reopened.snapshots().filter { $0.reason == .prerestore }.count == 3)
-        try reopened.close()
+        try await reopened.close()
     }
 
     /// Adding a file whose twin is in the trash says so, so the caller can offer a restore.

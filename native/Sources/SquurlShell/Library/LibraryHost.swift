@@ -104,7 +104,7 @@ public final class LibraryHost: Sendable {
         }
         guard first else { return }
         await core.stop()
-        do { try store.close() } catch {
+        do { try await store.close() } catch {
             Self.log.error(
                 "closing the library failed: \(String(describing: error), privacy: .public)")
         }
@@ -206,7 +206,7 @@ public struct LibraryCopies: Sendable {
         try await Task.detached(priority: .userInitiated) {
             try LibraryStore.restore(libraryAt: url, from: copy)
             let store = try LibraryStore.open(at: url, options: .init(dailySnapshot: false))
-            try store.close()
+            try await store.close()
         }.value
     }
 }

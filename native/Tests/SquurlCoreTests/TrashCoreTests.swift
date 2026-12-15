@@ -102,7 +102,7 @@ import Testing
         let url = h.core.store.package.root
         let path = "originals/2026/05/stray-at-open.txt"
         try await Self.queue(h.core.store, path)
-        try h.core.store.close()
+        try await h.core.store.close()
         let reopened = try LibraryStore.open(at: url)
         let seen = Mutex<[String]>([])
         let opened = Core(

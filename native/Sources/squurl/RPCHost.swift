@@ -99,7 +99,7 @@
                 host.closeAll()
                 await core.stop()
             }
-            do { try store.close() } catch { log("closing the library failed: \(error)") }
+            do { try await store.close() } catch { log("closing the library failed: \(error)") }
             return 0
         }
 

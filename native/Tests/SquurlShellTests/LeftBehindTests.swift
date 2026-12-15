@@ -48,7 +48,7 @@ import Testing
         let library = try await LibraryHost.open(at: root.appending(path: "T.squurllibrary"))
         let service = try await AppService(
             library: library, paths: paths, developmentExtension: false)
-        let replies = try AppServiceTests.exchange(
+        let replies = try await AppServiceTests.exchange(
             paths.socket.primarySocket,
             [
                 #"{"control":"hello","protocol":1,"apiVersion":"0.5.0","client":{"kind":"cli","label":"t-cli","name":"T"},"events":[]}"#
