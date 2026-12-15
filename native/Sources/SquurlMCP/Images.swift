@@ -184,12 +184,18 @@ enum ImageTools {
         }.map(\.element)
     }
 
-    /// Each conversion on the preview queue, as many at once as the Mac has cores; answers keep
-    /// the entries' order. A picture's deadline starts with its own conversion: all started at
-    /// once on a Mac with few cores, eight large previews ran out of time waiting on each other.
+    /// How many pictures of one call are converted at once. Without a hardware HEIC decoder (a
+    /// virtual Mac, however many cores it has) large previews decode one after another, 0.3 s each:
+    /// eight together outlast the deadline, four do not. With one, four at once are as quick.
+    static let picturesAtOnce = min(4, ProcessInfo.processInfo.activeProcessorCount)
+
+    /// Each conversion on the preview queue, a few at once; answers keep the entries' order. A
+    /// picture's deadline starts when its turn comes, so it is not spent waiting on the others.
     static func showAll(_ entries: [JSON], variant: String, _ context: Context) async -> [Shown] {
-        await map(entries, atOnce: ProcessInfo.processInfo.activeProcessorCount) {
-            await show($0, variant: variant, context)
+        await map(entries, atOnce: picturesAtOnce) {
+            // Nobody reads a cancelled call's answer: it starts no more conversions.
+            if Task.isCancelled { return Shown(reason: Reason.timedOut) }
+            return await show($0, variant: variant, context)
         }
     }
 

@@ -171,6 +171,11 @@ import Testing
                 $0.now += 1
                 $0.most = max($0.most, $0.now)
             }
+            // The first three stay until all three run together, however late each got a thread.
+            let until = ContinuousClock.now + .seconds(10)
+            while item < 3, running.withLock({ $0.most }) < 3, ContinuousClock.now < until {
+                try? await Task.sleep(for: .milliseconds(1))
+            }
             // The first asked are the last done.
             try? await Task.sleep(for: .milliseconds(20 - 2 * item))
             running.withLock { $0.now -= 1 }
