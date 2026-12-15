@@ -19,6 +19,7 @@ import {
 import { flushSync } from "react-dom";
 import { GridController, type GridOptions } from "./controller.ts";
 import { pastViewport } from "./drop.ts";
+import { cardFace, type GridWords } from "./face.ts";
 import { type LayoutRow, naturalSize } from "./layout.ts";
 import type { MorphHost } from "./morph.ts";
 import { cssColor } from "./rows.ts";
@@ -96,6 +97,11 @@ export interface MasonryGridProps<Id, R> {
    */
   missingOf?: ((id: Id) => boolean) | undefined;
   missingIcon?: ReactNode;
+  /**
+   * The save's own words for a card without a picture (lane KC1): null for a record that never
+   * shows them. Shown when `always`, when `imageOf` gives no address, or when its image failed.
+   */
+  wordsOf?(record: R): GridWords | null;
   options?: Partial<Omit<GridOptions, "columns" | "reducedMotion">>;
   /** Defaults to the `prefers-reduced-motion` media query. */
   reducedMotion?: boolean;
@@ -174,6 +180,13 @@ interface CardProps<Id, R> {
   held: boolean;
   missing: boolean;
   missingIcon: ReactNode;
+  /** The words layer, or null; `wordsCard` when the card shows it in place of a picture. */
+  words: GridWords | null;
+  wordsCard: boolean;
+  /** The words replace a picture that failed: they fade in, as a picture does. */
+  wordsLate: boolean;
+  /** The card can show a caption or the missing mark: the words keep its bottom free. */
+  clear: boolean;
 }
 
 function CardImpl<Id, R>(p: CardProps<Id, R>): ReactElement {
@@ -200,13 +213,15 @@ function CardImpl<Id, R>(p: CardProps<Id, R>): ReactElement {
       data-idx={idx}
       data-held={p.held ? "" : undefined}
       data-missing={p.missing ? "" : undefined}
+      data-words={p.wordsCard ? "" : undefined}
       className="sq-grid-card"
       style={{
         transform: `translate(${p.x}px, ${p.y}px)`,
         width: p.w,
         height: p.h,
-        // A missing file's faded picture shows the window behind it, not the placeholder color.
-        backgroundColor: (!p.missing && p.color) || undefined,
+        // A missing file's faded picture shows the window behind it, not the placeholder color;
+        // words sit on the placeholder fill whatever color the row carries (lane KC1).
+        backgroundColor: (!p.missing && !p.wordsCard && p.color) || undefined,
         visibility: p.hidden ? "hidden" : undefined,
       }}
     >
@@ -221,7 +236,21 @@ function CardImpl<Id, R>(p: CardProps<Id, R>): ReactElement {
             ctl.markLoaded(ctl.rows.idAt(idx));
             e.currentTarget.dataset.loaded = "";
           }}
+          onError={() => {
+            if (p.src) ctl.markFailed(ctl.rows.idAt(idx), p.src);
+          }}
         />
+      ) : null}
+      {p.words ? (
+        // After the image, which hides it once loaded (grid.css); before every chip and mark.
+        <div
+          className="sq-grid-words"
+          data-late={p.wordsLate ? "" : undefined}
+          data-clear={p.clear ? "" : undefined}
+          aria-hidden="true"
+        >
+          {p.words.render(p.w, p.h, p.clear)}
+        </div>
       ) : null}
       {p.note ? (
         // The same source chip as the hover caption, shown at rest.
@@ -633,6 +662,7 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
   const noteOf = props.noteOf;
   const imageOf = props.imageOf;
   const missingOf = props.missingOf;
+  const wordsOf = props.wordsOf;
   const lasso = ctl.lassoBox();
   const empty = ctl.visible.length === 0;
 
@@ -687,7 +717,14 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
             const r = idx * 4;
             const rec = ctl.records?.get(id);
             const loaded = ctl.imageLoaded.has(id);
-            const src = rec !== undefined && (allowImages || loaded) ? imageOf(rec) : undefined;
+            const face = cardFace(
+              (rec !== undefined && wordsOf?.(rec)) || null,
+              rec !== undefined ? imageOf(rec) : undefined,
+              ctl.imageFailed.get(id),
+              allowImages || loaded,
+            );
+            const caption = rec !== undefined ? captionOf?.(rec) : null;
+            const missing = missingOf?.(id) ?? false;
             return (
               <Card
                 key={String(id)}
@@ -698,21 +735,25 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
                 w={rects[r + 2] as number}
                 h={rects[r + 3] as number}
                 color={cssColor(ctl.rows.colorAt(idx))}
-                src={src}
+                src={face.src}
                 loaded={loaded}
                 selected={sel.has(id)}
                 tabStop={idx === tabStop}
                 hidden={ctl.hiddenId === id}
                 label={(rec !== undefined && labelOf?.(rec, id)) || `Item ${idx + 1}`}
-                caption={rec !== undefined ? captionOf?.(rec) : null}
+                caption={caption}
                 captionIcon={props.captionIcon}
                 captionLead={rec !== undefined ? captionLeadOf?.(rec) : null}
                 captionLeadIcon={props.captionLeadIcon}
                 note={noteOf?.(id) ?? null}
                 setSize={ctl.total}
                 held={held?.has(id) ?? false}
-                missing={missingOf?.(id) ?? false}
+                missing={missing}
                 missingIcon={props.missingIcon}
+                words={face.layer ? (wordsOf?.(rec as R) ?? null) : null}
+                wordsCard={face.words}
+                wordsLate={face.words && ctl.imageFailed.has(id)}
+                clear={missing || captionOf !== undefined}
               />
             );
           })}

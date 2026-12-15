@@ -86,25 +86,25 @@ describe("layout", () => {
     );
   });
 
-  it("falls back to square cards for degenerate sizes", () => {
-    expect(cardHeight(200, 0, 100)).toBe(200);
-    expect(cardHeight(200, 100, 0)).toBe(200);
+  it("falls back to 4 by 3 cards for degenerate sizes", () => {
+    expect(cardHeight(200, 0, 100)).toBe(150);
+    expect(cardHeight(200, 100, 0)).toBe(150);
     expect(cardHeight(200, 1000, 1)).toBe(1);
   });
 
-  it("gives an unsized item (0 by 0 until ingest measures it) a square natural size", () => {
-    expect(cardHeight(200, 0, 0)).toBe(200);
-    expect(cardHeight(200, Number.NaN, Number.NaN)).toBe(200);
-    expect(cardHeight(200, -4, 3)).toBe(200);
-    expect(naturalSize(0, 0)).toEqual({ w: 1, h: 1 });
-    expect(naturalSize(0, 100)).toEqual({ w: 1, h: 1 });
-    expect(naturalSize(Number.POSITIVE_INFINITY, 100)).toEqual({ w: 1, h: 1 });
+  it("gives an unsized item (0 by 0 until ingest measures it) a 4 by 3 natural size", () => {
+    expect(cardHeight(200, 0, 0)).toBe(150);
+    expect(cardHeight(200, Number.NaN, Number.NaN)).toBe(150);
+    expect(cardHeight(200, -4, 3)).toBe(150);
+    expect(naturalSize(0, 0)).toEqual({ w: 4, h: 3 });
+    expect(naturalSize(0, 100)).toEqual({ w: 4, h: 3 });
+    expect(naturalSize(Number.POSITIVE_INFINITY, 100)).toEqual({ w: 4, h: 3 });
     expect(naturalSize(640, 480)).toEqual({ w: 640, h: 480 });
   });
 
   it("keeps absurd and non-finite sizes from corrupting the layout", () => {
-    expect(cardHeight(200, Number.POSITIVE_INFINITY, 100)).toBe(200);
-    expect(cardHeight(200, 100, Number.POSITIVE_INFINITY)).toBe(200);
+    expect(cardHeight(200, Number.POSITIVE_INFINITY, 100)).toBe(150);
+    expect(cardHeight(200, 100, Number.POSITIVE_INFINITY)).toBe(150);
     const l = computeLayout<number>(
       [
         [1, 1, 1e12, 0],

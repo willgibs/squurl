@@ -67,7 +67,7 @@ function graphemes(text: string): string[] {
 const length = (text: string) => graphemes(text).length;
 
 /** Keeps the start and the end of `text`, with "…" between, in `max` characters. */
-function middle(text: string, max: number): string {
+export function middle(text: string, max: number): string {
   const chars = graphemes(text);
   if (chars.length <= max) return text;
   const keep = Math.max(2, max - 1);

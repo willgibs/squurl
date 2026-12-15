@@ -9,6 +9,7 @@
   --sq-card-placeholder-fallback: #808080;
   --sq-image-fade: 220ms;
   --sq-image-blur: 12px;
+  --sq-card-words-fade: var(--sq-image-fade);
   --sq-focus-ring: 2px solid Highlight;
   --sq-focus-ring-offset: 2px;
   --sq-selected-ring: 2px solid Highlight;
@@ -80,6 +81,37 @@
   filter: none;
 }
 
+/* A card without a picture (lane KC1): the save's own words over the placeholder fill. The layer
+ * clips itself to the card's radius (a host may let the card overflow for its rings), never takes
+ * the pointer, and is covered by a picture asked for again once that picture has loaded. Words
+ * that replace a picture which failed fade in as a picture does; words known from the start show
+ * with the card, as its ground does. */
+.sq-grid-words {
+  --sq-card-words-inset: 10px;
+  --sq-card-words-clear: 48px;
+
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  padding: var(--sq-card-words-inset);
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: opacity var(--sq-card-words-fade) ease-out;
+}
+.sq-grid-words[data-clear] {
+  padding-bottom: var(--sq-card-words-clear);
+}
+.sq-grid-words[data-late] {
+  animation: sq-grid-words-in var(--sq-card-words-fade) ease-out;
+}
+@keyframes sq-grid-words-in {
+  from {
+    opacity: 0;
+  }
+}
+
 /* A save whose file is missing (lane MF1, board R14-3): its thumbnail faded and gray over the
  * window, not over the placeholder color, and the missing glyph in a round glass mark at rest. */
 .sq-grid-card[data-missing] {
@@ -88,6 +120,13 @@
 .sq-grid-card[data-missing] > img[data-loaded] {
   opacity: 0.4;
   filter: grayscale(1);
+}
+/* Its words as faded as its picture would be; a picture loaded over them hides them (below). */
+.sq-grid-card[data-missing] > .sq-grid-words {
+  opacity: 0.4;
+}
+.sq-grid-card > img[data-loaded] ~ .sq-grid-words {
+  opacity: 0;
 }
 .sq-grid-missing {
   position: absolute;
@@ -152,11 +191,17 @@
   transition: none;
   filter: none;
 }
+.sq-grid[data-reduced-motion] {
+  --sq-card-words-fade: 0s;
+}
 
 @media (prefers-reduced-motion: reduce) {
   .sq-grid-card > img {
     transition: none;
     filter: none;
+  }
+  .sq-grid {
+    --sq-card-words-fade: 0s;
   }
 }
 

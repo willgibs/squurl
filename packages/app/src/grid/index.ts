@@ -16,6 +16,7 @@ export {
   FocusMorphLayer,
   type FocusMorphLayerProps,
 } from "./FocusMorphLayer.tsx";
+export { type CardFace, cardFace, type GridWords } from "./face.ts";
 export {
   commandForKey,
   type GridCommand,

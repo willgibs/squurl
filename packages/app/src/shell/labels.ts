@@ -4,6 +4,7 @@
 // textContent, never markup.
 import type { Item, ItemKind } from "@squurl/api/types";
 import { cleanUntrustedText } from "@squurl/ui";
+import { shortAddress } from "./address.ts";
 
 const KINDS: Record<ItemKind, string> = {
   image: "Image",
@@ -51,8 +52,9 @@ const NOTE_CHARS = 80;
 const cache = new WeakMap<Item, string>();
 
 /**
- * An item's accessible name: its title, else the page it came from, else its file name (unless
- * that is a hash), else the start of a note, else its kind and the day it was added.
+ * An item's accessible name: its title, else the page it came from, else a link's address, else
+ * its file name (unless that is a hash), else the start of a note, else its kind and the day it
+ * was added.
  */
 export function itemLabel(item: Item): string {
   let label = cache.get(item);
@@ -68,6 +70,11 @@ function compute(item: Item): string {
   if (title) return title;
   const source = cleanName(item.sourceTitle);
   if (source) return source;
+  // A link saved by its address alone is named by it, as its card shows it (lane KC1).
+  if ((item.kind === "url" || item.kind === "post") && item.url) {
+    const address = cleanName(shortAddress(item.url));
+    if (address) return address;
+  }
   const file = cleanName(item.fileName);
   if (file && !MACHINE_NAME.test(file)) return file;
   const note = cleanName(item.note?.trim().split(/\r\n|[\n\r\u2028\u2029]/)[0], NOTE_CHARS);

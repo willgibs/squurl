@@ -24,10 +24,13 @@ const TYPE: Record<string, string> = {
   "text/markdown": "Markdown",
 };
 
-/** The file's type in a word: "PNG" from image/png, else from the file name's extension. */
+/**
+ * The file's type in a word: "PNG" from image/png, else from the file name's extension. The
+ * generic `application/octet-stream` says nothing, so it reads as no type: "MKV" from the name.
+ */
 export function typeWord(item: Pick<Item, "mime" | "fileName">): string {
   const mime = item.mime?.trim().toLowerCase();
-  if (mime) {
+  if (mime && mime.split(";")[0]?.trim() !== "application/octet-stream") {
     const known = TYPE[mime.split(";")[0] ?? ""];
     if (known) return known;
     const sub = /^[a-z0-9.+-]+\/(?:x-|vnd\.)?([a-z0-9.-]+)/.exec(mime)?.[1];

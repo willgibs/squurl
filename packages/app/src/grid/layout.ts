@@ -92,17 +92,19 @@ export const MAX_CARD_ASPECT = 100;
 
 /**
  * The size shown for an item the core has not measured yet (0 by 0 until ingest reads its
- * header and `media.ready` brings the real size), or any size the grid cannot use: square.
+ * header and `media.ready` brings the real size), or any size the grid cannot use: 4 by 3, the
+ * shape the core gives a note or a link, so a file nobody can measure is never a square nobody
+ * chose (lane KC1).
  */
-export const PLACEHOLDER_SIZE: Readonly<{ w: number; h: number }> = { w: 1, h: 1 };
+export const PLACEHOLDER_SIZE: Readonly<{ w: number; h: number }> = { w: 4, h: 3 };
 
-/** A natural size the grid can lay out: the size itself, or the square placeholder size. */
+/** A natural size the grid can lay out: the size itself, or the 4 by 3 placeholder size. */
 export function naturalSize(width: number, height: number): { w: number; h: number } {
   const usable = (n: number) => n > 0 && Number.isFinite(n);
   return usable(width) && usable(height) ? { w: width, h: height } : { ...PLACEHOLDER_SIZE };
 }
 
-/** Card height for a column width and a natural size; degenerate sizes fall back to square. */
+/** Card height for a column width and a natural size; degenerate sizes fall back to 4 by 3. */
 export function cardHeight(colWidth: number, width: number, height: number): number {
   const n = naturalSize(width, height);
   return Math.max(1, Math.min(colWidth * MAX_CARD_ASPECT, Math.round((colWidth * n.h) / n.w)));
