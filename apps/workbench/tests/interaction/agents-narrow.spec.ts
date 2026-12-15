@@ -41,7 +41,6 @@ test("at 720 the Agents page is one column and each app's name and line are one 
   page,
 }) => {
   await open(page, "agents-narrow", 720);
-  await expect(page.locator(".sq-agents")).toHaveAttribute("data-narrow", "");
   const lede = await box(page.locator(".sq-agents-lede"));
   const card = await box(page.locator(".sq-agents-master"));
   expect(card.y).toBeGreaterThanOrEqual(lede.bottom);
@@ -65,7 +64,6 @@ test("at 720 the Agents page is one column and each app's name and line are one 
 
   // Decision 3: beside the control the working app's name would keep under 120 px here, so the
   // control goes under the name and its line, left aligned with them; More stays at the right.
-  await expect(page.locator(".sq-agents")).toHaveAttribute("data-stacked", "");
   const row = rows.filter({ hasText: "Moodboard" });
   const stack = await box(row.locator(".sq-agents-grow"));
   const levels = await box(row.locator(".sq-agents-levels"));
@@ -99,14 +97,61 @@ test("from 516 px of page the control stands beside the name, which keeps 120 px
 }) => {
   // Settings' content is the window less 284 px.
   await open(page, "agents-narrow", 284 + 516);
-  await expect(page.locator(".sq-agents")).toHaveAttribute("data-narrow", "");
-  await expect(page.locator(".sq-agents")).not.toHaveAttribute("data-stacked", /.*/);
   const row = page.locator(".sq-agents-app").filter({ hasText: "Moodboard" });
   const stack = await box(row.locator(".sq-agents-grow"));
   expect((await box(row.locator(".sq-agents-levels"))).x).toBeGreaterThan(stack.right);
   expect((await box(row.locator(".sq-agents-name"))).width).toBeGreaterThanOrEqual(119.5);
-  await page.setViewportSize({ width: 284 + 514, height: 800 });
-  await expect(page.locator(".sq-agents")).toHaveAttribute("data-stacked", "");
+});
+
+/**
+ * Settings' page at each width in turn, read in the same script that set it: what the first frame
+ * at that width shows. `columns` and `stacked` are the two folds; `cut` is how far the page runs
+ * past its own right edge.
+ */
+const atWidths = (page: Page, widths: readonly number[]) =>
+  page.evaluate((widths) => {
+    const main = document.querySelector<HTMLElement>(".sq-settings-main");
+    const own = document.querySelector<HTMLElement>(".sq-agents");
+    if (!main || !own) throw new Error("Settings is not open");
+    const around = main.getBoundingClientRect().width - own.getBoundingClientRect().width;
+    return widths.map((width) => {
+      main.style.width = `${width + around}px`;
+      const header = own.querySelector(".sq-agents-header");
+      const grid = own.querySelector(".sq-agents-columns");
+      const app = own.querySelector(".sq-agents-app");
+      return {
+        width: own.getBoundingClientRect().width,
+        header: header ? getComputedStyle(header).flexDirection : "",
+        columns: grid ? getComputedStyle(grid).gridTemplateColumns.split(" ").length : 0,
+        stacked: app ? getComputedStyle(app).display === "grid" : false,
+        cut: Math.max(0, own.scrollWidth - own.clientWidth),
+      };
+    });
+  }, widths);
+
+test("the page folds in the layout that gives it its width, narrower and wider, with no frame cut off", async ({
+  page,
+}) => {
+  await open(page, "agents-narrow", 1280);
+  await expect(paired(page).getByRole("listitem")).toHaveCount(5);
+  const two = { header: "row", columns: 2, stacked: false, cut: 0 };
+  const one = { header: "column", columns: 1, stacked: false, cut: 0 };
+  const stacked = { ...one, stacked: true };
+  const narrower = [996, 916, 915.5, 516, 515.5, 436];
+  const want = [two, two, one, one, stacked, stacked];
+  expect(await atWidths(page, narrower)).toEqual(
+    narrower.map((width, i) => ({ width, ...want[i] })),
+  );
+  const wider = [...narrower].reverse();
+  expect(await atWidths(page, wider)).toEqual(
+    wider.map((width, i) => ({ width, ...want[want.length - 1 - i] })),
+  );
+  // From one end to the other at once, as a window thrown to its narrowest.
+  expect(await atWidths(page, [996, 436, 996])).toEqual([
+    { width: 996, ...two },
+    { width: 436, ...stacked },
+    { width: 996, ...two },
+  ]);
 });
 
 test("at 1280 the Agents page keeps its two columns and the card beside the intro", async ({
@@ -114,7 +159,6 @@ test("at 1280 the Agents page keeps its two columns and the card beside the intr
 }) => {
   await open(page, "several-apps", 1280);
   await expect(paired(page).getByRole("listitem").first()).toBeVisible();
-  await expect(page.locator(".sq-agents")).not.toHaveAttribute("data-narrow", /.*/);
   expect((await box(page.locator(".sq-agents-master"))).x).toBeGreaterThan(
     (await box(page.locator(".sq-agents-lede"))).right,
   );
@@ -127,13 +171,15 @@ test("the Activity page's Show filter goes under its intro at 720 and beside it 
   await open(page, "activity-narrow", 720);
   const filter = page.getByRole("group", { name: "Show" });
   await expect(filter).toBeVisible();
-  await expect(page.locator(".sq-activity-page")).toHaveAttribute("data-narrow", "");
   const lede = await box(page.locator(".sq-agents-lede"));
   const under = await box(filter);
   expect(under.y).toBeGreaterThanOrEqual(lede.bottom);
   expect(Math.abs(under.x - lede.x)).toBeLessThan(1);
 
-  await page.setViewportSize({ width: 1280, height: 800 });
-  await expect(page.locator(".sq-activity-page")).not.toHaveAttribute("data-narrow", /.*/);
+  // The page never grows past 916, the width from which the filter stands beside the intro.
+  expect(await atWidths(page, [915.5, 916])).toMatchObject([
+    { header: "column", cut: 0 },
+    { header: "row", cut: 0 },
+  ]);
   expect((await box(filter)).x).toBeGreaterThan((await box(page.locator(".sq-agents-lede"))).right);
 });

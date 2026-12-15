@@ -9,7 +9,6 @@ import { MenuContent, MenuItem, Menu as MenuRoot, MenuSeparator, MenuTrigger } f
 import type { PairingLevel } from "./PairingPanel.tsx";
 import { SegmentedControl } from "./SegmentedControl.tsx";
 import { cleanUntrustedText, tileLetter } from "./untrusted.ts";
-import { usePageNarrow } from "./usePageNarrow.ts";
 import { cx, Icon } from "./util.tsx";
 
 // Settings → Agents, as boards Agents and R4-AgentSettings draw it, with round 8's choices: one app
@@ -156,15 +155,8 @@ export function AgentsPage(props: AgentsPageProps): ReactElement {
   const { status, agentAccess } = props;
   const changingAccess = props.changing?.agentAccess;
   const id = useId();
-  const [page, fold] = usePageNarrow<HTMLElement>();
   return (
-    <section
-      ref={page}
-      className="sq-agents"
-      data-narrow={fold.narrow ? "" : undefined}
-      data-stacked={fold.stacked ? "" : undefined}
-      aria-labelledby={`${id}-title`}
-    >
+    <section className="sq-agents" aria-labelledby={`${id}-title`}>
       <header className="sq-agents-header">
         <div className="sq-agents-intro">
           <h1
