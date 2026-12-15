@@ -52,6 +52,8 @@ describe("cardFace", () => {
       layer: false,
     });
     expect(cardFace(null, "a", "a", true).words).toBe(false);
+    // A failed image is still asked for (a card coming back into view tries again), as before.
+    expect(cardFace(null, "a", "a", true).src).toBe("a");
   });
 
   it("keeps a held card with a picture on its ground, a link with none on its words", () => {

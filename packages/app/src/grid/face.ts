@@ -39,7 +39,12 @@ export function cardFace(
   const asWords = words !== null && (words.always || !picture || failed === picture);
   const retry = !asWords && picture !== undefined && failed !== undefined;
   return {
-    src: !asWords && picture && mayLoad && picture !== failed ? picture : undefined,
+    // A card with no words (an image, a GIF) keeps asking as it did before: a failure only
+    // stops the asking where words can stand in.
+    src:
+      !asWords && picture && mayLoad && (words === null || picture !== failed)
+        ? picture
+        : undefined,
     words: asWords,
     layer: asWords || (words !== null && retry),
   };
