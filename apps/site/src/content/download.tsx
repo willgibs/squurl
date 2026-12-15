@@ -28,7 +28,7 @@ function Get({ release }: { release: Release | null }): ReactElement {
       <p className="small">
         Squurl {release.version} · {formatSize(release.size)} disk image ·{" "}
         <a className="doc-link" href="/changes">
-          What’s new
+          What’s New
         </a>
       </p>
     </div>
@@ -77,12 +77,13 @@ export function Download({ release }: { release: Release | null }): ReactElement
             Opening Squurl the first time
           </h2>
           <p className="doc-p">
-            Drag Squurl to Applications first. Because Squurl is free and isn’t registered with
+            Drag Squurl to Applications first. Because Squurl is free and is not registered with
             Apple, macOS stops it the first time you open it. Allowing it takes three steps, once.
           </p>
           <FirstOpenSteps />
           <p className="doc-note">
-            Can’t find Open Anyway? Open Squurl from Applications again, then go back to step 2.{" "}
+            If Open Anyway is not there, open Squurl from Applications again, then go back to step
+            2.{" "}
             <a className="doc-link doc-link-own-line" href={STEPS_PICTURE} download>
               Save these steps as a picture
             </a>
@@ -98,7 +99,7 @@ export function Download({ release }: { release: Release | null }): ReactElement
           </h2>
           <p className="doc-p">
             Right-click an image, a link or a page and choose Save to Squurl. The extension’s small
-            panel saves the page you’re on, or a picture of what the tab shows. It talks only to
+            panel saves the page you are on, or a picture of what the tab shows. It talks only to
             Squurl on this Mac.
           </p>
           {CHROME_STORE_URL ? (

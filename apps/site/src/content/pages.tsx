@@ -71,7 +71,7 @@ const PAGES: Record<PageKey, Page> = {
     body: <Download release={readRelease()} />,
   },
   changes: {
-    title: "What’s new · Squurl",
+    title: "What’s New · Squurl",
     description: "What changed in each version of Squurl, newest first.",
     path: "/changes",
     body: <Changes changes={readChanges()} />,

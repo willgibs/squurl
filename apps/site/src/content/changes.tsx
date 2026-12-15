@@ -30,7 +30,7 @@ export function Changes({ changes }: { changes: Change[] }): ReactElement {
     <Layout>
       <article className="doc">
         <div className="doc-head doc-head-list">
-          <h1 className="doc-h1">What’s new</h1>
+          <h1 className="doc-h1">What’s New</h1>
           <p className="doc-lede">
             What changed in each version of Squurl, newest first.{" "}
             {/* WAITING: UP1 (the update cycle is not built): "Squurl updates itself…" */}

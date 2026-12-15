@@ -13,18 +13,21 @@ export const GUIDES = [
     key: "iphone",
     path: "/iphone",
     title: "Save from your iPhone",
+    summary: "Share a picture or a link on your iPhone, and it arrives in Squurl on your Mac.",
     lede: "A shortcut on your iPhone saves pictures and links to your iCloud Drive. Squurl on your Mac picks them up and puts them in your Inbox. No Squurl server is involved.",
   },
   {
     key: "agents",
     path: "/agents",
     title: "Let your AI agent work with your library",
-    lede: "Squurl has an MCP server built in. An agent app on this Mac, like Claude Desktop, Claude Code, Cursor or VS Code, can search your library, add to it and organize it, once you allow it.",
+    summary: "Connect an agent app, choose what it can do, and undo anything it did.",
+    lede: "Squurl has an MCP server built in. An agent app on this Mac, such as Claude Desktop, Claude Code, Cursor or VS Code, can search your library, add to it and organize it, once you allow it.",
   },
   {
     key: "privacy",
     path: "/privacy",
     title: "Your library stays on your Mac",
+    summary: "What Squurl keeps, the two things it fetches, and who can see what.",
     lede: "Squurl is free and has no account. Here is everything it keeps, everything it fetches, and who can see what.",
   },
 ] as const;
@@ -34,13 +37,7 @@ function guideOf(key: GuideKey) {
   return GUIDES.find((g) => g.key === key) ?? GUIDES[0];
 }
 
-/** The first sentence of a lede. */
-function opening(lede: string): string {
-  const end = lede.indexOf(". ");
-  return end < 0 ? lede : lede.slice(0, end + 1);
-}
-
-/** /guides: every guide, the guide's own title and opening words. */
+/** /guides: every guide, by its own title and summary. */
 export function Guides(): ReactElement {
   return (
     <Layout>
@@ -55,13 +52,13 @@ export function Guides(): ReactElement {
                 {g.title}
               </a>
             </h2>
-            <p className="doc-p">{opening(g.lede)}</p>
+            <p className="doc-p">{g.summary}</p>
           </section>
         ))}
         <p className="doc-p">
           What changed in each version is in{" "}
           <a className="doc-link" href="/changes">
-            What’s new
+            What’s New
           </a>
           .
         </p>
@@ -163,7 +160,7 @@ function AppList(): ReactElement {
             {name[0]}
           </span>
           {name}
-          <span className="small">Copy setup</span>
+          <span className="small">Copy Setup</span>
         </li>
       ))}
     </ul>
@@ -195,7 +192,7 @@ function ActivitySession(): ReactElement {
       ))}
       <div className="guide-row guide-row-flat guide-row-end">
         <span className="guide-toast">
-          <span>Undo session</span>
+          <span>Undo Session</span>
         </span>
       </div>
     </div>
@@ -221,7 +218,7 @@ export function Agents(): ReactElement {
         <Steps
           steps={[
             "In Squurl, open Settings, then Agents, and turn on Allow agents.",
-            "Choose Connect an app, pick your app and copy the setup into it. Squurl doesn’t change other apps’ settings.",
+            "Choose Connect an App, pick your app and copy the setup into it. Squurl does not change other apps’ settings.",
             "The first time your app reaches Squurl, Squurl asks. Choose Read, Add or Organize, then Allow. Each app asks once.",
           ]}
         />
@@ -242,7 +239,7 @@ export function Agents(): ReactElement {
         <List
           items={[
             <>
-              <strong>Read</strong> searches and looks at your saves, collections and tags.
+              <strong>Read</strong> searches and looks at your items, collections and tags.
             </>,
             <>
               <strong>Add</strong> also saves new things to your Inbox.
@@ -254,11 +251,11 @@ export function Agents(): ReactElement {
           ]}
         />
       </Section>
-      <Section id="cant" title="What it can’t do" fragment={<AllowAgents />}>
+      <Section id="cant" title="What it cannot do" fragment={<AllowAgents />}>
         <List
           items={[
             "Reach your library while Allow agents is off, or before you allow the app.",
-            "Delete anything for good. What it moves to the Trash stays there for 30 days, and you can undo any change for 30 days.",
+            "Delete anything forever. What it moves to the Trash stays there for 30 days, and you can undo any change for 30 days.",
             "Change Squurl’s settings, or allow another app.",
             "See anything on your Mac outside your library.",
           ]}
@@ -319,10 +316,10 @@ function CapturePhone(): ReactElement {
           </svg>
         </span>
         <span>
-          <strong>Last arrived 2 minutes ago · 14 saves</strong>
+          <strong>Last arrived 2 minutes ago · 14 items</strong>
           <br />
           <span className="small">
-            Each one leaves iCloud Drive › Shortcuts › Squurl once it’s added.
+            Each one leaves iCloud Drive › Shortcuts › Squurl once it is added.
           </span>
         </span>
       </div>
@@ -384,7 +381,7 @@ export function IPhone({
         <Steps
           steps={[
             "Add the shortcut, then tap Add Shortcut.",
-            "On your Mac, open Squurl’s Settings, then Capture, and under From your iPhone choose I’ve Added It.",
+            "On your Mac, open Squurl’s Settings, then Capture, and under From your iPhone choose Done.",
             "On your iPhone, share a picture or a link and choose Save to Squurl. It arrives in your Inbox.",
           ]}
         />
@@ -395,11 +392,11 @@ export function IPhone({
           Account. The Shortcuts app, which comes with iPhone.
         </p>
       </Section>
-      <Section id="trouble" title="If something doesn’t arrive">
+      <Section id="trouble" title="If something does not arrive">
         <div className="guide-trouble">
           <p className="doc-p">
-            <strong>Saved, but nothing arrived?</strong> Open Squurl on your Mac. Saves made while
-            it’s closed arrive when it opens.
+            <strong>Saved, but nothing arrived?</strong> Open Squurl on your Mac. What you save
+            while it is closed arrives when it opens.
           </p>
           <p className="doc-p">
             <strong>Still nothing after a few minutes?</strong> Check that iCloud Drive is on, on
@@ -444,12 +441,12 @@ export function Privacy(): ReactElement {
         <p className="doc-p">
           It sees a page only when you use it: when you right-click and choose Save to Squurl, or
           save or capture the page from its panel. What you save goes to Squurl on this Mac and
-          nowhere else. It doesn’t read your history or the pages you don’t save.
+          nowhere else. It does not read your history or the pages you do not save.
         </p>
       </Section>
       <Section id="agents" title="Agents" fragment={<AllowAgents />}>
         <p className="doc-p">
-          Agent apps can’t reach your library until you turn on Allow agents and allow each app,
+          Agent apps cannot reach your library until you turn on Allow agents and allow each app,
           once. You choose Read, Add or Organize. Everything an agent does is listed in Activity and
           can be undone, and turning agents off disconnects every app at once.
         </p>
@@ -459,7 +456,7 @@ export function Privacy(): ReactElement {
       </Section>
       <Section id="iphone" title="Your iPhone">
         <p className="doc-p">
-          Saves from the shortcut travel through your own iCloud Drive, from your iPhone to your
+          Items from the shortcut travel through your own iCloud Drive, from your iPhone to your
           Mac.
         </p>
       </Section>

@@ -22,7 +22,7 @@ import { APPEARANCE, CHROME_STORE_URL } from "../src/site.config.ts";
 const ROUTES = ["/", "/privacy", "/agents", "/iphone", "/guides", "/download", "/changes"] as const;
 const SECTIONS = [
   "Save it the moment you see it",
-  "Sort it when you’re ready",
+  "Sort it when you are ready",
   "Find it by what it looks like",
   "Let your AI agent help, on your terms",
   "Your library stays on your Mac",
@@ -299,7 +299,7 @@ for (const [name, options] of [
     await expect(page.locator(".phone-still")).toBeVisible();
     await expect(page.locator(".window")).toBeHidden();
 
-    const send = page.getByRole("button", { name: "Send this page to your Mac" });
+    const send = page.getByRole("button", { name: "Send This Page to Your Mac" });
     await expect(send).toBeVisible();
     await send.click();
     const shared = await page.evaluate(
@@ -339,7 +339,7 @@ test("without Web Share, the phone action copies the link", async ({ browser, ba
     });
   });
   await page.goto("/");
-  await page.getByRole("button", { name: "Send this page to your Mac" }).click();
+  await page.getByRole("button", { name: "Send This Page to Your Mac" }).click();
   await expect(page.getByRole("button", { name: "Link copied" })).toBeVisible();
   expect(await page.evaluate(() => (window as unknown as { __copied: string[] }).__copied)).toEqual(
     [`${baseURL}/`],
@@ -482,7 +482,7 @@ test("the header and footer links lead where round 19 says, on every page", asyn
       route,
     ).toEqual([
       ["Download", "/download"],
-      ["What’s new", "/changes"],
+      ["What’s New", "/changes"],
       ["Guides", "/guides"],
       ["Chrome extension", chrome],
       ["iPhone", "/iphone"],

@@ -101,7 +101,7 @@ export const STEPS = [
   {
     title: "Open Squurl from Applications",
     words:
-      "macOS says it can’t check Squurl, because Squurl is free and not registered with Apple. Close the message. Don’t move Squurl to the Trash.",
+      "macOS says it cannot check Squurl, because Squurl is free and not registered with Apple. Close the message. Do not move Squurl to the Trash.",
     label: "macOS’s own message (schematic)",
   },
   {
@@ -111,9 +111,9 @@ export const STEPS = [
     label: "System Settings › Privacy & Security (schematic)",
   },
   {
-    title: "Confirm, and you’re in",
+    title: "Confirm once more",
     words:
-      "macOS asks once more. Choose Open Anyway, then use Touch ID or your password. Squurl opens, and macOS won’t ask again.",
+      "macOS asks once more. Choose Open Anyway, then use Touch ID or your password. Squurl opens, and macOS will not ask again.",
     label: "Touch ID or password (schematic)",
   },
 ] as const;
