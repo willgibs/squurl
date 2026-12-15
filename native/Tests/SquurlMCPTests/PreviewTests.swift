@@ -163,6 +163,24 @@ import Testing
         #expect(PreviewJPEG.encode(Data([0xFF, 0xD8, 0xFF, 0xD9])) == .failure(.undecodable))
     }
 
+    /// A call's pictures take turns: never more at once than the limit, in the order asked.
+    @Test func picturesTakeTurnsAndKeepTheirOrder() async {
+        let running = Mutex((now: 0, most: 0))
+        let answers = await ImageTools.map(Array(0..<8), atOnce: 3) { item in
+            running.withLock {
+                $0.now += 1
+                $0.most = max($0.most, $0.now)
+            }
+            // The first asked are the last done.
+            try? await Task.sleep(for: .milliseconds(20 - 2 * item))
+            running.withLock { $0.now -= 1 }
+            return item
+        }
+        #expect(answers == Array(0..<8))
+        #expect(running.withLock { $0.most } == 3)
+        #expect(await ImageTools.map([Int](), atOnce: 3) { $0 } == [])
+    }
+
     /// Work still waiting for a thread when its deadline passes is never started, so many slow
     /// pictures leave no backlog of abandoned decodes.
     @Test func workPastItsDeadlineIsNeverStarted() async {

@@ -21,6 +21,8 @@
 - macOS can lose the wake-up of a thread blocked in `read` on an AF_UNIX socket after the peer's `shutdown(SHUT_WR)`. Never wait on a socket without a bound; `LineChannel` re-polls.
 - A test that `read`s a pipe must set `O_NONBLOCK`; a pipe to a child needs `F_SETNOSIGPIPE`, or the child's death kills the test runner.
 - `swift test` runs every target in one process in parallel: process-wide state (the ULID generator, static queues) is shared across suites.
+- The nightly `macos` run is a virtual Mac: three cores, so three threads for async code, and no hardware HEIC decoder (0.3 s a large preview, one after another). `LIBDISPATCH_COOPERATIVE_POOL_STRICT=1 swift test --package-path native --skip-build --no-parallel` gives async code one thread here: a task that blocks on something another task must finish hangs at once, and `sample swiftpm-testing-helper` names it.
+- `Process.waitUntilExit()` after an `await` (so on another thread than `run()`) can miss the exit and never return, with `isRunning` already false: poll `isRunning` or use `terminationHandler`.
 - A helper that returns a `TempDir` or `Harness` must be held: `let (_, x) = helper()` frees it at once and deletes its folder.
 
 ## Service, socket and clients

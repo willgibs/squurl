@@ -188,19 +188,28 @@ enum ImageTools {
     /// the entries' order. A picture's deadline starts with its own conversion: all started at
     /// once on a Mac with few cores, eight large previews ran out of time waiting on each other.
     static func showAll(_ entries: [JSON], variant: String, _ context: Context) async -> [Shown] {
-        await withTaskGroup(of: (Int, Shown).self) { group in
-            var shown = [Shown](repeating: Shown(), count: entries.count)
-            var waiting = entries.enumerated().makeIterator()
+        await map(entries, atOnce: ProcessInfo.processInfo.activeProcessorCount) {
+            await show($0, variant: variant, context)
+        }
+    }
+
+    /// `body` of every item, at most `limit` running at once; the answers keep the items' order.
+    static func map<Item: Sendable, Answer: Sendable>(
+        _ items: [Item], atOnce limit: Int, _ body: @escaping @Sendable (Item) async -> Answer
+    ) async -> [Answer] {
+        await withTaskGroup(of: (Int, Answer).self) { group in
+            var answers = [Answer?](repeating: nil, count: items.count)
+            var waiting = items.enumerated().makeIterator()
             func startNext() {
-                guard let (index, entry) = waiting.next() else { return }
-                group.addTask { (index, await show(entry, variant: variant, context)) }
+                guard let (index, item) = waiting.next() else { return }
+                group.addTask { (index, await body(item)) }
             }
-            for _ in 0..<ProcessInfo.processInfo.activeProcessorCount { startNext() }
-            while let (index, one) = await group.next() {
-                shown[index] = one
+            for _ in 0..<max(1, limit) { startNext() }
+            while let (index, answer) = await group.next() {
+                answers[index] = answer
                 startNext()
             }
-            return shown
+            return answers.compactMap(\.self)
         }
     }
 
