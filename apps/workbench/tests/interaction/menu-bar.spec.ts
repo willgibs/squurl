@@ -32,8 +32,10 @@ const railLink = (page: Page, name: string) =>
 async function open(page: Page) {
   await openStory(page, STORY);
   await expect(cards(page).first()).toBeVisible();
-  // The palette's chunk registers the shell's commands just after the shell mounts.
-  await expect.poll(() => item(page, "mode.collections")).toBe("Collections:true");
+  // The palette's chunk registers the shell's commands (Add, Select All, Go's pages, the card
+  // sizes) just after the shell mounts, many frames later under load. Add is one of them and has
+  // no other condition; Go's own items are enabled before the chunk arrives, so they cannot say.
+  await expect.poll(() => item(page, "library.add")).toBe("Add…:true");
 }
 
 test("every page item is described once the page has loaded, enabled exactly when it can run", async ({

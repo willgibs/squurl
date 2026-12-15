@@ -27,7 +27,8 @@ const paletteField = (page: Page) =>
 async function open(page: Page, story = "shown-720") {
   await openStory(page, `app-rail-hidden--${story}`);
   await expect(cards(page).first()).toBeVisible();
-  await expect.poll(() => item(page, "mode.collections")).toBe("Collections:true");
+  // Once the palette's chunk has registered the shell's commands (menu-bar.spec.ts says why Add).
+  await expect.poll(() => item(page, "library.add")).toBe("Add…:true");
   // Every keydown's `defaultPrevented` once the page's own listeners have run.
   await page.evaluate(() => {
     const w = window as unknown as { __prevented: boolean[] };

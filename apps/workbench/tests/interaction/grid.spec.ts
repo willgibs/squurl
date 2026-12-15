@@ -12,14 +12,26 @@ import { openStory } from "../helpers/story.ts";
 test.use({ viewport: { width: 1280, height: 800 } });
 
 // The demo's thumbnails at /img/<k>.png, drawn as the demo's own server draws them
-// (packages/app/sample/images.ts); the Storybook server does not serve them.
+// (packages/app/sample/images.ts); the Storybook server does not serve them. Each of the POOL
+// pictures is drawn once per worker: they are drawn on the event loop that drives the browser,
+// and drawing one per request (about 150 in the arrow key test) held every key press that
+// mounted a row for as long, so that test outran its 30 s at a load near 150.
 const IMG = /\/img\/(\d+)\.png/;
+const thumbs = new Map<number, Buffer>();
+const thumb = (k: number) => {
+  let png = thumbs.get(k);
+  if (!png) {
+    const { w, h, rgb } = renderArt(k);
+    png = encodePng(w, h, rgb);
+    thumbs.set(k, png);
+  }
+  return png;
+};
 test.beforeEach(async ({ page }) => {
   await page.route(IMG, (route) => {
     const k = Number(IMG.exec(route.request().url())?.[1] ?? -1);
     if (!(k >= 0 && k < POOL)) return route.fallback();
-    const { w, h, rgb } = renderArt(k);
-    return route.fulfill({ contentType: "image/png", body: encodePng(w, h, rgb) });
+    return route.fulfill({ contentType: "image/png", body: thumb(k) });
   });
 });
 
@@ -188,9 +200,13 @@ test("arrow keys move a roving focus spatially and keep it mounted", async ({ pa
     expect(state.selected).toBe("true");
   }
 
-  // Thirty rows down: the grid follows focus, and focus stays on a mounted card.
-  for (let k = 0; k < 30; k++) await page.keyboard.press("ArrowDown");
-  const deep = await page.evaluate(() => {
+  // Ten rows down: the grid follows focus, and focus stays on a mounted card once the window has
+  // moved past every card it first held (the last of them leaves at the eighth press). Each press
+  // is a round trip to a renderer that a loaded machine starves, so the walk is no longer than
+  // that proof needs.
+  const first = await page.evaluate(() => [...(window.__grid.ctl?.visible ?? [])]);
+  for (let k = 0; k < 10; k++) await page.keyboard.press("ArrowDown");
+  const deep = await page.evaluate((first) => {
     const c = window.__grid.ctl;
     const a = document.activeElement as HTMLElement | null;
     if (!c) throw new Error("no controller");
@@ -200,9 +216,12 @@ test("arrow keys move a roving focus spatially and keep it mounted", async ({ pa
       focusIdx: c.focusIdx,
       inView: !!r && r.y >= c.box.top - 1 && r.y + r.h <= c.box.top + c.viewportH + 1,
       scrollTop: c.scrollTop,
+      stillMounted: first.filter((i) => c.visible.includes(i)),
     };
-  });
+  }, first);
+  expect(deep.stillMounted).toEqual([]);
   expect(deep.active).toBe(deep.focusIdx);
+  expect(deep.inView).toBe(true);
   expect(deep.scrollTop).toBeGreaterThan(1000);
 
   await page.keyboard.press("End");
