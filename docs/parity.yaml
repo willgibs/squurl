@@ -45,11 +45,21 @@ rows:
       - "loading a page out of sight and keeping its picture"
       - "a live page inside the app"
     lane: core
-    status: in-progress
-    note: "Links from the extension, an agent and the command line are tested (scenarios, extension tests), and Open link goes to the browser. Missing: the window cannot save an address (see drag-drop and paste), and the extension cannot keep a picture of the visible page (no captureVisibleTab; lane EX2 has not landed)."
+    status: done
+    note: "From the window by pasting or dropping an address (capture-by-hand.spec.ts), from the extension's menu and panel, through an agent's add and with squurl add; its address and found-on page are read back (link-address.spec.ts, the real-host run), and Open link asks the host once. The extension's picture of the visible page is taken and read back in real Chromium (real-host.e2e.ts). The default browser coming forward is a hand check, NOT PROVEN BY A SCRIPT."
     tests:
       - native/Tests/SquurlStoreTests/BusStoreTests.swift
       - packages/api/conformance/scenarios/13-sync-upsert.yaml
+      - apps/workbench/tests/interaction/capture-by-hand.spec.ts
+      - apps/workbench/tests/interaction/link-address.spec.ts
+      - apps/workbench/tests/interaction/focus-without-pictures.spec.ts
+      - packages/api/conformance/scenarios/36-link-url.yaml
+      - native/Tests/SquurlMCPTests/LinkURLTests.swift
+      - native/Tests/SquurlLinkTests/CLIBinaryTests.swift
+      - native/Tests/SquurlShellTests/HostCommandTests.swift
+      - apps/extension/src/extension.test.ts
+      - apps/extension/src/panel.test.ts
+      - apps/extension/e2e/real-host.e2e.ts
   - id: capture.screen-capture
     area: capture
     title: "Screen capture of an area, window or full screen via a global hotkey and menu-bar item; optional drop folder"
@@ -73,7 +83,7 @@ rows:
     title: "The same file is never added twice: the window says it is already in your library, in the Trash or hidden."
     reference: "SHA-256 duplicate detection with an 'already in your library' toast"
     lane: core
-    status: in-progress
+    status: done
     note: "The core says duplicate, trashed or hidden (scenario 03), and the window's words for one duplicate in the library, in the Trash and hidden are tested (shell.spec.ts, duplicates.spec.ts). Several in one place are counted there; a mix of places is one line of numbers (“Already in Squurl: 2 in your library, 1 in the Trash”), and one drop makes one toast with the duplicates' line under the added line (dropIn.test.ts; two in the Trash, a mix of places and an add beside a duplicate in duplicates.spec.ts)."
     tests:
       - native/Tests/SquurlStoreTests/BusStoreTests.swift
@@ -83,7 +93,7 @@ rows:
       - packages/app/src/shell/dropIn.test.ts
   - id: capture.media
     area: capture
-    title: "Every picture gets thumbnails and every video a poster; videos play in the focused view, and a video that cannot be played says so."
+    title: "Every picture gets thumbnails, and every video macOS can read a poster; videos play in the focused view, and a video that cannot be played says so."
     reference: "Optional image optimization; thumbnails; videos with posters and hover-play"
     after_1_0:
       - "optional image optimization"
@@ -100,6 +110,7 @@ rows:
       - apps/mac-ui/src/media.test.ts
       - apps/workbench/tests/interaction/focus-video.spec.ts
       - packages/app/src/shell/messages.test.ts
+      - apps/workbench/tests/interaction/cards-without-pictures.spec.ts
   - id: capture.text-tweets
     area: capture
     title: "Text-only tweets stored with metadata and rendered as live cards"
@@ -124,8 +135,8 @@ rows:
     title: "Collections: create, rename, delete, reorder, color, cover, and one level of nesting made by hand or by an agent; a save can be in many."
     reference: "Collections: create, rename, delete, reorder, color, cover image, one level of nesting; a save can be in many"
     lane: core
-    status: in-progress
-    note: "Create, rename, delete, reorder, color, choosing a cover (collections.spec.ts Use as cover; collections.test.ts) and a save in many collections are tested; an agent's nesting is tested (scenario 08, collections-review.spec.ts). Missing: nesting by hand: the window never makes a collection inside another (its create and update calls carry no parentId)."
+    status: done
+    note: "Create, rename, delete, reorder, color, choosing a cover (collections.spec.ts Use as cover; collections.test.ts) and a save in many collections are tested. Nesting by hand is Move into and Top level in a collection's menu, each with Undo (card-menu.spec.ts); an agent's is scenario 08 and collections-review.spec.ts, and the rail shows it one step in (rail-nested.spec.ts)."
     tests:
       - native/Tests/SquurlStoreTests/BusStoreTests.swift
       - packages/api/conformance/scenarios/08-collections.yaml
@@ -133,6 +144,8 @@ rows:
       - apps/workbench/tests/interaction/collections.spec.ts
       - apps/workbench/tests/interaction/collections-review.spec.ts
       - native/Tests/SquurlStoreTests/ReorderTests.swift
+      - apps/workbench/tests/interaction/card-menu.spec.ts
+      - apps/workbench/tests/interaction/rail-nested.spec.ts
   - id: organize.featured-crate
     area: organize
     title: "Featured collection cards with fanned stacks; crate browse mode; drop dock while dragging; fly-to-collection animation"
@@ -147,13 +160,16 @@ rows:
       - "matching that forgives typing mistakes"
       - "suggestions to merge tags that look alike"
     lane: core
-    status: in-progress
-    note: "Autocomplete, tagging, and renaming and deleting through the core are tested, and tagging a whole selection from the selection bar (a new name, a name picked from the list: selection-tag.spec.ts). Missing: no Tags page in Settings (TG1)."
+    status: done
+    note: "Suggestions as you type in the Inspector and the selection bar (inspector.spec.ts, tagPicking.test.ts, selection-tag.spec.ts), a whole selection at once, and the Tags page: every tag with its count, rename and delete with Undo (settings-tags.spec.ts)."
     tests:
       - native/Tests/SquurlStoreTests/BusStoreTests.swift
       - packages/api/conformance/scenarios/09-tags.yaml
       - packages/api/conformance/scenarios/20-tags-update.yaml
       - apps/workbench/tests/interaction/selection-tag.spec.ts
+      - apps/workbench/tests/interaction/inspector.spec.ts
+      - apps/workbench/tests/interaction/settings-tags.spec.ts
+      - packages/app/src/shell/tagPicking.test.ts
   - id: organize.smart-views
     area: organize
     title: "Views: All, Inbox (what is in no collection), Hidden and Trash; filter by kind; order by newest or oldest; three card sizes."
@@ -202,7 +218,7 @@ rows:
       - packages/data/src/index.test.ts
   - id: organize.multi-select
     area: organize
-    title: "Select many (Cmd-click, Shift-click, a lasso, Select All) and act on them at once; every change can be undone, newest first."
+    title: "Select many (Cmd-click, Shift-click, a lasso, Select All) and act on them at once; every change but deleting forever can be undone, newest first."
     reference: "Multi-select (Cmd-click, lasso, select all) with bulk actions; an undo stack"
     lane: ui
     status: done
@@ -261,7 +277,7 @@ rows:
       - "a toolbar that rolls away on scroll"
     lane: ui
     status: done
-    note: "Layout at 50,000, windowing, keyboard focus, selection and the lasso are tested; a card shows its record's color while its picture is held, then the picture over it (held-thumbs.spec.ts). A save without a picture (a note, a link, a file, a video with no frame) shows its own words on the card's ground (cards-without-pictures.spec.ts)."
+    note: "Layout at 50,000, windowing, keyboard focus, selection and the lasso are tested; a card shows its record's color while its picture is held, then the picture over it (held-thumbs.spec.ts). A save without a picture (a note, a link, a file, a video with no frame) shows its own words on the card's ground (cards-without-pictures.spec.ts). The frames themselves at 50,000 are measured by hand with just bench window, NOT PROVEN BY A SCRIPT."
     tests:
       - apps/workbench/tests/interaction/grid.spec.ts
       - apps/workbench/tests/interaction/held-thumbs.spec.ts
@@ -280,14 +296,17 @@ rows:
       - "a color picker with a loupe"
       - "a strip of neighboring pictures"
     lane: ui
-    status: in-progress
-    note: "The morph, zoom and pan, J and K, and video play, seek and mute are tested. A save whose file is missing says so: its card faded with a mark, one panel over the stage with Move to Trash, the Inspector's File row, and the commands that need the file (missing-file.spec.ts, missingFiles.test.ts). Missing: the Inspector does not step aside in a narrow window (the stage always leaves its width, zoom.ts stageRect), and no test of it. A note opens as a page, a link with no picture as a card with Open link, and a file with no preview as a panel with Open in and Show in Finder (focus-without-pictures.spec.ts)."
+    status: done
+    note: "The morph, zoom and pan (focus-closer.spec.ts), J and K and the arrows, and video play, seek and mute (focus-video.spec.ts) are tested. Under 832 the picture has the window and a button or Cmd+I brings the Inspector over it (focus-narrow.spec.ts). A save whose file is missing says so (missing-file.spec.ts); a note opens as a page, a link as a card with Open link, and a file as a panel with Open in and Show in Finder (focus-without-pictures.spec.ts)."
     tests:
       - apps/workbench/tests/interaction/grid.spec.ts
       - apps/workbench/tests/interaction/shell.spec.ts
       - apps/workbench/tests/interaction/missing-file.spec.ts
       - apps/workbench/tests/interaction/focus-without-pictures.spec.ts
       - apps/mac-ui/src/media.test.ts
+      - apps/workbench/tests/interaction/focus-closer.spec.ts
+      - apps/workbench/tests/interaction/focus-narrow.spec.ts
+      - apps/workbench/tests/interaction/focus-video.spec.ts
   - id: view.quick-look
     area: view
     title: "Space on a selection opens the Mac's Quick Look, and Space again closes it."
@@ -312,6 +331,12 @@ rows:
     tests:
       - apps/workbench/tests/interaction/shell.spec.ts
       - apps/workbench/tests/interaction/more-like-this.spec.ts
+      - apps/workbench/tests/interaction/inspector.spec.ts
+      - apps/workbench/tests/interaction/inspector-palette.spec.ts
+      - apps/workbench/tests/interaction/inspector-text.spec.ts
+      - apps/workbench/tests/interaction/link-address.spec.ts
+      - apps/workbench/tests/interaction/host-commands.spec.ts
+      - packages/app/src/shell/details.test.ts
   - id: view.find-similar
     area: view
     title: "More like this: the saves whose pictures look most like one, found on this Mac, for a person in the window and for agents and the command line; it says so while pictures are still being read."
@@ -381,6 +406,9 @@ rows:
       - native/Tests/SquurlCoreTests/FilterBatchCoreTests.swift
       - native/Tests/SquurlMCPTests/SearchConditionsTests.swift
       - native/Tests/SquurlLinkTests/CLISearchConditionsTests.swift
+      - apps/workbench/tests/interaction/search-chips.spec.ts
+      - apps/workbench/tests/interaction/search-dates.spec.ts
+      - packages/data/src/conditions.test.ts
   - id: search.syntax
     area: search
     title: "Typed forms become the same chips: tag:, in:, kind:, added:, untagged and color:."
@@ -398,13 +426,13 @@ rows:
       - apps/workbench/tests/interaction/color-chip.spec.ts
   - id: search.full-text
     area: search
-    title: "Words find saves by title, note, source, file name, tags, the text in the picture and what the picture shows, in every script, and each result says why it matched."
+    title: "Words find saves by title, note, source, file name, tags, the text in the picture and what the picture shows, in every script; a card found only by the text in its picture quotes it, and an agent is told why each save matched."
     reference: "Full-text search over title, on-image text and tweet text"
     after_1_0:
       - "the text of tweets"
     lane: core
     status: done
-    note: "Title, note, source, file name, tags, the text in the picture and what the picture shows are found by both cores, with a reason for each match (scenarios 39, 43, 58, 59, 71), and in every script (SearchScriptsTests, text-search.test.ts)."
+    note: "All seven are found by both cores, with the fields that matched told to every client (scenarios 39, 43, 58, 59, 71), and in every script (SearchScriptsTests, text-search.test.ts). In the window only a match in the picture's text alone has a caption (search-palette.spec.ts, matches.test.ts); a card found only by what its picture shows does not say so."
     tests:
       - packages/api/conformance/scenarios/16-query-filters.yaml
       - packages/api/conformance/scenarios/39-text-search.yaml
@@ -423,10 +451,11 @@ rows:
       - native/Tests/SquurlIntelligenceTests/TextRecognitionTests.swift
       - native/Tests/SquurlCoreTests/AnalysisVisionTests.swift
       - native/Tests/SquurlStoreTests/SearchScriptsTests.swift
-      - packages/core-mock/src/text-search.test.ts
+      - apps/workbench/tests/interaction/search-palette.spec.ts
+      - packages/data/src/matches.test.ts
   - id: search.color
     area: search
-    title: "Pick a color and find the saves that hold it, those with most of it first."
+    title: "Pick a color and find the saves that hold it, the closest match first."
     reference: "Color search by Delta-E in LAB against stored palettes"
     lane: core
     status: done
@@ -497,9 +526,10 @@ rows:
       - "tags the app adds by itself"
       - "image prompts"
       - "reading a library again on demand"
+      - "the list of what a picture shows, in the window (it is searched, not shown)"
     lane: intelligence
-    status: in-progress
-    note: "Text, vector, suggested tags and labels (what a picture shows) are read on this Mac and tested, with the note at the rail's foot (reading.spec.ts); pictures read before labels were kept get theirs once, in the background (AnalysisQueueTests). Labels reach search in both cores (scenario 71). Missing: labels are not yet shown to a person."
+    status: done
+    note: "Text, colors, a vector and labels (what a picture shows) are read on this Mac and tested; OnThisMacTests holds that the module that reads pictures names nothing that reaches the network. Pictures read before labels were kept get theirs once, in the background (AnalysisQueueTests). The note at the rail's foot: reading.spec.ts."
     tests:
       - packages/api/conformance/scenarios/41-picture-analysis.yaml
       - packages/api/conformance/scenarios/42-image-text-cut.yaml
@@ -516,6 +546,9 @@ rows:
       - native/Tests/SquurlCoreTests/AnalysisVisionTests.swift
       - native/Tests/SquurlIntelligenceTests/SimilarityTests.swift
       - native/Tests/SquurlCoreTests/SimilarPicturesTests.swift
+      - apps/workbench/tests/interaction/reading.spec.ts
+      - native/Tests/SquurlIntelligenceTests/OnThisMacTests.swift
+      - native/Tests/SquurlIngestTests/ColourTests.swift
   - id: ai.variations
     area: ai
     title: "Generate variations (advertised but not shipped by the reference; agents supply it through MCP)"
@@ -532,8 +565,8 @@ rows:
       - "switches for the Sources extension"
       - "export and wipe"
     lane: ui
-    status: in-progress
-    note: "General (appearance, the library's place and size, what is kept for how long, updates), Capture, Browser, Agents, Activity and About exist and are tested (settings.spec.ts, settings-general.spec.ts, settings-appearance.spec.ts, updates.spec.ts, settings-capture.spec.ts, settings-browser.spec.ts), General's 30 days for the Trash and for agent activity in settings-kept.spec.ts. Missing: the Tags page (TG1)."
+    status: done
+    note: "Every page the sentence names exists and is tested, one spec file each (About in settings-about.spec.ts, Agents in settings.spec.ts and agents-narrow.spec.ts, Activity in activity.spec.ts); what is kept for 30 days is settings-kept.spec.ts. The watched folders and the iPhone's folder run in both cores (scenarios 72 to 75, FolderWatcherTests)."
     tests:
       - apps/workbench/tests/interaction/settings.spec.ts
       - packages/api/conformance/scenarios/63-app-info.yaml
@@ -543,6 +576,18 @@ rows:
       - native/Tests/SquurlIPCTests/Service/ServiceTwinsTests.swift
       - native/Tests/SquurlShellTests/HostCommandTests.swift
       - apps/workbench/tests/interaction/settings-kept.spec.ts
+      - apps/workbench/tests/interaction/settings-general.spec.ts
+      - apps/workbench/tests/interaction/settings-appearance.spec.ts
+      - apps/workbench/tests/interaction/settings-capture.spec.ts
+      - apps/workbench/tests/interaction/settings-browser.spec.ts
+      - apps/workbench/tests/interaction/settings-tags.spec.ts
+      - apps/workbench/tests/interaction/settings-about.spec.ts
+      - apps/workbench/tests/interaction/agents-narrow.spec.ts
+      - apps/workbench/tests/interaction/activity.spec.ts
+      - apps/workbench/tests/interaction/updates.spec.ts
+      - packages/api/conformance/scenarios/72-watched-folders.yaml
+      - packages/api/conformance/scenarios/75-iphone-folder.yaml
+      - native/Tests/SquurlCoreTests/FolderWatcherTests.swift
   - id: system.snapshots
     area: system
     title: "Squurl copies the library's index every day (seven daily and four weekly copies are kept), checks the library for damage, and offers the newest copy when the library cannot be opened."
@@ -566,8 +611,8 @@ rows:
       - "sounds"
       - "a toast in a window of its own"
     lane: shell
-    status: in-progress
-    note: "One running copy and window restore are tested (SingleInstanceTests, WindowPlacementTests), and the undo toast. The daily update check and its install on quit are built and tested natively (UpdatesTests, just update-test); what the page shows of them is lane UP2's. Missing: the first-launch sample library (FL1), What's new (ST5), the update's note and Settings row (UP2), and a test of the icon."
+    status: done
+    note: "One running copy and window restore (SingleInstanceTests, WindowPlacementTests); the first launch and its samples (first-launch.spec.ts); the toast with Undo; What's new in About and after an update, and the update's note and switch (updates.spec.ts); the daily check, its install on quit and one whole update on 127.0.0.1 (UpdatesTests, just update-test); the icon in both built apps (just smoke); and every menu item with its key (MainMenuTests, menu-bar.spec.ts). An update from a published feed has never happened: nothing is released yet."
     tests:
       - apps/workbench/tests/interaction/shell.spec.ts
       - native/Tests/SquurlShellTests/SingleInstanceTests.swift
@@ -576,6 +621,9 @@ rows:
       - native/Tests/SquurlShellTests/MainMenuTests.swift
       - native/App/scripts/smoke-debug.sh
       - native/App/scripts/update-test.sh
+      - apps/workbench/tests/interaction/first-launch.spec.ts
+      - apps/workbench/tests/interaction/updates.spec.ts
+      - apps/workbench/tests/interaction/menu-bar.spec.ts
   - id: keyboard.shortcuts
     area: keyboard
     title: "The keyboard: Cmd+K, Cmd+F, Cmd+1 and Cmd+2, Cmd+N, Cmd+comma, Cmd+V, Cmd+A, Delete, J and K, Escape and Space."
