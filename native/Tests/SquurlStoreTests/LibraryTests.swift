@@ -67,6 +67,55 @@ import Testing
         }
     }
 
+    /// A close waits for the reads in flight, and an async read ends on a thread of Swift's
+    /// cooperative pool, one per core. Closing as many libraries at once as there are threads must
+    /// leave one for the reads, or nothing here ever ends.
+    @Test func closingFromATaskHoldsNoThreadItsReadsNeed() async throws {
+        let dirs = try (0..<ProcessInfo.processInfo.activeProcessorCount).map { _ in try TempDir() }
+        let stores = try dirs.map { try makeStore($0) }
+        let reading = DispatchSemaphore(value: 0)
+        let closing = DispatchSemaphore(value: 0)
+        let mayEnd = DispatchSemaphore(value: 0)
+        let priority = Task.currentPriority
+        // Off the pool, as the pool is what is being watched.
+        DispatchQueue.global().async {
+            for _ in stores { closing.wait() }
+            // Each close has begun; long enough for one that blocks to be blocking.
+            Thread.sleep(forTimeInterval: 0.2)
+            let free = DispatchSemaphore(value: 0)
+            Task.detached(priority: priority) { free.signal() }
+            if free.wait(timeout: .now() + 120) == .timedOut {
+                // Every thread is held for good: the test could not even report it.
+                fatalError("closing a library from a task held every thread for async code")
+            }
+            for _ in stores { mayEnd.signal() }
+        }
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            for store in stores {
+                group.addTask {
+                    try await store.pool.read { _ in
+                        reading.signal()
+                        mayEnd.wait()
+                    }
+                }
+            }
+            await withCheckedContinuation { ready in
+                DispatchQueue.global().async {
+                    for _ in stores { reading.wait() }
+                    ready.resume()
+                }
+            }
+            for store in stores {
+                group.addTask {
+                    closing.signal()
+                    try await store.close()
+                }
+            }
+            try await group.waitForAll()
+        }
+        for dir in dirs { try await LibraryStore.open(at: dir.libraryURL).close() }
+    }
+
     @Test func refusesANewerFormatInTheManifestOrTheDatabase() throws {
         let dir = try TempDir()
         let store = try makeStore(dir)
