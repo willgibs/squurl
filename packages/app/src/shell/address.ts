@@ -190,7 +190,7 @@ export function hostOpensAddresses(): boolean {
 
 /**
  * Opens an http or https address in the person's browser: through the host where it has a
- * command for it (the Mac app; a refusal shows "Could not open the link."), else as a click on a
+ * command for it (the Mac app; a refusal shows "Could not open the link"), else as a click on a
  * `target="_blank"` link, which a browser opens in a new tab. Anything else is refused. Returns
  * whether it asked.
  */
@@ -200,7 +200,7 @@ export function openAddress(url: string | undefined): boolean {
   const connected = connectedHost();
   const open = connected?.host.openExternal;
   if (connected && open) {
-    open(href).catch(() => connected.failed("Could not open the link."));
+    open(href).catch(() => connected.failed("Could not open the link"));
     return true;
   }
   const a = document.createElement("a");

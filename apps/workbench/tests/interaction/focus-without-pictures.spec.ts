@@ -36,7 +36,7 @@ async function openCase(page: Page, which: string): Promise<void> {
 
 async function expectZoomOff(page: Page): Promise<void> {
   const zoom = page.getByRole("group", { name: "Zoom" });
-  for (const name of ["Zoom out", "Zoom in"])
+  for (const name of ["Zoom Out", "Zoom In"])
     await expect(zoom.getByRole("button", { name })).toHaveAttribute("aria-disabled", "true");
   for (const name of ["Fit", "100%"])
     await expect(zoom.getByRole("button", { name })).toHaveAttribute("aria-disabled", "true");
@@ -177,7 +177,7 @@ test("a link opens as a card whose Open link asks the host once", async ({ page 
     "example.com/specimens/archive/2026/poster-type",
   );
   await expectZoomOff(page);
-  await card.getByRole("button", { name: "Open link" }).dblclick();
+  await card.getByRole("button", { name: "Open Link" }).dblclick();
   await expect
     .poll(async () => (await calls(page)).filter(([c]) => c === "openExternal"))
     .toEqual([
@@ -223,7 +223,7 @@ test("the file's first button says default app until the host names the app", as
   await openStory(page, story("closed"));
   await openCase(page, "file");
   const first = page.locator(".sq-focus-file .sq-button").first();
-  await expect(first).toHaveText("Open in default app");
+  await expect(first).toHaveText("Open in Default App");
   await page.evaluate(() => window.__hostMock?.release());
   await expect(first).toHaveText("Open in Preview");
 });
@@ -242,7 +242,7 @@ test("a missing file shows MF1's panel and no page; a frameless video FV1's", as
   ).toBeVisible();
   await expect(page.locator(".sq-focus-file, .sq-focus-page")).toHaveCount(0);
   await openStory(page, story("video-no-frame"));
-  await expect(page.locator(".sq-focus-failed")).toContainText("can’t be played");
+  await expect(page.locator(".sq-focus-failed")).toContainText("cannot be played");
   await expect(page.locator(".sq-focus-file, .sq-focus-page")).toHaveCount(0);
 });
 

@@ -54,7 +54,7 @@ describe("the end line", () => {
     });
     expect(likeEnd(150, 150, "ready", null)?.more).toBe(200);
     expect(likeEnd(200, 200, "ready", null)).toEqual({
-      text: "That’s as far as it goes.",
+      text: "That is as far as it goes.",
       more: null,
     });
     expect(likeEnd(50, 0, "ready", null)).toBeNull();

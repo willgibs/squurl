@@ -19,8 +19,8 @@ let last: LastSave | undefined;
 let tab: TabKind = "web";
 
 const LABELS: Record<Action, [string, string]> = {
-  retry: ["Try again", ""],
-  copy: ["Copy address", "ol"],
+  retry: ["Try Again", ""],
+  copy: ["Copy Address", "ol"],
   show: ["Show in Squurl", ""],
   open: ["Open Squurl", ""],
 };

@@ -63,7 +63,8 @@ import Testing
         #expect(Squurl.helpMessage(for: Similar.self, columns: 300).contains(help))
         #expect(
             Squurl.helpMessage(for: Colors.self, columns: 300).contains(
-                "The library's most common colors, at most 12, the most common first."))
+                "The library’s main colors, at most 12, ordered by how much of its pictures each fills. Each line is a color and the number of pictures that have it."
+            ))
     }
 
     @Test func theColorIsSentAsTheFiltersColor() async throws {

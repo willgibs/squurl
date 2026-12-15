@@ -32,7 +32,7 @@ export interface BrowserPageProps {
   /** "Show in Finder" in the note; absent where the host cannot show the app. */
   onShowApp?: (() => void) | undefined;
   onChange: (id: string, enabled: boolean) => void;
-  /** "Look again" on the panel for no browser: reads the list again; still until it answers. */
+  /** "Look Again" on the panel for no browser: reads the list again; still until it answers. */
   onLookAgain?: (() => Promise<void> | void) | undefined;
   notices?: readonly AgentsNotice[];
   onDismissNotice?: (id: string) => void;
@@ -69,7 +69,7 @@ export function browserLine(
     return "No extension found. Install it from the browser’s store, then come back.";
   }
   // w6: the connected browser says why it cannot connect; one never seen keeps its own line.
-  if (blocked) return "Can’t connect while Squurl runs from a temporary place";
+  if (blocked) return "Cannot connect while Squurl runs from a temporary place";
   if (!b.lastSaveAt) return "Extension connected";
   const at = Date.parse(b.lastSaveAt);
   // A time that cannot be read says nothing about it (and would throw in timeOfDay).
@@ -77,7 +77,7 @@ export function browserLine(
   const when = lastUsed(b.lastSaveAt, now, timeZone);
   // A time of day is today's: "today at 14:02". Other days as the Agents page writes them.
   const today = when === timeOfDay(at, timeZone);
-  return `Extension connected · last save ${today ? `today at ${when}` : when}`;
+  return `Extension connected · last saved ${today ? `today at ${when}` : when}`;
 }
 
 /** Off and never seen: the line that names the browser, whose name is set apart (R13-3 A). */
@@ -110,7 +110,7 @@ export function BrowserPage(props: BrowserPageProps): ReactElement {
           Browser
         </h1>
         <p className="sq-agents-lede">
-          Save images, links and pages from your browser with the Squurl extension. Saves arrive in
+          Save images, links and pages from your browser with the Squurl extension. They arrive in
           your Inbox.
         </p>
       </header>
@@ -148,7 +148,7 @@ export function BrowserPage(props: BrowserPageProps): ReactElement {
               <div className="sq-agents-panel">
                 <div className="sq-settings-row">
                   <div className="sq-settings-row-text">
-                    <span className="sq-settings-row-title">Saves are not kept</span>
+                    <span className="sq-settings-row-title">Nothing is saved</span>
                     <span className="sq-settings-row-detail">
                       The extension says Squurl is off and saves nothing. Turn the browser on here
                       to save again.
@@ -299,7 +299,7 @@ function NoBrowser({
       </h2>
       <p className="sq-agents-fault-text">
         Squurl’s extension works in Google Chrome, Microsoft Edge, Brave, Arc and Chromium. Install
-        one of them, then choose Look again.
+        one of them, then choose Look Again.
       </p>
       <span className="sq-agents-fault-actions">
         <Button
@@ -318,7 +318,7 @@ function NoBrowser({
             if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault();
           }}
         >
-          Look again
+          Look Again
         </Button>
       </span>
     </section>

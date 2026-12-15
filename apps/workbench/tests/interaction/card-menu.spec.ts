@@ -82,31 +82,31 @@ test("refusals say so in a toast", async ({ page }) => {
     if (window.__hostMock) window.__hostMock.refuse = "copyPicture";
   });
   await row(page, "Copy").click();
-  await expect(toast(page, "Could not copy.")).toBeVisible();
+  await expect(toast(page, "Could not copy")).toBeVisible();
   await picture(page);
   await page.evaluate(() => {
     if (window.__hostMock) window.__hostMock.refuse = "openFile";
   });
   await row(page, "Open in Preview").click();
-  await expect(toast(page, "Could not open the file.")).toBeVisible();
+  await expect(toast(page, "Could not open the file")).toBeVisible();
   await picture(page);
   await page.evaluate(() => {
     if (window.__hostMock) window.__hostMock.refuse = "reveal";
   });
   await row(page, "Show in Finder").click();
-  await expect(toast(page, "Could not show the file in Finder.")).toBeVisible();
+  await expect(toast(page, "Could not show the file in Finder")).toBeVisible();
 });
 
 test("Add to collection opens by pointer and by keyboard, and closes with ←", async ({ page }) => {
   await picture(page);
-  await row(page, "Add to collection").hover();
-  const sub = page.getByRole("menu", { name: "Add to collection" });
-  await expect(sub.getByRole("menuitem", { name: "New collection…" })).toBeVisible();
+  await row(page, "Add to Collection").hover();
+  const sub = page.getByRole("menu", { name: "Add to Collection" });
+  await expect(sub.getByRole("menuitem", { name: "New Collection…" })).toBeVisible();
   await sub.getByRole("menuitemcheckbox", { name: "Swiss" }).click();
   await expect(toast(page, "Added 1 item to Swiss")).toBeVisible();
 
   await picture(page);
-  const trigger = row(page, "Add to collection");
+  const trigger = row(page, "Add to Collection");
   await trigger.focus();
   await page.keyboard.press("ArrowRight");
   await expect(sub).toBeVisible();
@@ -121,7 +121,7 @@ test("inside a collection its row is checked, and choosing it takes the save out
 }) => {
   await openStory(page, "app-collections--item-menu");
   const here = page
-    .getByRole("menu", { name: "Add to collection" })
+    .getByRole("menu", { name: "Add to Collection" })
     .getByRole("menuitemcheckbox", { name: "Interiors" });
   await expect(here).toHaveAttribute("aria-checked", "true");
   await here.click();
@@ -167,8 +167,8 @@ test("Move into nests a collection and Top level takes it out, each with Undo", 
   page,
 }) => {
   await openStory(page, "app-collections--move-into");
-  const sub = page.getByRole("menu", { name: "Move into" });
-  await expect(sub.getByRole("menuitemcheckbox", { name: "Top level" })).toHaveAttribute(
+  const sub = page.getByRole("menu", { name: "Move Into" });
+  await expect(sub.getByRole("menuitemcheckbox", { name: "Top Level" })).toHaveAttribute(
     "aria-disabled",
     "true",
   );
@@ -189,8 +189,8 @@ test("Move into nests a collection and Top level takes it out, each with Undo", 
   await openStory(page, "app-collections--move-into");
   // As in the first half: the submenu at rest before the click, or the pointer can arrive where
   // the entering submenu is not yet, and resting outside it closes it.
-  const again = page.getByRole("menu", { name: "Move into" });
-  await expect(again.getByRole("menuitemcheckbox", { name: "Top level" })).toHaveAttribute(
+  const again = page.getByRole("menu", { name: "Move Into" });
+  await expect(again.getByRole("menuitemcheckbox", { name: "Top Level" })).toHaveAttribute(
     "aria-disabled",
     "true",
   );
@@ -202,16 +202,16 @@ test("Move into nests a collection and Top level takes it out, each with Undo", 
     .getByRole("link", { name: /^Swiss,/ });
   await swiss.focus();
   await page.keyboard.press("Shift+F10");
-  await page.getByRole("menuitem", { name: "Move into" }).click();
+  await page.getByRole("menuitem", { name: "Move Into" }).click();
   const top = page
-    .getByRole("menu", { name: "Move into" })
-    .getByRole("menuitemcheckbox", { name: "Top level" });
+    .getByRole("menu", { name: "Move Into" })
+    .getByRole("menuitemcheckbox", { name: "Top Level" });
   await expect(
     page
-      .getByRole("menu", { name: "Move into" })
+      .getByRole("menu", { name: "Move Into" })
       .getByRole("menuitemcheckbox", { name: "Posters" }),
   ).toHaveAttribute("aria-checked", "true");
-  await atRest(page.getByRole("menu", { name: "Move into" }));
+  await atRest(page.getByRole("menu", { name: "Move Into" }));
   await top.click();
   await expect(toast(page, "Moved Swiss to the top level")).toBeVisible();
   await expect.poll(parentOf).toBe(null);
@@ -228,8 +228,33 @@ test("a collection that holds others has Move into dimmed", async ({ page }) => 
     .getByRole("link", { name: /^Typography,/ });
   await typography.focus();
   await page.keyboard.press("Shift+F10");
-  await expect(page.getByRole("menuitem", { name: "Move into" })).toHaveAttribute(
+  await expect(page.getByRole("menuitem", { name: "Move Into" })).toHaveAttribute(
     "aria-disabled",
     "true",
   );
+});
+
+test("with more than 500 selected, Copy, Share… and Show in Finder say they took the first 500", async ({
+  page,
+}) => {
+  await openStory(page, "app-collections--item-menu-many");
+  await expect(row(page, "Move to Trash")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toBeHidden();
+  const said = async (name: string, selected: string) => {
+    const used = name.replace("…", "");
+    await expect(
+      toast(page, `${used} used the first 500 of ${selected} selected items`),
+    ).toBeVisible();
+  };
+  await page.locator(".sq-grid [role='option']").first().focus();
+  await page.keyboard.press("ControlOrMeta+a");
+  const count = page.locator(".sq-shell-selection-count");
+  await expect(count).toHaveText(/^([5-9]\d\d|1,\d{3}) selected$/);
+  const selected = ((await count.textContent()) ?? "").replace(" selected", "");
+  for (const name of ["Copy", "Share…", "Show in Finder"]) {
+    await page.locator(".sq-grid [role='option']").first().click({ button: "right" });
+    await row(page, new RegExp(`^${name}`)).click();
+    await said(name, selected);
+  }
 });

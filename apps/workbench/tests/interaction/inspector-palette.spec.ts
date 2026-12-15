@@ -55,7 +55,7 @@ test("a refused copy says so with the app's toast, and nothing says it was copie
   });
   await swatch(page, "#F05A28").click();
   const failed = page.locator(FRONT_TOAST, {
-    hasText: "Could not copy.",
+    hasText: "Could not copy",
   });
   await expect(failed).toBeVisible();
   await expect(page.locator(".sq-tooltip").filter({ hasText: "Copied #F05A28" })).toHaveCount(0);
@@ -130,7 +130,7 @@ test("the right-click menu has Copy, then Show items of this color", async ({ pa
   await openStory(page, "app-inspector--edit");
   await swatch(page, "#D9C7A3").click({ button: "right" });
   const menu = page.getByRole("menu", { name: "#D9C7A3" });
-  await expect(menu.getByRole("menuitem")).toHaveText(["Copy", "Show items of this color"]);
+  await expect(menu.getByRole("menuitem")).toHaveText(["Copy", "Show Items of This Color"]);
   await menu.getByRole("menuitem", { name: "Copy" }).click();
   await expect.poll(() => copied(page)).toEqual(["#D9C7A3"]);
   await expect(menu).toBeHidden();
@@ -161,7 +161,7 @@ test("a collection's color is a small rounded square, in its chip and in the lis
       .first()
       .evaluate((el) => getComputedStyle(el).borderRadius);
   expect(await radius(".sq-shell-chip-collection .sq-tag-swatch")).toBe("3px");
-  await panel(page).getByRole("button", { name: "Add to a collection" }).click();
+  await panel(page).getByRole("button", { name: "Add to a Collection" }).click();
   await expect(panel(page).getByRole("listbox")).toBeVisible();
   expect(await radius(".sq-shell-picklist-swatch")).toBe("3px");
 });
@@ -240,7 +240,7 @@ test("Show items of this color closes the focused view and shows the grid under 
   await swatch(page, "#F05A28").click({ button: "right" });
   await page
     .getByRole("menu", { name: "#F05A28" })
-    .getByRole("menuitem", { name: "Show items of this color" })
+    .getByRole("menuitem", { name: "Show Items of This Color" })
     .click();
   await expect(panel(page)).toHaveCount(0);
   await expect(

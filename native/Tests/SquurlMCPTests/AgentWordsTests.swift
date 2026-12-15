@@ -57,7 +57,7 @@ import Testing
         let read = "tag names, the text read in its picture or what its picture shows"
         #expect(search.contains(read), "a search's labels are not named: \(search)")
         let get = try #require(Catalog.toolsByName["get_items"]).description
-        #expect(get.contains("the picture's palette, labels and analysis state"), "\(get)")
+        #expect(get.contains("the picture’s palette, labels and analysis state"), "\(get)")
     }
 
     @Test func pagingCollectionsAndLimitsAreStated() throws {

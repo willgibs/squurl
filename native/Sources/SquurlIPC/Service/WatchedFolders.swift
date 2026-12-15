@@ -160,14 +160,14 @@ public final class WatchedFolders: Sendable {
     }
 
     static let messages = [
-        "not_a_folder": "This isn't a folder.",
+        "not_a_folder": "This is not a folder.",
         "disk_root": "Choose a folder, not a whole disk.",
         "home_folder": "Choose a folder inside your home folder, not the home folder itself.",
-        "inside_library": "Squurl can't watch a folder inside its library.",
-        "phone_folder": "This folder is for saves from your iPhone.",
+        "inside_library": "Squurl cannot watch a folder inside its library.",
+        "phone_folder": "This folder is for what you save on your iPhone.",
         "too_many_folders": "Squurl can watch at most \(maxFolders) folders.",
-        "icloud_drive_off": "Squurl can't find iCloud Drive's Shortcuts folder on this Mac.",
-        "phone_fixed": "The iPhone's folder can't be changed.",
+        "icloud_drive_off": "Squurl cannot find iCloud Drive’s Shortcuts folder on this Mac.",
+        "phone_fixed": "The iPhone’s folder cannot be changed.",
         "already_watched": "Squurl already watches this folder.",
         "newer_settings":
             "These settings were written by a newer version of Squurl. Update Squurl to change them.",
@@ -312,10 +312,10 @@ extension ClientService {
             let made: WatchedFolders.Stored
             if p.kind == .phone {
                 if p.path != nil {
-                    throw Self.badParam("path", "the iPhone's folder takes no path")
+                    throw Self.badParam("path", "the iPhone’s folder takes no path")
                 }
                 if let after = p.after, after != .trash {
-                    throw Self.badParam("after", "the iPhone's folder is always trash")
+                    throw Self.badParam("after", "the iPhone’s folder is always trash")
                 }
                 guard watched.iCloudDrive == .on else {
                     throw WatchedFolders.refuse(.invalid, "icloud_drive_off")
@@ -327,7 +327,7 @@ extension ClientService {
                 let path = WatchedFolders.phonePath(home: watched.home)
                 // Only the last folder is made; iCloud Drive's own folders are never made.
                 guard mkdir(path, 0o755) == 0 || errno == EEXIST else {
-                    throw ServiceError(.internal, "The iPhone's folder could not be made.")
+                    throw ServiceError(.internal, "The iPhone’s folder could not be made.")
                 }
                 let client = try folderClient(label: "iphone", name: "iPhone", setup: .iphone)
                 made = .init(

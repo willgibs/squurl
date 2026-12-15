@@ -108,7 +108,7 @@ test("the palette's Search this view opens the folded search", async ({ page }) 
   await at(page, EMPTY, 720);
   await page.keyboard.press("ControlOrMeta+k");
   await page.keyboard.type("search this");
-  await expect(page.getByRole("option", { name: /Search this view/ })).toBeVisible();
+  await expect(page.getByRole("option", { name: /Search This View/ })).toBeVisible();
   await page.keyboard.press("Enter");
   await expect(field(page)).toBeFocused();
   await expectAcross(page);
@@ -203,7 +203,7 @@ test("in Collections at 720 New collection keeps its word and fits", async ({ pa
   await at(page, EMPTY, 720);
   await page.getByRole("link", { name: "Collections", exact: true }).click();
   const add = page.locator(".sq-toolbar-actions .sq-button[data-variant='ink']");
-  await expect(add).toHaveText("New collection");
+  await expect(add).toHaveText("New Collection");
   const bar = await box(page, ".sq-toolbar");
   const b = await box(page, ".sq-toolbar-actions");
   expect(b.right).toBeLessThanOrEqual(bar.right + 0.5);

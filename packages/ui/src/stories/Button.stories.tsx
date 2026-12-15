@@ -50,7 +50,7 @@ export const WithIcon: Story = {
         Add
       </Button>
       <Button variant="neutral" size="sm" icon={<Icon icon={FolderPlus} size={14} />}>
-        New collection
+        New Collection
       </Button>
       <Button variant="quiet" href="#source" icon={<Icon icon={SquareArrowOutUpRight} size={14} />}>
         Open source

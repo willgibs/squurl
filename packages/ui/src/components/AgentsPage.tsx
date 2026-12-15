@@ -14,7 +14,7 @@ import { cx, Icon } from "./util.tsx";
 
 // Settings → Agents, as boards Agents and R4-AgentSettings draw it, with round 8's choices: one app
 // paused from its menu with Resume on its row (R8-1 B), Remove on a revoked row (R8-2 A) and the
-// panel for a list that cannot be read (R8-5 A). "Copy setup" for agent apps is built
+// panel for a list that cannot be read (R8-5 A). "Copy Setup" for agent apps is built
 // (ConnectAppPanel.tsx). Left out for now: the MCP server status. Recent activity (R8-6 A)
 // comes from the host (ActivityFeed.tsx). Every name an agent app chose is untrusted: cleaned,
 // capped and shown as text.
@@ -111,8 +111,8 @@ export interface AgentsPageProps {
   /** The page heading: where focus starts, and where it goes when its control disappears. */
   headingRef?: RefObject<HTMLHeadingElement | null>;
   /**
-   * "Connect an app" (R8-3 B): the core's setup text for an app (`clients.setupText`) and the copy
-   * to the clipboard. Without it there is no "Connect an app" button.
+   * "Connect an App" (R8-3 B): the core's setup text for an app (`clients.setupText`) and the copy
+   * to the clipboard. Without it there is no "Connect an App" button.
    */
   connect?:
     | {
@@ -239,7 +239,7 @@ function MasterSwitch({
         </span>
         <span id={`${id}-desc`} className="sq-agents-sub" aria-live="polite">
           {unavailable
-            ? "Can’t be turned on right now"
+            ? "Cannot be turned on right now"
             : turningOff
               ? "Turning off…"
               : "Off disconnects every app at once"}
@@ -308,7 +308,7 @@ function AgentsOff({
           if (!turningOn) onTurnOn();
         }}
       >
-        {turningOn ? "Turning on…" : "Turn on agents"}
+        {turningOn ? "Turning on…" : "Turn On Agents"}
       </Button>
     </section>
   );
@@ -347,7 +347,7 @@ function AgentsOn(props: AgentsPageProps): ReactElement {
           if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault();
         }}
       >
-        Connect an app
+        Connect an App
       </Button>
     ) : undefined;
   return (
@@ -363,7 +363,7 @@ function AgentsOn(props: AgentsPageProps): ReactElement {
           <span className="sq-agents-stack sq-agents-grow">
             <span className="sq-agents-strong">All agents are paused</span>
             <span className="sq-agents-sub">
-              Apps stay paired but can’t read or change anything until you resume.
+              Apps stay paired but cannot read or change anything until you resume.
             </span>
           </span>
           <Button
@@ -374,7 +374,7 @@ function AgentsOn(props: AgentsPageProps): ReactElement {
               if (!resuming) props.onResumeAll();
             }}
           >
-            {resuming ? "Resuming…" : "Resume all"}
+            {resuming ? "Resuming…" : "Resume All"}
           </Button>
         </div>
       ) : null}
@@ -506,7 +506,7 @@ function NeverRules(): ReactElement {
       <ul className="sq-agents-panel sq-agents-list sq-agents-rules">
         <li className="sq-agents-row">
           <Icon icon={Trash2} />
-          <span className="sq-agents-grow">Delete anything permanently</span>
+          <span className="sq-agents-grow">Delete anything forever</span>
           <span className="sq-agents-sub">At any level</span>
         </li>
         <li className="sq-agents-row">
@@ -559,18 +559,18 @@ function RegistryUnreadable({
             </svg>
           </span>
           <h2 id={id} className="sq-agents-fault-title">
-            Squurl can’t read its list of paired apps
+            Squurl cannot read its list of paired apps
           </h2>
           <p className="sq-agents-fault-text">
             Agents are off until it can, and no app can connect or ask to. Your library and Inbox
-            aren’t affected.
+            are not affected.
           </p>
           <p className="sq-agents-fault-text">
-            If trying again doesn’t help, reset the list. Every app will need to ask again.
+            If trying again does not help, reset the list. Every app will need to ask again.
           </p>
           <span className="sq-agents-fault-actions">
             <Button variant="ink" onClick={() => onRetry?.()}>
-              Try again
+              Try Again
             </Button>
             {/* aria-disabled, not disabled: a disabled button would drop keyboard focus. */}
             <Button
@@ -582,7 +582,7 @@ function RegistryUnreadable({
                 if (!resetting) setAsking(true);
               }}
             >
-              {resetting ? "Resetting…" : "Reset paired apps…"}
+              {resetting ? "Resetting…" : "Reset Paired Apps…"}
             </Button>
           </span>
         </section>
@@ -793,7 +793,7 @@ function RenameDialog({
           setForId(null);
           return opener.current?.isConnected ? opener.current : (home?.current ?? true);
         }}
-        description="The new name shows on this page, in the activity list and while the app works. The app isn’t told."
+        description="The new name shows on this page, in the activity list and while the app works. The app is not told."
         actions={
           <>
             <DialogClose render={<Button variant="neutral">Cancel</Button>} />
@@ -862,7 +862,7 @@ export function appSubLine(
   }
   if (app.paused === true) {
     return everyPaused
-      ? "Paused by you · stays paused after Resume all"
+      ? "Paused by you · stays paused after Resume All"
       : `Paused by you · ${levelName(app.level)} when resumed`;
   }
   if (everyPaused) return "Paused";
@@ -1101,7 +1101,7 @@ function RemoveConfirmation({
           </>
         }
       >
-        <p className="sq-agents-confirm-note">This can’t be undone.</p>
+        <p className="sq-agents-confirm-note">This cannot be undone.</p>
       </DialogContent>
     </Dialog>
   );
@@ -1147,10 +1147,10 @@ function WaitingRequest({
         <Button
           variant="neutral"
           className="sq-agents-review"
-          aria-label={`Review request from ${name}`}
+          aria-label={`Review Request from ${name}`}
           onClick={() => onReview(request.id)}
         >
-          Review request
+          Review Request
         </Button>
       </div>
     </div>
@@ -1170,17 +1170,17 @@ function LoadFailed({
       {message ? <span className="sq-agents-sub">{cleanUntrustedText(message, 200)}</span> : null}
       {onRetry ? (
         <Button variant="neutral" className={cx("sq-agents-retry")} onClick={onRetry}>
-          Try again
+          Try Again
         </Button>
       ) : null}
     </div>
   );
 }
 
-/** When a request was made: "Asked a moment ago" (R4), else as `lastUsed` puts it. */
+/** When a request was made: "Asked just now" (R4), else as `lastUsed` puts it. */
 function asked(iso: string, now: number, timeZone: string | undefined): string {
   const at = Date.parse(iso);
-  if (Number.isNaN(at) || now - at < 60_000) return "Asked a moment ago";
+  if (Number.isNaN(at) || now - at < 60_000) return "Asked just now";
   const when = lastUsed(iso, now, timeZone);
   return /^\d/.test(when) && when.includes(":") ? `Asked at ${when}` : `Asked on ${when}`;
 }

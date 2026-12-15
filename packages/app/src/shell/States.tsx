@@ -39,17 +39,17 @@ function Message({
 }
 
 const EMPTY: Record<FixedView | "collection" | "tag", { title: string; text: string }> = {
-  all: { title: "Your library is empty", text: "Drop images here, paste one, or choose Add." },
-  inbox: { title: "Inbox is empty", text: "Items that are in no collection show here." },
+  all: { title: "Your library is empty", text: "Drop pictures here, paste one, or choose Add." },
+  inbox: { title: "The Inbox is empty", text: "Items that are in no collection show here." },
   hidden: {
     title: "Nothing is hidden",
-    text: "Hidden items stay out of the library until you show them.",
+    text: "Hidden items stay out of the library until you unhide them.",
   },
   // Board R11-1 w7: the built title; the line says how long items wait.
-  trash: { title: "Trash is empty", text: TRASH_EMPTY_TEXT },
+  trash: { title: "The Trash is empty", text: TRASH_EMPTY_TEXT },
   collection: {
     title: "This collection is empty",
-    text: "Select items and choose Add to collection.",
+    text: "Select items and choose Add to Collection.",
   },
   // DERIVED: a tag view (from the command palette) whose items have all gone.
   tag: { title: "Nothing has this tag", text: "Items you tag show here." },
@@ -108,7 +108,7 @@ function StartLibrary({ onBrowser, onAgents, onSamples }: StartWays): ReactEleme
           icon={<Icon icon={Globe} size={14} />}
           onClick={onBrowser}
         >
-          Save from your browser
+          Save from Your Browser
         </Button>
         <Button
           className="sq-shell-start-way"
@@ -117,7 +117,7 @@ function StartLibrary({ onBrowser, onAgents, onSamples }: StartWays): ReactEleme
           icon={<AgentMark />}
           onClick={onAgents}
         >
-          Connect an agent app
+          Connect an Agent App
         </Button>
         {onSamples ? (
           <Button
@@ -174,7 +174,7 @@ export function NoResults({
 }): ReactElement {
   const clear = (
     <Button variant="neutral" size="sm" onClick={onClear}>
-      Clear search
+      Clear Search
     </Button>
   );
   return (
@@ -187,7 +187,7 @@ export function NoResults({
           <div className="sq-shell-state-actions">
             {clear}
             <Button variant="neutral" size="sm" onClick={onShowAllKinds}>
-              Show all kinds
+              Show All Kinds
             </Button>
           </div>
         ) : (
@@ -220,11 +220,11 @@ export function NoKindResults({
       action={
         <div className="sq-shell-state-actions">
           <Button variant="neutral" onClick={onShowAll}>
-            Show all kinds
+            Show All Kinds
           </Button>
           {onSearchLibrary ? (
             <Button variant="outline" onClick={onSearchLibrary}>
-              Search the library
+              Search the Library
             </Button>
           ) : null}
         </div>
@@ -286,20 +286,18 @@ export interface OfferedCopy {
 }
 
 const copyLoss = (when: string) =>
-  `Saves and changes made after ${when} will not be in the library. Their files stay in the library’s folder, and the damaged library is kept.`;
+  `Items added and changes made after ${when} will not be in the library. Their files stay in the library’s folder, and the damaged library is kept.`;
 
 export function ErrorState({
-  title = "The library could not be loaded",
   message,
   onRetry,
   retrying = false,
   onReveal,
   copy,
 }: {
-  title?: string | undefined;
   message: string;
   onRetry(): void;
-  /** "Try again" is starting the app again: busy, and it asks nothing more. */
+  /** "Try Again" is starting the app again: busy, and it asks nothing more. */
   retrying?: boolean | undefined;
   /** "Show in Finder": the library's place (a library that did not open, when something is there). */
   onReveal?: (() => void) | undefined;
@@ -319,7 +317,7 @@ export function ErrorState({
       }}
       onKeyDown={onlyFirstReturn}
     >
-      Try again
+      Try Again
     </Button>
   );
   const reveal = onReveal ? (
@@ -350,7 +348,7 @@ export function ErrorState({
     );
   return (
     <Message
-      title={title}
+      title="The library could not be opened"
       role="alert"
       action={
         copy ? (

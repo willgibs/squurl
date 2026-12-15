@@ -53,7 +53,7 @@ export function LinkCard(p: {
       {page.url ? (
         <div>
           <Button variant="neutral" size="sm" onClick={once(() => page.url && p.onOpen(page.url))}>
-            Open link
+            Open Link
           </Button>
         </div>
       ) : null}
@@ -68,7 +68,7 @@ export function FilePanel(p: {
   style: CSSProperties;
 }): ReactElement {
   const { open, app: appOf, reveal } = p.file;
-  // The app's name arrives after `defaultApp` answers: "Open in default app" until then.
+  // The app's name arrives after `defaultApp` answers: "Open in Default App" until then.
   const [app, setApp] = useState<string | null | undefined>(undefined);
   useEffect(() => {
     let gone = false;

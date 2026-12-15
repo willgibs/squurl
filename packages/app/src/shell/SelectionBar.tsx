@@ -169,8 +169,8 @@ export const SelectionBar = memo(function SelectionBar(p: SelectionBarProps): Re
       <ToolbarActions label="Selection" className="sq-shell-selection-bar">
         {/* Not a live region: the grid announces the count once it settles. */}
         <span className="sq-shell-selection-count">{n.toLocaleString()} selected</span>
-        <Tooltip content="Clear selection" keys={["Esc"]}>
-          <IconButton label="Clear selection" size={28} onClick={p.onClear}>
+        <Tooltip content="Clear Selection" keys={["Esc"]}>
+          <IconButton label="Clear Selection" size={28} onClick={p.onClear}>
             <Icon icon={X} size={14} />
           </IconButton>
         </Tooltip>
@@ -200,7 +200,7 @@ export const SelectionBar = memo(function SelectionBar(p: SelectionBarProps): Re
               <MenuTrigger
                 render={
                   <Button variant="quiet" icon={<Icon icon={FolderPlus} />}>
-                    Add to collection
+                    Add to Collection
                   </Button>
                 }
               />
@@ -218,7 +218,7 @@ export const SelectionBar = memo(function SelectionBar(p: SelectionBarProps): Re
                     </MenuItem>
                   ))}
                 {p.onNewCollection ? (
-                  <MenuItem onClick={p.onNewCollection}>New collection…</MenuItem>
+                  <MenuItem onClick={p.onNewCollection}>New Collection…</MenuItem>
                 ) : null}
               </MenuContent>
             </Menu>
@@ -238,7 +238,7 @@ export const SelectionBar = memo(function SelectionBar(p: SelectionBarProps): Re
             <TagPopover tags={p.tags} onTag={(name) => p.onAction({ kind: "tag", name })} />
             <Divider />
             {p.place === "hidden" ? (
-              <Tooltip content="Show in the library">
+              <Tooltip content="Unhide">
                 <IconButton label="Unhide" onClick={() => p.onAction({ kind: "unhide" })}>
                   <Icon icon={Eye} />
                 </IconButton>

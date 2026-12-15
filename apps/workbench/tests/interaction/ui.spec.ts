@@ -67,11 +67,11 @@ test.describe("Switch", () => {
 test.describe("SearchField", () => {
   test("typing shows a neutral clear button; Escape and the button clear it", async ({ page }) => {
     await openStory(page, "ui-controls--search-over-pale");
-    const field = page.getByRole("searchbox", { name: "Search the library" }).first();
+    const field = page.getByRole("searchbox", { name: "Search the Library" }).first();
     await field.focus();
     await page.keyboard.type("swiss");
     await expect(field).toHaveValue("swiss");
-    const clear = page.getByRole("button", { name: "Clear search" }).first();
+    const clear = page.getByRole("button", { name: "Clear Search" }).first();
     await expect(clear).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(field).toHaveValue("");
@@ -97,7 +97,7 @@ test.describe("Menu", () => {
     await page.keyboard.press("ArrowDown");
     const menu = page.getByRole("menu");
     await expect(menu).toBeVisible();
-    await expect(page.getByRole("menuitem", { name: /Add to collection/ })).toBeFocused();
+    await expect(page.getByRole("menuitem", { name: /Add to Collection/ })).toBeFocused();
     await page.keyboard.press("ArrowDown");
     await expect(page.getByRole("menuitem", { name: /Duplicate/ })).toBeFocused();
     await page.keyboard.press("ArrowDown");
@@ -118,7 +118,7 @@ test.describe("Menu", () => {
     await page.keyboard.press("Enter");
     await expect(page.getByRole("menu")).toBeVisible();
     // Enter must reach the item, not the trigger (which would close the menu too).
-    await expect(page.getByRole("menuitem", { name: /Add to collection/ })).toBeFocused();
+    await expect(page.getByRole("menuitem", { name: /Add to Collection/ })).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(page.getByRole("menu")).toBeHidden();
     await expect(trigger).toBeFocused();

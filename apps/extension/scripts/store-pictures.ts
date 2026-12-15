@@ -228,7 +228,7 @@ try {
   await context.route(`${origin}${icon}`, (route) =>
     route.fulfill({ contentType: "image/png", body: readFileSync(here("../public/icon/16.png")) }),
   );
-  const menu = `<div class="menu"><div><img src="${icon}" alt="">Save image to Squurl</div></div>`;
+  const menu = `<div class="menu"><div><img src="${icon}" alt="">Save Image to Squurl</div></div>`;
   await ourPage(page, origin, grid(samples, menu), WIDTH, HEIGHT);
   write("1-save-from-the-menu.png", await page.screenshot());
 

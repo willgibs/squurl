@@ -35,7 +35,7 @@ test("More like this in the card's menu gives the chip and the nearest pictures 
   page,
 }) => {
   await openStory(page, "app-collections--item-menu-picture");
-  const row = page.getByRole("menu").getByRole("menuitem", { name: "More like this" });
+  const row = page.getByRole("menu").getByRole("menuitem", { name: "More Like This" });
   await expect(row).toBeVisible();
   const id = await page.evaluate(() => {
     const card = document.querySelector<HTMLElement>(
@@ -100,7 +100,7 @@ test("a tag chip narrows the pictures compared; × leaves and the window's order
 test("Show 50 more asks again with 100, in place", async ({ page }) => {
   await open(page, "end-line");
   await expect(endLine(page)).toContainText("These are the 50 pictures that look most like it.");
-  await endLine(page).getByRole("button", { name: "Show 50 more" }).click();
+  await endLine(page).getByRole("button", { name: "Show 50 More" }).click();
   await expect(endLine(page)).toContainText("These are the 100 pictures that look most like it.");
   await expect.poll(() => shown(page)).toEqual(await nearest(page, 100));
 });
@@ -116,16 +116,16 @@ test("Most alike leads the Order; another order re-sorts the same set, not the s
   const before = await stored();
   await view.click();
   const menu = page.locator(".sq-shell-view-menu");
-  await expect(menu.getByRole("menuitemradio", { name: "Most alike" })).toHaveAttribute(
+  await expect(menu.getByRole("menuitemradio", { name: "Most Alike" })).toHaveAttribute(
     "aria-checked",
     "true",
   );
   await expect(menu.getByRole("group", { name: "Order" }).getByRole("menuitemradio")).toHaveText([
-    "Most alike",
-    "Newest first",
-    "Oldest first",
+    "Most Alike",
+    "Newest First",
+    "Oldest First",
   ]);
-  await menu.getByRole("menuitemradio", { name: "Oldest first" }).click();
+  await menu.getByRole("menuitemradio", { name: "Oldest First" }).click();
   await expect.poll(async () => (await shown(page)).join()).not.toEqual(alike.join());
   expect([...(await shown(page))].sort()).toEqual([...alike].sort());
   expect(await stored()).toBe(before);
@@ -133,8 +133,8 @@ test("Most alike leads the Order; another order re-sorts the same set, not the s
   await page.getByRole("button", { name: /^Like .*\. Remove$/ }).click();
   await expect(likeChip(page)).toHaveCount(0);
   await view.click();
-  await expect(menu.getByRole("menuitemradio", { name: "Most alike" })).toHaveCount(0);
-  await expect(menu.getByRole("menuitemradio", { name: "Newest first" })).toHaveAttribute(
+  await expect(menu.getByRole("menuitemradio", { name: "Most Alike" })).toHaveCount(0);
+  await expect(menu.getByRole("menuitemradio", { name: "Newest First" })).toHaveAttribute(
     "aria-checked",
     "true",
   );
@@ -151,7 +151,7 @@ test("the Inspector's four nearest open in the focused view; its button gives th
   await four.nth(1).click();
   await expect(page.getByRole("textbox", { name: "Title" })).toHaveValue(name);
 
-  await section.getByRole("button", { name: "More like this" }).click();
+  await section.getByRole("button", { name: "More Like This" }).click();
   await expect(page.locator(".sq-shell-inspector")).toHaveCount(0);
   await expect(page.getByRole("button", { name: `Like ${name}. Remove` })).toBeVisible();
 });
@@ -184,10 +184,10 @@ test("a picture not yet read gives the pending line alone, no No results; its ro
   await expect(likeChip(page)).toBeVisible();
   await expect(endLine(page)).toContainText("More may appear.");
   await expect(endLine(page).getByRole("button")).toHaveCount(0);
-  // The grid area holds no "No results" state and its "Clear search" (the capsule's own clear stays).
+  // The grid area holds no "No results" state and its "Clear Search" (the capsule's own clear stays).
   const area = page.locator(".sq-shell-grid-area");
   await expect(area.getByText("No results")).toHaveCount(0);
-  await expect(area.getByRole("button", { name: "Clear search" })).toHaveCount(0);
+  await expect(area.getByRole("button", { name: "Clear Search" })).toHaveCount(0);
   expect(await shown(page)).toEqual([]);
   await page.evaluate(() => window.__likeMock?.library.finishAnalysis());
   await expect.poll(async () => (await shown(page)).length).toBeGreaterThan(0);
@@ -216,7 +216,7 @@ test("More like this inside a collection: the chip beside In Interiors, the call
   const card = page.locator(`.sq-grid [role='option'][data-idx='${idx}']`);
   await card.click();
   await card.click({ button: "right" });
-  await page.getByRole("menu").getByRole("menuitem", { name: "More like this" }).click();
+  await page.getByRole("menu").getByRole("menuitem", { name: "More Like This" }).click();
   await expect(likeChip(page)).toBeVisible();
   await expect(page.getByRole("button", { name: "In Interiors. Remove" })).toBeVisible();
   const interiors = await page.evaluate(async () => {
@@ -255,7 +255,7 @@ test("a hostile title is shown in the chip as cleaned text, never markup", async
 
 test("Show 50 more asks once under a held Return", async ({ page }) => {
   await open(page, "end-line");
-  const more = endLine(page).getByRole("button", { name: "Show 50 more" });
+  const more = endLine(page).getByRole("button", { name: "Show 50 More" });
   await more.focus();
   // A held key repeats its keydown; the button refuses each repeat, so only the first press acts.
   await page.evaluate(() => {

@@ -1,5 +1,5 @@
 // More like this (design round 14, R14-1 A): the pictures nearest to one as a search with a
-// "Like" chip, its end line, "Most alike" in the View menu, and the Inspector's Similar section.
+// "Like" chip, its end line, "Most Alike" in the View menu, and the Inspector's Similar section.
 import type { AddInput, ItemID } from "@squurl/api/types";
 import { App, type HostServices, type InitialState } from "@squurl/app";
 import "@squurl/app/styles.css";
@@ -153,7 +153,7 @@ function LikeStory(s: Setup): ReactElement {
 }
 
 export default {
-  title: "App/More like this",
+  title: "App/More Like This",
   component: LikeStory,
   parameters: { layout: "fullscreen" },
   tags: ["snap-wide"],
@@ -163,10 +163,10 @@ type Story = StoryObj<typeof LikeStory>;
 /** w3: the "Like" chip and the nearest pictures, most alike first. */
 export const LikeChip: Story = { args: {} };
 
-/** w4: the end of the 50 nearest, with "Show 50 more". */
+/** w4: the end of the 50 nearest, with "Show 50 More". */
 export const EndLine: Story = { args: { items: 160, drive: "end" } };
 
-/** At 200: "That’s as far as it goes." and no button. */
+/** At 200: "That is as far as it goes." and no button. */
 export const AsFarAsItGoes: Story = { args: { items: 360, drive: "far" } };
 
 /** Pictures still being read: the pending line. */
@@ -178,10 +178,10 @@ export const PendingNoRows: Story = { args: { unread: true } };
 /** Nothing alike passes the other chips: the built "No results". */
 export const NoResults: Story = { args: { alone: true } };
 
-/** w5: the View menu with "Most alike" first and checked. */
+/** w5: the View menu with "Most Alike" first and checked. */
 export const ViewMenu: Story = { args: { drive: "view" } };
 
-/** w2: the Inspector's Similar section, the four nearest and "More like this". */
+/** w2: the Inspector's Similar section, the four nearest and "More Like This". */
 export const InspectorSimilar: Story = { args: { drive: "inspector" } };
 
 /** A title of 500 characters: the chip stops at its width with an ellipsis. */

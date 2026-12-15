@@ -69,8 +69,8 @@ test("starts empty; a folder is added as round 16 describes it, with its own cli
 test("refuses each place in the order the contract gives", async () => {
   const { lib, add, call } = app();
   const tries: [string, string, string, string][] = [
-    [`${home}/Watch/note.txt`, "INVALID", "not_a_folder", "This isn't a folder."],
-    [`${home}/Nowhere`, "INVALID", "not_a_folder", "This isn't a folder."],
+    [`${home}/Watch/note.txt`, "INVALID", "not_a_folder", "This is not a folder."],
+    [`${home}/Nowhere`, "INVALID", "not_a_folder", "This is not a folder."],
     ["/", "INVALID", "disk_root", "Choose a folder, not a whole disk."],
     [
       home,
@@ -82,19 +82,19 @@ test("refuses each place in the order the contract gives", async () => {
       lib.libraryPath,
       "INVALID",
       "inside_library",
-      "Squurl can't watch a folder inside its library.",
+      "Squurl cannot watch a folder inside its library.",
     ],
     [
       `${lib.libraryPath}/originals`,
       "INVALID",
       "inside_library",
-      "Squurl can't watch a folder inside its library.",
+      "Squurl cannot watch a folder inside its library.",
     ],
     [
       `${home}/Library/Mobile Documents/iCloud~is~workflow~my~workflows/Documents/Squurl`,
       "INVALID",
       "phone_folder",
-      "This folder is for saves from your iPhone.",
+      "This folder is for what you save on your iPhone.",
     ],
   ];
   for (const [path, code, reason, message] of tries) {
@@ -125,7 +125,7 @@ test("the iPhone: set up once, while iCloud Drive is on, always trash and fixed"
     refusal(
       "INVALID",
       "icloud_drive_off",
-      "Squurl can't find iCloud Drive's Shortcuts folder on this Mac.",
+      "Squurl cannot find iCloud Drive’s Shortcuts folder on this Mac.",
     ),
   );
   expect((await call("inbox.folders")).result.iCloudDrive).toBe("off");
@@ -144,7 +144,7 @@ test("the iPhone: set up once, while iCloud Drive is on, always trash and fixed"
   );
   for (const change of [{ after: "leave" }, { path: watch(1) }]) {
     expect(await call("inbox.updateFolder", { id: phone.id, ...change })).toMatchObject(
-      refusal("INVALID", "phone_fixed", "The iPhone's folder can't be changed."),
+      refusal("INVALID", "phone_fixed", "The iPhone’s folder cannot be changed."),
     );
   }
 });

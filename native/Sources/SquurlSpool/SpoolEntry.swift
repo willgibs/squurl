@@ -141,7 +141,7 @@ public struct SpoolEntry: Sendable, Hashable {
             throw SpoolFailure(SpoolFailure.newerFormat, "This entry needs a newer Squurl.")
         }
         guard case .string(let id)? = top["id"], SpoolNames.isEntryID(id), id == folder else {
-            throw .bad("id is missing, malformed or not the folder's name")
+            throw .bad("id is missing, malformed or not the folder’s name")
         }
         guard case .string(let created)? = top["createdAt"],
             let createdAt = APITimestamp.parse(created)

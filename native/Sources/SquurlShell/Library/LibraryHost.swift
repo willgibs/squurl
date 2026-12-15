@@ -288,17 +288,17 @@ public struct LibraryOpenFailure: Sendable, Equatable {
         case .newer:
             "This library was last opened by a newer version of Squurl. Update Squurl to open it. Nothing in it was changed."
         case .damaged:
-            "Part of your library is damaged, so Squurl didn\u{2019}t open it. Your saves are still in its folder."
+            "Part of your library is damaged, so Squurl did not open it. Your items are still in its folder."
         case .linkedFolder:
             "The \u{201C}\(folder ?? "")\u{201D} folder in your library is a link to another place. Put a real folder there, then try again."
         case .notALibrary:
-            "There is a folder where your library should be, but Squurl can\u{2019}t read it as a library."
+            "There is a folder where your library should be, but Squurl cannot read it as a library."
         case .notAllowed:
-            "Squurl isn\u{2019}t allowed to use the folder that holds your library. Check the folder\u{2019}s permissions in Finder, then try again."
+            "Squurl is not allowed to use the folder that holds your library. Check the folder\u{2019}s permissions in Finder, then try again."
         case .notCreated:
-            "Squurl couldn\u{2019}t make a library in your Pictures folder."
+            "Squurl could not make a library in your Pictures folder."
         case .other:
-            "Squurl couldn\u{2019}t open your library. Your saves are still in its folder."
+            "Your items are still in the library’s folder. Try again, or look at the folder in Finder."
         }
     }
 }

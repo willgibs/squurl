@@ -46,7 +46,7 @@ const command = (
 });
 
 const COMMANDS: PaletteOption[] = [
-  command("open", "Open focused item", Maximize2, ["↵"]),
+  command("open", "Open Focused Item", Maximize2, ["↵"]),
   command("add", "Add", Plus),
   command("undo", "Undo", Undo2, ["⌘", "Z"]),
   command("search", "Search this view", Search, ["⌘", "F"]),
@@ -177,7 +177,7 @@ function Palette({ value: initial = "", groups = [], active, fields }: Args): Re
         match={value}
         onChoose={() => {}}
         onClose={() => {}}
-        placeholder="Search saves, collections, tags and commands"
+        placeholder="Search items, collections, tags and commands"
         emptyText={value ? `No results for “${value}”` : null}
         {...(active ? { defaultActive: active } : {})}
         footer={
@@ -192,7 +192,7 @@ function Palette({ value: initial = "", groups = [], active, fields }: Args): Re
 }
 
 export default {
-  title: "UI/Command palette",
+  title: "UI/Command Palette",
   component: Palette,
   parameters: { layout: "fullscreen" },
   tags: ["snap-wide"],

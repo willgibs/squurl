@@ -22,7 +22,7 @@ export interface InspectorTagsProps {
   /** Tags the item by name (an existing tag's exact stored name, or a new one). */
   onAdd(name: string): Promise<void>;
   onRemove(tag: ItemTag): Promise<void>;
-  /** "Manage tags…", last in the list: closes it and opens Settings at Tags. */
+  /** "Manage Tags…", last in the list: closes it and opens Settings at Tags. */
   onManage?: (() => void) | undefined;
 }
 
@@ -135,7 +135,7 @@ export function InspectorTags({
   if (onManage && options.length > 0) {
     options.push({
       key: "manage",
-      label: "Manage tags…",
+      label: "Manage Tags…",
       rule: true,
       choose: () => {
         close(true);
@@ -163,7 +163,7 @@ export function InspectorTags({
           <input
             ref={field}
             className="sq-shell-chip-field"
-            aria-label="Add a tag"
+            aria-label="Add a Tag"
             value={text}
             maxLength={100}
             autoComplete="off"

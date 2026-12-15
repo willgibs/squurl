@@ -171,7 +171,7 @@ export interface HostServices {
    */
   setWindowButtons?(centerY: number | null): void;
   /**
-   * What Squurl is built from, for About's "Open-source licenses": the packages of the notices
+   * What Squurl is built from, for About's "Open-Source Licenses": the packages of the notices
    * file in the app's own Resources (the Mac app's `shell.licenses`), in the file's order. For
    * the app's own interface only, never a Core API command. Rejects when the file cannot be read.
    * Absent in a browser, where About has no such row.
@@ -189,7 +189,7 @@ export interface HostServices {
    */
   chooseFolder?(): Promise<string | null>;
   /**
-   * The Mac's own color sampler (the search's "Pick a color on screen…"): the color picked, or
+   * The Mac's own color sampler (the search's "Pick a Color on Screen…"): the color picked, or
    * `null` when the person canceled. Absent in a browser, where the button is left out.
    */
   sampleColor?(): Promise<RGB24 | null>;
@@ -208,7 +208,7 @@ export interface HostServices {
   openLibraryCopy?(date: string): Promise<void>;
   /** Why the library did not open; `undefined` when it is open (the Mac app). */
   libraryFailure?(): Promise<LibraryFailure | undefined>;
-  /** Starts the app again ("Try again" on the failure screen); resolves before it quits. */
+  /** Starts the app again ("Try Again" on the failure screen); resolves before it quits. */
   relaunch?(): Promise<void>;
   /**
    * The person's choices about how this copy of the app shows things, kept by the host (the Mac
@@ -314,7 +314,7 @@ export function connectedHost(): Connected | null {
 export interface SettingsControls {
   /** Opens Settings on `page`, or on the page open last (General the first time). */
   open(page?: SettingsPage): void;
-  /** Opens Settings on About's list of what changed (the toast's "What’s new"). */
+  /** Opens Settings on About's list of what changed (the toast's "What’s New"). */
   openWhatsNew?(): void;
   close(): void;
   /** Opens Settings, or closes it when open: what Cmd+, does in the page. */

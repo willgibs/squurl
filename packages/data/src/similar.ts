@@ -1,6 +1,6 @@
 // More like this (design round 14, R14-1 A): the pictures nearest to one, as the grid's list.
 // `items.similar` answers at most 200 rows in one call, nearest first, with no cursor, so the
-// list is one call; "Show 50 more" asks again with a larger limit. The other conditions are the
+// list is one call; "Show 50 More" asks again with a larger limit. The other conditions are the
 // call's filter. Another order re-sorts the same set by the records' fields.
 import { SIMILAR_LIMIT_DEFAULT, SIMILAR_LIMIT_MAX } from "@squurl/api/limits";
 import type {
@@ -16,7 +16,7 @@ import type { CoreClient } from "@squurl/core-client";
 import { chunk, LIMITS } from "./limits.ts";
 import { ItemQuery, type ViewQuery } from "./query.ts";
 
-/** The first ask, each step of "Show 50 more", and the most the core answers. */
+/** The first ask, each step of "Show 50 More", and the most the core answers. */
 export const LIKE_FIRST = SIMILAR_LIMIT_DEFAULT;
 export const LIKE_STEP = 50;
 export const LIKE_MOST = SIMILAR_LIMIT_MAX;
@@ -40,7 +40,7 @@ export interface LikeAsk {
   sort: ItemSort | null;
 }
 
-/** The line at the grid's end and the limit "Show 50 more" asks for (null: no button). */
+/** The line at the grid's end and the limit "Show 50 More" asks for (null: no button). */
 export interface LikeEnd {
   text: string;
   more: number | null;
@@ -67,7 +67,7 @@ export function likeEnd(
       reading !== null && reading > 0
         ? `Squurl is still reading ${reading.toLocaleString("en-US")} ${reading === 1 ? "picture" : "pictures"}. More may appear.`
         : "Squurl is still reading pictures. More may appear.";
-  } else if (full && asked >= LIKE_MOST) text = "That’s as far as it goes.";
+  } else if (full && asked >= LIKE_MOST) text = "That is as far as it goes.";
   else if (got === 1) text = "This is the 1 picture that looks most like it.";
   else text = `These are the ${got} pictures that look most like it.`;
   return { text, more };
@@ -89,7 +89,7 @@ export function sortRows(
   return [...rows].sort((a, b) => key(b) - key(a));
 }
 
-/** One "More like this" list, shaped as the grid's live query. */
+/** One "More Like This" list, shaped as the grid's live query. */
 export class SimilarQuery extends ItemQuery {
   /** The core's last answer: `ready`, `pending` or `none`; null until it has answered. */
   state: SimilarState | null = null;
@@ -100,7 +100,7 @@ export class SimilarQuery extends ItemQuery {
   constructor(
     client: CoreClient,
     query: ViewQuery,
-    /** What it asks; "Show 50 more" raises the limit in place (`more`). */
+    /** What it asks; "Show 50 More" raises the limit in place (`more`). */
     public like: LikeAsk,
   ) {
     super(client, query);

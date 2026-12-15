@@ -127,7 +127,7 @@ test("from a temporary place the note leads the page and every switch is still",
   await expect(chrome(page)).toBeDisabled();
   await expect(settings(page).getByRole("switch", { name: "Arc, extension" })).toBeDisabled();
   await expect(line(page).first()).toHaveText(
-    "Can’t connect while Squurl runs from a temporary place",
+    "Cannot connect while Squurl runs from a temporary place",
   );
   await expect(line(page).last()).toHaveText("Off · the extension has never connected from Arc");
   await settings(page).getByRole("button", { name: "Show in Finder" }).dblclick();
@@ -226,7 +226,7 @@ test("refused because the browser is gone: the list empties, focus stays", async
     "Could not turn on Google Chrome. That browser is not on this Mac.Dismiss",
   );
   await expect(settings(page).getByText("Browsers on this Mac")).toHaveCount(0);
-  await expect(settings(page).getByText("Saves are not kept")).toHaveCount(0);
+  await expect(settings(page).getByText("Nothing is saved")).toHaveCount(0);
   await expect(lookAgain(page)).toBeVisible();
   expect(await page.evaluate(() => document.activeElement === document.body)).toBe(false);
 });
@@ -246,7 +246,7 @@ test("from a temporary place, a browser that never connected keeps its own line"
   );
 });
 
-const lookAgain = (page: Page) => settings(page).getByRole("button", { name: "Look again" });
+const lookAgain = (page: Page) => settings(page).getByRole("button", { name: "Look Again" });
 const reads = (page: Page) =>
   page.evaluate(() => window.__settingsMock?.sent("extension.browsers") ?? -1);
 
@@ -262,7 +262,7 @@ test("no browser: one panel in place of the list, and a double click on Look aga
     panel.getByRole("heading", { name: "No browser on this Mac can use the extension" }),
   ).toBeVisible();
   await expect(panel).toContainText(
-    "Squurl’s extension works in Google Chrome, Microsoft Edge, Brave, Arc and Chromium. Install one of them, then choose Look again.",
+    "Squurl’s extension works in Google Chrome, Microsoft Edge, Brave, Arc and Chromium. Install one of them, then choose Look Again.",
   );
   await expect(settings(page).getByText("While a browser is off")).toHaveCount(0);
   await expect(settings(page).getByText("Browsers on this Mac")).toHaveCount(0);
@@ -343,7 +343,7 @@ test("Look again is still while its read is on its way, and keeps its label", as
   await page.keyboard.press("Enter");
   await lookAgain(page).click();
   await expect(lookAgain(page)).toBeEnabled();
-  await expect(lookAgain(page)).toHaveText("Look again");
+  await expect(lookAgain(page)).toHaveText("Look Again");
   // Guard: no read may start while one is on its way; only its absence can be checked.
   await page.waitForTimeout(300);
   expect(await reads(page)).toBe(before + 1);

@@ -90,7 +90,7 @@ const button = (words: string) =>
 
 /** Opens the samples from the start and waits for their note and their cards. */
 async function trySamples(): Promise<void> {
-  (await button("Try the sample library")).click();
+  (await button("Try the Sample Library")).click();
   await until(() => document.querySelector(".sq-shell-rail-foot [role='note']"));
   await frame();
   await until(settled);

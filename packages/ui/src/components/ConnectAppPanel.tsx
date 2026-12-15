@@ -11,7 +11,7 @@ import { Dialog, DialogClose, DialogContent } from "./Dialog.tsx";
 import { SegmentedControl } from "./SegmentedControl.tsx";
 import { cleanUntrustedText } from "./untrusted.ts";
 
-// "Connect an app" (board R8-3 B): pick one of the four agent apps, see exactly the text the core
+// "Connect an App" (board R8-3 B): pick one of the four agent apps, see exactly the text the core
 // gives for it (`clients.setupText`) and where it goes, and copy it. Squurl writes no other app's
 // settings; the person pastes the text or runs the command, and the app then asks to connect.
 
@@ -119,9 +119,9 @@ export function ConnectAppPanel({
     >
       <DialogContent
         nested
-        title="Connect an app"
+        title="Connect an App"
         className="sq-connect"
-        description="Squurl doesn’t change other apps’ settings. Copy this into the app yourself."
+        description="Squurl does not change other apps’ settings. Copy this into the app yourself."
         // Focus starts on the app picked, in the dialog's own first move: a focus moved later
         // (a few frames on, by the panel itself) took a press meant for another app.
         initialFocus={() =>

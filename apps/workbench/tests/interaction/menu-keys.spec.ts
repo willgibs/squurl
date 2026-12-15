@@ -20,9 +20,9 @@ const choose = (page: Page, command: string) =>
 const cards = (page: Page) => page.locator(".sq-grid [aria-setsize]");
 const setSize = (page: Page) => cards(page).first().getAttribute("aria-setsize");
 const selected = (page: Page) => page.locator(".sq-grid [aria-selected='true']");
-const palette = (page: Page) => page.getByRole("dialog", { name: "Command palette" });
+const palette = (page: Page) => page.getByRole("dialog", { name: "Command Palette" });
 const paletteField = (page: Page) =>
-  page.getByRole("combobox", { name: "Search saves, collections, tags and commands" });
+  page.getByRole("combobox", { name: "Search items, collections, tags and commands" });
 
 async function open(page: Page, story = "shown-720") {
   await openStory(page, `app-rail-hidden--${story}`);
@@ -174,7 +174,7 @@ test("the palette's kind rows carry the check while their kind is on, and lose i
   await expect(row("Show: Videos")).toHaveAttribute("aria-checked", "false");
   await expect(row("Show: Videos").locator(".sq-menu-check")).toHaveCount(0);
   // A row that sets rather than turns says no state.
-  await expect(row("Show: All kinds")).not.toHaveAttribute("aria-checked");
+  await expect(row("Show: All Kinds")).not.toHaveAttribute("aria-checked");
   await row("Show: Images").click();
   await expect(palette(page)).toHaveCount(0);
   await expect.poll(() => item(page, "kinds.image")).toBe("Images:true");

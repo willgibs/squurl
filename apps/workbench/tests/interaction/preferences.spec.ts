@@ -88,7 +88,7 @@ test("the command palette's card-size commands set the size, and the last choice
   await openStory(page, STORY);
   const medium = await columns(page);
   await page.keyboard.press("ControlOrMeta+k");
-  const palette = page.getByRole("dialog", { name: "Command palette" });
+  const palette = page.getByRole("dialog", { name: "Command Palette" });
   await expect(palette).toBeVisible();
   await page.keyboard.type("card size: large");
   await expect(palette.getByRole("option", { name: "Card size: Large" })).toBeVisible();

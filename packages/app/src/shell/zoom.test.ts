@@ -154,7 +154,7 @@ describe("the capsule's readout", () => {
       "a tall page at Fit width",
       TALLPAGE,
       0.6085,
-      { on: "readout", text: "Fit width", after: false },
+      { on: "readout", text: "Fit Width", after: false },
     ],
     ["an icon at 800%", ICON, 8, { on: "readout", text: "800%", after: true }],
     ["an icon at Fit, which is 100%", ICON, 1, { on: "fit" }],

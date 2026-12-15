@@ -90,7 +90,7 @@ export interface MenuItemProps {
   multiple?: boolean;
   /**
    * With `checked` and not `multiple`: a menuitemcheckbox that still closes the menu when picked
-   * (a collection the item is in, in "Add to collection").
+   * (a collection the item is in, in "Add to Collection").
    */
   checkbox?: boolean;
 }

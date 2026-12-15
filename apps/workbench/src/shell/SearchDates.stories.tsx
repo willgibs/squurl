@@ -1,5 +1,5 @@
 // Choosing dates and forgetting recent searches (round 13, board 1, A): the picker behind
-// "Choose dates…", the chip it makes, and the recent searches' × and Clear. The clock is pinned
+// "Choose Dates…", the chip it makes, and the recent searches' × and Clear. The clock is pinned
 // to 9 March 2026 in New York, en-US, so the pictures do not change with the date.
 import { App, type HostPreferences, type HostServices, type InitialState } from "@squurl/app";
 import "@squurl/app/styles.css";
@@ -62,7 +62,7 @@ const fields = async () =>
     HTMLInputElement,
   ];
 
-/** Focus the words, type `added:` and choose "Choose dates…". */
+/** Focus the words, type `added:` and choose "Choose Dates…". */
 async function openPicker(field: HTMLInputElement): Promise<void> {
   field.focus();
   type(field, "added:");
@@ -164,7 +164,7 @@ const range = (from?: string, to?: string): Condition => ({
   ...(to ? { to } : {}),
 });
 
-/** w1: "Choose dates…" opened, nothing typed yet. */
+/** w1: "Choose Dates…" opened, nothing typed yet. */
 export const PickerEmpty: Story = {
   args: { prepare: withPoster, drive: openPicker },
 };

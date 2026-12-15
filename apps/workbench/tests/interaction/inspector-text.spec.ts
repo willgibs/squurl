@@ -2,7 +2,7 @@ import { expect, type Page, test } from "@playwright/test";
 import { FRONT_TOAST } from "../../../../packages/ui/src/components/toastFront.ts";
 import { openStory, remountStory } from "../helpers/story.ts";
 
-// "Text in image" (round 12, board 2) in WebKit and Chromium: Copy puts all of the text on the
+// "Text in Picture" (round 12, board 2) in WebKit and Chromium: Copy puts all of the text on the
 // clipboard, once on a double click and once for a held Return; Show all and Show less work by
 // keyboard; the section arrives with analysis.ready; the line said once, closed, stays closed on
 // another item and is stored; an agent's tag carries the acorn. The page's clipboard is a
@@ -31,7 +31,7 @@ const panel = (page: Page) => page.getByRole("complementary", { name: "Inspector
 const section = (page: Page) =>
   panel(page)
     .locator("section")
-    .filter({ has: page.getByRole("heading", { name: "Text in image" }) });
+    .filter({ has: page.getByRole("heading", { name: "Text in Picture" }) });
 const copyButton = (page: Page) => section(page).getByRole("button", { name: "Copy", exact: true });
 const text = (page: Page) => section(page).locator(".sq-shell-image-text");
 const once = (page: Page) => section(page).getByText(ONCE);
@@ -107,7 +107,7 @@ test("a refused copy says so with the app's toast", async ({ page }) => {
     window.__refuseCopy = true;
   });
   await copyButton(page).click();
-  await expect(toast(page, "Could not copy.")).toBeVisible();
+  await expect(toast(page, "Could not copy")).toBeVisible();
   await expect(toast(page, "Copied the text")).toHaveCount(0);
   expect(await copied(page)).toEqual([]);
 });
@@ -122,13 +122,13 @@ test("Show all and Show less work by keyboard and keep the focus", async ({ page
       ).length,
     SEVEN,
   );
-  const more = section(page).getByRole("button", { name: `Show all · ${words} words` });
+  const more = section(page).getByRole("button", { name: `Show All · ${words} words` });
   const stopped = (await text(page).boundingBox())?.height ?? 0;
   // Five lines of the note's type (20 px each).
   expect(stopped).toBeCloseTo(100, 0);
   await more.focus();
   await page.keyboard.press("Enter");
-  const less = section(page).getByRole("button", { name: "Show less" });
+  const less = section(page).getByRole("button", { name: "Show Less" });
   await expect(less).toBeFocused();
   await expect(less).toHaveAttribute("aria-expanded", "true");
   await expect(text(page)).not.toHaveAttribute("data-stopped", "");
@@ -143,7 +143,7 @@ test("Show all and Show less work by keyboard and keep the focus", async ({ page
 
 test("a line that wraps past five lines is stopped too", async ({ page }) => {
   await openStory(page, "app-inspector--edit-text-wrapped");
-  await expect(section(page).getByRole("button", { name: /^Show all · \d+ words$/ })).toBeVisible();
+  await expect(section(page).getByRole("button", { name: /^Show All · \d+ words$/ })).toBeVisible();
   expect((await text(page).boundingBox())?.height ?? 0).toBeCloseTo(100, 0);
 });
 
@@ -160,7 +160,7 @@ test("the section arrives with analysis.ready, after Note and before Palette", a
   expect(await reads(page)).toBe(1);
   await expect(section(page).getByText("Reading the text in this picture…")).toHaveCount(0);
   const headings = await panel(page).getByRole("heading").allInnerTexts();
-  expect(headings.slice(-4)).toEqual(["Note", "Text in image", "Palette", "Details"]);
+  expect(headings.slice(-4)).toEqual(["Note", "Text in Picture", "Palette", "Details"]);
 });
 
 test("the line said once, closed, stays closed on another item and is stored", async ({ page }) => {
@@ -244,8 +244,8 @@ test("the line said once stays closed after the app starts again", async ({ page
 
 test("Show all and Show less act once on a double click and on a held Return", async ({ page }) => {
   await openStory(page, "app-inspector--edit-text");
-  const more = section(page).getByRole("button", { name: /^Show all · \d+ words$/ });
-  const less = section(page).getByRole("button", { name: "Show less" });
+  const more = section(page).getByRole("button", { name: /^Show All · \d+ words$/ });
+  const less = section(page).getByRole("button", { name: "Show Less" });
   await more.dblclick();
   // Guard: the second click must not fold it again; only its absence can be checked.
   await page.waitForTimeout(300);
@@ -295,7 +295,7 @@ test("text from outside stays text, in its own direction, inside the panel", asy
   expect(await p.textContent()).not.toMatch(/[\u202A-\u202E\u2066-\u2069\u200B\u200D]/);
   expect(await p.evaluate((el) => getComputedStyle(el).unicodeBidi)).toBe("plaintext");
   // The interface's own words keep their places: the title, then Copy at its right.
-  await expect(section(page).getByRole("heading")).toHaveText("Text in image");
+  await expect(section(page).getByRole("heading")).toHaveText("Text in Picture");
   const head = await section(page).getByRole("heading").boundingBox();
   const copy = await copyButton(page).boundingBox();
   expect((copy?.x ?? 0) > (head?.x ?? 0) + (head?.width ?? 0)).toBe(true);
@@ -316,9 +316,9 @@ test("text from outside stays text, in its own direction, inside the panel", asy
     });
   expect(await fits()).toBe(true);
   await section(page)
-    .getByRole("button", { name: /^Show all · [\d,]+ words$/ })
+    .getByRole("button", { name: /^Show All · [\d,]+ words$/ })
     .click();
-  await expect(section(page).getByRole("button", { name: "Show less" })).toBeVisible();
+  await expect(section(page).getByRole("button", { name: "Show Less" })).toBeVisible();
   expect(await fits()).toBe(true);
   // The tags no engine can name are left out; the others are named.
   await expect(section(page).locator(".sq-shell-text-muted")).toContainText(

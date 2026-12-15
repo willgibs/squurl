@@ -14,7 +14,7 @@ enum ReadTools {
     static let libraryInfo = Tool(
         name: "library_info", title: "Library info",
         description:
-            "Describe the open Squurl library: its name, how many items, collections and tags it holds, and this agent's own client id and permissions. \(dataNotice)",
+            "Describe the open Squurl library: its name, how many items, collections and tags it holds, and this agent’s own client id and permissions. \(dataNotice)",
         inputSchema: Schema.empty,
         outputSchema: Schema.object(
             [
@@ -55,7 +55,8 @@ enum ReadTools {
     /// `library.colors` as it is. No `dataNotice`: a list of colors carries nothing saved.
     static let libraryColors = Tool(
         name: "library_colors", title: "Library colors",
-        description: "The library's most common colors, at most 12, the most common first.",
+        description:
+            "The library’s main colors, at most 12, ordered by how much of its pictures each fills. Each comes with the number of pictures that have it.",
         inputSchema: Schema.empty,
         outputSchema: Schema.object(
             [
@@ -85,7 +86,7 @@ enum ReadTools {
     static let conditions: [String: JSON] = [
         "text": Schema.described(
             Schema.string(max: 500),
-            "Words to find, in any order: each must start a word of an item's title, note, author, file name, source, address, tag names, the text read in its picture or what its picture shows. Case is ignored, and so are accents in Latin, Greek, Cyrillic, Arabic and Hebrew. In Chinese, Japanese, Thai, Lao, Khmer and Myanmar, characters typed together must stand together in the item. Only white space is no filter; only punctuation finds nothing. Nothing is query syntax."
+            "Words to find, in any order: each must start a word of an item’s title, note, author, file name, source, address, tag names, the text read in its picture or what its picture shows. Case is ignored, and so are accents in Latin, Greek, Cyrillic, Arabic and Hebrew. In Chinese, Japanese, Thai, Lao, Khmer and Myanmar, characters typed together must stand together in the item. Only white space is no filter; only punctuation finds nothing. Nothing is query syntax."
         ),
         "tag": Schema.described(
             Schema.string(min: 1, max: 100), "Only items with the tag of this name."),
@@ -193,13 +194,13 @@ enum ReadTools {
     static let getItems = Tool(
         name: "get_items", title: "Get items",
         description:
-            "Fetch full records (title, note, a link's own url, the source it was found on, author, tags, collections, size, dates, the picture's palette, labels and analysis state) for up to 100 items by id. Set withImageText to also get the text Squurl read in each picture on this Mac. \(dataNotice)",
+            "Fetch full records (title, note, a link’s own url, the source it was found on, author, tags, collections, size, dates, the picture’s palette, labels and analysis state) for up to 100 items by id. Set withImageText to also get the text Squurl read in each picture on this Mac. \(dataNotice)",
         inputSchema: Schema.object(
             [
                 "ids": Schema.array(Schema.contract("ItemID"), min: 1, max: 100),
                 "withImageText": Schema.described(
                     Schema.boolean,
-                    "Also return the text read in each item's picture as imageText (at most 20,000 characters, cut at a line end; imageTextTruncated says when it was cut). Default false."
+                    "Also return the text read in each item’s picture as imageText (at most 20,000 characters, cut at a line end; imageTextTruncated says when it was cut). Default false."
                 ),
             ], required: ["ids"]),
         outputSchema: Schema.object(
@@ -226,7 +227,7 @@ enum ReadTools {
     static let findSimilar = Tool(
         name: "find_similar", title: "Find similar",
         description:
-            "Find saved items whose pictures look like the given item's picture: alike in layout, color and subject. It compares the pictures themselves and does not read words; to find words, use search_items. Returns up to limit short summaries, nearest first, each with its distance: 0 is the same look, 2 the opposite. Nothing is cut off, so judge by the distance. Conditions such as tag, collection or scope narrow which items are compared, as in search_items. \(dataNotice)",
+            "Find saved items whose pictures look like the given item’s picture: alike in layout, color and subject. It compares the pictures themselves and does not read words; to find words, use search_items. Returns up to limit short summaries, nearest first, each with its distance: 0 is the same look, 2 the opposite. Nothing is cut off, so judge by the distance. Conditions such as tag, collection or scope narrow which items are compared, as in search_items. \(dataNotice)",
         inputSchema: Schema.object(
             conditions.merging([
                 "id": Schema.described(
@@ -302,13 +303,13 @@ enum ReadTools {
     static let syncChanges = Tool(
         name: "sync_changes", title: "Read changes",
         description:
-            "Read the library's change feed after a cursor (from library_info's latestCursor or a previous call), to keep an outside copy in step. Hides this agent's own changes unless excludeOwn is false. \(dataNotice)",
+            "Read the library’s change feed after a cursor (from library_info’s latestCursor or a previous call), to keep an outside copy in step. Hides this agent’s own changes unless excludeOwn is false. \(dataNotice)",
         inputSchema: Schema.object([
             "cursor": Schema.contract("SyncCursor"),
             "entities": Schema.array(Schema.contract("ChangeEntity"), max: 12),
             "limit": Schema.integer(min: 1, max: 10000),
             "excludeOwn": Schema.described(
-                Schema.boolean, "Hide this agent's own changes (default true)."),
+                Schema.boolean, "Hide this agent’s own changes (default true)."),
         ]),
         outputSchema: Schema.object(
             ["changes": Schema.objects, "cursor": Schema.anyObject, "hasMore": Schema.boolean],
@@ -331,12 +332,12 @@ enum ReadTools {
     static let listActivity = Tool(
         name: "list_activity", title: "List activity",
         description:
-            "List recent activity in the library, newest first: each change, and what an app searched, read and looked at (counts only, in a read; a read cannot be undone); who did each, when, and the activity and batch ids that undo takes. Set mine to see only this agent's own. \(dataNotice)",
+            "List recent activity in the library, newest first: each change, and what an app searched, read and looked at (counts only, in a read; a read cannot be undone); who did each, when, and the activity and batch ids that undo takes. Set mine to see only this agent’s own. \(dataNotice)",
         inputSchema: Schema.object([
             "limit": Schema.integer(min: 1, max: 500),
             "before": Schema.contract("ActivityID"),
             "batchId": Schema.contract("BatchID"),
-            "mine": Schema.described(Schema.boolean, "Only this agent's own activities."),
+            "mine": Schema.described(Schema.boolean, "Only this agent’s own activities."),
         ]),
         outputSchema: Schema.object(
             ["activities": Schema.objects, "hasMore": Schema.boolean],

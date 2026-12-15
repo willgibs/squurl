@@ -1,6 +1,6 @@
 // The Inspector's "Similar" section (round 14, R14-1 A, w2; recipes §6 `.similar`): the four
 // pictures nearest to this one in the library, shown whole at 64 px on their own color, and
-// "More like this" at the title's right. Left out when the item has no picture or the core
+// "More Like This" at the title's right. Left out when the item has no picture or the core
 // answers no rows.
 import type { Item, ItemID } from "@squurl/api/types";
 import { hasPicture } from "@squurl/data";
@@ -67,7 +67,7 @@ export function InspectorSimilar({
           onClick={(e) => e.detail <= 1 && source.onMore(item.id)}
           onKeyDown={once}
         >
-          More like this
+          More Like This
         </button>
       </h3>
       <div className="sq-shell-similar-grid">

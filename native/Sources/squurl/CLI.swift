@@ -36,10 +36,10 @@ struct CLI: Sendable {
         }
     }
 
-    static let notOpen = "Squurl isn't open. Open Squurl to continue."
-    static let notPaired = "Squurl hasn't allowed the command line yet. Run `squurl pair`."
+    static let notOpen = "Squurl is not open. Open Squurl to continue."
+    static let notPaired = "Squurl has not allowed the command line yet. Run `squurl pair`."
     static let pairingTimeout =
-        "No answer in Squurl; the request stays in Settings → Agents. Run `squurl pair` again after allowing it."
+        "No answer in Squurl; the request stays in Settings › Agents. Run `squurl pair` again after allowing it."
     static let defaultScopes: [API.Scope] = [.read, .add, .organize]
 
     /// The sentence for a socket path no connection can use. A person's own Squurl falls back
@@ -49,7 +49,7 @@ struct CLI: Sendable {
     /// `SQUURL_SUPPORT` or `SQUURL_SOCKET` and have no fallback, also says what to set.
     static let pathTooLong: String = {
         let line =
-            "The command line can't reach Squurl: the path to its socket is longer than macOS allows (103 bytes)."
+            "The command line cannot reach Squurl: the path to its socket is longer than macOS allows (103 bytes)."
         #if DEBUG
             return line
                 + " Set \(DebugOverride.socket) to a shorter path, for the app and the command line alike."
@@ -176,7 +176,7 @@ struct CLI: Sendable {
             }
             let error =
                 object["error"] as? [String: Any]
-                ?? Self.apiError("INTERNAL", "Squurl sent an answer this tool can't read.")
+                ?? Self.apiError("INTERNAL", "Squurl sent an answer this tool cannot read.")
             let code = error["code"] as? String ?? "INTERNAL"
             if code == "LIBRARY_LOCKED", let wait = waits.popFirst() {
                 await sleep(wait)

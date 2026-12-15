@@ -60,7 +60,7 @@ test("the rail by keyboard", async ({ page, browserName }) => {
     await expect(link(name)).toBeFocused();
   }
   await page.keyboard.press("Shift+Tab");
-  await expect(settings(page).getByRole("button", { name: "Close settings" })).toBeFocused();
+  await expect(settings(page).getByRole("button", { name: "Close Settings" })).toBeFocused();
 });
 
 test("Show in Finder shows the library once, and is absent without the host's command", async ({
@@ -102,7 +102,7 @@ test("About opens squurl.com through the host", async ({ page }) => {
   await openStory(page, "app-settings-in-app--from-general");
   await toggleKey(page);
   await settings(page).getByRole("link", { name: "About" }).click();
-  await expect(settings(page)).toContainText("free, and stays on this Mac");
+  await expect(settings(page)).toContainText("Squurl is free and stays on this Mac");
   await settings(page).getByRole("link", { name: "squurl.com" }).click();
   await expect
     .poll(() => hostCalls(page, "openExternal"))
@@ -120,7 +120,7 @@ test("the card appears and goes with where the app runs from", async ({ page }) 
     }, p);
   await place("disk_image");
   await expect(card(page)).toHaveText(
-    "Move Squurl to ApplicationsIt is running from a temporary place, so browsers can’t reach it.Show in Finder",
+    "Move Squurl to ApplicationsIt is running from a temporary place, so browsers cannot reach it.Show in Finder",
   );
   await card(page).getByRole("button", { name: "Show in Finder" }).click();
   await expect.poll(() => hostCalls(page, "revealApp")).toHaveLength(1);
@@ -175,7 +175,7 @@ test("a control that asks for a page opens it, whatever page was open last", asy
   await page.locator("#sq-agents-acorn").click();
   await page
     .getByRole("dialog", { name: "Agents" })
-    .getByRole("button", { name: "Open Agents page" })
+    .getByRole("button", { name: "Open Agents Page" })
     .click();
   await expect(heading(page, "Agents")).toBeVisible();
   await expect(settings(page).getByRole("link", { name: "Agents" })).toHaveAttribute(
@@ -265,7 +265,7 @@ for (const where of ["translocated", "temporary", "disk_image"] as const) {
       document.dispatchEvent(new Event("visibilitychange"));
     }, where);
     await expect(card(page)).toHaveText(
-      "Move Squurl to ApplicationsIt is running from a temporary place, so browsers can’t reach it.Show in Finder",
+      "Move Squurl to ApplicationsIt is running from a temporary place, so browsers cannot reach it.Show in Finder",
     );
     // Guard: no second question may follow the first; only its absence can be checked.
     await page.waitForTimeout(200);
@@ -274,7 +274,7 @@ for (const where of ["translocated", "temporary", "disk_image"] as const) {
     ).toBe(1);
     const show = card(page).getByRole("button", { name: "Show in Finder" });
     await expect(show).toHaveAccessibleDescription(
-      "Move Squurl to Applications It is running from a temporary place, so browsers can’t reach it.",
+      "Move Squurl to Applications It is running from a temporary place, so browsers cannot reach it.",
     );
     await show.dblclick();
     await expect.poll(() => hostCalls(page, "revealApp")).toHaveLength(1);

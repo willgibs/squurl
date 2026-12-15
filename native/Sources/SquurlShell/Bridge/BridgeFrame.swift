@@ -88,7 +88,7 @@ public struct BridgeError: Error, Equatable, Codable, Sendable {
         BridgeError(code: "failed", message: message)
     }
     public static let forbidden = BridgeError(
-        code: "forbidden", message: "requests are only accepted from the interface's main frame")
+        code: "forbidden", message: "requests are only accepted from the interface’s main frame")
 
     /// Any error as a bridge error; non-bridge errors become `failed`.
     public static func from(_ error: any Error) -> BridgeError {

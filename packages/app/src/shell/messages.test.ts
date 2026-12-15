@@ -146,7 +146,7 @@ describe("the Trash's words", () => {
 
   it("counts what the Empty Trash question and the toast name", () => {
     expect(emptyTrashText(13)).toBe(
-      "All 13 items in the Trash will be deleted for good, including any an app moved there.",
+      "All 13 items in the Trash will be deleted forever, including any an app moved there.",
     );
     expect(deletedForever(3)).toBe("Deleted 3 items forever");
     expect(deletedForever(1)).toBe("Deleted 1 item forever");
@@ -325,9 +325,11 @@ describe("Settings' General and About words", () => {
 
   it("gives the version with its build, and without one when the app has none", () => {
     expect(aboutVersion("1.0.0", "214")).toBe(
-      "Version \u20681.0.0\u2069 (\u2068214\u2069) · free, and stays on this Mac",
+      "Version \u20681.0.0\u2069 (\u2068214\u2069) · Squurl is free and stays on this Mac",
     );
-    expect(aboutVersion("1.0.0")).toBe("Version \u20681.0.0\u2069 · free, and stays on this Mac");
+    expect(aboutVersion("1.0.0")).toBe(
+      "Version \u20681.0.0\u2069 · Squurl is free and stays on this Mac",
+    );
   });
 
   it("never lets a version or a build break or reorder the line", () => {
@@ -338,9 +340,9 @@ describe("Settings' General and About words", () => {
     expect(line?.startsWith("Version \u2068")).toBe(true);
     expect(aboutVersion("\u200B\n ")).toBeNull();
     expect(aboutVersion("1.0.0", "\u202E")).toBe(
-      "Version \u20681.0.0\u2069 · free, and stays on this Mac",
+      "Version \u20681.0.0\u2069 · Squurl is free and stays on this Mac",
     );
-    expect(aboutVersion("9".repeat(1024))?.length).toBeLessThan(80);
+    expect(aboutVersion("9".repeat(1024))?.length).toBeLessThan(90);
   });
 });
 
@@ -348,15 +350,15 @@ describe("a collection an agent app changed (round 12, board 1, w7 to w9)", () =
   const iso = (s: string) => `${String.fromCodePoint(0x2068)}${s}${String.fromCodePoint(0x2069)}`;
   it("says how long ago inside a sentence, moving by whole minutes", () => {
     expect(addedAgo(59_999)).toBe("just now");
-    expect(addedAgo(60_000)).toBe("a minute ago");
-    expect(addedAgo(119_999)).toBe("a minute ago");
+    expect(addedAgo(60_000)).toBe("1 minute ago");
+    expect(addedAgo(119_999)).toBe("1 minute ago");
     expect(addedAgo(2 * 60_000)).toBe("2 minutes ago");
-    expect(addedAgo(60 * 60_000)).toBe("an hour ago");
+    expect(addedAgo(60 * 60_000)).toBe("1 hour ago");
     expect(addedAgo(3 * 60 * 60_000)).toBe("3 hours ago");
   });
   it("words the line and the dot with the app's name isolated", () => {
-    expect(collectionAdded("Claude Desktop", 12, "a minute ago")).toBe(
-      `${iso("Claude Desktop")} added 12 items here a minute ago.`,
+    expect(collectionAdded("Claude Desktop", 12, "1 minute ago")).toBe(
+      `${iso("Claude Desktop")} added 12 items here 1 minute ago.`,
     );
     expect(collectionAdded("Cursor", 1, "just now")).toBe(
       `${iso("Cursor")} added 1 item here just now.`,
@@ -365,11 +367,11 @@ describe("a collection an agent app changed (round 12, board 1, w7 to w9)", () =
     expect(collectionDot("Cursor", false)).toBe(`Changed by ${iso("Cursor")}`);
   });
   it("words the line and the tooltip of the From chip, with one item and twelve", () => {
-    expect(collectionAddedThese("Claude Desktop", 12, "a minute ago")).toBe(
-      `${iso("Claude Desktop")} added these 12 items a minute ago.`,
+    expect(collectionAddedThese("Claude Desktop", 12, "1 minute ago")).toBe(
+      `${iso("Claude Desktop")} added these 12 items 1 minute ago.`,
     );
-    expect(collectionAddedThese("Claude Desktop", 1, "a minute ago")).toBe(
-      `${iso("Claude Desktop")} added this item a minute ago.`,
+    expect(collectionAddedThese("Claude Desktop", 1, "1 minute ago")).toBe(
+      `${iso("Claude Desktop")} added this item 1 minute ago.`,
     );
     const at = Date.UTC(2026, 11, 14, 14, 20);
     expect(batchChipTip("Claude Desktop", 12, at, "UTC", "en-US").replace(/\s/g, " ")).toBe(
@@ -397,13 +399,13 @@ describe("a collection an agent app changed (round 12, board 1, w7 to w9)", () =
     expect(collectionAdded(bad, 3, "just now")).toMatch(/ added 3 items here just now\.$/);
     // A look-alike stays as it is (the Agents page shortens, it does not judge letters).
     expect(collectionDot("Сlaude", false)).toBe(`Changed by ${iso("Сlaude")}`);
-    expect(collectionAdded("", 2, "a minute ago")).toBe(
-      `${iso("Unnamed app")} added 2 items here a minute ago.`,
+    expect(collectionAdded("", 2, "1 minute ago")).toBe(
+      `${iso("Unnamed app")} added 2 items here 1 minute ago.`,
     );
   });
 });
 
-describe("Copy details", () => {
+describe("Copy Details", () => {
   const full = {
     app: { version: "1.0.0", build: "214" },
     macOS: "26.7",
@@ -416,7 +418,7 @@ describe("Copy details", () => {
         "Squurl 1.0.0 (214)",
         "macOS 26.7",
         "Core API 1.0.0",
-        `Saves: ${(1284).toLocaleString()}`,
+        `Items: ${(1284).toLocaleString()}`,
         "Collections: 12",
         "Tags: 40",
         "Library size: 4.2 GB",
@@ -482,15 +484,15 @@ describe("open-source licenses", () => {
 
 describe("a video that cannot be played", () => {
   it("says one sentence, with the curly apostrophe", () => {
-    expect(CANNOT_PLAY).toBe("This video can\u2019t be played here.");
+    expect(CANNOT_PLAY).toBe("This video cannot be played here.");
   });
   it("names the default app once the host answers, as the card's menu does", () => {
     expect(openFileWords(true, "QuickTime Player")).toBe("Open in QuickTime Player");
   });
   it("reads Open in default app until the host answers, or when it has no name", () => {
-    expect(openFileWords(true, undefined)).toBe("Open in default app");
-    expect(openFileWords(true, null)).toBe("Open in default app");
-    expect(openFileWords(true, " \u200b ")).toBe("Open in default app");
+    expect(openFileWords(true, undefined)).toBe("Open in Default App");
+    expect(openFileWords(true, null)).toBe("Open in Default App");
+    expect(openFileWords(true, " \u200b ")).toBe("Open in Default App");
   });
   it("has no button when the host cannot open a file", () => {
     expect(openFileWords(false, "QuickTime Player")).toBeNull();
@@ -513,11 +515,11 @@ describe("a video that cannot be played", () => {
 
 describe("a missing file (lane MF1)", () => {
   it("says one save and several in the brief's words, curly apostrophes and all", () => {
-    expect(m.missingWords(1)).toBe("The file for this save is missing.");
-    expect(m.missingWords(2)).toBe("The files for these saves are missing.");
-    expect(m.missingWords(40)).toBe("The files for these saves are missing.");
+    expect(m.missingWords(1)).toBe("The file for this item is missing.");
+    expect(m.missingWords(2)).toBe("The files for these items are missing.");
+    expect(m.missingWords(40)).toBe("The files for these items are missing.");
     expect(m.FILE_MISSING_PANEL).toBe(
-      "The file for this save is missing. Add the same file again to put it back.",
+      "The file for this item is missing. Add the same file again to put it back.",
     );
     expect(m.FILE_FOUND).toBe("Found. Squurl copied it back into its library.");
   });

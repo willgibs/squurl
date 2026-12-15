@@ -337,7 +337,7 @@ public final class InboxImporter: Sendable {
         defer { session.close() }
         guard let body = try? JSONEncoder().encode(API.JSONValue.object(params)) else {
             return .failed(
-                SpoolFailure(API.ErrorCode.invalid.rawValue, "The entry's params do not encode."))
+                SpoolFailure(API.ErrorCode.invalid.rawValue, "The entry’s params do not encode."))
         }
         var request = Data(
             #"{"v":1,"id":"inbox-\#(id.prefix(58))","command":"\#(command.rawValue)","params":"#
@@ -397,7 +397,7 @@ public final class InboxImporter: Sendable {
     }
 
     private static let unreadable = Outcome.failed(
-        SpoolFailure(API.ErrorCode.internal.rawValue, "The core's answer could not be read."))
+        SpoolFailure(API.ErrorCode.internal.rawValue, "The core’s answer could not be read."))
 
     private static func outcome(of error: API.ApiError) -> Outcome {
         if error.code == .libraryLocked || error.retryable == true { return .retry(error) }

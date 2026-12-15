@@ -185,7 +185,7 @@ final class FileIntake {
         return Task {
             let (files, missing) = await Self.gather(arrived.stream, expected: expected, in: folder)
             timer.cancel()
-            if missing > 0 { log.info("a drop's promised files did not all arrive") }
+            if missing > 0 { log.info("a drop’s promised files did not all arrive") }
             return Kept(files: files, release: token, missing: missing)
         }
     }

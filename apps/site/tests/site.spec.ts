@@ -770,7 +770,7 @@ test("Cmd+K in the handed-over app opens its palette; Escape closes it before gi
   const frame = await demoFrame(page);
   const box = await page.locator(".window").boundingBox();
   if (!box) throw new Error("no window");
-  const palette = frame.getByRole("dialog", { name: "Command palette" });
+  const palette = frame.getByRole("dialog", { name: "Command Palette" });
 
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 3);
   await expect(page.locator(".window[data-active]")).toHaveCount(1);

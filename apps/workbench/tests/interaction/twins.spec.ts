@@ -49,7 +49,7 @@ test("Rename sends once, the name changes once the core confirms, and the line g
   const dialog = page.getByRole("dialog", { name: "Rename this Claude Code" });
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText(
-    "The new name shows on this page, in the activity list and while the app works. The app isn’t told.",
+    "The new name shows on this page, in the activity list and while the app works. The app is not told.",
   );
   await expect(dialog.getByText(/^Paired [A-Z][a-z]{2} \d{1,2} · Read$/)).toBeVisible();
   const field = dialog.getByRole("textbox", { name: "Name" });

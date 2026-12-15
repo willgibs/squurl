@@ -150,7 +150,7 @@ export function Palette({
     if (text && saves.items && saves.items.length > 0) {
       out.push({
         id: "saves",
-        label: "Saves",
+        label: "Items",
         options: saves.items.map((item): PaletteOption => {
           const id = `save:${item.id}`;
           run.set(id, () => openItem(item.id));
@@ -187,7 +187,7 @@ export function Palette({
             return {
               id,
               title: clean(c.name),
-              subtitle: `Collection · ${plural(c.itemCount, "save")}`,
+              subtitle: `Collection · ${plural(c.itemCount, "item")}`,
               leading: (
                 <PaletteTile>
                   <RailMosaic colors={[cell(0), cell(1), cell(2), cell(3)]} />
@@ -214,7 +214,7 @@ export function Palette({
             return {
               id,
               title: clean(t.name),
-              subtitle: `Tag · ${plural(t.itemCount, "save")}`,
+              subtitle: `Tag · ${plural(t.itemCount, "item")}`,
               leading: (
                 <PaletteTile>
                   <Icon icon={TagIcon} size={18} />
@@ -306,7 +306,7 @@ export function Palette({
       {...(onFocusLost ? { onFocusLost } : {})}
       // UNDRAWN: the field's placeholder and the no-results line.
       // With chips in the field there is no room for it (NOT DRAWN: w9 always has words).
-      placeholder={cond.hasChips ? "" : "Search saves, collections, tags and commands"}
+      placeholder={cond.hasChips ? "" : "Search items, collections, tags and commands"}
       emptyText={text && saves.items ? `No results for “${cleanUntrustedText(text, 60)}”` : null}
       chips={cond.chips}
       onInputKeyDown={cond.onInputKeyDown}

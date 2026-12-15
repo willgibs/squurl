@@ -1,4 +1,4 @@
-// Round 17's panel: the two rows, the capture, Show in Squurl, Open Squurl and the saves waiting.
+// Round 17's panel: the two rows, the capture, Show in Squurl, Open Squurl and the items waiting.
 import { RequestEnvelope } from "@squurl/api";
 import { describe, expect, test } from "vitest";
 import { type CaptureFn, JPEG_QUALITY, MAX_BASE64, takePicture, validThumb } from "./capture.ts";
@@ -49,7 +49,7 @@ describe("what the panel shows", () => {
     const view = viewFor({ last: undefined, connection: "connected" });
     expect(view.rows).toBe("on");
     expect(view.title).toBe("");
-    expect(view.lines).toEqual(["Saves go to your Inbox in Squurl, on this Mac."]);
+    expect(view.lines).toEqual(["Items go to your Inbox in Squurl, on this Mac."]);
     expect(view.actions).toEqual([]);
     expect(view.foot).toBe("To save one image or link, right-click it.");
   });
@@ -97,10 +97,10 @@ describe("what the panel shows", () => {
     ).toEqual(["open"]);
   });
 
-  test("Squurl closed with saves waiting: the count, its line, Open Squurl, the rows working", () => {
+  test("Squurl closed with items waiting: the count, its line, Open Squurl, the rows working", () => {
     const view = viewFor({ last: undefined, connection: "closed", waiting: 3 });
     expect(view.status).toEqual({ text: "Squurl is closed", on: false });
-    expect(view.title).toBe("3 saves waiting");
+    expect(view.title).toBe("3 items waiting");
     expect(view.lines).toEqual(["Squurl is closed. They arrive in your Inbox when it opens."]);
     expect(view.actions).toEqual(["open"]);
     expect(view.rows).toBe("on");
@@ -115,25 +115,25 @@ describe("what the panel shows", () => {
     expect(queued.row?.name).toBe(TITLE);
     expect(queued.actions).toEqual(["open"]);
     expect(viewFor({ last: undefined, connection: "closed", waiting: 1 }).title).toBe(
-      "1 save waiting",
+      "1 item waiting",
     );
     // None waiting: the closed header over the idle line, as built.
     const none = viewFor({ last: undefined, connection: "closed", waiting: 0 });
-    expect(none.lines).toEqual(["Saves go to your Inbox in Squurl, on this Mac."]);
+    expect(none.lines).toEqual(["Items go to your Inbox in Squurl, on this Mac."]);
     expect(none.actions).toEqual([]);
   });
 
   test("the count's words", () => {
-    expect(waitingTitle(1)).toBe("1 save waiting");
-    expect(waitingTitle(2)).toBe("2 saves waiting");
-    expect(waitingTitle(40)).toBe("40 saves waiting");
+    expect(waitingTitle(1)).toBe("1 item waiting");
+    expect(waitingTitle(2)).toBe("2 items waiting");
+    expect(waitingTitle(40)).toBe("40 items waiting");
   });
 
   test("a browser's own page: both rows dimmed and the round's line", () => {
     const view = viewFor({ last: capture("capture"), connection: "connected", tab: "other" });
     expect(view.rows).toBe("off");
     expect(view.title).toBe("");
-    expect(view.lines).toEqual(["This is one of the browser’s own pages. Squurl can’t save it."]);
+    expect(view.lines).toEqual(["This is one of the browser’s own pages. Squurl cannot save it."]);
     expect(view.row).toBeUndefined();
   });
 
@@ -155,13 +155,13 @@ describe("what the panel shows", () => {
   test("the three capture failures, in the built failure form with Try again", () => {
     const failed = (reason: NonNullable<LastSave["reason"]>) =>
       viewFor({ last: capture("capture", { phase: "failed", reason }), connection: "connected" });
-    expect(failed("capture_refused").title).toBe("Couldn’t capture this page");
+    expect(failed("capture_refused").title).toBe("Could not capture this page");
     expect(failed("capture_refused").lines).toEqual([
-      "The browser didn’t allow a picture of this page.",
+      "The browser did not allow a picture of this page.",
     ]);
     expect(failed("capture_too_large").lines).toEqual(["This page is too large to capture."]);
-    expect(failed("timeout").title).toBe("Couldn’t capture this page");
-    expect(failed("timeout").lines).toEqual(["Squurl didn’t answer in time."]);
+    expect(failed("timeout").title).toBe("Could not capture this page");
+    expect(failed("timeout").lines).toEqual(["Squurl did not answer in time."]);
     expect(failed("timeout").actions[0]).toBe("retry");
   });
 });
@@ -258,7 +258,7 @@ describe("the capture", () => {
   });
 });
 
-describe("Save this page", () => {
+describe("Save This Page", () => {
   test("builds the same request as the menu's Save page to Squurl", () => {
     const menu = { pageUrl: PAGE.pageUrl, srcUrl: undefined, linkUrl: undefined };
     expect(buildSave("page", PAGE, TITLE, "x-1")).toEqual(buildSave("page", menu, TITLE, "x-1"));

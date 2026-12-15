@@ -181,7 +181,7 @@ struct RegistryFiles {
         let data = try registry.encoded()
         guard data.count <= Registry.maxFileBytes else {
             throw ServiceError(
-                .conflict, "Squurl's list of connected apps is full.",
+                .conflict, "Squurl’s list of paired apps is full.",
                 details: ["reason": .string("registry_full")])
         }
         try folder().write(data, to: Self.registryName)

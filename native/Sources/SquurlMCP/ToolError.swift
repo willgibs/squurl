@@ -22,26 +22,27 @@ struct ToolError: Error, Sendable {
     // MARK: Sentences (docs/protocols/mcp.md, "Errors")
 
     enum Sentence {
-        static let appNotRunning = "Squurl isn't open. Ask the user to open Squurl, then try again."
+        static let appNotRunning =
+            "Squurl is not open. Ask the user to open Squurl, then try again."
         static let pairingPending =
             "Squurl needs the user to allow this agent. A prompt is showing in Squurl."
         static let notAllowed =
-            "Squurl hasn't allowed this agent. The user can change this in Squurl Settings → Agents."
-        static let noIdentity = "Set up this agent in Squurl Settings → Agents."
+            "Squurl has not allowed this agent. The user can change this in Squurl Settings › Agents."
+        static let noIdentity = "Set up this agent in Squurl Settings › Agents."
         static let paused = "The user has paused agent access in Squurl."
         static let scopeDenied =
-            "Squurl hasn't given this agent permission for that. The user can change this in Squurl Settings → Agents."
+            "Squurl has not given this agent permission for that. The user can change this in Squurl Settings › Agents."
         static let invalid = "Squurl refused the arguments; see the issues."
-        static let notApplied = "Squurl couldn't apply that; see the reason."
+        static let notApplied = "Squurl could not apply that; see the reason."
         static let cursorExpired = "The search moved on; run it again without a cursor."
         static let locked = "Squurl is busy; try again shortly."
         static let unknownCommand =
-            "This version of Squurl doesn't support that yet; the user may need to update Squurl."
+            "This version of Squurl does not support that yet; the user may need to update Squurl."
         static let internalError = "Something went wrong in Squurl."
     }
 
     static let appNotRunning = ToolError(
-        sentence: Sentence.appNotRunning, code: "APP_NOT_RUNNING", message: "Squurl isn't open.",
+        sentence: Sentence.appNotRunning, code: "APP_NOT_RUNNING", message: "Squurl is not open.",
         retryable: true)
 
     static let noIdentity = ToolError(
@@ -68,7 +69,7 @@ struct ToolError: Error, Sendable {
     static func scopeDenied(_ scope: String) -> ToolError {
         ToolError(
             sentence: Sentence.scopeDenied, code: "SCOPE_DENIED",
-            message: "This agent doesn't have the \(scope) permission in Squurl.",
+            message: "This agent does not have the \(scope) permission in Squurl.",
             details: ["scope": .string(scope)])
     }
 

@@ -75,7 +75,7 @@ test("the address and the found-on site ask the host, once per press", async ({ 
   expect(await opened(page)).toEqual([]);
 });
 
-for (const name of ["Open link", "Open page it was found on", "Copy link address"]) {
+for (const name of ["Open Link", "Open Page It Was Found On", "Copy Link Address"]) {
   test(`"${name}" asks once on a double click or a held Return`, async ({ page }) => {
     await openStory(page, "app-link-address--menu-found-on-a-page");
     await item(page, name).dblclick();
@@ -93,12 +93,12 @@ for (const name of ["Open link", "Open page it was found on", "Copy link address
 test("a refused open or copy says so in a toast", async ({ page }) => {
   await openStory(page, "app-link-address--menu-found-on-a-page");
   await mock(page, { refuse: "openExternal" });
-  await item(page, "Open link").click();
-  await expect(toast(page, "Could not open the link.")).toBeVisible();
+  await item(page, "Open Link").click();
+  await expect(toast(page, "Could not open the link")).toBeVisible();
   await mock(page, { refuse: "copyText" });
   await page.getByRole("option").first().click({ button: "right" });
-  await item(page, "Copy link address").click();
-  await expect(toast(page, "Could not copy.")).toBeVisible();
+  await item(page, "Copy Link Address").click();
+  await expect(toast(page, "Could not copy")).toBeVisible();
   expect(await opened(page)).toEqual([]);
 });
 
@@ -126,7 +126,7 @@ test("Show in Finder sits under the file name and asks the host once per press",
 
   await mock(page, { refuse: "reveal" });
   await reveal.click();
-  await expect(toast(page, "Could not show the file in Finder.")).toBeVisible();
+  await expect(toast(page, "Could not show the file in Finder")).toBeVisible();
 });
 
 test("no Show in Finder where the host cannot show files", async ({ page }) => {
@@ -145,8 +145,8 @@ test("Connect an app: Copy asks the host; a refusal is said once, in the panel",
   await openStory(page, "app-settings-in-app--paired");
   await page.keyboard.press("ControlOrMeta+,");
   const settings = page.getByRole("dialog", { name: "Settings" });
-  await settings.getByRole("button", { name: "Connect an app" }).click();
-  const panel = page.getByRole("dialog", { name: "Connect an app" });
+  await settings.getByRole("button", { name: "Connect an App" }).click();
+  const panel = page.getByRole("dialog", { name: "Connect an App" });
   const text = await panel.locator("pre").textContent();
   const copy = panel.getByRole("button", { name: "Copy", exact: true });
   await copy.click();
@@ -161,7 +161,7 @@ test("Connect an app: Copy asks the host; a refusal is said once, in the panel",
   // The panel's line says it; no toast says it again.
   expect(await calls(page)).toHaveLength(2);
   await page.clock.runFor(500);
-  await expect(toast(page, "Could not copy.")).toHaveCount(0);
+  await expect(toast(page, "Could not copy")).toHaveCount(0);
 });
 
 test("Connect an app: Copy asks once on a double click or a held Return", async ({ page }) => {
@@ -169,8 +169,8 @@ test("Connect an app: Copy asks once on a double click or a held Return", async 
   await openStory(page, "app-settings-in-app--paired");
   await page.keyboard.press("ControlOrMeta+,");
   const settings = page.getByRole("dialog", { name: "Settings" });
-  await settings.getByRole("button", { name: "Connect an app" }).click();
-  const panel = page.getByRole("dialog", { name: "Connect an app" });
+  await settings.getByRole("button", { name: "Connect an App" }).click();
+  const panel = page.getByRole("dialog", { name: "Connect an App" });
   const copy = panel.getByRole("button", { name: "Copy", exact: true });
   await copy.dblclick();
   expect(await calls(page)).toHaveLength(1);

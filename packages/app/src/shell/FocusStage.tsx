@@ -558,10 +558,10 @@ export function FocusStage(props: FocusStageProps): ReactElement {
           </MenuItem>
           <MenuSeparator />
           <MenuItem shortcut="⌘+" onClick={said(() => step(1))}>
-            Zoom in
+            Zoom In
           </MenuItem>
           <MenuItem shortcut="⌘−" onClick={said(() => step(-1))}>
-            Zoom out
+            Zoom Out
           </MenuItem>
         </MenuContent>
       </Menu>
@@ -740,9 +740,9 @@ export function FocusStage(props: FocusStageProps): ReactElement {
           aria-label="Zoom"
           {...hold}
         >
-          <Tooltip content="Zoom out" keys={["⌘", "−"]}>
+          <Tooltip content="Zoom Out" keys={["⌘", "−"]}>
             <IconButton
-              label="Zoom out"
+              label="Zoom Out"
               tone="on-glass"
               aria-disabled={near(v.k, fit) || off || undefined}
               onClick={said(() => step(-1))}
@@ -758,9 +758,9 @@ export function FocusStage(props: FocusStageProps): ReactElement {
             100%
           </button>
           {r.on === "readout" && r.after ? readoutButton : null}
-          <Tooltip content="Zoom in" keys={["⌘", "+"]}>
+          <Tooltip content="Zoom In" keys={["⌘", "+"]}>
             <IconButton
-              label="Zoom in"
+              label="Zoom In"
               tone="on-glass"
               aria-disabled={v.k >= 8 - 1e-6 || off || undefined}
               onClick={said(() => step(1))}

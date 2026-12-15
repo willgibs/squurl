@@ -13,7 +13,7 @@ describe("browserLine", () => {
     const save = "2026-11-30T14:02:00.000Z";
     expect(
       browserLine({ ...chrome, enabled: true, extensionSeenAt: seen, lastSaveAt: save }, at),
-    ).toBe(`Extension connected · last save today at ${timeOfDay(Date.parse(save), "UTC")}`);
+    ).toBe(`Extension connected · last saved today at ${timeOfDay(Date.parse(save), "UTC")}`);
   });
 
   it("on and connected, with a save on another day: that day, as the Agents page writes it", () => {
@@ -22,7 +22,7 @@ describe("browserLine", () => {
       { ...chrome, enabled: true, extensionSeenAt: seen, lastSaveAt: save },
       at,
     );
-    expect(line).toBe(`Extension connected · last save ${lastUsed(save, now, "UTC")}`);
+    expect(line).toBe(`Extension connected · last saved ${lastUsed(save, now, "UTC")}`);
     expect(line).not.toContain("today");
   });
 
@@ -65,7 +65,7 @@ describe("browserLine", () => {
     const blocked = { ...at, blocked: true };
     expect(
       browserLine({ ...chrome, enabled: true, extensionSeenAt: seen, lastSaveAt: seen }, blocked),
-    ).toBe("Can’t connect while Squurl runs from a temporary place");
+    ).toBe("Cannot connect while Squurl runs from a temporary place");
     // w6 draws the browser that never connected (Tern) with its own line, not the reason.
     expect(browserLine({ ...chrome, enabled: true }, blocked)).toBe(
       "No extension found. Install it from the browser’s store, then come back.",

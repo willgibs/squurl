@@ -84,7 +84,7 @@ test("at 720 a feed that cannot be read, and no apps paired, stand under Paired 
   page,
 }) => {
   await open(page, "agents-narrow-feed-unreadable", 720);
-  await expect(recent(page).getByRole("button", { name: "Try again" })).toBeVisible();
+  await expect(recent(page).getByRole("button", { name: "Try Again" })).toBeVisible();
   expect((await box(recent(page))).y).toBeGreaterThanOrEqual((await box(paired(page))).bottom);
 
   await open(page, "agents-narrow-no-apps", 720);

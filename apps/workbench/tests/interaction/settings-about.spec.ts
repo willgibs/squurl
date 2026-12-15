@@ -37,7 +37,7 @@ test("About shows Credits: the licenses row, squurl.com, and the Details box", a
   await openStory(page, "app-settings--about");
   const s = settings(page);
   await expect(s.getByRole("heading", { name: "Credits", level: 2 })).toBeVisible();
-  await expect(s.getByRole("button", { name: /^Open-source licenses/ })).toContainText(
+  await expect(s.getByRole("button", { name: /^Open-Source Licenses/ })).toContainText(
     "The libraries Squurl is built with, and their licenses.",
   );
   await expect(s.getByRole("link", { name: /squurl\.com/ })).toBeVisible();
@@ -45,16 +45,16 @@ test("About shows Credits: the licenses row, squurl.com, and the Details box", a
   await expect(s).toContainText(
     "The versions and counts to send when something goes wrong. Nothing in them says who you are.",
   );
-  await expect(s.getByRole("button", { name: "Copy details" })).toBeEnabled();
+  await expect(s.getByRole("button", { name: "Copy Details" })).toBeEnabled();
 });
 
 test("the licenses open in place; a row unfolds and folds by click and by Return; Back and Escape return focus to the row", async ({
   page,
 }) => {
   await openStory(page, "app-settings--about");
-  const opener = rowOf(page, "Open-source licenses");
+  const opener = rowOf(page, "Open-Source Licenses");
   await opener.click();
-  await expect(heading(page, "Open-source licenses")).toBeFocused();
+  await expect(heading(page, "Open-Source Licenses")).toBeFocused();
   await expect(settings(page)).toContainText("Choose one to read it.");
   await expect(settings(page)).toContainText(
     "17 libraries. The list is made from the app’s own build.",
@@ -83,7 +83,7 @@ test("the licenses open in place; a row unfolds and folds by click and by Return
   await expect(heading(page, "Squurl")).toBeVisible();
   await expect(opener).toBeFocused();
   await opener.press("Enter");
-  await expect(heading(page, "Open-source licenses")).toBeFocused();
+  await expect(heading(page, "Open-Source Licenses")).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(heading(page, "Squurl")).toBeVisible();
   await expect(opener).toBeFocused();
@@ -122,7 +122,7 @@ test("a file with no packages leaves the box out and counts none", async ({ page
 test("without the host member the licenses row is absent", async ({ page }) => {
   await openStory(page, "app-settings--about-no-licenses");
   await expect(settings(page).getByRole("heading", { name: "Credits", level: 2 })).toBeVisible();
-  await expect(settings(page).getByRole("button", { name: /^Open-source licenses/ })).toHaveCount(
+  await expect(settings(page).getByRole("button", { name: /^Open-Source Licenses/ })).toHaveCount(
     0,
   );
   await expect(settings(page).getByRole("link", { name: /squurl\.com/ })).toBeVisible();
@@ -133,7 +133,7 @@ test("Copy details copies the expected text once, reads Copied, then Copy detail
 }) => {
   await recordClipboard(page);
   await openStory(page, "app-settings--about-real-copy");
-  const button = settings(page).getByRole("button", { name: "Copy details" });
+  const button = settings(page).getByRole("button", { name: "Copy Details" });
   const t0 = await page.evaluate(() => Date.now());
   await page.clock.pauseAt(t0 + 5000);
   await button.focus();
@@ -149,7 +149,7 @@ test("Copy details copies the expected text once, reads Copied, then Copy detail
   expect(lines[0]).toMatch(/^Squurl \S+( \(\S+\))?$/);
   expect(lines[1]).toBe("macOS 26.7");
   expect(lines[2]).toMatch(/^Core API \d+\.\d+\.\d+$/);
-  expect(lines[3]).toMatch(/^Saves: [\d,]+$/);
+  expect(lines[3]).toMatch(/^Items: [\d,]+$/);
   expect(lines[4]).toMatch(/^Collections: [\d,]+$/);
   expect(lines[5]).toMatch(/^Tags: [\d,]+$/);
   expect(lines.slice(6).every((l) => /^Library size: \S+ \S+$/.test(l))).toBe(true);
@@ -158,7 +158,7 @@ test("Copy details copies the expected text once, reads Copied, then Copy detail
   await page.clock.runFor(1900);
   await expect(done).toBeVisible();
   await page.clock.runFor(200);
-  await expect(settings(page).getByRole("button", { name: "Copy details" })).toBeVisible();
+  await expect(settings(page).getByRole("button", { name: "Copy Details" })).toBeVisible();
   await page.clock.resume();
   expect(await copied(page)).toHaveLength(1);
 });
@@ -166,7 +166,7 @@ test("Copy details copies the expected text once, reads Copied, then Copy detail
 test("a double click on Copy details copies once", async ({ page }) => {
   await recordClipboard(page);
   await openStory(page, "app-settings--about-real-copy");
-  const button = settings(page).getByRole("button", { name: "Copy details" });
+  const button = settings(page).getByRole("button", { name: "Copy Details" });
   await button.dblclick();
   const done = settings(page).getByRole("button", { name: "Copied", exact: true });
   await expect(done).toBeVisible();
@@ -181,7 +181,7 @@ test("a double click on Copy details copies once", async ({ page }) => {
 test("a refused copy leaves the button as it was", async ({ page }) => {
   await recordClipboard(page, "refuses-all");
   await openStory(page, "app-settings--about-real-copy");
-  const button = settings(page).getByRole("button", { name: "Copy details" });
+  const button = settings(page).getByRole("button", { name: "Copy Details" });
   await button.click();
   await expect(button).toBeVisible();
   await expect(settings(page).getByRole("button", { name: "Copied", exact: true })).toHaveCount(0);
@@ -214,7 +214,7 @@ test("in the narrowest About the version line breaks only between its two facts"
   const words = await settings(page)
     .locator(".sq-settings-about-version")
     .evaluate((el) => (el.textContent ?? "").replace(/[\u2066-\u2069]/g, ""));
-  expect(words).toBe("Version 1.0.0 (214) · free, and stays on this Mac");
+  expect(words).toBe("Version 1.0.0 (214) · Squurl is free and stays on this Mac");
 });
 
 test("a license reads in paragraphs: no line of the text begins with an indent", async ({
@@ -248,7 +248,7 @@ const versionLine = (page: Page) =>
       parts,
     };
   });
-const WHOLE = "Version \u20681.0.0\u2069 (\u2068214\u2069) · free, and stays on this Mac";
+const WHOLE = "Version \u20681.0.0\u2069 (\u2068214\u2069) · Squurl is free and stays on this Mac";
 
 test("About's line at the narrowest width breaks between its facts with no separator on either line", async ({
   page,

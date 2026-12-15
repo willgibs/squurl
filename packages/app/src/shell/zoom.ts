@@ -183,7 +183,7 @@ export const percent = (k: number): string => `${Math.round(k * 100)}%`;
 export function readout(k: number, n: Size, s: Stage): Readout {
   if (near(k, fitScale(n, s))) return { on: "fit" };
   if (near(k, 1)) return { on: "100" };
-  const text = isTall(n) && near(k, fitWidthScale(n, s)) ? "Fit width" : percent(k);
+  const text = isTall(n) && near(k, fitWidthScale(n, s)) ? "Fit Width" : percent(k);
   return { on: "readout", text, after: k > 1 };
 }
 

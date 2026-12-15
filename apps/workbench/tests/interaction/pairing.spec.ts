@@ -62,7 +62,7 @@ test("a request shows the panel with Read chosen and focus off Allow", async ({ 
   await armed(page, "Claude Desktop");
   await expect(panel(page)).toContainText("Through Squurl’s built-in MCP server, on this Mac");
   // Boards are not in 1.0, so Read names what an app can see today.
-  await expect(panel(page)).toContainText("See saves, collections and tags");
+  await expect(panel(page)).toContainText("See items, collections and tags");
   await expect(radio(page, "Read")).toHaveAttribute("aria-checked", "true");
   await expect(radio(page, "Read")).toBeFocused();
   await expect(allow(page)).not.toBeFocused();
@@ -223,7 +223,7 @@ test("a name an active app already has adds one line under the caption; a new na
   });
   await armed(page, "Cursor");
   await expect(line(page)).toHaveText(
-    "An app named Cursor is already paired. If you didn’t just add it again, choose Don’t Allow.",
+    "An app named Cursor is already paired. If you did not just add it again, choose Don’t Allow.",
   );
   await expect(panel(page)).toHaveAccessibleDescription(/An app named Cursor is already paired/);
 });

@@ -1255,7 +1255,7 @@ export const handlers: Handlers = {
       level.length !== p.ids.length ||
       level.some((c) => !named.has(c.id))
     ) {
-      throw new MockError("CONFLICT", "ids are not exactly that level's collections", {
+      throw new MockError("CONFLICT", "ids are not exactly that level’s collections", {
         reason: "siblings_changed",
       });
     }

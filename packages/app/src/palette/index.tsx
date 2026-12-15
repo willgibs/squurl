@@ -48,7 +48,7 @@ export function ShellPalette(props: ShellPaletteProps): ReactElement | null {
   usePaletteCommands([
     {
       id: "palette.open",
-      label: "Command palette",
+      label: "Command Palette",
       shortcut: ["⌘", "K"],
       icon: Command,
       available: () => !openRef.current,

@@ -34,7 +34,7 @@ async function open(page: Page, name: string): Promise<void> {
 
 /** Opens the samples from the start; their All's count (200 seeded, some hidden or trashed). */
 async function trySamples(page: Page): Promise<number> {
-  await page.getByRole("button", { name: "Try the sample library" }).click();
+  await page.getByRole("button", { name: "Try the Sample Library" }).click();
   await expect(note(page)).toBeVisible();
   await expect.poll(() => total(page)).toBeGreaterThan(100);
   return total(page);
@@ -43,7 +43,7 @@ async function trySamples(page: Page): Promise<number> {
 async function palette(page: Page, label: string): Promise<void> {
   await page.keyboard.press("ControlOrMeta+k");
   const field = page.getByRole("combobox", {
-    name: "Search saves, collections, tags and commands",
+    name: "Search items, collections, tags and commands",
   });
   await expect(field).toBeFocused();
   await field.fill(label);
@@ -84,13 +84,13 @@ test("the empty library starts with three ways in; two open Settings on Browser 
   await expect(start(page).getByRole("heading", { name: "Start your library" })).toBeVisible();
   await expect(start(page)).toContainText("Drop pictures here, paste one, or choose Add.");
   await expect(ways(page)).toHaveText([
-    "Save from your browser",
-    "Connect an agent app",
-    "Try the sample library",
+    "Save from Your Browser",
+    "Connect an Agent App",
+    "Try the Sample Library",
   ]);
   for (const [words, pageName] of [
-    ["Save from your browser", "Browser"],
-    ["Connect an agent app", "Agents"],
+    ["Save from Your Browser", "Browser"],
+    ["Connect an Agent App", "Agents"],
   ] as const) {
     await ways(page).filter({ hasText: words }).click();
     await expect(settings(page)).toBeVisible();
@@ -102,13 +102,13 @@ test("the empty library starts with three ways in; two open Settings on Browser 
 
 test("where the samples cannot open, two buttons and no palette command", async ({ page }) => {
   await open(page, "no-samples");
-  await expect(ways(page)).toHaveText(["Save from your browser", "Connect an agent app"]);
+  await expect(ways(page)).toHaveText(["Save from Your Browser", "Connect an Agent App"]);
   await page.keyboard.press("ControlOrMeta+k");
   const field = page.getByRole("combobox", {
-    name: "Search saves, collections, tags and commands",
+    name: "Search items, collections, tags and commands",
   });
   await field.fill("sample library");
-  await expect(page.getByRole("option", { name: "Try the sample library" })).toHaveCount(0);
+  await expect(page.getByRole("option", { name: "Try the Sample Library" })).toHaveCount(0);
 });
 
 test("Try opens the samples with the note; Leave returns to the person's All; changes are gone", async ({
@@ -153,14 +153,14 @@ test("Settings counts the person's library while the samples show; the palette o
   page,
 }) => {
   await open(page, "with-saves");
-  await palette(page, "Try the sample library");
+  await palette(page, "Try the Sample Library");
   await expect(note(page)).toBeVisible();
   await expect.poll(() => total(page)).toBeGreaterThan(100);
   await page.keyboard.press("ControlOrMeta+,");
   await expect(settings(page)).toContainText("12 items");
   await page.keyboard.press("Escape");
   await expect(settings(page)).toBeHidden();
-  await palette(page, "Leave the sample library");
+  await palette(page, "Leave the Sample Library");
   await expect(note(page)).toHaveCount(0);
   await expect.poll(() => total(page)).toBe(12);
 });
@@ -172,7 +172,7 @@ test("Cmd+Z in the samples leaves a change to the person's library; it undoes ag
   await page.locator(".sq-grid-card").first().click();
   await page.keyboard.press("ControlOrMeta+Backspace");
   await expect.poll(() => realCount(page)).toBe(11);
-  await palette(page, "Try the sample library");
+  await palette(page, "Try the Sample Library");
   await expect.poll(() => total(page)).toBeGreaterThan(100);
   const shown = await total(page);
   await page.locator(".sq-grid-card").first().focus();
@@ -232,8 +232,8 @@ test("a samples core that does not start says so, and the window stays on the pe
   page,
 }) => {
   await open(page, "failing");
-  await page.getByRole("button", { name: "Try the sample library" }).click();
-  await expect(front(page)).toContainText("Could not open the sample library.");
+  await page.getByRole("button", { name: "Try the Sample Library" }).click();
+  await expect(front(page)).toContainText("Could not open the sample library");
   await expect(note(page)).toHaveCount(0);
   await expect(start(page)).toBeVisible();
 });
@@ -278,7 +278,7 @@ test("the focus stays in the window as Try and Leave go; a double click on Try o
   page,
 }) => {
   await open(page, "empty");
-  await page.getByRole("button", { name: "Try the sample library" }).focus();
+  await page.getByRole("button", { name: "Try the Sample Library" }).focus();
   await page.keyboard.press("Enter");
   await expect(note(page)).toBeVisible();
   await expect.poll(() => focusInWindow(page)).toBe(true);
@@ -286,7 +286,7 @@ test("the focus stays in the window as Try and Leave go; a double click on Try o
   await page.keyboard.press("Enter");
   await expect(start(page)).toBeVisible();
   await expect.poll(() => focusInWindow(page)).toBe(true);
-  await page.getByRole("button", { name: "Try the sample library" }).dblclick();
+  await page.getByRole("button", { name: "Try the Sample Library" }).dblclick();
   await expect(note(page)).toBeVisible();
   expect(await page.evaluate(() => window.__firstLaunch?.samples.length)).toBe(2);
 });
@@ -315,7 +315,7 @@ test("leaving while an undo in the samples runs leaves the person's undo working
   page,
 }) => {
   await open(page, "with-saves");
-  await palette(page, "Try the sample library");
+  await palette(page, "Try the Sample Library");
   await expect.poll(() => total(page)).toBeGreaterThan(100);
   await page.locator(".sq-grid-card").first().click();
   await page.keyboard.press("ControlOrMeta+Backspace");
@@ -349,7 +349,7 @@ test("opening the samples closes Quick Look through the Mac's host, once", async
   await page.locator(".sq-grid-card").first().click();
   await page.keyboard.press(" ");
   await expect.poll(() => calls(page, "quickLook")).toBe(1);
-  await palette(page, "Try the sample library");
+  await palette(page, "Try the Sample Library");
   await expect(note(page)).toBeVisible();
   await expect.poll(() => calls(page, "closeQuickLook")).toBe(1);
   await expect.poll(() => total(page)).toBeGreaterThan(100);
@@ -360,13 +360,13 @@ test("opening and leaving the samples close the focused view", async ({ page }) 
   await open(page, "with-saves");
   await page.locator(".sq-grid-card").first().dblclick();
   await expect(focused(page)).toHaveCount(1);
-  await palette(page, "Try the sample library");
+  await palette(page, "Try the Sample Library");
   await expect(note(page)).toBeVisible();
   await expect(focused(page)).toHaveCount(0);
   await expect.poll(() => total(page)).toBeGreaterThan(100);
   await page.locator(".sq-grid-card").first().dblclick();
   await expect(focused(page)).toHaveCount(1);
-  await palette(page, "Leave the sample library");
+  await palette(page, "Leave the Sample Library");
   await expect(note(page)).toHaveCount(0);
   await expect(focused(page)).toHaveCount(0);
   await expect.poll(() => total(page)).toBe(12);
@@ -380,7 +380,7 @@ test("Show in Squurl for a save of the person's while the samples show: they lea
     const r = await window.__firstLaunch?.client.call("items.query", { limit: 3 });
     return String(r?.rows[2]?.[0]);
   });
-  await palette(page, "Try the sample library");
+  await palette(page, "Try the Sample Library");
   await expect(note(page)).toBeVisible();
   await expect.poll(() => total(page)).toBeGreaterThan(100);
   await page.evaluate((x) => window.__firstLaunch?.showItem?.(x as never), id);
@@ -419,7 +419,7 @@ async function openAndClose(page: Page, nth = 0): Promise<void> {
 
 /** Opens the samples from the palette (a library with saves shows no start). */
 async function paletteTry(page: Page): Promise<void> {
-  await palette(page, "Try the sample library");
+  await palette(page, "Try the Sample Library");
   await expect(note(page)).toBeVisible();
   await expect.poll(() => total(page)).toBeGreaterThan(100);
 }

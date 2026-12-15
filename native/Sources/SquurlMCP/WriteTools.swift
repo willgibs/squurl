@@ -61,7 +61,7 @@ enum WriteTools {
     static let updateItem = Tool(
         name: "update_item", title: "Update an item",
         description:
-            "Change an item's title, note, source title, source URL, author or capture date. A field set to null is cleared; a field left out is kept. \(undoNotice)",
+            "Change an item’s title, note, source title, source URL, author or capture date. A field set to null is cleared; a field left out is kept. \(undoNotice)",
         inputSchema: Schema.object(
             [
                 "id": Schema.contract("ItemID"),
@@ -165,7 +165,7 @@ enum WriteTools {
             throw error
         }
         return ToolOutput(
-            summary: "Ran \(counted(results.count, "step")) in this agent's batch.",
+            summary: "Ran \(counted(results.count, "step")) in this agent’s batch.",
             structured: ["results": .array(results), "batchId": await batch(context)])
     }
 
@@ -235,7 +235,7 @@ enum WriteTools {
                 "action": Schema.enumeration(["rename", "delete"]),
                 "id": Schema.contract("TagID"),
                 "tag": Schema.described(
-                    Schema.string(min: 1, max: 100), "The tag's current name, instead of id."),
+                    Schema.string(min: 1, max: 100), "The tag’s current name, instead of id."),
                 "name": Schema.described(Schema.string(min: 1, max: 100), "The new name."),
             ], required: ["action"]),
         outputSchema: Schema.object(
@@ -281,13 +281,13 @@ enum WriteTools {
     static let trashItems = stateTool(
         name: "trash_items", title: "Trash items", command: "items.trash",
         description:
-            "Move up to 500 items to the trash; restore_items or undo brings them back. Squurl deletes items that stay in the trash for \(API.Limits.trashDaysBeforeDeletion) days, and then nothing brings them back. \(undoNotice)",
-        destructive: true, verb: "Moved", rest: "to the trash")
+            "Move up to 500 items to the Trash; restore_items or undo brings them back. Squurl deletes items that stay in the Trash for \(API.Limits.trashDaysBeforeDeletion) days, and then nothing brings them back. \(undoNotice)",
+        destructive: true, verb: "Moved", rest: "to the Trash")
 
     static let restoreItems = stateTool(
         name: "restore_items", title: "Restore items", command: "items.restore",
-        description: "Bring up to 500 items back from the trash. \(undoNotice)",
-        destructive: false, verb: "Restored", rest: "from the trash")
+        description: "Bring up to 500 items back from the Trash. \(undoNotice)",
+        destructive: false, verb: "Restored", rest: "from the Trash")
 
     static func stateTool(
         name: String, title: String, command: String, description: String, destructive: Bool,
@@ -368,7 +368,7 @@ enum WriteTools {
     static let undo = Tool(
         name: "undo", title: "Undo",
         description:
-            "Undo this agent's own work: an activity id (act_...), a batch id (bat_...), or last_batch for everything in its current batch. Fails without changing anything if the user edited those records since, if one of them has since been deleted forever, or if it is not this agent's work. Searches and other reads are listed in the activity too, but they changed nothing, so they cannot be undone.",
+            "Undo this agent’s own work: an activity id (act_...), a batch id (bat_...), or last_batch for everything in its current batch. Fails without changing anything if the user edited those records since, if one of them has since been deleted forever, or if it is not this agent’s work. Searches and other reads are listed in the activity too, but they changed nothing, so they cannot be undone.",
         inputSchema: Schema.object(
             [
                 "target": Schema.described(

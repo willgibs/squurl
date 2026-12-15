@@ -450,7 +450,7 @@ export class MockService {
     }
     if (client.refusal) return { ...client.refusal };
     if (client.state === "declined") {
-      return { reason: "denied", message: `Squurl didn't allow ${client.name}.` };
+      return { reason: "denied", message: `Squurl did not allow ${client.name}.` };
     }
     const row = client.state === "paired" ? this.records.get(client.id) : undefined;
     if (!row) {

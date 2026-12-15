@@ -7,7 +7,7 @@ import SquurlModels
 struct Squurl: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "squurl",
-        abstract: "Squurl's command-line tool.",
+        abstract: "Squurl’s command-line tool.",
         version: "squurl \(AppVersion.current) (api \(API.version))",
         subcommands: [
             Status.self, Colors.self, Pair.self, Add.self, Search.self, Similar.self, Show.self,
@@ -46,10 +46,10 @@ struct RPC: AsyncParsableCommand {
             (a JSON object; `-` reads them from standard input) and prints the result as JSON. \
             `squurl rpc --stdio` reads one request envelope per line from standard input and \
             writes one response envelope per line, on one connection. Squurl decides what the \
-            command line may do; deleting for ever is not among it.
+            command line may do; deleting forever is not among it.
 
             With `--library <dir>`, `--stdio` is instead a development and test host, not for \
-            everyday use: it opens the library's database directly, holding its lock while it \
+            everyday use: it opens the library’s database directly, holding its lock while it \
             runs, and trusts the client identities it is told. Debug builds only; release \
             builds refuse it.
 

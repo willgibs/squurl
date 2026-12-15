@@ -38,7 +38,7 @@ test("Choose dates… by keyboard: arrows, Page Up and Down, Return on a day, Es
   await open(page, "chip-since");
   await input(page).focus();
   await input(page).fill("added:");
-  const choose = page.locator(".sq-shell-suggest").getByRole("option", { name: "Choose dates…" });
+  const choose = page.locator(".sq-shell-suggest").getByRole("option", { name: "Choose Dates…" });
   await expect(choose).toBeVisible();
   const ring = () => page.locator(".sq-search").evaluate((el) => getComputedStyle(el).boxShadow);
   const focusedRing = await ring();
@@ -226,7 +226,7 @@ test("Choose dates… stays while its own name is typed", async ({ page }) => {
   await open(page, "chip-since");
   await input(page).focus();
   await input(page).fill("added: choose");
-  const choose = page.locator(".sq-shell-suggest").getByRole("option", { name: "Choose dates…" });
+  const choose = page.locator(".sq-shell-suggest").getByRole("option", { name: "Choose Dates…" });
   await expect(choose).toBeVisible();
   await expect(page.locator(".sq-shell-suggest [role='option']")).toHaveCount(1);
   await input(page).press("Enter");

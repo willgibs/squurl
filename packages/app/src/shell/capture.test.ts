@@ -55,14 +55,14 @@ describe("the iPhone's row", () => {
     lastArrivedAt: new Date(NOW - 2 * 60_000).toISOString(),
   };
   it("is relative up to a day, then as the folders write it", () => {
-    expect(phoneLines(phone, NOW, "UTC").title).toBe("Last arrived 2 minutes ago · 14 saves");
+    expect(phoneLines(phone, NOW, "UTC").title).toBe("Last arrived 2 minutes ago · 14 items");
     const older = { ...phone, lastArrivedAt: "2026-12-04T16:40:00.000Z", added: 1 };
-    expect(phoneLines(older, NOW, "UTC").title).toBe("Last arrived Friday · 1 save");
+    expect(phoneLines(older, NOW, "UTC").title).toBe("Last arrived Friday · 1 item");
   });
 
   it("says where each one leaves from, as WF2 names the place", () => {
     expect(phoneLines(phone, NOW).detail).toBe(
-      "Each one leaves iCloud Drive › Shortcuts › Squurl once it’s added.",
+      "Each one leaves iCloud Drive › Shortcuts › Squurl once it is added.",
     );
   });
 });

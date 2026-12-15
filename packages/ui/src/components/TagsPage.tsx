@@ -25,7 +25,7 @@ export interface TagRowView {
   fullName: string;
   /** "212 saves". */
   count: string;
-  /** The trash can's tip: "Delete “blue” · 164 saves lose it". */
+  /** The trash can's tip: "Delete “blue” · 164 items lose it". */
   deleteTip: string;
 }
 
@@ -138,7 +138,7 @@ export function TagsPage(props: TagsPageProps): ReactElement {
           Tags
         </h1>
         <p className="sq-agents-lede">
-          Rename or delete the tags on your saves. A change reaches every save that carries the tag.
+          Rename or delete the tags on your items. A change reaches every item that carries the tag.
         </p>
       </header>
       {(props.notices ?? []).map((n) => (
@@ -154,7 +154,7 @@ export function TagsPage(props: TagsPageProps): ReactElement {
           <Icon icon={Tag} size={22} />
           <h3 className="sq-capture-empty-title">No tags yet</h3>
           <p className="sq-settings-row-detail">
-            Add tags to a save in its Inspector or from the selection bar. They’re listed here to
+            Add tags to an item in its Inspector or from the selection bar. They are listed here to
             rename or delete.
           </p>
         </div>
@@ -185,7 +185,7 @@ export function TagsPage(props: TagsPageProps): ReactElement {
                 <button
                   type="button"
                   className="sq-unbutton sq-tags-clear"
-                  aria-label="Clear search"
+                  aria-label="Clear Search"
                   onClick={() => {
                     props.onQuery("");
                     find.current?.focus();
@@ -200,7 +200,7 @@ export function TagsPage(props: TagsPageProps): ReactElement {
               className="sq-tags-order"
               label="Order"
               options={[
-                { value: "used", label: "Most used" },
+                { value: "used", label: "Most Used" },
                 { value: "name", label: "Name" },
               ]}
               value={props.order}

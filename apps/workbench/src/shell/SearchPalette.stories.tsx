@@ -255,7 +255,7 @@ export const PaletteKindOnFolded: Story = {
 export const PaletteClosestColor: Story = {
   args: {
     palette: true,
-    typed: { text: "Order:", until: "Order: Closest color" },
+    typed: { text: "Order:", until: "Order: Closest Color" },
     start: () => ({ conditions: [{ type: "color", color: 0xf05a28 }] }),
   },
 };

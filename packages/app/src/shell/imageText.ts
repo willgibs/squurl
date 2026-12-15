@@ -1,9 +1,9 @@
-// The Inspector's "Text in image" (round 12, board 2), the parts that need no DOM: the text as it
+// The Inspector's "Text in Picture" (round 12, board 2), the parts that need no DOM: the text as it
 // is shown and copied, its word count, where it stops, and the line that names its languages.
 // The text is outside text (anyone can put words in a picture): it is only ever shown as text.
 import { cleanUntrustedText } from "@squurl/ui";
 
-/** The text stops after this many lines, with "Show all · n words" (round 12, board 2). */
+/** The text stops after this many lines, with "Show All · n words" (round 12, board 2). */
 export const STOP_LINES = 5;
 
 /** Any line break a text may carry; each becomes "\n". */
@@ -33,13 +33,13 @@ export function wordCount(text: string): number {
   return count;
 }
 
-/** "Show all · 31 words": the whole text's count, in the interface's English. */
+/** "Show All · 31 words": the whole text's count, in the interface's English. */
 export function showAllLabel(words: number): string {
-  return `Show all · ${words.toLocaleString("en-US")} ${words === 1 ? "word" : "words"}`;
+  return `Show All · ${words.toLocaleString("en-US")} ${words === 1 ? "word" : "words"}`;
 }
 
 /**
- * Whether the text has more lines than it shows before "Show all". Lines that wrap count too;
+ * Whether the text has more lines than it shows before "Show All". Lines that wrap count too;
  * those are measured where the text shows.
  */
 export function stopsByLines(text: string): boolean {

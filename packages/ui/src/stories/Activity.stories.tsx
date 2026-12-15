@@ -147,7 +147,7 @@ const cursorUndidWords: ActivitySessionView = {
   ],
 };
 
-/** Cursor only read: a row without Undo, a session without "Undo session". */
+/** Cursor only read: a row without Undo, a session without "Undo Session". */
 const cursorRead: ActivitySessionView = {
   ...cursor,
   changes: [
@@ -352,7 +352,7 @@ type S = StoryObj<typeof Story>;
 
 /** R8-6 A: the last three sessions beside Paired apps. */
 export const Recent: S = { args: { sessions: [claude(), cursor, tool] } };
-/** "Undo session" sent and not answered yet: nothing shows as undone. */
+/** "Undo Session" sent and not answered yet: nothing shows as undone. */
 export const SessionUndoing: S = {
   args: { sessions: [claude(), cursor], undoing: ["batch:bat_1"] },
 };
@@ -427,12 +427,12 @@ export const PageOneApp: S = {
 /** R8-6 B with nothing yet (the column's empty state). */
 export const PageEmpty: S = { args: { page: true, sessions: [] } };
 
-/** Board R13-2 A: the history cannot be read; one panel with Try again, and no "Show all". */
+/** Board R13-2 A: the history cannot be read; one panel with Try again, and no "Show All". */
 export const Unreadable: S = { args: { sessions: [], unreadable: true } };
 
 /** NOT DRAWN: the Activity page shows the same panel under its header. */
 export const PageUnreadable: S = { args: { page: true, sessions: [], unreadable: true } };
-/** R8-6 A: a session of reads only: "read only", no "Undo session", its row without Undo. */
+/** R8-6 A: a session of reads only: "read only", no "Undo Session", its row without Undo. */
 export const ReadOnly: S = { args: { sessions: [claude(), cursorRead, tool] } };
 /** A session with reads and changes: the header counts the changes; the read has no Undo. */
 export const ReadsAndChanges: S = { args: { sessions: [claudeMixed, cursor] } };

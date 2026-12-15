@@ -283,7 +283,7 @@ The agent cursor travels on a curve so the user can follow it, and it stops the 
 ## 12. Blur-up image load
 
 ```css
-.card .placeholder { position: absolute; inset: 0; background: var(--dominant-colour); }
+.card .placeholder { position: absolute; inset: 0; background: var(--dominant-color); }
 .card .preview     { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
                      filter: blur(16px); transform: scale(1.08); }        /* 32 px thumbnail, scaled up */
 .card .full        { opacity: 0; transition: opacity 240ms var(--ease-standard); }

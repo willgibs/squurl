@@ -99,7 +99,7 @@ describe("checkRename", () => {
 describe("a tag's name in a sentence", () => {
   it("is shown through tagName, as everywhere a tag is named", () => {
     const long = "m".repeat(100);
-    expect(tagDeleted(long, 2)).toBe(`Deleted ${q(tagName(tag(long)))} from 2 saves`);
+    expect(tagDeleted(long, 2)).toBe(`Deleted ${q(tagName(tag(long)))} from 2 items`);
     expect(tagName(tag(long))).toHaveLength(60);
   });
 });
@@ -120,16 +120,16 @@ describe("the page's words", () => {
     expect(tagsCount(1)).toBe("1 tag");
     expect(tagsCount(412, 4)).toBe("4 of 412");
     expect(tagsCount(1284, 0)).toBe("0 of 1,284");
-    expect(tagSaves(212)).toBe("212 saves");
-    expect(tagSaves(1)).toBe("1 save");
-    expect(tagSaves(1284)).toBe("1,284 saves");
+    expect(tagSaves(212)).toBe("212 items");
+    expect(tagSaves(1)).toBe("1 item");
+    expect(tagSaves(1284)).toBe("1,284 items");
   });
   it("names the tag isolated in every sentence", () => {
-    expect(tagDeleteTip("blue", 164)).toBe(`Delete ${q("blue")} · 164 saves lose it`);
-    expect(tagDeleteTip("x", 1)).toBe(`Delete ${q("x")} · 1 save loses it`);
-    expect(tagDeleted("blue", 164)).toBe(`Deleted ${q("blue")} from 164 saves`);
+    expect(tagDeleteTip("blue", 164)).toBe(`Delete ${q("blue")} · 164 items lose it`);
+    expect(tagDeleteTip("x", 1)).toBe(`Delete ${q("x")} · 1 item loses it`);
+    expect(tagDeleted("blue", 164)).toBe(`Deleted ${q("blue")} from 164 items`);
     expect(tagNameTaken("poster", "blue")).toBe(
-      `There’s already a tag named ${q("poster")}. Choose another name, or press Escape to keep ${q("blue")}.`,
+      `There is already a tag named ${q("poster")}. Choose another name, or press Escape to keep ${q("blue")}.`,
     );
     expect(tagNameEmpty("blue")).toBe(`A tag needs a name. Press Escape to keep ${q("blue")}.`);
     expect(tagsNoMatch("tyq")).toBe(`No tag matches ${q("tyq")}.`);
@@ -138,7 +138,7 @@ describe("the page's words", () => {
     );
   });
   it("a hostile name cannot reorder or break a sentence", () => {
-    expect(tagDeleted(`${RLO}evil\nname`, 2)).toBe(`Deleted ${q2("evil name")} from 2 saves`);
+    expect(tagDeleted(`${RLO}evil\nname`, 2)).toBe(`Deleted ${q2("evil name")} from 2 items`);
   });
 });
 

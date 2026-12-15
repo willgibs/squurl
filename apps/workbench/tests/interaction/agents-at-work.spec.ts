@@ -117,7 +117,7 @@ test("Pause sends one pause on a double click; the acorn then carries the pause 
   expect(await calls(page, "clients.setAccess")).toHaveLength(1);
   // A click on the paused acorn opens the popover; it never resumes by itself.
   await acorn(page).click();
-  await expect(popover(page).getByRole("button", { name: "Resume all" })).toBeVisible();
+  await expect(popover(page).getByRole("button", { name: "Resume All" })).toBeVisible();
   expect(await calls(page, "clients.setAccess")).toHaveLength(1);
 });
 
@@ -131,7 +131,7 @@ test("the popover by keyboard: Enter on the acorn opens it, Escape closes it and
   await expect(acorn(page)).toHaveAccessibleName(`${named("Claude Desktop")} is connected`);
   await acorn(page).focus();
   await page.keyboard.press("Enter");
-  const pauseAll = popover(page).getByRole("button", { name: "Pause all" });
+  const pauseAll = popover(page).getByRole("button", { name: "Pause All" });
   await expect(pauseAll).toBeFocused();
   await expect(
     popover(page).getByRole("listitem").filter({ hasText: "Claude Desktop" }),
@@ -142,7 +142,7 @@ test("the popover by keyboard: Enter on the acorn opens it, Escape closes it and
   // Open Agents page: Settings, on Agents.
   await page.keyboard.press("Enter");
   await expect(pauseAll).toBeFocused();
-  await popover(page).getByRole("button", { name: "Open Agents page" }).focus();
+  await popover(page).getByRole("button", { name: "Open Agents Page" }).focus();
   await page.keyboard.press("Enter");
   const settings = page.getByRole("dialog", { name: "Settings" });
   await expect(settings.getByRole("heading", { name: "Agents" })).toBeVisible();
@@ -388,7 +388,7 @@ test("folded, the acorn says what the capsule would, opens the popover, and keep
   await expect(acorn(page)).toHaveAccessibleName(`${named("Claude Desktop")} is tagging`);
   await acorn(page).click();
   await expect(popover(page).getByText("Working now")).toBeVisible();
-  await expect(popover(page).getByRole("button", { name: "Pause all" })).toBeVisible();
+  await expect(popover(page).getByRole("button", { name: "Pause All" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(acorn(page)).toBeFocused();
   // Wide enough again: the capsule is back at once and takes the focus the acorn had.

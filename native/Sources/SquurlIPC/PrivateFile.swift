@@ -44,7 +44,7 @@ public enum PrivateFile {
             dir = next
             var info = stat()
             guard fstat(dir, &info) == 0, ownedAlone(info) else {
-                return .refused("a folder is not this user's alone")
+                return .refused("a folder is not this user’s alone")
             }
         }
         let fd = openat(dir, name, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
@@ -57,7 +57,7 @@ public enum PrivateFile {
         guard fstat(fd, &info) == 0, info.st_mode & S_IFMT == S_IFREG else {
             return .refused("the file is not a regular file")
         }
-        guard ownedAlone(info) else { return .refused("the file is not this user's alone") }
+        guard ownedAlone(info) else { return .refused("the file is not this user’s alone") }
         guard info.st_size <= maxBytes else { return .refused("the file is too large") }
         // Read one byte past the limit, so a file that grew since `fstat` is still refused.
         var buffer = [UInt8](repeating: 0, count: maxBytes + 1)

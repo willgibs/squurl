@@ -87,7 +87,7 @@ for (const [why, path, sentence] of [
   [
     "inside the library",
     `${HOME}/Pictures/Squurl/Main.squurllibrary/originals`,
-    "Squurl can't watch a folder inside its library.",
+    "Squurl cannot watch a folder inside its library.",
   ],
   ["the home folder", HOME, "Choose a folder inside your home folder, not the home folder itself."],
   ["a whole disk", "/", "Choose a folder, not a whole disk."],
@@ -121,12 +121,12 @@ test("with sixteen folders Add Folder… is dimmed, does nothing and says why", 
 
 test("After adding changes once the core agrees; the pop-up reads the choice", async ({ page }) => {
   await open(page, (p) => folders(p, [{ name: "01" }]));
-  const popup = settings(page).getByRole("button", { name: "After adding Leave it" });
+  const popup = settings(page).getByRole("button", { name: "After adding Leave It" });
   await popup.click();
   await expect(page.getByRole("menu")).toContainText("After adding a file");
-  await page.getByRole("menuitemradio", { name: "Move it to the Trash" }).click();
+  await page.getByRole("menuitemradio", { name: "Move It to the Trash" }).click();
   await expect(
-    settings(page).getByRole("button", { name: "After adding Move it to the Trash" }),
+    settings(page).getByRole("button", { name: "After adding Move It to the Trash" }),
   ).toBeVisible();
   const after = await page.evaluate(async () => {
     const r = await window.__settingsMock?.library.service.folders.handlers["inbox.folders"]();
@@ -152,7 +152,7 @@ test("Stop Watching asks nothing; Undo brings the same folder back", async ({ pa
 test("Locate… points a moved folder at the place the panel chose", async ({ page }) => {
   await open(page, (p) => folders(p, [{ name: "Gone", state: "missing" }]));
   await expect(rows(page).first()).toContainText(
-    "Can’t find this folder. It was moved, renamed or deleted.",
+    "This folder could not be found. It was moved, renamed or deleted.",
   );
   await answerPanel(page, `${HOME}/Watch/03`);
   await settings(page).getByRole("button", { name: "Locate…" }).click();
@@ -164,7 +164,7 @@ test("Locate… points a moved folder at the place the panel chose", async ({ pa
 test("a refused folder keeps its menu and has no Locate…", async ({ page }) => {
   await open(page, (p) => folders(p, [{ name: "Locked", state: "denied" }]));
   await expect(rows(page).first()).toContainText(
-    "Squurl isn’t allowed to read this folder. Allow it in System Settings, under Privacy & Security, then Files & Folders.",
+    "Squurl is not allowed to read this folder. Allow it in System Settings, under Privacy & Security, then Files & Folders.",
   );
   await expect(settings(page).getByRole("button", { name: "Locate…" })).toHaveCount(0);
   await settings(page).getByRole("button", { name: "More for Locked" }).click();
@@ -174,12 +174,12 @@ test("a refused folder keeps its menu and has no Locate…", async ({ page }) =>
     .toEqual([["revealFolder", "wf_01JEZ00000000000000000T000"]]);
 });
 
-test("I’ve Added It folds the code; an arrival shows the count; Show Code and a save fold it", async ({
+test("Done folds the code; an arrival shows the count; Show Code and a save fold it", async ({
   page,
 }) => {
   await open(page);
-  await settings(page).getByRole("button", { name: "I’ve Added It" }).click();
-  await expect(settings(page).getByText("Waiting for your first save")).toBeVisible();
+  await settings(page).getByRole("button", { name: "Done" }).click();
+  await expect(settings(page).getByText("Waiting for the first item")).toBeVisible();
   await expect(settings(page).getByRole("img", { name: "QR code" })).toHaveCount(0);
   await settings(page).getByRole("button", { name: "Show Code" }).click();
   await expect(settings(page).getByRole("img", { name: "QR code" })).toBeVisible();
@@ -197,16 +197,16 @@ test("I’ve Added It folds the code; an arrival shows the count; Show Code and 
     });
   await arrive();
   await expect(settings(page).getByRole("img", { name: "QR code" })).toHaveCount(0);
-  await expect(settings(page)).toContainText(/Last arrived .+ · 1 save(?!s)/);
+  await expect(settings(page)).toContainText(/Last arrived .+ · 1 item(?!s)/);
   await expect(settings(page)).toContainText(
-    "Each one leaves iCloud Drive › Shortcuts › Squurl once it’s added.",
+    "Each one leaves iCloud Drive › Shortcuts › Squurl once it is added.",
   );
   await settings(page).getByRole("button", { name: "More for iPhone" }).click();
   await page.getByRole("menuitem", { name: "Show Code" }).click();
   await expect(settings(page).getByRole("img", { name: "QR code" })).toBeVisible();
   await arrive();
   await expect(settings(page).getByRole("img", { name: "QR code" })).toHaveCount(0);
-  await expect(settings(page)).toContainText(/Last arrived .+ · 2 saves/);
+  await expect(settings(page)).toContainText(/Last arrived .+ · 2 items/);
 });
 
 test("the page reads the list again on inbox.arrived, never on a timer", async ({ page }) => {
@@ -255,9 +255,9 @@ test("each control that sends a command acts once on a double click and on a hel
   for (let i = 0; i < 3; i++) await page.keyboard.down("Enter");
   await page.keyboard.up("Enter");
   await expect.poll(() => hostCalls(page)).toHaveLength(4);
-  // I’ve Added It: one command.
-  await settings(page).getByRole("button", { name: "I’ve Added It" }).dblclick();
-  await expect(settings(page).getByText("Waiting for your first save")).toBeVisible();
+  // Done: one command.
+  await settings(page).getByRole("button", { name: "Done" }).dblclick();
+  await expect(settings(page).getByText("Waiting for the first item")).toBeVisible();
   expect(await sent(page, "inbox.addFolder")).toBe(1);
   // Undo: one restore.
   await settings(page).getByRole("button", { name: "More for 01" }).click();
@@ -270,12 +270,12 @@ test("each control that sends a command acts once on a double click and on a hel
   expect(await hostCalls(page)).toHaveLength(4);
 });
 
-test("I’ve Added It held down sends one command", async ({ page }) => {
+test("Done held down sends one command", async ({ page }) => {
   await open(page);
-  await settings(page).getByRole("button", { name: "I’ve Added It" }).focus();
+  await settings(page).getByRole("button", { name: "Done" }).focus();
   for (let i = 0; i < 3; i++) await page.keyboard.down("Enter");
   await page.keyboard.up("Enter");
-  await expect(settings(page).getByText("Waiting for your first save")).toBeVisible();
+  await expect(settings(page).getByText("Waiting for the first item")).toBeVisible();
   expect(await sent(page, "inbox.addFolder")).toBe(1);
 });
 
@@ -286,9 +286,9 @@ test("focus stays in Settings when its control goes: the code folding, a row sto
   page,
 }) => {
   await open(page, (p) => folders(p, [{ name: "01" }, { name: "02" }]));
-  await settings(page).getByRole("button", { name: "I’ve Added It" }).focus();
+  await settings(page).getByRole("button", { name: "Done" }).focus();
   await page.keyboard.press("Enter");
-  await expect(settings(page).getByText("Waiting for your first save")).toBeVisible();
+  await expect(settings(page).getByText("Waiting for the first item")).toBeVisible();
   expect(await lost(page)).toBe(false);
   await settings(page).getByRole("button", { name: "More for 01" }).focus();
   await page.keyboard.press("Enter");

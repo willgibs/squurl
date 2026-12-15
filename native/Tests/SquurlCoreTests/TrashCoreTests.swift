@@ -61,7 +61,7 @@ import Testing
 
     // MARK: Queued paths a pass leaves in place
 
-    private static let line = "Left 1 queued paths in place: not an item's own files."
+    private static let line = "Left 1 queued paths in place: not an item’s own files."
 
     private static func queue(_ store: LibraryStore, _ path: String) async throws {
         try await store.pool.write { db in

@@ -221,7 +221,7 @@ describe("the words of a save by hand", () => {
         description: [
           "c.png is already hidden",
           failureMessage(files.failed),
-          "This address can’t be saved.",
+          "This address cannot be saved.",
         ],
         activityIds: ["act_5"],
       });
@@ -266,7 +266,7 @@ describe("the words of a save by hand", () => {
     });
     expect(addedToasts(files, links, INTERIORS)).toEqual({
       title: "Added 3 items to Interiors",
-      description: ["This address can’t be saved."],
+      description: ["This address cannot be saved."],
       activityIds: ["act_1", "act_2"],
     });
   });

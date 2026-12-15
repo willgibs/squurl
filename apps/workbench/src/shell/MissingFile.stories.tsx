@@ -227,7 +227,7 @@ export const ThreeMissing: Story = { args: { show: "three" } };
 export const EveryFileMissing: Story = { args: { show: "every" } };
 /** The focused view of a missing picture: faded, with one panel and Move to Trash (R10-5 w2). */
 export const FocusedPicture: Story = { args: { show: "focus" } };
-/** A missing video: its poster faded, and this panel, never "can’t be played". */
+/** A missing video: its poster faded, and this panel, never "cannot be played". */
 export const FocusedVideo: Story = { args: { show: "video" } };
 /** The Inspector's Details: the File row says "· missing". */
 export const InspectorDetails: Story = { args: { show: "details" } };

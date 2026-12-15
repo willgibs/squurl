@@ -80,7 +80,7 @@ export function LicensesPage(props: LicensesPageProps): ReactElement {
       </button>
       <header className="sq-settings-page-header">
         <h1 id={id} ref={props.headingRef} tabIndex={-1} className="sq-agents-title">
-          Open-source licenses
+          Open-Source Licenses
         </h1>
         <p className="sq-agents-lede">
           Squurl is built with these libraries and uses each under the license shown. Choose one to

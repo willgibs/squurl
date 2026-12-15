@@ -130,7 +130,7 @@ test("a menu bar item for rail.toggle turns the rail, and the palette's row turn
   await page.evaluate(() => window.__menuMock?.choose("rail.nope"));
   await page.keyboard.press("ControlOrMeta+k");
   await page.keyboard.type("rail");
-  await expect(page.getByRole("option", { name: /Show sidebar/ })).toBeVisible();
+  await expect(page.getByRole("option", { name: /Show Sidebar/ })).toBeVisible();
   await page.keyboard.press("Enter");
   await expect(rail(page)).toBeVisible();
   await page.evaluate(() => window.__menuMock?.choose("rail.toggle"));
@@ -139,7 +139,7 @@ test("a menu bar item for rail.toggle turns the rail, and the palette's row turn
   await expect(rail(page)).toBeVisible();
   await page.keyboard.press("ControlOrMeta+k");
   await page.keyboard.type("sidebar");
-  await expect(page.getByRole("option", { name: /Hide sidebar/ })).toBeVisible();
+  await expect(page.getByRole("option", { name: /Hide Sidebar/ })).toBeVisible();
 });
 
 test("a stored rail.hidden is read back on reload; a value this build cannot read shows the rail", async ({

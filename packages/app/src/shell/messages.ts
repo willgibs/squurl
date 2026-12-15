@@ -38,7 +38,7 @@ export function addressIn(text: string | undefined): string | null {
 }
 
 /** An address the core refused (the extension's line). */
-export const ADDRESS_REFUSED = "This address can’t be saved.";
+export const ADDRESS_REFUSED = "This address cannot be saved.";
 
 /**
  * What a paste or a drop added: "Added a link", "Added 3 links", "Added 3 items", and with a
@@ -109,6 +109,15 @@ export function failureMessage(failed: AddReport["failed"]): string {
   return `${lead} (${counts.join(", ")})`;
 }
 
+/** The most items Copy, Share… and Show in Finder act on at once (the host commands' limit). */
+export const AT_ONCE = 500;
+
+/** Said when one of them left out the rest of a larger selection; null when it took them all. */
+export const onlyFirst = (command: string, selected: number): string | null =>
+  selected > AT_ONCE
+    ? `${command} used the first ${AT_ONCE} of ${selected.toLocaleString()} selected items`
+    : null;
+
 // ------------------------------------------------------------------ Trash (board R11-1, A)
 
 /** The line under the toolbar in the Trash (w1). The number is the contract's, never typed. */
@@ -154,13 +163,13 @@ export function deleteForeverTitle(count: number, title?: string): string {
 }
 
 export const DELETE_FOREVER_TEXT =
-  "They leave your library and this Mac, and every collection and board they were in.";
+  "They leave your library and this Mac, and every collection they were in.";
 
 /** The Empty Trash question's body (w5), with the Trash's count. */
 export const emptyTrashText = (count: number): string =>
-  `All ${plural(count, "item")} in the Trash will be deleted for good, including any an app moved there.`;
+  `All ${plural(count, "item")} in the Trash will be deleted forever, including any an app moved there.`;
 
-export const CANNOT_UNDO = "This can’t be undone.";
+export const CANNOT_UNDO = "This cannot be undone.";
 
 /** The toast after a deletion forever (w9): it offers no Undo. */
 export const deletedForever = (count: number): string => `Deleted ${plural(count, "item")} forever`;
@@ -252,14 +261,14 @@ export const collectionDot = (name: string, working: boolean): string =>
 export const collectionChanged = (name: string, collection: string): string =>
   `${agentName(name)} changed ${FSI}${collection}${PDI}`;
 
-/** How long ago, inside a sentence: "just now", "a minute ago", whole minutes, then hours. */
+/** How long ago, inside a sentence: "just now", "1 minute ago", whole minutes, then hours. */
 export function addedAgo(ms: number): string {
   const min = Math.floor(Math.max(0, ms) / 60_000);
   if (min < 1) return "just now";
-  if (min === 1) return "a minute ago";
+  if (min === 1) return "1 minute ago";
   if (min < 60) return `${min.toLocaleString()} minutes ago`;
   const hours = Math.floor(min / 60);
-  return hours === 1 ? "an hour ago" : `${hours.toLocaleString()} hours ago`;
+  return hours === 1 ? "1 hour ago" : `${hours.toLocaleString()} hours ago`;
 }
 
 /** The line inside a collection an app added to (w9). */
@@ -333,7 +342,7 @@ export function libraryContents(items: number, inbox: number | null): string {
 const VERSION_MAX = 32;
 
 /**
- * Settings → About: "Version 1.0.0 (214) · free, and stays on this Mac", the build when known.
+ * Settings → About: "Version 1.0.0 (214) · Squurl is free and stays on this Mac", the build when known.
  * Both are text from outside: cleaned and isolated (FSI ... PDI) so they cannot break or reorder
  * the line. Null when no version is left to show.
  */
@@ -341,7 +350,7 @@ export function aboutVersion(version: string, build?: string): string | null {
   const v = cleanUntrustedText(version, VERSION_MAX);
   if (!v) return null;
   const b = build ? cleanUntrustedText(build, VERSION_MAX) : "";
-  return `Version ${FSI}${v}${PDI}${b ? ` (${FSI}${b}${PDI})` : ""} · free, and stays on this Mac`;
+  return `Version ${FSI}${v}${PDI}${b ? ` (${FSI}${b}${PDI})` : ""} · Squurl is free and stays on this Mac`;
 }
 
 /**
@@ -356,7 +365,7 @@ export function shownVersion(version: string): string {
 
 /** The card at the foot of the rail while the app runs from a temporary place (R11-4, w4). */
 export const PLACE_TITLE = "Move Squurl to Applications";
-export const PLACE_TEXT = "It is running from a temporary place, so browsers can’t reach it.";
+export const PLACE_TEXT = "It is running from a temporary place, so browsers cannot reach it.";
 
 // Settings → Tags (round 16, R16-2). A tag's name inside a sentence is cleaned and isolated
 // (FSI ... PDI), as `deleteForeverTitle`, so its letters cannot reorder the sentence.
@@ -370,22 +379,22 @@ export function tagsCount(total: number, found?: number): string {
   return `${found.toLocaleString()} of ${total.toLocaleString()}`;
 }
 
-/** A row's count: "212 saves", "1 save". */
-export const tagSaves = (n: number): string => plural(n, "save");
+/** A row's count: "212 items", "1 item". */
+export const tagSaves = (n: number): string => plural(n, "item");
 
-/** The trash can's tip: "Delete “blue” · 164 saves lose it". */
+/** The trash can's tip: "Delete “blue” · 164 items lose it". */
 export function tagDeleteTip(name: string, saves: number): string {
   const lose = saves === 1 ? `${tagSaves(saves)} loses it` : `${tagSaves(saves)} lose it`;
   return `Delete ${quotedTag(name)} · ${lose}`;
 }
 
-/** The toast after a delete, with Undo: "Deleted “blue” from 164 saves". */
+/** The toast after a delete, with Undo: "Deleted “blue” from 164 items". */
 export const tagDeleted = (name: string, saves: number): string =>
   `Deleted ${quotedTag(name)} from ${tagSaves(saves)}`;
 
 /** Under the rename field: another tag has the name (or one that looks the same). */
 export const tagNameTaken = (taken: string, was: string): string =>
-  `There’s already a tag named ${quotedTag(taken)}. Choose another name, or press Escape to keep ${quotedTag(was)}.`;
+  `There is already a tag named ${quotedTag(taken)}. Choose another name, or press Escape to keep ${quotedTag(was)}.`;
 
 /** Under the rename field: nothing typed. */
 export const tagNameEmpty = (was: string): string =>
@@ -399,7 +408,7 @@ export const tagRefused = (verb: "rename" | "delete", name: string, why: string)
   `Could not ${verb} ${quotedTag(name)}: ${cleanUntrustedText(why, 200)}`;
 
 /** The licenses page's box is a row per library; these are its words (round 13, R13-3 A). */
-export const LICENSES_TITLE = "Open-source licenses";
+export const LICENSES_TITLE = "Open-Source Licenses";
 export const LICENSES_DETAIL = "The libraries Squurl is built with, and their licenses.";
 export const LICENSES_LEDE =
   "Squurl is built with these libraries and uses each under the license shown. Choose one to read it.";
@@ -441,7 +450,7 @@ export interface DetailsFacts {
 }
 
 /**
- * The text "Copy details" puts on the clipboard: one fact per line, in this order, and nothing
+ * The text "Copy Details" puts on the clipboard: one fact per line, in this order, and nothing
  * that says who the person is (no path, no library name, no client, no address, no id). A line
  * whose fact is unknown is left out. Everything taken from outside is cleaned first.
  */
@@ -458,7 +467,7 @@ export function detailsText(facts: DetailsFacts): string {
   if (library) {
     const api = cleanUntrustedText(library.apiVersion, VERSION_MAX);
     if (api) lines.push(`Core API ${api}`);
-    lines.push(`Saves: ${library.itemCount.toLocaleString()}`);
+    lines.push(`Items: ${library.itemCount.toLocaleString()}`);
     lines.push(`Collections: ${library.collectionCount.toLocaleString()}`);
     lines.push(`Tags: ${library.tagCount.toLocaleString()}`);
   }
@@ -494,24 +503,24 @@ export function licenseText(text: string): string {
 }
 
 /** The focused view's one line for a video the web view cannot play (lane FV1, decision 1). */
-export const CANNOT_PLAY = "This video can’t be played here.";
+export const CANNOT_PLAY = "This video cannot be played here.";
 
 /**
  * The words of the button under it, as the card's menu names its row (decision 2): the default
- * app's name once the host answers it, "Open in default app" until then or when it has none, and
+ * app's name once the host answers it, "Open in Default App" until then or when it has none, and
  * null when the host cannot open a file (in a browser), so there is no button.
  */
 export function openFileWords(canOpen: boolean, app: string | null | undefined): string | null {
   if (!canOpen) return null;
   const name = app ? cleanUntrustedText(app, 120) : "";
-  return name ? `Open in ${name}` : "Open in default app";
+  return name ? `Open in ${name}` : "Open in Default App";
 }
 
 // ------------------------------------------------------- a missing file (lane MF1)
 
 /** What a command that needs the file says of one save whose file is missing, and of several. */
-export const FILE_MISSING = "The file for this save is missing.";
-export const FILES_MISSING = "The files for these saves are missing.";
+export const FILE_MISSING = "The file for this item is missing.";
+export const FILES_MISSING = "The files for these items are missing.";
 /** The sentence for `count` saves left out because their files are missing. */
 export function missingWords(count: number): string {
   return count === 1 ? FILE_MISSING : FILES_MISSING;

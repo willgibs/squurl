@@ -19,18 +19,18 @@ describe("ToastItem", () => {
   it("cleans a title by the one rule, so an override cannot turn the sentence", () => {
     const html = draw({ title: `Harbor${RLO}poster.png is already in the Trash` });
     expect(html).not.toContain(RLO);
-    expect(text(html)).toContain("|Harborposter.png is already in the Trash|");
+    expect(text(html)).toContain("|Harborposter.png is already in the Trash.|");
   });
 
   it("cleans a refusal's message the same way", () => {
     const html = draw({ title: `The core refused ${RLO}gnp.exe` });
     expect(html).not.toContain(RLO);
-    expect(text(html)).toContain("|The core refused gnp.exe|");
+    expect(text(html)).toContain("|The core refused gnp.exe.|");
   });
 
   it("never cuts a long title: the CSS ellipsis does", () => {
     const long = `${"a".repeat(300)}.png is already in your library`;
-    expect(text(draw({ title: long }))).toContain(`|${long}|`);
+    expect(text(draw({ title: long }))).toContain(`|${long}.|`);
   });
 
   it("draws each line of a description as its own block, each cleaned", () => {
@@ -38,15 +38,23 @@ describe("ToastItem", () => {
       title: "Added 1 item",
       description: [
         `Harbor${RLO}poster.png is already in your library`,
-        "This address can’t be saved.",
+        "This address cannot be saved.",
       ],
     });
     expect(html).not.toContain(RLO);
     expect(html).toContain('data-lines="3"');
     expect(text(html)).toContain(
-      "|Added 1 item|Harborposter.png is already in your library|This address can’t be saved.|",
+      "|Added 1 item.|Harborposter.png is already in your library.|This address cannot be saved.|",
     );
     expect(html.match(/<div style="overflow:hidden;text-overflow:ellipsis">/g)).toHaveLength(2);
+  });
+
+  it("ends its words with one full stop (docs/design/words.md)", () => {
+    const drawn = (title: string) => text(draw({ title }));
+    expect(drawn("Moved 3 items to Trash")).toBe("|Moved 3 items to Trash.|");
+    expect(drawn("Removed the tag “blue”")).toBe("|Removed the tag “blue”.|");
+    for (const whole of ["The file for this item is missing.", "Moved \u2068Etc.\u2069", "Found?"])
+      expect(drawn(whole)).toBe(`|${whole}|`);
   });
 
   it("without lines keeps the one-line toast as it was", () => {

@@ -43,7 +43,7 @@ export type Condition =
   /** More like this (round 14, R14-1 A): the pictures nearest to one, never typed. */
   | { type: "like"; id: ItemID }
   /**
-   * "Show only these" (round 14, R14-1 A): what one session of an app added or changed, by the
+   * "Show Only These" (round 14, R14-1 A): what one session of an app added or changed, by the
    * contract's `batchId`. Never typed, never kept; `clientName` is untrusted, `items` and `at`
    * (the store's clock) are the collection line's count and time, for the tooltip.
    */
@@ -179,7 +179,7 @@ export function colorHex(color: RGB24): string {
 
 /**
  * A typed `color:` still on its way to six hex digits (nothing yet, or a beginning of them): the
- * list offers "Choose a color…", last, and the form is not searched as words.
+ * list offers "Choose a Color…", last, and the form is not searched as words.
  */
 export function colorBegun(typed: Typed): boolean {
   return typed.form === "color" && /^#?[0-9a-f]{0,6}$/i.test(typed.value.trim());

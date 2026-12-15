@@ -175,10 +175,10 @@ describe("windowCommands", () => {
     const a = actions({ closest: () => true });
     const orders = windowCommands(a).filter((c) => c.id.startsWith("order."));
     expect(orders.map((c) => c.label)).toEqual([
-      "Order: Most alike",
-      "Order: Closest color",
-      "Order: Newest first",
-      "Order: Oldest first",
+      "Order: Most Alike",
+      "Order: Closest Color",
+      "Order: Newest First",
+      "Order: Oldest First",
     ]);
     byId(a, "order.nearest_color").run();
     expect(a.setOrder).toHaveBeenCalledWith("nearest_color");
@@ -208,7 +208,7 @@ describe("windowCommands", () => {
   it("turns its labels with the state: the Inspector, the default app", () => {
     expect(byId(actions(), "focus.inspector").label).toBe("Show Inspector");
     expect(byId(actions({ inspector: "over" }), "focus.inspector").label).toBe("Hide Inspector");
-    expect(byId(actions(), "selection.openFile").label).toBe("Open in default app");
+    expect(byId(actions(), "selection.openFile").label).toBe("Open in Default App");
     const named = actions({ openFile: { can: () => true, run: vi.fn(), app: "Pre\u202eview" } });
     expect(byId(named, "selection.openFile").label).toBe("Open in Preview");
   });

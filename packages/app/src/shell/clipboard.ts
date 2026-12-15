@@ -7,7 +7,7 @@ import { connectedHost } from "../host.ts";
 
 /**
  * Puts `text` on the clipboard as plain text: through the host where it has a command for it (the
- * Mac app; a refusal shows "Could not copy."), else the page's own clipboard. Resolves whether
+ * Mac app; a refusal shows "Could not copy"), else the page's own clipboard. Resolves whether
  * it got there. `saysItself`: the caller says a refusal in place (the Connect panel), so no toast
  * says it a second time.
  */
@@ -22,7 +22,7 @@ export async function copyText(
       await copy(text);
       return true;
     } catch {
-      if (!saysItself) connected.failed("Could not copy.");
+      if (!saysItself) connected.failed("Could not copy");
       return false;
     }
   }
@@ -39,7 +39,7 @@ export async function copyText(
 
 /**
  * Puts saves' originals on the clipboard through the host (the Mac app's `shell.copyPicture`; one
- * picture goes with its image data). A refusal shows "Could not copy." Resolves whether it got
+ * picture goes with its image data). A refusal shows "Could not copy" Resolves whether it got
  * there; false at once where the host has no command for it, or for no ids.
  */
 export async function copyPictures(ids: readonly ItemID[]): Promise<boolean> {
@@ -50,7 +50,7 @@ export async function copyPictures(ids: readonly ItemID[]): Promise<boolean> {
     await copy(ids.slice(0, 500));
     return true;
   } catch {
-    connected.failed("Could not copy.");
+    connected.failed("Could not copy");
     return false;
   }
 }

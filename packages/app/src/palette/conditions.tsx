@@ -264,13 +264,13 @@ export function usePaletteConditions(client: CoreClient, open: boolean, p: Palet
     return out;
   };
 
-  /** "Clear conditions", listed first among the commands while there are chips. */
+  /** "Clear Conditions", listed first among the commands while there are chips. */
   const clearRow = (run: Map<string, () => void>): PaletteOption | null => {
     if (conds.length === 0) return null;
     run.set("search:clear", () => onRunSearch({ view: placeView, words, conditions: [] }));
     return {
       id: "search:clear",
-      title: "Clear conditions",
+      title: "Clear Conditions",
       compact: true,
       plain: true,
       leading: (

@@ -56,7 +56,7 @@ describe("the card's menu", () => {
       "Show in Finder",
       "Open in Preview",
       "—",
-      "Add to collection",
+      "Add to Collection",
       "Rename…",
       "—",
       "Hide",
@@ -68,7 +68,7 @@ describe("the card's menu", () => {
     expect(shown({ item: item({ kind: "video" }), appName: "QuickTime Player" })).toContain(
       "Open in QuickTime Player",
     );
-    expect(shown({ appName: null })).toContain("Open in default app");
+    expect(shown({ appName: null })).toContain("Open in Default App");
   });
 
   test("one link with the page it was found on, and without", () => {
@@ -79,22 +79,22 @@ describe("the card's menu", () => {
     });
     expect(shown({ item: link })).toEqual([
       "Open",
-      "Open link",
-      "Open page it was found on",
+      "Open Link",
+      "Open Page It Was Found On",
       "Quick Look (Space)",
       "—",
-      "Copy link address",
+      "Copy Link Address",
       "Share…",
       "—",
-      "Add to collection",
+      "Add to Collection",
       "Rename…",
       "—",
       "Hide",
       "Move to Trash (⌘⌫)",
     ]);
     const bare = item({ kind: "post", url: "https://example.com/a" });
-    expect(shown({ item: bare })).not.toContain("Open page it was found on");
-    expect(shown({ item: bare })).toContain("Open link");
+    expect(shown({ item: bare })).not.toContain("Open Page It Was Found On");
+    expect(shown({ item: bare })).toContain("Open Link");
   });
 
   test("one note: no address rows and no file rows", () => {
@@ -104,7 +104,7 @@ describe("the card's menu", () => {
       "—",
       "Share…",
       "—",
-      "Add to collection",
+      "Add to Collection",
       "Rename…",
       "—",
       "Hide",
@@ -114,11 +114,11 @@ describe("the card's menu", () => {
 
   test("inside a collection: Remove from and Use as cover after Add to collection", () => {
     const rows = shown({ here: interiors });
-    const at = rows.indexOf("Add to collection");
+    const at = rows.indexOf("Add to Collection");
     expect(rows.slice(at, at + 4)).toEqual([
-      "Add to collection",
+      "Add to Collection",
       "Remove from Interiors",
-      "Use as cover",
+      "Use as Cover",
       "Rename…",
     ]);
   });
@@ -139,7 +139,7 @@ describe("the card's menu", () => {
       "—",
       "Show in Finder",
       "—",
-      "Add to collection",
+      "Add to Collection",
       "Remove from Interiors",
       "—",
       "Hide",
@@ -160,7 +160,7 @@ describe("the card's menu", () => {
     expect(shown({ host: browser })).toEqual([
       "Open",
       "—",
-      "Add to collection",
+      "Add to Collection",
       "Rename…",
       "—",
       "Hide",
@@ -173,9 +173,9 @@ describe("the card's menu", () => {
       "Open",
       "Quick Look (Space)",
       "—",
-      "Add to collection",
+      "Add to Collection",
       "Remove from Interiors",
-      "Use as cover",
+      "Use as Cover",
       "—",
       "Hide",
       "Move to Trash (⌘⌫)",
@@ -183,40 +183,40 @@ describe("the card's menu", () => {
   });
 });
 
-describe("More like this", () => {
+describe("More Like This", () => {
   const like = { ...mac, similar: true };
   test("its own group after Open and Quick Look, for one picture", () => {
     expect(shown({ host: like }).slice(0, 6)).toEqual([
       "Open",
       "Quick Look (Space)",
       "—",
-      "More like this",
+      "More Like This",
       "—",
       "Copy (⌘C)",
     ]);
   });
   test("a link with a preview has it; a note, a link without one and a failed picture do not", () => {
     const link = item({ kind: "url", url: "https://example.com", mime: "image/jpeg" });
-    expect(shown({ host: like, item: link })).toContain("More like this");
+    expect(shown({ host: like, item: link })).toContain("More Like This");
     expect(shown({ host: like, item: item({ kind: "note", mime: undefined }) })).not.toContain(
-      "More like this",
+      "More Like This",
     );
     expect(shown({ host: like, item: item({ kind: "url", mime: undefined }) })).not.toContain(
-      "More like this",
+      "More Like This",
     );
     expect(shown({ host: like, item: item({ analysis: "failed" }) })).not.toContain(
-      "More like this",
+      "More Like This",
     );
   });
   test("absent when several are selected, or while the record has not arrived", () => {
-    expect(shown({ host: like, count: 3, files: 3, shareable: 3 })).not.toContain("More like this");
-    expect(shown({ host: like, item: undefined })).not.toContain("More like this");
+    expect(shown({ host: like, count: 3, files: 3, shareable: 3 })).not.toContain("More Like This");
+    expect(shown({ host: like, item: undefined })).not.toContain("More Like This");
   });
 });
 
 describe("a missing file (lane MF1)", () => {
-  const ONE = "The file for this save is missing.";
-  const SEVERAL = "The files for these saves are missing.";
+  const ONE = "The file for this item is missing.";
+  const SEVERAL = "The files for these items are missing.";
   /** The dimmed rows, each with its tooltip. */
   const dimmed = (c: Partial<MenuCase>) =>
     menuRows({ ...base, ...c })

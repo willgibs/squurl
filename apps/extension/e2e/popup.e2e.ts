@@ -129,8 +129,8 @@ for (const [name, state] of Object.entries(STATES)) {
       }
       if (state.last?.phase === "failed") {
         // Focus lands on the first button, and every control has a name.
-        await expect(page.getByRole("button", { name: "Try again" })).toBeFocused();
-        await expect(page.getByRole("button", { name: "Copy address" })).toBeVisible();
+        await expect(page.getByRole("button", { name: "Try Again" })).toBeFocused();
+        await expect(page.getByRole("button", { name: "Copy Address" })).toBeVisible();
       }
       await expect(page.locator("body")).toHaveScreenshot(`popup-${name}-${scheme}.png`);
       await page.close();

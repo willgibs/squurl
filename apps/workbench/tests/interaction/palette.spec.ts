@@ -5,9 +5,9 @@ import { openStory } from "../helpers/story.ts";
 // Chromium. The mock core can hold its answer for one text (`__paletteMock.hold`), so the order
 // in which answers arrive is set by the test, not by the machine's speed.
 
-const palette = (page: Page) => page.getByRole("dialog", { name: "Command palette" });
+const palette = (page: Page) => page.getByRole("dialog", { name: "Command Palette" });
 const field = (page: Page) =>
-  page.getByRole("combobox", { name: "Search saves, collections, tags and commands" });
+  page.getByRole("combobox", { name: "Search items, collections, tags and commands" });
 const group = (page: Page, name: string) =>
   palette(page).getByRole("listbox", { name: "Results" }).getByRole("group", { name });
 const searches = (page: Page) => page.evaluate(() => window.__paletteMock?.searches() ?? []);
@@ -15,7 +15,7 @@ const total = (page: Page) =>
   page.evaluate(() => window.__squurlShell?.grid?.controller.total ?? -1);
 
 const saveTitles = (page: Page) =>
-  group(page, "Saves").locator(".sq-palette-title").allTextContents();
+  group(page, "Items").locator(".sq-palette-title").allTextContents();
 
 /** Waits until the saves shown are the core's answer for `text`. */
 async function answered(page: Page, text: string): Promise<string[]> {
@@ -129,7 +129,7 @@ test("a tag narrows the library, and the search field says so with a way out", a
   const row = group(page, "Tags").getByRole("option").first();
   await expect(row).toBeVisible();
   const count = Number(
-    ((await row.textContent()) ?? "").match(/Tag · ([\d,]+) save/)?.[1]?.replace(/,/g, ""),
+    ((await row.textContent()) ?? "").match(/Tag · ([\d,]+) item/)?.[1]?.replace(/,/g, ""),
   );
   // Return on the tag row, keys only.
   for (let i = 0; i < 12; i++) {
@@ -229,7 +229,7 @@ test("a command does what it says", async ({ page }) => {
   await open(page);
   await page.keyboard.type("search this");
   await expect(
-    group(page, "Commands").getByRole("option", { name: /Search this view/ }),
+    group(page, "Commands").getByRole("option", { name: /Search This View/ }),
   ).toBeVisible();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("searchbox", { name: "Search this view" })).toBeFocused();
@@ -373,7 +373,7 @@ test("closed, it is out of reach: no tab stop, no accessible node, no click take
 }) => {
   const layer = page.locator("[data-palette]");
   await expect(layer).toHaveAttribute("inert", "");
-  await expect(page.getByRole("dialog", { name: "Command palette" })).toHaveCount(0);
+  await expect(page.getByRole("dialog", { name: "Command Palette" })).toHaveCount(0);
   await expect(page.getByRole("combobox")).toHaveCount(0);
   await open(page);
   const box = await palette(page).boundingBox();
@@ -446,7 +446,7 @@ test("reopening starts clean: empty field, first row active, nothing from last t
           r({
             saves: document.querySelectorAll("[data-palette] [role='group']").length
               ? [...document.querySelectorAll("[data-palette] [role='group']")].filter((g) =>
-                  g.textContent?.startsWith("Saves"),
+                  g.textContent?.startsWith("Items"),
                 ).length
               : 0,
             value: (document.querySelector("[data-palette] input") as HTMLInputElement).value,

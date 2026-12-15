@@ -106,7 +106,7 @@ function ItemMenu({ tone, open, fields }: { tone: Tone; open?: boolean; fields?:
         </Glass>
         <MenuContent align="center">
           <MenuItem icon={<Icon icon={FolderPlus} />} shortcut="⌘⇧C">
-            Add to collection
+            Add to Collection
           </MenuItem>
           <MenuItem icon={<Icon icon={Copy} />} shortcut="⌘D">
             Duplicate
@@ -154,16 +154,16 @@ function SubmenuStage({ tone, closed = false }: { tone: Tone; closed?: boolean }
         <MenuContent align="center">
           <MenuItem>Open</MenuItem>
           <MenuSeparator />
-          <MenuSubmenu label="Add to collection" defaultOpen={!closed}>
+          <MenuSubmenu label="Add to Collection" defaultOpen={!closed}>
             <MenuItem icon={tick(false)}>Typography</MenuItem>
             <MenuItem icon={tick(true)} checked>
               Posters
             </MenuItem>
             <MenuSeparator />
-            <MenuItem icon={tick(false)}>New collection…</MenuItem>
+            <MenuItem icon={tick(false)}>New Collection…</MenuItem>
           </MenuSubmenu>
-          <MenuSubmenu label="Move into" disabled>
-            <MenuItem>Top level</MenuItem>
+          <MenuSubmenu label="Move Into" disabled>
+            <MenuItem>Top Level</MenuItem>
           </MenuSubmenu>
         </MenuContent>
       </Menu>

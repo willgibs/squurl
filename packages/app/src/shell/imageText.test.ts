@@ -1,4 +1,4 @@
-// "Text in image" without a browser: the word count, the five-line stop, the languages line,
+// "Text in Picture" without a browser: the word count, the five-line stop, the languages line,
 // the text as shown, and the section's states as the Inspector renders them.
 import type { Item, ItemID } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
@@ -42,9 +42,9 @@ describe("the word count", () => {
     expect(wordCount("— · —")).toBe(0);
   });
   it("names the count in the link that shows all of it", () => {
-    expect(showAllLabel(31)).toBe("Show all · 31 words");
-    expect(showAllLabel(1)).toBe("Show all · 1 word");
-    expect(showAllLabel(12_480)).toBe("Show all · 12,480 words");
+    expect(showAllLabel(31)).toBe("Show All · 31 words");
+    expect(showAllLabel(1)).toBe("Show All · 1 word");
+    expect(showAllLabel(12_480)).toBe("Show All · 12,480 words");
   });
 });
 
@@ -118,8 +118,8 @@ describe("the section", () => {
   const done = (text: string) => item({ analysis: "done", imageTextLength: text.length });
   it("stops after five lines with Show all and the whole text's count", async () => {
     const html = await render(done(BOARD), BOARD);
-    expect(html).toContain("Text in image");
-    expect(html).toContain("Show all · 28 words");
+    expect(html).toContain("Text in Picture");
+    expect(html).toContain("Show All · 28 words");
     expect(html).toContain('aria-expanded="false"');
     expect(html).toContain("harborfestival.example</p>");
   });
@@ -127,7 +127,7 @@ describe("the section", () => {
     const three = BOARD.split("\n").slice(0, 3).join("\n");
     const html = await render(done(three), three);
     expect(html).toContain("North Quay, Pier 4</p>");
-    expect(html).not.toContain("Show all");
+    expect(html).not.toContain("Show All");
   });
   it("says it is reading a still picture, and is left out otherwise", async () => {
     expect(await render(item({ analysis: "pending" }))).toContain(

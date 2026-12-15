@@ -105,7 +105,7 @@ describe("CollectionMarks", () => {
     const line = marks.lineFor(picks);
     expect(line?.items).toBe(12);
     expect(line?.activityIds).toEqual([a.activityId, b.activityId]);
-    // The session the events named is what "Show only these" filters by.
+    // The session the events named is what "Show Only These" filters by.
     expect(line?.batchId).toBe(batchId);
   });
 

@@ -42,7 +42,7 @@ test.beforeEach(async ({ page }) => {
 test("create from the toolbar and with Cmd+N, then undo", async ({ page }) => {
   await toCollections(page);
   const before = (await names(page)).length;
-  await page.getByRole("button", { name: "New collection" }).click();
+  await page.getByRole("button", { name: "New Collection" }).click();
   const field = page.getByRole("textbox", { name: "New collection name" });
   await expect(field).toBeFocused();
   await field.fill("Moodboard");
@@ -119,7 +119,7 @@ test("leaving with an empty or unchanged name closes the field and keeps the old
   }
   // A new collection left empty is not made.
   const before = (await names(page)).length;
-  await page.getByRole("button", { name: "New collection" }).click();
+  await page.getByRole("button", { name: "New Collection" }).click();
   await expect(page.getByRole("textbox", { name: "New collection name" })).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(page.locator(".sq-collection-field")).toHaveCount(0);
@@ -255,7 +255,7 @@ test("add the selection from the selection bar and from the context menu", async
   const before = await countOf(page, "Swiss");
   await page.getByRole("option").nth(0).click();
   const bar = page.getByRole("toolbar", { name: "Selection" });
-  await bar.getByRole("button", { name: "Add to collection" }).click();
+  await bar.getByRole("button", { name: "Add to Collection" }).click();
   await page.getByRole("menuitem", { name: "Swiss" }).click();
   await expect(page.getByText("Added 1 item to Swiss")).toBeVisible();
   // The context menu acts on the card it opens on.
@@ -263,10 +263,10 @@ test("add the selection from the selection bar and from the context menu", async
   await expect(page.getByRole("option").nth(5)).toHaveAttribute("aria-selected", "true");
   await page
     .getByRole("menu", { name: "1 selected item" })
-    .getByRole("menuitem", { name: "Add to collection" })
+    .getByRole("menuitem", { name: "Add to Collection" })
     .click();
   await page
-    .getByRole("menu", { name: "Add to collection" })
+    .getByRole("menu", { name: "Add to Collection" })
     .getByRole("menuitemcheckbox", { name: "Swiss" })
     .click();
   await expect(page.getByText("Added 1 item to Swiss")).toHaveCount(2);
@@ -328,7 +328,7 @@ test("remove saves from an open collection; undo puts them back", async ({ page 
   await expect.poll(() => total(page)).toBe(before);
   // The context menu offers removal and a cover too.
   await page.getByRole("option").first().click({ button: "right" });
-  await page.getByRole("menuitem", { name: "Use as cover" }).click();
+  await page.getByRole("menuitem", { name: "Use as Cover" }).click();
   await expect(page.getByText("Set the cover of Swiss")).toBeVisible();
 });
 
@@ -336,9 +336,9 @@ test("a new collection for the selection, from the context menu's dialog", async
   await page.getByRole("option").nth(0).click();
   await page.getByRole("option").nth(0).focus();
   await page.keyboard.press("Shift+F10");
-  await page.getByRole("menuitem", { name: "Add to collection" }).click();
-  await page.getByRole("menuitem", { name: "New collection…" }).click();
-  const dialog = page.getByRole("dialog", { name: "New collection" });
+  await page.getByRole("menuitem", { name: "Add to Collection" }).click();
+  await page.getByRole("menuitem", { name: "New Collection…" }).click();
+  const dialog = page.getByRole("dialog", { name: "New Collection" });
   await expect(dialog).toBeVisible();
   await dialog.getByRole("textbox", { name: "Collection name" }).fill("Picked");
   await page.keyboard.press("Enter");
@@ -359,7 +359,7 @@ test("a partial failure says how much went in and undoes that part", async ({ pa
   const n = await total(page);
   await page
     .getByRole("toolbar", { name: "Selection" })
-    .getByRole("button", { name: "Add to collection" })
+    .getByRole("button", { name: "Add to Collection" })
     .click();
   await page.getByRole("menuitem", { name: "Motion" }).click();
   await expect(

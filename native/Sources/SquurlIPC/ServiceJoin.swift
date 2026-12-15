@@ -440,7 +440,7 @@ final class JoinedSession: SocketSession, SocketEventHold {
         guard let (core, waited) = await core(for: current) else {
             return ClientService.encode(
                 id: header.id,
-                ServiceError(.internal, "Squurl couldn't open a session for this client."))
+                ServiceError(.internal, "Squurl could not open a session for this client."))
         }
         // Opening a core session takes time: a revoke or pause that landed meanwhile holds.
         if waited, case .failure(let error) = service.checkAccess(identity) {

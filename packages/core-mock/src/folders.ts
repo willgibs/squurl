@@ -101,14 +101,14 @@ export const MOCK_PHONE_FOLDER: WatchedFolderFixture = {
 };
 
 const MESSAGES = {
-  not_a_folder: "This isn't a folder.",
+  not_a_folder: "This is not a folder.",
   disk_root: "Choose a folder, not a whole disk.",
   home_folder: "Choose a folder inside your home folder, not the home folder itself.",
-  inside_library: "Squurl can't watch a folder inside its library.",
-  phone_folder: "This folder is for saves from your iPhone.",
+  inside_library: "Squurl cannot watch a folder inside its library.",
+  phone_folder: "This folder is for what you save on your iPhone.",
   too_many_folders: `Squurl can watch at most ${MAX_WATCHED_FOLDERS} folders.`,
-  icloud_drive_off: "Squurl can't find iCloud Drive's Shortcuts folder on this Mac.",
-  phone_fixed: "The iPhone's folder can't be changed.",
+  icloud_drive_off: "Squurl cannot find iCloud Drive’s Shortcuts folder on this Mac.",
+  phone_fixed: "The iPhone’s folder cannot be changed.",
   already_watched: "Squurl already watches this folder.",
   newer_settings:
     "These settings were written by a newer version of Squurl. Update Squurl to change them.",
@@ -272,9 +272,9 @@ export class MockFolders {
     ): ResultOf<"inbox.addFolder"> => {
       let folder: WatchedFolder;
       if (p.kind === "phone") {
-        if (p.path !== undefined) badParam("$.path", "the iPhone's folder takes no path");
+        if (p.path !== undefined) badParam("$.path", "the iPhone’s folder takes no path");
         if (p.after !== undefined && p.after !== "trash") {
-          badParam("$.after", "the iPhone's folder is always trash");
+          badParam("$.after", "the iPhone’s folder is always trash");
         }
         if (this.iCloudDrive === "off") refuse("INVALID", "icloud_drive_off");
         if (this.entries.some((f) => f.kind === "phone")) refuse("CONFLICT", "already_watched");

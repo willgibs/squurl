@@ -144,7 +144,7 @@ export function ColorPopover(p: ColorPopoverProps): ReactElement {
               });
           }}
         >
-          Pick a color on screen…
+          Pick a Color on Screen…
         </Button>
       ) : null}
     </div>

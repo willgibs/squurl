@@ -102,13 +102,13 @@ func serve(_ peer: Peer, _ answer: (String, [String: Any]) -> String?) {
             peer.write(#"{"control":"unpaired","canRequest":true}"#)
             guard index == 1, peer.read() != nil else { return }
             peer.write(
-                #"{"control":"refused","reason":"denied","message":"Squurl didn't allow it.\u001b[2J"}"#
+                #"{"control":"refused","reason":"denied","message":"Squurl did not allow it.\u001b[2J"}"#
             )
         }
         defer { app.stop() }
         let printed = Printed()
         #expect(await CLI(link: cliLink(app.location), output: printed.output()).pair() == 4)
-        #expect(printed.err == ["Squurl didn't allow it."])
+        #expect(printed.err == ["Squurl did not allow it."])
     }
 
     @Test func addSendsPathsAndAddressesAndReportsEachInput() async throws {
