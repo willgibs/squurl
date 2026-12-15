@@ -184,14 +184,22 @@ enum ImageTools {
         }.map(\.element)
     }
 
-    /// Every entry at once, each conversion on the preview queue; answers keep the entries' order.
+    /// Each conversion on the preview queue, as many at once as the Mac has cores; answers keep
+    /// the entries' order. A picture's deadline starts with its own conversion: all started at
+    /// once on a Mac with few cores, eight large previews ran out of time waiting on each other.
     static func showAll(_ entries: [JSON], variant: String, _ context: Context) async -> [Shown] {
         await withTaskGroup(of: (Int, Shown).self) { group in
-            for (index, entry) in entries.enumerated() {
+            var shown = [Shown](repeating: Shown(), count: entries.count)
+            var waiting = entries.enumerated().makeIterator()
+            func startNext() {
+                guard let (index, entry) = waiting.next() else { return }
                 group.addTask { (index, await show(entry, variant: variant, context)) }
             }
-            var shown = [Shown](repeating: Shown(), count: entries.count)
-            for await (index, one) in group { shown[index] = one }
+            for _ in 0..<ProcessInfo.processInfo.activeProcessorCount { startNext() }
+            while let (index, one) = await group.next() {
+                shown[index] = one
+                startNext()
+            }
             return shown
         }
     }
