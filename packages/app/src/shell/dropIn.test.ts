@@ -1,7 +1,14 @@
 import type { ActivityID, CollectionID, ItemID } from "@squurl/api/types";
 import type { AddReport } from "@squurl/data";
 import { describe, expect, it } from "vitest";
-import { addedToasts, draggedFiles, droppedLinks, dropWords, pastedAddress } from "./dropIn.ts";
+import {
+  addedToasts,
+  draggedFiles,
+  droppedLinks,
+  dropWords,
+  pastedAddress,
+  withMissing,
+} from "./dropIn.ts";
 import { addedTitle, addressIn, duplicateTitles, failureMessage } from "./messages.ts";
 
 const data = (entries: Record<string, string>) =>
@@ -314,5 +321,51 @@ describe("the words of a save by hand", () => {
     expect(draggedFiles(kinds("file"))).toBe(1);
     expect(draggedFiles(kinds("file", "string", "file", "file"))).toBe(3);
     expect(draggedFiles(undefined)).toBe(0);
+  });
+});
+
+describe("a promised file that never arrived", () => {
+  const act = ["act_7" as ActivityID];
+
+  it("no file missing: the report is as it was, and nothing added says nothing", () => {
+    const files = report({ added: ids(1), activityIds: act });
+    expect(withMissing(files, 0)).toBe(files);
+    expect(withMissing(files)).toBe(files);
+    expect(addedToasts(withMissing(null, 0), null, null)).toBeNull();
+  });
+
+  it("one missing alone, with nothing else: one file that could not be read", () => {
+    expect(addedToasts(withMissing(null, 1), null, null)).toEqual({
+      title: "Could not add 1 file: the file could not be read",
+    });
+  });
+
+  it("several missing, with nothing else: the files could not be read", () => {
+    expect(addedToasts(withMissing(null, 2), null, null)).toEqual({
+      title: "Could not add 2 files: the files could not be read",
+    });
+  });
+
+  it("beside a file that arrived and failed: one count of each reason", () => {
+    const files = report({ failed: [{ name: "big.tif", reason: "too_large" }] });
+    expect(addedToasts(withMissing(files, 1), null, null)).toEqual({
+      title: "Could not add 2 files (1 too large, 1 unreadable)",
+    });
+  });
+
+  it("beside files that were added: a line of the one toast", () => {
+    const files = report({ added: ids(2), activityIds: act });
+    expect(addedToasts(withMissing(files, 1), null, INTERIORS)).toEqual({
+      title: "Added 2 items to Interiors",
+      description: ["Could not add 1 file: the file could not be read"],
+      activityIds: act,
+    });
+  });
+
+  it("beside an unreadable file with a name: counted together, never named", () => {
+    const files = report({ failed: [{ name: "gone.png", reason: "unreadable" }] });
+    expect(failureMessage(withMissing(files, 1)?.failed ?? [])).toBe(
+      "Could not add 2 files: the files could not be read",
+    );
   });
 });

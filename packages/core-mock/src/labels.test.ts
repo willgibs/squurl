@@ -41,6 +41,16 @@ test("a labels chunk: trimmed, cut to 64 code points, empty ones dropped, 12 kep
   expect(pngLabels(withText(["Squurl labels", "x".repeat(70)]))).toEqual(["x".repeat(64)]);
 });
 
+test("a label loses the characters nobody can see, by the one rule, before its cut and trim", () => {
+  const labels = (text: string) => pngLabels(withText(["Squurl labels", text]));
+  // A control character and a lone soft hyphen go wherever they stand.
+  expect(labels("tex\u0007tile,soft\u00AD hyphen")).toEqual(["textile", "soft hyphen"]);
+  // A space the cut leaves at the 64th code point is trimmed away.
+  expect(labels(`${"x".repeat(63)} yz`)).toEqual(["x".repeat(63)]);
+  // A label made only of invisible characters is dropped.
+  expect(labels("\u00AD\u0001\u009F,glass")).toEqual(["glass"]);
+});
+
 test("the sample pictures with invented text carry hand-chosen labels; the others carry none", async () => {
   const api = createApi(createMockCore({}));
   const label = async (text: string) => {

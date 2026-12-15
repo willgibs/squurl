@@ -13,14 +13,21 @@
     ["200E", "200F"],
     ["202A", "202E"],
     ["2060", "2064"],
+    ["2065", "2065"],
     ["2066", "206F"],
     ["3164", "3164"],
     ["FE00", "FE0D"],
     ["FEFF", "FEFF"],
     ["FFA0", "FFA0"],
+    ["FFF0", "FFF8"],
     ["FFF9", "FFFB"],
+    ["1BCA0", "1BCA3"],
     ["1D173", "1D17A"],
-    ["E0001", "E0001"]
+    ["E0000", "E0000"],
+    ["E0001", "E0001"],
+    ["E0002", "E001F"],
+    ["E0080", "E00FF"],
+    ["E01F0", "E0FFF"]
   ],
   "joinerScripts": [
     [
@@ -120,6 +127,13 @@
     ["a\uFFA0b\uFFA0c", "abc"],
     ["a\uFFF9b\uFFFBc", "abc"],
     ["a\uD834\uDD73b\uD834\uDD7Ac", "abc"],
-    ["a\uDB40\uDC01b\uDB40\uDC01c", "abc"]
+    ["a\uDB40\uDC01b\uDB40\uDC01c", "abc"],
+    ["a\u2065b", "ab"],
+    ["a\uFFF0b", "ab"],
+    ["a\uD82F\uDCA0b", "ab"],
+    ["a\uDB40\uDC00b", "ab"],
+    ["a\uDB40\uDC02b", "ab"],
+    ["a\uDB40\uDC80b", "ab"],
+    ["a\uDB40\uDDF0b", "ab"]
   ]
 }

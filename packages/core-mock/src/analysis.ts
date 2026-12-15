@@ -3,6 +3,7 @@
 // or from the invented texts of a few sample items, and labels (contract 0.19.0) taken from a
 // "Squurl labels" chunk or written by hand for those sample items. Nothing here looks at pixels:
 // the sample labels illustrate, they are not claimed to be true of the generated pictures.
+import { removeInvisible } from "@squurl/api/invisible";
 import { IMAGE_TEXT_MAX } from "@squurl/api/limits";
 import type { AnalysisState, ImageText, ItemID, ItemKind, PaletteEntry } from "@squurl/api/types";
 import type { GivenReading } from "./fixtures.ts";
@@ -144,14 +145,15 @@ export function pngText(bytes: Uint8Array): string {
 }
 
 /**
- * The labels of a PNG's `Squurl labels` tEXt chunk (Latin-1, comma-separated): each trimmed and
- * cut to 64 code points, empty ones dropped, at most 12 in the order given. A test affordance of
+ * The labels of a PNG's `Squurl labels` tEXt chunk (Latin-1, comma-separated): each without the
+ * characters nobody can see (`@squurl/api/invisible`), cut to 64 code points and trimmed, empty
+ * ones dropped, at most 12 in the order given. A test affordance of
  * the mock only, like `pngText`.
  */
 export function pngLabels(bytes: Uint8Array): string[] {
   return pngChunk(bytes, MOCK_LABELS_KEYWORD)
     .split(",")
-    .map((label) => Array.from(label.trim()).slice(0, LABEL_MAX).join(""))
+    .map((label) => Array.from(removeInvisible(label)).slice(0, LABEL_MAX).join("").trim())
     .filter((label) => label.length > 0)
     .slice(0, LABELS_MAX);
 }

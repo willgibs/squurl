@@ -326,6 +326,11 @@ export interface HostFiles {
   readonly source?: { readonly url: string; readonly title?: string } | null;
   /** A drop's addresses when it carried no file and no picture, each saved as a link. */
   readonly links?: readonly { readonly url: string; readonly title?: string }[];
+  /**
+   * How many files the drop promised that never arrived (the Mac shell's `shell.takeDrop`), only
+   * when above zero: each is said as a file that could not be read. The browser never sets it.
+   */
+  readonly missing?: number;
   /** Called once the files are added (or failed), so the host can remove temporary copies. */
   done?(): void;
 }

@@ -81,6 +81,18 @@ export function dropWords(into: DropInto, count: number): string {
   return count > 0 ? `Add ${plural(count, "item")} to ${into.name}` : `Add to ${into.name}`;
 }
 
+/**
+ * The add's report with the files a drop promised that never arrived (`HostFiles.missing`) as
+ * failures of reason `unreadable`, beside those of the files that did; they have no name, so the
+ * toast counts them. A report is made for them when nothing else was added.
+ */
+export function withMissing(files: AddReport | null, missing = 0): AddReport | null {
+  if (missing <= 0) return files;
+  const lost = Array.from({ length: missing }, () => ({ name: "", reason: "unreadable" as const }));
+  const report = files ?? { added: [], duplicates: [], failed: [], activityIds: [] };
+  return { ...report, failed: [...report.failed, ...lost] };
+}
+
 /** The one toast of a paste or drop: its title, the lines under it, and its Undo or Show. */
 export interface AddedToast {
   title: string;
