@@ -36,7 +36,7 @@ export interface PopoverContentProps {
 }
 
 /**
- * A popover that holds text (recipes §8): the 94% overlay surface with the overlay blur, never
+ * A popover that holds text (recipes §8): the 97% overlay surface with the overlay blur, never
  * the 72% capsule tint. It grows from its trigger with the palette motion.
  */
 export function PopoverContent({

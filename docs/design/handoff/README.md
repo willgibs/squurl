@@ -12,7 +12,7 @@ The three principles behind all of it: the grounds are neutral so saved work rea
 
 - Light and dark grounds, raised surfaces and all text greys (`--ground` … `--text-tertiary`).
 - The glass recipe in both schemes: tint at 72%, blur 30 px with saturate 190%, 0.5 px specular top edge, 0.5 px inner rim, 0.5 px hairline edge, and a two-step lift. The card hover chip uses exactly the same recipe; there is one glass.
-- The overlay recipe (palette, and any popover that holds text) in light: tint `#FCFCFB` at 94%, blur 30 px with saturate 140%, plus a scrim of `#0F0F10` at 8% behind the palette.
+- The overlay recipe (palette, and any popover that holds text) in light: tint `#FCFCFB` at 97% (94% in the handoff, raised so a menu reads as solid over any picture), blur 30 px with saturate 140%, plus a scrim of `#0F0F10` at 8% behind the palette.
 - Search placeholders: `#3A3A3C` in light and `#F2F2F3` in dark. The system clear button is hidden and replaced with a neutral one.
 - Ember: `#E5531A` light and `#FF7A3D` dark for rings, switches and agent state; `#B8410F` for Ember text on light grounds; `#C8460F` for fills under white text. Its use is limited to selection, keyboard focus, a switch that is on, and an agent that is working.
 - The focus ring (1.5 px inset plus a 3 px halo at 20% light or 22% dark) and the selection ring (2 px, 2 px clear of the card, radius 14) with a 24 px tick on the ring's top-right corner.
@@ -23,7 +23,7 @@ The three principles behind all of it: the grounds are neutral so saved work rea
 
 ## Placeholders (not drawn on a board; the system implies them but they are unconfirmed)
 
-- Dark overlay tint (`rgba(44,44,46,.94)`), dark overlay shadow, dark card hover shadow, dark board object shadow, dark switch-off track, dark `--panel-shadow`.
+- Dark overlay tint (`rgba(44,44,46,.97)`), dark overlay shadow, dark card hover shadow, dark board object shadow, dark switch-off track, dark `--panel-shadow`.
 - Blur-up image load: a 16 px blur on a 32 px preview with a 240 ms fade.
 - All motion values are settled in the system but unproven in a running build. Expect to tune the action-bar rise and the shared-element zoom when you see them at 120 Hz.
 
@@ -37,7 +37,7 @@ Glass ratios give the **worst case**: glass directly over a solid black or solid
 | Ink `#161616` | raised `#FFFFFF` | 18.1:1 |
 | Ink `#161616` | light glass over black (worst) / over white | 8.1:1 / 16.4:1 |
 | Secondary `#5C5C60` | ground / raised | 6.2:1 / 6.7:1 |
-| Secondary `#5C5C60` | light overlay (94%) over black (worst) | 5.7:1 |
+| Secondary `#5C5C60` | light overlay (97%) over black (worst) | 6.1:1 |
 | Placeholder `#3A3A3C` | light glass over black (worst) | 5.1:1 |
 | Placeholder `#F2F2F3` | dark glass over white (worst) | 4.6:1 |
 | Tertiary `#6B6B70` | ground / raised | 4.9:1 / 5.3:1 |

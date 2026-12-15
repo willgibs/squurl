@@ -20,7 +20,7 @@ function Materials({ tone }: { tone: Tone }) {
         Chip · Web page · 3 Mar
       </Glass>
       <Glass material="overlay" shape="float" style={{ padding: 16, width: 260 }}>
-        <div style={label}>Overlay · 94%</div>
+        <div style={label}>Overlay · 97%</div>
         <div style={{ ...muted, color: "var(--sq-text-secondary)" }}>
           Secondary text sits only on the overlay.
         </div>

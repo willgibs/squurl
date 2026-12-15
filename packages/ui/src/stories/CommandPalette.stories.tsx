@@ -23,7 +23,7 @@ import {
 import { cleanUntrustedText } from "../components/untrusted.ts";
 import { Icon } from "../components/util.tsx";
 import { RailMosaic } from "../compositions/SidebarRail.tsx";
-import { ArtGrid } from "./art.tsx";
+import { ArtGrid, Fields } from "./art.tsx";
 
 // Recipes §7 and the board "Palette": the palette over a library-like grid, open and static, so
 // the matrix catches any drift. The app's wiring is tested in the workbench (App/Palette).
@@ -149,9 +149,11 @@ interface Args {
   value?: string;
   groups?: PaletteGroup[];
   active?: string;
+  /** Saturated red, blue and yellow behind instead of the grid. */
+  fields?: boolean;
 }
 
-function Palette({ value: initial = "", groups = [], active }: Args): ReactElement {
+function Palette({ value: initial = "", groups = [], active, fields }: Args): ReactElement {
   const [value, setValue] = useState(initial);
   return (
     <div
@@ -162,7 +164,11 @@ function Palette({ value: initial = "", groups = [], active }: Args): ReactEleme
         background: "var(--sq-ground)",
       }}
     >
-      <ArtGrid tone="mixed" columns={4} style={{ position: "absolute", inset: "-60px 16px 0" }} />
+      {fields ? (
+        <Fields style={{ position: "absolute", inset: 0 }} />
+      ) : (
+        <ArtGrid tone="mixed" columns={4} style={{ position: "absolute", inset: "-60px 16px 0" }} />
+      )}
       <CommandPalette
         open
         value={value}
@@ -199,6 +205,8 @@ export const Empty: Story = {
 };
 /** As drawn: "post" finds saves, a collection, a tag and a command; the match is bold. */
 export const Results: Story = { args: { value: "post", groups: RESULTS } };
+/** Over saturated red, blue and yellow: the surface reads as solid, each a faint tint at most. */
+export const OverFields: Story = { args: { value: "post", groups: RESULTS, fields: true } };
 /** A command row active: its own shortcut, no Open hint. */
 export const CommandActive: Story = {
   args: { value: "post", groups: RESULTS, active: "command:library" },

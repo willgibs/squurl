@@ -17,7 +17,7 @@
     backdrop-filter: var(--sq-blur-chip);
     box-shadow: var(--sq-chip-shadow);
   }
-  /* Palette and any popover that holds text: 94% opaque, saturate 140%. */
+  /* Palette and any popover that holds text: 97% opaque, saturate 140%. */
   .sq-glass[data-material="overlay"] {
     background: var(--sq-glass-overlay-tint);
     -webkit-backdrop-filter: var(--sq-blur-overlay);

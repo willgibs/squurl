@@ -405,7 +405,17 @@ export const MoveInto: Story = {
       );
       card.focus();
       key(card, { key: "F10", shiftKey: true });
-      (await until(() => menuItem("Move into"))).click();
+      // As the pointer would: a press that carries its pointer type, so the submenu opens with no
+      // row highlighted (a bare `.click()` reads as a keyboard opening and highlights the first).
+      const row = await until(() => menuItem("Move into"));
+      const r = row.getBoundingClientRect();
+      const at = { bubbles: true, cancelable: true, clientX: r.left + 24, clientY: r.top + 8 };
+      for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup", "click"]) {
+        const init = { ...at, pointerType: "mouse", button: 0 };
+        row.dispatchEvent(
+          type.startsWith("pointer") ? new PointerEvent(type, init) : new MouseEvent(type, init),
+        );
+      }
       await until(() => menuItem("Top level"));
     },
   },
