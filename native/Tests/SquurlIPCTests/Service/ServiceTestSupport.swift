@@ -14,6 +14,8 @@ final class TestClock: Sendable {
 
 /// Collects what the service tells the host.
 final class Recorder: Sendable {
+    /// Every line the service wrote to the log.
+    let logged = Mutex([String]())
     private let state = Mutex<
         (
             changes: [ServiceChange], directives: [SessionDirective],
@@ -85,6 +87,7 @@ final class Fixture {
         if let walk { config.walk = walk }
         let screenshots = self.screenshots
         config.screenshots = { screenshots }
+        config.log = { [recorder] line in recorder.logged.withLock { $0.append(line) } }
         let service = ClientService(config)
         service.setHooks(recorder.hooks)
         return service

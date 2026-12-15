@@ -95,7 +95,7 @@ Inbox spool ◄── iPhone Shortcut, watch folders, Photos      ├ Search: fu
 
 - **One SwiftPM package, `SquurlKit`.** Targets: Models, Store, Search, Ingest, Intelligence, Core, IPC, MCP, Shell. Everything except Shell avoids AppKit so it can compile for iPhone later.
 - **Executables** inside `Squurl.app/Contents/Helpers/`: `squurl` (CLI, `squurl mcp`, `squurl rpc`) and `SquurlNativeHost` (Chrome bridge).
-- **Dependencies:** GRDB (SQLite), Sparkle 2 (updates), swift-argument-parser, swift-collections. Nothing else.
+- **Dependencies:** GRDB (SQLite), Sparkle 2 (updates), swift-argument-parser. Nothing else.
 - **Library on disk:** a `.squurllibrary` package holding `squurl.db`, `originals/YYYY/MM/<slug>--<id>.<ext>` (real files), `derived/` (thumbnails, posters, vectors; regenerable) and `snapshots/` (7 daily + 4 weekly).
 - **Schema:** items, media, collections (one level of nesting), tags, colors, text, full-text index, embeddings, boards and canvas nodes, dismissed social ids; plus `external_refs`, `changes`, `activity`, `clients` and `jobs` for sync, undo and agents.
 - **Shell:** a WKWebView with a `squurl-app://` scheme for the bundled UI and a `squurl-media://` scheme for thumbnails, originals and seekable video.
@@ -108,7 +108,7 @@ Inbox spool ◄── iPhone Shortcut, watch folders, Photos      ├ Search: fu
 - **Rule:** nothing in the UI imports a transport. The host passes in a `CoreClient`, so the same app runs in the Mac shell, the workbench and the site demo.
 - **Masonry:** our own layout function plus window culling, because the morph, lasso and keyboard navigation need stable rectangles for 50k items.
 - **Boards:** our own engine (DOM with CSS transforms, an SVG layer for connectors). tldraw needs a paid license or a watermark, which breaks the $0 rule.
-- **Mock core:** a full in-browser implementation of the Core API with seeded fixtures, used for development, tests and the site demo.
+- **Mock core:** a full in-browser implementation of the Core API with seeded fixtures, used for development, tests, the site demo and the app's own sample library, which it holds in memory for as long as the samples are open. The person's library always runs on the real core.
 
 ### 5.4 Agents (MCP and CLI)
 
@@ -181,25 +181,25 @@ Vector search is a brute-force scan over compact vectors with Apple's Accelerate
 
 ```
 squurl/
-  CLAUDE.md  README.md  LICENSE  justfile  mise.toml  pnpm-workspace.yaml  biome.json
+  CLAUDE.md  README.md  LICENSE  justfile  pnpm-workspace.yaml  biome.json
   native/          SwiftPM package SquurlKit + App/ (project.yml, thin AppKit shell)
   packages/
     api/           Zod schemas, code generation, conformance scenarios
     core-client/   CoreClient interface and transports
-    core-mock/     in-browser core for development, tests and the site demo
+    core-mock/     in-browser core for development, tests, the site demo and the sample library
     data/          query hooks, push events, optimistic updates
     tokens/  dither/  ui/  canvas/  app/
   apps/
     mac-ui/        mounts the app with the bridge transport; bundled into Squurl.app
     workbench/     Storybook
-    site/          Next.js static export
+    site/          static pages (Vite), live demo
     extension/     main extension        extension-sources/   optional social sources
   brand/           logo sources, icon, PROVENANCE.md
   docs/            adr/  parity.yaml  lanes/  notes/  runbooks/
   scripts/  .github/  .githooks/
 ```
 
-- **Tools (all free):** mise (pins versions), just (one task runner), XcodeGen (the Xcode project is generated, never hand-edited), `swift format`, Biome and `tsc`, WXT, Storybook with Vitest, Playwright (WebKit), gitleaks, create-dmg.
+- **Tools (all free):** Homebrew's `Brewfile`, `.nvmrc` and `packageManager` (pin versions), just (one task runner), XcodeGen (the Xcode project is generated, never hand-edited), `swift format`, Biome and `tsc`, WXT, Storybook with Vitest, Playwright (WebKit), gitleaks, create-dmg.
 - **Commands:** `just bootstrap | dev | gen | build | test | lint | verify | ui-snap | smoke | bench | release | parity`.
 - **Hooks:** pre-commit formats and scans for secrets; pre-push runs `just verify`.
 - **CI:** a Linux job on every pull request (lint, types, unit tests, builds, generated-code drift, secret scan, WebKit interaction tests). A macOS job runs manually and nightly only when native code changed, to stay inside the free minutes while the repo is private.
@@ -289,8 +289,8 @@ squurl/
 
 ## Key files to create first
 
-- `CLAUDE.md`, `justfile`, `mise.toml`, `pnpm-workspace.yaml`
-- `docs/parity.yaml` (from Appendix A), `docs/adr/0001` to `0005`, `docs/learnings.md`
+- `CLAUDE.md`, `justfile`, `pnpm-workspace.yaml`
+- `docs/parity.yaml` (from Appendix A), `docs/adr/0001` to `0005`, `docs/notes/`
 - `packages/api/src/` (Zod schemas) and `packages/api/conformance/`
 - `native/Package.swift`, `native/App/project.yml`, `native/Sources/SquurlStore/Migrations.swift`
 - `packages/tokens/tokens.css`, `packages/dither/`

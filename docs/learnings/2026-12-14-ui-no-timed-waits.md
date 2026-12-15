@@ -1,5 +1,0 @@
-- Under heavy load a page that works every frame (the grid's lasso autoscroll) answers `page.evaluate` slowly, so `expect.poll` may get a single sample in its 5 s; watch such a state inside the page with `page.waitForFunction`, which polls on rAF without round trips.
-- `pauseAhead` (`page.clock.pauseAt(now + 1000)`) leaves the page's clock running until it pauses: a loaded machine can spend a timer's whole delay opening the story, so wake what you test on the paused clock before checking it.
-- Escape sent right after a click opens a menu can reach the dialog behind it before focus moves into the menu: wait for focus inside the menu first.
-- A short CSS animation can finish before the test looks: catch it with an `animationstart` listener installed before the action, and hold it there.
-- The grid ignores a click within 1 s of pointer input by event timestamp, which `page.clock` cannot move: record the last pointer timestamp and wait until `performance.now()` is past it.

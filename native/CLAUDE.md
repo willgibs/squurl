@@ -8,7 +8,7 @@ SwiftPM package `SquurlKit` (Swift 6 language mode, macOS 26) plus the thin app 
 - `Sources/squurl` (CLI, `mcp`, `rpc`) and `Sources/SquurlNativeHost` (Chrome bridge): executables, copied into `Squurl.app/Contents/Helpers/`. `squurl-bench` serves `just bench`.
 - `Tests/<Target>Tests`: Swift Testing (`import Testing`, `@Test`, `#expect`), no XCTest. `Tests/Fixtures/libraries/` holds libraries made by earlier builds; a release that adds a migration adds one.
 - `App/project.yml`: XcodeGen spec. The `.xcodeproj` is generated and gitignored, so edits to it are lost.
-- `App/scripts/`: smoke, bench and update-test scripts.
+- `App/scripts/`: smoke, bench, pictures and update-test scripts.
 
 ## Rules
 

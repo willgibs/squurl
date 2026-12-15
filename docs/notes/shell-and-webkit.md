@@ -25,3 +25,9 @@
 - A probe under `set -euo pipefail` dies on a failing `$(...)` or a `grep -q` SIGPIPE: add `|| true`.
 - The first launch of a fresh build waits on the system's scan: key a launch check to something `main.swift` does, never a sleep.
 - `just pictures` keeps the page fully alive without the screen: the window is ordered in (behind everything) at alpha 0, off every screen, so rAF and `bridge.emit` run; the page drives itself with `squurlBridge._deliver` (menu commands, `shell.showItem`, `shell.settings`). The toolbar's Add opens a real NSOpenPanel: never click it from a script.
+
+## Menu keys
+- AppKit gives every standard-selector NSMenuItem (Cut, Hide, Quit, Minimize…) an `image` of its own on macOS 26; a test that expects `image == nil` must look only at the app's own items.
+- `usePaletteCommands` re-registers only on id or label change: any new closure field of `PaletteCommand` (as `checked`) must be read through `latest`, as `available` and `run` are, or it goes stale.
+- A page key the menu bar also has (⌘Z, ⌘A, ⌘⌫) reaches the menu item unless the page calls `preventDefault()`; inside a menu or popover the page takes them and does nothing (Shell.tsx).
+- NSMenuItem symbols can be compared in a test by `tiffRepresentation` against `NSImage(systemSymbolName:)`; NSImage keeps no public symbol name.
