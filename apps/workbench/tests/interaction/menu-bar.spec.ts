@@ -124,7 +124,7 @@ test("a chosen item acts as the built control does: Trash, Oldest First, Deselec
   expect(await item(page, "order.newest")).toBe("Newest First:true");
   await page.getByRole("button", { name: "View", exact: true }).click();
   await expect(
-    page.getByRole("menu").getByRole("menuitemradio", { name: "Oldest first", exact: true }),
+    page.getByRole("menu").getByRole("menuitemradio", { name: "Oldest First", exact: true }),
   ).toHaveAttribute("aria-checked", "true");
   await page.keyboard.press("Escape");
   await expect(page.getByRole("menu")).toHaveCount(0);
@@ -214,7 +214,7 @@ test("a held ⌘K toggles the palette once: its repeats are taken, so Command Pa
       (document.activeElement ?? document.body).dispatchEvent(e);
       return e.defaultPrevented;
     }, repeat);
-  const palette = page.getByRole("dialog", { name: "Command palette" });
+  const palette = page.getByRole("dialog", { name: "Command Palette" });
   expect(await press(false)).toBe(true);
   await expect(palette).toBeVisible();
   expect(await press(true)).toBe(true);
@@ -234,7 +234,7 @@ test("Command Palette… chosen while a menu of the window is open opens the pal
   await expect(page.getByRole("menu")).toBeVisible();
   await choose(page, "palette.open");
   const field = page.getByRole("combobox", {
-    name: "Search saves, collections, tags and commands",
+    name: "Search items, collections, tags and commands",
   });
   await expect(page.getByRole("menu")).toHaveCount(0);
   await expect(field).toBeFocused();

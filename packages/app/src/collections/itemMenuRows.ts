@@ -75,7 +75,7 @@ const QUICK_LOOK: Row = { id: "quickLook", text: "Quick Look", shortcut: "Space"
 const COPY: Row = { id: "copy", text: "Copy", shortcut: "⌘C" };
 const SHARE: Row = { id: "share", text: "Share…" };
 const REVEAL: Row = { id: "reveal", text: "Show in Finder" };
-const ADD: Row = { id: "add", text: "Add to collection" };
+const ADD: Row = { id: "add", text: "Add to Collection" };
 const TRASH: Row = { id: "trash", text: "Move to Trash", shortcut: "⌘⌫" };
 
 /** The menu's label row (several selected) and its groups, separators between them. */
@@ -112,12 +112,12 @@ export function menuRows(c: MenuCase): { label?: string; groups: Row[][] } {
   const page = foundOnPage(item);
   const file = hasFile(item);
   const shareable = file || link !== undefined || (item?.kind === "note" && !!item.note);
-  const here = c.here ? [uncollect(c.here), { id: "cover", text: "Use as cover" } as Row] : [];
+  const here = c.here ? [uncollect(c.here), { id: "cover", text: "Use as Cover" } as Row] : [];
   const rename = when(item !== undefined, { id: "rename", text: "Rename…" });
-  const copyLink = when(link !== undefined, { id: "copyLink", text: "Copy link address" });
+  const copyLink = when(link !== undefined, { id: "copyLink", text: "Copy Link Address" });
   const open: Row = { id: "open", text: "Open" };
   // Round 14 (R14-1) and round 17 (R17-3): its own group after Open and Quick Look.
-  const like = when(c.host.similar && hasPicture(item), { id: "moreLike", text: "More like this" });
+  const like = when(c.host.similar && hasPicture(item), { id: "moreLike", text: "More Like This" });
   if (file || item === undefined) {
     const gone = (row: Row): Row =>
       c.fileMissing ? { ...row, disabled: true, why: FILE_MISSING } : row;
@@ -135,7 +135,7 @@ export function menuRows(c: MenuCase): { label?: string; groups: Row[][] } {
           c.host.openFile && file,
           gone({
             id: "openIn",
-            text: c.appName ? `Open in ${c.appName}` : "Open in default app",
+            text: c.appName ? `Open in ${c.appName}` : "Open in Default App",
           }),
         ),
       ],
@@ -146,8 +146,8 @@ export function menuRows(c: MenuCase): { label?: string; groups: Row[][] } {
     groups = [
       [
         open,
-        ...when(link !== undefined, { id: "openLink", text: "Open link" }),
-        ...when(page !== undefined, { id: "openPage", text: "Open page it was found on" }),
+        ...when(link !== undefined, { id: "openLink", text: "Open Link" }),
+        ...when(page !== undefined, { id: "openPage", text: "Open Page It Was Found On" }),
         ...when(c.host.quickLook, QUICK_LOOK),
       ],
       like,

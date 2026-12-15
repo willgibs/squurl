@@ -7,13 +7,13 @@ import SquurlModels
 
 /// `--json`, `--quiet` and `--client`, shared by the command-line subcommands.
 struct GlobalOptions: ParsableArguments {
-    @Flag(name: .long, help: "Print the core's result as one JSON document.")
+    @Flag(name: .long, help: "Print the core’s result as one JSON document.")
     var json = false
 
     @Flag(name: .long, help: "Print nothing on success; errors still go to standard error.")
     var quiet = false
 
-    @Option(name: .long, help: "The command line's credential label in Squurl. Default: cli.")
+    @Option(name: .long, help: "The command line’s credential label in Squurl. Default: cli.")
     var client = "cli"
 
     func validate() throws {
@@ -44,7 +44,9 @@ struct Status: AsyncParsableCommand {
 
 struct Colors: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
-        abstract: "The library's most common colors, at most 12, the most common first.")
+        abstract:
+            "The library’s main colors, at most 12, ordered by how much of its pictures each fills. Each line is a color and the number of pictures that have it."
+    )
 
     @OptionGroup var global: GlobalOptions
 
@@ -104,7 +106,7 @@ struct Search: AsyncParsableCommand {
         help: ArgumentHelp(
             "Words to find, in any order.",
             discussion:
-                "Each word must start a word of an item's title, note, author, file name, source, address, tag names, the text read in its picture or what its picture shows. Case is ignored, and so are accents in Latin, Greek, Cyrillic, Arabic and Hebrew. In Chinese, Japanese, Thai, Lao, Khmer and Myanmar, characters typed together must stand together in the item. Only white space is no filter; only punctuation finds nothing."
+                "Each word must start a word of an item’s title, note, author, file name, source, address, tag names, the text read in its picture or what its picture shows. Case is ignored, and so are accents in Latin, Greek, Cyrillic, Arabic and Hebrew. In Chinese, Japanese, Thai, Lao, Khmer and Myanmar, characters typed together must stand together in the item. Only white space is no filter; only punctuation finds nothing."
         ))
     var text: String?
 
@@ -169,7 +171,7 @@ struct Search: AsyncParsableCommand {
 struct Similar: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         abstract:
-            "Find items whose pictures look like this item's: one line per item, nearest first, with its distance last."
+            "Find items whose pictures look like this item’s: one line per item, nearest first, with its distance last."
     )
 
     @Argument(help: "The id of the item whose picture to start from.")
@@ -237,7 +239,7 @@ struct Tag: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         abstract: "Tag items, or with --remove take the tag off them. A new name makes the tag.")
 
-    @Argument(help: "The tag's name or id.")
+    @Argument(help: "The tag’s name or id.")
     var name: String
 
     @Argument(help: "Item ids.")
@@ -261,8 +263,8 @@ struct Tag: AsyncParsableCommand {
 struct Trash: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         abstract:
-            "Move items to Trash. Squurl empties Trash itself after \(API.Limits.trashDaysBeforeDeletion) days.",
-        discussion: "Deleting for ever is done in Squurl's window only.")
+            "Move items to the Trash. Squurl deletes an item after \(API.Limits.trashDaysBeforeDeletion) days there.",
+        discussion: "Deleting forever is done in Squurl’s window only.")
 
     @Argument(help: "Item ids.")
     var ids: [String]
@@ -280,7 +282,7 @@ struct Trash: AsyncParsableCommand {
 }
 
 struct Restore: AsyncParsableCommand {
-    static let configuration = CommandConfiguration(abstract: "Bring items back from Trash.")
+    static let configuration = CommandConfiguration(abstract: "Bring items back from the Trash.")
 
     @Argument(help: "Item ids.")
     var ids: [String]
@@ -323,7 +325,7 @@ struct History: AsyncParsableCommand {
 
 struct Undo: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
-        abstract: "Undo one change, a batch of changes, or the command line's newest batch.")
+        abstract: "Undo one change, a batch of changes, or the command line’s newest batch.")
 
     @Argument(help: "An activity id (act_…).")
     var activity: String?

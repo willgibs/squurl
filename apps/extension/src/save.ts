@@ -115,7 +115,7 @@ export function save(
 }
 
 /**
- * "Capture visible page": takes the picture, then sends it as any save is sent (the same
+ * "Capture Visible Page": takes the picture, then sends it as any save is sent (the same
  * timeout, spool and reasons). `picture` is told the bytes once they are taken (the popup's small
  * picture is made from them). Never rejects.
  */

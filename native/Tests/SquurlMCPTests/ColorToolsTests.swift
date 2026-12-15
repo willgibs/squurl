@@ -151,7 +151,8 @@ import Testing
         #expect(tool.title == "Library colors")
         #expect(
             tool.description
-                == "The library's most common colors, at most 12, the most common first.")
+                == "The library’s main colors, at most 12, ordered by how much of its pictures each fills. Each comes with the number of pictures that have it."
+        )
         #expect(tool.inputSchema == Schema.empty)
         #expect(
             tool.outputSchema["properties"]?["colors"]?["items"]?["properties"]?["items"]?[

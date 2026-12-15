@@ -27,15 +27,15 @@ export const FOOT_VIEWS: { id: FixedView; label: string }[] = [
  */
 export const ORDERS = ["newest", "oldest"] as const satisfies readonly ItemSort[];
 export const ORDER_LABELS: Record<(typeof ORDERS)[number], string> = {
-  newest: "Newest first",
-  oldest: "Oldest first",
+  newest: "Newest First",
+  oldest: "Oldest First",
 };
 
-/** Under a "Like" chip the Order holds "Most alike" first (round 14, R14-1 A). */
+/** Under a "Like" chip the Order holds "Most Alike" first (round 14, R14-1 A). */
 export type ViewOrder = ItemSort | "alike";
-export const ALIKE_LABEL = "Most alike";
-/** Under a Color chip (and no "Like" chip) the Order holds "Closest color" first (round 14). */
-export const CLOSEST_LABEL = "Closest color";
+export const ALIKE_LABEL = "Most Alike";
+/** Under a Color chip (and no "Like" chip) the Order holds "Closest Color" first (round 14). */
+export const CLOSEST_LABEL = "Closest Color";
 
 /** An order chosen in the View menu under a Color chip: it holds for that color only. */
 export interface ColorSort {
@@ -45,7 +45,7 @@ export interface ColorSort {
 
 /**
  * The order a Color chip sends (round 14, decision 7), or null when the window's stored order
- * stands: no Color chip, or a "Like" chip too ("Most alike" rules). Nearest first unless another
+ * stands: no Color chip, or a "Like" chip too ("Most Alike" rules). Nearest first unless another
  * order was chosen under this same color; the stored order is never touched.
  */
 export function colorOrder(chips: readonly Condition[], chosen: ColorSort | null): ItemSort | null {
@@ -108,7 +108,7 @@ export function queryFor(
 
 /** The line under the toolbar that says what a view holds, or null. */
 export function viewLine(view: ViewId): string | null {
-  return view === "inbox" ? "Saves that are in no collection yet." : null;
+  return view === "inbox" ? "Items that are in no collection yet." : null;
 }
 
 /**

@@ -27,7 +27,7 @@ describe("the View menu's choices", () => {
     // most_viewed waits until views are counted (no command of 1.0.0 records one).
     expect([...ORDERS]).toEqual(["newest", "oldest"]);
     expect(ORDERS.every((o) => ItemSort.options.includes(o))).toBe(true);
-    expect(ORDER_LABELS).toEqual({ newest: "Newest first", oldest: "Oldest first" });
+    expect(ORDER_LABELS).toEqual({ newest: "Newest First", oldest: "Oldest First" });
     expect(KINDS.map((k) => k.id)).toEqual(ItemKind.options);
   });
 
@@ -107,7 +107,7 @@ describe("what the window says", () => {
   });
 
   it("gives the Inbox, and only the Inbox, a line under the toolbar", () => {
-    expect(viewLine("inbox")).toBe("Saves that are in no collection yet.");
+    expect(viewLine("inbox")).toBe("Items that are in no collection yet.");
     for (const v of ["all", "hidden", "trash", TYPOGRAPHY, SERIF] as ViewId[]) {
       expect(viewLine(v)).toBeNull();
     }

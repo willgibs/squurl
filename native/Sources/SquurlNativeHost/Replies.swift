@@ -7,7 +7,7 @@ enum Reply {
     static let closedMessage = "Open Squurl to continue."
     static let extensionTooOldMessage = "Update the Squurl extension to keep saving."
     static let spoolMessage =
-        "Squurl is closed and its Inbox can't take more right now. Open Squurl to continue."
+        "Squurl is closed and its Inbox cannot take more right now. Open Squurl to continue."
 
     /// A Core API error envelope. `id` nil is written as `null`.
     static func error(

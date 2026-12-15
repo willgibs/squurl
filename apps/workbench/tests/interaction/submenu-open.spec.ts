@@ -7,7 +7,7 @@ import { atRest, openStory } from "../helpers/story.ts";
 // browser.
 
 const STORY = "ui-overlays--submenu-closed";
-const ROW = "Add to collection";
+const ROW = "Add to Collection";
 
 const trigger = (page: Page) => page.getByRole("menuitem", { name: ROW });
 const sub = (page: Page) => page.getByRole("menu", { name: ROW });
@@ -42,8 +42,8 @@ for (const way of ["hover", "click"] as const) {
     await atRest(sub(page));
     await expect(highlighted(page)).toHaveCount(0);
     // The pointer onto a row highlights that row.
-    await sub(page).getByRole("menuitem", { name: "New collection…" }).hover();
-    await expect(highlighted(page)).toHaveText("New collection…");
+    await sub(page).getByRole("menuitem", { name: "New Collection…" }).hover();
+    await expect(highlighted(page)).toHaveText("New Collection…");
   });
 
   // Focus stays on the row that opened it, as in a Mac menu: → moves into the submenu.

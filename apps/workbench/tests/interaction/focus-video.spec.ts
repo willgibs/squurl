@@ -427,7 +427,7 @@ test("the zoom capsule works on a video as on a picture: Fit and 100%", async ({
 
 // ------------------------------------------------- a video that cannot be played (lane FV1)
 
-const CANNOT = "This video can’t be played here.";
+const CANNOT = "This video cannot be played here.";
 const panel = (p: Page) => p.locator(".sq-focus-failed");
 const toast = (p: Page, text: string) => p.locator(FRONT_TOAST).filter({ hasText: text });
 
@@ -485,10 +485,10 @@ for (const [story, title, path] of [
   });
 }
 
-test("a refused open says Could not open the file.", async ({ page }) => {
+test("a refused open says Could not open the file", async ({ page }) => {
   await openFailing(page, "cannot-play-playground", { refuse: true });
   await panel(page).getByRole("button", { name: "Open in QuickTime Player" }).click();
-  await expect(toast(page, "Could not open the file.")).toBeVisible();
+  await expect(toast(page, "Could not open the file")).toBeVisible();
   expect(await page.evaluate(() => window.__openedFiles?.length)).toBe(1);
 });
 
@@ -496,9 +496,9 @@ test("the button reads Open in default app until the host names one, or when it 
   page,
 }) => {
   await openFailing(page, "cannot-play-playground", { app: "never" });
-  await expect(panel(page).getByRole("button")).toHaveText("Open in default app");
+  await expect(panel(page).getByRole("button")).toHaveText("Open in Default App");
   await openFailing(page, "cannot-play-playground", { app: null });
-  await expect(panel(page).getByRole("button")).toHaveText("Open in default app");
+  await expect(panel(page).getByRole("button")).toHaveText("Open in Default App");
 });
 
 test("a long app name wraps inside the panel's width", async ({ page }) => {

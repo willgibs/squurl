@@ -363,13 +363,13 @@ export const CollectionCreated: Story = {
 export const CollectionHostileName: Story = {
   args: { connected: [HOSTILE], drive: addsTo(HOSTILE, opens("Interiors")) },
 };
-/** Round 14, w11: "Show only these" is clicked: the chip joins the scope chip, the line changes. */
+/** Round 14, w11: "Show Only These" is clicked: the chip joins the scope chip, the line changes. */
 export const CollectionShowOnly: Story = {
   args: {
     connected: ["Claude Desktop"],
     drive: addsTo("Claude Desktop", async (d) => {
       await opens("Interiors")(d);
-      await clicksOnLine("Show only these")();
+      await clicksOnLine("Show Only These")();
       await until(() => document.querySelector(".sq-shell-search-chip-mark"));
       await until(() =>
         document.querySelector(".sq-shell-view-line")?.textContent?.includes("added these 12"),
@@ -383,7 +383,7 @@ export const CollectionShowOnlyHostileName: Story = {
     connected: [HOSTILE],
     drive: addsTo(HOSTILE, async (d) => {
       await opens("Interiors")(d);
-      await clicksOnLine("Show only these")();
+      await clicksOnLine("Show Only These")();
       await until(() => document.querySelector(".sq-shell-search-chip-mark"));
     }),
   },
@@ -394,7 +394,7 @@ export const CollectionShowOnlyEmpty: Story = {
     connected: ["Claude Desktop"],
     drive: addsTo("Claude Desktop", async (d) => {
       await opens("Interiors")(d);
-      await clicksOnLine("Show only these")();
+      await clicksOnLine("Show Only These")();
       await until(() => document.querySelector(".sq-shell-search-chip-mark"));
       await clicksOnLine("Undo")();
       await until(() =>

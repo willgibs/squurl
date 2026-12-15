@@ -13,7 +13,7 @@ export interface UpdateNoteView {
   key: string;
   title: string;
   text: string;
-  /** "Restart to update" or "Try again". */
+  /** "Restart to Update" or "Try Again". */
   act: string;
   onAct: () => void;
   onLater: () => void;
@@ -38,10 +38,10 @@ export interface UpdateAction {
 
 const NEVER_RESTARTS = "It installs when you restart Squurl. Squurl never restarts by itself.";
 const TRIES_TOMORROW = "It tries again tomorrow.";
-const WONT_LOOK = "Squurl won’t look again until you check.";
+const WONT_LOOK = "Squurl will not look again until you check.";
 const OFF_LINE: Record<NonNullable<UpdateState["reason"]>, string> = {
-  "not-set-up": "This build doesn’t check for updates.",
-  "not-in-applications": "Squurl can’t update itself while it runs from a temporary place.",
+  "not-set-up": "This build does not check for updates.",
+  "not-in-applications": "Squurl cannot update itself while it runs from a temporary place.",
 };
 
 /** What a page with no host updates shows: this build does not check (Fable's answer 14). */
@@ -85,7 +85,7 @@ const squurl = (version: string) => {
 /** Settings › General › Updates for a state (round 16, A; Fable's answers of 8 December). */
 export function updatesWords(s: UpdateState, now: number, timeZone?: string): UpdatesWords {
   const when = checkedWhen(s.lastChecked, now, timeZone);
-  const checkNow: UpdateAction = { does: "check", label: "Check now" };
+  const checkNow: UpdateAction = { does: "check", label: "Check Now" };
   const a = s.available ? shownVersion(s.available) : "";
   const row = (
     title: string,
@@ -117,18 +117,18 @@ export function updatesWords(s: UpdateState, now: number, timeZone?: string): Up
       if (!a) break;
       return {
         ...row(`Squurl ${a} is ready`, NEVER_RESTARTS, [
-          { does: "whatsNew", label: "What’s new", outline: true },
-          { does: "restart", label: "Restart to update", disabled: s.phase === "installing" },
+          { does: "whatsNew", label: "What’s New", outline: true },
+          { does: "restart", label: "Restart to Update", disabled: s.phase === "installing" },
         ]),
         first: true,
       };
     case "failed": {
-      const again: UpdateAction = { does: "check", label: "Try again" };
+      const again: UpdateAction = { does: "check", label: "Try Again" };
       if (a) {
         const v = shownVersion(s.current);
         return row(
-          "The update wasn’t installed",
-          `Squurl ${a} couldn’t be installed${v ? `, so this is still ${v}` : ""}. Your library is unchanged.`,
+          "The update was not installed",
+          `Squurl ${a} could not be installed${v ? `, so this is still ${v}` : ""}. Your library is unchanged.`,
           [again],
         );
       }
@@ -136,9 +136,9 @@ export function updatesWords(s: UpdateState, now: number, timeZone?: string): Up
       const next = s.automatic ? TRIES_TOMORROW : null;
       const reach =
         s.error === "offline"
-          ? `Squurl couldn’t reach squurl.com${when ? ` ${when}` : ""}.${next ? ` ${next}` : ""}`
+          ? `Squurl could not reach squurl.com${when ? ` ${when}` : ""}.${next ? ` ${next}` : ""}`
           : next;
-      return row("Couldn’t check for updates", reach, [again]);
+      return row("Could not check for updates", reach, [again]);
     }
     default:
       break;
@@ -168,7 +168,7 @@ export function updateNote(
       key,
       title: `Squurl ${a} is ready`,
       text: "It installs the next time you quit Squurl.",
-      act: "Restart to update",
+      act: "Restart to Update",
     };
   }
   if (s.phase === "failed") {
@@ -177,9 +177,9 @@ export function updateNote(
     const v = shownVersion(s.current);
     return {
       key,
-      title: "The update wasn’t installed",
-      text: `Squurl ${a} couldn’t be installed${v ? `, so this is still ${v}` : ""}. Your library is unchanged.`,
-      act: "Try again",
+      title: "The update was not installed",
+      text: `Squurl ${a} could not be installed${v ? `, so this is still ${v}` : ""}. Your library is unchanged.`,
+      act: "Try Again",
     };
   }
   return null;

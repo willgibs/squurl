@@ -40,7 +40,7 @@ describe("Settings › General › Updates", () => {
     expect(words({})).toEqual([
       `Squurl ${v("1.0")} is up to date`,
       "Last checked today at 9:12 AM",
-      "Check now",
+      "Check Now",
     ]);
     expect(words({ phase: "checking" })).toEqual([
       "Checking for updates…",
@@ -55,40 +55,40 @@ describe("Settings › General › Updates", () => {
     expect(words({ phase: "ready", available: "1.1" })).toEqual([
       `Squurl ${v("1.1")} is ready`,
       "It installs when you restart Squurl. Squurl never restarts by itself.",
-      "What’s new, Restart to update",
+      "What’s New, Restart to Update",
     ]);
     expect(at({ phase: "installing", available: "1.1" }).status.actions[1]?.disabled).toBe(true);
     expect(words({ phase: "failed", error: "offline" })).toEqual([
-      "Couldn’t check for updates",
-      "Squurl couldn’t reach squurl.com today at 9:12 AM. It tries again tomorrow.",
-      "Try again",
+      "Could not check for updates",
+      "Squurl could not reach squurl.com today at 9:12 AM. It tries again tomorrow.",
+      "Try Again",
     ]);
     expect(words({ phase: "failed", error: "bad-signature" })[1]).toBe("It tries again tomorrow.");
     expect(words({ phase: "failed", error: "other", automatic: false })[1]).toBeNull();
     expect(words({ phase: "failed", available: "1.1", error: "other" })).toEqual([
-      "The update wasn’t installed",
-      `Squurl ${v("1.1")} couldn’t be installed, so this is still ${v("1.0")}. Your library is unchanged.`,
-      "Try again",
+      "The update was not installed",
+      `Squurl ${v("1.1")} could not be installed, so this is still ${v("1.0")}. Your library is unchanged.`,
+      "Try Again",
     ]);
     expect(words({ automatic: false, lastChecked: "2026-11-09T09:10:00.000Z" })).toEqual([
       `Squurl ${v("1.0")}`,
-      "Last checked Monday. Squurl won’t look again until you check.",
-      "Check now",
+      "Last checked Monday. Squurl will not look again until you check.",
+      "Check Now",
     ]);
     expect(at({ automatic: false }).automatic).toBe(false);
   });
 
   it("never checked claims nothing; off says why and offers nothing", () => {
-    expect(words({ lastChecked: null })).toEqual([`Squurl ${v("1.0")}`, null, "Check now"]);
+    expect(words({ lastChecked: null })).toEqual([`Squurl ${v("1.0")}`, null, "Check Now"]);
     const off = updatesWords(noUpdates("1.0"), NOW, "UTC");
     expect(off.automatic).toBeNull();
     expect(words({ phase: "off", reason: "not-set-up" })).toEqual([
       `Squurl ${v("1.0")}`,
-      "This build doesn’t check for updates.",
+      "This build does not check for updates.",
       "",
     ]);
     expect(words({ phase: "off", reason: "not-in-applications" })[1]).toBe(
-      "Squurl can’t update itself while it runs from a temporary place.",
+      "Squurl cannot update itself while it runs from a temporary place.",
     );
     expect(words({ phase: "off", reason: "not-set-up", current: "" })[0]).toBe("Squurl");
   });
@@ -167,7 +167,7 @@ describe("the note and the toast", () => {
       key: "ready:1.1",
       title: `Squurl ${v("1.1")} is ready`,
       text: "It installs the next time you quit Squurl.",
-      act: "Restart to update",
+      act: "Restart to Update",
     });
     expect(updateNote({ ...ready, noteDismissed: true }, new Set())).toBeNull();
     expect(updateNote(ready, new Set(["ready:1.1"]))).toBeNull();
@@ -179,9 +179,9 @@ describe("the note and the toast", () => {
     const failed = { ...IDLE, phase: "failed" as const, available: "1.1", noteDismissed: true };
     expect(updateNote(failed, new Set())).toMatchObject({
       key: "failed:1.1",
-      title: "The update wasn’t installed",
-      text: `Squurl ${v("1.1")} couldn’t be installed, so this is still ${v("1.0")}. Your library is unchanged.`,
-      act: "Try again",
+      title: "The update was not installed",
+      text: `Squurl ${v("1.1")} could not be installed, so this is still ${v("1.0")}. Your library is unchanged.`,
+      act: "Try Again",
     });
     expect(updateNote(failed, new Set(["failed:1.1"]))).toBeNull();
     // A check that failed has no note.

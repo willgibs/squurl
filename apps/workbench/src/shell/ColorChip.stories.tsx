@@ -1,6 +1,6 @@
 // Color as a search condition (design round 14, R14-1 A): the Color chip, the popover behind it
-// (the library's colors, Recent and "Pick a color on screen…"), the typed `color:` list and
-// "Closest color" in the View menu. "Pick a color on screen…" is the fake host's; nothing here
+// (the library's colors, Recent and "Pick a Color on Screen…"), the typed `color:` list and
+// "Closest Color" in the View menu. "Pick a Color on Screen…" is the fake host's; nothing here
 // starts the Mac's sampler.
 import type { AddInput, RGB24 } from "@squurl/api/types";
 import { App, type HostServices, type InitialState } from "@squurl/app";
@@ -34,7 +34,7 @@ interface Setup {
   recent?: boolean;
   /** The Mac host's sampler (the fake host's): the popover's button. */
   sampler?: boolean;
-  /** A "Like" chip as well (the first picture): "Most alike" rules the Order. */
+  /** A "Like" chip as well (the first picture): "Most Alike" rules the Order. */
   like?: boolean;
   drive?: Drive;
 }
@@ -179,10 +179,10 @@ export const Popover: Story = {
 /** No picture read yet and no recent colors: "No colors read yet." under its heading. */
 export const NoColorsRead: Story = { args: { unread: true, drive: "add" } };
 
-/** The typed `color:` list: the color's row and "Choose a color…". */
+/** The typed `color:` list: the color's row and "Choose a Color…". */
 export const Typed: Story = { args: { drive: "typed" } };
 
-/** The View menu with "Closest color" first and checked. */
+/** The View menu with "Closest Color" first and checked. */
 export const ViewMenu: Story = { args: { chip: true, drive: "view" } };
 
 /** The window at its smallest (720 by 500): the popover under the opened folded search. */

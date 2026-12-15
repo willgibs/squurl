@@ -70,7 +70,7 @@ describe("what the popup shows for each result of a save", () => {
       expect(view.title).toBe("Connect to Squurl");
       expect(view.status).toEqual({ text: "Not connected", on: false });
     } else {
-      expect(view.title).toBe("Couldn’t save this link");
+      expect(view.title).toBe("Could not save this link");
       expect(view.lines).toEqual([REASON_LINES[REASONS[reason] as keyof typeof REASON_LINES]]);
       expect(view.actions).toEqual(["retry", "copy"]);
     }
@@ -81,7 +81,7 @@ describe("what the popup shows for each result of a save", () => {
       last: last({ phase: "failed", reason: "not_paired" }),
       connection: "connected",
     });
-    expect(view.title).toBe("Couldn’t save this image");
+    expect(view.title).toBe("Could not save this image");
     expect(view.lines).toEqual([REASON_LINES.time]);
   });
 
@@ -103,7 +103,7 @@ describe("what the popup shows for each result of a save", () => {
     expect(view.status).toBeUndefined();
     expect(view.title).toBe("");
     expect(view.rows).toBe("on");
-    expect(view.lines).toEqual(["Saves go to your Inbox in Squurl, on this Mac."]);
+    expect(view.lines).toEqual(["Items go to your Inbox in Squurl, on this Mac."]);
   });
 
   test("a save with no address left offers only Try again", () => {

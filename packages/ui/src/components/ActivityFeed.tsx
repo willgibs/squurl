@@ -15,13 +15,13 @@ import { cleanUntrustedText, tileLetter } from "./untrusted.ts";
 import { usePageNarrow } from "./usePageNarrow.ts";
 
 // What agents did (board R8-6): "Recent activity" beside Paired apps (option A) and the Activity
-// page behind "Show all" (option B). Sessions sit under a small app tile with a header (app, when,
-// count) and "Undo session"; a change shows "Undo" only while its row is hovered or holds keyboard
+// page behind "Show All" (option B). Sessions sit under a small app tile with a header (app, when,
+// count) and "Undo Session"; a change shows "Undo" only while its row is hovered or holds keyboard
 // focus. An undone session stays, marked "Undone", and its rows say "Undone by you" (or "Undone"
 // when the app undid the change itself). A history that could not be read shows one panel in place
 // of the list (board R13-2, A), never "Nothing yet", which would be false.
 // A read is a row without Undo ("Reading changes nothing"); a session of reads only says "read
-// only" and has no "Undo session"; elsewhere a session counts its changes only. The host passes the
+// only" and has no "Undo Session"; elsewhere a session counts its changes only. The host passes the
 // sentence on how long activity is kept (the number is the contract's). Times follow the person's
 // locale and hour cycle. UNDRAWN: "Undoing…" while an undo is on its way.
 
@@ -84,7 +84,7 @@ const WORDS: Record<string, string> = {
   "items.trash": "Moved items to Trash",
   "items.restore": "Restored items from Trash",
   "items.hide": "Hid items",
-  "items.unhide": "Showed hidden items",
+  "items.unhide": "Unhid items",
   "collections.create": "Created a collection",
   "collections.update": "Edited a collection",
   "collections.delete": "Deleted a collection",
@@ -232,10 +232,10 @@ function Session({ s, props }: { s: ActivitySessionView; props: ActivityFeedProp
           <UndoButton
             className="sq-activity-undo-session"
             pending={sessionPending}
-            label={`Undo session of ${name}`}
+            label={`Undo Session of ${name}`}
             onUndo={() => props.onUndo({ kind: "batch", id: s.batchId })}
           >
-            Undo session
+            Undo Session
           </UndoButton>
         )}
       </div>
@@ -373,10 +373,10 @@ function Unreadable({
         <History size={16} absoluteStrokeWidth focusable="false" />
       </span>
       <Title id={id} className="sq-agents-fault-title">
-        Recent activity can’t be read
+        Recent activity cannot be read
       </Title>
       <p className="sq-agents-fault-text">
-        Squurl couldn’t open its record of what apps did. Your library isn’t affected.
+        Squurl could not open its record of what apps did. Your library is not affected.
       </p>
       <p className="sq-agents-fault-text">Until it can be read, nothing here can be undone.</p>
       <span className="sq-agents-fault-actions">
@@ -386,7 +386,7 @@ function Unreadable({
           aria-busy={trying || undefined}
           onClick={retry}
         >
-          Try again
+          Try Again
         </Button>
       </span>
     </section>
@@ -419,7 +419,7 @@ export function RecentActivity(props: ActivityFeedProps & { onShowAll: () => voi
         </h2>
         {recent.length > 0 && props.status !== "error" ? (
           <button type="button" className="sq-unbutton sq-activity-link" onClick={props.onShowAll}>
-            Show all
+            Show All
           </button>
         ) : null}
       </div>
@@ -490,7 +490,7 @@ export function ActivityPage(props: ActivityPageProps): ReactElement {
             value={props.filter ?? "all"}
             onValueChange={(v) => props.onFilter(v === "all" ? null : v)}
             options={[
-              { value: "all", label: "All apps" },
+              { value: "all", label: "All Apps" },
               ...props.apps.map((a) => ({ value: a.id, label: shown(a.name) })),
             ]}
           />

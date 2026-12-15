@@ -43,9 +43,9 @@ import { type CollectionsController, useCovers } from "./useCollections.ts";
 export type CollectionSort = "custom" | "updated" | "name";
 
 const SORTS: { id: CollectionSort; label: string }[] = [
-  // DERIVED: the board shows "Recently updated"; dragging needs an order of the person's own.
-  { id: "custom", label: "Your order" },
-  { id: "updated", label: "Recently updated" },
+  // DERIVED: the board shows "Recently Updated"; dragging needs an order of the person's own.
+  { id: "custom", label: "Your Order" },
+  { id: "updated", label: "Recently Updated" },
   { id: "name", label: "Name" },
 ];
 
@@ -248,10 +248,10 @@ export function CollectionsView(p: CollectionsViewProps): ReactElement {
       <div className="sq-shell-state" role="status">
         <h2 className="sq-shell-state-title">No collections yet</h2>
         <p className="sq-shell-state-text">
-          Collections keep saves together. A save can be in as many as you like.
+          Collections keep items together. An item can be in as many as you like.
         </p>
         <Button variant="neutral" size="sm" onClick={ctl.startCreate}>
-          New collection
+          New Collection
         </Button>
       </div>
     );
@@ -717,22 +717,22 @@ function CollectionMenu({
         Color…
       </MenuItem>
       {c.coverItemId ? (
-        <MenuItem onClick={onResetCover}>Show newest items as cover</MenuItem>
+        <MenuItem onClick={onResetCover}>Show Newest Items as Cover</MenuItem>
       ) : null}
       {canMove ? (
         <>
           <MenuSeparator />
           <MenuItem shortcut="⌥←" disabled={index <= 0} onClick={() => onMove(-1)}>
-            Move earlier
+            Move Earlier
           </MenuItem>
           <MenuItem shortcut="⌥→" disabled={index >= count - 1} onClick={() => onMove(1)}>
-            Move later
+            Move Later
           </MenuItem>
         </>
       ) : (
         <MenuSeparator />
       )}
-      <MenuSubmenu label="Move into" disabled={holdsOthers}>
+      <MenuSubmenu label="Move Into" disabled={holdsOthers}>
         <MenuItem
           icon={tick(!c.parentId)}
           checked={!c.parentId}
@@ -740,7 +740,7 @@ function CollectionMenu({
           disabled={!c.parentId}
           onClick={() => onNest(null)}
         >
-          Top level
+          Top Level
         </MenuItem>
         {into.length > 0 ? <MenuSeparator /> : null}
         {into.map((x) => (
@@ -760,7 +760,7 @@ function CollectionMenu({
       </MenuSubmenu>
       <MenuSeparator />
       <MenuItem shortcut="⌫" onClick={onDelete}>
-        Delete collection
+        Delete Collection
       </MenuItem>
     </MenuContent>
   );
@@ -795,7 +795,7 @@ function ColorPicker({
         ))}
       </div>
       <Button variant="neutral" size="sm" disabled={!c.color} onClick={() => onPick(null)}>
-        No color
+        No Color
       </Button>
     </PopoverContent>
   );

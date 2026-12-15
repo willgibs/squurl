@@ -96,7 +96,7 @@ export function SettingsSurface({
               <div className="sq-rail-header sq-settings-rail-header">
                 <BaseDialog.Close
                   render={
-                    <IconButton label="Close settings" size={28} tone="muted">
+                    <IconButton label="Close Settings" size={28} tone="muted">
                       <Icon icon={X} />
                     </IconButton>
                   }

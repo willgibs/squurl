@@ -19,20 +19,20 @@ export const SITE_URL = "https://squurl.com";
 export interface AboutPageProps {
   /** The page heading (the app's name), where focus starts. */
   headingRef?: Ref<HTMLHeadingElement>;
-  /** "Version 1.0.0 (214) · free, and stays on this Mac"; null until the app has said. */
+  /** "Version 1.0.0 (214) · Squurl is free and stays on this Mac"; null until the app has said. */
   version: string | null;
   /** Opens the site; absent, the row is a plain link that opens a new window. */
   onOpenSite?: (() => void) | undefined;
   /** Opens the list of what changed in place (round 13, R13-3 A). */
   onWhatsNew: () => void;
-  /** The "What’s new" row, where focus comes back from the list. */
+  /** The "What’s New" row, where focus comes back from the list. */
   whatsNewRef?: Ref<HTMLButtonElement>;
   /** Opens the libraries' licenses in place; absent (a browser), the row is left out. */
   onLicenses?: (() => void) | undefined;
-  /** The "Open-source licenses" row, where focus comes back from the list. */
+  /** The "Open-Source Licenses" row, where focus comes back from the list. */
   licensesRef?: Ref<HTMLButtonElement>;
   /**
-   * "Copy details": copies the details text, built before the press so the copy starts inside
+   * "Copy Details": copies the details text, built before the press so the copy starts inside
    * the gesture. Resolves whether it got there. Absent, the box is left out.
    */
   onCopyDetails?: (() => Promise<boolean>) | undefined;
@@ -87,7 +87,7 @@ function DetailsBox({
               });
           }}
         >
-          {copied ? "Copied" : "Copy details"}
+          {copied ? "Copied" : "Copy Details"}
         </Button>
       </div>
     </div>
@@ -96,7 +96,7 @@ function DetailsBox({
 
 /**
  * The version line breaks only between its two facts, each whole on its line. Unbroken it reads
- * "Version 1.0.0 (214) · free, and stays on this Mac"; broken, the separator shows on neither
+ * "Version 1.0.0 (214) · Squurl is free and stays on this Mac"; broken, the separator shows on neither
  * line (FX4 decision 5): it is its own element, measured, and only clipped from sight while the
  * facts sit on two lines, so a screen reader reads the same words. The facts are split at the last
  * " · " (the second is the host's own words; the version before it is isolated text from outside).
@@ -167,7 +167,7 @@ export function AboutPage(props: AboutPageProps): ReactElement {
           onClick={props.onWhatsNew}
         >
           <span className="sq-settings-row-text">
-            <span className="sq-settings-row-title">What’s new</span>
+            <span className="sq-settings-row-title">What’s New</span>
             <span id={notes} className="sq-settings-row-detail">
               Notes for this version.
             </span>
@@ -186,7 +186,7 @@ export function AboutPage(props: AboutPageProps): ReactElement {
             onClick={props.onLicenses}
           >
             <span className="sq-settings-row-text">
-              <span className="sq-settings-row-title">Open-source licenses</span>
+              <span className="sq-settings-row-title">Open-Source Licenses</span>
               <span id={libs} className="sq-settings-row-detail">
                 The libraries Squurl is built with, and their licenses.
               </span>
@@ -197,7 +197,7 @@ export function AboutPage(props: AboutPageProps): ReactElement {
         {/* The sample library's pictures: a plain row, credited as the site credits them. */}
         <div className="sq-settings-row">
           <div className="sq-settings-row-text">
-            <span className="sq-settings-row-title">Sample pictures</span>
+            <span className="sq-settings-row-title">Sample Pictures</span>
             <span className="sq-settings-row-detail">Public-domain works from three museums.</span>
           </div>
         </div>

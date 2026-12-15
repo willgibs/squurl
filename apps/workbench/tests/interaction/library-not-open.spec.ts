@@ -2,7 +2,7 @@ import { expect as baseExpect, type Page, test } from "@playwright/test";
 import { tabKey } from "../helpers/keys.ts";
 import { openStory } from "../helpers/story.ts";
 
-// A library that did not open (lane LO2): its title, its sentence and its actions; "Try again"
+// A library that did not open (lane LO2): its title, its sentence and its actions; "Try Again"
 // asks the host to start the app again, once; the window around the screen does not pretend.
 
 test.describe.configure({ timeout: 180_000 });
@@ -14,7 +14,7 @@ declare global {
   }
 }
 
-const TITLE = "Squurl couldn’t open your library";
+const TITLE = "The library could not be opened";
 const calls = (page: Page) => page.evaluate(() => [...(window.__failureCalls ?? [])]);
 const actions = (page: Page) => page.getByRole("alert").getByRole("button").allTextContents();
 
@@ -22,32 +22,32 @@ const CASES: [string, string, string[]][] = [
   [
     "locked",
     "Your library is open in another copy of Squurl or in another tool. Close it there, then try again.",
-    ["Try again", "Show in Finder"],
+    ["Try Again", "Show in Finder"],
   ],
   [
     "newer",
     "This library was last opened by a newer version of Squurl. Update Squurl to open it. Nothing in it was changed.",
-    ["Try again", "Show in Finder"],
+    ["Try Again", "Show in Finder"],
   ],
   [
     "linked-folder",
     "The “snapshots” folder in your library is a link to another place. Put a real folder there, then try again.",
-    ["Try again", "Show in Finder"],
+    ["Try Again", "Show in Finder"],
   ],
   [
     "not-a-library",
-    "There is a folder where your library should be, but Squurl can’t read it as a library.",
-    ["Try again", "Show in Finder"],
+    "There is a folder where your library should be, but Squurl cannot read it as a library.",
+    ["Try Again", "Show in Finder"],
   ],
   [
     "not-allowed",
-    "Squurl isn’t allowed to use the folder that holds your library. Check the folder’s permissions in Finder, then try again.",
-    ["Try again", "Show in Finder"],
+    "Squurl is not allowed to use the folder that holds your library. Check the folder’s permissions in Finder, then try again.",
+    ["Try Again", "Show in Finder"],
   ],
   [
     "other",
-    "Squurl couldn’t open your library. Your saves are still in its folder.",
-    ["Try again", "Show in Finder"],
+    "Your items are still in the library’s folder. Try again, or look at the folder in Finder.",
+    ["Try Again", "Show in Finder"],
   ],
 ];
 
@@ -67,19 +67,19 @@ test("damaged: the copy's action first, then Try again and Show in Finder", asyn
   await expect(alert.getByText(TITLE, { exact: true })).toBeVisible();
   await expect(
     alert.getByText(
-      "Part of your library is damaged, so Squurl didn’t open it. Your saves are still in its folder.",
+      "Part of your library is damaged, so Squurl did not open it. Your items are still in its folder.",
       { exact: true },
     ),
   ).toBeVisible();
   await expect(alert.getByRole("button", { name: /^Open the Copy from / })).toBeVisible();
   const names = await actions(page);
-  expect(names.slice(1)).toEqual(["Try again", "Show in Finder"]);
+  expect(names.slice(1)).toEqual(["Try Again", "Show in Finder"]);
   expect(names[0]).toMatch(/^Open the Copy from /);
 });
 
 test("Try again asks once on a double click, and stays busy", async ({ page }) => {
   await openStory(page, "app-shell--not-open-locked");
-  const again = page.getByRole("button", { name: "Try again" });
+  const again = page.getByRole("button", { name: "Try Again" });
   await again.dblclick();
   await expect.poll(() => calls(page)).toEqual(["relaunch"]);
   await expect(again).toHaveAttribute("aria-busy", "true");
@@ -93,7 +93,7 @@ test("Try again asks once on a double click, and stays busy", async ({ page }) =
 
 test("Try again asks once on a held Return", async ({ page }) => {
   await openStory(page, "app-shell--not-open-other");
-  const again = page.getByRole("button", { name: "Try again" });
+  const again = page.getByRole("button", { name: "Try Again" });
   await again.focus();
   for (let i = 0; i < 5; i++) await page.keyboard.down("Enter");
   await page.keyboard.up("Enter");
@@ -139,7 +139,7 @@ test("the rail, the places, search and Add take no click and no focus", async ({
   }
   await expect(page.getByRole("alert").getByText(TITLE, { exact: true })).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "New collection" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "New Collection" })).toHaveCount(0);
 });
 
 test("a file dropped or pasted adds nothing and shows nothing", async ({ page }) => {
@@ -171,7 +171,7 @@ test("a file dropped or pasted adds nothing and shows nothing", async ({ page })
   await expect(page.locator(".sq-shell-drop")).toHaveCount(0);
 });
 
-test("the grid's own failed query keeps its old title", async ({ page }) => {
+test("the grid's own failed query has the same title, and only Try Again", async ({ page }) => {
   await openStory(page, "app-shell--populated");
   await expect(page.locator(".sq-grid [role='option']").first()).toBeVisible();
   await page.evaluate(() => {
@@ -181,9 +181,8 @@ test("the grid's own failed query keeps its old title", async ({ page }) => {
   });
   await page.getByRole("searchbox", { name: "Search this view" }).fill("zz");
   const alert = page.getByRole("alert");
-  await expect(alert.getByText("The library could not be loaded", { exact: true })).toBeVisible();
-  await expect(alert.getByText(TITLE)).toHaveCount(0);
-  expect(await actions(page)).toEqual(["Try again"]);
+  await expect(alert.getByText("The library could not be opened", { exact: true })).toBeVisible();
+  expect(await actions(page)).toEqual(["Try Again"]);
 });
 
 test("the library's keys do nothing and say nothing", async ({ page }) => {
@@ -216,10 +215,10 @@ test("Tab reaches the screen's actions and never an inert part", async ({ page, 
     expect(at.inert).toBe(false);
     reached.add(at.name);
   }
-  expect(reached).toContain("Try again");
+  expect(reached).toContain("Try Again");
   expect(reached).toContain("Show in Finder");
   // Pressed, it stays where it is while busy: focus is not lost.
-  const again = page.getByRole("button", { name: "Try again" });
+  const again = page.getByRole("button", { name: "Try Again" });
   await again.focus();
   await page.keyboard.press("Enter");
   await expect(again).toHaveAttribute("aria-busy", "true");
@@ -233,12 +232,12 @@ test("not-created: no Show in Finder, nothing is there to show", async ({ page }
   const alert = page.getByRole("alert");
   await expect(alert.getByText(TITLE, { exact: true })).toBeVisible();
   await expect(
-    alert.getByText("Squurl couldn’t make a library in your Pictures folder.", { exact: true }),
+    alert.getByText("Squurl could not make a library in your Pictures folder.", { exact: true }),
   ).toBeVisible();
   await expect.poll(() => calls(page)).toEqual([]);
   // Guard: a later host answer (the copies) must add no action; only its absence can be checked.
   await page.waitForTimeout(500);
-  expect(await actions(page)).toEqual(["Try again"]);
+  expect(await actions(page)).toEqual(["Try Again"]);
 });
 
 test("the screen's body is balanced; the other states' bodies are not", async ({ page }) => {
@@ -252,14 +251,11 @@ test("the screen's body is balanced; the other states' bodies are not", async ({
   expect(await other.evaluate((el) => getComputedStyle(el).textWrap)).not.toContain("balance");
 });
 
-test("the error-state story pairs the grid's title with the core's busy refusal", async ({
-  page,
-}) => {
+test("the error-state story pairs the title with the core's busy refusal", async ({ page }) => {
   await openStory(page, "app-shell--error-state");
   const alert = page.getByRole("alert");
-  await expect(alert.getByRole("heading")).toHaveText("The library could not be loaded");
+  await expect(alert.getByRole("heading")).toHaveText("The library could not be opened");
   await expect(alert.locator(".sq-shell-state-text")).toHaveText(
     "The library is busy; try again shortly.",
   );
-  await expect(page.getByText(TITLE)).toHaveCount(0);
 });

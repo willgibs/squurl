@@ -66,7 +66,7 @@ function Earlier({ notes }: { notes: ReleaseNotesView }): ReactElement {
 /**
  * Settings → About → What's new (round 13, R13-3 A, w2; round 19): the notes that come with the
  * app, newest first, in place inside About with "‹ About" to go back (Escape too). Nothing here
- * goes online; "All versions" opens the site's page in the browser.
+ * goes online; "All Versions" opens the site's page in the browser.
  */
 export function WhatsNewPage(props: WhatsNewPageProps): ReactElement {
   const id = useId();
@@ -89,7 +89,7 @@ export function WhatsNewPage(props: WhatsNewPageProps): ReactElement {
       </button>
       <header className="sq-settings-page-header">
         <h1 id={id} ref={props.headingRef} tabIndex={-1} className="sq-agents-title">
-          What’s new
+          What’s New
         </h1>
         <p className="sq-agents-lede">
           Notes for each version, newest first. They come with the app, so reading them needs no
@@ -131,7 +131,7 @@ export function WhatsNewPage(props: WhatsNewPageProps): ReactElement {
             if (e.repeat && e.key === "Enter") e.preventDefault();
           }}
         >
-          All versions
+          All Versions
         </a>
       </p>
     </section>

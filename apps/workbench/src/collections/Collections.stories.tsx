@@ -331,8 +331,8 @@ export const ItemMenu: Story = {
     }),
     drive: async () => {
       await openCardMenu();
-      (await until(() => menuItem("Add to collection"))).click();
-      await until(() => menuItem("New collection…"));
+      (await until(() => menuItem("Add to Collection"))).click();
+      await until(() => menuItem("New Collection…"));
     },
   },
 };
@@ -340,6 +340,12 @@ export const ItemMenu: Story = {
 /** The card's menu on one picture (R17-3 A). */
 export const ItemMenuPicture: Story = {
   args: { mac: true, prepare: firstOf(["image"]), drive: openCardMenu },
+};
+
+/** The same menu over a library where more than 500 can be selected. */
+export const ItemMenuMany: Story = {
+  args: { mac: true, items: 1200, prepare: firstOf(["image"]), drive: openCardMenu },
+  tags: ["no-snap"],
 };
 
 /** The card's menu on one video: its own app's name. */
@@ -362,7 +368,7 @@ export const ItemMenuLink: Story = {
     prepare: firstOf(["url"]),
     drive: async () => {
       await openCardMenu();
-      await until(() => menuItem("Copy link address"));
+      await until(() => menuItem("Copy Link Address"));
     },
   },
 };
@@ -407,7 +413,7 @@ export const MoveInto: Story = {
       key(card, { key: "F10", shiftKey: true });
       // As the pointer would: it rests on the row, so the submenu opens with no row highlighted
       // (a bare `.click()` has detail 0, reads as a keyboard opening and highlights the first).
-      const row = await until(() => menuItem("Move into"));
+      const row = await until(() => menuItem("Move Into"));
       const r = row.getBoundingClientRect();
       const at = { bubbles: true, clientX: r.left + 24, clientY: r.top + 8, pointerType: "mouse" };
       for (const type of ["pointerover", "pointerenter", "mouseover", "mouseenter"]) {
@@ -415,7 +421,7 @@ export const MoveInto: Story = {
       }
       for (const type of ["pointermove", "mousemove"])
         row.dispatchEvent(new PointerEvent(type, at));
-      await until(() => menuItem("Top level"));
+      await until(() => menuItem("Top Level"));
     },
   },
 };
@@ -427,11 +433,11 @@ export const NewCollectionDialog: Story = {
     drive: async () => {
       const add = await until(() =>
         [...document.querySelectorAll<HTMLElement>(".sq-shell-selection button")].find(
-          (b) => b.textContent === "Add to collection",
+          (b) => b.textContent === "Add to Collection",
         ),
       );
       add.click();
-      (await until(() => menuItem("New collection…"))).click();
+      (await until(() => menuItem("New Collection…"))).click();
       await until(() => document.querySelector("[role='dialog'] input"));
     },
   },

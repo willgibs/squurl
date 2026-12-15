@@ -185,7 +185,7 @@ public final class Core: Sendable {
 
     /// The one line about queued paths a pass left in place (the store has no logger).
     func logRefusedRemovals(_ count: Int) {
-        if count > 0 { log("Left \(count) queued paths in place: not an item's own files.") }
+        if count > 0 { log("Left \(count) queued paths in place: not an item’s own files.") }
     }
 
     /// Runs the thirty-day rules now and tells subscribers what changed.

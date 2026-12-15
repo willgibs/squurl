@@ -121,8 +121,8 @@ export function CommandPalette({
   onChoose,
   onClose,
   emptyText,
-  label = "Command palette",
-  inputLabel = "Search saves, collections, tags and commands",
+  label = "Command Palette",
+  inputLabel = "Search items, collections, tags and commands",
   placeholder,
   footer,
   className,
@@ -286,7 +286,7 @@ export function CommandPalette({
               <button
                 type="button"
                 className="sq-unbutton sq-search-clear"
-                aria-label="Clear search"
+                aria-label="Clear Search"
                 tabIndex={-1}
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => {

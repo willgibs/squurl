@@ -120,7 +120,7 @@ public struct SocketHello: Sendable, Hashable, CustomStringConvertible {
             return .refused(
                 SocketRefusal(
                     reason: "kind_not_allowed",
-                    message: "This kind of client can't connect to Squurl here."))
+                    message: "This kind of client cannot connect to Squurl here."))
         }
         guard let label = client["label"] as? String, SocketProtocol.isValidLabel(label),
             let name = client["name"] as? String,

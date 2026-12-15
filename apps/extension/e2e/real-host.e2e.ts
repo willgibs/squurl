@@ -457,11 +457,11 @@ test("a failed save shows ! until the popup is opened, which explains it", async
   await new Promise((done) => setTimeout(done, 3000));
   expect((await badge(dev)).text).toBe("!");
   const page = await openPopup();
-  await expect(page.locator("h1")).toHaveText("Couldn’t save this image");
+  await expect(page.locator("h1")).toHaveText("Could not save this image");
   await expect(page.locator(".bd p")).toHaveText(
-    "The site didn’t send it. It may need you to be signed in, or it may have moved.",
+    "The site did not send it. It may need you to be signed in, or it may have moved.",
   );
-  await expect(page.getByRole("button", { name: "Try again" })).toBeFocused();
+  await expect(page.getByRole("button", { name: "Try Again" })).toBeFocused();
   await expect.poll(async () => (await badge(dev)).text).toBe("");
   await page.close();
 });
@@ -519,7 +519,7 @@ test("(e) Save this page saves the tab's own address and title, as the menu does
   expect(item).toMatchObject({ kind: "url", url: `${webUrl}/saved-page` });
   expect(item?.sourceUrl).toBe(`${webUrl}/saved-page`);
   expect(await badge(dev)).toEqual(saved);
-  // The menu's "Save page to Squurl" on the same tab sends the same request: the app answers
+  // The menu's "Save Page to Squurl" on the same tab sends the same request: the app answers
   // with the same item, and the last save reads the same but for its own id and moment.
   const tabId = await dev.evaluate(
     async () => (await chrome.tabs.query({ active: true, lastFocusedWindow: true }))[0]?.id,

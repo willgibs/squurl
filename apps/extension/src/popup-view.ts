@@ -1,6 +1,6 @@
 // What the popup shows, independent of the page: one View for each last save and connection.
 // The words are design round 12's (board R12-3, option A), with round 17's (board 1, option C):
-// two rows, the capture, Show in Squurl, Open Squurl and the saves waiting.
+// two rows, the capture, Show in Squurl, Open Squurl and the items waiting.
 import { type LastSave, plain, type Session } from "./last-save.ts";
 import type { SaveKind } from "./request.ts";
 import type { Connection, FailReason } from "./state.ts";
@@ -17,7 +17,7 @@ export interface View {
   title: string;
   lines: string[];
   steps: string[];
-  /** "Save this page" and "Capture visible page": shown, dimmed, or absent (not connected). */
+  /** "Save This Page" and "Capture Visible Page": shown, dimmed, or absent (not connected). */
   rows: "on" | "off" | undefined;
   row: { name: string; detail: string; thumb?: string | undefined } | undefined;
   actions: Action[];
@@ -25,13 +25,13 @@ export interface View {
 }
 
 export const REASON_LINES = {
-  site: "The site didn’t send it. It may need you to be signed in, or it may have moved.",
-  address: "This address can’t be saved.",
-  waiting: "Too many saves are waiting. Open Squurl so it can add them.",
-  time: "Squurl didn’t answer in time.",
+  site: "The site did not send it. It may need you to be signed in, or it may have moved.",
+  address: "This address cannot be saved.",
+  waiting: "Too many items are waiting. Open Squurl so it can add them.",
+  time: "Squurl did not answer in time.",
   updateApp: "Update Squurl to use this.",
   updateExtension: "Update the Squurl extension to keep saving.",
-  captureRefused: "The browser didn’t allow a picture of this page.",
+  captureRefused: "The browser did not allow a picture of this page.",
   captureTooLarge: "This page is too large to capture.",
 } as const;
 
@@ -68,8 +68,8 @@ const STATUS: Record<Connection, View["status"]> = {
 };
 
 const FOOT = "To save one image or link, right-click it.";
-const IDLE = "Saves go to your Inbox in Squurl, on this Mac.";
-const OWN_PAGE = "This is one of the browser’s own pages. Squurl can’t save it.";
+const IDLE = "Items go to your Inbox in Squurl, on this Mac.";
+const OWN_PAGE = "This is one of the browser’s own pages. Squurl cannot save it.";
 /** What the row says a save is of. */
 const DETAIL: Record<SaveKind, string> = {
   image: "image",
@@ -121,9 +121,9 @@ function noun(kind: Exclude<SaveKind, "capture">): string {
   return `this ${kind}`;
 }
 
-/** "1 save waiting", "3 saves waiting". */
+/** "1 item waiting", "3 items waiting". */
 export function waitingTitle(count: number): string {
-  return count === 1 ? "1 save waiting" : `${count} saves waiting`;
+  return count === 1 ? "1 item waiting" : `${count} items waiting`;
 }
 
 export function viewFor({
@@ -137,7 +137,7 @@ export function viewFor({
   const reachable = connection === "connected" || connection === "closed";
   const closed = connection === "closed";
   if (tab === "other") return { ...base(status, "", [OWN_PAGE]), rows: "off" };
-  // While Squurl is closed with nothing saved this session, the saves waiting for it are counted.
+  // While Squurl is closed with nothing saved this session, the items waiting for it are counted.
   // A save just queued keeps its own result, "Saved for later", with Open Squurl (decisions 5, 8).
   if (closed && waiting > 0 && last === undefined) {
     return {
@@ -193,8 +193,8 @@ export function viewFor({
         ...base(
           status,
           last.kind === "capture"
-            ? "Couldn’t capture this page"
-            : `Couldn’t save ${noun(last.kind)}`,
+            ? "Could not capture this page"
+            : `Could not save ${noun(last.kind)}`,
           [line],
         ),
         row: row(last),

@@ -55,7 +55,7 @@ declare global {
       release(): void;
       /** What the folder panel answers ("Add Folder…", "Locate…"): a path, or null (canceled). */
       folder: string | null;
-      /** What the color sampler answers ("Pick a color on screen…"): a color, or null (canceled). */
+      /** What the color sampler answers ("Pick a Color on Screen…"): a color, or null (canceled). */
       sampled: number | null;
       /** What `shell.licenses` answers. */
       licenses: LicensePackage[];
@@ -124,7 +124,7 @@ export function withFakeHost(base: HostServices, update?: UpdateState): HostServ
 /**
  * The shell's updates as a story sets them: each command recorded (the version or the switch as
  * its value), the state changed only by the story or the test (`window.__updateMock.set`), never
- * by a command, so "Restart to update" restarts nothing.
+ * by a command, so "Restart to Update" restarts nothing.
  */
 function fakeUpdates(
   start: UpdateState,

@@ -48,7 +48,7 @@ function LibraryToolbar({ style }: { style?: React.CSSProperties | undefined }) 
       start={<ModeSwitcher items={modes} current={mode} onNavigate={setMode} />}
       center={
         <SearchField
-          label="Search the library"
+          label="Search the Library"
           placeholder="Search by text, color or description"
           shortcut="⌘K"
           value={query}
@@ -145,7 +145,7 @@ function Rail() {
             />
           ))}
         </span>
-        <IconButton label="Hide sidebar" size={28} shape="square" tone="muted">
+        <IconButton label="Hide Sidebar" size={28} shape="square" tone="muted">
           <Icon icon={PanelLeft} />
         </IconButton>
       </RailHeader>
@@ -195,7 +195,7 @@ function Rail() {
       <RailSection
         title="Collections"
         action={
-          <IconButton label="New collection" size={24} shape="square" tone="muted">
+          <IconButton label="New Collection" size={24} shape="square" tone="muted">
             <Icon icon={Plus} size={12} />
           </IconButton>
         }

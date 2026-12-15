@@ -130,12 +130,14 @@ import { inspectorPlace, pictureRoom } from "./inspectorPlace.ts";
 import { LikeEndLine } from "./LikeEnd.tsx";
 import { cleanName, tagName as cleanTagName, itemLabel } from "./labels.ts";
 import {
+  AT_ONCE,
   daysLeft,
   deletedForever,
   FILE_MISSING_PANEL,
   foundWords,
   missingLabel,
   missingWords,
+  onlyFirst,
   plural,
   TRASH_LINE,
   trashedByLine,
@@ -260,9 +262,6 @@ const CLOCK = (
   </svg>
 );
 
-/** The failure screen's title for a library that did not open (the grid's own keeps its own). */
-const NOT_OPEN = "Squurl couldn’t open your library";
-
 function message(error: unknown): string {
   if (error && typeof error === "object" && "message" in error) return String(error.message);
   return String(error);
@@ -347,7 +346,7 @@ export function Shell({
     [missingIds],
   );
   const { store, snap } = useLibrary(client, library);
-  // One pairing store for the panel and for Settings, whose "Review request" brings the panel up.
+  // One pairing store for the panel and for Settings, whose "Review Request" brings the panel up.
   const pairing = usePairingStore(real);
   const [mode, setMode] = useState<Mode>(initial?.mode ?? "library");
   const [view, setView] = useState<ViewId>(initial?.view ?? "all");
@@ -386,9 +385,9 @@ export function Shell({
       : searchWords(raw, conditions.props.catalog);
   const text = words.trim() === "" ? "" : words;
   const clearChips = conditions.setChips;
-  // A Color chip (round 14) sends `nearest_color` and shows "Closest color" in the Order; another
+  // A Color chip (round 14) sends `nearest_color` and shows "Closest Color" in the Order; another
   // order chosen under it re-sorts the same set and leaves the stored order as it was. A new
-  // color starts nearest first again; under a "Like" chip "Most alike" rules.
+  // color starts nearest first again; under a "Like" chip "Most Alike" rules.
   const chipColor = likeOf(conditions.chips) === null ? colorOf(conditions.chips) : null;
   const [colorSort, setColorSort] = useState<ColorSort | null>(null);
   // Removing the chip forgets the order chosen under it: the same color again starts nearest.
@@ -400,7 +399,7 @@ export function Shell({
     [mode, view, text, sentOrder, kinds, chipFilter],
   );
   // More like this (round 14, R14-1 A): a "Like" chip makes the grid the pictures nearest to
-  // one, the other conditions narrowing them. "Show 50 more" and another order are this chip's
+  // one, the other conditions narrowing them. "Show 50 More" and another order are this chip's
   // own: a new chip starts at the 50 nearest, most alike first.
   const like = likeOf(conditions.chips);
   const [likeAsk, setLikeAsk] = useState<{ id: ItemID; limit: number; sort: ItemSort | null }>();
@@ -515,7 +514,7 @@ export function Shell({
             }
             return reveal(id).catch(() => {
               refused([id]);
-              toasts.add({ title: "Could not show the file in Finder." });
+              toasts.add({ title: "Could not show the file in Finder" });
             });
           }
         : undefined,
@@ -554,7 +553,7 @@ export function Shell({
   usePaletteCommands([
     {
       id: "rail.toggle",
-      label: railHidden ? "Show sidebar" : "Hide sidebar",
+      label: railHidden ? "Show Sidebar" : "Hide Sidebar",
       keywords: ["rail"],
       shortcut: ["⌃", "⌘", "S"],
       icon: PanelLeft,
@@ -858,7 +857,7 @@ export function Shell({
     notice,
     onFocusLeaving: focusGrid,
   });
-  // "Open Agents page": Settings' own controls, as its menu item and Cmd+, use them.
+  // "Open Agents Page": Settings' own controls, as its menu item and Cmd+, use them.
   const settings = useRef<SettingsControls | null>(null);
   const settingsHost = useMemo<HostServices>(
     () => ({
@@ -913,11 +912,11 @@ export function Shell({
     toasted.current = true;
     toasts.add({
       title: toastTitle,
-      actionProps: { children: "What’s new", onClick: () => settings.current?.openWhatsNew?.() },
+      actionProps: { children: "What’s New", onClick: () => settings.current?.openWhatsNew?.() },
     });
     void updates.acknowledgeUpdated().catch(() => {});
   }, [toastTitle, updates, toasts]);
-  // "Manage tags…" at the foot of the Inspector's and the search's lists of tags (R16-2).
+  // "Manage Tags…" at the foot of the Inspector's and the search's lists of tags (R16-2).
   const manageTags = useCallback(() => settings.current?.open("tags"), []);
   const likeChip = useMemo(
     () =>
@@ -957,7 +956,7 @@ export function Shell({
     }),
     [conditions.props, manageTags, likeChip, client, host.sampleColor, liveBatch],
   );
-  // Under a "Like" chip the View menu's Order holds "Most alike" first; another order re-sorts
+  // Under a "Like" chip the View menu's Order holds "Most Alike" first; another order re-sorts
   // the same set and leaves the window's stored order as it was (decision 7).
   const onOrder = useCallback(
     (o: ViewOrder) => {
@@ -1002,7 +1001,7 @@ export function Shell({
           case "hide":
             return `Hid ${n}`;
           case "unhide":
-            return `Showed ${n} in the library`;
+            return `Unhid ${n}`;
           case "collection":
             return `Added ${n} to ${action.name}`;
           case "uncollect":
@@ -1170,17 +1169,26 @@ export function Shell({
   // Cmd+C and Edit > Copy: the selected saves that have a file (at most 500), as the card's
   // menu's Copy. The time of the last Cmd+C keeps the copy event it may cause from copying twice.
   const copiedByKey = useRef(0);
+  const saidFirst = useCallback(
+    (command: string, selected: number) => {
+      const title = onlyFirst(command, selected);
+      if (title) toasts.add({ title });
+    },
+    [toasts],
+  );
   const copySelection = useCallback(async () => {
-    const ids = selectedIds().slice(0, 500);
+    const all = selectedIds();
+    const ids = all.slice(0, AT_ONCE);
     const records = await recordsFor(ids);
     const files = ids.filter((id) => hasFile(records.get(id)));
     // A missing file is left out; when every file is missing, that is said (lane MF1).
     const there = files.filter((id) => !missingNow(id));
     if (there.length > 0) {
       // A refusal may mean a file went since it was asked about: asked again.
-      if (!(await copyPictures(there))) refused(there);
+      if (await copyPictures(there)) saidFirst("Copy", all.length);
+      else refused(there);
     } else if (files.length > 0) toasts.add({ title: missingWords(files.length) });
-  }, [recordsFor, selectedIds, missingNow, toasts, refused]);
+  }, [recordsFor, selectedIds, missingNow, toasts, refused, saidFirst]);
   const onItemDragStart = useCallback(
     (info: ItemDragStart<ItemID>, e: PointerEvent): ItemDragSession | undefined => {
       const total = grid.current?.controller.total ?? 0;
@@ -1599,7 +1607,7 @@ export function Shell({
     },
     [closeFocus, clearChips],
   );
-  // "Show items of this color" from the Inspector's palette (round 14): the grid under that chip.
+  // "Show Items of This Color" from the Inspector's palette (round 14): the grid under that chip.
   const showColor = useCallback(
     (color: RGB24) => {
       if (focusShown.current) closeFocus();
@@ -1652,27 +1660,41 @@ export function Shell({
         renameNext.current = true;
         onOpen(id);
       },
-      selectedIds: () => selectedIds().slice(0, 500),
+      selectedIds: () => selectedIds().slice(0, AT_ONCE),
       records: recordsFor,
       ...(host.quickLook ? { quickLook: openQuickLook } : {}),
       ...(hostCopy
         ? {
-            copy: (ids: readonly ItemID[]) =>
+            copy: (ids: readonly ItemID[]) => {
+              const selected = selectedIds().length;
               void copyPictures(ids).then((ok) => {
-                if (!ok) refused(ids);
-              }),
+                if (ok) saidFirst("Copy", selected);
+                else refused(ids);
+              });
+            },
           }
         : {}),
-      ...(share ? { share: (what, at) => void share(what, at).catch(() => {}) } : {}),
+      ...(share
+        ? {
+            share: (what, at) => {
+              saidFirst("Share", selectedIds().length);
+              void share(what, at).catch(() => {});
+            },
+          }
+        : {}),
       ...(revealItems || reveal
         ? {
             reveal: (ids: readonly ItemID[]) => {
+              const selected = selectedIds().length;
               const shown =
                 ids.length === 1 && reveal ? reveal(ids[0] as ItemID) : revealItems?.(ids);
-              void shown?.catch(() => {
-                refused(ids);
-                toasts.add({ title: "Could not show the file in Finder." });
-              });
+              void shown?.then(
+                () => saidFirst("Show in Finder", selected),
+                () => {
+                  refused(ids);
+                  toasts.add({ title: "Could not show the file in Finder" });
+                },
+              );
             },
           }
         : {}),
@@ -1681,7 +1703,7 @@ export function Shell({
             openFile: (id: ItemID) =>
               void openFile(id).catch(() => {
                 refused([id]);
-                toasts.add({ title: "Could not open the file." });
+                toasts.add({ title: "Could not open the file" });
               }),
           }
         : {}),
@@ -1705,6 +1727,7 @@ export function Shell({
       toasts,
       missingNow,
       refused,
+      saidFirst,
     ],
   );
 
@@ -2173,7 +2196,7 @@ export function Shell({
   const selectedFiles = useCallback((): ItemID[] => {
     const records = grid.current?.controller.records;
     return selectedIds()
-      .slice(0, 500)
+      .slice(0, AT_ONCE)
       .filter((id) => hasFile(records?.get(id)) && !missingNow(id));
   }, [selectedIds, missingNow]);
   const inspectorButton =
@@ -2283,7 +2306,7 @@ export function Shell({
     setStatus((s) => ({ ...s, state: "error" }));
   }, []);
 
-  // A library that did not open: "Try again" starts the app again where the host can (the
+  // A library that did not open: "Try Again" starts the app again where the host can (the
   // library is opened once per launch); it stays busy until the window closes.
   const [relaunching, setRelaunching] = useState(false);
   const retry = useCallback(() => {
@@ -2547,7 +2570,6 @@ export function Shell({
   if (mode === "collections") {
     overlay = libraryError ? (
       <ErrorState
-        title={NOT_OPEN}
         message={message(libraryError)}
         onRetry={retry}
         retrying={relaunching}
@@ -2570,7 +2592,7 @@ export function Shell({
         message={message(error)}
         onRetry={retry}
         {...(libraryError
-          ? { title: NOT_OPEN, retrying: relaunching, onReveal: showLibrary, copy: offeredCopy }
+          ? { retrying: relaunching, onReveal: showLibrary, copy: offeredCopy }
           : {})}
       />
     );
@@ -2629,7 +2651,7 @@ export function Shell({
   const lineShown =
     !inTrash || (status.state === "ready" && !error && (status.total > 0 || narrowed));
 
-  // The end of a "More like this" grid (decisions 6 and 8); the reading note's count, if any.
+  // The end of a "More Like This" grid (decisions 6 and 8); the reading note's count, if any.
   const reading = snap?.reading ? snap.reading.total - snap.reading.done : null;
   const likeLine =
     mode === "library" && likeQ && likeAnswer && status.state === "ready" && !error

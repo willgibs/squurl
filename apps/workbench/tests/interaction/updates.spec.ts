@@ -36,14 +36,14 @@ test("the switch turns automatic checks off and on", async ({ page }) => {
     m?.set({ ...m.state, automatic: false });
   });
   await expect(sw).not.toBeChecked();
-  await expect(settings(page)).toContainText("Squurl won’t look again until you check.");
+  await expect(settings(page)).toContainText("Squurl will not look again until you check.");
 });
 
 test("Check now asks once on a double click or a held Return; the row then says it looks", async ({
   page,
 }) => {
   await openStory(page, "app-settings--updates-up-to-date");
-  const button = settings(page).getByRole("button", { name: "Check now" });
+  const button = settings(page).getByRole("button", { name: "Check Now" });
   await button.dblclick();
   await expect.poll(() => calls(page, "checkForUpdates")).toHaveLength(1);
   await holdReturn(page, button);
@@ -56,17 +56,17 @@ test("Check now asks once on a double click or a held Return; the row then says 
     m?.set({ ...m.state, phase: "checking" });
   });
   await expect(settings(page)).toContainText("Checking for updates…");
-  await expect(settings(page).getByRole("button", { name: "Check now" })).toHaveCount(0);
+  await expect(settings(page).getByRole("button", { name: "Check Now" })).toHaveCount(0);
 });
 
 test("ready: Restart to update asks the host once; What’s new opens About's list", async ({
   page,
 }) => {
   await openStory(page, "app-settings--updates-ready");
-  await settings(page).getByRole("button", { name: "Restart to update" }).dblclick();
+  await settings(page).getByRole("button", { name: "Restart to Update" }).dblclick();
   await expect.poll(() => calls(page, "restartToUpdate")).toHaveLength(1);
-  await settings(page).getByRole("button", { name: "What’s new" }).click();
-  await expect(heading(page, "What’s new")).toBeFocused();
+  await settings(page).getByRole("button", { name: "What’s New" }).click();
+  await expect(heading(page, "What’s New")).toBeFocused();
   await expect(settings(page)).toContainText("Version 1.0");
 });
 
@@ -74,9 +74,9 @@ test("About's list opens in place; ‹ About and Escape go back, Settings stays 
   page,
 }) => {
   await openStory(page, "app-settings--about");
-  const row = settings(page).getByRole("button", { name: "What’s new" });
+  const row = settings(page).getByRole("button", { name: "What’s New" });
   await row.click();
-  await expect(heading(page, "What’s new")).toBeFocused();
+  await expect(heading(page, "What’s New")).toBeFocused();
   await expect(settings(page).getByRole("listitem").first()).toHaveText(
     "The first release of Squurl.",
   );
@@ -84,7 +84,7 @@ test("About's list opens in place; ‹ About and Escape go back, Settings stays 
   await expect(heading(page, "Squurl")).toBeVisible();
   await expect(row).toBeFocused();
   await row.press("Enter");
-  await expect(heading(page, "What’s new")).toBeFocused();
+  await expect(heading(page, "What’s New")).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(heading(page, "Squurl")).toBeVisible();
   await expect(row).toBeFocused();
@@ -108,7 +108,7 @@ test("the note: Later hides it and puts it away for its version, focus moves to 
 
 test("the note: Restart to update asks once on a double click", async ({ page }) => {
   await openStory(page, "app-updates--note");
-  await note(page).getByRole("button", { name: "Restart to update" }).dblclick();
+  await note(page).getByRole("button", { name: "Restart to Update" }).dblclick();
   await expect.poll(() => calls(page, "restartToUpdate")).toHaveLength(1);
   // Guard: a second call would come after the first, so only its absence can be checked.
   await page.waitForTimeout(200);
@@ -117,8 +117,8 @@ test("the note: Restart to update asks once on a double click", async ({ page })
 
 test("the failed note: Try again checks; Later hides it for this run only", async ({ page }) => {
   await openStory(page, "app-updates--note-not-installed");
-  await expect(note(page)).toContainText("The update wasn’t installed");
-  await note(page).getByRole("button", { name: "Try again" }).click();
+  await expect(note(page)).toContainText("The update was not installed");
+  await note(page).getByRole("button", { name: "Try Again" }).click();
   await expect.poll(() => calls(page, "checkForUpdates")).toHaveLength(1);
   await note(page).getByRole("button", { name: "Later" }).click();
   await expect(note(page)).toHaveCount(0);
@@ -144,11 +144,11 @@ test("the toast shows once after an update; What’s new opens About's list", as
     const m = window.__updateMock;
     m?.set({ ...m.state, lastChecked: "2026-11-13T10:00:00.000Z" });
   });
-  await toast(page).getByRole("button", { name: "What’s new" }).click();
-  await expect(heading(page, "What’s new")).toBeFocused();
+  await toast(page).getByRole("button", { name: "What’s New" }).click();
+  await expect(heading(page, "What’s New")).toBeFocused();
   expect(await calls(page, "acknowledgeUpdated")).toHaveLength(1);
   // All versions opens the site's page in the browser, through the host.
-  await settings(page).getByRole("link", { name: "All versions" }).click();
+  await settings(page).getByRole("link", { name: "All Versions" }).click();
   await expect
     .poll(() => calls(page, "openExternal"))
     .toEqual([["openExternal", "https://squurl.com/changes#v0.0.0"]]);
@@ -182,10 +182,10 @@ test("the note: a double click on Later puts it away once and opens nothing unde
 
 test("the note: a held Return on Restart to update or Try again asks once", async ({ page }) => {
   await openStory(page, "app-updates--note");
-  await holdReturn(page, note(page).getByRole("button", { name: "Restart to update" }));
+  await holdReturn(page, note(page).getByRole("button", { name: "Restart to Update" }));
   await expect.poll(() => calls(page, "restartToUpdate")).toHaveLength(1);
   await openStory(page, "app-updates--note-not-installed");
-  await holdReturn(page, note(page).getByRole("button", { name: "Try again" }));
+  await holdReturn(page, note(page).getByRole("button", { name: "Try Again" }));
   await expect.poll(() => calls(page, "checkForUpdates")).toHaveLength(1);
   // Guard: a second call would come after the first, so only its absence can be checked.
   await page.waitForTimeout(200);

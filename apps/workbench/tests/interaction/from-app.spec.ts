@@ -1,7 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import { openStory } from "../helpers/story.ts";
 
-// "Show only these" (round 14, R14-1 A, w10 and w11): the collection's line offers the chip
+// "Show Only These" (round 14, R14-1 A, w10 and w11): the collection's line offers the chip
 // "From <App>", which holds the one session's saves; the line's words change; × brings back the
 // collection. On the mock core (App/Agents at work › Live).
 
@@ -12,7 +12,7 @@ const row = (page: Page, name: string) =>
   page.locator(".sq-shell-rail a").filter({ hasText: name });
 const line = (page: Page) => page.locator(".sq-shell-view-line");
 const input = (page: Page) => page.locator("input[aria-label='Search this view']");
-const only = (page: Page) => line(page).getByRole("button", { name: "Show only these" });
+const only = (page: Page) => line(page).getByRole("button", { name: "Show Only These" });
 const fromChip = (page: Page) => page.locator(".sq-search .sq-shell-search-chip-mark");
 const remove = (page: Page) => page.getByRole("button", { name: /^From: .*\. Remove$/ });
 const shown = (page: Page) =>
@@ -185,7 +185,7 @@ test("Undo on the line under the chip ends at No results, and Clear search leave
   await expect(line(page)).toHaveCount(0);
   await expect(page.getByText("No results", { exact: true })).toBeVisible();
   await expect(fromChip(page)).toBeVisible();
-  await page.locator(".sq-shell-state").getByRole("button", { name: "Clear search" }).click();
+  await page.locator(".sq-shell-state").getByRole("button", { name: "Clear Search" }).click();
   await expect(fromChip(page)).toHaveCount(0);
 });
 

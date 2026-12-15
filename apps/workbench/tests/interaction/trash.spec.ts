@@ -41,7 +41,7 @@ async function askDelete(page: Page, title = "Delete 3 items forever?"): Promise
   await bar(page).getByRole("button", { name: "Delete Forever…" }).click();
   const dialog = page.getByRole("dialog", { name: title });
   await expect(dialog).toBeVisible();
-  await expect(dialog.getByText("This can’t be undone.")).toBeVisible();
+  await expect(dialog.getByText("This cannot be undone.")).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
   return dialog;
 }
@@ -100,11 +100,11 @@ test("Delete Forever: the cards leave once the core has deleted them, with no Un
   const offered = await bar(page)
     .getByRole("button")
     .evaluateAll((all) => all.map((b) => b.getAttribute("aria-label") ?? b.textContent));
-  expect(offered).toEqual(["Clear selection", "Restore", "Delete Forever…"]);
+  expect(offered).toEqual(["Clear Selection", "Restore", "Delete Forever…"]);
   await setHook(page, "hold", "items.deleteForever");
   const dialog = await askDelete(page);
   await expect(dialog).toContainText(
-    "They leave your library and this Mac, and every collection and board they were in.",
+    "They leave your library and this Mac, and every collection they were in.",
   );
   // Nothing leaves before the core answers: every change of the grid's rows is watched, so a
   // card that left and came back with the next read is seen too.
@@ -189,15 +189,15 @@ test("Empty Trash asks, deletes everything, says how many and shows the empty Tr
   await page.getByRole("button", { name: "Empty Trash…" }).click();
   const dialog = page.getByRole("dialog", { name: "Empty the Trash?" });
   await expect(dialog).toContainText(
-    "All 13 items in the Trash will be deleted for good, including any an app moved there.",
+    "All 13 items in the Trash will be deleted forever, including any an app moved there.",
   );
-  await expect(dialog.getByText("This can’t be undone.")).toBeVisible();
+  await expect(dialog.getByText("This cannot be undone.")).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
   await dialog.getByRole("button", { name: "Empty Trash", exact: true }).click();
   const toast = page.locator(".sq-toast", { hasText: "Deleted 13 items forever" });
   await expect(toast).toBeVisible();
   await expect(toast.getByRole("button", { name: "Undo" })).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "Trash is empty" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "The Trash is empty" })).toBeVisible();
   await expect(page.getByText("Items you move to the Trash wait here for 30 days.")).toBeVisible();
   await expect(page.locator(".sq-shell-view-line")).toHaveCount(0);
   expect(await calls(page, "items.emptyTrash")).toBe(1);
@@ -226,7 +226,7 @@ test("the card menu offers Restore, Delete Forever…, Open and Copy link addres
     "Restore",
     "Delete Forever…",
     "Open",
-    "Copy link address",
+    "Copy Link Address",
   ]);
   const title = await page.evaluate(() => {
     const ctl = window.__squurlShell?.grid?.controller;
@@ -264,7 +264,7 @@ test("items the thirty-day rule deletes leave without a toast", async ({ page })
     lib?.advanceClock(13 * 86_400_000);
     lib?.expire();
   });
-  await expect(page.getByRole("heading", { name: "Trash is empty" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "The Trash is empty" })).toBeVisible();
   await page.evaluate(() => new Promise((r) => setTimeout(r, 500)));
   expect(await page.evaluate(() => "toastSeen" in document.body.dataset)).toBe(false);
 });
@@ -274,7 +274,7 @@ async function askEmpty(page: Page): Promise<Locator> {
   await page.getByRole("button", { name: "Empty Trash…" }).click();
   const dialog = page.getByRole("dialog", { name: "Empty the Trash?" });
   await expect(dialog).toBeVisible();
-  await expect(dialog.getByText("This can’t be undone.")).toBeVisible();
+  await expect(dialog.getByText("This cannot be undone.")).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
   return dialog;
 }
@@ -348,7 +348,7 @@ test("a held Return on either question's action sends one command", async ({ pag
   await expect(empty).toBeHidden();
   await setHook(page, "hold", null);
   await page.evaluate(() => window.__trashMock?.release());
-  await expect(page.getByRole("heading", { name: "Trash is empty" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "The Trash is empty" })).toBeVisible();
   expect(await calls(page, "items.emptyTrash")).toBe(1);
 });
 
@@ -417,7 +417,7 @@ test("focus stays in the grid when Restore, Delete Forever or Empty Trash take t
   await page.getByRole("button", { name: "Empty Trash…" }).press("Enter");
   await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
   await dialog.getByRole("button", { name: "Empty Trash", exact: true }).press("Enter");
-  await expect(page.getByRole("heading", { name: "Trash is empty" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "The Trash is empty" })).toBeVisible();
   await expect.poll(() => focusAt(page)).toBe("grid");
 });
 

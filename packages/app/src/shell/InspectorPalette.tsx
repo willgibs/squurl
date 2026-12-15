@@ -21,7 +21,7 @@ export function InspectorPalette({
 }: {
   itemId: string;
   palette: readonly PaletteEntry[];
-  /** "Show items of this color": absent, the row is left out. */
+  /** "Show Items of This Color": absent, the row is left out. */
   onShowColor?: ((color: RGB24) => void) | undefined;
 }): ReactElement {
   const toasts = useToast();
@@ -52,7 +52,7 @@ export function InspectorPalette({
     void copyText(paletteValue(entry.color), { saysItself: true }).then((ok) => {
       // A refused copy is said with the app's toast for a failed copy, once, wherever it went.
       if (ok) setCopied(index);
-      else toasts.add({ title: "Could not copy." });
+      else toasts.add({ title: "Could not copy" });
     });
   };
 
@@ -164,7 +164,7 @@ export function InspectorPalette({
                   if (color !== undefined) onShowColor(color);
                 }}
               >
-                Show items of this color
+                Show Items of This Color
               </MenuItem>
             ) : null}
           </MenuContent>

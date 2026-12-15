@@ -52,7 +52,7 @@ async function open(page: Page, which: "Capture" | "Agents"): Promise<void> {
 
 async function reset(page: Page): Promise<void> {
   await open(page, "Agents");
-  await settings(page).getByRole("button", { name: "Reset paired apps…" }).click();
+  await settings(page).getByRole("button", { name: "Reset Paired Apps…" }).click();
   await expect(confirm(page)).toContainText(
     "Every app is unpaired and any waiting request is canceled. Agent access turns off; when you turn it back on, each app asks to connect again. Watched folders and your iPhone stop saving until you add them again on the Capture page.",
   );
@@ -75,7 +75,7 @@ test("after a Reset, Capture lists no folders and offers to set up the iPhone", 
   await expect(settings(page).getByText("No folders yet")).toBeVisible();
   await expect(rows(page)).toHaveCount(0);
   await expect(qr(page)).toBeVisible();
-  await expect(settings(page).getByRole("button", { name: "I’ve Added It" })).toBeVisible();
+  await expect(settings(page).getByRole("button", { name: "Done" })).toBeVisible();
   await expect(settings(page).getByRole("alert")).toHaveCount(0);
 });
 

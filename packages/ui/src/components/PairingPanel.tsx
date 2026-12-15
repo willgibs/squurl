@@ -20,7 +20,7 @@ export type PairingLevel = "read" | "add" | "organize";
 
 // Copy exactly as drawn on board R4-Pairing, option B (recipes §15).
 const LEVELS: readonly { level: PairingLevel; name: string; desc: string }[] = [
-  { level: "read", name: "Read", desc: "See saves, collections and tags" },
+  { level: "read", name: "Read", desc: "See items, collections and tags" },
   { level: "add", name: "Add", desc: "Also save new items to your Inbox" },
   { level: "organize", name: "Organize", desc: "Also tag, file, arrange and move to Trash" },
 ];
@@ -126,7 +126,7 @@ export function PairingPanel({
   // When the popup mounted; +Infinity while it is not mounted, so nothing is armed early.
   const openedAt = useRef(Number.POSITIVE_INFINITY);
   // Where focus was when the panel opened. If that control is gone when it closes (Settings drops
-  // the "Review request" button once the request is answered), focus goes to the dialog
+  // the "Review Request" button once the request is answered), focus goes to the dialog
   // underneath (its `data-sq-focus-home`) rather than to the page body.
   const before = useRef<HTMLElement | null>(null);
   useLayoutEffect(() => {
@@ -413,7 +413,7 @@ function PairingOrigin({
             aria-hidden="true"
           />
           <span>
-            An app named <bdi>{inUseName}</bdi> is already paired. If you didn’t just add it again,
+            An app named <bdi>{inUseName}</bdi> is already paired. If you did not just add it again,
             choose Don’t Allow.
           </span>
         </p>

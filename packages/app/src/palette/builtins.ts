@@ -82,7 +82,7 @@ export function shellCommands(a: ShellCommandActions): PaletteCommand[] {
   return [
     {
       id: "item.openFocused",
-      label: "Open focused item",
+      label: "Open Focused Item",
       keywords: ["focus", "view", "show"],
       shortcut: ["↵"],
       icon: Maximize2,
@@ -120,7 +120,7 @@ export function shellCommands(a: ShellCommandActions): PaletteCommand[] {
     },
     {
       id: "view.search",
-      label: "Search this view",
+      label: "Search This View",
       keywords: ["find", "filter"],
       shortcut: ["⌘", "F"],
       icon: Search,
@@ -151,7 +151,7 @@ export function shellCommands(a: ShellCommandActions): PaletteCommand[] {
     ),
     {
       id: "selection.all",
-      label: "Select all",
+      label: "Select All",
       keywords: ["selection"],
       shortcut: ["⌘", "A"],
       icon: SquareCheck,
@@ -162,7 +162,7 @@ export function shellCommands(a: ShellCommandActions): PaletteCommand[] {
     ...SIZES.map(
       (s, i): PaletteCommand => ({
         id: `cards.${s.size}`,
-        label: `Card size: ${s.label}`,
+        label: `Card Size: ${s.label}`,
         keywords: ["cards", "grid", "zoom", "size"],
         icon: LayoutGrid,
         available: inLibrary,
@@ -195,9 +195,9 @@ export interface WindowCommandActions {
   inspector: "none" | "aside" | "over";
   toggleInspector(): void;
   order(): ViewOrder;
-  /** A "Like" chip is on: the Order holds "Most alike". */
+  /** A "Like" chip is on: the Order holds "Most Alike". */
   alike(): boolean;
-  /** A Color chip and no "Like" chip: the Order holds "Closest color". */
+  /** A Color chip and no "Like" chip: the Order holds "Closest Color". */
   closest(): boolean;
   setOrder(order: ViewOrder): void;
   kinds(): readonly ItemKind[];
@@ -220,7 +220,7 @@ export function windowCommands(a: WindowCommandActions): PaletteCommand[] {
   return [
     {
       id: "collection.new",
-      label: "New collection",
+      label: "New Collection",
       keywords: ["create", "folder"],
       shortcut: ["⌘", "N"],
       icon: FolderPlus,
@@ -238,7 +238,7 @@ export function windowCommands(a: WindowCommandActions): PaletteCommand[] {
     },
     {
       id: "selection.openFile",
-      label: app ? `Open in ${app}` : "Open in default app",
+      label: app ? `Open in ${app}` : "Open in Default App",
       keywords: ["file", "app"],
       icon: ExternalLink,
       available: () => a.inLibrary() && a.selected() === 1 && (a.openFile?.can() ?? false),
@@ -257,7 +257,7 @@ export function windowCommands(a: WindowCommandActions): PaletteCommand[] {
     },
     {
       id: "selection.none",
-      label: "Clear selection",
+      label: "Clear Selection",
       keywords: ["deselect", "selection"],
       icon: SquareX,
       available: some,
@@ -287,7 +287,7 @@ export function windowCommands(a: WindowCommandActions): PaletteCommand[] {
     ),
     {
       id: "kinds.all",
-      label: "Show: All kinds",
+      label: "Show: All Kinds",
       keywords: ["kind", "filter"],
       icon: ListFilter,
       available: a.inLibrary,

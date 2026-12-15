@@ -116,7 +116,7 @@ test("a card can be pressed the way assistive technology presses it", async ({ p
   await expect(page.getByRole("toolbar", { name: "Selection" })).toMatchAriaSnapshot(`
     - toolbar "Selection":
       - text: 2 selected
-      - button "Clear selection"
+      - button "Clear Selection"
       - button "Tag"
       - button "Hide"
       - button "Move to Trash"

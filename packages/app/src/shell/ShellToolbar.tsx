@@ -99,9 +99,9 @@ export interface ShellToolbarProps {
   /** The library's order and the kinds it shows: one choice for the whole window. */
   order: ViewOrder;
   onOrder(order: ViewOrder): void;
-  /** A "Like" chip is on: "Most alike" stands first in the Order. */
+  /** A "Like" chip is on: "Most Alike" stands first in the Order. */
   alike?: boolean;
-  /** A Color chip is on (and no "Like" chip): "Closest color" stands first in the Order. */
+  /** A Color chip is on (and no "Like" chip): "Closest Color" stands first in the Order. */
   closest?: boolean;
   kinds: readonly ItemKind[];
   onKinds(kinds: readonly ItemKind[]): void;
@@ -120,7 +120,7 @@ export interface ShellToolbarProps {
   onClearTag(): void;
   /** Agent apps: connected, working or paused, and what they just did (round 12, board 1). */
   agents: AgentsAtWork;
-  /** "Open Agents page": Settings, on Agents. */
+  /** "Open Agents Page": Settings, on Agents. */
   onOpenAgentsPage(): void;
   /** The search's conditions as chips, its list and its recent searches (round 11, board 3). */
   conditions: SearchConditions;
@@ -268,7 +268,7 @@ export const ShellToolbar = memo(function ShellToolbar(p: ShellToolbarProps): Re
                       checked={p.kinds.length === 0}
                       onClick={() => p.kinds.length > 0 && p.onKinds([])}
                     >
-                      All kinds
+                      All Kinds
                     </MenuItem>
                     {KINDS.map((k) => {
                       const on = p.kinds.includes(k.id);
@@ -317,7 +317,7 @@ export const ShellToolbar = memo(function ShellToolbar(p: ShellToolbarProps): Re
                 icon={<Icon icon={Plus} size={14} />}
                 onClick={p.onNewCollection}
               >
-                New collection
+                New Collection
               </Button>
             ) : fold.add ? (
               // Round 15: under the second fold point, Add is its icon alone.

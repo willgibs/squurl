@@ -245,7 +245,7 @@ extension ClientService {
     private func inbox() throws -> any InboxCommands {
         guard let inbox = host.withLock({ $0.inbox }) else {
             throw ServiceError(
-                .libraryLocked, "The Inbox isn't available right now; try again shortly.",
+                .libraryLocked, "The Inbox is not available right now; try again shortly.",
                 details: ["reason": .string("inbox_unavailable")], retryable: true)
         }
         return inbox

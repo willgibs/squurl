@@ -336,15 +336,15 @@ test("Try again repeats the same save once on a double click and on a held Retur
   context.on("request", (request) => requests.push(request.url()));
   const page = await context.newPage();
   await page.goto(POPUP);
-  await expect(heading(page)).toHaveText("Couldn’t save this image");
-  await expect(page.getByRole("button", { name: "Try again" })).toBeFocused();
+  await expect(heading(page)).toHaveText("Could not save this image");
+  await expect(page.getByRole("button", { name: "Try Again" })).toBeFocused();
 
   // A slow failure: the popup says Still saving… while the repeat runs.
   setMode("slow-crash");
   let before = saves().length;
-  await page.getByRole("button", { name: "Try again" }).dblclick();
+  await page.getByRole("button", { name: "Try Again" }).dblclick();
   await expect(heading(page)).toHaveText("Still saving…");
-  await expect(heading(page)).toHaveText("Couldn’t save this image", { timeout: 20_000 });
+  await expect(heading(page)).toHaveText("Could not save this image", { timeout: 20_000 });
   expect(saves().length).toBe(before + 1);
   const repeat = saves().at(-1);
   expect(repeat.params).toEqual(original.params);
@@ -354,18 +354,18 @@ test("Try again repeats the same save once on a double click and on a held Retur
   setMode("crash");
   for (const press of ["dblclick", "held"] as const) {
     before = saves().length;
-    const button = page.getByRole("button", { name: "Try again" });
+    const button = page.getByRole("button", { name: "Try Again" });
     await expect(button).toBeFocused();
     if (press === "dblclick") await button.dblclick();
     else {
       await page.keyboard.down("Enter");
-      await expect(heading(page)).toHaveText("Couldn’t save this image", { timeout: 20_000 });
+      await expect(heading(page)).toHaveText("Could not save this image", { timeout: 20_000 });
       await expect.poll(() => saves().length, { timeout: 20_000 }).toBe(before + 1);
       for (let i = 0; i < 8; i += 1) await page.keyboard.down("Enter");
       await page.keyboard.up("Enter");
     }
     await page.waitForTimeout(2000);
-    await expect(heading(page)).toHaveText("Couldn’t save this image");
+    await expect(heading(page)).toHaveText("Could not save this image");
     expect(saves().length, press).toBe(before + 1);
   }
   await page.close();
@@ -430,7 +430,7 @@ test("hostile text in the popup is text only; Copy address copies exactly; Try a
       }),
     [name, address] as const,
   );
-  await expect(heading(page)).toHaveText("Couldn’t save this image");
+  await expect(heading(page)).toHaveText("Could not save this image");
   const row = page.locator(".it .a");
   await expect(row).toHaveAttribute("dir", "auto");
   const shown = (await row.textContent()) ?? "";
@@ -450,17 +450,17 @@ test("hostile text in the popup is text only; Copy address copies exactly; Try a
       },
     });
   });
-  await page.getByRole("button", { name: "Copy address" }).click();
+  await page.getByRole("button", { name: "Copy Address" }).click();
   expect(await page.evaluate(() => (globalThis as never as { copied: string }).copied)).toBe(
     address,
   );
 
   const before = saves().length;
-  await page.getByRole("button", { name: "Try again" }).click();
+  await page.getByRole("button", { name: "Try Again" }).click();
   await expect
     .poll(async () => (await sessionNow())["lastSave"]?.id !== "hostile", { timeout: 20_000 })
     .toBe(true);
-  await expect(heading(page)).toHaveText("Couldn’t save this image");
+  await expect(heading(page)).toHaveText("Could not save this image");
   expect((await sessionNow())["lastSave"]).toMatchObject({ reason: "unsupported_url" });
   expect(saves().length).toBe(before);
   expect(await page.title()).toBe("Squurl");
@@ -488,8 +488,8 @@ test("a worker stopped by the browser mid-save: the popup says the save did not 
   setMode("running");
   await page.goto(POPUP);
   worker = (await restarted) ?? context.serviceWorkers()[0] ?? worker;
-  await expect(heading(page)).toHaveText("Couldn’t save this page", { timeout: 20_000 });
-  await expect(page.getByText("Squurl didn’t answer in time.")).toBeVisible();
+  await expect(heading(page)).toHaveText("Could not save this page", { timeout: 20_000 });
+  await expect(page.getByText("Squurl did not answer in time.")).toBeVisible();
   console.log("badge after the restart:", JSON.stringify(await badge()));
   await page.close();
 });

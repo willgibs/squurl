@@ -321,7 +321,7 @@ export function ItemMenu(p: ItemMenuProps): ReactElement {
     </span>
   );
   const addMenu = (
-    <MenuSubmenu key="add" label="Add to collection">
+    <MenuSubmenu key="add" label="Add to Collection">
       {p.collections.map((c) => {
         const on = inIds?.has(c.id) ?? false;
         const name = displayName(c);
@@ -347,7 +347,7 @@ export function ItemMenu(p: ItemMenuProps): ReactElement {
           p.onNewCollection();
         }}
       >
-        New collection…
+        New Collection…
       </MenuItem>
     </MenuSubmenu>
   );
@@ -436,7 +436,7 @@ export function NewCollectionDialog({
       }}
     >
       <DialogContent
-        title="New collection"
+        title="New Collection"
         description={`${plural(count, "selected item")} will go in it.`}
         actions={
           <>

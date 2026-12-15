@@ -317,7 +317,7 @@ export function AgentsPopoverContent({
           if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault();
         }}
       >
-        {paused ? (a.resuming ? "Resuming…" : "Resume all") : a.pausing ? "Pausing…" : "Pause all"}
+        {paused ? (a.resuming ? "Resuming…" : "Resume All") : a.pausing ? "Pausing…" : "Pause All"}
       </Button>
       {/* Round 15: between the head and the foot, the apps and "Just now" scroll as one. */}
       <div className="sq-shell-agents-middle">
@@ -363,7 +363,7 @@ export function AgentsPopoverContent({
           className="sq-unbutton sq-shell-agents-link"
           onClick={onOpenAgentsPage}
         >
-          Open Agents page
+          Open Agents Page
           <Icon icon={ChevronRight} size={12} />
         </button>
       </div>

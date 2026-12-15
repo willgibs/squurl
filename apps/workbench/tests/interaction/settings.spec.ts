@@ -53,7 +53,7 @@ test("the host's controls open, toggle and close Settings", async ({ page }) => 
   await expect(settings(page)).toHaveCount(0);
   await page.evaluate(() => window.__settingsMock?.controls()?.toggle());
   await expect(settings(page)).toBeVisible();
-  await settings(page).getByRole("button", { name: "Close settings" }).click();
+  await settings(page).getByRole("button", { name: "Close Settings" }).click();
   await expect(settings(page)).toHaveCount(0);
 });
 
@@ -65,7 +65,7 @@ test("off by default; Turn on agents and the switch go through clients.setAccess
   await expect(settings(page).getByText("Agents are off")).toBeVisible();
   await expect(settings(page).getByRole("switch")).toHaveCount(0);
   expect((await list(page))?.agentAccess).toBe(false);
-  await settings(page).getByRole("button", { name: "Turn on agents" }).click();
+  await settings(page).getByRole("button", { name: "Turn On Agents" }).click();
   const sw = settings(page).getByRole("switch", { name: "Allow agents" });
   await expect(sw).toHaveAttribute("aria-checked", "true");
   await expect.poll(async () => (await list(page))?.agentAccess).toBe(true);
@@ -81,7 +81,7 @@ test("a refused switch keeps the old state, with an error that stays until dismi
   await open(page, "fresh");
   await toggleKey(page);
   await page.evaluate(() => window.__settingsMock?.fail("clients.setAccess", true));
-  await settings(page).getByRole("button", { name: "Turn on agents" }).click();
+  await settings(page).getByRole("button", { name: "Turn On Agents" }).click();
   const error = settings(page).getByRole("alert");
   await expect(error).toHaveText(/Could not turn on agents\. The service did not answer/);
   await expect(settings(page).getByText("Agents are off")).toBeVisible();
@@ -157,7 +157,7 @@ test("focus starts on the heading: a stray Space or Return grants nothing", asyn
   await expect(settings(page).getByText("Agents are off")).toBeVisible();
   // Turning on by a deliberate press (from the keys, so focus is on the button in every engine);
   // once the button goes, focus returns to the heading, not to the switch that took its place.
-  await settings(page).getByRole("button", { name: "Turn on agents" }).focus();
+  await settings(page).getByRole("button", { name: "Turn On Agents" }).focus();
   await page.keyboard.press("Enter");
   const sw = settings(page).getByRole("switch", { name: "Allow agents" });
   await expect(sw).toBeVisible();
@@ -221,7 +221,7 @@ test("keyboard only: a sensible order, and every action from the keys", async ({
     await page.keyboard.press("Tab");
     await expect(sw).toBeFocused();
     await page.keyboard.press("Tab");
-    await expect(settings(page).getByRole("button", { name: "Connect an app" })).toBeFocused();
+    await expect(settings(page).getByRole("button", { name: "Connect an App" })).toBeFocused();
     await page.keyboard.press("Tab");
     await expect(claudeRead).toBeFocused();
     await page.keyboard.press("Tab");
@@ -235,7 +235,7 @@ test("keyboard only: a sensible order, and every action from the keys", async ({
       await expect(settings(page).getByRole("link", { name })).toBeFocused();
     }
     await page.keyboard.press("Shift+Tab");
-    await expect(settings(page).getByRole("button", { name: "Close settings" })).toBeFocused();
+    await expect(settings(page).getByRole("button", { name: "Close Settings" })).toBeFocused();
   }
   // Change a level with the arrow keys and Space.
   await claudeRead.focus();
@@ -362,7 +362,7 @@ test("the pairing panel appears above Settings, and Escape closes only the panel
   const t0 = await page.evaluate(() => Date.now());
   await page.clock.pauseAt(t0 + 1000);
   // From the keys, so focus is on the button in every engine (WebKit does not focus on click).
-  await waiting.getByRole("button", { name: "Review request from Cursor Nightly" }).focus();
+  await waiting.getByRole("button", { name: "Review Request from Cursor Nightly" }).focus();
   await page.keyboard.press("Enter");
   await expect(panel(page)).toBeAttached();
   await page.clock.runFor(100);
@@ -400,7 +400,7 @@ test("Escape from a reviewed request returns focus to its Review button", async 
   await expect(panel(page).getByRole("radio", { name: "Read" })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(panel(page)).toHaveCount(0);
-  const review = settings(page).getByRole("button", { name: "Review request from Kestrel" });
+  const review = settings(page).getByRole("button", { name: "Review Request from Kestrel" });
   await review.focus();
   await page.keyboard.press("Enter");
   await expect(panel(page)).toBeVisible();
@@ -444,7 +444,7 @@ test("Escape reaches the pairing panel in the frame it appears, wherever focus s
   // Escape dismisses, it never answers: Settings stays, and the request waits there.
   await expect(settings(page)).toBeVisible();
   const waiting = settings(page).getByRole("region", { name: "Waiting for you" });
-  await expect(waiting.getByRole("button", { name: "Review request from Kestrel" })).toBeVisible();
+  await expect(waiting.getByRole("button", { name: "Review Request from Kestrel" })).toBeVisible();
   expect((await list(page))?.pending).toEqual(["Kestrel"]);
 });
 
@@ -463,7 +463,7 @@ test("a re-read in flight when Escape is pressed never brings the panel back", a
   await mock(page, "release", "clients.list");
   await page.clock.runFor(5000); // the panel's 2 s re-reads, had it stayed
   await expect(
-    settings(page).getByRole("button", { name: "Review request from Kestrel" }),
+    settings(page).getByRole("button", { name: "Review Request from Kestrel" }),
   ).toBeVisible();
   await expect(panel(page)).toHaveCount(0);
   expect((await list(page))?.pending).toEqual(["Kestrel"]);
@@ -574,9 +574,9 @@ test("Resume all lifts only the global pause; an app paused on its own stays pau
   await expect(s.getByText("Paused by you · Read when resumed")).toBeVisible();
   await service(page, { agentsPaused: true });
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-  await expect(s.getByText("Paused by you · stays paused after Resume all")).toBeVisible();
+  await expect(s.getByText("Paused by you · stays paused after Resume All")).toBeVisible();
   await expect(s.getByText("Paused", { exact: true })).toBeVisible();
-  await s.getByRole("button", { name: "Resume all" }).click();
+  await s.getByRole("button", { name: "Resume All" }).click();
   await expect(s.getByText("All agents are paused")).toHaveCount(0);
   await expect(s.getByText("Paused by you · Read when resumed")).toBeVisible();
   await expect(s.getByRole("button", { name: "Resume Cursor" })).toBeVisible();
@@ -598,7 +598,7 @@ test("Remove asks first: Cancel is the default, Escape cancels; then a toast", a
   await remove.click();
   await expect(confirm).toBeVisible();
   await expect(confirm.getByRole("button", { name: "Cancel" })).toBeFocused();
-  await expect(confirm.getByText("This can’t be undone.")).toBeVisible();
+  await expect(confirm.getByText("This cannot be undone.")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(confirm).toHaveCount(0);
   await expect(s).toBeVisible();
@@ -628,13 +628,13 @@ test("an unreadable list: one panel, the switch disabled; Reset asks, then agent
   await service(page, { registryUnavailable: true });
   await toggleKey(page);
   const s = settings(page);
-  await expect(s.getByText("Squurl can’t read its list of paired apps")).toBeVisible();
+  await expect(s.getByText("Squurl cannot read its list of paired apps")).toBeVisible();
   await expect(s.getByRole("switch", { name: "Allow agents" })).toBeDisabled();
-  await expect(s.getByText("Can’t be turned on right now")).toBeVisible();
+  await expect(s.getByText("Cannot be turned on right now")).toBeVisible();
   await expect(s.getByRole("heading", { name: "No agent can ever" })).toBeVisible();
-  await s.getByRole("button", { name: "Try again" }).click();
-  await expect(s.getByText("Squurl can’t read its list of paired apps")).toBeVisible();
-  const reset = s.getByRole("button", { name: "Reset paired apps…" });
+  await s.getByRole("button", { name: "Try Again" }).click();
+  await expect(s.getByText("Squurl cannot read its list of paired apps")).toBeVisible();
+  const reset = s.getByRole("button", { name: "Reset Paired Apps…" });
   const confirm = page.getByRole("dialog", { name: "Reset paired apps?" });
   await reset.click();
   await expect(confirm.getByRole("button", { name: "Cancel" })).toBeFocused();
@@ -646,11 +646,11 @@ test("an unreadable list: one panel, the switch disabled; Reset asks, then agent
   await expect(confirm.getByRole("button", { name: "Cancel" })).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(confirm).toHaveCount(0);
-  await expect(s.getByText("Squurl can’t read its list of paired apps")).toBeVisible();
+  await expect(s.getByText("Squurl cannot read its list of paired apps")).toBeVisible();
   await reset.click();
   await confirm.getByRole("button", { name: "Reset" }).click();
   await expect(s.getByText("Agents are off")).toBeVisible();
-  await expect(s.getByRole("button", { name: "Turn on agents" })).toBeVisible();
+  await expect(s.getByRole("button", { name: "Turn On Agents" })).toBeVisible();
   await expect(s.getByRole("heading", { name: "Agents", level: 1 })).toBeFocused();
   const l = await list(page);
   expect(l?.agentAccess).toBe(false);
@@ -747,14 +747,14 @@ test("a double click on Reset sends one reset: a refusal leaves one notice and t
   await toggleKey(page);
   const s = settings(page);
   await page.evaluate(() => window.__settingsMock?.fail("clients.resetRegistry", true));
-  await s.getByRole("button", { name: "Reset paired apps…" }).click();
+  await s.getByRole("button", { name: "Reset Paired Apps…" }).click();
   await page
     .getByRole("dialog", { name: "Reset paired apps?" })
     .getByRole("button", { name: "Reset" })
     .dblclick();
   await expect(s.getByRole("alert")).toHaveCount(1);
   await expect(s.getByRole("alert")).toHaveText(/Could not reset paired apps\./);
-  await expect(s.getByText("Squurl can’t read its list of paired apps")).toBeVisible();
+  await expect(s.getByText("Squurl cannot read its list of paired apps")).toBeVisible();
   await expect(s.getByRole("switch", { name: "Allow agents" })).toBeDisabled();
 });
 
@@ -769,7 +769,7 @@ test("Reset cancels a waiting request everywhere, the pairing panel included", a
   await expect(panel(page)).toHaveCount(0);
   await toggleKey(page);
   const s = settings(page);
-  await s.getByRole("button", { name: "Reset paired apps…" }).click();
+  await s.getByRole("button", { name: "Reset Paired Apps…" }).click();
   await page
     .getByRole("dialog", { name: "Reset paired apps?" })
     .getByRole("button", { name: "Reset" })
@@ -785,10 +785,10 @@ test("Try again shows the lists once the list can be read again", async ({ page 
   await service(page, { registryUnavailable: true });
   await toggleKey(page);
   const s = settings(page);
-  await expect(s.getByText("Squurl can’t read its list of paired apps")).toBeVisible();
+  await expect(s.getByText("Squurl cannot read its list of paired apps")).toBeVisible();
   await service(page, { registryUnavailable: false });
-  await s.getByRole("button", { name: "Try again" }).click();
-  await expect(s.getByText("Squurl can’t read its list of paired apps")).toHaveCount(0);
+  await s.getByRole("button", { name: "Try Again" }).click();
+  await expect(s.getByText("Squurl cannot read its list of paired apps")).toHaveCount(0);
   await expect(group(page, "Cursor’s access")).toBeVisible();
   await expect(s.getByRole("switch", { name: "Allow agents" })).toBeEnabled();
 });
@@ -810,7 +810,7 @@ test("a reset from elsewhere closes an open pairing panel", async ({ page }) => 
 // Connect an app (R8-3 B). Copy goes through the app's copy helper (shell/clipboard.ts): the
 // page's `navigator.clipboard` is replaced before the app loads by a recorder or a refusal, and the
 // older copy command the helper falls back to is recorded (or refused) too.
-const connectPanel = (page: Page) => page.getByRole("dialog", { name: "Connect an app" });
+const connectPanel = (page: Page) => page.getByRole("dialog", { name: "Connect an App" });
 const segment = (page: Page, name: string) => connectPanel(page).getByRole("button", { name });
 const copied = (page: Page) =>
   page.evaluate(() => (window as { __copied?: string[] }).__copied ?? []);
@@ -864,7 +864,7 @@ test("Connect an app: pick an app by keyboard, copy the core's text exactly, Cop
   await recordClipboard(page);
   await open(page, "paired");
   await toggleKey(page);
-  const opener = settings(page).getByRole("button", { name: "Connect an app" });
+  const opener = settings(page).getByRole("button", { name: "Connect an App" });
   await opener.focus();
   await page.keyboard.press("Enter");
   await expect(connectPanel(page)).toBeVisible();
@@ -918,12 +918,12 @@ test("Connect an app from the empty state; focus is kept in the panel and comes 
   await recordClipboard(page);
   await open(page, "fresh");
   await toggleKey(page);
-  await press(settings(page).getByRole("button", { name: "Turn on agents" }));
+  await press(settings(page).getByRole("button", { name: "Turn On Agents" }));
   const empty = settings(page).getByRole("region", { name: "Paired apps" });
   await expect(empty).toContainText(
     "Connect an app, and it asks you here before it can do anything.",
   );
-  const opener = empty.getByRole("button", { name: "Connect an app" });
+  const opener = empty.getByRole("button", { name: "Connect an App" });
   await opener.focus();
   await page.keyboard.press("Enter");
   await expect(segment(page, "Claude Desktop")).toBeFocused();
@@ -952,7 +952,7 @@ test("Connect an app: a refused read and a refused copy each say so; the text st
   await open(page, "paired");
   await toggleKey(page);
   await page.evaluate(() => window.__settingsMock?.fail("clients.setupText", true));
-  await press(settings(page).getByRole("button", { name: "Connect an app" }));
+  await press(settings(page).getByRole("button", { name: "Connect an App" }));
   await expect(connectPanel(page).getByRole("alert")).toHaveText(
     "Could not get the text for Claude Desktop. The service did not answer",
   );
@@ -977,7 +977,7 @@ test("Connect an app: refused by the clipboard, Copy uses the older command; foc
   await recordClipboard(page, "refuses");
   await open(page, "paired");
   await toggleKey(page);
-  await press(settings(page).getByRole("button", { name: "Connect an app" }));
+  await press(settings(page).getByRole("button", { name: "Connect an App" }));
   const text = await page.evaluate(() => window.__settingsMock?.setupText("claude_desktop"));
   await expect(connectPanel(page).locator("pre")).toHaveText(text ?? "?");
   const copy = connectPanel(page).getByRole("button", { name: "Copy", exact: true });
@@ -996,7 +996,7 @@ test("Connect an app: a double click or a held Return copies once; a held Return
   await recordClipboard(page);
   await open(page, "paired");
   await toggleKey(page);
-  const opener = settings(page).getByRole("button", { name: "Connect an app" });
+  const opener = settings(page).getByRole("button", { name: "Connect an App" });
   await press(opener);
   const text = await page.evaluate(() => window.__settingsMock?.setupText("claude_desktop"));
   await expect(connectPanel(page).locator("pre")).toHaveText(text ?? "?");
@@ -1034,7 +1034,7 @@ test("Connect an app: an app picked before the panel's first frames stays picked
   // No frame comes until the page's clock runs: the segment is focused and pressed first, as on a
   // busy machine. (A focus fix that ran a few frames after opening took this press for itself.)
   await pauseAhead(page);
-  await press(settings(page).getByRole("button", { name: "Connect an app" }));
+  await press(settings(page).getByRole("button", { name: "Connect an App" }));
   await expect(segment(page, "Claude Desktop")).toHaveAttribute("aria-pressed", "true");
   await segment(page, "Cursor").focus();
   await page.clock.runFor(100);
@@ -1051,7 +1051,7 @@ test("Connect an app: a slow answer for the first app never shows under the seco
   await open(page, "paired");
   await toggleKey(page);
   await mock(page, "hold", "clients.setupText");
-  await press(settings(page).getByRole("button", { name: "Connect an app" }));
+  await press(settings(page).getByRole("button", { name: "Connect an App" }));
   await expect(segment(page, "Claude Desktop")).toHaveAttribute("aria-pressed", "true");
   await press(segment(page, "Cursor"));
   await expect(connectPanel(page)).toContainText("~/.cursor/mcp.json");
@@ -1089,7 +1089,7 @@ test("Connect an app: arrows, Home and End move along the apps; focus stays wher
 }) => {
   await open(page, "paired");
   await toggleKey(page);
-  await press(settings(page).getByRole("button", { name: "Connect an app" }));
+  await press(settings(page).getByRole("button", { name: "Connect an App" }));
   await expect(segment(page, "Claude Desktop")).toBeFocused();
   await page.keyboard.press("End");
   await expect(segment(page, "VS Code")).toBeFocused();

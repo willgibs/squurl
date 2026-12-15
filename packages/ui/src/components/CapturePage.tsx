@@ -68,7 +68,7 @@ export interface CapturePageProps {
   onShowFolder?: ((id: string) => void) | undefined;
   onAfter: (id: string, after: "leave" | "trash") => void;
   onStop: (id: string) => void;
-  /** "I’ve Added It". */
+  /** "Done". */
   onPhoneAdded: () => void;
   onShowCode: () => void;
   notices?: readonly AgentsNotice[];
@@ -76,8 +76,8 @@ export interface CapturePageProps {
 }
 
 const AFTER: readonly ["leave" | "trash", string][] = [
-  ["leave", "Leave it"],
-  ["trash", "Move it to the Trash"],
+  ["leave", "Leave It"],
+  ["trash", "Move It to the Trash"],
 ];
 
 /** A double click acts once, and a held key repeats nothing. */
@@ -320,14 +320,14 @@ function PhoneSection({
           <ol>
             <li>Scan this with your iPhone’s camera and add the shortcut.</li>
             <li>In any app, tap Share, then Save to Squurl.</li>
-            <li>Your saves arrive in the Inbox here.</li>
+            <li>What you save arrives in the Inbox here.</li>
           </ol>
           <p className="sq-settings-row-detail">
-            They travel through your iCloud Drive, in a folder named Squurl. This Mac removes each
-            one from that folder once it’s added.
+            It travels through your iCloud Drive, in a folder named Squurl. This Mac removes each
+            item from that folder once it is added.
           </p>
           <Button size="sm" {...once(onPhoneAdded)}>
-            I’ve Added It
+            Done
           </Button>
         </div>
       </div>
@@ -338,7 +338,7 @@ function PhoneSection({
       <div className="sq-agents-panel">
         <PhoneRow
           icon={<Icon icon={Smartphone} size={18} />}
-          title="Waiting for your first save"
+          title="Waiting for the first item"
           detail="Share something on your iPhone and choose Save to Squurl. It can take a minute to come through iCloud Drive."
           right={
             <Button size="sm" variant="outline" {...once(onShowCode)}>

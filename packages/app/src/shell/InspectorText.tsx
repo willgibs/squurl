@@ -1,5 +1,5 @@
-// The Inspector's "Text in image" (round 12, board 2): the text Squurl read in a picture, as
-// recognized, line breaks kept, stopping after five lines with "Show all · n words". Copy puts all
+// The Inspector's "Text in Picture" (round 12, board 2): the text Squurl read in a picture, as
+// recognized, line breaks kept, stopping after five lines with "Show All · n words". Copy puts all
 // of it on the clipboard. While a still picture is being read, one muted line says so; with no
 // text, or when reading failed, there is no section. The text comes from outside: it is shown as
 // text only (never markup, never a link), with its own direction, apart from the interface's.
@@ -52,7 +52,7 @@ export function InspectorText({
   if (item.analysis === "pending" && item.kind === "image") {
     return (
       <section className="sq-sheet-section">
-        <h3>Text in image</h3>
+        <h3>Text in Picture</h3>
         <p className="sq-shell-text-muted">Reading the text in this picture…</p>
       </section>
     );
@@ -82,14 +82,14 @@ function TextSection({ value, shown }: { value: ImageTextValue; shown: string })
   const copy = () => {
     // All of the text, whatever shows; a refusal is said here, once, wherever the copy went.
     void copyText(shown, { saysItself: true }).then((ok) => {
-      toasts.add({ title: ok ? "Copied the text" : "Could not copy." });
+      toasts.add({ title: ok ? "Copied the text" : "Could not copy" });
     });
   };
 
   return (
     <section className="sq-sheet-section">
       <div className="sq-shell-section-head">
-        <h3>Text in image</h3>
+        <h3>Text in Picture</h3>
         <button
           ref={copyButton}
           type="button"
@@ -146,7 +146,7 @@ function TextSection({ value, shown }: { value: ImageTextValue; shown: string })
           }}
           onKeyDown={heldReturn}
         >
-          {open ? "Show less" : showAllLabel(words)}
+          {open ? "Show Less" : showAllLabel(words)}
         </button>
       ) : null}
       {languages ? <p className="sq-shell-text-muted">{languages}</p> : null}

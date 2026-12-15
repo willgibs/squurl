@@ -3,7 +3,7 @@ import { openStory } from "../helpers/story.ts";
 
 // Settings → Tags (round 16, R16-2 A): every tag with its count, find, order, rename in the row and
 // delete with Undo from the toast, in the whole app on the mock core, in WebKit and Chromium; and
-// "Manage tags…" from the Inspector's and the search's lists of tags.
+// "Manage Tags…" from the Inspector's and the search's lists of tags.
 
 const FSI = String.fromCharCode(0x2068);
 const PDI = String.fromCharCode(0x2069);
@@ -55,9 +55,9 @@ test("the rail lists Tags after Browser; the page counts and orders the tags", a
     "About",
   ]);
   await expect(settings(page).getByText("3 tags", { exact: true })).toBeVisible();
-  await expect(row(page, "blue")).toContainText("6 saves");
+  await expect(row(page, "blue")).toContainText("6 items");
   // The order control by keyboard: Most used first, then Name.
-  const used = settings(page).getByRole("button", { name: "Most used" });
+  const used = settings(page).getByRole("button", { name: "Most Used" });
   await expect(used).toHaveAttribute("aria-pressed", "true");
   await used.focus();
   await page.keyboard.press("ArrowRight");
@@ -98,7 +98,7 @@ test("rename by the pencil keeps on Return; a change of case alone is a rename",
   await expect(settings(page).getByText("Keep")).toBeVisible();
   await page.keyboard.type("navy");
   await page.keyboard.press("Enter");
-  await expect(row(page, "navy")).toContainText("6 saves");
+  await expect(row(page, "navy")).toContainText("6 items");
   await expect(pencil(page, "navy")).toBeFocused();
   expect(await sent(page, "tags.rename")).toBe(1);
   await pencil(page, "navy").click();
@@ -130,7 +130,7 @@ test("a name in use or an empty name is refused under the field before anything 
   await field(page, "blue").fill("POSTER");
   await field(page, "blue").press("Enter");
   await expect(settings(page).getByRole("alert")).toHaveText(
-    `There’s already a tag named ${q("poster")}. Choose another name, or press Escape to keep ${q("blue")}.`,
+    `There is already a tag named ${q("poster")}. Choose another name, or press Escape to keep ${q("blue")}.`,
   );
   await expect(field(page, "blue")).toBeFocused();
   await field(page, "blue").fill("  ");
@@ -148,13 +148,13 @@ test("leaving the field (a click elsewhere, Tab) keeps a new name once", async (
   await pencil(page, "blue").click();
   await field(page, "blue").fill("navy");
   await heading(page).click();
-  await expect(row(page, "navy")).toContainText("6 saves");
+  await expect(row(page, "navy")).toContainText("6 items");
   await expect(settings(page).locator(".sq-tags-field")).toHaveCount(0);
   expect(await sent(page, "tags.rename")).toBe(1);
   await pencil(page, "grid").click();
   await field(page, "grid").fill("lattice");
   await page.keyboard.press("Tab");
-  await expect(row(page, "lattice")).toContainText("3 saves");
+  await expect(row(page, "lattice")).toContainText("3 items");
   await expect(settings(page).locator(".sq-tags-field")).toHaveCount(0);
   expect(await sent(page, "tags.rename")).toBe(2);
 });
@@ -175,7 +175,7 @@ test("leaving with an empty, unchanged or in-use name closes the field, sends no
   await pencil(page, "blue").click();
   await field(page, "blue").fill("grid");
   await field(page, "blue").press("Enter");
-  await expect(settings(page).getByRole("alert")).toContainText("There’s already a tag named");
+  await expect(settings(page).getByRole("alert")).toContainText("There is already a tag named");
   await expect(field(page, "blue")).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(settings(page).locator(".sq-tags-field")).toHaveCount(0);
@@ -204,7 +204,7 @@ test("after a held Return is let go, the next Return keeps", async ({ page }) =>
   await page.keyboard.down("Enter");
   await page.keyboard.down("Enter");
   await page.keyboard.up("Enter");
-  await expect(settings(page).getByRole("alert")).toContainText("There’s already a tag named");
+  await expect(settings(page).getByRole("alert")).toContainText("There is already a tag named");
   await field(page, "blue").fill("navy");
   await page.keyboard.press("Enter");
   await expect(row(page, "navy")).toBeVisible();
@@ -241,7 +241,7 @@ test("the core's name_taken refusal shows the same sentence; another refusal a n
   await field(page, "blue").fill("teal");
   await field(page, "blue").press("Enter");
   await expect(settings(page).getByRole("alert")).toHaveText(
-    `There’s already a tag named ${q("teal")}. Choose another name, or press Escape to keep ${q("blue")}.`,
+    `There is already a tag named ${q("teal")}. Choose another name, or press Escape to keep ${q("blue")}.`,
   );
   await page.evaluate(() => window.__settingsMock?.fail("tags.rename", true));
   await field(page, "blue").press("Enter");
@@ -259,17 +259,17 @@ test("delete asks nothing; Undo from the toast puts the tag back on the same sav
   await open(page);
   const before = (await tags(page)).find((t) => t.name === "blue");
   await trash(page, "blue").focus();
-  await expect(page.locator(".sq-tooltip")).toHaveText(`Delete ${q("blue")} · 6 saves lose it`);
+  await expect(page.locator(".sq-tooltip")).toHaveText(`Delete ${q("blue")} · 6 items lose it`);
   await trash(page, "blue").click();
   await expect(names(page)).toHaveText(["poster", "grid"]);
   // Focus goes to the row that took its place.
   await expect(trash(page, "grid")).toBeFocused();
-  const toast = page.locator(".sq-toast").filter({ hasText: `Deleted ${q("blue")} from 6 saves` });
+  const toast = page.locator(".sq-toast").filter({ hasText: `Deleted ${q("blue")} from 6 items` });
   await expect(toast).toBeVisible();
   await expect.poll(async () => (await tags(page)).map((t) => t.name)).toEqual(["grid", "poster"]);
   await toast.getByRole("button", { name: "Undo" }).dblclick();
   await expect(names(page)).toHaveText(["poster", "blue", "grid"]);
-  await expect(row(page, "blue")).toContainText("6 saves");
+  await expect(row(page, "blue")).toContainText("6 items");
   expect((await tags(page)).find((t) => t.name === "blue")).toEqual(before);
   expect(await sent(page, "history.undo")).toBe(1);
 });
@@ -310,7 +310,7 @@ test("“Manage tags…” in the Inspector's list opens Settings at Tags", asyn
   await tagsSection.getByRole("button", { name: "Add a tag" }).click();
   await tagsSection.getByRole("combobox", { name: "Add a tag" }).pressSequentially("pos");
   const list = page.getByRole("listbox", { name: "Tags" });
-  await list.getByRole("option", { name: "Manage tags…" }).click();
+  await list.getByRole("option", { name: "Manage Tags…" }).click();
   await expect(list).toHaveCount(0);
   await expect(heading(page)).toBeFocused();
   // Closing Settings gives focus back to the Inspector's +.
@@ -323,7 +323,7 @@ test("“Manage tags…” in the search's list of tags opens Settings at Tags",
   await page.waitForFunction(() => !document.querySelector("[data-settling]"));
   const input = page.locator("input[aria-label='Search this view']");
   await input.fill("tag:ser");
-  const manage = page.locator(".sq-shell-suggest").getByRole("option", { name: "Manage tags…" });
+  const manage = page.locator(".sq-shell-suggest").getByRole("option", { name: "Manage Tags…" });
   await expect(manage).toBeVisible();
   // By keyboard: the last row, reached by ArrowUp from the first.
   await input.press("ArrowUp");

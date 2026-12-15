@@ -95,7 +95,7 @@ export interface SearchConditions {
   onDismissed(words: string | null): void;
   /** Words, chips and kinds: the capsule's clear button and the no-results button. */
   onClearAll(): void;
-  /** "Manage tags…" at the foot of the list of tags: opens Settings at Tags (R16-2). */
+  /** "Manage Tags…" at the foot of the list of tags: opens Settings at Tags (R16-2). */
   onManageTags?: (() => void) | undefined;
   /** The picture a "Like" chip stands for (round 14): its title and its card image. */
   like?: { title: string | null; src: string | undefined; color: string } | null | undefined;
@@ -155,8 +155,8 @@ const HEARD_TITLES: Record<Form, string> = {
   color: "Colors",
   untagged: "Untagged",
 };
-const CHOOSE = "Choose dates…";
-const CHOOSE_COLOR = "Choose a color…";
+const CHOOSE = "Choose Dates…";
+const CHOOSE_COLOR = "Choose a Color…";
 const hexOf = (c: RGB24) => `#${colorHex(c)}`;
 /** A chip's words: "Color F05A28" for a color (round 14), else its name. */
 const chipText = (c: Condition, name: string) =>
@@ -323,7 +323,7 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
       add(c.condition);
     },
   }));
-  // Round 16 (R16-2): "Manage tags…" last in the list of tags, under a rule. It closes the list
+  // Round 16 (R16-2): "Manage Tags…" last in the list of tags, under a rule. It closes the list
   // (the field gives up focus) and opens Settings at Tags.
   const onManageTags = p.onManageTags;
   const managing = typed?.form === "tag" && offered.length > 0 && !!onManageTags;
@@ -335,12 +335,12 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
         onManageTags();
       },
     });
-  // Round 11 lists "Choose dates…" last among the dates.
+  // Round 11 lists "Choose Dates…" last among the dates.
   const choosing =
     typed?.form === "added" &&
     dismissed !== p.search &&
     CHOOSE.toLowerCase().includes(typed.value.trim().toLowerCase());
-  // A typed `color:` on its way to six digits offers "Choose a color…", last (round 14).
+  // A typed `color:` on its way to six digits offers "Choose a Color…", last (round 14).
   const colorChoosing = !!typed && dismissed !== p.search && colorBegun(typed);
   if (colorChoosing && typed)
     rows.push({
@@ -882,7 +882,7 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
                 >
                   {/* No icon (the Inspector's list draws none); the slot keeps the names aligned. */}
                   <span className="sq-shell-suggest-icon" style={{ width: 14 }} />
-                  <span className="sq-menu-label">Manage tags…</span>
+                  <span className="sq-menu-label">Manage Tags…</span>
                 </Option>
               </>
             ) : null}
@@ -920,7 +920,7 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
                 <button
                   type="button"
                   className="sq-unbutton sq-shell-suggest-clear"
-                  aria-label="Clear recent searches"
+                  aria-label="Clear Recent Searches"
                   tabIndex={-1}
                   onClick={(e) => {
                     if (e.detail > 1) return;

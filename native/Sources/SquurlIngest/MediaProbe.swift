@@ -126,7 +126,7 @@ public enum MediaProbe {
                 if namedVideo { throw error }
             }
         }
-        if namedImage { throw IngestError.unreadable("not a recognised image") }
+        if namedImage { throw IngestError.unreadable("not a recognized image") }
         return ProbeResult(
             mediaClass: .other,
             mime: VideoContainers.mime(forExtension: url.pathExtension, type: hint)

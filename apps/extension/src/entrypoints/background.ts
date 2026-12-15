@@ -26,15 +26,15 @@ const WEB = ["http://*/*", "https://*/*"];
 const MENU: Record<string, { kind: SaveKind; create: chrome.contextMenus.CreateProperties }> = {
   "squurl-image": {
     kind: "image",
-    create: { title: "Save image to Squurl", contexts: ["image"], targetUrlPatterns: WEB },
+    create: { title: "Save Image to Squurl", contexts: ["image"], targetUrlPatterns: WEB },
   },
   "squurl-link": {
     kind: "link",
-    create: { title: "Save link to Squurl", contexts: ["link"], targetUrlPatterns: WEB },
+    create: { title: "Save Link to Squurl", contexts: ["link"], targetUrlPatterns: WEB },
   },
   "squurl-page": {
     kind: "page",
-    create: { title: "Save page to Squurl", contexts: ["page"], documentUrlPatterns: WEB },
+    create: { title: "Save Page to Squurl", contexts: ["page"], documentUrlPatterns: WEB },
   },
 };
 

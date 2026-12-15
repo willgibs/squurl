@@ -88,7 +88,7 @@ enum HostInput {
             default: false
             }
         }) {
-            throw BridgeError.badRequest("the address's host holds an invisible character")
+            throw BridgeError.badRequest("the address’s host holds an invisible character")
         }
         return url
     }

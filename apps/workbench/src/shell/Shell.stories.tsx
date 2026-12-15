@@ -51,15 +51,16 @@ const SENTENCES: Record<Reason, string> = {
   newer:
     "This library was last opened by a newer version of Squurl. Update Squurl to open it. Nothing in it was changed.",
   damaged:
-    "Part of your library is damaged, so Squurl didn’t open it. Your saves are still in its folder.",
+    "Part of your library is damaged, so Squurl did not open it. Your items are still in its folder.",
   "linked-folder":
     "The “snapshots” folder in your library is a link to another place. Put a real folder there, then try again.",
   "not-a-library":
-    "There is a folder where your library should be, but Squurl can’t read it as a library.",
+    "There is a folder where your library should be, but Squurl cannot read it as a library.",
   "not-allowed":
-    "Squurl isn’t allowed to use the folder that holds your library. Check the folder’s permissions in Finder, then try again.",
-  "not-created": "Squurl couldn’t make a library in your Pictures folder.",
-  other: "Squurl couldn’t open your library. Your saves are still in its folder.",
+    "Squurl is not allowed to use the folder that holds your library. Check the folder’s permissions in Finder, then try again.",
+  "not-created": "Squurl could not make a library in your Pictures folder.",
+  other:
+    "Your items are still in the library’s folder. Try again, or look at the folder in Finder.",
 };
 
 /** Colour placeholders only, so screenshots do not wait on image decoding. */

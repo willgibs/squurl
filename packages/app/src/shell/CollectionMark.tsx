@@ -210,7 +210,7 @@ export function CollectionLineContent({
             onShowOnly(batch);
           }}
         >
-          Show only these
+          Show Only These
         </Button>
       ) : null}
       <Button

@@ -255,7 +255,7 @@ public struct ServiceError: Error, Sendable, Hashable {
     /// A restriction (off, pause, revoke) that holds now but could not be saved.
     static let notSaved = ServiceError(
         .internal,
-        "This took effect now, but Squurl couldn't save it, so it may be undone when Squurl restarts.",
+        "This took effect now, but Squurl could not save it, so it may be undone when Squurl restarts.",
         details: ["reason": .string("not_saved")])
 }
 

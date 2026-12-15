@@ -218,12 +218,12 @@ test("the palette: every control reached, a command run by Return, Escape back w
   await shell(page);
   await tabTo(page, browserName, card(page, 1));
   await page.keyboard.press("ControlOrMeta+k");
-  const palette = page.getByRole("dialog", { name: "Command palette" });
+  const palette = page.getByRole("dialog", { name: "Command Palette" });
   await expect(palette.getByRole("combobox")).toBeFocused();
   await reachesAll(page, browserName, palette);
   await tabTo(page, browserName, palette.getByRole("combobox"));
-  await page.keyboard.type("Card size: Large");
-  await expect(palette.getByRole("option").first()).toHaveAccessibleName(/Card size: Large/);
+  await page.keyboard.type("Card Size: Large");
+  await expect(palette.getByRole("option").first()).toHaveAccessibleName(/Card Size: Large/);
   await page.keyboard.press("Enter");
   await expect(palette).toHaveCount(0);
   await expect(card(page, 1)).toBeFocused();
@@ -305,13 +305,13 @@ test("a dialog from a card's menu: every control reached, Escape back to the car
   const first = page.getByRole("option").nth(0);
   await tabTo(page, browserName, first);
   await page.keyboard.press("Shift+F10");
-  const add = page.getByRole("menuitem", { name: "Add to collection" });
+  const add = page.getByRole("menuitem", { name: "Add to Collection" });
   await arrowTo(page, add);
   await page.keyboard.press("ArrowRight");
-  const create = page.getByRole("menuitem", { name: "New collection…" });
+  const create = page.getByRole("menuitem", { name: "New Collection…" });
   await arrowTo(page, create);
   await page.keyboard.press("Enter");
-  const ask = page.getByRole("dialog", { name: "New collection" });
+  const ask = page.getByRole("dialog", { name: "New Collection" });
   await expect(ask.getByRole("textbox", { name: "Collection name" })).toBeFocused();
   await reachesAll(page, browserName, ask);
   await page.keyboard.press("Escape");
@@ -395,7 +395,7 @@ test("the Agents popover: opened by Return, every control reached, Escape back t
   await expect(acorn).toBeFocused();
   await page.keyboard.press("Enter");
   const popover = page.getByRole("dialog", { name: "Agents" });
-  await expect(popover.getByRole("button", { name: "Pause all" })).toBeFocused();
+  await expect(popover.getByRole("button", { name: "Pause All" })).toBeFocused();
   await reachesAll(page, browserName, popover);
   await page.keyboard.press("Escape");
   await expect(popover).toHaveCount(0);
@@ -508,13 +508,13 @@ for (const from of ["the start", "the palette"] as const) {
   test(`samples opened by the pointer from ${from} show no focus ring`, async ({ page }) => {
     await shell(page, "app-first-launch--empty");
     if (from === "the start") {
-      await page.getByRole("button", { name: "Try the sample library" }).click();
+      await page.getByRole("button", { name: "Try the Sample Library" }).click();
     } else {
       await page.keyboard.press("ControlOrMeta+k");
-      const palette = page.getByRole("dialog", { name: "Command palette" });
+      const palette = page.getByRole("dialog", { name: "Command Palette" });
       await expect(palette.getByRole("combobox")).toBeFocused();
       await page.keyboard.type("sample");
-      await palette.getByRole("option", { name: "Try the sample library" }).click();
+      await palette.getByRole("option", { name: "Try the Sample Library" }).click();
     }
     await expect(page.locator(".sq-grid-card:focus")).toHaveCount(1);
     expect(await cardRing(page.locator(".sq-grid-card:focus"))).not.toMatch(/inset/);

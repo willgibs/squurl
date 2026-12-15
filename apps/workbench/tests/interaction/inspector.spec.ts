@@ -43,7 +43,7 @@ test("a tag is added by typing, by picking, and made new; Cmd+Z undoes", async (
     "post-war7",
     "postcard3",
     "New tag “pos”",
-    "Manage tags…",
+    "Manage Tags…",
   ]);
   await expect(list.getByRole("option", { name: /^poster/ })).toHaveCount(0);
   // Return takes the highlighted one.
@@ -56,9 +56,9 @@ test("a tag is added by typing, by picking, and made new; Cmd+Z undoes", async (
   await expect(field).toBeFocused();
   // A new tag.
   await field.pressSequentially("harbor");
-  // ArrowDown reaches "Manage tags…", last (R16-2); ArrowUp comes back to the new tag.
+  // ArrowDown reaches "Manage Tags…", last (R16-2); ArrowUp comes back to the new tag.
   await field.press("ArrowDown");
-  await expect(list.getByRole("option", { name: "Manage tags…" })).toHaveAttribute(
+  await expect(list.getByRole("option", { name: "Manage Tags…" })).toHaveAttribute(
     "aria-selected",
     "true",
   );
@@ -135,14 +135,14 @@ test("a collection is added and taken out from the list, and by ×; Cmd+Z undoes
   page,
 }) => {
   const cols = chips(page, "Collections");
-  const add = cols.getByRole("button", { name: "Add to a collection" });
+  const add = cols.getByRole("button", { name: "Add to a Collection" });
   await add.click();
   const find = page.getByRole("combobox", { name: "Find a collection" });
   await expect(find).toBeFocused();
   const list = page.getByRole("listbox", { name: "Collections" });
   await expect(list.getByRole("option", { name: "Swiss" })).toHaveAttribute("aria-checked", "true");
   await find.pressSequentially("inter");
-  await expect(list.getByRole("option")).toHaveText(["Interiors", "New collection…"]);
+  await expect(list.getByRole("option")).toHaveText(["Interiors", "New Collection…"]);
   await find.press("Enter");
   await expect.poll(() => chipTexts(page, "Collections")).toContain("Interiors");
   await expect(add).toBeFocused();
@@ -163,8 +163,8 @@ test("a collection is added and taken out from the list, and by ×; Cmd+Z undoes
 });
 
 test("New collection… names one for the item", async ({ page }) => {
-  await chips(page, "Collections").getByRole("button", { name: "Add to a collection" }).click();
-  await page.getByRole("option", { name: "New collection…" }).click();
+  await chips(page, "Collections").getByRole("button", { name: "Add to a Collection" }).click();
+  await page.getByRole("option", { name: "New Collection…" }).click();
   const name = page.getByRole("dialog").getByRole("textbox");
   await name.fill("Harbor");
   await name.press("Enter");
@@ -492,7 +492,7 @@ test("every control has a name, and Tab reaches them in reading order", async ({
     "Add a tag",
     "Remove from Posters",
     "Remove from Swiss",
-    "Add to a collection",
+    "Add to a Collection",
     "Note",
     "#2E3FA8",
     "#F05A28",

@@ -9,9 +9,9 @@ export const START_DROP = "Add to your library";
 
 export const SAMPLE_TITLE = "Sample library";
 export const SAMPLE_TEXT = "Pictures to try Squurl with. Changes here are not kept.";
-export const SAMPLE_FAILED = "Could not open the sample library.";
-export const TRY_SAMPLES = "Try the sample library";
-export const LEAVE_SAMPLES = "Leave the sample library";
+export const SAMPLE_FAILED = "Could not open the sample library";
+export const TRY_SAMPLES = "Try the Sample Library";
+export const LEAVE_SAMPLES = "Leave the Sample Library";
 
 /** The gap between the start's buttons, in a row and stacked (round 15, point 3). */
 export const START_GAP = 6;

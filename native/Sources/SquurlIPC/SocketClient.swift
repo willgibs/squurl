@@ -58,7 +58,7 @@ public enum SocketClientError: Error, Sendable, Hashable, CustomStringConvertibl
         case .closed(let reason, let message):
             message ?? "the connection closed (\(reason ?? "no reason"))"
         case .invalidRequest(let why): why
-        case .cancelled: "cancelled"
+        case .cancelled: "canceled"
         }
     }
 }

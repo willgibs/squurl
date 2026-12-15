@@ -1,5 +1,5 @@
 // The focused view's inspector (recipes §6, round 10 order A): the title (editable, wrapping),
-// Link or Source, Tags, Collections, Note, Text in image (round 12), Palette, Similar (round 14) and Details. The title
+// Link or Source, Tags, Collections, Note, Text in Picture (round 12), Palette, Similar (round 14) and Details. The title
 // row stays; the rest scrolls as one. Link and post items show their own address under "Link"
 // (round 9, A).
 import type { Collection, Item, ItemID, RGB24, Tag as TagRecord } from "@squurl/api/types";
@@ -45,7 +45,7 @@ export interface InspectorEdits {
   removeFromCollection(c: Collection): Promise<void>;
   /** Names a new collection for the item. */
   newCollection(): void;
-  /** "Manage tags…" at the foot of the tag list: opens Settings at Tags. */
+  /** "Manage Tags…" at the foot of the tag list: opens Settings at Tags. */
   manageTags?(): void;
 }
 
@@ -67,14 +67,14 @@ export interface InspectorProps {
   /** The text read in pictures, kept by the data layer (the shell's library). */
   imageTexts?: ImageTextStore | null | undefined;
   onClose(): void;
-  /** The "Similar" section's four nearest and "More like this" (round 14); absent: no section. */
+  /** The "Similar" section's four nearest and "More Like This" (round 14); absent: no section. */
   similar?: SimilarSource | undefined;
   /** For the Inspector button's aria-controls. */
   id?: string | undefined;
   /** Beside the picture (glass, as built), aside (hidden) or over the picture (the overlay
    * surface, never see-through glass), round 15's option B. */
   place?: InspectorPlace | undefined;
-  /** The palette swatch's "Show items of this color" (round 14): the grid under that Color chip. */
+  /** The palette swatch's "Show Items of This Color" (round 14): the grid under that Color chip. */
   onShowColor?: ((color: RGB24) => void) | undefined;
 }
 

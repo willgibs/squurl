@@ -92,7 +92,7 @@ export function SearchField({
         <button
           type="button"
           className="sq-unbutton sq-search-clear"
-          aria-label="Clear search"
+          aria-label="Clear Search"
           onClick={clear}
         >
           <Icon icon={X} size={12} />

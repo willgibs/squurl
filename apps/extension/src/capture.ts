@@ -1,4 +1,4 @@
-// "Capture visible page": a picture of what the tab shows, taken by the browser
+// "Capture Visible Page": a picture of what the tab shows, taken by the browser
 // (`chrome.tabs.captureVisibleTab`, allowed by the `activeTab` grant the popup's opening gives).
 // The bytes go only to the native host; the popup shows a small copy made here, never fetched.
 import type { Picture } from "./request.ts";

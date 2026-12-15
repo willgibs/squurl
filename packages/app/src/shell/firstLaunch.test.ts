@@ -32,21 +32,21 @@ describe("the empty library (round 14, R14-2)", () => {
     expect(three).toContain("Drop pictures here, paste one, or choose Add.");
     expect(three).toContain('class="sq-shell-start-mark"');
     expect(buttons(three)).toEqual([
-      "Save from your browser",
-      "Connect an agent app",
-      "Try the sample library",
+      "Save from Your Browser",
+      "Connect an Agent App",
+      "Try the Sample Library",
     ]);
     const two = html(
       createElement(EmptyState, { view: "all", ways: { onBrowser: none, onAgents: none } }),
     );
-    expect(buttons(two)).toEqual(["Save from your browser", "Connect an agent app"]);
+    expect(buttons(two)).toEqual(["Save from Your Browser", "Connect an Agent App"]);
   });
 
   it("every other view keeps its built empty state, and a search its no-results", () => {
     for (const [view, title] of [
-      ["inbox", "Inbox is empty"],
+      ["inbox", "The Inbox is empty"],
       ["hidden", "Nothing is hidden"],
-      ["trash", "Trash is empty"],
+      ["trash", "The Trash is empty"],
       ["collection", "This collection is empty"],
       ["tag", "Nothing has this tag"],
     ] as const) {
@@ -114,11 +114,11 @@ describe("the palette's sample library command", () => {
   };
   it("reads Try while the person's library shows and Leave while the samples do", () => {
     const closed = actions("closed");
-    expect(closed.command?.label).toBe("Try the sample library");
+    expect(closed.command?.label).toBe("Try the Sample Library");
     expect(closed.command?.available?.()).toBe(true);
     closed.command?.run();
     expect(closed.ran).toEqual(["toggle"]);
-    expect(actions("open").command?.label).toBe("Leave the sample library");
+    expect(actions("open").command?.label).toBe("Leave the Sample Library");
     expect(actions(null).command?.available?.()).toBe(false);
   });
 });

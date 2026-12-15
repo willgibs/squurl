@@ -68,7 +68,7 @@ Annotations (2026-07-28 schema, `ToolAnnotations`; defaults readOnly false, dest
 | Tool | Core commands | Scope | R D I O | `structuredContent` |
 |---|---|---|---|---|
 | `library_info` | `library.info` | read | ✓ · · · | `{ library: {id,name,itemCount,...}, you: {name, scopes}, latestCursor }` |
-| `library_colors` | `library.colors` | read | ✓ · · · | `{ colors: [{ color, items }] }`; at most 12, the most common first |
+| `library_colors` | `library.colors` | read | ✓ · · · | `{ colors: [{ color, items }] }`; at most 12, ordered by how much of the library's pictures each fills |
 | `search_items` | `items.query`, then `items.get` for the page | read | ✓ · · · | `{ total, items: ItemSummary[], cursor }`; `limit` ≤ 100 (default 30) |
 | `get_items` | `items.get`, then `items.imageText` (20 ids a call) when `withImageText` is true | read | ✓ · · · | `{ items: Item[], missing }`; ≤ 100 ids; with `withImageText`, an item whose picture holds text also has `imageText` and `imageTextTruncated` |
 | `view_image` | `items.media`, then a local file read | read | ✓ · · · | `{ images: [{id, variant, width, height, mime}], missing, pending, unavailable: [{id, reason}] }`, plus `image` content blocks |

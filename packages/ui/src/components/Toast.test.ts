@@ -38,13 +38,13 @@ describe("ToastItem", () => {
       title: "Added 1 item",
       description: [
         `Harbor${RLO}poster.png is already in your library`,
-        "This address can’t be saved.",
+        "This address cannot be saved.",
       ],
     });
     expect(html).not.toContain(RLO);
     expect(html).toContain('data-lines="3"');
     expect(text(html)).toContain(
-      "|Added 1 item|Harborposter.png is already in your library|This address can’t be saved.|",
+      "|Added 1 item|Harborposter.png is already in your library|This address cannot be saved.|",
     );
     expect(html.match(/<div style="overflow:hidden;text-overflow:ellipsis">/g)).toHaveLength(2);
   });

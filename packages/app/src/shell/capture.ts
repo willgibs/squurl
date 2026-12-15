@@ -5,9 +5,9 @@ import { checkedWhen } from "./updates.ts";
 
 const DAY = 24 * 60 * 60_000;
 
-export const MISSING_LINE = "Can’t find this folder. It was moved, renamed or deleted.";
+export const MISSING_LINE = "This folder could not be found. It was moved, renamed or deleted.";
 export const DENIED_LINE =
-  "Squurl isn’t allowed to read this folder. Allow it in System Settings, under Privacy & Security, then Files & Folders.";
+  "Squurl is not allowed to read this folder. Allow it in System Settings, under Privacy & Security, then Files & Folders.";
 
 /** "today at 9:12 AM" or a day, as the app writes times; null without a time to read. */
 function when(iso: string | undefined, now: number, timeZone?: string): string | null {
@@ -33,7 +33,7 @@ export function folderLine(f: WatchedFolder, now: number, timeZone?: string): st
 }
 
 /**
- * The iPhone's row once something arrived: "Last arrived 2 minutes ago · 14 saves" (relative up
+ * The iPhone's row once something arrived: "Last arrived 2 minutes ago · 14 items" (relative up
  * to a day, then as the folders write it), and where each one leaves from.
  */
 export function phoneLines(
@@ -48,10 +48,10 @@ export function phoneLines(
     : ago < DAY
       ? addedAgo(ago)
       : when(f.lastArrivedAt, now, timeZone);
-  const saves = `${f.added.toLocaleString("en-US")} ${f.added === 1 ? "save" : "saves"}`;
+  const saves = `${f.added.toLocaleString("en-US")} ${f.added === 1 ? "item" : "items"}`;
   return {
     title: shown ? `Last arrived ${shown} · ${saves}` : saves,
-    detail: `Each one leaves ${f.displayPath.split("/").join(" › ")} once it’s added.`,
+    detail: `Each one leaves ${f.displayPath.split("/").join(" › ")} once it is added.`,
   };
 }
 

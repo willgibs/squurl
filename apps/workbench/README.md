@@ -12,7 +12,7 @@ Storybook 10 (React, Vite) plus the visual gate: a screenshot matrix, motion fil
 | `just ui-snap film` | Writes motion filmstrips to `.ui-out/filmstrips/` |
 | `just ui-test` | Interaction tests in Playwright WebKit and Chromium (any OS) |
 
-Baselines are generated on macOS only, because font rasterisation differs per OS. On Linux `just ui-snap` skips, and the CI step runs only the interaction tests. Do not commit baselines made anywhere else.
+Baselines are generated on macOS only, because font rasterization differs per OS. On Linux `just ui-snap` skips, and the CI step runs only the interaction tests. Do not commit baselines made anywhere else.
 
 ## Add a story
 

@@ -176,7 +176,7 @@ export const FoundOnAPage: Story = { args: { item: "found", show: "inspector" } 
 export const LongAddress: Story = { args: { item: "long", show: "tooltip" } };
 /** The item menu on a link found on another page: all three link actions. */
 export const MenuFoundOnAPage: Story = { args: { item: "found", show: "menu" } };
-/** The item menu on a link saved on its own: no "Open page it was found on". */
+/** The item menu on a link saved on its own: no "Open Page It Was Found On". */
 export const MenuSavedOnItsOwn: Story = { args: { item: "own", show: "menu" } };
 /** An image keeps today's Source section. */
 export const ImageSource: Story = { args: { item: "image", show: "inspector" } };

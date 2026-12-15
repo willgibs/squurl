@@ -1028,7 +1028,7 @@ export class CanvasView {
       if (key === "Escape") {
         e.preventDefault();
         this.#cancelGesture();
-        this.#announce("Cancelled");
+        this.#announce("Canceled");
       }
       return;
     }
@@ -1193,14 +1193,14 @@ export class CanvasView {
     const label = this.#engine.undoLabel;
     if (!this.#engine.canUndo) return;
     const entry = this.#engine.undo();
-    this.#announce(entry ? `Undid ${label}` : "Can't undo: the board changed since");
+    this.#announce(entry ? `Undid ${label}` : "Could not undo: the board changed since");
   }
 
   #redo(): void {
     const label = this.#engine.redoLabel;
     if (!this.#engine.canRedo) return;
     const entry = this.#engine.redo();
-    this.#announce(entry ? `Redid ${label}` : "Can't redo: the board changed since");
+    this.#announce(entry ? `Redid ${label}` : "Could not redo: the board changed since");
   }
 
   // --- text editing ---

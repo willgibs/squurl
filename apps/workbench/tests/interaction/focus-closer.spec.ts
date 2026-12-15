@@ -108,8 +108,8 @@ test("the readout opens the zoom menu, and its items act", async ({ page }) => {
   await expect(page.getByRole("menuitem")).toHaveText([
     "Fit⌘0",
     "100%⌘1",
-    "Zoom in⌘+",
-    "Zoom out⌘−",
+    "Zoom In⌘+",
+    "Zoom Out⌘−",
   ]);
   await fit.click();
   await expect(seg(page, "Fit")).toHaveAttribute("aria-pressed", "true");
@@ -280,7 +280,7 @@ test("the controls never recede while focus is in one or the pointer is over one
   // receded before the clock paused: wake them on the paused clock, away from every control.
   await page.mouse.move(400, 500);
   await expect(controls(page)).not.toHaveAttribute("data-idle");
-  await page.getByRole("button", { name: "Zoom in" }).focus();
+  await page.getByRole("button", { name: "Zoom In" }).focus();
   await page.clock.runFor(6000);
   await expect(controls(page)).not.toHaveAttribute("data-idle");
   await page.locator(".sq-morph").focus();
@@ -310,7 +310,7 @@ test("a tall page opens at Fit width from its top; Page Down moves it; Fit shows
   page,
 }) => {
   await openStory(page, "app-focused-view--tall");
-  await expect(readout(page)).toHaveText("Fit width");
+  await expect(readout(page)).toHaveText("Fit Width");
   const b = await box(page);
   expect(Math.round(b.y)).toBe(MARGIN);
   expect(Math.round(b.width)).toBe(STAGE_R - 2 * MARGIN);

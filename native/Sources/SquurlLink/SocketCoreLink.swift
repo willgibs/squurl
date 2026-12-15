@@ -147,7 +147,7 @@ public final class SocketCoreLink: CoreLink {
         guard let connection = state.withLock({ $0.connection }), !connection.client.isClosed
         else {
             return Self.errorEnvelope(
-                id: id, code: .appNotRunning, message: "Squurl isn't open.", retryable: true)
+                id: id, code: .appNotRunning, message: "Squurl is not open.", retryable: true)
         }
         let client = connection.client
         let timeout = options.requestTimeout
@@ -177,7 +177,7 @@ public final class SocketCoreLink: CoreLink {
             return response
         case .failure(let error):
             if error == .cancelled && Task.isCancelled {
-                return Self.errorEnvelope(id: id, code: .internal, message: "cancelled")
+                return Self.errorEnvelope(id: id, code: .internal, message: "canceled")
             }
             if client.isClosed { forget(connection) }
             return Self.errorEnvelope(
@@ -185,9 +185,9 @@ public final class SocketCoreLink: CoreLink {
                 retryable: error.retryable ? true : nil, reason: error.reason)
         case nil where Task.isCancelled:
             // The caller went away; the sleeping child ended first, not the time limit.
-            return Self.errorEnvelope(id: id, code: .internal, message: "cancelled")
+            return Self.errorEnvelope(id: id, code: .internal, message: "canceled")
         case nil:
-            options.log("squurl: a request got no answer within \(timeout); cancelled it")
+            options.log("squurl: a request got no answer within \(timeout); canceled it")
             return Self.errorEnvelope(
                 id: id, code: .internal, message: "Squurl did not answer in time.",
                 reason: "timeout")

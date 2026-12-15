@@ -15,8 +15,8 @@ const html = (licenses: boolean) =>
 describe("About's Credits", () => {
   it("credits the sample pictures in a plain row between the licenses and the site", () => {
     const page = html(true);
-    const licenses = page.indexOf("Open-source licenses");
-    const samples = page.indexOf("Sample pictures");
+    const licenses = page.indexOf("Open-Source Licenses");
+    const samples = page.indexOf("Sample Pictures");
     const site = page.indexOf("squurl.com");
     expect(licenses).toBeGreaterThan(0);
     expect(samples).toBeGreaterThan(licenses);
@@ -28,6 +28,6 @@ describe("About's Credits", () => {
   });
 
   it("keeps the row where the licenses are left out (a browser)", () => {
-    expect(html(false)).toContain("Sample pictures");
+    expect(html(false)).toContain("Sample Pictures");
   });
 });

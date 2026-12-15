@@ -1,5 +1,5 @@
-// The line at the end of a "More like this" grid (round 14, R14-1 A, w4): what is shown, and
-// "Show 50 more" while the core may have more. It sits 32 px under the last cards, inside the
+// The line at the end of a "More Like This" grid (round 14, R14-1 A, w4): what is shown, and
+// "Show 50 More" while the core may have more. It sits 32 px under the last cards, inside the
 // grid's own scroller, so it scrolls with them and adds its own room at the foot.
 import type { LikeEnd } from "@squurl/data";
 import { Button } from "@squurl/ui";
@@ -47,7 +47,7 @@ export function LikeEndLine({
             if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault();
           }}
         >
-          Show 50 more
+          Show 50 More
         </Button>
       ) : null}
     </div>,

@@ -51,7 +51,7 @@ extension CLI {
                     throw Failure(
                         code: 4,
                         message:
-                            "Squurl declined the command line earlier. Change this in Settings → Agents.",
+                            "Squurl declined the command line earlier. Change this in Settings › Agents.",
                         error: Self.apiError("ACCESS_DENIED", "declined", reason: "denied"))
                 }
                 say("Waiting for you to allow the command line in Squurl…")

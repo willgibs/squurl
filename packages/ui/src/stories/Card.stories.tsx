@@ -13,7 +13,7 @@ const actions = (
     <IconButton label="Open" size={28}>
       <Icon icon={Maximize2} size={14} />
     </IconButton>
-    <IconButton label="Add to collection" size={28}>
+    <IconButton label="Add to Collection" size={28}>
       <Icon icon={FolderPlus} size={14} />
     </IconButton>
     <IconButton label="More" size={28}>

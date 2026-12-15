@@ -1,0 +1,47 @@
+# Words
+
+How Squurl writes: the app, its menus and alerts, the command line, what agents read, the extension and the site. `scripts/words.test.ts` holds what a machine can check.
+
+## The voice
+
+1. Say what happened, or what the thing is, in the fewest plain words, subject first.
+2. Squurl is a tool, not a company talking. No "we", "our", "please", "sorry", "oops", "successfully", "simply" or exclamation marks. "You" and "your" only where the sentence is unclear without them.
+3. When something failed: what failed, then what the person can do. Never a code alone, never blame.
+4. No contractions in a sentence. "Don’t Allow" stays: it is the Mac's own button.
+5. Title case for menu items, commands, buttons (and the tooltips and spoken names that repeat them), and the names of windows, pages and dialogs. "…" after a command that asks for more before it acts.
+6. Sentence case for everything else: section and field labels, switches, links, the site's headings, and a dialog's title that is a question ("Delete 3 items forever?").
+7. A sentence ends with a full stop. A label, a button, a title and a toast of one sentence do not.
+8. American English. Curly quotes and apostrophes, the real "…", an en dash in a range, digits for numbers, "1 picture" and "2 pictures", never "(s)". A path through menus uses "›".
+9. Time in a sentence: "just now", "1 minute ago", "5 minutes ago", "yesterday". Where it is tight: "now", "5 min ago".
+10. A sentence never promises what the app does not do.
+11. Words an agent reads are exact before they are short: what it does, what it returns, what it refuses.
+
+## The glossary
+
+| Word | What it is | Not |
+|---|---|---|
+| item | One thing in the library, of any kind | a save (as a noun), entry, record |
+| save | The verb: how an item gets in | |
+| image | A kind of item, beside video, link, post, note and file | |
+| picture | What an item shows, and what a person adds | |
+| library | Everything kept in one place on this Mac | |
+| Inbox | Items in no collection | unsorted (except as a scope's value) |
+| collection | A named group; one can hold others | folder, board |
+| tag | A word on an item | label (labels are what analysis saw) |
+| Hidden; Hide, Unhide | Out of sight, still in the library | show, for putting back |
+| the Trash | Deleted after 30 days. No article in a command or its report: "Move to Trash", "Moved 3 items to Trash" | trash |
+| forever | A deletion nothing brings back | for good, permanently |
+| agent | The AI that acts | |
+| app | The program an agent works in; it is paired | client, connected app |
+| Read, Add, Organize | What an app may do | permission names of any other kind |
+| address | Where a link points | URL (except in a field's name) |
+| watched folder | A folder Squurl adds from | |
+| shortcut | The iPhone's; lower case, like any other | the Shortcut |
+| Activity | The list of what agents did | log, history |
+| Settings › Agents | A place in Settings | Settings → Agents |
+
+## Choices already made
+
+- A library that does not open, for any reason: "The library could not be opened".
+- A failed action: "Could not save the note", then ": " and the reason when there is one.
+- Copy, Share… and Show in Finder take at most 500 items, and say so when more are selected.

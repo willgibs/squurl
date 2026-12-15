@@ -2,7 +2,7 @@
 // Agents page, wired to the clients store. Nothing here opens while a consent prompt (the pairing
 // panel, an alert dialog) is on screen; the panel itself still appears above Settings.
 //
-// Settings never answers a pairing request: "Review request" asks the shell's pairing store to
+// Settings never answers a pairing request: "Review Request" asks the shell's pairing store to
 // show that request in the panel, the one consent surface. And it never shows an access change
 // as done before the core confirms it; a refusal leaves an error on the page until dismissed.
 import type {
@@ -323,9 +323,9 @@ export interface SettingsProps {
   client: CoreClient;
   host: HostServices;
   /**
-   * The shell's pairing store. "Review request" asks it to show a waiting request in the pairing
+   * The shell's pairing store. "Review Request" asks it to show a waiting request in the pairing
    * panel; its pending list is the one shown here. Without it (a story of the page on its own)
-   * the page lists what clients.list says and "Review request" does nothing.
+   * the page lists what clients.list says and "Review Request" does nothing.
    */
   pairing?: PairingStore | null;
   /** Open from the start (stories and tests). */

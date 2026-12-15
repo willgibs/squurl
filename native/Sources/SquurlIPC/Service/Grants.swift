@@ -153,33 +153,33 @@ enum Names {
 /// claim the client itself sent.
 enum Messages {
     static func revoked(_ name: String) -> String {
-        "Squurl access for \(name) was turned off in Squurl. Set it up again in Settings → Agents."
+        "Squurl access for \(name) was turned off in Squurl. Set it up again in Settings › Agents."
     }
     static func denied(_ name: String) -> String {
-        "Squurl didn't allow \(name). Change this in Settings → Agents."
+        "Squurl did not allow \(name). Change this in Settings › Agents."
     }
-    static let agentsOff = "Agent access is turned off in Squurl. Turn it on in Settings → Agents."
-    static let paused = "Agent access is paused in Squurl. Resume it in Settings → Agents."
+    static let agentsOff = "Agent access is turned off in Squurl. Turn it on in Settings › Agents."
+    static let paused = "Agent access is paused in Squurl. Resume it in Settings › Agents."
     static func notPaired(_ name: String) -> String {
-        "\(name) is not set up in Squurl. Set it up in Settings → Agents."
+        "\(name) is not set up in Squurl. Set it up in Settings › Agents."
     }
     static let clientMismatch =
-        "This credential belongs to another client. Set this client up again in Squurl Settings → Agents."
+        "This credential belongs to another client. Set this client up again in Squurl Settings › Agents."
     static let originNotAllowed =
-        "Squurl didn't set up this browser. Turn on the browser extension in Squurl Settings."
-    static let kindNotAllowed = "This kind of client can't connect to Squurl here."
+        "Squurl did not set up this browser. Turn on the browser extension in Squurl Settings."
+    static let kindNotAllowed = "This kind of client cannot connect to Squurl here."
     static let pairKindNotAllowed =
         "Only agents and the command line can ask to connect; set this up in Squurl Settings."
     static let pairingBusy =
         "Squurl is already waiting for an answer to a request to connect. Try again once it has been answered."
     static let pairingTimeout =
-        "No answer in Squurl; the request stays in Settings → Agents for a while."
+        "No answer in Squurl; the request stays in Settings › Agents for a while."
     static func labelTaken(_ label: String) -> String {
-        "A client called \(label) is already set up in Squurl. Revoke it in Settings → Agents first."
+        "A client called \(label) is already set up in Squurl. Revoke it in Settings › Agents first."
     }
     static let registryUnavailable =
-        "Squurl can't read its list of connected apps. Open Settings → Agents to fix it."
+        "Squurl cannot read its list of paired apps. Open Settings › Agents to fix it."
     static let resetFailed =
-        "Squurl couldn't reset its list of connected apps: its support folder isn't safe to use."
-    static let helperMissing = "Squurl couldn't find its command-line helper in the app."
+        "Squurl could not reset its list of paired apps: its support folder is not safe to use."
+    static let helperMissing = "Squurl could not find its command-line helper in the app."
 }

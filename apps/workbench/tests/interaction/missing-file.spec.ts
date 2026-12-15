@@ -8,8 +8,8 @@ import { openStory } from "../helpers/story.ts";
 
 test.describe.configure({ timeout: 180_000 });
 
-const ONE = "The file for this save is missing.";
-const PANEL = "The file for this save is missing. Add the same file again to put it back.";
+const ONE = "The file for this item is missing.";
+const PANEL = "The file for this item is missing. Add the same file again to put it back.";
 
 const calls = (page: Page, name: string) =>
   page.evaluate(
@@ -64,7 +64,7 @@ test("the focused view shows the panel, and Move to Trash moves the save with Un
   await expect(panel.getByRole("status")).toHaveText(PANEL);
   await expect(page.locator(".sq-morph-image")).toHaveAttribute("data-missing", "");
   // Zoom is off: the capsule's controls are dimmed and Cmd+1 changes nothing.
-  await expect(page.getByRole("button", { name: "Zoom in" })).toHaveAttribute(
+  await expect(page.getByRole("button", { name: "Zoom In" })).toHaveAttribute(
     "aria-disabled",
     "true",
   );
@@ -90,7 +90,7 @@ test("a missing video shows this panel, never the one for a video that cannot be
 }) => {
   await openStory(page, "app-missing-file--focused-video");
   await expect(page.locator(".sq-focus-failed").getByRole("status")).toHaveText(PANEL);
-  await expect(page.getByText("This video can’t be played here.")).toHaveCount(0);
+  await expect(page.getByText("This video cannot be played here.")).toHaveCount(0);
   await expect(page.locator(".sq-focus-media-layer video")).toHaveCount(0);
 });
 
@@ -296,7 +296,7 @@ test("a host command that refuses a save asks about its file again, and the card
   const before = await page.evaluate(() => window.__missingFiles?.asked.length ?? 0);
   await there.click();
   await page.keyboard.press("ControlOrMeta+c");
-  await expect(toast(page, "Could not copy.")).toBeVisible();
+  await expect(toast(page, "Could not copy")).toBeVisible();
   await expect
     .poll(() => page.evaluate(() => window.__missingFiles?.asked.slice(-1)[0]?.map(String)))
     .toEqual([id]);

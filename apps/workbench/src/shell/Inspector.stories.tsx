@@ -270,7 +270,7 @@ async function drive({ show, scroll, text, pending }: Setup): Promise<void> {
     type(field, "pos");
     await until(() => panel.querySelector("[role=listbox]"));
   } else if (show === "collections") {
-    panel.querySelector<HTMLElement>("[aria-label='Add to a collection']")?.click();
+    panel.querySelector<HTMLElement>("[aria-label='Add to a Collection']")?.click();
     await until(() => panel.querySelector("[role=listbox]"));
   } else if (show === "note") {
     const note = await until(() =>
@@ -284,7 +284,7 @@ async function drive({ show, scroll, text, pending }: Setup): Promise<void> {
   } else if (show === "textOpen") {
     const more = await until(() =>
       Array.from(panel.querySelectorAll<HTMLButtonElement>("button")).find((b) =>
-        b.textContent?.startsWith("Show all"),
+        b.textContent?.startsWith("Show All"),
       ),
     );
     more.click();
@@ -293,7 +293,7 @@ async function drive({ show, scroll, text, pending }: Setup): Promise<void> {
     const swatch = await until(() => panel.querySelector<HTMLElement>(".sq-shell-palette button"));
     swatch.focus();
   } else if (show === "swatchMenu") {
-    // A swatch's menu, as by a right-click: Copy and "Show items of this color" (round 14).
+    // A swatch's menu, as by a right-click: Copy and "Show Items of This Color" (round 14).
     const swatch = await until(() => panel.querySelector<HTMLElement>(".sq-shell-palette button"));
     // The panel has finished coming in, so the menu opens at the same place every time.
     await Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {})));
@@ -505,7 +505,7 @@ export const PaletteOne: Story = {
 };
 /** A picture not read yet: no Palette section. */
 export const PalettePending: Story = { args: { item: "image", show: "inspector", pending: true } };
-/** A swatch's menu: Copy, then "Show items of this color" (round 14). */
+/** A swatch's menu: Copy, then "Show Items of This Color" (round 14). */
 export const PaletteMenu: Story = {
   args: { item: "image", show: "swatchMenu", palette: BOARD },
 };
@@ -534,7 +534,7 @@ export const Edit: Story = {
   args: { item: "image", show: "inspector", palette: BOARD },
   tags: ["no-snap"],
 };
-/** Text in image (round 12, board 2): three lines, shown whole. */
+/** Text in Picture (round 12, board 2): three lines, shown whole. */
 export const TextThreeLines: Story = {
   args: {
     item: "image",
@@ -544,7 +544,7 @@ export const TextThreeLines: Story = {
     seen: true,
   },
 };
-/** Twelve lines: stopped after five, with "Show all · n words". */
+/** Twelve lines: stopped after five, with "Show All · n words". */
 export const TextTwelveLines: Story = {
   args: {
     item: "image",
@@ -554,7 +554,7 @@ export const TextTwelveLines: Story = {
     seen: true,
   },
 };
-/** Twelve lines, all shown, with "Show less". */
+/** Twelve lines, all shown, with "Show Less". */
 export const TextTwelveLinesOpen: Story = {
   args: {
     item: "image",

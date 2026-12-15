@@ -91,7 +91,7 @@ public enum ShellPictures {
             if let source = ids["removedSource"] as? String {
                 if !removeOriginal(matching: URL(filePath: source), in: library) {
                     walk.missing.append(
-                        "focus-missing: the removed save's original was not found to remove")
+                        "focus-missing: the removed save’s original was not found to remove")
                 }
             }
             if let json = try? await walk.page("return JSON.stringify(window.__picsIds ?? {});") {

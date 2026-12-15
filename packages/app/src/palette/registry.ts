@@ -89,7 +89,7 @@ export const paletteCommands = new CommandRegistry();
 /**
  * Registers commands while the calling component is mounted. The list may be rebuilt on every
  * render: commands are registered once per set of ids and labels (a label that turns with state,
- * "Hide sidebar" to "Show sidebar", registers again), and always run the latest closures.
+ * "Hide Sidebar" to "Show Sidebar", registers again), and always run the latest closures.
  */
 export function usePaletteCommands(commands: readonly PaletteCommand[]): void {
   const latest = useRef(commands);

@@ -49,7 +49,7 @@ struct MCPBinaryTests {
         #expect(refused.isError)
         #expect(
             refused.sentence
-                == "Squurl hasn't allowed this agent. The user can change this in Squurl Settings → Agents."
+                == "Squurl has not allowed this agent. The user can change this in Squurl Settings › Agents."
         )
         #expect(refused.error?["code"] as? String == "ACCESS_DENIED")
         #expect((refused.error?["details"] as? [String: Any])?["reason"] as? String == "not_paired")
@@ -200,7 +200,7 @@ struct MCPBinaryTests {
         #expect(add.isError)
         #expect(
             add.sentence
-                == "Squurl hasn't given this agent permission for that. The user can change this in Squurl Settings → Agents."
+                == "Squurl has not given this agent permission for that. The user can change this in Squurl Settings › Agents."
         )
         #expect(add.error?["code"] as? String == "SCOPE_DENIED")
 
@@ -257,7 +257,7 @@ struct MCPBinaryTests {
         #expect(result.isError)
         #expect(
             result.sentence
-                == "Squurl hasn't allowed this agent. The user can change this in Squurl Settings → Agents."
+                == "Squurl has not allowed this agent. The user can change this in Squurl Settings › Agents."
         )
         #expect(result.error?["code"] as? String == "ACCESS_DENIED")
         #expect((result.error?["details"] as? [String: Any])?["reason"] as? String == "revoked")

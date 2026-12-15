@@ -61,19 +61,19 @@ test("the menu on a link found on another page opens either address and copies t
   page,
 }) => {
   await openStory(page, "app-link-address--menu-found-on-a-page");
-  await expect(item(page, "Open link")).toBeVisible();
-  await expect(item(page, "Open page it was found on")).toBeVisible();
-  await expect(item(page, "Copy link address")).toBeVisible();
-  await item(page, "Open page it was found on").click();
-  await expect(item(page, "Open link")).toBeHidden();
+  await expect(item(page, "Open Link")).toBeVisible();
+  await expect(item(page, "Open Page It Was Found On")).toBeVisible();
+  await expect(item(page, "Copy Link Address")).toBeVisible();
+  await item(page, "Open Page It Was Found On").click();
+  await expect(item(page, "Open Link")).toBeHidden();
   expect(await opened(page)).toEqual([PAGE]);
 
   await page.getByRole("option").first().click({ button: "right" });
-  await item(page, "Open link").click();
+  await item(page, "Open Link").click();
   expect(await opened(page)).toEqual([PAGE, LINK]);
 
   await page.getByRole("option").first().click({ button: "right" });
-  await item(page, "Copy link address").click();
+  await item(page, "Copy Link Address").click();
   await expect.poll(() => copied(page)).toEqual([LINK]);
   // The menu opens through the same kind of link as the Inspector's Source link.
   expect(await page.evaluate(() => window.__rels)).toEqual(["noreferrer", "noreferrer"]);
@@ -98,7 +98,7 @@ for (const clipboard of ["missing", "refusing"] as const) {
       y: window.scrollY,
       fields: document.querySelectorAll("textarea").length,
     }));
-    await item(page, "Copy link address").click();
+    await item(page, "Copy Link Address").click();
     await expect.poll(() => page.evaluate(() => window.__copyEvents)).toEqual([LINK]);
     const after = await page.evaluate(() => ({
       x: window.scrollX,
@@ -112,15 +112,15 @@ for (const clipboard of ["missing", "refusing"] as const) {
 
 test("the menu on a link saved on its own has no found-on page", async ({ page }) => {
   await openStory(page, "app-link-address--menu-saved-on-its-own");
-  await expect(item(page, "Open link")).toBeVisible();
-  await expect(item(page, "Copy link address")).toBeVisible();
-  await expect(item(page, "Open page it was found on")).toHaveCount(0);
+  await expect(item(page, "Open Link")).toBeVisible();
+  await expect(item(page, "Copy Link Address")).toBeVisible();
+  await expect(item(page, "Open Page It Was Found On")).toHaveCount(0);
 });
 
 test("no link actions for several items, an image, or a link without its own address", async ({
   page,
 }) => {
-  const linkItems = ["Open link", "Open page it was found on", "Copy link address"];
+  const linkItems = ["Open Link", "Open Page It Was Found On", "Copy Link Address"];
   await openStory(page, "app-link-address--pair");
   await page.keyboard.press("Escape");
   const cards = page.getByRole("option");

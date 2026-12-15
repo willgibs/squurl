@@ -12,7 +12,7 @@ import UniformTypeIdentifiers
 @Suite(.serialized, .enabled(if: BuiltTool.honoursSocketOverride, BuiltTool.releaseReason))
 struct AgentCollectionsBinaryTests {
     static let refusedSentence =
-        "Squurl hasn't given this agent permission for that. The user can change this in Squurl Settings → Agents."
+        "Squurl has not given this agent permission for that. The user can change this in Squurl Settings › Agents."
 
     /// Ten themes of 25 generated pictures; the first five could help a smart ring website.
     static let themes: [(title: String, slug: String, tags: [String])] = [

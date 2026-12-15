@@ -86,7 +86,7 @@ test("the dot is Ember while the app works, neutral after, and goes when the col
   await expect(row(page, "Interiors")).toHaveAttribute("aria-current", "page");
   await expect(dot).toHaveCount(0);
   await expect(line(page)).toHaveText(
-    `${named("Claude Desktop")} added 3 items here just now.Show only theseUndo`,
+    `${named("Claude Desktop")} added 3 items here just now.Show Only TheseUndo`,
   );
   await row(page, "Motion").click();
   await expect(line(page)).toHaveCount(0);
@@ -101,7 +101,7 @@ test("a collection opened from the command palette loses its dot and shows the l
 }) => {
   await addsAndStops(page, [2]);
   await page.keyboard.press("ControlOrMeta+k");
-  const palette = page.getByRole("dialog", { name: "Command palette" });
+  const palette = page.getByRole("dialog", { name: "Command Palette" });
   await expect(palette).toBeVisible();
   await page.keyboard.type("Interiors");
   const option = palette
@@ -112,7 +112,7 @@ test("a collection opened from the command palette loses its dot and shows the l
   await expect(row(page, "Interiors")).toHaveAttribute("aria-current", "page");
   await expect(row(page, "Interiors").locator(".sq-shell-rail-dot")).toHaveCount(0);
   await expect(line(page)).toHaveText(
-    `${named("Claude Desktop")} added 2 items here just now.Show only theseUndo`,
+    `${named("Claude Desktop")} added 2 items here just now.Show Only TheseUndo`,
   );
 });
 

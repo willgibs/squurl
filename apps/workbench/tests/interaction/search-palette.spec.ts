@@ -115,13 +115,13 @@ test("Clear conditions clears the chips; Escape changes nothing", async ({ page 
   await page.keyboard.press("Meta+k");
   await expect(palette(page).getByRole("button", { name: "Tag: poster. Remove" })).toHaveCount(1);
   await paletteInput(page).fill("render");
-  await palette(page).getByRole("option", { name: "Clear conditions" }).click();
+  await palette(page).getByRole("option", { name: "Clear Conditions" }).click();
   await expect(palette(page)).toHaveCount(0);
   await expect(toolbar(page)).toHaveValue("render");
   await expect(page.getByRole("button", { name: "Tag: poster. Remove" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Remove Images" })).toHaveCount(0);
   await page.keyboard.press("Meta+k");
-  await expect(palette(page).getByRole("option", { name: "Clear conditions" })).toHaveCount(0);
+  await expect(palette(page).getByRole("option", { name: "Clear Conditions" })).toHaveCount(0);
 });
 
 /** Every picture reads "beacon", so a search for it finds each one by its picture's text alone. */
@@ -197,7 +197,7 @@ test("the first row and Clear conditions act once on a double click and on a hel
   await expect(selected).toHaveCount(0);
 
   await page.keyboard.press("Meta+k");
-  await palette(page).getByRole("option", { name: "Clear conditions" }).dblclick();
+  await palette(page).getByRole("option", { name: "Clear Conditions" }).dblclick();
   await expect(palette(page)).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Tag: poster. Remove" })).toHaveCount(0);
   await expect(selected).toHaveCount(0);

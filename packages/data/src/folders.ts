@@ -112,7 +112,7 @@ export class FoldersStore {
     });
   }
 
-  /** Sets up the iPhone's folder ("I’ve Added It"). */
+  /** Sets up the iPhone's folder ("Done"). */
   addPhone(): Promise<void> {
     return this.change(async () => {
       await this.client.call("inbox.addFolder", { kind: "phone" });

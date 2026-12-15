@@ -392,7 +392,7 @@ function oldestFirst(list: readonly PairingRequest[]): PairingRequest[] {
 }
 
 /**
- * What "Connect an app" shows and copies for one agent app: the core's text and helper path,
+ * What "Connect an App" shows and copies for one agent app: the core's text and helper path,
  * exactly as `clients.setupText` gives them. An answer for another app than the one asked is
  * refused rather than shown.
  */

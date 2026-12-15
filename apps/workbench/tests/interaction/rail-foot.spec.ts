@@ -92,7 +92,7 @@ test.describe("at the default size", () => {
     page,
   }) => {
     await openStory(page, "app-rail-foot--update-and-reading");
-    await foot(page).getByRole("button", { name: "Restart to update" }).dblclick();
+    await foot(page).getByRole("button", { name: "Restart to Update" }).dblclick();
     const restarts = () =>
       page.evaluate(
         () => (window.__hostMock?.calls ?? []).filter(([k]) => k === "restartToUpdate").length,
@@ -227,9 +227,9 @@ test.describe("shorter than the window goes", () => {
     page.on("pageerror", (e) => errors.push(e.message));
     await openStory(page, "app-rail-foot--place-and-reading");
     await expect(reading(page)).toHaveAttribute("data-folded", "");
-    await page.getByRole("button", { name: "Hide sidebar" }).click();
+    await page.getByRole("button", { name: "Hide Sidebar" }).click();
     await expect(foot(page)).toHaveCount(0);
-    await page.getByRole("button", { name: "Show sidebar" }).click();
+    await page.getByRole("button", { name: "Show Sidebar" }).click();
     await expect(reading(page)).toHaveAttribute("data-folded", "");
     await expect(foot(page)).toHaveAttribute("data-edge", "");
     expect(errors).toEqual([]);

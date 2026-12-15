@@ -46,7 +46,7 @@ const APPEARANCE_OPTIONS: SegmentOption[] = [
 export interface UpdateActionView {
   label: string;
   onPress: () => void;
-  /** Drawn with an outline ("What’s new" beside "Restart to update"). */
+  /** Drawn with an outline ("What’s New" beside "Restart to Update"). */
   outline?: boolean;
   disabled?: boolean;
 }
@@ -89,7 +89,7 @@ function OnceButton({ action }: { action: UpdateActionView }): ReactElement {
 }
 
 const AUTO_TITLE = "Check for updates automatically";
-const AUTO_DETAIL = "Once a day. It’s the only time Squurl goes online by itself.";
+const AUTO_DETAIL = "Once a day. It is the only time Squurl goes online by itself.";
 
 /** The switch row: Ember only on the switch (round 16). */
 function AutomaticRow({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {

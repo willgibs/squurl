@@ -20,7 +20,7 @@ test("Cancel changes nothing, and Open Copy asks the host once", async ({ page }
   await openStory(page, "app-shell--damaged-with-copy");
   const action = page.getByRole("button", { name: /^Open the Copy from / });
   await expect(action).toBeVisible();
-  await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Try Again" })).toBeVisible();
 
   await action.click();
   const question = page.getByRole("dialog", { name: "Open this copy?" });
@@ -40,7 +40,7 @@ test("Cancel changes nothing, and Open Copy asks the host once", async ({ page }
 
 test("a library that is only locked offers no copy", async ({ page }) => {
   await openStory(page, "app-shell--error-state");
-  await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Try Again" })).toBeVisible();
   await expect(page.getByRole("button", { name: /^Open the Copy/ })).toHaveCount(0);
 });
 

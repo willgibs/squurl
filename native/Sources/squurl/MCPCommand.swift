@@ -8,7 +8,7 @@ import SquurlModels
 struct MCP: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: SquurlMCP.name,
-        abstract: "Serve Squurl's tools to an agent app over MCP (stdio).",
+        abstract: "Serve Squurl’s tools to an agent app over MCP (stdio).",
         discussion: """
             The agent app starts this; it connects to the running Squurl app as an agent client \
             and never opens the library itself. Standard output carries only MCP messages; \
@@ -18,7 +18,7 @@ struct MCP: AsyncParsableCommand {
     @Option(
         name: .long,
         help:
-            "This agent's label in Squurl (such as claude-code). Default: SQUURL_CLIENT, or the agent's own name."
+            "This agent’s label in Squurl (such as claude-code). Default: SQUURL_CLIENT, or the agent’s own name."
     )
     var client: String?
 

@@ -62,8 +62,8 @@ test("an order is one choice: the first card changes, and it is remembered after
   await settle(page);
   const first = await card(page, 0).getAttribute("aria-label");
   await viewButton(page).click();
-  await expect(order(page, "Newest first")).toHaveAttribute("aria-checked", "true");
-  await order(page, "Oldest first").click();
+  await expect(order(page, "Newest First")).toHaveAttribute("aria-checked", "true");
+  await order(page, "Oldest First").click();
   await expect(menu(page)).toBeHidden();
   await expect(card(page, 0)).not.toHaveAttribute("aria-label", first ?? "");
   await expect(chip(page)).toHaveCount(0);
@@ -79,7 +79,7 @@ test("an order is one choice: the first card changes, and it is remembered after
   await settle(page);
   await expect(card(page, 0)).toHaveAttribute("aria-label", oldest ?? "");
   await viewButton(page).click();
-  await expect(order(page, "Oldest first")).toHaveAttribute("aria-checked", "true");
+  await expect(order(page, "Oldest First")).toHaveAttribute("aria-checked", "true");
 });
 
 test("two kinds ticked: the menu stays open, one chip lists both, its × shows every kind", async ({
@@ -93,7 +93,7 @@ test("two kinds ticked: the menu stays open, one chip lists both, its × shows e
   await expect(menu(page)).toBeVisible();
   await kind(page, "GIFs").click();
   await expect(kind(page, "Videos")).toHaveAttribute("aria-checked", "true");
-  await expect(kind(page, "All kinds")).toHaveAttribute("aria-checked", "false");
+  await expect(kind(page, "All Kinds")).toHaveAttribute("aria-checked", "false");
   await page.keyboard.press("Escape");
   await expect(menu(page)).toBeHidden();
   await expect(chip(page)).toHaveCount(1);
@@ -107,8 +107,8 @@ test("two kinds ticked: the menu stays open, one chip lists both, its × shows e
   await field.fill("zzzz");
   await expect(page.getByRole("heading", { name: "No results for “zzzz”" })).toBeVisible();
   const state = page.locator(".sq-shell-state");
-  await expect(state.getByRole("button", { name: "Show all kinds" })).toBeVisible();
-  await state.getByRole("button", { name: "Clear search" }).click();
+  await expect(state.getByRole("button", { name: "Show All Kinds" })).toBeVisible();
+  await state.getByRole("button", { name: "Clear Search" }).click();
   await expect(field).toHaveValue("");
   await expect(chip(page)).toHaveText("Videos, GIFs");
   await page.getByRole("button", { name: "Remove Videos, GIFs" }).click();
@@ -130,7 +130,7 @@ test("the capsule's clear button removes the chip, alone or with words", async (
     await page.keyboard.press("Escape");
     await expect(chip(page)).toHaveText("Videos");
     if (words) await field.fill(words);
-    await expect(clear).toHaveAccessibleName("Clear search");
+    await expect(clear).toHaveAccessibleName("Clear Search");
     await clear.click();
     await expect(chip(page)).toHaveCount(0);
     await expect(field).toHaveValue("");
@@ -147,7 +147,7 @@ test("the empty result in a collection: Search the library keeps the kinds and g
   await settle(page);
   await expect(page.getByRole("heading", { name: "No videos in Swiss" })).toBeVisible();
   await expect(page.getByText("Show every kind, or look in the whole library.")).toBeVisible();
-  await page.getByRole("button", { name: "Search the library" }).click();
+  await page.getByRole("button", { name: "Search the Library" }).click();
   await expect(page.getByRole("link", { name: "All", exact: true })).toHaveAttribute(
     "aria-current",
     "page",
@@ -158,7 +158,7 @@ test("the empty result in a collection: Search the library keeps the kinds and g
   expect((await shown(page)).kinds.every((k) => k === "video")).toBe(true);
   // Back in the collection, Show all kinds lifts the filter and shows what it holds.
   await page.getByRole("link", { name: "Swiss" }).click();
-  await page.getByRole("button", { name: "Show all kinds" }).click();
+  await page.getByRole("button", { name: "Show All Kinds" }).click();
   await expect(chip(page)).toHaveCount(0);
   await expect.poll(async () => (await shown(page)).total).toBe(4);
   await focusKept(page);
@@ -168,8 +168,8 @@ test("the empty result in All offers only Show all kinds", async ({ page }) => {
   await openStory(page, "app-views--empty-in-all");
   await settle(page);
   await expect(page.getByRole("heading", { name: "No files in the library" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Search the library" })).toHaveCount(0);
-  await page.getByRole("button", { name: "Show all kinds" }).click();
+  await expect(page.getByRole("button", { name: "Search the Library" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Show All Kinds" }).click();
   await expect(chip(page)).toHaveCount(0);
   await expect.poll(async () => (await shown(page)).total).toBeGreaterThan(0);
   await focusKept(page);
@@ -182,7 +182,7 @@ test("the View menu by keyboard: arrows move, Return ticks a kind and keeps it o
   await settle(page);
   await viewButton(page).focus();
   await page.keyboard.press("Enter");
-  await expect(order(page, "Newest first")).toBeFocused();
+  await expect(order(page, "Newest First")).toBeFocused();
   for (let i = 0; i < 5; i++) await page.keyboard.press("ArrowDown");
   await expect(kind(page, "Videos")).toBeFocused();
   await page.keyboard.press("Enter");
@@ -192,7 +192,7 @@ test("the View menu by keyboard: arrows move, Return ticks a kind and keeps it o
   await page.keyboard.press("ArrowUp");
   await page.keyboard.press("ArrowUp");
   await page.keyboard.press("ArrowUp");
-  await expect(order(page, "Oldest first")).toBeFocused();
+  await expect(order(page, "Oldest First")).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(menu(page)).toBeHidden();
   await expect(viewButton(page)).toBeFocused();
@@ -234,7 +234,7 @@ test("a double click on Oldest first does not reach the card under the menu", as
   await openStory(page, PLAYGROUND);
   await settle(page);
   await viewButton(page).click();
-  await order(page, "Oldest first").dblclick();
+  await order(page, "Oldest First").dblclick();
   await expect(menu(page)).toBeHidden();
   // Guard: the second click must not reach the card; only its absence can be checked.
   await page.waitForTimeout(500);
@@ -247,7 +247,7 @@ test("Inbox lists only items in no collection; one added to a collection leaves 
 }) => {
   await openStory(page, "app-views--inbox-open");
   await settle(page);
-  await expect(page.getByText("Saves that are in no collection yet.")).toBeVisible();
+  await expect(page.getByText("Items that are in no collection yet.")).toBeVisible();
   await expect(page.getByRole("link", { name: /^Inbox/ })).toHaveAttribute("aria-current", "page");
   const loose = await page.evaluate(() => {
     const ctl = window.__squurlShell?.grid?.controller;
@@ -411,9 +411,9 @@ test("names a person cannot trust: rows keep their height and order, and the foo
 test("Inbox empty keeps its own words, under the line", async ({ page }) => {
   await openStory(page, "app-views--inbox-empty");
   await settle(page);
-  await expect(page.getByText("Saves that are in no collection yet.")).toBeVisible();
+  await expect(page.getByText("Items that are in no collection yet.")).toBeVisible();
   const state = page.locator(".sq-shell-state");
-  await expect(state.getByText("Inbox is empty")).toBeVisible();
+  await expect(state.getByText("The Inbox is empty")).toBeVisible();
   await expect(state.getByText("Items that are in no collection show here.")).toBeVisible();
   await expect(page.getByText("Everything is in a collection.")).toHaveCount(0);
 });
@@ -422,7 +422,7 @@ test("Inbox, All, Inbox: the line and its room show only in the Inbox", async ({
   await openStory(page, "app-views--inbox-open");
   await settle(page);
   const views = page.getByRole("navigation", { name: "Library views" });
-  const line = page.getByText("Saves that are in no collection yet.");
+  const line = page.getByText("Items that are in no collection yet.");
   /** The first card's top, from the grid's own top. */
   const inset = () =>
     page.evaluate(() => {
@@ -477,7 +477,7 @@ async function addFirstToSwiss(page: Page): Promise<void> {
   const first = await card(page, 0).getAttribute("aria-label");
   await card(page, 0).click();
   const bar = page.getByRole("toolbar", { name: "Selection" });
-  await bar.getByRole("button", { name: "Add to collection" }).click();
+  await bar.getByRole("button", { name: "Add to Collection" }).click();
   await page.getByRole("menuitem", { name: "Swiss" }).click();
   await expect(page.getByText("Added 1 item to Swiss")).toBeVisible();
   await expect.poll(async () => (await shown(page)).total).toBe(before - 1);
@@ -543,8 +543,8 @@ test("the Order holds Newest first and Oldest first; a stored Most viewed reads 
   await viewButton(page).click();
   await expect(
     menu(page).getByRole("group", { name: "Order" }).getByRole("menuitemradio"),
-  ).toHaveText(["Newest first", "Oldest first"]);
-  await expect(order(page, "Newest first")).toHaveAttribute("aria-checked", "true");
+  ).toHaveText(["Newest First", "Oldest First"]);
+  await expect(order(page, "Newest First")).toHaveAttribute("aria-checked", "true");
   await page.keyboard.press("Escape");
   await card(page, 0).hover();
   await expect(page.locator(".sq-shell-grid .sq-grid-caption")).toHaveCount(0);
@@ -552,7 +552,7 @@ test("the Order holds Newest first and Oldest first; a stored Most viewed reads 
     page.evaluate(() => window.__shellMock?.preferences.initial["library.order"]);
   expect(await stored()).toBe('"most_viewed"');
   await viewButton(page).click();
-  await order(page, "Oldest first").click();
+  await order(page, "Oldest First").click();
   await expect.poll(stored).toBe('"oldest"');
 });
 
@@ -575,7 +575,7 @@ test("a change of view keeps the typed words, and the chip does the same", async
   // The overlay is chosen per render: wait for the one that answers "zzzz", or the click can land
   // on the one for "dusk" as it is replaced, and a click on a replaced element does nothing.
   await expect(state.getByText("No results for “zzzz”")).toBeVisible();
-  await state.getByRole("button", { name: "Show all kinds" }).click();
+  await state.getByRole("button", { name: "Show All Kinds" }).click();
   await expect(chip(page)).toHaveCount(0);
   await expect(field).toHaveValue("zzzz");
   await focusKept(page);
@@ -595,7 +595,7 @@ test("the Trash with kinds chosen keeps its line, and Empty Trash… counts ever
   const emptyTrashSays = async (n: number) => {
     await page.getByRole("button", { name: "Empty Trash…" }).click();
     const dialog = page.getByRole("dialog", { name: "Empty the Trash?" });
-    await expect(dialog).toContainText(`All ${n} items in the Trash will be deleted for good`);
+    await expect(dialog).toContainText(`All ${n} items in the Trash will be deleted forever`);
     await dialog.getByRole("button", { name: "Cancel" }).click();
     await expect(dialog).toBeHidden();
   };
@@ -744,7 +744,7 @@ test("a tag view's empty result is in the library, with the tag token before the
   await expect(
     page.getByRole("heading", { name: "No videos, GIFs, or links in the library" }),
   ).toBeVisible();
-  await expect(page.getByRole("button", { name: "Search the library" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Search the Library" })).toHaveCount(0);
   await expect(page.getByText("Show every kind, or look in the whole library.")).toHaveCount(0);
   const tokens = await page.evaluate(() =>
     [...document.querySelectorAll(".sq-search .sq-shell-tag-token")].map((el) =>

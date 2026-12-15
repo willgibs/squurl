@@ -24,7 +24,7 @@ enum Framing {
         guard head.count == 4 else { return .broken("the input ended inside a length") }
         let length = head.withUnsafeBytes { Int($0.loadUnaligned(as: UInt32.self)) }
         guard length <= maxInboundBytes else {
-            return .broken("a message of \(length) bytes is over Chrome's \(maxInboundBytes)")
+            return .broken("a message of \(length) bytes is over Chrome’s \(maxInboundBytes)")
         }
         guard let body = readExactly(fd, length, endIsClean: false), body.count == length else {
             return .broken("the input ended inside a message")

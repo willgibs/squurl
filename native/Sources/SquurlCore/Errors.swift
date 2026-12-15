@@ -89,7 +89,7 @@ extension Core {
             ).error
         case .nestingTooDeep: return conflict("nesting", "collections nest one level only")
         case .siblingsChanged:
-            return conflict("siblings_changed", "ids are not exactly that level's collections")
+            return conflict("siblings_changed", "ids are not exactly that level’s collections")
         case .alreadyUndone(let id): return conflict("already_undone", "\(id) is already undone")
         case .cannotUndo(let id, let reason):
             let message =

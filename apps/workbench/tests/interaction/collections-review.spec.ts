@@ -185,7 +185,7 @@ test("dropping saves on the collection they are in changes nothing", async ({ pa
   };
   await page
     .getByRole("toolbar", { name: "Selection" })
-    .getByRole("button", { name: "Add to collection" })
+    .getByRole("button", { name: "Add to Collection" })
     .click();
   await page.getByRole("menuitem", { name: "Interiors" }).click();
   await expect(page.getByText("Added 2 items to Interiors")).toBeVisible();
@@ -233,10 +233,10 @@ test("the pairing panel sits above the New collection dialog", async ({ page }) 
   await page.getByRole("option").nth(0).click();
   await page
     .getByRole("toolbar", { name: "Selection" })
-    .getByRole("button", { name: "Add to collection" })
+    .getByRole("button", { name: "Add to Collection" })
     .click();
-  await page.getByRole("menuitem", { name: "New collection…" }).click();
-  const dialog = page.getByRole("dialog", { name: "New collection" });
+  await page.getByRole("menuitem", { name: "New Collection…" }).click();
+  const dialog = page.getByRole("dialog", { name: "New Collection" });
   await expect(dialog.getByRole("textbox", { name: "Collection name" })).toBeFocused();
   // Cmd+N in the dialog does not open a card behind it.
   await page.keyboard.press("ControlOrMeta+n");

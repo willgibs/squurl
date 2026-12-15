@@ -396,7 +396,7 @@ public final class MCPServer: Sendable {
             throw ToolError.appNotRunning
         case .unpaired:
             throw ToolError.refused(
-                reason: "not_paired", message: "This agent isn't paired with Squurl.")
+                reason: "not_paired", message: "This agent is not paired with Squurl.")
         case .refused(let reason, let message):
             throw ToolError.refused(reason: reason, message: message)
         case .connected(let session):

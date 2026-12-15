@@ -35,21 +35,21 @@ test("Settings", async ({ page }) => {
 
 test("Connect an app, over Settings", async ({ page }) => {
   await openSettings(page, "paired");
-  await settings(page).getByRole("button", { name: "Connect an app" }).click();
-  const connect = page.getByRole("dialog", { name: "Connect an app" });
+  await settings(page).getByRole("button", { name: "Connect an App" }).click();
+  const connect = page.getByRole("dialog", { name: "Connect an App" });
   await expect(connect.getByRole("button", { name: "Claude Desktop" })).toBeFocused();
   expect(await readBehind(connect)).toEqual([]);
   await tabStaysInside(page, connect);
   // Escape closes the topmost only; focus goes back to the button that opened it.
   await page.keyboard.press("Escape");
   await expect(connect).toHaveCount(0);
-  await expect(settings(page).getByRole("button", { name: "Connect an app" })).toBeFocused();
+  await expect(settings(page).getByRole("button", { name: "Connect an App" })).toBeFocused();
 });
 
 test("Connect an app, over Settings, with no frame drawn between the keys", async ({ page }) => {
   await openSettings(page, "paired");
-  await settings(page).getByRole("button", { name: "Connect an app" }).click();
-  const connect = page.getByRole("dialog", { name: "Connect an app" });
+  await settings(page).getByRole("button", { name: "Connect an App" }).click();
+  const connect = page.getByRole("dialog", { name: "Connect an App" });
   await expect(connect.getByRole("button", { name: "Claude Desktop" })).toBeFocused();
   // A busy machine or a held Tab: the page's clock stops, so no animation frame comes.
   const t0 = await page.evaluate(() => Date.now());
@@ -80,7 +80,7 @@ test("Reset, over Settings", async ({ page }) => {
     if (svc) svc.registryUnavailable = true;
   });
   await page.keyboard.press("ControlOrMeta+,");
-  await settings(page).getByRole("button", { name: "Reset paired apps…" }).click();
+  await settings(page).getByRole("button", { name: "Reset Paired Apps…" }).click();
   const ask = page.getByRole("dialog", { name: "Reset paired apps?" });
   await expect(ask.getByRole("button", { name: "Cancel" })).toBeFocused();
   await tabStaysInside(page, ask);
@@ -110,13 +110,13 @@ test("the side sheet", async ({ page }) => {
   await tabStaysInside(page, sheet);
 });
 
-test("New collection", async ({ page }) => {
+test("New Collection", async ({ page }) => {
   await openStory(page, "app-collections--playground");
   await page.getByRole("option").nth(0).click();
   await page.keyboard.press("Shift+F10");
-  await page.getByRole("menuitem", { name: "Add to collection" }).click();
-  await page.getByRole("menuitem", { name: "New collection…" }).click();
-  const ask = page.getByRole("dialog", { name: "New collection" });
+  await page.getByRole("menuitem", { name: "Add to Collection" }).click();
+  await page.getByRole("menuitem", { name: "New Collection…" }).click();
+  const ask = page.getByRole("dialog", { name: "New Collection" });
   await expect(ask.getByRole("textbox", { name: "Collection name" })).toBeFocused();
   await tabStaysInside(page, ask);
 });
@@ -125,9 +125,9 @@ test("the command palette", async ({ page }) => {
   await openStory(page, "app-palette--library");
   await expect(page.locator(".sq-shell")).not.toHaveAttribute("data-settling");
   await page.keyboard.press("ControlOrMeta+k");
-  const palette = page.getByRole("dialog", { name: "Command palette" });
+  const palette = page.getByRole("dialog", { name: "Command Palette" });
   await expect(
-    page.getByRole("combobox", { name: "Search saves, collections, tags and commands" }),
+    page.getByRole("combobox", { name: "Search items, collections, tags and commands" }),
   ).toBeFocused();
   await tabStaysInside(page, palette);
 });

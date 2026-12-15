@@ -98,7 +98,7 @@ export function TrashMenu(p: TrashMenuProps): ReactElement {
           >
             Open
           </MenuItem>
-          {link ? <MenuItem onClick={() => void copyText(link)}>Copy link address</MenuItem> : null}
+          {link ? <MenuItem onClick={() => void copyText(link)}>Copy Link Address</MenuItem> : null}
         </MenuContent>
       ) : null}
     </Menu>

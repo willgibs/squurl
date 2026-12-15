@@ -133,7 +133,7 @@ const REFUSED: WatchedFolderFixture = {
   screenshots: false,
 };
 const CAPTURE_FOLDERS: Record<NonNullable<Capture["folders"]>, WatchedFolderFixture[]> = {
-  // One set to Move it to the Trash, one the screenshot folder with its line.
+  // One set to Move It to the Trash, one the screenshot folder with its line.
   two: [
     { ...SHOTS, after: "leave" },
     { ...LONG, after: "trash" },
@@ -156,7 +156,7 @@ const CAPTURE_FOLDERS: Record<NonNullable<Capture["folders"]>, WatchedFolderFixt
   }),
 };
 
-/** The iPhone set up: waiting for a first save, or "Last arrived 2 minutes ago · 14 saves". */
+/** The iPhone set up: waiting for a first save, or "Last arrived 2 minutes ago · 14 items". */
 function phoneFixture(state: Capture["phone"]): WatchedFolderFixture[] {
   if (state === "waiting") {
     const { lastArrivedAt: _, ...rest } = MOCK_PHONE_FOLDER;
@@ -189,9 +189,9 @@ const UPDATE_IDLE: UpdateState = {
 /** A version from a hostile feed: a direction override, a control character, 40 characters. */
 const HOSTILE_VERSION = `\u202E1.1\u0007${"9".repeat(34)}\u202C`;
 
-/** What the core says when it cannot read its list of connected apps (CONFLICT registry_unavailable). */
+/** What the core says when it cannot read its list of paired apps (CONFLICT registry_unavailable). */
 const REGISTRY_UNREADABLE =
-  "Squurl can't read its list of connected apps. Open Settings → Agents to fix it.";
+  "Squurl cannot read its list of paired apps. Open Settings › Agents to fix it.";
 
 const noReveal = () => Promise.resolve();
 
@@ -582,7 +582,7 @@ export const ActivityNarrow: Story = {
   tags: ["snap-width-720"],
 };
 
-/** R8-3 B: "Connect an app" beside Paired apps, with one app paired as the board draws. */
+/** R8-3 B: "Connect an App" beside Paired apps, with one app paired as the board draws. */
 const one = { apps: [{ ...claude, working: false }] };
 /** R8-3 B: the panel, Claude Desktop picked. */
 export const ConnectClaudeDesktop: Story = {
@@ -777,7 +777,7 @@ export const CaptureEmpty: Story = { args: { page: "capture", capture: {}, clock
 export const CaptureUnnamed: Story = {
   args: { page: "capture", capture: { folders: "unnamed", phone: "set" }, clock: CAPTURE_NOW },
 };
-/** Two folders: one set to Move it to the Trash, the screenshot folder with its line (SHOW WILL). */
+/** Two folders: one set to Move It to the Trash, the screenshot folder with its line (SHOW WILL). */
 export const CaptureTwoFolders: Story = {
   args: { page: "capture", capture: { folders: "two", phone: "set" }, clock: CAPTURE_NOW },
 };
@@ -799,7 +799,7 @@ export const CaptureAfterMenu: Story = {
     page: "capture",
     capture: { folders: "two", phone: "set" },
     clock: CAPTURE_NOW,
-    press: ["Leave it"],
+    press: ["Leave It"],
     until: "[role='menu']",
   },
 };
@@ -863,7 +863,7 @@ export const CaptureIphoneWaiting: Story = {
   args: { page: "capture", capture: { folders: "two", phone: "waiting" }, clock: CAPTURE_NOW },
 };
 
-/** After set-up, the code folded: "Last arrived 2 minutes ago · 14 saves" (SHOW WILL, dark). */
+/** After set-up, the code folded: "Last arrived 2 minutes ago · 14 items" (SHOW WILL, dark). */
 export const CaptureIphoneSet: Story = {
   args: { page: "capture", capture: { phone: "set" }, clock: CAPTURE_NOW },
 };

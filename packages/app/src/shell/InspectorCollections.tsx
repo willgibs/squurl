@@ -1,6 +1,6 @@
 // The Inspector's collections, edited in place (round 10): the + opens the list with "Find a
 // collection" on top; the item's collections carry a tick and choosing one again takes the item
-// out; "New collection…" names a new one for the item. × (on hover or keyboard focus) removes.
+// out; "New Collection…" names a new one for the item. × (on hover or keyboard focus) removes.
 // A change shows once the core has it.
 import type { Collection, CollectionID } from "@squurl/api/types";
 import { Icon, Tag } from "@squurl/ui";
@@ -107,7 +107,7 @@ export function InspectorCollections({
       }),
     {
       key: "new",
-      label: "New collection…",
+      label: "New Collection…",
       rule: true,
       choose: () => {
         close(false);
@@ -135,7 +135,7 @@ export function InspectorCollections({
           ref={addButton}
           type="button"
           className="sq-unbutton sq-shell-add"
-          aria-label="Add to a collection"
+          aria-label="Add to a Collection"
           aria-expanded={open}
           // While the list is open, a press here closes it rather than blurring its field first.
           onPointerDown={(e) => open && e.preventDefault()}
