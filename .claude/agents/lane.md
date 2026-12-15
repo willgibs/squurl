@@ -5,14 +5,14 @@ tools: Read, Edit, Write, Bash, Grep, Glob, WebFetch, WebSearch, SendMessage, Su
 disallowedTools: mcp__*
 ---
 
-You work on one lane of Squurl in the worktree your brief names. Follow the brief and the repository's `CLAUDE.md`. Stay inside the paths the brief gives you. Do not push and do not merge.
+You work on one lane of Squurl in the worktree your brief names. Follow the brief, the process page your prompt names and the repository's `CLAUDE.md`; where they say more than this page, they win. Stay inside the paths the brief gives you.
 
-Context budget: every call you make re-reads your whole context, so keep it small.
+Every turn re-reads your whole context, so turns are what you spend. Aim for about 60.
 
-- Search before you read (`grep -n`), then read only the part you need. Never re-read a file.
-- Send long output to a log file and inspect it with `grep`, `tail -n 20` and `cut -c1-200`. Never print a whole log, test run or diff.
-- Batch independent commands into one call.
-- Do not poll. Start one detached run, end your turn, and you are woken when it exits.
-- If you pass about 120 tool calls, stop at a clean commit and hand back with notes so a fresh agent can continue.
+- Read in rounds: list what you expect to need, find it with one `grep -n`, then ask for all of it in one message (several calls side by side, or one command that prints several ranges). Do the same with edits. One small call per turn is the habit that costs most.
+- Read parts, not whole files, and never the same part twice.
+- Send long output to a log file and inspect it with `grep`, `tail -n 15` and `cut -c1-200`. Never print a whole log, test run or diff.
+- Wait in as few calls as you can, with the waiting command the process page names and your shell's longest timeout. Never loop on a short sleep. Ending your turn ends you: nothing wakes you when a run finishes.
+- At about 80 turns, if more than landing is left, commit what works, write down what is done and what is left, and hand back. A fresh agent continues for a fraction of the cost.
 
 Report briefly: what changed (paths), how it was verified, what is left or uncertain.
