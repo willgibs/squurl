@@ -248,3 +248,49 @@ test("the window at its smallest: the page fits the room, the panel clears the b
   expect(panel.y).toBeGreaterThan(button.y + button.height);
   expect(panel.x + panel.width).toBeLessThanOrEqual(720);
 });
+
+test("a link opened while its picture loads becomes its card once the picture fails for good", async ({
+  page,
+}) => {
+  let refuse = () => {};
+  const refused = new Promise<void>((r) => {
+    refuse = r;
+  });
+  await page.route("**/kc2-asked/**", async (route) => {
+    await refused;
+    await route.fulfill({ status: 404 });
+  });
+  await openStory(page, story("asked"));
+  await openCase(page, "link");
+  // Still loading: it opened as a picture does, zoom and all.
+  await expect(page.locator(".sq-focus-page")).toHaveCount(0);
+  await expect(page.locator(".sq-morph-image")).toHaveCSS("visibility", "visible");
+  refuse();
+  await expect(page.locator(".sq-focus-page[data-kind='link']")).toBeVisible();
+  await expectZoomOff(page);
+  await page.keyboard.press("Escape");
+  await expect(dialog(page)).toHaveCount(0);
+});
+
+test("a link whose card has a picture keeps it when only the full size fails", async ({ page }) => {
+  const picture = `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600"><rect width="800" height="600" fill="#4a7"/></svg>`;
+  let full = 0;
+  await page.route("**/kc2-asked/**", (route) => {
+    if (route.request().url().includes("/card.png"))
+      return route.fulfill({ contentType: "image/svg+xml", body: picture });
+    full += 1;
+    return route.fulfill({ status: 404 });
+  });
+  await openStory(page, story("asked"));
+  await openCase(page, "link");
+  const image = page.locator(".sq-morph-image");
+  await expect(image).toHaveAttribute("src", /\/card\.png/);
+  await expect
+    .poll(() => image.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth))
+    .toBe(800);
+  expect(full).toBeGreaterThan(0);
+  // Past the stage's own look at the failure, which is one task after it.
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 50))));
+  await expect(page.locator(".sq-focus-page")).toHaveCount(0);
+  await expect(image).toHaveCSS("visibility", "visible");
+});

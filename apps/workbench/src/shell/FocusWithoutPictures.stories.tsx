@@ -33,6 +33,8 @@ interface Setup {
   browser?: boolean;
   /** The opened save's original is missing (MF1's panel wins). */
   missing?: boolean;
+  /** Links have addresses a test answers as it likes (late, failing). */
+  asked?: boolean;
 }
 
 declare global {
@@ -170,6 +172,10 @@ const mediaUrl: HostServices["mediaUrl"] = (it) => {
   return art(it);
 };
 
+/** A link's picture at an address of its own for each use, which the interaction test answers. */
+const askedUrl: HostServices["mediaUrl"] = (it, use) =>
+  it.kind === "url" ? `/kc2-asked/${it.id}/${use}.png` : mediaUrl(it, use);
+
 /** The mock's client, with chosen originals called missing. */
 function standIn(real: CoreClient, missing: Set<ItemID>): CoreClient {
   return {
@@ -237,7 +243,7 @@ function FocusPagesStory(setup: Setup): ReactElement {
     const missing = new Set<ItemID>(setup.missing && setup.open ? [ids[setup.open]] : []);
     const client = standIn(createCoreClient(inProcessTransport(library.connect())), missing);
     window.__focusWithoutPictures = { ids };
-    const host = storyHost({ mediaUrl }, !setup.browser);
+    const host = storyHost({ mediaUrl: setup.asked ? askedUrl : mediaUrl }, !setup.browser);
     return { client, ids, host };
   });
   const [driving, setDriving] = useState(true);
@@ -299,6 +305,8 @@ export const InspectorOver: Story = {
 export const VideoNoFrame: Story = { args: { open: "video" }, tags: ["no-snap"] };
 /** Nothing opened: the interaction test opens what it needs. */
 export const Closed: Story = { args: { open: null }, tags: ["no-snap"] };
+/** Links whose pictures a test holds, then refuses or answers. */
+export const Asked: Story = { args: { open: null, asked: true }, tags: ["no-snap"] };
 /** Any of the cases, chosen by hand. */
 export const Playground: Story = {
   tags: ["no-snap"],
