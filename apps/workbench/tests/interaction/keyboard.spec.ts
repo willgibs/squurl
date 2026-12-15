@@ -41,7 +41,7 @@ function mark(scope: Locator): Promise<string[]> {
 }
 
 /**
- * How the marked control `kb` is drawn: the outline, shadow and fill of it, its parent, what it
+ * How the marked control `kb` is drawn: the outline, shadow, fill and opacity of it, its parent, what it
  * holds and their pseudo-elements. Focus is visible when this differs with focus and without.
  */
 function drawn(page: Page, kb: string): Promise<string> {
@@ -50,7 +50,10 @@ function drawn(page: Page, kb: string): Promise<string> {
     if (!el) return "gone";
     return [el.parentElement, el, ...el.querySelectorAll("*")]
       .flatMap((p) => (p ? [null, "::before", "::after"].map((x) => getComputedStyle(p, x)) : []))
-      .map((s) => `${s.outlineStyle} ${s.outlineWidth} ${s.boxShadow} ${s.backgroundColor}`)
+      .map(
+        (s) =>
+          `${s.outlineStyle} ${s.outlineWidth} ${s.boxShadow} ${s.backgroundColor} ${s.opacity}`,
+      )
       .join("|");
   }, kb);
 }
@@ -341,6 +344,43 @@ test("Settings and its Agents page: every control reached, pages changed by keys
   await expect(search).toBeFocused();
 });
 
+test("every Settings page: every control reached", async ({ page, browserName }) => {
+  await page.clock.install();
+  await openStory(page, "app-settings-in-app--paired");
+  await page.keyboard.press("ControlOrMeta+,");
+  const settings = page.getByRole("dialog", { name: "Settings" });
+  await expect(settings.getByRole("heading", { level: 1 })).toBeFocused();
+  const pages = settings.getByRole("navigation").locator("a, button");
+  const count = await pages.count();
+  expect(count, "Settings pages").toBeGreaterThan(2);
+  for (let i = 0; i < count; i++) {
+    const name = (await pages.nth(i).textContent())?.trim() ?? "";
+    await test.step(name, async () => {
+      await tabTo(page, browserName, pages.nth(i));
+      await page.keyboard.press("Enter");
+      await expect(pages.nth(i)).toHaveAttribute("aria-current", "page");
+      await reachesAll(page, browserName, settings);
+    });
+  }
+});
+
+test("the Collections page: every control reached, Return opens a collection", async ({
+  page,
+  browserName,
+}) => {
+  await shell(page);
+  const collections = page.getByRole("link", { name: "Collections", exact: true });
+  await tabTo(page, browserName, collections);
+  await page.keyboard.press("Enter");
+  await expect(collections).toHaveAttribute("aria-current", "page");
+  await reachesAll(page, browserName, page.locator(".sq-shell"));
+  const first = page.getByRole("list", { name: "Collections" }).getByRole("link").first();
+  await tabTo(page, browserName, first);
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".sq-grid")).toBeVisible();
+  await expect(page.locator(".sq-collections")).toHaveCount(0);
+});
+
 test("the Agents popover: opened by Return, every control reached, Escape back to the acorn", async ({
   page,
   browserName,
@@ -408,10 +448,14 @@ test("Tab completes a suggestion once, then leaves the field; Shift-Tab always l
   await expect(search).not.toBeFocused();
 });
 
-/** The ring round a card (its ::before), as drawn: "none" when it is not there. */
+/** The ring round a card (its ::before) once its fade has ended: "none" when it is not there. */
 const cardRing = (target: Locator) =>
-  target.evaluate((el) => {
+  target.evaluate(async (el) => {
     const s = getComputedStyle(el, "::before");
+    // Read first, so that a fade focus has just begun is running; at its start it looks like none.
+    void s.opacity;
+    const fades = el.getAnimations({ subtree: true });
+    await Promise.all(fades.map((a) => a.finished.catch(() => undefined)));
     return Number(s.opacity) === 0 ? "none" : s.boxShadow;
   });
 
@@ -444,9 +488,35 @@ test("with the pointer alone no card wears the focus ring; the next key brings i
   await expect.poll(() => cardRing(page.locator(".sq-grid-card:focus"))).toMatch(/inset/);
 });
 
-test("samples opened by the pointer show no focus ring", async ({ page }) => {
-  await shell(page, "app-first-launch--empty");
-  await page.getByRole("button", { name: "Try the sample library" }).click();
-  await expect(card(page, 1)).toBeVisible();
-  expect(await cardRing(card(page, 1))).not.toMatch(/inset/);
+test("a key just before a click does not leave the ring on the card clicked", async ({ page }) => {
+  await shell(page);
+  await page.keyboard.press("ArrowRight");
+  await expect(page.locator(".sq-grid-card:focus")).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  const box = await card(page, 2).boundingBox();
+  if (!box) throw new Error("no card");
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await expect(card(page, 2)).toBeFocused();
+  // Polled: the ring the arrow drew fades out.
+  await expect.poll(() => cardRing(card(page, 2))).not.toMatch(/inset/);
+  await page.mouse.up();
 });
+
+// Each opens the samples in a new grid, which must know that the pointer came last.
+for (const from of ["the start", "the palette"] as const) {
+  test(`samples opened by the pointer from ${from} show no focus ring`, async ({ page }) => {
+    await shell(page, "app-first-launch--empty");
+    if (from === "the start") {
+      await page.getByRole("button", { name: "Try the sample library" }).click();
+    } else {
+      await page.keyboard.press("ControlOrMeta+k");
+      const palette = page.getByRole("dialog", { name: "Command palette" });
+      await expect(palette.getByRole("combobox")).toBeFocused();
+      await page.keyboard.type("sample");
+      await palette.getByRole("option", { name: "Try the sample library" }).click();
+    }
+    await expect(page.locator(".sq-grid-card:focus")).toHaveCount(1);
+    expect(await cardRing(page.locator(".sq-grid-card:focus"))).not.toMatch(/inset/);
+  });
+}

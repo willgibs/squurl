@@ -725,11 +725,11 @@
 .sq-shell .sq-grid-card[aria-selected="true"]::before {
   opacity: 1;
 }
-.sq-shell .sq-grid:not([data-by-pointer]) .sq-grid-card:focus-visible::before {
+.sq-shell:not([data-by-pointer]) .sq-grid-card:focus-visible::before {
   box-shadow: var(--sq-focus-ring);
   opacity: 1;
 }
-.sq-shell .sq-grid .sq-grid-card[aria-selected="true"]:focus-visible::before {
+.sq-shell .sq-grid-card[aria-selected="true"]:focus-visible::before {
   box-shadow: var(--sq-selection-ring), var(--sq-focus-halo);
 }
 .sq-grid-tick {

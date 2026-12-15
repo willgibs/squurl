@@ -626,18 +626,6 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
       if (ctl.key(e)) e.preventDefault();
     };
 
-    // Which input came last. A press focuses its card from script, which browsers count as keyboard
-    // focus, so :focus-visible alone would put the ring on a card that was only clicked.
-    const onPointerLast = () => {
-      el.dataset.byPointer = "";
-    };
-    const onKeyLast = (e: KeyboardEvent) => {
-      // A modifier held for a click is still the pointer's.
-      if (!["Meta", "Shift", "Control", "Alt"].includes(e.key)) delete el.dataset.byPointer;
-    };
-    win.addEventListener("pointerdown", onPointerLast, { capture: true });
-    win.addEventListener("keydown", onKeyLast, { capture: true });
-
     // Capture, so a press the handlers above ignore (another button) counts too; releases on the
     // window, since one can land outside the grid.
     el.addEventListener("pointerdown", onPointerInput, { capture: true });
@@ -654,8 +642,6 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
     win.addEventListener("keydown", onEscape, { capture: true });
     return () => {
       win.removeEventListener("keydown", onEscape, { capture: true });
-      win.removeEventListener("pointerdown", onPointerLast, { capture: true });
-      win.removeEventListener("keydown", onKeyLast, { capture: true });
       // A grid that goes mid-drag ends the drag: nothing is dropped.
       if (drag && last) finish(last, true);
       el.removeEventListener("pointerdown", onPointerInput, { capture: true });
