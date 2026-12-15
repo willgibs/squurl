@@ -165,6 +165,7 @@ import { usePictureCaptions } from "./usePictureCaptions.tsx";
 import { samplesHost, useRealCounts, useSampleLibrary } from "./useSampleLibrary.ts";
 import { type SearchClockOptions, useSearchConditions } from "./useSearchConditions.tsx";
 import {
+  type CardSize,
   type ColorSort,
   collectionOf,
   collectionView,
@@ -1438,7 +1439,8 @@ export function Shell({
 
   // An item's image, asked for again (a new address) each time its media becomes ready.
   const mediaOf = useCallback(
-    (r: Item, use: MediaUse) => withVersion(host.mediaUrl(r, use), store?.mediaVersion(r.id) ?? 0),
+    (r: Item, use: MediaUse, at?: CardSize) =>
+      withVersion(host.mediaUrl(r, use, at), store?.mediaVersion(r.id) ?? 0),
     [host, store],
   );
 
@@ -1451,7 +1453,7 @@ export function Shell({
     (id: ItemID, how: "open" | "go", known?: Item) => {
       const rec = known ?? recordOf(id);
       // The card's image stands in if the focus image cannot be shown.
-      const card = rec ? mediaOf(rec, "card") : undefined;
+      const card = rec ? mediaOf(rec, "card", size) : undefined;
       // A missing file has no full size to ask for (lane MF1): the card's image stands in.
       const gone = !samplesOpen.current && fileCheckNow.current?.isMissing(id);
       const src = rec ? ((gone ? card : mediaOf(rec, "focus")) ?? card ?? "") : "";
@@ -1469,7 +1471,7 @@ export function Shell({
         () => {},
       );
     },
-    [client, mediaOf, recordOf, takeFocusItem, announce],
+    [client, mediaOf, recordOf, takeFocusItem, announce, size],
   );
 
   // Focus that was in the focused view (or nowhere) goes back to the grid once the card is back
@@ -2410,7 +2412,8 @@ export function Shell({
     };
   }, [act, client, focusId, takeFocusItem, toast, manageTags]);
 
-  const imageOf = useCallback((r: Item) => mediaOf(r, "card"), [mediaOf]);
+  // The card size goes with the address: a host may serve Large a larger file (the samples).
+  const imageOf = useCallback((r: Item) => mediaOf(r, "card", size), [mediaOf, size]);
   // A save without a picture shows its own words, laid out for the card size (lane KC1).
   const wordsOf = useCallback((r: Item) => cardWordsOf(r, size), [size]);
   // The item's size as stated (0 by 0 when unknown; the zoom model sizes that itself, where the
