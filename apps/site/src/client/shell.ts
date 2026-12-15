@@ -62,6 +62,22 @@ function mountDemo(stage: HTMLElement, win: HTMLElement, src: string): void {
   // The pointer leaving, focus leaving (Tab, a click on the page) or Escape hands the window back.
   win.addEventListener("pointerleave", release);
   iframe.addEventListener("blur", release);
+  // Inert does not stop the app's own script: a focus() inside the frame takes the browser's focus
+  // with it, in WebKit and Chromium alike. The app does that after the keys have come back (a view
+  // closed with Escape hands focus to its grid when it settles, after the pointer may have left),
+  // and Space, the arrows and PageDown would go to an app nobody handed them to. The page takes
+  // them straight back, once the app's own script has finished (a microtask, before any key).
+  // WebKit needs both halves: after a hand-back it leaves no frame focused, so only the frame's
+  // window (this site's own page) hears the focus arrive; and the frame was never this page's
+  // focused element, so blurring it does nothing, while focusing this page's own view works.
+  iframe.addEventListener("load", () => {
+    iframe.contentWindow?.addEventListener("focus", () => {
+      if ("active" in win.dataset) return;
+      queueMicrotask(() => {
+        if (!("active" in win.dataset) && iframe.contentDocument?.hasFocus()) window.focus();
+      });
+    });
+  });
 
   addEventListener("message", (e: MessageEvent) => {
     if (e.origin !== location.origin || e.source !== iframe.contentWindow) return;

@@ -724,6 +724,45 @@ test("the app is inert until handed over; Escape closes what is open first; the 
   await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(y);
 });
 
+test("the app cannot take the keys back on its own: a view still closing as the pointer leaves leaves them with the page", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const frame = await demoFrame(page);
+  const box = await page.locator(".window").boundingBox();
+  if (!box) throw new Error("no window");
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 3);
+  await expect(page.locator(".window[data-active]")).toHaveCount(1);
+  await frame.locator("[role='option']").nth(1).dblclick();
+  await expect(frame.locator("aside[aria-label='Inspector']")).toBeVisible();
+
+  // Escape closes the view and the pointer leaves before it settles. When it settles, the app
+  // focuses its grid's card, and a focus() inside a frame takes the browser's focus with it.
+  type Counted = Window & { cardFocusedWhileInert?: number };
+  await frame.evaluate(() => {
+    document.addEventListener("focusin", (e) => {
+      const w = window as Counted;
+      if (
+        (e.target as Element).closest(".sq-grid-card") &&
+        (frameElement as HTMLIFrameElement).inert
+      )
+        w.cardFocusedWhileInert = (w.cardFocusedWhileInert ?? 0) + 1;
+    });
+  });
+  await page.evaluate(() => scrollTo(0, 0));
+  await page.keyboard.press("Escape");
+  await page.mouse.move(box.x + box.width / 2, Math.max(4, box.y - 40), { steps: 2 });
+  await expect(page.locator(".window[data-active]")).toHaveCount(0);
+  await expect
+    .poll(() => frame.evaluate(() => (window as Counted).cardFocusedWhileInert ?? 0))
+    .toBeGreaterThan(0);
+  await expect.poll(() => frame.evaluate(() => document.hasFocus())).toBe(false);
+  expect(await page.evaluate(() => document.activeElement?.tagName)).not.toBe("IFRAME");
+  const y = await page.evaluate(() => scrollY);
+  await page.keyboard.press("PageDown");
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(y);
+});
+
 test("Cmd+K in the handed-over app opens its palette; Escape closes it before giving the keys back", async ({
   page,
 }) => {
