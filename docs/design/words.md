@@ -10,7 +10,7 @@ How Squurl writes: the app, its menus and alerts, the command line, what agents 
 4. No contractions in a sentence. "Don’t Allow" stays: it is the Mac's own button.
 5. Title case for menu items, commands, buttons (and the tooltips and spoken names that repeat them), and the names of windows, pages and dialogs. "…" after a command that asks for more before it acts.
 6. Sentence case for everything else: section and field labels, switches, links, the site's headings, and a dialog's title that is a question ("Delete 3 items forever?").
-7. A sentence ends with a full stop. A label, a button, a title and a toast of one sentence do not.
+7. A sentence ends with a full stop, and so does a toast (the toast adds it: "Moved 3 items to Trash."). A label, a button, a title, a tooltip and a row of Activity do not.
 8. American English. Curly quotes and apostrophes, the real "…", an en dash in a range, digits for numbers, "1 picture" and "2 pictures", never "(s)". A path through menus uses "›".
 9. Time in a sentence: "just now", "1 minute ago", "5 minutes ago", "yesterday". Where it is tight: "now", "5 min ago".
 10. A sentence never promises what the app does not do.

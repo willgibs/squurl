@@ -191,7 +191,7 @@ test("Hidden and Trash do not light; a drop there adds to the library", async ({
     seeds: [22],
     steps: ["dragenter", "dragover", "drop"],
   });
-  await expect(page.getByText("Added 1 item", { exact: true })).toBeVisible();
+  await expect(page.getByText("Added 1 item.", { exact: true })).toBeVisible();
   await expect.poll(() => total(page)).toBe(before + 1);
 });
 

@@ -96,13 +96,23 @@ export function cleanToastText(text: string): string {
   return out.replaceAll("\u2068\u2069", "").replace(/ {2,}/gu, " ").trim();
 }
 
+/**
+ * A toast's words as drawn: cleaned, and a sentence, so they end with a full stop
+ * (docs/design/words.md). It is added here, once, because the same words are also a row or part
+ * of a longer sentence elsewhere; words that end a sentence already, or inside a name, are kept.
+ */
+function toastSentence(text: string): string {
+  const words = cleanToastText(text);
+  return !words || /[.!?\u2026][\u201d\u2019)\u2069]*$/u.test(words) ? words : `${words}.`;
+}
+
 const clean = (node: ReactNode): ReactNode =>
-  typeof node === "string" ? cleanToastText(node) : node;
+  typeof node === "string" ? toastSentence(node) : node;
 
 /** A description given as lines: each its own line under the title, the toast a line taller. */
 const linesOf = (node: ReactNode): string[] | null =>
   Array.isArray(node) && node.length > 0 && node.every((x) => typeof x === "string")
-    ? node.map((x: string) => cleanToastText(x))
+    ? node.map((x: string) => toastSentence(x))
     : null;
 
 const LINE = { overflow: "hidden", textOverflow: "ellipsis" } as const;

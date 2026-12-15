@@ -116,9 +116,9 @@ test("a drop that adds one and meets one is one toast, and its Undo undoes the a
   ]);
   const toast = page.locator(FRONT_TOAST);
   await expect(toast).toHaveCount(1);
-  await expect(toast.locator(".sq-toast-title")).toHaveText("Added 1 item");
+  await expect(toast.locator(".sq-toast-title")).toHaveText("Added 1 item.");
   await expect(toast.locator(".sq-toast-description")).toHaveText(
-    "Harborposter.png is already in your library",
+    "Harborposter.png is already in your library.",
   );
   await expect.poll(() => total(page)).toBe(before + 2);
   await toast.getByRole("button", { name: "Undo" }).click();
