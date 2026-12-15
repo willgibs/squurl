@@ -8,7 +8,8 @@
 # or browser folders), the app's own service: a socket client pairs and is approved through the
 # service, adds a file over the socket, and an Inbox entry is imported; the development extension's
 # token, origin list and Chrome manifest are checked. Prints a report and exits non-zero on any
-# failure. Leaves nothing running and removes the temporary folders.
+# failure. Leaves nothing running (a copy it started still running at the end fails the run) and
+# removes the temporary folders.
 # Then the Debug app, launched as a person launches it but on a temporary support folder
 # (SQUURL_SUPPORT): its name, one copy per folder, a signal during launch, and the window's frame
 # across quits (smoke-debug.sh).
@@ -50,6 +51,10 @@ snapshot() {
 }
 before="$(snapshot)"
 
+# Every process started below is stopped however the run ends, and one still running at the end
+# fails it (smoke-processes.sh).
+source "$(dirname "$0")/smoke-processes.sh"
+
 "$bin" --smoke &
 pid=$!
 # The app's own watchdog (ShellSmoke.watchdogSeconds, 1120 s) is longer than every inner wait at
@@ -84,4 +89,5 @@ else
   diff <(echo "$before") <(snapshot) | head -20 || true
   status=1
 fi
+none_left_running || status=1
 exit "$status"

@@ -15,7 +15,6 @@
 - A command's `mcp` flag is metadata: SquurlMCP's catalog builds the tools by hand.
 
 ## Mock core
-- `MockLibrary` starts with agent access off: a test or story whose agent writes needs `agentAccess: true`, or it hangs or fails `agents_off`.
 - The mock dedupes `items.add` by bytes: test pictures must differ (a PNG `tEXt` chunk with a number; `distinctPng`). A chunk keyed `Squurl text` is read as the picture's text.
 - The seeded library (seed 3) nests Motion inside Typography, already has a Posters collection, tags and memberships: pick fresh names and set state before counting.
 - Mock events arrive in a microtask: `await Promise.resolve()` before asserting.
@@ -26,5 +25,4 @@
 - `node packages/api/conformance/run.ts --stdio native/.build/debug/squurl <name>` plays scenarios whose name holds `<name>`, over stdio and the socket; build `squurl` first (`swift build --product squurl`).
 - The runner stops a scenario at its first failing step and cannot assert that an event did not arrive; prove absence in each core's unit tests.
 - An `await` step consumes the event it matched: one await per expected event.
-- A `save` is read after the step's own `expect`: compare a saved value in the next step.
 - On the socket the temporary home sits under `/var`, a link to `/private/var`: assert `displayPath`, not `path`.

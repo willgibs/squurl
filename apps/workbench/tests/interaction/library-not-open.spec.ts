@@ -1,4 +1,5 @@
 import { expect as baseExpect, type Page, test } from "@playwright/test";
+import { tabKey } from "../helpers/keys.ts";
 import { openStory } from "../helpers/story.ts";
 
 // A library that did not open (lane LO2): its title, its sentence and its actions; "Try again"
@@ -207,7 +208,7 @@ test("Tab reaches the screen's actions and never an inert part", async ({ page, 
   await expect(page.getByRole("alert")).toBeVisible();
   const reached = new Set<string>();
   for (let i = 0; i < 12; i++) {
-    await page.keyboard.press(browserName === "webkit" ? "Alt+Tab" : "Tab");
+    await page.keyboard.press(tabKey(browserName));
     const at = await page.evaluate(() => {
       const a = document.activeElement;
       return { inert: !!a?.closest("[inert]"), name: a?.textContent?.trim() ?? "" };

@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { FRONT_TOAST } from "../../../../packages/ui/src/components/toastFront.ts";
 import { openStory, remountStory } from "../helpers/story.ts";
 
 // "Text in image" (round 12, board 2) in WebKit and Chromium: Copy puts all of the text on the
@@ -35,8 +36,7 @@ const copyButton = (page: Page) => section(page).getByRole("button", { name: "Co
 const text = (page: Page) => section(page).locator(".sq-shell-image-text");
 const once = (page: Page) => section(page).getByText(ONCE);
 const copied = (page: Page) => page.evaluate(() => window.__copied);
-const toast = (page: Page, words: string) =>
-  page.locator(".sq-toast:not([data-limited]):not([data-ending-style])", { hasText: words });
+const toast = (page: Page, words: string) => page.locator(FRONT_TOAST, { hasText: words });
 /** How many times the app has asked the core for a picture's text. */
 const reads = (page: Page) =>
   page.evaluate(

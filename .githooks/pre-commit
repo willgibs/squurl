@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Format staged files, then scan the staged diff for secrets.
+# Format staged files, refuse raw invisible characters in them, then scan the staged diff for secrets.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
@@ -24,4 +24,5 @@ if [ "${#swift[@]}" -gt 0 ]; then
   git add -- "${swift[@]}"
 fi
 
+node scripts/invisible-chars.mjs --staged
 gitleaks protect --staged --no-banner --redact

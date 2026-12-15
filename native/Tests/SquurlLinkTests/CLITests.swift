@@ -231,7 +231,7 @@ func serve(_ peer: Peer, _ answer: (String, [String: Any]) -> String?) {
     }
 
     @Test func searchPrintsAHostileTitleAsInertText() async throws {
-        let hostile = #"Nice\u001b[2A\u001b]0;pwned\u0007\r\u009b31mRed‮\u0008\nEnd\tTab"#
+        let hostile = #"Nice\u001b[2A\u001b]0;pwned\u0007\r\u009b31mRed\#u{202E}\u0008\nEnd\tTab"#
         let app = try FakeApp { peer, _ in
             serve(peer) { command, params in
                 switch command {

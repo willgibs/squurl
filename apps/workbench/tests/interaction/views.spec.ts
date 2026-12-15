@@ -1,4 +1,5 @@
 import { expect as baseExpect, type Page, test } from "@playwright/test";
+import { tabKey } from "../helpers/keys.ts";
 import { openStory, remountStory } from "../helpers/story.ts";
 
 // The library's views and order (board R11-2, as chosen): the View menu's order and kinds, the
@@ -502,7 +503,7 @@ test("after the card leaves, focus is not lost to the page body", async ({ page 
 test("the rail's rows by keyboard, in order, with their names", async ({ page, browserName }) => {
   await openStory(page, "app-views--inbox-open");
   await settle(page);
-  const tab = browserName === "webkit" ? "Alt+Tab" : "Tab";
+  const tab = tabKey(browserName);
   const views = page.getByRole("navigation", { name: "Library views" });
   await views.getByRole("link", { name: "All", exact: true }).focus();
   const names: string[] = [];

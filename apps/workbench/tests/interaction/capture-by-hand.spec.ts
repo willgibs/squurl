@@ -3,6 +3,7 @@
 // takes all back), the rows that never light, and a run of arrivals said by one toast. Drags and
 // pastes are the page's own events with built DataTransfer objects: nothing reaches the system.
 import { expect as baseExpect, type Page, test } from "@playwright/test";
+import { FRONT_TOAST } from "../../../../packages/ui/src/components/toastFront.ts";
 import { openStory } from "../helpers/story.ts";
 
 test.describe.configure({ timeout: 180_000 });
@@ -82,7 +83,6 @@ async function carry(page: Page, c: Carry): Promise<void> {
 
 const ROW = ".sq-shell-rail .sq-rail-row";
 /** The toast in front: not replaced by a newer one, not leaving. */
-const FRONT = ".sq-toast:not([data-limited]):not([data-ending-style])";
 
 test.beforeEach(async ({ page }) => {
   await openStory(page, STORY);
@@ -171,7 +171,7 @@ test("files on a collection's row are filed, duplicates too, and one Undo takes 
   await expect(page.getByText("Added 2 items to Interiors")).toBeVisible();
   await expect.poll(() => countOf(page, "Interiors")).toBe(before + 2);
   expect(await total(page)).toBe(all + 1);
-  await page.locator(FRONT).getByRole("button", { name: "Undo" }).click();
+  await page.locator(FRONT_TOAST).getByRole("button", { name: "Undo" }).click();
   await expect.poll(() => countOf(page, "Interiors")).toBe(before);
   await expect.poll(() => total(page)).toBe(all);
 });
@@ -246,7 +246,7 @@ test("files anywhere on an open collection's grid are filed into it", async ({ p
   await carry(page, { over: ".sq-shell-grid", seeds: [41], steps: ["drop"] });
   await expect(page.getByText("Added 1 item to Interiors")).toBeVisible();
   await expect.poll(() => countOf(page, "Interiors")).toBe(before + 1);
-  await page.locator(FRONT).getByRole("button", { name: "Undo" }).click();
+  await page.locator(FRONT_TOAST).getByRole("button", { name: "Undo" }).click();
   await expect.poll(() => countOf(page, "Interiors")).toBe(before);
 });
 
@@ -279,7 +279,7 @@ test("a run of arrivals is one toast that counts up; Show opens the Inbox with t
   await expect(page.getByText("3 pictures arrived from iPhone")).toBeVisible();
   await expect(page.locator(".sq-toast:not([data-ending-style])")).toHaveCount(1);
   // Show acts once on a double click, and its toast then goes.
-  await page.locator(FRONT).getByRole("button", { name: "Show" }).dblclick();
+  await page.locator(FRONT_TOAST).getByRole("button", { name: "Show" }).dblclick();
   await expect(page.getByRole("link", { name: /^Inbox/ })).toHaveAttribute("aria-current", "page");
   await expect
     .poll(() => page.locator(".sq-shell-grid [role='option'][aria-selected='true']").count())

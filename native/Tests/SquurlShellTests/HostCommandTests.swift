@@ -127,7 +127,7 @@ func json(_ object: [String: Any]) -> String {
 @MainActor @Suite struct CopyTextTests {
     @Test(arguments: [
         "a", "https://example.com/a", "line one\nline two", "tab\there", "zero\u{200B}width",
-        "right\u{202E}left", "emoji 👩‍👩‍👧", "\u{0}\u{7}\u{1B}[31m",
+        "right\u{202E}left", "emoji 👩\u{200D}👩\u{200D}👧", "\u{0}\u{7}\u{1B}[31m",
         String(repeating: "x", count: 5_000),
         String(repeating: "x", count: HostInput.maxText),
         String(repeating: "é", count: HostInput.maxText),
@@ -515,7 +515,7 @@ func json(_ object: [String: Any]) -> String {
         let lines = Array(repeating: "line", count: 400).joined(separator: "\\n")
         native.licensesFile = try file(
             dir,
-            #"{"packages":[{"name":"\#(long)","version":"1\u0007‮","license":"​X","text":"\#(lines)"}]}"#
+            #"{"packages":[{"name":"\#(long)","version":"1\u0007\#u{202E}","license":"\#u{200B}X","text":"\#(lines)"}]}"#
         )
         let (answer, ok) = await ask(native)
         #expect(ok)

@@ -55,7 +55,7 @@ test("an apostrophe that carries a mark is escaped like any other", () => {
 const paths = [
   odd,
   "/Applications/Squurl.app/Contents/Helpers/squurl",
-  `/Users/x/My "Apps" $HOME \`id\` \\ it's\n\t\u0001\u007f é/Squurl.app/Contents/Helpers/squurl`,
+  `/Users/x/My "Apps" $HOME \`id\` \\ it's\n\t\u0001\u007f\u2028é/Squurl.app/Contents/Helpers/squurl`,
   marked,
 ];
 

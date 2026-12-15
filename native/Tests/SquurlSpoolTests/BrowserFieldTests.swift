@@ -41,7 +41,7 @@ import Testing
         let long = "\"" + String(repeating: "chrome", count: 200) + "\""
         for odd in [
             #""firefox""#, "7", "null", #"["chrome"]"#, #""CHROME""#, #"" chrome""#,
-            #""chrome\n""#, #""chrome\u0000""#, #""‮chrome""#, #""chrome​""#,
+            #""chrome\n""#, #""chrome\u0000""#, #""\#u{202E}chrome""#, #""chrome\#u{200B}""#,
             #""сhrome""#, long,
         ] {
             let text = String(decoding: plain, as: UTF8.self).replacing(

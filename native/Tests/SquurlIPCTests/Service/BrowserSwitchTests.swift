@@ -495,7 +495,7 @@ import Testing
         let long = "\"" + String(repeating: "chrome", count: 200) + "\""
         let odd = [
             "7", "true", "null", #"["chrome"]"#, #""CHROME""#, #""chrome\n""#, #""chrome\u0000""#,
-            #""‮chrome""#, #""chrome​""#, #""сhrome""#, long,
+            #""\#u{202E}chrome""#, #""chrome\#u{200B}""#, #""сhrome""#, long,
         ]
         for value in odd {
             let line = Data(

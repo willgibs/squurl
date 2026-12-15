@@ -6,7 +6,7 @@ import { Inspector } from "./Inspector.tsx";
 import { tagName } from "./labels.ts";
 
 // A name an agent or an import chose: a bidi override, a zero-width space and far too long.
-const HOSTILE = `‮gnp.exe​ ${"x".repeat(300)}`;
+const HOSTILE = `\u202Egnp.exe\u200B ${"x".repeat(300)}`;
 
 const item = {
   id: "itm_01",
@@ -44,14 +44,14 @@ const render = (it: Item = item) =>
 describe("tag names", () => {
   it("are cleaned and cut like any untrusted name", () => {
     const name = tagName({ name: HOSTILE });
-    expect(name).not.toMatch(/[‮​]/u);
+    expect(name).not.toMatch(/[\u202E\u200B]/u);
     expect(name.startsWith("gnp.exe")).toBe(true);
     expect(Array.from(name).length).toBeLessThanOrEqual(60);
-    expect(tagName({ name: "​ " })).toBe("Tag");
+    expect(tagName({ name: "\u200B " })).toBe("Tag");
   });
 
   it("never cut through an emoji or a combining mark, and fall back when nothing is left", () => {
-    const family = "👨‍👩‍👧";
+    const family = "👨\u200D👩\u200D👧";
     for (const tail of [family, "é", "🇫🇷"]) {
       const name = tagName({ name: `${"x".repeat(58)}${tail.repeat(5)}` });
       expect(name.endsWith("…")).toBe(true);
@@ -65,7 +65,7 @@ describe("tag names", () => {
 
   it("reach the Inspector only cleaned", () => {
     const html = render();
-    expect(html).not.toMatch(/[‮​]/u);
+    expect(html).not.toMatch(/[\u202E\u200B]/u);
     expect(html).not.toContain("x".repeat(250));
     expect(html).toContain(tagName({ name: HOSTILE }));
   });
@@ -115,7 +115,7 @@ describe("a link's address", () => {
     expect(html).toContain("Found on");
     expect(html).toContain("><bdi>journal.example.org</bdi></a>");
     expect(html).toContain('href="https://www.journal.example.org/2026/11/notes"');
-    expect(html).not.toMatch(/[‮​]/u);
+    expect(html).not.toMatch(/[\u202E\u200B]/u);
   });
 
   it("falls back to Source for a link with no address of its own", () => {

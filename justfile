@@ -85,11 +85,12 @@ test: resolve-native
 notices:
     node scripts/notices.mjs
 
-# Formatting, lint, types, AppKit boundary and secret scan.
+# Formatting, lint, types, raw invisible characters, AppKit boundary and secret scan.
 lint:
     node packages/api/codegen/main.ts --check
     node scripts/notices.mjs --check
     node scripts/provenance-check.mjs
+    node scripts/invisible-chars.mjs
     node scripts/icons.ts --check
     pnpm exec biome check .
     pnpm run typecheck

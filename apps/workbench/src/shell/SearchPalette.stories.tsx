@@ -33,7 +33,7 @@ declare global {
  * look-alike letter (the Cyrillic "о" of "nоtice"), a line break.
  */
 const HOSTILE_READING =
-  "‮HARBOR​ ⁦evil⁩\u0007 n\u043etice\nkeep out of the harbor wall and the lock gates between midnight and dawn, by order of the port authority, under penalty";
+  "\u202EHARBOR\u200B \u2066evil\u2069\u0007 n\u043etice\nkeep out of the harbor wall and the lock gates between midnight and dawn, by order of the port authority, under penalty";
 
 interface Setup {
   /** Titles set on the first images, and the texts the next ones read. */

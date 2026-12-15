@@ -1,4 +1,5 @@
 import { expect as baseExpect, type Page, test } from "@playwright/test";
+import { tabKey } from "../helpers/keys.ts";
 import { openStory } from "../helpers/story.ts";
 
 // The note at the foot of the rail while many pictures wait to be read (board R12-2, w9).
@@ -177,8 +178,7 @@ test("focus on Trash stays there when the note goes, and Tab never lands in the 
   page,
   browserName,
 }) => {
-  // WebKit reaches links with Option-Tab, as Safari does.
-  const tab = browserName === "webkit" ? "Alt+Tab" : "Tab";
+  const tab = tabKey(browserName);
   await openStory(page, "app-reading--quiet");
   await setPending(page, 150);
   await expect(note(page)).toBeVisible();

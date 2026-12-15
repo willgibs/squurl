@@ -1,4 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
+import { FRONT_TOAST } from "../../../../packages/ui/src/components/toastFront.ts";
+import { tabKey } from "../helpers/keys.ts";
 import { openStory } from "../helpers/story.ts";
 
 // The Inspector's Palette (round 10, board 3) in WebKit and Chromium: a swatch copies its value by
@@ -52,7 +54,7 @@ test("a refused copy says so with the app's toast, and nothing says it was copie
     window.__refuseCopy = true;
   });
   await swatch(page, "#F05A28").click();
-  const failed = page.locator(".sq-toast:not([data-limited]):not([data-ending-style])", {
+  const failed = page.locator(FRONT_TOAST, {
     hasText: "Could not copy.",
   });
   await expect(failed).toBeVisible();
@@ -117,7 +119,7 @@ test("Tab reaches the next swatch and Return copies it", async ({ page, browserN
   await swatch(page, "#EDE6D8").focus();
   await page.keyboard.press("Enter");
   await expect.poll(() => copied(page)).toEqual(["#EDE6D8"]);
-  await page.keyboard.press(browserName === "webkit" ? "Alt+Tab" : "Tab");
+  await page.keyboard.press(tabKey(browserName));
   await expect(swatch(page, "#1F2A44")).toBeFocused();
   await page.keyboard.press("Enter");
   await expect.poll(() => copied(page)).toEqual(["#EDE6D8", "#1F2A44"]);

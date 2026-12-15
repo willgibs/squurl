@@ -1116,7 +1116,7 @@ test("Connect an app: a text of 100,000 characters with a direction override kee
   await expect(code).not.toHaveAttribute("data-loading");
   const shown = await code.evaluate((el) => ({
     length: el.textContent?.length ?? 0,
-    override: el.textContent?.includes("‮") ?? false,
+    override: el.textContent?.includes("\u202E") ?? false,
     markup: el.children.length,
   }));
   // Shown whole and exactly (the override stays in the text it copies), as text.

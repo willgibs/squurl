@@ -115,7 +115,8 @@ extension LibraryStore {
     /// The `items` columns ingest owns: an add writes its first guess (the header probe's size,
     /// which can run out of time, the extension's type) and ingest the truth. They are facts of
     /// the stored file, never edits, so undoing the add must not refuse because ingest has
-    /// filled them in (`checkInsertedRowsUnchanged`). Keep in step with the writes below.
+    /// filled them in (`checkInsertedRowsUnchanged`). Keep in step with the writes below: a new
+    /// `items` column that ingest writes is added here, or undoing an add refuses with a conflict.
     static let ingestOwnedItemColumns: Set<String> = [
         "width", "height", "mime", "byte_size", "duration", "kind", "ingest_state", "placeholder",
     ]
@@ -140,7 +141,8 @@ extension LibraryStore {
     /// Tables only ingest and picture analysis write (`recordAppearance`, `recordAnalysis`;
     /// `item_text` has no other writer yet). Their rows enter history only as part
     /// of an item's delete or restore, and ingest may rewrite them afterwards (a regenerate),
-    /// so undoing a restore never compares them either.
+    /// so undoing a restore never compares them either. A new table that ingest or analysis
+    /// writes is added here, or undoing a restore refuses with a conflict.
     static let ingestOwnedTables: Set<String> = [
         "item_colors", "item_text", "item_analysis", "embeddings",
     ]

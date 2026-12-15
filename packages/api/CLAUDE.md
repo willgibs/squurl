@@ -11,11 +11,11 @@ The Core API contract. Zod schemas here are the single source of truth for every
 - Queries are windowed: `items.query` returns a total, a page of `[id, width, height, color]` rows and a cursor; full records are fetched only for what is on screen.
 - Conventions (patches, cursors, errors, timestamps, page size) and how to add a command: `README.md`.
 - Stable ids, a revision on every row, a change feed with cursors, and external references (system plus external id) support sync and idempotent imports.
-- Names are plain. Themed words (Cache, Forage, Kernel) stay in the UI copy, not in command names, until Checkpoint 1 confirms them.
+- Names are plain. A themed word belongs in the interface's copy, never in a command name.
 
 ## Conformance
 
-`conformance/` holds scenarios that run against the mock core, the real core headless (`squurl rpc --stdio`) and the MCP shim. A command without a scenario is not done.
+`conformance/` holds scenarios played against the mock core (in Vitest), the real core headless (`squurl rpc --stdio`) and the app's service over its socket (`conformance/run.ts`). A command without a scenario is not done.
 
 ## Version
 

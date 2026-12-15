@@ -219,6 +219,8 @@ export class MockLibrary {
     this.id = this.ids.make("lib", this.createdAt) as LibraryID;
     this.epoch = this.ids.make("ep", this.createdAt).slice(3, 15).toLowerCase();
     this.root = `/mock/${this.id}.squurllibrary`;
+    // Off, as the product starts: a story or test whose agent writes passes `agentAccess: true`,
+    // or its writes are refused `agents_off` and it hangs waiting for the library to settle.
     this.service = new MockService(this, { agentAccess: options.agentAccess ?? false });
     const given = options.library
       ? seedGiven(this.tables, this.ids, options.library, this.clock)

@@ -130,7 +130,7 @@ describe("building requests", () => {
       page,
       "https://例え.テスト/パス?q=値#フラグメント",
       "http://[::1]:8080/a b",
-      "https://example.com/‮gnp.exe",
+      "https://example.com/\u202Egnp.exe",
       "HTTPS://EXAMPLE.COM:443/%zz",
       "https://user:secret@example.com/x",
       "http://192.168.1.1/",
@@ -208,13 +208,13 @@ describe("building requests", () => {
   });
 
   test("titles are plain text, capped at 500 code points", () => {
-    expect(cleanTitle("a\u0000b\nc‮d e⁦f")).toBe("a b c d e f");
+    expect(cleanTitle("a\u0000b\nc\u202Ed\u2028e\u2066f")).toBe("a b c d e f");
     expect(cleanTitle("   ")).toBeUndefined();
     expect(cleanTitle({ toString: () => "x" })).toBeUndefined();
     const emoji = "😀".repeat(600);
     expect(Array.from(cleanTitle(emoji) ?? "")).toHaveLength(MAX_TITLE_CODE_POINTS);
     // Family emoji keep their joiners.
-    expect(cleanTitle("👨‍👩‍👧")).toBe("👨‍👩‍👧");
+    expect(cleanTitle("👨\u200D👩\u200D👧")).toBe("👨\u200D👩\u200D👧");
   });
 
   test("lone surrogates and huge titles are handled", () => {

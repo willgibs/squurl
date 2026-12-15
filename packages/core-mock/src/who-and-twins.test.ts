@@ -254,11 +254,11 @@ test("a long client name is listed within the contract, never cut inside a chara
 test("a name that ends mid-character at 120 units keeps only whole characters, as Swift does", () => {
   // Expected values are what Swift's `ActivitySentence.prefixUnits(_:120)` gives for each.
   const a = "a".repeat(119);
-  expect(prefixUnits(`${a}\u{1F469}‍\u{1F469}‍\u{1F467}`, 120)).toBe(a);
+  expect(prefixUnits(`${a}\u{1F469}\u200D\u{1F469}\u200D\u{1F467}`, 120)).toBe(a);
   expect(prefixUnits(`${a}é̂̃`, 120)).toBe(a);
   expect(prefixUnits(`${"a".repeat(118)}éx`, 120)).toBe(`${"a".repeat(118)}é`);
-  expect(prefixUnits("‮ab‬".repeat(40), 120)).toBe("‮ab‬".repeat(30));
-  expect(prefixUnits("x​⁠﻿".repeat(40), 120)).toBe("x​⁠﻿".repeat(30));
+  expect(prefixUnits("\u202Eab\u202C".repeat(40), 120)).toBe("\u202Eab\u202C".repeat(30));
+  expect(prefixUnits("x\u200B\u2060\uFEFF".repeat(40), 120)).toBe("x\u200B\u2060\uFEFF".repeat(30));
   expect(prefixUnits("\u{1F1EB}\u{1F1F7}".repeat(40), 120)).toBe("\u{1F1EB}\u{1F1F7}".repeat(30));
   expect(prefixUnits("a".repeat(120), 120)).toBe("a".repeat(120));
 });

@@ -4,6 +4,9 @@
 // core), then every scenario, service layer included, with the real app-level service over the
 // real socket (adapters/socket.ts). The mock plays them too, in Vitest
 // (packages/core-mock/src/conformance.test.ts).
+// Two rules of a step that cost time when forgotten: its `save` is read after its own `expect`, so
+// a saved value is compared in the next step, not this one; and an `await` consumes the event it
+// matched, so a second `await` for the same event waits for a newer one.
 import { socketAdapter } from "./adapters/socket.ts";
 import { stdioAdapter } from "./adapters/stdio.ts";
 import {

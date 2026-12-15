@@ -234,7 +234,7 @@ test("the card menu offers Restore, Delete Forever…, Open and Copy link addres
     return id === undefined ? "" : (ctl?.records?.get(id)?.title ?? "");
   });
   await menu.getByRole("menuitem", { name: "Delete Forever…" }).click();
-  const name = title ? `Delete “⁨${title}⁩” forever?` : "Delete this item forever?";
+  const name = title ? `Delete “\u2068${title}\u2069” forever?` : "Delete this item forever?";
   await expect(page.getByRole("dialog", { name })).toBeVisible();
 });
 

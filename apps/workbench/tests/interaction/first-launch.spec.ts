@@ -3,6 +3,7 @@
 // person's library is one mock core and whose `sampleLibrary` makes a fresh second one. Drags and
 // pastes are the page's own events with built DataTransfer objects: nothing reaches the system.
 import { expect as baseExpect, type Page, test } from "@playwright/test";
+import { FRONT_TOAST } from "../../../../packages/ui/src/components/toastFront.ts";
 import { openStory } from "../helpers/story.ts";
 
 test.describe.configure({ timeout: 180_000 });
@@ -24,8 +25,7 @@ const realCount = (page: Page) =>
     });
     return r?.total ?? -1;
   });
-const front = (page: Page) =>
-  page.locator(".sq-toast:not([data-limited]):not([data-ending-style])").first();
+const front = (page: Page) => page.locator(FRONT_TOAST).first();
 
 async function open(page: Page, name: string): Promise<void> {
   await openStory(page, story(name));

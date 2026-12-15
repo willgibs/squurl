@@ -131,7 +131,7 @@ export {
   TagsPage,
   type TagsPageProps,
 } from "./components/TagsPage.tsx";
-export { createToastManager, ToastProvider, useToast } from "./components/Toast.tsx";
+export { createToastManager, FRONT_TOAST, ToastProvider, useToast } from "./components/Toast.tsx";
 export { Tooltip, TooltipProvider } from "./components/Tooltip.tsx";
 export {
   cleanUntrustedText,

@@ -194,7 +194,8 @@ import Testing
         // 111 UTF-16 units, then a family emoji of 11 across the cut at 120; 113 characters, so
         // the session takes it.
         let name =
-            "\u{202E}\u{07}\u{200B}" + String(repeating: "\u{0430}", count: 108) + "👩‍👩‍👧‍👦x"
+            "\u{202E}\u{07}\u{200B}" + String(repeating: "\u{0430}", count: 108)
+            + "👩\u{200D}👩\u{200D}👧\u{200D}👦x"
         let agent = try await h.session(.agent, name: name)
         let id = try #require(try await app.notes(["trashed by a hostile name"]).first)
         let trashed = try await agent.send("items.trash", ["ids": [id]])
