@@ -84,10 +84,13 @@ export function linesFor(h: number, clear: boolean, used = 0): number {
   return Math.max(1, Math.floor((h - PAD - (clear ? CLEAR : PAD) - used) / LINE));
 }
 
-/** A file name cut in its middle to about two lines of a card `w` wide: its extension stays. */
-export function nameFor(name: string, w: number): string {
-  return middle(name, Math.max(8, Math.floor((w - 2 * PAD) / CHAR_W)) * 2);
+/** A file name cut in its middle to about `lines` lines of a card `w` wide: its extension stays. */
+export function nameFor(name: string, w: number, lines = 2): string {
+  return middle(name, Math.max(8, Math.floor((w - 2 * PAD) / CHAR_W)) * lines);
 }
+
+/** The Small row's glyph, its gap and the tick's clear at the row's end. */
+const SMALL_GLYPH = 16 + 6 + 16;
 
 function Words({
   t,
@@ -106,7 +109,8 @@ function Words({
     return (
       <div className="sq-card-words-row">
         <Icon icon={KIND_ICONS[t.kind === "note" ? "note" : t.glyph]} size={16} />
-        <span>{oneLine(t)}</span>
+        {/* A file keeps its extension here too: its middle is cut to the one line. */}
+        <span>{t.kind === "file" ? nameFor(t.name, w - SMALL_GLYPH, 1) : oneLine(t)}</span>
       </div>
     );
   }

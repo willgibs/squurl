@@ -127,6 +127,9 @@ describe("the card's lines", () => {
     expect(cut.endsWith(".mkv")).toBe(true);
     expect(cut).toContain("…");
     expect(nameFor("reel.mkv", 260)).toBe("reel.mkv");
+    const one = nameFor(name, 180 - 38, 1);
+    expect(one.length).toBeLessThanOrEqual(16);
+    expect(one.endsWith(".mkv")).toBe(true);
   });
 
   it("fits whole lines to the card, keeping a captioned card's bottom clear", () => {
