@@ -1,4 +1,5 @@
 import AppKit
+import SquurlIPC
 import Synchronization
 import WebKit
 
@@ -15,6 +16,17 @@ import WebKit
 /// posted event.
 @MainActor
 public enum ShellPictures {
+    /// Whether a debug build was given its support folder (SQUURL_SUPPORT): the run never opens
+    /// the person's own. Always false in a release build.
+    nonisolated public static var supportNamed: Bool {
+        #if DEBUG
+            !(ProcessInfo.processInfo.environment[
+                DebugOverride.support.description] ?? "").isEmpty
+        #else
+            false
+        #endif
+    }
+
     /// One window width the states are drawn at.
     struct Width {
         var name: String

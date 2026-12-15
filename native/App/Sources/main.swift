@@ -28,8 +28,8 @@ let smoke = CommandLine.arguments.contains("--smoke")
     let pictures: URL? = nil
     let offScreen = false
 #endif
-if pictures != nil, (ProcessInfo.processInfo.environment["SQUURL_SUPPORT"] ?? "").isEmpty {
-    print("pictures: FAIL --pictures runs only on a support folder named by SQUURL_SUPPORT")
+if pictures != nil, !ShellPictures.supportNamed {
+    print("pictures: FAIL --pictures runs only on a support folder of its own (see pictures.sh)")
     exit(64)
 }
 // `--bench`, `--bench-launch`, `--bench-ingest <folder>` and `--bench-window`: the app's half of
