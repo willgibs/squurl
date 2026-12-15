@@ -218,7 +218,8 @@ extension LibraryStore {
                 let type = UTType(mimeType: mime)
                 let nameExt = fileName.map { ($0 as NSString).pathExtension.lowercased() } ?? ""
                 let ext = type?.preferredFilenameExtension ?? nameExt
-                row["kind"] = .text(Self.kind(for: type ?? UTType(filenameExtension: ext)).rawValue)
+                let kind = Self.kind(for: type ?? UTType(filenameExtension: ext), ext: ext)
+                row["kind"] = .text(kind.rawValue)
                 row["mime"] = .text(mime)
                 row["original_name"] = .of(fileName)
                 row["ext"] = .of(ext.isEmpty ? nil : ext)
@@ -258,8 +259,8 @@ extension LibraryStore {
                 let digest = try await Self.fileWork { try file.sha256() }
                 let ext = source.pathExtension.lowercased()
                 let type = UTType(filenameExtension: ext)
-                row["kind"] = .text(Self.kind(for: type).rawValue)
-                row["mime"] = .of(type?.preferredMIMEType)
+                row["kind"] = .text(Self.kind(for: type, ext: ext).rawValue)
+                row["mime"] = .of(Self.mime(for: type, ext: ext))
                 row["original_name"] = .text(url.lastPathComponent)
                 row["ext"] = .of(ext.isEmpty ? nil : ext)
                 row["byte_size"] = .int(file.size)

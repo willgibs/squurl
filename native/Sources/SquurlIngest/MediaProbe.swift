@@ -95,8 +95,12 @@ public enum MediaProbe {
             ?? false
         let namedVideo =
             hint?.conforms(to: .movie) == true || hint?.conforms(to: .video) == true
+        // A container the system may have no movie type for (mkv) is tried as a video but
+        // kept when nothing here can read it: the item is a video by its name.
+        let container = VideoContainers.names(url.pathExtension)
         let mayBeVideo =
-            namedVideo || hint == nil || hint?.conforms(to: .audiovisualContent) == true
+            namedVideo || container || hint == nil
+            || hint?.conforms(to: .audiovisualContent) == true
 
         if let result = try await IngestExecutor.run(
             limit: limit,
@@ -124,7 +128,9 @@ public enum MediaProbe {
         }
         if namedImage { throw IngestError.unreadable("not a recognised image") }
         return ProbeResult(
-            mediaClass: .other, mime: hint?.preferredMIMEType ?? "application/octet-stream",
+            mediaClass: .other,
+            mime: VideoContainers.mime(forExtension: url.pathExtension, type: hint)
+                ?? "application/octet-stream",
             byteSize: size, width: 0, height: 0, duration: nil, frameCount: 1)
     }
 
@@ -211,6 +217,13 @@ public enum MediaProbe {
             ])
     }
 
+    /// The MIME type the file's name gives, a video container's included.
+    private static func namedMIME(_ url: URL) -> String? {
+        let ext = url.pathExtension.lowercased()
+        let type = UTType(filenameExtension: ext)
+        return VideoContainers.mime(forExtension: ext, type: type)
+    }
+
     private static func video(_ url: URL, size: Int64) async throws -> ProbeResult {
         let asset = isolatedAsset(url)
         do {
@@ -219,7 +232,7 @@ public enum MediaProbe {
                 // Readable, but audio only: keep it, with no preview.
                 return ProbeResult(
                     mediaClass: .other,
-                    mime: UTType(filenameExtension: url.pathExtension)?.preferredMIMEType,
+                    mime: namedMIME(url),
                     byteSize: size, width: 0, height: 0, duration: nil, frameCount: 1)
             }
             let (natural, transform) = try await track.load(.naturalSize, .preferredTransform)
@@ -230,7 +243,7 @@ public enum MediaProbe {
             }
             return ProbeResult(
                 mediaClass: .video,
-                mime: UTType(filenameExtension: url.pathExtension)?.preferredMIMEType
+                mime: namedMIME(url)
                     ?? "video/mp4",
                 byteSize: size, width: Int(abs(rect.width).rounded()),
                 height: Int(abs(rect.height).rounded()),

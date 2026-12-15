@@ -207,6 +207,37 @@ import UniformTypeIdentifiers
         #expect(await MediaLocator(store: h.store).locate(ids[0], .thumb256) == nil)
     }
 
+    /// A container macOS has no movie type for is a video by its extension, with the MIME
+    /// type the extension names, even when nothing here can read its few bytes; no size is
+    /// invented. An extension nobody names stays a file.
+    @Test(arguments: [
+        ("mkv", "video/x-matroska"), ("webm", "video/webm"), ("flv", "video/x-flv"),
+        ("wmv", "video/x-ms-wmv"), ("ogv", "video/ogg"), ("m2ts", "video/mp2t"),
+    ])
+    func videoContainersAreVideosByExtension(ext: String, mime: String) async throws {
+        let h = try Harness()
+        defer { Task { await h.finish() } }
+        let url = h.scratch.file("reel.\(ext)")
+        try Data([0x1A, 0x45, 0xDF, 0xA3, 1, 2, 3, 4]).write(to: url)
+        let ids = try await ingest(h, [url])
+        let item = try #require(try await h.store.items(ids).first)
+        #expect(item.kind == .video)
+        #expect(item.mimeType == mime)
+        #expect(item.width == 0 && item.height == 0)
+        #expect(item.duration == nil)
+    }
+
+    @Test func anUnknownExtensionStaysAFile() async throws {
+        let h = try Harness()
+        defer { Task { await h.finish() } }
+        let url = h.scratch.file("reel.zzqq")
+        try Data([0x1A, 0x45, 0xDF, 0xA3, 1, 2, 3, 4]).write(to: url)
+        let ids = try await ingest(h, [url])
+        let item = try #require(try await h.store.items(ids).first)
+        #expect(item.kind == .file)
+        #expect(item.mimeType == "application/octet-stream")
+    }
+
     @Test func transientFailuresRetryThenGiveUp() async throws {
         let h = try Harness(maxAttempts: 2)
         defer { Task { await h.finish() } }

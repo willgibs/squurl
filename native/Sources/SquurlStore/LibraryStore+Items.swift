@@ -31,7 +31,7 @@ extension LibraryStore {
         let id = ItemID.generate(at: now)
         let ext = source.pathExtension.lowercased()
         let type = UTType(filenameExtension: ext)
-        let kind = options.kind ?? Self.kind(for: type)
+        let kind = options.kind ?? Self.kind(for: type, ext: ext)
         let stem = url.deletingPathExtension().lastPathComponent
         // The on-disk name keeps only a short, plain extension so it stays under 255 bytes.
         let relativePath = Self.originalPath(
@@ -55,7 +55,7 @@ extension LibraryStore {
             "source_url": .of(options.sourceURL), "source_title": .of(options.sourceTitle),
             "author": .of(options.author), "original_path": .text(relativePath),
             "original_name": .text(url.lastPathComponent), "ext": .of(ext.isEmpty ? nil : ext),
-            "mime": .of(type?.preferredMIMEType), "byte_size": .int(Int64(byteSize)),
+            "mime": .of(Self.mime(for: type, ext: ext)), "byte_size": .int(Int64(byteSize)),
             "sha256": .text(digest), "width": .int(Int64(width)), "height": .int(Int64(height)),
             "duration": .of(options.duration), "captured_at": .of(options.capturedAt?.millis),
             "added_at": .int(now.millis), "updated_at": .int(now.millis),
@@ -122,13 +122,20 @@ extension LibraryStore {
         return hasher.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
-    static func kind(for type: UTType?) -> ItemKind {
+    /// The kind the system's type names; a video container the system has no movie type for
+    /// is a video by its extension (`VideoContainers`).
+    static func kind(for type: UTType?, ext: String) -> ItemKind {
+        if VideoContainers.names(ext) { return .video }
         guard let type else { return .file }
         if type.conforms(to: .gif) { return .gif }
         if type.conforms(to: .image) { return .image }
         if type.conforms(to: .movie) || type.conforms(to: .video) { return .video }
         if type.conforms(to: .internetShortcut) || type.conforms(to: .url) { return .url }
         return .file
+    }
+
+    static func mime(for type: UTType?, ext: String) -> String? {
+        VideoContainers.mime(forExtension: ext, type: type)
     }
 
     /// A short, readable, file-system-safe name: lowercase ASCII letters, digits and dashes.
