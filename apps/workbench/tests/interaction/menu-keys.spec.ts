@@ -3,7 +3,7 @@
 // stand-in for the Mac host's menu bar (RailHidden.stories.tsx). A page item the menu bar runs
 // only when the page did not take its key (MainMenu.swift), so a taken key is a key the menu bar
 // never sees.
-import { expect as baseExpect, type Page, test } from "@playwright/test";
+import { expect as baseExpect, type Locator, type Page, test } from "@playwright/test";
 import { openStory } from "../helpers/story.ts";
 
 const expect = baseExpect.configure({ timeout: 60_000 });
@@ -39,8 +39,12 @@ async function open(page: Page, story = "shown-720") {
 const lastPrevented = (page: Page) =>
   page.evaluate(() => (window as unknown as { __prevented: boolean[] }).__prevented.at(-1));
 
-/** ⌘Z, ⌘A and ⌘⌫, each taken (so the menu bar's Undo, Select All, Move to Trash never run). */
-async function threeKeysTaken(page: Page) {
+/** ⌘Z, ⌘A and ⌘⌫ pressed in `within`, each taken (so the menu bar's Undo, Select All, Move to
+ * Trash never run). A menu opened by a click takes focus a frame or more after it shows (many
+ * frames under load); a key pressed before then goes to its trigger, where ⌘A selects every save,
+ * so the keys wait until focus is inside. */
+async function threeKeysTaken(page: Page, within: Locator) {
+  await expect.poll(() => within.evaluate((el) => el.contains(document.activeElement))).toBe(true);
   for (const key of ["Meta+z", "Meta+a", "Meta+Backspace"]) {
     await page.keyboard.press(key);
     expect(await lastPrevented(page), key).toBe(true);
@@ -60,7 +64,7 @@ test("in an open card menu ⌘Z, ⌘A and ⌘⌫ are taken and nothing is undone
   const menu = page.getByRole("menu");
   await expect(menu).toBeVisible();
   await expect(selected(page)).toHaveCount(1);
-  await threeKeysTaken(page);
+  await threeKeysTaken(page, menu);
   await expect(menu).toBeVisible();
   // Guard: no undo, select or move may follow the keys; only its absence can be checked.
   await page.waitForTimeout(300);
@@ -79,7 +83,7 @@ test("in the open Color popover and the Kinds menu the three keys are taken and 
   const popover = page.locator(".sq-shell-colors");
   await expect(popover).toBeVisible();
   await popover.locator(".sq-swatch-button").first().focus();
-  await threeKeysTaken(page);
+  await threeKeysTaken(page, popover);
   await expect(popover).toBeVisible();
   await expect(selected(page)).toHaveCount(0);
   await expect(cards(page)).toHaveCount(count);
@@ -89,7 +93,7 @@ test("in the open Color popover and the Kinds menu the three keys are taken and 
   await page.getByRole("button", { name: "View", exact: true }).click();
   const menu = page.getByRole("menu");
   await expect(menu).toBeVisible();
-  await threeKeysTaken(page);
+  await threeKeysTaken(page, menu);
   await expect(menu).toBeVisible();
   await expect(selected(page)).toHaveCount(0);
 });
