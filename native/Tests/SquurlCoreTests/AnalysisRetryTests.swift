@@ -187,6 +187,38 @@ import Testing
         #expect(items.map { $0["analysis"] as? String } == ["done", "failed", "failed"])
         await again.stop()
     }
+
+    /// Only a stored error that begins `timedOut:` is a passed limit: not one that holds it
+    /// further in, not another case, not an empty or absent error.
+    @Test func onlyAnErrorThatBeginsTimedOutIsReadAgain() async throws {
+        let pause = PauseSwitch()
+        pause.on.withLock { $0 = true }
+        let h = try Harness(
+            analysis: analysisConfiguration(RecordingAnalyzer(), pause: pause))
+        try await h.core.start()
+        let app = try await h.session()
+        let ids = try await h.addPictures(6, app)
+        #expect(await h.core.waitUntilIngestIdle(timeout: .seconds(300)))
+        let errors: [String?] = [
+            "timedOut: the limit passed", "failed: timedOut: inside", "", nil, "TimedOut: x",
+            "timedOut",
+        ]
+        try await h.core.store.pool.write { db in
+            for (id, error) in zip(ids, errors) {
+                try db.execute(
+                    sql: """
+                        INSERT INTO item_analysis (item_id, state, text_method, error, analyzed_at, rev)
+                        VALUES (?, 'failed', 'fake/v1', ?, 0, 0)
+                        """, arguments: [id, error])
+            }
+        }
+        let found = try await h.core.store.timedOutAnalysisCandidates()
+        #expect(found.map(\.id.rawValue) == [ids[0]])
+        let left = try await h.core.store.timedOutAnalysisCandidates(
+            excluding: [ItemID(unchecked: ids[0])])
+        #expect(left.isEmpty)
+        await h.core.stop()
+    }
 }
 
 /// A stand-in whose main reading is never asked (every test stores the reading itself) and

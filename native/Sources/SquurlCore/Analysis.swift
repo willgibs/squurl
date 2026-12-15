@@ -127,8 +127,9 @@ final class AnalysisWorker: Sendable {
     private let log: @Sendable (String) -> Void
     /// Called with each item that left pending, and with nil when the queue goes idle.
     private let finished: @Sendable (ItemID?) -> Void
-    /// What this launch has read again already, so each is read again at most once per launch
-    /// (memory only): readings that ran out of time, and labels that failed or ran out of time.
+    /// What this launch must not read again (memory only): readings that failed in it or were
+    /// read again in it, and labels that failed or ran out of time in it. Only failures go in,
+    /// so neither grows with the library (each becomes a `NOT IN` list in its query).
     private let readAgain = Mutex<Set<ItemID>>([])
     private let labelsTried = Mutex<Set<ItemID>>([])
 
@@ -184,6 +185,8 @@ final class AnalysisWorker: Sendable {
                     let done = readAgain.withLock { $0 }
                     next = try await store.timedOutAnalysisCandidates(limit: 1, excluding: done)
                         .first
+                    // Read again at most once in this launch, whatever its outcome.
+                    if let next { readAgain.withLock { _ = $0.insert(next.id) } }
                 }
             } catch {
                 log("analysis could not read its queue: \(error)")
@@ -204,8 +207,6 @@ final class AnalysisWorker: Sendable {
                 continue
             }
             announcedIdle = false
-            // Read at most once in this launch, whatever its outcome.
-            readAgain.withLock { _ = $0.insert(next.id) }
             let analyzer = configuration.analyzer
             let found = await Self.pictures(of: next, locator)
             let outcome: PictureOutcome
@@ -224,6 +225,9 @@ final class AnalysisWorker: Sendable {
                 switch outcome {
                 case .done(let result): kept = try await store.recordAnalysis(next.id, result)
                 case .failed(let reason):
+                    // A first reading that failed is not read again in this launch. Only
+                    // failures go in the set, so it stays small and so does its query.
+                    readAgain.withLock { _ = $0.insert(next.id) }
                     kept = try await store.recordAnalysisFailure(
                         next.id, method: analyzer.method, reason: reason)
                 }
@@ -258,7 +262,6 @@ final class AnalysisWorker: Sendable {
             guard let found = try await store.labelCandidates(limit: 1, excluding: tried).first
             else { return false }
             next = found
-            labelsTried.withLock { _ = $0.insert(found.id) }
         } catch {
             log("analysis could not read the pictures waiting for labels: \(error)")
             return false
@@ -275,7 +278,12 @@ final class AnalysisWorker: Sendable {
         } catch {
             log("analysis could not read the labels of \(next.id.rawValue): \(error)")
             // Cannot load at all (no picture, or the system cannot read it): no try differs.
-            guard (error as? AnalysisFailure)?.kind == .unreadableImage else { return true }
+            guard (error as? AnalysisFailure)?.kind == .unreadableImage else {
+                // No row: not picked again in this launch. Only these go in the set (a stored
+                // row leaves the candidates by itself), so it stays small and so does its query.
+                labelsTried.withLock { _ = $0.insert(next.id) }
+                return true
+            }
             labels = []
         }
         if Task.isCancelled { return nil }
