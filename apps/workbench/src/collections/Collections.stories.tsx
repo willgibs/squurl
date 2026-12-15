@@ -405,17 +405,16 @@ export const MoveInto: Story = {
       );
       card.focus();
       key(card, { key: "F10", shiftKey: true });
-      // As the pointer would: a press that carries its pointer type, so the submenu opens with no
-      // row highlighted (a bare `.click()` reads as a keyboard opening and highlights the first).
+      // As the pointer would: it rests on the row, so the submenu opens with no row highlighted
+      // (a bare `.click()` has detail 0, reads as a keyboard opening and highlights the first).
       const row = await until(() => menuItem("Move into"));
       const r = row.getBoundingClientRect();
-      const at = { bubbles: true, cancelable: true, clientX: r.left + 24, clientY: r.top + 8 };
-      for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup", "click"]) {
-        const init = { ...at, pointerType: "mouse", button: 0 };
-        row.dispatchEvent(
-          type.startsWith("pointer") ? new PointerEvent(type, init) : new MouseEvent(type, init),
-        );
+      const at = { bubbles: true, clientX: r.left + 24, clientY: r.top + 8, pointerType: "mouse" };
+      for (const type of ["pointerover", "pointerenter", "mouseover", "mouseenter"]) {
+        row.dispatchEvent(new PointerEvent(type, at));
       }
+      for (const type of ["pointermove", "mousemove"])
+        row.dispatchEvent(new PointerEvent(type, at));
       await until(() => menuItem("Top level"));
     },
   },
