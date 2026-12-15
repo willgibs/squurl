@@ -1,0 +1,339 @@
+import { expect, type Locator, type Page, test } from "@playwright/test";
+import { tabKey } from "../helpers/keys.ts";
+import { openStory } from "../helpers/story.ts";
+
+// Every surface of the main window with the keyboard alone, in WebKit and Chromium: Tab reaches
+// every control it holds (a roving group, the grid and the menus among them, is one stop and its
+// arrows go on from there), a key works one, and Escape leaves with focus back where it started.
+
+const TABBABLE = "button, a[href], input, select, textarea, [tabindex], [contenteditable='true']";
+
+/**
+ * Marks every control in `scope` that Tab can land on and returns their names. A control Tab
+ * skips on purpose has tabindex -1 (a roving group's resting members, a button whose key does
+ * the same), so it is not counted.
+ */
+function mark(scope: Locator): Promise<string[]> {
+  return scope.evaluate((root, sel) => {
+    const names: string[] = [];
+    // A control by role that cannot take focus at all is one the keys never reach: it fails here.
+    const roles =
+      "[role='button'], [role='link'], [role='checkbox'], [role='switch'], [role='tab']";
+    for (const el of root.querySelectorAll<HTMLElement>(roles)) {
+      if (el.matches(sel) || !el.checkVisibility() || el.closest("[inert], [aria-hidden='true']"))
+        continue;
+      names.push(
+        `unfocusable ${el.tagName.toLowerCase()} "${el.textContent?.trim().slice(0, 40)}"`,
+      );
+    }
+    for (const el of root.querySelectorAll<HTMLElement>(sel)) {
+      delete el.dataset.kb;
+      if (el.tabIndex < 0 || (el as HTMLButtonElement).disabled) continue;
+      // A dialog's focus guards hand focus on and are never a stop of their own.
+      if (el.closest("[aria-hidden='true'], [data-base-ui-focus-guard]")) continue;
+      if (!el.checkVisibility({ visibilityProperty: true }) || el.closest("[inert]")) continue;
+      el.dataset.kb = String(names.length);
+      const said = el.getAttribute("aria-label") ?? el.textContent ?? "";
+      names.push(`${el.tagName.toLowerCase()} "${said.trim().slice(0, 40)}"`);
+    }
+    return names;
+  }, TABBABLE);
+}
+
+/**
+ * Presses Tab (Option-Tab in WebKit, which otherwise Tabs to fields only) round `scope` from where
+ * focus is, and fails naming every control in it that focus never reached. Focus ends where it
+ * started for a scope that holds focus (a dialog); for the window it goes round once.
+ */
+async function reachesAll(page: Page, browserName: string, scope: Locator): Promise<void> {
+  const names = await mark(scope);
+  expect(names.length, "controls to reach").toBeGreaterThan(0);
+  // Where focus starts counts as reached: a popover that is not modal lets Tab go on past it.
+  const start = await page.evaluate(
+    () => (document.activeElement as HTMLElement | null)?.dataset.kb,
+  );
+  const seen = new Set<string>(start === undefined ? [] : [start]);
+  for (let i = 0; i < names.length * 2 + 4 && seen.size < names.length; i++) {
+    await page.keyboard.press(tabKey(browserName));
+    const at = await page.evaluate(
+      () => (document.activeElement as HTMLElement | null)?.dataset.kb,
+    );
+    if (at !== undefined) seen.add(at);
+  }
+  expect(
+    names.filter((_, i) => !seen.has(String(i))),
+    "controls Tab never reached",
+  ).toEqual([]);
+}
+
+/** Presses Tab until `target` has focus, failing after `max` presses. */
+async function tabTo(page: Page, browserName: string, target: Locator, max = 60): Promise<void> {
+  for (let i = 0; i < max; i++) {
+    if (await target.evaluate((el) => el === document.activeElement)) return;
+    await page.keyboard.press(tabKey(browserName));
+  }
+  await expect(target).toBeFocused();
+}
+
+const grid = (page: Page) => page.getByRole("listbox", { name: "Library" });
+const card = (page: Page, n: number) => page.locator(`.sq-grid [aria-posinset='${n}']`);
+
+async function shell(page: Page, story = "app-shell--playground"): Promise<void> {
+  await openStory(page, story);
+  await expect(page.locator(".sq-shell")).not.toHaveAttribute("data-settling");
+}
+
+test("the rail, the toolbar and the grid: Tab reaches every control, Return works one", async ({
+  page,
+  browserName,
+}) => {
+  await shell(page);
+  await page.locator("body").focus();
+  await reachesAll(page, browserName, page.locator(".sq-shell"));
+  const inbox = page.getByRole("navigation", { name: "Library views" }).getByRole("link", {
+    name: /^Inbox/,
+  });
+  await tabTo(page, browserName, inbox);
+  await page.keyboard.press("Enter");
+  await expect(inbox).toHaveAttribute("aria-current", "page");
+  await expect(inbox).toBeFocused();
+});
+
+test("the grid: arrows move and select, Shift extends, Escape clears and focus stays", async ({
+  page,
+  browserName,
+}) => {
+  await shell(page);
+  await tabTo(page, browserName, card(page, 1));
+  await page.keyboard.press("ArrowRight");
+  await expect(card(page, 2)).toBeFocused();
+  await expect(card(page, 2)).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("Shift+ArrowRight");
+  await expect(grid(page).getByRole("option", { selected: true })).toHaveCount(2);
+  await page.keyboard.press("Escape");
+  await expect(grid(page).getByRole("option", { selected: true })).toHaveCount(0);
+  await expect(card(page, 3)).toBeFocused();
+});
+
+test("the focused view and its Inspector: every control reached, a title typed, Escape back to the card", async ({
+  page,
+  browserName,
+}) => {
+  await shell(page);
+  await tabTo(page, browserName, card(page, 1));
+  await page.keyboard.press("Enter");
+  const view = page.locator(".sq-morph[data-open]");
+  await expect(view).toBeFocused();
+  await reachesAll(page, browserName, view);
+  const title = view.getByRole("textbox", { name: "Title" });
+  await title.focus();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.type("Typed from the keys");
+  await page.keyboard.press("Enter");
+  // Escape leaves the field first, then the view.
+  await page.keyboard.press("Escape");
+  if (await view.isVisible()) await page.keyboard.press("Escape");
+  await expect(view).toHaveCount(0);
+  await expect(card(page, 1)).toBeFocused();
+  await expect(card(page, 1)).toHaveAccessibleName("Typed from the keys");
+});
+
+test("search and its chips: a condition chosen and removed from the field, Escape keeps focus", async ({
+  page,
+  browserName,
+}) => {
+  await shell(page);
+  const search = page.getByRole("searchbox", { name: "Search this view" });
+  await tabTo(page, browserName, search);
+  await page.keyboard.type("tag:");
+  const list = page.getByRole("listbox", { name: "Tags" });
+  await expect(list).toBeVisible();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  const chips = page.locator(".sq-shell-search-chip");
+  await expect(chips).toHaveCount(1);
+  await expect(search).toBeFocused();
+  // The chip's own remove button is the field's Backspace.
+  await page.keyboard.press("Backspace");
+  await expect(chips).toHaveCount(0);
+  await page.keyboard.type("blue");
+  await page.keyboard.press("Escape");
+  await expect(search).toBeFocused();
+});
+
+test("the palette: every control reached, a command run by Return, Escape back where it was", async ({
+  page,
+  browserName,
+}) => {
+  await shell(page);
+  await tabTo(page, browserName, card(page, 1));
+  await page.keyboard.press("ControlOrMeta+k");
+  const palette = page.getByRole("dialog", { name: "Command palette" });
+  await expect(palette.getByRole("combobox")).toBeFocused();
+  await reachesAll(page, browserName, palette);
+  await palette.getByRole("combobox").focus();
+  await page.keyboard.type("Card size: Large");
+  await expect(palette.getByRole("option").first()).toHaveAccessibleName(/Card size: Large/);
+  await page.keyboard.press("Enter");
+  await expect(palette).toHaveCount(0);
+  await expect(card(page, 1)).toBeFocused();
+  await expect(grid(page)).toHaveAttribute("data-columns", /.+/);
+  await page.keyboard.press("ControlOrMeta+k");
+  await expect(palette).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(palette).toHaveCount(0);
+  await expect(card(page, 1)).toBeFocused();
+});
+
+test("menus: opened by Return and Shift-F10, worked by arrows, Escape back to the opener", async ({
+  page,
+  browserName,
+}) => {
+  await shell(page);
+  const view = page.getByRole("button", { name: "View", exact: true });
+  await tabTo(page, browserName, view);
+  await page.keyboard.press("Enter");
+  const menu = page.getByRole("menu");
+  await expect(menu).toBeVisible();
+  await expect(menu.getByRole("menuitemradio", { name: "Large" })).toBeVisible();
+  for (let i = 0; i < 20; i++) {
+    if (
+      await menu
+        .getByRole("menuitemradio", { name: "Large" })
+        .evaluate((el) => el === document.activeElement)
+    )
+      break;
+    await page.keyboard.press("ArrowDown");
+  }
+  await page.keyboard.press("Enter");
+  await expect(menu).toHaveCount(0);
+  await expect(view).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("menuitemradio", { name: "Large" })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+  await page.keyboard.press("Escape");
+  await expect(view).toBeFocused();
+  // A card's menu, from the keyboard alone.
+  await tabTo(page, browserName, card(page, 1));
+  await page.keyboard.press("Shift+F10");
+  const cardMenu = page.getByRole("menu");
+  await expect(cardMenu).toBeVisible();
+  await expect
+    .poll(() => cardMenu.evaluate((el) => el.contains(document.activeElement)))
+    .toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(cardMenu).toHaveCount(0);
+  await expect(card(page, 1)).toBeFocused();
+});
+
+test("a toast: F6 reaches its buttons, Return undoes, focus comes back to the grid", async ({
+  page,
+  browserName,
+}) => {
+  await shell(page);
+  await tabTo(page, browserName, card(page, 1));
+  const name = (await card(page, 1).getAttribute("aria-label")) ?? "";
+  // An arrow selects the card it moves to (Space is Quick Look).
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowLeft");
+  await expect(card(page, 1)).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("Delete");
+  const notifications = page.getByRole("region", { name: "Notifications" });
+  await expect(notifications).toContainText("Moved 1 item to Trash");
+  await page.keyboard.press("F6");
+  await expect
+    .poll(() => notifications.evaluate((el) => el.contains(document.activeElement)))
+    .toBe(true);
+  await reachesAll(page, browserName, notifications);
+  await notifications.getByRole("button", { name: "Undo" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(grid(page).getByRole("option", { name, exact: true })).toHaveCount(1);
+  await expect
+    .poll(() => page.evaluate(() => !!document.activeElement?.closest(".sq-grid")))
+    .toBe(true);
+});
+
+test("a dialog from a card's menu: every control reached, Escape back to the card", async ({
+  page,
+  browserName,
+}) => {
+  await openStory(page, "app-collections--playground");
+  const first = page.getByRole("option").nth(0);
+  await tabTo(page, browserName, first);
+  await page.keyboard.press("Shift+F10");
+  const add = page.getByRole("menuitem", { name: "Add to collection" });
+  for (let i = 0; i < 20; i++) {
+    if (await add.evaluate((el) => el === document.activeElement)) break;
+    await page.keyboard.press("ArrowDown");
+  }
+  await page.keyboard.press("ArrowRight");
+  const create = page.getByRole("menuitem", { name: "New collection…" });
+  for (let i = 0; i < 20; i++) {
+    if (await create.evaluate((el) => el === document.activeElement)) break;
+    await page.keyboard.press("ArrowDown");
+  }
+  await page.keyboard.press("Enter");
+  const ask = page.getByRole("dialog", { name: "New collection" });
+  await expect(ask.getByRole("textbox", { name: "Collection name" })).toBeFocused();
+  await reachesAll(page, browserName, ask);
+  await page.keyboard.press("Escape");
+  await expect(ask).toHaveCount(0);
+  await expect(first).toBeFocused();
+});
+
+test("Settings and its Agents page: every control reached, pages changed by keys, Escape back", async ({
+  page,
+  browserName,
+}) => {
+  await page.clock.install();
+  await openStory(page, "app-settings-in-app--paired");
+  const search = page.getByRole("searchbox").first();
+  await search.focus();
+  await page.keyboard.press("ControlOrMeta+,");
+  const settings = page.getByRole("dialog", { name: "Settings" });
+  await expect(settings.getByRole("heading", { name: "Agents", level: 1 })).toBeFocused();
+  await reachesAll(page, browserName, settings);
+  const general = settings
+    .getByRole("link", { name: "General" })
+    .or(settings.getByRole("tab", { name: "General" }))
+    .or(settings.getByRole("button", { name: "General", exact: true }));
+  await tabTo(page, browserName, general.first());
+  await page.keyboard.press("Enter");
+  await expect(settings.getByRole("heading", { name: "General", level: 1 })).toBeVisible();
+  await reachesAll(page, browserName, settings);
+  await page.keyboard.press("Escape");
+  await expect(settings).toHaveCount(0);
+  await expect(search).toBeFocused();
+});
+
+test("the Agents popover: opened by Return, every control reached, Escape back to the acorn", async ({
+  page,
+  browserName,
+}) => {
+  await openStory(page, "app-agents-at-work--live");
+  await page.evaluate(() => window.__agentsMock?.app("Claude Desktop"));
+  const acorn = page.locator("#sq-agents-acorn");
+  await expect(acorn).toHaveAttribute("aria-haspopup");
+  // The acorn is in the toolbar's roving group: Tab to the group, an arrow to the acorn.
+  await tabTo(page, browserName, page.getByRole("button", { name: "View", exact: true }));
+  await page.keyboard.press("ArrowRight");
+  await expect(acorn).toBeFocused();
+  await page.keyboard.press("Enter");
+  const popover = page.getByRole("dialog", { name: "Agents" });
+  await expect(popover.getByRole("button", { name: "Pause all" })).toBeFocused();
+  await reachesAll(page, browserName, popover);
+  await page.keyboard.press("Escape");
+  await expect(popover).toHaveCount(0);
+  await expect(acorn).toBeFocused();
+});
+
+test("first launch: Tab reaches every control of the empty window", async ({
+  page,
+  browserName,
+}) => {
+  await shell(page, "app-first-launch--empty");
+  await page.locator("body").focus();
+  await reachesAll(page, browserName, page.locator(".sq-shell"));
+});

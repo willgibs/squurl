@@ -146,6 +146,15 @@ const TYPED_TITLES: Record<Form, string | undefined> = {
   color: undefined,
   untagged: "Untagged",
 };
+/** Names heard, never shown, for the lists that carry no title on screen. */
+const HEARD_TITLES: Record<Form, string> = {
+  tag: "Tags",
+  in: "Collections",
+  kind: "Kinds",
+  added: "Added",
+  color: "Colors",
+  untagged: "Untagged",
+};
 const CHOOSE = "Choose dates…";
 const CHOOSE_COLOR = "Choose a color…";
 const hexOf = (c: RGB24) => `#${colorHex(c)}`;
@@ -831,8 +840,10 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
           <div
             role="listbox"
             id={`${list.id}-list`}
-            // The list's title names it; no board gives a name for the others.
-            aria-label={typed ? TYPED_TITLES[typed.form] : undefined}
+            // The list's title names it; a list with no title on screen still has a name to hear.
+            aria-label={
+              typed ? (TYPED_TITLES[typed.form] ?? HEARD_TITLES[typed.form]) : "Suggestions"
+            }
           >
             {typed && (offered.length > 0 || choosing) && TYPED_TITLES[typed.form] ? (
               <div className="sq-menu-group-label" role="presentation">

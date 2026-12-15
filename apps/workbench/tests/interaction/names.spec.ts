@@ -1,0 +1,73 @@
+import { expect, test } from "@playwright/test";
+import { listStories, openStory } from "../helpers/story.ts";
+
+// Every control and picture in every story has a name a screen reader can say. Playwright's own
+// ARIA snapshot computes the accessible names (no audit library); a line for a named role with
+// no name after it is a control nobody can tell apart from its neighbours.
+
+const NAMED = [
+  "button",
+  "link",
+  "textbox",
+  "searchbox",
+  "combobox",
+  "checkbox",
+  "radio",
+  "switch",
+  "slider",
+  "spinbutton",
+  "tab",
+  "menuitem",
+  "menuitemradio",
+  "menuitemcheckbox",
+  "option",
+  "img",
+  "listbox",
+  "dialog",
+  "alertdialog",
+];
+
+const line = new RegExp(
+  `^\\s*- (${NAMED.join("|")})(?: "(.*?)"| /(.*)/)?(?: \\[[^\\]]*\\])*:?(?: (.*))?$`,
+);
+
+/** Unnamed or symbol-only controls in one ARIA snapshot, as `role "name"` lines. */
+function unnamed(snapshot: string): string[] {
+  const out: string[] = [];
+  for (const raw of snapshot.split("\n")) {
+    const m = line.exec(raw);
+    if (!m) continue;
+    const role = m[1] as string;
+    const name = (m[2] ?? m[3] ?? "").trim();
+    // A picture or a list may be named by its text child only in the snapshot's inline form.
+    const inline = (m[4] ?? "").trim();
+    const said = name || (role === "option" || role === "menuitem" ? inline : "");
+    // A name must hold a letter or a digit: "×", "…" and "+" are not words anyone can act on.
+    if (!/[\p{L}\p{N}]/u.test(said)) out.push(raw.trim());
+  }
+  return out;
+}
+
+const stories = listStories();
+// Names do not depend on the engine: one engine walks all of them.
+test.describe.configure({ mode: "parallel" });
+
+for (const story of stories) {
+  test(`every control is named: ${story.id}`, async ({ page, browserName }) => {
+    test.skip(browserName !== "chromium", "names are engine-independent; Chromium walks them");
+    // As the screenshot matrix allows: the library's busy state settles only after its retries.
+    test.setTimeout(120_000);
+    // The window the screenshot matrix gives the story: a narrow layout names other controls.
+    const width = Number(story.tags.find((t) => t.startsWith("snap-width-"))?.slice(11)) || 1280;
+    const height = Number(story.tags.find((t) => t.startsWith("snap-height-"))?.slice(12)) || 800;
+    await page.setViewportSize({ width, height });
+    await openStory(page, story.id);
+    const snap = await page.locator("#storybook-root").ariaSnapshot();
+    const portals = await page
+      .locator("body > :not(#storybook-root, #storybook-docs, script)")
+      .evaluateAll((els) => els.length);
+    const extra = portals > 0 ? await page.locator("body").ariaSnapshot() : "";
+    const missing = [...new Set([...unnamed(snap), ...unnamed(extra)])];
+    expect(missing, `unnamed in ${story.id}`).toEqual([]);
+  });
+}

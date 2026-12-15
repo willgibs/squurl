@@ -166,7 +166,7 @@ describe("contrast (WCAG 2.x)", () => {
         pairs.push([`${scheme}: ${label} over ${img}`, v(text), [img, ...layers.map(v)], min]);
     };
 
-    for (const s of ["--sq-ground", "--sq-surface-raised"]) {
+    for (const s of ["--sq-ground", "--sq-surface-raised", "--sq-surface-sunken"]) {
       add(`primary on ${s}`, "--sq-text-primary", [s]);
       add(`secondary on ${s}`, "--sq-text-secondary", [s]);
       add(`tertiary on ${s}`, "--sq-text-tertiary", [s]);
@@ -180,10 +180,13 @@ describe("contrast (WCAG 2.x)", () => {
       ]);
       add(`tag on ${s}`, "--sq-text-primary", [s, "--sq-fill-control"]);
     }
-    if (scheme === "light") {
-      add("accent text on ground", "--sq-accent-text", ["--sq-ground"]);
-      add("accent text on raised", "--sq-accent-text", ["--sq-surface-raised"]);
+    for (const s of ["--sq-ground", "--sq-surface-raised", "--sq-surface-sunken"]) {
+      add(`accent text on ${s}`, "--sq-accent-text", [s]);
+      // Glyphs that carry meaning, and the focus and selection ring, need 3:1.
+      add(`icon on ${s} (non-text)`, "--sq-icon-default", [s], 3);
+      add(`focus ring on ${s} (non-text)`, "--sq-accent", [s], 3);
     }
+    add("selection tick on Ember (non-text)", "--sq-accent-on", ["--sq-accent"], 3);
     add("ink button", "--sq-button-ink-text", ["--sq-button-ink"]);
     add("ink button hover", "--sq-button-ink-text", ["--sq-button-ink-hover"]);
     add("ink button pressed", "--sq-button-ink-text", ["--sq-button-ink-press"]);
