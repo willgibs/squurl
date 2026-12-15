@@ -42,6 +42,8 @@ interface Paths {
   /** `shell.takeDrop` only: the address beside a dropped picture, and the addresses alone. */
   source?: { url: string; title?: string } | null;
   links?: { url: string; title?: string }[];
+  /** `shell.takeDrop` only, above zero only: the promised files that never arrived. */
+  missing?: number;
 }
 
 /**
@@ -50,13 +52,14 @@ interface Paths {
  */
 export function macIntake(bridge: SquurlBridge): HostIntake {
   const ask = async (command: string): Promise<HostFiles> => {
-    const { paths, release, source, links } = JSON.parse(
+    const { paths, release, source, links, missing } = JSON.parse(
       await bridge.request(command, "{}"),
     ) as Paths;
     return {
       paths,
       ...(source ? { source } : {}),
       ...(links?.length ? { links } : {}),
+      ...(typeof missing === "number" && missing > 0 ? { missing } : {}),
       done: () => {
         if (release) {
           void bridge.request("shell.releasePasted", JSON.stringify({ release })).catch(() => {});

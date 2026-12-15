@@ -189,7 +189,7 @@ describe("the connection from a status question", () => {
 
 describe("hostile names and sites", () => {
   test("direction and control characters are removed, and nothing is markup", () => {
-    expect(plain("a\u202Egnp.exe\u0000\nb")).toBe("a gnp.exe b");
+    expect(plain("a\u202Egnp.exe\u0000\nb")).toBe("agnp.exe b");
     const target = describeTarget(
       "page",
       { pageUrl: "https://x.example/" },
@@ -197,6 +197,13 @@ describe("hostile names and sites", () => {
     );
     expect(target.name).toBe("<img src=x onerror=alert(1)>");
     expect(plain("\u200Bab\uFEFF\u2060c\u00AD")).toBe("abc");
+    // The one rule (packages/api/conformance/invisible-pairs.json): a zero-width space, U+2065,
+    // a lone soft hyphen and a direction override go; a line break and a tab become one space.
+    expect(plain("mood\u200Bboard\u2065 \u00AD\u202Ef\u202Cinal\n\tcut")).toBe(
+      "moodboard final cut",
+    );
+    // The joiners an emoji needs stay; one between Latin letters goes.
+    expect(plain("\u{1F469}\u200D\u{1F3A8} a\u200Db")).toBe("\u{1F469}\u200D\u{1F3A8} ab");
     const invisible = viewFor({
       last: last({ name: "\u200B\u200B\uFEFF", site: "x.example" }),
       connection: "connected",

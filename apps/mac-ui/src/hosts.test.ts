@@ -99,6 +99,23 @@ test("a drop passes on the address beside a picture and the addresses alone", as
   );
 });
 
+test("a drop passes on how many promised files never arrived, only when some did not", async () => {
+  const answers = [
+    { paths: ["/tmp/k/a.png"], release: null, missing: 2 },
+    { paths: ["/tmp/k/b.png"], release: null },
+    { paths: [], release: null, missing: 0 },
+  ];
+  const { bridge } = fakeBridge(async (command) =>
+    command === "shell.takeDrop" ? JSON.stringify(answers.shift()) : "null",
+  );
+  const intake = macIntake(bridge);
+  const short = await intake.drop();
+  expect(short.missing).toBe(2);
+  expect(short.paths).toEqual(["/tmp/k/a.png"]);
+  expect("missing" in (await intake.drop())).toBe(false);
+  expect("missing" in (await intake.drop())).toBe(false);
+});
+
 test("opened files are taken with shell.takeOpened when shell.filesOpened is heard", async () => {
   const { bridge, emit, listeners, seen } = fakeBridge(async (command) =>
     JSON.stringify(

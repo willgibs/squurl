@@ -312,6 +312,9 @@ importers:
       '@base-ui/react':
         specifier: 1.9.0
         version: 1.9.0(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@squurl/api':
+        specifier: workspace:*
+        version: link:../api
       '@squurl/tokens':
         specifier: workspace:*
         version: link:../tokens

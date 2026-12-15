@@ -25,6 +25,8 @@ interface Setup {
   prepare?: (client: CoreClient) => Promise<void>;
   /** Steps on the page once it has settled; the screenshot waits for them. */
   drive?: () => Promise<void>;
+  /** The Mac shell's `shell.takeDrop` stand-in: no file arrived, this many promised never came. */
+  missing?: number;
 }
 
 type Point = { x: number; y: number };
@@ -94,7 +96,25 @@ async function carry(to: Point | Promise<Point>, drop = false): Promise<void> {
   await until(() => document.querySelector(".sq-toast"));
 }
 
-function DragStory({ initial, prepare, drive }: Setup): ReactElement {
+/**
+ * A picture dropped from a browser as a file promise, as the page sees it: the drop names an
+ * address and carries no file of its own; the host's answer says what arrived.
+ */
+async function dropPromise(): Promise<void> {
+  const area = await until(() => document.querySelector(".sq-shell-grid-area"));
+  const dt = new DataTransfer();
+  dt.setData("text/uri-list", "https://example.com/picture.jpg");
+  const r = area.getBoundingClientRect();
+  const at = { clientX: r.left + r.width * 0.5, clientY: r.top + r.height * 0.5 };
+  for (const type of ["dragenter", "dragover", "drop"]) {
+    area.dispatchEvent(
+      new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true, ...at }),
+    );
+  }
+  await until(() => document.querySelector(".sq-toast"));
+}
+
+function DragStory({ initial, prepare, drive, missing }: Setup): ReactElement {
   const [env] = useState(() => {
     const library = new MockLibrary({ items: 60, seed: 3, agentAccess: true });
     const real = createCoreClient(inProcessTransport(library.connect()));
@@ -112,6 +132,15 @@ function DragStory({ initial, prepare, drive }: Setup): ReactElement {
       mediaUrl: () => undefined,
       preferences: storyPreferences(),
       ...(window.__dragOutHost ? { dragOut: window.__dragOutHost } : {}),
+      ...(missing === undefined
+        ? {}
+        : {
+            intake: {
+              drop: async () => ({ paths: [], missing }),
+              paste: async () => ({ paths: [] }),
+              choose: async () => ({ paths: [] }),
+            },
+          }),
     };
     return { real, client, host, calls };
   });
@@ -175,6 +204,12 @@ export const OverTrash: Story = {
 export const AfterDrop: Story = {
   args: { initial: { select: 12 }, drive: () => carry(onRow("Interiors", 0.55), true) },
 };
+
+/**
+ * FX1's point C: a picture dropped from a browser whose promised file never arrived. The built
+ * failure toast says it in the add's own words: "Could not add 1 file: the file could not be read".
+ */
+export const PromisedFileMissing: Story = { args: { missing: 1, drive: dropPromise } };
 
 /** For the interaction tests: the library at rest. */
 export const Playground: Story = { args: {}, tags: ["no-snap"] };

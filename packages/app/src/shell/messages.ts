@@ -83,15 +83,18 @@ export function duplicateTitles(files: Duplicate[], links: Duplicate[]): string[
   return [`${one.link ? "This link" : one.d.name || "This item"} is already ${only.place}`];
 }
 
-/** One message for every file that could not be added, with the reason when they share one. */
+/**
+ * One message for every file that could not be added, with the reason when they share one. A
+ * failure with no name (a promised file that never arrived, `withMissing`) is counted, never named.
+ */
 export function failureMessage(failed: AddReport["failed"]): string {
   const f = failed[0];
+  const lead = `Could not add ${plural(failed.length, "file")}`;
   if (failed.length === 1 && f) {
     const why = f.reason === "refused" && f.message ? f.message : REASONS[f.reason][0];
-    return `Could not add ${f.name}: ${why}`;
+    return `${f.name ? `Could not add ${f.name}` : lead}: ${why}`;
   }
   const reasons = new Set(failed.map((x) => x.reason));
-  const lead = `Could not add ${plural(failed.length, "file")}`;
   if (reasons.size === 1 && f) return `${lead}: ${REASONS[f.reason][1]}`;
   const counts = [...reasons].map((r) => {
     const n = failed.filter((x) => x.reason === r).length;

@@ -115,6 +115,7 @@ import {
   dropWords,
   pastedAddress,
   placeDropLabel,
+  withMissing,
 } from "./dropIn.ts";
 import { playerOf } from "./FocusPlayer.tsx";
 import { FocusStage, type FocusStageHandle } from "./FocusStage.tsx";
@@ -1297,6 +1298,7 @@ export function Shell({
         const links = named ? (named.links ?? []) : fromFiles ? [] : pageLinks;
         if (links.length > 0 && !fromFiles)
           fromLinks = await addLinks(client, links, { collectionId });
+        fromFiles = withMissing(fromFiles, named?.missing);
       } catch (e) {
         toast(`Could not add: ${message(e)}`);
         return;
