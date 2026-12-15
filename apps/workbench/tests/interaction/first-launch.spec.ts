@@ -397,3 +397,46 @@ test("Show in Squurl for a save of the person's while the samples show: they lea
     .toEqual([id]);
   expect(await page.evaluate(() => window.__firstLaunch?.closed)).toBe(1);
 });
+
+/** The focused view as a person sees it: its layer shown and its counter in view. */
+async function seenFocused(page: Page): Promise<void> {
+  await expect(page.locator(".sq-morph[data-open]")).toBeVisible();
+  await expect(page.locator(".sq-focus-count")).toBeVisible();
+}
+
+/** Double clicks a card, sees the focused view, and Escape brings the grid back. */
+async function openAndClose(page: Page, nth = 0): Promise<void> {
+  await page.locator(".sq-grid-card").nth(nth).dblclick();
+  await seenFocused(page);
+  await page.keyboard.press("Escape");
+  await expect(focused(page)).toHaveCount(0);
+  await expect(page.locator(".sq-shell-grid-area")).not.toHaveJSProperty("inert", true);
+}
+
+/** Opens the samples from the palette (a library with saves shows no start). */
+async function paletteTry(page: Page): Promise<void> {
+  await palette(page, "Try the sample library");
+  await expect(note(page)).toBeVisible();
+  await expect.poll(() => total(page)).toBeGreaterThan(100);
+}
+
+test("a sample opens in the focused view, after Leave and Try again, and in the person's library after", async ({
+  page,
+}) => {
+  await open(page, "with-saves");
+  await openAndClose(page);
+  await paletteTry(page);
+  await openAndClose(page, 3);
+  await note(page).getByRole("button", { name: "Leave" }).click();
+  await expect(note(page)).toHaveCount(0);
+  await expect.poll(() => total(page)).toBe(12);
+  await openAndClose(page, 1);
+  await paletteTry(page);
+  await openAndClose(page, 2);
+});
+
+test("on an empty library a sample opens in the focused view", async ({ page }) => {
+  await open(page, "empty");
+  await trySamples(page);
+  await openAndClose(page);
+});

@@ -223,8 +223,9 @@ export class FocusMorph<Id> {
     const reversing = this.busy_ && !this.open_ && this.id === id;
     if (this.open_ && this.id === id) return;
     if (!reversing && this.id !== null) this.finishClose();
+    // No card to fly from (not in the grid's model): the view still opens, without the flight,
+    // so its layer and the shell's open state never disagree.
     const from = reversing ? this.currentRect() : this.host.sourceRect(id);
-    if (!from) return;
     if (!reversing) {
       this.id = id;
       this.unpin = this.host.pin(id);
@@ -236,7 +237,7 @@ export class FocusMorph<Id> {
     root.visibility = "visible";
     root.pointerEvents = "auto";
     this.el.root.dataset.open = "true";
-    if (this.reduced()) {
+    if (this.reduced() || !from) {
       this.el.image.style.transform = "";
       this.fadeBackdrop(1, CROSSFADE_MS);
       this.settle(this.fadeImage(1), true);
