@@ -5,7 +5,11 @@
 # app never takes the focus or a Dock icon, so the person at the Mac is not disturbed.
 
 debug_checks() {
-  local app="$1" release="$2" ok=0
+  # Absolute and physical, so every copy this run starts carries this checkout's own path in its
+  # command line and the leftover check below counts only those: another lane may be running the
+  # Debug app from its own worktree at the same time, under the same relative path.
+  local app release="$2" ok=0
+  app="$(cd "$1" && pwd -P)"
   local bin="$app/Contents/MacOS/Squurl" cli="$app/Contents/Helpers/squurl"
   local plist="$app/Contents/Info.plist" sandbox first second t frame want got b name
   pass() { echo "smoke: ok   $1"; }
@@ -93,7 +97,8 @@ debug_checks() {
     got="$(SQUURL_SUPPORT="$sandbox" "$cli" status 2>&1 | head -1)"
     [ "$got" = "Squurl: open" ] && pass "the first copy still answers on its socket" ||
       fail "the first copy's socket: $got"
-    got="$(pgrep -f "$app/Contents/" | grep -vx "$first" || true)"
+    # Matched as a fixed string: pgrep reads its pattern as a regular expression.
+    got="$(pgrep -f "$(printf '%s' "$app/Contents/" | sed 's/[][\.*^$+?(){}|]/\\&/g')" | grep -vx "$first" || true)"
     [ -z "$got" ] && pass "the second copy left no process behind" || fail "processes left: $got"
     got="$(ls "$sandbox/run" | tr '\n' ' ')"
     [ "$got" = "app.lock core.sock " ] && pass "the run folder holds only the first copy's lock and socket" ||
