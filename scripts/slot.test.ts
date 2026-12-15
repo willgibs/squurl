@@ -1,4 +1,4 @@
-import { spawn, spawnSync } from "node:child_process";
+import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -32,6 +32,16 @@ const hold = () => {
   mkdirSync(join(slots, "slot-1"));
   writeFileSync(join(slots, "slot-1", "pid"), String(process.pid));
 };
+// Resolves once the slot says on stderr that it waits, however long a loaded machine takes to
+// start it: by then its trap is set and it is in its wait loop.
+const waiting = (child: ChildProcess) =>
+  new Promise<void>((ok) => {
+    let err = "";
+    child.stderr?.on("data", (b) => {
+      err += b;
+      if (err.includes("waiting")) ok();
+    });
+  });
 
 describe("scripts/slot", () => {
   it("runs the command in a free slot and passes its exit code on", () => {
@@ -54,8 +64,7 @@ describe("scripts/slot", () => {
       err += b;
     });
     const done = new Promise<number | null>((ok) => child.on("close", ok));
-    for (let i = 0; i < 100 && !err.includes("waiting"); i++)
-      await new Promise((ok) => setTimeout(ok, 50));
+    await waiting(child);
     expect(err).toBe("slot: waiting for a turn (1 of 1 slots in use)\n");
     expect(out).toBe("");
     rmSync(join(slots, "slot-1"), { recursive: true });
@@ -85,7 +94,10 @@ describe("scripts/slot", () => {
     hold();
     const child = spawn(join(ROOT, "scripts/slot"), ["echo", "ran"], { env: env() });
     const done = new Promise<number | null>((ok) => child.on("close", ok));
-    await new Promise((ok) => setTimeout(ok, 500));
+    // Not a fixed pause: on a loaded machine the shell can still be starting after one. A SIGINT
+    // before the trap kills it outright, and one that lands while bash waits on `mkdir -p` is
+    // dropped (the child exited normally, so bash takes it as handled), and the slot waits on.
+    await waiting(child);
     child.kill("SIGINT");
     expect(await done).toBe(143);
     expect(readdirSync(slots)).toEqual(["slot-1"]); // the holder's, not ours
