@@ -409,7 +409,9 @@ export function FocusStage(props: FocusStageProps): ReactElement {
     drag.current = null;
     if (moved) return;
     const L = latest.current;
-    if (!inside({ x: e.clientX, y: e.clientY }, viewRect(L.v, L.n))) L.props.onDismiss();
+    // Beside a file's panel it is all ground: the picture's place holds nothing.
+    if (L.props.page || !inside({ x: e.clientX, y: e.clientY }, viewRect(L.v, L.n)))
+      L.props.onDismiss();
   };
   // Double-click toggles Fit and 100% at that point.
   const onDoubleClick = (e: ReactMouseEvent) => {
@@ -426,6 +428,8 @@ export function FocusStage(props: FocusStageProps): ReactElement {
 
   // A save shown as a page has no picture: the morph's image (empty or broken) never shows.
   const pageScroll = useRef<HTMLDivElement>(null);
+  // A press that began on the page: a selection let go beside it clicks their shared parent.
+  const pressedPage = useRef(false);
   const paged = props.page !== undefined;
   useLayoutEffect(() => {
     const img = props.picture()?.image;
@@ -674,8 +678,12 @@ export function FocusStage(props: FocusStageProps): ReactElement {
           className="sq-focus-page-scroll"
           data-kind={props.page.page.kind}
           style={{ width: missingRoom }}
+          onPointerDown={(e) => {
+            pressedPage.current = !!(e.target as Element).closest(".sq-focus-page");
+          }}
           onClick={(e) => {
-            if (!(e.target as Element).closest(".sq-focus-page")) props.onDismiss();
+            if (pressedPage.current || (e.target as Element).closest(".sq-focus-page")) return;
+            props.onDismiss();
           }}
         >
           {props.page.page.kind === "note" ? (

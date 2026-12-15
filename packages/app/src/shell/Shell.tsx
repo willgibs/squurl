@@ -1451,6 +1451,7 @@ export function Shell({
     [],
   );
 
+  const [pictureFailed, setPictureFailed] = useState<ItemID | null>(null);
   const showFocus = useCallback(
     (id: ItemID, how: "open" | "go", known?: Item) => {
       const rec = known ?? recordOf(id);
@@ -1465,6 +1466,8 @@ export function Shell({
       if (how === "open") morph.current?.open(id, src, card, still);
       else morph.current?.go(id, src, card, still);
       focusShown.current = id;
+      // A picture that failed once is asked for again each time its save opens.
+      setPictureFailed(null);
       setFocusId(id);
       setFocusItem(rec ?? null);
       // Opening moves focus into the dialog, which reads its name; a step (J/K) does not.
@@ -1532,7 +1535,6 @@ export function Shell({
   // The focused picture failed for good (lane KC2): the focus address and then the card's. A link
   // or a file then opens as its page. Looked at once the event is over: by then the morph's own
   // handler has asked for the card's address, and an image still loading is not complete.
-  const [pictureFailed, setPictureFailed] = useState<ItemID | null>(null);
   useEffect(() => {
     const img = focusId ? morph.current?.image : null;
     const failed = () => {

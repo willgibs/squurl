@@ -89,6 +89,34 @@ test("a note's text is selected as text and copies through the page's own select
   await expect(dialog(page)).toBeVisible();
 });
 
+test("a selection let go beside the page keeps the view open; a click there closes it", async ({
+  page,
+}) => {
+  await openStory(page, story("note"));
+  const text = await page.locator(".sq-focus-page-text").boundingBox();
+  const sheet = await page.locator(".sq-focus-page").boundingBox();
+  if (!text || !sheet) throw new Error("no page");
+  const beside = { x: sheet.x - 40, y: text.y + 4 };
+  await page.mouse.move(text.x + 200, beside.y);
+  await page.mouse.down();
+  await page.mouse.move(beside.x, beside.y, { steps: 8 });
+  await page.mouse.up();
+  expect(await page.evaluate(() => getSelection()?.toString() ?? "")).toContain("Kerning");
+  // The view closes in the click itself, so a frame later it would be gone.
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 50))));
+  await expect(counter(page)).toBeVisible();
+  await page.mouse.click(beside.x, beside.y);
+  await expect(dialog(page)).toHaveCount(0);
+});
+
+test("a click beside a file's panel closes the view", async ({ page }) => {
+  await openStory(page, story("file"));
+  const panel = await page.locator(".sq-focus-file").boundingBox();
+  if (!panel) throw new Error("no panel");
+  await page.mouse.click(panel.x + panel.width / 2, panel.y - 40);
+  await expect(dialog(page)).toHaveCount(0);
+});
+
 test("the page follows the Inspector's Note section as it is saved", async ({ page }) => {
   await openStory(page, story("note"));
   const note = page.getByRole("complementary", { name: "Inspector" }).getByRole("textbox", {
