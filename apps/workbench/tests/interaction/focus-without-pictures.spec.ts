@@ -1,0 +1,250 @@
+import { expect, type Page, test } from "@playwright/test";
+import { openStory } from "../helpers/story.ts";
+
+// A save without a picture opens as what it is (lane KC2). The stories' stand-in host
+// (src/shell/FocusWithoutPictures.stories.tsx) gives no address for a note or a link and one that
+// fails to load for a file and a frameless video, as the real core does.
+
+test.describe.configure({ timeout: 180_000 });
+test.use({ viewport: { width: 1280, height: 800 } });
+
+const story = (name: string) => `app-focused-view-without-pictures--${name}`;
+const dialog = (page: Page) => page.getByRole("dialog");
+const counter = (page: Page) => page.locator(".sq-focus-count");
+const idOf = (page: Page, which: string) =>
+  page.evaluate((c) => String(window.__focusWithoutPictures?.ids[c as "note"]), which);
+const calls = (page: Page) => page.evaluate(() => window.__hostMock?.calls ?? []);
+
+async function useFakeHost(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    window.__useFakeHost = true;
+  });
+}
+
+/** Opens the named save from its card, as Return does. */
+async function openCase(page: Page, which: string): Promise<void> {
+  const id = await idOf(page, which);
+  await page.evaluate((i) => {
+    const ctl = window.__squurlShell?.grid?.controller;
+    const idx = ctl?.rows.indexOf(i as never) ?? -1;
+    const c = document.querySelector<HTMLElement>(`.sq-grid [data-idx='${idx}']`);
+    c?.focus();
+    c?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  }, id);
+  await expect(dialog(page)).toBeVisible();
+}
+
+async function expectZoomOff(page: Page): Promise<void> {
+  const zoom = page.getByRole("group", { name: "Zoom" });
+  for (const name of ["Zoom out", "Zoom in"])
+    await expect(zoom.getByRole("button", { name })).toHaveAttribute("aria-disabled", "true");
+  for (const name of ["Fit", "100%"])
+    await expect(zoom.getByRole("button", { name })).toHaveAttribute("aria-disabled", "true");
+  // The morph's image (empty or broken) never shows.
+  await expect(page.locator(".sq-morph-image")).toHaveCSS("visibility", "hidden");
+  await page.keyboard.press("ControlOrMeta+=");
+  await expect(zoom.getByRole("button", { name: "Fit" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".sq-focus-overview")).toHaveCount(0);
+}
+
+test("a note opens as a page: its title and text in the accessibility tree, zoom off", async ({
+  page,
+}) => {
+  await openStory(page, story("note"));
+  const sheet = page.locator(".sq-focus-page[data-kind='note']");
+  await expect(sheet.getByRole("heading", { name: "Kerning notes" })).toBeVisible();
+  await expect(sheet).toContainText("The pair r and n reads as m");
+  await expect(dialog(page)).toHaveAccessibleName("Kerning notes");
+  await expectZoomOff(page);
+  // R10-4's place: 560 wide, 96 from the top, centered in the room left of the Inspector.
+  const box = await sheet.boundingBox();
+  const room = await page.locator(".sq-focus-page-scroll").boundingBox();
+  expect(box?.width).toBe(560);
+  expect(box?.y).toBe(96);
+  expect(Math.abs((box?.x ?? 0) * 2 + 560 - (room?.width ?? 0))).toBeLessThanOrEqual(1);
+});
+
+test("a note's text is selected as text and copies through the page's own selection", async ({
+  page,
+}) => {
+  await openStory(page, story("note"));
+  const text = page.locator(".sq-focus-page-text");
+  // WebKit gives the property under its prefixed name.
+  expect(
+    await text.evaluate((el) => {
+      const c = getComputedStyle(el);
+      return [c.userSelect, c.webkitUserSelect].includes("text");
+    }),
+  ).toBe(true);
+  const box = await text.boundingBox();
+  if (!box) throw new Error("no text");
+  await page.mouse.move(box.x + 1, box.y + 4);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width - 2, box.y + box.height - 4, { steps: 8 });
+  await page.mouse.up();
+  const selected = await page.evaluate(() => getSelection()?.toString() ?? "");
+  expect(selected).toContain("Kerning notes: tighten the wordmark");
+  expect(selected).toContain("phone");
+  // A drag inside the page selects; it never closes the view.
+  await expect(dialog(page)).toBeVisible();
+});
+
+test("the page follows the Inspector's Note section as it is saved", async ({ page }) => {
+  await openStory(page, story("note"));
+  const note = page.getByRole("complementary", { name: "Inspector" }).getByRole("textbox", {
+    name: "Note",
+  });
+  await note.click();
+  await note.evaluate((el: HTMLTextAreaElement) =>
+    el.setSelectionRange(el.value.length, el.value.length),
+  );
+  await note.pressSequentially(" Then the captions.");
+  await note.press("ControlOrMeta+Enter");
+  await expect(page.locator(".sq-focus-page-text")).toContainText(
+    "phone screens. Then the captions.",
+  );
+});
+
+test("a long note scrolls by wheel and keys; ← still steps, Escape closes at once", async ({
+  page,
+}) => {
+  await openStory(page, story("note-longest"));
+  const scroller = page.locator(".sq-focus-page-scroll");
+  const top = () => scroller.evaluate((el) => el.scrollTop);
+  expect(await top()).toBe(0);
+  const box = await page.locator(".sq-focus-page").boundingBox();
+  await page.mouse.move((box?.x ?? 0) + 100, 400);
+  await page.mouse.wheel(0, 300);
+  await expect.poll(top).toBeGreaterThan(100);
+  const afterWheel = await top();
+  await page.keyboard.press("PageDown");
+  await expect.poll(top).toBe(afterWheel + 800 - 96);
+  await page.keyboard.press("ArrowDown");
+  await expect.poll(top).toBe(afterWheel + 800 - 96 + 80);
+  await page.keyboard.press("ArrowUp");
+  await expect.poll(top).toBe(afterWheel + 800 - 96);
+  await expect(counter(page)).toHaveText("5 of 39");
+  await page.keyboard.press("ArrowLeft");
+  await expect(counter(page)).toHaveText("4 of 39");
+  await expect(page.locator(".sq-focus-page-title")).toHaveText(/^Note/);
+  // A note with neither title nor text fits: Escape closes at once (there is no Fit to return to).
+  await page.keyboard.press("Escape");
+  await expect(dialog(page)).toHaveCount(0);
+});
+
+test("a short note's ↓ steps by grid row, as a picture at Fit does", async ({ page }) => {
+  await openStory(page, story("note"));
+  await expect(counter(page)).toHaveText("1 of 39");
+  await page.keyboard.press("ArrowDown");
+  await expect(counter(page)).not.toHaveText("1 of 39");
+});
+
+test("a link opens as a card whose Open link asks the host once", async ({ page }) => {
+  await useFakeHost(page);
+  await openStory(page, story("link"));
+  const card = page.locator(".sq-focus-page[data-kind='link']");
+  await expect(card.getByRole("heading")).toHaveText("Type specimens from the foundry archive");
+  await expect(card).toContainText("example.com");
+  await expect(card.locator(".sq-focus-page-address")).toHaveText(
+    "example.com/specimens/archive/2026/poster-type",
+  );
+  await expectZoomOff(page);
+  await card.getByRole("button", { name: "Open link" }).dblclick();
+  await expect
+    .poll(async () => (await calls(page)).filter(([c]) => c === "openExternal"))
+    .toEqual([
+      ["openExternal", "https://www.example.com/specimens/archive/2026/poster-type?ref=feed"],
+    ]);
+});
+
+test("an untitled link shows its address once, as its title", async ({ page }) => {
+  await openStory(page, story("link-no-title"));
+  const card = page.locator(".sq-focus-page[data-kind='link']");
+  await expect(card.getByRole("heading")).toHaveText("example.org/type-specimens");
+  await expect(card.locator(".sq-focus-page-address")).toHaveCount(0);
+});
+
+test("a file opens as a panel whose buttons reach the host with its id", async ({ page }) => {
+  await useFakeHost(page);
+  await openStory(page, story("file"));
+  const panel = page.locator(".sq-focus-file");
+  await expect(panel).toContainText("moodboard-assets.zip");
+  await expect(panel).toContainText("File · ZIP · 2.1 MB");
+  await expect(panel).not.toHaveAttribute("role", "status");
+  await expectZoomOff(page);
+  const id = await idOf(page, "file");
+  await panel.getByRole("button", { name: "Open in Preview" }).click();
+  await panel.getByRole("button", { name: "Show in Finder" }).click();
+  await expect
+    .poll(async () => (await calls(page)).filter(([c]) => c === "openFile" || c === "reveal"))
+    .toEqual([
+      ["openFile", id],
+      ["reveal", id],
+    ]);
+});
+
+test("the file's first button says default app until the host names the app", async ({ page }) => {
+  await useFakeHost(page);
+  await page.addInitScript(() => {
+    const check = setInterval(() => {
+      if (!window.__hostMock) return;
+      window.__hostMock.hold = "defaultApp";
+      clearInterval(check);
+    });
+  });
+  await openStory(page, story("closed"));
+  await openCase(page, "file");
+  const first = page.locator(".sq-focus-file .sq-button").first();
+  await expect(first).toHaveText("Open in default app");
+  await page.evaluate(() => window.__hostMock?.release());
+  await expect(first).toHaveText("Open in Preview");
+});
+
+test("in a browser the file's panel has no buttons", async ({ page }) => {
+  await openStory(page, story("file-in-browser"));
+  await expect(page.locator(".sq-focus-file")).toContainText("moodboard-assets.zip");
+  await expect(page.locator(".sq-focus-file .sq-button")).toHaveCount(0);
+});
+
+test("a missing file shows MF1's panel and no page; a frameless video FV1's", async ({ page }) => {
+  await useFakeHost(page);
+  await openStory(page, story("missing-file"));
+  await expect(
+    page.locator(".sq-focus-failed").getByRole("button", { name: "Move to Trash" }),
+  ).toBeVisible();
+  await expect(page.locator(".sq-focus-file, .sq-focus-page")).toHaveCount(0);
+  await openStory(page, story("video-no-frame"));
+  await expect(page.locator(".sq-focus-failed")).toContainText("can’t be played");
+  await expect(page.locator(".sq-focus-file, .sq-focus-page")).toHaveCount(0);
+});
+
+test("reduced motion: the page shows at once", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await openStory(page, story("closed"));
+  await openCase(page, "note");
+  const scroller = page.locator(".sq-focus-page-scroll");
+  await expect(scroller).toHaveCSS("animation-name", "none");
+  await expect(page.locator(".sq-focus-page")).toBeVisible();
+});
+
+test("the window at its smallest: the page fits the room, the panel clears the button", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 720, height: 500 });
+  await useFakeHost(page);
+  await openStory(page, story("closed"));
+  await openCase(page, "note");
+  const box = await page.locator(".sq-focus-page").boundingBox();
+  // 560 still fits the 720 px room less 24 at each side; centered in it.
+  expect(box?.width).toBe(560);
+  expect(box?.x).toBe(80);
+  expect(box?.y).toBe(96);
+  await page.keyboard.press("Escape");
+  await expect(dialog(page)).toHaveCount(0);
+  await openCase(page, "file");
+  const panel = await page.locator(".sq-focus-file").boundingBox();
+  const button = await page.locator(".sq-focus-inspector-button").boundingBox();
+  if (!panel || !button) throw new Error("no panel");
+  expect(panel.y).toBeGreaterThan(button.y + button.height);
+  expect(panel.x + panel.width).toBeLessThanOrEqual(720);
+});

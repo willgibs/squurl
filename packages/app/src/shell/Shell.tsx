@@ -101,6 +101,7 @@ import { paletteCommands, usePaletteCommands } from "../palette/registry.ts";
 import { PREFERENCES, perLibrary, usePreference } from "../preferences.ts";
 import { type AgentsAtWorkOptions, useAgentsAtWork } from "./AgentsPopover.tsx";
 import { useAnnouncer } from "./Announcer.tsx";
+import { openAddress } from "./address.ts";
 import { arrivedWhileClosed, createArrivalRun, seenCounts } from "./arrivals.ts";
 import { CollectionLineContent, useCollectionMarks } from "./CollectionMark.tsx";
 import { cardWordsOf } from "./cardWords.tsx";
@@ -119,8 +120,9 @@ import {
   withMissing,
 } from "./dropIn.ts";
 import { playerOf } from "./FocusPlayer.tsx";
-import { FocusStage, type FocusStageHandle } from "./FocusStage.tsx";
+import { FocusStage, type FocusStageHandle, type StagePage } from "./FocusStage.tsx";
 import { START_DROP, whichEmpty } from "./firstLaunch.ts";
+import { pageOf } from "./focusPage.ts";
 import { useDebounced, useItemQuery, useLibrary } from "./hooks.ts";
 import { Inspector } from "./Inspector.tsx";
 import type { SimilarSource } from "./InspectorSimilar.tsx";
@@ -1458,8 +1460,10 @@ export function Shell({
       const gone = !samplesOpen.current && fileCheckNow.current?.isMissing(id);
       const src = rec ? ((gone ? card : mediaOf(rec, "focus")) ?? card ?? "") : "";
       if (rec && !samplesOpen.current) fileCheckNow.current?.want([rec]);
-      if (how === "open") morph.current?.open(id, src, card);
-      else morph.current?.go(id, src, card);
+      // A save that opens as a page (lane KC2) has no picture to fly: it opens without the flight.
+      const still = !!rec && !gone && pageOf(rec, !card || !!grid.current?.showsWords(id)) !== null;
+      if (how === "open") morph.current?.open(id, src, card, still);
+      else morph.current?.go(id, src, card, still);
       focusShown.current = id;
       setFocusId(id);
       setFocusItem(rec ?? null);
@@ -1525,11 +1529,19 @@ export function Shell({
   useLayoutEffect(() => {
     if (focusId) morph.current?.image?.toggleAttribute("data-missing", focusMissing);
   }, [focusId, focusMissing]);
+  // The focused picture failed for good (lane KC2): the focus address and then the card's. A link
+  // or a file then opens as its page. Looked at once the event is over: by then the morph's own
+  // handler has asked for the card's address, and an image still loading is not complete.
+  const [pictureFailed, setPictureFailed] = useState<ItemID | null>(null);
   useEffect(() => {
     const img = focusId ? morph.current?.image : null;
     const failed = () => {
       const id = focusShown.current;
       if (id && !samplesOpen.current) void fileCheckNow.current?.recheck([id]);
+      setTimeout(() => {
+        if (!img?.complete || img.naturalWidth > 0 || img.onerror !== null) return;
+        if (id && focusShown.current === id) setPictureFailed(id);
+      });
     };
     img?.addEventListener("error", failed);
     return () => img?.removeEventListener("error", failed);
@@ -1673,6 +1685,34 @@ export function Shell({
       refused,
     ],
   );
+
+  // A save with no picture opens as what it is (lane KC2): a note as a page, a link as a card, a
+  // file as a panel. A missing file keeps MF1's panel, which wins over every page.
+  const focusPage = focusItem
+    ? pageOf(
+        focusItem,
+        !mediaOf(focusItem, "card", size) ||
+          pictureFailed === focusItem.id ||
+          !!grid.current?.showsWords(focusItem.id),
+      )
+    : null;
+  const pageOpen = menuActions.openFile;
+  const pageApp = menuActions.defaultApp;
+  const pageFile = useMemo(
+    () =>
+      focusId
+        ? {
+            open: pageOpen && (() => pageOpen(focusId)),
+            app: pageApp && (() => pageApp(focusId)),
+            reveal: onReveal && (() => void onReveal(focusId)),
+          }
+        : {},
+    [focusId, pageOpen, pageApp, onReveal],
+  );
+  const stagePage: StagePage | undefined =
+    focusPage && !focusMissing
+      ? { page: focusPage, file: pageFile, onOpenLink: openAddress }
+      : undefined;
 
   // A save chosen in the command palette opens in the focused view from its card. When it is not
   // in this view, the library's All view loads first and it opens once laid out.
@@ -2807,6 +2847,7 @@ export function Shell({
               missing={
                 focusMissing ? { title: FILE_MISSING_PANEL, onTrash: trashFocused } : undefined
               }
+              page={stagePage}
               announce={announce}
             />
           ) : null}

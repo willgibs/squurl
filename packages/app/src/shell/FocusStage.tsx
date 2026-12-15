@@ -26,7 +26,9 @@ import {
   useRef,
   useState,
 } from "react";
+import { FilePanel, LinkCard, NotePage, type PageFile } from "./FocusPage.tsx";
 import { FocusPlayer, type Player, type PlayerHandle } from "./FocusPlayer.tsx";
+import type { FocusPage } from "./focusPage.ts";
 import { roomRight } from "./inspectorPlace.ts";
 import {
   clampView,
@@ -97,8 +99,18 @@ export interface FocusStageProps {
   /** The save's file is missing (lane MF1): one panel over the stage says so, and zoom is off
    * (there is no full size to zoom into). */
   missing?: { title: string; onTrash(): void } | undefined;
+  /** The save has no picture (lane KC2): a note's page, a link's card or a file's panel stands
+   * in its place, and zoom is off as for a missing file. */
+  page?: StagePage | undefined;
   announce(text: string): void;
   ref?: Ref<FocusStageHandle>;
+}
+
+export interface StagePage {
+  page: FocusPage;
+  /** The host's verbs for a file with no preview. */
+  file: PageFile;
+  onOpenLink(url: string): void;
 }
 
 export interface InspectorAside {
@@ -140,7 +152,7 @@ export function FocusStage(props: FocusStageProps): ReactElement {
   const moving = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const show = useCallback((next: View | null) => {
     const L = latest.current;
-    if (next && L.props.missing) return;
+    if (next && (L.props.missing || L.props.page)) return;
     const at = next ?? openingView(L.n, L.s);
     L.v = at;
     L.held = next;
@@ -231,7 +243,7 @@ export function FocusStage(props: FocusStageProps): ReactElement {
   };
   /** A control's action, then the announcer says the zoom. */
   const said = (act: () => void) => () => {
-    if (latest.current.props.missing) return;
+    if (latest.current.props.missing || latest.current.props.page) return;
     act();
     say();
   };
@@ -299,6 +311,12 @@ export function FocusStage(props: FocusStageProps): ReactElement {
     const onWheel = (e: WheelEvent) => {
       const t = e.target as Element | null;
       const zoom = e.ctrlKey || e.metaKey;
+      // A page scrolls itself; a pinch or Cmd-scroll over it zooms nothing, the web view included.
+      if (latest.current.props.page) {
+        if (zoom) e.preventDefault();
+        else wake();
+        return;
+      }
       // The Inspector scrolls itself; a pinch over it still never zooms the page.
       if (t?.closest?.(".sq-shell-inspector, [role='menu']")) {
         if (zoom) e.preventDefault();
@@ -404,6 +422,17 @@ export function FocusStage(props: FocusStageProps): ReactElement {
     zoomTo(fit < 1 ? 1 : Math.max(o.k, fit), p);
   };
 
+  // ------------------------------------------------------------------ the page
+
+  // A save shown as a page has no picture: the morph's image (empty or broken) never shows.
+  const pageScroll = useRef<HTMLDivElement>(null);
+  const paged = props.page !== undefined;
+  useLayoutEffect(() => {
+    const img = props.picture()?.image;
+    img?.toggleAttribute("data-page", paged);
+    return () => img?.removeAttribute("data-page");
+  });
+
   // --------------------------------------------------------------------- keys
 
   useImperativeHandle(
@@ -427,9 +456,22 @@ export function FocusStage(props: FocusStageProps): ReactElement {
         }
         if (e.altKey || e.shiftKey) return false;
         if (e.key === "Escape") {
-          if (atFit() || L.props.missing) return false;
+          if (atFit() || L.props.missing || L.props.page) return false;
           toFit();
           say();
+          return true;
+        }
+        if (L.props.page) {
+          // A long note scrolls by key as a tall picture moves; one that fits, and a card or a
+          // panel, leaves the keys to the view (↑ and ↓ step by grid row).
+          const el = pageScroll.current;
+          if (!el || el.scrollHeight <= el.clientHeight) return false;
+          const page = el.clientHeight - 2 * MARGIN;
+          const by = { ArrowUp: -KEY_STEP, ArrowDown: KEY_STEP, PageUp: -page, PageDown: page }[
+            e.key
+          ];
+          if (by === undefined) return false;
+          el.scrollTop += by;
           return true;
         }
         if (!movable(L.v, L.n, L.s)) return false;
@@ -469,7 +511,7 @@ export function FocusStage(props: FocusStageProps): ReactElement {
       wake();
     },
   };
-  const off = props.missing !== undefined;
+  const off = props.missing !== undefined || props.page !== undefined;
   const seg = (on: boolean) => ({
     className: "sq-unbutton sq-focus-seg",
     "aria-pressed": on,
@@ -622,6 +664,27 @@ export function FocusStage(props: FocusStageProps): ReactElement {
         onDoubleClick={onDoubleClick}
         aria-hidden="true"
       />
+      {props.page && props.page.page.kind !== "file" ? (
+        // A click beside the page closes, as the ground does.
+        // biome-ignore lint/a11y/useKeyWithClickEvents: Escape and Space close from the keyboard.
+        // biome-ignore lint/a11y/noStaticElementInteractions: the ground, not a control.
+        <div
+          key={props.itemKey}
+          ref={pageScroll}
+          className="sq-focus-page-scroll"
+          data-kind={props.page.page.kind}
+          style={{ width: missingRoom }}
+          onClick={(e) => {
+            if (!(e.target as Element).closest(".sq-focus-page")) props.onDismiss();
+          }}
+        >
+          {props.page.page.kind === "note" ? (
+            <NotePage page={props.page.page} />
+          ) : (
+            <LinkCard page={props.page.page} onOpen={props.page.onOpenLink} />
+          )}
+        </div>
+      ) : null}
       <div
         ref={(el) => {
           controls.current = el;
@@ -776,6 +839,14 @@ export function FocusStage(props: FocusStageProps): ReactElement {
               Move to Trash
             </Button>
           </Glass>
+        ) : null}
+        {props.page?.page.kind === "file" ? (
+          <FilePanel
+            key={props.itemKey}
+            page={props.page.page}
+            file={props.page.file}
+            style={{ left: missingRoom / 2, maxWidth: missingRoom - 24 }}
+          />
         ) : null}
       </div>
     </>

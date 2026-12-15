@@ -54,3 +54,58 @@ describe("FocusMorph.open", () => {
     expect(hidden).toEqual([]);
   });
 });
+
+describe("FocusMorph with a still opening (lane KC2)", () => {
+  /** A layer whose animations are recorded by element, and a host whose card is in the grid. */
+  function rig() {
+    const el = layer();
+    const anims: { on: string; frames: Keyframe[] }[] = [];
+    for (const [on, node] of Object.entries(el)) {
+      (node as unknown as { animate: unknown }).animate = (frames: Keyframe[]) => {
+        anims.push({ on, frames });
+        return { finished: new Promise(() => {}), cancel: () => {}, currentTime: 0 };
+      };
+    }
+    const hidden: (string | null)[] = [];
+    const host: MorphHost<string> = {
+      sourceRect: () => ({ x: 10, y: 10, w: 100, h: 80 }),
+      naturalSize: () => ({ w: 800, h: 600 }),
+      reveal: () => {},
+      pin: () => () => {},
+      setHidden: (id) => hidden.push(id),
+    };
+    const morph = new FocusMorph(host, el, { viewport: () => ({ w: 1200, h: 780 }) });
+    const flew = () => anims.some((a) => a.on === "image" && "transform" in (a.frames[0] ?? {}));
+    const faded = () => anims.some((a) => a.on === "image" && "opacity" in (a.frames[0] ?? {}));
+    return { morph, anims, hidden, flew, faded };
+  }
+
+  it("flies a picture's card, hiding the card", () => {
+    const r = rig();
+    r.morph.open("a", "full.webp");
+    expect(r.flew()).toBe(true);
+    expect(r.hidden).toEqual(["a"]);
+  });
+
+  it("opens a page with the cross-fade, never hiding its card, and closes with a fade", () => {
+    const r = rig();
+    r.morph.open("a", "", undefined, true);
+    expect(r.flew()).toBe(false);
+    expect(r.faded()).toBe(true);
+    expect(r.hidden.filter((h) => h !== null)).toEqual([]);
+    r.anims.length = 0;
+    r.morph.close();
+    expect(r.flew()).toBe(false);
+    expect(r.faded()).toBe(true);
+    expect(r.hidden.filter((h) => h !== null)).toEqual([]);
+  });
+
+  it("steps to a page without hiding its card, and to a picture hiding its own", () => {
+    const r = rig();
+    r.morph.open("a", "full.webp");
+    r.morph.go("b", "", undefined, true);
+    expect(r.hidden.at(-1)).toBe(null);
+    r.morph.go("c", "c.webp");
+    expect(r.hidden.at(-1)).toBe("c");
+  });
+});

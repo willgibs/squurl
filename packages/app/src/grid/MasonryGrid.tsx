@@ -137,6 +137,8 @@ export interface GridHandle<Id, R> {
   retry(): void;
   /** Host for FocusMorph. */
   morphHost(): MorphHost<Id>;
+  /** The item's card shows its words, not a picture (KC1's rule, a failed load included). */
+  showsWords(id: Id): boolean;
   focus(): void;
 }
 
@@ -407,6 +409,12 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
         const stop = ctl.tabStop();
         if (stop >= 0) ctl.setFocus(stop, { scroll: true, domFocus: true });
         else scrollerRef.current?.focus();
+      },
+      showsWords: (id) => {
+        const rec = ctl.records?.get(id);
+        const words = rec !== undefined ? propsRef.current.wordsOf?.(rec) : null;
+        if (rec === undefined || !words) return false;
+        return cardFace(words, propsRef.current.imageOf(rec), ctl.imageFailed.get(id), true).words;
       },
       morphHost: () => ({
         sourceRect: (id) => ctl.viewportRect(ctl.rows.indexOf(id)),
