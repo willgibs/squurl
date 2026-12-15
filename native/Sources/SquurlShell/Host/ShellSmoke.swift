@@ -25,10 +25,11 @@ public enum ShellSmoke {
         var image: URL
         var impostor: URL
         var svg: URL
+        var reel: URL
     }
 
-    /// A 64 x 48 PNG, an HTML document named `.png` and an SVG with script, in a fresh
-    /// temporary folder.
+    /// A 64 x 48 PNG, an HTML document named `.png`, an SVG with script and a file no probe can
+    /// read (`.mkv` of noise: no picture is made of it), in a fresh temporary folder.
     static func makeFixtures() throws -> Fixtures {
         let folder = FileManager.default.temporaryDirectory.appending(
             path: "squurl-smoke-fixtures-\(UUID().uuidString)", directoryHint: .isDirectory)
@@ -58,7 +59,10 @@ public enum ShellSmoke {
             <script>top.__pwned = 3</script><rect width="40" height="30" fill="#3a6"/></svg>
             """
         try Data(drawing.utf8).write(to: svg)
-        return Fixtures(folder: folder, image: image, impostor: impostor, svg: svg)
+        let reel = folder.appending(path: "Smoke reel.mkv")
+        try Data((0..<4096).map { UInt8(truncatingIfNeeded: $0 &* 2_654_435_761 >> 7) }).write(
+            to: reel)
+        return Fixtures(folder: folder, image: image, impostor: impostor, svg: svg, reel: reel)
     }
 
     /// The longest any page-side wait may take before it counts as a failure. Each wait is for a
@@ -238,6 +242,7 @@ public enum ShellSmoke {
                 "image": fixtures.image.path(percentEncoded: false),
                 "impostor": fixtures.impostor.path(percentEncoded: false),
                 "svg": fixtures.svg.path(percentEncoded: false),
+                "reel": fixtures.reel.path(percentEncoded: false),
                 "ceiling": ceilingMilliseconds,
             ]
             begin("running the page checks")
@@ -326,6 +331,9 @@ public enum ShellSmoke {
                 "\(text(media["cardThumb"]))"
                     + " (waited up to \(ceilingMilliseconds / 1000) s), navigations \(host.navigationCount)"
             )
+            check(
+                "every card shows a picture or its words (a note, a link, a file)",
+                (media["cardsSay"] as? String ?? "").hasPrefix("all "), text(media["cardsSay"]))
             check(
                 "SVG with script shown as an inert image", media["svg"] as? String == "inert image",
                 text(media["svg"]))
@@ -501,7 +509,13 @@ public enum ShellSmoke {
         out.libraryInfo = info.status === "ok" ? "ok" : JSON.stringify(info.error);
         const add = await rpc("items.add",
           { inputs: [{ kind: "file", path: image }, { kind: "file", path: impostor },
-            { kind: "file", path: svg }] },
+            { kind: "file", path: svg },
+            // Saves the core makes no picture for (lane KC1): a note, a link by its address and
+            // a file it cannot read. Each card must still say what it is (`cardsSay`).
+            { kind: "note", text: "Kerning notes: tighten the wordmark at small sizes.",
+              title: "Kerning notes" },
+            { kind: "url", url: "https://example.com/type-specimens" },
+            { kind: "file", path: reel }] },
           { batchId: "bat_01JD3R5V8Q2W6Y9Z0A1B2C3D4E" });
         const outcomes = add.result?.outcomes ?? [];
         const good = outcomes.find((o) => o.index === 0);
@@ -511,7 +525,11 @@ public enum ShellSmoke {
         window.__squurlSmokeIds = { good: good?.id, bad: bad?.status === "added" ? bad.id : null,
           badStatus: bad?.status, badError: bad?.error?.message,
           svg: drawing?.status === "added" ? drawing.id : null,
-          svgStatus: drawing?.status ?? JSON.stringify(add.error) };
+          svgStatus: drawing?.status ?? JSON.stringify(add.error),
+          words: [3, 4, 5].map((i) => {
+            const o = outcomes.find((x) => x.index === i);
+            return o?.status === "added" ? o.id : `not added: ${o?.status ?? JSON.stringify(add.error)}`;
+          }) };
         const query = await rpc("items.query", {});
         out.queried = (query.result?.rows ?? []).some((row) => row[0] === good?.id);
         const invalid = await rpc("items.get", { ids: [] });
@@ -668,6 +686,36 @@ public enum ShellSmoke {
             ? "inert image"
             : `${original.status} ${type} ${csp}, width ${width}, pwned ${window.__pwned}`;
         }
+        // Every card in the grid shows a loaded picture or visible words: a note, a link and a
+        // file with no picture are never a blank tile (lane KC1). Polled until it holds (the
+        // file's picture must fail first); `ceiling` only bounds a failure.
+        const shows = (card) => {
+          const img = card.querySelector("img[data-loaded]");
+          if (img && img.complete && img.naturalWidth > 0) return true;
+          const words = card.querySelector(".sq-grid-words");
+          return !!words && words.innerText.trim() !== "" && words.offsetHeight > 0
+            && Number(getComputedStyle(words).opacity) > 0;
+        };
+        const cardFor = (id) => {
+          const ctl = window.__squurlShell?.grid?.controller;
+          const idx = ctl?.rows.indexOf(id) ?? -1;
+          return idx < 0 ? null : document.querySelector(`.sq-grid [data-idx='${idx}']`);
+        };
+        const said = () => {
+          const cards = [...document.querySelectorAll(".sq-grid-card")];
+          const words = (ids.words ?? []).map(cardFor);
+          return cards.length > 0 && cards.every(shows)
+            && words.every((c) => c && c.hasAttribute("data-words"));
+        };
+        for (const end = Date.now() + ceiling; !said() && Date.now() < end;) {
+          await new Promise((r) => setTimeout(r, 100));
+        }
+        out.cardsSay = said()
+          ? `all ${document.querySelectorAll(".sq-grid-card").length}`
+          : `${(ids.words ?? []).join(" ")}; blank: ${[...document.querySelectorAll(".sq-grid-card")]
+              .filter((c) => !shows(c))
+              .map((c) => c.getAttribute("aria-label")).join(" | ") || "none"}; words: ${
+              (ids.words ?? []).map((id) => (cardFor(id) ? cardFor(id).hasAttribute("data-words") : "no card")).join(" ")}`;
         const [from, to] = window.__squurlSmokeEvalReport ?? [0, 0];
         out.csp = (window.__squurlCSPViolations || []).filter((_, i) => i < from || i >= to);
         return JSON.stringify(out);
