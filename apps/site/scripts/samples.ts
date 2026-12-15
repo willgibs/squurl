@@ -1,4 +1,4 @@
-// Writes the live demo's sample library (src/client/sample-library.json) and the samples block of
+// Writes the live demo's sample library (packages/app/sample/library.json) and the samples block of
 // brand/PROVENANCE.md from brand/samples/manifest.json, the record of the public-domain museum
 // works the demo shows. The pictures themselves are committed under src/static/samples/; fetching
 // and encoding them happen outside this repository. Run again whenever the manifest changes:
@@ -38,7 +38,7 @@ export interface SamplePicture {
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 export const MANIFEST_FILE = `${ROOT}brand/samples/manifest.json`;
 export const PROVENANCE_FILE = `${ROOT}brand/PROVENANCE.md`;
-export const LIBRARY_FILE = `${ROOT}apps/site/src/client/sample-library.json`;
+export const LIBRARY_FILE = `${ROOT}packages/app/sample/library.json`;
 const BEGIN = "<!-- samples:begin -->";
 const END = "<!-- samples:end -->";
 

@@ -9,7 +9,8 @@
     "./grid": "./src/grid/index.ts",
     "./grid.css": "./src/grid/grid.css",
     "./sample": "./sample/host.ts",
-    "./sample-art": "./sample/images.ts"
+    "./sample-art": "./sample/images.ts",
+    "./sample-library": "./sample/library.json"
   },
   "scripts": {
     "demo": "vite --config demo/vite.config.ts",
