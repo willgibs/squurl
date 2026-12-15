@@ -701,8 +701,14 @@ public enum ShellSmoke {
           const idx = ctl?.rows.indexOf(id) ?? -1;
           return idx < 0 ? null : document.querySelector(`.sq-grid [data-idx='${idx}']`);
         };
+        // The impostor, when kept, is an image whose picture can never be made: an image keeps
+        // its ground and never shows words (KC1 decision 3), so it is the one card left out.
+        const cardsShown = () => {
+          const impostor = ids.bad ? cardFor(ids.bad) : null;
+          return [...document.querySelectorAll(".sq-grid-card")].filter((c) => c !== impostor);
+        };
         const said = () => {
-          const cards = [...document.querySelectorAll(".sq-grid-card")];
+          const cards = cardsShown();
           const words = (ids.words ?? []).map(cardFor);
           return cards.length > 0 && cards.every(shows)
             && words.every((c) => c && c.hasAttribute("data-words"));
@@ -711,8 +717,8 @@ public enum ShellSmoke {
           await new Promise((r) => setTimeout(r, 100));
         }
         out.cardsSay = said()
-          ? `all ${document.querySelectorAll(".sq-grid-card").length}`
-          : `${(ids.words ?? []).join(" ")}; blank: ${[...document.querySelectorAll(".sq-grid-card")]
+          ? `all ${cardsShown().length}${ids.bad ? " (and the impostor's ground)" : ""}`
+          : `${(ids.words ?? []).join(" ")}; blank: ${cardsShown()
               .filter((c) => !shows(c))
               .map((c) => c.getAttribute("aria-label")).join(" | ") || "none"}; words: ${
               (ids.words ?? []).map((id) => (cardFor(id) ? cardFor(id).hasAttribute("data-words") : "no card")).join(" ")}`;
