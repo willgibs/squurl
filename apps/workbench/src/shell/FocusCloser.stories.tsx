@@ -333,7 +333,10 @@ export const FocusedWithWindowControls: Story = {
 /** At Fit, with the counter and the zoom capsule (R10-1 w1). */
 export const AtFit: Story = { args: { item: "Harbor poster", show: "fit" } };
 /** Two seconds after the pointer stops: only the item and the Inspector (R10-1 w3). */
-export const AtRest: Story = { args: { item: "Harbor poster", show: "rest" } };
+export const AtRest: Story = {
+  args: { item: "Harbor poster", show: "rest" },
+  tags: ["snap-controls-receded"],
+};
 /** 100%, edge to edge under the Inspector, with the corner overview (R10-1 w4). */
 export const Zoomed: Story = { args: { item: "Harbor poster", show: "zoomed" } };
 /** In between: the readout and its menu (R10-1 w6). */

@@ -47,6 +47,6 @@ export default defineConfig({
   base: "./",
   plugins: [react(), sampleArt(), samplePictures(), noticesModules("app")],
   worker: { format: "es", plugins: () => [noticesModules("app")] },
-  // The main bundle is about 190 KB gzipped (budget 300 KB); the warning is for raw size.
+  // check-bundle.ts holds the first chunk to its gzipped budget after the build; this warning is for raw size.
   build: { outDir: "dist", emptyOutDir: true, chunkSizeWarningLimit: 800 },
 });
