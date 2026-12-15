@@ -44,6 +44,8 @@ public final class ShellWebView: WKWebView {
             super.mouseDown(with: event)
             return
         }
+        // Full screen has no window to move, and a zoom there would leave it.
+        if window?.styleMask.contains(.fullScreen) == true { return }
         if event.clickCount == 2 {
             let value = UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick")
             switch TitleBarDoubleClickAction(defaultsValue: value) {
