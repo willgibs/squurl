@@ -406,8 +406,11 @@ async function seenFocused(page: Page): Promise<void> {
 
 /** Double clicks a card, sees the focused view, and Escape brings the grid back. */
 async function openAndClose(page: Page, nth = 0): Promise<void> {
-  await page.locator(".sq-grid-card").nth(nth).dblclick();
+  const card = page.locator(".sq-grid-card").nth(nth);
+  await card.dblclick();
   await seenFocused(page);
+  // Only the flight hides its card: a morph reading a grid since remounted opens without it.
+  await expect(card).toHaveCSS("visibility", "hidden");
   await page.keyboard.press("Escape");
   await expect(focused(page)).toHaveCount(0);
   await expect(page.locator(".sq-shell-grid-area")).not.toHaveJSProperty("inert", true);
