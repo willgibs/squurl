@@ -13,6 +13,7 @@ export {
   type ActivitySessionView,
   type ActivityUndo,
   changeWords,
+  pointerOnUndo,
   RecentActivity,
   sessionWhen,
 } from "./components/ActivityFeed.tsx";

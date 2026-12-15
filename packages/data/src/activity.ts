@@ -11,8 +11,14 @@
 // (`read` set) that is never sent to undo; the core skips reads when it undoes a batch.
 //
 // No polling: the history is read when the store starts, on every `changes` event (an agent's
-// change, or an undo), when a pairing is answered, when the transport reconnects, and when the
-// host asks again. Reads coalesce: one runs at a time and one more follows if asked meanwhile.
+// change, or an undo), when a pairing is answered, when the transport reconnects, when the host
+// asks again, and after an agent's read. Reads coalesce: one runs at a time and one more follows
+// if asked meanwhile.
+//
+// A read changes nothing, so no `changes` event says it happened: `agent.activity` does, sent once
+// the read's row is in the history (the contract names the row in it). Agents read in runs, so the
+// history is read once for all the reads of half a second, and not while the host holds it (a
+// pointer on Undo: a new row would push another button under it).
 //
 // Nothing is shown as undone before the core confirms it. An undo on its way is named in
 // `undoing` (the page shows it as pending); once the core answers, the history is read again and
@@ -28,9 +34,22 @@ import type {
 } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
 import { isAgentClient } from "./clients.ts";
+import { type AgentClock, systemClock } from "./working.ts";
 
 /** How many activities a page of the history reads. */
 export const ACTIVITY_PAGE = 100;
+
+/** How long after an agent's read the history is read, once for every read meanwhile. */
+export const READS_SHOWN_MS = 500;
+
+export interface ActivityOptions {
+  clock?: AgentClock;
+  /**
+   * While this says so, an agent's reads are not shown: the list must keep still. Asked when a
+   * read is due and again every `READS_SHOWN_MS`. Anything else that happens shows at once.
+   */
+  holdReads?: () => boolean;
+}
 
 /** One change an agent made. */
 export interface ActivityChange {
@@ -115,11 +134,18 @@ export class ActivityStore {
   /** Bumped by every read and by paging: a read that started earlier must not be the last word. */
   private loads = 0;
   private disposed = false;
+  private readonly clock: AgentClock;
+  private readonly holdReads: () => boolean;
+  /** The timer of the reads not shown yet. */
+  private readsDue: unknown = null;
 
   constructor(
     readonly client: CoreClient,
     private readonly pageSize = ACTIVITY_PAGE,
+    options: ActivityOptions = {},
   ) {
+    this.clock = options.clock ?? systemClock;
+    this.holdReads = options.holdReads ?? (() => false);
     this.snap = this.compute();
   }
 
@@ -135,6 +161,13 @@ export class ActivityStore {
       this.client.subscribe((event) => {
         if (event.event === "changes" || event.event === "client.pairingResolved") {
           void this.refresh();
+        } else if (event.event === "agent.activity") {
+          // A change says what it touched, and its `changes` event is on its way: only a read.
+          if (event.activityId && !event.touched) this.readSoon();
+        } else if (event.event === "client.presence" && event.kind === "cli") {
+          // `agent.activity` is for agents only. A command-line tool connects for each command
+          // and leaves once it is answered, so its reads show as it goes.
+          this.readSoon();
         }
       }),
     );
@@ -143,8 +176,25 @@ export class ActivityStore {
     await this.refresh();
   }
 
+  /** Reads the history for the reads since the last time, once `READS_SHOWN_MS` have passed. */
+  private readSoon(): void {
+    if (this.readsDue !== null || this.disposed) return;
+    this.readsDue = this.clock.setTimeout(() => {
+      this.readsDue = null;
+      // An older page on its way would be thrown away by a read that starts now.
+      if (this.loadingMore || this.holdReads()) this.readSoon();
+      else void this.refresh();
+    }, READS_SHOWN_MS);
+  }
+
+  private readsShown(): void {
+    if (this.readsDue !== null) this.clock.clearTimeout(this.readsDue);
+    this.readsDue = null;
+  }
+
   /** Reads the history again, as far back as already read. */
   refresh(): Promise<void> {
+    this.readsShown();
     if (this.reading) {
       this.again = true;
       return this.reading;
@@ -310,6 +360,7 @@ export class ActivityStore {
   dispose(): void {
     this.loads++;
     this.disposed = true;
+    this.readsShown();
     for (const f of this.off) f();
     this.off = [];
     this.listeners.clear();

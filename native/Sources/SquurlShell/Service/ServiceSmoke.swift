@@ -10,9 +10,10 @@ import SquurlSpool
 /// no `status` or `add` yet, so the socket is driven here with `SocketClient`, the link's own
 /// transport.
 @MainActor public enum ServiceSmoke {
-    /// The pairing waits, the two host-style handshakes and the import wait, each at its limit.
+    /// The pairing waits (two clients), the two host-style handshakes, the import wait and the
+    /// agent's read, each at its limit.
     nonisolated public static let worstCaseSeconds =
-        2 * pairSeconds + importSeconds + 2 * unseenSeconds + 40
+        4 * pairSeconds + importSeconds + 2 * unseenSeconds + 4 * readSeconds + 40
     nonisolated static let pairSeconds = 30
     nonisolated static let importSeconds = 60
     nonisolated static let unseenSeconds = 30
@@ -67,7 +68,7 @@ import SquurlSpool
         // Pairing: the client waits inside the handshake while the page, told by the
         // `client.pairingRequested` event, approves through the bridge as the panel does.
         setStep("pairing a socket client")
-        do { _ = try await page(armPairing, [:]) } catch {
+        do { _ = try await page(armPairing, ["label": "smoke-cli"]) } catch {
             check("pairing armed in the page", false, "\(error)")
         }
         let hello = SocketHello(kind: .cli, label: "smoke-cli", name: "Smoke")
@@ -231,6 +232,9 @@ import SquurlSpool
         check(
             "library.storage: the library's path, never the raw home folder",
             shown.map { !$0.isEmpty && !$0.contains(home) } == true, "\(facts["storage"] ?? "?")")
+
+        setStep("an agent's read on the Activity page")
+        checks += await agentRead(app, page: page)
         return checks
     }
 
@@ -463,7 +467,7 @@ import SquurlSpool
         window.__squurlPairing = new Promise((resolve) => {
           window.squurlBridge.subscribe("core.event", (p) => {
             const e = JSON.parse(p);
-            if (e.event === "client.pairingRequested" && e.request?.label === "smoke-cli") {
+            if (e.event === "client.pairingRequested" && e.request?.label === label) {
               seen.push(e.event);
               resolve(e.request.requestId);
             } else if (e.event === "client.pairingResolved") {

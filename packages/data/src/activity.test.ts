@@ -3,7 +3,7 @@ import { type CoreClient, createCoreClient, inProcessTransport } from "@squurl/c
 import { MockLibrary } from "@squurl/core-mock";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { activityKind } from "./activity.ts";
-import { ActivityStore, undoRefusal } from "./index.ts";
+import { type ActivityOptions, ActivityStore, READS_SHOWN_MS, undoRefusal } from "./index.ts";
 
 const tick = () => new Promise((r) => setTimeout(r, 0));
 const stores: ActivityStore[] = [];
@@ -12,7 +12,7 @@ afterEach(() => {
 });
 
 /** The app's client on a mock library, with history.undo calls counted and holdable. */
-function setup(pageSize?: number) {
+function setup(pageSize?: number, options?: ActivityOptions) {
   const lib = new MockLibrary({ items: 4, seed: 3, agentAccess: true });
   const app = createCoreClient(inProcessTransport(lib.connect()), { validate: true });
   let hold: Promise<void> | null = null;
@@ -28,7 +28,7 @@ function setup(pageSize?: number) {
       return (app.call as (c: string, ...a: unknown[]) => Promise<unknown>)(command, ...args);
     }) as CoreClient["call"],
   };
-  const store = new ActivityStore(client, pageSize);
+  const store = new ActivityStore(client, pageSize, options);
   stores.push(store);
   const agent = (name: string, kind: "agent" | "cli" | "extension" = "agent") =>
     createCoreClient(
@@ -41,8 +41,10 @@ function setup(pageSize?: number) {
     return { id: r.collection.id as CollectionID, batchId: h.activities[0]?.batchId as BatchID };
   };
   let failRead = false;
+  let fetches = 0;
   const inner = client.call;
   client.call = (async (command: string, ...args: unknown[]) => {
+    if (command === "history.list") fetches++;
     if (failRead && command === "history.list") throw new Error("The service did not answer");
     return (inner as (c: string, ...a: unknown[]) => Promise<unknown>)(command, ...args);
   }) as CoreClient["call"];
@@ -56,6 +58,8 @@ function setup(pageSize?: number) {
     agent,
     create,
     undos: () => undos,
+    /** How often the store asked for the history. */
+    fetches: () => fetches,
     holdUndo: () => {
       let release = () => {};
       hold = new Promise<void>((r) => {
@@ -369,6 +373,128 @@ describe("whose activity the feed lists", () => {
     expect(
       (await app.call("collections.list", {})).collections.some((c) => c.name === "Picks"),
     ).toBe(false);
+  });
+});
+
+describe("an agent's reads, which no change announces", () => {
+  /** A clock that moves only when told to, firing what falls due. */
+  function setupReads() {
+    let now = 0;
+    let due: { at: number; fn: () => void }[] = [];
+    let hold = false;
+    const clock = {
+      now: () => now,
+      setTimeout: (fn: () => void, ms: number) => {
+        const t = { at: now + ms, fn };
+        due.push(t);
+        return t;
+      },
+      clearTimeout: (t: unknown) => {
+        due = due.filter((x) => x !== t);
+      },
+    };
+    const s = setup(undefined, { clock, holdReads: () => hold });
+    return {
+      ...s,
+      hold: (on: boolean) => {
+        hold = on;
+      },
+      timers: () => due.length,
+      /** Moves the clock and lets what it fired be answered. */
+      async pass(ms: number) {
+        now += ms;
+        const fired = due.filter((t) => t.at <= now);
+        due = due.filter((t) => t.at > now);
+        for (const t of fired) t.fn();
+        await tick();
+      },
+      rows: () =>
+        s.store
+          .getSnapshot()
+          .sessions.flatMap((x) =>
+            x.changes.map((c) => [x.clientName, c.command, c.read?.calls ?? 0]),
+          ),
+    };
+  }
+
+  it("a read and nothing else shows within the second", async () => {
+    const { store, agent, rows, pass, fetches } = setupReads();
+    const claude = agent("Claude Desktop");
+    await store.start();
+    expect(rows()).toEqual([]);
+    await claude.call("items.query", { limit: 1 });
+    await pass(READS_SHOWN_MS);
+    expect(READS_SHOWN_MS).toBeLessThan(1000);
+    expect(rows()).toEqual([["Claude Desktop", "items.query", 1]]);
+    expect(fetches()).toBe(2);
+  });
+
+  it("a hundred reads in a row, one every 20 ms, cost a fetch per half second", async () => {
+    const { store, agent, rows, pass, fetches, timers } = setupReads();
+    const claude = agent("Claude Desktop");
+    await store.start();
+    for (let i = 0; i < 100; i++) {
+      await claude.call("items.query", { limit: 1 });
+      await pass(20);
+    }
+    await pass(READS_SHOWN_MS);
+    expect(rows()).toEqual([["Claude Desktop", "items.query", 100]]);
+    expect(fetches() - 1).toBeLessThanOrEqual(2000 / READS_SHOWN_MS + 1);
+    expect(timers()).toBe(0);
+  });
+
+  it("a change is read once, at once, and takes the reads before it along", async () => {
+    const { store, agent, create, rows, fetches, timers } = setupReads();
+    const claude = agent("Claude Desktop");
+    await store.start();
+    await claude.call("items.query", { limit: 1 });
+    await create(claude, "Posters");
+    await tick();
+    expect(rows().map((r) => r[1])).toEqual(["collections.create", "items.query"]);
+    // Its own `agent.activity` asks for nothing more.
+    expect(timers()).toBe(0);
+    expect(fetches()).toBe(2);
+  });
+
+  it("while the list is held still no read shows; a change does; then the reads follow", async () => {
+    const { store, agent, create, rows, pass, hold, fetches } = setupReads();
+    const claude = agent("Claude Desktop");
+    await store.start();
+    hold(true);
+    await claude.call("items.query", { limit: 1 });
+    for (let i = 0; i < 5; i++) await pass(READS_SHOWN_MS);
+    expect(rows()).toEqual([]);
+    expect(fetches()).toBe(1);
+    await create(claude, "Posters");
+    await tick();
+    expect(rows()).toHaveLength(2);
+    await claude.call("items.query", { limit: 1 });
+    await pass(READS_SHOWN_MS);
+    expect(rows()).toHaveLength(2);
+    hold(false);
+    await pass(READS_SHOWN_MS);
+    expect(rows()).toHaveLength(3);
+  });
+
+  it("a command-line tool's read shows as the tool leaves: no event says it read", async () => {
+    const { lib, store, rows, pass } = setupReads();
+    await store.start();
+    const session = lib.connect({ kind: "cli", name: "squurl", scopes: ["read"] });
+    await createCoreClient(inProcessTransport(session)).call("items.query", { limit: 1 });
+    session.close();
+    await pass(READS_SHOWN_MS);
+    expect(rows()).toEqual([["squurl", "items.query", 1]]);
+  });
+
+  it("a store that is done asks for nothing", async () => {
+    const { store, agent, fetches, timers, pass } = setupReads();
+    const claude = agent("Claude Desktop");
+    await store.start();
+    await claude.call("items.query", { limit: 1 });
+    store.dispose();
+    expect(timers()).toBe(0);
+    await pass(READS_SHOWN_MS);
+    expect(fetches()).toBe(1);
   });
 });
 

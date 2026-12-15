@@ -175,6 +175,14 @@ function Tile({ s }: { s: ActivitySessionView }): ReactElement {
   );
 }
 
+/**
+ * Whether the pointer is on an Undo of a feed: the list then keeps still for an agent's reads,
+ * which change nothing (the store's `holdReads`).
+ */
+export function pointerOnUndo(): boolean {
+  return document.querySelector("[data-activity-undo]:hover") !== null;
+}
+
 /** A button that sends an undo once, on a double click or a held Return. */
 function UndoButton({
   pending,
@@ -193,6 +201,7 @@ function UndoButton({
     <Button
       size="sm"
       className={className}
+      data-activity-undo=""
       aria-label={pending ? undefined : label}
       aria-disabled={pending || undefined}
       aria-busy={pending || undefined}
