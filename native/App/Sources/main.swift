@@ -15,11 +15,23 @@ let smoke = CommandLine.arguments.contains("--smoke")
 // `--off-screen`, honoured by a debug build only: the window is made but never shown and the app
 // never takes the focus or a Dock icon, so the Debug app's checks in `just smoke` leave the person
 // at the Mac undisturbed.
+// `--pictures <folder>`, a debug build only (`just pictures`): seeds the library and writes pictures
+// of the window's states into the folder (ShellPictures). Like `--off-screen` the app never takes
+// the focus or a Dock icon; it runs only on a support folder named by SQUURL_SUPPORT.
 #if DEBUG
-    let offScreen = CommandLine.arguments.contains("--off-screen")
+    let pictures: URL? = CommandLine.arguments.firstIndex(of: "--pictures").flatMap {
+        $0 + 1 < CommandLine.arguments.count
+            ? URL(fileURLWithPath: CommandLine.arguments[$0 + 1], isDirectory: true) : nil
+    }
+    let offScreen = CommandLine.arguments.contains("--off-screen") || pictures != nil
 #else
+    let pictures: URL? = nil
     let offScreen = false
 #endif
+if pictures != nil, !ShellPictures.supportNamed {
+    print("pictures: FAIL --pictures runs only on a support folder of its own (see pictures.sh)")
+    exit(64)
+}
 // `--bench`, `--bench-launch`, `--bench-ingest <folder>` and `--bench-window`: the app's half of
 // `just bench` (ShellBench), on a temporary support folder and the library the bench made
 // (`--library`). An accessory app like the smoke run; only `--bench-window`, which a person runs
@@ -48,7 +60,7 @@ if let paths, case .handOver = claim {
 }
 let appDelegate = AppDelegate(
     smoke: smoke, offScreen: offScreen || (bench != nil && bench?.frames != true), bench: bench,
-    paths: paths, claim: claim)
+    pictures: pictures, paths: paths, claim: claim)
 delegate = appDelegate
 NSApplication.shared.delegate = appDelegate
 NSApplication.shared.setActivationPolicy(quiet ? .accessory : .regular)

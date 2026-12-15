@@ -172,6 +172,12 @@ release-tools:
 update-test: build-debug
     native/App/scripts/update-test.sh
 
+# Pictures of the real app's window in its main states, Light and Dark, three widths, on a seeded
+# temporary library: docs/private/pictures/<yyyy-mm-dd-hhmm>/ with contact sheets and MISSING.txt.
+# `just pictures 'focus-.*-light-default'` draws only the pictures whose names match.
+pictures only="": build-debug
+    native/App/scripts/pictures.sh "{{ only }}"
+
 # Launch the built app headless: scheme, bridge both ways, media range, 120 Hz override; then the
 # Debug app on a temporary folder: its name, one copy per folder, a signal during launch, the window.
 # An app last built from this clean checkout's tree is not built again (scripts/built-tree.sh): after
