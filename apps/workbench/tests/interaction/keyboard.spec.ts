@@ -41,6 +41,21 @@ function mark(scope: Locator): Promise<string[]> {
 }
 
 /**
+ * How the marked control `kb` is drawn: the outline, shadow and fill of it, its parent, what it
+ * holds and their pseudo-elements. Focus is visible when this differs with focus and without.
+ */
+function drawn(page: Page, kb: string): Promise<string> {
+  return page.evaluate((kb) => {
+    const el = document.querySelector(`[data-kb="${kb}"]`);
+    if (!el) return "gone";
+    return [el.parentElement, el, ...el.querySelectorAll("*")]
+      .flatMap((p) => (p ? [null, "::before", "::after"].map((x) => getComputedStyle(p, x)) : []))
+      .map((s) => `${s.outlineStyle} ${s.outlineWidth} ${s.boxShadow} ${s.backgroundColor}`)
+      .join("|");
+  }, kb);
+}
+
+/**
  * Presses Tab (Option-Tab in WebKit, which otherwise Tabs to fields only) round `scope` from where
  * focus is, and fails naming every control in it that focus never reached. Focus ends where it
  * started for a scope that holds focus (a dialog); for the window it goes round once.
@@ -53,13 +68,30 @@ async function reachesAll(page: Page, browserName: string, scope: Locator): Prom
     () => (document.activeElement as HTMLElement | null)?.dataset.kb,
   );
   const seen = new Set<string>(start === undefined ? [] : [start]);
-  for (let i = 0; i < names.length * 2 + 4 && seen.size < names.length; i++) {
-    await page.keyboard.press(tabKey(browserName));
-    const at = await page.evaluate(
-      () => (document.activeElement as HTMLElement | null)?.dataset.kb,
-    );
+  // A control that looks the same with focus as without it: nobody can see where they are. A text
+  // field shows its caret, so it is not asked.
+  const unseen = new Set<string>();
+  const focused = () =>
+    page.evaluate(() => (document.activeElement as HTMLElement | null)?.dataset.kb);
+  let held = start;
+  let lit = held === undefined ? "" : await drawn(page, held);
+  for (let i = 0; i < names.length * 2 + 4; i++) {
+    // One press more after the last control, so that it too is seen without focus: back, not on,
+    // as going on leaves a popover or a toast.
+    const last = seen.size === names.length;
+    const key = tabKey(browserName);
+    await page.keyboard.press(last ? key.replace("Tab", "Shift+Tab") : key);
+    const at = await focused();
+    if (held !== undefined && held !== at) {
+      const name = names[Number(held)] ?? held;
+      if ((await drawn(page, held)) === lit && !/^(input|textarea) /.test(name)) unseen.add(name);
+    }
     if (at !== undefined) seen.add(at);
+    held = at;
+    lit = held === undefined ? "" : await drawn(page, held);
+    if (last) break;
   }
+  expect([...unseen], "controls that do not show they have focus").toEqual([]);
   expect(
     names.filter((_, i) => !seen.has(String(i))),
     "controls Tab never reached",
@@ -126,7 +158,7 @@ test("the focused view and its Inspector: every control reached, a title typed, 
   await expect(view).toBeFocused();
   await reachesAll(page, browserName, view);
   const title = view.getByRole("textbox", { name: "Title" });
-  await title.focus();
+  await tabTo(page, browserName, title);
   await page.keyboard.press("ControlOrMeta+a");
   await page.keyboard.type("Typed from the keys");
   await page.keyboard.press("Enter");
@@ -171,7 +203,7 @@ test("the palette: every control reached, a command run by Return, Escape back w
   const palette = page.getByRole("dialog", { name: "Command palette" });
   await expect(palette.getByRole("combobox")).toBeFocused();
   await reachesAll(page, browserName, palette);
-  await palette.getByRole("combobox").focus();
+  await tabTo(page, browserName, palette.getByRole("combobox"));
   await page.keyboard.type("Card size: Large");
   await expect(palette.getByRole("option").first()).toHaveAccessibleName(/Card size: Large/);
   await page.keyboard.press("Enter");
@@ -247,7 +279,7 @@ test("a toast: F6 reaches its buttons, Return undoes, focus comes back to the gr
     .poll(() => notifications.evaluate((el) => el.contains(document.activeElement)))
     .toBe(true);
   await reachesAll(page, browserName, notifications);
-  await notifications.getByRole("button", { name: "Undo" }).focus();
+  await tabTo(page, browserName, notifications.getByRole("button", { name: "Undo" }));
   await page.keyboard.press("Enter");
   await expect(grid(page).getByRole("option", { name, exact: true })).toHaveCount(1);
   await expect
@@ -290,7 +322,7 @@ test("Settings and its Agents page: every control reached, pages changed by keys
   await page.clock.install();
   await openStory(page, "app-settings-in-app--paired");
   const search = page.getByRole("searchbox").first();
-  await search.focus();
+  await tabTo(page, browserName, search);
   await page.keyboard.press("ControlOrMeta+,");
   const settings = page.getByRole("dialog", { name: "Settings" });
   await expect(settings.getByRole("heading", { name: "Agents", level: 1 })).toBeFocused();
@@ -336,4 +368,41 @@ test("first launch: Tab reaches every control of the empty window", async ({
   await shell(page, "app-first-launch--empty");
   await page.locator("body").focus();
   await reachesAll(page, browserName, page.locator(".sq-shell"));
+});
+
+test("a button inside the grid shows the ring every other button shows", async ({
+  page,
+  browserName,
+}) => {
+  await shell(page, "app-more-like-this--end-line");
+  await page.locator("body").focus();
+  await reachesAll(page, browserName, page.locator(".sq-shell"));
+});
+
+test("an empty grid is not a Tab stop, which nothing on screen would show", async ({ page }) => {
+  await shell(page, "app-trash--empty");
+  await expect(page.locator(".sq-grid")).toHaveAttribute("tabindex", "-1");
+});
+
+test("Tab completes a suggestion once, then leaves the field; Shift-Tab always leaves", async ({
+  page,
+  browserName,
+}) => {
+  await shell(page);
+  // By class: the field is a searchbox at rest and a combobox while its list is open.
+  const search = page.locator(".sq-search-input");
+  await tabTo(page, browserName, search);
+  await page.keyboard.type("added:");
+  await expect(page.getByRole("listbox", { name: "Added" })).toBeVisible();
+  await page.keyboard.press("Tab");
+  await expect(search).toHaveValue("added:Today");
+  await expect(search).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(search).not.toBeFocused();
+  await tabTo(page, browserName, search);
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.type("added:");
+  await expect(page.getByRole("listbox", { name: "Added" })).toBeVisible();
+  await page.keyboard.press("Shift+Tab");
+  await expect(search).not.toBeFocused();
 });

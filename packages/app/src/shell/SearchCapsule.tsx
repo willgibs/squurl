@@ -439,9 +439,13 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
       } else if (open && e.key === "Enter") {
         take();
         if (!e.repeat) rows[at]?.choose();
-      } else if (open && e.key === "Tab" && typed && offered[at]) {
+      } else if (open && e.key === "Tab" && !e.shiftKey && !e.altKey && typed && offered[at]) {
+        // Tab completes the word; with nothing left to complete it moves on, as Shift-Tab and
+        // Option-Tab always do, or the keyboard could never leave the field.
+        const whole = complete(p.search, typed, offered[at].name);
+        if (whole === p.search) return;
         take();
-        p.onSearch(complete(p.search, typed, offered[at].name));
+        p.onSearch(whole);
       } else if (open && e.key === "Escape") {
         take();
         setEmptyOpen(false);
