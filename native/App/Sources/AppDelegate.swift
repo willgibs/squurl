@@ -34,15 +34,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let offScreen: Bool
     /// `--bench…`: the app's half of `just bench`, on a temporary support folder (ShellBench).
     private let bench: ShellBench.Options?
+    /// `--pictures`: the folder the pictures of the window's states go to (ShellPictures).
+    private let pictures: URL?
     /// The smoke and bench runs serve from a temporary support folder of their own.
     private var temporary: Bool { smoke || bench != nil }
 
     init(
-        smoke: Bool, offScreen: Bool, bench: ShellBench.Options? = nil, paths: ServicePaths?,
-        claim: SingleInstance.Claim?
+        smoke: Bool, offScreen: Bool, bench: ShellBench.Options? = nil, pictures: URL? = nil,
+        paths: ServicePaths?, claim: SingleInstance.Claim?
     ) {
         self.smoke = smoke
         self.bench = bench
+        self.pictures = pictures
         self.offScreen = offScreen
         standardPaths = paths
         self.claim = claim
@@ -229,7 +232,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Updates: off (and never online) without the bundle's key, from a vanishing place, or in
         // the checks' runs. "Check for Updates…" starts a check and opens Settings at General.
         let updates = AppUpdates.forApp(
-            bundle: .main, supportFolder: paths.supportFolder, checksRun: temporary)
+            bundle: .main, supportFolder: paths.supportFolder,
+            checksRun: temporary || pictures != nil)
         updates.printsChanges = Self.isDebugBuild
         updates.register(on: host.bridge)
         self.updates = updates
@@ -262,6 +266,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         host.start(activate: !temporary && !offScreen)
         if smoke { runSmoke(host) }
         if let bench { runBench(host, bench) }
+        if let pictures { runPictures(host, into: pictures, library: sessionLibrary) }
     }
 
     /// A termination signal quits as the Quit command does, so the server stops and the socket
@@ -315,14 +320,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         host?.tearDown()
         if smoke { finishSmoke() }
         if bench != nil { try? FileManager.default.removeItem(at: smokeServiceFolder) }
+        if pictures != nil, picturesFailed { exit(1) }
     }
+
+    private var picturesFailed = false
 
     /// Starts Squurl again (after a copy of the library was put in place, or for "Try again" on
     /// the failure screen): a helper waits until
     /// this copy has quit (and so released the instance lock), then opens the app. Never in a
     /// smoke or bench run.
     private func relaunch() {
-        guard !temporary else { return }
+        guard !temporary, pictures == nil else { return }
         let waiter = Process()
         waiter.executableURL = URL(filePath: "/bin/sh")
         waiter.arguments = [
@@ -407,6 +415,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             fflush(stdout)
             // At `memoryNow` the bench reads the memory from outside and then quits this copy.
             if lines.last != ShellBench.memoryNow { kill(getpid(), SIGTERM) }
+        }
+    }
+
+    /// Seeds the library and writes the pictures, then quits as a logout does.
+    private func runPictures(_ host: ShellHost, into folder: URL, library url: URL?) {
+        let limit = ShellPictures.watchdogSeconds
+        DispatchQueue.global().asyncAfter(deadline: .now() + .seconds(limit)) {
+            print("pictures: FAIL timed out after \(limit) s while \(ShellPictures.currentStep)")
+            exit(2)
+        }
+        Task {
+            var ok = false
+            if let library = try? await self.library?.value, let url {
+                ok = await ShellPictures.run(
+                    host: host, folder: folder, library: url,
+                    ingestIdle: { await library.waitUntilIngestIdle(timeout: .seconds(300)) })
+            } else {
+                print("pictures: FAIL the library did not open")
+            }
+            fflush(stdout)
+            picturesFailed = !ok
+            kill(getpid(), SIGTERM)
         }
     }
 

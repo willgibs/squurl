@@ -25,3 +25,4 @@
 - Distributed notifications reach every process of the user: compare support folders after `realpath`.
 - A probe under `set -euo pipefail` dies on a failing `$(...)` or a `grep -q` SIGPIPE: add `|| true`.
 - The first launch of a fresh build waits on the system's scan: key a launch check to something `main.swift` does, never a sleep.
+- `just pictures` keeps the page fully alive without the screen: the window is ordered in (behind everything) at alpha 0, off every screen, so rAF and `bridge.emit` run; the page drives itself with `squurlBridge._deliver` (menu commands, `shell.showItem`, `shell.settings`). The toolbar's Add opens a real NSOpenPanel: never click it from a script.
