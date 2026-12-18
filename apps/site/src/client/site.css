@@ -1114,9 +1114,13 @@ summary:focus-visible {
   gap: 0 8px;
 }
 
+/* A line of 20 px like the words beside it or under it; the 2 px put the wordmark on their baseline. */
 .footer-logo {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
+  box-sizing: border-box;
+  height: 20px;
+  padding-top: 2px;
   border-radius: 6px;
 }
 

@@ -370,7 +370,7 @@ export const CollectionShowOnly: Story = {
     drive: addsTo("Claude Desktop", async (d) => {
       await opens("Interiors")(d);
       await clicksOnLine("Show Only These")();
-      await until(() => document.querySelector(".sq-shell-search-chip-mark"));
+      await until(() => document.querySelector(".sq-shell-search-chip .sq-agent-mark"));
       await until(() =>
         document.querySelector(".sq-shell-view-line")?.textContent?.includes("added these 12"),
       );
@@ -384,7 +384,7 @@ export const CollectionShowOnlyHostileName: Story = {
     drive: addsTo(HOSTILE, async (d) => {
       await opens("Interiors")(d);
       await clicksOnLine("Show Only These")();
-      await until(() => document.querySelector(".sq-shell-search-chip-mark"));
+      await until(() => document.querySelector(".sq-shell-search-chip .sq-agent-mark"));
     }),
   },
 };
@@ -395,7 +395,7 @@ export const CollectionShowOnlyEmpty: Story = {
     drive: addsTo("Claude Desktop", async (d) => {
       await opens("Interiors")(d);
       await clicksOnLine("Show Only These")();
-      await until(() => document.querySelector(".sq-shell-search-chip-mark"));
+      await until(() => document.querySelector(".sq-shell-search-chip .sq-agent-mark"));
       await clicksOnLine("Undo")();
       await until(() =>
         [...document.querySelectorAll(".sq-shell-state, [role=status]")].find((e) =>
