@@ -9,7 +9,7 @@ const LIVE = "app-agents-at-work--live";
 const named = (app: string) =>
   `${String.fromCodePoint(0x2068)}${app}${String.fromCodePoint(0x2069)}`;
 
-const acorn = (page: Page) => page.locator("#sq-agents-acorn");
+const agentsButton = (page: Page) => page.locator("#sq-agents-button");
 const capsule = (page: Page) => page.locator(".sq-agent-capsule");
 const popover = (page: Page) => page.getByRole("dialog", { name: "Agents" });
 const calls = async (page: Page, command: string) =>
@@ -74,35 +74,35 @@ test("an app connects (a dot), works (the capsule), and five seconds after its l
 }) => {
   await page.clock.install();
   await openStory(page, LIVE);
-  await expect(acorn(page)).toHaveAccessibleName("Agents: none working");
+  await expect(agentsButton(page)).toHaveAccessibleName("Agents: none working");
   await connect(page, "Claude Desktop");
-  await expect(acorn(page)).toHaveAccessibleName(`${named("Claude Desktop")} is connected`);
-  await expect(page.locator(".sq-shell-acorn-dot")).toBeVisible();
+  await expect(agentsButton(page)).toHaveAccessibleName(`${named("Claude Desktop")} is connected`);
+  await expect(page.locator(".sq-shell-agents-button-dot")).toBeVisible();
   const said = await listen(page);
   await pauseAhead(page);
   await act(page, "Claude Desktop", "tag");
   await expect(capsule(page)).toContainText(`${named("Claude Desktop")} is tagging`);
-  await expect(acorn(page)).toHaveCount(0);
+  await expect(agentsButton(page)).toHaveCount(0);
   await page.clock.runFor(4900);
   await expect(capsule(page)).not.toHaveAttribute("data-leaving");
   await page.clock.runFor(200);
   await page.clock.resume();
   await expect(capsule(page)).toHaveCount(0);
-  await expect(page.locator(".sq-shell-acorn-dot")).toBeVisible();
-  await expect(acorn(page)).toHaveAccessibleName(`${named("Claude Desktop")} is connected`);
+  await expect(page.locator(".sq-shell-agents-button-dot")).toBeVisible();
+  await expect(agentsButton(page)).toHaveAccessibleName(`${named("Claude Desktop")} is connected`);
   // Said once when it started, not for each of its two commands.
   const told = (await said()).filter((s) => s.includes("Claude Desktop"));
   expect(told).toHaveLength(1);
   expect(told[0]).toMatch(/ is (searching|tagging)$/);
 });
 
-test("Pause sends one pause on a double click; the acorn then carries the pause mark and opens the popover", async ({
+test("Pause sends one pause on a double click; the agents button then carries the pause mark and opens the popover", async ({
   page,
 }) => {
   await page.clock.install();
   await openStory(page, LIVE);
   await connect(page, "Claude Desktop");
-  await expect(acorn(page)).toHaveAccessibleName(`${named("Claude Desktop")} is connected`);
+  await expect(agentsButton(page)).toHaveAccessibleName(`${named("Claude Desktop")} is connected`);
   await pauseAhead(page);
   await act(page, "Claude Desktop", "tag");
   const pause = capsule(page).getByRole("button", { name: "Pause" });
@@ -112,24 +112,24 @@ test("Pause sends one pause on a double click; the acorn then carries the pause 
   await pause.dblclick();
   await page.evaluate(() => window.__agentsMock?.release("clients.setAccess"));
   await page.clock.resume();
-  await expect(acorn(page)).toHaveAccessibleName("Agents are paused");
-  await expect(page.locator(".sq-shell-acorn-paused")).toBeVisible();
+  await expect(agentsButton(page)).toHaveAccessibleName("Agents are paused");
+  await expect(page.locator(".sq-shell-agents-button-paused")).toBeVisible();
   expect(await calls(page, "clients.setAccess")).toHaveLength(1);
-  // A click on the paused acorn opens the popover; it never resumes by itself.
-  await acorn(page).click();
+  // A click on the paused agents button opens the popover; it never resumes by itself.
+  await agentsButton(page).click();
   await expect(popover(page).getByRole("button", { name: "Resume All" })).toBeVisible();
   expect(await calls(page, "clients.setAccess")).toHaveLength(1);
 });
 
-test("the popover by keyboard: Enter on the acorn opens it, Escape closes it and focus is back on the acorn", async ({
+test("the popover by keyboard: Enter on the agents button opens it, Escape closes it and focus is back on the agents button", async ({
   page,
 }) => {
   await openStory(page, LIVE);
-  // Nothing connected: the built acorn, which opens nothing.
-  await expect(acorn(page)).not.toHaveAttribute("aria-haspopup");
+  // Nothing connected: the plain button, which opens nothing.
+  await expect(agentsButton(page)).not.toHaveAttribute("aria-haspopup");
   await connect(page, "Claude Desktop");
-  await expect(acorn(page)).toHaveAccessibleName(`${named("Claude Desktop")} is connected`);
-  await acorn(page).focus();
+  await expect(agentsButton(page)).toHaveAccessibleName(`${named("Claude Desktop")} is connected`);
+  await agentsButton(page).focus();
   await page.keyboard.press("Enter");
   const pauseAll = popover(page).getByRole("button", { name: "Pause All" });
   await expect(pauseAll).toBeFocused();
@@ -138,7 +138,7 @@ test("the popover by keyboard: Enter on the acorn opens it, Escape closes it and
   ).toContainText("Connected");
   await page.keyboard.press("Escape");
   await expect(popover(page)).toHaveCount(0);
-  await expect(acorn(page)).toBeFocused();
+  await expect(agentsButton(page)).toBeFocused();
   // Open Agents page: Settings, on Agents.
   await page.keyboard.press("Enter");
   await expect(pauseAll).toBeFocused();
@@ -154,15 +154,15 @@ test("Undo on a row undoes that change and the row says so; Cmd+Z takes the undo
   await page.clock.install();
   await openStory(page, LIVE);
   await connect(page, "Claude Desktop");
-  await expect(acorn(page)).toHaveAccessibleName(`${named("Claude Desktop")} is connected`);
+  await expect(agentsButton(page)).toHaveAccessibleName(`${named("Claude Desktop")} is connected`);
   await pauseAhead(page);
   await act(page, "Claude Desktop", "collect");
   await expect(capsule(page)).toBeVisible();
-  // Once the app has stopped, the acorn opens the popover.
+  // Once the app has stopped, the agents button opens the popover.
   await page.clock.runFor(5100);
   await page.clock.resume();
   await expect(capsule(page)).toHaveCount(0);
-  await acorn(page).click();
+  await agentsButton(page).click();
   const row = popover(page).getByRole("listitem").filter({ hasText: "Picks" });
   const undo = row.getByRole("button", { name: /^Undo: / });
   await expect(undo).toHaveCSS("opacity", "0");
@@ -189,7 +189,7 @@ test("a read is a row in the history's words with no Undo, also when it comes wh
   await page.clock.install();
   await openStory(page, LIVE);
   await connect(page, "Cursor");
-  await expect(acorn(page)).toHaveAccessibleName(`${named("Cursor")} is connected`);
+  await expect(agentsButton(page)).toHaveAccessibleName(`${named("Cursor")} is connected`);
   await pauseAhead(page);
   await act(page, "Cursor", "read");
   await expect(capsule(page)).toContainText(`${named("Cursor")} is searching`);
@@ -200,7 +200,7 @@ test("a read is a row in the history's words with no Undo, also when it comes wh
   const read = popover(page).getByRole("listitem").filter({ hasText: "Searched the library" });
   await expect(read).toContainText(`${named("Cursor")} · now`);
   await expect(read.getByRole("button")).toHaveCount(0);
-  // The popover stays open as the capsule leaves and the acorn comes back.
+  // The popover stays open as the capsule leaves and the agents button comes back.
   await expect(capsule(page)).toHaveCount(0, { timeout: 10_000 });
   await expect(popover(page)).toBeVisible();
   // A second search while it is open joins the first: the same row, its count from the history.
@@ -218,11 +218,11 @@ test("a row's Undo acts once on a double click and on a held Return, and so does
   await page.clock.install();
   await openStory(page, LIVE);
   await connect(page, "Claude Desktop");
-  await expect(acorn(page)).toHaveAccessibleName(`${named("Claude Desktop")} is connected`);
+  await expect(agentsButton(page)).toHaveAccessibleName(`${named("Claude Desktop")} is connected`);
   await act(page, "Claude Desktop", "collect");
   await act(page, "Claude Desktop", "tag");
   await expect(capsule(page)).toHaveCount(0, { timeout: 10_000 });
-  await acorn(page).click();
+  await agentsButton(page).click();
   // The keyboard first: once the popover has taken the focus, and before a row's Undo, gone
   // with the focus, leaves the popover to place it again.
   await expect
@@ -250,7 +250,7 @@ test("a row's Undo acts once on a double click and on a held Return, and so does
   for (let i = 0; i < 3; i++) await page.keyboard.down("Enter");
   await page.keyboard.up("Enter");
   await page.clock.resume();
-  await expect(acorn(page)).toHaveAccessibleName("Agents are paused");
+  await expect(agentsButton(page)).toHaveAccessibleName("Agents are paused");
   expect(await calls(page, "clients.setAccess")).toHaveLength(1);
 });
 
@@ -260,20 +260,20 @@ test("focus is never left to the page: not when the capsule leaves, nor when the
   await page.clock.install();
   await openStory(page, LIVE);
   await connect(page, "Claude Desktop");
-  await expect(acorn(page)).toHaveAccessibleName(`${named("Claude Desktop")} is connected`);
+  await expect(agentsButton(page)).toHaveAccessibleName(`${named("Claude Desktop")} is connected`);
   await pauseAhead(page);
   await act(page, "Claude Desktop", "tag");
   await page.locator("#sq-agents-capsule").focus();
   await page.clock.runFor(5100);
   await page.clock.resume();
   await expect(capsule(page)).toHaveCount(0);
-  await expect(acorn(page)).toBeFocused();
+  await expect(agentsButton(page)).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(popover(page)).toBeVisible();
   await page.evaluate(() => window.__agentsMock?.close("Claude Desktop"));
   await expect(popover(page)).toHaveCount(0);
-  await expect(acorn(page)).toHaveAccessibleName("Agents: none working");
-  await expect(acorn(page)).toBeFocused();
+  await expect(agentsButton(page)).toHaveAccessibleName("Agents: none working");
+  await expect(agentsButton(page)).toBeFocused();
 });
 
 /** Where the toolbar's parts are once a resize has settled; for the agent capsule, what is cut. */
@@ -301,11 +301,11 @@ const parts = (page: Page) =>
       // Only the name may be cut: the rest of the words keep their width.
       textCut: text ? text.scrollWidth > text.clientWidth : false,
       name: name ? { shown: name.getBoundingClientRect().width, whole: name.scrollWidth } : null,
-      dot: !!document.querySelector("#sq-agents-acorn .sq-shell-acorn-dot"),
+      dot: !!document.querySelector("#sq-agents-button .sq-shell-agents-button-dot"),
     };
   });
 
-test("as the window narrows the search gives way, then the name, then the capsule folds into the acorn, the same both ways", async ({
+test("as the window narrows the search gives way, then the name, then the capsule folds into the agents button, the same both ways", async ({
   page,
 }) => {
   test.setTimeout(180_000);
@@ -338,7 +338,7 @@ test("as the window narrows the search gives way, then the name, then the capsul
       expect(at.actions.right, where).toBeLessThanOrEqual(was.actions.right + 0.01);
       shows.set(w, [...(shows.get(w) ?? []), !!at.capsule]);
       if (!at.capsule) {
-        // Folded: the acorn with its dot (w4) stands for the capsule.
+        // Folded: the agents button with its dot (w4) stands for the capsule.
         expect(at.dot, where).toBe(true);
         continue;
       }
@@ -366,7 +366,7 @@ test("as the window narrows the search gives way, then the name, then the capsul
   }
 });
 
-test("folded, the acorn says what the capsule would, opens the popover, and keeps the focus as the window changes", async ({
+test("folded, the agents button says what the capsule would, opens the popover, and keeps the focus as the window changes", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1021, height: 800 });
@@ -384,14 +384,14 @@ test("folded, the acorn says what the capsule would, opens the popover, and keep
   await pause.focus();
   await page.setViewportSize({ width: 951, height: 800 });
   await expect(capsule(page)).toBeHidden();
-  await expect(acorn(page)).toBeFocused();
-  await expect(acorn(page)).toHaveAccessibleName(`${named("Claude Desktop")} is tagging`);
-  await acorn(page).click();
+  await expect(agentsButton(page)).toBeFocused();
+  await expect(agentsButton(page)).toHaveAccessibleName(`${named("Claude Desktop")} is tagging`);
+  await agentsButton(page).click();
   await expect(popover(page).getByText("Working now")).toBeVisible();
   await expect(popover(page).getByRole("button", { name: "Pause All" })).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(acorn(page)).toBeFocused();
-  // Wide enough again: the capsule is back at once and takes the focus the acorn had.
+  await expect(agentsButton(page)).toBeFocused();
+  // Wide enough again: the capsule is back at once and takes the focus the agents button had.
   await page.setViewportSize({ width: 1021, height: 800 });
   await expect(capsule(page)).toBeVisible();
   // Back by a resize, it does not fade in again.
@@ -399,6 +399,6 @@ test("folded, the acorn says what the capsule would, opens the popover, and keep
     (el) => el.getAnimations().filter((a) => a.playState === "running").length,
   );
   expect(fading).toBe(0);
-  await expect(acorn(page)).toHaveCount(0);
+  await expect(agentsButton(page)).toHaveCount(0);
   await expect(page.locator("#sq-agents-capsule")).toBeFocused();
 });

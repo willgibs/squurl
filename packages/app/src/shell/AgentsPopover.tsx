@@ -1,4 +1,4 @@
-// What the toolbar's acorn knows about agent apps (round 12, board 1, option A) and the popover a
+// What the toolbar's agents button knows about agent apps (round 12, board 1, option A) and the popover a
 // click on it opens (w6): the apps connected now, what agent apps did since this window opened
 // with Undo on a change, Pause all (Resume all while paused), and the way to the Agents page.
 //
@@ -92,7 +92,7 @@ function message(error: unknown): string {
 }
 
 /**
- * The clients store behind the acorn. Presence and pairing events keep it current, so it does not
+ * The clients store behind the agents button. Presence and pairing events keep it current, so it does not
  * read again each time the window becomes active, as Settings' does (the pairing panel's store
  * already reads then).
  */
@@ -174,7 +174,7 @@ export function useAgentsAtWork(
         ? "connected"
         : "idle";
 
-  // Nothing connected: the acorn is the built one and opens nothing (decision 1).
+  // Nothing connected: the agents button is the plain one and opens nothing (decision 1).
   useEffect(() => {
     if (state === "idle") setOpen(false);
   }, [state]);

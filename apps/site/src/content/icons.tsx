@@ -1,38 +1,31 @@
-// The glyphs the page draws, from the round 7 boards (our own brand art). Colour and size come from
-// attributes and site.css only: the pages' CSP forbids style attributes.
+// The glyphs the page draws. Colour and size come from attributes and site.css only: the pages' CSP
+// forbids style attributes.
 import type { ReactElement } from "react";
-import appIcon from "../../../../brand/icon/app-icon.svg?raw";
+import wordmark from "../../../../brand/kit/wordmark/squurl-wordmark.svg?raw";
 
-const ACORN_CAP = "M4 2h8v1h-8zM2 3h12v1h-12zM1 4h14v1h-14zM1 5h14v1h-14z";
-const ACORN_BODY =
-  "M8 0h2v1h-2zM7 1h2v1h-2zM2 6h12v1h-12zM2 7h2v1h-2zM5 7h9v1h-9zM2 8h2v1h-2zM5 8h9v1h-9zM2 9h2v1h-2zM5 9h9v1h-9zM3 10h10v1h-10zM3 11h10v1h-10zM4 12h8v1h-8zM5 13h6v1h-6zM6 14h4v1h-4zM7 15h2v1h-2z";
-
-/** The pixel acorn: the logo mark beside the name, and Squurl's item in a context menu. */
-export function Acorn({ size }: { size: number }): ReactElement {
-  return (
-    <svg className="acorn" width={size} height={size} viewBox="0 0 16 16" aria-hidden="true">
-      <path className="acorn-body" d={ACORN_BODY} />
-      <path fill="#8E8E93" d={ACORN_CAP} />
-    </svg>
-  );
-}
-
-/** The app icon (drawn at 128). Decorative wherever it sits beside the name. */
-export function AppIcon({ size }: { size: number }): ReactElement {
-  // The file's own <title> is for the file; here the icon is decorative, so it is left out.
-  const inner = appIcon.slice(appIcon.indexOf("</title>") + 8, appIcon.lastIndexOf("</svg>"));
+/** The wordmark, never retyped (brand/kit/BRAND.md). The link that holds it carries the name. */
+export function Wordmark({ height }: { height: number }): ReactElement {
+  const box = /viewBox="([^"]+)"/.exec(wordmark)?.[1] ?? "";
+  // The file's own <title> is for the file; here the drawing is decorative, so it is left out.
+  const inner = wordmark.slice(wordmark.indexOf("</title>") + 8, wordmark.lastIndexOf("</svg>"));
   return (
     <svg
-      className="app-icon"
-      width={size}
-      height={size}
-      viewBox="0 0 128 128"
+      className="wordmark"
+      height={height}
+      viewBox={box}
       aria-hidden="true"
       // Build-time only: our own SVG file, rendered to static markup.
       // biome-ignore lint/security/noDangerouslySetInnerHtml: trusted build-time asset
       dangerouslySetInnerHTML={{ __html: inner }}
     />
   );
+}
+
+/** The app icon: in dots where it is large enough to show them, solid below 64 px, as the kit says.
+ * Both files are copies `just icons` makes. Decorative wherever it sits beside the name. */
+export function AppIcon({ size }: { size: number }): ReactElement {
+  const src = size < 64 ? "/app-icon-solid.svg" : "/app-icon.svg";
+  return <img className="app-icon" src={src} width={size} height={size} alt="" />;
 }
 
 function Stroke({

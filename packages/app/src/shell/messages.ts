@@ -237,14 +237,14 @@ export function agentsWorking(apps: readonly { name: string; command: string }[]
   return `${apps.length.toLocaleString()} apps are working`;
 }
 
-/** The acorn's tooltip while apps are connected and none is working (w4). */
+/** The agents button's tooltip while apps are connected and none is working (w4). */
 export function agentsConnected(apps: readonly { name: string }[]): string {
   const one = apps[0];
   if (apps.length === 1 && one) return `${agentName(one.name)} is connected`;
   return `${apps.length.toLocaleString()} apps are connected`;
 }
 
-/** The acorn's tooltip while agents are paused (w5). */
+/** The agents button's tooltip while agents are paused (w5). */
 export const AGENTS_PAUSED = "Agents are paused";
 
 /** How long ago, as "Just now" says it (w6): "now", then whole minutes. */

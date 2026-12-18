@@ -20,7 +20,7 @@
   --ref-grey-300: #C7C7CC;
   --ref-grey-400: #A1A1A6;  /* dark secondary text */
   --ref-grey-450: #98989D;  /* dark tertiary text */
-  --ref-grey-500: #8E8E93;  /* acorn cap, neutral */
+  --ref-grey-500: #8E8E93;
   --ref-grey-600: #6B6B70;  /* light tertiary text */
   --ref-grey-650: #5C5C60;  /* light secondary text */
   --ref-grey-700: #3A3A3C;  /* text on light glass, second level */
@@ -185,8 +185,6 @@
   --fill-control-on-glass: rgba(0, 0, 0, 0.06);  /* key caps and hover on glass */
   --line-outline: rgba(0, 0, 0, 0.20);
   --switch-off: var(--ref-grey-150);
-  --agent-idle-nut: var(--ref-grey-700);          /* idle acorn; nut carries the shape at 5.1:1 worst case */
-  --agent-idle-cap: var(--ref-grey-500);
 
   /* Primary (ink) button */
   --button-ink: var(--ref-grey-900);
@@ -256,8 +254,6 @@
   --fill-control-on-glass: rgba(0, 0, 0, 0.24);  /* darkens, never lightens: 6.9:1 worst case */
   --line-outline: rgba(255, 255, 255, 0.20);
   --switch-off: rgba(255, 255, 255, 0.16);   /* PLACEHOLDER: no dark switch drawn */
-  --agent-idle-nut: #E5E5E7;                      /* 4.1:1 worst case on glass */
-  --agent-idle-cap: var(--ref-grey-300);
 
   --button-ink: var(--ref-grey-dark-text);
   --button-ink-hover: var(--ref-grey-200);

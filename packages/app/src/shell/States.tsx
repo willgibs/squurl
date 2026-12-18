@@ -2,7 +2,7 @@
 // line under the toolbar.
 // DERIVED: the states before board R11-2 are not drawn; they use the quietest form the system
 // allows (title type, secondary text, a neutral button), centred in the grid area.
-import { AgentMark, Button, Dialog, DialogClose, DialogContent, Icon } from "@squurl/ui";
+import { AgentMark, BrandMark, Button, Dialog, DialogClose, DialogContent, Icon } from "@squurl/ui";
 import { Globe, Image as ImageIcon } from "lucide-react";
 import {
   type ReactElement,
@@ -83,7 +83,7 @@ export function EmptyState({
 }
 
 /**
- * Board R14-2 w1: the empty library's quiet start, the 32 px acorn, the line and the ways in.
+ * Board R14-2 w1: the empty library's quiet start, Squurl's mark, the line and the ways in.
  * The buttons stack, each 200 wide, when their row does not fit the grid area (round 15).
  */
 function StartLibrary({ onBrowser, onAgents, onSamples }: StartWays): ReactElement {
@@ -92,7 +92,7 @@ function StartLibrary({ onBrowser, onAgents, onSamples }: StartWays): ReactEleme
   return (
     <div className="sq-shell-state sq-shell-start" role="status">
       <span className="sq-shell-start-mark">
-        <AgentMark />
+        <BrandMark height={36} />
       </span>
       <h2 className="sq-shell-state-title">{START_TITLE}</h2>
       <p className="sq-shell-state-text">{START_TEXT}</p>
@@ -114,7 +114,7 @@ function StartLibrary({ onBrowser, onAgents, onSamples }: StartWays): ReactEleme
           className="sq-shell-start-way"
           variant="neutral"
           size="sm"
-          icon={<AgentMark />}
+          icon={<AgentMark size={14} />}
           onClick={onAgents}
         >
           Connect an Agent App

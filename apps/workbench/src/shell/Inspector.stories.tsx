@@ -581,7 +581,7 @@ export const TextReading: Story = { args: { item: "image", show: "inspector", pe
 export const TextOnce: Story = {
   args: { item: "image", show: "inspector", palette: BOARD, text: { text: TEXT_SEVEN } },
 };
-/** A tag an agent added carries the acorn, beside the person's own (board 2, w3). */
+/** A tag an agent added carries the agents' icon, beside the person's own (board 2, w3). */
 export const AgentTag: Story = {
   args: { item: "image", show: "inspector", palette: BOARD, agentTag: "summer" },
 };

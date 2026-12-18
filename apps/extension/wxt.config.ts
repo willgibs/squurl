@@ -41,7 +41,7 @@ export default defineConfig({
     // The store's short line too: held equal to store/listing.md by scripts/check-build.ts.
     description: "Save images, links and pages to Squurl, the free design library on your Mac.",
     version: VERSION,
-    // The acorn on its tile, made from brand/icon/ by `just icons` (public/icon/).
+    // The solid mark on its tile, made from brand/kit/icon/ by `just icons` (public/icon/).
     icons: ICONS,
     action: { default_title: "Squurl", default_icon: ICONS },
     // contextMenus: the three menu items. nativeMessaging: the host. activeTab: the title of the

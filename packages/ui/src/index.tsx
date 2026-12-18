@@ -28,6 +28,7 @@ export {
   lastUsed,
   timeOfDay,
 } from "./components/AgentsPage.tsx";
+export { BrandMark } from "./components/BrandMark.tsx";
 export {
   BrowserPage,
   type BrowserPageProps,

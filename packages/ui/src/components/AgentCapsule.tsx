@@ -5,7 +5,7 @@ import { Glass } from "./Glass.tsx";
 import { Icon } from "./util.tsx";
 
 export interface AgentCapsuleProps {
-  /** Who works and what, with the Ember acorn: the host's button that says what agents just did. */
+  /** Who works and what, with the agents' icon in Ember: the host's button that says what agents just did. */
   children: ReactNode;
   /** Pauses every agent. Sent once: a double click or a held Return sends nothing more. */
   onPause: () => void;
@@ -19,8 +19,8 @@ export interface AgentCapsuleProps {
 }
 
 /**
- * The agent capsule (recipes §11): while an agent works, the acorn leaves the actions capsule for
- * its own glass capsule with the Ember cap, the thin Ember edge, who and what, and Pause. It
+ * The agent capsule (recipes §11): while an agent works, the agents button leaves the actions capsule
+ * for its own glass capsule with the icon in Ember, the thin Ember edge, who and what, and Pause. It
  * crossfades in and out over `--sq-dur-crossfade` (Reduce Motion: no fade); nothing pulses.
  */
 export function AgentCapsule({

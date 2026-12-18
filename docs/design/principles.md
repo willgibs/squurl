@@ -22,7 +22,7 @@ These are interpretations, not Will's decisions. Each is shown in the round 2 bo
 - **Edge-to-edge content** under floating translucent controls.
 - **Captions and actions on demand** (hover, selection, focus), never at rest.
 - **The system font**, with tabular figures. No pixel numerals in the interface.
-- **Brand as a light touch.** The pixel acorn is the one signature: app icon, menu bar, agent indicator, one first-run moment. No dither textures in the chrome.
+- **Brand as a light touch.** The solid S is the one signature: the app icon (where it is drawn in halftone dots), About, one first-run moment. It is never a control's icon: agents, like everything else in the interface, have a line icon from the same set. No dots, pixels or dither textures in the chrome (Will, 2026-12-18; `brand/kit/BRAND.md`).
 - **Plain names in the interface:** Library, Collections, Boards, Inbox, Rediscover. Themed names are not used unless Will asks for them.
 
 ## What this replaces
@@ -85,7 +85,7 @@ Decided by the orchestrator from the round 10 boards (R10-3) under the owner's d
 
 The Palette is built (1 December, after Note, before Details; a click copies "#F05A28" and says so for 1.5 s; a collection's color is a 3 px rounded square in the Inspector); "Show items of this color" waits for color search. "Show in Finder" waits for a reveal command.
 
-"Text in image" is built (1 December, round 12 board 2, after Note, before Palette; the agent's acorn on its tags too); the app's own tags wait.
+"Text in image" is built (1 December, round 12 board 2, after Note, before Palette; the agents' icon on its tags too); the app's own tags wait.
 
 ## The extension's popup, round 12 (2026-11-30)
 
@@ -135,10 +135,10 @@ Dragging adds no keyboard shortcut: the selection bar's "Add to collection" stay
 
 ## An agent at work, round 12 (2026-11-30)
 
-Board R12-1, option A for acting, as the orchestrator chose it. The acorn says who is there: with nothing connected it is the built button and opens nothing; a small ink dot while a paired app is connected ("Claude Desktop is connected"); the pause mark while agents are paused ("Agents are paused"). No Ember until an app acts.
-While an app works, and for five seconds after its last command, the acorn steps out into the agent capsule of the recipes: the Ember cap, the thin Ember edge, "<App> is <verb>" from one verb table, and Pause; several apps stack their letter tiles ("2 apps are working"). The search keeps its left edge and narrows from 420 to 320 px so that nothing overlaps. The capsule crossfades, nothing pulses, and a change of state is announced once.
-A click on the acorn (also while paused) or on the capsule's words opens the popover: Pause all or Resume all, the connected apps, and under "Just now" the last five things agent apps did since the window opened, in the Agents page feed's words, with Undo for a change on hover and keyboard focus (the person's own change, so Cmd+Z takes it back); a search or a read has no Undo. The foot says how long activity is kept and opens the Agents page.
-As the window narrows, the search gives way first, down to 200 px; then the app's name is cut with an ellipsis, never " is <verb>" or Pause (the capsule is never wider than 280 px); when the name would keep less than 48 px the capsule folds into the acorn with its dot, whose tooltip then says the capsule's sentence. The toolbar's own width decides, never the window's or an overflow, so the answer is the same both ways.
+Board R12-1, option A for acting, as the orchestrator chose it. The agents button says who is there: with nothing connected it is the plain button and opens nothing; a small ink dot while a paired app is connected ("Claude Desktop is connected"); the pause mark while agents are paused ("Agents are paused"). No Ember until an app acts.
+While an app works, and for five seconds after its last command, the button steps out into the agent capsule of the recipes: the icon in Ember, the thin Ember edge, "<App> is <verb>" from one verb table, and Pause; several apps stack their letter tiles ("2 apps are working"). The search keeps its left edge and narrows from 420 to 320 px so that nothing overlaps. The capsule crossfades, nothing pulses, and a change of state is announced once.
+A click on the button (also while paused) or on the capsule's words opens the popover: Pause all or Resume all, the connected apps, and under "Just now" the last five things agent apps did since the window opened, in the Agents page feed's words, with Undo for a change on hover and keyboard focus (the person's own change, so Cmd+Z takes it back); a search or a read has no Undo. The foot says how long activity is kept and opens the Agents page.
+As the window narrows, the search gives way first, down to 200 px; then the app's name is cut with an ellipsis, never " is <verb>" or Pause (the capsule is never wider than 280 px); when the name would keep less than 48 px the capsule folds into the button with its dot, whose tooltip then says the capsule's sentence. The toolbar's own width decides, never the window's or an overflow, so the answer is the same both ways.
 
 ## Search with conditions, round 11 (2026-11-30)
 

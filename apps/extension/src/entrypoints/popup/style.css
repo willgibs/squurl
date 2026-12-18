@@ -2,7 +2,7 @@
    tokens choose dark by attribute and the whole file would outweigh this page): grounds
    --sq-surface-raised, text --sq-text-primary and --sq-text-secondary, --sq-icon-default,
    --sq-line-divider, --sq-fill-control, --sq-line-outline, --sq-accent and --sq-focus-halo,
-   the acorn --sq-agent-idle-nut and --sq-agent-idle-cap, radii --sq-radius-row and capsule,
+   radii --sq-radius-row and capsule,
    the rows' highlight --sq-fill-current. Round 17's rows: board 1, option C. */
 :root {
   color-scheme: light dark;
@@ -16,8 +16,6 @@
   --cur: rgba(0, 0, 0, 0.06);
   --accent: #e5531a;
   --halo: rgba(229, 83, 26, 0.2);
-  --nut: #3a3a3c;
-  --cap: #8e8e93;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -31,8 +29,6 @@
     --cur: rgba(255, 255, 255, 0.09);
     --accent: #ff7a3d;
     --halo: rgba(255, 122, 61, 0.22);
-    --nut: #e5e5e7;
-    --cap: #c7c7cc;
   }
 }
 html,
@@ -62,13 +58,6 @@ body {
 }
 .mark {
   display: block;
-  shape-rendering: crispEdges;
-}
-.nut {
-  fill: var(--nut);
-}
-.cap {
-  fill: var(--cap);
 }
 .status {
   margin-left: auto;

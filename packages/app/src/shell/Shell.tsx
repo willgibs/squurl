@@ -209,7 +209,7 @@ export interface AppProps {
   host?: HostServices;
   initial?: InitialState;
   library?: LibraryStoreOptions;
-  /** The toolbar's acorn: its clock (stories pin it). */
+  /** The toolbar's agents button: its clock (stories pin it). */
   agents?: AgentsAtWorkOptions;
   /** The search's clock for its dates (stories pin it). */
   search?: SearchClockOptions;
@@ -243,9 +243,9 @@ const TOOLBAR_LINE = 32;
 const FOCUS_COUNTER_LINE = 32;
 /** Board R11-1 w1: a trashed card's hover caption, its days left, after the board's clock. */
 const trashCaption = (item: Item): string | null => daysLeft(item.trashedAt, Date.now());
-/** Board R13-2 w1: over the days, the agent that moved it there, after the 12 px acorn. */
+/** Board R13-2 w1: over the days, the agent that moved it there, after the agents' icon. */
 const trashedByOf = (item: Item): string | null => trashedByLine(item.trashedBy);
-const ACORN = <AgentMark />;
+const AGENT = <AgentMark size={12} />;
 const CLOCK = (
   <svg
     width="14"
@@ -821,7 +821,7 @@ export function Shell({
     [real],
   );
 
-  // The toolbar's acorn (round 12, board 1): an undo from its popover goes on the same log.
+  // The toolbar's agents button (round 12, board 1): an undo from its popover goes on the same log.
   const notice = useCallback((title: string) => void toasts.add({ title }), [toasts]);
   const agents = useAgentsAtWork(real, {
     clock: agentOptions?.clock,
@@ -975,7 +975,7 @@ export function Shell({
   const setAgentsOpen = agents.setOpen;
   const openAgentsPage = useCallback(() => {
     setAgentsOpen(false);
-    // After the popover hands focus back to the acorn, so Settings returns it there.
+    // After the popover hands focus back to the agents button, so Settings returns it there.
     requestAnimationFrame(() => settings.current?.open("agents"));
   }, [setAgentsOpen]);
 
@@ -2733,7 +2733,7 @@ export function Shell({
                     captionOf: trashCaption,
                     captionIcon: CLOCK,
                     captionLeadOf: trashedByOf,
-                    captionLeadIcon: ACORN,
+                    captionLeadIcon: AGENT,
                   }
                 : {})}
               noteOf={pictureNotes.noteOf}

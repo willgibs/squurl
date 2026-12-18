@@ -189,13 +189,13 @@ export default {
 } satisfies Meta<typeof FirstLaunchStory>;
 type Story = StoryObj<typeof FirstLaunchStory>;
 
-/** w1: the empty library, the acorn and the three ways in. */
+/** w1: the empty library, Squurl's mark and the three ways in. */
 export const Empty: Story = {};
 
 /** Round 15, point 3: the width at which the row no longer fits and the buttons stack. */
 export const EmptyStacked: Story = { tags: ["snap-width-760"] };
 
-/** The smallest window: the buttons stacked, the acorn, title and line in view. */
+/** The smallest window: the buttons stacked, the mark, title and line in view. */
 export const EmptySmallest: Story = { tags: ["snap-width-720", "snap-height-500"] };
 
 /** w4: files held over the empty library: the grid area's ink edge and the words by the pointer. */

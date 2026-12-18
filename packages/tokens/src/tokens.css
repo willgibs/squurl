@@ -30,7 +30,7 @@
   --sq-ref-grey-300: #c7c7cc;
   --sq-ref-grey-400: #a1a1a6; /* dark secondary text */
   --sq-ref-grey-450: #98989d; /* dark tertiary text */
-  --sq-ref-grey-500: #8e8e93; /* acorn cap, neutral */
+  --sq-ref-grey-500: #8e8e93;
   --sq-ref-grey-600: #6b6b70; /* light tertiary text */
   --sq-ref-grey-650: #5c5c60; /* light secondary text */
   --sq-ref-grey-700: #3a3a3c; /* text on light glass, second level */
@@ -218,8 +218,6 @@
   --sq-line-outline: rgba(0, 0, 0, 0.2);
   --sq-switch-off: var(--sq-ref-grey-150);
   --sq-switch-thumb: var(--sq-ref-white);
-  --sq-agent-idle-nut: var(--sq-ref-grey-700); /* idle acorn */
-  --sq-agent-idle-cap: var(--sq-ref-grey-500);
 
   /* Buttons */
   --sq-button-ink: var(--sq-ref-grey-900);
@@ -304,8 +302,6 @@
   --sq-line-outline: rgba(255, 255, 255, 0.2);
   --sq-switch-off: rgba(255, 255, 255, 0.16); /* PLACEHOLDER: dark switch-off track */
   --sq-switch-thumb: var(--sq-ref-white);
-  --sq-agent-idle-nut: #e5e5e7; /* idle acorn */
-  --sq-agent-idle-cap: var(--sq-ref-grey-300);
 
   --sq-button-ink: var(--sq-ref-grey-dark-text);
   --sq-button-ink-text: var(--sq-ref-grey-950);
@@ -388,8 +384,6 @@
     --sq-line-outline: rgba(255, 255, 255, 0.2);
     --sq-switch-off: rgba(255, 255, 255, 0.16); /* PLACEHOLDER: dark switch-off track */
     --sq-switch-thumb: var(--sq-ref-white);
-    --sq-agent-idle-nut: #e5e5e7; /* idle acorn */
-    --sq-agent-idle-cap: var(--sq-ref-grey-300);
 
     --sq-button-ink: var(--sq-ref-grey-dark-text);
     --sq-button-ink-text: var(--sq-ref-grey-950);

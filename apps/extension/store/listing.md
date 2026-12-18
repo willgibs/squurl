@@ -14,7 +14,7 @@ Save images, links and pages to Squurl, the free design library on your Mac.
 
 Save images, links and pages from Chrome to Squurl, and keep every design reference in one place, on your Mac.
 
-Right-click an image, a link or the page and choose Save to Squurl. Or click the acorn in the toolbar to save the page you are on, or capture what it shows. Each item arrives in Squurl’s Inbox with the page it came from.
+Right-click an image, a link or the page and choose Save to Squurl. Or click Squurl in the toolbar to save the page you are on, or capture what it shows. Each item arrives in Squurl’s Inbox with the page it came from.
 
 The extension needs the Squurl app on your Mac. Get it free at squurl.com, then turn the extension on in Squurl’s Settings, under Browser.
 

@@ -268,7 +268,7 @@ function AgentsOff({
   return (
     <section className="sq-agents-panel sq-agents-off" aria-label="Agents are off">
       <span className="sq-agents-off-mark" aria-hidden="true">
-        <AgentMark />
+        <AgentMark size={40} />
       </span>
       <div className="sq-agents-off-text">
         <p className="sq-agents-off-title">Agents are off</p>

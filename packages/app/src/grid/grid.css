@@ -227,7 +227,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* Two lines (R13-2 w1): who moved it, after the 12 px acorn in the clock's column, over the days. */
+/* Two lines (R13-2 w1): who moved it, after the agents' icon in the clock's column, over the days. */
 .sq-grid-caption[data-lines="2"] {
   flex-direction: column;
   align-items: stretch;
@@ -248,8 +248,6 @@
 }
 .sq-grid-caption-line > .sq-agent-mark {
   flex: none;
-  width: 12px;
-  height: 12px;
   margin: 0 1px;
 }
 .sq-grid-card:hover > .sq-grid-caption,

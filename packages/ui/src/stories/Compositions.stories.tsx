@@ -10,6 +10,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
+import { AgentMark } from "../components/AgentMark.tsx";
 import { Button, IconButton } from "../components/Button.tsx";
 import { ModeSwitcher } from "../components/ModeSwitcher.tsx";
 import { SearchField } from "../components/SearchField.tsx";
@@ -24,7 +25,7 @@ import {
   SidebarRail,
 } from "../compositions/SidebarRail.tsx";
 import { Divider, Toolbar, ToolbarActions } from "../compositions/Toolbar.tsx";
-import { Acorn, ArtGrid, type Tone } from "./art.tsx";
+import { ArtGrid, type Tone } from "./art.tsx";
 
 export default {
   title: "UI/Compositions",
@@ -65,7 +66,7 @@ function LibraryToolbar({ style }: { style?: React.CSSProperties | undefined }) 
           </IconButton>
           <Tooltip content="No agent active">
             <IconButton label="Agents: none active">
-              <Acorn />
+              <AgentMark />
             </IconButton>
           </Tooltip>
           <Divider />

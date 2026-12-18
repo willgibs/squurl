@@ -25,7 +25,7 @@ dev:
 gen:
     node packages/api/codegen/main.ts
 
-# Make every icon file (the app's AppIcon.icon, the extension's and the site's PNGs) from brand/icon/.
+# Make every icon file (the app's AppIcon.icon, the extension's and the site's PNGs) from brand/kit/icon/.
 icons:
     node scripts/icons.ts
 

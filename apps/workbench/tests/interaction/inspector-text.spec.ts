@@ -5,7 +5,7 @@ import { openStory, remountStory } from "../helpers/story.ts";
 // "Text in Picture" (round 12, board 2) in WebKit and Chromium: Copy puts all of the text on the
 // clipboard, once on a double click and once for a held Return; Show all and Show less work by
 // keyboard; the section arrives with analysis.ready; the line said once, closed, stays closed on
-// another item and is stored; an agent's tag carries the acorn. The page's clipboard is a
+// another item and is stored; an agent's tag carries the agents' icon. The page's clipboard is a
 // recorder, set before the app.
 
 declare global {
@@ -195,13 +195,15 @@ test("the text is shown as text only, never as a link", async ({ page }) => {
   await expect(text(page)).toHaveAttribute("dir", "auto");
 });
 
-test("a tag an agent added carries the acorn; the person's tags do not", async ({ page }) => {
+test("a tag an agent added carries the agents' icon; the person's tags do not", async ({
+  page,
+}) => {
   await openStory(page, "app-inspector--agent-tag");
   const chip = (name: string) => panel(page).locator(".sq-shell-chip", { hasText: name });
   await expect(chip("summer").locator(".sq-agent-mark")).toHaveCount(1);
   for (const name of ["poster", "type", "blue"])
     await expect(chip(name).locator(".sq-agent-mark")).toHaveCount(0);
-  // Its name is still the tag's own: the acorn is not read out.
+  // Its name is still the tag's own: the icon is not read out.
   await expect(chip("summer").getByRole("button")).toHaveAccessibleName("Remove the tag summer");
 });
 

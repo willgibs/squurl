@@ -252,12 +252,12 @@ extension ShellPictures {
         "settings-about": settings("about"),
         "agents-popover": body(
             """
-            const acorn = P.all("#sq-agents-acorn")[0];
-            if (!acorn) return P.done(false, "no acorn in the toolbar");
-            if (acorn.getAttribute("aria-label") === "Agents: none working") {
-              return P.done(false, "with no agent connected the acorn opens nothing (by design); a paired client is needed");
+            const agentsButton = P.all("#sq-agents-button")[0];
+            if (!agentsButton) return P.done(false, "no agents button in the toolbar");
+            if (agentsButton.getAttribute("aria-label") === "Agents: none working") {
+              return P.done(false, "with no agent connected the agents button opens nothing (by design); a paired client is needed");
             }
-            P.press(acorn);
+            P.press(agentsButton);
             return P.done(await P.until(P.popped, 4000), "the Agents popover did not open");
             """),
         "palette": body(

@@ -159,7 +159,7 @@ Vector search is a brute-force scan over compact vectors with Apple's Accelerate
 
 ## 6. Brand and design system
 
-> Superseded in part at Checkpoint 1. Will chose direction C, so the dither motifs, pixel numerals and Geist-first type described below are no longer part of the interface. The standing brief is `docs/design/principles.md`. The token layers and the motion rules below still apply.
+> Superseded in part at Checkpoint 1. Will chose direction C, so the dither motifs, pixel numerals and Geist-first type described below are no longer part of the interface. The mark is no longer the acorn either: see ADR 0013. The standing brief is `docs/design/principles.md`. The token layers and the motion rules below still apply.
 
 - **Identity:** a pixel acorn whose cap is an ordered-dither pattern; lowercase wordmark; Geist Sans, Mono and Pixel (all open-licensed).
 - **Tokens in three layers** (reference palettes, semantic roles, component values), switched by `data-direction` and `data-scheme` on the root. Components never branch on direction. Direction B is A with the accent set to ink and no glow, so it costs almost nothing to keep.

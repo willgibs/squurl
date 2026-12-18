@@ -49,7 +49,7 @@ Tabular figures for any numbers (`--numeric`). Text never exceeds its max measur
 - **Privacy panels:** three in a row, gap 32, padding 24, radius 14, `--site-band`, hairline inset 0.5 px.
 - **Consent plate:** the pairing panel (recipes §15, §15a) sits on a plate: padding 32, radius 20, `--site-consent-ground`. Agents layout: `grid-template-columns: minmax(0,1fr) 524px; gap: 40px`; points first, plate second. Each point is padding 16 0 with `inset 0 0.5px 0 var(--line-hairline)` on top. In dark, the panel’s app tile is `#4A4A4E` with an inset 0.5 px `rgba(255,255,255,.22)` edge.
 - **Closing block:** full-bleed `--site-band`, margin-top 128. Inner padding 120 64, centred, gap 24. Content in order: the app icon (drawn at 128, shown at 96), heading, lede (max 560), buttons (gap 12), small print.
-- **Footer:** padding 40 64, `inset 0 0.5px 0 var(--line-hairline)`. Left: acorn 16, logo 14/600, gap 10, then a small-print line 8 px after. Right: links 13 secondary, gap 28.
+- **Footer:** padding 40 64, `inset 0 0.5px 0 var(--line-hairline)`. Left: the wordmark (17 high; since 2026-12-18 in place of the acorn and a typed name), then a small-print line 8 px after. Right: links 13 secondary, gap 28.
 
 ## 4. Controls
 
