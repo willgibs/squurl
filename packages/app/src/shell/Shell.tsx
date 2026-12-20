@@ -2078,6 +2078,8 @@ export function Shell({
 
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || modalOpen() || closed.current) return;
+      // Control and Command together are the Mac's own keys (⌃⌘F is full screen), or ⌃⌘S above.
+      if (e.metaKey && e.ctrlKey) return;
       const t = e.target as HTMLElement;
       const meta = e.metaKey || e.ctrlKey;
       if (meta && !e.shiftKey && !e.altKey && ["1", "2", "3"].includes(e.key)) {

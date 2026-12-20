@@ -76,6 +76,56 @@ test("Open, Rename…, Hide and Move to Trash do what the window already does", 
   await expect(toast(page, "Moved 1 item to Trash")).toBeVisible();
 });
 
+test("a toast goes under an open menu, and comes back over the library after it", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await picture(page);
+  await row(page, "Hide").click();
+  await expect(toast(page, "Hid 1 item")).toBeVisible();
+  await expect(page.getByRole("menu")).toBeHidden();
+  // The pointer on the toast holds its timer. The menu opens by the event alone, on a card of the
+  // first row: there is room for it below, and it reaches down over the toast.
+  await page.locator(FRONT_TOAST).hover();
+  await page.evaluate((front) => {
+    const t = document.querySelector(front)?.getBoundingClientRect();
+    if (!t) return;
+    const at = { clientX: t.left + 40, clientY: 230 };
+    document
+      .elementFromPoint(at.clientX, at.clientY)
+      ?.dispatchEvent(
+        new MouseEvent("contextmenu", { ...at, button: 2, bubbles: true, cancelable: true }),
+      );
+  }, FRONT_TOAST);
+  const menu = page.getByRole("menu");
+  await expect(menu).toBeVisible();
+  // At every point that both cover, the menu is in front.
+  const shared = () =>
+    page.evaluate((front) => {
+      const t = document.querySelector(front)?.getBoundingClientRect();
+      const m = document.querySelector("[role='menu']");
+      const b = m?.getBoundingClientRect();
+      if (!t || !m || !b) return "no toast or no menu";
+      const x = (Math.max(t.left, b.left) + Math.min(t.right, b.right)) / 2;
+      const y = (Math.max(t.top, b.top) + Math.min(t.bottom, b.bottom)) / 2;
+      if (x < Math.max(t.left, b.left) || y < Math.max(t.top, b.top)) return "apart";
+      const top = document.elementFromPoint(x, y);
+      return m.contains(top) ? "the menu" : top?.closest(front) ? "the toast" : "neither";
+    }, FRONT_TOAST);
+  await expect.poll(shared).toBe("the menu");
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+  const layer = (name: string) =>
+    page.evaluate(
+      (n) => Number(getComputedStyle(document.documentElement).getPropertyValue(n)),
+      name,
+    );
+  await expect(page.locator(".sq-toast-viewport")).toHaveCSS(
+    "z-index",
+    String(await layer("--sq-layer-toast")),
+  );
+});
+
 test("refusals say so in a toast", async ({ page }) => {
   await picture(page);
   await page.evaluate(() => {

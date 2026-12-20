@@ -348,17 +348,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let service = self.service
         guard let library else { return }
         // Inside the bound too: the service may still be starting, or the library still opening.
-        await withTaskGroup(of: Void.self) { group in
-            group.addTask {
-                // The socket and the importer stop before the library closes.
-                await service?.value?.stop()
-                guard let open = try? await library.value else { return }
-                await open.close()
-            }
-            group.addTask { try? await Task.sleep(for: .seconds(15)) }
-            await group.next()
-            group.cancelAll()
+        let closed = await endsWithin(.seconds(15)) {
+            // The socket and the importer stop before the library closes.
+            await service?.value?.stop()
+            guard let open = try? await library.value else { return }
+            await open.close()
         }
+        // What was not closed is in the library's own journal; the socket file goes even so.
+        if !closed { servingNow?.stopServing() }
     }
 
     /// Short, so the socket path fits in `sun_path`; per process, as every copy shares `$TMPDIR`.

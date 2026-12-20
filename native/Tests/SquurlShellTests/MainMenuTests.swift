@@ -77,6 +77,7 @@ import Testing
                 "Show Inspector · pageCommand: · ⌘I · focus.inspector",
                 "Hide Sidebar · pageCommand: · ⌃⌘S · rail.toggle", "-",
                 "Command Palette… · pageCommand: · ⌘K · palette.open",
+                "Full Screen · fullScreen: · ⌃⌘F",
             ])
         #expect(
             rows(menu.items[4].submenu) == [
@@ -101,10 +102,11 @@ import Testing
             #expect((item.target === MainMenu.Actions.shared) == ours, "\(item.title)")
         }
         // Shown only sometimes: Restart to Update, Most Alike, Closest Color, Window › Squurl.
+        // Never shown, there for its key: Full Screen.
         let hidden = menu.items.flatMap { $0.submenu?.items ?? [] }.filter(\.isHidden)
         #expect(
             hidden.map { $0.isSeparatorItem ? "-" : $0.title } == [
-                "Restart to Update", "Most Alike", "Closest Color", "Squurl", "-",
+                "Restart to Update", "Most Alike", "Closest Color", "Full Screen", "Squurl", "-",
             ])
     }
 
@@ -132,6 +134,30 @@ import Testing
             #expect(titles.contains(title))
         }
         #expect(menu.items[5].submenu?.items[3].title == "Squurl Debug")
+    }
+
+    /// ⌃⌘F, as the menu bar gets it once the page has let it pass; not under a sheet.
+    @Test func controlCommandFIsFullScreen() throws {
+        defer { MainMenu.Actions.shared.reset() }
+        var toggled = 0
+        MainMenu.Actions.shared.toggleFullScreen = { toggled += 1 }
+        let menu = MainMenu.make()
+        func press(_ modifiers: NSEvent.ModifierFlags) throws -> Bool {
+            menu.performKeyEquivalent(
+                with: try #require(
+                    NSEvent.keyEvent(
+                        with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 0,
+                        windowNumber: 0, context: nil,
+                        characters: modifiers.contains(.control) ? "\u{6}" : "f",
+                        charactersIgnoringModifiers: "f", isARepeat: false, keyCode: 3)))
+        }
+        #expect(try press([.control, .command]))
+        #expect(toggled == 1)
+        _ = try press(.command)
+        #expect(toggled == 1, "Find's key is not full screen's")
+        MainMenu.Actions.shared.sheetUp = { true }
+        _ = try press([.control, .command])
+        #expect(toggled == 1)
     }
 
     @Test func settingsItemRunsTheHandler() throws {
