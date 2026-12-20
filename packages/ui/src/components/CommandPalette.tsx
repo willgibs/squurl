@@ -114,12 +114,15 @@ const composing = (e: KeyboardEvent) => e.nativeEvent.isComposing || e.keyCode =
  */
 /**
  * Cuts the list's height back so it ends on the bottom of a whole row, when it is taller than the
- * room it has (its own maximum, or the palette's); else leaves it as the stylesheet sets it.
+ * room it has (its own maximum, or the palette's); else leaves it as the stylesheet sets it. Its
+ * bottom padding becomes a margin while it is cut, so nothing of the next row shows in it.
  */
 function wholeRows(el: HTMLElement): void {
   // Measured at its full room; where it was scrolled to is kept (growing could clamp it).
   const scrolled = el.scrollTop;
   el.style.maxHeight = "";
+  el.style.paddingBottom = "";
+  el.style.marginBottom = "";
   const room = el.clientHeight;
   if (el.scrollHeight <= room) return;
   const style = getComputedStyle(el);
@@ -135,9 +138,9 @@ function wholeRows(el: HTMLElement): void {
     end = bottom;
   }
   if (end > 0) {
-    const height = end + padBottom;
-    const box =
-      style.boxSizing === "border-box" ? height + el.clientTop * 2 : height - padTop - padBottom;
+    const box = style.boxSizing === "border-box" ? end + el.clientTop * 2 : end - padTop;
+    el.style.paddingBottom = "0px";
+    el.style.marginBottom = `${padBottom}px`;
     el.style.maxHeight = `${Math.floor(box)}px`;
   }
   el.scrollTop = scrolled;

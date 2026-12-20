@@ -520,15 +520,14 @@ test.describe("with the pairing panel", () => {
   });
 });
 
-/** Rows that straddle the list's bottom edge above the footer (its content edge: the bottom
- * padding is blank), and whether the list overflows at all. */
+/** Rows that straddle the list's bottom edge above the footer (where it clips), and whether the
+ * list overflows at all. */
 const cutRows = (page: Page) =>
   palette(page)
     .getByRole("listbox", { name: "Results" })
     .evaluate((list) => {
       const r = list.getBoundingClientRect();
-      const pad = Number.parseFloat(getComputedStyle(list).paddingBottom) || 0;
-      const edge = r.top + list.clientTop + list.clientHeight - pad;
+      const edge = r.top + list.clientTop + list.clientHeight;
       const cut = [...list.querySelectorAll(".sq-palette-option, .sq-palette-group")]
         .map((row) => ({ row, b: row.getBoundingClientRect() }))
         .filter(({ b }) => b.top < edge - 0.5 && b.bottom > edge + 0.5)
