@@ -868,6 +868,14 @@ test("headings in order, landmarks, visible focus and readable contrast", async 
   expect(failures).toEqual([]);
 });
 
+// Cloudflare answers a name that needs escaping ("hero@2x.webp") with a redirect to the escaped one.
+test("every built file has a name that is served without a redirect", () => {
+  const dist = fileURLToPath(new URL("../dist/", import.meta.url));
+  const names = readdirSync(dist, { recursive: true, encoding: "utf8" });
+  expect(names).toContain("still/hero-light-2x.webp");
+  expect(names.filter((name) => !/^[\w./-]+$/.test(name))).toEqual([]);
+});
+
 test("budgets: own script and first-paint CSS, no inline script or style", async ({ request }) => {
   const dist = fileURLToPath(new URL("../dist/assets/", import.meta.url));
   const gz = (prefix: string, ext: string) =>

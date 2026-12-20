@@ -388,20 +388,20 @@ summary:focus-visible {
   z-index: 1;
   background:
     var(--sq-ground)
-    image-set(url("/still/hero-light.webp") 1x, url("/still/hero-light@2x.webp") 2x) top left /
+    image-set(url("/still/hero-light.webp") 1x, url("/still/hero-light-2x.webp") 2x) top left /
     cover no-repeat;
   transition: opacity var(--sq-dur-crossfade) var(--sq-ease-standard);
 }
 
 :root[data-scheme="dark"] .poster {
-  background-image: image-set(url("/still/hero-dark.webp") 1x, url("/still/hero-dark@2x.webp") 2x);
+  background-image: image-set(url("/still/hero-dark.webp") 1x, url("/still/hero-dark-2x.webp") 2x);
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-scheme]) .poster {
     background-image: image-set(
       url("/still/hero-dark.webp") 1x,
-      url("/still/hero-dark@2x.webp") 2x
+      url("/still/hero-dark-2x.webp") 2x
     );
   }
 }

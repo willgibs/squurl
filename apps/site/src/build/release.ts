@@ -80,6 +80,15 @@ export function readChanges(path = CHANGES_PATH): Change[] {
   return ChangesFileSchema.parse(readJson(path));
 }
 
+/** The versions that are out, newest first: the released one and those before it. Notes for a
+ *  version are written before it ships, so the newest entry is not always one people can have. */
+export function shippedChanges(changes: Change[], release: Release | null): Change[] {
+  if (!release) return [];
+  const newest = changes.findIndex((c) => c.version === release.version);
+  if (newest < 0) throw new Error(`release/changes.json has no entry for ${release.version}`);
+  return changes.slice(newest);
+}
+
 /** Whole megabytes, decimal: 24117248 bytes is "24 MB". */
 export function formatSize(bytes: number): string {
   return `${Math.max(1, Math.round(bytes / 1_000_000))} MB`;

@@ -4,10 +4,12 @@ import {
   ChangesFileSchema,
   formatDay,
   formatSize,
+  type Release,
   ReleaseFileSchema,
   readChanges,
   readRelease,
   releasePath,
+  shippedChanges,
 } from "./release.ts";
 
 const fixture = fileURLToPath(new URL("../../tests/fixtures/release.json", import.meta.url));
@@ -26,6 +28,16 @@ describe("the release files", () => {
     const changes = readChanges();
     expect(changes[0]).toMatchObject({ version: "1.0", date: null });
     expect(changes[0]?.changes).toHaveLength(5);
+  });
+
+  it("What's new lists only versions that are out", () => {
+    const entry = (version: string) => ({ version, date: null, changes: ["One."] });
+    const all = ["1.1", "1.0.1", "1.0"].map(entry);
+    const release = (version: string) => ({ ...readRelease(fixture), version }) as Release;
+    expect(shippedChanges(all, null)).toEqual([]);
+    expect(shippedChanges(all, release("1.0.1")).map((c) => c.version)).toEqual(["1.0.1", "1.0"]);
+    expect(shippedChanges(all, release("1.1"))).toEqual(all);
+    expect(() => shippedChanges(all, release("2.0"))).toThrow("no entry for 2.0");
   });
 
   it("rejects what the shape does not allow", () => {

@@ -3,7 +3,7 @@
 import type { ReactElement, ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { PageKey } from "../build/prerender.ts";
-import { readChanges, readRelease } from "../build/release.ts";
+import { readChanges, readRelease, shippedChanges } from "../build/release.ts";
 import { APPEARANCE, appearanceAttrs } from "../site.config.ts";
 import { Changes } from "./changes.tsx";
 import { Layout } from "./chrome.tsx";
@@ -74,7 +74,7 @@ const PAGES: Record<PageKey, Page> = {
     title: "What’s New · Squurl",
     description: "What changed in each version of Squurl, newest first.",
     path: "/changes",
-    body: <Changes changes={readChanges()} />,
+    body: <Changes changes={shippedChanges(readChanges(), readRelease())} />,
   },
   "404": {
     title: "Not found · Squurl",
@@ -94,7 +94,7 @@ const PAGES: Record<PageKey, Page> = {
 
 /** The home page's still, fetched early on screens that show it (site.css draws it). */
 function StillPreload(): ReactElement {
-  const set = (scheme: string) => `/still/hero-${scheme}.webp 1x, /still/hero-${scheme}@2x.webp 2x`;
+  const set = (scheme: string) => `/still/hero-${scheme}.webp 1x, /still/hero-${scheme}-2x.webp 2x`;
   if (APPEARANCE === "light") {
     return <link rel="preload" as="image" imageSrcSet={set("light")} media="(min-width: 768px)" />;
   }

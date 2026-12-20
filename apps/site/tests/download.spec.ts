@@ -324,13 +324,21 @@ test("at 390, “Save these steps as a picture” is one line of its own under i
   await context.close();
 });
 
-test("What’s new lists every version of release/changes.json, in order, each with its id", async ({
+test("before the first release What’s new lists no version", async ({ page }) => {
+  await page.goto("/changes");
+  await expect(main(page)).toHaveText(
+    "What’s New" + "Squurl is not out yet. Each version will be listed here, newest first.",
+  );
+  await expect(page.locator("script")).toHaveCount(0);
+});
+
+test("once released What’s new lists every version of release/changes.json, in order, each with its id", async ({
   browser,
 }) => {
   const changes = readChanges();
   const context = await browser.newContext({ javaScriptEnabled: false });
   const page = await context.newPage();
-  await page.goto("/changes");
+  await page.goto(`${FIXTURE}/changes`);
   await expect(page.locator("h1")).toHaveText("What’s New");
   await expect(page.getByRole("link", { name: "the download" })).toHaveAttribute(
     "href",
@@ -354,7 +362,7 @@ test("What’s new lists every version of release/changes.json, in order, each w
 test("/changes#v1.0 puts 1.0 on the band with “Your version”, and no other entry", async ({
   page,
 }) => {
-  await page.goto("/changes#v1.0");
+  await page.goto(`${FIXTURE}/changes#v1.0`);
   const here = page.locator("section#v1\\.0");
   await expect(here.getByText("Your version")).toBeVisible();
   await expect(page.locator("section.entry:not(#v1\\.0) .entry-yours:visible")).toHaveCount(0);
@@ -390,9 +398,11 @@ for (const [name, url, width, scheme] of [
   ["download-after-1440-light", `${FIXTURE}/download`, 1440, "light"],
   ["download-after-1440-dark", `${FIXTURE}/download`, 1440, "dark"],
   ["download-after-390-light", `${FIXTURE}/download`, 390, "light"],
-  ["changes-1440-light", "/changes", 1440, "light"],
-  ["changes-390-light", "/changes", 390, "light"],
-  ["changes-yours-1440-light", "/changes#v1.0", 1440, "light"],
+  ["changes-before-1440-light", "/changes", 1440, "light"],
+  ["changes-before-390-light", "/changes", 390, "light"],
+  ["changes-1440-light", `${FIXTURE}/changes`, 1440, "light"],
+  ["changes-390-light", `${FIXTURE}/changes`, 390, "light"],
+  ["changes-yours-1440-light", `${FIXTURE}/changes#v1.0`, 1440, "light"],
 ] as const) {
   test(`picture of ${name}`, async ({ browser, browserName }) => {
     test.skip(process.platform !== "darwin" || browserName !== "chromium", "macOS Chromium only");
