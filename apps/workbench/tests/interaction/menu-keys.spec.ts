@@ -19,6 +19,14 @@ const choose = (page: Page, command: string) =>
   page.evaluate((c) => window.__menuMock?.choose(c), command);
 const cards = (page: Page) => page.locator(".sq-grid [aria-setsize]");
 const setSize = (page: Page) => cards(page).first().getAttribute("aria-setsize");
+/** The id of the save at `idx` in the grid's rows, and every id loaded. */
+const idAt = (page: Page, idx: number) =>
+  page.evaluate((i) => String(window.__squurlShell?.grid?.controller.rows.idAt(i) ?? ""), idx);
+const ids = (page: Page) =>
+  page.evaluate(() => {
+    const c = window.__squurlShell?.grid?.controller;
+    return c ? Array.from({ length: c.rows.count }, (_, i) => String(c.rows.idAt(i) ?? "")) : [];
+  });
 const selected = (page: Page) => page.locator(".sq-grid [aria-selected='true']");
 const palette = (page: Page) => page.getByRole("dialog", { name: "Command Palette" });
 const paletteField = (page: Page) =>
@@ -29,31 +37,38 @@ async function open(page: Page, story = "shown-720") {
   await expect(cards(page).first()).toBeVisible();
   // Once the palette's chunk has registered the shell's commands (menu-bar.spec.ts says why Add).
   await expect.poll(() => item(page, "library.add")).toBe("Add…:true");
-  // Every keydown's `defaultPrevented` once the page's own listeners have run.
+  // Every keydown, to read its `defaultPrevented` once the page's own listeners have all run:
+  // read when it is asked for, as the shell re-adds its listeners after this one when a view
+  // changes.
   await page.evaluate(() => {
-    const w = window as unknown as { __prevented: boolean[] };
+    const w = window as unknown as { __prevented: KeyboardEvent[] };
     w.__prevented = [];
     window.addEventListener("keydown", (e) => {
-      if (e.metaKey || e.ctrlKey) w.__prevented.push(e.defaultPrevented);
+      if (e.metaKey || e.ctrlKey) w.__prevented.push(e);
     });
   });
 }
 const lastPrevented = (page: Page) =>
-  page.evaluate(() => (window as unknown as { __prevented: boolean[] }).__prevented.at(-1));
+  page.evaluate(
+    () =>
+      (window as unknown as { __prevented: KeyboardEvent[] }).__prevented.at(-1)?.defaultPrevented,
+  );
 
-/** ⌘Z, ⌘A and ⌘⌫ pressed in `within`, each taken (so the menu bar's Undo, Select All, Move to
- * Trash never run). A menu opened by a click takes focus a frame or more after it shows (many
- * frames under load); a key pressed before then goes to its trigger, where ⌘A selects every save,
- * so the keys wait until focus is inside. */
-async function threeKeysTaken(page: Page, within: Locator) {
+/** Each key pressed in `within`, each taken (so the menu bar's Undo, Select All, Move to Trash
+ * never run). A menu opened by a click takes focus a frame or more after it shows (many frames
+ * under load); a key pressed before then goes to its trigger, where ⌘A selects every save, so the
+ * keys wait until focus is inside. */
+async function keysTaken(page: Page, within: Locator, keys: readonly string[]) {
   await expect.poll(() => within.evaluate((el) => el.contains(document.activeElement))).toBe(true);
-  for (const key of ["Meta+z", "Meta+a", "Meta+Backspace"]) {
+  for (const key of keys) {
     await page.keyboard.press(key);
     expect(await lastPrevented(page), key).toBe(true);
   }
 }
+const threeKeysTaken = (page: Page, within: Locator) =>
+  keysTaken(page, within, ["Meta+z", "Meta+a", "Meta+Backspace"]);
 
-test("in an open card menu ⌘Z, ⌘A and ⌘⌫ are taken and nothing is undone, selected or trashed", async ({
+test("in an open card menu ⌘Z and ⌘A are taken and do nothing; ⌘⌫, which its row shows, moves that card to Trash", async ({
   page,
 }) => {
   await open(page);
@@ -63,18 +78,58 @@ test("in an open card menu ⌘Z, ⌘A and ⌘⌫ are taken and nothing is undone
   await expect.poll(() => item(page, "history.undo")).toBe("Undo:true");
   // The library's size, not the cards drawn: a card can come into the window after the trash
   // settles (seen under load), where only an undo or a second move changes the size.
-  const count = await setSize(page);
+  const count = Number(await setSize(page));
+  const target = await idAt(page, 1);
   await cards(page).nth(1).click({ button: "right" });
   const menu = page.getByRole("menu");
   await expect(menu).toBeVisible();
+  await expect(menu.getByRole("menuitem", { name: "Move to Trash" })).toContainText("⌘⌫");
   await expect(selected(page)).toHaveCount(1);
+  await keysTaken(page, menu, ["Meta+z", "Meta+a"]);
+  await expect(menu).toBeVisible();
+  // Guard: no undo or select may follow the keys; only its absence can be checked.
+  await page.waitForTimeout(300);
+  expect(Number(await setSize(page))).toBe(count);
+  await expect(selected(page)).toHaveCount(1);
+
+  await page.keyboard.press("Meta+Backspace");
+  expect(await lastPrevented(page)).toBe(true);
+  await expect(menu).toHaveCount(0);
+  await expect.poll(() => setSize(page)).toBe(String(count - 1));
+  await expect.poll(() => ids(page)).not.toContain(target);
+  expect(target).not.toBe("");
+  // One move only: the menu bar's Move to Trash never ran too.
+  await page.waitForTimeout(300);
+  expect(Number(await setSize(page))).toBe(count - 1);
+});
+
+test("a trash card's menu shows no key, so ⌘⌫ does nothing there; a collection's F2 renames it", async ({
+  page,
+}) => {
+  await open(page);
+  await cards(page).first().click();
+  await expect.poll(() => item(page, "selection.trash")).toBe("Move to Trash:true");
+  await choose(page, "selection.trash");
+  await choose(page, "view.trash");
+  await expect(cards(page)).toHaveCount(1);
+  const menu = page.getByRole("menu");
+  await cards(page).first().click({ button: "right" });
+  await expect(menu.getByRole("menuitem", { name: "Delete Forever…" })).toBeVisible();
   await threeKeysTaken(page, menu);
   await expect(menu).toBeVisible();
-  // Guard: no undo, select or move may follow the keys; only its absence can be checked.
-  await page.waitForTimeout(300);
-  expect(await setSize(page)).toBe(count);
-  await expect(selected(page)).toHaveCount(1);
-  expect(await item(page, "history.undo")).toBe("Undo:true");
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  await expect(cards(page)).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+
+  await choose(page, "mode.collections");
+  await page.locator(".sq-collection-link").first().click({ button: "right" });
+  await expect(menu.getByRole("menuitem", { name: "Rename" })).toContainText("F2");
+  await keysTaken(page, menu, ["Meta+z"]);
+  await expect(menu).toBeVisible();
+  await page.keyboard.press("F2");
+  await expect(menu).toHaveCount(0);
+  await expect(page.getByRole("textbox", { name: /^Rename / })).toBeFocused();
 });
 
 /** A menu is open: an item the menu bar runs closes it first, and then runs. */

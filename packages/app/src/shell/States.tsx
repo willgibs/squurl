@@ -14,7 +14,7 @@ import {
   useState,
 } from "react";
 import { buttonsStack, START_GAP, START_TEXT, START_TITLE, TRY_SAMPLES } from "./firstLaunch.ts";
-import { TRASH_EMPTY_TEXT } from "./messages.ts";
+import { TRASH_EMPTY_TEXT, unreadColorText } from "./messages.ts";
 import { onlyFirstReturn } from "./Trash.tsx";
 import type { FixedView } from "./views.ts";
 
@@ -164,10 +164,13 @@ function useStacked(row: RefObject<HTMLDivElement | null>): boolean {
 
 export function NoResults({
   text,
+  unreadColor,
   onClear,
   onShowAllKinds,
 }: {
   text: string;
+  /** The words end in a `color:` that is no color (`unreadColor`): the line says what works. */
+  unreadColor?: string | null | undefined;
   onClear(): void;
   /** Kinds are chosen too: a second way out (board R11-2, as chosen). */
   onShowAllKinds?: (() => void) | undefined;
@@ -195,7 +198,7 @@ export function NoResults({
         )
       }
     >
-      Try fewer words, or search another view.
+      {unreadColor ? unreadColorText(unreadColor) : "Try fewer words, or search another view."}
     </Message>
   );
 }

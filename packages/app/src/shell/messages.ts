@@ -41,6 +41,14 @@ export function addressIn(text: string | undefined): string | null {
 export const ADDRESS_REFUSED = "This address cannot be saved.";
 
 /**
+ * What a search says when its `color:` value is no color (`unreadColor`): what it read, then what
+ * works. The value is untrusted and cut.
+ */
+export function unreadColorText(value: string): string {
+  return `“${cleanUntrustedText(value, 40)}” is not a color. Try a name like red, or six hex digits like 1E6FD9.`;
+}
+
+/**
  * What a paste or a drop added: "Added a link", "Added 3 links", "Added 3 items", and with a
  * collection "Added a link to Interiors", "Added 3 items to Interiors".
  */

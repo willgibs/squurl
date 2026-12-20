@@ -20,9 +20,11 @@ import {
   Search,
   SquareCheck,
   SquareX,
+  SunMoon,
   Trash2,
   Undo2,
 } from "lucide-react";
+import type { Appearance } from "../host.ts";
 import { LEAVE_SAMPLES, TRY_SAMPLES } from "../shell/firstLaunch.ts";
 import { cleanName } from "../shell/labels.ts";
 import {
@@ -317,4 +319,37 @@ export function windowCommands(a: WindowCommandActions): PaletteCommand[] {
 /** Registers the shell's commands while the shell is mounted. */
 export function useShellCommands(actions: ShellCommandActions): void {
   usePaletteCommands(shellCommands(actions));
+}
+
+/** Settings › General's three choices, by the words the palette finds them by. */
+const APPEARANCE: { appearance: Appearance; label: string; keywords: string[] }[] = [
+  {
+    appearance: "system",
+    label: "System",
+    keywords: ["auto", "automatic", "match light or dark"],
+  },
+  { appearance: "light", label: "Light", keywords: ["light mode", "light theme", "day"] },
+  { appearance: "dark", label: "Dark", keywords: ["dark mode", "dark theme", "night"] },
+];
+
+/**
+ * The whole app's appearance, as Settings › General chooses it: "light" and "dark" find their
+ * own and System, which follows the Mac between them; "appearance", "theme" and "mode" find all
+ * three. Pure, for tests.
+ */
+export function appearanceCommands(
+  current: () => Appearance,
+  choose: (next: Appearance) => void,
+): PaletteCommand[] {
+  return APPEARANCE.map(
+    (a, i): PaletteCommand => ({
+      id: `appearance.${a.appearance}`,
+      label: `Appearance: ${a.label}`,
+      keywords: ["appearance", "theme", "mode", "color scheme", ...a.keywords],
+      icon: SunMoon,
+      checked: () => current() === a.appearance,
+      run: () => choose(a.appearance),
+      order: 200 + i,
+    }),
+  );
 }

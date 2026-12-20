@@ -6,6 +6,7 @@ import {
   addCondition,
   batchOf,
   type Catalog,
+  COLOR_WORDS,
   type Condition,
   choices,
   choose,
@@ -16,6 +17,7 @@ import {
   conditionsFilter,
   fitSearches,
   liveSearches,
+  parseColor,
   RECENT_COLORS_MAX,
   rangeBounds,
   remember,
@@ -25,6 +27,7 @@ import {
   type Search,
   searchWords,
   typedForm,
+  unreadColor,
 } from "./conditions.ts";
 
 const tag = (id: string): Condition => ({ type: "tag", id: id as TagID });
@@ -283,13 +286,57 @@ describe("a color (round 14, R14-1 A)", () => {
       expect(colorBegun(typed), words).toBe(true);
       expect(searchWords(`red ${words}`, catalog), words).toBe("red ");
     }
-    for (const words of ["color:red", "color:F05A28F", "color:##F05A28", "color:F0 5A28"]) {
+    for (const words of ["color:rouge", "color:F05A28F", "color:##F05A28", "color:F0 5A28"]) {
       const typed = typedForm(words);
       if (!typed) throw new Error(words);
       expect(choices(typed, catalog), words).toEqual([]);
       expect(colorBegun(typed), words).toBe(false);
       expect(searchWords(words, catalog), words).toBe(words);
+      expect(unreadColor(words, catalog), words).toBe(words.slice("color:".length));
     }
+    for (const words of ["", "red", "color:", "color: ", "color:f0", "color:gr", "tag:po"]) {
+      expect(unreadColor(words, catalog), words).toBeNull();
+    }
+  });
+  it("takes the color words people use, either case, as the color each stands for", () => {
+    const red = COLOR_WORDS.find(([w]) => w === "red")?.[1] ?? -1;
+    for (const words of ["color:red", "color:Red", "Color: RED ", "poster color:red"]) {
+      const typed = typedForm(words);
+      if (!typed) throw new Error(words);
+      expect(choices(typed, catalog), words).toEqual([{ condition: color(red), name: "Red" }]);
+      expect(searchWords(words, catalog), words).toBe(words.slice(0, typed.start));
+      expect(choose({ words, conditions: [] }, typed, color(red)).conditions).toEqual([color(red)]);
+    }
+    for (const w of ["red", "orange", "yellow", "green", "blue", "purple", "pink", "brown"]) {
+      expect(parseColor(w), w).not.toBeNull();
+    }
+    for (const w of ["black", "white", "grey", "gray", "teal", "navy", "beige", "gold"]) {
+      expect(parseColor(w.toUpperCase()), w).not.toBeNull();
+    }
+    expect(parseColor("grey")).toBe(parseColor("gray"));
+    expect(parseColor("F05A28")).toBe(0xf05a28);
+    expect(parseColor("reddish")).toBeNull();
+    // One color per word, each a color the search can send.
+    expect(new Set(COLOR_WORDS.map(([w]) => w)).size).toBe(COLOR_WORDS.length);
+    for (const [w, c] of COLOR_WORDS) expect(c >= 0 && c <= 0xffffff, w).toBe(true);
+  });
+  it("offers the words a beginning can grow into, common ones first, beside hex digits", () => {
+    const names = (words: string) => {
+      const typed = typedForm(words);
+      return typed ? choices(typed, catalog).map((c) => c.name) : [];
+    };
+    expect(names("color:gr")).toEqual(["Green", "Grey", "Gray"]);
+    expect(names("color:b")).toEqual(["Blue", "Brown", "Black", "Beige"]);
+    expect(names("color:B")).toEqual(names("color:b"));
+    expect(names("color:")).toEqual([]);
+    expect(names("color:#")).toEqual([]);
+    const typed = typedForm("color:b");
+    if (!typed) throw new Error("color:b");
+    // Still on its way to six digits too: Choose a Color… stays offered.
+    expect(colorBegun(typed)).toBe(true);
+    expect(complete("poster color:gr", typedForm("poster color:gr") ?? typed, "Green")).toBe(
+      "poster color:Green",
+    );
   });
   it("makes no chip from hostile text: controls, direction marks, invisibles, look-alikes", () => {
     const hostile = [

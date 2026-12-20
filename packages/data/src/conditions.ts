@@ -158,18 +158,87 @@ export function choices(typed: Typed, catalog: Catalog): Choice[] {
         name: DATE_LABELS[range],
       }));
     case "color": {
-      const color = parseColor(t);
-      return color === null ? [] : [{ condition: { type: "color", color }, name: colorHex(color) }];
+      const color = parseHex(t);
+      if (color !== null) return [{ condition: { type: "color", color }, name: colorHex(color) }];
+      // A color word, or the start of one: "gr" offers Green, Grey and Gray.
+      return t
+        ? COLOR_WORDS.filter(([word]) => word.startsWith(t))
+            .slice(0, MAX_CHOICES)
+            .map(([word, color]) => ({
+              condition: { type: "color", color },
+              name: word.charAt(0).toUpperCase() + word.slice(1),
+            }))
+        : [];
     }
     case "untagged":
       return [{ condition: { type: "untagged" }, name: FORM_LABELS.untagged }];
   }
 }
 
-/** Six hex digits, either case, with or without "#", as a color; anything else is null. */
-export function parseColor(text: string): RGB24 | null {
+/**
+ * The color words a person types after `color:`, the common ones first (the order "b" offers
+ * them in), each with the color the search sends for it: the core takes a color, never a word,
+ * and finds the pictures holding one near it (`colorMatchDistance`), so each is a middle shade of
+ * its word rather than the purest one.
+ */
+export const COLOR_WORDS: readonly (readonly [word: string, color: RGB24])[] = [
+  ["red", 0xd32f2f],
+  ["orange", 0xf28c28],
+  ["yellow", 0xf2c230],
+  ["green", 0x43a047],
+  ["blue", 0x1e6fd9],
+  ["purple", 0x7e3fa6],
+  ["pink", 0xf08cb0],
+  ["brown", 0x87573a],
+  ["black", 0x141414],
+  ["white", 0xf5f5f5],
+  ["grey", 0x8a8a8a],
+  ["gray", 0x8a8a8a],
+  ["teal", 0x128c84],
+  ["cyan", 0x22b8cf],
+  ["navy", 0x1c2e5c],
+  ["beige", 0xe3d5b8],
+  ["cream", 0xf4ecd6],
+  ["tan", 0xc9a47a],
+  ["gold", 0xd4a72c],
+  ["magenta", 0xc2268f],
+  ["violet", 0x8a5cd6],
+  ["lavender", 0xb8a6e0],
+  ["indigo", 0x3f3fa8],
+  ["turquoise", 0x2ec4b6],
+  ["mint", 0x9ed9bf],
+  ["lime", 0xa6d63a],
+  ["olive", 0x7f7f2a],
+  ["maroon", 0x7a1f2b],
+  ["coral", 0xf2766b],
+  ["salmon", 0xf59a85],
+  ["peach", 0xf7c2a0],
+  ["silver", 0xc0c0c0],
+];
+
+function parseHex(text: string): RGB24 | null {
   const t = text.trim();
   return /^#?[0-9a-f]{6}$/i.test(t) ? Number.parseInt(t.replace("#", ""), 16) : null;
+}
+
+/**
+ * Six hex digits, either case, with or without "#", or a color word (`COLOR_WORDS`, either
+ * case), as a color; anything else is null.
+ */
+export function parseColor(text: string): RGB24 | null {
+  const word = text.trim().toLowerCase();
+  return parseHex(text) ?? COLOR_WORDS.find(([w]) => w === word)?.[1] ?? null;
+}
+
+/**
+ * The value of a typed `color:` that can be read neither as a color, nor as the start of one
+ * (hex digits or a word), so it stays words and finds nothing: the empty result says what works.
+ * Null when the words end in no such value.
+ */
+export function unreadColor(words: string, catalog: Catalog): string | null {
+  const typed = typedForm(words);
+  if (typed?.form !== "color" || typed.value.trim() === "") return null;
+  return choices(typed, catalog).length > 0 || colorBegun(typed) ? null : typed.value.trim();
 }
 
 /** A color as its chip and the palette caption show it: six upper-case hex digits, no "#". */

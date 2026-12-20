@@ -112,6 +112,37 @@ const composing = (e: KeyboardEvent) => e.nativeEvent.isComposing || e.keyCode =
  * costs one attribute and a focus. Focus moves to the field on open and back to where it was on
  * close. Keys pressed inside never reach the page behind it.
  */
+/**
+ * Cuts the list's height back so it ends on the bottom of a whole row, when it is taller than the
+ * room it has (its own maximum, or the palette's); else leaves it as the stylesheet sets it.
+ */
+function wholeRows(el: HTMLElement): void {
+  // Measured at its full room; where it was scrolled to is kept (growing could clamp it).
+  const scrolled = el.scrollTop;
+  el.style.maxHeight = "";
+  const room = el.clientHeight;
+  if (el.scrollHeight <= room) return;
+  const style = getComputedStyle(el);
+  const padTop = Number.parseFloat(style.paddingTop) || 0;
+  const padBottom = Number.parseFloat(style.paddingBottom) || 0;
+  // Layout offsets from the list (positioned for it), not drawn boxes: the palette scales in as
+  // it opens, and a drawn box would be measured scaled.
+  let end = 0;
+  for (const row of el.querySelectorAll<HTMLElement>(".sq-palette-option")) {
+    if (row.offsetParent !== el) continue;
+    const bottom = row.offsetTop + row.offsetHeight;
+    if (bottom + padBottom > room + 0.5) break;
+    end = bottom;
+  }
+  if (end > 0) {
+    const height = end + padBottom;
+    const box =
+      style.boxSizing === "border-box" ? height + el.clientTop * 2 : height - padTop - padBottom;
+    el.style.maxHeight = `${Math.floor(box)}px`;
+  }
+  el.scrollTop = scrolled;
+}
+
 export function CommandPalette({
   open,
   value,
@@ -188,6 +219,23 @@ export function CommandPalette({
     const el = list.current?.querySelector<HTMLElement>(`[id="${optionId(active.id)}"]`);
     el?.scrollIntoView({ block: "nearest" });
   });
+
+  // A list taller than its room ends on a whole row above the footer, never half of one: its
+  // height is cut back to the last row that fits whole, and the row after it waits under the
+  // list's bottom padding (blank there). Measured on every render (the rows change as one types)
+  // and when the window changes size.
+  useLayoutEffect(() => {
+    const el = list.current;
+    if (el && open) wholeRows(el);
+  });
+  useEffect(() => {
+    if (!open) return;
+    const fit = () => {
+      if (list.current) wholeRows(list.current);
+    };
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  }, [open]);
 
   // Return pressed before the answer: choose once it has arrived; closing forgets it.
   const [chooseWhenReady, setChooseWhenReady] = useState(false);
