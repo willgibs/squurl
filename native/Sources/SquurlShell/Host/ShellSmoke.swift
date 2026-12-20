@@ -689,7 +689,8 @@ public enum ShellSmoke {
 
         out.palette = await atOnce("Palette", () => key("k", true),
           () => document.querySelector(".sq-palette-layer"));
-        key("Escape");
+        // Cmd+K again closes it: Escape belongs to its field, which a window off screen never focuses.
+        key("k", true);
         await until(() => !document.querySelector(".sq-palette-layer"), "the palette closed");
 
         const reel = window.__squurlSmokeIds?.words?.[2];
