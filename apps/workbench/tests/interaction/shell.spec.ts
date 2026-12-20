@@ -1,5 +1,6 @@
 import { expect as baseExpect, type Locator, type Page, test } from "@playwright/test";
 import { FRONT_TOAST } from "../../../../packages/ui/src/components/toastFront.ts";
+import { leftForTheMac } from "../helpers/keys.ts";
 import { openStory } from "../helpers/story.ts";
 
 // The app shell end to end on the mock core, with real pointer and keyboard events, in WebKit and
@@ -202,6 +203,9 @@ test("keyboard: modes, search, select all, Escape", async ({ page }) => {
   await page.keyboard.press("ControlOrMeta+f");
   await expect(page.getByRole("searchbox", { name: "Search this view" })).toBeFocused();
   await page.getByRole("option").first().focus();
+  // Control with Command is the Mac's: its full screen key is left for the menu bar.
+  expect(await leftForTheMac(page, "f")).toBe(true);
+  await expect(page.getByRole("option").first()).toBeFocused();
   await page.keyboard.press("ControlOrMeta+a");
   const n = await total(page);
   await expect(page.getByText(`${n} selected`)).toBeVisible();

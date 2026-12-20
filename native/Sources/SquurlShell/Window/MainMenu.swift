@@ -35,6 +35,8 @@ public enum MainMenu {
         /// disabled and Window › Squurl brings it back.
         var windowOpen: @MainActor () -> Bool = { true }
         var showWindow: (@MainActor () -> Void)?
+        /// Full screen for the window in use, in and out.
+        var toggleFullScreen: @MainActor () -> Void = Actions.keyWindowFullScreen
         /// The last `shell.setMenuItems`, by command id. An item not in it is disabled.
         var pageStates: [String: PageItemState] = [:]
         /// A text field in the page has focus: Undo and Select All are the field's own, and the
@@ -43,6 +45,10 @@ public enum MainMenu {
 
         static func anySheetUp() -> Bool {
             NSApplication.shared.windows.contains { $0.attachedSheet != nil }
+        }
+
+        static func keyWindowFullScreen() {
+            NSApplication.shared.keyWindow?.toggleFullScreen(nil)
         }
 
         func reset() {
@@ -57,6 +63,7 @@ public enum MainMenu {
             openURL = nil
             windowOpen = { true }
             showWindow = nil
+            toggleFullScreen = Actions.keyWindowFullScreen
             pageStates = [:]
             editing = false
         }
@@ -100,6 +107,11 @@ public enum MainMenu {
             showWindow?()
         }
 
+        @objc func fullScreen(_ sender: Any?) {
+            guard !sheetUp() else { return }
+            toggleFullScreen()
+        }
+
         @objc func checkForUpdates(_ sender: Any?) {
             guard updatePhase() != .off else { return }
             checkForUpdates?()
@@ -136,6 +148,8 @@ public enum MainMenu {
                 return openSettingsPage != nil && !sheetUp()
             case #selector(showHelp(_:)):
                 return openURL != nil
+            case #selector(fullScreen(_:)):
+                return !sheetUp()
             case #selector(showMainWindow(_:)):
                 item.isHidden = windowOpen()
                 return showWindow != nil && !windowOpen()
@@ -338,6 +352,13 @@ public enum MainMenu {
         }
         view.addItem(.separator())
         add(viewItems, to: view)
+        // The system adds its own Enter Full Screen here, with the Globe key alone. This one is
+        // never seen: it only answers ⌃⌘F, the key Macs have had for it since before that one.
+        let fullScreen = targeted("Full Screen", #selector(Actions.fullScreen(_:)), "f")
+        fullScreen.keyEquivalentModifierMask = [.control, .command]
+        fullScreen.isHidden = true
+        fullScreen.allowsKeyEquivalentWhenHidden = true
+        view.addItem(fullScreen)
         main.addItem(submenu: view, title: "View")
 
         let go = NSMenu(title: "Go")

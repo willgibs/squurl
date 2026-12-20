@@ -276,6 +276,14 @@
     justify-content: center;
     pointer-events: none;
   }
+  /* An open menu or popover is what the person is using: a toast goes just under it, so it never
+     covers a row. Its layer is not raised instead, which would put it over the pairing panel. */
+  body:has(.sq-layer-popup:not([hidden])) .sq-toast-viewport {
+    z-index: calc(var(--sq-layer-popup) - 1);
+  }
+  body:has(.sq-layer-modal-popup:not([hidden])) .sq-toast-viewport {
+    z-index: calc(var(--sq-layer-modal-popup) - 1);
+  }
   /* With the selection bar open, the toast sits 8 px above it. */
   .sq-toast-viewport[data-above-selection-bar] {
     bottom: calc(24px + var(--sq-control-xl) + var(--sq-space-2));

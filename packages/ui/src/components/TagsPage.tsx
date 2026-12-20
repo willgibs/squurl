@@ -91,12 +91,10 @@ export function TagsPage(props: TagsPageProps): ReactElement {
     (el ?? page.current?.querySelector<HTMLElement>("h1"))?.focus();
   });
 
-  // ⌘F focuses the field while the page is open.
+  // ⌘F focuses the field while the page is open; ⌃⌘F is the Mac's full screen.
   useEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
-      if (e.key.toLowerCase() !== "f" || !(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey) {
-        return;
-      }
+      if (e.key.toLowerCase() !== "f" || e.metaKey === e.ctrlKey || e.shiftKey || e.altKey) return;
       if (!find.current) return;
       e.preventDefault();
       e.stopPropagation();

@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { leftForTheMac } from "../helpers/keys.ts";
 import { openStory } from "../helpers/story.ts";
 
 // Settings → Tags (round 16, R16-2 A): every tag with its count, find, order, rename in the row and
@@ -73,6 +74,8 @@ test("finding narrows the list; Cmd+F focuses the field; nothing matches says so
   page,
 }) => {
   await open(page);
+  expect(await leftForTheMac(page, "f")).toBe(true);
+  await expect(find(page)).not.toBeFocused();
   await page.keyboard.press("ControlOrMeta+f");
   await expect(find(page)).toBeFocused();
   await find(page).fill("R");
