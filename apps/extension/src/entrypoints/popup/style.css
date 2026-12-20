@@ -56,8 +56,12 @@ body {
   border-bottom: 0.5px solid var(--div);
   font-weight: 600;
 }
+/* A background, not an img: the popup holds no img at all, which is how its test knows that hostile
+   text made none (e2e/native-host.e2e.ts). */
 .mark {
-  display: block;
+  width: 20px;
+  height: 20px;
+  background: url("/icon/48.png") center / 20px 20px no-repeat;
 }
 .status {
   margin-left: auto;
