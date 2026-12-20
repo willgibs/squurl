@@ -3,56 +3,17 @@
 // request stays pending and comes back when the window next becomes active.
 import type { PairingRequest, PairingRequestID } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
-import { type PairingLevel, type PairingSnapshot, PairingStore } from "@squurl/data";
+import type { PairingLevel, PairingStore } from "@squurl/data";
 import { cleanUntrustedText, PairingPanel } from "@squurl/ui";
-import { type ReactElement, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { type ReactElement, useEffect, useRef, useState } from "react";
+import { usePairingSnapshot, usePairingStore } from "./pairingStore.ts";
 
-const noop = () => () => {};
-
-/**
- * The pairing store for a client, created in an effect so StrictMode gets a live one; null makes
- * no store. The shell owns one, so Settings can ask the panel to show a waiting request, and
- * does not subscribe to it: only the prompt and an open Settings re-render when it changes.
- */
 /**
  * While a request is shown, the list is read again this often (window visible only), so the
  * panel closes when its request has gone even if no event announced it. Nothing is read on a
  * timer while no panel is shown: events, reconnects and focus bring new requests.
  */
 export const PAIRING_RECHECK_MS = 2000;
-
-export function usePairingStore(client: CoreClient | null): PairingStore | null {
-  const [store, setStore] = useState<PairingStore | null>(null);
-  useEffect(() => {
-    if (!client) return;
-    const s = new PairingStore(client);
-    setStore(s);
-    void s.start();
-    return () => {
-      s.dispose();
-      setStore(null);
-    };
-  }, [client]);
-  return store;
-}
-
-/** A pairing store's snapshot, or null without one. */
-export function usePairingSnapshot(store: PairingStore | null): PairingSnapshot | null {
-  return useSyncExternalStore(
-    store ? store.subscribe : noop,
-    () => store?.getSnapshot() ?? null,
-    () => store?.getSnapshot() ?? null,
-  );
-}
-
-/** The pairing store for a client and its snapshot. */
-export function usePairing(client: CoreClient): {
-  store: PairingStore | null;
-  snap: PairingSnapshot | null;
-} {
-  const store = usePairingStore(client);
-  return { store, snap: usePairingSnapshot(store) };
-}
 
 export interface PairingPromptProps {
   client: CoreClient;

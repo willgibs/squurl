@@ -40,6 +40,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { useActivity } from "./agentStores.ts";
 import {
   ACTIVITY_KEPT,
   AGENTS_PAUSED,
@@ -48,7 +49,6 @@ import {
   agentRowWords,
   agentsWorking,
 } from "./messages.ts";
-import { useActivity } from "./Settings.tsx";
 
 export interface AgentsAtWorkOptions {
   /** Time for "how long ago" and the five seconds after a command (stories pass their own). */

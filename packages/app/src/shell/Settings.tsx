@@ -16,12 +16,10 @@ import type {
 } from "@squurl/api/types";
 import { type CoreClient, CoreError } from "@squurl/core-client";
 import {
-  type ActivitySnapshot,
-  ActivityStore,
+  type ActivityStore,
   type BrowsersSnapshot,
   BrowsersStore,
   type ClientsSnapshot,
-  ClientsStore,
   type FoldersSnapshot,
   FoldersStore,
   isAgentClient,
@@ -49,7 +47,6 @@ import {
   LicensesPage,
   type LicenseView,
   modalOpen,
-  pointerOnUndo,
   RecentActivity,
   type SettingsPage,
   SettingsSurface,
@@ -71,6 +68,7 @@ import {
 } from "react";
 import type { HostServices, SettingsControls } from "../host.ts";
 import { openAddress } from "./address.ts";
+import { useActivity, useClients } from "./agentStores.ts";
 import { useAppearance } from "./appearance.ts";
 import { folderLine, LIMIT_TIP, MAX_FOLDERS, phoneLines } from "./capture.ts";
 import { copyText as copyToClipboard } from "./clipboard.ts";
@@ -98,7 +96,7 @@ import {
   tagsCount,
   tagsNoMatch,
 } from "./messages.ts";
-import { usePairingSnapshot } from "./Pairing.tsx";
+import { usePairingSnapshot } from "./pairingStore.ts";
 import { allVersionsUrl, RELEASE_NOTES } from "./releaseNotes.ts";
 import { stopWatchingAll } from "./resetFollowUp.ts";
 import { checkRename, findTags, orderTags, tagShownName, useTagList } from "./tagsPage.ts";
@@ -112,44 +110,6 @@ const noop = () => () => {};
 function message(error: unknown): string {
   if (error && typeof error === "object" && "message" in error) return String(error.message);
   return String(error);
-}
-
-/** The clients store for a client while `active`, created in an effect so StrictMode gets a live one. */
-export function useClients(
-  client: CoreClient,
-  active: boolean,
-  workingMs?: number,
-): { store: ClientsStore | null; snap: ClientsSnapshot | null } {
-  const [store, setStore] = useState<ClientsStore | null>(null);
-  useEffect(() => {
-    if (!active) return;
-    const s = new ClientsStore(client, workingMs === undefined ? {} : { workingMs });
-    setStore(s);
-    void s.start();
-    return () => {
-      s.dispose();
-      setStore(null);
-    };
-  }, [client, active, workingMs]);
-  // Read again when the window becomes active: another app may have paired meanwhile.
-  useEffect(() => {
-    if (!store) return;
-    const again = () => {
-      if (document.visibilityState === "visible") void store.refresh();
-    };
-    window.addEventListener("focus", again);
-    document.addEventListener("visibilitychange", again);
-    return () => {
-      window.removeEventListener("focus", again);
-      document.removeEventListener("visibilitychange", again);
-    };
-  }, [store]);
-  const snap = useSyncExternalStore(
-    store ? store.subscribe : noop,
-    () => store?.getSnapshot() ?? null,
-    () => store?.getSnapshot() ?? null,
-  );
-  return { store, snap };
 }
 
 /**
@@ -191,30 +151,6 @@ function useFolders(
   useEffect(() => {
     if (!active) return;
     const s = new FoldersStore(client);
-    setStore(s);
-    void s.start();
-    return () => {
-      s.dispose();
-      setStore(null);
-    };
-  }, [client, active]);
-  const snap = useSyncExternalStore(
-    store ? store.subscribe : noop,
-    () => store?.getSnapshot() ?? null,
-    () => store?.getSnapshot() ?? null,
-  );
-  return { store, snap };
-}
-
-/** The activity store for a client while `active` (what agents did, R8-6). */
-export function useActivity(
-  client: CoreClient,
-  active: boolean,
-): { store: ActivityStore | null; snap: ActivitySnapshot | null } {
-  const [store, setStore] = useState<ActivityStore | null>(null);
-  useEffect(() => {
-    if (!active) return;
-    const s = new ActivityStore(client, undefined, { holdReads: pointerOnUndo });
     setStore(s);
     void s.start();
     return () => {

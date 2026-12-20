@@ -5,7 +5,6 @@
 // A video plays in a <video> from an address the host serves by byte ranges, so a long one is
 // never loaded whole. An animated picture is decoded by the platform (ImageDecoder, off the
 // main thread) and its frames drawn to a canvas, so pausing keeps the frame it stopped on.
-import type { Item } from "@squurl/api/types";
 import { Button, Glass, Icon, IconButton, Tooltip } from "@squurl/ui";
 import { FileVideo, Pause, Play, Volume2, VolumeX } from "lucide-react";
 import {
@@ -22,43 +21,8 @@ import {
 import { createPortal } from "react-dom";
 import { CANNOT_PLAY, openFileWords } from "./messages.ts";
 import { clock, clockOf, playbackKey, SEEK_STEP, seekTo } from "./playback.ts";
+import type { PlayerFile, PlayerKind } from "./player.ts";
 import type { Rect } from "./zoom.ts";
-
-export type PlayerKind = "video" | "animated";
-
-/** Opening the item's original where it plays: the host's `openFile`, and its `defaultApp`. */
-export interface PlayerFile {
-  open(): void;
-  app?: (() => Promise<string | null>) | undefined;
-}
-
-export interface Player {
-  kind: PlayerKind;
-  src: string;
-  mime: string;
-  /** Absent where the host cannot open a file (a browser). */
-  file?: PlayerFile | undefined;
-}
-
-/** What plays for an item, if anything: a video, or an animated picture (kind gif). The address is
- * the one the host gives for the focused view; `host` opens the original (the card's menu's). */
-export function playerOf(
-  item: Item,
-  url: string | undefined,
-  host?: {
-    openFile?: ((id: Item["id"]) => void) | undefined;
-    defaultApp?: ((id: Item["id"]) => Promise<string | null>) | undefined;
-  },
-): Player | undefined {
-  if (!url) return undefined;
-  if (item.kind === "gif") return { kind: "animated", src: url, mime: item.mime ?? "image/gif" };
-  if (item.kind !== "video") return undefined;
-  const { openFile, defaultApp } = host ?? {};
-  const file = openFile
-    ? { open: () => openFile(item.id), app: defaultApp && (() => defaultApp(item.id)) }
-    : undefined;
-  return { kind: "video", src: url, mime: item.mime ?? "video/mp4", file };
-}
 
 export interface PlayerHandle {
   /** A playback key (P, M, Shift-arrows): true when the player took it. */

@@ -354,6 +354,24 @@ public enum ShellSmoke {
             let violations = media["csp"] as? [String] ?? ["?"]
             check("no CSP violations", violations.isEmpty, violations.joined(separator: ", "))
 
+            begin("opening the parts fetched after the first frame")
+            let parts = try await evaluate(webView, partChecks, ["ceiling": ceilingMilliseconds])
+            if let names = parts["timedOut"] as? [String], !names.isEmpty {
+                check(
+                    "part waits finished in time", false,
+                    "timed out after \(ceilingMilliseconds / 1000) s: \(names.joined(separator: ", "))"
+                )
+            }
+            check(
+                "Settings opens at once on its first open after launch",
+                parts["settings"] as? String == "at once", text(parts["settings"]))
+            check(
+                "the palette opens at once on its first open after launch",
+                parts["palette"] as? String == "at once", text(parts["palette"]))
+            check(
+                "a video opens at once in the focused view on its first open after launch",
+                parts["video"] as? String == "at once", text(parts["video"]))
+
             begin("running the host commands")
             // The appearance goes back to the system's however the commands end, even on a throw.
             defer { NSApplication.shared.appearance = nil }
@@ -629,6 +647,66 @@ public enum ShellSmoke {
 
     /// The five host commands, the two preference commands and the appearance through the bridge, as the page
     /// sends them.
+    /// The parts of the interface its first frame does not draw (Settings, the palette, the focused
+    /// view and its player) are fetched in the background just after that frame: on this cold
+    /// launch each must draw within two frames of its first ask, as the menu or a key asks.
+    private static let partChecks = #"""
+        const out = { timedOut: [] };
+        const until = async (done, name) => {
+          for (const end = Date.now() + ceiling; !done() && Date.now() < end;) {
+            await new Promise((r) => setTimeout(r, 50));
+          }
+          if (!done()) out.timedOut.push(name);
+          return done();
+        };
+        const bridge = window.squurlBridge;
+        const emit = (event, payload) =>
+          bridge._deliver(JSON.stringify([[event, JSON.stringify(payload ?? null)]]));
+        const key = (k, meta) => (document.activeElement || document.body).dispatchEvent(
+          new KeyboardEvent("keydown", { key: k, code: k, metaKey: !!meta, bubbles: true, cancelable: true }));
+        // Two frames, or half a second where frames are held back (a window off screen).
+        const twoFrames = () => Promise.race([
+          new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))),
+          new Promise((r) => setTimeout(r, 500))]);
+        const fetched = (name) => performance.getEntriesByType("resource")
+          .some((e) => e.name.includes(`/assets/${name}-`));
+        const atOnce = async (name, ask, shown) => {
+          const chunk = fetched(name) ? "fetched before" : "no fetch seen";
+          const from = performance.now();
+          ask();
+          await twoFrames();
+          const ms = Math.round(performance.now() - from);
+          if (shown()) return "at once";
+          await until(shown, name);
+          return `not within two frames (${ms} ms; ${shown() ? "drawn later" : "never drawn"}; ${chunk})`;
+        };
+        await until(() => !document.querySelector("[data-settling]"), "the shell settled");
+
+        out.settings = await atOnce("Settings", () => emit("shell.settings", null),
+          () => document.querySelector(".sq-settings"));
+        key("Escape");
+        await until(() => !document.querySelector(".sq-settings"), "Settings closed");
+
+        out.palette = await atOnce("Palette", () => key("k", true),
+          () => document.querySelector(".sq-palette-layer"));
+        key("Escape");
+        await until(() => !document.querySelector(".sq-palette-layer"), "the palette closed");
+
+        const reel = window.__squurlSmokeIds?.words?.[2];
+        if (!reel || reel.startsWith("not added")) out.video = `no video: ${reel}`;
+        else {
+          emit("shell.showItem", { id: reel });
+          await until(() => document.querySelector(".sq-grid [aria-selected='true']"), "the video selected");
+          out.video = await atOnce("FocusStage",
+            () => emit("shell.menuCommand", { command: "item.openFocused" }),
+            () => document.querySelector(".sq-focus-stage") && document.querySelector("video"));
+          key("Escape");
+          await until(() => !document.querySelector(".sq-focus-stage"), "the focused view closed");
+          emit("shell.menuCommand", { command: "selection.none" });
+        }
+        return JSON.stringify(out);
+        """#
+
     private static let hostChecks = #"""
         const bridge = window.squurlBridge;
         const ask = async (command, params) => {

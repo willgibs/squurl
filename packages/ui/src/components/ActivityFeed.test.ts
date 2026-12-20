@@ -1,12 +1,7 @@
 import { describe, expect, it } from "vitest";
-import {
-  type ActivitySessionView,
-  changeWords,
-  sessionWhen,
-  undidWords,
-  undoneWords,
-} from "./ActivityFeed.tsx";
-import { lastUsed } from "./AgentsPage.tsx";
+import { type ActivitySessionView, sessionWhen, undidWords, undoneWords } from "./ActivityFeed.tsx";
+import { changeWords } from "./activityWords.ts";
+import { lastUsed } from "./when.ts";
 
 /** Friday 13 November 2026, 21:45 UTC. */
 const NOW = Date.UTC(2026, 10, 13, 21, 45);

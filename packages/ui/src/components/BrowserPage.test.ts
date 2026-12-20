@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { lastUsed, timeOfDay } from "./AgentsPage.tsx";
 import { browserLine, browserName } from "./BrowserPage.tsx";
 import { folderName } from "./CapturePage.tsx";
+import { lastUsed, timeOfDay } from "./when.ts";
 
 const now = Date.parse("2026-11-30T15:00:00.000Z");
 const at = { now, timeZone: "UTC" };

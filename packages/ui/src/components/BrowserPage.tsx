@@ -1,10 +1,11 @@
 import { Switch as BaseSwitch } from "@base-ui/react/switch";
 import { Globe, Info } from "lucide-react";
 import { type ReactElement, type Ref, useId, useLayoutEffect, useRef } from "react";
-import { type AgentsNotice, lastUsed, timeOfDay } from "./AgentsPage.tsx";
+import type { AgentsNotice } from "./AgentsPage.tsx";
 import { Button } from "./Button.tsx";
 import { cleanUntrustedText, tileLetter } from "./untrusted.ts";
 import { Icon } from "./util.tsx";
+import { lastUsed, timeOfDay } from "./when.ts";
 
 /** One browser on this Mac as the core lists it (`extension.browsers`). */
 export interface BrowserView {
