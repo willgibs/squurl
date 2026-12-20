@@ -662,7 +662,7 @@ public enum ShellSmoke {
         const bridge = window.squurlBridge;
         const emit = (event, payload) =>
           bridge._deliver(JSON.stringify([[event, JSON.stringify(payload ?? null)]]));
-        const key = (k, meta) => (document.activeElement || document.body).dispatchEvent(
+        const key = (k, meta, at) => (at || document.activeElement || document.body).dispatchEvent(
           new KeyboardEvent("keydown", { key: k, code: k, metaKey: !!meta, bubbles: true, cancelable: true }));
         // Two frames, or half a second where frames are held back (a window off screen).
         const twoFrames = () => Promise.race([
@@ -671,6 +671,7 @@ public enum ShellSmoke {
         const fetched = (name) => performance.getEntriesByType("resource")
           .some((e) => e.name.includes(`/assets/${name}-`));
         const atOnce = async (name, ask, shown) => {
+          if (shown()) return "already on show before the ask";
           const chunk = fetched(name) ? "fetched before" : "no fetch seen";
           const from = performance.now();
           ask();
@@ -687,11 +688,12 @@ public enum ShellSmoke {
         key("Escape");
         await until(() => !document.querySelector(".sq-settings"), "Settings closed");
 
-        out.palette = await atOnce("Palette", () => key("k", true),
-          () => document.querySelector(".sq-palette-layer"));
-        // Cmd+K again closes it: Escape belongs to its field, which a window off screen never focuses.
-        key("k", true);
-        await until(() => !document.querySelector(".sq-palette-layer"), "the palette closed");
+        // The palette's layer stays in the page once it has arrived; open, it is marked.
+        const palette = () => document.querySelector(".sq-palette-layer[data-open]");
+        out.palette = await atOnce("Palette", () => key("k", true), palette);
+        // Escape at the layer: a window off screen never focuses its field.
+        key("Escape", false, palette());
+        await until(() => !palette(), "the palette closed");
 
         const reel = window.__squurlSmokeIds?.words?.[2];
         if (!reel || reel.startsWith("not added")) out.video = `no video: ${reel}`;
