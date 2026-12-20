@@ -11,7 +11,7 @@ squurl.com: static files on Cloudflare Workers static assets. Decision: `docs/ad
 - `src/*.html`: one tiny template per page (`index`, `privacy`, `agents`, `iphone`, `download`, `changes`, `404`), plus `demo.html`.
 - `src/content/`: the pages as React, rendered to HTML at build time (`pages.tsx`, `home.tsx`, `chrome.tsx`, `fragments.tsx`, `icons.tsx`). Nothing here ships as script. The design is round 7, `docs/design/handoff/site.md`.
 - `src/site.config.ts`: the appearance (always light, or follow the system) and the footer credit.
-- `release/release.json` and `release/changes.json` (at the repository's root, not here): the release facts behind `/download` (`null` until the first release) and the versions `/changes` lists. `src/build/release.ts` checks both with Zod at build time.
+- `release/release.json` and `release/changes.json` (at the repository's root, not here): the release facts behind `/download` (`null` until the first release) and the versions `/changes` lists, from the released one down (none before the first release). `src/build/release.ts` checks both with Zod at build time.
 - `src/static/first-open/`: the picture behind "Save these steps as a picture" on `/download`, made by `scripts/stills.ts` (`node scripts/stills.ts steps` after a build).
 - `src/static/still/`: the hero still, the app's first frame, made by `scripts/stills.ts` (Playwright's Chromium only); rerun it after a build when the app's first frame changes.
 - `src/client/`: what runs in the browser. `shell.ts` (every content page, budget 5 KB gzipped), `site.css`, and the demo page (`demo.tsx`, `demo-worker.ts`, `demo.css`).

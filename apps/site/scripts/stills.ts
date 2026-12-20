@@ -126,7 +126,7 @@ try {
       );
       // Let the image fades the app plays on first load finish.
       await page.waitForTimeout(1500);
-      const name = `hero-${scheme}${scale === 2 ? "@2x" : ""}.webp`;
+      const name = `hero-${scheme}${scale === 2 ? "-2x" : ""}.webp`;
       writeFileSync(join(out, name), await webp(encoder, await page.screenshot()));
       console.log(`wrote src/static/still/${name}`);
       await context.close();

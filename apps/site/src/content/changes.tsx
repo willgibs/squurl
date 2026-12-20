@@ -1,4 +1,5 @@
-// /changes, What's new (round 19, R19-2): every version in release/changes.json, newest first.
+// /changes, What's new (round 19, R19-2): every version that is out, newest first. Before the
+// first release one sentence stands in, as on /download.
 // The entry the address points at (/changes#v1.0, from the app's About) sits on the band with
 // "Your version": CSS only, the page has no script.
 import type { ReactElement } from "react";
@@ -25,7 +26,22 @@ function Entry({ change }: { change: Change }): ReactElement {
   );
 }
 
+/** `changes`: the versions that are out (shippedChanges), none before the first release. */
 export function Changes({ changes }: { changes: Change[] }): ReactElement {
+  if (changes.length === 0) {
+    return (
+      <Layout>
+        <article className="doc">
+          <div className="doc-head doc-head-list">
+            <h1 className="doc-h1">What’s New</h1>
+            <p className="doc-lede">
+              Squurl is not out yet. Each version will be listed here, newest first.
+            </p>
+          </div>
+        </article>
+      </Layout>
+    );
+  }
   return (
     <Layout>
       <article className="doc">
