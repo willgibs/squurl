@@ -223,7 +223,6 @@ describe("contrast (WCAG 2.x)", () => {
       "--sq-glass-overlay-tint",
       "--sq-fill-control-on-glass",
     ]);
-    addOver("idle agent mark (non-text)", "--sq-agent-idle-nut", ["--sq-glass-tint"], 3);
     addOver("card chip", "--sq-text-on-glass", ["--sq-glass-chip-tint"]);
     addOver("icon on glass", "--sq-icon-default", ["--sq-glass-tint"], 3);
     addOver("overlay text", "--sq-text-on-glass", ["--sq-glass-overlay-tint"]);

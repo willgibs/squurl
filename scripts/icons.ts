@@ -1,120 +1,191 @@
-// Makes every icon file from the two masters in brand/icon/ (`just icons`); `--check` writes nothing
-// and fails when a made file is stale. Plain Node: the pixels are drawn here and written with zlib.
+// Makes every icon file from the masters in brand/kit/icon/ (`just icons`); `--check` writes nothing
+// and fails when a made file is stale. Plain Node: the pictures are drawn here and written with zlib.
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { deflateSync } from "node:zlib";
 
-export type Cell = { x: number; y: number; kind: "cap" | "nut" };
-export type Mark = {
-  inset?: number;
-  cell?: number;
-  micro?: boolean;
-  radius?: number;
-  rim?: number;
-};
+type Point = readonly [number, number];
+type Rgba = readonly [number, number, number, number];
+type Stop = { at: number; color: Rgba };
+/** A fill: one color, or a gradient in units of the shape's own box, as SVG's default is. */
+type Paint =
+  | { kind: "flat"; color: Rgba }
+  | { kind: "linear"; stops: Stop[] }
+  | { kind: "radial"; cx: number; cy: number; r: number; stops: Stop[] };
+type Shape = { rings: Point[][]; box: readonly [number, number, number, number]; paint: Paint };
 
-const CAP = [0x8e, 0x8e, 0x93];
-const NUT = [0x16, 0x16, 0x16];
-const SS = 16; // samples per pixel side for the tile's corner and rim
+const SS = 16; // rows sampled per pixel; across a row the cover is exact
 
-/** The acorn's cells from a master: rects in the crispEdges group, `unit` drawing units per cell, on a
- * `cols` by `rows` grid. Anything else in the group (another color, a cell off the grid or outside
- * it, a cell drawn twice) is an error, so a damaged master never makes a wrong picture. */
-export function readCells(
-  svg: string,
-  unit: number,
-  ox: number,
-  oy: number,
-  cols: number,
-  rows: number,
-): Cell[] {
-  const parts = svg.split('<g shape-rendering="crispEdges">');
-  const body = parts[1]?.split("</g>")[0] ?? "";
-  if (parts.length !== 2 || !svg.trimEnd().endsWith("</g></svg>") || body === "")
-    throw new Error("a master needs one crispEdges group of rects, closed by </g></svg>");
-  const rects = body.match(/<[^<]*/g) ?? [];
-  const seen = new Set<string>();
-  const cells: Cell[] = [];
-  for (const r of rects) {
-    const m =
-      /^<rect x="(\d+)" y="(\d+)" width="(\d+)" height="(\d+)" fill="(#8E8E93|#161616)"\/>$/.exec(
-        r,
-      );
-    const x = Number(m?.[1]);
-    const y = Number(m?.[2]);
-    const w = Number(m?.[3]);
-    const h = Number(m?.[4]);
-    if (!m || (x - ox) % unit || (y - oy) % unit || w % unit || !w || h !== unit)
-      throw new Error(`not a whole cell of the acorn in one of its two colors: ${r}`);
-    for (let k = 0; k < w / unit; k++) {
-      const c: Cell = {
-        x: (x - ox) / unit + k,
-        y: (y - oy) / unit,
-        kind: m[5] === "#8E8E93" ? "cap" : "nut",
-      };
-      if (c.x < 0 || c.y < 0 || c.x >= cols || c.y >= rows || seen.has(`${c.x},${c.y}`))
-        throw new Error(`a cell outside the ${cols} by ${rows} grid or drawn twice: ${r}`);
-      seen.add(`${c.x},${c.y}`);
-      cells.push(c);
+function attrs(tag: string): Map<string, string> {
+  return new Map(
+    [...tag.matchAll(/([\w-]+)="([^"]*)"/g)].map((m) => [m[1] as string, m[2] as string]),
+  );
+}
+
+function colorOf(hex: string, opacity = "1"): Rgba {
+  const long = hex.replace(/^#(.)(.)(.)$/, "#$1$1$2$2$3$3");
+  if (!/^#[0-9a-f]{6}$/i.test(long)) throw new Error(`not a color this script draws: ${hex}`);
+  const at = (i: number) => Number.parseInt(long.slice(i, i + 2), 16);
+  return [at(1), at(3), at(5), Number(opacity)];
+}
+
+/** The ring just inside or outside a closed outline, `by` units away: half of a stroke's width. */
+function offset(ring: Point[], by: number): Point[] {
+  const n = ring.length;
+  const normal = (a: Point, b: Point): Point => {
+    const l = Math.sqrt((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2);
+    return [(b[1] - a[1]) / l, (a[0] - b[0]) / l];
+  };
+  return ring.map((p, i) => {
+    const u = normal(ring[(i + n - 1) % n] as Point, p);
+    const v = normal(p, ring[(i + 1) % n] as Point);
+    const k = by / (1 + u[0] * v[0] + u[1] * v[1]);
+    return [p[0] + (u[0] + v[0]) * k, p[1] + (u[1] + v[1]) * k];
+  });
+}
+
+/**
+ * The shapes of a master, in drawing order. It reads what the kit's icon files are made of: straight
+ * outlines, full-size rects, top-to-bottom and radial gradients, one color. Anything else is an
+ * error, so a master this script cannot draw never makes a wrong picture.
+ */
+export function readShapes(svg: string): Shape[] {
+  if (!/^<svg [^>]*viewBox="0 0 100 100"[^>]*>/.test(svg) || !svg.trimEnd().endsWith("</svg>"))
+    throw new Error("a master is one whole SVG on a 100 by 100 box");
+  const paints = new Map<string, Paint>();
+  for (const [all, kind, head, body] of svg.matchAll(
+    /<(linear|radial)Gradient ([^>]*)>(.*?)<\/\1Gradient>/g,
+  )) {
+    const a = attrs(head as string);
+    const stops = [...(body as string).matchAll(/<stop [^>]*>/g)].map((m) => {
+      const s = attrs(m[0]);
+      const at = Number(s.get("offset"));
+      return { at, color: colorOf(s.get("stop-color") ?? "", s.get("stop-opacity")) };
+    });
+    const down = ["x1", "y1", "x2", "y2"].map((k) => a.get(k)).join(" ") === "0 0 0 1";
+    if (stops.length < 2 || (kind === "linear" && !down))
+      throw new Error(`not a gradient this script draws: ${all.slice(0, 80)}`);
+    const n = (k: string) => Number(a.get(k));
+    paints.set(
+      `url(#${a.get("id")})`,
+      kind === "linear"
+        ? { kind, stops }
+        : { kind: "radial", cx: n("cx"), cy: n("cy"), r: n("r"), stops },
+    );
+  }
+  const paintOf = (v: string | undefined): Paint =>
+    paints.get(v ?? "") ?? { kind: "flat", color: colorOf(v ?? "") };
+  const shapes: Shape[] = [];
+  const body = svg.slice(svg.indexOf(">") + 1, svg.lastIndexOf("</svg>"));
+  for (const tag of body.replace(/<defs>.*?<\/defs>/s, "").match(/<[^>]*>?/g) ?? []) {
+    const a = attrs(tag);
+    let ring: Point[];
+    if (tag.startsWith("<rect ") && a.get("width") === "100" && a.get("height") === "100")
+      ring = [
+        [0, 0],
+        [100, 0],
+        [100, 100],
+        [0, 100],
+      ];
+    else {
+      const d = a.get("d") ?? "";
+      if (!tag.startsWith("<path ") || !/^M[\d. ]+(L[\d. ]+)+Z$/.test(d.replace(/ L/g, "L").trim()))
+        throw new Error(`not a shape this script draws: ${tag.slice(0, 80)}`);
+      ring = d
+        .replace("Z", "")
+        .split(/[ML]/)
+        .slice(1)
+        .map((p) => p.trim().split(/ +/).map(Number) as unknown as Point);
+      const [first, last] = [ring[0] as Point, ring[ring.length - 1] as Point];
+      if (first[0] === last[0] && first[1] === last[1]) ring.pop();
+    }
+    const xs = ring.map((p) => p[0]);
+    const ys = ring.map((p) => p[1]);
+    const box = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] as const;
+    if (box.some((v) => !Number.isFinite(v))) throw new Error("a damaged outline in a master");
+    if (a.get("fill") !== "none")
+      shapes.push({ rings: [ring], box, paint: paintOf(a.get("fill")) });
+    if (a.has("stroke")) {
+      const half = Number(a.get("stroke-width")) / 2;
+      const rings = [offset(ring, half), offset(ring, -half)];
+      shapes.push({ rings, box, paint: paintOf(a.get("stroke")) });
     }
   }
-  return cells;
+  if (shapes.length === 0) throw new Error("a master with nothing in it");
+  return shapes;
 }
 
-/** Inside a rounded rect (x, y, side s, corner r)? */
-function inRound(px: number, py: number, x: number, y: number, s: number, r: number): boolean {
-  if (px < x || py < y || px > x + s || py > y + s) return false;
-  const cx = Math.min(Math.max(px, x + r), x + s - r);
-  const cy = Math.min(Math.max(py, y + r), y + s - r);
-  return (px - cx) ** 2 + (py - cy) ** 2 <= r * r;
+function colorAt(paint: Paint, x: number, y: number): Rgba {
+  if (paint.kind === "flat") return paint.color;
+  const t =
+    paint.kind === "linear" ? y : Math.sqrt((x - paint.cx) ** 2 + (y - paint.cy) ** 2) / paint.r;
+  const s = paint.stops;
+  const first = s[0] as Stop;
+  if (t <= first.at) return first.color;
+  for (let i = 1; i < s.length; i++) {
+    const [a, b] = [s[i - 1] as Stop, s[i] as Stop];
+    if (t > b.at) continue;
+    const k = (t - a.at) / (b.at - a.at);
+    const mix = (j: 0 | 1 | 2 | 3) => a.color[j] + (b.color[j] - a.color[j]) * k;
+    return [mix(0), mix(1), mix(2), mix(3)];
+  }
+  return (s[s.length - 1] as Stop).color;
 }
 
-/** Board R18-1's `mark`: the acorn on its tile, n by n RGBA, cells on whole pixels. */
-export function drawMark(n: number, big: Cell[], micro: Cell[], o: Mark = {}): Uint8Array {
-  const { inset = 0, cell = 1, rim = 0.12 } = o;
-  const s = n - 2 * inset;
-  const r = o.radius ?? Math.round(s * 0.225 * 100) / 100;
-  const [cells, cw, ch] = o.micro ? [micro, 8, 8] : [big, 14, 16];
+/** How much of each pixel the rings cover (even-odd), `scale` pixels per unit from `origin`. */
+function cover(rings: Point[][], n: number, scale: number, origin: number): Float64Array {
+  const out = new Float64Array(n * n);
+  for (let row = 0; row < n * SS; row++) {
+    const y = (row + 0.5) / SS;
+    const cuts: number[] = [];
+    for (const ring of rings)
+      for (let i = 0; i < ring.length; i++) {
+        const [ax, ay] = ring[i] as Point;
+        const [bx, by] = ring[(i + 1) % ring.length] as Point;
+        const [y0, y1] = [ay * scale + origin, by * scale + origin];
+        if (y0 <= y === y1 <= y) continue;
+        cuts.push((ax + ((bx - ax) * (y - y0)) / (y1 - y0)) * scale + origin);
+      }
+    cuts.sort((a, b) => a - b);
+    const j = Math.floor(row / SS);
+    for (let c = 0; c + 1 < cuts.length; c += 2) {
+      const from = Math.max(0, cuts[c] as number);
+      const to = Math.min(n, cuts[c + 1] as number);
+      for (let i = Math.floor(from); i < to; i++) {
+        const k = j * n + i;
+        out[k] = (out[k] as number) + (Math.min(to, i + 1) - Math.max(from, i)) / SS;
+      }
+    }
+  }
+  return out;
+}
+
+/** A master drawn n by n, RGBA, centered, `scale` pixels per unit of its 100 by 100 box. */
+export function draw(shapes: Shape[], n: number, scale: number): Uint8Array {
+  const origin = n / 2 - 50 * scale;
+  const acc = new Float64Array(n * n * 4); // premultiplied, 0 to 1 alpha
+  for (const { rings, box, paint } of shapes) {
+    const cov = cover(rings, n, scale, origin);
+    const unit = (p: number, lo: number, hi: number) =>
+      ((p + 0.5 - origin) / scale - lo) / (hi - lo);
+    for (let k = 0; k < n * n; k++) {
+      const c = cov[k] as number;
+      if (c === 0) continue;
+      const x = unit(k % n, box[0], box[2]);
+      const y = unit(Math.floor(k / n), box[1], box[3]);
+      const [r, g, b, o] = colorAt(paint, x, y);
+      const a = c * o;
+      for (const [j, v] of [r, g, b, 1].entries())
+        acc[k * 4 + j] = v * a + (acc[k * 4 + j] as number) * (1 - a);
+    }
+  }
   const out = new Uint8Array(n * n * 4);
-  for (let j = 0; j < n; j++) {
-    for (let i = 0; i < n; i++) {
-      let tile = 0;
-      let band = 0;
-      for (let a = 0; a < SS; a++) {
-        for (let b = 0; b < SS; b++) {
-          const x = i + (a + 0.5) / SS;
-          const y = j + (b + 0.5) / SS;
-          if (inRound(x, y, inset, inset, s, r)) tile++;
-          // The rim: a 0.5 stroke on the rect inset by 0.25, as SVG draws it.
-          if (
-            inRound(x, y, inset, inset, s, r + 0.25) &&
-            !inRound(x, y, inset + 0.5, inset + 0.5, s - 1, r - 0.25)
-          )
-            band++;
-        }
-      }
-      const ta = tile / (SS * SS);
-      const ra = (rim * band) / (SS * SS);
-      const alpha = ra + ta * (1 - ra); // black rim over the white tile
-      const v = alpha > 0 ? (255 * ta * (1 - ra)) / alpha : 0;
-      out.set(
-        [Math.round(v), Math.round(v), Math.round(v), Math.round(alpha * 255)],
-        (j * n + i) * 4,
-      );
-    }
-  }
-  const ox = Math.floor((n - cw * cell) / 2);
-  const oy = Math.floor((n - ch * cell) / 2);
-  for (const c of cells) {
-    for (let dy = 0; dy < cell; dy++) {
-      for (let dx = 0; dx < cell; dx++) {
-        out.set(
-          [...(c.kind === "cap" ? CAP : NUT), 255],
-          ((oy + c.y * cell + dy) * n + ox + c.x * cell + dx) * 4,
-        );
-      }
-    }
+  for (let k = 0; k < n * n; k++) {
+    const a = acc[k * 4 + 3] as number;
+    if (a === 0) continue;
+    for (let j = 0; j < 3; j++) out[k * 4 + j] = Math.round((acc[k * 4 + j] as number) / a);
+    out[k * 4 + 3] = Math.round(a * 255);
   }
   return out;
 }
@@ -156,63 +227,69 @@ export function encodePng(n: number, rgba: Uint8Array): Buffer {
   ]);
 }
 
-const WHITE = "srgb:1.00000,1.00000,1.00000,1.00000";
-const DARK_NUT = "srgb:0.89804,0.89804,0.90588,1.00000"; // #E5E5E7
+const srgb = (hex: string) =>
+  `srgb:${colorOf(hex)
+    .slice(0, 3)
+    .map((v) => (v / 255).toFixed(5))
+    .join(",")},1.00000`;
 
-/** One layer of the app's icon: the round 7 drawing's rects of one color, on the tile's own square. */
-function layerSvg(master: string, fill: string): string {
-  const rects = [...(master.split("crispEdges")[1] ?? "").matchAll(/<rect [^>]*\/>/g)]
-    .map((m) => m[0])
-    .filter((r) => r.includes(fill));
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="12.5 12.5 103 103">${rects.join("")}</svg>\n`;
+/** The app's layered icon: the halftone mark, flat, on the kit's graphite. macOS draws the tile's
+ * shape, rim and tinted versions itself, and one drawing at every size. */
+function iconJson(background: string): string {
+  const stops = [...background.matchAll(/stop-color="(#[0-9a-f]{6})"/g)].map((m) => m[1] as string);
+  if (stops.length !== 2) throw new Error("the background layer needs two colors, top and bottom");
+  const ground = {
+    "linear-gradient": stops.map(srgb),
+    orientation: { start: { x: 0.5, y: 0 }, stop: { x: 0.5, y: 1 } },
+  };
+  const icon = {
+    fill: ground,
+    // Without this the Dark appearance takes the system's own black in place of the graphite.
+    "fill-specializations": [{ value: ground }, { appearance: "dark", value: ground }],
+    groups: [
+      {
+        // Glass and its shadow blur the dots together below 64 px.
+        layers: [{ glass: false, "image-name": "mark.svg", name: "mark" }],
+        shadow: { kind: "none", opacity: 0.5 },
+        specular: false,
+        translucency: { enabled: false, value: 0.5 },
+      },
+    ],
+    "supported-platforms": { squares: ["macOS"] },
+  };
+  return `${JSON.stringify(icon, null, 2)}\n`;
 }
 
-const ICON_JSON = {
-  fill: { solid: WHITE },
-  "fill-specializations": [{ value: { solid: WHITE } }, { appearance: "dark", value: "automatic" }],
-  groups: [
-    { layers: [{ "image-name": "cap.svg", name: "cap" }] },
-    {
-      layers: [
-        {
-          "image-name": "nut.svg",
-          name: "nut",
-          "fill-specializations": [
-            { appearance: "dark", value: { solid: DARK_NUT } },
-            // Tinted, and Clear which takes it: a white nut, so the acorn shows on the tinted tile.
-            { appearance: "tinted", value: { solid: WHITE } },
-          ],
-        },
-      ],
-    },
-  ],
-  "supported-platforms": { squares: ["macOS"] },
-};
+/** The share of a master's box its tile takes: 46 units each way from the center. */
+const TILE = 92;
 
-/** Every made file, by its path from the repository's root. */
+/** Every made file, by its path from the repository's root. The halftone is the app icon's alone;
+ * every smaller use is the solid mark. */
 export function render(root: string): Map<string, Buffer> {
-  const app = readFileSync(join(root, "brand/icon/app-icon.svg"), "utf8");
-  const big = readCells(app, 4, 36, 32, 14, 16);
-  const micro = readCells(
-    readFileSync(join(root, "brand/icon/acorn-16.svg"), "utf8"),
-    1,
-    0,
-    0,
-    8,
-    8,
+  const read = (f: string) => readFileSync(join(root, "brand/kit/icon", f));
+  const tile = readShapes(read("app-icon-solid.svg").toString());
+  const square = ["layers/background.svg", "layers/mark-solid.svg"].flatMap((f) =>
+    readShapes(read(f).toString()),
   );
-  const png = (n: number, o: Mark) => encodePng(n, drawMark(n, big, micro, o));
+  // `side`: how many of the picture's pixels the tile takes.
+  const png = (n: number, side = n) => encodePng(n, draw(tile, n, side / TILE));
   return new Map<string, Buffer>([
-    ["native/App/AppIcon.icon/icon.json", Buffer.from(`${JSON.stringify(ICON_JSON, null, 2)}\n`)],
-    ["native/App/AppIcon.icon/Assets/cap.svg", Buffer.from(layerSvg(app, "#8E8E93"))],
-    ["native/App/AppIcon.icon/Assets/nut.svg", Buffer.from(layerSvg(app, "#161616"))],
-    ["apps/extension/public/icon/16.png", png(16, { inset: 1, micro: true })],
-    ["apps/extension/public/icon/32.png", png(32, { inset: 1 })],
-    ["apps/extension/public/icon/48.png", png(48, { inset: 1, cell: 2 })],
-    ["apps/extension/public/icon/128.png", png(128, { inset: 16, cell: 4, radius: 21.6 })],
-    ["apps/site/src/static/favicon-16.png", png(16, { micro: true })],
-    ["apps/site/src/static/favicon-32.png", png(32, {})],
-    ["apps/site/src/static/apple-touch-icon.png", png(180, { cell: 6, radius: 0, rim: 0 })],
+    [
+      "native/App/AppIcon.icon/icon.json",
+      Buffer.from(iconJson(read("layers/background.svg").toString())),
+    ],
+    ["native/App/AppIcon.icon/Assets/mark.svg", read("layers/mark.svg")],
+    ["apps/extension/public/icon/16.png", png(16)],
+    ["apps/extension/public/icon/32.png", png(32)],
+    ["apps/extension/public/icon/48.png", png(48)],
+    // The Chrome Web Store asks for 16 clear pixels around a 96 px picture.
+    ["apps/extension/public/icon/128.png", png(128, 96)],
+    ["apps/site/src/static/favicon-16.png", png(16)],
+    ["apps/site/src/static/favicon-32.png", png(32)],
+    // iOS cuts the corners itself, so this one is a full square.
+    ["apps/site/src/static/apple-touch-icon.png", encodePng(180, draw(square, 180, 1.8))],
+    ["apps/site/src/static/app-icon.svg", read("app-icon.svg")],
+    ["apps/site/src/static/app-icon-solid.svg", read("app-icon-solid.svg")],
   ]);
 }
 
@@ -234,11 +311,11 @@ function main(): void {
   if (process.argv.includes("--check")) {
     const bad = stale(root, files);
     if (bad.length) {
-      for (const f of bad) console.error(`stale: ${f} differs from what brand/icon/ makes`);
+      for (const f of bad) console.error(`stale: ${f} differs from what brand/kit/icon/ makes`);
       console.error("Run `just icons` and commit the result.");
       process.exit(1);
     }
-    console.error(`icons: no drift (${files.size} made files match brand/icon/)`);
+    console.error(`icons: no drift (${files.size} made files match brand/kit/icon/)`);
     return;
   }
   rmSync(join(root, "native/App/AppIcon.icon"), { recursive: true, force: true });

@@ -2,7 +2,7 @@
 // typing lists matching tags with their counts (those on the item left out), Return takes the
 // highlighted one and "New tag “…”" makes one; × (on hover or keyboard focus) removes a tag, and
 // Backspace in an empty field removes the last. A tag shows once the core has it. A tag an agent
-// added carries the small acorn before its name (round 12, board 2).
+// added carries the agents' icon before its name (round 12, board 2).
 import type { Item, Tag as TagRecord } from "@squurl/api/types";
 import { AgentMark, Icon, Tag } from "@squurl/ui";
 import { Plus } from "lucide-react";
@@ -155,7 +155,7 @@ export function InspectorTags({
             onRemove={() => remove(t)}
             removeLabel={`Remove the tag ${tagName(t)}`}
           >
-            {t.origin === "agent" ? <AgentMark /> : null}
+            {t.origin === "agent" ? <AgentMark size={12} /> : null}
             <span className="sq-shell-chip-text">{tagName(t)}</span>
           </Tag>
         ))}

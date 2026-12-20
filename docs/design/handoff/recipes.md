@@ -67,7 +67,7 @@ input[type="search"]::-webkit-search-cancel-button { -webkit-appearance: none; a
 .divider-v { width: 0.5px; height: 20px; margin: 0 4px; background: var(--line-in-capsule); }
 ```
 
-The agent button in the actions capsule shows the 16 px pixel acorn. When idle it uses `--agent-idle-nut` and `--agent-idle-cap` (light 3A3A3C / 8E8E93, dark E5E5E7 / C7C7CC). While an agent works it becomes the agent capsule (§11).
+The agent button in the actions capsule shows the agents' 16 px line icon in `--icon-default`, like its neighbors (since 2026-12-18; a pixel acorn before). While an agent works it becomes the agent capsule (§11).
 
 ## 3. Sidebar rail and row
 
@@ -271,7 +271,7 @@ No button is ever filled with Ember.
 textarea:focus-visible, input:focus-visible { caret-color: var(--accent); }
 
 .agent-capsule { height: var(--control-lg); padding: 0 4px 0 12px; gap: var(--space-2);
-                 box-shadow: var(--glass-specular), var(--agent-capsule-edge), var(--glass-lift); } /* .glass; acorn cap = --accent */
+                 box-shadow: var(--glass-specular), var(--agent-capsule-edge), var(--glass-lift); } /* .glass; icon = --accent */
 .agent-cursor  { fill: var(--accent); transition: transform var(--dur-agent-move) var(--ease-travel); }
 .agent-tag     { height: 22px; padding: 0 8px 0 6px; border-radius: 11px; background: var(--ref-grey-900);
                  color: #FFFFFF; font: 600 12px/22px var(--font-ui); }   /* name tag stays ink */

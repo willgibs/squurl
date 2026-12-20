@@ -384,25 +384,25 @@ test("the Collections page: every control reached, Return opens a collection", a
   await expect(page.locator(".sq-collections")).toHaveCount(0);
 });
 
-test("the Agents popover: opened by Return, every control reached, Escape back to the acorn", async ({
+test("the Agents popover: opened by Return, every control reached, Escape back to the agents button", async ({
   page,
   browserName,
 }) => {
   await openStory(page, "app-agents-at-work--live");
   await page.evaluate(() => window.__agentsMock?.app("Claude Desktop"));
-  const acorn = page.locator("#sq-agents-acorn");
-  await expect(acorn).toHaveAttribute("aria-haspopup");
-  // The acorn is in the toolbar's roving group: Tab to the group, an arrow to the acorn.
+  const agentsButton = page.locator("#sq-agents-button");
+  await expect(agentsButton).toHaveAttribute("aria-haspopup");
+  // The agents button is in the toolbar's roving group: Tab to the group, an arrow to the agents button.
   await tabTo(page, browserName, page.getByRole("button", { name: "View", exact: true }));
   await page.keyboard.press("ArrowRight");
-  await expect(acorn).toBeFocused();
+  await expect(agentsButton).toBeFocused();
   await page.keyboard.press("Enter");
   const popover = page.getByRole("dialog", { name: "Agents" });
   await expect(popover.getByRole("button", { name: "Pause All" })).toBeFocused();
   await reachesAll(page, browserName, popover);
   await page.keyboard.press("Escape");
   await expect(popover).toHaveCount(0);
-  await expect(acorn).toBeFocused();
+  await expect(agentsButton).toBeFocused();
 });
 
 test("first launch: Tab reaches every control of the empty window", async ({

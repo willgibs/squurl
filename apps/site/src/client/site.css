@@ -106,13 +106,9 @@ summary:focus-visible {
   stroke-linejoin: round;
 }
 
-.acorn {
+.wordmark {
   display: block;
   flex-shrink: 0;
-  shape-rendering: crispEdges;
-}
-
-.acorn-body {
   fill: var(--sq-text-primary);
 }
 
@@ -224,8 +220,6 @@ summary:focus-visible {
 .logo {
   display: flex;
   align-items: center;
-  gap: 10px;
-  font: var(--site-logo);
   border-radius: 6px;
 }
 
@@ -1120,11 +1114,13 @@ summary:focus-visible {
   gap: 0 8px;
 }
 
+/* A line of 20 px like the words beside it or under it; the 2 px put the wordmark on their baseline. */
 .footer-logo {
   display: flex;
-  align-items: center;
-  gap: 10px;
-  font: 600 14px / 20px var(--sq-font-ui);
+  align-items: flex-start;
+  box-sizing: border-box;
+  height: 20px;
+  padding-top: 2px;
   border-radius: 6px;
 }
 
@@ -1222,16 +1218,6 @@ summary:focus-visible {
 
   .bar {
     height: 56px;
-  }
-
-  .logo {
-    gap: 8px;
-    font: 600 16px / 24px var(--sq-font-ui);
-  }
-
-  .logo .acorn {
-    width: 18px;
-    height: 18px;
   }
 
   .nav {

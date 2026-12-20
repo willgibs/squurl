@@ -180,12 +180,7 @@ function iconOf(c: Condition, p: SearchConditions, kindIcon: LucideIcon): ReactN
       </span>
     );
   if (c.type === "kinds") return <Icon icon={kindIcon} size={14} />;
-  if (c.type === "batch")
-    return (
-      <span className="sq-shell-search-chip-mark">
-        <AgentMark />
-      </span>
-    );
+  if (c.type === "batch") return <AgentMark size={14} />;
   if (c.type === "color")
     return <span className="sq-shell-search-chip-swatch" style={{ background: hexOf(c.color) }} />;
   const form: Form = c.type === "tag" ? "tag" : c.type === "added" ? "added" : "untagged";

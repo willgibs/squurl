@@ -1,5 +1,5 @@
 // A story's agent client that connects at its first call, not when the story opens: a connected
-// agent puts a dot on the toolbar's acorn (round 12), and the stories that only keep an agent at
+// agent puts a dot on the toolbar's agents button (round 12), and the stories that only keep an agent at
 // hand for their tests were drawn with nobody connected.
 import { type CoreClient, createCoreClient, inProcessTransport } from "@squurl/core-client";
 import type { MockLibrary } from "@squurl/core-mock";

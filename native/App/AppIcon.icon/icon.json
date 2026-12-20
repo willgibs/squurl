@@ -1,48 +1,77 @@
 {
   "fill": {
-    "solid": "srgb:1.00000,1.00000,1.00000,1.00000"
+    "linear-gradient": [
+      "srgb:0.17647,0.17647,0.20000,1.00000",
+      "srgb:0.05490,0.05490,0.06667,1.00000"
+    ],
+    "orientation": {
+      "start": {
+        "x": 0.5,
+        "y": 0
+      },
+      "stop": {
+        "x": 0.5,
+        "y": 1
+      }
+    }
   },
   "fill-specializations": [
     {
       "value": {
-        "solid": "srgb:1.00000,1.00000,1.00000,1.00000"
+        "linear-gradient": [
+          "srgb:0.17647,0.17647,0.20000,1.00000",
+          "srgb:0.05490,0.05490,0.06667,1.00000"
+        ],
+        "orientation": {
+          "start": {
+            "x": 0.5,
+            "y": 0
+          },
+          "stop": {
+            "x": 0.5,
+            "y": 1
+          }
+        }
       }
     },
     {
       "appearance": "dark",
-      "value": "automatic"
+      "value": {
+        "linear-gradient": [
+          "srgb:0.17647,0.17647,0.20000,1.00000",
+          "srgb:0.05490,0.05490,0.06667,1.00000"
+        ],
+        "orientation": {
+          "start": {
+            "x": 0.5,
+            "y": 0
+          },
+          "stop": {
+            "x": 0.5,
+            "y": 1
+          }
+        }
+      }
     }
   ],
   "groups": [
     {
       "layers": [
         {
-          "image-name": "cap.svg",
-          "name": "cap"
+          "glass": false,
+          "image-name": "mark.svg",
+          "name": "mark"
         }
-      ]
-    },
-    {
-      "layers": [
-        {
-          "image-name": "nut.svg",
-          "name": "nut",
-          "fill-specializations": [
-            {
-              "appearance": "dark",
-              "value": {
-                "solid": "srgb:0.89804,0.89804,0.90588,1.00000"
-              }
-            },
-            {
-              "appearance": "tinted",
-              "value": {
-                "solid": "srgb:1.00000,1.00000,1.00000,1.00000"
-              }
-            }
-          ]
-        }
-      ]
+      ],
+      "shadow": {
+        "kind": "none",
+        "opacity": 0.5
+      },
+      "specular": false,
+      "translucency": {
+        "enabled": false,
+        "value": 0.5
+      }
     }
   ],
   "supported-platforms": {

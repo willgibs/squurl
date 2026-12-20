@@ -7,15 +7,7 @@
 // hydration-free class names the site cannot take within its CSS budget. They use the same
 // tokens, so they cannot drift into a second visual language.
 import type { ReactElement } from "react";
-import {
-  Acorn,
-  AppIcon,
-  CameraGlyph,
-  DropGlyph,
-  FolderGlyph,
-  PageGlyph,
-  SearchGlyph,
-} from "./icons.tsx";
+import { AppIcon, CameraGlyph, DropGlyph, FolderGlyph, PageGlyph, SearchGlyph } from "./icons.tsx";
 import {
   type Art,
   COLLECTION_COVERS,
@@ -75,7 +67,7 @@ export function CollectFragment(): ReactElement {
         <ul className="context-menu" aria-label="Chrome’s menu for an image">
           <li>Open Image in New Tab</li>
           <li className="context-current">
-            <Acorn size={14} />
+            <AppIcon size={16} />
             Save Image to Squurl
           </li>
           <li>Copy Image</li>
@@ -84,7 +76,7 @@ export function CollectFragment(): ReactElement {
       <Panel title="Or save the whole page" className="collect">
         <ul className="context-menu extension-panel" aria-label="Squurl’s panel in Chrome">
           <li className="extension-name">
-            <Acorn size={14} />
+            <AppIcon size={16} />
             Squurl
           </li>
           <li className="context-current">

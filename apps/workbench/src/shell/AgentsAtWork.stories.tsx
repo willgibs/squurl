@@ -1,4 +1,4 @@
-// The toolbar's acorn while agent apps are connected, working or paused, and the popover a click
+// The toolbar's agents button while agent apps are connected, working or paused, and the popover a click
 // on it opens (round 12, board 1, option A), on the in-browser mock core. A still clock keeps a
 // working app working and each row its age, so the pictures hold; the Live story uses the real
 // clock for the interaction tests.
@@ -148,7 +148,7 @@ function AgentsStory({ connected = [], paused = false, drive, open, live }: Setu
       if (open) {
         (
           await until(() =>
-            document.querySelector<HTMLElement>("#sq-agents-capsule, #sq-agents-acorn"),
+            document.querySelector<HTMLElement>("#sq-agents-capsule, #sq-agents-button"),
           )
         ).click();
         const row = await until(() => document.querySelector<HTMLElement>(".sq-shell-agents-row"));
@@ -197,7 +197,7 @@ const tagging = tagsBy("Claude Desktop");
 /** As long as a name the Agents page shows whole: 40 characters. */
 const LONG = "Moodboard Research Assistant for Studios";
 
-/** w4: an app is connected and nothing is happening: an ink dot on the acorn. */
+/** w4: an app is connected and nothing is happening: an ink dot on the agents button. */
 export const Connected: Story = { args: { connected: ["Claude Desktop"] } };
 /** w1: one app at work: the agent capsule, and the search capsule gives up width. */
 export const Working: Story = { args: { connected: ["Claude Desktop"], drive: tagging } };
@@ -213,7 +213,7 @@ export const TwoWorking: Story = {
 };
 /** A narrower window: the search at its least (200 px) and the app's name cut. */
 export const WorkingNarrow: Story = { ...Working, tags: ["snap-width-1021"] };
-/** 40 px narrower than the least window the capsule shows in: the acorn with its dot (w4). */
+/** 40 px narrower than the least window the capsule shows in: the agents button with its dot (w4). */
 export const WorkingFolded: Story = { ...Working, tags: ["snap-width-951"] };
 /** A 40-character name: the capsule stops at 280 px and the name gives. */
 export const LongName: Story = { args: { connected: [LONG], drive: tagsBy(LONG) } };
@@ -281,7 +281,7 @@ export const PopoverPaused: Story = {
           document.querySelector<HTMLElement>(".sq-agent-capsule [aria-label='Pause']"),
         )
       ).click();
-      await until(() => document.querySelector(".sq-shell-acorn-paused"));
+      await until(() => document.querySelector(".sq-shell-agents-button-paused"));
     },
     open: true,
   },
@@ -370,7 +370,7 @@ export const CollectionShowOnly: Story = {
     drive: addsTo("Claude Desktop", async (d) => {
       await opens("Interiors")(d);
       await clicksOnLine("Show Only These")();
-      await until(() => document.querySelector(".sq-shell-search-chip-mark"));
+      await until(() => document.querySelector(".sq-shell-search-chip .sq-agent-mark"));
       await until(() =>
         document.querySelector(".sq-shell-view-line")?.textContent?.includes("added these 12"),
       );
@@ -384,7 +384,7 @@ export const CollectionShowOnlyHostileName: Story = {
     drive: addsTo(HOSTILE, async (d) => {
       await opens("Interiors")(d);
       await clicksOnLine("Show Only These")();
-      await until(() => document.querySelector(".sq-shell-search-chip-mark"));
+      await until(() => document.querySelector(".sq-shell-search-chip .sq-agent-mark"));
     }),
   },
 };
@@ -395,7 +395,7 @@ export const CollectionShowOnlyEmpty: Story = {
     drive: addsTo("Claude Desktop", async (d) => {
       await opens("Interiors")(d);
       await clicksOnLine("Show Only These")();
-      await until(() => document.querySelector(".sq-shell-search-chip-mark"));
+      await until(() => document.querySelector(".sq-shell-search-chip .sq-agent-mark"));
       await clicksOnLine("Undo")();
       await until(() =>
         [...document.querySelectorAll(".sq-shell-state, [role=status]")].find((e) =>

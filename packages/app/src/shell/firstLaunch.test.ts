@@ -21,7 +21,7 @@ describe("the empty library (round 14, R14-2)", () => {
     expect(whichEmpty({ searching: false, kinds: true })).toBe("no-kinds");
   });
 
-  it("All's start: the acorn, the words and three ways in, or two where the samples cannot open", () => {
+  it("All's start: Squurl's mark, the words and three ways in, or two where the samples cannot open", () => {
     const three = html(
       createElement(EmptyState, {
         view: "all",

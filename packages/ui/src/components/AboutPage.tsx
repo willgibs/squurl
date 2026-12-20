@@ -8,7 +8,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { AgentMark } from "./AgentMark.tsx";
+import { BrandMark } from "./BrandMark.tsx";
 import { Button } from "./Button.tsx";
 import { COPIED_MS } from "./ConnectAppPanel.tsx";
 import { Icon } from "./util.tsx";
@@ -149,7 +149,7 @@ export function AboutPage(props: AboutPageProps): ReactElement {
     <section className="sq-settings-page" aria-labelledby={id}>
       <header className="sq-settings-about">
         <span className="sq-settings-about-mark" aria-hidden="true">
-          <AgentMark />
+          <BrandMark height={40} />
         </span>
         <div>
           <h1 id={id} ref={props.headingRef} tabIndex={-1} className="sq-agents-title">

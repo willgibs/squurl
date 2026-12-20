@@ -160,19 +160,19 @@ test("a double click and a held Return show the library once each, and open the 
 });
 
 test("a control that asks for a page opens it, whatever page was open last", async ({ page }) => {
-  // An app is connected here, so the toolbar's acorn opens its popover.
+  // An app is connected here, so the toolbar's agents button opens its popover.
   await openStory(page, "app-agents-at-work--live");
   await page.evaluate(() => {
     window.__agentsMock?.app("Claude Desktop");
   });
-  await expect(page.locator("#sq-agents-acorn")).toHaveAttribute("aria-haspopup");
+  await expect(page.locator("#sq-agents-button")).toHaveAttribute("aria-haspopup");
   await toggleKey(page);
   await expect(heading(page, "General")).toBeFocused();
   await settings(page).getByRole("link", { name: "About" }).click();
   await expect(heading(page, "Squurl")).toBeFocused();
   await toggleKey(page);
   await expect(settings(page)).toHaveCount(0);
-  await page.locator("#sq-agents-acorn").click();
+  await page.locator("#sq-agents-button").click();
   await page
     .getByRole("dialog", { name: "Agents" })
     .getByRole("button", { name: "Open Agents Page" })

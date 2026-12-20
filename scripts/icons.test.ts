@@ -4,66 +4,73 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { crc32, deflateSync, inflateSync } from "node:zlib";
 import { afterAll, describe, expect, it } from "vitest";
-import { drawMark, readCells, render, stale } from "./icons.ts";
+import { draw, readShapes, render, stale } from "./icons.ts";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
-const big = readCells(
-  readFileSync(join(ROOT, "brand/icon/app-icon.svg"), "utf8"),
-  4,
-  36,
-  32,
-  14,
-  16,
-);
-const MICRO_SVG = readFileSync(join(ROOT, "brand/icon/acorn-16.svg"), "utf8");
-const micro = readCells(MICRO_SVG, 1, 0, 0, 8, 8);
-const rows = (cells: typeof big, w: number, h: number) => {
-  const g = Array.from({ length: h }, () => Array<string>(w).fill("."));
-  for (const c of cells) (g[c.y] as string[])[c.x] = c.kind === "cap" ? "c" : "n";
-  return g.map((r) => r.join(""));
-};
+const kit = (f: string) => readFileSync(join(ROOT, "brand/kit", f), "utf8");
+const TILE = kit("icon/app-icon-solid.svg");
 const at = (px: Uint8Array, n: number, x: number, y: number) => [
   ...px.subarray((y * n + x) * 4, (y * n + x) * 4 + 4),
 ];
+const svg = (body: string) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">${body}</svg>`;
+const SQUARE = '<path d="M10 10 L90 10 L90 90 L10 90 Z" fill="#ff0000"/>';
 
 describe("the icon masters", () => {
-  it("hold the round 7 acorn and round 18's 8 by 8 picture, cell for cell", () => {
-    // biome-ignore format: one row of cells per line
-    expect(rows(big, 14, 16)).toEqual([
-      ".......nn.....", "......nn......", "...cccccccc...", ".cccccccccccc.", "cccccccccccccc", "cccccccccccccc",
-      ".nnnnnnnnnnnn.", ".nn.nnnnnnnnn.", ".nn.nnnnnnnnn.", ".nn.nnnnnnnnn.", "..nnnnnnnnnn..", "..nnnnnnnnnn..",
-      "...nnnnnnnn...", "....nnnnnn....", ".....nnnn.....", "......nn......",
-    ]);
-    // round18/r18.py's MICRO_ROWS.
-    // biome-ignore format: one row of cells per line
-    expect(rows(micro, 8, 8)).toEqual(["....n...", ".cccccc.", "cccccccc", ".nnnnnn.", ".n.nnnn.", ".nnnnnn.", "..nnnn..", "...nn..."]);
+  it("draw a shape with the exact cover of each pixel", () => {
+    // 10 px for 100 units: the square's edges fall on pixel edges.
+    const px = draw(readShapes(svg(SQUARE)), 10, 0.1);
+    expect(at(px, 10, 0, 5)).toEqual([0, 0, 0, 0]);
+    expect(at(px, 10, 1, 1)).toEqual([255, 0, 0, 255]);
+    // 5 px: the same square covers half of each edge pixel and a quarter of a corner's.
+    const half = draw(readShapes(svg(SQUARE)), 5, 0.05);
+    expect(at(half, 5, 0, 2)).toEqual([255, 0, 0, 128]);
+    expect(at(half, 5, 0, 0)).toEqual([255, 0, 0, 64]);
   });
 
-  it("refuse a damaged master rather than draw a wrong picture", () => {
-    const stem = '<rect x="4" y="0" width="1" height="1" fill="#161616"/>';
+  it("draw a stroke on both sides of its line and a gradient from top to bottom", () => {
+    const line = SQUARE.replace('fill="#ff0000"', 'fill="none" stroke="#00ff00" stroke-width="20"');
+    const px = draw(readShapes(svg(line)), 10, 0.1);
+    expect(at(px, 10, 0, 5)).toEqual([0, 255, 0, 255]); // outside the outline, inside the stroke
+    expect(at(px, 10, 1, 5)).toEqual([0, 255, 0, 255]);
+    expect(at(px, 10, 5, 5)[3]).toBe(0);
+    const ground = draw(readShapes(kit("icon/layers/background.svg")), 100, 1);
+    expect(at(ground, 100, 50, 0)).toEqual([0x2d, 0x2d, 0x33, 255]);
+    expect(at(ground, 100, 50, 99)).toEqual([0x0e, 0x0e, 0x11, 255]);
+  });
+
+  it("refuse what they cannot draw rather than draw a wrong picture", () => {
     for (const bad of [
-      MICRO_SVG.replace(stem, stem.replace('x="4"', 'x="4.5"')), // not on whole cells
-      MICRO_SVG.replace(stem, stem.replace("#161616", "#FF0000")), // a third color
-      MICRO_SVG.replace(stem, stem.replace('x="4"', 'x="8"')), // outside the 8 by 8 grid
-      MICRO_SVG.replace("</g>", `${stem}</g>`), // a cell drawn twice
-      MICRO_SVG.replace(stem, `${stem}<circle r="1"/>`), // something other than a cell
-      MICRO_SVG.slice(0, 200), // cut short
-      MICRO_SVG.replace(' shape-rendering="crispEdges"', ""), // no group of cells
+      svg(SQUARE.replace("L90 90", "Q90 90 80 90")), // a curve
+      svg(SQUARE.replace("#ff0000", "red")), // a color by name
+      svg(SQUARE.replace("#ff0000", "url(#gone)")), // a gradient that is not there
+      svg(`${SQUARE}<circle r="1"/>`), // a shape it does not know
+      svg(""), // nothing in it
+      TILE.slice(0, 2000), // cut short
+      TILE.replace('viewBox="0 0 100 100"', 'viewBox="0 0 128 128"'), // another box
     ])
-      expect(() => readCells(bad, 1, 0, 0, 8, 8)).toThrow();
+      expect(() => readShapes(bad)).toThrow();
   });
 
-  it("draw the 16 px pictures cell for cell", () => {
-    // The favicon: the tile fills the square; the 8 by 8 picture sits at (4, 4).
-    const fav = drawMark(16, big, micro, { micro: true });
-    expect(at(fav, 16, 4 + 1, 4 + 1)).toEqual([0x8e, 0x8e, 0x93, 255]); // a cap cell
-    expect(at(fav, 16, 4 + 1, 4 + 3)).toEqual([0x16, 0x16, 0x16, 255]); // a nut cell
-    expect(at(fav, 16, 4 + 2, 4 + 4)).toEqual([255, 255, 255, 255]); // the highlight, a gap
-    expect(at(fav, 16, 0, 0)[3]).toBe(0); // the tile's rounded corner
-    // The extension's 16 is inset by one pixel: its edge is clear.
-    const ext = drawMark(16, big, micro, { inset: 1, micro: true });
-    expect(at(ext, 16, 0, 8)[3]).toBe(0);
-    expect(at(ext, 16, 4 + 4, 4)).toEqual([0x16, 0x16, 0x16, 255]); // the stem
+  it("make a solid light S on a graphite tile at every small size", () => {
+    for (const n of [16, 32, 48]) {
+      const px = draw(readShapes(TILE), n, n / 92);
+      // The S's head, a third of the way in and down; the tile beside its waist; the corner.
+      const [r] = at(px, n, Math.floor(n * 0.36), Math.floor(n * 0.36)) as [number];
+      expect(r, `${n}`).toBeGreaterThan(220);
+      expect(at(px, n, Math.floor(n * 0.12), n / 2)[0], `${n}`).toBeLessThan(60);
+      expect(at(px, n, 0, 0)[3], `${n}`).toBeLessThan(128);
+    }
+  });
+});
+
+describe("the mark drawn by hand in code", () => {
+  it("is the kit's, point for point", () => {
+    const d = / d="([^"]*)"/.exec(kit("mark/squurl-mark.svg"))?.[1];
+    const box = /viewBox="([^"]*)"/.exec(kit("mark/squurl-mark.svg"))?.[1];
+    const code = readFileSync(join(ROOT, "packages/ui/src/components/BrandMark.tsx"), "utf8");
+    expect(code).toContain(`"${d}"`);
+    expect(code).toContain(`viewBox="${box}"`);
   });
 });
 

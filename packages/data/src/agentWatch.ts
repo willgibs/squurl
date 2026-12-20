@@ -1,4 +1,4 @@
-// What agent apps are doing right now, for the toolbar's acorn (round 12, board 1, option A): who
+// What agent apps are doing right now, for the toolbar's agents button (round 12, board 1, option A): who
 // is working, with the command each ran last, and what agent apps did since this window opened.
 //
 // Only `agent.activity` and `client.presence` events feed it: they are what this window received,

@@ -35,7 +35,7 @@ export interface SettingsSurfaceProps {
   children: ReactNode;
 }
 
-/** The rail's pages in order (board R11-4): the board's icons, Agents with the app's acorn. */
+/** The rail's pages in order (board R11-4): the board's icons, Agents with the agents' own. */
 const PAGES: readonly [SettingsPage, string, ReactNode][] = [
   ["general", "General", <Icon key="general" icon={Sun} />],
   ["capture", "Capture", <Icon key="capture" icon={Download} />],

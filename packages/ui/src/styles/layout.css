@@ -27,7 +27,10 @@
     padding: 4px;
     border-radius: var(--sq-radius-capsule);
   }
-  /* §11 The agent capsule: Ember only for an agent at work, on the acorn's cap and the edge. */
+  /* §11 The agent capsule: Ember only for an agent at work, on its icon and the edge. */
+  .sq-agent-mark[data-working] {
+    color: var(--sq-accent);
+  }
   .sq-agent-capsule {
     display: flex;
     align-items: center;
