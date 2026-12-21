@@ -16,6 +16,8 @@
 # 4. The slots are lock folders in one per-user folder, SQUURL_SLOT_DIR (default
 # ~/Library/Caches/squurl/slots), shared by every worktree's copy of this script.
 # A slot whose holder has died is reclaimed. The command's exit code is passed through.
+# The command runs with SQUURL_SLOT_HELD=1 in its environment, so a script that takes a slot
+# for itself (native/App/scripts/bench.sh) can see that it already has one.
 # Wrap only the OUTERMOST command; never call slot from inside a wrapped one.
 
 D="${SQUURL_SLOT_DIR:-$HOME/Library/Caches/squurl/slots}"
@@ -63,7 +65,7 @@ while :; do
       echo $$ > "$L/pid"
       held="$L"
       [ "$waited" -gt 0 ] && echo "slot: waited ${waited}s for slot $i" >&2
-      "$@"
+      SQUURL_SLOT_HELD=1 "$@"
       code=$?
       release
       exit "$code"

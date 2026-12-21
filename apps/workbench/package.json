@@ -8,7 +8,8 @@
     "build": "storybook build --disable-telemetry",
     "snap": "playwright test --project=snap",
     "film": "playwright test --project=film",
-    "test:ui": "playwright test --project=interaction-webkit --project=interaction-chromium"
+    "test:ui": "playwright test --project=interaction-webkit --project=interaction-chromium",
+    "bench": "playwright test --project=bench --workers=1"
   },
   "dependencies": {
     "@squurl/api": "workspace:*",

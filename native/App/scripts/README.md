@@ -33,6 +33,7 @@ finding. It is not part of `just verify`, and it runs under `scripts/slot`.
   number of cores or when no slot is free (it takes its slot with `scripts/slot --try`), and
   nothing is built, written or started first. Only a person runs it, by hand; no script, gate
   or agent does.
+- Under a command already wrapped in `scripts/slot` (which sets `SQUURL_SLOT_HELD=1` for it), it uses that slot and takes no second one.
 - Waits are said aloud: `scripts/slot` prints `slot: waiting for a turn (N of N slots in use)`
   when it finds no free slot (and `slot: still waiting (120s)` each minute on a terminal), the
   other modes wait for their slot that way, and each stage that can last more than ten seconds
@@ -40,6 +41,20 @@ finding. It is not part of `just verify`, and it runs under `scripts/slot`.
   temporary folder.
 - `just bench compare`: times the real ingest (pictures added through the socket, waiting for
   thumbnails and analysis) against the bench's writer, on 1,000 pictures.
+- `just bench clicks`: how fast the interface answers the common actions (open, step through
+  and close the focused view, a card's menu, the palette and a word typed in it, a collection,
+  the Inspector, a shift-click selection, Settings), against the budgets in
+  `apps/workbench/tests/bench/judge.ts` (the plan's table). It builds the workbench and runs
+  `tests/bench/clicks.spec.ts` in Playwright's headless WebKit, on the story App/Bench: the mock
+  core with 10,000 items, colour placeholders, a 1280 by 800 page (800 by 800 for the Inspector,
+  which comes over the picture only under 832). Each time runs from the input event's own
+  timestamp to the end of the first frame drawn with the answer, two warm-up rounds then 15
+  rounds in rotation, and the median is judged. It exits 1 on a missed budget or an action that
+  never answers, and passes with "too busy to judge" when the one-minute load before or after
+  is above the number of cores. The mock core answers inside the page, so its own work is in the
+  times (the palette's search reads 10,000 items in JavaScript) and the real core's is not.
+  `just bench` and `just bench report` run it too, after the site, and it writes
+  `bench/clicks.json`.
 
 The library: procedural pictures 540 px wide (squurl-bench `BenchArt`, fixed seed 1, generated
 by us), filled by `squurl-bench fill`, which adds each picture through the real ingest worker

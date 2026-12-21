@@ -1,5 +1,13 @@
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -50,6 +58,11 @@ describe("scripts/slot", () => {
     expect(r.stdout).toBe("ran\n");
     expect(r.stderr).not.toContain("waiting");
     expect(readdirSync(slots)).toEqual([]);
+  });
+
+  it("tells its command that it holds a slot", () => {
+    const r = run(["sh", "-c", 'echo "held=$SQUURL_SLOT_HELD"']);
+    expect(r.stdout).toBe("held=1\n");
   });
 
   it("says once that it waits when the slot is held, then runs when it is freed", async () => {
@@ -191,5 +204,36 @@ describe.skipIf(process.platform !== "darwin")("just bench window", () => {
     expect(readdirSync(slots)).toEqual([]);
     expect(readdirSync(tmp)).toEqual([]);
     expect(readdirSync(bin)).not.toContain("just-ran");
+  });
+});
+
+// A bench wrapped in scripts/slot took a second slot for itself and starved another queue.
+describe.skipIf(process.platform !== "darwin")("just bench and its slot", () => {
+  // A stand-in pnpm records which slots are held when the bench starts its work, then fails,
+  // so nothing is built. Two slots, so a second one could be taken rather than waited for.
+  const seen = (wrapped: boolean) => {
+    const bin = temp("bin");
+    writeFileSync(join(bin, "pnpm"), `#!/bin/sh\nls "$SQUURL_SLOT_DIR" > "${bin}/seen"\nexit 1\n`, {
+      mode: 0o755,
+    });
+    const bench = ["native/App/scripts/bench.sh", "clicks"];
+    const [cmd, ...args] = wrapped ? ["scripts/slot", ...bench] : bench;
+    const r = spawnSync(cmd as string, args, {
+      cwd: ROOT,
+      env: { ...env(), SQUURL_SLOTS: "2", PATH: `${bin}:${process.env.PATH}` },
+      encoding: "utf8",
+      timeout: 20000,
+    });
+    expect(r.status).toBe(1);
+    expect(readdirSync(slots)).toEqual([]);
+    return readFileSync(join(bin, "seen"), "utf8").trim().split("\n");
+  };
+
+  it("takes its own slot when run alone", () => {
+    expect(seen(false)).toEqual(["slot-1"]);
+  });
+
+  it("takes no second slot under scripts/slot", () => {
+    expect(seen(true)).toEqual(["slot-1"]);
   });
 });

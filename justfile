@@ -153,7 +153,9 @@ extension-package:
 
 # Measure the plan's budgets on a generated library in a temporary folder (native/App/scripts/README.md).
 # Not part of verify. `report` never fails; `window` shows a window, is run by hand only, never waits
-# for a slot and refuses (exit 75) on a busy Mac. Waits for a slot are said aloud by scripts/slot.
+# for a slot and refuses (exit 75) on a busy Mac. `clicks` times only how fast the interface answers
+# common actions, in headless WebKit against the built workbench (judge and report time them too).
+# Waits for a slot are said aloud by scripts/slot.
 bench mode="judge":
     @native/App/scripts/bench.sh {{ mode }}
 

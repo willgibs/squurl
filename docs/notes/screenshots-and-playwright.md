@@ -36,3 +36,5 @@
 - Escape sent right after a click opens a menu can reach the dialog behind it before focus moves into the menu: wait for focus inside the menu first.
 - A short CSS animation can finish before the test looks: catch it with an `animationstart` listener installed before the action, and hold it there.
 - The grid ignores a click within 1 s of pointer input by event timestamp, which `page.clock` cannot move: record the last pointer timestamp and wait until `performance.now()` is past it.
+- After the focused view closes (or the window is resized) the grid has scrolled to the item it showed last: a card position read before it lands on the grid or off the page; read positions again (`tests/bench/clicks.spec.ts` scrolls to the top first).
+- The palette's `role="dialog"` stays in the page once it has opened; "is the palette open" is `[data-palette][data-open]`.
