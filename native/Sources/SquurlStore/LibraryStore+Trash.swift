@@ -83,7 +83,7 @@ extension LibraryStore {
     /// app's client, command `trash.expire`, in a batch of its own), removes activity that is
     /// itself older (a younger undo of it stays) and older deletion markers from the change feed,
     /// then retries files that could not be removed before. Called when the library opens and
-    /// once a day while it is open. Synchronous, like the daily snapshot, so `open` can run it.
+    /// once a day while it is open. Synchronous, so `open` can run it.
     @discardableResult
     public func expire() throws -> ExpiryOutcome {
         let now = clock().millis

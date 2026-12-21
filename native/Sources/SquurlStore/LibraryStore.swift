@@ -12,7 +12,9 @@ import Synchronization
 public final class LibraryStore: Sendable {
     /// Options for opening a library.
     public struct OpenOptions: Sendable {
-        /// Take the daily snapshot (and prune old ones) while opening.
+        /// Whether the core looks for a due daily snapshot as soon as it starts (opening never
+        /// takes one). Without it the first look comes an hour later, which suits a library just
+        /// made: a copy of nothing would put the first real one off for a day.
         public var dailySnapshot: Bool
         /// The time source. Tests pass a fixed clock.
         public var clock: @Sendable () -> Date
@@ -42,6 +44,12 @@ public final class LibraryStore: Sendable {
     let lock: LibraryLock
     /// When the last write was committed, so the periodic daily snapshot can wait out a burst.
     let lastWrite: LastWrite
+    /// `OpenOptions.dailySnapshot`, for the core.
+    public let dailySnapshotAtStart: Bool
+    /// The snapshots being taken and checked.
+    let copies = CopyWork()
+    /// What the check said of each snapshot it did not find broken, by path.
+    let verdicts = Mutex<[String: Snapshots.Verdict]>([:])
     /// Whether this open ran `PRAGMA quick_check` (at most daily, or after an unclean close).
     let ranIntegrityCheck: Bool
 
@@ -50,8 +58,7 @@ public final class LibraryStore: Sendable {
 
     private init(
         package: LibraryPackage, manifest: LibraryManifest, pool: DatabasePool,
-        appClientID: ClientID, clock: @escaping @Sendable () -> Date, lock: LibraryLock,
-        ranIntegrityCheck: Bool
+        appClientID: ClientID, options: OpenOptions, lock: LibraryLock, ranIntegrityCheck: Bool
     ) {
         self.lock = lock
         self.ranIntegrityCheck = ranIntegrityCheck
@@ -60,8 +67,9 @@ public final class LibraryStore: Sendable {
         self.warnings = package.warnings()
         self.pool = pool
         self.appClientID = appClientID
-        self.clock = clock
-        self.lastWrite = LastWrite(clock: clock)
+        self.clock = options.clock
+        self.lastWrite = LastWrite(clock: options.clock)
+        self.dailySnapshotAtStart = options.dailySnapshot
     }
 
     // MARK: Create and open
@@ -77,9 +85,9 @@ public final class LibraryStore: Sendable {
         return try open(at: url, options: options, creating: true)
     }
 
-    /// Opens an existing library: refuses a newer format, runs `quick_check` (at most once a
-    /// day, or after an unclean close), snapshots before
-    /// any pending migration, migrates, and takes the daily snapshot if one is due.
+    /// Opens an existing library: finishes a restore that was cut short, refuses a newer format,
+    /// runs `quick_check` (at most once a day, or after an unclean close), snapshots before any
+    /// pending migration, and migrates.
     public static func open(at url: URL, options: OpenOptions = OpenOptions()) throws
         -> LibraryStore
     {
@@ -109,17 +117,25 @@ public final class LibraryStore: Sendable {
         creating: Bool, lock: LibraryLock
     ) throws -> LibraryStore {
         // A library whose database went missing must not open as a new, empty one.
-        guard creating || FileManager.default.fileExists(atPath: package.databaseURL.path) else {
+        guard
+            creating
+                || [package.databaseURL, package.restoredURL].contains(where: {
+                    FileManager.default.fileExists(atPath: $0.path)
+                })
+        else {
             throw StoreError.integrityCheckFailed(["squurl.db is missing"])
         }
         // Before anything is written: a linked folder would take the writes (and the pruning).
         try package.checkFolders()
+        if !creating { try finishRestore(package) }
         // Then, still before anything is written: a database a newer Squurl migrated is left as
         // it is. After the folders, since this reader leaves its marks in `squurl.db-shm`.
         if !creating { try refuseNewerDatabase(package, options: options) }
         try package.ensureFolders()
         // Held by the lock, so no other process is adding; this one skips its live copies.
         PartialFiles.sweep(originals: package.originalsURL)
+        Snapshots.sweep(package)
+        DatabaseFiles.remove(package.restoringURL)
 
         var configuration = Configuration()
         configuration.busyMode = .timeout(5)
@@ -166,10 +182,9 @@ public final class LibraryStore: Sendable {
                     found: Schema.formatVersion + 1, supported: Schema.formatVersion)
             }
             if !complete {
+                // Older ones are pruned with the next daily snapshot, not while a person waits.
                 if !applied.isEmpty {
-                    _ = try Snapshots.take(
-                        pool: pool, package: package, reason: .premigration, now: options.clock())
-                    try Snapshots.prune(package, calendar: .current)
+                    _ = try Snapshots.take(package, reason: .premigration, now: options.clock())
                 }
                 try migrator.migrate(pool)
             }
@@ -192,13 +207,12 @@ public final class LibraryStore: Sendable {
             }
             let store = LibraryStore(
                 package: package, manifest: manifest, pool: pool, appClientID: appClientID,
-                clock: options.clock, lock: lock, ranIntegrityCheck: checkDue)
-            if options.dailySnapshot { _ = try store.snapshotIfDue() }
+                options: options, lock: lock, ranIntegrityCheck: checkDue)
             // The thirty-day rules, and files a deletion could not remove last time.
             let opening = try? store.expire()
             store.openingExpiry.withLock { $0 = opening }
             // From here on, every committed write is noted (the open's own are not).
-            pool.add(transactionObserver: store.lastWrite, extent: .observerLifetime)
+            pool.writeWithoutTransaction { db in store.lastWrite.start(db) }
             return store
         } catch {
             try? pool.close()
@@ -259,7 +273,8 @@ public final class LibraryStore: Sendable {
         }
     }
 
-    /// Closes the database and releases the library. The store cannot be used afterwards.
+    /// Closes the database and releases the library. The store cannot be used afterwards. A
+    /// snapshot being taken is cut short, leaving nothing.
     ///
     /// It holds its thread until every read has ended, and an async read ends on a thread of
     /// Swift's cooperative pool, which has one per core. From a task, use the async `close()`: this
@@ -267,6 +282,7 @@ public final class LibraryStore: Sendable {
     /// get one, so the close (and the quit it belongs to) would never end.
     @available(*, noasync, message: "From a task, use `try await close()`.")
     public func close() throws {
+        copies.close()
         try pool.close()
         // Lets the next open skip `quick_check` if one ran in the last day.
         FileManager.default.createFile(atPath: package.cleanCloseURL.path, contents: nil)
@@ -399,18 +415,39 @@ public final class LibraryStore: Sendable {
     }
 }
 
-/// Notes when a transaction that changed something was committed.
+/// Notes when a transaction that changed something was committed. A commit alone says nothing:
+/// each idle ingest worker commits an empty transaction whenever it looks for a job, twice a second.
 final class LastWrite: TransactionObserver, Sendable {
-    let at = Mutex<Date?>(nil)
+    private struct State {
+        var at: Date?
+        /// The writer's count of changed rows (SQLite's own) when a transaction last ended. Its
+        /// change events would not do: they leave out the tables without row ids, and some
+        /// writes of ingest and analysis touch no other.
+        var changes = 0
+    }
+
+    private let state = Mutex(State())
     private let clock: @Sendable () -> Date
 
     init(clock: @escaping @Sendable () -> Date) { self.clock = clock }
 
-    func observes(eventsOfKind eventKind: DatabaseEventKind) -> Bool { true }
+    var at: Date? { state.withLock { $0.at } }
+
+    /// Notes what `db`, the writer, commits from now on.
+    func start(_ db: Database) {
+        state.withLock { $0.changes = db.totalChangesCount }
+        db.add(transactionObserver: self, extent: .observerLifetime)
+    }
+
+    func observes(eventsOfKind eventKind: DatabaseEventKind) -> Bool { false }
     func databaseDidChange(with event: DatabaseEvent) {}
     func databaseDidCommit(_ db: Database) {
         let now = clock()
-        at.withLock { $0 = now }
+        let changes = db.totalChangesCount
+        state.withLock { if $0.changes != changes { $0 = State(at: now, changes: changes) } }
     }
-    func databaseDidRollback(_ db: Database) {}
+    func databaseDidRollback(_ db: Database) {
+        let changes = db.totalChangesCount
+        state.withLock { $0.changes = changes }
+    }
 }

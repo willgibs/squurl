@@ -4,8 +4,8 @@ import Testing
 
 @testable import SquurlShell
 
-/// The app's own open takes the daily copy, and a damaged library offers the newest copy that
-/// passes the check. Temporary folders only.
+/// The app takes the daily copy once the library is open, and a damaged library offers the newest
+/// copy that passes the check. Temporary folders only.
 @Suite struct LibraryCopiesTests {
     final class Folder: Sendable {
         let url: URL
@@ -25,6 +25,26 @@ import Testing
         try LibraryStore.create(at: folder.library, name: "T").close()
     }
 
+    /// Opens the library as the app does, and closes it once the daily copy, which the open does
+    /// not wait for, is there.
+    static func openedForADay(_ folder: Folder) async throws {
+        let host = try await LibraryHost.open(at: folder.library)
+        try await copied(folder)
+        await host.close()
+    }
+
+    /// Waits for the first copy (a minute at most, for a loaded machine).
+    static func copied(_ folder: Folder) async throws {
+        let deadline = ContinuousClock.now + .seconds(60)
+        while try LibraryStore.snapshots(libraryAt: folder.library).isEmpty {
+            guard ContinuousClock.now < deadline else {
+                Issue.record("no daily copy was taken")
+                return
+            }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+    }
+
     static func files(_ url: URL) throws -> [String: Data] {
         var found: [String: Data] = [:]
         let walk = FileManager.default.enumerator(at: url, includingPropertiesForKeys: nil)
@@ -36,12 +56,11 @@ import Testing
         return found
     }
 
-    @Test func theAppsOwnOpenTakesTheDailyCopy() async throws {
+    @Test func theAppTakesTheDailyCopyOnceTheLibraryIsOpen() async throws {
         let folder = try Folder()
         try Self.made(folder)
         #expect(try LibraryStore.snapshots(libraryAt: folder.library).isEmpty)
-        let host = try await LibraryHost.open(at: folder.library)
-        await host.close()
+        try await Self.openedForADay(folder)
         let reasons = try LibraryStore.snapshots(libraryAt: folder.library).map(\.reason)
         #expect(reasons == [.daily])
     }
@@ -49,8 +68,7 @@ import Testing
     @Test func aDamagedLibraryOffersTheNewestGoodCopyAndOpensIt() async throws {
         let folder = try Folder()
         try Self.made(folder)
-        let host = try await LibraryHost.open(at: folder.library)  // takes the daily copy
-        await host.close()
+        try await Self.openedForADay(folder)
         let daily = try #require(try LibraryStore.snapshots(libraryAt: folder.library).first)
         // Newer than the daily copy: a raw copy that carries its WAL, and one that is garbage.
         let garbage = Data(repeating: 0x5A, count: 8_192)
@@ -100,6 +118,7 @@ import Testing
         let folder = try Folder()
         try Self.made(folder)
         let host = try await LibraryHost.open(at: folder.library)
+        try await Self.copied(folder)
         // Locked: the library is open elsewhere.
         let locked = LibraryCopies(
             url: folder.library, library: Task { try await LibraryHost.open(at: folder.library) })
@@ -120,8 +139,7 @@ import Testing
     /// A damaged library (garbage over `squurl.db`, no WAL) whose one daily copy is good.
     static func damaged(_ folder: Folder) async throws -> (Snapshot, LibraryCopies) {
         try Self.made(folder)
-        let host = try await LibraryHost.open(at: folder.library)
-        await host.close()
+        try await Self.openedForADay(folder)
         let daily = try #require(try LibraryStore.snapshots(libraryAt: folder.library).first)
         try Data(repeating: 0x5A, count: 8_192).write(to: folder.database)
         for suffix in ["-wal", "-shm"] {

@@ -10,6 +10,8 @@ public enum StoreError: Error, Hashable, Sendable {
     case alreadyExists(String)
     /// `PRAGMA quick_check` reported problems. Offer a snapshot restore.
     case integrityCheckFailed([String])
+    /// A snapshot was written but did not pass its check, so it was not kept.
+    case snapshotNotWhole
     /// A record the operation needs does not exist.
     case notFound(String)
     /// Collections nest one level only.
@@ -64,6 +66,7 @@ extension StoreError: CustomStringConvertible {
         case .unsafeFolder(let name): return "the \(name) folder is a symbolic link"
         case .folderIsAFile(let name): return "there is a file where the \(name) folder should be"
         case .folderNotUsable(let name): return "Squurl cannot read and write the \(name) folder"
+        case .snapshotNotWhole: return "snapshotNotWhole"
         case .nestingTooDeep: return "nestingTooDeep"
         case .siblingsChanged: return "siblingsChanged"
         case .libraryLocked: return "libraryLocked"
