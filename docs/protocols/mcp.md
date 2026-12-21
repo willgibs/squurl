@@ -173,8 +173,8 @@ Protocol errors are JSON-RPC errors: unknown tool or prompt, or arguments that a
    shim → socket: items.query {filter:{text:"swiss poster"},limit:2}; items.get {ids:[...]}
 ← {"jsonrpc":"2.0","id":1,"result":{"resultType":"complete","content":[
     {"type":"text","text":"Found 14 items; returning 2."},
-    {"type":"text","text":"<squurl-data>{\"total\":14,\"items\":[{\"id\":\"itm_01JD...\",\"kind\":\"image\",\"title\":\"Kunsthalle \\u003cposter\\u003e\"}],\"cursor\":\"q1...\"}</squurl-data>"}],
-   "structuredContent":{"total":14,"items":[{"id":"itm_01JD...","kind":"image","title":"Kunsthalle <poster>"}],"cursor":"q1..."}}}
+    {"type":"text","text":"<squurl-data>{\"total\":14,\"items\":[{\"id\":\"itm_01JD...\",\"kind\":\"image\",\"name\":\"Kunsthalle \\u003cposter\\u003e\",\"title\":\"Kunsthalle \\u003cposter\\u003e\"}],\"cursor\":\"q1...\"}</squurl-data>"}],
+   "structuredContent":{"total":14,"items":[{"id":"itm_01JD...","kind":"image","name":"Kunsthalle <poster>","title":"Kunsthalle <poster>"}],"cursor":"q1..."}}}
 ```
 
 The same call with Squurl closed:

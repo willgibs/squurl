@@ -73,7 +73,7 @@ import Testing
             "items": [
                 [
                     "id": .string(Self.item1), "kind": "image", "title": "Kunsthalle <poster>",
-                    "width": 10,
+                    "name": "Kunsthalle <poster>", "width": 10,
                     "height": 20, "addedAt": "2026-11-13T08:00:00.000Z", "collectionIds": [],
                     "tags": ["swiss"],
                 ],
@@ -84,7 +84,7 @@ import Testing
             ],
         ]
         let block =
-            #"<squurl-data>{"cursor":"q1","items":[{"addedAt":"2026-11-13T08:00:00.000Z","collectionIds":[],"height":20,"id":"\#(Self.item1)","kind":"image","tags":["swiss"],"title":"Kunsthalle \#(esc("003c"))poster\#(esc("003e"))","width":10},{"addedAt":"2026-11-13T09:00:00.000Z","collectionIds":[],"height":40,"id":"\#(Self.item2)","kind":"url","tags":[],"width":30}],"total":14}</squurl-data>"#
+            #"<squurl-data>{"cursor":"q1","items":[{"addedAt":"2026-11-13T08:00:00.000Z","collectionIds":[],"height":20,"id":"\#(Self.item1)","kind":"image","name":"Kunsthalle \#(esc("003c"))poster\#(esc("003e"))","tags":["swiss"],"title":"Kunsthalle \#(esc("003c"))poster\#(esc("003e"))","width":10},{"addedAt":"2026-11-13T09:00:00.000Z","collectionIds":[],"height":40,"id":"\#(Self.item2)","kind":"url","tags":[],"width":30}],"total":14}</squurl-data>"#
         #expect(
             out == [
                 [
