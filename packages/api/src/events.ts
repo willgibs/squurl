@@ -155,6 +155,6 @@ export const Event = named(
   ]),
   {
     description:
-      "changes: the change feed moved. job.progress: background work advanced. agent.activity: an agent ran a command. media.ready: derived media for items became available. analysis.ready: items' palette, picture text and labels were read. client.presence: a client other than the app connected or disconnected (the interface only). client.pairingRequested and client.pairingResolved: a pairing request arrived or left pending (the interface only, never agents). inbox.arrived: a watched folder or the iPhone's folder finished a batch of arrivals (the interface only, never agents; no replay: what arrived while the window was closed is read from inbox.folders' added). Events are hints: a client must stay correct if it misses one.",
+      "changes: the change feed moved. job.progress: background work advanced. agent.activity: an agent or a command-line tool ran a command. media.ready: derived media for items became available. analysis.ready: items' palette, picture text and labels were read. client.presence: a client other than the app connected or disconnected (the interface only). client.pairingRequested and client.pairingResolved: a pairing request arrived or left pending (the interface only, never agents). inbox.arrived: a watched folder or the iPhone's folder finished a batch of arrivals (the interface only, never agents; no replay: what arrived while the window was closed is read from inbox.folders' added). Events are hints: a client must stay correct if it misses one.",
   },
 );

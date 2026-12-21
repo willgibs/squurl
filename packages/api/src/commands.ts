@@ -170,7 +170,8 @@ export const commands = [
   }),
   command({
     name: "library.colors",
-    summary: "The library's most common colors, at most 12, the most common first.",
+    summary:
+      "The library's main colors, at most 12, ordered by how much of its pictures each fills, each with how many items show it.",
     params: LibraryColorsParams,
     result: LibraryColorsResult,
     scope: "read",
