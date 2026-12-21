@@ -164,7 +164,7 @@ test("put back by adding it again: media.ready asks again, the card unfades and 
     m?.ids.delete(i as never);
     m?.ready([i as never]);
   }, id);
-  await expect(toast(page, "Found. Squurl copied it back into its library.")).toBeVisible();
+  await expect(toast(page, "Found. The file for this item is back.")).toBeVisible();
   await expect(toast(page, "Found.").getByRole("button", { name: "Undo" })).toHaveCount(0);
   await expect(page.locator(".sq-focus-failed")).toHaveCount(0);
   await expect(page.locator(".sq-morph-image")).not.toHaveAttribute("data-missing", "");
