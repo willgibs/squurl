@@ -430,9 +430,13 @@ async function round(page: Page, n: number): Promise<Partial<Record<ActionName, 
     page,
     "inspector",
     () => {
+      // Its animation starts at opacity 0. WebKit's checkVisibility({ opacityProperty }) can read
+      // 0 for the whole 280 ms of it, while the computed style has the frame's own opacity.
       const shown = () => {
         const el = document.querySelector<HTMLElement>(".sq-shell-inspector");
-        return !!el && el.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+        if (!el?.checkVisibility()) return false;
+        const style = getComputedStyle(el);
+        return style.visibility !== "hidden" && Number(style.opacity) > 0;
       };
       window.__answer?.arm(shown, (e) => e.type === "keydown" && (e as KeyboardEvent).key === "i");
     },
