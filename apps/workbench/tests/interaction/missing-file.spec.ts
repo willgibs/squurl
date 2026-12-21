@@ -26,19 +26,21 @@ const idOf = (card: ReturnType<Page["locator"]>) =>
   );
 const toast = (page: Page, text: string) => page.locator(".sq-toast", { hasText: text });
 
-test("a missing card is faded with its mark and its name says so; links and notes are never asked about", async ({
+test("a missing card is plain and says so in its words and its name; links and notes are never asked about", async ({
   page,
 }) => {
   await openStory(page, "app-missing-file--three-missing");
   const missing = page.locator(".sq-grid-card[data-missing]");
   await expect(missing).toHaveCount(3);
-  await expect(missing.locator(".sq-grid-missing")).toHaveCount(3);
+  // Plain (lane CD1): no picture and no mark; its words say the file is missing.
+  await expect(missing.locator(".sq-grid-missing")).toHaveCount(0);
+  await expect(missing.locator("img")).toHaveCount(0);
+  for (const words of await missing.locator(".sq-grid-words").allTextContents()) {
+    expect(words).toContain("File missing");
+  }
   for (const name of await missing.evaluateAll((els) => els.map((e) => e.ariaLabel ?? ""))) {
     expect(name).toMatch(/, file missing$/);
   }
-  const img = missing.first().locator("img");
-  await expect(img).toHaveCSS("filter", "grayscale(1)");
-  await expect(img).toHaveCSS("opacity", "0.4");
   // A card whose file is there is drawn as built.
   await expect(page.locator(".sq-grid-card:not([data-missing]) .sq-grid-missing")).toHaveCount(0);
   const asked = await page.evaluate(() => {
@@ -154,7 +156,7 @@ test("three selected with one missing: Copy and Quick Look act on the two whose 
   expect((await calls(page, "copyPicture"))[0]).not.toContain(goneId);
 });
 
-test("put back by adding it again: media.ready asks again, the card unfades and the toast says found", async ({
+test("put back by adding it again: media.ready asks again, the card is whole again and the toast says found", async ({
   page,
 }) => {
   await openStory(page, "app-missing-file--focused-picture");
@@ -282,7 +284,7 @@ test("a drag out of one missing save says why and hands nothing to the system", 
   ).toEqual([]);
 });
 
-test("a host command that refuses a save asks about its file again, and the card fades", async ({
+test("a host command that refuses a save asks about its file again, and the card says it is missing", async ({
   page,
 }) => {
   await openStory(page, "app-missing-file--three-missing");
@@ -297,15 +299,22 @@ test("a host command that refuses a save asks about its file again, and the card
   await there.click();
   await page.keyboard.press("ControlOrMeta+c");
   await expect(toast(page, "Could not copy")).toBeVisible();
+  const asked = () =>
+    page.evaluate(() => window.__missingFiles?.asked.map((a) => a.map(String)) ?? []);
   await expect
-    .poll(() => page.evaluate(() => window.__missingFiles?.asked.slice(-1)[0]?.map(String)))
-    .toEqual([id]);
-  expect(await page.evaluate(() => window.__missingFiles?.asked.length ?? 0)).toBe(before + 1);
+    .poll(async () => (await asked()).slice(before).some((a) => a.length === 1 && a[0] === id))
+    .toBe(true);
+  // Asked about that save alone. Its card turns plain and the grid re-packs (lane CD1), so a save
+  // that comes into view is asked about too, for the first time; none asked before is asked again.
+  const all = await asked();
+  const earlier = new Set(all.slice(0, before).flat());
+  for (const other of all.slice(before).flat())
+    if (other !== id) expect(earlier.has(other)).toBe(false);
   await expect(page.locator(".sq-grid-card[data-missing]")).toHaveCount(4);
 });
 
-/** The missing mark's box, and the boxes of what sits in the card's lower left beside it. */
-const corner = (page: Page) =>
+/** A missing card's chip or caption, and the boxes of every glyph of its words (lane CD1). */
+const plain = (page: Page) =>
   page
     .locator(".sq-grid-card[data-missing]:has(.sq-card-source)")
     .first()
@@ -314,28 +323,27 @@ const corner = (page: Page) =>
         const r = el?.getBoundingClientRect();
         return r ? { left: r.left, right: r.right, top: r.top, bottom: r.bottom } : null;
       };
-      const mark = card.querySelector(".sq-grid-missing");
       const source = card.querySelector(".sq-card-source");
-      // Every glyph and icon of the source's words (the leaf spans' text and the svgs).
       const words: { left: number; right: number; top: number; bottom: number }[] = [];
-      if (source) {
-        const walk = document.createTreeWalker(source, NodeFilter.SHOW_TEXT);
+      const layer = card.querySelector(".sq-grid-words");
+      if (layer) {
+        const walk = document.createTreeWalker(layer, NodeFilter.SHOW_TEXT);
         for (let n = walk.nextNode(); n; n = walk.nextNode()) {
           if (!n.textContent?.trim()) continue;
           const range = document.createRange();
           range.selectNodeContents(n);
           for (const r of range.getClientRects()) words.push(r);
         }
-        for (const svg of source.querySelectorAll("svg")) {
+        for (const svg of layer.querySelectorAll("svg")) {
           const b = box(svg);
           if (b) words.push(b);
         }
       }
       return {
-        mark: box(mark),
         source: box(source),
-        markOpacity: mark ? Number(getComputedStyle(mark).opacity) : 0,
         sourceOpacity: source ? Number(getComputedStyle(source).opacity) : 0,
+        text: layer?.textContent ?? "",
+        marks: card.querySelectorAll(".sq-grid-missing").length,
         words,
       };
     });
@@ -344,49 +352,31 @@ const meet = (
   b: { left: number; right: number; top: number; bottom: number },
 ) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 
-test("a missing card's mark is never covered: the chip at rest sits beside it", async ({
-  page,
-}) => {
+test("a missing card's chip at rest lies under none of its words", async ({ page }) => {
   await openStory(page, "app-missing-file--missing-with-chip");
   await expect(page.locator(".sq-shell")).not.toHaveAttribute("data-settling");
-  const c = await corner(page);
-  if (!c.mark || !c.source) throw new Error("no mark or chip");
-  expect(c.markOpacity).toBe(1);
-  expect(meet(c.mark, c.source)).toBe(false);
-  // Six pixels apart, the chip's own gap.
-  expect(Math.round(c.source.left - c.mark.right)).toBe(6);
+  const c = await plain(page);
+  if (!c.source) throw new Error("no chip");
+  expect(c.sourceOpacity).toBe(1);
+  expect(c.marks).toBe(0);
+  expect(c.text).toContain("File missing");
+  expect(c.words.length).toBeGreaterThan(0);
+  for (const w of c.words) expect(meet(w, c.source)).toBe(false);
 });
 
-test("a missing card's mark stays shown above its hover caption, and no word lies under it", async ({
-  page,
-}) => {
+test("a missing card's hover caption lies under none of its words", async ({ page }) => {
   await openStory(page, "app-missing-file--missing-with-caption");
   await expect(page.locator(".sq-shell")).not.toHaveAttribute("data-settling");
-  await expect.poll(async () => (await corner(page)).sourceOpacity).toBe(1);
-  const c = await corner(page);
-  if (!c.mark || !c.source) throw new Error("no mark or caption");
-  expect(c.markOpacity).toBe(1);
-  expect(meet(c.mark, c.source)).toBe(true);
-  // Drawn above the caption: both are placed in the card with no z-index, the mark after it.
-  const above = await page
-    .locator(".sq-grid-card[data-missing]:has(.sq-card-source)")
-    .first()
-    .evaluate((card) => {
-      const mark = card.querySelector(".sq-grid-missing");
-      const caption = card.querySelector(".sq-grid-caption");
-      if (!mark || !caption) return false;
-      const z = (el: Element) => getComputedStyle(el).zIndex;
-      return (
-        z(mark) === z(caption) &&
-        !!(caption.compareDocumentPosition(mark) & Node.DOCUMENT_POSITION_FOLLOWING)
-      );
-    });
-  expect(above).toBe(true);
+  await expect.poll(async () => (await plain(page)).sourceOpacity).toBe(1);
+  const c = await plain(page);
+  if (!c.source) throw new Error("no caption");
+  expect(c.marks).toBe(0);
+  expect(c.text).toContain("File missing");
   expect(c.words.length).toBeGreaterThan(0);
-  for (const w of c.words) expect(meet(w, c.mark)).toBe(false);
+  for (const w of c.words) expect(meet(w, c.source)).toBe(false);
 });
 
-test("a card whose picture fails after its file was found there asks again and shows its mark", async ({
+test("a card whose picture fails after its file was found there asks again and says it is missing", async ({
   page,
 }) => {
   await openStory(page, "app-missing-file--three-missing");
@@ -409,9 +399,14 @@ test("a card whose picture fails after its file was found there asks again and s
     m?.ready([i as never], ["thumbnail"]);
   }, id);
   await expect(card).toHaveAttribute("data-missing", "");
-  await expect(card.locator(".sq-grid-missing")).toHaveCount(1);
+  await expect(card).toHaveAttribute("data-words", "");
+  await expect(card.locator(".sq-grid-words")).toContainText("File missing");
   await expect(page.locator(".sq-grid-card[data-missing]")).toHaveCount(4);
-  // Asked about that save alone, without being opened.
-  expect((await asks()).slice(before.length)).toEqual([id]);
+  // Asked about that save again, without being opened, and about no other save asked before. A
+  // save first seen now is asked about once: the card turned plain and the grid re-packed, so
+  // another card may have come into view (lane CD1).
+  const again = (await asks()).slice(before.length);
+  expect(again).toContain(id);
+  for (const other of again) if (other !== id) expect(before).not.toContain(other);
   await expect(page.locator(".sq-focus-stage")).toHaveCount(0);
 });

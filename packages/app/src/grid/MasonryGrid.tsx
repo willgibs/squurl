@@ -750,6 +750,7 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
             );
             const caption = rec !== undefined ? captionOf?.(rec) : null;
             const missing = missingOf?.(id) ?? false;
+            const note = noteOf?.(id) ?? null;
             return (
               <Card
                 key={String(id)}
@@ -770,7 +771,7 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
                 captionIcon={props.captionIcon}
                 captionLead={rec !== undefined ? captionLeadOf?.(rec) : null}
                 captionLeadIcon={props.captionLeadIcon}
-                note={noteOf?.(id) ?? null}
+                note={note}
                 setSize={ctl.total}
                 held={held?.has(id) ?? false}
                 missing={missing}
@@ -778,7 +779,7 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
                 words={face.layer ? (wordsOf?.(rec as R) ?? null) : null}
                 wordsCard={face.words}
                 wordsLate={face.words && ctl.imageFailed.has(id)}
-                clear={(missing && !face.words) || captionOf !== undefined}
+                clear={(missing && !face.words) || captionOf !== undefined || note !== null}
               />
             );
           })}

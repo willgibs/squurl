@@ -100,7 +100,10 @@ async function until<T>(get: () => T | null | undefined | false): Promise<T> {
     await frame();
   }
 }
-const animationsDone = () => Promise.all(document.getAnimations().map((a) => a.finished));
+// A canceled animation's promise rejects (a missing card turning plain lays the grid out again
+// while it still moves: lane CD1); the story still settles.
+const animationsDone = () =>
+  Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined)));
 const settled = () =>
   !document.querySelector(".sq-shell [data-settling]:not([data-story-driving])") &&
   !document.querySelector(".sq-shell[data-settling]");
@@ -125,7 +128,18 @@ function chosen(library: MockLibrary, show: Show): ItemID[] {
 async function drive(show: Show, ids: ItemID[]): Promise<void> {
   await until(settled);
   await until(() => document.querySelectorAll(".sq-grid-card[data-missing]").length > 0);
-  await until(() => [...document.querySelectorAll(".sq-grid-card > img")].length > 0);
+  // Missing cards turn plain and the grid re-packs (lane CD1): a card that came into view is asked
+  // about once its record arrives, a frame later (useMissingFiles). Settle after that ask.
+  await until(() => {
+    const ctl = window.__squurlShell?.grid?.controller;
+    return !!ctl && ctl.visible.every((i) => ctl.records?.get(ctl.rows.idAt(i)) !== undefined);
+  });
+  await frame();
+  await new Promise((r) => setTimeout(r, 0));
+  // A missing save is a plain card with no picture (lane CD1): a view of missing saves alone
+  // (every file missing, a search found by picture text, the Trash) shows none.
+  if (show !== "every" && show !== "chip" && show !== "caption")
+    await until(() => [...document.querySelectorAll(".sq-grid-card > img")].length > 0);
   const id = ids[0];
   if (id && (show === "focus" || show === "video" || show === "details")) {
     const c = await until(() => cardOf(id));

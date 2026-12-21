@@ -2818,7 +2818,8 @@ export function Shell({
               onImageFailed={onCardFailed}
               missingOf={missingIds.size > 0 ? isMissing : undefined}
               missingIcon={MISSING_MARK}
-              plainHeight={plainHeight(size, inTrash)}
+              // A text search may show a picture-text chip at rest on a missing picture's plain card.
+              plainHeight={plainHeight(size, inTrash || (viewQuery?.filter.text ?? "") !== "")}
               {...(inTrash
                 ? {
                     captionOf: trashCaption,

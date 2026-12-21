@@ -36,6 +36,7 @@ import {
   fitScale,
   fitView,
   MARGIN,
+  MARGIN_TOP,
   movable,
   moveBy,
   moveByOverview,
@@ -482,7 +483,8 @@ export function FocusStage(props: FocusStageProps): ReactElement {
           return true;
         }
         if (!movable(L.v, L.n, L.s)) return false;
-        const page = L.s.h - 2 * MARGIN;
+        // One view's height: the stage below the controls, less the margin at its foot.
+        const page = L.s.h - MARGIN_TOP - MARGIN;
         const moves: Record<string, [number, number]> = {
           ArrowLeft: [KEY_STEP, 0],
           ArrowRight: [-KEY_STEP, 0],

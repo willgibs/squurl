@@ -108,24 +108,40 @@ test("every card without a picture shows its words inside it, on the fill, named
   await expect((await card(page, "video")).locator(".sq-card-words-meta")).toHaveText(
     "Video · AVI · 117 KB",
   );
-  // The file nobody could measure (0 by 0) is a 4 by 3 card; the video keeps its own 16 by 9.
+  // The file nobody could measure (0 by 0) is a plain card, its words' height at Medium (112 px:
+  // lane CD1); the video keeps its own 16 by 9.
   const file = await boxOf(await card(page, "file"));
-  expect(Math.abs(file.w / file.h - 4 / 3)).toBeLessThan(0.02);
+  expect(Math.round(file.h)).toBe(112);
   const video = await boxOf(await card(page, "video"));
   expect(Math.abs(video.w / video.h - 16 / 9)).toBeLessThan(0.02);
 });
 
-test("a Small card shows the kind's glyph and one line, nothing else", async ({ page }) => {
+test("a Small card stands its kind's glyph at the top and its words at the foot", async ({
+  page,
+}) => {
   await openStory(page, "app-cards-without-pictures--small");
-  const cards = page.locator(".sq-grid-card[data-words]");
-  await expect(cards.nth(5)).toBeAttached();
+  const cards = page.locator(".sq-grid-card[data-words]:has(.sq-card-words-glyph)");
+  // The file, the video and the two links.
+  await expect(cards.nth(3)).toBeAttached();
   for (const c of await cards.all()) {
     const layer = c.locator(".sq-grid-words");
-    expect(await layer.evaluate((el) => el.children.length)).toBe(1);
-    await expect(layer.locator(".sq-card-words-row svg")).toHaveCount(1);
-    const lines = await wordBoxes(c);
-    expect(new Set(lines.map((l) => Math.round(l.y))).size).toBe(1);
+    await expect(layer.locator(".sq-card-words-glyph svg")).toHaveCount(1);
+    const box = await boxOf(c);
+    const glyph = await boxOf(layer.locator(".sq-card-words-glyph"));
+    const end = await boxOf(layer.locator(".sq-card-words-end"));
+    expect(glyph.y - box.y).toBeLessThan(16);
+    expect(box.y + box.h - (end.y + end.h)).toBeLessThan(16);
+    expect(end.y).toBeGreaterThanOrEqual(glyph.y + glyph.h);
+    for (const w of await wordBoxes(c)) expect(inside(w, box)).toBe(true);
   }
+  // A file's name is one line at Small, over its line.
+  const name = (await card(page, "file")).locator(".sq-card-words-name");
+  const rows = await name.evaluate((el) => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    return new Set([...range.getClientRects()].map((r) => Math.round(r.y))).size;
+  });
+  expect(rows).toBe(1);
 });
 
 test("a selected card's tick never meets its first line", async ({ page }) => {
@@ -138,7 +154,9 @@ test("a selected card's tick never meets its first line", async ({ page }) => {
   }
 });
 
-test("the Trash's caption and the missing mark sit in empty ground", async ({ page }) => {
+test("the Trash's caption sits in empty ground, and a missing file says so in its words", async ({
+  page,
+}) => {
   await openStory(page, "app-cards-without-pictures--trash");
   const trashed = await card(page, "file");
   const caption = await boxOf(trashed.locator(".sq-grid-caption"));
@@ -148,11 +166,9 @@ test("the Trash's caption and the missing mark sit in empty ground", async ({ pa
   await openStory(page, "app-cards-without-pictures--missing");
   const missing = await card(page, "file");
   await expect(missing).toHaveAttribute("data-missing", "");
-  await expect(missing.locator(".sq-grid-words")).toHaveCSS("opacity", "0.4");
-  const mark = await boxOf(missing.locator(".sq-grid-missing"));
-  const words = await wordBoxes(missing);
-  expect(words.length).toBeGreaterThan(0);
-  for (const w of words) expect(meets(w, mark)).toBe(false);
+  await expect(missing).toHaveAttribute("data-words", "");
+  await expect(missing.locator(".sq-grid-words")).toContainText("File missing");
+  await expect(missing.locator(".sq-grid-missing")).toHaveCount(0);
 });
 
 test("a picture that arrives after a failed one replaces the words", async ({ page }) => {
