@@ -116,7 +116,8 @@
 
 /* A save whose file is missing (lane MF1, board R14-3): its thumbnail faded and gray over the
  * window, not over the placeholder color, and the missing glyph in a round glass mark at rest. */
-.sq-grid-card[data-missing] {
+/* A missing file shown by its words (lane CD1) keeps the fill of every card without a picture. */
+.sq-grid-card[data-missing]:where(:not([data-words])) {
   background-color: transparent;
 }
 .sq-grid-card[data-missing] > img[data-loaded] {
@@ -124,7 +125,7 @@
   filter: grayscale(1);
 }
 /* Its words as faded as its picture would be; a picture loaded over them hides them (below). */
-.sq-grid-card[data-missing] > .sq-grid-words {
+.sq-grid-card[data-missing]:where(:not([data-words])) > .sq-grid-words {
   opacity: 0.4;
 }
 .sq-grid-card > img[data-loaded] ~ .sq-grid-words {
@@ -261,11 +262,12 @@
 }
 
 /* The missing mark is never covered (FX4 decision 10): the chip at rest sits 6 px to its right,
- * and the hover caption, under the mark, starts its words 6 px after it (one line or two). */
-.sq-grid-card[data-missing] .sq-card-source:not(.sq-grid-caption) {
+ * and the hover caption, under the mark, starts its words 6 px after it (one line or two). A
+ * words card has no mark (its words say it is missing: lane CD1), so its chips keep their place. */
+.sq-grid-card[data-missing]:where(:not([data-words])) .sq-card-source:not(.sq-grid-caption) {
   left: 44px;
   max-width: calc(100% - 54px);
 }
-.sq-grid-card[data-missing] .sq-grid-caption {
+.sq-grid-card[data-missing]:where(:not([data-words])) .sq-grid-caption {
   padding-left: 34px;
 }

@@ -9,6 +9,8 @@ const W = 1280;
 const H = 800;
 const STAGE_R = W - 392; // the Inspector and its insets
 const MARGIN = 48;
+/** The stage's top margin, clear of the view's controls (zoom.ts, lane CD1). */
+const MARGIN_TOP = 64;
 
 test.use({ viewport: { width: W, height: H } });
 
@@ -208,7 +210,8 @@ test("a WebKit pinch (gesture events) zooms about its point", async ({ page }) =
     },
     { x: b.x + b.width / 2, y: b.y + b.height / 2 },
   );
-  await expect.poll(async () => Math.round((await box(page)).width)).toBe(Math.round(b.width * 2));
+  // Twice as wide, to the pixel (the fit width is not a whole number of pixels).
+  await expect.poll(async () => Math.abs((await box(page)).width - b.width * 2)).toBeLessThan(1);
 });
 
 test("a drag moves a zoomed picture, within the limits of moving", async ({ page }) => {
@@ -312,14 +315,16 @@ test("a tall page opens at Fit width from its top; Page Down moves it; Fit shows
   await openStory(page, "app-focused-view--tall");
   await expect(readout(page)).toHaveText("Fit Width");
   const b = await box(page);
-  expect(Math.round(b.y)).toBe(MARGIN);
+  expect(Math.round(b.y)).toBe(MARGIN_TOP);
   expect(Math.round(b.width)).toBe(STAGE_R - 2 * MARGIN);
   await expect(overview(page)).toBeVisible();
   await page.locator(".sq-morph").focus();
   await page.keyboard.press("PageDown");
-  await expect.poll(async () => Math.round((await box(page)).y)).toBe(MARGIN - (H - 2 * MARGIN));
+  await expect
+    .poll(async () => Math.round((await box(page)).y))
+    .toBe(MARGIN_TOP - (H - MARGIN_TOP - MARGIN));
   await page.keyboard.press("Meta+0");
-  await expect.poll(async () => Math.round((await box(page)).height)).toBe(H - 2 * MARGIN);
+  await expect.poll(async () => Math.round((await box(page)).height)).toBe(H - MARGIN_TOP - MARGIN);
 });
 
 test("a 32 px icon opens at 800%, sharp, and Escape goes to Fit before closing", async ({
@@ -409,7 +414,7 @@ test("an item with no stated size fills the stage at Fit rather than opening as 
   await openStory(page, "app-focused-view--unsized");
   await expect(page.locator(".sq-morph[data-open]")).toBeAttached();
   await expect(seg(page, "Fit")).toHaveAttribute("aria-pressed", "true");
-  await expect.poll(async () => Math.round((await box(page)).height)).toBe(H - 2 * MARGIN);
+  await expect.poll(async () => Math.round((await box(page)).height)).toBe(H - MARGIN_TOP - MARGIN);
   await page.keyboard.press("Meta+1");
   await expect(seg(page, "100%")).toHaveAttribute("aria-pressed", "true");
   await expect(overview(page)).toBeVisible();
@@ -428,7 +433,9 @@ test("a resized window keeps the zoomed picture and its overview in step", async
     })
     .toBe(true);
   await page.keyboard.press("Meta+0");
-  await expect.poll(async () => Math.round((await box(page)).height)).toBe(700 - 2 * MARGIN);
+  await expect
+    .poll(async () => Math.round((await box(page)).height))
+    .toBe(700 - MARGIN_TOP - MARGIN);
 });
 
 /** The counter capsule's box, in the window's pixels. */

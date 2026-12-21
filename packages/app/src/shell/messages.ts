@@ -528,6 +528,8 @@ export function openFileWords(canOpen: boolean, app: string | null | undefined):
 
 /** What a command that needs the file says of one save whose file is missing, and of several. */
 export const FILE_MISSING = "The file for this item is missing.";
+/** The line under a missing file's name on its card (lane CD1). */
+export const CARD_FILE_MISSING = "File missing";
 export const FILES_MISSING = "The files for these items are missing.";
 /** The sentence for `count` saves left out because their files are missing. */
 export function missingWords(count: number): string {

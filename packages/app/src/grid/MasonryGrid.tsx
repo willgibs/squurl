@@ -93,10 +93,18 @@ export interface MasonryGridProps<Id, R> {
   onVisibleIds?(ids: readonly Id[]): void;
   /**
    * The save's file is missing (lane MF1, board R14-3): the card's picture fades and goes gray,
-   * and `missingIcon` rests in a round glass mark at its bottom left.
+   * and `missingIcon` rests in a round glass mark at its bottom left. A card the host gives words
+   * that always show says so in its words instead, and with `plainHeight` it is laid out plain
+   * (lane CD1).
    */
   missingOf?: ((id: Id) => boolean) | undefined;
   missingIcon?: ReactNode;
+  /**
+   * The height in px of a card with no picture to keep (lane CD1): an item the core gives no
+   * natural size (a file with no picture) and, under `missingOf`, a save whose file is missing.
+   * Undefined or 0 lays such items out at the 4 by 3 placeholder ratio, as before.
+   */
+  plainHeight?: number | undefined;
   /**
    * The save's own words for a card without a picture (lane KC1): null for a record that never
    * shows them. Shown when `always`, when `imageOf` gives no address, or when its image failed.
@@ -289,8 +297,9 @@ function CardImpl<Id, R>(p: CardProps<Id, R>): ReactElement {
           )}
         </span>
       ) : null}
-      {p.missing ? (
-        // After the caption, which hides it while shown (grid.css).
+      {p.missing && !p.wordsCard ? (
+        // After the caption, which hides it while shown (grid.css). A words card says it is
+        // missing in its words (lane CD1).
         <span className="sq-glass sq-grid-missing" data-material="chip" aria-hidden="true">
           {p.missingIcon}
         </span>
@@ -395,9 +404,13 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
     return () => ctl.batch(() => ctl.setSource(null));
   }, [ctl, props.source]);
 
+  // One layout for a change of count, of the plain height (a change of card size brings both) and
+  // of the missing files, which leave their picture's height.
+  const plainHeight = props.plainHeight ?? 0;
+  const plainMissing = props.missingOf ?? null;
   useLayoutEffect(() => {
-    ctl.batch(() => ctl.setColumns(props.columns));
-  }, [ctl, props.columns]);
+    ctl.batch(() => ctl.setColumns(props.columns, ctl.setPlain(plainHeight, plainMissing)));
+  }, [ctl, props.columns, plainHeight, plainMissing]);
 
   useImperativeHandle(
     props.ref,
@@ -737,6 +750,7 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
             );
             const caption = rec !== undefined ? captionOf?.(rec) : null;
             const missing = missingOf?.(id) ?? false;
+            const note = noteOf?.(id) ?? null;
             return (
               <Card
                 key={String(id)}
@@ -757,7 +771,7 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
                 captionIcon={props.captionIcon}
                 captionLead={rec !== undefined ? captionLeadOf?.(rec) : null}
                 captionLeadIcon={props.captionLeadIcon}
-                note={noteOf?.(id) ?? null}
+                note={note}
                 setSize={ctl.total}
                 held={held?.has(id) ?? false}
                 missing={missing}
@@ -765,7 +779,7 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
                 words={face.layer ? (wordsOf?.(rec as R) ?? null) : null}
                 wordsCard={face.words}
                 wordsLate={face.words && ctl.imageFailed.has(id)}
-                clear={missing || captionOf !== undefined}
+                clear={(missing && !face.words) || captionOf !== undefined || note !== null}
               />
             );
           })}

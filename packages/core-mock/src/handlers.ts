@@ -330,7 +330,8 @@ function describe(input: AddInput): Omit<ItemRow, "id" | "addedAt" | "updatedAt"
         kind,
         fileName: name,
         contentKey: `file:${input.path}`,
-        ...dims(input.path),
+        // As the real core: a document it cannot draw has no size (lane CD1).
+        ...(kind === "file" ? { width: 0, height: 0 } : dims(input.path)),
         ...details,
       };
     }
@@ -340,7 +341,9 @@ function describe(input: AddInput): Omit<ItemRow, "id" | "addedAt" | "updatedAt"
         url: input.url,
         sourceUrl: input.url,
         contentKey: `url:${input.url}`,
-        ...dims(input.url),
+        // The real core's placeholder size for a link until its page is captured.
+        width: 800,
+        height: 600,
         ...details,
       };
     case "data": {

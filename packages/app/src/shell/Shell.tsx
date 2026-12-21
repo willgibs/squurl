@@ -108,7 +108,7 @@ import { openAddress } from "./address.ts";
 import { useAppearance } from "./appearance.ts";
 import { arrivedWhileClosed, createArrivalRun, seenCounts } from "./arrivals.ts";
 import { CollectionLineContent, useCollectionMarks } from "./CollectionMark.tsx";
-import { cardWordsOf } from "./cardWords.tsx";
+import { cardWordsOf, plainHeight } from "./cardWords.tsx";
 import { copyPictures } from "./clipboard.ts";
 import { addedWords } from "./details.ts";
 import {
@@ -2573,7 +2573,10 @@ export function Shell({
   // The card size goes with the address: a host may serve Large a larger file (the samples).
   const imageOf = useCallback((r: Item) => mediaOf(r, "card", size), [mediaOf, size]);
   // A save without a picture shows its own words, laid out for the card size (lane KC1).
-  const wordsOf = useCallback((r: Item) => cardWordsOf(r, size), [size]);
+  const wordsOf = useCallback(
+    (r: Item) => cardWordsOf(r, size, missingIds.has(r.id)),
+    [size, missingIds],
+  );
   // The item's size as stated (0 by 0 when unknown; the zoom model sizes that itself, where the
   // grid's natural size would make it a 1 px file).
   const statedSize = useCallback((id: ItemID): Size => {
@@ -2815,6 +2818,8 @@ export function Shell({
               onImageFailed={onCardFailed}
               missingOf={missingIds.size > 0 ? isMissing : undefined}
               missingIcon={MISSING_MARK}
+              // A text search may show a picture-text chip at rest on a missing picture's plain card.
+              plainHeight={plainHeight(size, inTrash || (viewQuery?.filter.text ?? "") !== "")}
               {...(inTrash
                 ? {
                     captionOf: trashCaption,

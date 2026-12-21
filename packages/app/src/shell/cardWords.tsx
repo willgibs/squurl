@@ -1,13 +1,17 @@
 // A save without a picture shows what it is (lane KC1): a note its own words, a link its title
-// and site, a file or a frameless video its name and type, as quiet text on the card's ground.
+// and site, a file or a frameless video its name and type, as quiet text on the card's ground;
+// a save whose file is missing its name and that it is missing (lane CD1).
 // Every outside text passes the shared cleaner first; the words are only ever text, never markup.
 import type { Item, ItemKind } from "@squurl/api/types";
+import { keptAsFile } from "@squurl/data";
 import { cleanUntrustedText, Icon } from "@squurl/ui";
+import { FileQuestion } from "lucide-react";
 import type { ReactElement } from "react";
 import type { GridWords } from "../grid/index.ts";
 import { middle, siteOf } from "./address.ts";
 import { byteWords, kindWords } from "./details.ts";
 import { cleanName, itemLabel, itemName } from "./labels.ts";
+import { CARD_FILE_MISSING } from "./messages.ts";
 import { KIND_ICONS } from "./ShellToolbar.tsx";
 import type { CardSize } from "./views.ts";
 
@@ -58,13 +62,18 @@ function compute(item: Item): CardText | null {
     const title = itemName(item) || itemLabel(item);
     return { kind: "link", glyph: item.kind, title, site: url ? siteOf(url) : "" };
   }
+  return fileText(item);
+}
+
+/** A save kept as a file, by its name, kind, type and size (a missing picture's card too). */
+function fileText(item: Item): CardText {
   // Whole here (not `fileWords`, which cuts its end): the card cuts the middle, to its width.
   const name = itemName(item) || itemLabel(item);
   const meta = [kindWords(item), item.byteSize !== undefined ? byteWords(item.byteSize) : ""];
   return { kind: "file", glyph: item.kind, name, meta: meta.filter(Boolean).join(" · ") };
 }
 
-/** The one line of a Small card: the title, else the address, else the file name, else the note. */
+/** A card's name in one line: the title, else the address, else the file name, else the note. */
 export function oneLine(t: CardText): string {
   if (t.kind === "note") return t.title || (t.text.split("\n", 1)[0] ?? "");
   return t.kind === "link" ? t.title : t.name;
@@ -76,6 +85,11 @@ const CLEAR = 48;
 const LINE = 20;
 /** A body character's width, on the wide side, so a name cut to fit never needs the clamp too. */
 const CHAR_W = 7.5;
+/** The glyph's row at a card's top, and the least room between it and the words at the foot. */
+const GLYPH = 20;
+const GLYPH_GAP = 8;
+/** A meta line (caption type) and the gap over it. */
+const META = 16 + 4;
 
 /** Whole body lines that fit a card `h` high below `used` px of other words. */
 export function linesFor(h: number, clear: boolean, used = 0): number {
@@ -87,31 +101,45 @@ export function nameFor(name: string, w: number, lines = 2): string {
   return middle(name, Math.max(8, Math.floor((w - 2 * PAD) / CHAR_W)) * lines);
 }
 
-/** The Small row's glyph, its gap and the tick's clear at the row's end. */
-const SMALL_GLYPH = 16 + 6 + 16;
+/** The name lines of a file's card: one at Small, two at Medium and Large. */
+const nameLines = (size: CardSize): number => (size === "small" ? 1 : 2);
 
+/**
+ * The height of a card with no picture to keep (lane CD1), the grid's `plainHeight`: its glyph,
+ * its name and its line, and no more, with the bottom kept clear where the view shows captions.
+ * Medium and Large keep a little more room between the glyph and the words than Small.
+ */
+export function plainHeight(size: CardSize, clear: boolean): number {
+  const between = size === "small" ? GLYPH_GAP : GLYPH_GAP + 4;
+  return PAD + GLYPH + between + nameLines(size) * LINE + META + (clear ? CLEAR : PAD);
+}
+
+/** A link's title lines: as many as the card holds over its site, up to three (four at Large). */
+function titleLines(size: CardSize, h: number, clear: boolean, site: boolean): number {
+  const most = size === "large" ? 4 : 3;
+  return Math.min(most, linesFor(h, clear, GLYPH + GLYPH_GAP + (site ? META : 0)));
+}
+
+/**
+ * The words of a card without a picture (lane CD1): a file, a link or a missing file stands its
+ * glyph at the card's top and its words at its foot, so the card is composed at every size; a note
+ * is its own words from the top.
+ */
 function Words({
   t,
   size,
   w,
   h,
   clear,
+  missing,
 }: {
   t: CardText;
   size: CardSize;
   w: number;
   h: number;
   clear: boolean;
+  missing: boolean;
 }): ReactElement {
-  if (size === "small") {
-    return (
-      <div className="sq-card-words-row">
-        <Icon icon={KIND_ICONS[t.kind === "note" ? "note" : t.glyph]} size={16} />
-        {/* A file keeps its extension here too: its middle is cut to the one line. */}
-        <span>{t.kind === "file" ? nameFor(t.name, w - SMALL_GLYPH, 1) : oneLine(t)}</span>
-      </div>
-    );
-  }
   if (t.kind === "note") {
     const lines = linesFor(h, clear, t.title ? LINE : 0);
     return (
@@ -129,32 +157,47 @@ function Words({
       </>
     );
   }
+  const glyph = (
+    <div className="sq-card-words-glyph">
+      <Icon icon={missing ? FileQuestion : KIND_ICONS[t.glyph]} size={16} />
+    </div>
+  );
   if (t.kind === "link") {
     return (
       <>
-        <div className="sq-card-words-title" data-lines="2">
-          {t.title}
-        </div>
-        {t.site ? (
-          <div className="sq-card-words-meta">
-            <Icon icon={KIND_ICONS[t.glyph]} size={12} />
-            <span>{t.site}</span>
+        {glyph}
+        <div className="sq-card-words-end">
+          <div
+            className="sq-card-words-title"
+            data-lines="2"
+            style={{ WebkitLineClamp: titleLines(size, h, clear, t.site !== "") }}
+          >
+            {t.title}
           </div>
-        ) : null}
+          {t.site ? (
+            <div className="sq-card-words-meta">
+              <span>{t.site}</span>
+            </div>
+          ) : null}
+        </div>
       </>
     );
   }
+  const lines = nameLines(size);
+  const meta = missing ? CARD_FILE_MISSING : t.meta;
   return (
     <>
-      <div className="sq-card-words-glyph">
-        <Icon icon={KIND_ICONS[t.glyph]} size={16} />
-      </div>
-      <div className="sq-card-words-name">{nameFor(t.name, w)}</div>
-      {t.meta ? (
-        <div className="sq-card-words-meta">
-          <span>{t.meta}</span>
+      {glyph}
+      <div className="sq-card-words-end">
+        <div className="sq-card-words-name" style={{ WebkitLineClamp: lines }}>
+          {nameFor(t.name, w, lines)}
         </div>
-      ) : null}
+        {meta ? (
+          <div className="sq-card-words-meta">
+            <span>{meta}</span>
+          </div>
+        ) : null}
+      </div>
     </>
   );
 }
@@ -164,16 +207,25 @@ const made: Record<CardSize, WeakMap<Item, GridWords | null>> = {
   medium: new WeakMap(),
   large: new WeakMap(),
 };
+const madeMissing: Record<CardSize, WeakMap<Item, GridWords | null>> = {
+  small: new WeakMap(),
+  medium: new WeakMap(),
+  large: new WeakMap(),
+};
 
-/** The grid's words for a record at a card size: null for an image or a GIF. */
-export function cardWordsOf(item: Item, size: CardSize): GridWords | null {
-  const cache = made[size];
+/**
+ * The grid's words for a record at a card size: null for an image or a GIF. A save kept as a file
+ * whose file is `missing` always shows its words, which say so (lane CD1): its card is plain.
+ */
+export function cardWordsOf(item: Item, size: CardSize, missing = false): GridWords | null {
+  const gone = missing && keptAsFile(item);
+  const cache = (gone ? madeMissing : made)[size];
   let words = cache.get(item);
   if (words === undefined) {
-    const t = cardText(item);
+    const t = gone ? fileText(item) : cardText(item);
     words = t && {
-      always: t.kind === "note",
-      render: (w, h, clear) => <Words t={t} size={size} w={w} h={h} clear={clear} />,
+      always: gone || t.kind === "note",
+      render: (w, h, clear) => <Words t={t} size={size} w={w} h={h} clear={clear} missing={gone} />,
     };
     cache.set(item, words);
   }

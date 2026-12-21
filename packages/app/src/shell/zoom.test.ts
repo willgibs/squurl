@@ -39,20 +39,20 @@ describe("opening view", () => {
   it.each([
     // name, size, scale, x, y
     [
-      "a poster at Fit, centered in the stage (as drawn: 142 from the left)",
+      "a poster at Fit, centered in the stage, its top clear of the controls (149 from the left)",
       POSTER,
-      0.327,
-      142.4,
-      48,
+      0.319,
+      148.8,
+      64,
     ],
-    ["a tall page at the width that fits, from its top", TALLPAGE, 0.6085, 48, 48],
+    ["a tall page at the width that fits, from under the controls", TALLPAGE, 0.6085, 48, 64],
     ["a 32 px icon at 800%, centered (as drawn: 276, 247)", ICON, 8, 276, 247],
     ["a wide panorama at Fit", WIDE, 0.1187, 48, 315.7],
     ["a small item at the largest whole-number zoom that fits: 100%", SMALL, 1, 154, 175],
     ["a 1 by 1 file at 800%", { w: 1, h: 1 }, 8, 400, 371],
-    ["an unsized item as a square that fills the stage, not a dot", { w: 0, h: 0 }, 0.6387, 77, 48],
-    ["a broken size as the same square", { w: Number.NaN, h: 10 }, 0.6387, 77, 48],
-    ["1 by 4,000 at 100% from its top", { w: 1, h: 4000 }, 1, 403.5, 48],
+    ["an unsized item as a square that fills the stage, not a dot", { w: 0, h: 0 }, 0.623, 85, 64],
+    ["a broken size as the same square", { w: Number.NaN, h: 10 }, 0.623, 85, 64],
+    ["1 by 4,000 at 100% from under the controls", { w: 1, h: 4000 }, 1, 403.5, 64],
     ["20,000 by 20 at Fit", { w: 20000, h: 20 }, 0.0356, 48, 374.6],
   ] as const)("%s", (_name, n, k, x, y) => {
     expect(round(openingView(n, S))).toEqual({ k, x, y });
@@ -75,18 +75,18 @@ describe("opening view", () => {
 
   it("Fit never enlarges", () => {
     expect(fitScale(ICON, S)).toBe(1);
-    expect(fitScale(POSTER, S)).toBeCloseTo(0.327, 4);
+    expect(fitScale(POSTER, S)).toBeCloseTo(0.319, 4);
   });
 });
 
 describe("zoom steps", () => {
   it.each([
-    ["in from Fit skips a stop too close to it", POSTER, 0.327, 1, 0.5],
-    ["out from 50% goes to Fit", POSTER, 0.5, -1, 0.327],
+    ["in from Fit skips a stop too close to it", POSTER, 0.319, 1, 0.5],
+    ["out from 50% goes to Fit", POSTER, 0.5, -1, 0.319],
     ["in from 100%", POSTER, 1, 1, 1.5],
     ["out from 150%", POSTER, 1.5, -1, 1],
     ["in at 800% stays", POSTER, 8, 1, 8],
-    ["out at Fit stays", POSTER, 0.327, -1, 0.327],
+    ["out at Fit stays", POSTER, 0.319, -1, 0.319],
     ["in between stops goes to the next", POSTER, 0.8, 1, 1],
     ["a tall page steps through Fit width", TALLPAGE, 0.5, 1, 0.6085],
   ] as const)("%s", (_name, n, k, dir, want) => {
@@ -109,7 +109,7 @@ describe("zoom about a point", () => {
   it("clamps the scale to Fit and 800%", () => {
     const v = fitView(POSTER, S);
     expect(zoomAbout(v, 50, { x: 0, y: 0 }, POSTER, S).k).toBe(MAX_ZOOM);
-    expect(zoomAbout(v, 0.01, { x: 0, y: 0 }, POSTER, S).k).toBeCloseTo(0.327, 4);
+    expect(zoomAbout(v, 0.01, { x: 0, y: 0 }, POSTER, S).k).toBeCloseTo(0.319, 4);
   });
 });
 
@@ -119,7 +119,7 @@ describe("the limits of moving", () => {
     ["left until the right edge is 48 inside the stage", -9999, 0, -840, -500],
     ["right until the left edge is 48 inside", 9999, 0, 48, -500],
     ["up until the bottom edge is 48 inside", 0, -9999, -400, -1298],
-    ["down until the top edge is 48 inside", 0, 9999, -400, 48],
+    ["down until the top edge is 64 inside, clear of the controls", 0, 9999, -400, 64],
   ] as const)("%s", (_name, dx, dy, x, y) => {
     const v = moveBy(at100, dx, dy, POSTER, S);
     expect([v.x, v.y]).toEqual([x, y]);
@@ -146,7 +146,7 @@ describe("the limits of moving", () => {
 
 describe("the capsule's readout", () => {
   it.each([
-    ["Fit", POSTER, 0.327, { on: "fit" }],
+    ["Fit", POSTER, 0.319, { on: "fit" }],
     ["100%", POSTER, 1, { on: "100" }],
     ["between Fit and 100%", POSTER, 0.5, { on: "readout", text: "50%", after: false }],
     ["after 100%", POSTER, 2, { on: "readout", text: "200%", after: true }],

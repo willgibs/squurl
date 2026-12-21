@@ -182,7 +182,9 @@ async function drive(show: Show, ids: Record<Case, ItemID>): Promise<void> {
     window.__squurlShell?.grid?.controller.setSelection(Selection.of([ids.link, ids.file]));
     await until(() => cardOf(ids.link)?.querySelector(".sq-grid-tick"));
   }
-  if (show === "missing") await until(() => cardOf(ids.file)?.querySelector(".sq-grid-missing"));
+  // A missing file says so in its words, with no mark (lane CD1).
+  if (show === "missing")
+    await until(() => cardOf(ids.file)?.matches("[data-missing][data-words]"));
   if (show === "trash") {
     const c = await until(() => cardOf(ids.file));
     c.dataset.preview = "hover";
