@@ -116,6 +116,29 @@ export function linesFor(h: number, clear: boolean, used = 0, line = TYPE.small.
 }
 
 /**
+ * The least of a cut note's next line that shows under its whole lines, fading out, as a share of
+ * a line (lane NS1): less, and the line's tops read as clipped rather than fading.
+ */
+const FADE_MIN = 0.7;
+
+/**
+ * A note's words in a card `h` high below `used` px of other words (lane NS1): the whole `lines`
+ * that fit, and under them room, into the card's bottom inset, where words past them fade out. A
+ * note that fits ends above that room, so only a note longer than its card shows its next line
+ * fading, and none ends in an ellipsis. `height` is the words' box: the lines and that room.
+ */
+export function noteBox(
+  h: number,
+  clear: boolean,
+  used = 0,
+  line = TYPE.small.line,
+): { lines: number; height: number } {
+  const room = h - (clear ? CLEAR : PAD) - used;
+  const lines = Math.max(1, Math.floor((room - Math.ceil(FADE_MIN * line)) / line));
+  return { lines, height: lines * line + Math.max(0, Math.min(line, room - lines * line)) };
+}
+
+/**
  * A file name cut in its middle to about `lines` lines of a card `w` wide in `px` type: its
  * extension stays. A character is counted wide (7.5 px at 13 px), so a cut name never needs the
  * clamp too.
@@ -190,7 +213,8 @@ function Body({
 }): ReactElement {
   const line = TYPE[size].line;
   if (t.kind === "note") {
-    const lines = linesFor(h, clear, t.title ? line : 0, line);
+    const box = noteBox(h, clear, t.title ? line : 0, line);
+    const style = { height: box.height, "--sq-card-words-solid": `${box.lines * line}px` };
     return (
       <>
         {t.title ? <div className="sq-card-words-title">{t.title}</div> : null}
@@ -198,7 +222,7 @@ function Body({
           <div
             className="sq-card-words-text"
             data-first={t.title ? undefined : ""}
-            style={{ WebkitLineClamp: lines }}
+            style={style as CSSProperties}
           >
             {t.text}
           </div>

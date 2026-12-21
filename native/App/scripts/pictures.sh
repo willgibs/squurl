@@ -124,6 +124,19 @@ json.dump({
     "collections": [{"name": "Posters"}, {"name": "Pattern"}, {"name": "Tilework", "parent": "Pattern"}],
     "note": "Looking for a warmer red for the spring poster: somewhere between brick and vermilion. "
             "The woodblock prints have it; try those before the swatch book.",
+    # Notes of three more lengths (lane NS1), so the grid shows a note's card by its length.
+    "noteShort": "Try the brick red from the woodblock prints.",
+    "noteParagraph": "Spacing for the catalogue: keep the captions at the body size and in the "
+                     "lighter weight, so the pictures carry the page. Margins wider at the foot "
+                     "than at the head, and the running heads small and quiet.",
+    "noteLong": "Notes from the print room visit.\n\nThe woodblock reds are not one red: the early "
+                "sheets lean towards brick, the later ones towards vermilion, and the difference is "
+                "mostly the paper showing through. Ask whether we can photograph two sheets side by "
+                "side under the same light.\n\nFor the poster, start from the brick and warm it only "
+                "where the type sits. The swatch book's nearest match is too orange on screen but "
+                "close in print, so proof it before deciding.\n\nThings to bring next time: the grey "
+                "card, the small loupe, a list of the sheet numbers we liked, and the measurements of "
+                "the frame, so the crops can be planned before the scans come back.",
     "link": "https://example.com/type-specimens", "linkTitle": "Type specimens to revisit",
     "linkBare": "https://example.org/notes/grids-and-margins",
     "pdf": pdf, "unknown": unknown, "duplicate": path(chosen[0]), "removed": path(spare),

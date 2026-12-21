@@ -109,12 +109,37 @@ test("every card without a picture shows its words inside it, on the fill, named
     "Video · AVI · 117 KB",
   );
   // The file nobody could measure (0 by 0) is a plain card, its words' height at Medium (115 px:
-  // lane CD1), and so is a link with no picture (lane LS1); the video keeps its own 16 by 9.
-  for (const plain of ["file", "link", "linkBare"] as const) {
+  // lane CD1), and so is a link with no picture (lane LS1) and a note of a word, which the core
+  // sizes by its length (lane NS1); the long note is 4 by 3, the video keeps its own 16 by 9.
+  for (const plain of ["file", "link", "linkBare", "noteWord"] as const) {
     expect(Math.round((await boxOf(await card(page, plain))).h)).toBe(115);
   }
+  const long = await boxOf(await card(page, "note"));
+  expect(Math.abs(long.w / long.h - 4 / 3)).toBeLessThan(0.02);
   const video = await boxOf(await card(page, "video"));
   expect(Math.abs(video.w / video.h - 16 / 9)).toBeLessThan(0.02);
+  // The long note's words run on past its last whole line into the room under it, where they fade
+  // out (no ellipsis); the word ends above that room, so nothing of it fades.
+  const words = async (which: Case) =>
+    (await card(page, which)).locator(".sq-card-words-text").evaluate((el) => {
+      const style = getComputedStyle(el);
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      return {
+        solid: Number.parseFloat(style.getPropertyValue("--sq-card-words-solid")),
+        box: el.clientHeight,
+        text: range.getBoundingClientRect().height,
+        mask: style.maskImage || style.webkitMaskImage,
+        clamp: style.webkitLineClamp,
+      };
+    });
+  const cut = await words("note");
+  expect(cut.mask).toContain("gradient");
+  expect(cut.clamp).toBe("none");
+  expect(cut.box - cut.solid).toBeGreaterThanOrEqual(15); // 0.7 of Medium's 21 px line
+  expect(cut.text).toBeGreaterThan(cut.box);
+  const whole = await words("noteWord");
+  expect(whole.text).toBeLessThanOrEqual(whole.solid);
 });
 
 test("a Small card stands its kind's glyph at the top and its words at the foot", async ({

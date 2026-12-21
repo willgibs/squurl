@@ -244,6 +244,8 @@ extension ShellPictures {
             [ids.pdf] = await add([{ kind: "file", path: s.pdf }], "a PDF");
             [ids.file] = await add([{ kind: "file", path: s.unknown }], "a file of an unknown type");
             [ids.removed] = await add([{ kind: "file", path: s.removed, title: "Lost original" }], "the save whose file is removed");
+            // Newer than the other saves without a picture, so the grid's first screen shows them.
+            await add([s.noteLong, s.noteParagraph, s.noteShort].map((text) => ({ kind: "note", text })), "notes of three lengths");
           });
           if (kept) findings.push(`${kept}, with the grid scrolled down`);
           await P.toTop();

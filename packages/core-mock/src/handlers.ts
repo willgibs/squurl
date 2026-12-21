@@ -32,6 +32,7 @@ import { fakeFetch } from "./fetch.ts";
 import { base64Bytes, contentHash, textBytes } from "./ids.ts";
 import type { Context, MockLibrary } from "./library.ts";
 import { extOf, kindOfExt, mimeOfExt, probeData } from "./media.ts";
+import { layoutSize } from "./noteSize.ts";
 import { prefixUnits, sentence, touchedBy, touchedItemIds } from "./sentences.ts";
 import {
   type ActivityRow,
@@ -57,6 +58,12 @@ const clean = (s: string | null | undefined): string | undefined => {
 };
 
 // Views ----------------------------------------------------------------------
+
+/** An item's layout row: a note sized by its length, as the real core answers (lane NS1). */
+function layoutRow(row: ItemRow): LayoutRow {
+  const { width, height } = layoutSize(row);
+  return [row.id, width, height, row.color ?? null];
+}
 
 function itemView(lib: MockLibrary, row: ItemRow): Item {
   const tags = lib.tables.item_tag
@@ -86,6 +93,7 @@ function itemView(lib: MockLibrary, row: ItemRow): Item {
   } = row;
   return {
     ...rest,
+    ...layoutSize(row),
     ...(capturedAt !== undefined ? { capturedAt: iso(capturedAt) } : {}),
     addedAt: iso(addedAt),
     updatedAt: iso(updatedAt),
@@ -284,7 +292,7 @@ function itemsQuery(ctx: Context, p: ParamsOf<"items.query">): ResultOf<"items.q
   const more = start >= 0 && start + limit < all.length;
   return {
     total: all.length,
-    rows: page.map(({ row }): LayoutRow => [row.id, row.width, row.height, row.color ?? null]),
+    rows: page.map(({ row }): LayoutRow => layoutRow(row)),
     cursor: more && last ? `${lib.epoch}.${queryId}.${last.key[0].join("~")}.${last.key[1]}` : null,
   };
 }
@@ -358,6 +366,7 @@ function describe(input: AddInput): Omit<ItemRow, "id" | "addedAt" | "updatedAt"
         kind: "note",
         note: input.text,
         contentKey: `note:${contentHash(textBytes(input.text))}`,
+        // The real core's stored placeholder; a note is answered by its length (noteSize.ts).
         width: 800,
         height: 600,
         ...details,
@@ -1148,7 +1157,7 @@ export const handlers: Handlers = {
     found.sort((a, b) => a.distance - b.distance || (a.row.id < b.row.id ? -1 : 1));
     const nearest = found.slice(0, p.limit ?? SIMILAR_LIMIT_DEFAULT);
     return {
-      rows: nearest.map(({ row }): LayoutRow => [row.id, row.width, row.height, row.color ?? null]),
+      rows: nearest.map(({ row }): LayoutRow => layoutRow(row)),
       distances: nearest.map((n) => n.distance),
       state: pending ? "pending" : "ready",
     };

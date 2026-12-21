@@ -659,15 +659,18 @@
   text-overflow: ellipsis;
 }
 .sq-card-words-title[data-lines="2"],
-.sq-card-words-text,
 .sq-card-words-name {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   white-space: normal;
 }
+/* A note's words (lane NS1): its whole lines, then room where words past them fade out, so a note
+   longer than its card shows its next line going, and none is cut by an ellipsis. A note that fits
+   ends above the room, and nothing of it fades (cardWords.tsx noteBox gives both heights). */
 .sq-card-words-text {
   white-space: pre-line;
+  mask-image: linear-gradient(#000 var(--sq-card-words-solid, 100%), transparent);
 }
 .sq-card-words-text[data-first] {
   padding-inline-end: 16px;
