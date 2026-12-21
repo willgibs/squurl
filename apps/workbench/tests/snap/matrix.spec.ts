@@ -1,5 +1,6 @@
 import { existsSync, unlinkSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
+import { still } from "../helpers/still.ts";
 import { listStories, openStory, type Scheme, type StoryEntry } from "../helpers/story.ts";
 
 // Every story x scheme, each drawn with full motion and again with reduced motion. Baselines:
@@ -30,17 +31,6 @@ async function open(page: Page, story: StoryEntry, scheme: Scheme): Promise<void
   if (!story.tags.includes("snap-controls-receded")) await keepControls(page);
 }
 
-/** Takes pictures as `toHaveScreenshot` does until two in a row agree, and returns the last. */
-async function still(page: Page): Promise<Buffer> {
-  const capture = () => page.screenshot({ ...shot, caret: "hide", scale: "css" });
-  let last = await capture();
-  for (;;) {
-    const next = await capture();
-    if (next.equals(last)) return next;
-    last = next;
-  }
-}
-
 // A story that takes long to open (`snap-slow`) runs first, so that it does not end the run alone.
 const slow = (s: StoryEntry) => (s.tags.includes("snap-slow") ? 0 : 1);
 const stories = listStories()
@@ -68,14 +58,14 @@ for (const story of stories) {
 
         await open(page, story, scheme);
         await expect(page).toHaveScreenshot(full, shot);
-        const fullBytes = updating ? await still(page) : undefined;
+        const fullBytes = updating ? await still(page, `${story.id} ${scheme}`) : undefined;
 
         // Opened again, so what reads the preference once on mount reads it too.
         await page.emulateMedia({ reducedMotion: "reduce" });
         await open(page, story, scheme);
         if (updating) {
           // Byte for byte: a picture that differs only below the threshold keeps its own baseline.
-          if (!(await still(page)).equals(fullBytes as Buffer)) {
+          if (!(await still(page, `${story.id} ${scheme} reduced`)).equals(fullBytes as Buffer)) {
             await expect(page).toHaveScreenshot(reduced, shot);
           } else if (existsSync(reducedPath)) unlinkSync(reducedPath);
         } else if (existsSync(reducedPath)) {
