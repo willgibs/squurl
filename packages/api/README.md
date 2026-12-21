@@ -688,7 +688,9 @@ nobody started: it is recorded under the app's own client, is told apart by its 
 a batch of its own (it never joins a person's batch). An activity is removed only when it is
 itself older than thirty days: a younger undo of a removed activity stays in `history.list`, so
 `undoes` and `undoneBy` may name an activity that is no longer kept. A removed activity is
-NOT_FOUND to `history.undo`, and so is an undo (or an undo of an undo) that names one. In the change feed a deletion is `op: "delete"` on
+NOT_FOUND to `history.undo`, and so is an undo (or an undo of an undo) that names one. The files of
+an undone add stay in the library folder for a redo, and are removed with the last activity that
+names the item. In the change feed a deletion is `op: "delete"` on
 entity `item` (and on its tags and memberships); the item's earlier rows leave the feed then, and
 the marker itself after `ACTIVITY_KEEP_DAYS`. A cursor older than a removed marker gets
 CURSOR_EXPIRED: resync from scratch.
