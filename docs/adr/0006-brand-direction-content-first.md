@@ -15,7 +15,7 @@ Direction C is the basis for the interface. The principles in `docs/design/princ
 ## Consequences
 
 - The dither motifs (dithered fades, dither-in loading, the dither theme switch, pixel numerals) leave the interface. Images load with a blur-up; the theme switch is a plain crossfade.
-- The dither kit spike is kept as research. It may still serve brand moments outside the interface, such as the app icon or the site.
+- The dither kit spike is kept as research, at the tag `spikes-archive` (`spikes/dither/` and `docs/spikes/dither.md`). It may still serve brand moments outside the interface, such as the app icon or the site.
 - The pixel acorn stays as the mark. (Replaced by 0013: the mark is the S.)
 - Interface names default to plain words (Library, Collections, Boards, Inbox, Rediscover). API and code identifiers were always plain, so the API contract is not affected.
 - Token architecture is unchanged: direction and scheme are switched on the root, and components never branch on direction.

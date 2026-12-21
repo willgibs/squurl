@@ -49,31 +49,6 @@ export const timing = {
   toastTimeout: 5000,
 } as const;
 
-export type DurationName = keyof typeof duration;
-
-export interface Motion {
-  ease: typeof ease;
-  duration: Record<DurationName, number>;
-  distance: Record<keyof typeof distance, number>;
-  scale: Record<keyof typeof scale, number>;
-}
-
-/** Motion values with Reduce Motion applied: every move becomes a short crossfade. */
-export function motionFor(reduced: boolean): Motion {
-  if (!reduced) return { ease, duration, distance, scale };
-  const d = Object.fromEntries(Object.keys(duration).map((k) => [k, duration.reduced])) as Record<
-    DurationName,
-    number
-  >;
-  d.agentMove = 0;
-  return {
-    ease,
-    duration: d,
-    distance: { liftHover: 0, riseBar: 0, shiftPanel: 0 },
-    scale: { paletteFrom: 1, tickFrom: 1 },
-  };
-}
-
 /** True when the root forces reduced motion, or the system asks for it and the root does not opt out. */
 export function prefersReducedMotion(root: HTMLElement = document.documentElement): boolean {
   const forced = root.dataset.motion;

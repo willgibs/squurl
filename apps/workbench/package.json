@@ -7,7 +7,6 @@
     "storybook": "storybook dev -p 6006 --no-open --disable-telemetry",
     "build": "storybook build --disable-telemetry",
     "snap": "playwright test --project=snap",
-    "film": "playwright test --project=film",
     "test:ui": "playwright test --project=interaction-webkit --project=interaction-chromium",
     "bench": "playwright test --project=bench --workers=1"
   },
@@ -17,7 +16,6 @@
     "@squurl/core-client": "workspace:*",
     "@squurl/core-mock": "workspace:*",
     "@squurl/data": "workspace:*",
-    "@squurl/dither": "workspace:*",
     "@squurl/tokens": "workspace:*",
     "@squurl/ui": "workspace:*",
     "react": "19.3.1",

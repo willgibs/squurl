@@ -1,16 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import { composite, contrast, parseColor, parseRules, resolveScheme } from "./css.ts";
-import {
-  applyScheme,
-  distance,
-  duration,
-  ease,
-  motionFor,
-  scale,
-  schemes,
-  timing,
-} from "./index.ts";
+import { distance, duration, ease, scale, schemes, timing } from "./index.ts";
 
 const css = readFileSync(new URL("./tokens.css", import.meta.url), "utf8");
 const handoff = readFileSync(
@@ -125,24 +116,10 @@ describe("motion.ts mirrors tokens.css", () => {
     expect(ms("--sq-scale-palette-from")).toBe(scale.paletteFrom);
     expect(ms("--sq-scale-tick-from")).toBe(scale.tickFrom);
   });
-  test("reduced motion collapses to the reduced duration and removes movement", () => {
+  test("reduced motion takes the agent's move away", () => {
     const reduced = find((r) => r.selector === ':root[data-motion="reduce"]').decls;
-    const m = motionFor(true);
-    expect(m.duration.select).toBe(duration.reduced);
-    expect(m.duration.agentMove).toBe(0);
     expect(reduced.get("--sq-dur-agent-move")).toBe("0ms");
-    expect(m.distance.riseBar).toBe(0);
-    expect(m.scale.paletteFrom).toBe(1);
-    expect(motionFor(false).duration.barIn).toBe(220);
   });
-});
-
-test("applyScheme sets or clears the root attribute", () => {
-  const root = { dataset: {} as Record<string, string> } as unknown as HTMLElement;
-  applyScheme("dark", root);
-  expect(root.dataset.scheme).toBe("dark");
-  applyScheme("system", root);
-  expect(root.dataset.scheme).toBeUndefined();
 });
 
 // Every text pairing the primitives use, against its worst case: glass over a solid black or

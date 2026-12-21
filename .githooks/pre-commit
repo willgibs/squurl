@@ -7,7 +7,6 @@ web=()
 swift=()
 while IFS= read -r -d '' f; do
   case "$f" in
-    spikes/*) ;;
     *.ts | *.tsx | *.js | *.mjs | *.cjs | *.json | *.jsonc | *.css) web+=("$f") ;;
   esac
   case "$f" in

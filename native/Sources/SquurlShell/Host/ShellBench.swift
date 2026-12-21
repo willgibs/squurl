@@ -198,7 +198,7 @@ import WebKit
         return (failed == 0 ? times : [], failed == 0 ? "" : "\(failed) searches failed")
     }
 
-    /// The spike's twelve named picks (spikes/color-nearness, main.swift); the library's four
+    /// The spike's twelve named picks (docs/spikes/color-nearness.md); the library's four
     /// most common colors make them sixteen, as the spike's four most common entries did.
     static let namedPicks = [
         0xE5352B, 0xF28C28, 0xF2C94C, 0x3FA34D, 0x2A9D8F, 0x2F6FDE, 0x7B4BC4, 0xE86FA7, 0x8B5E3C,

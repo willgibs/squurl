@@ -137,9 +137,6 @@ importers:
       '@squurl/data':
         specifier: workspace:*
         version: link:../../packages/data
-      '@squurl/dither':
-        specifier: workspace:*
-        version: link:../../packages/dither
       '@squurl/tokens':
         specifier: workspace:*
         version: link:../../packages/tokens
@@ -290,16 +287,11 @@ importers:
         specifier: workspace:*
         version: link:../core-mock
 
-  packages/dither: {}
-
   packages/tokens:
     devDependencies:
       '@types/node':
         specifier: 22.20.5
         version: 22.20.5
-      tailwindcss:
-        specifier: 4.3.5
-        version: 4.3.5
 
   packages/ui:
     dependencies:
@@ -2187,9 +2179,6 @@ packages:
     resolution: {integrity: sha512-ot0WnXS9fgdkgIcePe6RHNk1WA8+muPa6cSjeR3V8K27q9BB1rTE3R1p7Hv0z1ZyAc8s6Vvv8DIyWf681MAt0w==}
     engines: {node: '>= 0.4'}
 
-  tailwindcss@4.3.5:
-    resolution: {integrity: sha512-FcQk9BuffmEHJP2G0XmB2SplU1aLTI7j07Kunk+U74Ny+XiWOtzXz9aujFZ/avntw1e2cOv/3PkgzflQ7gX2vQ==}
-
   tasuku@2.3.0:
     resolution: {integrity: sha512-9Jtk+XAnttslCw4i9RceSZGr2PT5TLn0vUyWnoP2SdlSYzkiYRY6kB5qnPi5IQ/Em8e4oBow1rpaA39iijTIrA==}
 
@@ -4043,8 +4032,6 @@ snapshots:
   superlock@1.4.14: {}
 
   supports-preserve-symlinks-flag@1.0.0: {}
-
-  tailwindcss@4.3.5: {}
 
   tasuku@2.3.0: {}
 

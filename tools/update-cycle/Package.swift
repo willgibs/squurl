@@ -1,5 +1,5 @@
 // swift-tools-version: 6.2
-// Spike UP0: one whole Sparkle 2 update, from 0.0.1 to 0.0.2, on a self-signed identity.
+// One whole Sparkle 2 update, from 0.0.1 to 0.0.2, on a self-signed identity.
 // Standalone, not part of the workspace. See docs/spikes/updates-and-signing.md.
 import PackageDescription
 

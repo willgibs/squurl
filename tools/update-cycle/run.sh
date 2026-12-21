@@ -1,5 +1,5 @@
 #!/bin/bash
-# Spike UP0: one whole Sparkle 2 update, 0.0.1 to 0.0.2, signed with one throwaway self-signed
+# One whole Sparkle 2 update, 0.0.1 to 0.0.2, signed with one throwaway self-signed
 # identity, from an EdDSA-signed feed on 127.0.0.1. Prints PASS, FAIL or NEEDS HANDS per
 # measurement (a) to (g). Everything it makes lives in one `mktemp -d` folder that a trap
 # removes, with the keychain file, the server, the disk image and the app's own leftovers.

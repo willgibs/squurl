@@ -381,7 +381,7 @@ rows:
     reference: "Drag out of the app as a native file"
     lane: shell
     status: done
-    note: "Handed to the system 24 px past the window's edge (lane DO1). No script begins a drag session: the drop in Finder, a design tool and a browser, a return over the window, Escape and the look of the hand-off are a hand check for Will (docs/spikes/drag-out.md)."
+    note: "Handed to the system 24 px past the window's edge (lane DO1). No script begins a drag session: the drop in Finder, a design tool and a browser, a return over the window, Escape and the look of the hand-off are a hand check for Will."
     tests:
       - apps/workbench/tests/interaction/drag-out.spec.ts
       - packages/app/src/grid/drop.test.ts
