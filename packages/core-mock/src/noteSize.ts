@@ -43,7 +43,10 @@ export function noteSize(
   return { width: 800, height: n <= NOTE_SHAPE.middle ? 480 : 600 };
 }
 
-/** The size an item is laid out at: a note's by its length, anything else's stored size. */
+/**
+ * The size an item is laid out at: a note's by its length, anything else's stored size. Only the
+ * two numbers: item views spread this, and the row holds fields no client is given.
+ */
 export function layoutSize(row: {
   kind: string;
   note?: string | undefined;
@@ -51,5 +54,7 @@ export function layoutSize(row: {
   width: number;
   height: number;
 }): { width: number; height: number } {
-  return row.kind === "note" ? noteSize(row.note, row.title) : row;
+  return row.kind === "note"
+    ? noteSize(row.note, row.title)
+    : { width: row.width, height: row.height };
 }
