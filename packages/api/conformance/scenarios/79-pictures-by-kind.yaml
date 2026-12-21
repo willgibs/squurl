@@ -2,7 +2,7 @@ name: pictures by kind
 description: >-
   Every kind of save gets the pictures the real core makes for it: a picture, an animated GIF, a
   video, a PDF, a picture sent with no type, a document, a video kept by its name that will not
-  play, a link and a note. Once media.ready has named a save, items.get gives its kind, size and
+  play, a link, a note, and a HEIC, TIFF, BMP, AVIF and PSD picture. Once media.ready has named a save, items.get gives its kind, size and
   type, and items.media says whether it has a preview and an original, of what type and size.
 layer: core
 covers: [items.add, items.get, items.media]
@@ -83,6 +83,58 @@ steps:
     note: a video by its name that nothing here can play is kept, with no preview
     within: 120000
     expect: { event: { itemIds: { $contains: "${mkv}" } } }
+  - call: items.add
+    params:
+      inputs:
+        - kind: data
+          mime: image/heic
+          base64: AAAAJGZ0eXBoZWljAAAAAG1pZjFNaVBybWlhZk1pSEJoZWljAAABhm1ldGEAAAAAAAAAIWhkbHIAAAAAAAAAAHBpY3QAAAAAAAAAAAAAAAAAAAAAJGRpbmYAAAAcZHJlZgAAAAAAAAABAAAADHVybCAAAAABAAAADnBpdG0AAAAAAAEAAAAjaWluZgAAAAAAAQAAABVpbmZlAgAAAAABAABodmMxAAAAAOZpcHJwAAAAxWlwY28AAAATY29scm5jbHgAAgACAAaAAAAADGNsbGkAywBAAAAAFGlzcGUAAAAAAAAABgAAAAQAAAAJaXJvdAEAAAAQcGl4aQAAAAADCAgIAAAAcWh2Y0MBA3AAAACwAAAAAAAe8AD8/fj4AAALA6AAAQAXQAEMAf//A3AAAAMAsAAAAwAAAwAecCShAAEAI0IBAQNwAAADALAAAAMAAAMAHqAUIEHAnQ/iHuRZVNwICBgCogABAAlEAcBhcshEU2QAAAAZaXBtYQAAAAAAAAABAAEGgQIDBYaEAAAAHmlsb2MAAAAARAAAAQABAAAAAQAAAboAAABxAAAAAW1kYXQAAAAAAAAAgQAAAG0oAa+j04AO8Z0u05bdPBjIy0lgRaYvP/xpObq7KUSl91qn//19fSAah0oWwCUPosPJGtKqmzxPnWnyaveSzyFG13IQTSltosO0YZTIvs/30A9/qf0ro1XsyEQ4sl+efTamf86VeOYMum8yqjuA
+    save: { heic: result.outcomes.0.id }
+  - await: media.ready
+    note: a HEIC turned a quarter (irot) shows 4 by 6 from its 6 by 4 pixels
+    within: 120000
+    expect: { event: { itemIds: { $contains: "${heic}" }, variants: { $contains: large } } }
+  - call: items.add
+    params:
+      inputs:
+        - kind: data
+          mime: image/tiff
+          base64: SUkqAAgAAAAKAAABAwABAAAABQAAAAEBAwABAAAAAwAAAAIBAwADAAAAhgAAAAMBAwABAAAAAQAAAAYBAwABAAAAAgAAABEBBAABAAAAjAAAABIBAwABAAAABgAAABUBAwABAAAAAwAAABYBAwABAAAAAwAAABcBBAABAAAALQAAAAAAAAAIAAgACAAoFGRkFIygFLTcFNwYFAQoboxkbrSgbtzcbgQYbiwoyLRkyNygyATcyCwYyFQ=
+    save: { tiff: result.outcomes.0.id }
+  - await: media.ready
+    note: a TIFF whose Orientation tag turns it shows 3 by 5 from its 5 by 3 pixels
+    within: 120000
+    expect: { event: { itemIds: { $contains: "${tiff}" }, variants: { $contains: large } } }
+  - call: items.add
+    params:
+      inputs:
+        - kind: data
+          mime: image/bmp
+          base64: Qk2KAAAAAAAAADYAAAAoAAAAAwAAAPn///8BABgAAAAAAD8AAAAAAAAAAAAAAAAAAAAAAAAAZBQojBRktBSgAAAAjG4otG5k3G6gAAAAtMgo3MhkBMigAAAA3CIoBCJkLCKgAAAABHwoLHxkVHygAAAALNYoVNZkfNagAAAAVDAofDBkpDCgAAAA
+    save: { bmp: result.outcomes.0.id }
+  - await: media.ready
+    within: 120000
+    expect: { event: { itemIds: { $contains: "${bmp}" }, variants: { $contains: large } } }
+  - call: items.add
+    params:
+      inputs:
+        - kind: data
+          mime: image/avif
+          base64: AAAAIGZ0eXBhdmlmAAAAAE1pUHJhdmlmbWlhZm1pZjEAAAEhbWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAcGljdAAAAAAAAAAAAAAAAAAAAAAkZGluZgAAABxkcmVmAAAAAAAAAAEAAAAMdXJsIAAAAAEAAAAOcGl0bQAAAAAAAQAAACNpaW5mAAAAAAABAAAAFWluZmUCAAAAAAEAAGF2MDEAAAAAgWlwcnAAAABgaXBjbwAAABNjb2xybmNseAACAAIABoAAAAAMY2xsaQDLAEAAAAAUaXNwZQAAAAAAAAAIAAAABgAAAAlpcm90AAAAABBwaXhpAAAAAAMICAgAAAAMYXYxQ4EADAAAAAAZaXBtYQAAAAAAAAABAAEGgQIDBYaEAAAAHmlsb2MAAAAARAAAAQABAAAAAQAAAVEAAABWAAAAAW1kYXQAAAAAAAAAZhIACgwAAAABF6f/wIEBA0IyRBABkgAIIIIoPKy7C5UBydJevXqSg/m9pzBFsBQ4sRdWujVRp86bURt9hcmPE0qh3gfI8vG6wSrzP6RfeIvv/sEx+9Cx
+    save: { avif: result.outcomes.0.id }
+  - await: media.ready
+    within: 120000
+    expect: { event: { itemIds: { $contains: "${avif}" }, variants: { $contains: large } } }
+  - call: items.add
+    params:
+      inputs:
+        - kind: data
+          mime: image/vnd.adobe.photoshop
+          base64: OEJQUwABAAAAAAAAAAMAAAACAAAABwAIAAMAAAAAAAAAAAAAAAAAAChkoNwYVJAoZKDcGFSQFBQUFBQUFG5ubm5ubm5kjLTcBCxUjLTcBCxUfA==
+    save: { psd: result.outcomes.0.id }
+  - await: media.ready
+    within: 120000
+    expect: { event: { itemIds: { $contains: "${psd}" }, variants: { $contains: large } } }
   - call: items.add
     params:
       inputs:
@@ -233,3 +285,15 @@ steps:
           - { id: "${mkv}", width: 0, height: 0, mime: video/x-matroska }
         missing: ["${link}", "${note}"]
         pending: []
+  - call: items.get
+    params: { ids: ["${heic}", "${tiff}", "${bmp}", "${avif}", "${psd}"] }
+    note: HEIC, TIFF, BMP, AVIF and PSD are pictures sized by their headers, as ImageIO reads them, their orientation applied
+    expect:
+      result:
+        items:
+          - { kind: image, width: 4, height: 6, mime: image/heic }
+          - { kind: image, width: 3, height: 5, mime: image/tiff }
+          - { kind: image, width: 3, height: 7, mime: image/bmp }
+          - { kind: image, width: 8, height: 6, mime: image/avif }
+          - { kind: image, width: 7, height: 2, mime: image/vnd.adobe.photoshop }
+        missing: []
