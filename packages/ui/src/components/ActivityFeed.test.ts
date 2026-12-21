@@ -1,7 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { type ActivitySessionView, sessionWhen, undidWords, undoneWords } from "./ActivityFeed.tsx";
 import { changeWords } from "./activityWords.ts";
-import { lastUsed } from "./when.ts";
+import { lastUsed, timeOfDay } from "./when.ts";
 
 /** Friday 13 November 2026, 21:45 UTC. */
 const NOW = Date.UTC(2026, 10, 13, 21, 45);
@@ -115,5 +115,26 @@ describe("an undo in the feed (board R13-2 A)", () => {
     expect(undoneWords({ undone: "you", undoneAt: AT }, "UTC", "en-GB")[0]).toBe(
       "Undone by you at 21:50",
     );
+  });
+});
+
+describe("a list of thousands", () => {
+  it("makes a time's formatter once a draw, and splits no short text", async () => {
+    const formats = vi.spyOn(Intl, "DateTimeFormat");
+    const splits = vi.spyOn(Intl, "Segmenter");
+    const draw = () => {
+      for (let i = 0; i < 1000; i++) {
+        timeOfDay(NOW + i, "UTC", "en-US");
+        changeWords({ command: "tags.add", summary: `Tagged ${i} items with type` });
+      }
+    };
+    draw();
+    expect(formats).toHaveBeenCalledTimes(1);
+    // The next draw makes its own, so it follows a time zone changed since.
+    await Promise.resolve();
+    draw();
+    expect(formats).toHaveBeenCalledTimes(2);
+    expect(splits).not.toHaveBeenCalled();
+    vi.restoreAllMocks();
   });
 });
