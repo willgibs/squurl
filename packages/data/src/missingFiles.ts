@@ -22,8 +22,9 @@ const soon: Later = (fn) => void setTimeout(fn, 0);
 /**
  * The session's map of missing files. `want` with the records a view loaded: each save kept as a
  * file is asked about once, in calls of at most 50. It is asked again when its record changes
- * (a `changes` event), when a `media.ready` names it while it is missing, and on `recheck` (the
- * focused view's original failed, a host command refused it, or an add found it a duplicate).
+ * (a `changes` event), when a `media.ready` names it while it is missing, when its card's picture
+ * fails (`failed`), and on `recheck` (the focused view's original failed, a host command refused
+ * it, or an add found it a duplicate).
  * A failed ask marks nothing (it is asked again on the next of those). `getSnapshot` is the set of missing ids; it changes identity only when that set does.
  */
 export class MissingFiles {
@@ -84,6 +85,25 @@ export class MissingFiles {
       this.files.add(item.id);
       if (!this.answered.has(item.id) && !this.asking.has(item.id)) this.queued.add(item.id);
     }
+    this.flushSoon();
+  }
+
+  /**
+   * Saves whose picture failed to load: the file may have gone since it was asked about (the
+   * card shows its mark then, with no check of every file). Each kept as a file is asked about
+   * again soon, whatever the last answer was, in the same calls as `want`'s.
+   */
+  failed(items: Iterable<Pick<Item, "id" | "kind">>): void {
+    if (this.disposed) return;
+    for (const item of items) {
+      if (!keptAsFile(item)) continue;
+      this.files.add(item.id);
+      if (!this.asking.has(item.id)) this.queued.add(item.id);
+    }
+    this.flushSoon();
+  }
+
+  private flushSoon(): void {
     if (this.queued.size > 0 && !this.flushing) {
       this.flushing = true;
       this.later(() => {

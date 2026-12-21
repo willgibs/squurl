@@ -102,6 +102,8 @@ export interface MasonryGridProps<Id, R> {
    * shows them. Shown when `always`, when `imageOf` gives no address, or when its image failed.
    */
   wordsOf?(record: R): GridWords | null;
+  /** A card's picture failed to load (each address once): its file may have gone. */
+  onImageFailed?(id: Id): void;
   options?: Partial<Omit<GridOptions, "columns" | "reducedMotion">>;
   /** Defaults to the `prefers-reduced-motion` media query. */
   reducedMotion?: boolean;
@@ -351,6 +353,7 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
     onSelectionChange: (s) => propsRef.current.onSelectionChange?.(s),
     onFocusChange: (id) => propsRef.current.onFocusChange?.(id),
     onOpen: (id) => propsRef.current.onOpen?.(id),
+    onImageFailed: (id) => propsRef.current.onImageFailed?.(id),
     onProgress: (a, b) => propsRef.current.onProgress?.(a, b),
     onError: (e) => propsRef.current.onError?.(e),
   };

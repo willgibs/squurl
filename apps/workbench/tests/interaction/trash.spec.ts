@@ -279,6 +279,30 @@ async function askEmpty(page: Page): Promise<Locator> {
   return dialog;
 }
 
+test("emptied by keys, focus goes to the Trash in the sidebar and shows there", async ({
+  page,
+}) => {
+  await open(page, "open");
+  const dialog = await askEmpty(page);
+  await dialog.getByRole("button", { name: "Empty Trash", exact: true }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { name: "The Trash is empty" })).toBeVisible();
+  const trash = page.locator(".sq-shell-rail a[href='#trash']");
+  await expect(trash).toBeFocused();
+  expect(await trash.evaluate((el) => el.matches(":focus-visible"))).toBe(true);
+});
+
+test("emptied with the sidebar hidden, focus goes to the search field", async ({ page }) => {
+  await open(page, "open");
+  await page.getByRole("button", { name: "Hide Sidebar" }).click();
+  await expect(page.locator(".sq-shell[data-rail-hidden]")).toHaveCount(1);
+  const dialog = await askEmpty(page);
+  await dialog.getByRole("button", { name: "Empty Trash", exact: true }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { name: "The Trash is empty" })).toBeVisible();
+  await expect(page.getByRole("searchbox").or(page.getByRole("combobox")).first()).toBeFocused();
+});
+
 test("Cancel, Escape and Return on the Empty Trash question change nothing", async ({ page }) => {
   await open(page, "open");
   const before = await grid(page);
@@ -392,7 +416,7 @@ test("Cancel and Escape give focus back to what asked", async ({ page }) => {
   await expect.poll(() => focusAt(page)).toBe("grid");
 });
 
-test("focus stays in the grid when Restore, Delete Forever or Empty Trash take the focused card", async ({
+test("focus stays in the grid when Restore or Delete Forever take the focused card; Empty Trash gives it to the Trash row", async ({
   page,
 }) => {
   await open(page, "selection");
@@ -418,7 +442,8 @@ test("focus stays in the grid when Restore, Delete Forever or Empty Trash take t
   await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
   await dialog.getByRole("button", { name: "Empty Trash", exact: true }).press("Enter");
   await expect(page.getByRole("heading", { name: "The Trash is empty" })).toBeVisible();
-  await expect.poll(() => focusAt(page)).toBe("grid");
+  // The empty grid has nothing to show focus on (lane FC1).
+  await expect(page.locator(".sq-shell-rail a[href='#trash']")).toBeFocused();
 });
 
 test("a failure says why on one line, whatever the core's message holds", async ({ page }) => {

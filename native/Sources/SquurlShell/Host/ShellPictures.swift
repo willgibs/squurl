@@ -132,8 +132,8 @@ public enum ShellPictures {
     }
 
     /// Deletes the library's copy of `source` (found by its bytes), as a file lost from the
-    /// library folder would be.
-    private static func removeOriginal(matching source: URL, in library: URL) -> Bool {
+    /// library folder would be. The smoke check's removed file uses it too.
+    static func removeOriginal(matching source: URL, in library: URL) -> Bool {
         guard let want = try? Data(contentsOf: source),
             let files = FileManager.default.enumerator(
                 at: library.appending(path: "originals"), includingPropertiesForKeys: nil)
