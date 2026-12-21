@@ -214,6 +214,9 @@ describe("MissingFiles", () => {
     files.failed([rec(4)]);
     files.failed([rec(4)]);
     expect(calls.map((c) => c.ids)).toEqual([[id(1), id(2)], [id(1)], [id(4)]]);
+    // One known missing says nothing new when its picture fails again.
+    files.failed([rec(1)]);
+    expect(calls.map((c) => c.ids)).toEqual([[id(1), id(2)], [id(1)], [id(4)]]);
   });
 
   it("never lets an older answer overwrite a newer one", async () => {

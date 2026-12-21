@@ -92,14 +92,16 @@ export class MissingFiles {
   /**
    * Saves whose picture failed to load: the file may have gone since it was asked about (the
    * card shows its mark then, with no check of every file). Each kept as a file is asked about
-   * again soon, whatever the last answer was, in the same calls as `want`'s.
+   * again soon, whatever the last answer was, in the same calls as `want`'s, unless it is known
+   * missing: its picture failing then says nothing new (and a `media.ready` that names a file
+   * has already asked, so the reload it causes would ask twice).
    */
   failed(items: Iterable<Pick<Item, "id" | "kind">>): void {
     if (this.disposed) return;
     for (const item of items) {
       if (!keptAsFile(item)) continue;
       this.files.add(item.id);
-      if (!this.asking.has(item.id)) this.queued.add(item.id);
+      if (!this.asking.has(item.id) && !this.missing.has(item.id)) this.queued.add(item.id);
     }
     this.flushSoon();
   }

@@ -19,13 +19,13 @@ interface Setup {
 declare global {
   interface Window {
     /** The stand-in's state: the ids it calls missing, the ids whose pictures fail to load from
-     * now on, each `items.media` ask, and `ready`, which sends a `media.ready` for ids (as MF0
-     * does when a file is put back). */
+     * now on, each `items.media` ask, and `ready`, which sends a `media.ready` for ids (with
+     * `original`, as MF0 does when a file is put back, unless other variants are named). */
     __missingFiles?: {
       ids: Set<ItemID>;
       broken: Set<ItemID>;
       asked: ItemID[][];
-      ready(ids: ItemID[]): void;
+      ready(ids: ItemID[], variants?: string[]): void;
     };
   }
 }
@@ -65,9 +65,9 @@ function standIn(real: CoreClient, missing: Set<ItemID>): CoreClient {
     ids: missing,
     broken: new Set(),
     asked,
-    ready: (ids) => {
+    ready: (ids, variants = ["original"]) => {
       const e = { event: "media.ready", at: new Date().toISOString(), itemIds: ids } as const;
-      for (const h of handlers) h({ ...e, truncated: false, variants: ["original"] } as Event);
+      for (const h of handlers) h({ ...e, truncated: false, variants } as Event);
     },
   };
   return {
