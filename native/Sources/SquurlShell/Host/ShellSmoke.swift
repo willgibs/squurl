@@ -500,7 +500,7 @@ public enum ShellSmoke {
                     ["ceiling": liveMarkMilliseconds, "id": good, "want": true])
                 await show(webView, "removed-while-running-1-marked")
                 check(
-                    "a file removed while the page runs: its card shows the missing mark, unopened",
+                    "a file removed while the page runs: its card says the file is missing, unopened",
                     gone["card"] as? String == "missing" && gone["focused"] as? Bool == false,
                     "card \(text(gone["card"])) after \(text(gone["ms"])) ms"
                         + ", focused view \(text(gone["focused"]))")
@@ -510,17 +510,17 @@ public enum ShellSmoke {
                     ["ceiling": liveMarkMilliseconds, "id": good, "want": false])
                 await show(webView, "removed-while-running-2-put-back")
                 check(
-                    "the file put back while the page runs: its card loses the mark",
+                    "the file put back while the page runs: its card no longer says it is missing",
                     putBack && back["card"] as? String == "no mark",
                     "put back \(putBack), card \(text(back["card"])) after \(text(back["ms"])) ms")
             } else {
                 check(
-                    "a file removed while the page runs: its card shows the missing mark", false,
+                    "a file removed while the page runs: its card says the file is missing", false,
                     "picture \(text(live["good"])); its original was not found to move")
             }
 
             // FC1, last because it reloads the page: a file removed from the library before the
-            // page starts. Its card shows the missing mark without being opened, from the real
+            // page starts. Its card says the file is missing without being opened, from the real
             // core's answer. The drawing's card is its original, which the web view may still
             // hold (immutable); a card whose picture fails asks again (missing-file.spec.ts).
             begin("a file removed from the library before the page starts")
@@ -539,7 +539,7 @@ public enum ShellSmoke {
                         "card \(text(mark["card"])), picture \(text(mark["picture"]))"
                         + ", focused view \(text(mark["focused"]))"
                     check(
-                        "a file removed before the page starts: its card shows the missing mark,"
+                        "a file removed before the page starts: its card says the file is missing,"
                             + " unopened",
                         mark["card"] as? String == "missing" && mark["focused"] as? Bool == false,
                         detail)
@@ -548,7 +548,7 @@ public enum ShellSmoke {
                 }
             } else {
                 check(
-                    "a file removed before the page starts: its card shows the missing mark",
+                    "a file removed before the page starts: its card says the file is missing",
                     false, detail + "drawing \(text(lost["svg"]))")
             }
         } catch {
@@ -613,9 +613,10 @@ public enum ShellSmoke {
         try? ContactSheets.png(of: image, size: webView.bounds.size, ground: window).write(to: file)
     }
 
-    /// The removed file's card once it carries the mark (`want` true) or once it does not
-    /// (false): "missing" or "no mark", after how many `ms`, its picture's state, and whether
-    /// the focused view opened (it must not have).
+    /// The removed file's card once it is marked missing (`want` true) or once it is not (false):
+    /// "missing" or "no mark", after how many `ms`, its picture's state, and whether the focused
+    /// view opened (it must not have). A missing card says so in its words (lane CD1: a plain card,
+    /// no picture); a picture card with no words would show the round mark instead.
     private static let missingMarkCheck = #"""
         const out = {};
         const cardFor = () => {
@@ -630,8 +631,10 @@ public enum ShellSmoke {
         }
         out.ms = Date.now() - start;
         const card = cardFor();
+        const says = !!card?.hasAttribute("data-words") &&
+          (card.querySelector(".sq-grid-words")?.textContent ?? "").includes("File missing");
         out.card = !card ? "not in the grid" : card.hasAttribute("data-missing")
-          ? (card.querySelector(".sq-grid-missing") ? "missing" : "missing without its mark")
+          ? (card.querySelector(".sq-grid-missing") || says ? "missing" : "missing, not said")
           : "no mark";
         const img = card?.querySelector("img");
         out.picture = !img ? "none" : img.complete && img.naturalWidth === 0 ? "failed"
