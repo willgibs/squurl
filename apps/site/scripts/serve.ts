@@ -5,7 +5,9 @@
 // For tests and local preview only; Cloudflare itself is the reference.
 //
 //   node scripts/serve.ts dist [--port 4321]
-import { existsSync, readFileSync, statSync } from "node:fs";
+//
+// Under scripts/e2e.sh it also records its pid and stops when that script has gone (underTests).
+import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { extname, join, normalize, resolve } from "node:path";
 import { headersFor, parseHeaders } from "../src/build/headers.ts";
@@ -91,5 +93,29 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     console.error(`serve: ${dir}/index.html is missing; run the site build first`);
     process.exit(1);
   }
+  underTests(port);
   void startServer(dir, port).then(() => console.log(`site: http://127.0.0.1:${port}/`));
+}
+
+/**
+ * Under scripts/e2e.sh (the site's tests), which sets both variables: leave this server's pid where that
+ * script finds it, and stop once that script has gone, so no way a run ends leaves the port held.
+ */
+function underTests(port: number): void {
+  const pids = process.env.SQUURL_SITE_PIDS;
+  const owner = Number(process.env.SQUURL_SITE_OWNER);
+  if (!pids || !(owner > 0)) return;
+  const file = join(pids, `${port}.pid`);
+  const check = () => {
+    try {
+      process.kill(owner, 0);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "EPERM") return;
+      rmSync(file, { force: true });
+      process.exit(0);
+    }
+  };
+  check();
+  writeFileSync(file, `${process.pid} ${owner}\n`);
+  setInterval(check, 1000).unref();
 }
