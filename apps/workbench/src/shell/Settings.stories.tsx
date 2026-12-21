@@ -14,9 +14,9 @@ import {
   MockLibrary,
   type WatchedFolderFixture,
 } from "@squurl/core-mock";
-import { type ConnectApp, type SettingsPage, ToastProvider } from "@squurl/ui";
+import { type ConnectApp, createToastManager, type SettingsPage, ToastProvider } from "@squurl/ui";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { useEffect, useState } from "react";
+import { type ComponentProps, useEffect, useState } from "react";
 import { storyMediaUrl, storyPreferences, withFakeHost } from "./fakeHost.ts";
 import { APACHE_LICENSES, LONG_LICENSES } from "./licensesFixture.ts";
 import { type TagsFixture, tagsLibrary } from "./tagsFixture.ts";
@@ -197,6 +197,12 @@ const REGISTRY_UNREADABLE =
 const noReveal = () => Promise.resolve();
 
 const noCopy = () => Promise.resolve(true);
+
+const toasts = createToastManager();
+/** The shell's part: a change that says so gets a toast with Undo (its undo log is not here). */
+const sayChanged: NonNullable<ComponentProps<typeof Settings>["onChanged"]> = (_, said) => {
+  if (said) toasts.add({ title: said.title, actionProps: { children: "Undo" } });
+};
 
 function SettingsStory({
   access = true,
@@ -444,11 +450,12 @@ function SettingsStory({
   return (
     <div style={{ height: "100vh", background: "var(--sq-ground)" }}>
       {/* In the app Settings sits inside the shell's toasts ("Removed <app>"). */}
-      <ToastProvider>
+      <ToastProvider toastManager={toasts}>
         <PreferencesProvider host={host.preferences}>
           <Settings
             client={client}
             host={host}
+            onChanged={sayChanged}
             initialOpen
             initialPage={page}
             initialWhatsNew={whatsNew}
