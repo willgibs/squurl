@@ -124,6 +124,7 @@ import {
   withMissing,
 } from "./dropIn.ts";
 import type { FocusStageHandle, StagePage } from "./FocusStage.tsx";
+import { firstScreen, useFirstFrame } from "./firstFrame.ts";
 import { START_DROP, whichEmpty } from "./firstLaunch.ts";
 import { pageOf } from "./focusPage.ts";
 import { useDebounced, useItemQuery, useLibrary } from "./hooks.ts";
@@ -2714,6 +2715,16 @@ export function Shell({
       searching: !!text || conditions.chips.length > 0,
       kinds: kinds.length > 0,
     }) === "empty";
+  // The Mac app's window appears once this first screen has been drawn (lane FR1).
+  useFirstFrame(
+    firstScreen({
+      error: !!error,
+      mode,
+      loading: status.state === "loading" || snap?.status !== "ready",
+      starting,
+    }),
+    host.firstFrame,
+  );
   const inTrash = mode === "library" && view === "trash";
   const line =
     mode === "library"

@@ -33,6 +33,15 @@ public final class ShellHost: NSObject {
     /// Page loads committed so far (the first load and every reload). For the smoke check.
     public private(set) var navigationCount = 0
     private var firstLoad: Bool?
+    /// When the window appeared, and why (`WindowReveal`); nil while it is still transparent.
+    public private(set) var revealed: WindowReveal.Shown?
+    /// Told once, when the window appears (the Debug app's off-screen line for `just smoke`).
+    public var onReveal: (@MainActor (WindowReveal.Shown) -> Void)?
+    /// `WindowReveal.limit`; shorter in tests.
+    var revealLimitTime = WindowReveal.limit
+    private var revealStarted: ContinuousClock.Instant?
+    private var revealLimit: Task<Void, Never>?
+    private var revealWaiters: [CheckedContinuation<WindowReveal.Shown, Never>] = []
     private var reloadBudget = ReloadBudget()
     private let log = Logger(subsystem: "com.squurl.app", category: "shell")
 
@@ -59,8 +68,9 @@ public final class ShellHost: NSObject {
     /// The URL the window loads first.
     public var startURL: URL { configuration.devServerURL ?? ShellScheme.indexURL }
 
-    /// Creates the window and starts loading the interface. With `activate` false the window is
-    /// shown without taking focus (the smoke check).
+    /// Creates the window and starts loading the interface. The window is ordered in transparent
+    /// and appears once the page has drawn (`WindowReveal`). With `activate` false it is ordered
+    /// in without taking focus (the smoke check).
     public func start(activate: Bool = true) {
         let controller = makeWindow()
         let webView = controller.webView
@@ -101,14 +111,55 @@ public final class ShellHost: NSObject {
             log.notice("loading the interface from the dev server \(dev, privacy: .public)")
         }
         webView.load(URLRequest(url: startURL))
+        startRevealLimit()
         if configuration.windowOffScreen {
             log.notice("the window stays off screen")
         } else if activate {
+            controller.window.alphaValue = 0
             controller.window.makeKeyAndOrderFront(nil)
             NSApplication.shared.activate()
         } else {
+            controller.window.alphaValue = 0
             controller.window.orderFrontRegardless()
         }
+    }
+
+    // MARK: The window's first appearance
+
+    /// From here the window appears at the limit if nothing has shown it before.
+    func startRevealLimit() {
+        revealStarted = .now
+        revealLimit = Task { [weak self, revealLimitTime] in
+            try? await Task.sleep(for: revealLimitTime)
+            guard !Task.isCancelled else { return }
+            self?.revealWindow(.limit)
+        }
+    }
+
+    /// Makes the window opaque, once (`WindowReveal`); an off-screen window is only told.
+    func revealWindow(_ reason: WindowReveal.Reason) {
+        guard revealed == nil, let started = revealStarted else { return }
+        revealLimit?.cancel()
+        revealLimit = nil
+        var hidden = false
+        if !configuration.windowOffScreen, let window {
+            hidden = window.alphaValue == 0
+            window.alphaValue = 1
+        }
+        let shown = WindowReveal.Shown(
+            reason: reason, after: ContinuousClock.now - started, wasHidden: hidden)
+        revealed = shown
+        log.notice("\(shown.line, privacy: .public)")
+        onReveal?(shown)
+        let waiters = revealWaiters
+        revealWaiters.removeAll()
+        for waiter in waiters { waiter.resume(returning: shown) }
+    }
+
+    /// Waits for the window's first appearance; at most `WindowReveal.limit` after `start`.
+    public func waitForReveal() async -> WindowReveal.Shown {
+        if let revealed { return revealed }
+        return await withCheckedContinuation { revealWaiters.append($0) }
     }
 
     /// Makes the window, after giving the app the appearance `shell.setAppearance` last accepted
@@ -124,6 +175,7 @@ public final class ShellHost: NSObject {
         let controller = ShellWindowController(
             configuration: makeWebConfiguration(), title: configuration.windowTitle,
             vibrancy: configuration.vibrancy, placementFile: configuration.windowPlacementFile)
+        controller.onWillEnterFullScreen = { [weak self] in self?.revealWindow(.fullScreen) }
         windowController = controller
         return controller
     }
@@ -162,6 +214,10 @@ public final class ShellHost: NSObject {
             return "null"
         }
         bridge.register("shell.setMenuItems") { try MainMenu.setMenuItems($0) }
+        bridge.register("shell.firstFrame") { [weak self] payload in
+            self?.revealWindow(.drawn(try WindowReveal.decodeScreen(payload)))
+            return "null"
+        }
         bridge.register("shell.setWindowButtons") { [weak self] payload in
             let centerY = try ShellWindowController.decodeWindowButtons(payload)
             self?.windowController?.setWindowButtons(centerY: centerY)
@@ -193,6 +249,8 @@ public final class ShellHost: NSObject {
 
     private func loadSettled(_ ok: Bool) {
         if firstLoad == nil { firstLoad = ok }
+        // Nothing will draw: the window shows what it has rather than wait for the limit.
+        if !ok { revealWindow(.loadFailed) }
         let waiters = loadWaiters
         loadWaiters.removeAll()
         for waiter in waiters { waiter.resume(returning: ok) }

@@ -12,6 +12,7 @@ import { type AppProps, Shell } from "./shell/Shell.tsx";
 export {
   type Appearance,
   browserHost,
+  type FirstScreen,
   type HostFiles,
   type HostIntake,
   type HostPreferences,

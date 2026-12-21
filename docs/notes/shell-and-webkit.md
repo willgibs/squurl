@@ -4,6 +4,8 @@
 - WKWebView paints a document white until a stylesheet or `<meta name="color-scheme">` declares `color-scheme`, even under a dark app appearance. `underPageBackgroundColor` is resolved once when set; the shell sets it again in `viewDidChangeEffectiveAppearance`.
 - `requestAnimationFrame` runs at 60 Hz on a 120 Hz display unless `PreferPageRenderingUpdatesNear60FPSEnabled` is switched off through the private feature call.
 - The web view's display link stops when the window is ordered out or the app hidden, not at alpha 0 nor off screen. An `--off-screen` copy lays the page out but never fires rAF and never delivers a `bridge.emit` to the page.
+- At launch the window is ordered in at alpha 0 and made opaque on `shell.firstFrame`, a failed first load or 2 s (`WindowReveal`): a check must not take `isVisible` for seen, and an `--off-screen` copy logs `window shown: …` instead.
+- A one-step resize (`setFrame(_:display: true)`, tiling, a zoom's end) returns in about 1 ms while the page needs several ms to lay out the new size: WebKit does not wait for that frame, so the window can show one frame of the page's old layers at the new size. The smoke check's detail prints both times.
 - `takeSnapshot` with `afterScreenUpdates = false` works in a never-shown window: page pixels can be probed without the screen.
 - WKURLSchemeHandler: never call `didReceive`/`didFinish` after `stop` (crash); key live tasks by a counter, not `ObjectIdentifier`. Media error responses need the CORS headers too, or `fetch` sees "Load failed".
 - Inserting about 500 `<img>` in one frame stalls the page 100 to 400 ms; 25 a frame is clean.

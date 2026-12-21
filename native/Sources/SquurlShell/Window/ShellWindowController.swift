@@ -61,6 +61,8 @@ final class ShellWindowController: NSObject, NSWindowDelegate {
     /// frames it passes through on the way are never taken for the person's.
     private var inFullScreen = false
     private var lastSaved: WindowPlacement?
+    /// Told as the window starts into full screen, before AppKit's transition (`WindowReveal`).
+    var onWillEnterFullScreen: (@MainActor () -> Void)?
     /// Where the page asked the window buttons' centers to sit, from the window's top
     /// (`shell.setWindowButtons`); nil leaves them where AppKit puts them.
     private(set) var buttonsCenterY: CGFloat?
@@ -180,6 +182,7 @@ final class ShellWindowController: NSObject, NSWindowDelegate {
     }
 
     func windowWillEnterFullScreen(_ notification: Notification) {
+        onWillEnterFullScreen?()
         guard !inFullScreen else { return }
         zoomedBeforeFullScreen = window.isZoomed
         if !window.isZoomed { normalFrame = window.frame }

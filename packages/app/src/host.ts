@@ -65,6 +65,9 @@ export interface LicensePackage {
   text: string;
 }
 
+/** What the page drew first (`HostServices.firstFrame`). */
+export type FirstScreen = "library" | "welcome" | "error" | "collections";
+
 export interface HostServices {
   /**
    * URL of an image for an item, for a use. The host owns media addresses and decides which
@@ -84,6 +87,12 @@ export interface HostServices {
   sample?: boolean;
   /** The window draws its own controls at the top left (the Mac app); keep that corner clear. */
   windowControls?: boolean;
+  /**
+   * The first real screen (the library, the welcome, an error, or the collections) has been
+   * drawn: called once, two frames after it first showed. The Mac app keeps its window
+   * transparent until then, so the window appears with its content. Absent: nothing waits.
+   */
+  firstFrame?(screen: FirstScreen): void;
   /**
    * Native intake (the Mac app): the host names dropped, pasted and chosen files by path and the
    * interface adds them as `items.add` file inputs, so no file is read into the page. Each

@@ -91,6 +91,16 @@ debug_checks() {
     for t in $(seq 1 50); do grep -q "asked to show the window" "$sandbox.log" && break; sleep 0.1; done
     grep -q "asked to show the window" "$sandbox.log" && pass "the first copy heard the hand-over" ||
       fail "the first copy never heard the hand-over"
+    # Off screen no frame comes, so the page never says it drew: the window is still given its
+    # appearance, at the limit (WindowReveal.limit, 2 s) and not before it.
+    for t in $(seq 1 100); do grep -q "^window shown: " "$sandbox.log" && break; sleep 0.1; done
+    got="$(grep -m1 "^window shown: " "$sandbox.log" || true)"
+    t="$(printf '%s' "$got" | sed -n 's/^window shown: the limit, \([0-9.]*\) s$/\1/p')"
+    if [ -n "$t" ] && awk -v s="$t" 'BEGIN { exit !(s >= 2) }'; then
+      pass "a page that never draws still gets its window at the limit ($t s)"
+    else
+      fail "a page that never draws: ${got:-the window was never shown}"
+    fi
     got="$(lsappinfo info -only applicationtype "$(lsappinfo find pid="$first")" | tr -d '"')"
     case "$got" in *UIElement*) pass "the checked copy has no Dock icon and never took the focus" ;;
     *) fail "the checked copy is $got" ;; esac
