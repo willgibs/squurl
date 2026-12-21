@@ -208,7 +208,7 @@ enum ReadTools {
         annotations: .read, scope: .read
     ) { context, args in
         let result = try await context.call("items.get", ["ids": args["ids"] ?? []])
-        var items = result["items"]?.array ?? []
+        var items = (result["items"]?.array ?? []).map(ItemRecords.named)
         let missing = result["missing"]?.array ?? []
         var note = ""
         if args.bool("withImageText") == true, !items.isEmpty {
@@ -398,15 +398,26 @@ enum ItemRecords {
         return (found, missing)
     }
 
-    /// `{ id, kind, title?, url?, sourceUrl?, tags: [names], collectionIds, width, height, addedAt }`.
+    /// `{ id, kind, name?, title?, url?, sourceUrl?, tags: [names], collectionIds, width, height,
+    /// addedAt }`.
     static func summary(_ item: JSON) -> JSON {
         var out: [String: JSON] = [:]
         for key in ["id", "kind", "title", "url", "sourceUrl", "width", "height", "addedAt"] {
             out[key] = item[key]
         }
+        let name = ItemNames.name(item)
+        if !name.isEmpty { out["name"] = .string(name) }
         out["tags"] = .array((item["tags"]?.array ?? []).compactMap { $0["name"] })
         out["collectionIds"] = item["collectionIds"] ?? []
         return .object(out)
+    }
+
+    /// The record with the name a person sees on its card as `name`, when anything names it.
+    static func named(_ item: JSON) -> JSON {
+        let name = ItemNames.name(item)
+        guard !name.isEmpty, var fields = item.object else { return item }
+        fields["name"] = .string(name)
+        return .object(fields)
     }
 }
 

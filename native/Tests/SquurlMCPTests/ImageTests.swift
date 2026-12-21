@@ -182,7 +182,7 @@ import Testing
         #expect(result.structured["images"]?.array?.first?["variant"] == "large")
         #expect(result.structured["images"]?.array?.first?["fallbackFrom"] == "original")
         #expect(result.images.first?["mimeType"] == "image/jpeg")
-        #expect(link.commands == ["items.media", "items.media"])
+        #expect(link.commands == ["items.media", "items.media", "items.get"])
     }
 
     @Test func pendingAndMissingAreSaid() async throws {

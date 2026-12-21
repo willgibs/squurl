@@ -2,6 +2,7 @@ import Foundation
 import SquurlIPC
 import SquurlLink
 import SquurlMCP
+import SquurlModels
 import Synchronization
 import Testing
 
@@ -495,15 +496,15 @@ func serve(_ peer: Peer, _ answer: (String, [String: Any]) -> String?) {
 
     @Test func invisibleRangesAreTheSharedFiles() throws {
         let table = try Self.invisibleTable()
-        #expect(Terminal.invisibleRemoved == (try Self.ranges(table["removed"])))
+        #expect(InvisibleText.invisibleRemoved == (try Self.ranges(table["removed"])))
         let scripts = try #require(table["joinerScripts"] as? [[Any]])
-        #expect(scripts.map { $0[0] as? String } == Terminal.joinerScripts.map(\.0))
-        for (row, (_, ranges)) in zip(scripts, Terminal.joinerScripts) {
+        #expect(scripts.map { $0[0] as? String } == InvisibleText.joinerScripts.map(\.0))
+        for (row, (_, ranges)) in zip(scripts, InvisibleText.joinerScripts) {
             #expect(try Self.ranges(row[1]) == ranges)
         }
         let selectors = try #require(table["selectorsAfter"] as? [[Any]])
-        #expect(selectors.count == Terminal.selectorsAfter.count)
-        for (row, (selector, base)) in zip(selectors, Terminal.selectorsAfter) {
+        #expect(selectors.count == InvisibleText.selectorsAfter.count)
+        for (row, (selector, base)) in zip(selectors, InvisibleText.selectorsAfter) {
             #expect(try Self.ranges(row[0]) == selector)
             #expect(try Self.ranges(row[1]) == base)
         }
@@ -513,7 +514,7 @@ func serve(_ peer: Peer, _ answer: (String, [String: Any]) -> String?) {
         let pairs = try #require(Self.invisibleTable()["pairs"] as? [[String]])
         #expect(pairs.count > 40)
         for pair in pairs {
-            let left = Terminal.removeInvisible(pair[0])
+            let left = InvisibleText.removeInvisible(pair[0])
             #expect(
                 Array(left.unicodeScalars) == Array(pair[1].unicodeScalars),
                 "\(pair[0].unicodeScalars.map { String($0.value, radix: 16) })")

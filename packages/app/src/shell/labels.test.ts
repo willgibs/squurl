@@ -2,6 +2,7 @@ import type { Item } from "@squurl/api/types";
 import { describe, expect, it } from "vitest";
 import { cardText, oneLine } from "./cardWords.tsx";
 import { pageText } from "./focusPage.ts";
+import cases from "./item-names.json";
 import { cleanName, itemLabel, itemName, LABEL_MAX } from "./labels.ts";
 
 const base = {
@@ -158,5 +159,12 @@ describe("itemName, the one display name (lane IN1)", () => {
     const long = "a".repeat(400);
     expect(itemName({ ...base, title: long })).toBe(long);
     expect([...itemLabel({ ...base, title: long })].length).toBeLessThanOrEqual(LABEL_MAX);
+  });
+});
+
+describe("itemName, as an agent gets it too", () => {
+  // The same cases run in native/Tests/SquurlMCPTests/ItemNameTests.swift against the MCP rule.
+  it.each(cases.cases)("$why", ({ item, name }) => {
+    expect(itemName(item as unknown as Item)).toBe(name);
   });
 });

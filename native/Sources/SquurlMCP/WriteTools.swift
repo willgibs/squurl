@@ -91,7 +91,8 @@ enum WriteTools {
         return ToolOutput(
             summary: changed ? "Updated the item." : "Nothing changed.",
             structured: [
-                "item": result["item"] ?? .null, "activityId": result["activityId"] ?? .null,
+                "item": result["item"].map(ItemRecords.named) ?? .null,
+                "activityId": result["activityId"] ?? .null,
             ])
     }
 
