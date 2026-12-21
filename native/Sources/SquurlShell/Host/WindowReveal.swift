@@ -6,6 +6,7 @@ import Foundation
 /// - the page saying it has drawn its first real screen (`shell.firstFrame`, two frames after the
 ///   library, the welcome or an error first showed),
 /// - the first load failing (nothing will draw),
+/// - full screen being asked for (`windowWillEnterFullScreen`),
 /// - `limit`, so a page that never draws, or never says so, still gets its window.
 /// A copy whose window stays off screen (`--off-screen`) runs the same steps and changes nothing.
 public enum WindowReveal {
@@ -14,6 +15,10 @@ public enum WindowReveal {
         case drawn(String)
         case limit
         case loadFailed
+        /// Full screen was asked for first: the window appears before AppKit's transition starts,
+        /// so the transition never runs on a transparent window (what AppKit keeps of the window's
+        /// alpha across it is not documented).
+        case fullScreen
     }
 
     public struct Shown: Equatable, Sendable {
@@ -32,6 +37,7 @@ public enum WindowReveal {
             case .drawn(let screen): return "window shown: the page drew \(screen), \(seconds) s"
             case .limit: return "window shown: the limit, \(seconds) s"
             case .loadFailed: return "window shown: the page did not load, \(seconds) s"
+            case .fullScreen: return "window shown: full screen was asked for, \(seconds) s"
             }
         }
     }

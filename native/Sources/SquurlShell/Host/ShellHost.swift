@@ -175,6 +175,7 @@ public final class ShellHost: NSObject {
         let controller = ShellWindowController(
             configuration: makeWebConfiguration(), title: configuration.windowTitle,
             vibrancy: configuration.vibrancy, placementFile: configuration.windowPlacementFile)
+        controller.onWillEnterFullScreen = { [weak self] in self?.revealWindow(.fullScreen) }
         windowController = controller
         return controller
     }

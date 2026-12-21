@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import Testing
 
 @testable import SquurlShell
@@ -48,6 +48,20 @@ import Testing
         #expect(ContinuousClock.now - started >= .milliseconds(50))
         host.revealWindow(.drawn("library"))
         #expect(host.revealed == shown)
+    }
+
+    @Test func fullScreenAskedForBeforeThePageDrewShowsTheWindowFirst() async throws {
+        let host = host(offScreen: false)
+        let controller = host.makeWindow()
+        let window = controller.window
+        defer { window.close() }
+        window.alphaValue = 0
+        host.startRevealLimit()
+        controller.windowWillEnterFullScreen(
+            Notification(name: NSWindow.willEnterFullScreenNotification, object: window))
+        let shown = await host.waitForReveal()
+        #expect(shown.reason == .fullScreen && shown.wasHidden && window.alphaValue == 1)
+        #expect(shown.line.hasPrefix("window shown: full screen was asked for, "))
     }
 
     @Test func offScreenTheWindowIsOnlyTold() async throws {
