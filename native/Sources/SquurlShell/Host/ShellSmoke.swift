@@ -82,6 +82,10 @@ public enum ShellSmoke {
     nonisolated static let ceilingMilliseconds = 120_000
     /// How long the ingest wait may take, in seconds.
     nonisolated static let ingestSeconds = 180
+    /// When this run's window appears if its page never says it has drawn, in seconds: well past
+    /// the limit a person's copy has (`WindowReveal.limit`), so the check sees what the page does
+    /// and not which of the two came first. Within the watchdog's room.
+    nonisolated static let revealSeconds = 20
 
     /// The most the run can take if every wait reaches its limit: three page waits (the interface
     /// rendering, the CSP report, the changes event), ingest, the media card, the native event and
@@ -190,12 +194,13 @@ public enum ShellSmoke {
     nonisolated public static func begin(_ name: String) { step.withLock { $0 = name } }
 
     /// Gives `host` the smoke run's fake effects, before `start` so that nothing the page asks
-    /// for can reach the real ones. Returns them (the same ones when called again).
+    /// for can reach the real ones, and its own reveal limit. Returns them (the same ones when called again).
     @discardableResult
     public static func installFakeEffects(on host: ShellHost) -> SmokeHostEffects {
         if let fake = host.hostEffects as? SmokeHostEffects { return fake }
         let fake = SmokeHostEffects()
         host.hostEffects = fake
+        host.revealLimitTime = .seconds(revealSeconds)
         return fake
     }
 
@@ -246,10 +251,18 @@ public enum ShellSmoke {
         // window was ordered in transparent and appears only when the page says it has drawn.
         begin("waiting for the window to appear")
         let shown = await host.waitForReveal()
+        // Held to the limit from the page's own start. Before that WebKit starts a process for it,
+        // which nothing here can hurry: 1.0 to 1.7 s of the launch on a virtual Mac with three
+        // cores, where the page then draws its first screen in 0.6 to 0.9 s.
+        let own = (try? await webView.evaluateJavaScript("performance.now()")) as? Double
+        let limit = WindowReveal.limit / .milliseconds(1)
         check(
             "the window appears once the page has drawn its first screen",
-            shown.reason == .drawn("welcome") && shown.wasHidden && host.window?.alphaValue == 1,
-            shown.line + (shown.wasHidden ? "" : "; it was never transparent before"))
+            shown.reason == .drawn("welcome") && shown.wasHidden && host.window?.alphaValue == 1
+                && own.map { $0 <= limit } == true,
+            shown.line + (shown.wasHidden ? "" : "; it was never transparent before")
+                + "; the page's own part "
+                + (own.map { "\(Int($0)) ms, at most \(Int(limit))" } ?? "unknown"))
 
         let fixtures: Fixtures
         do { fixtures = try makeFixtures() } catch {
@@ -832,6 +845,13 @@ public enum ShellSmoke {
         const twoFrames = () => Promise.race([
           new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))),
           new Promise((r) => setTimeout(r, 500))]);
+        // Behind the task the ask queued to draw what it changed: on a slow Mac two quick frames
+        // can pass before that task's turn comes, and they say nothing of what it draws.
+        const taken = () => new Promise((r) => {
+          const queue = new MessageChannel();
+          queue.port1.onmessage = r;
+          queue.port2.postMessage(null);
+        });
         const fetched = (name) => performance.getEntriesByType("resource")
           .some((e) => e.name.includes(`/assets/${name}-`));
         const atOnce = async (name, ask, shown) => {
@@ -839,6 +859,7 @@ public enum ShellSmoke {
           const chunk = fetched(name) ? "fetched before" : "no fetch seen";
           const from = performance.now();
           ask();
+          await taken();
           await twoFrames();
           const ms = Math.round(performance.now() - from);
           if (shown()) return "at once";

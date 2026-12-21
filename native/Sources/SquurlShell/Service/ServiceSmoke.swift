@@ -286,6 +286,9 @@ import SquurlSpool
             await call(client, "items.query", ["filter": ["scope": "unsorted"], "limit": 1])?[
                 "total"] as? Int ?? -1
         let gaveWay = bridge.hasMissedEvents
+        // What a last frame still delivered before the bridge gave way came in its turn; the page
+        // must be told of the gap before anything that comes after it.
+        _ = try? await page(markGap, [:])
         let shown = ContinuousClock.now
         let putBack = place.restore(window)
         let seen =
@@ -382,14 +385,21 @@ import SquurlSpool
         return "{}";
         """#
 
+    /// Everything the page has heard so far came before the gap.
+    static let markGap = #"""
+        window.__squurlUnseen.gap = window.__squurlUnseen.order.length;
+        return "{}";
+        """#
+
     static let awaitUnseen = #"""
         const p = window.__squurlUnseen;
+        const since = () => p.order.slice(p.gap);
         const count = () => Number(document.querySelector(".sq-rail-count")?.textContent ?? NaN);
         const end = Date.now() + ceiling;
-        while ((p.order.length === 0 || count() !== inbox) && Date.now() < end) {
+        while ((since().length === 0 || count() !== inbox) && Date.now() < end) {
           await new Promise((r) => setTimeout(r, 20));
         }
-        return JSON.stringify({ first: p.order[0] ?? null, count: count(),
+        return JSON.stringify({ first: since()[0] ?? null, count: count(),
           reconnects: p.order.filter((o) => o === "reconnected").length });
         """#
 
