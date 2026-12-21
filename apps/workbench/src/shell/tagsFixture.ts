@@ -56,12 +56,11 @@ function filler(count: number): [string, number][] {
 /** A library whose saves carry the given tags: the first n saves carry a tag on n saves. */
 function libraryOf(tags: readonly [string, number][]): GivenLibrary {
   const most = Math.max(1, ...tags.map(([, n]) => n));
-  const start = Date.UTC(2026, 10, 1);
   return {
     collections: [],
     items: Array.from({ length: most }, (_, i) => ({
       title: `Save ${i + 1}`,
-      addedAt: start + i * 60_000,
+      age: (most - i) * 60_000,
       width: 1200,
       height: 900,
       tags: tags.filter(([, n]) => i < n).map(([name]) => name),

@@ -44,8 +44,7 @@ function track(context: BrowserContext, page?: Page) {
   return { urls, beforeLoad };
 }
 
-const isDemo = (url: string) =>
-  /\/demo(?:$|\?)|\/assets\/demo-|demo-worker|sample-library/.test(url);
+const isDemo = (url: string) => /\/demo(?:$|\?)|\/assets\/demo-|\/assets\/mock-worker-/.test(url);
 
 function expectSameOrigin(urls: readonly string[], base: string) {
   const origin = new URL(base).origin;

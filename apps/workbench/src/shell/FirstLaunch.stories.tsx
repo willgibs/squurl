@@ -12,7 +12,7 @@ import {
   type UpdateState,
 } from "@squurl/app";
 import "@squurl/app/styles.css";
-import museum from "@squurl/app/sample-library";
+import { museumPicture } from "@squurl/app/sample";
 import {
   type CoreClient,
   createCoreClient,
@@ -20,6 +20,7 @@ import {
   type Transport,
 } from "@squurl/core-client";
 import { MockLibrary } from "@squurl/core-mock";
+import museum from "@squurl/core-mock/sample-library";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type ReactElement, useEffect, useState } from "react";
 import { storyHost, storyMediaUrl } from "./fakeHost.ts";
@@ -99,11 +100,10 @@ async function trySamples(): Promise<void> {
 /** Each museum work's picture by its source address, as the Mac app's sample session has it. */
 const PICTURES = new Map(museum.items.map((item) => [item.sourceUrl, item.file]));
 
-/** The Mac app's choice of file (apps/mac-ui `museumPicture`), from the workbench's copy. */
+/** The products' choice of file, from the workbench's copy. */
 const museumUrl: HostServices["mediaUrl"] = (item, use, size) => {
   const file = item.sourceUrl === undefined ? undefined : PICTURES.get(item.sourceUrl);
-  if (file === undefined) return undefined;
-  return `./samples/${use !== "card" || size === "large" ? "full" : "grid"}/${file}.webp`;
+  return file === undefined ? undefined : museumPicture(file, use, size);
 };
 
 function FirstLaunchStory({

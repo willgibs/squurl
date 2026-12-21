@@ -8,17 +8,16 @@ import { ciede2000, colorBin, colorDistance, libraryColors, oklab, rgbFromOklab 
 import type { GivenItem } from "./fixtures.ts";
 import { createMockCore } from "./index.ts";
 
-const NOW = Date.UTC(2026, 11, 9, 9, 0, 0);
 const list = JSON.parse(
   readFileSync(new URL("../../api/conformance/color-pairs.json", import.meta.url), "utf8"),
 ) as { pairs: [number, number, number][]; bins: [number, number][] };
 
 /** A core holding these pictures, each named by its title, the first added last. */
-function core(items: { title: string; palette: PaletteEntry[]; addedAt?: number }[]) {
+function core(items: { title: string; palette: PaletteEntry[]; age?: number }[]) {
   const given: GivenItem[] = items.map((x, i) => ({
     width: 100,
     height: 100,
-    addedAt: NOW - i * 1000,
+    age: i * 1000,
     ...x,
   }));
   const mock = createMockCore({ library: { collections: [], items: given } });
@@ -159,7 +158,7 @@ test("paging through nearest_color over three pages is exact across ties", async
       { color: c, share: i < 6 ? 500 : 400 },
       { color: 0x222222, share: i < 6 ? 500 : 600 },
     ],
-    addedAt: NOW - Math.floor(i / 2) * 1000,
+    age: Math.floor(i / 2) * 1000,
   }));
   const { api, mock, title } = core(items);
   const rows = (await api.items.query({ filter: { color: c } })).rows;

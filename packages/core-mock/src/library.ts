@@ -51,6 +51,11 @@ export interface MockOptions {
   /** The mock clock's start, in ms since 1970. Each call advances it by 1 ms. Default 2026-11-13. */
   startTime?: number;
   /**
+   * "live": the real clock, for a library a person uses (the sample library), so its days are
+   * theirs; `startTime` is then not read. Default "fixed": the clock above, so a test repeats.
+   */
+  clock?: "fixed" | "live";
+  /**
    * Agent access (Settings → Agents) when the library opens. Off by default, as the product
    * starts: agent sessions get ACCESS_DENIED `agents_off` and agents cannot ask to pair. Samples
    * and tests that use agents pass true (a library whose user already turned it on). Either way
@@ -63,7 +68,7 @@ export interface MockOptions {
    */
   analysis?: "auto" | "manual";
   /**
-   * A library given whole (the site's sample library): its items with their dates, collections
+   * A library given whole (the sample library): its items with their ages, collections
    * (one level of nesting), tags, palettes and texts, in place of the seeded one; `items` is then
    * not read. Absent: the seeded library, exactly as without this option.
    */
@@ -196,6 +201,7 @@ export class MockLibrary {
   /** The newest deletion marker removed from the feed: an older cursor has missed it. */
   feedFloor = 0;
   private clock: number;
+  private readonly live: boolean;
   /** When the thirty-day rules last ran (mock clock). */
   private lastExpiry = 0;
   /**
@@ -212,7 +218,8 @@ export class MockLibrary {
 
   constructor(options: MockOptions = {}) {
     const seed = options.seed ?? 1;
-    this.clock = options.startTime ?? Date.UTC(2026, 10, 13, 9, 0, 0);
+    this.live = options.clock === "live";
+    this.clock = this.live ? Date.now() : (options.startTime ?? Date.UTC(2026, 10, 13, 9, 0, 0));
     this.ids = new UlidFactory(rng(seed * 7919 + 1));
     this.latency = options.latency ?? 0;
     this.name = options.name ?? "Mock Library";
@@ -273,7 +280,7 @@ export class MockLibrary {
 
   /** The daily check: runs `expire` once a day of mock clock has passed since the last run. */
   private expireIfDue(): void {
-    if (this.clock - this.lastExpiry >= DAY_MS) this.expire();
+    if (this.time() - this.lastExpiry >= DAY_MS) this.expire();
   }
 
   /** Finishes every pending picture analysis now (and emits analysis.ready); returns the ids. */
@@ -319,9 +326,15 @@ export class MockLibrary {
     if (changed.length) this.mediaReady(changed, gone ? [] : ["original"]);
   }
 
+  /** The time without a read: the real one when the clock is live, and never back. */
+  private time(): number {
+    return this.live ? Math.max(this.clock, Date.now()) : this.clock;
+  }
+
   /** The mock clock: every read advances it by 1 ms, so timestamps are distinct and ordered. */
   now(): number {
-    return ++this.clock;
+    this.clock = Math.max(this.clock + 1, this.time());
+    return this.clock;
   }
 
   makeId<T extends string>(prefix: string): T {

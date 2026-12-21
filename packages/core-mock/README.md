@@ -4,6 +4,21 @@ The Core API (`packages/api`) in the browser: an in-memory library with a seeded
 `just dev`, the workbench, the site's demo and the tests. It passes the same conformance scenarios
 as the Swift core, plus the ones marked `mockOnly` that the Swift core does not answer yet.
 
+## The sample library
+
+`src/sample/` is the one part people use: the Mac app's sample library and the site's live demo.
+`openSampleCore()` (`@squurl/core-mock/sample`) starts the mock in a worker (`mock-worker.ts`) on the
+museum works of `library.json`, which `pnpm --filter @squurl/site samples` writes.
+
+- **Its clock is the real one** (`clock: "live"`), and the list says how old each work is, not a
+  date, so the samples are always from the last ninety days. Everywhere else the clock starts on
+  13 November 2026 and moves 1 ms per read, so that a test repeats.
+- **The list stays in the worker's chunk.** The page gets the pictures' file names from the worker;
+  `apps/mac-ui/check-bundle.ts` and the site's `samples.spec.ts` hold that.
+- **A worker that does not load** refuses what waits, so the window says the library could not be
+  opened, and the next request (Try Again) starts another.
+- Agent access is off, as in a new library, and no agent is connected.
+
 ## Picture analysis (contract 0.7.0)
 
 `src/analysis.ts` stands in for the reading the Swift core does on pixels (lane BE2). It looks at

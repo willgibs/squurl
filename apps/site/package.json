@@ -12,9 +12,7 @@
     "samples": "node scripts/samples.ts"
   },
   "dependencies": {
-    "@squurl/api": "workspace:*",
     "@squurl/app": "workspace:*",
-    "@squurl/core-client": "workspace:*",
     "@squurl/core-mock": "workspace:*",
     "@squurl/tokens": "workspace:*",
     "react": "19.3.1",

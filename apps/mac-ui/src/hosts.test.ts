@@ -3,6 +3,9 @@ import { sampleHost } from "@squurl/app/sample";
 import type { SquurlBridge } from "@squurl/core-client";
 import { createMockCore } from "@squurl/core-mock";
 import { expect, test, vi } from "vitest";
+import { daysLeft } from "../../../packages/app/src/shell/messages.ts";
+import { ThisThread } from "../../../packages/core-mock/src/sample/thisThread.ts";
+import { conditionsFilter } from "../../../packages/data/src/conditions.ts";
 import {
   applyStoredAppearance,
   boot,
@@ -623,8 +626,10 @@ test("the run-time sample library is offered with the real core only; close() en
   expect(typeof real.host.sampleLibrary).toBe("function");
   vi.stubGlobal("window", { squurlBridge: shell(true) });
   expect((await boot()).host.sampleLibrary).toBeUndefined();
-  // `--sample-library`'s own worker stays as built: nothing listens for its errors.
-  expect(FakeWorker.made.at(-1)?.onerror).toBeNull();
+  // `--sample-library`'s worker that does not load refuses the window's requests too.
+  const asked = (await boot()).client.call("library.info");
+  FakeWorker.made.at(-1)?.onerror?.(new Error("load"));
+  await expect(asked).rejects.toThrow();
   vi.stubGlobal("window", { localStorage: undefined });
   vi.stubGlobal("document", { documentElement: { dataset: {} } });
   expect((await boot()).host.sampleLibrary).toBeUndefined();
@@ -634,12 +639,7 @@ test("the run-time sample library is offered with the real core only; close() en
   const first = real.host.sampleLibrary?.();
   const second = real.host.sampleLibrary?.();
   expect(FakeWorker.made).toHaveLength(2);
-  expect(FakeWorker.made[0]?.posted[0]).toEqual({
-    type: "init",
-    items: 0,
-    latency: 0,
-    museum: true,
-  });
+  expect(FakeWorker.made[0]?.posted[0]).toEqual({ type: "init" });
   first?.close();
   expect(FakeWorker.made.map((w) => w.ended)).toEqual([true, false]);
   // A save of no museum work has no generated art in the museum samples: its colour shows.
@@ -649,24 +649,6 @@ test("the run-time sample library is offered with the real core only; close() en
   const asking = second?.client.call("library.info");
   FakeWorker.made[1]?.onerror?.(new Error("load"));
   await expect(asking).rejects.toThrow();
-  await expect(second?.client.call("library.info")).rejects.toThrow();
-
-  // One that has answered is as `--sample-library`'s: a later error refuses nothing.
-  const third = real.host.sampleLibrary?.();
-  const worker = FakeWorker.made[2] as FakeWorker;
-  const first3 = third?.client.call("library.info");
-  const req = JSON.parse((worker.posted[1] as { json: string }).json) as { id: string };
-  worker.onmessage?.({
-    data: { type: "res", json: JSON.stringify({ id: req.id, result: {} }) },
-  } as MessageEvent);
-  await first3?.catch(() => {});
-  worker.onerror?.(new Error("later"));
-  const later = third?.client.call("library.info").then(
-    () => "answered",
-    () => "refused",
-  );
-  await new Promise((r) => setTimeout(r, 10));
-  expect(await Promise.race([later, "waiting"])).toBe("waiting");
   vi.unstubAllGlobals();
 });
 
@@ -722,15 +704,41 @@ test("--sample-library's boot asks for the museum works; a browser's keeps the g
   vi.stubGlobal("window", { squurlBridge: bridge });
   vi.stubGlobal("document", { documentElement: { dataset: {} } });
   await boot();
-  expect(FakeWorker.made.at(-1)?.posted[0]).toMatchObject({ type: "init", museum: true });
+  expect(FakeWorker.made.at(-1)?.posted[0]).toEqual({ type: "init" });
   vi.stubGlobal("window", { localStorage: undefined });
   const browser = await boot();
   expect(FakeWorker.made.at(-1)?.posted[0]).toEqual({
     type: "init",
-    items: 40,
-    latency: 0,
-    museum: false,
+    generated: { items: 40, latency: 0 },
   });
   expect(browser.host.mediaUrl({ id: "a" } as never, "card")).toMatch(/^\.\/sample-art\/\d+\.png$/);
+  vi.unstubAllGlobals();
+});
+
+test("the samples' days are the person's, in the window beside their library and under --sample-library", async () => {
+  vi.stubGlobal("Worker", ThisThread);
+  vi.stubGlobal("location", { search: "" });
+  const bridge = fakeBridge(async (command) =>
+    command === "shell.info" ? JSON.stringify({ sampleLibrary: true }) : "{}",
+  ).bridge;
+  vi.stubGlobal("window", { squurlBridge: bridge });
+  const minute = 60_000;
+  for (const open of [async () => sampleSession().client, async () => (await boot()).client]) {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(2041, 5, 15, 14) });
+    const client = await open();
+    const { rows } = await client.call("items.query", { limit: 1 });
+    const id = rows[0]?.[0] as ItemID;
+    vi.setSystemTime(Date.now() + minute);
+    await client.call("items.trash", { ids: [id] });
+    await client.call("items.add", { inputs: [{ kind: "note", text: "Added now" }] });
+    vi.setSystemTime(Date.now() + minute);
+    // In the interface's own words, and by its own search for today.
+    const [trashed] = (await client.call("items.get", { ids: [id] })).items;
+    expect(daysLeft(trashed?.trashedAt, Date.now())).toBe("30 days left");
+    const today = conditionsFilter([{ type: "added", range: "today" }], { now: new Date() });
+    const found = await client.call("items.query", { filter: { ...today, text: "Added now" } });
+    expect(found.total).toBe(1);
+    vi.useRealTimers();
+  }
   vi.unstubAllGlobals();
 });

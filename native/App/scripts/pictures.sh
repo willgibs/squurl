@@ -17,7 +17,7 @@ if [ ! -x "$bin" ]; then
   exit 1
 fi
 samples="apps/site/src/static/samples/full"
-manifest="packages/app/sample/library.json"
+manifest="packages/core-mock/src/sample/library.json"
 
 # In the main checkout, whichever worktree runs it, so every run's pictures are in one place.
 main="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"

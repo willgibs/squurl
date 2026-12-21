@@ -25,6 +25,7 @@
 
 ## Time
 - `page.clock.install()` lets time run with the wall clock and freezes rAF until `runFor`: pause (`pauseAt` a little ahead), step, then `resume()` before anything waiting on frames.
+- Neither `page.clock` nor `addInitScript` reaches a worker: to fake its date, fulfill the route of its script with the stand-in `Date` in front (`openedAt` in the site's `samples.spec.ts`).
 - Step a paused clock with `expect.poll(..., { intervals: [0] })`.
 - Treat Playwright's 30 s and 5 s defaults as hang bounds; wait on conditions, never `waitForTimeout`.
 - A story's remount lands after `page.evaluate` returns: wait for the old element to disconnect.

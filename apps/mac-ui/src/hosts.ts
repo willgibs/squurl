@@ -1,17 +1,15 @@
 // The two hosts the interface can run in: the Mac app's real core through the bridge, or the
-// sample library (the mock core in a worker). Only this app touches transports and
-// window.squurlBridge.
+// sample library (the mock core in a worker). Only this app touches window.squurlBridge and its
+// transport.
 
-import type { Event, ItemID, RequestEnvelope, ResponseEnvelope } from "@squurl/api/types";
+import type { ItemID } from "@squurl/api/types";
 import {
   type Appearance,
-  type CardSize,
   type HostFiles,
   type HostIntake,
   type HostPreferences,
   type HostServices,
   type HostUpdates,
-  type MediaUse,
   type SampleSession,
   type SettingsControls,
   storedAppearance,
@@ -23,18 +21,15 @@ import {
   type CoreClient,
   createCoreClient,
   type SquurlBridge,
-  type Transport,
 } from "@squurl/core-client";
+import { openSampleCore } from "@squurl/core-mock/sample";
 import { macMediaUrl } from "./media.ts";
-import type { FromWorker, ToWorker } from "./mock-worker.ts";
 
 export interface Boot {
   client: CoreClient;
   host: HostServices;
   /** The sample library's item count: the Inbox count is skipped when it is large. */
   items?: number;
-  /** Adds a note as another client (sample library only); for tests and demos. */
-  agentAdd?(text: string): void;
 }
 
 interface Paths {
@@ -442,91 +437,13 @@ export function macHost(bridge: SquurlBridge): HostServices {
   };
 }
 
-function workerTransport(
-  worker: Worker,
-  refuseAtStart = false,
-  onPictures?: (pictures: [string, string][]) => void,
-): Transport {
-  const pending = new Map<string, (res: ResponseEnvelope) => void>();
-  const refused = new Map<string, (error: Error) => void>();
-  const handlers = new Set<(event: Event) => void>();
-  // A run-time sample core that fails to load answers nothing: until it has answered once, what
-  // waits and what follows is refused, so the window can say it could not open (the error has no
-  // words of its own: the window says them). Under `--sample-library` the worker is as built.
-  let answered = false;
-  let failed: Error | null = null;
-  if (refuseAtStart) {
-    worker.onerror = () => {
-      if (answered) return;
-      failed = new Error();
-      for (const reject of refused.values()) reject(failed);
-      pending.clear();
-      refused.clear();
-    };
-  }
-  worker.onmessage = (e: MessageEvent<FromWorker>) => {
-    const parsed = JSON.parse(e.data.json);
-    if (e.data.type === "event") {
-      for (const h of handlers) h(parsed as Event);
-      return;
-    }
-    if (e.data.type === "pictures") {
-      onPictures?.(parsed as [string, string][]);
-      return;
-    }
-    const res = parsed as ResponseEnvelope;
-    const id = res.id ?? "";
-    answered = true;
-    pending.get(id)?.(res);
-    pending.delete(id);
-    refused.delete(id);
-  };
+/** A fresh sample core and its host: the museum works, or `generated` items for `just dev`. */
+function samples(generated?: Parameters<typeof openSampleCore>[0]) {
+  const core = openSampleCore(generated);
   return {
-    send: (request: RequestEnvelope) =>
-      new Promise((resolve, reject) => {
-        if (failed) return reject(failed);
-        pending.set(request.id, resolve);
-        refused.set(request.id, reject);
-        worker.postMessage({ type: "req", json: JSON.stringify(request) } satisfies ToWorker);
-      }),
-    subscribe: (handler) => {
-      handlers.add(handler);
-      return () => handlers.delete(handler);
-    },
+    ...sampleHost(core.client, generated ? {} : { pictureOf: core.pictureOf }),
+    close: core.close,
   };
-}
-
-/**
- * A museum work's picture for a use, bundled from the site's files: the grid file (480 px wide)
- * for a card at Small and Medium, the full one (1,400 px) for a card at Large, which is 380
- * points and so 760 pixels on Retina, and for the focused view.
- */
-export function museumPicture(file: string, use: MediaUse, size?: CardSize): string {
-  const full = use !== "card" || size === "large";
-  return `./samples/${full ? "full" : "grid"}/${file}.webp`;
-}
-
-/**
- * A fresh sample core in its own worker. `museum`: the site's public-domain works with their
- * bundled pictures; otherwise `items` generated ones with the bundled generated art.
- */
-function sampleCore(items: number, latency: number, refuseAtStart = false, museum = false) {
-  const worker = new Worker(new URL("./mock-worker.ts", import.meta.url), { type: "module" });
-  worker.postMessage({ type: "init", items, latency, museum } satisfies ToWorker);
-  // Filled by the worker's first message, before it answers anything.
-  const pictures = new Map<string, string>();
-  const transport = workerTransport(worker, refuseAtStart, (pairs) => {
-    for (const [source, file] of pairs) pictures.set(source, file);
-  });
-  const { client, host } = sampleHost(createCoreClient(transport), { noArt: museum });
-  if (!museum) return { worker, client, host };
-  // A save added in this session shows its own bytes first, even from a museum's page.
-  const mediaUrl: HostServices["mediaUrl"] = (item, use, size) => {
-    const own = host.mediaUrl(item, use, size);
-    const file = item.sourceUrl === undefined ? undefined : pictures.get(item.sourceUrl);
-    return own ?? (file === undefined ? undefined : museumPicture(file, use, size));
-  };
-  return { worker, client, host: { ...host, mediaUrl } };
 }
 
 /**
@@ -534,8 +451,8 @@ function sampleCore(items: number, latency: number, refuseAtStart = false, museu
  * core): a fresh core each time; `close()` ends its worker, so nothing of it is kept.
  */
 export function sampleSession(): SampleSession {
-  const { worker, client, host } = sampleCore(0, 0, true, true);
-  return { client, mediaUrl: host.mediaUrl, close: () => worker.terminate() };
+  const { client, host, close } = samples();
+  return { client, mediaUrl: host.mediaUrl, close };
 }
 
 /**
@@ -551,7 +468,7 @@ function sampleBoot(
   const items = Number(params.get("items") ?? "") || 200;
   const latency = Number(params.get("latency") ?? "") || 0;
   // The Mac app's samples are the museum works; a browser's are generated, `?items=` of them.
-  const { worker, client, host } = sampleCore(items, latency, false, bridge !== undefined);
+  const { client, host } = samples(bridge ? undefined : { items, latency });
   return {
     client,
     host: bridge
@@ -572,7 +489,6 @@ function sampleBoot(
           setAppearance: browserAppearance(),
         },
     items,
-    agentAdd: (text) => worker.postMessage({ type: "agent-add", text } satisfies ToWorker),
   };
 }
 
