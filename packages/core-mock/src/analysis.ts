@@ -262,7 +262,7 @@ export class MockAnalysis {
       return;
     }
     const pictures = [...this.tables.item.values()]
-      .filter((row) => PICTURE_KINDS.has(row.kind))
+      .filter((row) => PICTURE_KINDS.has(row.kind) && row.ingest !== "no_preview")
       .sort((a, b) => b.addedAt - a.addedAt);
     let images = 0;
     for (const row of pictures) {
@@ -275,7 +275,8 @@ export class MockAnalysis {
 
   /** A new item: pending when it has a picture (failed when the mock could not measure it). */
   begin(row: ItemRow, bytes?: Uint8Array): void {
-    if (!PICTURE_KINDS.has(row.kind)) return;
+    // As the real core: a video it cannot read but keeps by its name has no picture to read.
+    if (!PICTURE_KINDS.has(row.kind) || row.ingest === "no_preview") return;
     const text = bytes ? pngText(bytes) : "";
     const state = row.width > 0 && row.height > 0 ? "pending" : "failed";
     const pixels = bytes ? pngPixels(bytes) : "";

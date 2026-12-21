@@ -53,7 +53,9 @@ test("a missing card is plain and says so in its words and its name; links and n
       most: Math.max(...(window.__missingFiles?.asked ?? []).map((a) => a.length)),
     };
   });
-  expect(asked.kinds.every((k) => k === "image" || k === "gif" || k === "video")).toBe(true);
+  expect(
+    asked.kinds.every((k) => k === "image" || k === "gif" || k === "video" || k === "file"),
+  ).toBe(true);
   expect(asked.most).toBeLessThanOrEqual(50);
 });
 

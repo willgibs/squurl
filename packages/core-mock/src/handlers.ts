@@ -29,8 +29,9 @@ import type {
 import { paletteDistance } from "./analysis.ts";
 import { colorMatch, libraryColors } from "./color.ts";
 import { fakeFetch } from "./fetch.ts";
-import { base64Bytes, contentHash, imageSize, textBytes } from "./ids.ts";
+import { base64Bytes, contentHash, textBytes } from "./ids.ts";
 import type { Context, MockLibrary } from "./library.ts";
+import { extOf, kindOfExt, mimeOfExt, probeData } from "./media.ts";
 import { prefixUnits, sentence, touchedBy, touchedItemIds } from "./sentences.ts";
 import {
   type ActivityRow,
@@ -73,6 +74,8 @@ function itemView(lib: MockLibrary, row: ItemRow): Item {
   const collectionIds = lib.tables.collection_item.forItem(row.id).map((m) => m.collectionId);
   const {
     contentKey: _k,
+    ingest: _i,
+    originalGone: _g,
     capturedAt,
     addedAt,
     updatedAt,
@@ -288,24 +291,6 @@ function itemsQuery(ctx: Context, p: ParamsOf<"items.query">): ResultOf<"items.q
 
 // items.add and sync.upsert ----------------------------------------------------
 
-function kindOfMime(mime: string): ItemKind {
-  if (mime === "image/gif") return "gif";
-  if (mime.startsWith("image/")) return "image";
-  if (mime.startsWith("video/")) return "video";
-  return "file";
-}
-
-const EXT_KIND: Record<string, ItemKind> = {
-  png: "image",
-  jpg: "image",
-  jpeg: "image",
-  webp: "image",
-  heic: "image",
-  gif: "gif",
-  mp4: "video",
-  mov: "video",
-};
-
 /** The new item a valid input describes, without id and times. */
 function describe(input: AddInput): Omit<ItemRow, "id" | "addedAt" | "updatedAt" | "rev"> {
   const details: Partial<ItemRow> & { viewCount: number } = { viewCount: 0 };
@@ -325,13 +310,23 @@ function describe(input: AddInput): Omit<ItemRow, "id" | "addedAt" | "updatedAt"
         throw new MockError("INVALID", "file paths must be absolute", { path: input.path });
       }
       const name = input.path.split("/").pop() ?? input.path;
-      const kind = EXT_KIND[name.split(".").pop()?.toLowerCase() ?? ""] ?? "file";
+      // The mock reads no file: the kind and type its name gives, a stand-in size for a picture,
+      // a video or a PDF (a letter page), and no preview for anything else, as the real core.
+      const ext = extOf(name);
+      const kind = kindOfExt(ext);
+      const mime = mimeOfExt(ext);
+      const drawn = kind !== "file" || ext === "pdf";
       return {
         kind,
         fileName: name,
+        ...(mime ? { mime } : {}),
         contentKey: `file:${input.path}`,
-        // As the real core: a document it cannot draw has no size (lane CD1).
-        ...(kind === "file" ? { width: 0, height: 0 } : dims(input.path)),
+        ...(ext === "pdf"
+          ? { width: 612, height: 792 }
+          : drawn
+            ? dims(input.path)
+            : { width: 0, height: 0 }),
+        ...(drawn ? {} : { ingest: "no_preview" as const }),
         ...details,
       };
     }
@@ -348,14 +343,13 @@ function describe(input: AddInput): Omit<ItemRow, "id" | "addedAt" | "updatedAt"
       };
     case "data": {
       const bytes = base64Bytes(input.base64);
-      const size = imageSize(bytes) ?? { width: 0, height: 0 };
+      const { mime, ...probed } = probeData(bytes, input.mime, input.fileName);
       return {
-        kind: kindOfMime(input.mime),
-        mime: input.mime,
+        ...probed,
+        ...(mime ? { mime } : {}),
         byteSize: bytes.length,
         ...(input.fileName ? { fileName: input.fileName } : {}),
         contentKey: `data:${contentHash(bytes)}`,
-        ...size,
         ...details,
       };
     }
@@ -506,6 +500,7 @@ function itemsAdd(ctx: Context, p: ParamsOf<"items.add">): ResultOf<"items.add">
   if (p.collectionId)
     mustGet(lib.tables.collection.get(p.collectionId), "collection", p.collectionId);
   const added: ItemID[] = [];
+  const back: ItemID[] = [];
   // Downloads happen before the write, as in the real core.
   const prepared = p.inputs.map((input) => prepareInput(ctx, input));
   const collection = p.collectionId ? lib.tables.collection.get(p.collectionId) : undefined;
@@ -523,6 +518,11 @@ function itemsAdd(ctx: Context, p: ParamsOf<"items.add">): ResultOf<"items.add">
         }
         const existing = findByContent(lib, described.contentKey);
         if (existing) {
+          // The same bytes put a missing original back, as the real core does.
+          if (existing.originalGone && (input.kind === "data" || input.kind === "file")) {
+            delete existing.originalGone;
+            back.push(existing.id);
+          }
           return {
             status: "duplicate",
             index,
@@ -549,33 +549,48 @@ function itemsAdd(ctx: Context, p: ParamsOf<"items.add">): ResultOf<"items.add">
       done: added.length,
       total: added.length,
     });
-    // The mock makes derived media at once; the real core does it in its ingest worker.
-    const withMedia = added.filter((id) => hasMedia(lib.tables.item.get(id)));
-    if (withMedia.length) {
-      lib.emit({
-        event: "media.ready",
-        at: iso(lib.now()),
-        itemIds: withMedia.slice(0, 1000),
-        truncated: withMedia.length > 1000,
-        variants: ["thumbnail", "large"],
-      });
-    }
+    announceMedia(lib, added);
   }
+  if (back.length) lib.mediaReady(back, ["original"]);
   return { outcomes, activityId };
 }
 
 // items.media ----------------------------------------------------------------------
 
-const MEDIA_KINDS: ReadonlySet<ItemKind> = new Set(["image", "gif", "video"]);
 const LONG_EDGE: Record<Exclude<MediaVariant, "original">, number> = {
   // The real core's files: ingest's 256 and 1536 px thumbnails.
   thumbnail: 256,
   large: 1536,
 };
 
-function hasMedia(row: ItemRow | undefined): row is ItemRow {
-  return row !== undefined && MEDIA_KINDS.has(row.kind) && row.width > 0 && row.height > 0;
+/** A save kept as a file (not a link or a note), whose original the library holds. */
+function hasOriginal(row: ItemRow | undefined): row is ItemRow {
+  return row !== undefined && row.kind !== "url" && row.kind !== "post" && row.kind !== "note";
 }
+
+/** A save the real core's ingest makes previews for: a picture, a video's frame, a PDF's page. */
+function hasPreview(row: ItemRow | undefined): row is ItemRow {
+  return hasOriginal(row) && row.ingest === undefined && row.width > 0 && row.height > 0;
+}
+
+/**
+ * The mock makes derived media at once, where the real core's ingest worker sends media.ready as
+ * it goes: every save kept as a file is named (its probe filled in its size and type), with the
+ * previews made, if any.
+ */
+function announceMedia(lib: MockLibrary, ids: readonly ItemID[]): void {
+  const files = ids.filter((id) => hasOriginal(lib.tables.item.get(id)));
+  if (!files.length) return;
+  const previews = files.some((id) => hasPreview(lib.tables.item.get(id)));
+  lib.mediaReady(files, previews ? ["thumbnail", "large"] : []);
+}
+
+/** The type the seeded saves, which have none, are kept as. */
+const SEEDED_MIME: Partial<Record<ItemKind, string>> = {
+  image: "image/jpeg",
+  gif: "image/gif",
+  video: "video/mp4",
+};
 
 function itemsMedia(ctx: Context, p: ParamsOf<"items.media">): ResultOf<"items.media"> {
   const lib = ctx.lib;
@@ -585,17 +600,22 @@ function itemsMedia(ctx: Context, p: ParamsOf<"items.media">): ResultOf<"items.m
   const withPath = ctx.client.kind === "agent" || ctx.client.kind === "cli";
   for (const id of p.ids) {
     const row = lib.tables.item.get(id);
-    if (!hasMedia(row)) {
+    const original = p.variant === "original";
+    // An original is there unless it left the library; a preview stays when it does.
+    if (original ? !hasOriginal(row) || row.originalGone : !hasPreview(row)) {
       missing.push(id);
       continue;
     }
-    const original = p.variant === "original";
-    const scale = original
-      ? 1
-      : Math.min(1, LONG_EDGE[p.variant as "thumbnail"] / Math.max(row.width, row.height));
-    const width = Math.max(1, Math.round(row.width * scale));
-    const height = Math.max(1, Math.round(row.height * scale));
-    const mime = original ? (row.mime ?? "image/jpeg") : "image/jpeg";
+    if (!row) continue;
+    // A PDF's page is drawn at the size asked for; nothing else is made larger than it is.
+    const long = Math.max(row.width, row.height);
+    const edge = original ? long : LONG_EDGE[p.variant as "thumbnail"];
+    const scale = row.kind === "file" ? edge / long : Math.min(1, edge / long);
+    const width = original ? row.width : Math.max(1, Math.round(row.width * scale));
+    const height = original ? row.height : Math.max(1, Math.round(row.height * scale));
+    const mime = original
+      ? (row.mime ?? SEEDED_MIME[row.kind] ?? "application/octet-stream")
+      : "image/heic";
     const ext = mime.split("/")[1] ?? "bin";
     media.push({
       id,
@@ -604,7 +624,7 @@ function itemsMedia(ctx: Context, p: ParamsOf<"items.media">): ResultOf<"items.m
         ? {
             path: original
               ? `${lib.root}/originals/${id}.${ext}`
-              : `${lib.root}/derived/${id}/${p.variant}.jpg`,
+              : `${lib.root}/derived/${id}/${p.variant}.heic`,
           }
         : {}),
       mime,
@@ -921,6 +941,7 @@ function syncUpsert(ctx: Context, p: ParamsOf<"sync.upsert">): ResultOf<"sync.up
   if (p.collectionId)
     mustGet(lib.tables.collection.get(p.collectionId), "collection", p.collectionId);
   let changed = 0;
+  const created: ItemID[] = [];
   const { value: outcomes, activityId } = ctx.write(
     () => sentence.imported(changed),
     (tx) =>
@@ -970,6 +991,7 @@ function syncUpsert(ctx: Context, p: ParamsOf<"sync.upsert">): ResultOf<"sync.up
             applyTags(row.id);
             link(row);
             changed++;
+            created.push(row.id);
             return { status: "created", index, id: row.id };
           }
         }
@@ -992,6 +1014,7 @@ function syncUpsert(ctx: Context, p: ParamsOf<"sync.upsert">): ResultOf<"sync.up
         return { status: "updated", index, id: item.id };
       }),
   );
+  if (activityId) announceMedia(lib, created);
   return { outcomes, activityId };
 }
 

@@ -164,8 +164,19 @@ export const EmptyInCollection: Story = {
   },
 };
 
-/** No item of the chosen kind in the whole library: no other place to look. */
-export const EmptyInAll: Story = { args: { initial: { kinds: ["file"] } } };
+/**
+ * No item of the chosen kind in the whole library: no other place to look. The seeded library
+ * holds every kind, so its files go to the Trash first.
+ */
+export const EmptyInAll: Story = {
+  args: {
+    prepare: async (client) => {
+      const { rows } = await client.call("items.query", { filter: { kinds: ["file"] } });
+      await client.call("items.trash", { ids: rows.map(([id]) => id) });
+      return { kinds: ["file"] };
+    },
+  },
+};
 
 /** A tag view, three kinds and nothing: the tag before the chip, and "in the library". */
 export const EmptyInTag: Story = {

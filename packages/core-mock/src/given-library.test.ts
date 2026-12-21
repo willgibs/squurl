@@ -55,7 +55,8 @@ function fingerprint(lib: MockLibrary): string {
 }
 
 test("without the option the seeded library is unchanged", () => {
-  // Recorded from the seed before the option existed; any change to the default seed fails here.
+  // Recorded from the seed before the option existed, again when links took the real core's size
+  // and the newest became files (lane MK1); any change to the default seed fails here.
   expect(fingerprint(new MockLibrary())).toBe(DEFAULT_FINGERPRINT);
   expect(fingerprint(new MockLibrary({ seed: 3, items: 40 }))).toBe(SMALL_FINGERPRINT);
 });
@@ -97,5 +98,5 @@ test("a given library keeps its dates, collections, nesting, tags, palettes and 
   expect(await ids({ text: "tiler" })).toEqual(["A tile"]);
 });
 
-const DEFAULT_FINGERPRINT = "75a66398a77eb6e8";
-const SMALL_FINGERPRINT = "163e7c20f1f03fd2";
+const DEFAULT_FINGERPRINT = "bc0a02be40e9be9c";
+const SMALL_FINGERPRINT = "a7adf7cc658fc52e";
