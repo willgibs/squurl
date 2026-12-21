@@ -82,7 +82,8 @@ const RECORD_RETRY_MS = 1000;
 const PAGE_RETRIES = 5;
 const PAGE_RETRY_BASE_MS = 1000;
 
-export const MIN_COLUMNS = 2;
+/** Large is one column at the narrowest window (looks pass, fault 6). */
+export const MIN_COLUMNS = 1;
 export const MAX_GRID_COLUMNS = 8;
 
 export interface GridCallbacks<Id> {

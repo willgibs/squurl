@@ -703,12 +703,10 @@
     border-radius: 6px;
     font-size: 12px;
   }
-  /* The line that names a browser stays on one line and ends in an ellipsis. */
-  .sq-browser-line-clip {
-    display: block;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+  /* The state line wraps as the row's other text does (looks pass, fault 4); a browser's name
+     with no space in it breaks anywhere rather than pushing the switch out of the row. */
+  .sq-browser-row .sq-settings-row-detail {
+    overflow-wrap: anywhere;
   }
   .sq-browser-place {
     display: flex;

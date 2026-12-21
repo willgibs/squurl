@@ -148,6 +148,9 @@ function rewrite(library: MockLibrary): Record<PageCase, ItemID> {
     Object.assign(row, over);
     if (row.url) row.sourceUrl = row.url;
     [row.width, row.height] = size;
+    // None of these is a picture the real core reads, so none carries `analysis`, a palette or
+    // anything to compare: the reading the row had as a picture goes with it.
+    library.analysis.forget(row.id as ItemID);
     ids[name] = row.id as ItemID;
   });
   return ids;

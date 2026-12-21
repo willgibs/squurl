@@ -175,8 +175,14 @@ const cardOf = (id: ItemID) => {
 
 async function drive(show: Show, ids: Record<Case, ItemID>): Promise<void> {
   await until(settled);
-  const want = show === "trash" ? 1 : 6;
-  await until(() => document.querySelectorAll(".sq-grid-card[data-words]").length >= want);
+  // Every case card the grid draws shows its words: not a count, since at 720 by 500 one column
+  // of Large cards draws fewer than the six cases.
+  await until(() => {
+    const drawn = Object.values(ids)
+      .map(cardOf)
+      .filter((c) => c !== null);
+    return drawn.length > 0 && drawn.every((c) => c.matches("[data-words]"));
+  });
   if (show === "selected") {
     await until(() => cardOf(ids.link));
     window.__squurlShell?.grid?.controller.setSelection(Selection.of([ids.link, ids.file]));

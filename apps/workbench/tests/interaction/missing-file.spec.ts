@@ -67,11 +67,8 @@ test("the focused view shows the panel, and Move to Trash moves the save with Un
   const panel = page.locator(".sq-focus-failed");
   await expect(panel.getByRole("status")).toHaveText(PANEL);
   await expect(page.locator(".sq-morph-image")).toHaveAttribute("data-missing", "");
-  // Zoom is off: the capsule's controls are dimmed and Cmd+1 changes nothing.
-  await expect(page.getByRole("button", { name: "Zoom In" })).toHaveAttribute(
-    "aria-disabled",
-    "true",
-  );
+  // There is no zoom: the capsule is not drawn (looks pass, fault 1).
+  await expect(page.getByRole("group", { name: "Zoom" })).toHaveCount(0);
   await panel.getByRole("button", { name: "Move to Trash" }).click();
   const moved = toast(page, "Moved 1 item to Trash");
   await expect(moved).toBeVisible();

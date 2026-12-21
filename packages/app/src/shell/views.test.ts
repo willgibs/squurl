@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   collectionView,
   colorOrder,
+  columnsFor,
   FIXED_VIEWS,
   FOOT_VIEWS,
   KINDS,
@@ -128,5 +129,28 @@ describe("the order under a Color chip", () => {
   });
   it("leaves the order to Most alike under a Like chip", () => {
     expect(colorOrder([like, color], null)).toBeNull();
+  });
+});
+
+describe("the columns for a card size", () => {
+  const GAP = 16;
+  const at = (width: number) =>
+    (["small", "medium", "large"] as const).map((size) => columnsFor(width, size, GAP));
+  it("Large is one column in the narrowest window's grid, Medium two, Small three", () => {
+    // 720 less the sidebar and the grid's padding.
+    expect(at(476)).toEqual([3, 2, 1]);
+  });
+  it("is the same as before where the sizes already differed", () => {
+    expect(at(956)).toEqual([5, 4, 2]);
+    expect(at(1436)).toEqual([7, 5, 4]);
+  });
+  it("a larger size has fewer columns at every width, within 1 to 8", () => {
+    for (let w = 200; w <= 4000; w += 4) {
+      const [small, medium, large] = at(w);
+      expect(large).toBeGreaterThanOrEqual(1);
+      expect(small).toBeLessThanOrEqual(8);
+      expect(small).toBeGreaterThan(medium as number);
+      expect(medium).toBeGreaterThan(large as number);
+    }
   });
 });

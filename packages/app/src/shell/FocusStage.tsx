@@ -98,11 +98,11 @@ export interface FocusStageProps {
   onDismiss(): void;
   /** A video or an animated picture: what plays over the poster, and from where. */
   player?: Player | undefined;
-  /** The save's file is missing (lane MF1): one panel over the stage says so, and zoom is off
-   * (there is no full size to zoom into). */
+  /** The save's file is missing (lane MF1): one panel over the stage says so, and there is no
+   * zoom (no full size to zoom into): the zoom capsule is not drawn. */
   missing?: { title: string; onTrash(): void } | undefined;
   /** The save has no picture (lane KC2): a note's page, a link's card or a file's panel stands
-   * in its place, and zoom is off as for a missing file. */
+   * in its place, and there is no zoom, as for a missing file. */
   page?: StagePage | undefined;
   announce(text: string): void;
   ref?: Ref<FocusStageHandle>;
@@ -520,11 +520,13 @@ export function FocusStage(props: FocusStageProps): ReactElement {
       wake();
     },
   };
-  const off = props.missing !== undefined || props.page !== undefined;
+  // Only what can zoom has the zoom capsule (looks pass, fault 1): a missing file and a save
+  // drawn as a page have none, not a greyed one. The other capsules are placed on their own, so
+  // the counter and the Inspector button keep their places.
+  const zooms = props.missing === undefined && props.page === undefined;
   const seg = (on: boolean) => ({
     className: "sq-unbutton sq-focus-seg",
     "aria-pressed": on,
-    "aria-disabled": off || undefined,
   });
   const readoutButton =
     r.on === "readout" ? (
@@ -544,12 +546,7 @@ export function FocusStage(props: FocusStageProps): ReactElement {
       >
         <MenuTrigger
           render={
-            <button
-              type="button"
-              className="sq-unbutton sq-focus-seg"
-              data-on=""
-              aria-disabled={off || undefined}
-            >
+            <button type="button" className="sq-unbutton sq-focus-seg" data-on="">
               {r.text}
             </button>
           }
@@ -738,42 +735,44 @@ export function FocusStage(props: FocusStageProps): ReactElement {
             </IconButton>
           </Tooltip>
         </Glass>
-        <Glass
-          ref={capsule as Ref<HTMLElement>}
-          className="sq-focus-capsule sq-focus-zoom"
-          role="group"
-          aria-label="Zoom"
-          {...hold}
-        >
-          <Tooltip content="Zoom Out" keys={["⌘", "−"]}>
-            <IconButton
-              label="Zoom Out"
-              tone="on-glass"
-              aria-disabled={near(v.k, fit) || off || undefined}
-              onClick={said(() => step(-1))}
-            >
-              <Icon icon={Minus} />
-            </IconButton>
-          </Tooltip>
-          <button type="button" {...seg(r.on === "fit")} onClick={said(() => toFit())}>
-            Fit
-          </button>
-          {r.on === "readout" && !r.after ? readoutButton : null}
-          <button type="button" {...seg(r.on === "100")} onClick={said(() => zoomTo(1))}>
-            100%
-          </button>
-          {r.on === "readout" && r.after ? readoutButton : null}
-          <Tooltip content="Zoom In" keys={["⌘", "+"]}>
-            <IconButton
-              label="Zoom In"
-              tone="on-glass"
-              aria-disabled={v.k >= 8 - 1e-6 || off || undefined}
-              onClick={said(() => step(1))}
-            >
-              <Icon icon={Plus} />
-            </IconButton>
-          </Tooltip>
-        </Glass>
+        {zooms ? (
+          <Glass
+            ref={capsule as Ref<HTMLElement>}
+            className="sq-focus-capsule sq-focus-zoom"
+            role="group"
+            aria-label="Zoom"
+            {...hold}
+          >
+            <Tooltip content="Zoom Out" keys={["⌘", "−"]}>
+              <IconButton
+                label="Zoom Out"
+                tone="on-glass"
+                aria-disabled={near(v.k, fit) || undefined}
+                onClick={said(() => step(-1))}
+              >
+                <Icon icon={Minus} />
+              </IconButton>
+            </Tooltip>
+            <button type="button" {...seg(r.on === "fit")} onClick={said(() => toFit())}>
+              Fit
+            </button>
+            {r.on === "readout" && !r.after ? readoutButton : null}
+            <button type="button" {...seg(r.on === "100")} onClick={said(() => zoomTo(1))}>
+              100%
+            </button>
+            {r.on === "readout" && r.after ? readoutButton : null}
+            <Tooltip content="Zoom In" keys={["⌘", "+"]}>
+              <IconButton
+                label="Zoom In"
+                tone="on-glass"
+                aria-disabled={v.k >= 8 - 1e-6 || undefined}
+                onClick={said(() => step(1))}
+              >
+                <Icon icon={Plus} />
+              </IconButton>
+            </Tooltip>
+          </Glass>
+        ) : null}
         {aside ? <InspectorButton {...aside} hold={hold} /> : null}
         {first ? null : (
           <IconButton

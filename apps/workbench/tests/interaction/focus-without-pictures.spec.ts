@@ -34,17 +34,16 @@ async function openCase(page: Page, which: string): Promise<void> {
   await expect(dialog(page)).toBeVisible();
 }
 
+/** No zoom capsule at all, not a greyed one (looks pass, fault 1); the counter keeps its place. */
 async function expectZoomOff(page: Page): Promise<void> {
-  const zoom = page.getByRole("group", { name: "Zoom" });
-  for (const name of ["Zoom Out", "Zoom In"])
-    await expect(zoom.getByRole("button", { name })).toHaveAttribute("aria-disabled", "true");
-  for (const name of ["Fit", "100%"])
-    await expect(zoom.getByRole("button", { name })).toHaveAttribute("aria-disabled", "true");
+  await expect(page.getByRole("group", { name: "Items" })).toBeVisible();
+  await expect(page.getByRole("group", { name: "Zoom" })).toHaveCount(0);
+  await expect(page.locator(".sq-focus-zoom")).toHaveCount(0);
   // The morph's image (empty or broken) never shows.
   await expect(page.locator(".sq-morph-image")).toHaveCSS("visibility", "hidden");
   await page.keyboard.press("ControlOrMeta+=");
-  await expect(zoom.getByRole("button", { name: "Fit" })).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator(".sq-focus-overview")).toHaveCount(0);
+  await expect(page.locator(".sq-focus-zoom")).toHaveCount(0);
 }
 
 test("a note opens as a page: its title and text in the accessibility tree, zoom off", async ({
@@ -362,4 +361,27 @@ test("a link whose card has a picture keeps it when only the full size fails", a
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 50))));
   await expect(page.locator(".sq-focus-page")).toHaveCount(0);
   await expect(image).toHaveCSS("visibility", "visible");
+});
+
+test("a file, a note and a link offer no More Like This in the card's menu (looks pass, fault 5)", async ({
+  page,
+}) => {
+  await openStory(page, story("note"));
+  await expect(dialog(page)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog(page)).toBeHidden();
+  for (const which of ["file", "note", "link"]) {
+    const id = await idOf(page, which);
+    const idx = await page.evaluate(
+      (i) => window.__squurlShell?.grid?.controller?.rows.indexOf(i as never) ?? -1,
+      id,
+    );
+    expect(idx).toBeGreaterThanOrEqual(0);
+    await page.locator(`.sq-grid [data-idx='${idx}']`).click({ button: "right" });
+    const menu = page.getByRole("menu");
+    await expect(menu.getByRole("menuitem", { name: "Move to Trash" })).toBeVisible();
+    await expect(menu.getByRole("menuitem", { name: "More Like This" })).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(menu).toBeHidden();
+  }
 });

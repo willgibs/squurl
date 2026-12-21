@@ -15,9 +15,9 @@ const enabled = (page: Page) =>
   page.evaluate(() => window.__settingsMock?.library.service.browsers[0]?.enabled);
 
 /** The app with Google Chrome alone (the mock's default, off), Settings open on Browser. */
-async function open(page: Page, setup?: () => void) {
+async function open(page: Page, setup?: (names: string[]) => void, names: string[] = []) {
   await openStory(page, "app-settings-in-app--from-general");
-  if (setup) await page.evaluate(setup);
+  if (setup) await page.evaluate(setup, names);
   await page.evaluate(() => window.__settingsMock?.controls()?.open("browser"));
   await expect(heading(page)).toBeFocused();
 }
@@ -309,27 +309,44 @@ test("a browser that appears before Look again replaces the panel with the list"
   await expect(settings(page).getByText("While a browser is off")).toBeVisible();
 });
 
-test("a long browser name ends the new line in an ellipsis, on one line", async ({ page }) => {
-  // At the window's narrowest: in Settings' 760 px column the name, cut short in words, fits whole.
+test("at 720 the new line wraps, whole, as the row's other text does (looks pass, fault 4)", async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 720, height: 800 });
-  await open(page, () => {
-    const lib = window.__settingsMock?.library;
-    if (lib) {
-      lib.service.browsers = [
-        { id: "arc", name: `Browser ${"with a very long name ".repeat(8)}end`, enabled: false },
-      ];
-    }
-  });
-  const clip = settings(page).locator(".sq-browser-line-clip");
-  await expect(clip).toBeVisible();
-  const box = await clip.evaluate((el) => ({
-    clipped: el.scrollWidth > el.clientWidth,
-    ellipsis: getComputedStyle(el).textOverflow,
-    height: el.getBoundingClientRect().height,
-  }));
-  expect(box.clipped).toBe(true);
-  expect(box.ellipsis).toBe("ellipsis");
-  expect(box.height).toBeLessThan(24);
+  const long = `Browser ${"with a very long name ".repeat(8)}end`;
+  const unbroken = `Browser${"Unbroken".repeat(12)}`;
+  await open(
+    page,
+    (names) => {
+      const lib = window.__settingsMock?.library;
+      if (lib) {
+        lib.service.browsers = [
+          { id: "arc", name: names[0] as string, enabled: false },
+          { id: "brave", name: names[1] as string, enabled: false },
+        ];
+      }
+    },
+    [long, unbroken],
+  );
+  await expect(line(page)).toHaveCount(2);
+  // The names come cleaned (cut short with an ellipsis), in the page's order.
+  for (const i of [0, 1]) {
+    const it = line(page).nth(i);
+    await expect(it).toHaveText(/^Off · the extension has never connected from Browser/);
+    const box = await it.evaluate((el) => {
+      const row = el.closest("li")?.getBoundingClientRect();
+      const sw = el.closest("li")?.querySelector("[role='switch']")?.getBoundingClientRect();
+      const own = el.getBoundingClientRect();
+      return {
+        clipped: el.scrollWidth > el.clientWidth + 1,
+        lines: own.height / Number.parseFloat(getComputedStyle(el).lineHeight),
+        clear: !!row && !!sw && own.right <= sw.left && sw.right <= row.right,
+      };
+    });
+    expect(box.clipped).toBe(false);
+    expect(box.lines).toBeGreaterThan(1.5);
+    expect(box.clear).toBe(true);
+  }
 });
 
 test("Look again is still while its read is on its way, and keeps its label", async ({ page }) => {
