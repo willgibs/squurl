@@ -11,7 +11,7 @@ Storybook 10 (React, Vite) plus the visual gate: a screenshot matrix and interac
 | `just ui-snap update` | Rewrites the baselines |
 | `just ui-test` | Interaction tests in Playwright WebKit and Chromium (any OS) |
 
-Baselines are generated on macOS only, because font rasterization differs per OS. On Linux `just ui-snap` skips. Do not commit baselines made anywhere else. No pull request check runs these suites: they run on a Mac before a change lands ([`docs/testing.md`](../../docs/testing.md)), and `.github/workflows/interaction.yml` runs the interaction tests on Linux when started by hand.
+Baselines are generated on macOS only, because font rasterization differs per OS. On Linux `just ui-snap` skips. Do not commit baselines made anywhere else. On GitHub these suites run on main after a landing ([`docs/testing.md`](../../docs/testing.md)).
 
 ## Add a story
 
