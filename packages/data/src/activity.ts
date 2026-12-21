@@ -16,8 +16,11 @@
 // if asked meanwhile. An older page takes its turn among them, never beside one: it is asked for
 // from the last entry shown, so nothing can come between the two and be left out.
 //
-// A read goes as far back as the list already does, however long that is: an old entry can change
-// too (undone), and an entry once shown stays when a new one arrives above it.
+// An entry once shown stays when a new one arrives above it, so a list left open grows with what
+// happens. What a change costs does not: its read goes down to the newest entry shown, and further
+// only for an old entry that changed too. Those are known: an event names the entry it is about (a
+// read that joined an older one), and an undo names the entry it undid. The whole list is read
+// again when events may have been missed, when names may have changed, and when the host asks.
 //
 // A read changes nothing, so no `changes` event says it happened: `agent.activity` does, sent once
 // the read's row is in the history (the contract names the row in it). Agents read in runs, so the
@@ -45,8 +48,10 @@ export const ACTIVITY_PAGE = 100;
 
 /** The most activities one `history.list` answers. */
 const HISTORY_MOST = 500;
-/** Asked for beyond what is shown, so that one call usually holds what is new as well. */
+/** Asked for beyond what is known, so that one call usually holds what is new as well. */
 const NEW_ROOM = 20;
+
+const older = (a: ActivityID, b: ActivityID | null | undefined): ActivityID => (b && b < a ? b : a);
 
 /** How long after an agent's read the history is read, once for every read meanwhile. */
 export const READS_SHOWN_MS = 500;
@@ -141,6 +146,9 @@ export class ActivityStore {
   /** The reads on their way, one after another; `wanted`: the newest rows are to be read. */
   private running: Promise<void> | null = null;
   private wanted = false;
+  /** That read takes every entry shown again, or else goes down to the oldest one heard of. */
+  private whole = false;
+  private heard: ActivityID | null = null;
   private disposed = false;
   private readonly clock: AgentClock;
   private readonly holdReads: () => boolean;
@@ -167,12 +175,18 @@ export class ActivityStore {
   async start(): Promise<void> {
     this.off.push(
       this.client.subscribe((event) => {
-        if (event.event === "changes" || event.event === "client.pairingResolved") {
+        if (event.event === "changes") {
+          this.heard = older(event.activityId, this.heard);
+          void this.readNew();
+        } else if (event.event === "client.pairingResolved") {
           void this.refresh();
         } else if (event.event === "agent.activity") {
           // An agent's or a command-line tool's request. A change says what it touched, and its
           // `changes` event is on its way: only a read.
-          if (event.activityId && !event.touched) this.readSoon();
+          if (event.activityId && !event.touched) {
+            this.heard = older(event.activityId, this.heard);
+            this.readSoon();
+          }
         }
       }),
     );
@@ -187,7 +201,7 @@ export class ActivityStore {
     this.readsDue = this.clock.setTimeout(() => {
       this.readsDue = null;
       if (this.holdReads()) this.readSoon();
-      else void this.refresh();
+      else void this.readNew();
     }, READS_SHOWN_MS);
   }
 
@@ -198,6 +212,12 @@ export class ActivityStore {
 
   /** Reads the history again, as far back as already read. */
   refresh(): Promise<void> {
+    this.whole = true;
+    return this.readNew();
+  }
+
+  /** Reads what is new, and what an event said changed. */
+  private readNew(): Promise<void> {
     this.readsShown();
     this.wanted = true;
     return this.run();
@@ -229,11 +249,13 @@ export class ActivityStore {
   }
 
   private async read(): Promise<void> {
-    this.wanted = false;
+    const { whole, heard } = this;
+    this.wanted = this.whole = false;
+    this.heard = null;
     try {
       const [list, history] = await Promise.all([
         this.client.call("clients.list", {}),
-        this.readBack(),
+        this.readBack(whole, heard),
       ]);
       if (this.disposed) return;
       this.clients = list.clients;
@@ -243,6 +265,9 @@ export class ActivityStore {
       this.error = null;
     } catch (error) {
       if (this.disposed) return;
+      // The next read owes what this one did not bring.
+      this.whole ||= whole;
+      if (heard) this.heard = older(heard, this.heard);
       this.status = this.status === "ready" ? "ready" : "error";
       this.error = error;
     }
@@ -250,26 +275,43 @@ export class ActivityStore {
   }
 
   /**
-   * The history from its newest entry down to the last one shown, or a page when that is more.
-   * Ids are ULIDs and the core lists by them, so an older entry has a smaller one: the end is
-   * found even when the last one shown is no longer kept.
+   * The history from its newest entry down to the last one shown (a page when that is more). It is
+   * read down to the newest one shown, to `heard` and to what a new undo names, or with `whole` to
+   * the end; what lies below has not changed and is kept. Ids are ULIDs and the core lists by them,
+   * so an older entry has a smaller one: an end is found even when its entry is no longer kept.
    */
-  private async readBack(): Promise<{ activities: Activity[]; hasMore: boolean }> {
+  private async readBack(
+    whole: boolean,
+    heard: ActivityID | null,
+  ): Promise<{ activities: Activity[]; hasMore: boolean }> {
     const last = this.raw.at(-1)?.id;
+    const newest = this.raw[0]?.id;
+    const undoneBy = new Map(this.raw.map((a) => [a.id, a.undoneBy]));
+    let to = whole || !newest ? last : older(newest, heard);
     const activities: Activity[] = [];
     for (;;) {
       const before = activities.at(-1)?.id;
-      const left = this.raw.length - activities.length;
+      const down = to;
+      const left = down ? this.raw.filter((a) => a.id >= down).length - activities.length : 0;
       const page = await this.client.call("history.list", {
-        limit: Math.min(HISTORY_MOST, Math.max(this.pageSize, last ? left + NEW_ROOM : 0)),
+        limit: left > 0 ? Math.min(HISTORY_MOST, left + NEW_ROOM) : this.pageSize,
         ...(before ? { before } : {}),
       });
-      activities.push(...page.activities);
+      for (const a of page.activities) {
+        activities.push(a);
+        // A new undo, or one undone itself since, changed the entry it names.
+        const news = !undoneBy.has(a.id) || undoneBy.get(a.id) !== a.undoneBy;
+        if (news && a.undoes && to) to = older(to, a.undoes);
+      }
       const end = activities.at(-1);
-      if (page.hasMore && page.activities.length > 0 && last && end && end.id > last) continue;
+      if (page.hasMore && end && last && end.id > last) {
+        if (page.activities.length > 0 && to && end.id > to) continue;
+        const kept = this.raw.filter((a) => a.id < end.id);
+        return { activities: [...activities, ...kept], hasMore: this.hasMore };
+      }
       // What came beyond the last one shown is left for the next page.
-      const older = last ? activities.findIndex((a) => a.id < last) : -1;
-      const keep = older < 0 ? activities.length : Math.max(older, this.pageSize);
+      const beyond = last ? activities.findIndex((a) => a.id < last) : -1;
+      const keep = beyond < 0 ? activities.length : Math.max(beyond, this.pageSize);
       const hasMore = page.hasMore || keep < activities.length;
       return { activities: activities.slice(0, keep), hasMore };
     }

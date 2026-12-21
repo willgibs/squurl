@@ -332,15 +332,16 @@ describe("something happens while a person reads back", () => {
       },
       change: (name: string) => t.create(claude, name),
       ids,
-      /** The core's whole list, newest first. */
+      /** The core's whole list, newest first, without the person's own acts (no rows here). */
       async listed() {
         const out: string[] = [];
-        for (let before: string | undefined; ; before = out.at(-1)) {
+        for (let before: string | undefined; ; ) {
           const r = await t.app.call("history.list", {
             limit: 500,
             ...(before ? { before: before as never } : {}),
           });
-          out.push(...r.activities.map((a) => a.id));
+          out.push(...r.activities.filter((a) => a.clientKind !== "app").map((a) => a.id));
+          before = r.activities.at(-1)?.id;
           if (!r.hasMore) return out;
         }
       },
@@ -390,6 +391,67 @@ describe("something happens while a person reads back", () => {
     // An old entry can change too: its undo shows on its own row.
     const old = before.at(-1);
     await t.store.undo({ kind: "activity", id: old as never });
+    const row = t.store
+      .getSnapshot()
+      .sessions.flatMap((s) => s.changes)
+      .find((c) => c.id === old);
+    expect(row?.undone).toBe("you");
+  });
+
+  it("a change costs what is new, not what is shown, and an old entry still changes", async () => {
+    const t = await setupLong(620);
+    while (t.ids().length < 600) await t.store.loadMore();
+    const read: number[] = [];
+    const call = t.store.client.call as (c: string, ...a: unknown[]) => Promise<unknown>;
+    t.store.client.call = (async (command: string, ...args: unknown[]) => {
+      const r = await call(command, ...args);
+      if (command === "history.list") read.push((r as { activities: unknown[] }).activities.length);
+      return r;
+    }) as CoreClient["call"];
+    const rows = () => read.splice(0).reduce((a, b) => a + b, 0);
+    /** Every entry shown, against the core's own list. */
+    const inStep = async () => {
+      const listed = await t.listed();
+      expect(t.ids()).toEqual(listed.slice(0, t.ids().length));
+      return t.store.getSnapshot().sessions.flatMap((s) => s.changes);
+    };
+    await t.change("arrived");
+    await vi.waitFor(() => expect(t.ids()).toHaveLength(601));
+    expect(rows()).toBeLessThan(50);
+    await inStep();
+
+    // Another client undoes an old change, then takes that back: no event names the old entry.
+    const old = t.ids().at(-5);
+    const undone = (id: string | undefined) =>
+      t.app.call("history.undo", {
+        target: { kind: "activity", id: id as never },
+      });
+    const first = await undone(old);
+    await vi.waitFor(async () =>
+      expect((await inStep()).find((c) => c.id === old)?.undone).toBe("you"),
+    );
+    await undone(first.activityIds[0]);
+    await vi.waitFor(async () =>
+      expect((await inStep()).find((c) => c.id === old)?.undone).toBeUndefined(),
+    );
+    // And the next change is cheap again.
+    rows();
+    await t.change("after that");
+    await vi.waitFor(() => expect(t.ids()).toHaveLength(602));
+    expect(rows()).toBeLessThan(50);
+    await inStep();
+  });
+
+  it("what a failed read missed is in the next one", async () => {
+    const t = await setupLong(150);
+    const old = t.ids().at(-1);
+    t.failRead(true);
+    await t.app.call("history.undo", { target: { kind: "activity", id: old as never } });
+    await tick();
+    await tick();
+    t.failRead(false);
+    await t.change("arrived");
+    await vi.waitFor(() => expect(t.ids()).toHaveLength(101));
     const row = t.store
       .getSnapshot()
       .sessions.flatMap((s) => s.changes)
@@ -563,6 +625,21 @@ describe("an agent's reads, which no change announces", () => {
     // Its own `agent.activity` asks for nothing more.
     expect(timers()).toBe(0);
     expect(fetches()).toBe(2);
+  });
+
+  it("a read that joins an older one is counted on its row, far under what came since", async () => {
+    const { store, agent, create, rows, pass } = setupReads();
+    const claude = agent("Claude Desktop");
+    await store.start();
+    await claude.call("items.query", { limit: 1 });
+    const cursor = agent("Cursor");
+    for (let i = 0; i < 40; i++) await create(cursor, `C${i}`);
+    await vi.waitFor(() => expect(rows()).toHaveLength(41));
+    expect(rows().at(-1)).toEqual(["Claude Desktop", "items.query", 1]);
+    await claude.call("items.query", { limit: 1 });
+    await pass(READS_SHOWN_MS);
+    expect(rows()).toHaveLength(41);
+    expect(rows().at(-1)).toEqual(["Claude Desktop", "items.query", 2]);
   });
 
   it("while the list is held still no read shows; a change does; then the reads follow", async () => {
