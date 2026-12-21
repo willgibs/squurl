@@ -256,15 +256,15 @@ extension LibraryStore {
             return .success(SourceFile(descriptor: fd, path: path, size: Int64(info.st_size)))
         }
 
-        /// Whether this and `other` are one file under one name, so that moving either away
-        /// takes both. A second hard link to it is a name of its own.
-        func isTheOnlyNameOf(_ other: SourceFile) -> Bool {
+        /// Whether this and `other` are one file, by one name or by two (a hard link), or it cannot
+        /// be told. Which name a path stands for cannot be told either, so moving one away might
+        /// take the other.
+        func isSameFile(as other: SourceFile) -> Bool {
             var (mine, theirs) = (stat(), stat())
             guard fstat(descriptor, &mine) == 0, fstat(other.descriptor, &theirs) == 0 else {
                 return true
             }
             return mine.st_dev == theirs.st_dev && mine.st_ino == theirs.st_ino
-                && mine.st_nlink == 1
         }
 
         /// Whether the open file lies inside one of `roots` (each resolved the same way).

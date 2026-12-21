@@ -400,7 +400,7 @@ public final class FolderWatcher: Sendable {
             case .duplicate(let d)?: id = d.id
             case .failed?: id = nil
             case nil where delivery.refused.contains(index): id = nil
-            case nil: continue  // not sent: it stays unseen
+            case nil: continue  // not taken: it stays unseen
             }
             // Changed or gone while it was read: failed, and tried again when it changes or
             // comes back.
@@ -454,10 +454,10 @@ public final class FolderWatcher: Sendable {
         }
     }
 
-    /// What became of a batch, by index. An input in neither was not sent.
+    /// What became of a batch, by index. An input in neither was not taken: it stays unseen.
     private struct Delivery {
         var answers: [Int: API.AddOutcome] = [:]
-        /// Refused when sent alone.
+        /// Refused when sent alone, for what they are.
         var refused: Set<Int> = []
         /// False when the library cannot take files now.
         var complete = true
@@ -469,9 +469,11 @@ public final class FolderWatcher: Sendable {
     private func deliver(_ inputs: [API.AddInput], as folder: Folder) async -> Delivery {
         var delivery = Delivery()
         var parts = inputs.isEmpty ? [] : [inputs.indices]
+        var troubled = false
         while let part = parts.popLast() {
             switch await send(Array(inputs[part]), as: folder) {
             case .outcomes(let outcomes):
+                troubled = false
                 for index in part {
                     if let outcome = outcomes[index - part.lowerBound] {
                         delivery.answers[index] = outcome
@@ -485,14 +487,18 @@ public final class FolderWatcher: Sendable {
             case .refused where part.count > 1:
                 let middle = part.lowerBound + part.count / 2
                 parts += [middle..<part.upperBound, part.lowerBound..<middle]
-            case .refused(let reason, let invalid):
+            case .refused(let reason, invalid: true):
                 log("watch \(folder.id): the add was refused: \(reason)")
                 delivery.refused.insert(part.lowerBound)
-                // Two refused one after the other for no fault of theirs, and nothing taken: the
-                // trouble is the library's, so no file is marked and the next pass tries again.
-                if !invalid, delivery.answers.isEmpty, delivery.refused.count > 1 {
-                    return Delivery(complete: false)
+            case .refused(let reason, invalid: false):
+                // No fault of the file's, so it is not marked and the next pass tries it again.
+                // Two in a row: the trouble is the library's, and the pass ends here.
+                log("watch \(folder.id): the add was refused, to be tried again: \(reason)")
+                if troubled {
+                    delivery.complete = false
+                    return delivery
                 }
+                troubled = true
             }
         }
         return delivery

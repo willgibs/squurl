@@ -121,7 +121,7 @@ extension LibraryStore {
             let same = try? await Self.fileWork({
                 let theirs = try SourceFile.openInPlace(path).get()
                 let ours = try SourceFile.openInPlace(original.path).get()
-                return try theirs.size == ours.size && !theirs.isTheOnlyNameOf(ours)
+                return try theirs.size == ours.size && !theirs.isSameFile(as: ours)
                     && theirs.sha256() == ours.sha256()
             }), same
         else { return false }

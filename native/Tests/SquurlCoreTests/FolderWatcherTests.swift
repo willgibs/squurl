@@ -263,9 +263,10 @@ private func settle(_ watcher: FolderWatcher, _ w: World) async {
         #expect(try await total(h) == 8)
     }
 
-    /// Every file refused, and for no fault of theirs: none is marked, so they are added once
-    /// the library takes them, without being touched.
-    @Test func aBatchTheLibraryWillNotTakeIsTriedAgain() async throws {
+    /// Every file refused, and for no fault of theirs: none is marked, not even one alone (what
+    /// the iPhone sends), so they are added once the library takes them, without being touched.
+    @Test(arguments: [1, 5])
+    func aBatchTheLibraryWillNotTakeIsTriedAgain(files: Int) async throws {
         let h = try Harness()
         let w = World()
         let drop = try folder(h)
@@ -273,16 +274,16 @@ private func settle(_ watcher: FolderWatcher, _ w: World) async {
         var shut = spec(drop, trash: true)
         shut.client.scopes = [.read]
         await watcher.watch([shut])
-        for i in 0..<5 {
+        for i in 0..<files {
             try put(drop, "p\(i).png", Pictures.png(bands: [(UInt32(0x101010 * (i + 1)), 1)]))
         }
         await settle(watcher, w)
         #expect(try await total(h) == 0)
-        #expect((0..<5).allSatisfy { there(drop, "p\($0).png") })
+        #expect((0..<files).allSatisfy { there(drop, "p\($0).png") })
         await watcher.watch([spec(drop, trash: true)])
         await settle(watcher, w)
-        #expect(try await total(h) == 5)
-        #expect(w.trashed.withLock { $0.count } == 5)
+        #expect(try await total(h) == files)
+        #expect(w.trashed.withLock { $0.count } == files)
     }
 
     @Test func oneAddressBecomesALinkAndOtherTextIsSkipped() async throws {

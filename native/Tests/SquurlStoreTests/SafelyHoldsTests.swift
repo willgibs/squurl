@@ -58,9 +58,16 @@ import Testing
         let dir = try TempDir()
         let (store, id, original, _) = try await saved(dir)
         #expect(await store.safelyHolds(id, fileAt: original.path) == false)
-        // A second hard link can go: the library's own name for the file stays.
+        // Nor by any other way to it: a second hard link does not make either name a copy, and a
+        // folder that is a link leads to the library's own.
         let link = dir.url.appending(path: "link.png")
         try FileManager.default.linkItem(at: original, to: link)
-        #expect(await store.safelyHolds(id, fileAt: link.path))
+        #expect(await store.safelyHolds(id, fileAt: original.path) == false)
+        #expect(await store.safelyHolds(id, fileAt: link.path) == false)
+        let folder = dir.url.appending(path: "folder")
+        try FileManager.default.createSymbolicLink(
+            at: folder, withDestinationURL: original.deletingLastPathComponent())
+        let through = folder.path + "/" + original.lastPathComponent
+        #expect(await store.safelyHolds(id, fileAt: through) == false)
     }
 }
