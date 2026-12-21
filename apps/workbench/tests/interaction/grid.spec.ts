@@ -233,7 +233,7 @@ test("arrow keys move a roving focus spatially and keep it mounted", async ({ pa
   expect(end.idx).toBe(end.last);
 });
 
-test("column changes keep the anchor in place and the focus ring rides the card", async ({
+test("column changes keep the first card in view in place and the focus ring rides its card", async ({
   page,
 }) => {
   await load(page);
@@ -242,14 +242,21 @@ test("column changes keep the anchor in place and the focus ring rides the card"
   if (!card) throw new Error("no card");
   await page.mouse.click(center(card).x, center(card).y);
   await page.keyboard.press("ArrowDown"); // keyboard focus, so :focus-visible draws the ring
-  const anchor = await page.evaluate(() => {
-    const c = window.__grid.ctl;
-    if (!c) throw new Error("no controller");
-    const r = c.viewportRect(c.focusIdx);
-    return { idx: c.focusIdx, y: r?.y ?? 0 };
-  });
+  const focused = await page.evaluate(() => window.__grid.ctl?.focusIdx ?? -1);
 
   for (const cols of [2, 8, 3]) {
+    // The card first in view (the lowest index on screen) keeps its place (lane GS1).
+    const anchor = await page.evaluate(() => {
+      const c = window.__grid.ctl;
+      if (!c) throw new Error("no controller");
+      let idx = -1;
+      for (const i of c.visible) {
+        const r = c.viewportRect(i);
+        if (!r || r.y + r.h <= c.box.top || r.y >= c.box.top + c.viewportH) continue;
+        if (idx < 0 || i < idx) idx = i;
+      }
+      return { idx, y: c.viewportRect(idx)?.y ?? 0 };
+    });
     // Mid-flight: the focused card itself is animating, so its ring is too.
     // Sampled in the same task as the commit, so a slow round trip cannot miss the flight.
     const mid = await page.evaluate(async (n) => {
@@ -267,25 +274,24 @@ test("column changes keep the anchor in place and the focus ring rides the card"
     // The flight lands when its animation finishes, which a loaded machine can take seconds to
     // reach: wait for it inside the page, as openStory waits for a render.
     await page.waitForFunction(() => window.__grid.ctl?.animating === false);
-    const after = await page.evaluate(() => {
+    const after = await page.evaluate((at) => {
       const c = window.__grid.ctl;
       if (!c) throw new Error("no controller");
-      const r = c.viewportRect(c.focusIdx);
       const a = document.activeElement as HTMLElement | null;
       return {
         idx: c.focusIdx,
-        y: r?.y ?? 0,
+        y: c.viewportRect(at)?.y ?? 0,
         cols: c.layout.cols,
         active: Number(a?.dataset.idx ?? -1),
         flights: c.animating,
       };
-    });
+    }, anchor.idx);
     expect(after.cols).toBe(cols);
-    expect(after.idx).toBe(anchor.idx);
-    expect(after.active).toBe(anchor.idx);
+    expect(after.idx).toBe(focused);
+    expect(after.active).toBe(focused);
     expect(Math.abs(after.y - anchor.y)).toBeLessThanOrEqual(2);
     expect(after.flights).toBe(false);
-    // The anchor keeps its y but changes width, so it (and its ring) was in flight.
+    // The focused card changes width and place, so it (and its ring) was in flight.
     expect(mid.animating).toBeGreaterThan(0);
     expect(mid.flights).toBe(true);
   }

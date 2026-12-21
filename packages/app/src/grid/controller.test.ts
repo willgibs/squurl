@@ -308,6 +308,56 @@ describe("replaceRows", () => {
     expect(ctl.focusIdx).toBeGreaterThanOrEqual(0);
   });
 
+  // Lane GS1: the grid keeps its place when the card size changes and when new saves arrive.
+  async function keptGrid() {
+    const ctl = new GridController<number, { id: number }>({ columns: 2, padding: 0, gap: 0 });
+    ctl.setViewport(200, 300);
+    const a = manualSource(100);
+    ctl.setSource(a.source);
+    await a.deliver(rowsFor(0, 100), null);
+    return ctl;
+  }
+  const yOf = (ctl: GridController<number, { id: number }>, id: number) =>
+    (ctl.layout.rects[ctl.rows.indexOf(id) * 4 + 1] as number) - ctl.viewTop;
+
+  it("a column change at the top of the grid stays at the top, wherever the focus is", async () => {
+    const ctl = await keptGrid();
+    ctl.click(3, { toggle: false, shift: false }); // second row, on screen
+    ctl.setColumns(1);
+    expect(ctl.scrollTop).toBe(0);
+    ctl.setColumns(4);
+    expect(ctl.scrollTop).toBe(0);
+  });
+
+  it("a column change keeps the first card in view where it was, not the focused one", async () => {
+    const ctl = await keptGrid();
+    ctl.handleScroll(1050); // rows 20 and 21 at the top, 50 px of them above the edge
+    ctl.click(25, { toggle: false, shift: false });
+    expect(yOf(ctl, 20)).toBe(-50);
+    ctl.setColumns(1);
+    expect(yOf(ctl, 20)).toBe(-50);
+    expect(ctl.scrollTop).toBe(4050); // one column: cards 200 tall, card 20 at 4000
+    ctl.setColumns(4);
+    expect(yOf(ctl, 20)).toBe(-50);
+  });
+
+  it("new rows at the top show when the grid is at its top", async () => {
+    const ctl = await keptGrid();
+    const added = rowsFor(1000, 3);
+    expect(ctl.replaceRows([...added, ...rowsFor(0, 100)])).toBe(true);
+    expect(ctl.scrollTop).toBe(0);
+    expect(ctl.rows.idAt(ctl.firstOnScreen())).toBe(1000);
+  });
+
+  it("new rows at the top wait above when the grid is scrolled down", async () => {
+    const ctl = await keptGrid();
+    ctl.handleScroll(1000);
+    expect(ctl.replaceRows([...rowsFor(1000, 3), ...rowsFor(0, 100)])).toBe(true);
+    // Card 20 was first in view and still is where it was (card 19 now shares its row).
+    expect(yOf(ctl, 20)).toBe(0);
+    expect(ctl.scrollTop).toBeGreaterThan(1000);
+  });
+
   it("lays an unsized item out at 4 by 3, then again at its own", async () => {
     const ctl = new GridController<number, { id: number }>({ columns: 2, padding: 0, gap: 0 });
     ctl.setViewport(200, 300);

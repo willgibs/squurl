@@ -451,9 +451,10 @@ export class GridController<Id, R> {
 
   /**
    * Replaces the rows of the current query in place (items added, removed or reordered by a
-   * change), without starting the query again. The item at the top of the screen (or the
-   * focused one) keeps its place, selection and focus follow their ids, and mounted cards that
-   * survive glide to their new place with the relayout spring. A no-op while pages are loading.
+   * change), without starting the query again. A grid at its top stays at its top, so new
+   * saves show; otherwise the focused card on screen, or the first card in view, keeps its place.
+   * Selection and focus follow their ids, and mounted cards that survive glide to their new
+   * place with the relayout spring. A no-op while pages are loading.
    */
   replaceRows(rows: readonly LayoutRow<Id>[], total = rows.length): boolean {
     if (!this.source || this.loading) return false;
@@ -470,29 +471,24 @@ export class GridController<Id, R> {
         fromById.set(idAt(idx), { x: r.x, y: r.y - oldViewTop, w: r.w, h: r.h });
       }
     }
-    // 2. Anchor: the focused card if on screen, else the card nearest the top edge.
-    const onScreen = (i: number) => {
-      const y = old.rects[i * 4 + 1] as number;
-      return y + (old.rects[i * 4 + 3] as number) > oldViewTop && y < oldViewTop + this.viewportH;
-    };
+    // 2. Anchor: none at the top of the grid, so it stays at its top and new saves show there
+    // (lane GS1). Otherwise the focused card if on screen, else the first card in view that
+    // stays: what the person is looking at does not move, and new saves wait above.
     const next = new Set<Id>();
     for (const row of rows) next.add(row[0]);
     let anchor: Id | null = null;
     let anchorOffset = 0;
     const focusId = this.focusIdx >= 0 && this.focusIdx < old.count ? idAt(this.focusIdx) : null;
-    if (focusId !== null && next.has(focusId) && onScreen(this.focusIdx)) {
-      anchor = focusId;
-      anchorOffset = (old.rects[this.focusIdx * 4 + 1] as number) - oldViewTop;
-    } else {
-      let best = Number.POSITIVE_INFINITY;
-      for (const i of this.visible) {
-        if (!onScreen(i) || !next.has(idAt(i))) continue;
-        const d = Math.abs((old.rects[i * 4 + 1] as number) - oldViewTop);
-        if (d < best) {
-          best = d;
-          anchor = idAt(i);
-          anchorOffset = (old.rects[i * 4 + 1] as number) - oldViewTop;
-        }
+    if (this.scrollTop > 0) {
+      let ai = -1;
+      if (focusId !== null && next.has(focusId) && this.inView(old, oldViewTop, this.focusIdx)) {
+        ai = this.focusIdx;
+      } else {
+        ai = this.firstInView(old, oldViewTop, (i) => next.has(idAt(i)));
+      }
+      if (ai >= 0) {
+        anchor = idAt(ai);
+        anchorOffset = (old.rects[ai * 4 + 1] as number) - oldViewTop;
       }
     }
     const active = typeof document === "undefined" ? null : document.activeElement;
@@ -836,8 +832,9 @@ export class GridController<Id, R> {
   }
 
   /**
-   * Recomputes every rectangle for a column count, keeps the anchor item at the
-   * same screen position, and animates only the mounted cards (FLIP). No DOM
+   * Recomputes every rectangle for a column count, keeps a grid at its top at its top and
+   * otherwise the first card in view at the same screen position, and animates only the
+   * mounted cards (FLIP). No DOM
    * reads: in-flight positions come from the flight records.
    */
   relayout(cols: number, animate: boolean): void {
@@ -855,27 +852,12 @@ export class GridController<Id, R> {
     }
     this.cancelFlights();
 
-    // 2. Anchor: the focused card if on screen, else the card nearest the top edge.
-    let anchor = -1;
-    let anchorOffset = 0;
-    const onScreen = (i: number) => {
-      const y = old.rects[i * 4 + 1] as number;
-      return y + (old.rects[i * 4 + 3] as number) > oldViewTop && y < oldViewTop + this.viewportH;
-    };
-    if (this.focusIdx >= 0 && this.focusIdx < old.count && onScreen(this.focusIdx)) {
-      anchor = this.focusIdx;
-    } else {
-      let best = Number.POSITIVE_INFINITY;
-      for (const i of this.visible) {
-        if (!onScreen(i)) continue;
-        const d = Math.abs((old.rects[i * 4 + 1] as number) - oldViewTop);
-        if (d < best) {
-          best = d;
-          anchor = i;
-        }
-      }
-    }
-    if (anchor >= 0) anchorOffset = (old.rects[anchor * 4 + 1] as number) - oldViewTop;
+    // 2. Anchor (lane GS1): none at the top of the grid, so it stays at its top. Otherwise the
+    // card first in view stays first in view, at the same place, as Photos keeps its place when
+    // its grid zooms. Not the focused card: one left focused by an earlier step pulled a grid at
+    // its top down to wherever that card went.
+    const anchor = this.scrollTop > 0 ? this.firstInView(old, oldViewTop) : -1;
+    const anchorOffset = anchor >= 0 ? (old.rects[anchor * 4 + 1] as number) - oldViewTop : 0;
 
     // 3. New layout (about 1 ms for 50k), new scroll position from the anchor.
     this.opts.columns = cols;
@@ -904,6 +886,26 @@ export class GridController<Id, R> {
     this.pendingRelayout = animate ? { from } : null;
     this.updateWindow(true);
     this.lastRelayoutMs = performance.now() - t0;
+  }
+
+  /** Whether card `i` of layout `L` overlaps the viewport whose top is at layout y `top`. */
+  private inView(L: Layout, top: number, i: number): boolean {
+    const y = L.rects[i * 4 + 1] as number;
+    return y + (L.rects[i * 4 + 3] as number) > top && y < top + this.viewportH;
+  }
+
+  /**
+   * The first card in view in reading order (the lowest index on screen) that `keep` accepts, or
+   * -1. Every card after it in the order lays out after it, so holding it holds the rest of what
+   * was in view below it. Reads `visible`, which still indexes `L`.
+   */
+  private firstInView(L: Layout, top: number, keep: (i: number) => boolean = () => true): number {
+    let first = -1;
+    for (const i of this.visible) {
+      if (i >= L.count || (first >= 0 && i >= first)) continue;
+      if (this.inView(L, top, i) && keep(i)) first = i;
+    }
+    return first;
   }
 
   private cancelFlights(): void {
