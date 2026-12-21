@@ -71,23 +71,37 @@ async function placeOf(page: Page, selector: string) {
   };
 }
 
-test("every page sits where a picture at Fit does: centred, a long note from the top", async ({
+test("a note reads as a sheet from the stage's top third; a link sits where a picture at Fit does", async ({
   page,
 }) => {
-  // Lane IN1: a note opened at the top while a link's card sat in the middle.
+  // Lane LF2: a note set as reading text starts in the top third, long or short, and scrolls on
+  // from there; a link's card keeps a picture's place at Fit (lane IN1).
   await openStory(page, story("note"));
   const note = await placeOf(page, ".sq-focus-page[data-kind='note']");
-  expect(note.box.width).toBe(560);
+  const room = await page.locator(".sq-focus-page-scroll").boundingBox();
+  if (!room) throw new Error("no room");
   expect(note.dx).toBeLessThanOrEqual(1);
-  expect(note.dy).toBeLessThanOrEqual(1);
+  expect(note.box.y - room.y).toBeGreaterThanOrEqual(64);
+  expect(note.box.y - room.y).toBeLessThan(room.height / 3);
+  // Reading type, at most about 36em to a line; a step down in a narrow window.
+  const text = page.locator(".sq-focus-page-text");
+  const type = () =>
+    text.evaluate((el) => `${getComputedStyle(el).fontSize}/${getComputedStyle(el).lineHeight}`);
+  expect(await type()).toBe("20px/30px");
+  expect((await text.boundingBox())?.width).toBeLessThanOrEqual(720);
   await openStory(page, story("link-no-title"));
   const link = await placeOf(page, ".sq-focus-page[data-kind='link']");
   expect(link.dx).toBeLessThanOrEqual(1);
   expect(link.dy).toBeLessThanOrEqual(1);
-  // Taller than the room: from the top, 48 px clear (zoom.ts MARGIN), its first line first.
+  // A link with no preview titles itself in the note's title type.
+  const title = page.locator(".sq-focus-page[data-kind='link'] .sq-focus-page-title");
+  expect(await title.evaluate((el) => getComputedStyle(el).fontSize)).toBe("24px");
+  // Taller than the room: from the same top as a short note, its first line first.
   await openStory(page, story("note-longest"));
   const longest = await page.locator(".sq-focus-page[data-kind='note']").boundingBox();
-  expect(longest?.y).toBe(48);
+  expect(longest?.y).toBe(note.box.y);
+  await page.setViewportSize({ width: 720, height: 800 });
+  await expect.poll(type).toBe("17px/26px");
 });
 
 /** The words selected in the note's field. */
@@ -117,8 +131,10 @@ test("a selection let go beside the page keeps the view open; a click there clos
   await openStory(page, story("note"));
   const text = await page.locator(".sq-focus-page-text").boundingBox();
   const sheet = await page.locator(".sq-focus-page").boundingBox();
-  if (!text || !sheet) throw new Error("no page");
-  const beside = { x: sheet.x - 40, y: text.y + 4 };
+  const room = await page.locator(".sq-focus-page-scroll").boundingBox();
+  if (!text || !sheet || !room) throw new Error("no page");
+  // Halfway between the room's edge and the sheet's: the sheet nearly fills the room.
+  const beside = { x: (room.x + sheet.x) / 2, y: text.y + 4 };
   await page.mouse.move(text.x + 200, beside.y);
   await page.mouse.down();
   await page.mouse.move(beside.x, beside.y, { steps: 8 });
@@ -302,11 +318,11 @@ test("the window at its smallest: the page fits the room, the panel clears the b
   await useFakeHost(page);
   await openStory(page, story("closed"));
   await openCase(page, "note");
-  const { box, dy } = await placeOf(page, ".sq-focus-page");
-  // 560 still fits the 720 px room less 24 at each side; centered in it, both ways.
-  expect(box.width).toBe(560);
-  expect(box.x).toBe(80);
-  expect(dy).toBeLessThanOrEqual(1);
+  const { box, dx } = await placeOf(page, ".sq-focus-page");
+  // The sheet takes the 720 px room less 24 at each side, from 14 % of the room's height down.
+  expect(box.width).toBe(672);
+  expect(dx).toBeLessThanOrEqual(1);
+  expect(box.y).toBe(70);
   await page.keyboard.press("Escape");
   await expect(dialog(page)).toHaveCount(0);
   await openCase(page, "file");

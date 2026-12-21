@@ -832,11 +832,11 @@ export function FocusStage(props: FocusStageProps): ReactElement {
           </Glass>
         ) : null}
         {props.missing ? (
-          // FV1's panel (R10-5 w2), centered in the room left of an Inspector over the picture.
-          <Glass
-            material="overlay"
-            shape="float"
-            className="sq-focus-failed"
+          // FV1's panel (R10-5 w2), centered in the room left of an Inspector over the picture,
+          // on the plain card's grey fill (lane LF2).
+          <div
+            className="sq-focus-failed sq-focus-card"
+            data-missing=""
             style={{ left: missingRoom / 2, maxWidth: missingRoom - 24 }}
           >
             <div className="sq-focus-failed-said" role="status">
@@ -850,7 +850,7 @@ export function FocusStage(props: FocusStageProps): ReactElement {
             >
               Move to Trash
             </Button>
-          </Glass>
+          </div>
         ) : null}
         {props.page?.page.kind === "file" ? (
           <FilePanel

@@ -108,10 +108,10 @@ test("every card without a picture shows its words inside it, on the fill, named
   await expect((await card(page, "video")).locator(".sq-card-words-meta")).toHaveText(
     "Video · AVI · 117 KB",
   );
-  // The file nobody could measure (0 by 0) is a plain card, its words' height at Medium (112 px:
+  // The file nobody could measure (0 by 0) is a plain card, its words' height at Medium (115 px:
   // lane CD1), and so is a link with no picture (lane LS1); the video keeps its own 16 by 9.
   for (const plain of ["file", "link", "linkBare"] as const) {
-    expect(Math.round((await boxOf(await card(page, plain))).h)).toBe(112);
+    expect(Math.round((await boxOf(await card(page, plain))).h)).toBe(115);
   }
   const video = await boxOf(await card(page, "video"));
   expect(Math.abs(video.w / video.h - 16 / 9)).toBeLessThan(0.02);
@@ -135,14 +135,14 @@ test("a Small card stands its kind's glyph at the top and its words at the foot"
     expect(end.y).toBeGreaterThanOrEqual(glyph.y + glyph.h);
     for (const w of await wordBoxes(c)) expect(inside(w, box)).toBe(true);
   }
-  // A file's name is one line at Small, over its line.
+  // A file's name has two lines at Small, as at Medium, over its line (lane LF2).
   const name = (await card(page, "file")).locator(".sq-card-words-name");
   const rows = await name.evaluate((el) => {
     const range = document.createRange();
     range.selectNodeContents(el);
     return new Set([...range.getClientRects()].map((r) => Math.round(r.y))).size;
   });
-  expect(rows).toBe(1);
+  expect(rows).toBe(2);
 });
 
 test("a selected card's tick never meets its first line", async ({ page }) => {

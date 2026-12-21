@@ -65,7 +65,8 @@ describe("cardWordsOf", () => {
       title: "Type specimens from the foundry archive, every weight and width",
       url: "https://www.example.com/specimens/archive",
     });
-    const lines = { small: 1, medium: 2, large: 2 } as const;
+    // Two lines at every size: Small cut it to one (lane LF2).
+    const lines = { small: 2, medium: 2, large: 2 } as const;
     for (const size of ["small", "medium", "large"] as const) {
       for (const clear of [false, true]) {
         const drawn = html(cardWordsOf(item, size)?.render(229, plainHeight(size, clear), clear));
@@ -79,12 +80,35 @@ describe("cardWordsOf", () => {
   });
 
   it("makes a card with no picture as tall as its words: glyph, name lines and line", () => {
-    // 10 + 20 + 8 + 20 + 20 + 10, then two name lines and 4 px more room above them.
-    expect(plainHeight("small", false)).toBe(88);
-    expect(plainHeight("medium", false)).toBe(112);
-    expect(plainHeight("large", false)).toBe(112);
+    // 10 + 20 + 8, two 20 px name lines, a 16 px meta line and its 4 px gap, 10.
+    expect(plainHeight("small", false)).toBe(108);
+    // 4 px more room under the glyph; lines of 21 and 17 at Medium, 24 and 20 at Large.
+    expect(plainHeight("medium", false)).toBe(115);
+    expect(plainHeight("large", false)).toBe(124);
     // The Trash's caption keeps its 48 px at the foot.
-    expect(plainHeight("medium", true)).toBe(150);
+    expect(plainHeight("medium", true)).toBe(153);
+  });
+
+  it("steps the words' type with the card size, 13 / 14 / 16 px (lane LF2)", () => {
+    const px = { small: 13, medium: 14, large: 16 } as const;
+    for (const item of [
+      of({ kind: "note", note: "Warmer red for the spring poster" }),
+      of({ kind: "url", title: "Type specimens", url: "https://example.com/a" }),
+      of({ kind: "file", fileName: "Palette export.sqx", byteSize: 4000 }),
+    ]) {
+      for (const size of ["small", "medium", "large"] as const) {
+        const drawn = html(cardWordsOf(item, size)?.render(229, 300, false));
+        expect(drawn).toContain(`--sq-card-words-size:${px[size]}px`);
+      }
+    }
+  });
+
+  it("gives a file's name two lines at Small before it cuts the middle (lane LF2)", () => {
+    const name = "Moodboard references, spring issue.sqx";
+    const item = of({ kind: "file", fileName: name, byteSize: 4000 });
+    const drawn = html(cardWordsOf(item, "small")?.render(180, plainHeight("small", false), false));
+    expect(drawn).toContain("-webkit-line-clamp:2");
+    expect(drawn).toContain(name);
   });
 
   it("builds the words once per record and card size", () => {
@@ -196,6 +220,8 @@ describe("the card's lines", () => {
     expect(linesFor(195, false, 20)).toBe(7);
     expect(linesFor(195, true)).toBe(6);
     expect(linesFor(10, true)).toBe(1);
+    // In Large's 24 px lines.
+    expect(linesFor(195, false, 0, 24)).toBe(7);
   });
 
   it("gives a Small card one line: the title, the address, the name or the note's first", () => {
