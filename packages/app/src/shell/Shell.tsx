@@ -521,6 +521,9 @@ export function Shell({
   // Which input came last, for the focus ring on a card. A press focuses its card from script, which
   // browsers count as keyboard focus, so :focus-visible alone would ring a card only clicked. Kept
   // here, not by the grid: a new grid (the samples opened, a mode changed) must know it too.
+  // Asked as focus lands, the same says whether the focused control was reached by keyboard:
+  // `:focus-visible` cannot, as the next key turns it on for a control that a click focused.
+  const focusByKey = useRef(false);
   useEffect(() => {
     const el = shellRoot.current;
     if (!el) return;
@@ -531,9 +534,14 @@ export function Shell({
       // A modifier held for a click is still the pointer's.
       if (!["Meta", "Shift", "Control", "Alt"].includes(e.key)) delete el.dataset.byPointer;
     };
+    const onFocus = () => {
+      focusByKey.current = el.dataset.byPointer === undefined;
+    };
     window.addEventListener("pointerdown", onPointer, { capture: true });
     window.addEventListener("keydown", onKey, { capture: true });
+    window.addEventListener("focusin", onFocus);
     return () => {
+      window.removeEventListener("focusin", onFocus);
       window.removeEventListener("pointerdown", onPointer, { capture: true });
       window.removeEventListener("keydown", onKey, { capture: true });
     };
@@ -2141,6 +2149,17 @@ export function Shell({
         if (t.closest?.("[role='menu'], [role='listbox'], [role='dialog']:not(.sq-morph)")) return;
         // An open menu has the keys even before focus has moved into it (it moves a frame late).
         if (document.querySelector("[role='menu']:not([hidden])")) return;
+        // Space presses the button or link reached by keyboard, and closes the view from anywhere
+        // else: after a click too, which can leave the focus on a button.
+        const control = e.key === " " ? t.closest?.<HTMLElement>("button, a[href]") : null;
+        if (control && focusByKey.current) {
+          // A browser presses a button itself, once the key is up, but never a link.
+          if (control.tagName === "A") {
+            e.preventDefault();
+            if (!e.repeat) control.click();
+          }
+          return;
+        }
         // Escape sends a brought-over Inspector away before the view's own Escape rules.
         if (
           e.key === "Escape" &&

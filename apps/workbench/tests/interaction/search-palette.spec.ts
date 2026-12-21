@@ -286,7 +286,8 @@ test("every type of chip is the toolbar's own in the palette: its mark, its word
     "Like Harbor at dusk",
     "poster",
     expect.any(String),
-    "From Claude Desktop",
+    // The app's name is its own: isolated, so its letters cannot reorder the chip's words.
+    `From ${String.fromCharCode(0x2068)}Claude Desktop${String.fromCharCode(0x2069)}`,
     "Images",
     "This year",
     "Color F05A28",
