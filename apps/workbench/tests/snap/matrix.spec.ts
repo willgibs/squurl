@@ -41,7 +41,13 @@ async function still(page: Page): Promise<Buffer> {
   }
 }
 
-for (const story of listStories().filter((s) => !s.tags.includes("no-snap"))) {
+// A story that takes long to open (`snap-slow`) runs first, so that it does not end the run alone.
+const slow = (s: StoryEntry) => (s.tags.includes("snap-slow") ? 0 : 1);
+const stories = listStories()
+  .filter((s) => !s.tags.includes("no-snap"))
+  .sort((a, b) => slow(a) - slow(b));
+
+for (const story of stories) {
   // A narrower window for a `snap-wide` story: tag it `snap-width-<px>` as well.
   const width = Number(story.tags.find((t) => t.startsWith("snap-width-"))?.slice(11)) || 1280;
   // A shorter one (the window at its smallest): `snap-height-<px>`.
