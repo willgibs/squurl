@@ -137,18 +137,50 @@ test("the right-click menu has Copy, then Show items of this color", async ({ pa
   await expect(page.locator(".sq-tooltip").filter({ hasText: "Copied #D9C7A3" })).toBeVisible();
 });
 
-test("an unread picture has no Palette; it arrives with analysis.ready", async ({ page }) => {
+test("an unread picture holds the Palette's place; its colors arrive with analysis.ready", async ({
+  page,
+}) => {
   await openStory(page, "app-inspector--edit-pending");
   await expect(panel(page).getByRole("heading", { name: "Details" })).toBeVisible();
-  await expect(panel(page).getByRole("heading", { name: "Palette" })).toHaveCount(0);
+  // Blank swatches, nothing to press or read, and the section says it is still busy.
+  await expect(section(page)).toHaveAttribute("aria-busy", "true");
+  await expect(section(page).getByRole("button")).toHaveCount(0);
   await page.evaluate(() => window.__inspectorMock?.library.finishAnalysis());
   await expect(section(page).getByRole("button").first()).toBeVisible();
   // The mock's rule gives 3 to 5 colors; the order is the palette's, not reloaded.
   const count = await section(page).getByRole("button").count();
   expect(count).toBeGreaterThanOrEqual(3);
+  await expect(section(page)).not.toHaveAttribute("aria-busy", "true");
   // The section sits after Note and before Details.
-  const headings = await panel(page).getByRole("heading").allInnerTexts();
-  expect(headings.slice(-3)).toEqual(["Note", "Palette", "Details"]);
+  await expect
+    .poll(async () => (await panel(page).getByRole("heading").allInnerTexts()).slice(-3))
+    .toEqual(["Note", "Palette", "Details"]);
+});
+
+test("the Inspector holds its shape while a picture is read: nothing above Details moves", async ({
+  page,
+}) => {
+  // Looks pass 2, fault 7: no line that shows and then goes, and Palette and Similar at their final
+  // height from the start. Every section's top, opened and then settled, to the pixel.
+  await openStory(page, "app-inspector--edit-pending-similar");
+  const tops = () =>
+    panel(page)
+      .locator("section")
+      .evaluateAll((els) =>
+        els.map((el) => {
+          const name = el.querySelector("h3")?.textContent ?? el.className;
+          return `${name.trim()} @ ${Math.round(el.getBoundingClientRect().top)}`;
+        }),
+      );
+  await expect(panel(page).getByRole("heading", { name: "Details" })).toBeVisible();
+  await expect(panel(page).locator("[aria-busy='true']")).toHaveCount(2);
+  const opened = await tops();
+  await page.evaluate(() => window.__inspectorMock?.library.finishAnalysis());
+  await expect(section(page).getByRole("button").first()).toBeVisible();
+  await expect(panel(page).locator(".sq-shell-similar-grid > button")).toHaveCount(1);
+  await expect(panel(page).locator("[aria-busy='true']")).toHaveCount(0);
+  await expect(panel(page).getByRole("heading", { name: "Text in Picture" })).toHaveCount(0);
+  expect(await tops()).toEqual(opened);
 });
 
 test("a collection's color is a small rounded square, in its chip and in the list", async ({

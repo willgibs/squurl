@@ -129,10 +129,8 @@ describe("the section", () => {
     expect(html).toContain("North Quay, Pier 4</p>");
     expect(html).not.toContain("Show All");
   });
-  it("says it is reading a still picture, and is left out otherwise", async () => {
-    expect(await render(item({ analysis: "pending" }))).toContain(
-      "Reading the text in this picture…",
-    );
+  it("is left out until text has been found: no line while a picture is read", async () => {
+    expect(await render(item({ analysis: "pending" }))).toBe("");
     expect(await render(item({ analysis: "pending", kind: "video" }))).toBe("");
     expect(await render(item({ analysis: "done", imageTextLength: 0 }))).toBe("");
     expect(await render(item({ analysis: "failed" }))).toBe("");

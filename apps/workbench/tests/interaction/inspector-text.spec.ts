@@ -149,8 +149,9 @@ test("a line that wraps past five lines is stopped too", async ({ page }) => {
 
 test("the section arrives with analysis.ready, after Note and before Palette", async ({ page }) => {
   await openStory(page, "app-inspector--edit-text-pending");
-  await expect(section(page).getByText("Reading the text in this picture…")).toBeVisible();
-  await expect(copyButton(page)).toHaveCount(0);
+  // No line while the picture is read (looks pass 2, fault 7): the section comes with its text.
+  await expect(panel(page).getByRole("heading", { name: "Details" })).toBeVisible();
+  await expect(section(page)).toHaveCount(0);
   // Nothing is asked while the picture is being read; once, when it has been.
   expect(await reads(page)).toBe(0);
   await page.evaluate(() => window.__inspectorMock?.library.finishAnalysis());
@@ -158,9 +159,10 @@ test("the section arrives with analysis.ready, after Note and before Palette", a
   // Guard: no second read may follow the first; only its absence can be checked.
   await page.waitForTimeout(300);
   expect(await reads(page)).toBe(1);
-  await expect(section(page).getByText("Reading the text in this picture…")).toHaveCount(0);
-  const headings = await panel(page).getByRole("heading").allInnerTexts();
-  expect(headings.slice(-4)).toEqual(["Note", "Text in Picture", "Palette", "Details"]);
+  await expect(panel(page).getByText("Reading the text in this picture…")).toHaveCount(0);
+  await expect
+    .poll(async () => (await panel(page).getByRole("heading").allInnerTexts()).slice(-4))
+    .toEqual(["Note", "Text in Picture", "Palette", "Details"]);
 });
 
 test("the line said once, closed, stays closed on another item and is stored", async ({ page }) => {

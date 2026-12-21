@@ -9,7 +9,10 @@ if (stale) throw new Error(stale);
 
 // One port per checkout, and never a running server: worktrees share the machine, and reusing
 // another checkout's server on a fixed port would test (and baseline) its build instead.
-const port =
+// The ports in that range Chromium and WebKit refuse to load (IRC and the like): a checkout whose
+// path hashed to 6667 failed every test with ERR_UNSAFE_PORT and WebKit's endless load.
+const UNSAFE = new Set([6566, 6665, 6666, 6667, 6668, 6669, 6679, 6697]);
+let port =
   Number(process.env.WORKBENCH_PORT) ||
   6100 +
     (createHash("sha1")
@@ -17,6 +20,7 @@ const port =
       .digest()
       .readUInt16BE(0) %
       800);
+while (UNSAFE.has(port)) port += 1;
 const mac = process.platform === "darwin";
 
 // Screenshot baselines are generated on macOS only (font rasterisation differs per OS),

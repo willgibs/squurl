@@ -1337,6 +1337,16 @@
 .sq-shell-palette-swatch:focus-visible .sq-swatch-block {
   box-shadow: var(--sq-focus-ring);
 }
+/* Looks pass 2, fault 7: the Palette and Similar rows while they are worked out hold their final
+   height with blank blocks in the control fill and the swatch's hairline; no motion. */
+.sq-shell-waiting-block {
+  display: block;
+  background: var(--sq-fill-control);
+  box-shadow: inset 0 0 0 0.5px var(--sq-line-divider);
+}
+.sq-shell-waiting-link {
+  visibility: hidden;
+}
 /* Details (round 10): a 72 px column of names, the values beside them; long values wrap anywhere. */
 .sq-shell-details {
   display: grid;
@@ -2654,7 +2664,8 @@
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px;
 }
-.sq-shell-similar-grid > button {
+.sq-shell-similar-grid > button,
+.sq-shell-similar-grid > .sq-shell-waiting-block {
   display: block;
   min-width: 0;
   height: 64px;

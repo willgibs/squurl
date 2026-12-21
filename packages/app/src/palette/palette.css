@@ -1,10 +1,13 @@
 /*
  * The palette in the shell (recipes §7): centred on the search capsule, which it replaces while
- * open. The toolbar's insets, so the centres line up (shell.css, .sq-shell-toolbar-wrap).
+ * open. The toolbar's insets, so the centres line up (shell.css, .sq-shell-toolbar-wrap). It opens
+ * 8 px under the toolbar's capsules, as the agents popover does, so it never covers a capsule's
+ * words or a sliver of one at any width (looks pass 2, fault 6).
  */
 .sq-shell-palette {
   --sq-palette-left: calc(var(--sq-grid-left) + 12px);
   --sq-palette-right: 28px;
+  --sq-palette-top: calc(var(--sq-toolbar-top) + var(--sq-control-lg) + 8px);
 }
 /* Round 15: with the search folded (the toolbar's own width), the palette is centered on the
    window at the toolbar's top. */

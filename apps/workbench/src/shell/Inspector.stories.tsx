@@ -503,7 +503,7 @@ export const PaletteSix: Story = { args: { item: "image", show: "inspector", pal
 export const PaletteOne: Story = {
   args: { item: "image", show: "inspector", palette: [0xffffff] },
 };
-/** A picture not read yet: no Palette section. */
+/** A picture not read yet: blank swatches and tiles hold Palette's and Similar's places. */
 export const PalettePending: Story = { args: { item: "image", show: "inspector", pending: true } };
 /** A swatch's menu: Copy, then "Show Items of This Color" (round 14). */
 export const PaletteMenu: Story = {
@@ -575,8 +575,10 @@ export const TextTwoLanguages: Story = {
     seen: true,
   },
 };
-/** A still picture being read: one muted line (board 2, w6). */
-export const TextReading: Story = { args: { item: "image", show: "inspector", pending: true } };
+/** A picture with text, still being read: no Text in Picture until the text comes (fault 7). */
+export const TextReading: Story = {
+  args: { item: "image", show: "inspector", pending: true, text: { text: TEXT_THREE } },
+};
 /** The line said once over the first text shown, with its × (board 2, w8). */
 export const TextOnce: Story = {
   args: { item: "image", show: "inspector", palette: BOARD, text: { text: TEXT_SEVEN } },
@@ -629,6 +631,11 @@ export const EditTextPending: Story = {
 /** For the interaction tests: an image whose palette arrives when the test says. */
 export const EditPending: Story = {
   args: { item: "image", show: "inspector", pending: true },
+  tags: ["no-snap"],
+};
+/** For the interaction tests: as EditPending, with a second picture, so Similar has a row. */
+export const EditPendingSimilar: Story = {
+  args: { item: "image", show: "inspector", pending: true, second: true },
   tags: ["no-snap"],
 };
 
