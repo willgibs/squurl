@@ -2361,24 +2361,25 @@ export function Shell({
   const initialSelect = useRef(initial?.select ?? 0);
   const onProgress = useCallback((loaded: number, total: number) => {
     setStatus((s) => progressed(s, loaded, total));
-    if (loaded >= total) {
-      const pending = pendingOpen.current;
-      pendingOpen.current = null;
-      if (pending) openFromGrid.current(pending);
-      const shown = pendingShow.current;
-      pendingShow.current = null;
-      if (shown) showFromGrid.current(shown);
-      const n = initialSelect.current;
-      const ctl = grid.current?.controller;
-      const arrived = pendingSelect.current;
-      pendingSelect.current = null;
-      if (arrived?.length && ctl) queueMicrotask(() => ctl.setSelection(Selection.of(arrived)));
-      if (n > 0 && ctl && ctl.rows.count > 0) {
-        initialSelect.current = 0;
-        const ids: ItemID[] = [];
-        for (let i = 0; i < Math.min(n, ctl.rows.count); i++) ids.push(ctl.rows.idAt(i));
-        queueMicrotask(() => ctl.setSelection(ctl.selection.union(ids)));
-      }
+  }, []);
+  // What waited for the view: a save to open or show, and the saves to select.
+  const onLoaded = useCallback(() => {
+    const pending = pendingOpen.current;
+    pendingOpen.current = null;
+    if (pending) openFromGrid.current(pending);
+    const shown = pendingShow.current;
+    pendingShow.current = null;
+    if (shown) showFromGrid.current(shown);
+    const ctl = grid.current?.controller;
+    const arrived = pendingSelect.current;
+    pendingSelect.current = null;
+    if (arrived?.length) ctl?.setSelection(Selection.of(arrived));
+    const n = initialSelect.current;
+    if (n > 0 && ctl && ctl.rows.count > 0) {
+      initialSelect.current = 0;
+      const ids: ItemID[] = [];
+      for (let i = 0; i < Math.min(n, ctl.rows.count); i++) ids.push(ctl.rows.idAt(i));
+      ctl.setSelection(ctl.selection.union(ids));
     }
   }, []);
 
@@ -2857,6 +2858,7 @@ export function Shell({
               onVisibleIds={pictureNotes.onVisibleIds}
               aria-label={collection ? "Collection" : "Library"}
               onProgress={onProgress}
+              onLoaded={onLoaded}
               onError={onGridError}
               onSelectionChange={onSelectionChange}
               onOpen={onOpen}

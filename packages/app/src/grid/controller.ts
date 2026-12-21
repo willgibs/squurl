@@ -94,7 +94,14 @@ export interface GridCallbacks<Id> {
   onOpen?(id: Id): void;
   /** A card's picture failed to load, once per address. */
   onImageFailed?(id: Id): void;
+  /** Counts as they change, before the rows are drawn: the host's own state joins that commit. */
   onProgress?(loaded: number, total: number): void;
+  /**
+   * Loading is over and the rows that arrived are drawn (also after a failure, and after
+   * `replaceRows`). From here a row can be focused and scrolled to: until the commit, the page is
+   * as tall as the rows before it, and a scroll past that is cut short.
+   */
+  onLoaded?(): void;
   onError?(error: unknown): void;
 }
 
@@ -392,6 +399,8 @@ export class GridController<Id, R> {
         this.loading = false;
         this.dropRefocus();
         this.emit();
+        // The commit may have brought a new source, whose rows are not here yet.
+        if (!ac.signal.aborted) this.callbacks.onLoaded?.();
       },
       (err) => {
         if (ac.signal.aborted || this.loadAbort !== ac) return;
@@ -413,6 +422,7 @@ export class GridController<Id, R> {
         this.dropRefocus();
         this.refreshMapping();
         this.updateWindow(true);
+        if (!ac.signal.aborted) this.callbacks.onLoaded?.();
       },
     );
   }
@@ -576,7 +586,9 @@ export class GridController<Id, R> {
     this.transientPins = new Set();
     this.pendingRelayout = animate ? { from } : null;
     this.callbacks.onProgress?.(this.rows.count, this.total);
+    const source = this.source;
     this.updateWindow(true);
+    if (this.source === source) this.callbacks.onLoaded?.();
     return true;
   }
 

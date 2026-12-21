@@ -52,6 +52,8 @@ interface Setup {
   museum?: boolean;
   /** The card size the window starts at. */
   size?: CardSize;
+  /** The library's order starts at Oldest First. */
+  oldest?: boolean;
   /** Steps on the page once it has settled; the screenshot waits for them. */
   drive?: () => Promise<void>;
 }
@@ -113,6 +115,7 @@ function FirstLaunchStory({
   update,
   museum: works,
   size,
+  oldest,
   drive,
 }: Setup): ReactElement {
   const [env] = useState(() => {
@@ -160,7 +163,10 @@ function FirstLaunchStory({
         };
       },
     };
-    const preferences = size ? { "grid.cardSize": JSON.stringify(size) } : {};
+    const preferences = {
+      ...(size ? { "grid.cardSize": JSON.stringify(size) } : {}),
+      ...(oldest ? { "library.order": JSON.stringify("oldest") } : {}),
+    };
     return { client, host: storyHost(base, false, preferences, update ? READY : undefined) };
   });
   const [driving, setDriving] = useState(!!drive);
@@ -246,6 +252,9 @@ export const SamplesAdded: Story = {
 export const NoSamples: Story = { args: { noSamples: true }, tags: ["no-snap"] };
 export const Failing: Story = { args: { failing: true }, tags: ["no-snap"] };
 export const WithSaves: Story = { args: { items: 12 }, tags: ["no-snap"] };
+/** A library many windows tall that still loads in one page: a save shown must be scrolled to. */
+export const ManySaves: Story = { args: { items: 400 }, tags: ["no-snap"] };
+export const ManySavesOldest: Story = { args: { items: 400, oldest: true }, tags: ["no-snap"] };
 
 /** Opens the museum work drawn from `file` in the focused view, as a double click does. */
 async function openWork(file: string): Promise<void> {
