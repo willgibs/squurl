@@ -136,6 +136,155 @@ private func settle(_ watcher: FolderWatcher, _ w: World) async {
         #expect(w.trashed.withLock { $0.count } == 3)
     }
 
+    /// Saves `picture` from the app and answers its id and where its original lies.
+    private func saved(_ h: Harness, _ picture: Data) async throws -> (id: String, original: URL) {
+        let reply = try await h.session().send(
+            "items.add",
+            [
+                "inputs": [
+                    [
+                        "kind": "data", "mime": "image/png",
+                        "base64": picture.base64EncodedString(),
+                    ]
+                ]
+            ])
+        let outcome = (reply.result["outcomes"] as? [[String: Any]])?.first
+        let id = try #require(outcome?["id"] as? String)
+        return (
+            id, try #require(try await h.core.store.originalFileURL(for: ItemID(unchecked: id)))
+        )
+    }
+
+    private func there(_ folder: URL, _ name: String) -> Bool {
+        FileManager.default.fileExists(atPath: folder.appending(path: name).path)
+    }
+
+    /// The match is in Squurl's own Trash, on its way out: the person's file is not sent after it.
+    @Test func aFileWhoseMatchIsInSquurlsTrashStaysInTheFolder() async throws {
+        let h = try Harness()
+        let w = World()
+        let drop = try folder(h)
+        let picture = Pictures.png(bands: [(0xABCDEF, 1)])
+        let (id, _) = try await saved(h, picture)
+        #expect(try await h.session().send("items.trash", ["ids": [id]]).ok)
+        let watcher = watcher(h, w)
+        await watcher.watch([spec(drop, trash: true)])
+        try put(drop, "a.png", picture)
+        await settle(watcher, w)
+        await settle(watcher, w)
+        #expect(w.trashed.withLock { $0 }.isEmpty)
+        #expect(there(drop, "a.png"))
+    }
+
+    /// The match lost its original and it could not be put back: the file in the folder may be
+    /// the only copy there is.
+    @Test func aFileWhoseMatchCouldNotGetItsOriginalBackStaysInTheFolder() async throws {
+        let h = try Harness()
+        let w = World()
+        let drop = try folder(h)
+        let picture = Pictures.png(bands: [(0xABCDEF, 1)])
+        let (_, original) = try await saved(h, picture)
+        let month = original.deletingLastPathComponent()
+        try FileManager.default.removeItem(at: original)
+        #expect(chmod(month.path, 0o555) == 0)
+        defer { chmod(month.path, 0o755) }
+        let watcher = watcher(h, w)
+        await watcher.watch([spec(drop, trash: true)])
+        try put(drop, "a.png", picture)
+        await settle(watcher, w)
+        #expect(w.trashed.withLock { $0 }.isEmpty)
+        #expect(there(drop, "a.png"))
+        #expect(w.arrivals.withLock { $0 }.isEmpty, "nothing was saved")
+    }
+
+    /// The match's original was edited outside Squurl: the file in the folder is saved again,
+    /// and goes only because the library then holds it.
+    @Test func aFileWhoseMatchWasEditedIsSavedAgainBeforeItGoes() async throws {
+        let h = try Harness()
+        let w = World()
+        let drop = try folder(h)
+        let picture = Pictures.png(bands: [(0xABCDEF, 1)])
+        let (id, original) = try await saved(h, picture)
+        try Pictures.png(bands: [(0x123456, 1)]).write(to: original)
+        let watcher = watcher(h, w)
+        await watcher.watch([spec(drop, trash: true)])
+        try put(drop, "a.png", picture)
+        await settle(watcher, w)
+        #expect(try await total(h) == 2)
+        #expect(w.trashed.withLock { $0 } == ["a.png"])
+        let new = try #require(w.arrivals.withLock { $0.first?.itemIds.first })
+        #expect(new.rawValue != id)
+        let copy = try #require(try await h.core.store.originalFileURL(for: new))
+        #expect(try Data(contentsOf: copy) == picture)
+    }
+
+    /// A link has no original: what it holds is its address, which the item keeps. In Squurl's
+    /// Trash it does not stand for the file either.
+    @Test func aLinkFileGoesOnlyWhenItsAddressIsInTheLibrary() async throws {
+        let h = try Harness()
+        let w = World()
+        let drop = try folder(h)
+        let watcher = watcher(h, w)
+        await watcher.watch([spec(drop, trash: true)])
+        try put(drop, "new.txt", Data("https://example.com/new".utf8))
+        await settle(watcher, w)
+        #expect(w.trashed.withLock { $0 } == ["new.txt"])
+        try put(drop, "again.txt", Data("https://example.com/new".utf8))
+        await settle(watcher, w)
+        #expect(w.trashed.withLock { $0 } == ["new.txt", "again.txt"])
+        let id = try #require(w.arrivals.withLock { $0.first?.itemIds.first })
+        #expect(try await h.session().send("items.trash", ["ids": [id.rawValue]]).ok)
+        try put(drop, "third.txt", Data("https://example.com/new".utf8))
+        await settle(watcher, w)
+        #expect(w.trashed.withLock { $0.count } == 2)
+        #expect(there(drop, "third.txt"))
+    }
+
+    /// One address the core refuses refuses the whole request it is sent in. Only that file is
+    /// marked; the pictures beside it are added.
+    @Test func oneRefusedFileDoesNotFailTheOthersInItsBatch() async throws {
+        let h = try Harness()
+        let w = World()
+        let drop = try folder(h)
+        let watcher = watcher(h, w)
+        await watcher.watch([spec(drop, trash: true)])
+        for i in 0..<7 {
+            try put(drop, "p\(i).png", Pictures.png(bands: [(UInt32(0x101010 * (i + 1)), 1)]))
+        }
+        try put(drop, "bad.txt", Data("https://example.com:99999/".utf8))
+        await settle(watcher, w)
+        #expect(try await total(h) == 7)
+        #expect(w.trashed.withLock { $0.sorted() } == (0..<7).map { "p\($0).png" })
+        #expect(w.arrivals.withLock { $0.map(\.count) } == [7], "told as one arrival")
+        #expect(there(drop, "bad.txt"))
+        // The refused one is not tried again until it changes.
+        try put(drop, "bad.txt", Data("https://example.com/good".utf8))
+        await settle(watcher, w)
+        #expect(try await total(h) == 8)
+    }
+
+    /// Every file refused, and for no fault of theirs: none is marked, so they are added once
+    /// the library takes them, without being touched.
+    @Test func aBatchTheLibraryWillNotTakeIsTriedAgain() async throws {
+        let h = try Harness()
+        let w = World()
+        let drop = try folder(h)
+        let watcher = watcher(h, w)
+        var shut = spec(drop, trash: true)
+        shut.client.scopes = [.read]
+        await watcher.watch([shut])
+        for i in 0..<5 {
+            try put(drop, "p\(i).png", Pictures.png(bands: [(UInt32(0x101010 * (i + 1)), 1)]))
+        }
+        await settle(watcher, w)
+        #expect(try await total(h) == 0)
+        #expect((0..<5).allSatisfy { there(drop, "p\($0).png") })
+        await watcher.watch([spec(drop, trash: true)])
+        await settle(watcher, w)
+        #expect(try await total(h) == 5)
+        #expect(w.trashed.withLock { $0.count } == 5)
+    }
+
     @Test func oneAddressBecomesALinkAndOtherTextIsSkipped() async throws {
         let h = try Harness()
         let w = World()

@@ -10,9 +10,10 @@ import Synchronization
 /// outside Squurl (in Finder, by another program), and says so the way clients already listen:
 /// `media.ready` naming the save. Gone: no variant (clients ask `items.media`, which looks at
 /// the disk on every call, and find it missing). Back with the same bytes: `original`, as a
-/// put-back says it. Other bytes in its place: its previews are made again from the new file,
-/// and ingest's own `media.ready` follows. So the app, agents and the command line see one
-/// truth, from the same command.
+/// put-back says it. Other bytes in its place: the save is matched by them from then on
+/// (`LibraryStore.readOriginal`), its previews are made again from the new file, and ingest's own
+/// `media.ready` follows. So the app, agents and the command line see one truth, from the same
+/// command.
 ///
 /// FSEvents on `originals/` only, file events coalesced over `latency`: nothing runs while the
 /// folder does not change. The core's own writes there (adds, put-backs, deletes for good) come
@@ -234,10 +235,14 @@ extension Core {
             let chunk = Array(back[start..<min(start + 500, back.count)])
             if let event = mediaAnnouncer.restored(chunk) { announcer.mediaReady(event) }
         }
-        if !replaced.isEmpty {
-            do { try await ingest.regenerate(replaced) } catch {
-                log("making previews of replaced originals again failed: \(error)")
-            }
+        await remakePreviews(ofReplaced: replaced)
+    }
+
+    /// Makes the previews of saves whose original holds other bytes now again, from the file.
+    func remakePreviews(ofReplaced ids: [ItemID]) async {
+        guard !ids.isEmpty else { return }
+        do { try await ingest.regenerate(ids) } catch {
+            log("making previews of replaced originals again failed: \(error)")
         }
     }
 
@@ -261,13 +266,16 @@ extension Core {
         // Still being read by ingest, which says so itself when it is done.
         if target.state == .pending { return wasGone ? .back : .unchanged }
         guard let facts = Self.facts(file) else { return .unchanged }
-        if let size = stored.byteSize, facts.size != size { return .replaced }
+        if let size = stored.byteSize, facts.size != size {
+            _ = try? await store.readOriginal(id)
+            return .replaced
+        }
         let thumbnail = await locator.locate(id, .thumb256).flatMap(Self.facts)
         let newer = thumbnail.map { facts.changed > $0.modified } ?? false
         guard wasGone || newer else { return .unchanged }
-        guard let digest = stored.sha256 else { return wasGone ? .back : .unchanged }
-        guard let now = try? LibraryStore.digest(of: file) else { return .unchanged }
-        return now == digest ? .back : .replaced
+        guard case .holds(let now)? = try? await store.readOriginal(id) else { return .unchanged }
+        // A save without a SHA-256 holds what another one does: what it held is not known.
+        return now == stored.sha256 ? .back : .replaced
     }
 
     private struct FileFacts {

@@ -22,10 +22,9 @@ extension LibraryStore {
         let file = try SourceFile.open(url).get()
         let source = URL(fileURLWithPath: file.path)
         let digest = try await Self.fileWork { try file.sha256() }
-        if let existing = try await duplicate(ofSHA256: digest) {
-            _ = await putBack(existing.itemID, digest: digest, from: .file(file))
-            return existing
-        }
+        let match = try await match(digest, from: .file(file))
+        if case .failed? = match.putBack?.result { throw Self.notHeld }
+        if let save = match.save { return save }
 
         let now = clock()
         let id = ItemID.generate(at: now)
@@ -240,6 +239,32 @@ extension LibraryStore {
             let path = String(
                 decoding: buffer.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
             return .success(SourceFile(descriptor: fd, path: path, size: Int64(info.st_size)))
+        }
+
+        /// Opens what lies at `path` itself: a link there is not followed, and only a regular
+        /// file opens.
+        static func openInPlace(_ path: String) -> Result<SourceFile, POSIXError> {
+            let fd = Darwin.open(path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK)
+            guard fd >= 0 else {
+                return .failure(POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO))
+            }
+            var info = stat()
+            guard fstat(fd, &info) == 0, info.st_mode & S_IFMT == S_IFREG else {
+                Darwin.close(fd)
+                return .failure(POSIXError(.EFTYPE))
+            }
+            return .success(SourceFile(descriptor: fd, path: path, size: Int64(info.st_size)))
+        }
+
+        /// Whether this and `other` are one file under one name, so that moving either away
+        /// takes both. A second hard link to it is a name of its own.
+        func isTheOnlyNameOf(_ other: SourceFile) -> Bool {
+            var (mine, theirs) = (stat(), stat())
+            guard fstat(descriptor, &mine) == 0, fstat(other.descriptor, &theirs) == 0 else {
+                return true
+            }
+            return mine.st_dev == theirs.st_dev && mine.st_ino == theirs.st_ino
+                && mine.st_nlink == 1
         }
 
         /// Whether the open file lies inside one of `roots` (each resolved the same way).

@@ -5,7 +5,8 @@ import Testing
 
 @testable import SquurlStore
 
-/// An add matched by contents puts a lost original back, safely, and answers `duplicate`.
+/// An add matched by contents puts a lost original back, safely, and answers `duplicate`; where
+/// that cannot be done it fails, since the library does not hold what was added.
 @Suite struct PutBackTests {
     let bytes = Data("the very same bytes".utf8)
 
@@ -129,9 +130,12 @@ import Testing
         let before = try await row()
         #expect(chmod(folder.path, 0o555) == 0)
         defer { chmod(folder.path, 0o755) }
-        let (outcomes, _) = try await store.addItems([NewItem(.file(try incoming(dir)))])
-        guard case .duplicate(id, false, false, .failed(let line)?) = outcomes.first else {
-            Issue.record("not a failed put-back: \(outcomes)")
+        let (outcomes, activity, putBacks) = try await store.addItemsReportingPutBacks([
+            NewItem(.file(try incoming(dir)))
+        ])
+        #expect(outcomes == [.failed(LibraryStore.notHeld)] && activity == nil)
+        guard case .failed(let line)? = putBacks.first?.result, putBacks.first?.id == id else {
+            Issue.record("not a failed put-back: \(putBacks)")
             return
         }
         #expect(line.contains(id.rawValue) && !line.contains("/"))
@@ -205,7 +209,7 @@ import Testing
         try bytes.write(to: odd)
         let before = everything()
         let (outcomes, _) = try await store.addItems([NewItem(.file(odd))])
-        #expect(outcomes == [.duplicate(id, trashed: false, hidden: false)])
+        #expect(outcomes == [.failed(LibraryStore.notHeld)])
         #expect(try files.contentsOfDirectory(atPath: original.path).isEmpty)
         #expect(everything() == before)
         // The folder gone: put back at `original_path` and nowhere else.

@@ -262,7 +262,7 @@ enum Handlers {
             }
         }
         let accepted = checked.compactMap { try? $0.get() }
-        let (outcomes, activity) = try await call.store.addItems(
+        let (outcomes, activity, putBacks) = try await call.store.addItemsReportingPutBacks(
             accepted, collection: params.collectionId, tags: params.tags ?? [],
             tagOrigin: call.tagOrigin, measure: call.core.measure, context: call.context)
         call.wrote(activity)
@@ -270,11 +270,7 @@ enum Handlers {
             zip(accepted, outcomes).compactMap { item, outcome in
                 if case .added(let id) = outcome, item.hasFile { id } else { nil }
             })
-        await putBack(
-            call,
-            outcomes.compactMap {
-                if case .duplicate(let id, _, _, let result?) = $0 { (id, result) } else { nil }
-            })
+        await putBack(call, putBacks)
         var stored = outcomes.makeIterator()
         let results = checked.enumerated().map { index, entry -> API.AddOutcome in
             switch entry {
@@ -300,15 +296,19 @@ enum Handlers {
 
     /// After an add or an upsert put a save's lost original back: its previews are queued when
     /// they are not there, `media.ready` names it with `original`, and a failed put-back is
-    /// logged. One rule for a put-back, whoever makes it.
+    /// logged. One it found replaced gets previews of what it holds now. One rule for a put-back,
+    /// whoever makes it.
     private static func putBack(_ call: Call, _ putBacks: [(id: ItemID, result: PutBack)]) async {
         var restored: [ItemID] = []
+        var replaced: [ItemID] = []
         for (id, putBack) in putBacks {
             switch putBack {
             case .restored: restored.append(id)
+            case .replaced: replaced.append(id)
             case .failed(let line): call.core.log(line)
             }
         }
+        await call.core.remakePreviews(ofReplaced: replaced)
         guard !restored.isEmpty else { return }
         let locator = MediaLocator(store: call.store)
         var stale: [ItemID] = []

@@ -11,7 +11,8 @@ import Synchronization
 /// have been still for `still` seconds. Each folder adds as its own client, in its own session,
 /// allowed only `items.add` and only files inside the folder. What was seen is kept in
 /// `watch-state.json`, so nothing is added twice and a failed file is not tried again until it
-/// changes. `trash` moves a file to the Trash only once the library holds its copy.
+/// changes. `trash` moves a file to the Trash only once the library holds its copy, safely
+/// (`LibraryStore.safelyHolds`); any other file stays where the person put it.
 public final class FolderWatcher: Sendable {
     /// A folder to watch, as the service's list gives it.
     public struct Folder: Sendable, Hashable {
@@ -391,40 +392,25 @@ public final class FolderWatcher: Sendable {
             sent.append((name, file))
         }
         var ids: [ItemID] = []
-        var kept = true
-        if !inputs.isEmpty {
-            switch await send(inputs, as: folder) {
-            case .retry:
-                kept = false
-            case .refused(let reason):
-                log("watch \(folder.id): the add was refused: \(reason)")
-                for (name, file) in sent { seen[name] = Seen(file, failed: true) }
-            case .outcomes(let outcomes):
-                for (index, (name, file)) in sent.enumerated() {
-                    let id: ItemID? =
-                        switch outcomes[index] {
-                        case .added(let a)?: a.id
-                        case .duplicate(let d)?: d.id
-                        default: nil
-                        }
-                    // Changed or gone while it was read: failed, and tried again when it
-                    // changes or comes back.
-                    guard let id, let now = Self.stat(folder.path, name), now.same(file) else {
-                        seen[name] = Seen(file, failed: true)
-                        continue
-                    }
-                    ids.append(id)
-                    seen[name] = file
-                    if folder.trash {
-                        do {
-                            try configuration.trash(
-                                URL(filePath: folder.path).appending(path: name))
-                        } catch {
-                            log("watch \(folder.id): not moved to the Trash: \(error)")
-                        }
-                    }
-                }
+        let delivery = await deliver(inputs, as: folder)
+        for (index, (name, file)) in sent.enumerated() {
+            let id: ItemID?
+            switch delivery.answers[index] {
+            case .added(let a)?: id = a.id
+            case .duplicate(let d)?: id = d.id
+            case .failed?: id = nil
+            case nil where delivery.refused.contains(index): id = nil
+            case nil: continue  // not sent: it stays unseen
             }
+            // Changed or gone while it was read: failed, and tried again when it changes or
+            // comes back.
+            guard let id, let now = Self.stat(folder.path, name), now.same(file) else {
+                seen[name] = Seen(file, failed: true)
+                continue
+            }
+            ids.append(id)
+            seen[name] = file
+            if folder.trash { await moveToTrash(name, file, savedAs: id, inputs[index], folder) }
         }
         state.withLock { s in
             for (name, file) in seen {
@@ -441,13 +427,82 @@ public final class FolderWatcher: Sendable {
                     folderId: folder.id, count: ids.count, itemIds: Array(unique.prefix(1000)),
                     at: configuration.now()))
         }
-        return kept
+        return delivery.complete
+    }
+
+    /// Moves a file to the Mac's Trash once the library holds what it holds. The answer to its
+    /// add does not say that: the item it names may be in Squurl's own Trash, or its original
+    /// gone since. This file may then be the only copy, so it stays.
+    private func moveToTrash(
+        _ name: String, _ file: Seen, savedAs id: ItemID, _ input: API.AddInput, _ folder: Folder
+    ) async {
+        let held =
+            if case .url(let link) = input {
+                await core.store.safelyHolds(id, link: link.url)
+            } else {
+                await core.store.safelyHolds(id, fileAt: folder.path + "/" + name)
+            }
+        // Looked at once more: reading both files takes time, and this one is the person's.
+        guard held, Self.stat(folder.path, name)?.same(file) == true else {
+            log("watch \(folder.id): left in the folder: \(id.rawValue) does not hold it safely")
+            return
+        }
+        do {
+            try configuration.trash(URL(filePath: folder.path).appending(path: name))
+        } catch {
+            log("watch \(folder.id): not moved to the Trash: \(error)")
+        }
+    }
+
+    /// What became of a batch, by index. An input in neither was not sent.
+    private struct Delivery {
+        var answers: [Int: API.AddOutcome] = [:]
+        /// Refused when sent alone.
+        var refused: Set<Int> = []
+        /// False when the library cannot take files now.
+        var complete = true
+    }
+
+    /// Sends a batch. The core refuses a request whole when one input in it is not valid (an
+    /// address it does not take), so a refused one is sent again in halves, down to the input
+    /// that is refused alone: only that file fails, and the others are added.
+    private func deliver(_ inputs: [API.AddInput], as folder: Folder) async -> Delivery {
+        var delivery = Delivery()
+        var parts = inputs.isEmpty ? [] : [inputs.indices]
+        while let part = parts.popLast() {
+            switch await send(Array(inputs[part]), as: folder) {
+            case .outcomes(let outcomes):
+                for index in part {
+                    if let outcome = outcomes[index - part.lowerBound] {
+                        delivery.answers[index] = outcome
+                    } else {
+                        delivery.refused.insert(index)
+                    }
+                }
+            case .retry:
+                delivery.complete = false
+                return delivery
+            case .refused where part.count > 1:
+                let middle = part.lowerBound + part.count / 2
+                parts += [middle..<part.upperBound, part.lowerBound..<middle]
+            case .refused(let reason, let invalid):
+                log("watch \(folder.id): the add was refused: \(reason)")
+                delivery.refused.insert(part.lowerBound)
+                // Two refused one after the other for no fault of theirs, and nothing taken: the
+                // trouble is the library's, so no file is marked and the next pass tries again.
+                if !invalid, delivery.answers.isEmpty, delivery.refused.count > 1 {
+                    return Delivery(complete: false)
+                }
+            }
+        }
+        return delivery
     }
 
     private enum Sent {
         case outcomes([Int: API.AddOutcome])
         case retry
-        case refused(String)
+        /// `invalid`: something in the request is not what the core takes.
+        case refused(String, invalid: Bool)
     }
 
     private func send(_ inputs: [API.AddInput], as folder: Folder) async -> Sent {
@@ -467,7 +522,7 @@ public final class FolderWatcher: Sendable {
             v: 1, id: "watch-\(folder.id)", command: API.Commands.ItemsAdd.info.name,
             params: API.ItemsAddParams(inputs: inputs))
         guard let body = try? APICoders.encoder().encode(request) else {
-            return .refused("the request does not encode")
+            return .refused("the request does not encode", invalid: true)
         }
         let response = await session.handle(body)
         switch try? APICoders.decoder().decode(
@@ -485,9 +540,9 @@ public final class FolderWatcher: Sendable {
             return .outcomes(outcomes)
         case .error(let error)?:
             if error.error.code == .libraryLocked || error.error.retryable == true { return .retry }
-            return .refused(error.error.code.rawValue)
+            return .refused(error.error.code.rawValue, invalid: error.error.code == .invalid)
         case nil:
-            return .refused("the answer could not be read")
+            return .refused("the answer could not be read", invalid: false)
         }
     }
 

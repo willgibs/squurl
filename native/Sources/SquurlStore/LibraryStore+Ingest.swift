@@ -115,11 +115,29 @@ extension LibraryStore {
     /// The `items` columns ingest owns: an add writes its first guess (the header probe's size,
     /// which can run out of time, the extension's type) and ingest the truth. They are facts of
     /// the stored file, never edits, so undoing the add must not refuse because ingest has
-    /// filled them in (`checkInsertedRowsUnchanged`). Keep in step with the writes below: a new
-    /// `items` column that ingest writes is added here, or undoing an add refuses with a conflict.
+    /// filled them in (`checkInsertedRowsUnchanged`). `sha256` is one too: `readOriginal` writes
+    /// it when the file was replaced outside Squurl. Keep in step with the system writes: a new
+    /// `items` column written that way is added here, or undoing an add refuses with a conflict.
     static let ingestOwnedItemColumns: Set<String> = [
         "width", "height", "mime", "byte_size", "duration", "kind", "ingest_state", "placeholder",
+        "sha256",
     ]
+
+    /// The row an undo brings an item back with, whose SHA-256 is the one it had when it went.
+    /// When another item holds that one by now, the original is read: replaced outside Squurl,
+    /// it differs, and the item comes back with what its file holds (with none when that is
+    /// taken too). Only on such a clash, since the writer waits for the read; the same bytes on
+    /// both sides are left to clash.
+    static func withDigestOfItsFile(_ op: RowOp, _ db: Database, _ package: LibraryPackage) throws
+        -> RowOp
+    {
+        guard case .insert("items", var row) = op, case .text(let digest)? = row["sha256"],
+            case .text(let path)? = row["original_path"], try isTaken(db, digest),
+            case .holds(let now) = original(at: path, package), now != digest
+        else { return op }
+        row["sha256"] = try isTaken(db, now) ? .null : .text(now)
+        return .insert(table: "items", row: row)
+    }
 
     /// An undo that brings items back (undoing their delete, or redoing their add) restores
     /// each row as it was, `ready` included, but not the ingest jobs the removal dropped (the
