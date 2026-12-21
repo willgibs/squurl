@@ -98,6 +98,44 @@ test("the palette carries the chips over and its first row runs the search", asy
     .toBe(n);
 });
 
+test("the first row's count follows the library while the palette is open", async ({ page }) => {
+  await open(page, "palette");
+  const first = palette(page).getByRole("option").first();
+  await expect(first).toHaveText(/^Show \d+ items in the library/);
+  const n = Number(/\d+/.exec((await first.textContent()) ?? "")?.[0]);
+  // Two of the pictures it counts, by its own search.
+  const ids = await page.evaluate(async () => {
+    const m = window.__searchPaletteMock;
+    const { tags } = (await m?.client.call("tags.list", {})) ?? { tags: [] };
+    const tag = tags.find((t) => t.name === "poster");
+    const found = await m?.client.call("items.query", {
+      filter: { kinds: ["image"], tagIds: tag ? [tag.id] : [] },
+      limit: 2,
+    });
+    return found?.rows.map((r) => r[0]) ?? [];
+  });
+  expect(ids).toHaveLength(2);
+  await page.evaluate(
+    (id) => window.__searchPaletteMock?.client.call("items.trash", { ids: [id as never] }),
+    ids[0],
+  );
+  await expect(first).toHaveText(new RegExp(`^Show ${n - 1} items? in the library`));
+  // A picture read later changes what a search finds, and only `analysis.ready` says so.
+  await page.evaluate((id) => {
+    const library = window.__searchPaletteMock?.library;
+    const row = library?.tables.item.get(id as never);
+    if (!library || !row) throw new Error("no such picture");
+    row.trashedAt = library.now();
+    library.emit({
+      event: "analysis.ready",
+      at: new Date().toISOString(),
+      itemIds: [row.id],
+      truncated: false,
+    });
+  }, ids[1]);
+  await expect(first).toHaveText(new RegExp(`^Show ${n - 2} items? in the library`));
+});
+
 test("Clear conditions clears the chips; Escape changes nothing", async ({ page }) => {
   await open(page, "palette");
   // Backspace at the start removes the last chip, in the palette only.

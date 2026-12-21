@@ -170,16 +170,29 @@ export function usePaletteConditions(client: CoreClient, open: boolean, p: Palet
   const [count, setCount] = useState<{ key: string; total: number } | null>(null);
   useEffect(() => {
     if (!open || !query) return;
-    let live = true;
-    const t = setTimeout(() => {
+    let asked = 0;
+    let due: ReturnType<typeof setTimeout> | undefined;
+    const ask = () => {
+      due = undefined;
+      const n = ++asked;
       client.call("items.query", { ...query, limit: 1 }).then(
-        (r) => live && setCount({ key, total: r.total }),
+        (r) => n === asked && setCount({ key, total: r.total }),
         () => {},
       );
-    }, DEBOUNCE_MS);
+    };
+    const soon = () => {
+      due ??= setTimeout(ask, DEBOUNCE_MS);
+    };
+    soon();
+    // While the palette is open the answer moves on: a save arrives, and a picture's colors and text
+    // are read some time after it, so a count asked too early would stay at what was read by then.
+    const off = client.subscribe((e) => {
+      if (e.event === "changes" || e.event === "analysis.ready") soon();
+    });
     return () => {
-      live = false;
-      clearTimeout(t);
+      asked++;
+      clearTimeout(due);
+      off();
     };
   }, [client, open, query, key]);
   const total = count?.key === key ? count.total : null;
