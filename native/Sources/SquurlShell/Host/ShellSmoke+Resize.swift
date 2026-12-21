@@ -35,7 +35,8 @@ extension ShellSmoke {
         const moved = () => probe.seen.find((e) => e.w !== probe.start);
         const end = Date.now() + 5000;
         while (!moved() && Date.now() < end) await new Promise((r) => setTimeout(r, 10));
-        const frame = () => new Promise((r) => requestAnimationFrame(r));
+        // A frame, or 1 s: with the display asleep no frame comes, and the check fails, not hangs.
+        const frame = () => new Promise((r) => { requestAnimationFrame(r); setTimeout(r, 1000); });
         await frame(); await frame(); await frame();
         probe.ro.disconnect();
         probe.live = false;
