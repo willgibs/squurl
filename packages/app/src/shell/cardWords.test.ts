@@ -59,6 +59,25 @@ describe("cardWordsOf", () => {
     }
   });
 
+  it("fits a link's title over its site on its short card, at every size (lane LS1)", () => {
+    const item = of({
+      kind: "url",
+      title: "Type specimens from the foundry archive, every weight and width",
+      url: "https://www.example.com/specimens/archive",
+    });
+    const lines = { small: 1, medium: 2, large: 2 } as const;
+    for (const size of ["small", "medium", "large"] as const) {
+      for (const clear of [false, true]) {
+        const drawn = html(cardWordsOf(item, size)?.render(229, plainHeight(size, clear), clear));
+        expect(drawn.indexOf("sq-card-words-glyph")).toBeLessThan(
+          drawn.indexOf("sq-card-words-end"),
+        );
+        expect(drawn).toContain(`-webkit-line-clamp:${lines[size]}`);
+        expect(drawn).toContain("example.com");
+      }
+    }
+  });
+
   it("makes a card with no picture as tall as its words: glyph, name lines and line", () => {
     // 10 + 20 + 8 + 20 + 20 + 10, then two name lines and 4 px more room above them.
     expect(plainHeight("small", false)).toBe(88);

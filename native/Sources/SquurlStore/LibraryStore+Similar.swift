@@ -87,7 +87,10 @@ extension LibraryStore {
                 for row in try Row.fetchAll(
                     db,
                     sql:
-                        "SELECT rid, id, width, height, placeholder FROM items WHERE rid IN (\(marks))",
+                        """
+                        SELECT rid, id, \(LibraryStore.layoutSize), placeholder FROM items
+                        WHERE rid IN (\(marks))
+                        """,
                     arguments: StatementArguments(nearest.map(\.rid)))
                 {
                     layout[row["rid"]] = LayoutRow(

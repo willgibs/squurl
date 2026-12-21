@@ -35,7 +35,8 @@ test("50,000 items page through in order, every id once", async () => {
   let sizeless = 0;
   for (;;) {
     for (const [id, w, h] of page.rows) {
-      // Only the seeded document and video with no preview have no size, as in the real core.
+      // Only the links and posts and the seeded document and video with no preview have no size,
+      // as in the real core (lane LS1).
       if (w === 0 && h === 0) sizeless++;
       else {
         expect(w).toBeGreaterThan(0);
@@ -50,7 +51,9 @@ test("50,000 items page through in order, every id once", async () => {
     page = await api.items.query({ cursor: page.cursor });
   }
   expect(seen.size).toBe(total);
-  expect(sizeless).toBe(2);
+  const links = await api.items.query({ filter: { scope: "all", kinds: ["url", "post"] } });
+  expect(links.total).toBeGreaterThan(0);
+  expect(sizeless).toBe(2 + links.total);
   expect(total).toBeGreaterThan(48_000);
   // Checks correctness, not speed (that is the benchmark's job): a loaded machine took 44 s.
 }, 300_000);

@@ -336,9 +336,9 @@ function describe(input: AddInput): Omit<ItemRow, "id" | "addedAt" | "updatedAt"
         url: input.url,
         sourceUrl: input.url,
         contentKey: `url:${input.url}`,
-        // The real core's placeholder size for a link until its page is captured.
-        width: 800,
-        height: 600,
+        // No picture, so no natural size, as the real core answers (lane LS1): a short plain card.
+        width: 0,
+        height: 0,
         ...details,
       };
     case "data": {

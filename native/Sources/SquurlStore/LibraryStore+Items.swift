@@ -362,7 +362,7 @@ extension LibraryStore {
             pageArguments += [cursor.key, cursor.id]
         }
         let pageSQL = """
-            SELECT id, width, height, placeholder, \(keyColumn) AS sort_key FROM items
+            SELECT id, \(Self.layoutSize), placeholder, \(keyColumn) AS sort_key FROM items
             WHERE \(pageClause)
             ORDER BY \(keyColumn) \(direction), id \(direction)
             LIMIT \(limit + 1)
@@ -537,6 +537,23 @@ extension LibraryStore {
         }
     }
 
+    /// A link with no picture has no natural size (lane LS1): it is answered 0 x 0, as a file
+    /// nobody measured is, so the grid lays it out as a short plain card from the first read.
+    /// Links saved before then hold the old 800 x 600 placeholder; they are answered here, at
+    /// read time, rather than rewritten by a migration, because a link put back by undo or redo
+    /// from an older activity log brings that size back with it. A link kept as a file (an
+    /// internet shortcut) has an original and its own measured size. Whoever gives a link a
+    /// picture of its page changes this rule and `isBareLink` together.
+    static let layoutSize = """
+        CASE WHEN kind IN ('url', 'post') AND original_path IS NULL THEN 0 ELSE width END AS width, \
+        CASE WHEN kind IN ('url', 'post') AND original_path IS NULL THEN 0 ELSE height END AS height
+        """
+
+    /// `layoutSize`'s rule for a whole record.
+    static func isBareLink(_ kind: ItemKind, originalPath: String?) -> Bool {
+        (kind == .url || kind == .post) && originalPath == nil
+    }
+
     static func itemRecord(_ row: Row) -> ItemRecord {
         func date(_ column: String) -> Date? { (row[column] as Int64?).map(Date.init(millis:)) }
         // A link put back by undo or redo from a journal written before v6_link_url has no url;
@@ -544,13 +561,17 @@ extension LibraryStore {
         let key: String? = row["content_key"]
         let url: String? =
             row["url"] ?? key.flatMap { $0.hasPrefix("url:") ? String($0.dropFirst(4)) : nil }
+        let kind = ItemKind(rawValue: row["kind"]) ?? .file
+        let originalPath: String? = row["original_path"]
+        let bare = Self.isBareLink(kind, originalPath: originalPath)
         return ItemRecord(
-            id: ItemID(unchecked: row["id"]), kind: ItemKind(rawValue: row["kind"]) ?? .file,
+            id: ItemID(unchecked: row["id"]), kind: kind,
             title: row["title"], note: row["note"], url: url, sourceURL: row["source_url"],
             sourceTitle: row["source_title"], author: row["author"],
-            originalPath: row["original_path"], originalName: row["original_name"],
+            originalPath: originalPath, originalName: row["original_name"],
             fileExtension: row["ext"], mimeType: row["mime"], byteSize: row["byte_size"],
-            sha256: row["sha256"], width: row["width"], height: row["height"],
+            sha256: row["sha256"], width: bare ? 0 : row["width"],
+            height: bare ? 0 : row["height"],
             duration: row["duration"], capturedAt: date("captured_at"),
             addedAt: Date(millis: row["added_at"]), updatedAt: Date(millis: row["updated_at"]),
             viewCount: row["view_count"], hiddenAt: date("hidden_at"),

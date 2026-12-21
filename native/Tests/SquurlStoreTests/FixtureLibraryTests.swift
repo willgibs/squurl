@@ -1,5 +1,6 @@
 import Foundation
 import GRDB
+import SquurlModels
 import Testing
 
 @testable import SquurlStore
@@ -113,6 +114,35 @@ import Testing
         // One search finds what it should.
         let found = try await store.queryLayout(ItemFilter(text: expected.search.text)).rows
         #expect(found.map(\.id.rawValue) == expected.search.finds)
+
+        // A link keeps the 800 x 600 placeholder this build stored and is answered 0 x 0, in its
+        // record and in the layout, so it is a short plain card (lane LS1); a note keeps its size.
+        let stored = try await store.pool.read { db in
+            try Row.fetchAll(
+                db, sql: "SELECT id, kind, width, height FROM items WHERE kind IN ('url', 'note')"
+            ).map {
+                (
+                    id: $0["id"] as String, kind: $0["kind"] as String,
+                    size: "\($0["width"] as Int)x\($0["height"] as Int)"
+                )
+            }
+        }
+        #expect(stored.count == 3 && stored.allSatisfy { $0.size == "800x600" })
+        let ofKind = { (kind: String) in
+            stored.filter { $0.kind == kind }.map { ItemID(unchecked: $0.id) }
+        }
+        let links = ofKind("url")
+        #expect(links.count == 2)
+        let records = try await store.items(links + ofKind("note"))
+        #expect(
+            records.map { "\($0.kind.rawValue) \($0.width ?? -1)x\($0.height ?? -1)" }
+                == ["url 0x0", "url 0x0", "note 800x600"])
+        var rows: [LayoutRow] = []
+        for scope in [ItemFilter.Scope.library, .trash] {
+            rows += try await store.queryLayout(ItemFilter(scope: scope)).rows
+        }
+        let linkRows = rows.filter { links.contains($0.id) }
+        #expect(linkRows.count == 2 && linkRows.allSatisfy { $0.width == 0 && $0.height == 0 })
         try await store.close()
     }
 }

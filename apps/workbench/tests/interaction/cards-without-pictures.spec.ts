@@ -109,9 +109,10 @@ test("every card without a picture shows its words inside it, on the fill, named
     "Video · AVI · 117 KB",
   );
   // The file nobody could measure (0 by 0) is a plain card, its words' height at Medium (112 px:
-  // lane CD1); the video keeps its own 16 by 9.
-  const file = await boxOf(await card(page, "file"));
-  expect(Math.round(file.h)).toBe(112);
+  // lane CD1), and so is a link with no picture (lane LS1); the video keeps its own 16 by 9.
+  for (const plain of ["file", "link", "linkBare"] as const) {
+    expect(Math.round((await boxOf(await card(page, plain))).h)).toBe(112);
+  }
   const video = await boxOf(await card(page, "video"));
   expect(Math.abs(video.w / video.h - 16 / 9)).toBeLessThan(0.02);
 });

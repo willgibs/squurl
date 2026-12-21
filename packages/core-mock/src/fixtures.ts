@@ -80,7 +80,7 @@ export function seedLibrary(tables: Tables, ids: UlidFactory, options: FixtureOp
     }
     const [w, h] = pick(ASPECTS);
     const scale = 0.5 + r();
-    const placeholder = kind === "note" || kind === "url" || kind === "post";
+    const link = kind === "url" || kind === "post";
     if (kind === "url") links.push(id);
     tables.item.set(id, {
       id,
@@ -94,9 +94,10 @@ export function seedLibrary(tables: Tables, ids: UlidFactory, options: FixtureOp
           }
         : {}),
       ...(kind === "note" ? { note: `${pick(WORDS)} ${pick(WORDS)} ${pick(WORDS)}.` } : {}),
-      // A note and a link get the real core's placeholder size: it makes no link previews.
-      width: placeholder ? 800 : Math.round(w * scale),
-      height: placeholder ? 600 : Math.round(h * scale),
+      // As the real core answers: a note its 800 by 600 placeholder, a link no size, since it
+      // makes no link previews (lane LS1).
+      width: kind === "note" ? 800 : link ? 0 : Math.round(w * scale),
+      height: kind === "note" ? 600 : link ? 0 : Math.round(h * scale),
       ...(kind === "video" ? { duration: Math.round(r() * 600) / 10 } : {}),
       ...(r() < 0.95 ? { color: Math.floor(r() * 0x1000000) } : {}),
       addedAt: at,
