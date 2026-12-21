@@ -69,7 +69,8 @@ export function affectsQuery(filter: ItemFilter, entities: readonly ChangeEntity
     ) {
       return true;
     }
-    if (e === "item_text" && filter.text) return true;
+    // Words match tag names, and a renamed tag changes only its own row.
+    if ((e === "item_text" || e === "tag") && filter.text) return true;
   }
   return false;
 }
