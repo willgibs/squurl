@@ -1014,6 +1014,10 @@
 .sq-shell-inspector-title::placeholder {
   color: var(--sq-text-on-glass-muted);
 }
+/* The name its card goes by reads as the title; editing, it dims: what is typed is the title. */
+.sq-shell-inspector-title[data-named]:not(:focus)::placeholder {
+  color: var(--sq-text-on-glass);
+}
 .sq-shell-inspector-title:hover {
   background: var(--sq-fill-control-on-glass);
 }
@@ -1108,7 +1112,8 @@
 }
 .sq-shell-chip .sq-tag-remove {
   width: 0;
-  margin: 0 -6px 0 -6px;
+  /* Takes back the 6 px gap before it, and only that: the chip's sides stay even (lane IN1). */
+  margin: 0 0 0 -6px;
   overflow: hidden;
   opacity: 0;
 }
@@ -1939,6 +1944,15 @@
   overscroll-behavior: contain;
   animation: sq-focus-controls-in var(--sq-dur-focus-open) var(--sq-ease-standard);
 }
+/* One placement for every page (lane IN1), a picture's at Fit: centred in the room left of the
+ * Inspector with 48 px (zoom.ts MARGIN) clear at each end. A page taller than the room starts at
+ * the top clear and scrolls, its end 48 px clear too (spacers, so the scroll keeps them). */
+.sq-focus-page-scroll::before,
+.sq-focus-page-scroll::after {
+  content: "";
+  flex: none;
+  height: var(--sq-space-12);
+}
 .sq-focus-page {
   display: flex;
   flex-direction: column;
@@ -1957,8 +1971,7 @@
   overflow-wrap: anywhere;
 }
 .sq-focus-page[data-kind="note"] {
-  /* A page, not a card: from the top, 48 px clear below its end, and the hairline of a picture. */
-  margin: 96px auto var(--sq-space-12);
+  /* A page, not a card: the hairline of a picture, placed as every page is. */
   padding: 40px 44px;
   box-shadow: 0 0 0 0.5px var(--sq-line-outline);
   user-select: text;
@@ -1974,6 +1987,23 @@
   margin: 0;
   font: 400 var(--sq-focus-page-size) / var(--sq-focus-page-leading) var(--sq-font-ui);
   white-space: pre-wrap;
+}
+/* A note's words as a field on its page: the page's own type, no frame; the caret says it edits. */
+.sq-focus-page-field {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  resize: none;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  outline: none;
+}
+.sq-focus-page-field::placeholder {
+  color: var(--sq-text-tertiary);
 }
 .sq-focus-page-site {
   display: flex;

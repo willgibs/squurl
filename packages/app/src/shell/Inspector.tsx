@@ -34,8 +34,9 @@ import { InspectorSimilar, type SimilarSource } from "./InspectorSimilar.tsx";
 import { InspectorTags } from "./InspectorTags.tsx";
 import { InspectorText } from "./InspectorText.tsx";
 import type { InspectorPlace } from "./inspectorPlace.ts";
-import { cleanName } from "./labels.ts";
+import { cleanName, itemName } from "./labels.ts";
 import { missingFileRow } from "./messages.ts";
+import { NoteField } from "./NoteField.tsx";
 import { shownPalette } from "./paletteValue.ts";
 
 export interface InspectorEdits {
@@ -168,9 +169,8 @@ function belowSection(section: RefObject<HTMLElement | null>) {
 }
 
 /**
- * The note (round 10): "Add a note" when there is none, edited in place, growing with its text.
- * Saved on leaving the field and on Cmd+Return; Escape puts back the text it opened with. A
- * refused save keeps the person's text in the field (the shell says why).
+ * The note (round 10): "Add a note" when there is none, edited in place (NoteField). A note's own
+ * words are not a note about it: they show once, on its page on the stage (lane IN1).
  */
 function Note({
   item,
@@ -179,41 +179,20 @@ function Note({
   item: Item;
   onSave(note: string | null): Promise<void>;
 }): ReactElement {
-  const stored = item.note ?? "";
-  const note = useDraft(stored, item.id, (text) => {
-    const next = text.trim() === "" ? null : text;
-    return (next ?? "") === stored ? Promise.resolve() : onSave(next);
-  });
-  const grow = useGrow(note.text);
   return (
     <section className="sq-sheet-section">
       <h3 id="sq-inspector-note">Note</h3>
-      <textarea
-        ref={grow}
+      <NoteField
+        stored={item.note ?? ""}
+        itemKey={item.id}
+        onSave={onSave}
         className="sq-shell-inspector-note"
-        aria-labelledby="sq-inspector-note"
         placeholder="Add a note"
-        rows={1}
-        value={note.text}
-        maxLength={20000}
-        onChange={(e) => note.set(e.target.value)}
-        onFocus={note.begin}
-        onBlur={() => void note.commit()}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
-            e.preventDefault();
-            e.currentTarget.blur();
-          } else if (e.key === "Escape") {
-            e.stopPropagation();
-            note.cancel();
-            e.currentTarget.blur();
-          }
-        }}
+        labelledBy="sq-inspector-note"
       />
     </section>
   );
 }
-
 /** Details (round 10): Kind, Size, Length for what plays, Added with its time, File. */
 function Details({
   item,
@@ -281,13 +260,17 @@ export function Inspector({
     const next = text.trim();
     return next === (item?.title ?? "") ? Promise.resolve() : onRename(next);
   });
-  const growTitle = useGrow(title.text);
   const [scrolled, setScrolled] = useState(false);
   const linkSection = useRef<HTMLElement>(null);
   const below = useMemo(() => belowSection(linkSection), []);
   const link = linkAddress(item);
   const page = foundOnPage(item);
   const palette = item ? shownPalette(item) : null;
+  // With no title of its own, the field shows the name its card goes by (lane IN1), as the title
+  // reads; "Untitled" only when nothing names it.
+  const named = item ? cleanName(itemName(item)) : "";
+  // Empty, the field is as tall as its placeholder: a new item's name is measured again too.
+  const growTitle = useGrow(title.text || named);
   return (
     <aside
       className="sq-glass sq-shell-inspector"
@@ -307,7 +290,8 @@ export function Inspector({
           ref={growTitle}
           className="sq-shell-inspector-title"
           aria-label="Title"
-          placeholder="Untitled"
+          placeholder={named || "Untitled"}
+          data-named={named ? "" : undefined}
           rows={1}
           value={title.text}
           maxLength={500}
@@ -398,7 +382,7 @@ export function Inspector({
             />
           </>
         ) : null}
-        {item ? <Note item={item} onSave={onNote} /> : null}
+        {item && item.kind !== "note" ? <Note item={item} onSave={onNote} /> : null}
         {item ? <InspectorText item={item} texts={imageTexts} /> : null}
         {item && palette ? (
           <InspectorPalette itemId={item.id} palette={palette} onShowColor={onShowColor} />

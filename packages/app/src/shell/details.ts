@@ -61,14 +61,23 @@ export function byteWords(bytes: number): string {
   return `${unit === 0 ? Math.round(n) : decimal.format(n)} ${units[unit]}`;
 }
 
+/** The kinds whose width and height are their own pixels (lane IN1). A link's and a post's are
+ * their preview's, a file's are its preview's (a PDF's first page, in points), and a note has
+ * none: the core gives it a stand-in size. */
+const PIXELS: ReadonlySet<Item["kind"]> = new Set(["image", "gif", "video"]);
+/** The kinds with no file of their own: no byte size either. */
+const NO_FILE: ReadonlySet<Item["kind"]> = new Set(["url", "post", "note"]);
+
 /**
- * "1600 × 2000 · 2.1 MB": the pixel size when known, then the file's size when known. A link has
- * none: its width and height are its preview's, not its own (board R10-3 draws no size for one).
+ * "1600 × 2000 · 2.1 MB": the pixel size when the item has its own, then the file's size when
+ * known. Empty for a link, a post or a note (board R10-3 draws no size for a link), so the row is
+ * left out rather than filled with a size that is not the item's.
  */
 export function sizeWords(item: Pick<Item, "kind" | "width" | "height" | "byteSize">): string {
-  if (item.kind === "url") return "";
+  if (NO_FILE.has(item.kind)) return "";
   const parts: string[] = [];
-  if (item.width > 0 && item.height > 0) parts.push(`${item.width} × ${item.height}`);
+  if (PIXELS.has(item.kind) && item.width > 0 && item.height > 0)
+    parts.push(`${item.width} × ${item.height}`);
   if (item.byteSize !== undefined) parts.push(byteWords(item.byteSize));
   return parts.join(" · ");
 }

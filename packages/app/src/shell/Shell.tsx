@@ -130,7 +130,7 @@ import { useDebounced, useItemQuery, useLibrary } from "./hooks.ts";
 import type { SimilarSource } from "./InspectorSimilar.tsx";
 import { inspectorPlace, pictureRoom } from "./inspectorPlace.ts";
 import { LikeEndLine } from "./LikeEnd.tsx";
-import { cleanName, tagName as cleanTagName, itemLabel } from "./labels.ts";
+import { cleanName, tagName as cleanTagName, itemLabel, itemName } from "./labels.ts";
 import {
   AT_ONCE,
   daysLeft,
@@ -938,7 +938,7 @@ export function Shell({
       likeItem
         ? {
             // Titles are untrusted (pages and agents write them): cleaned as every name is.
-            title: cleanName(likeItem.title) || null,
+            title: cleanName(itemName(likeItem)) || null,
             src: withVersion(
               host.mediaUrl(likeItem, "card"),
               store?.mediaVersion(likeItem.id) ?? 0,
@@ -1099,7 +1099,8 @@ export function Shell({
       const one = ids.length === 1 ? ids[0] : undefined;
       const rec = one ? grid.current?.controller.records?.get(one) : undefined;
       asker.current = from ?? null;
-      setAsk({ kind: "delete", ids, ...(rec?.title ? { title: rec.title } : {}) });
+      const name = rec ? itemName(rec) : "";
+      setAsk({ kind: "delete", ids, ...(name ? { title: name } : {}) });
     },
     [selectedIds],
   );
@@ -2917,7 +2918,14 @@ export function Shell({
               missing={
                 focusMissing ? { title: FILE_MISSING_PANEL, onTrash: trashFocused } : undefined
               }
-              page={stagePage}
+              page={
+                stagePage && focusItem?.kind === "note"
+                  ? {
+                      ...stagePage,
+                      note: { text: focusItem.note ?? "", key: focusItem.id, onSave: onNote },
+                    }
+                  : stagePage
+              }
               announce={announce}
             />
           ) : null}

@@ -45,16 +45,72 @@ const dateFormat = new Intl.DateTimeFormat(undefined, {
   year: "numeric",
 });
 
+/** A note's first line, as a name: enough to know it by. */
 const NOTE_CHARS = 80;
+/** Longer than any title (500) or file name (255) the schema allows: a place cuts its own. */
+const NAME_MAX = 1000;
+const BREAK = /\r\n|[\n\r\u2028\u2029]/;
 
 // Records are replaced, never mutated, when they change, so a name is worked out once per record
 // however often the grid renders it.
+const names = new WeakMap<Item, string>();
 const cache = new WeakMap<Item, string>();
 
 /**
- * An item's accessible name: its title, else the page it came from, else a link's address, else
- * its file name (unless that is a hash), else the start of a note, else its kind and the day it
- * was added.
+ * The name an item goes by wherever words name it (lane IN1): its card, the Inspector's title, the
+ * focused page, the palette, toasts and the announcer, one rule for all. Its title; else what its
+ * kind is known by: a link its address, a file or a video its file name, a note its first line, a
+ * picture the page it came from, then its file name; else the page it came from. A file name that
+ * is a hash or a UUID names nothing. Empty when nothing names it: each place then says what it
+ * says for a nameless item (the Inspector "Untitled", an accessible name the kind and the day).
+ * Cleaned, and whole up to 1,000 characters: a place cuts it to its own room.
+ */
+export function itemName(item: Item): string {
+  let name = names.get(item);
+  if (name === undefined) {
+    name = firstName(item);
+    names.set(item, name);
+  }
+  return name;
+}
+
+function firstName(item: Item): string {
+  const title = cleanName(item.title, NAME_MAX);
+  if (title) return title;
+  const page = () => cleanName(item.sourceTitle, NAME_MAX);
+  const file = () => {
+    const f = cleanName(item.fileName, NAME_MAX);
+    return f && !MACHINE_NAME.test(f) ? f : "";
+  };
+  switch (item.kind) {
+    case "url":
+    case "post":
+      return (item.url ? cleanName(shortAddress(item.url), NAME_MAX) : "") || page();
+    case "note":
+      return noteName(item.note) || page();
+    case "file":
+    case "video":
+      return file() || page();
+    default:
+      return page() || file();
+  }
+}
+
+/** A first sentence long enough to be a name: its end is a stop before a space or the line's end. */
+const SENTENCE = /^(.{12,}?)[.:;!?](?=\s|$)/u;
+
+/**
+ * A note's name: its first line, to the end of its first sentence ("Kerning notes: tighten…" is
+ * "Kerning notes"), so it reads as a title beside the words it names, not as their first lines.
+ */
+function noteName(note: string | undefined): string {
+  const line = note?.trim().split(BREAK)[0] ?? "";
+  return cleanName(SENTENCE.exec(line)?.[1] ?? line, NOTE_CHARS);
+}
+
+/**
+ * An item's accessible name: its display name, cut to a name's length, else its kind and the day
+ * it was added.
  */
 export function itemLabel(item: Item): string {
   let label = cache.get(item);
@@ -66,19 +122,8 @@ export function itemLabel(item: Item): string {
 }
 
 function compute(item: Item): string {
-  const title = cleanName(item.title);
-  if (title) return title;
-  const source = cleanName(item.sourceTitle);
-  if (source) return source;
-  // A link saved by its address alone is named by it, as its card shows it (lane KC1).
-  if ((item.kind === "url" || item.kind === "post") && item.url) {
-    const address = cleanName(shortAddress(item.url));
-    if (address) return address;
-  }
-  const file = cleanName(item.fileName);
-  if (file && !MACHINE_NAME.test(file)) return file;
-  const note = cleanName(item.note?.trim().split(/\r\n|[\n\r\u2028\u2029]/)[0], NOTE_CHARS);
-  if (note) return note;
+  const name = cleanName(itemName(item));
+  if (name) return name;
   const added = new Date(item.addedAt);
   const kind = KINDS[item.kind] ?? "Item";
   return Number.isNaN(added.getTime()) ? kind : `${kind}, added ${dateFormat.format(added)}`;

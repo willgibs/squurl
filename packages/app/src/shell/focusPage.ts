@@ -4,8 +4,8 @@
 import type { Item } from "@squurl/api/types";
 import { cleanUntrustedText } from "@squurl/ui";
 import { shortAddress, siteOf } from "./address.ts";
-import { byteWords, fileWords, kindWords } from "./details.ts";
-import { cleanName, itemLabel } from "./labels.ts";
+import { byteWords, kindWords } from "./details.ts";
+import { cleanName, itemLabel, itemName } from "./labels.ts";
 
 /** What the focused view draws in place of a picture. */
 export type FocusPage =
@@ -64,7 +64,7 @@ function compute(item: Item): FocusPage | null {
   }
   if (item.kind === "url" || item.kind === "post") {
     const url = item.url || null;
-    const named = cleanName(item.title, TITLE_MAX) || cleanName(item.sourceTitle, TITLE_MAX);
+    const name = itemName(item);
     const address = url ? shortAddress(url) : "";
     const site = url ? siteOf(url) : "";
     return {
@@ -72,15 +72,15 @@ function compute(item: Item): FocusPage | null {
       url,
       site,
       letter: site.match(/[\p{L}\p{N}]/u)?.[0]?.toUpperCase() ?? "",
-      title: named || address || itemLabel(item),
-      address: named && address ? address : null,
+      title: name || itemLabel(item),
+      address: address && cleanName(address, TITLE_MAX) !== name ? address : null,
     };
   }
   if (item.kind === "file") {
     const facts = [kindWords(item), item.byteSize !== undefined ? byteWords(item.byteSize) : ""];
     return {
       kind: "file",
-      name: fileWords(item) || itemLabel(item),
+      name: itemName(item) || itemLabel(item),
       facts: facts.filter(Boolean).join(" · "),
     };
   }

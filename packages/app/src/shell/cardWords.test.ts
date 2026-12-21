@@ -119,7 +119,8 @@ describe("cardText", () => {
 
 describe("the card's lines", () => {
   it("cuts a long file name in its middle, keeping its start and extension", () => {
-    const name = `${"a".repeat(296)}.mkv`;
+    // Not all hex digits: a name of those alone is a hash, which names nothing (labels.ts).
+    const name = `${"a".repeat(295)}z.mkv`;
     const t = cardText(of({ kind: "file", fileName: name }));
     const cut = nameFor(t?.kind === "file" ? t.name : "", 260);
     expect(cut.length).toBeLessThan(80);
