@@ -162,12 +162,9 @@ export class ActivityStore {
         if (event.event === "changes" || event.event === "client.pairingResolved") {
           void this.refresh();
         } else if (event.event === "agent.activity") {
-          // A change says what it touched, and its `changes` event is on its way: only a read.
+          // An agent's or a command-line tool's request. A change says what it touched, and its
+          // `changes` event is on its way: only a read.
           if (event.activityId && !event.touched) this.readSoon();
-        } else if (event.event === "client.presence" && event.kind === "cli") {
-          // `agent.activity` is for agents only. A command-line tool connects for each command
-          // and leaves once it is answered, so its reads show as it goes.
-          this.readSoon();
         }
       }),
     );

@@ -381,3 +381,11 @@ test("the commands open to MCP are exactly the ones its tools use", () => {
     ].sort(),
   );
 });
+
+test("library.colors says the order it answers in: by how much of the pictures each fills", () => {
+  // Not by how many items have a color: `items` is a count beside the order (README, "Pictures
+  // of a color", "the heaviest first").
+  const summary = commands.find((c) => c.name === "library.colors")?.summary ?? "";
+  expect(summary).toContain("ordered by how much of its pictures each fills");
+  expect(summary).not.toMatch(/most common/);
+});

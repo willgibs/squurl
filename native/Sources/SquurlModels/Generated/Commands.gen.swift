@@ -41,7 +41,7 @@ extension API {
             public static let info = CommandInfo(name: "library.info", scope: .read, mutates: false, mcp: true, layer: .core)
         }
 
-        /// The library's most common colors, at most 12, the most common first.
+        /// The library's main colors, at most 12, ordered by how much of its pictures each fills, each with how many items show it.
         public enum LibraryColors: APICommand {
             public typealias Params = API.LibraryColorsParams
             public typealias Result = API.LibraryColorsResult

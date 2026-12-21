@@ -28,6 +28,18 @@ import Testing
         return [Catalog.instructions] + Catalog.tools.map(words) + prompts
     }
 
+    /// `docs/protocols/mcp.md` quotes the server instructions word for word.
+    @Test func theProtocolDocQuotesTheInstructions() throws {
+        let doc = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appending(path: "docs/protocols/mcp.md")
+        let text = try String(contentsOf: doc, encoding: .utf8)
+        let section = try #require(text.range(of: "\n## Server instructions\n"))
+        let quoted = try #require(
+            text[section.upperBound...].split(separator: "\n").first { $0.hasPrefix("> ") })
+        #expect(String(quoted.dropFirst(2)) == Catalog.instructions)
+    }
+
     @Test func nameOnlyListedTools() throws {
         let listed = Set(Catalog.tools.map(\.name))
         let values: Set = ["last_batch", "nearest_color"]

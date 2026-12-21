@@ -321,6 +321,35 @@ import Testing
         #expect(itemIDs == ids)
     }
 
+    /// A command-line tool that stays connected and only reads: no `changes` event follows a read,
+    /// so the app hears of it from `agent.activity`, as it does of an agent's read.
+    @Test func aCommandLineToolsReadIsAnnouncedAtOnce() async throws {
+        let h = try Harness()
+        let app = try await h.session()
+        let cli = try await h.session(.cli, scopes: [.read])
+        let events = app.events
+        let heard = Task { () -> Data? in
+            for await data in events {
+                let event = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+                if event?["event"] as? String == "agent.activity" { return data }
+            }
+            return nil  // cancelled: nothing was announced in time
+        }
+        #expect(try await cli.send("items.query", ["limit": 1]).ok)
+        // Far more than it takes, so a busy machine cannot fail it; the page adds half a second.
+        let deadline = Task {
+            try await Task.sleep(for: .seconds(10))
+            heard.cancel()
+        }
+        let data = try #require(await heard.value)
+        deadline.cancel()
+        let read = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        #expect(read["clientKind"] as? String == "cli")
+        #expect(read["command"] as? String == "items.query")
+        #expect(read["activityId"] is String)
+        #expect(read["touched"] == nil)
+    }
+
     @Test func concurrentRequestsFromManySessions() async throws {
         let h = try Harness()
         var sessions: [Session] = []

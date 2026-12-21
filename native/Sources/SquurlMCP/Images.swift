@@ -159,6 +159,19 @@ enum ImageTools {
                 unavailable.append(["id": id, "reason": .string(shown.reason)])
             }
         }
+        // Each picture with the name a person sees on its card. The pictures matter more than
+        // their names: a failed lookup sends them without.
+        if !images.isEmpty,
+            let named = try? await ItemRecords.fetch(images.compactMap { $0["id"] }, context)
+        {
+            let names = Dictionary(
+                named.found.map { ($0["id"] ?? .null, ItemNames.name($0)) },
+                uniquingKeysWith: { first, _ in first })
+            images = images.map { image in
+                guard let name = names[image["id"] ?? .null], !name.isEmpty else { return image }
+                return image.setting("name", .string(name))
+            }
+        }
         var parts = ["Returning \(counted(images.count, "image"))"]
         if !pending.isEmpty {
             parts.append("\(pending.count) still being prepared, try again shortly")

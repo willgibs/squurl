@@ -502,7 +502,8 @@ export class MockLibrary {
         count && READ_KINDS.has(client.kind)
           ? this.recordRead(client, def.name, batchId, count(result as never))
           : undefined;
-      if (client.kind === "agent") {
+      if (READ_KINDS.has(client.kind)) {
+        // An agent's request and a command-line tool's are announced alike, as the core does.
         // The read's activity, else the newest this request wrote (an undo writes its own).
         const last =
           read ??

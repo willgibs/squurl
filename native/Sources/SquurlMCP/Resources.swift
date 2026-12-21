@@ -40,7 +40,7 @@ extension MCPServer {
                 let context = try await connect(scope: .read)
                 let result = try await context.call("items.get", ["ids": [.string(id.rawValue)]])
                 guard let item = result["items"]?.array?.first else { return .failure(.notFound) }
-                return .success([Self.jsonContent(uri, item)])
+                return .success([Self.jsonContent(uri, ItemRecords.named(item))])
             case 3 where parts[0] == "items" && parts[2] == "thumbnail":
                 guard let id = ItemID(parts[1]) else { return .failure(.notFound) }
                 let context = try await connect(scope: .read)

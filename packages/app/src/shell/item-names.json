@@ -1,0 +1,190 @@
+{
+  "about": "What an item is called wherever words name it: itemName in labels.ts for the interface, ItemNames.name in native/Sources/SquurlMCP/ItemNames.swift for agents. Both test suites run every case, so a change to one rule fails until the other matches.",
+  "drift": "Where the two may still differ, untested on purpose: a link whose host is outside ASCII (the interface shows it as punycode, as the URL parser gives it; MCP as written), a host in %-codes or an unusual number form, and an address the URL parser refuses.",
+  "cases": [
+    {
+      "why": "a title is the name",
+      "item": {
+        "kind": "image",
+        "title": "Kunsthalle poster",
+        "sourceTitle": "Archive",
+        "fileName": "poster.png"
+      },
+      "name": "Kunsthalle poster"
+    },
+    {
+      "why": "an untitled picture: the page it came from",
+      "item": {
+        "kind": "image",
+        "sourceTitle": "Swiss Posters \u2014 Archive",
+        "fileName": "poster.png"
+      },
+      "name": "Swiss Posters \u2014 Archive"
+    },
+    {
+      "why": "an untitled picture from no page: its file name",
+      "item": { "kind": "image", "fileName": "poster-final.png" },
+      "name": "poster-final.png"
+    },
+    {
+      "why": "a hash names nothing",
+      "item": { "kind": "image", "fileName": "3f2a9c0d1e4b5a6f7a8b9c0d.jpg" },
+      "name": ""
+    },
+    {
+      "why": "a UUID names nothing, whatever its case",
+      "item": { "kind": "gif", "fileName": "123E4567-E89B-12D3-A456-426614174000.HEIC" },
+      "name": ""
+    },
+    {
+      "why": "a short hex name is a name",
+      "item": { "kind": "image", "fileName": "cafe1234.png" },
+      "name": "cafe1234.png"
+    },
+    { "why": "nothing names it", "item": { "kind": "image" }, "name": "" },
+    {
+      "why": "a blank title gives way",
+      "item": { "kind": "image", "title": "   ", "sourceTitle": "  Loader\n\tspin  " },
+      "name": "Loader spin"
+    },
+    {
+      "why": "invisible and direction characters go",
+      "item": { "kind": "image", "title": "Evil\u202etxt\u200b here" },
+      "name": "Eviltxt here"
+    },
+    {
+      "why": "an emoji sequence stays whole",
+      "item": {
+        "kind": "image",
+        "title": "\ud83d\udc68\u200d\ud83d\udc69\u200d\ud83d\udc67 Family"
+      },
+      "name": "\ud83d\udc68\u200d\ud83d\udc69\u200d\ud83d\udc67 Family"
+    },
+    {
+      "why": "at most three marks on a letter, once composed",
+      "item": { "kind": "image", "title": "Za\u0301\u0302\u0303\u0304\u0305lgo" },
+      "name": "Z\u00e1\u0302\u0303\u0304lgo"
+    },
+    {
+      "why": "composed as NFC",
+      "item": { "kind": "image", "title": "Cafe\u0301" },
+      "name": "Caf\u00e9"
+    },
+    {
+      "why": "a title past 1,000 characters is cut",
+      "item": {
+        "kind": "image",
+        "title": "Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid "
+      },
+      "name": "Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid Grid\u2026"
+    },
+    {
+      "why": "a link: its short address",
+      "item": {
+        "kind": "url",
+        "url": "https://www.Example.com/blog/2024/kerning-tips?utm=x#top",
+        "sourceTitle": "Blog"
+      },
+      "name": "example.com/blog/2024/kerning-tips"
+    },
+    {
+      "why": "no user part, no default port",
+      "item": { "kind": "url", "url": "https://user:pw@Example.COM:443/" },
+      "name": "example.com"
+    },
+    {
+      "why": "another port stays; codes as letters",
+      "item": { "kind": "url", "url": "http://example.com:8080/a%20b/caf%C3%A9" },
+      "name": "example.com:8080/a b/caf\u00e9"
+    },
+    {
+      "why": "a coded slash stays coded",
+      "item": { "kind": "url", "url": "https://example.com/a%2Fb/%25" },
+      "name": "example.com/a%2Fb/%25"
+    },
+    {
+      "why": "a hidden character is shown as its codes",
+      "item": { "kind": "url", "url": "https://example.com/a%E2%80%8Bb" },
+      "name": "example.com/a%E2%80%8Bb"
+    },
+    {
+      "why": "a malformed code stays",
+      "item": { "kind": "url", "url": "https://example.com/%C3%28x%zz" },
+      "name": "example.com/%C3(x%zz"
+    },
+    {
+      "why": "a trailing slash stays",
+      "item": { "kind": "post", "url": "https://example.com/a/b/" },
+      "name": "example.com/a/b/"
+    },
+    {
+      "why": "a long address keeps its site and its last segment",
+      "item": {
+        "kind": "url",
+        "url": "https://example.com/section-0/section-1/section-2/section-3/section-4/section-5/section-6/section-7/section-8/section-9/section-10/section-11/the-last-page-of-the-guide"
+      },
+      "name": "example.com/\u2026/the-last-page-of-the-guide"
+    },
+    {
+      "why": "a segment too long alone is cut in its middle",
+      "item": {
+        "kind": "url",
+        "url": "https://example.com/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "name": "example.com/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\u2026bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    },
+    {
+      "why": "a titled link",
+      "item": { "kind": "post", "title": "Thread on grids", "url": "https://example.com/t/1" },
+      "name": "Thread on grids"
+    },
+    {
+      "why": "a link with no address: its page",
+      "item": { "kind": "url", "sourceTitle": "Saved page" },
+      "name": "Saved page"
+    },
+    {
+      "why": "a note: its first sentence",
+      "item": { "kind": "note", "note": "Kerning notes: tighten the pairs\nsecond line" },
+      "name": "Kerning notes"
+    },
+    {
+      "why": "a sentence shorter than 12 characters is not cut",
+      "item": { "kind": "note", "note": "Short. Then more" },
+      "name": "Short. Then more"
+    },
+    {
+      "why": "a stop inside a word is not an end",
+      "item": { "kind": "note", "note": "Version 1.2.3 of the grid. More" },
+      "name": "Version 1.2.3 of the grid"
+    },
+    {
+      "why": "a note's first line, past blank lines",
+      "item": { "kind": "note", "note": "\n\n  First line here\r\nSecond" },
+      "name": "First line here"
+    },
+    {
+      "why": "a long first line is cut at 80",
+      "item": {
+        "kind": "note",
+        "note": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word "
+      },
+      "name": "word word word word word word word word word word word word word word word word\u2026"
+    },
+    {
+      "why": "an empty note: its page",
+      "item": { "kind": "note", "note": "  ", "sourceTitle": "Clipped from" },
+      "name": "Clipped from"
+    },
+    {
+      "why": "a file: its file name before its page",
+      "item": { "kind": "file", "fileName": "brief.pdf", "sourceTitle": "Page" },
+      "name": "brief.pdf"
+    },
+    {
+      "why": "a video named by a hash: its page",
+      "item": { "kind": "video", "fileName": "0123456789abcdef0123.mov", "sourceTitle": "Reel" },
+      "name": "Reel"
+    }
+  ]
+}
