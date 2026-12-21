@@ -1,10 +1,10 @@
 # 0010. The site: Vite with build-time prerendering and the live demo in a same-origin frame
 
-Status: accepted (2026-11-13). Replaces "Next.js static export" in docs/plan.md section 5.8.
+Status: accepted (2026-11-13). Replaces an earlier choice, a static export from Next.js.
 
 ## Context
 
-squurl.com is static files on Cloudflare: no server code, no Worker script, no analytics, no request to another origin. Its home page must read fully with JavaScript off, paint with almost no script (5 KB gzipped for the site's own shell) and reach Largest Contentful Paint within 1.5 s, yet show the real interface (`@squurl/app` against the mock core) live in the hero. The workspace already runs Vite 8, React 19 and Tailwind v4; `@squurl/app` is consumed as TypeScript source and its sample art is a Vite plugin. `@squurl/app` listens for keys on `window` and focuses its grid, so it cannot share a document with the page around it.
+squurl.com is static files on Cloudflare: no server code, no Worker script, no analytics, no request to another origin. Its home page must read fully with JavaScript off, paint with almost no script (5 KB gzipped for the site's own shell) and reach Largest Contentful Paint within 1.5 s, yet show the real interface (`@squurl/app` against the mock core) live in the hero. The workspace already runs Vite 8 and React 19; `@squurl/app` is consumed as TypeScript source and its sample art is a Vite plugin. `@squurl/app` listens for keys on `window` and focuses its grid, so it cannot share a document with the page around it.
 
 ## Decision
 
@@ -17,6 +17,5 @@ squurl.com is static files on Cloudflare: no server code, no Worker script, no a
 ## Consequences
 
 - No new dependencies; the site uses the workspace's pinned Vite, React and Playwright.
-- `apps/CLAUDE.md` and docs/plan.md still say "Next.js static export" and need updating by their owners.
 - Tests run against `dist/` through `scripts/serve.ts`, a local imitation of Cloudflare's asset routing and `_headers`; Cloudflare itself is verified only at cutover.
 - Content pages need a rebuild to change; there is no client-side routing.

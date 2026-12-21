@@ -1,7 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import { openStory } from "../helpers/story.ts";
 
-// Space in the grid asks the host for Quick Look (view.quick-look, keyboard.shortcuts). The host is
+// Space in the grid asks the host for Quick Look (view.quick-look and app.keyboard in docs/parity.yaml). The host is
 // the fake one (src/shell/fakeHost.ts): it records the call and opens nothing, so the system's
 // panel never shows. The Mac host's own messages are tested in apps/mac-ui/src/hosts.test.ts.
 

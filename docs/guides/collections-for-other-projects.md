@@ -1,16 +1,16 @@
 # A collection for another project
 
-You have a large library. You ask one agent to gather everything that could help a new project into a collection, and later an agent working on that project reads the collection for ideas. You can keep shaping the collection as the project goes, and delete it when you're done. Every step below is checked end to end against the real `squurl mcp` with a library of 250 pictures (`native/Tests/SquurlLinkTests/AgentCollectionsBinaryTests.swift`).
+You have a large library. You ask one agent to gather everything that could help a new project into a collection, and later an agent working on that project reads the collection for ideas. You can keep shaping the collection as the project goes, and delete it when you are done. Every step below is checked end to end against the real `squurl mcp` with a library of 250 pictures (`native/Tests/SquurlLinkTests/AgentCollectionsBinaryTests.swift`).
 
 ## Connect each agent app
 
-1. In Squurl, open Settings, then Agents, and choose "Turn on agents".
-2. Choose "Connect an app", pick your agent app (Claude Desktop, Claude Code, Cursor or VS Code) and copy the text. The panel says where it goes: Claude Code takes a command you run once in Terminal; the others take a few lines added to their settings file. Squurl doesn't change other apps' settings itself.
+1. In Squurl, open Settings, then Agents, and turn on Allow agents.
+2. Choose Connect an App, pick your agent app (Claude Desktop, Claude Code, Cursor or VS Code) and copy the text. The panel says where it goes: Claude Code takes a command you run once in Terminal; the others take a few lines added to their settings file. Squurl does not change other apps' settings itself.
 3. The agent's first Squurl call shows a request in Squurl. Choose what it may do:
    - **The agent that builds the collection** needs Organize (it reads, makes the collection and files items into it). It does not need Add.
-   - **The agent that reads the collection** needs only Read. With Read it can search, open records and look at pictures; anything else it tries is refused with "Squurl hasn't given this agent permission for that."
+   - **The agent that reads the collection** needs only Read. With Read it can search, open records and look at pictures; anything else it tries is refused with "Squurl has not given this agent permission for that."
 
-Squurl pairs an app by the name after `--client` in the copied text (`claude-code`, for example), and every window and project of that app shares that pairing and its permission. So when the builder and the reader run in the same agent app, the reader can do whatever the builder may. A reader with Read only needs a name of its own: its own Squurl entry in the other project, with another name after `--client`, such as `ring-site` (lowercase letters, digits and dashes). Squurl then asks about it separately, and you can pause or remove it on its own. Settings doesn't make that second entry for you yet.
+Squurl pairs an app by the name after `--client` in the copied text (`claude-code`, for example), and every window and project of that app shares that pairing and its permission. So when the builder and the reader run in the same agent app, the reader can do whatever the builder may. A reader with Read only needs a name of its own: its own Squurl entry in the other project, with another name after `--client`, such as `ring-site` (lowercase letters, digits and dashes). Squurl then asks about it separately, and you can pause or remove it on its own. Settings does not make that second entry for you.
 
 ## What to say
 
@@ -30,9 +30,11 @@ The first agent pages through the library with `search_items`, makes the collect
 - An agent app's changes form one session, which undoes in one step; a new session starts after 10 minutes without a change. Every window of the same app writes into the same session, so one undo takes back the changes of all of them. Undoing it takes the collection away and leaves every item in the library.
 - Deleting the collection never deletes the items in it. Undoing the delete brings the collection back with the same items.
 
-## What doesn't work yet
+## What the agent can go by
 
-- Search reads an item's title, note, author, file name, source, address and tag names, and the words Squurl has read in a picture once it has analyzed it on this Mac. It does not search by what a picture shows: an agent finds a ring photo only by those words, not by how it looks.
+- `search_items` reads words: an item's title, note, author, file name, source, address and tags, the words Squurl has read in the picture, and up to 12 plain labels for what the picture shows. It looks for the words given and does not understand a description, so an agent does better with several short searches than with one long sentence.
+- `find_similar` goes by looks: it takes one item and returns the pictures most like it.
+- Both improve once Squurl has read a picture, which happens on this Mac a little after it is saved.
 
 ## The cost of looking
 

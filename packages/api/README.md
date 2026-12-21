@@ -1,48 +1,8 @@
 # @squurl/api
 
 The Core API contract. The Zod schemas in `src/` are the single source of truth; everything else is
-generated from them or tested against them. Contract version: `API_VERSION` in `src/index.ts`
-(0.3.1: version 0 of the commands, plus the client registry, the Inbox, `items.media`, `tags.update`
-and the `media.ready` and `client.presence` events from 0.2, in 0.3 `expect` on a `url` input,
-the FETCH_FAILED code and the `URL_FETCH_*` limits (see "Fetching a url input"), and in 0.3.1
-`MAX_JSON_DEPTH`, patterns that mean the same in Swift as in ECMAScript, an `HttpUrl` that is
-never trimmed, and `clients.create` refusing kind `app`; see "Request depth" and
-"Validation"; in 0.4.0 the `client.pairingRequested` and `client.pairingResolved` events,
-`CoreClient.onReconnect`, `clients.setPaused`, `clients.remove`, `clients.resetRegistry`,
-`clients.setupText`, ACCESS_DENIED `registry_unavailable` and `collections.reorder`; in 0.5.0 `url`
-on `Item`, a link's own address; see "Links"; in 0.6.0 one rule for `filter.text` in every core,
-which reads tag names; see "Text search"; in 0.7.0 `palette`, `analysis` and `imageTextLength`
-on `Item`, `items.imageText`, the `analysis.ready` event and `analysisPendingCount` in
-`library.info`; see "Picture analysis"; in 0.8.0 `items.deleteForever`, `items.emptyTrash`,
-`TRASH_DAYS_BEFORE_DELETION`, `ACTIVITY_KEEP_DAYS`, `deleted` and `cannotUndo` on `Activity`
-and the CONFLICT reasons `deleted_forever` and `needs_deleted_item`; see "Trash"; in 0.9.0
-`items.similar` and `SIMILAR_LIMIT_DEFAULT` and `SIMILAR_LIMIT_MAX`; see "Similar pictures"; in
-0.10.0 `clientKind` and `touched` on `Activity` and on `agent.activity`, `clientName` kept with
-each activity, and one sentence per command in `summary`; see "Activity"; in 0.11.0 `tagIds` and
-`collectionIds` in `ItemFilter`, `items.matches`, and `truncated` on `items.imageText` for a
-reading that stopped early; see "Windowed queries", "Why an item matched" and "Picture analysis";
-in 0.12.0 `app.info` and `library.storage`, what Settings shows; see "Settings facts"; in 0.13.0
-`extension.browsers` and `extension.setBrowser`, the browser extension turned on per browser; see
-"The extension in each browser"; in 0.14.0 the reads of an agent or the command line in the
-activity record, `read` on `Activity`, `changes` on `history.list` and the CONFLICT reason
-`nothing_to_undo`; see "Activity"; in 0.15.0 a read joins the client's newest read of the same
-command, not only its newest activity; see "Activity"; in 0.16.0 `trashedBy` on an item, who undid
-an activity and when, what an undo reversed, and `nameShared` on a listed client; see "Trash",
-"Undo" and "Clients and pairing"; in 0.17.0 `batchId` in `ItemFilter`, the items one batch added or changed,
-and `ItemFilter` loses the single forms `collectionId` and `tagId` (use `collectionIds` and
-`tagIds`; an old field is now ignored like any unknown key); see "Windowed queries"; in 0.18.0 the
-code RATE_LIMITED, the app-level service's limit on how fast an agent or the command line may
-call; see "Conventions"; in 0.19.0 `labels` on `Item`, what a picture shows, searched like its
-text, and the `MatchField` `label`; see "Picture analysis" and "Why an item matched"; in 0.20.0
-folders Squurl watches: `inbox.folders` and the four commands that change the list, and their
-rules; see "Folders Squurl watches"; in 0.21.0 the text search's words in every script: marks
-ignored in Greek, Cyrillic, Arabic and Hebrew as in Latin, each character a word in Chinese,
-Japanese, Thai, Lao, Khmer and Myanmar, Korean found while it is typed, full-width forms read as
-ordinary ones; see "Text search"; in 0.22.0 `color` in `ItemFilter`, the order `nearest_color` and
-`library.colors`, the library's most common colors; see "Pictures of a color"; in 0.23.0 the text
-search composes text before it reads its words (Unicode NFC), so a letter typed apart from its mark
-is found as the one letter; see "Text search"; in 1.0.0 nothing new: from here the contract only
-grows (see "Versions")).
+generated from them or tested against them. The contract's version is `API_VERSION` in `src/index.ts`,
+1.0.0 since it was frozen.
 
 ## Versions
 
@@ -70,7 +30,7 @@ change that the test refuses waits for a 2.0 that Will decides.
 src/            schemas, one file per noun, plus envelope.ts, events.ts and commands.ts (the table)
 codegen/        the generator (main.ts), the Swift runtime template, the round-trip payload sampler
 generated/      committed output: types.gen.ts, commands.gen.ts, zod-parity.gen.ts, json-schema/
-conformance/    scenarios/*.yaml, runner.ts, adapters (in-process, stdio), run.ts
+conformance/    scenarios/*.yaml, runner.ts, adapters (in-process, stdio, socket), run.ts
 ```
 
 Swift output goes to `native/Sources/SquurlModels/Generated/` (and a test registry to
@@ -991,7 +951,7 @@ throws): `unavailable` (no library open, or the sample library is showing) to AP
 UNKNOWN_COMMAND, `forbidden`, `failed` and a reply that is not an envelope to INTERNAL. The
 transport keeps at most 256 requests in flight (the shell's limit) and queues the rest.
 Service-layer commands (`clients.*`, `inbox.*`, `app.info`, `library.storage`, `extension.*`) go
-to the same session; they are answered once the app-level service sits behind it.
+to the same session; the app-level service answers them.
 
 ## Conformance
 
@@ -1000,7 +960,8 @@ A scenario is a YAML file: `name`, `description`, `layer`, `covers` (commands), 
 (the default) or `service`: a scenario that calls a service command, or needs a host-side state
 or session option (pairing states, pause, `allowedCommands`), is `service` (a test checks the
 first). The mock plays both layers; `run.ts --stdio` runs only core scenarios against `squurl rpc
---stdio` and lists the ones it skipped; service scenarios run against the socket once it exists.
+--stdio` and lists the ones it skipped, then plays every scenario, service ones included, against the
+real service over its socket.
 A client's `state` is `paired` (default), `unpaired` (connected without a valid token) or
 `pending` (unpaired, and has asked to pair with its kind, name and scopes). Scopes outside the
 kind's grantable scopes are dropped. A step has `call`, `as` (client), `params`,
@@ -1018,7 +979,8 @@ command on it and fail when one is answered with anything but UNKNOWN_COMMAND, a
 off it, its scenarios play.
 
 Adapters: `inProcessAdapter` (any core with `connect(client)`, such as `new MockLibrary({ items:
-0 })`; run by Vitest in `packages/core-mock`) and `stdioAdapter` for the real core.
+0 })`; run by Vitest in `packages/core-mock`) `stdioAdapter` for the real core and `socketAdapter` for the
+real service in front of it.
 
 **Stdio framing.** `squurl rpc --stdio --library <dir>` (debug builds only) serves one library per
 process, because the store holds an exclusive lock per library, and multiplexes one session per

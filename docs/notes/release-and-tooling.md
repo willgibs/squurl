@@ -10,7 +10,7 @@
 - pnpm 9 asks the registry for a newer pnpm: an offline step sets `npm_config_update_notifier=false`.
 - A macOS 26 `.icon` is plain files a script can write; the real `ictool` is inside `Icon Composer.app/Contents/Executables/` and renders headless.
 - A new network call goes into `docs/privacy-facts.md` in the same change. A new bundle config needs `noticesModules("<bundle>")`; an SPDX expression needs a reasoned entry in `scripts/notices/reviewed.json`.
-- `just parity` never checks that a named test file exists.
+- `just parity` checks that a named test file exists, not that it proves the feature.
 - Biome formats YAML and JSON: run `pnpm exec biome format --write` after a script writes them.
 - `scripts/slot` keeps its locks in one per-user folder (`SQUURL_SLOT_DIR`); test it only with a temporary one. Killing the wrapper's pid frees the slot at once.
 - `just build` on an unchanged tree still took 10 minutes under load (`build-native`, 14 December), so `just smoke` skips the builds when `scripts/built-tree.sh` says both apps came from the clean tree checked out now. Anything that builds the apps another way should `forget` then `mark` the same way.

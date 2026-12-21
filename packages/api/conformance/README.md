@@ -68,7 +68,7 @@ An `expect` pattern matches when every key it lists matches (other keys are igno
 
 ## A new scenario
 
-Add `scenarios/NN-short-name.yaml` with the next number after the highest on main and on any open branch that adds scenarios (files load in name order; 17 to 19 were never used, do not fill them). Two lanes working at once can pick the same number and git will not notice, since the names differ: the one that merges second renumbers its file. One concern per file. Set `layer` if it needs the service, list `covers`, and add `mockOnly` only while the Swift service lags on something other than a whole command (remove it when it catches up). A command a core does not answer yet belongs in `not-yet.json` instead: its scenarios wait, and the run fails when the core starts to answer it, so nobody has to remember. Run it against the mock and the real core before committing.
+Add `scenarios/NN-short-name.yaml` with the next number after the highest on main and on any open branch that adds scenarios (files load in name order; 17 to 19 were never used, do not fill them). Two branches can pick the same number and git will not notice, since the names differ: the one that merges second renumbers its file. One concern per file. Set `layer` if it needs the service, list `covers`, and add `mockOnly` only while the Swift service lags on something other than a whole command (remove it when it catches up). A command a core does not answer yet belongs in `not-yet.json` instead: its scenarios wait, and the run fails when the core starts to answer it, so nobody has to remember. Run it against the mock and the real core before committing.
 
 ## Worked example
 

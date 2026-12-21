@@ -1,14 +1,14 @@
 # 0004. Brewfile toolchain instead of mise
 
-Status: accepted (2026-11-13). Deviates from docs/plan.md section 7, which names mise.
+Status: accepted (2026-11-13).
 
 ## Context
 
-The plan pinned tool versions with mise. The only developer machine is a Mac that already has Homebrew, Node and pnpm, and mise would be one more tool to install for little gain. Xcode and Swift cannot be pinned by mise anyway.
+The first plan was to pin tool versions with mise. The only developer machine is a Mac that already has Homebrew, Node and pnpm, and mise would be one more tool to install for little gain. Xcode and Swift cannot be pinned by mise anyway.
 
 ## Decision
 
-No mise. Node is pinned by `.nvmrc` and `engines`, pnpm by `packageManager` in `package.json` (via corepack), and the native tools (`just`, `xcodegen`, `gitleaks`, `create-dmg`) by a `Brewfile`. `just bootstrap` runs `brew bundle`, installs JS dependencies and sets `core.hooksPath`. npm dependencies are pinned to exact versions.
+No mise. Node is pinned by `.nvmrc` and `engines`, pnpm by `packageManager` in `package.json` (via corepack), and the native tools (`just`, `xcodegen`, `gitleaks`) by a `Brewfile`. `just bootstrap` runs `brew bundle`, installs JS dependencies and sets `core.hooksPath`. npm dependencies are pinned to exact versions.
 
 ## Consequences
 

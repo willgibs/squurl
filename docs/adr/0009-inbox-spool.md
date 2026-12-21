@@ -16,7 +16,6 @@ Captures arrive while Squurl is closed (the browser extension), from the phone w
 
 ## Consequences
 
-- The core lane adds `fileRoots` now. Proposed for 0.2, answered by the app-level service: `inbox.failed`, `inbox.retry`, `inbox.discard`, with `inbox` added to the command namespaces.
-- The Shortcut flow through iCloud Drive is assumed; the phone-capture lane verifies it before the format freezes.
-- The iPhone saves plain files into a folder Squurl watches (the `Squurl` folder in iCloud Drive's Shortcuts folder), not spool entries; there is no iCloud root (API 0.20.0, lane WF2).
+- The app-level service answers `inbox.failed`, `inbox.retry` and `inbox.discard`.
+- The iPhone saves plain files into a folder Squurl watches (the `Squurl` folder in iCloud Drive's Shortcuts folder), not spool entries; there is no iCloud root.
 - Details: `docs/protocols/inbox-spool.md`.
