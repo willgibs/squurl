@@ -300,6 +300,115 @@ describe("ActivityStore", () => {
   });
 });
 
+describe("something happens while a person reads back", () => {
+  /** `n` changes by an agent, a store that shows the first page, and what the core lists. */
+  async function setupLong(n: number, pageSize?: number) {
+    const t = setup(pageSize);
+    const claude = t.agent("Claude Desktop");
+    // An agent this quick would be refused: its rate is counted a second a call.
+    let now = 0;
+    t.lib.service.rateNow = () => {
+      now += 1000;
+      return now;
+    };
+    for (let i = 0; i < n; i++) await t.create(claude, `C${i}`);
+    // The answers of one sort of read (the newest rows, or an older page) can come late.
+    let late: "newest" | "older" | null = null;
+    const inner = t.store.client.call as (c: string, ...a: unknown[]) => Promise<unknown>;
+    t.store.client.call = (async (command: string, ...args: unknown[]) => {
+      const answer = await inner(command, ...args);
+      if (command === "history.list" && late) {
+        const older = (args[0] as { before?: string } | undefined)?.before !== undefined;
+        if (older === (late === "older")) for (let i = 0; i < 5; i++) await tick();
+      }
+      return answer;
+    }) as CoreClient["call"];
+    await t.store.start();
+    const ids = () => t.store.getSnapshot().sessions.flatMap((s) => s.changes.map((c) => c.id));
+    return {
+      ...t,
+      late: (which: typeof late) => {
+        late = which;
+      },
+      change: (name: string) => t.create(claude, name),
+      ids,
+      /** The core's whole list, newest first. */
+      async listed() {
+        const out: string[] = [];
+        for (let before: string | undefined; ; before = out.at(-1)) {
+          const r = await t.app.call("history.list", {
+            limit: 500,
+            ...(before ? { before: before as never } : {}),
+          });
+          out.push(...r.activities.map((a) => a.id));
+          if (!r.hasMore) return out;
+        }
+      },
+      settled: () => vi.waitFor(() => expect(t.store.getSnapshot().loadingMore).toBe(false)),
+    };
+  }
+
+  for (const late of ["older", "newest"] as const) {
+    it(`no entry is skipped when a change comes as an older page is read (the ${late} rows last)`, async () => {
+      const t = await setupLong(9, 3);
+      const oldest = t.ids().at(-1);
+      t.late(late);
+      // The change's event asks for the newest rows; the person reaches the end of the list.
+      await t.change("arrived");
+      const more = t.store.loadMore();
+      await more;
+      await t.settled();
+      await t.store.refresh();
+      const listed = await t.listed();
+      expect(t.ids()).toEqual(listed.slice(0, 7));
+      expect(t.ids()).toContain(oldest);
+      expect(t.store.getSnapshot().hasMore).toBe(true);
+      // Read to the end, it is the core's list, whole.
+      while (t.store.getSnapshot().hasMore) await t.store.loadMore();
+      expect(t.ids()).toEqual(listed);
+    });
+  }
+
+  it("the last entry shown stays when a new one arrives", async () => {
+    const t = await setupLong(5, 3);
+    const before = t.ids();
+    await t.change("arrived");
+    await t.store.refresh();
+    expect(t.ids().slice(1)).toEqual(before);
+    expect(t.store.getSnapshot().hasMore).toBe(true);
+  });
+
+  it("a list read back past 500 entries keeps them all, and shows what is undone far down", async () => {
+    const t = await setupLong(620);
+    while (t.ids().length < 600) await t.store.loadMore();
+    const before = t.ids();
+    await t.change("arrived");
+    await t.store.refresh();
+    expect(t.ids()).toHaveLength(601);
+    expect(t.ids().slice(1)).toEqual(before);
+    expect(t.ids()).toEqual((await t.listed()).slice(0, 601));
+    // An old entry can change too: its undo shows on its own row.
+    const old = before.at(-1);
+    await t.store.undo({ kind: "activity", id: old as never });
+    const row = t.store
+      .getSnapshot()
+      .sessions.flatMap((s) => s.changes)
+      .find((c) => c.id === old);
+    expect(row?.undone).toBe("you");
+  });
+
+  it("a change costs one read of the history", async () => {
+    const t = await setupLong(150);
+    expect(t.ids()).toHaveLength(100);
+    const fetches = t.fetches();
+    await t.change("arrived");
+    await t.store.refresh();
+    expect(t.ids()).toHaveLength(101);
+    // One for the change's event, one for the refresh asked for here.
+    expect(t.fetches() - fetches).toBe(2);
+  });
+});
+
 describe("whose activity the feed lists", () => {
   it("by the kind an activity carries: agent and cli in, the app's own and the extension out", () => {
     const kind = activityKind([]);

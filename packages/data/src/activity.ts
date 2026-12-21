@@ -13,7 +13,11 @@
 // No polling: the history is read when the store starts, on every `changes` event (an agent's
 // change, or an undo), when a pairing is answered, when the transport reconnects, when the host
 // asks again, and after an agent's read. Reads coalesce: one runs at a time and one more follows
-// if asked meanwhile.
+// if asked meanwhile. An older page takes its turn among them, never beside one: it is asked for
+// from the last entry shown, so nothing can come between the two and be left out.
+//
+// A read goes as far back as the list already does, however long that is: an old entry can change
+// too (undone), and an entry once shown stays when a new one arrives above it.
 //
 // A read changes nothing, so no `changes` event says it happened: `agent.activity` does, sent once
 // the read's row is in the history (the contract names the row in it). Agents read in runs, so the
@@ -38,6 +42,11 @@ import { type AgentClock, systemClock } from "./working.ts";
 
 /** How many activities a page of the history reads. */
 export const ACTIVITY_PAGE = 100;
+
+/** The most activities one `history.list` answers. */
+const HISTORY_MOST = 500;
+/** Asked for beyond what is shown, so that one call usually holds what is new as well. */
+const NEW_ROOM = 20;
 
 /** How long after an agent's read the history is read, once for every read meanwhile. */
 export const READS_SHOWN_MS = 500;
@@ -129,10 +138,9 @@ export class ActivityStore {
   private snap: ActivitySnapshot;
   private readonly listeners = new Set<() => void>();
   private off: (() => void)[] = [];
-  private reading: Promise<void> | null = null;
-  private again = false;
-  /** Bumped by every read and by paging: a read that started earlier must not be the last word. */
-  private loads = 0;
+  /** The reads on their way, one after another; `wanted`: the newest rows are to be read. */
+  private running: Promise<void> | null = null;
+  private wanted = false;
   private disposed = false;
   private readonly clock: AgentClock;
   private readonly holdReads: () => boolean;
@@ -178,8 +186,7 @@ export class ActivityStore {
     if (this.readsDue !== null || this.disposed) return;
     this.readsDue = this.clock.setTimeout(() => {
       this.readsDue = null;
-      // An older page on its way would be thrown away by a read that starts now.
-      if (this.loadingMore || this.holdReads()) this.readSoon();
+      if (this.holdReads()) this.readSoon();
       else void this.refresh();
     }, READS_SHOWN_MS);
   }
@@ -192,60 +199,92 @@ export class ActivityStore {
   /** Reads the history again, as far back as already read. */
   refresh(): Promise<void> {
     this.readsShown();
-    if (this.reading) {
-      this.again = true;
-      return this.reading;
-    }
-    this.reading = (async () => {
-      do {
-        this.again = false;
-        await this.read();
-      } while (this.again && !this.disposed);
-      this.reading = null;
+    this.wanted = true;
+    return this.run();
+  }
+
+  /** Reads the next older page. */
+  loadMore(): Promise<void> {
+    if (this.raw.length === 0 || !this.hasMore || this.loadingMore) return Promise.resolve();
+    this.loadingMore = true;
+    this.emit();
+    return this.run();
+  }
+
+  /** The one place reads start, one at a time: a page the person waits for goes first. */
+  private run(): Promise<void> {
+    if (this.running) return this.running;
+    if (this.disposed) return Promise.resolve();
+    this.running = (async () => {
+      try {
+        while ((this.loadingMore || this.wanted) && !this.disposed) {
+          if (this.loadingMore) await this.readOlder();
+          else await this.read();
+        }
+      } finally {
+        this.running = null;
+      }
     })();
-    return this.reading;
+    return this.running;
   }
 
   private async read(): Promise<void> {
-    const n = ++this.loads;
-    const limit = Math.min(500, Math.max(this.pageSize, this.raw.length));
+    this.wanted = false;
     try {
       const [list, history] = await Promise.all([
         this.client.call("clients.list", {}),
-        this.client.call("history.list", { limit }),
+        this.readBack(),
       ]);
-      if (n !== this.loads || this.disposed) return;
+      if (this.disposed) return;
       this.clients = list.clients;
       this.raw = history.activities;
       this.hasMore = history.hasMore;
       this.status = "ready";
       this.error = null;
     } catch (error) {
-      if (n !== this.loads || this.disposed) return;
+      if (this.disposed) return;
       this.status = this.status === "ready" ? "ready" : "error";
       this.error = error;
     }
     this.emit();
   }
 
-  /** Reads the next older page. */
-  async loadMore(): Promise<void> {
-    const last = this.raw.at(-1);
-    if (!last || !this.hasMore || this.loadingMore) return;
-    this.loadingMore = true;
-    this.emit();
-    const n = this.loads;
+  /**
+   * The history from its newest entry down to the last one shown, or a page when that is more.
+   * Ids are ULIDs and the core lists by them, so an older entry has a smaller one: the end is
+   * found even when the last one shown is no longer kept.
+   */
+  private async readBack(): Promise<{ activities: Activity[]; hasMore: boolean }> {
+    const last = this.raw.at(-1)?.id;
+    const activities: Activity[] = [];
+    for (;;) {
+      const before = activities.at(-1)?.id;
+      const left = this.raw.length - activities.length;
+      const page = await this.client.call("history.list", {
+        limit: Math.min(HISTORY_MOST, Math.max(this.pageSize, last ? left + NEW_ROOM : 0)),
+        ...(before ? { before } : {}),
+      });
+      activities.push(...page.activities);
+      const end = activities.at(-1);
+      if (page.hasMore && page.activities.length > 0 && last && end && end.id > last) continue;
+      // What came beyond the last one shown is left for the next page.
+      const older = last ? activities.findIndex((a) => a.id < last) : -1;
+      const keep = older < 0 ? activities.length : Math.max(older, this.pageSize);
+      const hasMore = page.hasMore || keep < activities.length;
+      return { activities: activities.slice(0, keep), hasMore };
+    }
+  }
+
+  private async readOlder(): Promise<void> {
     try {
       const page = await this.client.call("history.list", {
-        before: last.id,
+        before: this.raw.at(-1)?.id as ActivityID,
         limit: this.pageSize,
       });
-      if (n === this.loads && !this.disposed) {
-        this.raw = [...this.raw, ...page.activities];
-        this.hasMore = page.hasMore;
-      }
+      this.raw = [...this.raw, ...page.activities];
+      this.hasMore = page.hasMore;
     } catch {
-      // The next read or scroll tries again.
+      // The next scroll tries again.
     } finally {
       this.loadingMore = false;
       this.emit();
@@ -355,7 +394,6 @@ export class ActivityStore {
   }
 
   dispose(): void {
-    this.loads++;
     this.disposed = true;
     this.readsShown();
     for (const f of this.off) f();
