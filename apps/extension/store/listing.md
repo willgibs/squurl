@@ -18,7 +18,7 @@ Right-click an image, a link or the page and choose Save to Squurl. Or click Squ
 
 The extension needs the Squurl app on your Mac. Get it free at squurl.com, then turn the extension on in Squurl’s Settings, under Browser.
 
-Nothing leaves your Mac. The extension talks only to the Squurl app, through Chrome’s native messaging. It makes no request of its own, reads no page you do not save, and has no account, no server and no analytics.
+What you save stays on your Mac. The extension talks only to the Squurl app, through Chrome’s native messaging. It makes no request of its own, sees a page only when you use it there, and has no account, no server and no analytics. Squurl itself downloads a picture you save from the picture’s own address.
 
 Squurl is free.
 
@@ -48,7 +48,7 @@ Save images, links and pages from Chrome to the Squurl app on the same Mac.
 
 #### activeTab
 
-Reads the title of the tab where you just used the menu, and, when you click the toolbar button, that tab’s address, title and visible picture for Save this page and Capture visible page. It gives nothing for any other tab.
+Reads the title of the tab where you just used the menu. When you click the toolbar button, it reads that tab’s address and title, for Save This Page, and takes a picture of what the tab shows only when you choose Capture Visible Page. It gives nothing for any other tab.
 
 True because: apps/extension/src/entrypoints/background.ts.
 
@@ -56,7 +56,7 @@ True because: apps/extension/src/entrypoints/background.ts.
 
 Shows Save image to Squurl, Save link to Squurl and Save page to Squurl when you right-click a web page.
 
-True because: apps/extension/src/entrypoints/background.ts lines 29 to 37.
+True because: `MENU` in apps/extension/src/entrypoints/background.ts.
 
 #### nativeMessaging
 
@@ -87,7 +87,7 @@ True because: a save carries the address, the title and (for a capture) the pict
 
 Certifications: all three.
 
-True because: nothing is sold, transferred or used beyond saving (docs/privacy-facts.md line 17).
+True because: nothing is sold, transferred or used beyond saving (docs/privacy-facts.md).
 
 ### Privacy policy URL
 

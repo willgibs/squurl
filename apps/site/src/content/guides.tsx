@@ -419,36 +419,39 @@ export function Privacy(): ReactElement {
         <p className="doc-p">
           Everything you save, its tags and collections, the words read from your pictures, the
           color index and the search all live in your library, on this Mac. There is no Squurl
-          server, and nothing about you or your library is sent anywhere by Squurl.
+          server, and Squurl sends none of it anywhere.
         </p>
       </Section>
       <Section id="fetches" title="The two things Squurl fetches">
         <List
           items={[
             <>
-              <strong>An update check, once a day.</strong> It asks whether a newer Squurl exists.
-              You can turn it off in Settings.
+              <strong>An update check, once a day.</strong> Squurl asks squurl.com whether a newer
+              version exists and downloads it when there is one. The request says which Squurl you
+              have and the languages set on your Mac. You can turn it off in Settings.
             </>,
             <>
-              <strong>A picture you save from the web.</strong> Squurl downloads it once from the
-              address you saved, as your browser would. A saved link is kept as its address; Squurl
-              does not visit it.
+              <strong>A picture saved by its address.</strong> When you choose Save Image to Squurl
+              in Chrome, or an agent app adds a picture from the web, Squurl downloads it from its
+              address, without cookies. A saved link is kept as its address; Squurl does not visit
+              it.
             </>,
           ]}
         />
       </Section>
       <Section id="chrome" title="The Chrome extension">
         <p className="doc-p">
-          It sees a page only when you use it: when you right-click and choose Save to Squurl, or
-          save or capture the page from its panel. What you save goes to Squurl on this Mac and
-          nowhere else. It does not read your history or the pages you do not save.
+          It sees a page only when you use it there: when you right-click and choose Save to Squurl,
+          or open its panel. What you save goes to Squurl on this Mac and nowhere else. It does not
+          read your history or any other page.
         </p>
       </Section>
       <Section id="agents" title="Agents" fragment={<AllowAgents />}>
         <p className="doc-p">
           Agent apps cannot reach your library until you turn on Allow agents and allow each app,
-          once. You choose Read, Add or Organize. Everything an agent does is listed in Activity and
-          can be undone, and turning agents off disconnects every app at once.
+          once. You choose Read, Add or Organize. What an agent searches, looks at and changes is
+          listed in Activity for 30 days, and a change can be undone there unless the same thing was
+          changed again since. Turning agents off disconnects every app at once.
         </p>
         <p className="doc-p">
           An agent app may send what it reads to its own service, under its own terms.
@@ -463,8 +466,8 @@ export function Privacy(): ReactElement {
       <Section id="site" title="This site">
         <p className="doc-p">
           squurl.com sets no cookies and runs no analytics. Like any website, the company that hosts
-          it sees the requests it serves.
-          {/* WAITING: RE1: one sentence on who serves the download and the update check. */}
+          it sees the requests it serves, the update check among them. Squurl and its updates are
+          downloaded from GitHub.
         </p>
       </Section>
     </Guide>
