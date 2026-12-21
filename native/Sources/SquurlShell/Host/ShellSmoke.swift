@@ -242,6 +242,14 @@ public enum ShellSmoke {
         guard loaded, let webView = host.webView, let library else {
             return Result(passed: false, checks: checks)
         }
+        // Before anything is added, so the page's first screen is the new library's welcome. The
+        // window was ordered in transparent and appears only when the page says it has drawn.
+        begin("waiting for the window to appear")
+        let shown = await host.waitForReveal()
+        check(
+            "the window appears once the page has drawn its first screen",
+            shown.reason == .drawn("welcome") && shown.wasHidden && host.window?.alphaValue == 1,
+            shown.line + (shown.wasHidden ? "" : "; it was never transparent before"))
 
         let fixtures: Fixtures
         do { fixtures = try makeFixtures() } catch {
@@ -371,6 +379,12 @@ public enum ShellSmoke {
             check(
                 "a video opens at once in the focused view on its first open after launch",
                 parts["video"] as? String == "at once", text(parts["video"]))
+
+            begin("resizing the window across a column")
+            let resized = await checkResize(host)
+            check(
+                "the first frame after a resize is laid out for the new size", resized.ok,
+                resized.detail)
 
             begin("running the host commands")
             // The appearance goes back to the system's however the commands end, even on a throw.

@@ -261,6 +261,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             host.onAppearanceBeforeWindow = {
                 FileHandle.standardError.write(Data("appearance before the window: \($0)\n".utf8))
             }
+            // And when, and why, the window would have appeared (it never draws off screen).
+            host.onReveal = { FileHandle.standardError.write(Data("\($0.line)\n".utf8)) }
         }
         if smoke { ShellSmoke.installFakeEffects(on: host) }
         host.start(activate: !temporary && !offScreen)

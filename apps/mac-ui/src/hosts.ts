@@ -236,7 +236,7 @@ export function macMenuBar(
  */
 export function macCommands(
   bridge: SquurlBridge,
-): Required<Pick<HostServices, "openExternal" | "copyText" | "setAppearance">> {
+): Required<Pick<HostServices, "openExternal" | "copyText" | "setAppearance" | "firstFrame">> {
   const send = async (command: string, payload: unknown) => {
     await bridge.request(command, JSON.stringify(payload));
   };
@@ -245,6 +245,8 @@ export function macCommands(
     copyText: (text) => send("shell.copyText", { text }),
     // The page sets no scheme: the web view's prefers-color-scheme follows the app's.
     setAppearance: (appearance) => send("shell.setAppearance", { appearance }),
+    // The window appears once the page has drawn (the shell's `WindowReveal`).
+    firstFrame: (screen) => void send("shell.firstFrame", { screen }).catch(() => {}),
   };
 }
 
