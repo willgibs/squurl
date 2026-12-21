@@ -469,8 +469,9 @@ public enum ShellSmoke {
                     + "\(text(color["shown"]))" + (late.isEmpty ? "" : ", timed out: \(late)"))
 
             // FC1, last because it reloads the page: a file removed from the library before the
-            // page starts. Its card shows the missing mark without being opened, as soon as its
-            // picture fails (the drawing's card is its original) and the real core says so.
+            // page starts. Its card shows the missing mark without being opened, from the real
+            // core's answer. The drawing's card is its original, which the web view may still
+            // hold (immutable); a card whose picture fails asks again (missing-file.spec.ts).
             begin("a file removed from the library before the page starts")
             let lost = try await evaluate(
                 webView,
