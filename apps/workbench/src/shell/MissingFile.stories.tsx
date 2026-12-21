@@ -18,10 +18,12 @@ interface Setup {
 
 declare global {
   interface Window {
-    /** The stand-in's state: the ids it calls missing, each `items.media` ask, and `ready`, which
-     * sends a `media.ready` for ids (as MF0 does when a file is put back). */
+    /** The stand-in's state: the ids it calls missing, the ids whose pictures fail to load from
+     * now on, each `items.media` ask, and `ready`, which sends a `media.ready` for ids (as MF0
+     * does when a file is put back). */
     __missingFiles?: {
       ids: Set<ItemID>;
+      broken: Set<ItemID>;
       asked: ItemID[][];
       ready(ids: ItemID[]): void;
     };
@@ -61,6 +63,7 @@ function standIn(real: CoreClient, missing: Set<ItemID>): CoreClient {
   const asked: ItemID[][] = [];
   window.__missingFiles = {
     ids: missing,
+    broken: new Set(),
     asked,
     ready: (ids) => {
       const e = { event: "media.ready", at: new Date().toISOString(), itemIds: ids } as const;
@@ -186,7 +189,9 @@ function MissingStory({ show }: Setup): ReactElement {
     const client = standIn(createCoreClient(inProcessTransport(library.connect())), new Set(ids));
     // A drag out is handed to a recording stand-in when a test installs one (drag-out.spec.ts).
     const base: HostServices = {
-      mediaUrl: art,
+      // A picture a test broke answers as a variant the core cannot make does: it fails to load.
+      mediaUrl: (it) =>
+        window.__missingFiles?.broken.has(it.id) ? "data:image/png;base64,AAAA" : art(it),
       ...(window.__dragOutHost ? { dragOut: window.__dragOutHost } : {}),
     };
     return { client, ids, host: storyHost(base, true) };

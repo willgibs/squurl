@@ -1092,6 +1092,8 @@ export function Shell({
   // grid until the core has deleted it; then it leaves at once, before the grid's next read.
   const [ask, setAsk] = useState<TrashAsk | null>(null);
   const asker = useRef<HTMLElement | null>(null);
+  // The answered question leaves the Trash empty: focus then goes where it shows (focusAfter).
+  const emptied = useRef(false);
   const askDelete = useCallback(
     (from?: HTMLElement) => {
       const ids = selectedIds();
@@ -1496,33 +1498,76 @@ export function Shell({
   );
 
   const [pictureFailed, setPictureFailed] = useState<ItemID | null>(null);
-  const showFocus = useCallback(
-    (id: ItemID, how: "open" | "go", known?: Item) => {
-      const rec = known ?? recordOf(id);
+  const showFocusNow = useCallback(
+    (id: ItemID, how: "open" | "go", rec: Item) => {
       // The card's image stands in if the focus image cannot be shown.
-      const card = rec ? mediaOf(rec, "card", size) : undefined;
+      const card = mediaOf(rec, "card", size);
       // A missing file has no full size to ask for (lane MF1): the card's image stands in.
       const gone = !samplesOpen.current && fileCheckNow.current?.isMissing(id);
-      const src = rec ? ((gone ? card : mediaOf(rec, "focus")) ?? card ?? "") : "";
-      if (rec && !samplesOpen.current) fileCheckNow.current?.want([rec]);
+      const src = (gone ? card : mediaOf(rec, "focus")) ?? card ?? "";
+      if (!samplesOpen.current) fileCheckNow.current?.want([rec]);
       // A save that opens as a page (lane KC2) has no picture to fly: it opens without the flight.
-      const still = !!rec && !gone && pageOf(rec, !card || !!grid.current?.showsWords(id)) !== null;
+      const still = !gone && pageOf(rec, !card || !!grid.current?.showsWords(id)) !== null;
       if (how === "open") morph.current?.open(id, src, card, still);
       else morph.current?.go(id, src, card, still);
       focusShown.current = id;
       // A picture that failed once is asked for again each time its save opens.
       setPictureFailed(null);
       setFocusId(id);
-      setFocusItem(rec ?? null);
+      setFocusItem(rec);
       // Opening moves focus into the dialog, which reads its name; a step (J/K) does not.
       if (how === "open") focusDialog.current = true;
-      else if (rec) announce(itemLabel(rec));
+      else announce(itemLabel(rec));
       void client.call("items.get", { ids: [id] }).then(
         (r) => takeFocusItem(id, r.items[0] ?? null),
         () => {},
       );
     },
-    [client, mediaOf, recordOf, takeFocusItem, announce, size],
+    [client, mediaOf, takeFocusItem, announce, size],
+  );
+  // An open or a step asked for before the save's record or the view's parts are here (a card
+  // double-clicked as it arrives, an open in the first moment after launch): the view waits for
+  // them and then opens on the save, so it is never empty. A later open or step, or a close,
+  // replaces the wait; a save that left the grid meanwhile, or is gone, opens nothing.
+  const waiting = useRef<ItemID | null>(null);
+  const showFocus = useCallback(
+    (id: ItemID, how: "open" | "go", known?: Item) => {
+      const rec = known ?? recordOf(id);
+      if (rec && focusStagePart.ready() && inspectorPart.ready()) {
+        waiting.current = null;
+        showFocusNow(id, how, rec);
+        return;
+      }
+      if (waiting.current === id) return;
+      waiting.current = id;
+      const item = rec
+        ? Promise.resolve(rec)
+        : client.call("items.get", { ids: [id] }).then((r) => r.items[0]);
+      void Promise.all([item, focusStagePart.load(), inspectorPart.load()]).then(
+        ([got]) => {
+          if (waiting.current !== id) return;
+          waiting.current = null;
+          if (!got || (!known && (grid.current?.controller.rows.indexOf(id) ?? -1) < 0)) return;
+          // A step whose view closed meanwhile goes nowhere.
+          if (how === "go" && !focusShown.current) return;
+          showFocusNow(id, how, got);
+        },
+        () => {
+          if (waiting.current === id) waiting.current = null;
+        },
+      );
+    },
+    [client, recordOf, showFocusNow],
+  );
+
+  // A card's picture failed: its file may have gone since it was asked about. The card shows its
+  // mark as soon as the core says so, with no check of every file at launch (lane FC1).
+  const onCardFailed = useCallback(
+    (id: ItemID) => {
+      const rec = recordOf(id);
+      if (rec && !samplesOpen.current) fileCheckNow.current?.failed([rec]);
+    },
+    [recordOf],
   );
 
   // Focus that was in the focused view (or nowhere) goes back to the grid once the card is back
@@ -1561,6 +1606,7 @@ export function Shell({
     if (nav) nav.inert = noLibrary;
   }, [noLibrary]);
   const closeFocus = useCallback(() => {
+    waiting.current = null;
     const a = document.activeElement;
     refocusGrid.current = !a || a === document.body || !!a.closest(".sq-morph");
     morph.current?.close();
@@ -1770,6 +1816,12 @@ export function Shell({
         : {},
     [focusId, pageOpen, pageApp, onReveal],
   );
+  // A save that became a page after it opened (its picture failed for good) steps and closes as
+  // a page does, its card in place, never a blank place under a picture that is not there.
+  const asPage = focusPage !== null && !focusMissing;
+  useLayoutEffect(() => {
+    if (focusId && asPage) morph.current?.standStill();
+  }, [focusId, asPage]);
   const stagePage: StagePage | undefined =
     focusPage && !focusMissing
       ? { page: focusPage, file: pageFile, onOpenLink: openAddress }
@@ -1988,7 +2040,8 @@ export function Shell({
   const step = useCallback(
     (dir: 1 | -1 | "up" | "down") => {
       const ctl = grid.current?.controller;
-      const id = state.current.focusId;
+      // From the save a step still waits for, so a held key walks on while records arrive.
+      const id = state.current.focusId && (waiting.current ?? state.current.focusId);
       if (!ctl || !id) return;
       const at = ctl.rows.indexOf(id);
       if (at < 0) return;
@@ -2748,6 +2801,7 @@ export function Shell({
               imageOf={imageOf}
               labelOf={cardLabel}
               wordsOf={wordsOf}
+              onImageFailed={onCardFailed}
               missingOf={missingIds.size > 0 ? isMissing : undefined}
               missingIcon={MISSING_MARK}
               {...(inTrash
@@ -2866,11 +2920,22 @@ export function Shell({
         ) : null}
         <TrashQuestion
           ask={ask}
-          onConfirm={(a) => void answer(a)}
+          onConfirm={(a) => {
+            emptied.current = a.kind === "empty" || a.ids.length >= trashCount;
+            void answer(a);
+          }}
           onClose={() => setAsk(null)}
           focusAfter={(answered) => {
             const from = asker.current;
             if (!answered && from?.isConnected) return from;
+            // The Trash emptied: the empty grid has nothing to show focus on. Focus goes to the
+            // Trash's row in the rail, where the person is, or to the search field when the rail
+            // is hidden (lane FC1).
+            const rail = railHidden
+              ? null
+              : shellRoot.current?.querySelector<HTMLElement>(".sq-shell-rail a[href='#trash']");
+            const place = rail ?? searchRef.current;
+            if (answered && emptied.current && place) return place;
             grid.current?.focus();
             return false;
           }}

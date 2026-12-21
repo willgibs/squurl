@@ -88,6 +88,8 @@ export interface GridCallbacks<Id> {
   onSelectionChange?(selection: Selection<Id>): void;
   onFocusChange?(id: Id | null): void;
   onOpen?(id: Id): void;
+  /** A card's picture failed to load, once per address. */
+  onImageFailed?(id: Id): void;
   onProgress?(loaded: number, total: number): void;
   onError?(error: unknown): void;
 }
@@ -762,6 +764,7 @@ export class GridController<Id, R> {
       }
     }
     this.emit();
+    this.callbacks.onImageFailed?.(id);
   }
 
   /** Scrolls so that layout y range [y, y + h] is in view. Writes, never reads. */

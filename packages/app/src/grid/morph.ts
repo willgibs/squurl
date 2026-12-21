@@ -281,6 +281,17 @@ export class FocusMorph<Id> {
     this.settle(this.fly(from, to), false, () => this.finishClose());
   }
 
+  /**
+   * The open save turned out to stand as a page after it opened (its picture failed for good):
+   * from now on it steps and closes without the flight, as a page opened as one does, and its
+   * card shows again, so the grid never holds a blank place for it.
+   */
+  standStill(): void {
+    if (!this.open_ || this.still) return;
+    this.still = true;
+    this.host.setHidden(null);
+  }
+
   /** Switches the focused item while open (arrow keys in the focused view). */
   go(id: Id, src: string, fallback?: string, still = false): void {
     if (!this.open_ || this.id === id) return;

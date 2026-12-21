@@ -467,6 +467,38 @@ public enum ShellSmoke {
                 color["chip"] as? String == "D32F2F" && color["shown"] as? Bool == true,
                 "chip \(text(color["chip"])), \(text(color["row"])), red card "
                     + "\(text(color["shown"]))" + (late.isEmpty ? "" : ", timed out: \(late)"))
+
+            // FC1, last because it reloads the page: a file removed from the library before the
+            // page starts. Its card shows the missing mark without being opened, as soon as its
+            // picture fails (the drawing's card is its original) and the real core says so.
+            begin("a file removed from the library before the page starts")
+            let lost = try await evaluate(
+                webView,
+                "return JSON.stringify({ svg: window.__squurlSmokeIds?.svg ?? null });", [:])
+            let removed = ShellPictures.removeOriginal(matching: fixtures.svg, in: library.url)
+            var detail = removed ? "" : "the drawing's original was not found to remove; "
+            if removed, lost["svg"] is String {
+                webView.reload()
+                if await pageBack(webView) {
+                    let mark = try await evaluate(
+                        webView, missingMarkCheck,
+                        ["ceiling": markMilliseconds, "id": lost["svg"] ?? ""])
+                    detail +=
+                        "card \(text(mark["card"])), picture \(text(mark["picture"]))"
+                        + ", focused view \(text(mark["focused"]))"
+                    check(
+                        "a file removed before the page starts: its card shows the missing mark,"
+                            + " unopened",
+                        mark["card"] as? String == "missing" && mark["focused"] as? Bool == false,
+                        detail)
+                } else {
+                    check("the page came back after a reload", false, "timed out")
+                }
+            } else {
+                check(
+                    "a file removed before the page starts: its card shows the missing mark",
+                    false, detail + "drawing \(text(lost["svg"]))")
+            }
         } catch {
             check("page checks ran", false, "\(error)")
         }
@@ -481,6 +513,47 @@ public enum ShellSmoke {
         let passed = checks.allSatisfy(\.ok)
         return Result(passed: passed, checks: checks)
     }
+
+    /// The removed file's two waits (the page back, then the mark): short, so that the run's
+    /// worst case and its watchdog need no new room; both take a second or two.
+    private static let markMilliseconds = 30_000
+
+    /// After a reload: true once the new page's shell has its grid, false after `markMilliseconds`.
+    private static func pageBack(_ webView: WKWebView) async -> Bool {
+        let end = ContinuousClock.now + .milliseconds(markMilliseconds)
+        while ContinuousClock.now < end {
+            try? await Task.sleep(for: .milliseconds(200))
+            let ready = try? await evaluate(
+                webView,
+                "return JSON.stringify({ ok: !!window.__squurlShell?.grid?.controller });", [:])
+            if ready?["ok"] as? Bool == true { return true }
+        }
+        return false
+    }
+
+    /// The removed file's card: "missing" once it carries the mark, its picture's state, and
+    /// whether the focused view opened (it must not have).
+    private static let missingMarkCheck = #"""
+        const out = {};
+        const cardFor = () => {
+          const ctl = window.__squurlShell?.grid?.controller;
+          const idx = ctl?.rows.indexOf(id) ?? -1;
+          return idx < 0 ? null : document.querySelector(`.sq-grid [data-idx='${idx}']`);
+        };
+        const end = Date.now() + ceiling;
+        while (Date.now() < end && !cardFor()?.hasAttribute("data-missing")) {
+          await new Promise((r) => setTimeout(r, 50));
+        }
+        const card = cardFor();
+        out.card = !card ? "not in the grid" : card.hasAttribute("data-missing")
+          ? (card.querySelector(".sq-grid-missing") ? "missing" : "missing without its mark")
+          : "no mark";
+        const img = card?.querySelector("img");
+        out.picture = !img ? "none" : img.complete && img.naturalWidth === 0 ? "failed"
+          : img.complete ? "loaded" : "loading";
+        out.focused = !!document.querySelector(".sq-focus-stage");
+        return JSON.stringify(out);
+        """#
 
     /// Runs `body` in the page (the service half of the smoke check); `[:]` without a page.
     public static func evaluate(in host: ShellHost, _ body: String, _ arguments: [String: Any])

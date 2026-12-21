@@ -385,3 +385,32 @@ test("a missing card's mark stays shown above its hover caption, and no word lie
   expect(c.words.length).toBeGreaterThan(0);
   for (const w of c.words) expect(meet(w, c.mark)).toBe(false);
 });
+
+test("a card whose picture fails after its file was found there asks again and shows its mark", async ({
+  page,
+}) => {
+  await openStory(page, "app-missing-file--three-missing");
+  // A picture whose file was there when its card was first asked about (lane FC1).
+  const idx = await page
+    .locator(".sq-grid-card:not([data-missing]):has(img[data-loaded])")
+    .first()
+    .getAttribute("data-idx");
+  const card = page.locator(`.sq-grid [data-idx='${idx}']`);
+  const id = await idOf(card);
+  const asks = () => page.evaluate(() => window.__missingFiles?.asked.flat().map(String) ?? []);
+  const before = await asks();
+  expect(before).toContain(id);
+  // Its file goes; its picture is asked for again (a new address) and fails to load.
+  await page.evaluate((i) => {
+    const m = window.__missingFiles;
+    m?.ids.add(i as never);
+    m?.broken.add(i as never);
+    m?.ready([i as never]);
+  }, id);
+  await expect(card).toHaveAttribute("data-missing", "");
+  await expect(card.locator(".sq-grid-missing")).toHaveCount(1);
+  await expect(page.locator(".sq-grid-card[data-missing]")).toHaveCount(4);
+  // Asked about that save alone, without being opened.
+  expect((await asks()).slice(before.length)).toEqual([id]);
+  await expect(page.locator(".sq-focus-stage")).toHaveCount(0);
+});

@@ -18,6 +18,8 @@ export interface FocusMorphHandle<Id> {
   open(id: Id, src: string, fallback?: string, still?: boolean): void;
   close(): void;
   go(id: Id, src: string, fallback?: string, still?: boolean): void;
+  /** The open save stands as a page from now on (its picture failed after it opened). */
+  standStill(): void;
   readonly openId: Id | null;
   readonly busy: boolean;
   /** Moves keyboard focus into the layer (a modal dialog when `label` is set). */
@@ -150,6 +152,7 @@ export function FocusMorphLayer<Id>(props: FocusMorphLayerProps<Id>): ReactEleme
       close: () => get()?.close(),
       focus: () => root.current?.focus({ preventScroll: true }),
       go: (id, src, fallback, still) => get()?.go(id, src, fallback, still),
+      standStill: () => morph.current?.standStill(),
       setView: (r) => morph.current?.setView(r),
       get image() {
         return image.current;

@@ -180,6 +180,24 @@ describe("MissingFiles", () => {
     expect(calls).toHaveLength(2);
   });
 
+  it("asks again about a save whose picture failed, whatever it answered before", async () => {
+    const { client, calls } = heldClient();
+    const files = new MissingFiles(client, now);
+    files.want([rec(1), rec(2)]);
+    calls[0]?.answer([]);
+    await settle();
+    // The file went after it was asked about: its card's picture fails.
+    files.failed([rec(1), rec(3, "note")]);
+    expect(calls.map((c) => c.ids)).toEqual([[id(1), id(2)], [id(1)]]);
+    calls[1]?.answer([id(1)]);
+    await settle();
+    expect([...files.getSnapshot()]).toEqual([id(1)]);
+    // A save no view loaded is asked about too; one being asked about is not asked twice.
+    files.failed([rec(4)]);
+    files.failed([rec(4)]);
+    expect(calls.map((c) => c.ids)).toEqual([[id(1), id(2)], [id(1)], [id(4)]]);
+  });
+
   it("never lets an older answer overwrite a newer one", async () => {
     const { client, calls } = heldClient();
     const files = new MissingFiles(client, now);

@@ -5,7 +5,7 @@
 // in code (SVG); no image file is used.
 import { App, type HostServices } from "@squurl/app";
 import "@squurl/app/styles.css";
-import type { Item, ItemID } from "@squurl/api/types";
+import type { Event, Item, ItemID } from "@squurl/api/types";
 import { type CoreClient, createCoreClient, inProcessTransport } from "@squurl/core-client";
 import { MockLibrary } from "@squurl/core-mock";
 import type { Meta, StoryObj } from "@storybook/react-vite";
@@ -39,8 +39,18 @@ interface Setup {
 
 declare global {
   interface Window {
-    /** The rewritten saves by case. */
-    __focusWithoutPictures?: { ids: Record<PageCase, ItemID> };
+    /**
+     * The rewritten saves by case. `hold` keeps every later `items.get` waiting until `release`
+     * (records that have not arrived yet); `add` adds a note as another app would and gives its
+     * id; `ready` sends a `media.ready` for a save, as the core does once a picture is made.
+     */
+    __focusWithoutPictures?: {
+      ids: Record<PageCase, ItemID>;
+      hold(): void;
+      release(): void;
+      add(text: string): Promise<ItemID>;
+      ready(id: ItemID): void;
+    };
   }
 }
 
@@ -176,10 +186,45 @@ const mediaUrl: HostServices["mediaUrl"] = (it) => {
 const askedUrl: HostServices["mediaUrl"] = (it, use) =>
   it.kind === "url" ? `/kc2-asked/${it.id}/${use}.png` : mediaUrl(it, use);
 
-/** The mock's client, with chosen originals called missing. */
-function standIn(real: CoreClient, missing: Set<ItemID>): CoreClient {
+/** The hooks a test drives the stand-in client by (see `__focusWithoutPictures`). */
+type Hooks = Pick<
+  NonNullable<Window["__focusWithoutPictures"]>,
+  "hold" | "release" | "add" | "ready"
+>;
+
+/** The mock's client, with chosen originals called missing and the test's hooks. */
+function standIn(real: CoreClient, missing: Set<ItemID>): CoreClient & Hooks {
+  const handlers = new Set<(e: Event) => void>();
+  let held: (() => void)[] | null = null;
+  const pass = (command: string, args: unknown[]) =>
+    (real.call as (c: string, ...a: unknown[]) => Promise<unknown>)(command, ...args);
   return {
-    subscribe: (h) => real.subscribe(h),
+    hold: () => {
+      held ??= [];
+    },
+    release: () => {
+      const waiting = held ?? [];
+      held = null;
+      for (const go of waiting) go();
+    },
+    add: async (text) => {
+      const r = (await pass("items.add", [{ inputs: [{ kind: "note", text }] }])) as {
+        outcomes: { id?: ItemID }[];
+      };
+      return r.outcomes[0]?.id as ItemID;
+    },
+    ready: (id) => {
+      const e = { event: "media.ready", at: new Date().toISOString(), itemIds: [id] };
+      for (const h of handlers) h({ ...e, truncated: false, variants: ["thumbnail"] } as Event);
+    },
+    subscribe: (h) => {
+      handlers.add(h);
+      const off = real.subscribe(h);
+      return () => {
+        handlers.delete(h);
+        off();
+      };
+    },
     onReconnect: (h) => real.onReconnect?.(h) ?? (() => {}),
     call: ((command: string, ...args: unknown[]) => {
       const p = args[0] as { ids: ItemID[]; variant: string };
@@ -188,7 +233,11 @@ function standIn(real: CoreClient, missing: Set<ItemID>): CoreClient {
         // The mock calls every file's original missing; here only the chosen ones are.
         return Promise.resolve({ media: [], missing: gone, pending: [] });
       }
-      return (real.call as (c: string, ...a: unknown[]) => Promise<unknown>)(command, ...args);
+      if (command === "items.get" && held) {
+        const wait = held;
+        return new Promise<void>((go) => wait.push(go)).then(() => pass(command, args));
+      }
+      return pass(command, args);
     }) as CoreClient["call"],
   };
 }
@@ -242,7 +291,8 @@ function FocusPagesStory(setup: Setup): ReactElement {
     const ids = rewrite(library);
     const missing = new Set<ItemID>(setup.missing && setup.open ? [ids[setup.open]] : []);
     const client = standIn(createCoreClient(inProcessTransport(library.connect())), missing);
-    window.__focusWithoutPictures = { ids };
+    const { hold, release, add, ready } = client;
+    window.__focusWithoutPictures = { ids, hold, release, add, ready };
     const host = storyHost({ mediaUrl: setup.asked ? askedUrl : mediaUrl }, !setup.browser);
     return { client, ids, host };
   });
