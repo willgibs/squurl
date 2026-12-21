@@ -225,6 +225,7 @@ export const ShellToolbar = memo(function ShellToolbar(p: ShellToolbarProps): Re
       end={
         <AgentsEnd agents={p.agents} onOpenAgentsPage={p.onOpenAgentsPage}>
           <Shut closed={closed}>
+            <span ref={probeRef} hidden />
             {p.libraryControls ? (
               <Menu>
                 <MenuTrigger render={<IconButton label="View" />}>
@@ -313,40 +314,41 @@ export const ShellToolbar = memo(function ShellToolbar(p: ShellToolbarProps): Re
               </Menu>
             ) : null}
           </Shut>
-          <Shut closed={closed}>
-            <span ref={probeRef} hidden />
-            {p.onNewCollection ? (
-              <Button
-                variant="ink"
-                icon={<Icon icon={Plus} size={14} />}
-                onClick={p.onNewCollection}
-              >
-                New Collection
-              </Button>
-            ) : !p.onAdd ? null : fold.add ? (
-              // Round 15: under the second fold point, Add is its icon alone.
-              <Tooltip content="Add">
+          {p.onNewCollection || p.onAdd ? (
+            <Shut closed={closed}>
+              {p.onNewCollection ? (
+                <Button
+                  variant="ink"
+                  icon={<Icon icon={Plus} size={14} />}
+                  onClick={p.onNewCollection}
+                >
+                  New Collection
+                </Button>
+              ) : fold.add ? (
+                // Round 15: under the second fold point, Add is its icon alone.
+                <Tooltip content="Add">
+                  <Button
+                    ref={addRef}
+                    variant="ink"
+                    className="sq-shell-add-icon"
+                    data-icon-only=""
+                    aria-label="Add"
+                    icon={<Icon icon={Plus} size={14} />}
+                    onClick={add}
+                  />
+                </Tooltip>
+              ) : (
                 <Button
                   ref={addRef}
                   variant="ink"
-                  className="sq-shell-add-icon"
-                  data-icon-only=""
-                  aria-label="Add"
                   icon={<Icon icon={Plus} size={14} />}
                   onClick={add}
-                />
-              </Tooltip>
-            ) : (
-              <Button
-                ref={addRef}
-                variant="ink"
-                icon={<Icon icon={Plus} size={14} />}
-                onClick={add}
-              >
-                Add
-              </Button>
-            )}
-          </Shut>
+                >
+                  Add
+                </Button>
+              )}
+            </Shut>
+          ) : null}
         </AgentsEnd>
       }
     />
@@ -575,8 +577,13 @@ function AgentsEnd({
               </PopoverTrigger>
             </Tooltip>
           )}
-          <Divider />
-          {children[1]}
+          {/* No primary action (the Trash has no Add): no divider before it either. */}
+          {children[1] ? (
+            <>
+              <Divider />
+              {children[1]}
+            </>
+          ) : null}
         </ToolbarActions>
       </div>
       <AgentsPopoverContent

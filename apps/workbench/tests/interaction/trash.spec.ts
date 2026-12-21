@@ -494,6 +494,9 @@ test("the Trash's toolbar has no Add; its search stays, and Add is back in the l
   await expect(toolbar.locator("input[aria-label='Search this view']")).toBeVisible();
   await expect(toolbar.getByRole("button", { name: "View", exact: true })).toBeVisible();
   await expect(toolbar.getByRole("button", { name: "Add", exact: true })).toHaveCount(0);
+  // Nor the divider that stood before it.
+  await expect(toolbar.locator(".sq-toolbar-actions .sq-divider-v")).toHaveCount(0);
   await page.getByRole("link", { name: "All", exact: true }).click();
   await expect(toolbar.getByRole("button", { name: "Add", exact: true })).toBeVisible();
+  await expect(toolbar.locator(".sq-toolbar-actions .sq-divider-v")).toHaveCount(1);
 });
