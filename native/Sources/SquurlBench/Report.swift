@@ -30,6 +30,14 @@ public enum BenchReport {
         Budget(
             key: "launchFirstFrame", name: "cold launch to the grid's first frame, 10k", unit: "s",
             limit: 1.0, needsWindow: true),
+        // The second launch, on the 50k library: bench.sh gives its launch figures their own keys,
+        // or the reduction (one line per key) would put them under the 10k names.
+        Budget(
+            key: "launchLaidOut.50k", name: "launch to the grid laid out (not painted), 50k",
+            unit: "s", limit: nil),
+        Budget(
+            key: "launchFirstFrame.50k", name: "launch to the grid's first frame, 50k", unit: "s",
+            limit: nil, needsWindow: true),
         Budget(
             key: "scroll", name: "longest frame in a 5 s scroll, 50k", unit: "ms", limit: 16,
             needsWindow: true),
@@ -105,9 +113,9 @@ public enum BenchReport {
         public var figures: [Figure]
     }
 
-    /// Reduces the lines to one figure per budget and decides the exit code: 0 when every judged
-    /// budget is met, when the Mac is too busy, or in `report` mode; 1 when one is missed; 2 when
-    /// a figure this mode must judge was not measured.
+    /// Reduces the lines to one figure per budget (a key's last line) and decides the exit code:
+    /// 0 when every judged budget is met, when the Mac is too busy, or in `report` mode; 1 when
+    /// one is missed; 2 when a figure this mode must judge was not measured.
     public static func make(mode: Mode, lines: [Line]) -> Result {
         var machine: [String: String] = [:]
         var values: [String: Line] = [:]

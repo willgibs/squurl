@@ -170,7 +170,11 @@ run_app() {
   fi
   wait "$pid" || true
   pid=""
-  grep '^bench' "$tmp/app.out" | grep -v '^bench: ' >> "$lines" || true
+  # A launch figure's key ends in .$launch_size when the caller sets it (the second launch, on the
+  # bigger library: launchLaidOut.50k), so the report does not file it under the first one's name.
+  grep '^bench' "$tmp/app.out" | grep -v '^bench: ' |
+    awk -F '\t' -v OFS='\t' -v size="${launch_size:-}" \
+      'size != "" && $2 == "figure" && $3 ~ /^launch/ { $3 = $3 "." size } 1' >> "$lines" || true
   grep '^bench: FAIL' "$tmp/app.out" >&2 || true
 }
 frames=()
@@ -217,7 +221,7 @@ start=$(date +%s)
 "$helper" fill "$lib" 50000 2> /dev/null
 fact fill50k "$(($(date +%s) - start)) s more"
 echo "launching Squurl on 50,000 items: ${frames[0]:+the first frame and the scroll, }the searches, then 60 idle seconds for the memory..."
-run_app --bench ${frames[@]+"${frames[@]}"} --library "$lib"
+launch_size=50k run_app --bench ${frames[@]+"${frames[@]}"} --library "$lib"
 
 echo "measuring the site (its page load, a few runs)..."
 if pnpm --filter @squurl/site measure > "$tmp/site.log" 2>&1; then :; fi

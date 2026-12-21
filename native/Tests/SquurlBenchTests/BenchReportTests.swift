@@ -27,6 +27,7 @@ import Testing
         bench\tfact\tloadAfter\t3
         bench\tfigure\tdownload\t12.1\t2.5\t
         bench\tfigure\tlaunchLaidOut\t0.8\t2.6\twindow not shown
+        bench\tfigure\tlaunchLaidOut.50k\t1.9\t2.7\twindow not shown
         bench\tsamples\tsearchP95\t\(((1...200).map { "\($0 / 10)" }).joined(separator: ","))\t2.7\t
         bench\tsamples\tcolorQueryP95\t30,40,61\t2.7\t16 picks
         bench\tsamples\tlibraryColors\t45\t2.7\t
@@ -77,6 +78,26 @@ import Testing
         #expect(
             blank.figures.first { $0.key == "launchFirstFrame" }?.note == "no frames were drawn")
         #expect(blank.exitCode == 2)
+    }
+
+    @Test func eachLaunchFigureSaysTheLibraryItWasMeasuredOn() {
+        let frames =
+            Self.measured + """
+
+                bench\tfigure\tlaunchFirstFrame\t0.9\t2\t
+                bench\tfigure\tlaunchFirstFrame.50k\t1.6\t2\t
+                """
+        let result = BenchReport.make(mode: .window, lines: lines(frames))
+        let byKey = Dictionary(uniqueKeysWithValues: result.figures.map { ($0.key, $0) })
+        #expect(byKey["launchLaidOut"]?.value == 0.8)
+        #expect(byKey["launchLaidOut"]?.name.hasSuffix(", 10k") == true)
+        #expect(byKey["launchLaidOut.50k"]?.value == 1.9)
+        #expect(byKey["launchLaidOut.50k"]?.name.hasSuffix(", 50k") == true)
+        #expect(byKey["launchFirstFrame"]?.value == 0.9)
+        #expect(byKey["launchFirstFrame"]?.verdict == "met")
+        #expect(byKey["launchFirstFrame.50k"]?.value == 1.6)
+        #expect(byKey["launchFirstFrame.50k"]?.name.hasSuffix(", 50k") == true)
+        #expect(byKey["launchFirstFrame.50k"]?.verdict == "not judged")
     }
 
     @Test func theJSONHasTheMachineTheLoadsAndEveryFigure() throws {
