@@ -14,6 +14,15 @@ import type {
 import { type CoreClient, CoreError } from "@squurl/core-client";
 import { PartialChangeError } from "./actions.ts";
 import { chunk, LIMITS } from "./limits.ts";
+import { type Clock, systemClock } from "./reading.ts";
+
+/**
+ * After a refresh fails the rows are read again this much later, twice as long after each failure
+ * in a row, up to the most. A change heard meanwhile brings the next read forward, but never
+ * closer than this to the failure. The first is the grid's own wait after a page that failed.
+ */
+export const REFRESH_RETRY_MS = 1000;
+export const REFRESH_RETRY_MOST_MS = 30_000;
 
 export interface ViewQuery {
   filter: ItemFilter;
@@ -32,6 +41,8 @@ export type RowsListener = (rows: readonly LayoutRow[], total: number) => void;
 export interface ItemQueryOptions {
   /** Rows per `items.query` page. Default 2,000 (the contract's default). */
   pageSize?: number;
+  /** Time for the wait after a failed refresh. Default the system's. */
+  clock?: Clock;
 }
 
 const sameRows = (a: readonly LayoutRow[], b: readonly LayoutRow[]): boolean => {
@@ -67,8 +78,15 @@ export class ItemQuery {
   private base: LayoutRow[] = [];
   private baseTotal = 0;
   private loaded = false;
-  private refreshWanted = false;
-  private refreshing = false;
+  /** A refresh was asked for that no read has answered yet: a failed one keeps it set. */
+  private wanted = false;
+  private running: Promise<void> | null = null;
+  /** Refreshes failed in a row, when the last one did, and the retry that waits. */
+  private failures = 0;
+  private failedAt = 0;
+  private cancelRetry: (() => void) | null = null;
+  /** The removals changed during the first load, after pages had been handed over. */
+  private unsaid = false;
   private readonly removals = new Map<number, { ids: Set<ItemID>; committedAt: number }>();
   private nextToken = 1;
   /** Counts refreshes started, so a confirmed removal is dropped only by a later refresh. */
@@ -76,6 +94,7 @@ export class ItemQuery {
   private readonly listeners = new Set<RowsListener>();
   private disposed = false;
   private readonly pageSize: number;
+  private readonly clock: Clock;
   /** Counts first-page loads, so a refresh that overlaps a reload is not applied. */
   private generation = 0;
 
@@ -85,6 +104,7 @@ export class ItemQuery {
     options: ItemQueryOptions = {},
   ) {
     this.pageSize = options.pageSize ?? LIMITS.pageSize;
+    this.clock = options.clock ?? systemClock;
   }
 
   /** True once the first load has every page. */
@@ -103,16 +123,21 @@ export class ItemQuery {
     }
     const res = await this.fetchPage(cursor);
     signal.throwIfAborted();
-    if (cursor === null) this.base = [];
+    if (cursor === null) {
+      this.base = [];
+      this.unsaid = false;
+    }
     for (const row of res.rows) this.base.push(row);
     this.baseTotal = res.total;
+    this.failures = 0;
+    const page = { total: this.total, rows: this.shown(res.rows), nextCursor: res.cursor };
     if (res.cursor === null) {
       this.loaded = true;
-      if (this.refreshWanted) queueMicrotask(() => this.refresh());
+      // Earlier pages were handed over with other removals: say the rows again as they are now.
+      if (this.unsaid) this.emit();
+      void this.run();
     }
-    const removed = this.removedIds();
-    const rows = removed.size ? res.rows.filter((r) => !removed.has(r[0])) : res.rows;
-    return { total: res.total - removed.size, rows, nextCursor: res.cursor };
+    return page;
   }
 
   /** Full records for what is on screen, 500 per call. */
@@ -147,10 +172,10 @@ export class ItemQuery {
 
   /** The rows as shown: the core's rows minus pending optimistic removals. */
   rows(): readonly LayoutRow[] {
-    const removed = this.removedIds();
-    return removed.size ? this.base.filter((r) => !removed.has(r[0])) : this.base;
+    return this.shown(this.base);
   }
 
+  /** The core's total less the pending removals among its rows (it may have let some go). */
   get total(): number {
     return this.baseTotal - (this.base.length - this.rows().length);
   }
@@ -162,57 +187,99 @@ export class ItemQuery {
   }
 
   private emit(): void {
-    if (this.disposed || !this.loaded) return;
+    if (this.disposed) return;
+    this.unsaid = !this.loaded;
+    if (this.unsaid) return;
     const rows = this.rows();
     const total = this.total;
     for (const l of this.listeners) l(rows, total);
   }
 
-  private removedIds(): Set<ItemID> {
-    if (this.removals.size === 0) return new Set();
-    const out = new Set<ItemID>();
-    for (const r of this.removals.values()) for (const id of r.ids) out.add(id);
-    return out;
+  /** `rows` minus the pending optimistic removals. */
+  private shown(rows: readonly LayoutRow[]): readonly LayoutRow[] {
+    if (this.removals.size === 0) return rows;
+    const removed = new Set<ItemID>();
+    for (const r of this.removals.values()) for (const id of r.ids) removed.add(id);
+    return rows.filter((r) => !removed.has(r[0]));
   }
 
   /**
    * Fetches every page again and, if anything differs, hands the new rows to the listeners.
-   * Calls made while one runs are folded into one more run.
+   * Calls made while one runs are folded into one more run. During the first load it waits for
+   * the last page. A failure is never thrown: the rows stay as they are and are read again later
+   * (`REFRESH_RETRY_MS`). Resolves once nothing is left to read, or the read failed.
    */
-  async refresh(): Promise<void> {
-    if (this.disposed) return;
-    if (!this.loaded || this.refreshing) {
-      this.refreshWanted = true;
-      return;
+  refresh(): Promise<void> {
+    this.wanted = true;
+    return this.run();
+  }
+
+  /** The one place a refresh starts: reads until none is wanted or one fails. */
+  private run(): Promise<void> {
+    if (this.running) return this.running;
+    if (!this.wanted || !this.loaded || this.disposed) return Promise.resolve();
+    this.cancelRetry?.();
+    this.cancelRetry = null;
+    const wait = this.failures > 0 ? this.failedAt + REFRESH_RETRY_MS - this.clock.now() : 0;
+    if (wait > 0) {
+      this.retryIn(wait);
+      return Promise.resolve();
     }
-    this.refreshing = true;
-    this.refreshWanted = false;
+    this.running = (async () => {
+      try {
+        while (this.wanted && this.loaded && !this.disposed) {
+          this.wanted = false;
+          if (await this.read()) continue;
+          this.wanted = true;
+          this.failedAt = this.clock.now();
+          this.retryIn(Math.min(REFRESH_RETRY_MS * 2 ** this.failures++, REFRESH_RETRY_MOST_MS));
+          return;
+        }
+      } finally {
+        this.running = null;
+      }
+    })();
+    return this.running;
+  }
+
+  private retryIn(ms: number): void {
+    if (this.disposed) return;
+    this.cancelRetry = this.clock.after(ms, () => {
+      this.cancelRetry = null;
+      void this.run();
+    });
+  }
+
+  /** One refresh; false when the core did not answer every page. */
+  private async read(): Promise<boolean> {
     const seq = ++this.refreshSeq;
     const generation = this.generation;
+    let fresh: { rows: LayoutRow[]; total: number };
     try {
-      const fresh = await this.fetchAll();
-      if (this.disposed) return;
-      if (generation !== this.generation) {
-        // The grid reloaded meanwhile and owns `base` until it is done; refresh after that.
-        this.refreshWanted = true;
-        return;
-      }
-      // Removals the core confirmed before this refresh started are now in its answer.
-      let dropped = false;
-      for (const [token, r] of this.removals) {
-        if (r.committedAt > 0 && r.committedAt <= seq) {
-          this.removals.delete(token);
-          dropped = true;
-        }
-      }
-      const changed = !sameRows(fresh.rows, this.base) || fresh.total !== this.baseTotal;
-      this.base = fresh.rows;
-      this.baseTotal = fresh.total;
-      if (changed || dropped) this.emit();
-    } finally {
-      this.refreshing = false;
+      fresh = await this.fetchAll();
+    } catch {
+      return false;
     }
-    if (this.refreshWanted) await this.refresh();
+    this.failures = 0;
+    if (this.disposed) return true;
+    if (generation !== this.generation) {
+      // The grid reloaded meanwhile and owns `base` until it is done; refresh after that.
+      this.wanted = true;
+      return true;
+    }
+    // Removals the core confirmed before this refresh started are now in its answer.
+    let dropped = false;
+    for (const [token, r] of this.removals) {
+      if (r.committedAt > 0 && r.committedAt <= seq) {
+        this.removals.delete(token);
+        dropped = true;
+      }
+    }
+    const changed = !sameRows(fresh.rows, this.base) || fresh.total !== this.baseTotal;
+    this.base = fresh.rows;
+    this.baseTotal = fresh.total;
+    if (changed || dropped) this.emit();
+    return true;
   }
 
   private async fetchAll(): Promise<{ rows: LayoutRow[]; total: number }> {
@@ -259,7 +326,7 @@ export class ItemQuery {
       r.ids = new Set(only);
       this.emit();
     }
-    void this.refresh().catch(() => {});
+    void this.refresh();
   }
 
   /** The core refused the change: show the ids again. */
@@ -269,6 +336,8 @@ export class ItemQuery {
 
   dispose(): void {
     this.disposed = true;
+    this.cancelRetry?.();
+    this.cancelRetry = null;
     this.listeners.clear();
   }
 }
