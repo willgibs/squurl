@@ -209,7 +209,8 @@ public enum ShellPictures {
         mutating func take(_ name: String, _ body: String) async {
             begin(name)
             do {
-                _ = try await page("await window.__pics.home(); return '{}';")
+                let back = try await page("return JSON.stringify(await window.__pics.home());")
+                if let note = back["note"] as? String { missing.append("\(name): \(note)") }
                 var result = try await page(body)
                 if result["retry"] as? Bool == true {
                     // A state the page could not show after what came before: noted, then drawn

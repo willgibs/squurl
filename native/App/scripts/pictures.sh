@@ -39,8 +39,8 @@ cleanup() {
 trap cleanup EXIT
 
 # The seed: sixty sample pictures with their titles, sources, tags and collections (two of them
-# nested), a note, two links, a PDF, a file of an unknown type, a duplicate, and a picture whose
-# file is removed from the library once added.
+# nested), the grid's first row among them, a note, two links, a one-page PDF, a file of an
+# unknown type, a duplicate, and a picture whose file is removed from the library once added.
 python3 -I - "$manifest" "$(pwd)/$samples" "$sandbox/fixtures" "$out/seed.json" <<'EOF'
 import collections, json, os, re, sys
 manifest, samples, fixtures, seed_file = sys.argv[1:]
@@ -53,12 +53,59 @@ chosen = first + [i for i in items if i not in first][: 60 - len(first)]
 spare = [i for i in items if i not in chosen][0]
 path = lambda i: os.path.join(samples, i["file"] + ".webp")
 words = collections.Counter(w.lower() for i in chosen for w in re.findall(r"[A-Za-z]{5,}", i["title"]))
+# The grid's first row: one picture per column of the widest grid drawn (Small at 1680 has
+# seven), the least tall of the pictures, so the saves without a picture added just before them
+# still sit inside the default window's first screen.
+lead = sorted(chosen[1:], key=lambda i: i["height"] / i["width"])[:7]
+# A one-page brief drawn here, original (brand/PROVENANCE.md): a sketch, a palette and notes.
 pdf = os.path.join(fixtures, "Spring poster brief.pdf")
-body = b"BT /F1 24 Tf 72 720 Td (Spring poster brief) Tj ET"
+def text(x, y, size, words, font="F1", grey=0.12, spacing=0):
+    words = words.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)").encode("cp1252")
+    return b"%.2f g BT /%s %d Tf %.1f Tc %d %d Td (" % (grey, font.encode(), size, spacing, x, y) + words + b") Tj ET\n"
+def rect(x, y, w, h, rgb):
+    return b"%.3f %.3f %.3f rg %d %d %d %d re f\n" % (*rgb, x, y, w, h)
+def disc(cx, cy, r, rgb):
+    k = 0.5523 * r
+    return (b"%.3f %.3f %.3f rg %.1f %.1f m " % (*rgb, cx + r, cy)
+            + b"%.1f %.1f %.1f %.1f %.1f %.1f c " % (cx + r, cy + k, cx + k, cy + r, cx, cy + r)
+            + b"%.1f %.1f %.1f %.1f %.1f %.1f c " % (cx - k, cy + r, cx - r, cy + k, cx - r, cy)
+            + b"%.1f %.1f %.1f %.1f %.1f %.1f c " % (cx - r, cy - k, cx - k, cy - r, cx, cy - r)
+            + b"%.1f %.1f %.1f %.1f %.1f %.1f c f\n" % (cx + k, cy - r, cx + r, cy - k, cx + r, cy))
+brick, vermilion, cream, ink, leaf = (0.61, 0.23, 0.16), (0.89, 0.26, 0.20), (0.95, 0.90, 0.81), (0.14, 0.12, 0.11), (0.33, 0.42, 0.27)
+page = text(54, 740, 8, "STUDIO BRIEF \xb7 NO. 14", grey=0.45, spacing=1.2)
+page += text(54, 702, 34, "Spring poster", "F2") + text(54, 680, 13, "Botanical society open days, April", grey=0.35)
+page += rect(54, 664, 504, 0.6, (0.75, 0.75, 0.75))
+page += rect(54, 404, 504, 244, cream) + rect(54, 404, 504, 70, brick)
+page += rect(303, 474, 6, 96, leaf) + disc(276, 520, 20, leaf) + disc(336, 534, 18, leaf)
+for dx, dy in [(0, 34), (32, 10), (20, -28), (-20, -28), (-32, 10)]:
+    page += disc(306 + dx, 586 + dy, 24, vermilion)
+page += disc(306, 586, 15, (0.97, 0.78, 0.36))
+page += text(70, 430, 22, "OPEN DAYS  12 - 13 APRIL", "F2", grey=0.97, spacing=1.5)
+y = 372
+for head, lines in [
+    ("Goal", ["One poster for the society's open days, read", "from across the street. The flower carries it;",
+              "the words stay small and few."]),
+    ("Feeling", ["Warm, early, a little hand-made. Woodblock", "reds rather than shop-window reds: between",
+                 "brick and vermilion, never pink."]),
+    ("Must include", ["Open days, 12 and 13 April", "The glasshouses, 10 to 4", "Free entry; members' tours at 11"]),
+]:
+    page += text(54, y, 10, head, "F2")
+    for n, line in enumerate(lines):
+        page += text(54, y - 16 - 14 * n, 10, line, grey=0.25)
+    y -= 30 + 14 * len(lines)
+page += text(330, 372, 10, "Palette", "F2")
+for n, (name, rgb) in enumerate([("Brick", brick), ("Vermilion", vermilion), ("Paper", cream), ("Ink", ink)]):
+    page += rect(330 + 58 * n, 306, 48, 48, rgb) + text(330 + 58 * n, 292, 8, name, grey=0.35)
+page += text(330, 256, 10, "Notes", "F2")
+for n, line in enumerate(["Two colours and the paper, risograph.", "Try the woodblock prints in Posters",
+                          "before the swatch book.", "A2 and a square for the newsletter."]):
+    page += text(330, 240 - 14 * n, 10, line, grey=0.25)
+page += rect(54, 70, 504, 0.6, (0.75, 0.75, 0.75)) + text(54, 54, 8, "Draft 2 \xb7 for the 14 March review", grey=0.45)
+font = b"<< /Type /Font /Subtype /Type1 /BaseFont /%s /Encoding /WinAnsiEncoding >>"
 objs = [b"<< /Type /Catalog /Pages 2 0 R >>", b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
-        b"<< /Length %d >>\nstream\n" % len(body) + body + b"\nendstream",
-        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R /F2 6 0 R >> >> >>",
+        b"<< /Length %d >>\nstream\n" % len(page) + page + b"\nendstream",
+        font % b"Helvetica", font % b"Helvetica-Bold"]
 data, offsets = b"%PDF-1.4\n", []
 for n, o in enumerate(objs, 1):
     offsets.append(len(data))
@@ -73,7 +120,7 @@ open(unknown, "wb").write(bytes((i * 37 + 11) % 256 for i in range(4096)))
 json.dump({
     "samples": [{"path": path(i), "title": i["title"], "sourceUrl": i.get("sourceUrl"),
                  "sourceTitle": i.get("sourceTitle"), "tags": i.get("tags", []),
-                 "collections": i.get("collections", [])} for i in chosen],
+                 "collections": i.get("collections", []), "lead": i in lead} for i in chosen],
     "collections": [{"name": "Posters"}, {"name": "Pattern"}, {"name": "Tilework", "parent": "Pattern"}],
     "note": "Looking for a warmer red for the spring poster: somewhere between brick and vermilion. "
             "The woodblock prints have it; try those before the swatch book.",

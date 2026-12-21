@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, unlinkSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
-import { still } from "../helpers/still.ts";
+import { samePicture } from "../helpers/same-picture.ts";
 import { listStories, openStory, type Scheme, type StoryEntry } from "../helpers/story.ts";
 
 // Every story x scheme, each drawn with full motion and again with reduced motion. Baselines:
@@ -58,20 +58,20 @@ for (const story of stories) {
 
         await open(page, story, scheme);
         await expect(page).toHaveScreenshot(full, shot);
-        const fullBytes = updating ? await still(page, `${story.id} ${scheme}`) : undefined;
 
         // Opened again, so what reads the preference once on mount reads it too.
         await page.emulateMedia({ reducedMotion: "reduce" });
         await open(page, story, scheme);
         if (updating) {
-          // Byte for byte: a picture that differs only below the threshold keeps its own baseline.
-          if (!(await still(page, `${story.id} ${scheme} reduced`)).equals(fullBytes as Buffer)) {
-            await expect(page).toHaveScreenshot(reduced, shot);
-            // A story whose two captures differed only in passing (the search palette's, on
-            // 21 December) can record a reduced picture that is the full one: it is not kept.
-            const fullPath = testInfo.snapshotPath(full, { kind: "screenshot" });
-            if (readFileSync(reducedPath).equals(readFileSync(fullPath))) unlinkSync(reducedPath);
-          } else if (existsSync(reducedPath)) unlinkSync(reducedPath);
+          // Decided as the check decides: Playwright records the reduced picture as it takes one
+          // to compare (until two in a row agree), and it is kept only when it is not the full
+          // picture by the check's own comparison. Bytes, and a picture caught in passing (the
+          // search palette's, on 21 December), decide nothing. Playwright's log says it writes
+          // every reduced picture; one that is the full picture is removed at once.
+          await expect(page).toHaveScreenshot(reduced, shot);
+          const fullPath = testInfo.snapshotPath(full, { kind: "screenshot" });
+          if (samePicture(readFileSync(reducedPath), readFileSync(fullPath)))
+            unlinkSync(reducedPath);
         } else if (existsSync(reducedPath)) {
           await expect(page).toHaveScreenshot(reduced, shot);
         } else {

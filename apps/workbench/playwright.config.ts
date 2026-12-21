@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { defineConfig, devices } from "@playwright/test";
 import { staleBuild } from "./scripts/fresh-build.ts";
+import { SCREENSHOT } from "./tests/helpers/same-picture.ts";
 
 // A build older than its sources would test the old bundle and pass: stop and name the fix.
 const stale = staleBuild();
@@ -29,7 +30,7 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   reporter: [["list"]],
   expect: {
-    toHaveScreenshot: { maxDiffPixelRatio: 0, threshold: 0.1 },
+    toHaveScreenshot: SCREENSHOT,
   },
   use: { baseURL: `http://127.0.0.1:${port}`, trace: "off" },
   webServer: {
