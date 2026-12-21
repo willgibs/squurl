@@ -76,10 +76,7 @@ extension LibraryStore {
         DatabaseFiles.syncFolder(package.root)
         try afterStep()
         try finishRestore(package, afterStep: afterStep)
-        let whole = { (snapshot: Snapshot) in Snapshots.verdict(snapshot.url) != .broken }
-        Snapshots.delete(
-            Snapshots.expiredSafety(
-                (try? Snapshots.list(in: package)) ?? [], .prerestore, whole: whole))
+        Snapshots.pruneSafety(package, .prerestore)
     }
 
     /// Puts the database a restore decided on in place, if one is waiting. Safe to cut short and

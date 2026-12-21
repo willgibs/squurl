@@ -186,7 +186,12 @@ public final class LibraryStore: Sendable {
                 if !applied.isEmpty {
                     _ = try Snapshots.take(package, reason: .premigration, now: options.clock())
                 }
-                try migrator.migrate(pool)
+                do { try migrator.migrate(pool) } catch {
+                    // There is no daily snapshot while the library does not open, and every try
+                    // at opening it makes one more of these.
+                    Snapshots.pruneSafety(package, .premigration)
+                    throw error
+                }
             }
 
             let appClientID = try pool.write { db in

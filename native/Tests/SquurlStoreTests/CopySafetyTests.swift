@@ -133,6 +133,55 @@ import Testing
         try await store.close()
     }
 
+    /// A copy that cannot be read just now (here for its permissions) may be whole, so it is not
+    /// cleared away with the broken ones.
+    @Test func aCopyThatCannotBeReadJustNowStays() async throws {
+        let (dir, clock, copy) = try await Self.crashed(.none)
+        let package = LibraryPackage(root: dir.libraryURL)
+        func plant(_ reason: Snapshot.Reason, _ before: TimeInterval) throws -> URL {
+            let url = package.snapshotsURL.appending(
+                path: Snapshots.name(date: clock.now.addingTimeInterval(-before), reason: reason))
+            try Self.files.copyItem(at: copy.url, to: url)
+            return url
+        }
+        // The oldest of three daily copies, and a pre-restore copy beside three raw ones.
+        var kept = [try plant(.daily, 3 * 86_400), try plant(.prerestore, 60)]
+        for url in kept {
+            try Self.files.setAttributes([.posixPermissions: 0], ofItemAtPath: url.path)
+        }
+        kept.append(try plant(.daily, 2 * 86_400))
+        for index in 1...3 {
+            let raw = try plant(.prerestore, 3_600 * Double(index))
+            try Data("x".utf8).write(to: URL(filePath: raw.path + "-wal"))
+            kept.append(raw)
+        }
+        let store = try LibraryStore.open(at: dir.libraryURL, options: clock.options)
+        #expect(try store.snapshotIfDue() != nil)
+        let left = try Self.names(package)
+        for url in kept { #expect(left.contains(url.lastPathComponent)) }
+        try await store.close()
+    }
+
+    /// Each try at opening a library whose migration fails takes a copy first, and no daily copy
+    /// comes to clear the older ones away.
+    @Test func aMigrationThatKeepsFailingDoesNotFillTheDisk() async throws {
+        struct Refused: Error {}
+        let dir = try TempDir()
+        let clock = TestClock()
+        try await makeStore(dir, clock: clock).close()
+        var options = clock.options
+        options.extraMigrations = [("v2-test", { _ in throw Refused() })]
+        for _ in 0..<5 {
+            clock.advance(60)
+            #expect(throws: Refused.self) {
+                try LibraryStore.open(at: dir.libraryURL, options: options)
+            }
+        }
+        let copies = try LibraryStore.snapshots(libraryAt: dir.libraryURL)
+        #expect(copies.map(\.reason) == [.premigration, .premigration, .premigration])
+        #expect(copies.first?.date == clock.now)
+    }
+
     @Test func anOldCopyThatCannotBeDeletedStopsNothing() async throws {
         let dir = try TempDir()
         let clock = TestClock()
@@ -147,6 +196,8 @@ import Testing
                 to: store.package.snapshotsURL.appending(
                     path: Snapshots.name(date: date, reason: .daily)))
         }
+        // And one that was cut short, older still, which goes with them.
+        _ = try Self.plantBroken(store.package, old.addingTimeInterval(-86_400))
         let locked = store.package.snapshotsURL.appending(
             path: Snapshots.name(date: old, reason: .daily))
         try Self.files.setAttributes([.immutable: true], ofItemAtPath: locked.path)

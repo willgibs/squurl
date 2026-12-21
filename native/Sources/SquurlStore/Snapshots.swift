@@ -59,7 +59,7 @@ enum Snapshots {
         work.willCheck.withLock { $0 }?()
         let verdict = verdict(partial, work: work)
         try work.checkOpen()
-        guard verdict != .broken else { throw StoreError.snapshotNotWhole }
+        guard verdict.isWhole == true else { throw StoreError.snapshotNotWhole }
         try DatabaseFiles.sync(partial)
         let url = freeURL(in: package, date: now, reason: reason)
         try FileManager.default.moveItem(at: partial, to: url)
@@ -149,14 +149,28 @@ enum Snapshots {
         case newer
         /// Not a copy to go back to: cut short, damaged, or not a database file of its own.
         case broken
+        /// It could not be read just now (its permissions, a drive that does not answer), which
+        /// says nothing about it.
+        case unreadable
+
+        /// Whether it is a whole copy; nil when that is not known.
+        var isWhole: Bool? {
+            switch self {
+            case .good, .newer: true
+            case .broken: false
+            case .unreadable: nil
+            }
+        }
     }
 
     /// Judges the file on its own, opened read-only and immutable (a URI filename, as
     /// `refuseNewerDatabase` reads), so nothing is written beside it.
     static func verdict(_ url: URL, work: CopyWork = CopyWork()) -> Verdict {
         let files = FileManager.default
-        guard let kind = try? files.attributesOfItem(atPath: url.path)[.type],
-            kind as? FileAttributeType == .typeRegular,
+        guard let kind = try? files.attributesOfItem(atPath: url.path)[.type] else {
+            return .unreadable
+        }
+        guard kind as? FileAttributeType == .typeRegular,
             !files.fileExists(atPath: url.path + "-wal")
         else { return .broken }
         var configuration = Configuration()
@@ -174,8 +188,12 @@ enum Snapshots {
                 else { return .broken }
                 return try migrator.hasBeenSuperseded(db) ? .newer : .good
             }
-        } catch {
+        } catch let error as DatabaseError
+            where [.SQLITE_CORRUPT, .SQLITE_NOTADB].contains(error.resultCode)
+        {
             return .broken
+        } catch {
+            return .unreadable
         }
     }
 
@@ -189,19 +207,20 @@ enum Snapshots {
 
     /// The daily snapshots to delete: keeps the newest per day for the 7 most recent days, then
     /// the newest per week for the 4 most recent weeks before those. Only a whole copy takes one
-    /// of those places. A broken one (earlier versions could leave them) takes none, and goes
-    /// once it is older than every copy kept.
+    /// of those places. A broken one (earlier versions could leave them), or one that cannot be
+    /// read just now, takes none, and goes once newer copies have them all, when a whole one of
+    /// its date would go too.
     static func expiredDaily(
-        _ snapshots: [Snapshot], calendar: Calendar, whole: (Snapshot) -> Bool
+        _ snapshots: [Snapshot], calendar: Calendar, whole: (Snapshot) -> Bool?
     ) -> [Snapshot] {
         let daily = snapshots.filter { $0.reason == .daily }.sorted { $0.date > $1.date }
         var keep: [Snapshot] = []
-        var broken = Set<URL>()
+        var unfit = Set<URL>()
         var days = Set<DateComponents>()
         var weeks = Set<DateComponents>()
         for snapshot in daily {
-            guard whole(snapshot) else {
-                broken.insert(snapshot.url)
+            guard whole(snapshot) == true else {
+                unfit.insert(snapshot.url)
                 continue
             }
             let day = calendar.dateComponents([.year, .month, .day], from: snapshot.date)
@@ -218,22 +237,30 @@ enum Snapshots {
             keep.append(snapshot)
         }
         let kept = Set(keep.map(\.url))
-        let oldest = keep.last?.date ?? .distantPast
-        return daily.filter {
-            broken.contains($0.url) ? $0.date < oldest : !kept.contains($0.url)
+        let oldest = weeks.count == 4 ? keep.last?.date : nil
+        return daily.filter { snapshot in
+            guard unfit.contains(snapshot.url) else { return !kept.contains(snapshot.url) }
+            return oldest.map { snapshot.date < $0 } ?? false
         }
     }
 
     /// The snapshots of a safety reason to delete: the newest few whole ones are kept, and as
-    /// many raw ones (a damaged database's own files), so neither pushes the other out. Manual
-    /// ones are never deleted.
+    /// many raw ones (a damaged database's own files), so neither pushes the other out. One that
+    /// cannot be read just now could be either, and stays. Manual ones are never deleted.
     static func expiredSafety(
-        _ snapshots: [Snapshot], _ reason: Snapshot.Reason, whole: (Snapshot) -> Bool
+        _ snapshots: [Snapshot], _ reason: Snapshot.Reason, whole: (Snapshot) -> Bool?
     ) -> [Snapshot] {
         let all = snapshots.filter { $0.reason == reason }.sorted { $0.date > $1.date }
         guard all.count > keptPerSafetyReason else { return [] }
         let groups = Dictionary(grouping: all, by: whole)
-        return groups.values.flatMap { $0.dropFirst(keptPerSafetyReason) }
+        return [true, false].flatMap { (groups[$0] ?? []).dropFirst(keptPerSafetyReason) }
+    }
+
+    /// Deletes the snapshots of a safety reason that are past keeping, of a library that is not
+    /// open (an open one prunes with its daily snapshot). Best effort.
+    static func pruneSafety(_ package: LibraryPackage, _ reason: Snapshot.Reason) {
+        let all = (try? list(in: package)) ?? []
+        delete(expiredSafety(all, reason) { verdict($0.url).isWhole })
     }
 
     /// Deletes snapshots (and the WAL a raw one may carry). One that cannot be deleted (locked in
@@ -347,7 +374,7 @@ extension LibraryStore {
             let taken: Snapshot? =
                 try dailySnapshotDue(at: now)
                 ? Snapshots.take(package, reason: .daily, now: now, work: copies) : nil
-            let whole = { [self] in verdict($0) != .broken }
+            let whole = { [self] in verdict($0).isWhole }
             let all = try snapshots()
             let expired =
                 Snapshots.expiredDaily(all, calendar: calendar, whole: whole)
@@ -362,13 +389,13 @@ extension LibraryStore {
         }
     }
 
-    /// `Snapshots.verdict`, remembered while the store is open unless the copy is broken (the
-    /// check reads the whole file).
+    /// `Snapshots.verdict`, remembered while the store is open when the copy is whole (the check
+    /// reads the whole file).
     private func verdict(_ snapshot: Snapshot) -> Snapshots.Verdict {
         let path = snapshot.url.path
         if let known = verdicts.withLock({ $0[path] }) { return known }
         let verdict = Snapshots.verdict(snapshot.url, work: copies)
-        if verdict != .broken { verdicts.withLock { $0[path] = verdict } }
+        if verdict.isWhole == true { verdicts.withLock { $0[path] = verdict } }
         return verdict
     }
 
