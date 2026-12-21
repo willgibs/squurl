@@ -127,7 +127,7 @@ release-check commit="HEAD":
 # The merge gate.
 verify: lint test build
 
-# Feature parity status from docs/parity.yaml; fails if a done row has no tests.
+# What Squurl does and the tests that hold it (docs/parity.yaml); fails when a test is missing.
 parity:
     node scripts/parity.mjs
 
@@ -176,7 +176,7 @@ extension-real: resolve-native
 extension-package:
     pnpm --filter @squurl/extension package
 
-# Measure the plan's budgets on a generated library in a temporary folder (native/App/scripts/README.md).
+# Measure the budgets (docs/performance.md) on a generated library in a temporary folder (native/App/scripts/README.md).
 # Not part of verify. `report` never fails; `window` shows a window, is run by hand only, never waits
 # for a slot and refuses (exit 75) on a busy Mac. `clicks` times only how fast the interface answers
 # common actions, in headless WebKit against the built workbench (judge and report time them too).

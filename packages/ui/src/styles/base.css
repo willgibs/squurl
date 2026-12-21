@@ -1,5 +1,5 @@
 /*
- * Shared resets. Recipes: docs/design/handoff/recipes.md.
+ * Shared resets. Recipes: docs/design/components.md.
  * `data-preview="hover active focus"` forces a state for stories and screenshots; production
  * code never sets it.
  */

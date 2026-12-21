@@ -1,6 +1,6 @@
 import Foundation
 
-/// The plan's budgets (docs/plan.md section 7), the lines the bench's steps print, and the table
+/// The budgets (docs/performance.md), the lines the bench's steps print, and the table
 /// and JSON made from them. Pure, so the arithmetic and the exit code are tested.
 public enum BenchReport {
     public enum Mode: String, Codable, Sendable {

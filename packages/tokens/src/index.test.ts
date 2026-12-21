@@ -4,8 +4,8 @@ import { composite, contrast, parseColor, parseRules, resolveScheme } from "./cs
 import { distance, duration, ease, scale, schemes, timing } from "./index.ts";
 
 const css = readFileSync(new URL("./tokens.css", import.meta.url), "utf8");
-const handoff = readFileSync(
-  new URL("../../../docs/design/handoff/tokens.css", import.meta.url),
+const recipes = readFileSync(
+  new URL("../../../docs/design/components.md", import.meta.url),
   "utf8",
 );
 const rules = parseRules(css);
@@ -72,27 +72,12 @@ describe("tokens.css", () => {
     expect(bySystem.decls).toEqual(byAttr.decls);
   });
 
-  test("every handoff token exists with the --sq- prefix and the same value", () => {
-    const theirs = parseRules(handoff);
-    const theirLight = resolveScheme(theirs, "light");
-    const theirDark = resolveScheme(theirs, "dark");
-    // Biome formats ours (0.20 -> 0.2, lower-case hex), so compare numbers by value.
-    const canon = (v: string) =>
-      v
-        .toLowerCase()
-        .replace(/\s+/g, "")
-        .replace(/\d*\.?\d+/g, (n) => String(Number(n)));
-    const norm = (v: string) => canon(v.replace(/--/g, "--sq-"));
-    for (const [scheme, mine, other] of [
-      ["light", light, theirLight],
-      ["dark", dark, theirDark],
-    ] as const) {
-      for (const [name, value] of other) {
-        const key = `--sq-${name.slice(2)}`;
-        expect(mine.has(key), `${scheme} ${key}`).toBe(true);
-        expect(canon(mine.get(key) ?? ""), `${scheme} ${key}`).toBe(norm(value));
-      }
-    }
+  test("every token docs/design/components.md names exists", () => {
+    const named = new Set(
+      [...recipes.matchAll(/(?<![\w-])--(?!sq-)([a-z][a-z0-9-]*)/g)].map(([, name]) => name),
+    );
+    expect(named.size).toBeGreaterThan(60);
+    expect([...named].filter((name) => !light.has(`--sq-${name}`))).toEqual([]);
   });
 });
 

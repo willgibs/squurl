@@ -1,10 +1,8 @@
 /*
- * squurl.com: values the site needs on top of tokens.css (the app tokens).
- * Load tokens.css first; this file only adds page-level roles.
- * Copied from the round 7 handoff (docs/design/handoff/site.md). Two changes only: the app's
- * tokens carry the `--sq-` prefix, and the dark values also apply under the system's dark
- * appearance when the root has no data-scheme (site.config.ts APPEARANCE = "system").
- * Taken from the round 7 generator (icongen/site.py, site7.py).
+ * squurl.com: values the site needs on top of tokens.css (the app tokens), as docs/design/site.md
+ * has them. Load tokens.css first; this file only adds page-level roles. The app's tokens carry the
+ * `--sq-` prefix. The dark values also apply under the system's dark appearance when the root has
+ * no data-scheme (site.config.ts APPEARANCE = "system").
  */
 :root,
 [data-scheme="light"] {

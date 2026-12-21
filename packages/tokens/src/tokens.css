@@ -1,17 +1,15 @@
 /*
- * Squurl C1 "Quiet glass": design tokens. The single source of visual values.
- *
- * Source: docs/design/handoff/tokens.css (the designer's file, kept unchanged). Every name here is
- * the handoff name with an `--sq-` prefix, so nothing collides with Tailwind's theme variables.
+ * Squurl's design tokens. The single source of visual values. docs/design/components.md uses them by
+ * their names without the `--sq-` prefix.
  *
  * Scheme: `data-scheme="light" | "dark"` on the root (or any subtree). With no attribute the
  * system preference decides. Motion: `data-motion="reduce"` forces reduced motion; with no
  * attribute (or `full`) the system preference decides.
  *
  * Markers:
- *   PLACEHOLDER  the handoff says the value is not drawn on a board yet (README.md, Placeholders).
- *   DERIVED      not in the handoff; the quietest value the system implies, until the designer
- *                settles it. `grep -rn DERIVED packages/tokens packages/ui` lists them.
+ *   PLACEHOLDER  not settled by the design yet.
+ *   DERIVED      the quietest value the rest of the system implies, until the design settles it.
+ *                `grep -rn DERIVED packages/tokens packages/ui` lists them.
  *
  * The dark block appears twice (attribute and system preference), as does the reduced-motion
  * block. `index.test.ts` fails if the copies drift apart.

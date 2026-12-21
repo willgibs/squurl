@@ -8,11 +8,14 @@
 // first-open steps as the page draws them, light, at 2x, as PNG in src/static/first-open/. Run it
 // again whenever the steps change (`node apps/site/scripts/stills.ts steps` makes only that one).
 //
+// `node apps/site/scripts/stills.ts readme` makes only the README's two pictures, light, at 1x, in
+// docs/pictures/: a picture open with its Inspector, and a search for a blue.
+//
 // Playwright's Chromium takes the picture and encodes the WebP (canvas, quality 0.78): no other
 // tool is needed. The pictures are our own app drawing the public-domain museum works of the
 // sample library (brand/samples/manifest.json); brand/PROVENANCE.md has a line for each.
 import { spawn } from "node:child_process";
-import { writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium, type Page } from "@playwright/test";
@@ -77,11 +80,76 @@ async function steps(page: Page, blank: Page): Promise<void> {
   console.log(`wrote ${STEPS_PICTURE_FILE}`);
 }
 
+/** The demo at `/demo`, with every picture in view drawn. */
+async function library(page: Page, scheme: "light" | "dark"): Promise<void> {
+  await page.goto(`http://127.0.0.1:${PORT}/demo?scheme=${scheme}`);
+  await page.waitForFunction(
+    () =>
+      document.querySelector(".sq-shell:not([data-settling])") &&
+      document.querySelectorAll("[role='option']").length > 0,
+    undefined,
+    { timeout: 60_000 },
+  );
+  await settled(page);
+}
+
+/** Every image in view has loaded and decoded (lazy ones below the fold are not in the picture),
+ * and the fades the app plays on first load are over. */
+async function settled(page: Page): Promise<void> {
+  await page.waitForFunction(
+    () => {
+      const inView = [...document.images].filter(
+        (i) => i.getBoundingClientRect().top < innerHeight,
+      );
+      return (
+        inView.some((i) => i.src.includes("/samples/grid/")) &&
+        inView.every((i) => i.complete && (!i.currentSrc || i.naturalWidth > 0))
+      );
+    },
+    undefined,
+    { timeout: 60_000 },
+  );
+  await page.waitForTimeout(1500);
+}
+
+/** The README's pictures. */
+async function readme(page: Page, encoder: Page): Promise<void> {
+  const folder = join(site, "../../docs/pictures");
+  mkdirSync(folder, { recursive: true });
+  const save = async (name: string) => {
+    writeFileSync(join(folder, name), await webp(encoder, await page.screenshot()));
+    console.log(`wrote docs/pictures/${name}`);
+  };
+  await library(page, "light");
+  await page.getByRole("option", { name: "Amaryllis" }).dblclick();
+  await page.waitForTimeout(1500);
+  // The controls fade once the pointer has rested, and the picture is alone with its Inspector.
+  await page.mouse.move(8, 8);
+  await page.waitForTimeout(3000);
+  await save("item.webp");
+
+  await library(page, "light");
+  await page.keyboard.press("Meta+f");
+  await page.keyboard.type("color:1f6feb");
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(500);
+  await page.keyboard.press("Escape");
+  await settled(page);
+  await save("color.webp");
+}
+
 const only = process.argv[2];
 try {
   await new Promise((r) => setTimeout(r, 800));
   const browser = await chromium.launch();
-  if (only !== "hero") {
+  if (only === "readme") {
+    const context = await browser.newContext({
+      viewport: { width: 1280, height: 800 },
+      colorScheme: "light",
+    });
+    await readme(await context.newPage(), await browser.newPage());
+    await context.close();
+  } else if (only !== "hero") {
     const context = await browser.newContext({
       viewport: { width: 1440, height: 900 },
       deviceScaleFactor: 2,
@@ -93,7 +161,7 @@ try {
     await context.close();
   }
   const encoder = await browser.newPage();
-  for (const scheme of only === "steps" ? [] : (["light", "dark"] as const)) {
+  for (const scheme of only === "steps" || only === "readme" ? [] : (["light", "dark"] as const)) {
     for (const scale of [1, 2]) {
       const context = await browser.newContext({
         viewport: { width: WIDTH, height: HEIGHT },
@@ -101,31 +169,7 @@ try {
         colorScheme: scheme,
       });
       const page = await context.newPage();
-      await page.goto(`http://127.0.0.1:${PORT}/demo?scheme=${scheme}`);
-      await page.waitForFunction(
-        () =>
-          document.querySelector(".sq-shell:not([data-settling])") &&
-          document.querySelectorAll("[role='option']").length > 0,
-        undefined,
-        { timeout: 60_000 },
-      );
-      // The sample pictures are in the grid, and every image in view has loaded and decoded (lazy
-      // ones below the fold are not in the picture).
-      await page.waitForFunction(
-        () => {
-          const inView = [...document.images].filter(
-            (i) => i.getBoundingClientRect().top < innerHeight,
-          );
-          return (
-            inView.some((i) => i.src.includes("/samples/grid/")) &&
-            inView.every((i) => i.complete && (!i.currentSrc || i.naturalWidth > 0))
-          );
-        },
-        undefined,
-        { timeout: 60_000 },
-      );
-      // Let the image fades the app plays on first load finish.
-      await page.waitForTimeout(1500);
+      await library(page, scheme);
       const name = `hero-${scheme}${scale === 2 ? "-2x" : ""}.webp`;
       writeFileSync(join(out, name), await webp(encoder, await page.screenshot()));
       console.log(`wrote src/static/still/${name}`);

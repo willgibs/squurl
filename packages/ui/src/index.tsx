@@ -1,6 +1,6 @@
 /**
  * @squurl/ui: the Quiet glass primitives. Import `@squurl/ui/styles.css` once at the app root
- * (it brings the tokens). Recipes: docs/design/handoff/recipes.md.
+ * (it brings the tokens). Recipes: docs/design/components.md.
  */
 export { AboutPage, SITE_URL } from "./components/AboutPage.tsx";
 export { ActivityPage, type ActivityUndo, RecentActivity } from "./components/ActivityFeed.tsx";

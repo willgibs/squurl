@@ -5,7 +5,7 @@ import Synchronization
 import Testing
 import UniformTypeIdentifiers
 
-/// The acceptance scenario from docs/agents/collections-for-other-projects.md, against the BUILT
+/// The acceptance scenario from docs/guides/collections-for-other-projects.md, against the BUILT
 /// `squurl mcp` and the real service and core on a temporary library: one agent builds a
 /// collection for an outside project out of a large library, a second agent (another project's,
 /// read only) reads it, the first keeps shaping it, and the person can take it all back.

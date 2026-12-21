@@ -7,7 +7,7 @@ const config: StorybookConfig = {
   addons: [],
   // The site's museum pictures, the one copy in git, for the sample library's stories (lane SL2).
   staticDirs: [{ from: "../../site/src/static/samples", to: "/samples" }],
-  // Nothing phones home (docs/plan.md: no telemetry).
+  // Nothing phones home: Squurl and its tools send no telemetry.
   core: { disableTelemetry: true, disableWhatsNewNotifications: true },
 };
 

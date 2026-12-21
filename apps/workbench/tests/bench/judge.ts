@@ -1,4 +1,4 @@
-// The budgets for how fast the interface answers each common action (docs/plan.md section 7),
+// The budgets for how fast the interface answers each common action (docs/performance.md),
 // and the judgement `just bench clicks` prints. Kept apart from the spec so that it is tested
 // without a browser (judge.test.ts).
 
