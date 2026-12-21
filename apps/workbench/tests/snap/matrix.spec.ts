@@ -1,4 +1,4 @@
-import { existsSync, unlinkSync } from "node:fs";
+import { existsSync, readFileSync, unlinkSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
 import { still } from "../helpers/still.ts";
 import { listStories, openStory, type Scheme, type StoryEntry } from "../helpers/story.ts";
@@ -67,6 +67,10 @@ for (const story of stories) {
           // Byte for byte: a picture that differs only below the threshold keeps its own baseline.
           if (!(await still(page, `${story.id} ${scheme} reduced`)).equals(fullBytes as Buffer)) {
             await expect(page).toHaveScreenshot(reduced, shot);
+            // A story whose two captures differed only in passing (the search palette's, on
+            // 21 December) can record a reduced picture that is the full one: it is not kept.
+            const fullPath = testInfo.snapshotPath(full, { kind: "screenshot" });
+            if (readFileSync(reducedPath).equals(readFileSync(fullPath))) unlinkSync(reducedPath);
           } else if (existsSync(reducedPath)) unlinkSync(reducedPath);
         } else if (existsSync(reducedPath)) {
           await expect(page).toHaveScreenshot(reduced, shot);
