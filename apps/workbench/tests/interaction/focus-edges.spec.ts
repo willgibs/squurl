@@ -43,8 +43,8 @@ test("a card double-clicked before its record arrives opens on the save once it 
 }) => {
   await openStory(page, story("closed"));
   await page.evaluate(() => window.__focusWithoutPictures?.hold());
-  const id = await page.evaluate(
-    () => window.__focusWithoutPictures?.add("Arrived from another app: a late note.") ?? "",
+  const id = await page.evaluate(async () =>
+    String(await window.__focusWithoutPictures?.add("Arrived from another app: a late note.")),
   );
   // Its card is in the grid, its record still on the way.
   await expect
