@@ -90,9 +90,9 @@ const CASES: [PageCase, Partial<Item> & Record<string, unknown>, [number, number
       title: "Type specimens from the foundry archive",
       url: "https://www.example.com/specimens/archive/2026/poster-type?ref=feed",
     },
-    [800, 600],
+    [0, 0],
   ],
-  ["linkBare", { kind: "url", url: "https://example.org/type-specimens?ref=feed" }, [800, 600]],
+  ["linkBare", { kind: "url", url: "https://example.org/type-specimens?ref=feed" }, [0, 0]],
   [
     "post",
     {
@@ -100,7 +100,7 @@ const CASES: [PageCase, Partial<Item> & Record<string, unknown>, [number, number
       title: "Poster series in progress",
       url: "https://social.example.net/studio/posts/1120",
     },
-    [800, 600],
+    [0, 0],
   ],
   [
     "file",

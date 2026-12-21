@@ -100,7 +100,10 @@ test("the seeded library holds every kind the real core makes", async () => {
   expect(
     rows
       .filter((r) => r.kind === "url" || r.kind === "post")
-      .every((r) => r.width === 800 && r.height === 600),
+      .every((r) => r.width === 0 && r.height === 0),
+  ).toBe(true);
+  expect(
+    rows.filter((r) => r.kind === "note").every((r) => r.width === 800 && r.height === 600),
   ).toBe(true);
   const thumbs = await api.items.media({ ids: [pdf, gone, zip, mkv, link], variant: "thumbnail" });
   expect(thumbs.media.map((m) => m.id)).toEqual([pdf, gone]);

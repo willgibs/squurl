@@ -105,7 +105,7 @@ steps:
             "${note}",
           ],
       }
-    note: a picture, a GIF and a video are read for their palette (analysis); documents, links and notes never are, and a link and a note have the placeholder size 800 by 600
+    note: a picture, a GIF and a video are read for their palette (analysis); documents, links and notes never are; a note has the placeholder size 800 by 600, and a link with no picture has no size (0 by 0), as a file nothing could measure
     expect:
       result:
         items:
@@ -145,8 +145,8 @@ steps:
             }
           - {
               kind: url,
-              width: 800,
-              height: 600,
+              width: 0,
+              height: 0,
               mime: { $absent: true },
               byteSize: { $absent: true },
               analysis: { $absent: true },

@@ -120,7 +120,7 @@ extension LibraryStore {
         let (clause, arguments) = whereClause(for: filter)
         let sql = """
             SELECT i.id, i.width, i.height, i.placeholder, i.added_at, i.view_count, c.hex, c.weight
-            FROM (SELECT id, width, height, placeholder, added_at, view_count FROM items
+            FROM (SELECT id, \(Self.layoutSize), placeholder, added_at, view_count FROM items
                   WHERE \(clause) AND EXISTS (
                       SELECT 1 FROM item_analysis a
                       WHERE a.item_id = items.id AND a.state = 'done')) i

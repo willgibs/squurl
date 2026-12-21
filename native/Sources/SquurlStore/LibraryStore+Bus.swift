@@ -205,9 +205,10 @@ extension LibraryStore {
                 row["kind"] = .text(ItemKind.url.rawValue)
                 row["url"] = .text(url)
                 if details.sourceURL == nil { row["source_url"] = .text(url) }
-                // Placeholder layout size until the page is captured (a later lane).
-                row["width"] = .int(800)
-                row["height"] = .int(600)
+                // No picture, so no natural size: 0 x 0, as a file nobody measured, and the grid
+                // lays it out as a short plain card (lane LS1; see `LibraryStore.layoutSize`).
+                row["width"] = .int(0)
+                row["height"] = .int(0)
                 let key = "url:" + url
                 row["content_key"] = .text(key)
                 return .success(
