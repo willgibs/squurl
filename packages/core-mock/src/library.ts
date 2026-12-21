@@ -18,6 +18,7 @@ import type {
   Event,
   ItemID,
   LibraryID,
+  MediaVariant,
   ResponseEnvelope,
   Scope,
 } from "@squurl/api/types";
@@ -278,6 +279,44 @@ export class MockLibrary {
   /** Finishes every pending picture analysis now (and emits analysis.ready); returns the ids. */
   finishAnalysis(): ItemID[] {
     return this.analysis.finish();
+  }
+
+  /** Sends media.ready for these items (the first 1000 named), as the real core's announcer does. */
+  mediaReady(ids: readonly ItemID[], variants: MediaVariant[]): void {
+    this.emit({
+      event: "media.ready",
+      at: this.iso(this.now()),
+      itemIds: ids.slice(0, 1000),
+      truncated: ids.length > 1000,
+      variants,
+    });
+  }
+
+  /**
+   * Originals leave the library folder, as when someone removes them in Finder: `items.media`
+   * finds the original missing (the previews stay), and media.ready names the items with no
+   * variant, as the real core's watcher does. Not in the change feed. Links and notes have none.
+   */
+  removeOriginals(ids: readonly ItemID[]): void {
+    this.markOriginals(ids, true);
+  }
+
+  /** The originals are back: media.ready names the items with `original`. */
+  restoreOriginals(ids: readonly ItemID[]): void {
+    this.markOriginals(ids, false);
+  }
+
+  private markOriginals(ids: readonly ItemID[], gone: boolean): void {
+    const changed: ItemID[] = [];
+    for (const id of ids) {
+      const row = this.tables.item.get(id);
+      if (!row || row.kind === "url" || row.kind === "post" || row.kind === "note") continue;
+      if ((row.originalGone ?? false) === gone) continue;
+      if (gone) row.originalGone = true;
+      else delete row.originalGone;
+      changed.push(id);
+    }
+    if (changed.length) this.mediaReady(changed, gone ? [] : ["original"]);
   }
 
   /** The mock clock: every read advances it by 1 ms, so timestamps are distinct and ordered. */

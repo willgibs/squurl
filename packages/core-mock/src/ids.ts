@@ -76,17 +76,3 @@ export function base64Bytes(b64: string): Uint8Array {
   for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
   return out;
 }
-
-/** Width and height from a PNG or GIF header, when the bytes are one. */
-export function imageSize(bytes: Uint8Array): { width: number; height: number } | undefined {
-  const at = (i: number) => bytes[i] ?? 0;
-  if (bytes.length >= 24 && at(0) === 0x89 && at(1) === 0x50 && at(2) === 0x4e && at(3) === 0x47) {
-    const u32 = (i: number) =>
-      ((at(i) << 24) | (at(i + 1) << 16) | (at(i + 2) << 8) | at(i + 3)) >>> 0;
-    return { width: u32(16), height: u32(20) };
-  }
-  if (bytes.length >= 10 && at(0) === 0x47 && at(1) === 0x49 && at(2) === 0x46) {
-    return { width: at(6) | (at(7) << 8), height: at(8) | (at(9) << 8) };
-  }
-  return undefined;
-}

@@ -32,10 +32,15 @@ test("50,000 items page through in order, every id once", async () => {
   let page = await api.items.query({ filter: { scope: "all" } });
   const total = page.total;
   let previous = "\uffff";
+  let sizeless = 0;
   for (;;) {
     for (const [id, w, h] of page.rows) {
-      expect(w).toBeGreaterThan(0);
-      expect(h).toBeGreaterThan(0);
+      // Only the seeded document and video with no preview have no size, as in the real core.
+      if (w === 0 && h === 0) sizeless++;
+      else {
+        expect(w).toBeGreaterThan(0);
+        expect(h).toBeGreaterThan(0);
+      }
       seen.add(id);
     }
     const first = page.rows[0]?.[0] ?? "";
@@ -45,6 +50,7 @@ test("50,000 items page through in order, every id once", async () => {
     page = await api.items.query({ cursor: page.cursor });
   }
   expect(seen.size).toBe(total);
+  expect(sizeless).toBe(2);
   expect(total).toBeGreaterThan(48_000);
   // Checks correctness, not speed (that is the benchmark's job): a loaded machine took 44 s.
 }, 300_000);

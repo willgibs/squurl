@@ -14,6 +14,7 @@ import type {
   TagID,
   TagOrigin,
 } from "@squurl/api/types";
+import type { Ingest } from "./media.ts";
 
 export interface ItemRow {
   id: ItemID;
@@ -42,6 +43,10 @@ export interface ItemRow {
   trashedBy?: ClientStamp;
   /** What duplicate detection compares: a hash of the bytes, the URL or the note text. */
   contentKey: string;
+  /** Set when ingest made no preview (see media.ts); derived, never on the wire. */
+  ingest?: Ingest;
+  /** Set while the original has left the library folder; derived, never on the wire. */
+  originalGone?: boolean;
   rev: number;
 }
 

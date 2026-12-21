@@ -1,7 +1,7 @@
 // Seeded fixtures: a believable library built from a seed, the same on every run.
 import type { CollectionID, ItemID, ItemKind, PaletteEntry, TagID } from "@squurl/api/types";
 import { rng, type UlidFactory } from "./ids.ts";
-import type { Tables } from "./store.ts";
+import type { ItemRow, Tables } from "./store.ts";
 
 export interface FixtureOptions {
   seed: number;
@@ -65,6 +65,7 @@ export function seedLibrary(tables: Tables, ids: UlidFactory, options: FixtureOp
   });
 
   const span = options.now - start;
+  const links: ItemID[] = [];
   for (let i = 0; i < options.items; i++) {
     const at = Math.floor(start + (span * (i + 1)) / options.items);
     const id = ids.make("itm", at) as ItemID;
@@ -79,6 +80,8 @@ export function seedLibrary(tables: Tables, ids: UlidFactory, options: FixtureOp
     }
     const [w, h] = pick(ASPECTS);
     const scale = 0.5 + r();
+    const placeholder = kind === "note" || kind === "url" || kind === "post";
+    if (kind === "url") links.push(id);
     tables.item.set(id, {
       id,
       kind,
@@ -91,8 +94,9 @@ export function seedLibrary(tables: Tables, ids: UlidFactory, options: FixtureOp
           }
         : {}),
       ...(kind === "note" ? { note: `${pick(WORDS)} ${pick(WORDS)} ${pick(WORDS)}.` } : {}),
-      width: kind === "note" ? 800 : Math.round(w * scale),
-      height: kind === "note" ? 600 : Math.round(h * scale),
+      // A note and a link get the real core's placeholder size: it makes no link previews.
+      width: placeholder ? 800 : Math.round(w * scale),
+      height: placeholder ? 600 : Math.round(h * scale),
       ...(kind === "video" ? { duration: Math.round(r() * 600) / 10 } : {}),
       ...(r() < 0.95 ? { color: Math.floor(r() * 0x1000000) } : {}),
       addedAt: at,
@@ -127,6 +131,45 @@ export function seedLibrary(tables: Tables, ids: UlidFactory, options: FixtureOp
       }
     }
   }
+  keptAsFiles(tables, links);
+}
+
+/**
+ * The newest links become the saves kept as files that the real core makes, one of each, so the
+ * stories show them: a PDF (its page drawn), a document with no preview, a video the Mac cannot
+ * play (kept by its name, no picture) and a PDF whose file has left the library. The draws above
+ * are untouched, so every other save stays as it was.
+ */
+function keptAsFiles(tables: Tables, links: ItemID[]): void {
+  const files: [string, Partial<ItemRow>][] = [
+    ["pdf", { kind: "file", mime: "application/pdf", width: 612, height: 792, color: 0xf2f1ee }],
+    ["zip", { kind: "file", mime: "application/zip", width: 0, height: 0, ingest: "no_preview" }],
+    ["mkv", { kind: "video", mime: "video/x-matroska", width: 0, height: 0, ingest: "no_preview" }],
+    [
+      "pdf",
+      {
+        kind: "file",
+        mime: "application/pdf",
+        width: 842,
+        height: 595,
+        color: 0xefeeea,
+        originalGone: true,
+      },
+    ],
+  ];
+  links.reverse().forEach((id, n) => {
+    const row = tables.item.get(id);
+    const [ext, change] = files[n] ?? [];
+    if (!row || !ext || !change) return;
+    const { url: _url, color: _color, ...rest } = row;
+    const name = (row.title ?? "file").replaceAll(" ", "-");
+    tables.item.set(id, {
+      ...rest,
+      ...change,
+      fileName: `${name}.${ext}`,
+      byteSize: 20_000 + ((row.addedAt / 1000) % 900_000),
+    } as ItemRow);
+  });
 }
 
 /** One item of a library given whole (MockOptions.library): a picture with its own data. */

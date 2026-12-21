@@ -1,0 +1,235 @@
+name: pictures by kind
+description: >-
+  Every kind of save gets the pictures the real core makes for it: a picture, an animated GIF, a
+  video, a PDF, a picture sent with no type, a document, a video kept by its name that will not
+  play, a link and a note. Once media.ready has named a save, items.get gives its kind, size and
+  type, and items.media says whether it has a preview and an original, of what type and size.
+layer: core
+covers: [items.add, items.get, items.media]
+steps:
+  - call: items.add
+    params:
+      inputs:
+        - kind: data
+          mime: image/png
+          base64: iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAIAAADwyuo0AAAAEElEQVR4nGM4YaMBRwzIHAB++glhzkZgJwAAAABJRU5ErkJggg==
+    save: { png: result.outcomes.0.id }
+  - await: media.ready
+    note: one save at a time, each waited for, since media.ready names a save once its last preview is made (or, with no preview, once its file was looked at)
+    within: 120000
+    expect: { event: { itemIds: { $contains: "${png}" }, variants: { $contains: large } } }
+  - call: items.add
+    params:
+      inputs:
+        - kind: data
+          mime: image/gif
+          base64: R0lGODlhBAACAPcfMQAA//8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AACH/C05FVFNDQVBFMi4wAwEAAAAh+QQECgAfACwAAAAABAACAIAAAP//AAAIBwADCBwoMCAAIfkEBQoAAQAsAAAAAAEAAQAACAQAAQQEADs=
+    save: { gif: result.outcomes.0.id }
+  - await: media.ready
+    within: 120000
+    expect: { event: { itemIds: { $contains: "${gif}" }, variants: { $contains: large } } }
+  - call: items.add
+    params:
+      inputs:
+        - kind: data
+          mime: video/mp4
+          base64: AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAAMybW9vdgAAAGxtdmhkAAAAAAAAAAAAAAAAAAAD6AAAAMgAAQAAAQAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAl10cmFrAAAAXHRraGQAAAADAAAAAAAAAAAAAAABAAAAAAAAAMgAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAACAAAAAQAAAAAAAkZWR0cwAAABxlbHN0AAAAAAAAAAEAAADIAAAAAAABAAAAAAHVbWRpYQAAACBtZGhkAAAAAAAAAAAAAAAAAAAoAAAACABVxAAAAAAALWhkbHIAAAAAAAAAAHZpZGUAAAAAAAAAAAAAAABWaWRlb0hhbmRsZXIAAAABgG1pbmYAAAAUdm1oZAAAAAEAAAAAAAAAAAAAACRkaW5mAAAAHGRyZWYAAAAAAAAAAQAAAAx1cmwgAAAAAQAAAUBzdGJsAAAAwHN0c2QAAAAAAAAAAQAAALBhdmMxAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAACAAEABIAAAASAAAAAAAAAABFExhdmM2MS4zLjEwMCBsaWJ4MjY0AAAAAAAAAAAAAAAAGP//AAAANmF2Y0MBZAAK/+EAGWdkAAqscgRLsBEAAAMAAQAAAwAUDxIlhGABAAZo6EOPLIv9+PgAAAAAEHBhc3AAAAABAAAAAQAAABRidHJ0AAAAAAAABhgAAAYYAAAAGHN0dHMAAAAAAAAAAQAAAAIAAAQAAAAAFHN0c3MAAAAAAAAAAQAAAAEAAAAcc3RzYwAAAAAAAAABAAAAAQAAAAIAAAABAAAAHHN0c3oAAAAAAAAAAAAAAAIAAAAaAAAADQAAABRzdGNvAAAAAAAAAAEAAANiAAAAYXVkdGEAAABZbWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAbWRpcmFwcGwAAAAAAAAAAAAAAAAsaWxzdAAAACSpdG9vAAAAHGRhdGEAAAABAAAAAExhdmY2MS4xLjEwMAAAAAhmcmVlAAAAL21kYXQAAAAWZYiBAAd//uOr+BTI/gdBJrZI4EtGPQAAAAlBmggtiG///rg=
+    save: { mp4: result.outcomes.0.id }
+  - await: media.ready
+    within: 120000
+    expect: { event: { itemIds: { $contains: "${mp4}" }, variants: { $contains: large } } }
+  - call: items.add
+    params:
+      inputs:
+        - kind: data
+          mime: application/pdf
+          fileName: page.pdf
+          base64: JVBERi0xLjQKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgPj4KZW5kb2JqCjIgMCBvYmoKPDwgL1R5cGUgL1BhZ2VzIC9LaWRzIFszIDAgUl0gL0NvdW50IDEgPj4KZW5kb2JqCjMgMCBvYmoKPDwgL1R5cGUgL1BhZ2UgL1BhcmVudCAyIDAgUiAvTWVkaWFCb3ggWzAgMCAyMDAgMTAwXSAvQ29udGVudHMgNCAwIFIgL1Jlc291cmNlcyA8PCA+PiA+PgplbmRvYmoKNCAwIG9iago8PCAvTGVuZ3RoIDI2ID4+CnN0cmVhbQowIDAgMSByZyAyMCAyMCAxNjAgNjAgcmUgZgplbmRzdHJlYW0KZW5kb2JqCnhyZWYKMCA1CjAwMDAwMDAwMDAgNjU1MzUgZiAKMDAwMDAwMDAwOSAwMDAwMCBuIAowMDAwMDAwMDU4IDAwMDAwIG4gCjAwMDAwMDAxMTUgMDAwMDAgbiAKMDAwMDAwMDIxOSAwMDAwMCBuIAp0cmFpbGVyCjw8IC9TaXplIDUgL1Jvb3QgMSAwIFIgPj4Kc3RhcnR4cmVmCjI5NQolJUVPRgo=
+    save: { pdf: result.outcomes.0.id }
+  - await: media.ready
+    within: 120000
+    expect: { event: { itemIds: { $contains: "${pdf}" }, variants: { $contains: large } } }
+  - call: items.add
+    params:
+      inputs:
+        - kind: data
+          mime: application/octet-stream
+          base64: iVBORw0KGgoAAAANSUhEUgAAAAMAAAAFCAIAAAAPE8H1AAAAA3RFWHRuADK8frTyAAAAEElEQVR4nGM4EaUBQQxEsgDtBxNXcH1jiQAAAABJRU5ErkJggg==
+    save: { untyped: result.outcomes.0.id }
+  - await: media.ready
+    note: a picture sent with no type is a picture by its bytes
+    within: 120000
+    expect: { event: { itemIds: { $contains: "${untyped}" }, variants: { $contains: large } } }
+  - call: items.add
+    params:
+      inputs:
+        - kind: data
+          mime: text/plain
+          fileName: words.txt
+          base64: cGxhaW4gd29yZHMsIGtlcHQgYXMgdGhleSBhcmUK
+    save: { txt: result.outcomes.0.id }
+  - await: media.ready
+    within: 120000
+    expect: { event: { itemIds: { $contains: "${txt}" } } }
+  - call: items.add
+    params:
+      inputs:
+        - kind: data
+          mime: application/octet-stream
+          fileName: clip.mkv
+          base64: GkXfoyBub3QgYSBwbGF5YWJsZSBtYXRyb3NrYSBmaWxl
+    save: { mkv: result.outcomes.0.id }
+  - await: media.ready
+    note: a video by its name that nothing here can play is kept, with no preview
+    within: 120000
+    expect: { event: { itemIds: { $contains: "${mkv}" } } }
+  - call: items.add
+    params:
+      inputs:
+        - { kind: url, url: "https://example.com/specimens" }
+        - { kind: note, text: words only }
+    save: { link: result.outcomes.0.id, note: result.outcomes.1.id }
+  - call: items.get
+    params:
+      {
+        ids:
+          [
+            "${png}",
+            "${gif}",
+            "${mp4}",
+            "${pdf}",
+            "${untyped}",
+            "${txt}",
+            "${mkv}",
+            "${link}",
+            "${note}",
+          ],
+      }
+    note: a picture, a GIF and a video are read for their palette (analysis); documents, links and notes never are, and a link and a note have the placeholder size 800 by 600
+    expect:
+      result:
+        items:
+          - {
+              kind: image,
+              width: 4,
+              height: 2,
+              mime: image/png,
+              byteSize: { $gte: 1 },
+              analysis: { $any: true },
+            }
+          - { kind: gif, width: 4, height: 2, mime: image/gif, analysis: { $any: true } }
+          - {
+              kind: video,
+              width: 32,
+              height: 16,
+              mime: video/mp4,
+              duration: { $gte: 0.1, $lte: 0.5 },
+              analysis: { $any: true },
+            }
+          - {
+              kind: file,
+              width: 200,
+              height: 100,
+              mime: application/pdf,
+              fileName: page.pdf,
+              analysis: { $absent: true },
+            }
+          - { kind: image, width: 3, height: 5, mime: image/png, analysis: { $any: true } }
+          - { kind: file, width: 0, height: 0, mime: text/plain, analysis: { $absent: true } }
+          - {
+              kind: video,
+              width: 0,
+              height: 0,
+              mime: video/x-matroska,
+              analysis: { $absent: true },
+            }
+          - {
+              kind: url,
+              width: 800,
+              height: 600,
+              mime: { $absent: true },
+              byteSize: { $absent: true },
+              analysis: { $absent: true },
+            }
+          - {
+              kind: note,
+              width: 800,
+              height: 600,
+              mime: { $absent: true },
+              analysis: { $absent: true },
+            }
+        missing: []
+  - call: items.media
+    note: a preview is never larger than the picture, except a PDF's page, drawn at the size asked for
+    params:
+      {
+        ids:
+          [
+            "${png}",
+            "${gif}",
+            "${mp4}",
+            "${pdf}",
+            "${untyped}",
+            "${txt}",
+            "${mkv}",
+            "${link}",
+            "${note}",
+          ],
+        variant: thumbnail,
+      }
+    expect:
+      result:
+        media:
+          - {
+              id: "${png}",
+              width: 4,
+              height: 2,
+              mime: { $includes: image/ },
+              byteSize: { $gte: 1 },
+            }
+          - { id: "${gif}", width: 4, height: 2, mime: { $includes: image/ } }
+          - { id: "${mp4}", width: 32, height: 16, mime: { $includes: image/ } }
+          - { id: "${pdf}", width: 256, height: 128, mime: { $includes: image/ } }
+          - { id: "${untyped}", width: 3, height: 5, mime: { $includes: image/ } }
+        missing: ["${txt}", "${mkv}", "${link}", "${note}"]
+        pending: []
+  - call: items.media
+    params: { ids: ["${png}", "${mp4}", "${pdf}", "${txt}", "${link}"], variant: large }
+    expect:
+      result:
+        media:
+          - { id: "${png}", width: 4, height: 2 }
+          - { id: "${mp4}", width: 32, height: 16 }
+          - { id: "${pdf}", width: 1536, height: 768 }
+        missing: ["${txt}", "${link}"]
+        pending: []
+  - call: items.media
+    note: every save kept as a file has its original, with the size and type items.get gives; a link and a note have none
+    params:
+      {
+        ids:
+          [
+            "${png}",
+            "${gif}",
+            "${mp4}",
+            "${pdf}",
+            "${untyped}",
+            "${txt}",
+            "${mkv}",
+            "${link}",
+            "${note}",
+          ],
+        variant: original,
+      }
+    expect:
+      result:
+        media:
+          - { id: "${png}", width: 4, height: 2, mime: image/png, byteSize: { $gte: 1 } }
+          - { id: "${gif}", width: 4, height: 2, mime: image/gif }
+          - { id: "${mp4}", width: 32, height: 16, mime: video/mp4 }
+          - { id: "${pdf}", width: 200, height: 100, mime: application/pdf }
+          - { id: "${untyped}", width: 3, height: 5, mime: image/png }
+          - { id: "${txt}", width: 0, height: 0, mime: text/plain, byteSize: 30 }
+          - { id: "${mkv}", width: 0, height: 0, mime: video/x-matroska }
+        missing: ["${link}", "${note}"]
+        pending: []
