@@ -262,3 +262,65 @@ test("focus stays in the field when a chip is removed, and leaves the palette wh
   await expect(palette(page)).toHaveCount(0);
   await expect(toolbar(page)).toBeFocused();
 });
+
+/** What each chip of a search shows, in order: its mark's markup and its words. */
+const drawn = (chips: Locator) =>
+  chips.evaluateAll((els) =>
+    els.map((el) => {
+      const mark = el.querySelector(
+        ".sq-icon, .sq-rail-mosaic, .sq-agent-mark, [class*='chip-thumb'], [class*='chip-swatch']",
+      );
+      const text = el.querySelector(".sq-shell-tag-token-text")?.textContent;
+      return `${text}: ${mark?.outerHTML}`;
+    }),
+  );
+
+test("every type of chip is the toolbar's own in the palette: its mark, its words, its place", async ({
+  page,
+}) => {
+  await open(page, "palette-every-chip");
+  const inToolbar = await drawn(page.locator(".sq-search .sq-tag:not(.sq-shell-search-chip-more)"));
+  const inPalette = await drawn(palette(page).locator(".sq-shell-search-chip"));
+  expect(inPalette).toEqual(inToolbar);
+  expect(inPalette.map((c) => c.split(":")[0])).toEqual([
+    "Like Harbor at dusk",
+    "poster",
+    expect.any(String),
+    "From Claude Desktop",
+    "Images",
+    "This year",
+    "Color F05A28",
+    "Untagged",
+  ]);
+  // No two types share a mark.
+  expect(new Set(inPalette.map((c) => c.slice(c.indexOf(":")))).size).toBe(8);
+});
+
+test("a Like search carried over offers its pictures and never a count of the library", async ({
+  page,
+}) => {
+  const counts = palette(page).getByRole("option", { name: /^Show [\d,]+ items?/ });
+  await open(page, "palette-like");
+  const first = palette(page).getByRole("option").first();
+  await expect(first).toHaveText(/^Show similar items in the library/);
+  await expect(counts).toHaveCount(0);
+  const shown = () => page.evaluate(() => window.__squurlShell?.grid?.controller?.total ?? -1);
+  const nearest = await shown();
+  // Narrowed by another chip it still has no count, and the row runs the whole search.
+  await paletteInput(page).fill("kind:image");
+  await paletteInput(page).press("Enter");
+  await expect(palette(page).getByRole("button", { name: "Remove Images" })).toHaveCount(1);
+  await expect(first).toHaveText(/^Show similar items in the library/);
+  await expect(counts).toHaveCount(0);
+  await paletteInput(page).press("Enter");
+  await expect(palette(page)).toHaveCount(0);
+  await expect(page.locator(".sq-search .sq-shell-search-chip-thumb")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Remove Images" })).toHaveCount(1);
+  await expect.poll(shown).toBeLessThanOrEqual(nearest);
+  // Without the Like chip the count is the search's own again.
+  await page.keyboard.press("Meta+k");
+  await palette(page)
+    .getByRole("button", { name: /^Like .*\. Remove$/ })
+    .click();
+  await expect(counts).toHaveCount(1);
+});

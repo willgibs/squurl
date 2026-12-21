@@ -1,35 +1,29 @@
 // Round 11, board 3 (A): a search is words plus conditions, each condition a chip inside the search
 // capsule. The typed forms, the list under the capsule and the recent searches come from
 // `@squurl/data` (conditions.ts); this file only shows them and takes the keys.
-import type { CollectionID, ItemKind, RGB24 } from "@squurl/api/types";
+import type { ItemKind, RGB24 } from "@squurl/api/types";
 import {
   addCondition,
-  type Catalog,
   type Choice,
   type Condition,
   choices,
   choose,
   colorBegun,
-  colorHex,
   colorOf,
   complete,
-  conditionName,
   type DateSpan,
   FORM_LABELS,
   FORM_TEXT,
   FORMS,
   type Form,
-  LIKE_UNTITLED,
   removeCondition,
   removeLabel,
   type Search,
-  type SearchClock,
   spanOf,
   spanTip,
   typedForm,
 } from "@squurl/data";
 import {
-  AgentMark,
   Icon,
   Kbd,
   Menu,
@@ -65,19 +59,24 @@ import {
 } from "react";
 import { ColorPopover } from "./ColorPopover.tsx";
 import { DatePicker } from "./DatePicker.tsx";
-import { agentName, batchChipTip } from "./messages.ts";
+import { batchChipTip } from "./messages.ts";
 import { marked, usePickList } from "./PickList.tsx";
+import {
+  type ChipContext,
+  chipIcon,
+  chipName,
+  chipText,
+  SearchChip,
+  type ShownChip,
+  shownChips,
+} from "./searchChip.tsx";
 import { searchButtonName, searchCount } from "./toolbarFold.ts";
-import { kindsChip } from "./views.ts";
 
 /** What the capsule needs beyond the words and the kinds (lane VB's chip). */
-export interface SearchConditions {
+export interface SearchConditions extends ChipContext {
   /** Every condition but the kinds, which live beside the View menu. */
   chips: readonly Condition[];
   onChips(list: Condition[]): void;
-  catalog: Catalog;
-  /** A collection's mark (its four colors), as the rail shows it. */
-  markOf(id: CollectionID): ReactNode;
   /** The collection the search starts in, or null (w7): the empty field names it. */
   scope: string | null;
   /** Removing the scope widens the same words and chips to the whole library. */
@@ -87,8 +86,6 @@ export interface SearchConditions {
   /** Forgets one recent search, or all of them (round 13, w4): for this library only. */
   onForget(search: Search): void;
   onForgetAll(): void;
-  /** Today, the time zone and the locale the dates are read and named by. */
-  clock: SearchClock;
   onRestore(search: Search): void;
   /** The words Escape kept as plain words (w5): the core searches them whole. */
   dismissed: string | null;
@@ -97,8 +94,6 @@ export interface SearchConditions {
   onClearAll(): void;
   /** "Manage Tags…" at the foot of the list of tags: opens Settings at Tags (R16-2). */
   onManageTags?: (() => void) | undefined;
-  /** The picture a "Like" chip stands for (round 14): its title and its card image. */
-  like?: { title: string | null; src: string | undefined; color: string } | null | undefined;
   /** The colors that became a Color chip lately, newest first (round 14). */
   recentColors: readonly RGB24[];
   /** The library's colors for the color popover (`library.colors`). */
@@ -119,7 +114,6 @@ export interface SearchCapsuleProps extends SearchConditions {
   kinds: readonly ItemKind[];
   onKinds(kinds: readonly ItemKind[]): void;
   onClearKinds(): void;
-  kindIcon: LucideIcon;
   tag: string | null;
   onClearTag(): void;
   /** Round 15: the toolbar is too narrow for the field, so the search is a button. */
@@ -157,94 +151,12 @@ const HEARD_TITLES: Record<Form, string> = {
 };
 const CHOOSE = "Choose Dates…";
 const CHOOSE_COLOR = "Choose a Color…";
-const hexOf = (c: RGB24) => `#${colorHex(c)}`;
-/** A chip's words: "Color F05A28" for a color (round 14), else its name. */
-const chipText = (c: Condition, name: string) =>
-  c.type === "color" ? `Color ${name}` : c.type === "batch" ? `From ${name}` : name;
 const items = (n: number) => `${n} ${n === 1 ? "item" : "items"}`;
 
 /** A "From" chip's tooltip, with the live count and time while its session is the line's. */
 function batchTip(c: Extract<Condition, { type: "batch" }>, p: SearchConditions): string {
   const live = p.liveBatch?.batchId === c.batchId ? p.liveBatch : c;
   return batchChipTip(c.clientName, live.items, live.at, p.clock.timeZone, p.clock.locale);
-}
-
-function iconOf(c: Condition, p: SearchConditions, kindIcon: LucideIcon): ReactNode {
-  if (c.type === "collection") return p.markOf(c.id);
-  if (c.type === "like")
-    return (
-      <span className="sq-shell-search-chip-thumb" style={{ background: p.like?.color }}>
-        {p.like?.src ? (
-          <img className="sq-shell-thumb-img" src={p.like.src} alt="" draggable={false} />
-        ) : null}
-      </span>
-    );
-  if (c.type === "kinds") return <Icon icon={kindIcon} size={14} />;
-  if (c.type === "batch") return <AgentMark size={14} />;
-  if (c.type === "color")
-    return <span className="sq-shell-search-chip-swatch" style={{ background: hexOf(c.color) }} />;
-  const form: Form = c.type === "tag" ? "tag" : c.type === "added" ? "added" : "untagged";
-  return <Icon icon={FORM_ICONS[form]} size={14} />;
-}
-
-/** One chip: its name isolated from the line's direction, stopping at 170 px, with its ×. */
-function Chip(props: {
-  icon: ReactNode;
-  name: string;
-  label: string;
-  tip: string;
-  onRemove(): void;
-  collapsed?: boolean;
-  scope?: boolean;
-  /** Chosen dates: a click on the chip opens the picker again, filled. */
-  onOpen?(): void;
-}): ReactElement {
-  return (
-    <Tooltip content={props.tip}>
-      <span
-        className="sq-tag sq-shell-search-chip"
-        data-removable=""
-        data-scope={props.scope ? "" : undefined}
-        data-collapsible={props.scope ? undefined : ""}
-        data-collapsed={props.collapsed ? "" : undefined}
-      >
-        {props.onOpen ? (
-          <button
-            type="button"
-            className="sq-unbutton sq-shell-search-chip-open"
-            tabIndex={props.collapsed ? -1 : undefined}
-            onClick={(e) => e.detail <= 1 && props.onOpen?.()}
-            onMouseDown={(e) => e.preventDefault()}
-          >
-            {props.icon}
-            <bdi className="sq-shell-tag-token-text">{props.name}</bdi>
-          </button>
-        ) : (
-          <>
-            {props.icon}
-            <bdi className="sq-shell-tag-token-text">{props.name}</bdi>
-          </>
-        )}
-        <button
-          type="button"
-          className="sq-unbutton sq-tag-remove"
-          aria-label={props.label}
-          tabIndex={props.collapsed ? -1 : undefined}
-          // The second click of a double click lands on the chip that took this one's place.
-          onClick={(e) => e.detail <= 1 && props.onRemove()}
-          // A pointer leaves focus where it was, in the words.
-          onMouseDown={(e) => e.preventDefault()}
-        >
-          <Icon icon={X} size={10} />
-        </button>
-      </span>
-    </Tooltip>
-  );
-}
-
-interface Shown {
-  condition: Condition;
-  name: string;
 }
 
 export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
@@ -266,29 +178,9 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
   const button = useRef<HTMLButtonElement>(null);
   const refocus = useRef(false);
 
-  // The chips in the order shown: tags and collections, the kinds (lane VB's chip), the rest.
   const kindsCondition: Condition | null =
     p.kinds.length > 0 ? { type: "kinds", kinds: [...p.kinds] } : null;
-  const ordered: Shown[] = [];
-  // The "Like" chip leads (round 14, w5: the tag chip after it).
-  const lead: Condition[] = p.chips.filter(
-    (c) => c.type === "like" || c.type === "tag" || c.type === "collection" || c.type === "batch",
-  );
-  for (const c of lead
-    .concat(kindsCondition ? [kindsCondition] : [])
-    .concat(
-      p.chips.filter((c) => c.type === "added" || c.type === "color" || c.type === "untagged"),
-    )) {
-    const name =
-      c.type === "kinds"
-        ? kindsChip(p.kinds)
-        : c.type === "like"
-          ? `Like ${p.like?.title || LIKE_UNTITLED}`
-          : c.type === "batch"
-            ? agentName(c.clientName)
-            : conditionName(c, p.catalog, p.clock);
-    if (name !== null) ordered.push({ condition: c, name });
-  }
+  const ordered = shownChips([...p.chips, ...(kindsCondition ? [kindsCondition] : [])], p);
   const all = (): Search => ({
     words: p.search,
     conditions: [...p.chips, ...(kindsCondition ? [kindsCondition] : [])],
@@ -638,7 +530,7 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
   const hidden = ordered.slice(Math.min(fit.shown, ordered.length));
   // The board's words for what waits behind "+N" (w3).
   const also = `Also: ${hidden.map((s) => chipText(s.condition, s.name)).join(" · ")}`;
-  const chipFor = (s: Shown, i: number): ReactElement => {
+  const chipFor = (s: ShownChip, i: number): ReactElement => {
     const collapsed = i >= fit.shown;
     if (s.condition.type === "kinds") {
       // Lane VB's chip, unchanged; it only learns to collapse with the others.
@@ -649,16 +541,16 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
           onRemove={p.onClearKinds}
           removeLabel={`Remove ${s.name}`}
         >
-          <Icon icon={p.kindIcon} size={14} />
+          {chipIcon(s.condition, p)}
           <span className="sq-shell-tag-token-text">{s.name}</span>
         </Tag>
       );
     }
     const span = spanOf(s.condition);
     return (
-      <Chip
+      <SearchChip
         key={JSON.stringify(s.condition)}
-        icon={iconOf(s.condition, p, p.kindIcon)}
+        icon={chipIcon(s.condition, p)}
         name={chipText(s.condition, s.name)}
         label={removeLabel(s.condition, s.name)}
         tip={
@@ -729,7 +621,7 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
         {...(fit.wide && !folded ? { className: "sq-shell-search-wide" } : {})}
       >
         {chipsShown && p.scope !== null ? (
-          <Chip
+          <SearchChip
             scope
             icon={<Icon icon={FolderOpen} size={14} />}
             name={`In ${p.scope}`}
@@ -770,7 +662,7 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
               {hidden.map((s) => (
                 <MenuItem
                   key={JSON.stringify(s.condition)}
-                  icon={iconOf(s.condition, p, p.kindIcon)}
+                  icon={chipIcon(s.condition, p)}
                   label={removeLabel(s.condition, s.name)}
                   onClick={() => {
                     remove(s.condition);
@@ -858,7 +750,7 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
                 list={list}
                 i={i}
               >
-                <span className="sq-shell-suggest-icon">{iconOf(c.condition, p, p.kindIcon)}</span>
+                <span className="sq-shell-suggest-icon">{chipIcon(c.condition, p)}</span>
                 <bdi className="sq-menu-label">{marked(c.name, typed?.value ?? "")}</bdi>
                 {c.count === undefined ? null : (
                   <span className="sq-menu-shortcut">{items(c.count)}</span>
@@ -940,13 +832,10 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
                 >
                   <Icon icon={History} />
                   {s.conditions.map((c) => {
-                    const name =
-                      c.type === "kinds"
-                        ? kindsChip(c.kinds)
-                        : conditionName(c, p.catalog, p.clock);
+                    const name = chipName(c, p);
                     return (
                       <span key={JSON.stringify(c)} className="sq-tag sq-shell-search-chip">
-                        {iconOf(c, p, p.kindIcon)}
+                        {chipIcon(c, p)}
                         <bdi className="sq-shell-tag-token-text">
                           {name === null ? null : chipText(c, name)}
                         </bdi>

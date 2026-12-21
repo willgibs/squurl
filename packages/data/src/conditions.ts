@@ -280,16 +280,22 @@ export function choose(search: Search, typed: Typed, condition: Condition): Sear
   };
 }
 
-const ORDER: ConditionType[] = [
-  "like",
-  "tag",
-  "collection",
-  "batch",
-  "kinds",
-  "added",
-  "color",
-  "untagged",
-];
+/** Each type's place in a row of chips; a type with no place does not compile. */
+const PLACE: Record<ConditionType, number> = {
+  like: 0,
+  tag: 1,
+  collection: 2,
+  batch: 3,
+  kinds: 4,
+  added: 5,
+  color: 6,
+  untagged: 7,
+};
+
+/** The conditions in the order their chips are drawn; those of one type keep theirs. */
+export function sortConditions(list: readonly Condition[]): Condition[] {
+  return [...list].sort((a, b) => PLACE[a.type] - PLACE[b.type]);
+}
 
 /**
  * The conditions with one more, each kind of condition in its place: a tag or a collection once
@@ -307,10 +313,7 @@ export function addCondition(list: readonly Condition[], c: Condition): Conditio
     out = [...list.filter((x) => x.type !== c.type), c];
   } else if (list.some((x) => sameCondition(x, c))) return [...list];
   else out = [...list, c];
-  return out
-    .map((x, i) => [x, i] as const)
-    .sort((a, b) => ORDER.indexOf(a[0].type) - ORDER.indexOf(b[0].type) || a[1] - b[1])
-    .map(([x]) => x);
+  return sortConditions(out);
 }
 
 export function removeCondition(list: readonly Condition[], c: Condition): Condition[] {

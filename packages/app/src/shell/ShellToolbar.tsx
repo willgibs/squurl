@@ -21,19 +21,7 @@ import {
   Tooltip,
   tileLetter,
 } from "@squurl/ui";
-import {
-  Check,
-  FileIcon,
-  ImageIcon,
-  ImagePlay,
-  LayoutGrid,
-  LinkIcon,
-  type LucideIcon,
-  MessageSquareText,
-  NotebookText,
-  Plus,
-  SquarePlay,
-} from "lucide-react";
+import { Check, LayoutGrid, Plus } from "lucide-react";
 import {
   memo,
   type ReactElement,
@@ -46,6 +34,7 @@ import {
   useState,
 } from "react";
 import { type AgentsAtWork, AgentsPopoverContent } from "./AgentsPopover.tsx";
+import { KIND_ICONS } from "./kindIcons.ts";
 import { AGENTS_PAUSED, agentIsVerb, agentsConnected, agentsWorking } from "./messages.ts";
 import { SearchCapsule, type SearchConditions } from "./SearchCapsule.tsx";
 import { type ToolbarFold, toolbarFold } from "./toolbarFold.ts";
@@ -70,17 +59,6 @@ const SIZES: { id: CardSize; label: string }[] = [
   { id: "medium", label: "Medium" },
   { id: "large", label: "Large" },
 ];
-
-/** DERIVED: Lucide's nearest to the board's drawings; it has no GIF glyph. */
-export const KIND_ICONS: Record<ItemKind, LucideIcon> = {
-  image: ImageIcon,
-  gif: ImagePlay,
-  video: SquarePlay,
-  url: LinkIcon,
-  post: MessageSquareText,
-  note: NotebookText,
-  file: FileIcon,
-};
 
 const tick = (on: boolean): ReactElement => (
   <span className="sq-menu-check" aria-hidden="true">
@@ -214,7 +192,6 @@ export const ShellToolbar = memo(function ShellToolbar(p: ShellToolbarProps): Re
               kinds={p.kinds}
               onKinds={p.onKinds}
               onClearKinds={p.onClearKinds}
-              kindIcon={KIND_ICONS[p.kinds[0] ?? "image"]}
               tag={p.tag}
               onClearTag={p.onClearTag}
               folded={folded}

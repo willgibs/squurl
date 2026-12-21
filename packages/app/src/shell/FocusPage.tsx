@@ -5,9 +5,9 @@
 import { Button, Icon } from "@squurl/ui";
 import { type CSSProperties, type ReactElement, useEffect, useState } from "react";
 import type { FocusPage } from "./focusPage.ts";
+import { KIND_ICONS } from "./kindIcons.ts";
 import { openFileWords } from "./messages.ts";
 import { NoteField } from "./NoteField.tsx";
-import { KIND_ICONS } from "./ShellToolbar.tsx";
 
 /** The host's verbs for a file; each is absent where the host has none (a browser). */
 export interface PageFile {

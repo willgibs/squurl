@@ -3102,8 +3102,7 @@ export function Shell({
           openTag={openTag}
           onFocusLost={paletteFocusLost}
           search={paletteSearch}
-          catalog={conditions.props.catalog}
-          markOf={conditions.props.markOf}
+          chipContext={searchConditions}
           onRunSearch={runSearch}
           actions={{
             mode: () => state.current.mode,

@@ -291,7 +291,7 @@ export function Palette({
   );
 
   const onClose = useCallback(() => onOpenChange(false), [onOpenChange]);
-  const unread = unreadColor(text, searchProps.catalog);
+  const unread = unreadColor(text, searchProps.chipContext.catalog);
 
   return (
     <CommandPalette
