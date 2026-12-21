@@ -215,6 +215,46 @@ import Testing
         try await opened.close()
     }
 
+    /// A copy is taken while something else is writing: it needs no turn at the writer, so
+    /// nothing that writes waits for it either.
+    @Test func aCopyIsTakenWhileTheLibraryIsWritten() async throws {
+        let dir = try TempDir()
+        let store = try makeStore(dir)
+        let copy = try await store.pool.write { db in
+            try db.execute(sql: "INSERT INTO settings (key, value, rev) VALUES ('x', '1', 0)")
+            return try store.snapshot()
+        }
+        #expect(LibraryStore.snapshotPassesCheck(copy))
+        try await store.close()
+    }
+
+    /// The read a copy is busy with would never end by itself.
+    @Test(.timeLimit(.minutes(1))) func closingInterruptsWhatACopyReads() async throws {
+        let dir = try TempDir()
+        let store = try makeStore(dir)
+        let (begun, begin) = AsyncStream<Void>.makeStream()
+        let copying = Task.detached {
+            Result {
+                try store.copies.inTurn {
+                    let queue = try DatabaseQueue()
+                    return try store.copies.read(queue) { db in
+                        begin.finish()
+                        return try Int.fetchOne(
+                            db,
+                            sql: """
+                                WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM n)
+                                SELECT count(*) FROM n
+                                """)
+                    }
+                }
+            }
+        }
+        for await _ in begun {}
+        try await store.close()
+        let copied = await copying.value
+        #expect(throws: CancellationError.self) { try copied.get() }
+    }
+
     /// Closing the library in the middle of a copy cuts it short rather than waiting for it, and
     /// what is left is nothing, or (had it just ended) a whole copy.
     @Test func closingCutsACopyShort() async throws {
@@ -434,9 +474,64 @@ import Testing
         // The old library, whole, and from some step on the copy.
         #expect(totals == totals.sorted(by: >) && Set(totals) == [3, 1], "\(totals)")
         #expect(try await Self.items(dir.libraryURL, clock, before: before) == 1)
-        // What was replaced is kept.
+        // What was replaced is kept, its latest writes with it.
         let kept = try LibraryStore.snapshots(libraryAt: dir.libraryURL)
-        #expect(kept.filter { $0.reason == .prerestore }.count == 1)
+            .filter { $0.reason == .prerestore }
+        #expect(kept.count == 1)
+        if damage == .none, let replaced = kept.first {
+            #expect(LibraryStore.snapshotPassesCheck(replaced))
+            clock.advance(5)
+            try LibraryStore.restore(libraryAt: dir.libraryURL, from: replaced, now: clock.now)
+            #expect(try await Self.items(dir.libraryURL, clock, before: before) == 3)
+        }
+    }
+
+    /// An older Squurl knows nothing of a restore that was cut short: it opens `squurl.db` as it
+    /// stands. It finds one library whole, and what is saved there (and still in the WAL, if it
+    /// was then killed) is not undone when this version opens the library again.
+    @Test(arguments: [false, true])
+    func anOlderVersionCanOpenWhatACutShortRestoreLeft(_ killed: Bool) async throws {
+        let (dir, clock, copy) = try await Self.crashed(.none)
+        var states: [URL] = []
+        try LibraryStore.restore(libraryAt: dir.libraryURL, from: copy, now: clock.now) {
+            let state = dir.url.appending(path: "State \(states.count).squurllibrary")
+            try Self.files.copyItem(at: dir.libraryURL, to: state)
+            states.append(state)
+        }
+        for (index, state) in states.enumerated() {
+            let older = try DatabasePool(
+                path: LibraryPackage(root: state).databaseURL.path, configuration: .searchWords)
+            let found = try await older.write { db in
+                try db.execute(sql: "INSERT INTO settings (key, value, rev) VALUES ('x', '1', 0)")
+                return try Int.fetchOne(db, sql: "SELECT count(*) FROM items")
+            }
+            #expect(found == 3 || found == 1, "state \(index)")
+            if !killed { try older.close() }
+            let later = dir.url.appending(path: "Later \(index).squurllibrary")
+            try Self.files.copyItem(at: state, to: later)
+            if killed { try older.close() }
+            let store = try LibraryStore.open(at: later, options: clock.options)
+            #expect(try await store.queryLayout().total == found, "state \(index)")
+            let saved = try await store.pool.read { db in
+                try String.fetchOne(db, sql: "SELECT value FROM settings WHERE key = 'x'")
+            }
+            #expect(saved == "1", "state \(index)")
+            #expect(!Self.files.fileExists(atPath: store.package.restoredURL.path))
+            try await store.close()
+        }
+    }
+
+    /// A clock that was ahead when the library was last written does not stop a restore.
+    @Test func aLibraryWrittenInTheFutureIsRestored() async throws {
+        let (dir, clock, copy) = try await Self.crashed(.none)
+        let before = try Self.bytes(LibraryPackage(root: dir.libraryURL))
+        for suffix in ["", "-wal"] {
+            try Self.files.setAttributes(
+                [.modificationDate: Date(timeIntervalSinceNow: 400 * 86_400)],
+                ofItemAtPath: LibraryPackage(root: dir.libraryURL).databaseURL.path + suffix)
+        }
+        try LibraryStore.restore(libraryAt: dir.libraryURL, from: copy, now: clock.now)
+        #expect(try await Self.items(dir.libraryURL, clock, before: before) == 1)
     }
 
     /// A step that fails (here the database is locked in Finder, so it cannot be replaced) is

@@ -17,8 +17,8 @@ extension LibraryStore {
     ///
     /// Cut short at any step (a crash, the power, an error), it leaves the old library whole or
     /// the new one: the new database is prepared beside the old, and one rename, to
-    /// `squurl.db.restored`, decides. Before it nothing of the old database has been touched;
-    /// after it the next open finishes the rest (`finishRestore`).
+    /// `squurl.db.restored`, decides. Before it the old database has lost nothing; after it the
+    /// next open finishes the rest (`finishRestore`).
     public static func restore(libraryAt url: URL, from snapshot: Snapshot, now: Date = Date())
         throws
     {
@@ -42,12 +42,17 @@ extension LibraryStore {
         try? files.removeItem(at: package.cleanCloseURL)
         try afterStep()
         if files.fileExists(atPath: package.databaseURL.path) {
-            do { _ = try Snapshots.take(package, reason: .prerestore, now: now) } catch {
-                // A damaged database cannot be copied by SQLite, and it is the usual reason to
-                // restore. Keep its raw files instead so nothing is thrown away.
-                try Snapshots.keepRaw(package, now: now)
-            }
+            let copied = (try? Snapshots.take(package, reason: .prerestore, now: now)) != nil
+            // A damaged database cannot be copied by SQLite, and it is the usual reason to
+            // restore. Keep its raw files instead so nothing is thrown away.
+            if !copied { try Snapshots.keepRaw(package, now: now) }
             try afterStep()
+            if copied {
+                // `finishRestore` leaves the database without its WAL for a moment, and an older
+                // Squurl would open it as it stands. A damaged one is left alone.
+                DatabaseFiles.foldWAL(into: package.databaseURL)
+                try afterStep()
+            }
         }
 
         let staging = package.restoringURL
@@ -70,6 +75,13 @@ extension LibraryStore {
             try? queue.close()
             throw error
         }
+        // Never older than what it replaces, even when the clock was ahead as that was written
+        // (`finishRestore` compares them).
+        if let written = DatabaseFiles.lastWritten(package.databaseURL),
+            let prepared = DatabaseFiles.lastWritten(staging), prepared < written
+        {
+            try DatabaseFiles.setLastWritten(staging, written)
+        }
         try DatabaseFiles.sync(staging)
         try afterStep()
         try DatabaseFiles.rename(staging, to: package.restoredURL)
@@ -81,8 +93,16 @@ extension LibraryStore {
 
     /// Puts the database a restore decided on in place, if one is waiting. Safe to cut short and
     /// to run again: the waiting file goes last.
+    ///
+    /// A version of Squurl from before this file knows nothing of it. Used after a restore was
+    /// cut short, it opens `squurl.db` or restores over it, and what a person saves there is
+    /// newer than the decision, which then no longer stands.
     static func finishRestore(_ package: LibraryPackage, afterStep: () throws -> Void = {}) throws {
-        guard FileManager.default.fileExists(atPath: package.restoredURL.path) else { return }
+        guard let decided = DatabaseFiles.lastWritten(package.restoredURL) else { return }
+        if let written = DatabaseFiles.lastWritten(package.databaseURL), written > decided {
+            DatabaseFiles.remove(package.restoredURL)
+            return
+        }
         // First what belongs to the old database: SQLite would replay an old WAL into the new one.
         for suffix in DatabaseFiles.sidecars {
             guard unlink(package.databaseURL.path + suffix) == 0 || errno == ENOENT else {
@@ -90,6 +110,8 @@ extension LibraryStore {
             }
             try afterStep()
         }
+        // On the disk before the rename, so the power cannot take only the first of the two back.
+        DatabaseFiles.syncFolder(package.root)
         try DatabaseFiles.rename(package.restoredURL, to: package.databaseURL)
         DatabaseFiles.syncFolder(package.root)
         try afterStep()

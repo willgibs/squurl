@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import GRDB
 
 /// A database as files: the database itself and what SQLite keeps beside it.
 enum DatabaseFiles {
@@ -34,6 +35,35 @@ enum DatabaseFiles {
         defer { Darwin.close(file) }
         // F_FULLFSYNC asks the drive to flush too; plain fsync where it is unsupported.
         if fcntl(file, F_FULLFSYNC) != 0, fsync(file) != 0 { throw failure() }
+    }
+
+    /// Moves what a WAL holds into its database, so that the one file is whole. Best effort: when
+    /// it fails, SQLite leaves the WAL as it is.
+    static func foldWAL(into url: URL) {
+        guard let queue = try? DatabaseQueue(path: url.path, configuration: .searchWords) else {
+            return
+        }
+        _ = try? queue.writeWithoutTransaction { db in try db.checkpoint(.truncate) }
+        try? queue.close()
+    }
+
+    /// When a database was last written, itself or its WAL (an empty one says nothing), in
+    /// nanoseconds; nil when it is not there.
+    static func lastWritten(_ url: URL) -> Int64? {
+        ["", "-wal"].compactMap { suffix -> Int64? in
+            var info = stat()
+            guard stat(url.path + suffix, &info) == 0, suffix.isEmpty || info.st_size > 0 else {
+                return nil
+            }
+            return Int64(info.st_mtimespec.tv_sec) * 1_000_000_000
+                + Int64(info.st_mtimespec.tv_nsec)
+        }.max()
+    }
+
+    static func setLastWritten(_ url: URL, _ date: Int64) throws {
+        let time = timespec(
+            tv_sec: Int(date / 1_000_000_000), tv_nsec: Int(date % 1_000_000_000))
+        guard utimensat(AT_FDCWD, url.path, [time, time], 0) == 0 else { throw failure() }
     }
 
     /// Renames in one step, over whatever has the name.
