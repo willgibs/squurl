@@ -28,6 +28,8 @@ public final class Core: Sendable {
     let analysis: AnalysisWorker
     /// Gathers finished analyses into `analysis.ready`, sent through `announcer`.
     let analysisAnnouncer: AnalysisAnnouncer
+    /// Notices originals removed, put back or replaced outside Squurl while the core runs.
+    let originals = OriginalsWatcher()
     /// Services stopped first by `stop()` (the Inbox importer).
     let services = CoreServices()
     private let subscribers = Mutex<[UUID: AsyncStream<Data>.Continuation]>([:])
@@ -106,6 +108,9 @@ public final class Core: Sendable {
         try? FileManager.default.removeItem(at: fetchDirectory)
         try await ingest.start()
         analysis.start()
+        originals.start(store.package.originalsURL) { [weak self] batch, root in
+            await self?.originalsChanged(batch, root: root)
+        }
         // Opening the library ran the thirty-day rules once; from now on, once a day.
         let interval = expiryInterval
         let task = Task { [weak self] in
@@ -267,8 +272,10 @@ public final class Core: Sendable {
     /// Sends the `media.ready` still gathered and every event queued before it, then ends
     /// every session's event stream.
     public func stop() async {
-        // The importer first, so it starts no new adds; then downloads in flight.
+        // The importer first, so it starts no new adds; then downloads in flight. The originals
+        // watcher before ingest, which it may give work.
         await services.stopAll()
+        await originals.stop()
         let tasks = downloads.withLock { d in
             d.stopped = true
             defer { d.running.removeAll() }

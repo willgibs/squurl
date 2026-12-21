@@ -155,9 +155,7 @@ describe("MissingFiles", () => {
     calls[0]?.answer([id(1)]);
     await settle();
     const mark = files.mark();
-    send(ready([id(2)]));
-    expect(calls).toHaveLength(1);
-    send(ready([id(1), id(2)]));
+    send(ready([id(1)]));
     expect(calls[1]?.ids).toEqual([id(1)]);
     calls[1]?.answer([]);
     await settle();
@@ -166,6 +164,20 @@ describe("MissingFiles", () => {
     expect(files.foundSince(id(1), mark)).toBe(true);
     expect(files.foundSince(id(1), files.mark())).toBe(false);
     expect(files.foundSince(id(2), mark)).toBe(false);
+  });
+
+  it("marks a save whose original left once media.ready names it, never one no view loaded", async () => {
+    const { client, calls, send } = heldClient();
+    const files = new MissingFiles(client, now);
+    files.want([rec(1), rec(2)]);
+    calls[0]?.answer([]);
+    await settle();
+    // The core saw 2's original leave the library folder; 9 was never loaded.
+    send(ready([id(2), id(9)]));
+    expect(calls[1]?.ids).toEqual([id(2)]);
+    calls[1]?.answer([id(2)]);
+    await settle();
+    expect([...files.getSnapshot()]).toEqual([id(2)]);
   });
 
   it("asks about every missing save after a truncated media.ready, and never on a reconnect", async () => {
