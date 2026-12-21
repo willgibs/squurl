@@ -537,16 +537,21 @@ extension LibraryStore {
         }
     }
 
+    /// The size an item is laid out at, answered at read time rather than stored, because an
+    /// item put back by undo or redo from an older activity log brings its stored size with it.
+    ///
     /// A link with no picture has no natural size (lane LS1): it is answered 0 x 0, as a file
     /// nobody measured is, so the grid lays it out as a short plain card from the first read.
-    /// Links saved before then hold the old 800 x 600 placeholder; they are answered here, at
-    /// read time, rather than rewritten by a migration, because a link put back by undo or redo
-    /// from an older activity log brings that size back with it. A link kept as a file (an
+    /// Links saved before then hold the old 800 x 600 placeholder. A link kept as a file (an
     /// internet shortcut) has an original and its own measured size. Whoever gives a link a
     /// picture of its page changes this rule and `isBareLink` together.
+    ///
+    /// A note is answered by its length (lane NS1, `NoteShape`); its stored 800 x 600 is never read.
     static let layoutSize = """
-        CASE WHEN kind IN ('url', 'post') AND original_path IS NULL THEN 0 ELSE width END AS width, \
-        CASE WHEN kind IN ('url', 'post') AND original_path IS NULL THEN 0 ELSE height END AS height
+        CASE WHEN kind IN ('url', 'post') AND original_path IS NULL THEN 0 \
+        WHEN kind = 'note' THEN \(NoteShape.widthSQL) ELSE width END AS width, \
+        CASE WHEN kind IN ('url', 'post') AND original_path IS NULL THEN 0 \
+        WHEN kind = 'note' THEN \(NoteShape.heightSQL) ELSE height END AS height
         """
 
     /// `layoutSize`'s rule for a whole record.
@@ -564,14 +569,23 @@ extension LibraryStore {
         let kind = ItemKind(rawValue: row["kind"]) ?? .file
         let originalPath: String? = row["original_path"]
         let bare = Self.isBareLink(kind, originalPath: originalPath)
+        let title: String? = row["title"]
+        let note: String? = row["note"]
+        var width: Int = row["width"]
+        var height: Int = row["height"]
+        if bare {
+            (width, height) = (0, 0)
+        } else if kind == .note {
+            let size = NoteShape.size(note: note, title: title)
+            (width, height) = (size.width, size.height)
+        }
         return ItemRecord(
             id: ItemID(unchecked: row["id"]), kind: kind,
-            title: row["title"], note: row["note"], url: url, sourceURL: row["source_url"],
+            title: title, note: note, url: url, sourceURL: row["source_url"],
             sourceTitle: row["source_title"], author: row["author"],
             originalPath: originalPath, originalName: row["original_name"],
             fileExtension: row["ext"], mimeType: row["mime"], byteSize: row["byte_size"],
-            sha256: row["sha256"], width: bare ? 0 : row["width"],
-            height: bare ? 0 : row["height"],
+            sha256: row["sha256"], width: width, height: height,
             duration: row["duration"], capturedAt: date("captured_at"),
             addedAt: Date(millis: row["added_at"]), updatedAt: Date(millis: row["updated_at"]),
             viewCount: row["view_count"], hiddenAt: date("hidden_at"),

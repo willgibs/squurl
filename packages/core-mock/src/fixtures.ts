@@ -94,8 +94,8 @@ export function seedLibrary(tables: Tables, ids: UlidFactory, options: FixtureOp
           }
         : {}),
       ...(kind === "note" ? { note: `${pick(WORDS)} ${pick(WORDS)} ${pick(WORDS)}.` } : {}),
-      // As the real core answers: a note its 800 by 600 placeholder, a link no size, since it
-      // makes no link previews (lane LS1).
+      // As the real core stores them: a note its 800 by 600 placeholder (it is answered by its
+      // length, noteSize.ts), a link no size, since it makes no link previews (lane LS1).
       width: kind === "note" ? 800 : link ? 0 : Math.round(w * scale),
       height: kind === "note" ? 600 : link ? 0 : Math.round(h * scale),
       ...(kind === "video" ? { duration: Math.round(r() * 600) / 10 } : {}),

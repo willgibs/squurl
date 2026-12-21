@@ -2,7 +2,15 @@ import type { Item } from "@squurl/api/types";
 import { createElement, Fragment, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { cardText, cardWordsOf, linesFor, nameFor, oneLine, plainHeight } from "./cardWords.tsx";
+import {
+  cardText,
+  cardWordsOf,
+  linesFor,
+  nameFor,
+  noteBox,
+  oneLine,
+  plainHeight,
+} from "./cardWords.tsx";
 import { CARD_FILE_MISSING } from "./messages.ts";
 
 const base = {
@@ -222,6 +230,26 @@ describe("the card's lines", () => {
     expect(linesFor(10, true)).toBe(1);
     // In Large's 24 px lines.
     expect(linesFor(195, false, 0, 24)).toBe(7);
+  });
+
+  it("gives a note its whole lines and room under them where longer words fade (lane NS1)", () => {
+    // Small's plain card: four 20 px lines, and 18 px under them that reach into the inset.
+    expect(noteBox(plainHeight("small", false), false)).toEqual({ lines: 4, height: 98 });
+    // Large's: four 24 px lines.
+    expect(noteBox(plainHeight("large", false), false, 0, 24)).toEqual({ lines: 4, height: 114 });
+    // Never less than 0.7 of a line of room: with 10 px to spare a line gives way to it.
+    expect(noteBox(100, false)).toEqual({ lines: 3, height: 80 });
+    // A title above, a captioned card's clear bottom, and a card too small for a line.
+    expect(noteBox(195, false, 20)).toEqual({ lines: 7, height: 160 });
+    expect(noteBox(195, true)).toEqual({ lines: 6, height: 140 });
+    expect(noteBox(10, true)).toEqual({ lines: 1, height: 20 });
+    const drawn = html(
+      cardWordsOf(of({ kind: "note", note: "Warmer red" }), "small")?.render(180, 108, false),
+    );
+    // Solid over its lines, fading under them; no ellipsis.
+    expect(drawn).toContain("height:98px");
+    expect(drawn).toContain("--sq-card-words-solid:80px");
+    expect(drawn).not.toContain("line-clamp");
   });
 
   it("gives a Small card one line: the title, the address, the name or the note's first", () => {

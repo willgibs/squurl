@@ -2,7 +2,8 @@
 // note or a link and none for a file it cannot read or a video it cannot make a frame from; this
 // stand-in host does the same: no address for a note or a link, an address that fails to load for
 // the file and the video. The newest six saves are rewritten to the cases the real core makes
-// (sizes included: a note 800 by 600, a link and a file 0 by 0, a video 640 by 360). Every
+// (sizes included: a note its 800 by 600 placeholder, which the core answers by the note's length,
+// a link and a file 0 by 0, a video 640 by 360). Every
 // picture is drawn here in code (SVG); no image file is used.
 import { App, type HostServices } from "@squurl/app";
 import { Selection } from "@squurl/app/grid";

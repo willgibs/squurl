@@ -126,10 +126,9 @@ json.dump({
             "The woodblock prints have it; try those before the swatch book.",
     # Notes of three more lengths (lane NS1), so the grid shows a note's card by its length.
     "noteShort": "Try the brick red from the woodblock prints.",
-    "noteParagraph": "Spacing for the catalogue: keep the captions at the body size and set them in "
-                     "the lighter weight, so the pictures carry the page. Margins wider at the foot "
-                     "than at the head, and the running heads small and quiet. Check the plates at "
-                     "full size before choosing the paper, since the warm stock dulls the blues.",
+    "noteParagraph": "Spacing for the catalogue: keep the captions at the body size and in the "
+                     "lighter weight, so the pictures carry the page. Margins wider at the foot "
+                     "than at the head, and the running heads small and quiet.",
     "noteLong": "Notes from the print room visit.\n\nThe woodblock reds are not one red: the early "
                 "sheets lean towards brick, the later ones towards vermilion, and the difference is "
                 "mostly the paper showing through. Ask whether we can photograph two sheets side by "
