@@ -9,7 +9,7 @@ import { MockLibrary } from "@squurl/core-mock";
 import type { Condition } from "@squurl/data";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type ReactElement, useEffect, useState } from "react";
-import { storyPreferences } from "./fakeHost.ts";
+import { storyMediaUrl, storyPreferences } from "./fakeHost.ts";
 
 declare global {
   interface Window {
@@ -136,7 +136,7 @@ function SearchPaletteStory({
       setEnv({
         client,
         initial: await start(ids),
-        host: { mediaUrl: () => undefined, preferences: storyPreferences({}) },
+        host: { mediaUrl: storyMediaUrl, preferences: storyPreferences({}) },
       });
     })();
   }, []);

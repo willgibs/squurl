@@ -13,7 +13,7 @@ import {
 import { MockLibrary } from "@squurl/core-mock";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type ReactElement, useState } from "react";
-import { storyHost } from "./fakeHost.ts";
+import { storyHost, storyMediaUrl } from "./fakeHost.ts";
 
 declare global {
   interface Window {
@@ -174,7 +174,7 @@ function SettingsInAppStory({
     };
     let controls: SettingsControls | null = null;
     const host: HostServices = {
-      mediaUrl: () => undefined,
+      mediaUrl: storyMediaUrl,
       connectSettings: (c) => {
         controls = c;
         return () => {

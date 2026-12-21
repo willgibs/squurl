@@ -9,7 +9,7 @@ import { type CoreClient, createCoreClient, inProcessTransport } from "@squurl/c
 import { MockLibrary } from "@squurl/core-mock";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type ReactElement, useEffect, useState } from "react";
-import { storyHost } from "./fakeHost.ts";
+import { storyHost, storyMediaUrl } from "./fakeHost.ts";
 
 declare global {
   interface Window {
@@ -137,7 +137,7 @@ function ColorStory(s: Setup): ReactElement {
       setEnv({
         client,
         initial,
-        host: storyHost({ mediaUrl: () => undefined }, !!s.sampler, kept),
+        host: storyHost({ mediaUrl: storyMediaUrl }, !!s.sampler, kept),
       });
     })();
   }, []);

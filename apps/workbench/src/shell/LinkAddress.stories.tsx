@@ -8,7 +8,7 @@ import { createCoreClient, inProcessTransport } from "@squurl/core-client";
 import { MockLibrary } from "@squurl/core-mock";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type ReactElement, useEffect, useState } from "react";
-import { storyHost } from "./fakeHost.ts";
+import { storyHost, storyMediaUrl } from "./fakeHost.ts";
 
 declare global {
   interface Window {
@@ -17,7 +17,7 @@ declare global {
   }
 }
 
-const plainHost: HostServices = { mediaUrl: () => undefined };
+const plainHost: HostServices = { mediaUrl: storyMediaUrl };
 
 const LINK = "https://studio.example.com/work/harbour-festival-posters";
 const PAGE = "https://journal.example.org/2026/11/notes-on-poster-type";

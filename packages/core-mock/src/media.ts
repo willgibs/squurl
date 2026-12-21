@@ -149,7 +149,11 @@ const u16le = (b: Uint8Array, i: number) => (b[i] ?? 0) | ((b[i + 1] ?? 0) << 8)
 const u16 = (b: Uint8Array, i: number) => ((b[i] ?? 0) << 8) | (b[i + 1] ?? 0);
 const u32 = (b: Uint8Array, i: number) => ((u16(b, i) << 16) | u16(b, i + 2)) >>> 0;
 
-/** A PNG, GIF, JPEG or WebP: its size, MIME type and whether it moves. */
+/**
+ * A picture ImageIO reads, by its header: its size, MIME type and whether it moves. As the real
+ * core (MediaProbe.image), the size is what the picture shows, its orientation applied: a TIFF's
+ * Orientation tag or a HEIF's rotation of a quarter or three turns swaps width and height.
+ */
 function imageInfo(
   b: Uint8Array,
 ): { width: number; height: number; mime: string; animated: boolean } | undefined {
@@ -209,7 +213,106 @@ function imageInfo(
       };
     }
   }
-  return undefined;
+  if (b.length >= 26 && ascii(b, 0, 2) === "BM") {
+    // The DIB header: an OS/2 one (12 bytes) has 16-bit sizes; a negative height is top-down.
+    const os2 = u32le(b, 14) === 12;
+    const width = os2 ? u16le(b, 18) : Math.abs(u32le(b, 18) | 0);
+    const height = os2 ? u16le(b, 20) : Math.abs(u32le(b, 22) | 0);
+    return sized(width, height, "image/bmp");
+  }
+  // Photoshop, version 1 only (a PSB is version 2): height, then width.
+  if (b.length >= 26 && ascii(b, 0, 4) === "8BPS" && u16(b, 4) === 1)
+    return sized(u32(b, 18), u32(b, 14), "image/vnd.adobe.photoshop");
+  return tiffInfo(b) ?? heifInfo(b);
+}
+
+const u32le = (b: Uint8Array, i: number) => ((u16le(b, i + 2) << 16) | u16le(b, i)) >>> 0;
+
+function sized(width: number, height: number, mime: string, turned = false) {
+  if (width < 1 || height < 1) return undefined;
+  return turned
+    ? { width: height, height: width, mime, animated: false }
+    : { width, height, mime, animated: false };
+}
+
+/** A TIFF's first image: ImageWidth, ImageLength and Orientation from its first directory. */
+function tiffInfo(b: Uint8Array) {
+  const le = ascii(b, 0, 4) === "II*\0";
+  if (!le && ascii(b, 0, 4) !== "MM\0*") return undefined;
+  const short = (i: number) => (le ? u16le(b, i) : u16(b, i));
+  const long = (i: number) => (le ? u32le(b, i) : u32(b, i));
+  const dir = long(4);
+  const tags = new Map<number, number>();
+  for (let n = 0, count = short(dir); n < count && dir + 2 + n * 12 + 12 <= b.length; n++) {
+    const at = dir + 2 + n * 12;
+    // A SHORT sits in the first two bytes of the value; a LONG fills it.
+    tags.set(short(at), short(at + 2) === 3 ? short(at + 8) : long(at + 8));
+  }
+  const orientation = tags.get(274) ?? 1;
+  return sized(tags.get(256) ?? 0, tags.get(257) ?? 0, "image/tiff", orientation >= 5);
+}
+
+/**
+ * A HEIF (HEIC) or AVIF still: the brand names the type, and the primary item's `ispe` its size,
+ * turned by its `irot`. The boxes are walked from the start; the pixels are never read.
+ */
+function heifInfo(b: Uint8Array) {
+  if (ascii(b, 4, 8) !== "ftyp") return undefined;
+  const ftypEnd = Math.min(u32(b, 0), b.length);
+  const brands = new Set<string>();
+  for (let i = 8; i + 4 <= ftypEnd; i += 4) if (i !== 12) brands.add(ascii(b, i, i + 4));
+  const major = ascii(b, 8, 12);
+  const avif = major === "avif" || major === "avis" || (!/^he/.test(major) && brands.has("avif"));
+  const heic = ["heic", "heix", "heim", "heis"].some((brand) => brands.has(brand));
+  if (!avif && !heic && !brands.has("mif1")) return undefined;
+  const mime = avif ? "image/avif" : heic ? "image/heic" : "image/heif";
+  // [type, start of its contents, end] for each box between `from` and `to`.
+  const boxes = (from: number, to: number): [string, number, number][] => {
+    const found: [string, number, number][] = [];
+    for (let i = from; i + 8 <= to; ) {
+      let size = u32(b, i);
+      let head = 8;
+      if (size === 1) [size, head] = [u32(b, i + 8) * 2 ** 32 + u32(b, i + 12), 16];
+      else if (size === 0) size = to - i;
+      if (size < head) break;
+      found.push([ascii(b, i + 4, i + 8), i + head, Math.min(i + size, to)]);
+      i += size;
+    }
+    return found;
+  };
+  const meta = boxes(0, b.length).find(([type]) => type === "meta");
+  if (!meta) return undefined;
+  const inMeta = boxes(meta[1] + 4, meta[2]);
+  const pitm = inMeta.find(([type]) => type === "pitm");
+  const iprp = inMeta.find(([type]) => type === "iprp");
+  if (!pitm || !iprp) return undefined;
+  const primary = b[pitm[1]] === 0 ? u16(b, pitm[1] + 4) : u32(b, pitm[1] + 4);
+  const inIprp = boxes(iprp[1], iprp[2]);
+  const ipco = inIprp.find(([type]) => type === "ipco");
+  if (!ipco) return undefined;
+  const properties = boxes(ipco[1], ipco[2]);
+  // The primary item's properties, by their 1-based place in ipco.
+  const mine = new Set<number>();
+  for (const [type, start] of inIprp) {
+    if (type !== "ipma") continue;
+    const version = b[start] ?? 0;
+    const wide = ((b[start + 3] ?? 0) & 1) === 1;
+    let at = start + 8;
+    for (let n = 0, entries = u32(b, start + 4); n < entries && at < b.length; n++) {
+      const item = version < 1 ? u16(b, at) : u32(b, at);
+      at += version < 1 ? 2 : 4;
+      const count = b[at++] ?? 0;
+      for (let k = 0; k < count; k++, at += wide ? 2 : 1) {
+        if (item === primary) mine.add(wide ? u16(b, at) & 0x7fff : (b[at] ?? 0) & 0x7f);
+      }
+    }
+  }
+  const own = (name: string) => properties.find(([type], n) => type === name && mine.has(n + 1));
+  const ispe = own("ispe");
+  if (!ispe) return undefined;
+  const irot = own("irot");
+  const turned = irot !== undefined && ((b[irot[1]] ?? 0) & 1) === 1;
+  return sized(u32(b, ispe[1] + 4), u32(b, ispe[1] + 8), mime, turned);
 }
 
 /** Image descriptors in a GIF, walking its blocks. */

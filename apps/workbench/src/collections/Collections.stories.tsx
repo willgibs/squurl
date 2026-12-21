@@ -9,7 +9,7 @@ import { MockLibrary } from "@squurl/core-mock";
 import { LIMITS } from "@squurl/data";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type ReactElement, useEffect, useState } from "react";
-import { withFakeHost } from "../shell/fakeHost.ts";
+import { storyMediaUrl, withFakeHost } from "../shell/fakeHost.ts";
 import { storyAgent } from "../shell/storyAgent.ts";
 
 declare global {
@@ -36,8 +36,8 @@ declare global {
   }
 }
 
-/** Colour placeholders only, so screenshots do not wait on image decoding. */
-const plainHost: HostServices = { mediaUrl: () => undefined };
+/** Colours, and a PDF's page (`storyMediaUrl`): screenshots never wait on decoding. */
+const plainHost: HostServices = { mediaUrl: storyMediaUrl };
 
 type Prepare = (client: CoreClient) => Promise<InitialState | undefined>;
 

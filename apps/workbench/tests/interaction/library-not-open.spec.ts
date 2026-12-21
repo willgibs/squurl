@@ -254,7 +254,10 @@ test("the screen's body is balanced; the other states' bodies are not", async ({
 test("the error-state story pairs the title with the core's busy refusal", async ({ page }) => {
   await openStory(page, "app-shell--error-state");
   const alert = page.getByRole("alert");
-  await expect(alert.getByRole("heading")).toHaveText("The library could not be opened");
+  // The story's page retries take milliseconds: the error shows at once, not 31 s in.
+  await expect(alert.getByRole("heading")).toHaveText("The library could not be opened", {
+    timeout: 5_000,
+  });
   await expect(alert.locator(".sq-shell-state-text")).toHaveText(
     "The library is busy; try again shortly.",
   );

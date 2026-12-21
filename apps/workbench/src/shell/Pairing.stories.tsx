@@ -13,6 +13,7 @@ import {
 import { MockLibrary } from "@squurl/core-mock";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type ReactElement, useState } from "react";
+import { storyMediaUrl } from "./fakeHost.ts";
 
 declare global {
   interface Window {
@@ -34,7 +35,7 @@ declare global {
   }
 }
 
-const plainHost: HostServices = { mediaUrl: () => undefined };
+const plainHost: HostServices = { mediaUrl: storyMediaUrl };
 
 /** Where the sample requests' programs live, as the service would resolve them. */
 function pathFor(name: string): string {

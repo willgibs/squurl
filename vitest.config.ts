@@ -6,6 +6,7 @@ export default defineConfig({
       "packages/*/src/**/*.test.ts",
       "apps/*/src/**/*.test.ts",
       "apps/workbench/tests/bench/*.test.ts",
+      "apps/workbench/tests/helpers/*.test.ts",
       "scripts/*.test.ts",
     ],
     // The gate often runs beside several builds; the default 5 s is too tight on a busy machine.

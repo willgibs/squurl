@@ -8,6 +8,7 @@ import { createCoreClient, inProcessTransport } from "@squurl/core-client";
 import { MockLibrary } from "@squurl/core-mock";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type ReactElement, useState } from "react";
+import { storyMediaUrl } from "./fakeHost.ts";
 
 declare global {
   interface Window {
@@ -20,7 +21,7 @@ declare global {
   }
 }
 
-const plainHost: HostServices = { mediaUrl: () => undefined };
+const plainHost: HostServices = { mediaUrl: storyMediaUrl };
 // The mock core counts the Inbox by reading every item, which the real core does not: left out,
 // as in App/Palette's large story, so the bench times the interface and not that count.
 const LIBRARY = { countInbox: false };

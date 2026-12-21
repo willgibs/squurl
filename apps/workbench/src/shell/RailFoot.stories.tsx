@@ -8,7 +8,7 @@ import { createCoreClient, inProcessTransport } from "@squurl/core-client";
 import { MockLibrary } from "@squurl/core-mock";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type ReactElement, useEffect, useState } from "react";
-import { storyHost } from "./fakeHost.ts";
+import { storyHost, storyMediaUrl } from "./fakeHost.ts";
 
 declare global {
   interface Window {
@@ -85,7 +85,7 @@ function RailFootStory({
         });
       },
     };
-    const host = storyHost({ mediaUrl: () => undefined }, true, {}, update ? READY : IDLE);
+    const host = storyHost({ mediaUrl: storyMediaUrl }, true, {}, update ? READY : IDLE);
     return { client, host };
   });
   const [ready, setReady] = useState(short);

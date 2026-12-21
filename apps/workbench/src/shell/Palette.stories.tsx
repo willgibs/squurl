@@ -8,6 +8,7 @@ import { type CoreClient, createCoreClient, inProcessTransport } from "@squurl/c
 import { MockLibrary } from "@squurl/core-mock";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type ReactElement, useState } from "react";
+import { storyMediaUrl } from "./fakeHost.ts";
 
 declare global {
   interface Window {
@@ -26,7 +27,7 @@ declare global {
   }
 }
 
-const plainHost: HostServices = { mediaUrl: () => undefined };
+const plainHost: HostServices = { mediaUrl: storyMediaUrl };
 
 function PaletteStory({ items = 60 }: { items?: number }): ReactElement {
   // A large library skips the Inbox count, which the mock core computes slowly.

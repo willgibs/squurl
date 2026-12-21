@@ -5,7 +5,7 @@ import { type CoreClient, createCoreClient, inProcessTransport } from "@squurl/c
 import { MockLibrary } from "@squurl/core-mock";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type ReactElement, useEffect, useState } from "react";
-import { storyHost } from "./fakeHost.ts";
+import { storyHost, storyMediaUrl } from "./fakeHost.ts";
 import { storyAgent } from "./storyAgent.ts";
 
 declare global {
@@ -30,7 +30,7 @@ declare global {
   }
 }
 
-const plainHost: HostServices = { mediaUrl: () => undefined };
+const plainHost: HostServices = { mediaUrl: storyMediaUrl };
 
 const PNG =
   "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP4z8DAwMDAxMDAwMDAAAANHQEDasKb6QAAAABJRU5ErkJggg==";

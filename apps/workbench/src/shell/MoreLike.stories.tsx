@@ -7,7 +7,7 @@ import { type CoreClient, createCoreClient, inProcessTransport } from "@squurl/c
 import { MockLibrary } from "@squurl/core-mock";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type ReactElement, useEffect, useState } from "react";
-import { storyPreferences } from "./fakeHost.ts";
+import { storyMediaUrl, storyPreferences } from "./fakeHost.ts";
 
 declare global {
   interface Window {
@@ -135,7 +135,7 @@ function LikeStory(s: Setup): ReactElement {
       setEnv({
         client,
         initial: { conditions },
-        host: { mediaUrl: () => undefined, preferences: storyPreferences({}) },
+        host: { mediaUrl: storyMediaUrl, preferences: storyPreferences({}) },
       });
     })();
   }, []);

@@ -11,7 +11,7 @@ import { type CoreClient, createCoreClient, inProcessTransport } from "@squurl/c
 import { MOCK_PHONE_FOLDER, MOCK_WATCHED_FOLDERS, MockLibrary } from "@squurl/core-mock";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type ReactElement, useEffect, useState } from "react";
-import { storyPreferences } from "./fakeHost.ts";
+import { storyMediaUrl, storyPreferences } from "./fakeHost.ts";
 
 declare global {
   interface Window {
@@ -86,7 +86,7 @@ function CaptureStory({ initial, folders, seen, drive }: Setup): ReactElement {
     const client = createCoreClient(inProcessTransport(library.connect()));
     window.__captureMock = { library, client };
     const host: HostServices = {
-      mediaUrl: () => undefined,
+      mediaUrl: storyMediaUrl,
       preferences: storyPreferences(
         seen ? { [`inbox.arrivalsSeen:${library.id}`]: JSON.stringify(seen) } : {},
       ),

@@ -4,6 +4,7 @@ import type { Event, ItemID } from "@squurl/api/types";
 import { createApi, createCoreClient, inProcessTransport } from "@squurl/core-client";
 import { expect, test } from "vitest";
 import { createMockCore, MockLibrary } from "./index.ts";
+import { probeData } from "./media.ts";
 
 const PNG =
   "iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAIAAADwyuo0AAAAEElEQVR4nGM4YaMBRwzIHAB++glhzkZgJwAAAABJRU5ErkJggg==";
@@ -117,4 +118,53 @@ test("the seeded library holds every kind the real core makes", async () => {
     [0, undefined, undefined],
     [0, undefined, undefined],
   ]);
+});
+
+test("a picture's size comes from its header as ImageIO reads it, its orientation applied", () => {
+  const bytes = (...parts: (string | number[])[]) =>
+    Uint8Array.from(
+      parts.flatMap((p) => (typeof p === "string" ? [...p].map((c) => c.charCodeAt(0)) : p)),
+    );
+  const be32 = (n: number) => [n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255];
+  const le32 = (n: number) => be32(n).reverse();
+  const box = (type: string, ...parts: (string | number[])[]) => {
+    const body = bytes(...parts);
+    return [...be32(body.length + 8), ...bytes(type), ...body];
+  };
+  // A top-down BMP (negative height); a big-endian TIFF with a LONG width and a SHORT height.
+  const bmp = bytes("BM", Array(12).fill(0), le32(40), le32(9), le32(-4 >>> 0), Array(8).fill(0));
+  const tiff = bytes("MM\0*", be32(8), [0, 2], [1, 0, 0, 4], be32(1), be32(300));
+  const tiffEnd = bytes([1, 1, 0, 3], be32(1), [0, 200, 0, 0], be32(0));
+  // A HEIC whose primary item (2, as a photo's grid is) has its own size, turned a quarter; item 1's
+  // size (a tile's) is not the picture's.
+  const heic = bytes(
+    box("ftyp", "heic", be32(0), "mif1", "heic"),
+    box(
+      "meta",
+      be32(0),
+      box("pitm", be32(0), [0, 2]),
+      box(
+        "iprp",
+        box(
+          "ipco",
+          box("ispe", be32(0), be32(512), be32(512)),
+          box("ispe", be32(0), be32(4032), be32(3024)),
+          box("irot", [1]),
+        ),
+        box("ipma", be32(0), be32(2), [0, 1, 1, 0x81], [0, 2, 2, 0x82, 0x03]),
+      ),
+    ),
+  );
+  const sizeOf = (b: Uint8Array, mime: string) => {
+    const { kind, width, height, mime: named } = probeData(b, mime);
+    return [kind, width, height, named];
+  };
+  expect(sizeOf(bmp, "image/bmp")).toEqual(["image", 9, 4, "image/bmp"]);
+  expect(sizeOf(Uint8Array.from([...tiff, ...tiffEnd]), "image/tiff")).toEqual([
+    "image",
+    300,
+    200,
+    "image/tiff",
+  ]);
+  expect(sizeOf(heic, "image/heic")).toEqual(["image", 3024, 4032, "image/heic"]);
 });
