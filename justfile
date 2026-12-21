@@ -74,19 +74,33 @@ build-debug: build-ui resolve-native
     @scripts/built-tree.sh mark debug
 
 # Swift and TypeScript unit tests, and the conformance suite against the real core.
-test: resolve-native
+test: test-swift
+    pnpm test
+
+# SQUURL_SWIFT_TEST_FLAGS: GitHub's three-core Macs run the tests one at a time (.github/workflows/checks.yml).
+[private]
+test-swift: resolve-native
     node packages/api/codegen/payloads.ts native/.build/api-roundtrip/payloads.jsonl
-    SQUURL_API_PAYLOADS="$PWD/native/.build/api-roundtrip/payloads.jsonl" swift test --disable-keychain --package-path native
+    SQUURL_API_PAYLOADS="$PWD/native/.build/api-roundtrip/payloads.jsonl" swift test --disable-keychain --package-path native ${SQUURL_SWIFT_TEST_FLAGS:-}
     swift build --disable-keychain --package-path native --product squurl
     node packages/api/conformance/run.ts --stdio native/.build/debug/squurl
-    pnpm test
+
+# Everything the Swift side is held to: its lint, the AppKit boundary, its tests and the conformance suite against the real core.
+swift: lint-swift test-swift
+
+# The unit tests of the scripts, some of which skip on Linux, so in the pull request's `web` job.
+test-scripts:
+    pnpm exec vitest run scripts
 
 # Third-party notices of what ships (THIRD-PARTY-NOTICES.md and .json), from the bundlers' module lists and native/Package.resolved.
 notices:
     node scripts/notices.mjs
 
 # Formatting, lint, types, raw invisible characters, AppKit boundary and secret scan.
-lint:
+lint: lint-js lint-swift
+
+# What needs no Mac: the pull request's `web` job runs it on Linux (.github/workflows/ci.yml).
+lint-js:
     node packages/api/codegen/main.ts --check
     node scripts/notices.mjs --check
     node scripts/provenance-check.mjs
@@ -94,9 +108,21 @@ lint:
     node scripts/icons.ts --check
     pnpm exec biome check .
     pnpm run typecheck
+    gitleaks detect --no-banner --redact
+
+lint-swift:
     swift format lint --strict --recursive native/Package.swift native/Sources native/Tests native/App/Sources
     @if grep -rlE '^[[:space:]]*import (AppKit|Cocoa)' native/Sources --include='*.swift' | grep -vE 'SquurlShell|/squurl/|SquurlNativeHost'; then echo "error: only SquurlShell and the executables may import AppKit"; exit 1; fi
-    gitleaks detect --no-banner --redact
+
+# The checks this branch's files need, each a recipe here: first what a landing waits for, then what runs on main afterwards.
+checks base="origin/main":
+    @git diff --name-only --no-renames "{{ base }}...HEAD" | node scripts/checks.ts | sed 's/^/before landing: just /'
+    @git diff --name-only --no-renames "{{ base }}...HEAD" | node scripts/checks.ts main | sed 's/^/on main: just /'
+
+# `gh run list --workflow checks.yml` shows the run; nothing is released from a commit where it is not green.
+# The release check: every check there is, the pull request's Linux job included, on one pushed commit, on GitHub's Macs.
+release-check commit="HEAD":
+    gh workflow run checks.yml --ref main -f checks=all -f commit="$(git rev-parse --verify "{{ commit }}^{commit}")"
 
 # The merge gate.
 verify: lint test build
