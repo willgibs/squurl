@@ -14,7 +14,7 @@ squurl.com: static files on Cloudflare Workers static assets. Decision: `docs/ad
 - `release/release.json` and `release/changes.json` (at the repository's root, not here): the release facts behind `/download` (`null` until the first release) and the versions `/changes` lists, from the released one down (none before the first release). `src/build/release.ts` checks both with Zod at build time.
 - `src/static/first-open/`: the picture behind "Save these steps as a picture" on `/download`, made by `scripts/stills.ts` (`node scripts/stills.ts steps` after a build).
 - `src/static/still/`: the hero still, the app's first frame, made by `scripts/stills.ts` (Playwright's Chromium only); rerun it after a build when the app's first frame changes.
-- `src/client/`: what runs in the browser. `shell.ts` (every content page, budget 5 KB gzipped), `site.css`, and the demo page (`demo.tsx`, `demo-worker.ts`, `demo.css`).
+- `src/client/`: what runs in the browser. `shell.ts` (every content page, budget 5 KB gzipped), `site.css`, and the demo page (`demo.tsx`, `demo.css`), whose library and worker are `@squurl/core-mock/sample`.
 - `src/build/`: the prerender plugin and the `_headers` reader.
 - `src/static/_headers`: response headers, copied to `dist/`.
 - `scripts/serve.ts`: local static server that imitates Cloudflare's routing and `_headers`. `scripts/measure.ts`: LCP, CLS and script sizes.

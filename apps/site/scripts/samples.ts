@@ -1,7 +1,8 @@
-// Writes the live demo's sample library (packages/app/sample/library.json) and the samples block of
-// brand/PROVENANCE.md from brand/samples/manifest.json, the record of the public-domain museum
-// works the demo shows. The pictures themselves are committed under src/static/samples/; fetching
-// and encoding them happen outside this repository. Run again whenever the manifest changes:
+// Writes the sample library of the Mac app and the live demo
+// (packages/core-mock/src/sample/library.json) and the samples block of brand/PROVENANCE.md from
+// brand/samples/manifest.json, the record of the public-domain museum works it shows. The pictures
+// themselves are committed under src/static/samples/; fetching and encoding them happen outside
+// this repository. Run again whenever the manifest changes:
 //
 //   pnpm --filter @squurl/site samples
 //
@@ -38,7 +39,7 @@ export interface SamplePicture {
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 export const MANIFEST_FILE = `${ROOT}brand/samples/manifest.json`;
 export const PROVENANCE_FILE = `${ROOT}brand/PROVENANCE.md`;
-export const LIBRARY_FILE = `${ROOT}packages/app/sample/library.json`;
+export const LIBRARY_FILE = `${ROOT}packages/core-mock/src/sample/library.json`;
 const BEGIN = "<!-- samples:begin -->";
 const END = "<!-- samples:end -->";
 
@@ -59,7 +60,7 @@ const COLLECTIONS: { name: string; theme: string; parent?: string }[] = [
 
 /**
  * Pictures kept off the demo's first frame and its collections' covers, where a scan's edge or a
- * mark would show: each is dated as the oldest of its collection, or of the Inbox when unfiled.
+ * mark would show: each is the oldest of its collection, or of the Inbox when unfiled.
  */
 export const KEPT_BACK: readonly string[] = [
   "met-813076",
@@ -102,9 +103,8 @@ const TAGS: [words: string[], tag: string][] = [
   [["enamel"], "enamel"],
 ];
 
-/** The mock clock's start (core-mock library.ts); the pictures were added in the 90 days before. */
-const NOW = Date.UTC(2026, 10, 13, 9, 0, 0);
-const DAY = 86_400_000;
+/** The pictures were added over this long before the library opens, whenever that is. */
+const SPREAD = 90 * 86_400_000;
 
 /** A small fixed-seed generator (mulberry32), so the library is the same on every run. */
 function random(seed: number): () => number {
@@ -145,11 +145,11 @@ export function buildLibrary(pictures: SamplePicture[]) {
     .sort((a, b) => a.key - b.key)
     .map(({ p }) => p);
   const filed = (p: SamplePicture) => COLLECTIONS.some((c) => c.theme === p.theme);
-  // The unfiled (the Inbox) take the newest dates, so the Inbox shows the newest saves.
+  // The unfiled (the Inbox) take the smallest ages, so the Inbox shows the newest saves.
   const order = [...shuffled.filter(filed), ...shuffled.filter((p) => !filed(p))];
-  const times = order.map(() => Math.floor(NOW - 90 * DAY + r() * 90 * DAY)).sort((a, b) => a - b);
-  // A picture kept back takes the oldest date of its collection (or of the Inbox); the newer
-  // ones each move one date up, so their order holds.
+  const ages = order.map(() => Math.ceil(SPREAD - r() * SPREAD)).sort((a, b) => b - a);
+  // A picture kept back takes the greatest age of its collection (or of the Inbox); the others
+  // each move one place newer, so their order holds.
   const group = (p: SamplePicture) => COLLECTIONS.find((c) => c.theme === p.theme)?.name ?? "";
   for (const id of KEPT_BACK) {
     const at = order.findIndex((p) => p.id === id);
@@ -157,10 +157,10 @@ export function buildLibrary(pictures: SamplePicture[]) {
     const kin = order
       .map((_, i) => i)
       .filter((i) => group(order[i] as SamplePicture) === group(order[at] as SamplePicture))
-      .sort((x, y) => (times[y] as number) - (times[x] as number));
-    const dates = kin.map((i) => times[i] as number);
+      .sort((x, y) => (ages[x] as number) - (ages[y] as number));
+    const given = kin.map((i) => ages[i] as number);
     [...kin.filter((i) => i !== at), at].forEach((i, k) => {
-      times[i] = dates[k] as number;
+      ages[i] = given[k] as number;
     });
   }
   const items = order.map((p, i) => {
@@ -170,7 +170,7 @@ export function buildLibrary(pictures: SamplePicture[]) {
       file: p.id,
       title: cutTitle(p.title),
       ...(p.maker ? { author: p.maker.slice(0, 200) } : {}),
-      addedAt: times[i] as number,
+      age: ages[i] as number,
       width: p.width,
       height: p.height,
       sourceUrl: p.page,

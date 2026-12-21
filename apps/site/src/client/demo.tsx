@@ -1,53 +1,20 @@
-// The live demo: the real interface (@squurl/app) against the in-browser mock core, full frame.
+// The live demo: the real interface (@squurl/app) on the sample library, full frame. The library
+// is in memory only: a reload or a new visit starts from the same one.
 // The home page shows this page in an iframe, so the app's window-level keys, focus, styles and
 // scrolling stay inside its own document.
-import "./zod-jitless.ts";
 import "@squurl/app/styles.css";
 import "./demo.css";
-import type { Event, RequestEnvelope, ResponseEnvelope } from "@squurl/api/types";
-import { App, type HostServices } from "@squurl/app";
+import { App } from "@squurl/app";
 import { sampleHost } from "@squurl/app/sample";
-import sampleLibrary from "@squurl/app/sample-library";
-import { createCoreClient, type Transport } from "@squurl/core-client";
+import { openSampleCore } from "@squurl/core-mock/sample";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import type { FromWorker, ToWorker } from "./demo-worker.ts";
 
 /** protocol.ts READY, written out: importing it would split it into a chunk the shell then has
  * to fetch as a second script. The tests fail if the two drift apart (the demo never goes live). */
 const READY = "squurl-demo-ready";
 /** protocol.ts RELEASE, written out for the same reason. */
 const RELEASE = "squurl-demo-release";
-
-/** Each sample's picture by its source address (the object's page at its museum). */
-const PICTURES = new Map(sampleLibrary.items.map((item) => [item.sourceUrl, item.file]));
-
-function workerTransport(worker: Worker): Transport {
-  const pending = new Map<string, (res: ResponseEnvelope) => void>();
-  const handlers = new Set<(event: Event) => void>();
-  worker.onmessage = (e: MessageEvent<FromWorker>) => {
-    const parsed = JSON.parse(e.data.json);
-    if (e.data.type === "event") {
-      for (const h of handlers) h(parsed as Event);
-      return;
-    }
-    const res = parsed as ResponseEnvelope;
-    const id = res.id ?? "";
-    pending.get(id)?.(res);
-    pending.delete(id);
-  };
-  return {
-    send: (request: RequestEnvelope) =>
-      new Promise((resolve) => {
-        pending.set(request.id, resolve);
-        worker.postMessage({ type: "req", json: JSON.stringify(request) } satisfies ToWorker);
-      }),
-    subscribe: (handler) => {
-      handlers.add(handler);
-      return () => handlers.delete(handler);
-    },
-  };
-}
 
 /** Tells the framing page the app has drawn its library (or given up waiting, after 5 s). */
 function announceWhenSettled(): void {
@@ -108,21 +75,8 @@ addEventListener(
 const root = document.getElementById("root");
 if (!root) throw new Error("missing #root");
 
-const worker = new Worker(new URL("./demo-worker.ts", import.meta.url), { type: "module" });
-worker.postMessage({ type: "init" } satisfies ToWorker);
-// noArt: the site ships no generated art, so an address saved in this visit shows the placeholder.
-const sample = sampleHost(createCoreClient(workerTransport(worker)), { noArt: true });
-const client = sample.client;
-/** A sample's card shows its grid picture, the focused view its full one; anything added in this
- * visit keeps what the sample host gives it. */
-const host: HostServices = {
-  ...sample.host,
-  mediaUrl(item, use) {
-    const file = item.sourceUrl === undefined ? undefined : PICTURES.get(item.sourceUrl);
-    if (file === undefined) return sample.host.mediaUrl(item, use);
-    return `/samples/${use === "focus" ? "full" : "grid"}/${file}.webp`;
-  },
-};
+const samples = openSampleCore();
+const { client, host } = sampleHost(samples.client, { pictureOf: samples.pictureOf });
 
 createRoot(root).render(
   <StrictMode>

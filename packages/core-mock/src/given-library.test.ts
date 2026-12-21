@@ -1,4 +1,4 @@
-// MockOptions.library: a library given whole keeps its items' dates, collections and nesting,
+// MockOptions.library: a library given whole keeps its items' ages, collections and nesting,
 // tags, palettes and texts; without it the seeded library is exactly what it was.
 import { createApi, createCoreClient, inProcessTransport } from "@squurl/core-client";
 import { expect, test } from "vitest";
@@ -14,7 +14,7 @@ const LIBRARY: GivenLibrary = {
   items: [
     {
       title: "A tile",
-      addedAt: NOW - 3 * DAY,
+      age: 3 * DAY,
       width: 1400,
       height: 1000,
       sourceUrl: "https://museum.example/tile",
@@ -29,7 +29,7 @@ const LIBRARY: GivenLibrary = {
     },
     {
       title: "A poster",
-      addedAt: NOW - 40 * DAY,
+      age: 40 * DAY,
       width: 900,
       height: 1400,
       collections: ["Posters"],
@@ -37,7 +37,7 @@ const LIBRARY: GivenLibrary = {
       palette: [{ color: 0xd2401e, share: 1000 }],
       text: "MAY MILTON",
     },
-    { title: "Unfiled", addedAt: NOW - DAY, width: 1000, height: 1000 },
+    { title: "Unfiled", age: DAY, width: 1000, height: 1000 },
   ],
 };
 
@@ -62,12 +62,12 @@ test("without the option the seeded library is unchanged", () => {
   expect(fingerprint(new MockLibrary({ seed: 3, items: 40 }))).toBe(SMALL_FINGERPRINT);
 });
 
-test("a given library keeps its dates, collections, nesting, tags, palettes and texts", async () => {
+test("a given library keeps its ages, collections, nesting, tags, palettes and texts", async () => {
   const lib = new MockLibrary({ library: LIBRARY, items: 500 });
   const t = lib.tables;
   expect(t.item.size).toBe(3);
   const byTitle = new Map([...t.item.values()].map((row) => [row.title, row]));
-  for (const item of LIBRARY.items) expect(byTitle.get(item.title)?.addedAt).toBe(item.addedAt);
+  for (const item of LIBRARY.items) expect(byTitle.get(item.title)?.addedAt).toBe(NOW - item.age);
   const tile = byTitle.get("A tile");
   expect(tile?.sourceUrl).toBe("https://museum.example/tile");
   expect(tile?.sourceTitle).toBe("A museum");

@@ -4,7 +4,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import {
   buildLibrary,
   checkWords,
@@ -146,6 +146,97 @@ test("the demo shows the sample pictures and links each back to its museum", asy
   await expect(source).toHaveText(picture?.museum ?? "");
 });
 
+/** The demo's worker, wherever the build put it. */
+const WORKER = "**/assets/mock-worker-*.js";
+
+/**
+ * Every clock of the page and of the sample library's worker starts at `time` and runs on. The
+ * worker's own script carries its share: neither `page.clock` nor an init script reaches a worker.
+ */
+async function openedAt(page: Page, time: Date): Promise<void> {
+  const script = `{
+    const Real = Date;
+    const ahead = ${time.getTime()} - Real.now();
+    globalThis.Date = class extends Real {
+      constructor(...given) {
+        if (given.length > 0) super(...given);
+        else super(Real.now() + ahead);
+      }
+      static now() {
+        return Real.now() + ahead;
+      }
+    };
+  }\n`;
+  await page.addInitScript(script);
+  await page.route(WORKER, async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, body: script + (await response.text()) });
+  });
+}
+
+test("the demo's days are the visitor's own, years from now", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(String(e)));
+  // Midday, so the few minutes of the test are one day in any time zone.
+  await openedAt(page, new Date(2041, 5, 15, 12));
+  await page.goto("/demo");
+  const cards = page.locator(".sq-shell-grid [role='option']");
+  const search = page.locator("input[aria-label='Search this view']");
+  await expect(cards.first()).toBeVisible();
+
+  // Moved to the Trash now: all of its thirty days are left.
+  await cards.first().click();
+  await page.keyboard.press("Delete");
+  await page.getByRole("link", { name: /^Trash/ }).click();
+  await expect(cards).toHaveCount(1);
+  await cards.first().hover();
+  await expect(cards.first().locator(".sq-grid-caption")).toHaveText("30 days left");
+
+  // Added now: a search for today finds it, and the samples are older.
+  await page.getByRole("link", { name: /^All/ }).click();
+  await page.locator("input[type='file']").setInputFiles({
+    name: "added-now.png",
+    mimeType: "image/png",
+    buffer: readFileSync(join(STATIC, "first-open/opening-squurl-the-first-time.png")),
+  });
+  await search.fill("added:today");
+  await search.press("Enter");
+  await expect(page.getByRole("button", { name: "Added: Today. Remove" })).toBeVisible();
+  await expect(cards).toHaveCount(1);
+  await expect(cards.first()).toHaveAttribute("aria-label", /added-now/);
+
+  // The samples are spread over the ninety days before: some this month, more before it.
+  await page.getByRole("button", { name: "Added: Today. Remove" }).click();
+  await search.fill("added:last 30");
+  await search.press("Enter");
+  await expect(page.getByRole("button", { name: "Added: Last 30 days. Remove" })).toBeVisible();
+  await expect.poll(() => cards.count()).toBeGreaterThan(10);
+  expect(errors).toEqual([]);
+});
+
+test("a sample library that does not load says so, and Try Again opens it", async ({ page }) => {
+  await page.route(WORKER, (route) => route.fulfill({ status: 404, body: "" }));
+  await page.goto("/demo");
+  const said = page.getByRole("alert").filter({ hasText: "The library could not be opened" });
+  await expect(said).toBeVisible();
+  await expect(page.locator("[data-settling]")).toHaveCount(0);
+
+  await page.unroute(WORKER);
+  await said.getByRole("button", { name: "Try Again" }).click();
+  await expect(page.locator("img[src*='/samples/grid/']").first()).toBeVisible();
+  await expect(said).toHaveCount(0);
+});
+
+test("the built demo carries the picture list once, in its worker", () => {
+  const assets = fileURLToPath(new URL("../dist/assets/", import.meta.url));
+  const titles = buildLibrary(pictures).items.map((i) => i.title);
+  const longest = titles.sort((a, b) => b.length - a.length)[0] ?? "";
+  const holding = readdirSync(assets).filter((f) =>
+    readFileSync(join(assets, f), "utf8").includes(longest),
+  );
+  expect(holding).toEqual([expect.stringMatching(/^mock-worker-.*\.js$/)]);
+});
+
 test("the two pictures that left are gone, and the demo's collections keep their counts", () => {
   const ids = pictures.map((p) => p.id);
   expect(ids).not.toContain("met-637486");
@@ -160,7 +251,7 @@ test("the two pictures that left are gone, and the demo's collections keep their
 
 test("a picture kept back is on no cover and not in the demo's first frame", () => {
   const { items } = buildLibrary(pictures);
-  const newest = [...items].sort((a, b) => b.addedAt - a.addedAt);
+  const newest = [...items].sort((a, b) => a.age - b.age);
   for (const id of KEPT_BACK) {
     const item = items.find((i) => i.file === id);
     expect(item, id).toBeDefined();

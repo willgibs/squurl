@@ -3,7 +3,7 @@
 // those run before the build and would read whatever an older commit left in dist.
 import { readdirSync, readFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
-import museum from "@squurl/app/sample-library" with { type: "json" };
+import museum from "@squurl/core-mock/sample-library" with { type: "json" };
 
 // The first frame's chunk was 241 KB when the parts it does not draw left it (perf(ui): the first
 // chunk loads only what the first frame needs); the budget keeps about 40 KB of room above that.

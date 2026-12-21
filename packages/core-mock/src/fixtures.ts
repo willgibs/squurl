@@ -208,8 +208,8 @@ export interface GivenItem {
   title: string;
   /** Who made it, as its source names them. */
   author?: string;
-  /** When it was added, in ms since 1970. */
-  addedAt: number;
+  /** How long before the library opens it was added, in ms: the same however late that is. */
+  age: number;
   width: number;
   height: number;
   sourceUrl?: string;
@@ -264,9 +264,9 @@ export function seedGiven(
   const tags = new Map<string, TagID>();
   const readings = new Map<ItemID, GivenReading>();
   const counts = new Map<CollectionID, number>();
-  const items = [...library.items].sort((a, b) => a.addedAt - b.addedAt);
+  const items = [...library.items].sort((a, b) => b.age - a.age);
   items.forEach((item, i) => {
-    const at = item.addedAt;
+    const at = now - item.age;
     const id = ids.make("itm", at) as ItemID;
     tables.item.set(id, {
       id,

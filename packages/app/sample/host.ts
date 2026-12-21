@@ -1,9 +1,10 @@
-// Host services for the sample library (the mock core): procedural art for seeded items, and the
-// bytes of anything added in this session shown from memory. Takes any CoreClient; it never
-// creates a transport, so the host app decides where the mock runs.
+// Host services for the sample library (the mock core): the museum works' pictures or procedural
+// art for generated items, and the bytes of anything added in this session shown from memory.
+// Takes any CoreClient; it never creates a transport, so the host app decides where the mock runs.
 import type { AddDataInput, Item, ItemID } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
-import type { HostPreferences, HostServices } from "../src/host.ts";
+import type { HostPreferences, HostServices, MediaUse } from "../src/host.ts";
+import type { CardSize } from "../src/shell/views.ts";
 import { POOL } from "./art.ts";
 
 const hash = (s: string): number => {
@@ -17,6 +18,21 @@ export interface SampleHostOptions {
   artBase?: string;
   /** Show no art at all (colour placeholders only): deterministic screenshots. */
   noArt?: boolean;
+  /**
+   * The museum samples: the picture file of a work, undefined for any other item. No art is shown
+   * then: a save that is no museum work shows its own bytes, or its colour.
+   */
+  pictureOf?(item: Item): string | undefined;
+}
+
+/**
+ * A museum work's picture for a use, one of the site's files, which both products serve beside
+ * their page: the grid file (480 px wide) for a card at Small and Medium, the full one (1,400 px)
+ * for a card at Large, which is 380 points and so 760 pixels on Retina, and for the focused view.
+ */
+export function museumPicture(file: string, use: MediaUse, size?: CardSize): string {
+  const full = use !== "card" || size === "large";
+  return `./samples/${full ? "full" : "grid"}/${file}.webp`;
 }
 
 /**
@@ -59,9 +75,13 @@ export function sampleHost(
 
   const host: HostServices = {
     sample: true,
-    mediaUrl(item: Item) {
+    mediaUrl(item, use, size) {
       const own = added.get(item.id);
       if (own) return own;
+      if (options.pictureOf) {
+        const file = options.pictureOf(item);
+        return file === undefined ? undefined : museumPicture(file, use, size);
+      }
       if (options.noArt) return undefined;
       return `${base}/${hash(item.id) % POOL}.png`;
     },
