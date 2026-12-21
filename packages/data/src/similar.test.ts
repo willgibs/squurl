@@ -86,16 +86,21 @@ describe("the end line", () => {
 });
 
 describe("hasPicture", () => {
-  const item = (over: Partial<Item>) => ({ mime: "image/png", ...over }) as Item;
-  it("needs media whose picture could be read", () => {
-    expect(hasPicture(item({}))).toBe(true);
+  const item = (over: Partial<Item>) => ({ kind: "image", mime: "image/png", ...over }) as Item;
+  it("is a picture the core reads: analysis pending or done", () => {
+    expect(hasPicture(item({ analysis: "done" }))).toBe(true);
     expect(hasPicture(item({ analysis: "pending" }))).toBe(true);
-    expect(hasPicture(item({ kind: "note", mime: undefined }))).toBe(false);
-    expect(hasPicture(item({ kind: "url", mime: undefined }))).toBe(false);
-    expect(hasPicture(item({ kind: "url", mime: "image/jpeg" }))).toBe(true);
-    expect(hasPicture(item({ kind: "image", mime: undefined }))).toBe(true);
+    expect(hasPicture(item({ kind: "video", analysis: "done" }))).toBe(true);
     expect(hasPicture(item({ analysis: "failed" }))).toBe(false);
     expect(hasPicture(undefined)).toBe(false);
+  });
+  it("is never a file, a note or a link without one, whatever its mime (looks pass, fault 5)", () => {
+    expect(hasPicture(item({ kind: "file", mime: "application/octet-stream" }))).toBe(false);
+    expect(hasPicture(item({ kind: "file", mime: "application/pdf" }))).toBe(false);
+    expect(hasPicture(item({ kind: "note" }))).toBe(false);
+    expect(hasPicture(item({ kind: "url" }))).toBe(false);
+    // A video kept by its name that will not play has no picture of its own, so no analysis.
+    expect(hasPicture(item({ kind: "video", mime: "video/x-matroska" }))).toBe(false);
   });
 });
 

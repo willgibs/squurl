@@ -107,7 +107,8 @@ export interface ShellToolbarProps {
   onKinds(kinds: readonly ItemKind[]): void;
   /** The chip's remove button: every kind again. */
   onClearKinds(): void;
-  onAdd(): void;
+  /** Absent, there is no Add: the Trash files nothing (looks pass, fault 7). */
+  onAdd?: (() => void) | undefined;
   /** In the Collections mode the one primary action is New collection (board C1 · Collections). */
   onNewCollection?: (() => void) | undefined;
   /** Search and the View menu apply to the library only. */
@@ -141,49 +142,51 @@ function Shut({ closed, children }: { closed: boolean; children: ReactNode }): R
 
 /**
  * Round 15, option C: the fold points, measured from the toolbar's own width as lane AE1's rule
- * 4d does. Add is the probe: the folds matter only where it is (in Library), and from it the
- * toolbar and the actions capsule are found. Add's width with its word is remembered from when it
- * last showed it, so the measure is the same folded or not.
+ * 4d does. A hidden probe in the actions capsule finds the toolbar and the capsule; the folds
+ * matter only in Library. Add's width with its word is remembered from when it last showed it, so
+ * the measure is the same folded or not; where there is no Add (the Trash) the capsule is measured
+ * as it is.
  */
-function useToolbarFold(on: boolean): [Ref<HTMLButtonElement>, ToolbarFold] {
+function useToolbarFold(on: boolean): [Ref<HTMLSpanElement>, Ref<HTMLButtonElement>, ToolbarFold] {
+  const probe = useRef<HTMLSpanElement>(null);
   const add = useRef<HTMLButtonElement>(null);
   const word = useRef(0);
   const [fold, setFold] = useState<ToolbarFold>({ search: false, add: false });
   const measure = useCallback(() => {
     const el = add.current;
-    const bar = el?.closest<HTMLElement>(".sq-toolbar");
-    const actions = el?.closest(".sq-toolbar-actions");
-    if (!el || !bar || !actions) return;
+    const bar = probe.current?.closest<HTMLElement>(".sq-toolbar");
+    const actions = probe.current?.closest(".sq-toolbar-actions");
+    if (!bar || !actions) return;
     const width = (x: Element | null) => x?.getBoundingClientRect().width ?? 0;
-    if (!el.hasAttribute("data-icon-only")) word.current = width(el);
+    if (el && !el.hasAttribute("data-icon-only")) word.current = width(el);
     const next = toolbarFold({
       bar: width(bar),
       places: width(bar.firstElementChild),
       gap: Number.parseFloat(getComputedStyle(bar).columnGap) || 0,
-      actions: width(actions) - width(el) + word.current,
+      actions: width(actions) - (el ? width(el) - word.current : 0),
     });
     setFold((f) => (f.search === next.search && f.add === next.add ? f : next));
   }, []);
   useLayoutEffect(measure);
   useEffect(() => {
-    const bar = add.current?.closest(".sq-toolbar");
+    const bar = probe.current?.closest(".sq-toolbar");
     if (!on || !bar) return;
     const watch = new ResizeObserver(measure);
-    for (const el of [bar, bar.firstElementChild, add.current?.closest(".sq-toolbar-actions")])
+    for (const el of [bar, bar.firstElementChild, probe.current?.closest(".sq-toolbar-actions")])
       if (el) watch.observe(el);
     return () => watch.disconnect();
   }, [on, measure]);
-  return [add, on ? fold : { search: false, add: false }];
+  return [probe, add, on ? fold : { search: false, add: false }];
 }
 
 export const ShellToolbar = memo(function ShellToolbar(p: ShellToolbarProps): ReactElement {
   const closed = p.closed === true;
-  const [addRef, fold] = useToolbarFold(!p.onNewCollection);
+  const [probeRef, addRef, fold] = useToolbarFold(!p.onNewCollection);
   const folded = fold.search && p.libraryControls;
   // Add with its word or as its icon: the second click of a double click must not ask for files
   // again (a click whose `detail` is above 1 is ignored).
   const add = (e: { detail: number }) => {
-    if (e.detail <= 1) p.onAdd();
+    if (e.detail <= 1) p.onAdd?.();
   };
   return (
     <Toolbar
@@ -311,6 +314,7 @@ export const ShellToolbar = memo(function ShellToolbar(p: ShellToolbarProps): Re
             ) : null}
           </Shut>
           <Shut closed={closed}>
+            <span ref={probeRef} hidden />
             {p.onNewCollection ? (
               <Button
                 variant="ink"
@@ -319,7 +323,7 @@ export const ShellToolbar = memo(function ShellToolbar(p: ShellToolbarProps): Re
               >
                 New Collection
               </Button>
-            ) : fold.add ? (
+            ) : !p.onAdd ? null : fold.add ? (
               // Round 15: under the second fold point, Add is its icon alone.
               <Tooltip content="Add">
                 <Button

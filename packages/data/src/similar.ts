@@ -21,16 +21,16 @@ export const LIKE_FIRST = SIMILAR_LIMIT_DEFAULT;
 export const LIKE_STEP = 50;
 export const LIKE_MOST = SIMILAR_LIMIT_MAX;
 
-const PICTURE_KINDS: readonly Item["kind"][] = ["image", "gif", "video"];
-
 /**
- * Whether an item has a picture to compare: it has media (an item with no `mime` is a note or a
- * link without a preview; a picture, GIF or video always has one, though the mock's sample
- * saves leave `mime` out) and its picture could be read (`analysis` is not `failed`).
+ * Whether an item has a picture to compare: its `analysis` is pending or done. The contract gives
+ * `analysis` to every item with a still picture of its own and leaves it off notes, files (a PDF
+ * or a document too: only its preview is a picture) and links without one, and both cores compare
+ * exactly the items they read (the Mac core's `items.similar` answers no picture for the rest).
+ * A `mime` says nothing here: a file has one. A picture that could not be read (`failed`) has
+ * nothing to compare either.
  */
 export function hasPicture(item: Item | undefined): boolean {
-  if (!item || item.analysis === "failed") return false;
-  return !!item.mime || PICTURE_KINDS.includes(item.kind);
+  return item?.analysis === "pending" || item?.analysis === "done";
 }
 
 /** What the list asks for: the picture, how many, and the order (null: most alike first). */

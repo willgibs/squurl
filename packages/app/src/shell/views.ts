@@ -140,7 +140,20 @@ export function noKindsTitle(kinds: readonly ItemKind[], place: string): string 
 /** DERIVED: target card widths for the card sizes; the column count follows the window. */
 export const CARD_WIDTH: Record<CardSize, number> = { small: 180, medium: 260, large: 380 };
 
+/** The most columns the grid draws (the grid's MAX_GRID_COLUMNS). */
+const MOST_COLUMNS = 8;
+
+/**
+ * The columns for a size at a width: as many as cards near the size's width fill, Large at
+ * least one, and always fewer for a larger size, so each size looks different at every width
+ * (looks pass, fault 6: at 720 Large was clamped to Medium's two). Only Large at the narrowest
+ * and Small and Medium at the widest are moved by that.
+ */
 export function columnsFor(width: number, size: CardSize, gap: number): number {
-  const n = Math.round((width + gap) / (CARD_WIDTH[size] + gap));
-  return Math.max(2, Math.min(8, n));
+  const near = (s: CardSize) => Math.round((width + gap) / (CARD_WIDTH[s] + gap));
+  const large = Math.max(1, Math.min(MOST_COLUMNS - 2, near("large")));
+  if (size === "large") return large;
+  const medium = Math.max(large + 1, Math.min(MOST_COLUMNS - 1, near("medium")));
+  if (size === "medium") return medium;
+  return Math.max(medium + 1, Math.min(MOST_COLUMNS, near("small")));
 }

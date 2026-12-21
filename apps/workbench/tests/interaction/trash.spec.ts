@@ -485,3 +485,15 @@ test("a failure says why on one line, whatever the core's message holds", async 
   expect(read).toEqual({ lines: 1, inOrder: true, inWindow: true, starts: true });
   expect((await grid(page)).rows).toEqual(before.rows);
 });
+
+test("the Trash's toolbar has no Add; its search stays, and Add is back in the library (looks pass, fault 7)", async ({
+  page,
+}) => {
+  await open(page, "open");
+  const toolbar = page.getByRole("region", { name: "Toolbar" });
+  await expect(toolbar.locator("input[aria-label='Search this view']")).toBeVisible();
+  await expect(toolbar.getByRole("button", { name: "View", exact: true })).toBeVisible();
+  await expect(toolbar.getByRole("button", { name: "Add", exact: true })).toHaveCount(0);
+  await page.getByRole("link", { name: "All", exact: true }).click();
+  await expect(toolbar.getByRole("button", { name: "Add", exact: true })).toBeVisible();
+});

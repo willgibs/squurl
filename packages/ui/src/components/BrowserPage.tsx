@@ -206,9 +206,9 @@ function BrowserRow({
               "Turning off…"
             )
           ) : offNeverSeen(browser) ? (
-            <span className="sq-browser-line-clip">
+            <>
               Off · the extension has never connected from <bdi>{name}</bdi>
-            </span>
+            </>
           ) : (
             line
           )}

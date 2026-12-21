@@ -2894,7 +2894,7 @@ export function Shell({
             kinds={kinds}
             onKinds={setKinds}
             onClearKinds={clearKinds}
-            onAdd={onAdd}
+            onAdd={inTrash ? undefined : onAdd}
             libraryControls={mode === "library"}
             onNewCollection={mode === "collections" ? startCreate : undefined}
             tag={tagName}

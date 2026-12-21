@@ -3,7 +3,14 @@ import { describe, expect, test } from "vitest";
 import { type MenuCase, type MenuHost, menuRows } from "./itemMenuRows.ts";
 
 const item = (extra: Partial<Item>): Item =>
-  ({ id: "itm_1", kind: "image", mime: "image/png", collectionIds: [], ...extra }) as Item;
+  ({
+    id: "itm_1",
+    kind: "image",
+    mime: "image/png",
+    analysis: "done",
+    collectionIds: [],
+    ...extra,
+  }) as Item;
 const mac: MenuHost = {
   quickLook: true,
   copy: true,
@@ -195,18 +202,21 @@ describe("More Like This", () => {
       "Copy (⌘C)",
     ]);
   });
-  test("a link with a preview has it; a note, a link without one and a failed picture do not", () => {
-    const link = item({ kind: "url", url: "https://example.com", mime: "image/jpeg" });
-    expect(shown({ host: like, item: link })).toContain("More Like This");
-    expect(shown({ host: like, item: item({ kind: "note", mime: undefined }) })).not.toContain(
-      "More Like This",
-    );
-    expect(shown({ host: like, item: item({ kind: "url", mime: undefined }) })).not.toContain(
-      "More Like This",
-    );
-    expect(shown({ host: like, item: item({ analysis: "failed" }) })).not.toContain(
-      "More Like This",
-    );
+  test("a picture still being read has it; a file, a note, a link and a failed picture do not", () => {
+    expect(shown({ host: like, item: item({ analysis: "pending" }) })).toContain("More Like This");
+    // Looks pass, fault 5: a file has a mime but no picture to compare.
+    const unread = (extra: Partial<Item>): Item => {
+      const { analysis: _analysis, mime: _mime, ...rest } = item(extra);
+      return { ...rest, ...extra };
+    };
+    for (const it of [
+      unread({ kind: "file", mime: "application/octet-stream" }),
+      unread({ kind: "file", mime: "application/pdf" }),
+      unread({ kind: "note" }),
+      unread({ kind: "url", url: "https://example.com" }),
+      item({ analysis: "failed" }),
+    ])
+      expect(shown({ host: like, item: it })).not.toContain("More Like This");
   });
   test("absent when several are selected, or while the record has not arrived", () => {
     expect(shown({ host: like, count: 3, files: 3, shareable: 3 })).not.toContain("More Like This");
