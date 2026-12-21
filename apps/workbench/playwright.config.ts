@@ -71,6 +71,12 @@ export default defineConfig({
         ]
       : []),
     {
+      // `just bench clicks` (tests/bench/clicks.spec.ts): never in ui-test, macOS or not.
+      name: "bench",
+      testMatch: "bench/*.spec.ts",
+      use: { ...devices["Desktop Safari"], viewport: { width: 1280, height: 800 } },
+    },
+    {
       name: "interaction-webkit",
       testMatch: "interaction/*.spec.ts",
       use: { ...devices["Desktop Safari"] },

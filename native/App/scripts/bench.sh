@@ -7,9 +7,10 @@
 #   report   the same, never fails
 #   window   ALSO shows a Squurl window, for the first frame and the scroll: run by hand only
 #   compare  times the real ingest over the socket against the writer, on 1,000 pictures
+#   clicks   only how fast the interface answers common actions (judge and report time them too)
 set -euo pipefail
 mode="${1:-judge}"
-case "$mode" in judge | report | window | compare) ;; *) echo "usage: just bench [report|window|compare]" >&2; exit 64 ;; esac
+case "$mode" in judge | report | window | compare | clicks) ;; *) echo "usage: just bench [report|window|compare|clicks]" >&2; exit 64 ;; esac
 
 if [ -z "${SQUURL_BENCH_SLOTTED:-}" ]; then
   if [ "$mode" = window ]; then
@@ -31,8 +32,12 @@ if [ -z "${SQUURL_BENCH_SLOTTED:-}" ]; then
     fi
     exit "$code"
   fi
-  echo "just bench shows no window: it starts its own copy of Squurl (no Dock icon, no focus)"
-  echo "on a library it makes in a temporary folder, and leaves nothing running."
+  if [ "$mode" = clicks ]; then
+    echo "just bench clicks shows no window: it times the interface in headless WebKit."
+  else
+    echo "just bench shows no window: it starts its own copy of Squurl (no Dock icon, no focus)"
+    echo "on a library it makes in a temporary folder, and leaves nothing running."
+  fi
   exec env SQUURL_BENCH_SLOTTED=1 scripts/slot "$0" "$mode"
 fi
 
@@ -42,6 +47,25 @@ if [ "$mode" = window ]; then
   echo "This builds Squurl, makes a library of 50,000 items and then shows a Squurl window on your screen for about two minutes. The whole run takes about 28 minutes."
   echo "Press Return to start, then do not touch the Mac until the table prints."
   read -r _
+fi
+
+# How fast the interface answers common actions (apps/workbench/tests/bench/clicks.spec.ts):
+# headless WebKit against the built workbench, on the mock core with 10,000 items, nothing on the
+# screen. It prints its own table, fails on a missed budget, says when the Mac is too busy to
+# judge (and then passes), and under `report` never fails. It writes bench/clicks.json.
+clicks() {
+  echo "timing how fast the interface answers common actions (headless WebKit, about two minutes)..."
+  pnpm --filter @squurl/workbench build > "$1" 2>&1 || { tail -n 30 "$1"; return 1; }
+  local report=""
+  [ "$mode" = report ] && report=1
+  SQUURL_BENCH_REPORT="$report" pnpm --filter @squurl/workbench bench
+}
+if [ "$mode" = clicks ]; then
+  log="$(mktemp "${TMPDIR:-/tmp}/squurl-bench-clicks.XXXXXX")"
+  code=0
+  clicks "$log" || code=$?
+  rm -f "$log"
+  exit "$code"
 fi
 
 # The disk, before anything is written: what the run puts in its temporary folder (in kB: about
@@ -191,11 +215,16 @@ if pnpm --filter @squurl/site measure > "$tmp/site.log" 2>&1; then :; fi
 lcp="$(grep -m1 'unthrottled' "$tmp/site.log" | sed -nE 's/.*LCP median ([0-9.]+) ms.*/\1/p')"
 figure siteLCP "$lcp" "apps/site/scripts/measure.ts${lcp:+, median of its runs}"
 
+clicked=0
+clicks "$tmp/workbench.log" || clicked=$?
+
 fact loadAfter "$(load)"
 mkdir -p bench
 status=0
 "$helper" report "$mode" "$lines" bench/latest.json || status=$?
 echo "written: bench/latest.json"
+# A missed click budget fails the run as a missed budget does (report never fails).
+if [ "$mode" = judge ] && [ "$status" = 0 ] && [ "$clicked" != 0 ]; then status=1; fi
 if [ "$(snapshot)" != "$before" ]; then
   echo "bench: FAIL a real Squurl, library or browser folder changed during the run" >&2
   diff <(echo "$before") <(snapshot) | grep '^[<>]' | cut -c1-200 | head -n 10 >&2 || true

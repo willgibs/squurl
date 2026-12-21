@@ -216,6 +216,8 @@ squurl/
 | Idle memory | 250 MB or less |
 | Interface initial JavaScript | 300 KB gzipped or less |
 | Site largest contentful paint | 1.5 s or less |
+| Interface answer to a common action (open, step through and close the focused view; a card's menu; open the palette, a letter in it; switch collection; the Inspector; shift-click selection; Settings) | 50 ms or less from the input to the frame drawn with the answer, median, headless WebKit, 10k items on the mock core (`just bench clicks`) |
+| Palette saves for a typed word | 250 ms or less from the last key, 120 ms of it the palette's wait for typing to pause |
 
 ## 8. How the build runs
 
