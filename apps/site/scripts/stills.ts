@@ -130,10 +130,15 @@ async function readme(page: Page, encoder: Page): Promise<void> {
 
   await library(page, "light");
   await page.keyboard.press("Meta+f");
-  await page.keyboard.type("color:1f6feb");
-  await page.keyboard.press("Enter");
   await page.waitForTimeout(500);
-  await page.keyboard.press("Escape");
+  await page.keyboard.type("color:2f6c9c", { delay: 40 });
+  // The list under the field offers the color; Enter takes it, and it becomes a chip.
+  await page.waitForTimeout(700);
+  await page.keyboard.press("Enter");
+  await page.getByText("Color 2F6C9C").first().waitFor();
+  // Leave the field, so its ring goes.
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await page.waitForTimeout(1000);
   await settled(page);
   await save("color.webp");
 }
