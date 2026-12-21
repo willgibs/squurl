@@ -1,8 +1,8 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { openStory } from "../helpers/story.ts";
 
-// The Agents and Activity pages in a narrow window (lane AG1): below the page's measured width they
-// read in one column, every paired app's name and line on one line; at 1280 they stand as drawn.
+// The Agents and Activity pages in a narrow window (lane AG1), every paired app's name and line on
+// one line; since round 21 (SG1) one column at every width, as every Settings page is.
 
 const box = async (l: Locator) => {
   const b = await l.boundingBox();
@@ -105,7 +105,7 @@ test("from 516 px of page the control stands beside the name, which keeps 120 px
 
 /**
  * Settings' page at each width in turn, read in the same script that set it: what the first frame
- * at that width shows. `columns` and `stacked` are the two folds; `cut` is how far the page runs
+ * at that width shows. `points` and `stacked` are the two folds; `cut` is how far the page runs
  * past its own right edge.
  */
 const atWidths = (page: Page, widths: readonly number[]) =>
@@ -113,32 +113,37 @@ const atWidths = (page: Page, widths: readonly number[]) =>
     const main = document.querySelector<HTMLElement>(".sq-settings-main");
     const own = document.querySelector<HTMLElement>(".sq-agents");
     if (!main || !own) throw new Error("Settings is not open");
+    // What the room around the page takes (padding, a scroll bar), measured where the page fills it.
+    main.style.width = "600px";
     const around = main.getBoundingClientRect().width - own.getBoundingClientRect().width;
     return widths.map((width) => {
       main.style.width = `${width + around}px`;
       const header = own.querySelector(".sq-agents-header");
       const grid = own.querySelector(".sq-agents-columns");
+      const points = own.querySelector(".sq-agents-points");
       const app = own.querySelector(".sq-agents-app");
+      const count = (el: Element | null) =>
+        el ? getComputedStyle(el).gridTemplateColumns.split(" ").length : 0;
       return {
         width: own.getBoundingClientRect().width,
         header: header ? getComputedStyle(header).flexDirection : "",
-        columns: grid ? getComputedStyle(grid).gridTemplateColumns.split(" ").length : 0,
+        columns: count(grid),
+        points: count(points),
         stacked: app ? getComputedStyle(app).display === "grid" : false,
         cut: Math.max(0, own.scrollWidth - own.clientWidth),
       };
     });
   }, widths);
 
-test("the page folds in the layout that gives it its width, narrower and wider, with no frame cut off", async ({
+test("the page is one column at every width and folds a paired app's row below 516, with no frame cut off", async ({
   page,
 }) => {
   await open(page, "agents-narrow", 1280);
   await expect(paired(page).getByRole("listitem")).toHaveCount(5);
-  const two = { header: "row", columns: 2, stacked: false, cut: 0 };
-  const one = { header: "column", columns: 1, stacked: false, cut: 0 };
+  const one = { header: "column", columns: 1, points: 0, stacked: false, cut: 0 };
   const stacked = { ...one, stacked: true };
-  const narrower = [996, 916, 915.5, 516, 515.5, 436];
-  const want = [two, two, one, one, stacked, stacked];
+  const narrower = [760, 759.5, 516, 515.5, 436];
+  const want = [one, one, one, stacked, stacked];
   expect(await atWidths(page, narrower)).toEqual(
     narrower.map((width, i) => ({ width, ...want[i] })),
   );
@@ -146,40 +151,62 @@ test("the page folds in the layout that gives it its width, narrower and wider, 
   expect(await atWidths(page, wider)).toEqual(
     wider.map((width, i) => ({ width, ...want[want.length - 1 - i] })),
   );
-  // From one end to the other at once, as a window thrown to its narrowest.
-  expect(await atWidths(page, [996, 436, 996])).toEqual([
-    { width: 996, ...two },
+  // The page never grows past 760, however much room the window gives it.
+  expect(await atWidths(page, [436, 1400, 436])).toEqual([
     { width: 436, ...stacked },
-    { width: 996, ...two },
+    { width: 760, ...one },
+    { width: 436, ...stacked },
   ]);
 });
 
-test("at 1280 the Agents page keeps its two columns and the card beside the intro", async ({
+test("at 1280 the Agents page is one centred column: the card under the intro, Recent activity under Paired apps", async ({
   page,
 }) => {
   await open(page, "several-apps", 1280);
   await expect(paired(page).getByRole("listitem").first()).toBeVisible();
-  expect((await box(page.locator(".sq-agents-master"))).x).toBeGreaterThan(
-    (await box(page.locator(".sq-agents-lede"))).right,
+  const main = await box(page.locator(".sq-settings-main"));
+  const own = await box(page.locator(".sq-agents"));
+  expect(own.width).toBe(760);
+  expect(Math.abs(own.x - main.x - (main.right - own.right))).toBeLessThan(1);
+  expect((await box(page.locator(".sq-agents-master"))).y).toBeGreaterThanOrEqual(
+    (await box(page.locator(".sq-agents-lede"))).bottom,
   );
-  expect((await box(recent(page))).x).toBeGreaterThan((await box(paired(page))).right);
+  expect((await box(recent(page))).y).toBeGreaterThanOrEqual((await box(paired(page))).bottom);
 });
 
-test("the Activity page's Show filter goes under its intro at 720 and beside it at 1280", async ({
+test("the Agents-off points stand side by side at 760 and one under another below, every line whole", async ({
   page,
 }) => {
-  await open(page, "activity-narrow", 720);
-  const filter = page.getByRole("group", { name: "Show" });
-  await expect(filter).toBeVisible();
-  const lede = await box(page.locator(".sq-agents-lede"));
-  const under = await box(filter);
-  expect(under.y).toBeGreaterThanOrEqual(lede.bottom);
-  expect(Math.abs(under.x - lede.x)).toBeLessThan(1);
+  for (const [width, columns] of [
+    [1280, 3],
+    [1043, 1],
+    [720, 1],
+  ] as const) {
+    await open(page, "access-off", width);
+    const points = page.locator(".sq-agents-points");
+    await expect(points.getByRole("listitem")).toHaveCount(3);
+    const boxes = await Promise.all((await points.getByRole("listitem").all()).map(box));
+    const tops = new Set(boxes.map((b) => Math.round(b.y)));
+    expect(tops.size, `${width}`).toBe(columns === 3 ? 1 : 3);
+    for (const l of await lines(points.locator("li > span")))
+      expect(l.lines, `${width}: ${l.text}`).toBe(1);
+  }
+});
 
-  // The page never grows past 916, the width from which the filter stands beside the intro.
-  expect(await atWidths(page, [915.5, 916])).toMatchObject([
+test("the Activity page's Show filter goes under its intro at 720 and at 1280", async ({
+  page,
+}) => {
+  for (const width of [720, 1280]) {
+    await open(page, "activity-narrow", width);
+    const filter = page.getByRole("group", { name: "Show" });
+    await expect(filter).toBeVisible();
+    const lede = await box(page.locator(".sq-agents-lede"));
+    const under = await box(filter);
+    expect(under.y, `${width}`).toBeGreaterThanOrEqual(lede.bottom);
+    expect(Math.abs(under.x - lede.x), `${width}`).toBeLessThan(1);
+  }
+  expect(await atWidths(page, [760, 436])).toMatchObject([
     { header: "column", cut: 0 },
-    { header: "row", cut: 0 },
+    { header: "column", cut: 0 },
   ]);
-  expect((await box(filter)).x).toBeGreaterThan((await box(page.locator(".sq-agents-lede"))).right);
 });

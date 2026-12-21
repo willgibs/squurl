@@ -21,8 +21,8 @@ export interface GeneralPageProps {
   onShowLocation?: (() => void) | undefined;
   /** What the library holds: "1,284 items, 38 in the Inbox · originals and previews". */
   contents: string | null;
-  /** How large the library folder is ("4.2 GB"); null until it is measured. */
-  size: string | null;
+  /** How large the library folder is ("4.2 GB"), or what stands for it until it is measured. */
+  size: string;
   /** The line under "Items in the Trash" ("Deleted 30 days after they were moved there."). */
   trashLine: string;
   /** The line under "Agent activity", its days the contract's. */
@@ -276,7 +276,7 @@ export function GeneralPage(props: GeneralPageProps): ReactElement {
         <SettingsRow
           title="Size"
           detail={props.contents}
-          end={props.size ? <span className="sq-settings-value">{props.size}</span> : null}
+          end={<span className="sq-settings-value">{props.size}</span>}
         />
       </div>
       <h2 className="sq-agents-h2">Keeping</h2>

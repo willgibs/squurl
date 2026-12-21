@@ -72,8 +72,8 @@ import { useActivity, useClients } from "./agentStores.ts";
 import { useAppearance } from "./appearance.ts";
 import { folderLine, LIMIT_TIP, MAX_FOLDERS, phoneLines } from "./capture.ts";
 import { copyText as copyToClipboard } from "./clipboard.ts";
-import { byteWords } from "./details.ts";
 import { tagName } from "./labels.ts";
+import { sizeWords, storageAgainMs } from "./librarySize.ts";
 import {
   ACTIVITY_KEPT,
   ACTIVITY_KEPT_LINE,
@@ -166,15 +166,12 @@ function useFolders(
   return { store, snap };
 }
 
-/** While the library's size is not measured yet, General asks again this often. */
-const STORAGE_AGAIN_MS = 10_000;
-
 /** What a fact is: undefined while it is asked for, null when the app could not say. */
 type Fact<T> = T | null | undefined;
 
 /**
  * What General and About show from the app (`app.info`, `library.storage`): asked when Settings
- * opens; the storage again each time General opens, and every 10 s while its size is unknown.
+ * opens; the storage again each time General opens, and while its size is unknown (`storageAgainMs`).
  */
 function useSettingsFacts(
   client: CoreClient,
@@ -216,20 +213,23 @@ function useSettingsFacts(
     if (!active || !(general || about)) return;
     let live = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let asked = 0;
     // Only General asks again while the size is unknown; About asks once.
-    const ask = () =>
-      client.call("library.storage").then(
+    const ask = () => {
+      asked += 1;
+      return client.call("library.storage").then(
         (r) => {
           if (!live) return;
           setStorage(r);
-          if (r.bytes === undefined && general) timer = setTimeout(ask, STORAGE_AGAIN_MS);
+          if (r.bytes === undefined && general) timer = setTimeout(ask, storageAgainMs(asked));
         },
         () => {
           if (!live) return;
           setStorage((was) => was ?? null);
-          if (general) timer = setTimeout(ask, STORAGE_AGAIN_MS);
+          if (general) timer = setTimeout(ask, storageAgainMs(asked));
         },
       );
+    };
     void ask();
     return () => {
       live = false;
@@ -691,7 +691,7 @@ export function Settings({
           location={facts.storage?.displayPath ?? null}
           onShowLocation={revealLibrary ? () => void revealLibrary().catch(() => {}) : undefined}
           contents={itemCount === null ? null : libraryContents(itemCount, inboxCount)}
-          size={facts.storage?.bytes === undefined ? null : byteWords(facts.storage.bytes)}
+          size={sizeWords(facts.storage)}
           appearance={{ value: appearance, onChange: chooseAppearance }}
           trashLine={TRASH_KEPT_LINE}
           activityLine={ACTIVITY_KEPT_LINE}

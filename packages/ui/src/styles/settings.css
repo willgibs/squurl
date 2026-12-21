@@ -4,7 +4,8 @@
  * insets: a 196 px glass rail 8 px from the edges and the page at 204 px, padded 36 / 40.
  * Values the boards introduce stay literal: page header gap 6 px, section heading 28 px high,
  * rows 72 px (apps) and 44 px (rules), app tile 32 px / radius 8, panel padding 16 / 20, the off
- * panel 56 / 64 with 200 px points, and the two columns at 500 : 384 with a 32 px gap.
+ * panel 56 / 64 with 200 px points. The boards' two columns (500 : 384) gave way in round 21 (SG1)
+ * to one centred column on every page: see `.sq-settings-main > *`.
  * UNDRAWN, filled from existing tokens: the crossfade in and out (--sq-dur-crossfade), the empty
  * Paired apps panel, the error panel, the "Connected" line, and the dark scheme throughout.
  * Also UNDRAWN: the pending wording ("Turning off…", "Changing to Add…", "Revoking…"), the
@@ -45,6 +46,14 @@
     overflow: auto;
     overscroll-behavior: contain;
   }
+  /* Every page is one column of 760 px at most, centred in the room beside the rail, the same on
+     every page so a page sits in the window as a Mac settings page does and its title stays put
+     from page to page. 760: the Agents page's off panel keeps its three 200 px points beside each
+     other (56 / 64 padding), and a row's value stays near enough to its title to read across. */
+  .sq-settings-main > * {
+    max-width: 760px;
+    margin-inline: auto;
+  }
 
   /* The Agents page */
   .sq-agents {
@@ -53,12 +62,11 @@
     gap: var(--sq-space-6);
     min-width: 0;
   }
+  /* The title and the intro, then the Allow agents card (or Activity's Show filter) under them. */
   .sq-agents-header {
     display: flex;
-    align-items: center;
-    justify-content: space-between;
+    flex-direction: column;
     gap: var(--sq-space-6);
-    min-height: 60px;
   }
   .sq-agents-intro {
     display: flex;
@@ -89,6 +97,7 @@
     display: flex;
     flex-shrink: 0;
     align-items: center;
+    justify-content: space-between;
     gap: var(--sq-space-4);
     height: 56px;
     padding: 0 16px 0 20px;
@@ -172,11 +181,11 @@
     color: var(--sq-text-primary);
   }
 
-  /* The left column; the right one (Recent activity) is another lane's. */
+  /* Paired apps and the rest, then Recent activity under them as one section follows another. */
   .sq-agents-columns {
     display: grid;
-    grid-template-columns: minmax(0, 500fr) minmax(0, 384fr);
-    gap: 32px;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--sq-space-6);
     align-items: start;
   }
   .sq-agents-column {
@@ -552,13 +561,12 @@
   .sq-connect-copy {
     padding: 0 18px;
   }
-  /* General and About (board R11-4, w1 and w3): one 560 px column; a group is the Agents page's
-     panel, its rows 44 px high with a title over a caption line. The board's values stay literal:
-     the 64 px mark tile (radius 14) with a 16 px gap, and 20 px under the header. */
+  /* General and About (board R11-4, w1 and w3): one column, as wide as every page; a group is the
+     Agents page's panel, its rows 44 px high with a title over a caption line. The board's values
+     stay literal: the 64 px mark tile (radius 14) with a 16 px gap, and 20 px under the header. */
   .sq-settings-page {
     display: flex;
     flex-direction: column;
-    max-width: 560px;
     min-width: 0;
   }
   .sq-settings-page-header {
@@ -1009,48 +1017,23 @@
   /*
    * The Agents and Activity pages in a narrow window: last, so they win over the rules above. The
    * page is the container and its own width decides (not the window's), in the same layout that
-   * gives it that width: no frame shows two columns in a page too narrow for them, however late
-   * the page's script runs. Either fold only makes the page taller, so a scroll bar it brings
-   * narrows the page further and the choice holds: nothing flips back and forth at a threshold.
+   * gives it that width. Either fold only makes the page taller, so a scroll bar it brings narrows
+   * the page further and the choice holds: nothing flips back and forth at a threshold.
    *
-   * Both widths were measured in WebKit and Chromium on the stories. 916: beside the Allow agents
-   * card the intro keeps its 520 px lede down to 834 px; a paired app's name keeps 120 px in the
-   * left column down to 774 px; and the longest sub line the stories give, a twin's "Read · paired
-   * Nov 24 · not used yet" (199 px beside the Read / Add / Organize control, 172 px), stays whole
-   * down to 914 px. The largest of the three, rounded up: a window of 1200 (Settings' content is
-   * the window less 284 px). 516: beside the control the name line holds the name and its presence
-   * ("Working now", 88 px with its dot and gap), and the name keeps 120 px of it down to 516 px, so
-   * at the window's smallest (436 px) it would not.
+   * 760 (round 21, SG1): the off panel's three points stand beside each other only at their full
+   * 200 px (the page's whole 760 less the panel's 64 px sides and two 16 px gaps); in less they
+   * would wrap each title and line at whatever word the width cut ("Each app / asks once"), so
+   * they stand one under another, each whole on its lines. 516, measured in WebKit and Chromium on
+   * the stories: beside the control the name line holds the name and its presence ("Working now",
+   * 88 px with its dot and gap), and the name keeps 120 px of it down to 516 px, so at the window's
+   * smallest (436 px) it would not.
    */
   .sq-agents {
     container: sq-agents / inline-size;
   }
-  /* Below 916 px of page they read in one column: the title, the intro at full width, the Allow
-     agents card (or Activity's Show filter) under it, then Paired apps and Recent activity under
-     them. From that width up nothing moves. */
-  @container sq-agents (width < 916px) {
-    .sq-agents .sq-agents-header {
-      flex-direction: column;
-      align-items: stretch;
-    }
-    .sq-agents .sq-agents-lede {
-      max-width: none;
-    }
-    .sq-agents .sq-activity-filter {
-      align-self: flex-start;
-      max-width: 100%;
-    }
-    /* Recent activity follows Paired apps as one section follows another (activity.css's 36 px
-       lines it up beside them). */
-    .sq-agents .sq-agents-columns {
-      grid-template-columns: minmax(0, 1fr);
-      row-gap: var(--sq-space-6);
-    }
-    .sq-agents .sq-agents-column > .sq-activity {
-      margin-top: 0;
-    }
-    .sq-agents .sq-agents-master {
-      justify-content: space-between;
+  @container sq-agents (width < 760px) {
+    .sq-agents .sq-agents-points {
+      grid-template-columns: minmax(0, 320px);
     }
   }
   /* Below 516 px a paired app's control (or Resume) goes under its name and line, left aligned
