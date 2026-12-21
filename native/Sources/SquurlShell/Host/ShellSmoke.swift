@@ -482,6 +482,9 @@ public enum ShellSmoke {
                 "chip \(text(color["chip"])), \(text(color["row"])), red card "
                     + "\(text(color["shown"]))" + (late.isEmpty ? "" : ", timed out: \(late)"))
 
+            begin("following a renamed tag and a read that failed")
+            try await checkLiveData(host, check)
+
             // MF1: a file removed from the library while the page runs. The core notices it and
             // says so; the card shows the mark without being opened or the page reloaded, and
             // loses it once the file is put back.
