@@ -262,11 +262,12 @@
 }
 
 /* The missing mark is never covered (FX4 decision 10): the chip at rest sits 6 px to its right,
- * and the hover caption, under the mark, starts its words 6 px after it (one line or two). */
-.sq-grid-card[data-missing] .sq-card-source:not(.sq-grid-caption) {
+ * and the hover caption, under the mark, starts its words 6 px after it (one line or two). A
+ * words card has no mark (its words say it is missing: lane CD1), so its chips keep their place. */
+.sq-grid-card[data-missing]:where(:not([data-words])) .sq-card-source:not(.sq-grid-caption) {
   left: 44px;
   max-width: calc(100% - 54px);
 }
-.sq-grid-card[data-missing] .sq-grid-caption {
+.sq-grid-card[data-missing]:where(:not([data-words])) .sq-grid-caption {
   padding-left: 34px;
 }
