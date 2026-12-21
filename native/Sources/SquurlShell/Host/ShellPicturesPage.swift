@@ -375,7 +375,7 @@ extension ShellPictures {
             // system's pointer), clear of the stage's edges, brings them back as a person's would.
             window.dispatchEvent(new PointerEvent("pointermove", { clientX: 200, clientY: innerHeight / 2, bubbles: true }));
             const shown = await P.done();
-            if (!read) shown.note = "the Inspector was still working out the picture's palette or similar after 30 s";
+            if (!read) shown.note = "the Inspector was still working out the palette or the similar pictures after 30 s";
             return shown;
             """),
         "focus-note": body("return P.focus(I.note);"),
