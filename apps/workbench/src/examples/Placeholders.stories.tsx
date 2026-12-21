@@ -1,15 +1,11 @@
 import { snapToArtPixel } from "@squurl/dither";
 import { directions, schemes } from "@squurl/tokens";
-import { UiPlaceholder } from "@squurl/ui";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 
 const meta = { title: "Examples/Placeholders" } satisfies Meta;
 export default meta;
 
 type Story = StoryObj<typeof meta>;
-
-/** @squurl/ui placeholder, the only component that exists today. */
-export const UiLabel: Story = { render: () => <UiPlaceholder label="squurl" /> };
 
 /** @squurl/tokens lists; shows the scheme tokens resolve through the root attribute. */
 export const TokenLists: Story = {

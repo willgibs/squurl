@@ -55,8 +55,7 @@
     border-radius: var(--sq-radius-float);
     font: var(--sq-type-ui);
   }
-  .sq-popover-title,
-  .sq-overlay-label {
+  .sq-popover-title {
     margin: 0;
     font: var(--sq-type-label);
     color: var(--sq-text-secondary);
@@ -199,8 +198,7 @@
     border-radius: var(--sq-radius-float);
     pointer-events: auto;
   }
-  .sq-dialog-title,
-  .sq-sheet-title {
+  .sq-dialog-title {
     margin: 0;
     font: var(--sq-type-title);
     letter-spacing: var(--sq-type-title-tracking);
@@ -217,33 +215,7 @@
     margin-top: var(--sq-space-3);
   }
 
-  /* Sheet: the inspector recipe (§6), slid 16 px in from the right over --sq-dur-focus-open. */
-  .sq-sheet {
-    position: fixed;
-    top: 12px;
-    right: 12px;
-    bottom: 12px;
-    z-index: var(--sq-layer-modal);
-    display: flex;
-    flex-direction: column;
-    box-sizing: border-box;
-    width: var(--sq-inspector-width);
-    max-width: calc(100vw - 24px);
-    padding: 20px 20px 0;
-    overflow: auto;
-    border-radius: var(--sq-radius-float);
-    transition:
-      transform var(--sq-dur-focus-open) var(--sq-ease-travel),
-      opacity var(--sq-dur-focus-open) var(--sq-ease-travel);
-  }
-  .sq-sheet:focus-visible {
-    outline: none;
-  }
-  .sq-sheet[data-starting-style],
-  .sq-sheet[data-ending-style] {
-    opacity: 0;
-    transform: translateX(var(--sq-shift-panel));
-  }
+  /* The inspector recipe (§6): its head and its sections. */
   .sq-sheet-header {
     display: flex;
     align-items: flex-start;

@@ -135,13 +135,6 @@
   }
 
   /* §9 Switch: a true on/off with consequence. */
-  .sq-switch-field {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--sq-space-3);
-    font: var(--sq-type-ui);
-    color: var(--sq-text-primary);
-  }
   .sq-switch {
     position: relative;
     flex: none;
@@ -302,10 +295,5 @@
   .sq-swatch-button[data-preview~="focus"] {
     outline: none;
     box-shadow: var(--sq-focus-ring);
-  }
-  .sq-swatch-row {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px;
   }
 }

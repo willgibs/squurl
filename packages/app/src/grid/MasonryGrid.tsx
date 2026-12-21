@@ -270,7 +270,7 @@ function CardImpl<Id, R>(p: CardProps<Id, R>): ReactElement {
           {p.note.content}
         </span>
       ) : p.caption ? (
-        // The card recipe's source chip (§4), revealed by grid.css on hover or focus.
+        // The source chip (§4), revealed by grid.css on hover or focus.
         <span
           className="sq-glass sq-card-source sq-grid-caption"
           data-lines={p.captionLead ? "2" : undefined}

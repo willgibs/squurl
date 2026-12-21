@@ -64,6 +64,25 @@ test("the line, and days left on a card only while it is hovered", async ({ page
   await expect(caption.locator(".sq-grid-caption-line")).toHaveCount(0);
 });
 
+// Every backdrop-filter is a compositing layer, and a grid holds hundreds of cards.
+test("a card's hover chip blurs only while it shows", async ({ page }) => {
+  await open(page, "open");
+  const moved = await page.evaluate(() => window.__trashMock?.moved[0] ?? "");
+  const idx = (await grid(page)).rows.indexOf(moved);
+  const card = page.locator(`.sq-shell-grid [role='option'][data-idx='${idx}']`);
+  const blur = () =>
+    card.locator(".sq-grid-caption").evaluate((el) => {
+      const s = getComputedStyle(el) as CSSStyleDeclaration & { webkitBackdropFilter?: string };
+      return s.backdropFilter || s.webkitBackdropFilter || "";
+    });
+  await page.mouse.move(640, 790);
+  await expect.poll(blur).toBe("none");
+  await card.hover();
+  await expect.poll(blur).toContain("blur(30px)");
+  await page.mouse.move(640, 790);
+  await expect.poll(blur).toBe("none");
+});
+
 test("a card an agent moved names the app over its days left (board R13-2 w1)", async ({
   page,
 }) => {

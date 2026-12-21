@@ -1,4 +1,3 @@
-import { Switch as BaseSwitch } from "@base-ui/react/switch";
 import { Info, Lock, MoreHorizontal, Plus, Settings, Terminal, Trash2 } from "lucide-react";
 import { type ReactElement, type ReactNode, type RefObject, useId, useRef, useState } from "react";
 import { AgentMark } from "./AgentMark.tsx";
@@ -8,6 +7,7 @@ import { Dialog, DialogClose, DialogContent } from "./Dialog.tsx";
 import { MenuContent, MenuItem, Menu as MenuRoot, MenuSeparator, MenuTrigger } from "./Menu.tsx";
 import type { PairingLevel } from "./PairingPanel.tsx";
 import { SegmentedControl } from "./SegmentedControl.tsx";
+import { Switch } from "./Switch.tsx";
 import { cleanUntrustedText, tileLetter } from "./untrusted.ts";
 import { cx, Icon } from "./util.tsx";
 import { lastUsed, shortDate } from "./when.ts";
@@ -238,22 +238,15 @@ function MasterSwitch({
               : "Off disconnects every app at once"}
         </span>
       </span>
-      <BaseSwitch.Root
-        className="sq-unbutton sq-switch"
-        render={<button type="button" />}
-        nativeButton
+      <Switch
         checked={on}
         disabled={unavailable}
-        readOnly={turningOff}
+        busy={turningOff}
         aria-busy={turningOff || undefined}
-        onCheckedChange={(next: boolean) => {
-          if (!turningOff) onChange(next);
-        }}
+        onCheckedChange={onChange}
         aria-labelledby={`${id}-label`}
         aria-describedby={`${id}-desc`}
-      >
-        <BaseSwitch.Thumb className="sq-switch-thumb" />
-      </BaseSwitch.Root>
+      />
     </div>
   );
 }

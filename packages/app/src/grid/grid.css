@@ -208,9 +208,34 @@
   }
 }
 
+/* The source chip at a card's bottom left: the note at rest and the hover caption. In the
+ * components layer, with the glass recipe it is drawn on. */
+@layer components {
+  .sq-card-source {
+    position: absolute;
+    left: 10px;
+    bottom: 10px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    max-width: calc(100% - 20px);
+    height: 28px;
+    padding: 0 10px 0 8px;
+    box-sizing: border-box;
+    border-radius: 14px;
+    font: var(--sq-type-caption);
+    font-variant-numeric: var(--sq-numeric);
+    white-space: nowrap;
+  }
+  .sq-card-source > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
 /*
- * A card's hover caption (the Trash's days left, board R11-1 w1): the card recipe's source chip,
- * shown on hover or keyboard focus and never at rest. As in the recipe, its blur is off while it
+ * A card's hover caption (the Trash's days left, board R11-1 w1): the source chip above,
+ * shown on hover or keyboard focus and never at rest. Its blur is off while it
  * is hidden (every backdrop-filter is a layer, and a grid holds hundreds of cards).
  */
 .sq-grid-caption {

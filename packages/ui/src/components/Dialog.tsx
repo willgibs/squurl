@@ -1,9 +1,7 @@
 import { Dialog as BaseDialog } from "@base-ui/react/dialog";
-import { X } from "lucide-react";
 import type { ComponentProps, ReactElement, ReactNode } from "react";
 import { PopupLayer } from "../modal.ts";
-import { IconButton } from "./Button.tsx";
-import { cx, Icon } from "./util.tsx";
+import { cx } from "./util.tsx";
 
 const CONTROLS =
   "button, [href], input, select, textarea, summary, [tabindex], [contenteditable='true']";
@@ -45,10 +43,6 @@ export function holdTabInside(popup: HTMLElement | null): (() => void) | undefin
 /** Root: `open`, `defaultOpen`, `onOpenChange`. Modal: focus is trapped, Escape closes. */
 export function Dialog(props: ComponentProps<typeof BaseDialog.Root>): ReactElement {
   return <BaseDialog.Root {...props} />;
-}
-/** Pass your button through `render`. Focus returns to it when the dialog closes. */
-export function DialogTrigger(props: ComponentProps<typeof BaseDialog.Trigger>): ReactElement {
-  return <BaseDialog.Trigger {...props} />;
 }
 export function DialogClose(props: ComponentProps<typeof BaseDialog.Close>): ReactElement {
   return <BaseDialog.Close {...props} />;
@@ -107,57 +101,5 @@ export function DialogContent({
         </BaseDialog.Viewport>
       </BaseDialog.Portal>
     </PopupLayer.Provider>
-  );
-}
-
-export interface SheetContentProps {
-  title: string;
-  children?: ReactNode;
-  className?: string;
-}
-
-/**
- * A side sheet: the inspector recipe (§6) as a modal panel at the right, slid 16 px in. It is
- * modal, so it gets the scrim (recipes §14); an outside press or Escape closes it.
- */
-export function SheetContent({ title, children, className }: SheetContentProps): ReactElement {
-  return (
-    <PopupLayer.Provider value="modal">
-      <BaseDialog.Portal>
-        <BaseDialog.Backdrop className="sq-scrim" />
-        <BaseDialog.Popup
-          className={cx("sq-glass sq-sheet", className)}
-          data-shape="float"
-          ref={holdTabInside}
-        >
-          <div className="sq-sheet-header">
-            <BaseDialog.Title className="sq-sheet-title">{title}</BaseDialog.Title>
-            <BaseDialog.Close
-              render={
-                <IconButton label="Close" size={28} tone="on-glass">
-                  <Icon icon={X} />
-                </IconButton>
-              }
-            />
-          </div>
-          {children}
-        </BaseDialog.Popup>
-      </BaseDialog.Portal>
-    </PopupLayer.Provider>
-  );
-}
-
-export function SheetSection({
-  title,
-  children,
-}: {
-  title: string;
-  children: ReactNode;
-}): ReactElement {
-  return (
-    <section className="sq-sheet-section">
-      <h3>{title}</h3>
-      {children}
-    </section>
   );
 }

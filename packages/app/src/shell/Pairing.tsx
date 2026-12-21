@@ -2,11 +2,10 @@
 // request waits until the one shown is answered or closed. Escape closes without answering; the
 // request stays pending and comes back when the window next becomes active.
 import type { PairingRequest, PairingRequestID } from "@squurl/api/types";
-import type { CoreClient } from "@squurl/core-client";
 import type { PairingLevel, PairingStore } from "@squurl/data";
 import { cleanUntrustedText, PairingPanel } from "@squurl/ui";
 import { type ReactElement, useEffect, useRef, useState } from "react";
-import { usePairingSnapshot, usePairingStore } from "./pairingStore.ts";
+import { usePairingSnapshot } from "./pairingStore.ts";
 
 /**
  * While a request is shown, the list is read again this often (window visible only), so the
@@ -16,9 +15,8 @@ import { usePairingSnapshot, usePairingStore } from "./pairingStore.ts";
 export const PAIRING_RECHECK_MS = 2000;
 
 export interface PairingPromptProps {
-  client: CoreClient;
-  /** The shell's pairing store, shared with Settings; left out, the prompt makes its own. */
-  store?: PairingStore | null;
+  /** The shell's pairing store, shared with Settings; null until it exists. */
+  store: PairingStore | null;
   /** Shows a failure the app's usual way (a toast). */
   onError: (message: string) => void;
   /** Clock for the 500 ms arming; tests control it. */
@@ -30,14 +28,7 @@ function message(error: unknown): string {
   return String(error);
 }
 
-export function PairingPrompt({
-  client,
-  store: shared,
-  onError,
-  now,
-}: PairingPromptProps): ReactElement | null {
-  const own = usePairingStore(shared === undefined ? client : null);
-  const store = shared === undefined ? own : shared;
+export function PairingPrompt({ store, onError, now }: PairingPromptProps): ReactElement | null {
   const snap = usePairingSnapshot(store);
   // The request on screen. It stays set through the exit motion, so the panel never swaps one
   // app's name for another's while open: the next request opens a fresh panel.

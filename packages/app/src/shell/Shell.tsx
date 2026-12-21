@@ -3114,7 +3114,7 @@ export function Shell({
             toggleSamples: () => (samples.session ? samples.leave() : samples.open()),
           }}
         />
-        {PairingPrompt ? <PairingPrompt client={real} store={pairing} onError={toast} /> : null}
+        {PairingPrompt ? <PairingPrompt store={pairing} onError={toast} /> : null}
         <SettingsPart
           client={real}
           host={settingsHost}

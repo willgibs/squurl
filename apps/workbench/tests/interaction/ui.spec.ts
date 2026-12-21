@@ -166,15 +166,6 @@ test.describe("Dialog", () => {
     await expect(dialog).toBeHidden();
     await expect(trigger).toBeFocused();
   });
-
-  test("the sheet closes from its close button", async ({ page }) => {
-    await openStory(page, "ui-overlays--sheet-closed");
-    await page.getByRole("button", { name: "Inspect" }).click();
-    const sheet = page.getByRole("dialog", { name: "Form und Zeit" });
-    await expect(sheet).toBeVisible();
-    await sheet.getByRole("button", { name: "Close" }).press("Enter");
-    await expect(sheet).toBeHidden();
-  });
 });
 
 test.describe("Tooltip", () => {
@@ -266,26 +257,6 @@ test.describe("Toolbar", () => {
   });
 });
 
-test.describe("Card", () => {
-  // Every backdrop-filter is a compositing layer; a grid holds hundreds of cards.
-  test("the hover chips blur only while they show", async ({ page }) => {
-    await openStory(page, "ui-card--states-pale");
-    const card = page.getByLabel("Poster, Rest");
-    const chip = card.locator(".sq-card-actions");
-    const blur = () =>
-      chip.evaluate((el) => {
-        const s = getComputedStyle(el) as CSSStyleDeclaration & { webkitBackdropFilter?: string };
-        return s.backdropFilter || s.webkitBackdropFilter || "";
-      });
-    await page.mouse.move(0, 0);
-    await expect.poll(blur).toBe("none");
-    await card.hover();
-    await expect.poll(blur).toContain("blur(30px)");
-    await page.mouse.move(0, 0);
-    await expect.poll(blur).toBe("none");
-  });
-});
-
 test.describe("Stacking and overflow", () => {
   test("a toast raised during a dialog sits above the scrim and the dialog", async ({ page }) => {
     await openStory(page, "ui-overlays--toast-over-dialog");
@@ -325,10 +296,10 @@ test.describe("Stacking and overflow", () => {
 });
 
 test.describe("Modal surfaces", () => {
-  test("the sheet is modal and dims the stage with the scrim", async ({ page }) => {
-    await openStory(page, "ui-overlays--sheet-closed");
-    await page.getByRole("button", { name: "Inspect" }).click();
-    await expect(page.getByRole("dialog", { name: "Form und Zeit" })).toBeVisible();
+  test("a dialog dims the stage with the scrim", async ({ page }) => {
+    await openStory(page, "ui-overlays--dialog-closed");
+    await page.getByRole("button", { name: "Empty Trash…" }).click();
+    await expect(page.getByRole("dialog", { name: "Empty the Trash?" })).toBeVisible();
     await expect(page.locator(".sq-scrim")).toBeVisible();
   });
 });
@@ -347,10 +318,7 @@ test.describe("Tooltip group", () => {
 });
 
 test.describe("Reduce Transparency", () => {
-  test("glass, the glass button and the card chips become a solid surface", async ({
-    page,
-    browserName,
-  }) => {
+  test("glass and the glass button become a solid surface", async ({ page, browserName }) => {
     test.skip(browserName !== "chromium", "only Chromium can emulate the media feature");
     const cdp = await page.context().newCDPSession(page);
     await cdp.send("Emulation.setEmulatedMedia", {
@@ -363,9 +331,5 @@ test.describe("Reduce Transparency", () => {
     };
     await openStory(page, "ui-overlays--dialog-closed");
     expect(await page.getByRole("button", { name: "Empty Trash…" }).evaluate(look)).toEqual(solid);
-    await openStory(page, "ui-card--states-pale");
-    const card = page.getByLabel("Poster, Rest");
-    await card.hover();
-    expect(await card.locator(".sq-card-actions").evaluate(look)).toEqual(solid);
   });
 });
