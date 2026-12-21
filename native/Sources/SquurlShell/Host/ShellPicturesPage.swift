@@ -80,6 +80,46 @@ extension ShellPictures {
           for (let el = document.querySelector(".sq-grid"); el; el = el.parentElement) most = Math.max(most, el.scrollTop);
           return Math.round(most);
         };
+        // The grid keeps its place (lane GS1). `keeps` scrolls the grid down, makes a change and
+        // says how far the card first in view (the lowest index on screen) moved; "" if it stayed.
+        const grid = () => window.__squurlShell?.grid?.controller;
+        const yOf = (c, i) => (i >= 0 ? c.viewportRect(i)?.y ?? null : null);
+        const firstInView = (c) => {
+          let first = -1;
+          for (const i of c.visible) {
+            const r = c.viewportRect(i);
+            if (!r || r.y + r.h <= c.box.top || r.y >= c.box.top + c.viewportH) continue;
+            if (first < 0 || i < first) first = i;
+          }
+          return first;
+        };
+        const keeps = async (what, change) => {
+          const c = grid();
+          const s = c?.scroller;
+          if (!c || !s) return `${what}: no grid to scroll`;
+          const top = Math.min(c.viewportH, Math.round((s.scrollHeight - s.clientHeight) / 2));
+          if (top <= 0) return `${what}: the grid is too short to scroll`;
+          s.scrollTop = top;
+          await until(() => c.scrollTop === top, 2000);
+          await settle(2000);
+          const first = firstInView(c);
+          if (first < 0) return `${what}: no card in view`;
+          const id = c.rows.idAt(first);
+          const before = yOf(c, first);
+          await change();
+          await settle(4000);
+          const now = grid();
+          if (!now) return `${what}: the grid went`;
+          const y = yOf(now, now.rows.indexOf(id));
+          // At the end of the grid the scroll stops short, and the card with it.
+          const end = now.scroller && now.scroller.scrollTop >= now.scroller.scrollHeight - now.scroller.clientHeight - 1;
+          if (y !== null && (Math.abs(y - before) <= 2 || end)) return "";
+          return `${what} moved the card first in view ${y === null ? "out of the grid" : `${Math.round(y - before)} px`}`;
+        };
+        const toTop = async () => {
+          for (let el = document.querySelector(".sq-grid"); el; el = el.parentElement) el.scrollTop = 0;
+          await settle(2000);
+        };
         // The Debug app runs from a temporary folder, so app.info names a temporary place and
         // extension.browsers says blocked: every picture would show "Move Squurl to Applications".
         // The pictures show the app as it is in Applications: the page's client (the boot's test
@@ -131,8 +171,7 @@ extension ShellPictures {
           window.__picsShown = false;
           const away = scrolled();
           if (!away) return {};
-          for (let el = document.querySelector(".sq-grid"); el; el = el.parentElement) el.scrollTop = 0;
-          await settle(2000);
+          await toTop();
           return asked ? {} : { note: `the grid was ${away} px from its top before this state (put back)` };
         };
         // The focused view on one save: selected as Show in Squurl selects it, then opened.
@@ -157,7 +196,7 @@ extension ShellPictures {
           return r;
         };
         window.__pics = { emit, cmd, rpc, until, all, named, key, press, popped, setValue, settle, home, focus,
-          done, searchInput, place, scrolled };
+          done, searchInput, place, scrolled, grid, keeps, toTop };
         return "{}";
         """#
 
@@ -191,15 +230,29 @@ extension ShellPictures {
           const rest = s.samples.filter((x) => !x.lead);
           const lead = s.samples.filter((x) => x.lead);
           const restIds = await add(files(rest), "the sample pictures");
-          const dup = await P.rpc("items.add", { inputs: [{ kind: "file", path: s.duplicate }] });
-          ids.duplicateStatus = dup.outcomes[0]?.status;
-          [ids.note] = await add([{ kind: "note", text: s.note }], "a note");
-          [ids.link] = await add([{ kind: "url", url: s.link, title: s.linkTitle }], "a link with a title");
-          [ids.linkBare] = await add([{ kind: "url", url: s.linkBare }], "a link without a title");
-          [ids.pdf] = await add([{ kind: "file", path: s.pdf }], "a PDF");
-          [ids.file] = await add([{ kind: "file", path: s.unknown }], "a file of an unknown type");
-          [ids.removed] = await add([{ kind: "file", path: s.removed, title: "Lost original" }], "the save whose file is removed");
+          const total = () => P.grid()?.total ?? 0;
+          const restCount = restIds.filter(Boolean).length;
+          await P.until(() => total() >= restCount, 10000);
+          // New saves arrive at the top (lane GS1). With the grid scrolled down, what is in view
+          // stays where it was and they wait above; once back at its top, the next ones show.
+          const kept = await P.keeps("new saves arriving", async () => {
+            const dup = await P.rpc("items.add", { inputs: [{ kind: "file", path: s.duplicate }] });
+            ids.duplicateStatus = dup.outcomes[0]?.status;
+            [ids.note] = await add([{ kind: "note", text: s.note }], "a note");
+            [ids.link] = await add([{ kind: "url", url: s.link, title: s.linkTitle }], "a link with a title");
+            [ids.linkBare] = await add([{ kind: "url", url: s.linkBare }], "a link without a title");
+            [ids.pdf] = await add([{ kind: "file", path: s.pdf }], "a PDF");
+            [ids.file] = await add([{ kind: "file", path: s.unknown }], "a file of an unknown type");
+            [ids.removed] = await add([{ kind: "file", path: s.removed, title: "Lost original" }], "the save whose file is removed");
+          });
+          if (kept) findings.push(`${kept}, with the grid scrolled down`);
+          await P.toTop();
+          const before = total();
           const leadIds = await add(files(lead), "the lead pictures");
+          await P.until(() => total() >= before + leadIds.filter(Boolean).length, 10000);
+          await P.settle(4000);
+          const away = P.scrolled();
+          if (away) findings.push(`new saves arriving left the grid ${away} px from its top`);
           const idOf = new Map([...rest.map((x, i) => [x, restIds[i]]), ...lead.map((x, i) => [x, leadIds[i]])]);
           const pictures = s.samples.map((x) => idOf.get(x));
           ids.picture = pictures.find(Boolean);
@@ -277,14 +330,21 @@ extension ShellPictures {
             """)
     }
 
-    /// Another card size from the top of the grid; a grid that moves away from its top is noted.
+    /// Another card size, first from partway down the grid, where the card first in view stays
+    /// where it was, then from its top, where the grid stays and the picture is drawn (lane GS1).
+    /// Either move is noted.
     private static func cards(_ size: String) -> String {
         body(
             """
+            const kept = await P.keeps("the card size change", async () => P.cmd("cards.\(size)"));
+            P.cmd("cards.medium");
+            await P.settle(4000);
+            await P.toTop();
             P.cmd("cards.\(size)");
             const r = await P.done();
             const away = P.scrolled();
-            if (away) r.note = `the grid is ${away} px from its top after the card size changed`;
+            const notes = [kept, away ? `the grid is ${away} px from its top after the card size changed` : ""];
+            if (notes.some(Boolean)) r.note = notes.filter(Boolean).join("; ");
             return r;
             """)
     }
