@@ -318,7 +318,10 @@ test.describe("Tooltip group", () => {
 });
 
 test.describe("Reduce Transparency", () => {
-  test("glass and the glass button become a solid surface", async ({ page, browserName }) => {
+  test("glass, the glass button and the card chips become a solid surface", async ({
+    page,
+    browserName,
+  }) => {
     test.skip(browserName !== "chromium", "only Chromium can emulate the media feature");
     const cdp = await page.context().newCDPSession(page);
     await cdp.send("Emulation.setEmulatedMedia", {
@@ -331,5 +334,10 @@ test.describe("Reduce Transparency", () => {
     };
     await openStory(page, "ui-overlays--dialog-closed");
     expect(await page.getByRole("button", { name: "Empty Trash…" }).evaluate(look)).toEqual(solid);
+    // A real card's chip, in the Trash. Its ground only: grid.css still asks for the blur,
+    // which an opaque ground hides.
+    await openStory(page, "app-trash--open");
+    const chip = page.locator(".sq-grid-caption").first();
+    await expect(chip).toHaveCSS("background-color", solid.bg);
   });
 });
