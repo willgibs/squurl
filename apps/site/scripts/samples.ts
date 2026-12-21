@@ -22,6 +22,8 @@ export interface SamplePicture {
   credit?: string | null;
   licence: { field: string; value: string | boolean };
   read: string;
+  /** How long before the library opens it was added, in milliseconds: its place, newest first. */
+  age: number;
   width: number;
   height: number;
   /**
@@ -58,19 +60,6 @@ const COLLECTIONS: { name: string; theme: string; parent?: string }[] = [
   { name: "Dress", theme: "dress" },
 ];
 
-/**
- * Pictures kept off the demo's first frame and its collections' covers, where a scan's edge or a
- * mark would show: each is the oldest of its collection, or of the Inbox when unfiled.
- */
-export const KEPT_BACK: readonly string[] = [
-  "met-813076",
-  "met-267087",
-  "met-824488",
-  "cma-445581",
-  "met-854659",
-  "met-448906",
-];
-
 /** Words in a medium or classification, and the tag each gives; the first three distinct win. */
 const TAGS: [words: string[], tag: string][] = [
   [["woodblock"], "woodblock"],
@@ -103,21 +92,6 @@ const TAGS: [words: string[], tag: string][] = [
   [["enamel"], "enamel"],
 ];
 
-/** The pictures were added over this long before the library opens, whenever that is. */
-const SPREAD = 90 * 86_400_000;
-
-/** A small fixed-seed generator (mulberry32), so the library is the same on every run. */
-function random(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
 /** The museum's title, cut at the last space at or before 80 characters, with "…" added. */
 export function cutTitle(title: string): string {
   if (title.length <= 80) return title;
@@ -139,38 +113,15 @@ function tagsOf(p: SamplePicture): string[] {
 
 /** The demo's library: what MockOptions.library takes, each item also naming its picture. */
 export function buildLibrary(pictures: SamplePicture[]) {
-  const r = random(2026_12_08);
-  const shuffled = pictures
-    .map((p) => ({ p, key: r() }))
-    .sort((a, b) => a.key - b.key)
-    .map(({ p }) => p);
-  const filed = (p: SamplePicture) => COLLECTIONS.some((c) => c.theme === p.theme);
-  // The unfiled (the Inbox) take the smallest ages, so the Inbox shows the newest saves.
-  const order = [...shuffled.filter(filed), ...shuffled.filter((p) => !filed(p))];
-  const ages = order.map(() => Math.ceil(SPREAD - r() * SPREAD)).sort((a, b) => b - a);
-  // A picture kept back takes the greatest age of its collection (or of the Inbox); the others
-  // each move one place newer, so their order holds.
-  const group = (p: SamplePicture) => COLLECTIONS.find((c) => c.theme === p.theme)?.name ?? "";
-  for (const id of KEPT_BACK) {
-    const at = order.findIndex((p) => p.id === id);
-    if (at < 0) continue;
-    const kin = order
-      .map((_, i) => i)
-      .filter((i) => group(order[i] as SamplePicture) === group(order[at] as SamplePicture))
-      .sort((x, y) => (ages[x] as number) - (ages[y] as number));
-    const given = kin.map((i) => ages[i] as number);
-    [...kin.filter((i) => i !== at), at].forEach((i, k) => {
-      ages[i] = given[k] as number;
-    });
-  }
-  const items = order.map((p, i) => {
+  const oldestFirst = [...pictures].sort((a, b) => b.age - a.age);
+  const items = oldestFirst.map((p) => {
     const collection = COLLECTIONS.find((c) => c.theme === p.theme);
     const tags = tagsOf(p);
     return {
       file: p.id,
       title: cutTitle(p.title),
       ...(p.maker ? { author: p.maker.slice(0, 200) } : {}),
-      age: ages[i] as number,
+      age: p.age,
       width: p.width,
       height: p.height,
       sourceUrl: p.page,

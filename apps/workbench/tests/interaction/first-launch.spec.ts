@@ -455,10 +455,10 @@ async function museum(page: Page, size = "medium"): Promise<void> {
     `/iframe.html?id=${story("samples-museum")}&viewMode=story&args=size:${size}&globals=scheme:light`,
   );
   await expect(note(page)).toBeVisible();
-  await expect.poll(() => total(page)).toBe(184);
+  await expect.poll(() => total(page)).toBe(177);
 }
 
-test("the museum samples: 184 works; one opens on its full file, after Leave and Try again too", async ({
+test("the museum samples: 177 works; one opens on its full file, after Leave and Try again too", async ({
   page,
 }) => {
   await museum(page);
@@ -471,7 +471,7 @@ test("the museum samples: 184 works; one opens on its full file, after Leave and
   // The person's library is empty again: the start returns.
   await expect(start(page)).toBeVisible();
   await trySamples(page);
-  await expect.poll(() => total(page)).toBe(184);
+  await expect.poll(() => total(page)).toBe(177);
   await openAndClose(page, 4);
   // The Inbox draws the grid lined (a remount): a sample still opens.
   await page.locator(".sq-rail-row", { hasText: "Inbox" }).first().click();
