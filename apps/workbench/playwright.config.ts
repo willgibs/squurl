@@ -32,6 +32,9 @@ export default defineConfig({
   snapshotDir: "./baselines",
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
+  // GitHub's Macs have three cores, and one page with its browser keeps more than one of them busy:
+  // three at a time doubled every test's own time, and tests with real deadlines missed them.
+  ...(process.env.CI ? { workers: 2 } : {}),
   reporter: [["list"]],
   expect: {
     toHaveScreenshot: SCREENSHOT,

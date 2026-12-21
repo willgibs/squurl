@@ -21,6 +21,7 @@ It is a showcase of product design as much as a tool, so how a thing looks, move
 - The stories run on a mock core, which has hidden real defects before: every note and link once drew blank in the app while all its pictures passed. If a change depends on what the core sends, run it for real with `just smoke`, or look at it with `just pictures` (the app's window in its main states).
 - For anything people see, look at it: light and dark, narrow and wide, with awkward data (long, empty, missing, a great many). Put pictures in the pull request.
 - Run the tests for what you changed as you go, and the full checks once, at the end. A test that fails is a failure: find the cause rather than retrying, sleeping or skipping, and fix a flaky test where it is flaky.
+- A pull request runs on GitHub's Macs the checks its files can affect; `just checks` names them (`scripts/checks.ts` is the map). Each is a `just` recipe, and a pass here counts the same. A job that got no machine has not run, which is not a pass.
 - Builds and browser tests are heavy and share the machine with other sessions, so run them through `scripts/slot`, wrapping only the outermost command.
 
 ## On this Mac

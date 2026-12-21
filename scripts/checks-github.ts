@@ -1,0 +1,122 @@
+// How the checks of scripts/checks.ts run on GitHub's Macs (.github/workflows/checks.yml), and how a
+// run is read back. Both halves are here because they agree on names: a job is named after the
+// checks it holds ("ui-snap + site-test") and runs each in a step named
+// `just <check>`.
+//
+//   <checks, one per line> | node scripts/checks-github.ts jobs
+//     the jobs as JSON, for the workflow's matrix
+//   gh api "repos/{owner}/{repo}/actions/runs/<id>/jobs?filter=all&per_page=100" | node scripts/checks-github.ts results
+//     one line per check the run was asked for: "<check> <state> <why, and where>"
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { CHECKS, type Check } from "./checks.ts";
+
+/**
+ * Which checks share a machine. A landing waits for the first two, side by side. The rest run on main,
+ * where few and long is better than many and short: each job has to win a machine (at most five at
+ * once, and at times none for a quarter of an hour) and spends its first minutes setting up.
+ */
+const MACHINES: readonly (readonly Check[])[] = [
+  ["swift"],
+  ["smoke"],
+  ["ui-test"],
+  ["ui-snap", "site-test", "extension-real", "test-scripts"],
+];
+
+export interface MatrixJob {
+  name: string;
+  checks: Check[];
+}
+
+export function jobsFor(needed: readonly string[]): MatrixJob[] {
+  return MACHINES.map((held) => held.filter((c) => needed.includes(c)))
+    .filter((checks) => checks.length > 0)
+    .map((checks) => ({ name: checks.join(" + "), checks }));
+}
+
+/** What GitHub's API says of a run of checks.yml; only what is read here. */
+export interface Run {
+  id: number;
+  event: string;
+  head_sha: string;
+  display_title: string;
+}
+
+/** The commit a run tested. One started by hand says so in its name, which nothing else sets. */
+export function testedCommit(run: Run): string {
+  const named = /^checks on ([0-9a-f]{40})$/.exec(run.display_title)?.[1];
+  return (run.event === "workflow_dispatch" && named) || run.head_sha;
+}
+
+/** What GitHub's jobs API says of a job; only what is read here. */
+export interface Job {
+  name: string;
+  status: string;
+  conclusion: string | null;
+  run_attempt: number;
+  runner_id: number | null;
+  html_url: string;
+  steps: { name: string; status: string; conclusion: string | null }[];
+}
+
+/** `not-run` is every way to end without an answer: no machine, a cancelled run, a failed set-up. */
+export type State = "passed" | "failed" | "not-run" | "running" | "waiting";
+export interface Result {
+  check: Check;
+  state: State;
+  detail: string;
+}
+
+function stateIn(job: Job, check: Check): { state: State; detail: string } {
+  const step = job.steps.find((s) => s.name === `just ${check}`);
+  // The step's own answer, whatever became of the job around it.
+  if (step?.conclusion === "success") return { state: "passed", detail: "" };
+  if (step?.conclusion === "failure") return { state: "failed", detail: "" };
+  if (job.status !== "completed") {
+    return job.status === "in_progress"
+      ? { state: "running", detail: "" }
+      : { state: "waiting", detail: "for a machine" };
+  }
+  if (!job.runner_id) return { state: "not-run", detail: "it never got a machine" };
+  const broken = job.steps.find((s) => s.conclusion === "failure" && !s.name.startsWith("just "));
+  if (broken) return { state: "not-run", detail: `the job stopped at "${broken.name}"` };
+  return {
+    state: "not-run",
+    detail: `the job ended first (${job.conclusion ?? "no reason given"})`,
+  };
+}
+
+/**
+ * What a run says of each check it was asked for. A failure stands even when the job was started
+ * again and then passed: the files are the same, so the second answer only says the test is
+ * unreliable. A job that never ran may be started again, and then its newest attempt counts.
+ */
+export function results(jobs: readonly Job[]): Result[] {
+  return CHECKS.flatMap((check) => {
+    const attempts = jobs
+      .filter((job) => job.name.split(" + ").includes(check))
+      .sort((a, b) => b.run_attempt - a.run_attempt);
+    const [newest] = attempts;
+    if (!newest) return [];
+    const failed = attempts.find((job) => stateIn(job, check).state === "failed");
+    const job = failed ?? newest;
+    const { state, detail } = stateIn(job, check);
+    const again =
+      job === newest ? "" : `on attempt ${job.run_attempt}, which a later one does not undo`;
+    return [{ check, state, detail: [detail || again, job.html_url].filter(Boolean).join(": ") }];
+  });
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const mode = process.argv[2];
+  const input = readFileSync(0, "utf8");
+  if (mode === "jobs") {
+    console.log(JSON.stringify(jobsFor(input.split(/\s+/))));
+  } else if (mode === "results") {
+    const { jobs } = JSON.parse(input) as { jobs: Job[] };
+    for (const r of results(jobs)) console.log(`${r.check} ${r.state} ${r.detail}`);
+  } else {
+    console.error("usage: node scripts/checks-github.ts jobs|results < input");
+    process.exit(2);
+  }
+}

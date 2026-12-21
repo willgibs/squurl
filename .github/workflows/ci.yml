@@ -5,9 +5,15 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
+  # The release check runs it beside everything else, on the commit it names (checks.yml).
+  workflow_call:
+    inputs:
+      commit:
+        type: string
+        required: true
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ inputs.commit || github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -23,12 +29,13 @@ jobs:
     # on a private one, the squash of a pull request just checked would pay for the same tree twice.
     if: >-
       github.event.pull_request.draft != true &&
-      (github.event_name == 'pull_request' || github.event.repository.visibility == 'public')
+      (github.event_name != 'push' || github.event.repository.visibility == 'public')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ inputs.commit }}
           fetch-depth: 0
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
@@ -43,20 +50,9 @@ jobs:
           curl -sSfL "https://github.com/casey/just/releases/download/${JUST_VERSION}/just-${JUST_VERSION}-x86_64-unknown-linux-musl.tar.gz" | tar -xz -C "$RUNNER_TEMP/bin" just
           curl -sSfL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" | tar -xz -C "$RUNNER_TEMP/bin" gitleaks
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
-      - name: API drift check (generated code matches the Zod schemas)
-        run: node packages/api/codegen/main.ts --check
-      - name: Third-party notices are current and every license is allowed
-        run: node scripts/notices.mjs --check
-      - name: Every tracked picture, video and font has a provenance line
-        run: node scripts/provenance-check.mjs
-      - name: No tracked file holds a raw invisible character
-        run: node scripts/invisible-chars.mjs
-      - name: Every icon file is made from brand/icon/ (`just icons`)
-        run: node scripts/icons.ts --check
-      - run: pnpm exec biome check .
-      - run: pnpm run typecheck
+      # The recipe a Mac's `just lint` starts with, so the two cannot drift. Swift's lint needs a Mac:
+      # it is part of `just swift` (checks.yml).
+      - run: just lint-js
       - run: pnpm test
       - run: pnpm build
-      - run: node scripts/parity.mjs
-      - name: Secret scan
-        run: gitleaks detect --no-banner --redact
+      - run: just parity

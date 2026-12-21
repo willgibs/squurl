@@ -1,0 +1,214 @@
+name: checks
+# A run started by hand names the commit it tests, which need not be its branch's newest.
+run-name: ${{ github.event_name == 'workflow_dispatch' && format('checks on {0}', inputs.commit || github.sha) || '' }}
+
+# The checks that need a Mac, as the same `just` recipes a person runs; a pass in either place counts.
+# scripts/checks.ts maps changed files to checks, so nothing runs that a change cannot affect.
+#
+# - A pull request runs what its landing waits for: the Swift tests and smoke.
+# - Main runs the rest (interaction tests, pictures, site, extension) after a landing, over whatever
+#   landed since each last passed (scripts/main-checks.ts). One run at a time: a landing that arrives
+#   meanwhile waits, the newest replacing the one before it, and the next run covers them together.
+#   It informs: a red one names the landings it covers and stops none.
+# - By hand (Actions > checks > Run workflow): any of them, on any commit. The release check is `all`
+#   on the release's exact commit (`just release-check`), with ci.yml beside it, and must be green.
+#
+# macOS minutes cost ten times as much on a private repository, so while it is private only runs
+# started by hand do anything.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      checks:
+        description: "Which checks, separated by spaces, or `all`: the release check"
+        default: all
+      commit:
+        description: "The commit to test, in full; empty: the newest of the branch chosen above"
+
+concurrency:
+  group: checks-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+  actions: read
+
+defaults:
+  run:
+    shell: bash # with pipefail, which the default leaves out
+
+env:
+  # The commit itself, not GitHub's merge of it with main: what passed is then exactly its tree.
+  COMMIT: ${{ github.event.pull_request.head.sha || inputs.commit || github.sha }}
+
+jobs:
+  plan:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.pull_request.draft != true && github.event.repository.visibility == 'public')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      jobs: ${{ steps.plan.outputs.jobs }}
+    steps:
+      # Every commit, but only the files the map reads: the whole tree holds a thousand pictures.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.COMMIT }}
+          fetch-depth: 0
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.nvmrc
+            /scripts/
+            /packages/app/
+            package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - name: Decide what to run
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          ASKED: ${{ inputs.checks }}
+        run: |
+          case "$EVENT" in
+            pull_request) checks=$(git diff --name-only --no-renames "$BASE...HEAD" | node scripts/checks.ts) ;;
+            push)
+              node scripts/main-checks.ts | tee -a "$GITHUB_STEP_SUMMARY"
+              checks=$(node scripts/main-checks.ts due) ;;
+            workflow_dispatch) if [ "$ASKED" = all ]; then checks=$(node scripts/checks.ts all); else checks=$ASKED; fi ;;
+          esac
+          jobs=$(node scripts/checks-github.ts jobs <<< "$checks")
+          echo "jobs=$jobs" >> "$GITHUB_OUTPUT"
+          echo "To run:" ${checks:-nothing that needs a Mac} | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # The release check is whole: what a pull request proves on Linux too.
+  web:
+    if: github.event_name == 'workflow_dispatch' && inputs.checks == 'all'
+    uses: ./.github/workflows/ci.yml
+    with:
+      commit: ${{ inputs.commit || github.sha }}
+
+  mac:
+    needs: plan
+    if: needs.plan.outputs.jobs != '[]'
+    # The macOS the baselines are drawn on: another one draws text differently.
+    runs-on: macos-26
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        job: ${{ fromJSON(needs.plan.outputs.jobs) }}
+    # scripts/checks-github.ts reads a run back by these names and by the steps named `just <check>`.
+    name: ${{ matrix.job.name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.COMMIT }}
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - name: Install the native tools
+        run: brew install just xcodegen gitleaks
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: 1
+      # Browsers too, so that a download that breaks is a check that did not run, not one that failed.
+      - name: Install packages and browsers
+        id: ready
+        run: |
+          pnpm install --frozen-lockfile
+          if [ "${{ matrix.job.name }}" != swift ] && [ "${{ matrix.job.name }}" != smoke ]; then
+            pnpm exec playwright install webkit chromium
+          fi
+
+      # Each check is one step, and runs also when the one before it in the same job failed. Its limit is
+      # about twice a good run. These Macs are virtual, where the app writes its previews as JPEG and PNG:
+      # that they are HEIC on a real one is a test only a real Mac can pass (PipelineTests).
+      - name: just swift
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' && contains(matrix.job.checks, 'swift') }}
+        timeout-minutes: 25
+        run: .github/watch.sh just swift
+        env:
+          # Three cores: side by side, the Swift tests that work a processor hard (a debug build of
+          # image and vector code) hold all three, and those with real deadlines (a hello within ten
+          # seconds, a probe's limit) miss them. One at a time, each test has the machine.
+          SQUURL_SWIFT_TEST_FLAGS: --no-parallel
+          # A crash prints the stack of every thread, so the log names the test that crashed. For
+          # this step alone: the system's own Swift tools answer it with a line on stderr.
+          SWIFT_BACKTRACE: enable=yes
+      - name: just smoke
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' && contains(matrix.job.checks, 'smoke') }}
+        timeout-minutes: 25
+        run: .github/watch.sh just smoke
+      - name: just ui-test
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' && contains(matrix.job.checks, 'ui-test') }}
+        timeout-minutes: 50
+        run: just ui-test
+      - name: just ui-snap
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' && contains(matrix.job.checks, 'ui-snap') }}
+        timeout-minutes: 40
+        run: just ui-snap
+      - name: just site-test
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' && contains(matrix.job.checks, 'site-test') }}
+        timeout-minutes: 15
+        run: just site-test
+      - name: just extension-real
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' && contains(matrix.job.checks, 'extension-real') }}
+        timeout-minutes: 15
+        run: just extension-real
+      - name: just test-scripts
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' && contains(matrix.job.checks, 'test-scripts') }}
+        timeout-minutes: 5
+        run: just test-scripts
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: failed pictures and traces (${{ strategy.job-index }})
+          path: |
+            apps/workbench/.ui-out/results
+            apps/site/test-results
+            apps/extension/test-results
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # One line per check. GitHub shows a job that never got a machine as cancelled; here it reads
+  # "not-run", and this job is red until every check that was asked for has passed.
+  result:
+    needs: [plan, web, mac]
+    if: ${{ always() && needs.plan.result == 'success' && needs.plan.outputs.jobs != '[]' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.COMMIT }}
+          fetch-depth: 0
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.nvmrc
+            /scripts/
+            /packages/app/
+            package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - name: What passed, failed and did not run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WEB: ${{ needs.web.result }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?filter=all&per_page=100" > jobs.json
+          node scripts/checks-github.ts results < jobs.json | tee results.txt
+          sed 's/^/- /' results.txt >> "$GITHUB_STEP_SUMMARY"
+          # On main, a red check also names the landings it covers.
+          if [ "$GITHUB_EVENT_NAME" = push ]; then node scripts/main-checks.ts | tee -a "$GITHUB_STEP_SUMMARY"; fi
+          if [ "$WEB" != skipped ]; then echo "- web $WEB" | tee -a "$GITHUB_STEP_SUMMARY"; fi
+          [ -s results.txt ] && ! grep -qv '^[a-z-]* passed ' results.txt && [[ "$WEB" =~ ^(skipped|success)$ ]]
