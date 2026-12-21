@@ -2,7 +2,8 @@
 // order, largest share first, each a 40 px swatch over its hex. A click copies the value and says
 // so under the swatch for 1.5 s; the right-click menu (or the grid's keys for a menu, Shift+F10
 // and the menu key) has Copy and, where the window can search by color (round 14), "Show items
-// of this color". Shown only once the picture has been read and has a palette.
+// of this color". Shown once the picture has been read and has a palette; while it is being read,
+// PaletteWaiting holds the row's place (looks pass 2, fault 7).
 import type { PaletteEntry, RGB24 } from "@squurl/api/types";
 import { Menu, MenuContent, MenuItem, Tooltip, useToast } from "@squurl/ui";
 import { type CSSProperties, type ReactElement, useEffect, useRef, useState } from "react";
@@ -13,6 +14,31 @@ import { paletteCaption, paletteValue } from "./paletteValue.ts";
 const COPIED_MS = 1500;
 
 type Anchor = Element | { getBoundingClientRect(): DOMRect };
+
+/** The swatches a row of five draws while the picture is read: blank blocks, captions kept. */
+const WAITING = [0, 1, 2, 3, 4];
+
+/**
+ * The Palette row while its picture is being read: five blank swatches at the row's final height
+ * (a block and an empty caption line each), so nothing below moves when the colors arrive. Quiet:
+ * no motion, no words. A pending picture is at rest (no `data-settling`): the reading is the core's
+ * work and may take a while.
+ */
+export function PaletteWaiting(): ReactElement {
+  return (
+    <section className="sq-sheet-section" aria-busy="true" data-waiting="">
+      <h3>Palette</h3>
+      <div className="sq-shell-palette" aria-hidden="true">
+        {WAITING.map((i) => (
+          <span key={i} className="sq-swatch">
+            <span className="sq-swatch-block sq-shell-waiting-block" />
+            <span className="sq-swatch-hex">{"\u00a0"}</span>
+          </span>
+        ))}
+      </div>
+    </section>
+  );
+}
 
 export function InspectorPalette({
   itemId,

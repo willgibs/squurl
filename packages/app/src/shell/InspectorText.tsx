@@ -1,8 +1,9 @@
 // The Inspector's "Text in Picture" (round 12, board 2): the text Squurl read in a picture, as
 // recognized, line breaks kept, stopping after five lines with "Show All · n words". Copy puts all
-// of it on the clipboard. While a still picture is being read, one muted line says so; with no
-// text, or when reading failed, there is no section. The text comes from outside: it is shown as
-// text only (never markup, never a link), with its own direction, apart from the interface's.
+// of it on the clipboard. The section appears only once some text has been found (looks pass 2,
+// fault 7): while a picture is being read, with no text, or when reading failed, there is no
+// section, so no line shows and then goes. The text comes from outside: it is shown as text only
+// (never markup, never a link), with its own direction, apart from the interface's.
 import type { Item } from "@squurl/api/types";
 import type { ImageTextStore, ImageTextValue } from "@squurl/data";
 import { Icon, Tooltip, useToast } from "@squurl/ui";
@@ -49,14 +50,6 @@ export function InspectorText({
   // no text: no section.
   const shown = useMemo(() => (value ? shownText(value.text) : ""), [value]);
   if (value && shown) return <TextSection key={item.id} value={value} shown={shown} />;
-  if (item.analysis === "pending" && item.kind === "image") {
-    return (
-      <section className="sq-sheet-section">
-        <h3>Text in Picture</h3>
-        <p className="sq-shell-text-muted">Reading the text in this picture…</p>
-      </section>
-    );
-  }
   return null;
 }
 

@@ -366,7 +366,13 @@ extension ShellPictures {
               return P.done(false, "not drawn: the Inspector sits beside the picture at this width and cannot be closed (round 15, option B), so focus-picture shows it");
             }
             P.cmd("focus.inspector");
-            return P.done(await P.until(() => P.all("[class*=inspector]").length, 4000), "the Inspector did not open");
+            if (!(await P.until(() => P.all("[class*=inspector]").length, 4000))) return P.done(false, "the Inspector did not open");
+            // Drawn once the picture has been read: its Palette and Similar no longer hold blank
+            // places (aria-busy), and the text found in it has come (looks pass 2, fault 7).
+            const read = await P.until(() => !P.all("[class*=inspector] [aria-busy=true]").length, 30000);
+            const r = await P.done();
+            if (!read) r.note = "the Inspector was still working out the picture's palette or similar after 30 s";
+            return r;
             """),
         "focus-note": body("return P.focus(I.note);"),
         "focus-link": body("return P.focus(I.link);"),

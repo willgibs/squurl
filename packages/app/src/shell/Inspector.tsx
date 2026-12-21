@@ -29,7 +29,7 @@ import {
 import { addedWords, fileWords, hasLength, kindWords, lengthWords, sizeWords } from "./details.ts";
 import { useDraft, useGrow } from "./draft.ts";
 import { InspectorCollections } from "./InspectorCollections.tsx";
-import { InspectorPalette } from "./InspectorPalette.tsx";
+import { InspectorPalette, PaletteWaiting } from "./InspectorPalette.tsx";
 import { InspectorSimilar, type SimilarSource } from "./InspectorSimilar.tsx";
 import { InspectorTags } from "./InspectorTags.tsx";
 import { InspectorText } from "./InspectorText.tsx";
@@ -386,6 +386,8 @@ export function Inspector({
         {item ? <InspectorText item={item} texts={imageTexts} /> : null}
         {item && palette ? (
           <InspectorPalette itemId={item.id} palette={palette} onShowColor={onShowColor} />
+        ) : item?.analysis === "pending" ? (
+          <PaletteWaiting />
         ) : null}
         {item && similar ? <InspectorSimilar item={item} source={similar} /> : null}
         {item ? <Details item={item} onReveal={onReveal} fileMissing={fileMissing} /> : null}
