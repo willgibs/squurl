@@ -194,8 +194,7 @@ export function Home(): ReactElement {
           id="privacy"
           eyebrow="Privacy"
           title="Your library stays on your Mac"
-          // WAITING: UP1 (the update check, and the setting that turns it off).
-          text="There is nothing to sign up for and nothing to pay. Your library, its search and its color index live on your Mac. On its own, Squurl only checks for an update once a day, and you can turn that off."
+          text="There is nothing to sign up for and nothing to pay. Your library, its search and its color index live on your Mac. On its own, Squurl only looks for an update once a day and downloads it, and you can turn that off."
         >
           <PrivacyFragment />
         </Chapter>

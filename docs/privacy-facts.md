@@ -1,21 +1,59 @@
-# Privacy facts: every network call
+# Privacy facts
 
-What Squurl, its helpers and the extension can send over a network, with the code that does it and what starts it. The site's privacy page is written from this list. It lists calls, not intentions: if code makes a new one, this file changes in the same change.
+Every way Squurl, its helpers and its Chrome extension can reach a network, with the code that does it. The site's privacy page is written from this page. It lists what the code does, not what it means to do: code that opens a new way out changes this page in the same change.
 
-Squurl has no account, no server of its own, no analytics and no telemetry. Your library, search index and agent log stay on your Mac.
+`scripts/privacy-facts.test.ts` holds it to that. It fails when a name cited here is no longer in the file beside it, and when a file that can reach a network is not cited here.
 
-| # | Call | Code | Starts with | Automatic |
-| --- | --- | --- | --- | --- |
-| 1 | One HTTP GET for each address you save a picture, video or page from, to the address's own site | `native/Sources/SquurlCore/Core.swift:151` (the request), `native/Sources/SquurlCore/Fetcher.swift:215` (follows redirects, limits size), `native/Sources/SquurlCore/NetworkTransport.swift:84` (the connection) | A person (paste, drop, the Chrome extension's menu items, the `squurl` command line), or an agent's `add` request. Nothing else saves by address | No |
-| 2 | A link you click in the interface opens in your default browser; Squurl only hands the address to macOS | `native/Sources/SquurlShell/Host/ShellHost.swift:245` (a clicked link) and `:257` (a link that asks for a new window), `native/Sources/SquurlShell/Native/HostCommands.swift:133` (`shell.openExternal`) and `:21` (the hand-off to macOS) | A person's click on a link | No |
-| 3 | The update check: one HTTP GET of `https://squurl.com/appcast.xml`, the signed feed; when it names a newer Squurl, one GET of that update's file from the address the feed names. What is sent: the request line with no query, and the headers `Host`, `Accept`, `Accept-Language` (your Mac's language list), `Accept-Encoding`, `Connection` and `User-Agent: Squurl/<version> Sparkle/2.10.1` (measured by `just update-test` on the Debug app, which says `Squurl Debug/0.9 Sparkle/2.10.1`). No identifier, no system profile, no cookie. A check that finds nothing makes exactly that one request. To squurl.com, and for the file the address in the signed feed | `native/App/Info.plist:96` (the feed, the daily interval, the signature rules), `native/Sources/SquurlShell/Updates/SparkleEngine.swift:39` (no parameters and no profile) and `:32` (a check on request), `native/App/Sources/AppDelegate.swift:198` (never started without the update key, from a disk image or a temporary folder, or in the checks' runs), Sparkle 2.10.1 (the request itself) | The app, once a day while Settings' automatic check is on, and a person's "Check Now" or "Check for Updates…" | Yes: the only automatic call |
+Squurl has no account, no analytics and no telemetry. The library, its search index and the record of what agents did are files in the library's folder on this Mac, `~/Pictures/Squurl` (`LibraryChoice.defaultLibrary` in `native/Sources/SquurlShell/Library/LibraryLocation.swift`).
 
-## Not network calls, listed so nobody has to wonder
+## Requests Squurl makes
 
-- **The interface.** The app loads its bundled interface through its own `squurl-app` scheme (`native/Sources/SquurlShell/Host/ShellHost.swift:98`, `:299`, `:311`). The page's policy allows scripts, images, video and `fetch` only from itself and `squurl-media:`, and no network (`native/Sources/SquurlShell/BRIDGE.md`, the Content-Security-Policy bullet). In a development build only, the interface may load from a local server at `localhost:5173` (`native/Sources/SquurlShell/Host/ShellConfiguration.swift:6`).
-- **Animated pictures.** `fetch(src)` in `packages/app/src/shell/FocusPlayer.tsx:581` reads a picture from the app's own `squurl-media:` scheme (a file in your library), never the internet.
-- **The Chrome extension** (`apps/extension/wxt.config.ts:52`) asks for `activeTab`, `contextMenus`, `nativeMessaging` and `storage`, and no host permissions. It makes no request of its own: it hands the address to the app through the native messaging host, and the app's call 1 does the fetching.
-- **Agents (MCP) and the command line** reach the app over a local socket on your Mac (`native/Sources/SquurlIPC`, `native/Sources/SquurlMCP`). Agent access is off until you turn it on. An agent that asks Squurl to save an address causes call 1, with extra checks: for any caller other than the app itself, a name that resolves to a private or local address is refused (`native/Sources/SquurlCore/Handlers.swift:228`, `guarded`).
-- **Search, tags and analysis** run on the device with Apple's frameworks (`native/Sources/SquurlIntelligence`, `SquurlSearch`); nothing in them makes a request.
+There are two.
 
-Calls with a person or an agent behind them: 2 of 3. Automatic: one, the update check, which can be turned off (and which no build makes until the update key is set).
+### 1. The update check
+
+- **What.** One GET of `https://squurl.com/appcast.xml`, the signed list of versions. When it names a newer Squurl, one GET of that version's file, from the address in the list. The file is checked against the update key before it is opened and is installed when Squurl quits.
+- **What starts it.** Squurl itself, once a day, while Settings' automatic check is on. Also a person, with Check Now or Check for Updates…. With the automatic check off, nothing is asked or downloaded until the person does.
+- **What is sent.** The request, with no query, and these headers: `Host`, `Accept`, `Accept-Language` (the languages set on this Mac), `Accept-Encoding`, `Connection` and `User-Agent`, which holds Squurl's version and `Sparkle/2.10.1`. No identifier, no description of the Mac. `just update-test` prints the request a Debug app sends to a server on the same Mac.
+- **Who sees it.** The host of squurl.com, and for the file, GitHub, where `just release` puts it.
+- **When it never happens.** In a build without an update key, which is every build but a release, in an app run from a disk image or a temporary folder, and in the automated checks.
+
+Code: `SUFeedURL`, `SUScheduledCheckInterval`, `SUAutomaticallyUpdate`, `SURequireSignedFeed` and `SUVerifyUpdateBeforeExtraction` in `native/App/Info.plist`; `SparkleEngine.feedParameters` and `AppUpdates.offReason` in `native/Sources/SquurlShell/Updates/SparkleEngine.swift`; `AppUpdates.check` and `AppUpdates.setAutomatic` in `native/Sources/SquurlShell/Updates/AppUpdates.swift`; `RELEASES` in `scripts/release/release.ts`. The request itself is made by [Sparkle](https://sparkle-project.org) 2.10.1.
+
+### 2. A picture or video saved by its address
+
+- **What.** One GET of the address, and one for each redirect, at most five. Always https. The bytes are kept only when they are a picture or a video.
+- **What starts it.** Save Image to Squurl in the Chrome extension, or an agent app or a script that asks for the file at an address (`expect: "media"`). When Squurl is closed, the extension's save waits, and the download happens when Squurl opens.
+- **What is sent.** `Host`, `User-Agent: Squurl`, `Accept`, `Accept-Encoding` and `Connection`. No cookies, no sign-in, no page it came from, no version.
+- **Who sees it.** The site the address names, and any site it redirects to.
+- **What never causes it.** Saving a link or a page, by any route: Squurl keeps the address and does not visit it. Pasting, dropping, watched folders and the iPhone's shortcut bring the file itself or an address to keep.
+- **The guard.** An address on this Mac or its local network is refused, before connecting and again once connected.
+
+Code: `Core.download` in `native/Sources/SquurlCore/Core.swift`; `MediaFetcher.follow` in `native/Sources/SquurlCore/Fetcher.swift`; `NetworkTransport.exchange` and `Target.request` in `native/Sources/SquurlCore/NetworkTransport.swift`; `AddressPolicy.refuses` in `native/Sources/SquurlCore/AddressPolicy.swift`; `imageInput` in `apps/extension/src/request.ts`; `UrlExpect` in `packages/api/src/items.ts`.
+
+macOS looks up the names in both requests and checks the certificates, as it does for every app.
+
+## What Squurl hands to something else
+
+Squurl makes no request here. It asks macOS, or another app, to act.
+
+- **A link opens in the default browser** when a person opens it, and so does Squurl Help in the Help menu. Code: `ShellHost.webView` in `native/Sources/SquurlShell/Host/ShellHost.swift`; `NativeCommands.openExternal` and `SystemHostEffects.open` in `native/Sources/SquurlShell/Native/HostCommands.swift`; `MainMenu.helpAddress` in `native/Sources/SquurlShell/Window/MainMenu.swift`.
+- **A file still in iCloud** is downloaded by macOS, at Squurl's request, when it appears in a folder the person told Squurl to watch. The iPhone's folder is one: its shortcut saves to the person's own iCloud Drive. This happens without a click. Code: `FolderWatcher.look` and `Configuration.download` in `native/Sources/SquurlCore/Inbox/FolderWatcher.swift`.
+- **Sharing or opening an item in another app** gives that app the file or the address, when a person chooses it. Code: `NativeCommands.share` in `native/Sources/SquurlShell/Native/NativeCommands.swift`; `SystemHostEffects.openFile` in `native/Sources/SquurlShell/Native/FileCommands.swift`.
+- **An agent app** gets what it asks Squurl for, over a socket on this Mac, and may send it to its own service. It can ask only after the person turns on Allow agents and allows that app; the command line needs its own permission. Code: `Registry.agentAccess` in `native/Sources/SquurlIPC/Service/Registry.swift`; `SocketServer` in `native/Sources/SquurlIPC/SocketServer.swift`.
+
+## What Activity shows of an agent
+
+- Every change an agent or the command line makes, and its searches and looks at items, as counts: never the words searched or which items were read. Code: `RecordedReads` in `native/Sources/SquurlCore/Session.swift`.
+- Not listed: reading the names of collections and tags, or the library's colors.
+- Kept for 30 days. Code: `ACTIVITY_KEEP_DAYS` in `packages/api/src/limits.ts`.
+- A change can be undone while it is listed, unless the same thing was changed again since or its item was deleted forever. Code: `Activity` in `packages/api/src/history.ts`.
+
+## What makes no request
+
+- **The interface** is files inside the app, loaded through a scheme of its own. Its policy allows scripts, pictures, video and requests only from those files and the library, and the app refuses to open any other page in its window. Only a development build can load the interface from a server, on this Mac. Code: `ContentSecurityPolicy.bundledInterface` in `native/Sources/SquurlShell/Schemes/AppSchemeHandler.swift`; `ShellHost.isInterfaceURL` in `native/Sources/SquurlShell/Host/ShellHost.swift`; `ShellConfiguration.devServer` in `native/Sources/SquurlShell/Host/ShellConfiguration.swift`.
+- **An animated picture** is read with `fetch`, from the library. Code: `Loop.open` in `packages/app/src/shell/FocusPlayer.tsx`.
+- **A video** that names other files or addresses inside itself never has them followed when Squurl reads it. Code: `MediaProbe.isolatedAsset` in `native/Sources/SquurlIngest/MediaProbe.swift`.
+- **The Chrome extension** talks to Squurl on the same Mac and to nothing else. It asks for `activeTab`, `contextMenus`, `nativeMessaging` and `storage`, and for no site. It reads a tab's address and title when a person uses its menu or opens its panel there, and takes a picture of the tab only on Capture Visible Page. Code: `PERMISSIONS` and `checkProductionBuild` in `apps/extension/src/build-check.ts`; `onMenuClick` and `fromPanel` in `apps/extension/src/entrypoints/background.ts`.
+- **The command line and the MCP server** reach the app through a socket file on this Mac. Code: `SocketClient.connect` in `native/Sources/SquurlIPC/SocketClient.swift`.
+- **Search, tags, colors and the words read from pictures** are worked out on this Mac, with SQLite and Apple's Vision and Natural Language frameworks. Code: `ItemAnalyzer` in `native/Sources/SquurlIntelligence/ItemAnalyzer.swift`.

@@ -183,7 +183,7 @@ test("no byte of qrcode-generator ships", () => {
 test("/privacy: the Chrome extension sees a page only when it is used", async ({ page }) => {
   await page.goto("/privacy");
   await expect(page.locator("[aria-labelledby=chrome] .doc-p")).toHaveText(
-    "It sees a page only when you use it: when you right-click and choose Save to Squurl, or save or capture the page from its panel. What you save goes to Squurl on this Mac and nowhere else. It does not read your history or the pages you do not save.",
+    "It sees a page only when you use it there: when you right-click and choose Save to Squurl, or open its panel. What you save goes to Squurl on this Mac and nowhere else. It does not read your history or any other page.",
   );
 });
 
