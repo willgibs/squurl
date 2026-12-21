@@ -404,6 +404,51 @@ describe("LibraryStore", () => {
     store.dispose();
   });
 
+  it("a renamed tag reaches the search that matched it and every record that names it", async () => {
+    const lib = new MockLibrary({ items: 5 });
+    const client = connect(lib);
+    const id = (await client.call("items.query", {})).rows[0]?.[0] as ItemID;
+    const { tag } = await client.call("tags.add", { name: "wayfinding", itemIds: [id] });
+    const store = new LibraryStore(client, { debounceMs: 0, countInbox: false });
+    await store.start();
+    const search = new ItemQuery(client, { filter: { text: "wayfinding" }, sort: "newest" });
+    const all = new ItemQuery(client, { filter: {}, sort: "newest" });
+    expect((await loadAll(search)).map((r) => r[0])).toEqual([id]);
+    // What the shell does with a change: refresh the rows it can touch, read again the records.
+    const seen: ItemChange[] = [];
+    store.onItemsChanged((c) => {
+      seen.push(c);
+      if (search.affectedBy(c.entities)) void search.refresh();
+    });
+    await client.call("tags.rename", { id: tag.id, name: "signage" });
+    // The event names no item, so any record may hold the old name.
+    expect(seen).toEqual([{ itemIds: [], truncated: true, entities: ["tag"], own: true }]);
+    await vi.waitFor(() => expect(search.rows()).toEqual([]));
+    // A view with no words in it keeps its rows.
+    expect(all.affectedBy(["tag"])).toBe(false);
+
+    // Undone, the search finds it again.
+    const last = (await client.call("history.list", { limit: 1 })).activities[0];
+    await undo(client, [last?.id as never]);
+    await vi.waitFor(() => expect(search.rows().map((r) => r[0])).toEqual([id]));
+    store.dispose();
+  });
+
+  it("a new tag put on items names them: no other record is read again", async () => {
+    const lib = new MockLibrary({ items: 5 });
+    const client = connect(lib);
+    const id = (await client.call("items.query", {})).rows[0]?.[0] as ItemID;
+    const store = new LibraryStore(client, { debounceMs: 0, countInbox: false });
+    await store.start();
+    const seen: ItemChange[] = [];
+    store.onItemsChanged((c) => seen.push(c));
+    await client.call("tags.add", { name: "never seen before", itemIds: [id] });
+    expect(seen).toHaveLength(1);
+    expect(seen[0]?.entities).toContain("tag");
+    expect(seen[0]).toMatchObject({ itemIds: [id], truncated: false });
+    store.dispose();
+  });
+
   it("reports an error and recovers on retry", async () => {
     const lib = new MockLibrary({ items: 5 });
     lib.locked = true;

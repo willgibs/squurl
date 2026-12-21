@@ -40,7 +40,7 @@ export interface LibrarySnapshot {
 }
 
 export interface ItemChange {
-  /** Items the change touched; empty with `truncated` when there were too many to list. */
+  /** Items the change touched; with `truncated` not all of them, so any item may have changed. */
   itemIds: readonly ItemID[];
   truncated: boolean;
   entities: readonly ChangeEntity[];
@@ -303,14 +303,21 @@ export class LibraryStore {
   private onChanges(event: ChangesEvent): void {
     const entities = event.entities;
     const own = this.selfId !== null && event.clientId === this.selfId;
-    if (entities.some((e) => ITEM_ENTITIES.has(e))) {
+    const items = entities.some((e) => ITEM_ENTITIES.has(e));
+    // A renamed tag changes the tag's row alone, so its event names no items; yet the record of
+    // every item that carries it holds the old name. A tag put on or taken off items, new or
+    // not, names them.
+    const tagAlone = !items && entities.includes("tag");
+    if (items || tagAlone) {
       const change: ItemChange = {
         itemIds: event.itemIds,
-        truncated: event.truncated,
+        truncated: event.truncated || tagAlone,
         entities,
         own,
       };
       for (const l of this.itemListeners) l(change);
+    }
+    if (items) {
       this.dirty.add("info");
       if (this.countInbox) this.dirty.add("inbox");
     }

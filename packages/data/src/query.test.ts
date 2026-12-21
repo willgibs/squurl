@@ -1,0 +1,287 @@
+// The live query where two things meet: a refresh and a failure, a removal and a first load.
+import type { ItemID, LayoutRow } from "@squurl/api/types";
+import {
+  type CoreClient,
+  CoreError,
+  createCoreClient,
+  inProcessTransport,
+} from "@squurl/core-client";
+import { MockLibrary } from "@squurl/core-mock";
+import { describe, expect, it } from "vitest";
+import { ItemQuery, REFRESH_RETRY_MOST_MS, REFRESH_RETRY_MS } from "./query.ts";
+
+const signal = new AbortController().signal;
+const tick = () => new Promise((r) => setTimeout(r, 0));
+
+/** A clock that moves only when told to, firing what falls due. */
+function handClock() {
+  let now = 0;
+  let due: { at: number; fn: () => void }[] = [];
+  return {
+    clock: {
+      now: () => now,
+      after(ms: number, fn: () => void) {
+        const t = { at: now + ms, fn };
+        due.push(t);
+        return () => {
+          due = due.filter((x) => x !== t);
+        };
+      },
+    },
+    timers: () => due.length,
+    /** Moves the clock and lets what it fired be answered. */
+    async pass(ms: number) {
+      const end = now + ms;
+      for (;;) {
+        const next = due.filter((t) => t.at <= end).sort((a, b) => a.at - b.at)[0];
+        if (!next) break;
+        now = next.at;
+        due = due.filter((t) => t !== next);
+        next.fn();
+        await tick();
+      }
+      now = end;
+    },
+  };
+}
+
+/** A library whose `items.query` answers can be refused or held back. */
+function setup(items: number, pageSize?: number) {
+  const lib = new MockLibrary({ items });
+  const real = createCoreClient(inProcessTransport(lib.connect()));
+  const time = handClock();
+  let failsFrom = Number.POSITIVE_INFINITY;
+  let gate: Promise<void> | null = null;
+  let reads = 0;
+  const client: CoreClient = {
+    subscribe: real.subscribe,
+    call: (async (command: string, ...args: unknown[]) => {
+      if (command === "items.query") {
+        const refused = ++reads > failsFrom;
+        if (gate) await gate;
+        if (refused) throw new CoreError({ code: "INTERNAL", message: "boom" });
+      }
+      return (real.call as (c: string, ...a: unknown[]) => Promise<unknown>)(command, ...args);
+    }) as CoreClient["call"],
+  };
+  const q = new ItemQuery(
+    client,
+    { filter: {}, sort: "newest" },
+    { clock: time.clock, ...(pageSize ? { pageSize } : {}) },
+  );
+  return {
+    ...time,
+    q,
+    real,
+    reads: () => reads,
+    /** Refuses every read from here, or from the one after the next `answered`. */
+    failing: (on: boolean, answered = 0) => {
+      failsFrom = on ? reads + answered : Number.POSITIVE_INFINITY;
+    },
+    /** Holds every read from here until the returned function is called. */
+    hold() {
+      let release = () => {};
+      gate = new Promise<void>((r) => {
+        release = () => {
+          gate = null;
+          r();
+        };
+      });
+      return release;
+    },
+    async add(text: string): Promise<ItemID> {
+      const r = await real.call("items.add", { inputs: [{ kind: "note", text }] });
+      const o = r.outcomes[0];
+      if (o?.status !== "added") throw new Error("not added");
+      return o.id;
+    },
+    /** What the core holds now, newest first. */
+    held: async () => (await real.call("items.query", {})).rows.map((r) => r[0]),
+    shown: () => q.rows().map((r) => r[0]),
+  };
+}
+
+/** A grid: lays out each page as it comes, then takes whole new row lists. */
+function grid(q: ItemQuery) {
+  let rows: readonly LayoutRow[] = [];
+  let total = 0;
+  let loading = false;
+  let told = 0;
+  q.subscribe(() => {
+    told++;
+    // Still laying out the first load, a grid takes the latest rows once that has ended.
+    if (!loading) take();
+  });
+  const take = () => {
+    rows = q.rows();
+    total = q.total;
+  };
+  return {
+    ids: () => rows.map((r) => r[0]),
+    total: () => total,
+    async load(between?: (page: number) => void) {
+      loading = true;
+      rows = [];
+      let cursor: string | null = null;
+      let page = 0;
+      const before = told;
+      do {
+        const p = await q.page(cursor, signal);
+        rows = [...rows, ...p.rows];
+        total = p.total;
+        cursor = p.nextCursor;
+        between?.(++page);
+      } while (cursor !== null);
+      loading = false;
+      if (told > before) take();
+    },
+  };
+}
+
+describe("a refresh that fails", () => {
+  it("does not swallow the one asked for meanwhile", async () => {
+    const t = setup(2);
+    const g = grid(t.q);
+    await g.load();
+    const release = t.hold();
+    t.failing(true);
+    const refreshed = t.q.refresh();
+    t.failing(false);
+    // A save arrives while the read that will fail is out.
+    const id = await t.add("arrived meanwhile");
+    void t.q.refresh();
+    release();
+    await refreshed;
+    await t.pass(REFRESH_RETRY_MS);
+    expect(g.ids()).toContain(id);
+    expect(g.ids()).toEqual(await t.held());
+    expect(g.total()).toBe(3);
+  });
+
+  it("is tried again with nothing else asking, and never rejects", async () => {
+    const t = setup(2);
+    const g = grid(t.q);
+    await g.load();
+    const id = await t.add("one");
+    t.failing(true);
+    await t.q.refresh();
+    expect(g.ids()).not.toContain(id);
+    t.failing(false);
+    await t.pass(REFRESH_RETRY_MS);
+    expect(g.ids()).toContain(id);
+    // Nothing is left to do.
+    expect(t.timers()).toBe(0);
+  });
+
+  it("after the first load rejects nothing, and the rows still arrive", async () => {
+    const t = setup(6, 2);
+    const g = grid(t.q);
+    // A change is heard while pages come in; the refresh it asks for starts as the load ends, and
+    // fails. (Vitest fails a run that leaves a rejection unhandled.)
+    await g.load((page) => {
+      if (page === 1) void t.q.refresh();
+      if (page === 2) t.failing(true, 1);
+    });
+    const id = await t.add("not heard of again");
+    await tick();
+    t.failing(false);
+    await t.pass(REFRESH_RETRY_MS);
+    expect(g.ids()).toContain(id);
+    expect(g.ids()).toEqual(await t.held());
+  });
+
+  it("a core that keeps failing is asked ever more rarely, and at most once a second", async () => {
+    const t = setup(2);
+    const g = grid(t.q);
+    await g.load();
+    t.failing(true);
+    const before = t.reads();
+    await t.q.refresh();
+    // With nothing else happening: after 1, 2, 4, 8 and 16 seconds, then every 30.
+    await t.pass(31_000);
+    expect(t.reads() - before).toBe(6);
+    await t.pass(10 * REFRESH_RETRY_MOST_MS);
+    expect(t.reads() - before).toBe(16);
+    expect(t.timers()).toBe(1);
+    // Ten seconds of changes, one every 50 ms.
+    const busy = t.reads();
+    for (let i = 0; i < 200; i++) {
+      void t.q.refresh();
+      await t.pass(50);
+    }
+    expect(t.reads() - busy).toBeLessThanOrEqual(11);
+    // It answers again: the next change is shown within a second, not at the end of a long wait.
+    const id = await t.add("at last");
+    t.failing(false);
+    void t.q.refresh();
+    await t.pass(REFRESH_RETRY_MS);
+    expect(g.ids()).toContain(id);
+    expect(t.timers()).toBe(0);
+  });
+
+  it("is not tried again once the view is gone", async () => {
+    const t = setup(2);
+    await grid(t.q).load();
+    t.failing(true);
+    await t.q.refresh();
+    const reads = t.reads();
+    t.q.dispose();
+    await t.pass(REFRESH_RETRY_MOST_MS);
+    expect(t.timers()).toBe(0);
+    expect(t.reads()).toBe(reads);
+  });
+});
+
+describe("a removal and the first load", () => {
+  it("one the core refuses gives its row back", async () => {
+    const t = setup(6, 2);
+    const g = grid(t.q);
+    const all = await t.held();
+    const id = all[3] as ItemID;
+    let token = 0;
+    await g.load((page) => {
+      // Taken out before its page comes, refused before the last one does.
+      if (page === 1) token = t.q.removeOptimistic([id]);
+      if (page === 2) t.q.rollback(token);
+    });
+    expect(g.ids()).toEqual(all);
+    expect(g.total()).toBe(6);
+  });
+
+  it("one made after its page came leaves the grid when the load ends", async () => {
+    const t = setup(6, 2);
+    const g = grid(t.q);
+    const all = await t.held();
+    const id = all[0] as ItemID;
+    await g.load((page) => {
+      if (page === 2) t.q.removeOptimistic([id]);
+    });
+    expect(g.ids()).toEqual(all.slice(1));
+    expect(g.total()).toBe(5);
+  });
+
+  it("the total is right when the grid starts over just after a removal", async () => {
+    const t = setup(6);
+    const g = grid(t.q);
+    await g.load();
+    const [a, b] = await t.held();
+    const gone = [a, b] as ItemID[];
+    const token = t.q.removeOptimistic(gone);
+    await t.real.call("items.trash", { ids: gone });
+    // The core has let them go; the grid starts over before the refresh that would say so.
+    t.q.commit(token);
+    const page = await t.q.page(null, signal);
+    expect(page.rows).toHaveLength(4);
+    expect(page.total).toBe(4);
+  });
+
+  it("the total leaves out a removal still on its way, in whichever page its row comes", async () => {
+    const t = setup(6, 2);
+    const g = grid(t.q);
+    const all = await t.held();
+    t.q.removeOptimistic([all[5] as ItemID]);
+    await g.load();
+    expect(g.ids()).toEqual(all.slice(0, 5));
+    expect(g.total()).toBe(5);
+  });
+});

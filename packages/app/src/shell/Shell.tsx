@@ -456,7 +456,7 @@ export function Shell({
     });
   }, [query]);
   useEffect(() => {
-    if (query instanceof SimilarQuery && likeQ) void query.more(likeQ.limit).catch(() => {});
+    if (query instanceof SimilarQuery && likeQ) void query.more(likeQ.limit);
   }, [query, likeQ]);
   // The picture the chip stands for: its title and image for the chip. Trashed or deleted
   // meanwhile, the chip goes and the search goes on with what is left (decision 8).
@@ -691,7 +691,7 @@ export function Shell({
   useEffect(() => {
     if (!store || !query) return;
     return store.onItemsChanged((change) => {
-      if (query.affectedBy(change.entities)) void query.refresh().catch(() => {});
+      if (query.affectedBy(change.entities)) void query.refresh();
       // A truncated change lists only some of the items it touched: any record may be stale.
       grid.current?.controller.invalidateRecords(change.truncated ? "all" : change.itemIds);
       if (focusId && (change.truncated || change.itemIds.includes(focusId))) {

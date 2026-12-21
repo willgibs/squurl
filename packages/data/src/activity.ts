@@ -13,7 +13,18 @@
 // No polling: the history is read when the store starts, on every `changes` event (an agent's
 // change, or an undo), when a pairing is answered, when the transport reconnects, when the host
 // asks again, and after an agent's read. Reads coalesce: one runs at a time and one more follows
-// if asked meanwhile.
+// if asked meanwhile. An older page takes its turn among them, never beside one: it is asked for
+// from the last entry shown, so nothing can come between the two and be left out.
+//
+// An entry once shown stays when a new one arrives above it, so a list left open grows with what
+// happens. What a change costs does not: its read goes down to the newest entry shown, and further
+// only for an old entry that changed too. Those are known: an event names the entry it is about (a
+// read that joined an older one), and an undo names the entry it undid. The whole list is read
+// again when events may have been missed, when names may have changed, and when the host asks.
+//
+// A read that fails under a list leaves it as it was, which would pass for all there is: it is
+// tried again by itself, ever more rarely (as the grid's rows are). With no list yet the page says
+// so and has its own Try Again.
 //
 // A read changes nothing, so no `changes` event says it happened: `agent.activity` does, sent once
 // the read's row is in the history (the contract names the row in it). Agents read in runs, so the
@@ -34,10 +45,18 @@ import type {
 } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
 import { isAgentClient } from "./clients.ts";
+import { REFRESH_RETRY_MOST_MS, REFRESH_RETRY_MS } from "./query.ts";
 import { type AgentClock, systemClock } from "./working.ts";
 
 /** How many activities a page of the history reads. */
 export const ACTIVITY_PAGE = 100;
+
+/** The most activities one `history.list` answers. */
+const HISTORY_MOST = 500;
+/** Asked for beyond what is known, so that one call usually holds what is new as well. */
+const NEW_ROOM = 20;
+
+const older = (a: ActivityID, b: ActivityID | null | undefined): ActivityID => (b && b < a ? b : a);
 
 /** How long after an agent's read the history is read, once for every read meanwhile. */
 export const READS_SHOWN_MS = 500;
@@ -129,15 +148,20 @@ export class ActivityStore {
   private snap: ActivitySnapshot;
   private readonly listeners = new Set<() => void>();
   private off: (() => void)[] = [];
-  private reading: Promise<void> | null = null;
-  private again = false;
-  /** Bumped by every read and by paging: a read that started earlier must not be the last word. */
-  private loads = 0;
+  /** The reads on their way, one after another; `wanted`: the newest rows are to be read. */
+  private running: Promise<void> | null = null;
+  private wanted = false;
+  /** That read takes every entry shown again, or else goes down to the oldest one heard of. */
+  private whole = false;
+  private heard: ActivityID | null = null;
   private disposed = false;
   private readonly clock: AgentClock;
   private readonly holdReads: () => boolean;
   /** The timer of the reads not shown yet. */
   private readsDue: unknown = null;
+  /** The timer of the next try after a read failed, and how many such tries failed in a row. */
+  private retryDue: unknown = null;
+  private retries = 0;
 
   constructor(
     readonly client: CoreClient,
@@ -159,12 +183,18 @@ export class ActivityStore {
   async start(): Promise<void> {
     this.off.push(
       this.client.subscribe((event) => {
-        if (event.event === "changes" || event.event === "client.pairingResolved") {
+        if (event.event === "changes") {
+          this.heard = older(event.activityId, this.heard);
+          void this.readNew();
+        } else if (event.event === "client.pairingResolved") {
           void this.refresh();
         } else if (event.event === "agent.activity") {
           // An agent's or a command-line tool's request. A change says what it touched, and its
           // `changes` event is on its way: only a read.
-          if (event.activityId && !event.touched) this.readSoon();
+          if (event.activityId && !event.touched) {
+            this.heard = older(event.activityId, this.heard);
+            this.readSoon();
+          }
         }
       }),
     );
@@ -178,9 +208,8 @@ export class ActivityStore {
     if (this.readsDue !== null || this.disposed) return;
     this.readsDue = this.clock.setTimeout(() => {
       this.readsDue = null;
-      // An older page on its way would be thrown away by a read that starts now.
-      if (this.loadingMore || this.holdReads()) this.readSoon();
-      else void this.refresh();
+      if (this.holdReads()) this.readSoon();
+      else void this.readNew();
     }, READS_SHOWN_MS);
   }
 
@@ -191,61 +220,143 @@ export class ActivityStore {
 
   /** Reads the history again, as far back as already read. */
   refresh(): Promise<void> {
+    this.whole = true;
+    return this.readNew();
+  }
+
+  /** Reads what is new, and what an event said changed. */
+  private readNew(): Promise<void> {
     this.readsShown();
-    if (this.reading) {
-      this.again = true;
-      return this.reading;
-    }
-    this.reading = (async () => {
-      do {
-        this.again = false;
-        await this.read();
-      } while (this.again && !this.disposed);
-      this.reading = null;
+    this.wanted = true;
+    return this.run();
+  }
+
+  /** Tries again later what a failed read owes. A read that something asks for does not wait. */
+  private retryLater(): void {
+    if (this.retryDue !== null) return;
+    const wait = Math.min(REFRESH_RETRY_MS * 2 ** this.retries++, REFRESH_RETRY_MOST_MS);
+    this.retryDue = this.clock.setTimeout(() => {
+      this.retryDue = null;
+      void this.readNew();
+    }, wait);
+  }
+
+  private retryDone(): void {
+    if (this.retryDue !== null) this.clock.clearTimeout(this.retryDue);
+    this.retryDue = null;
+    this.retries = 0;
+  }
+
+  /**
+   * Reads the next older page. Not while a failed read waits for its next try: the page asks each
+   * time it is drawn with its end in view, and that try draws it.
+   */
+  loadMore(): Promise<void> {
+    if (this.raw.length === 0 || !this.hasMore || this.loadingMore) return Promise.resolve();
+    if (this.retryDue !== null) return Promise.resolve();
+    this.loadingMore = true;
+    this.emit();
+    return this.run();
+  }
+
+  /** The one place reads start, one at a time: a page the person waits for goes first. */
+  private run(): Promise<void> {
+    if (this.running) return this.running;
+    if (this.disposed) return Promise.resolve();
+    this.running = (async () => {
+      try {
+        while ((this.loadingMore || this.wanted) && !this.disposed) {
+          if (this.loadingMore) await this.readOlder();
+          else await this.read();
+        }
+      } finally {
+        this.running = null;
+      }
     })();
-    return this.reading;
+    return this.running;
   }
 
   private async read(): Promise<void> {
-    const n = ++this.loads;
-    const limit = Math.min(500, Math.max(this.pageSize, this.raw.length));
+    const { whole, heard } = this;
+    this.wanted = this.whole = false;
+    this.heard = null;
     try {
       const [list, history] = await Promise.all([
         this.client.call("clients.list", {}),
-        this.client.call("history.list", { limit }),
+        this.readBack(whole, heard),
       ]);
-      if (n !== this.loads || this.disposed) return;
+      if (this.disposed) return;
       this.clients = list.clients;
       this.raw = history.activities;
       this.hasMore = history.hasMore;
       this.status = "ready";
       this.error = null;
+      this.retryDone();
     } catch (error) {
-      if (n !== this.loads || this.disposed) return;
-      this.status = this.status === "ready" ? "ready" : "error";
+      if (this.disposed) return;
+      // The next read owes what this one did not bring.
+      this.whole ||= whole;
+      if (heard) this.heard = older(heard, this.heard);
+      if (this.status === "ready") this.retryLater();
+      else this.status = "error";
       this.error = error;
     }
     this.emit();
   }
 
-  /** Reads the next older page. */
-  async loadMore(): Promise<void> {
-    const last = this.raw.at(-1);
-    if (!last || !this.hasMore || this.loadingMore) return;
-    this.loadingMore = true;
-    this.emit();
-    const n = this.loads;
+  /**
+   * The history from its newest entry down to the last one shown (a page when that is more). It is
+   * read down to the newest one shown, to `heard` and to what a new undo names, or with `whole` to
+   * the end; what lies below has not changed and is kept. Ids are ULIDs and the core lists by them,
+   * so an older entry has a smaller one: an end is found even when its entry is no longer kept.
+   */
+  private async readBack(
+    whole: boolean,
+    heard: ActivityID | null,
+  ): Promise<{ activities: Activity[]; hasMore: boolean }> {
+    const last = this.raw.at(-1)?.id;
+    const newest = this.raw[0]?.id;
+    const undoneBy = new Map(this.raw.map((a) => [a.id, a.undoneBy]));
+    let to = whole || !newest ? last : older(newest, heard);
+    const activities: Activity[] = [];
+    for (;;) {
+      const before = activities.at(-1)?.id;
+      const down = to;
+      const left = down ? this.raw.filter((a) => a.id >= down).length - activities.length : 0;
+      const page = await this.client.call("history.list", {
+        limit: left > 0 ? Math.min(HISTORY_MOST, left + NEW_ROOM) : this.pageSize,
+        ...(before ? { before } : {}),
+      });
+      for (const a of page.activities) {
+        activities.push(a);
+        // A new undo, or one undone itself since, changed the entry it names.
+        const news = !undoneBy.has(a.id) || undoneBy.get(a.id) !== a.undoneBy;
+        if (news && a.undoes && to) to = older(to, a.undoes);
+      }
+      const end = activities.at(-1);
+      if (page.hasMore && end && last && end.id > last) {
+        if (page.activities.length > 0 && to && end.id > to) continue;
+        const kept = this.raw.filter((a) => a.id < end.id);
+        return { activities: [...activities, ...kept], hasMore: this.hasMore };
+      }
+      // What came beyond the last one shown is left for the next page.
+      const beyond = last ? activities.findIndex((a) => a.id < last) : -1;
+      const keep = beyond < 0 ? activities.length : Math.max(beyond, this.pageSize);
+      const hasMore = page.hasMore || keep < activities.length;
+      return { activities: activities.slice(0, keep), hasMore };
+    }
+  }
+
+  private async readOlder(): Promise<void> {
     try {
       const page = await this.client.call("history.list", {
-        before: last.id,
+        before: this.raw.at(-1)?.id as ActivityID,
         limit: this.pageSize,
       });
-      if (n === this.loads && !this.disposed) {
-        this.raw = [...this.raw, ...page.activities];
-        this.hasMore = page.hasMore;
-      }
+      this.raw = [...this.raw, ...page.activities];
+      this.hasMore = page.hasMore;
     } catch {
-      // The next read or scroll tries again.
+      if (!this.disposed) this.retryLater();
     } finally {
       this.loadingMore = false;
       this.emit();
@@ -355,9 +466,9 @@ export class ActivityStore {
   }
 
   dispose(): void {
-    this.loads++;
     this.disposed = true;
     this.readsShown();
+    this.retryDone();
     for (const f of this.off) f();
     this.off = [];
     this.listeners.clear();

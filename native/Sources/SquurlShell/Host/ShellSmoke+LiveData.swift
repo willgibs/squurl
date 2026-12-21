@@ -1,0 +1,119 @@
+import WebKit
+
+/// What the interface shows follows the real core: a tag renamed while an item that carries it is
+/// inspected and while a search finds it by that tag, and a save made while the grid's read fails.
+/// Nothing else happens meanwhile, so no later change can hide a missed one.
+extension ShellSmoke {
+    /// One limit for all of the check's waits together, short so that the run's worst case and its
+    /// watchdog need no new room; each ends within a second or two.
+    private static let liveDataMilliseconds = 30_000
+
+    static func checkLiveData(_ host: ShellHost, _ check: (String, Bool, String) -> Void)
+        async throws
+    {
+        let live = try await evaluate(
+            in: host, liveDataChecks, ["ceiling": liveDataMilliseconds])
+        func text(_ key: String) -> String { live[key].map { "\($0)" } ?? "?" }
+        let late = (live["timedOut"] as? [String] ?? []).joined(separator: ", ")
+        let note = late.isEmpty ? "" : "; timed out: \(late)"
+        check(
+            "a tag renamed while its item is inspected: the Inspector shows the new name",
+            live["inspected"] as? String == "wayfinding, then signage", text("inspected") + note)
+        check(
+            "a tag renamed under a search that found an item by it: the item leaves the grid",
+            live["searched"] as? String == "found, then gone", text("searched") + note)
+        check(
+            "a save made while the grid's read fails shows with nothing else happening",
+            live["refused"] as? Int == 1 && live["caughtUp"] as? Bool == true,
+            "\(text("refused")) read refused, "
+                + (live["caughtUp"] as? Bool == true
+                    ? "shown after \(text("ms")) ms" : "not shown") + note)
+    }
+
+    private static let liveDataChecks = #"""
+        const out = { timedOut: [] };
+        const end = Date.now() + ceiling;
+        // What a fault keeps from ever coming waits a share of the time, so the rest is still told.
+        const share = ceiling / 4;
+        const until = async (done, name, most = ceiling) => {
+          const last = Math.min(end, Date.now() + most);
+          while (!done() && Date.now() < last) await new Promise((r) => setTimeout(r, 50));
+          if (!done()) out.timedOut.push(name);
+          return !!done();
+        };
+        const bridge = window.squurlBridge;
+        const emit = (event, payload) =>
+          bridge._deliver(JSON.stringify([[event, JSON.stringify(payload ?? null)]]));
+        const menu = (command) => emit("shell.menuCommand", { command });
+        let n = 0;
+        const rpc = async (command, params) => {
+          const r = JSON.parse(await bridge.request("core.request",
+            JSON.stringify({ v: 1, id: `smoke-live-${++n}`, command, params })));
+          if (r.status !== "ok") throw new Error(`${command}: ${JSON.stringify(r.error)}`);
+          return r.result;
+        };
+        const rows = () => window.__squurlShell?.grid?.controller?.rows;
+        const holds = (id) => (rows()?.indexOf(id) ?? -1) >= 0;
+
+        const id = window.__squurlSmokeIds?.words?.[0];
+        const { tag } = await rpc("tags.add", { name: "wayfinding", itemIds: [id] });
+
+        // The Inspector beside the focused view.
+        const chips = () => [...document.querySelectorAll(".sq-shell-inspector .sq-shell-chip-text")]
+          .map((c) => c.textContent);
+        emit("shell.showItem", { id });
+        await until(() => document.querySelector(".sq-grid [aria-selected='true']"), "the note selected");
+        menu("item.openFocused");
+        await until(() => chips().includes("wayfinding"), "the Inspector shows the tag");
+        const before = chips().join(" ");
+        await rpc("tags.rename", { id: tag.id, name: "signage" });
+        await until(() => chips().includes("signage"), "the Inspector shows the new name", share);
+        out.inspected = `${before}, then ${chips().join(" ")}`;
+        (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent("keydown",
+          { key: "Escape", code: "Escape", bubbles: true, cancelable: true }));
+        await until(() => !document.querySelector(".sq-focus-stage"), "the focused view closed");
+        menu("selection.none");
+
+        // The toolbar's search, by the tag's name.
+        const field = () => [...document.querySelectorAll("input")]
+          .find((i) => i.closest("[class*=search]"));
+        const type = (words) => {
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set
+            .call(field(), words);
+          field().dispatchEvent(new Event("input", { bubbles: true }));
+        };
+        menu("view.search");
+        await until(field, "the search field");
+        type("signage");
+        const found = await until(() => rows()?.count === 1 && holds(id), "found by its tag");
+        await rpc("tags.rename", { id: tag.id, name: "posters" });
+        const gone = await until(() => !holds(id), "gone from the search", share);
+        out.searched = `${found ? "found" : "not found"}, then ${gone ? "gone" : "still there"}`;
+        type("");
+        field().blur();
+        await until(() => holds(id), "the library after the search");
+
+        // The grid's next read is lost on its way; a note's save makes no picture, so its one
+        // `changes` event is all that will ever ask for it.
+        const client = window.__squurlBoot.client;
+        const call = client.call;
+        out.refused = 0;
+        client.call = async (command, ...rest) => {
+          if (command === "items.query" && rest[0]?.limit >= 1000 && out.refused === 0) {
+            out.refused++;
+            throw new Error("smoke: this read is lost");
+          }
+          return call.call(client, command, ...rest);
+        };
+        try {
+          const added = await rpc("items.add", { inputs: [{ kind: "note", text: "Kept in step" }] });
+          const from = Date.now();
+          const id = added.outcomes[0]?.id;
+          out.caughtUp = await until(() => holds(id), "the new note in the grid", share);
+          out.ms = Date.now() - from;
+        } finally {
+          client.call = call;
+        }
+        return JSON.stringify(out);
+        """#
+}

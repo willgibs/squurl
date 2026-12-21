@@ -47,6 +47,8 @@ export function cleanUntrustedText(text: string, max = UNTRUSTED_NAME_MAX): stri
     .replace(MARK_RUN, "$1")
     .replace(/\s+/gu, " ")
     .trim();
+  // No longer in code units, so no longer in characters: splitting is slow, and most text is short.
+  if (clean.length <= max) return clean;
   const chars = graphemes(clean);
   if (chars.length <= max) return clean;
   return `${chars
