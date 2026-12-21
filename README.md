@@ -49,7 +49,7 @@ A Swift core owns the library: SQLite and ordinary files. The interface is React
  Chrome ──── native host ┘
 ```
 
-[`docs/architecture.md`](docs/architecture.md) follows one save from the click to the card.
+[`docs/architecture.md`](docs/architecture.md) follows one picture from a click in Chrome to a card in the grid.
 
 ## Worth a look
 

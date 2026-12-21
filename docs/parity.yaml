@@ -489,7 +489,7 @@ features:
       - native/Tests/SquurlIPCTests/Service/BrowserSwitchTests.swift
   - id: extension.panel
     area: extension
-    does: "The toolbar button's panel saves the page or a picture of what it shows, and shows the last save in Squurl."
+    does: "The toolbar button's panel saves the page or a picture of what it shows, and shows the last thing saved in Squurl."
     tests:
       - apps/extension/src/popup.test.ts
       - apps/extension/src/panel.test.ts
@@ -498,7 +498,7 @@ features:
       - native/Tests/SquurlNativeHostTests/ShowOpenTests.swift
   - id: extension.bridge
     area: extension
-    does: "Chrome reaches Squurl through a native host on this Mac. A save made while Squurl is closed waits until it opens."
+    does: "Chrome reaches Squurl through a native host on this Mac. What is saved while Squurl is closed waits until it opens."
     tests:
       - apps/extension/e2e/native-host.e2e.ts
       - apps/extension/e2e/real-host.e2e.ts

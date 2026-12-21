@@ -3,15 +3,16 @@
 Squurl is two programs in one window: a core in Swift that owns the library, and an interface in React that asks it for things. Everything else that touches the library, an agent, the command line, the Chrome extension, asks the same core the same way.
 
 ```
- the interface ── CoreClient ── bridge ──────────────┐
-                                                     │
- agent app ───── squurl mcp ────┐                    │
- terminal ────── squurl ────────┼─ local socket ── the app's service ── Core ── library
- Chrome ──────── native host ───┘                   (who is asking)      │      (SQLite and files)
-                     │                                                   ├─ ingest: thumbnails, colors
-                     └─ Squurl closed: the Inbox folder, read at launch ─┤
- iPhone, any watched folder ─────────────────────────────────────────────┴─ analysis: text, labels, likeness
+ interface ──── CoreClient ──── bridge ─────────────────┐
+                                                        │
+ agent app ──── squurl mcp ───┐                         ▼
+ terminal ───── squurl ───────┼── socket ── service ──► Core ──► SQLite and files
+ Chrome ─────── native host ──┘                         ▲
+                     └── if Squurl is closed ── Inbox ──┤
+ watched folders, the iPhone's among them ──────────────┘
 ```
+
+The service decides who may ask. The core does the work, then makes thumbnails and reads pictures in the background.
 
 ## One contract
 
@@ -32,7 +33,7 @@ The contract is version 1 and only grows. A copy of 1.0.0 is kept in `packages/a
 | `SquurlCore` | The command bus: sessions, scopes, handlers, events, downloads, watched folders |
 | `SquurlIPC` | The local socket and the service in front of the core: pairing, permissions, pause |
 | `SquurlMCP`, `SquurlLink` | The MCP server's tools, and the client end of the socket |
-| `SquurlSpool` | The Inbox: saves written to a folder while Squurl is closed |
+| `SquurlSpool` | The Inbox folder: what is saved while Squurl is closed |
 | `SquurlShell` | The window, the web view, menus, drag and drop, updates |
 
 Only `SquurlShell` and the executables use AppKit, and `just lint` checks it. That leaves the rest free to move to an iPhone one day.
@@ -60,7 +61,7 @@ Only `SquurlShell` and the executables use AppKit, and `just lint` checks it. Th
 
 **The mock is a second implementation, not a stub.** It answers every command, and both cores play the same conformance scenarios, so what is built against one works on the other.
 
-## One save, from click to card
+## From a click in Chrome to a card in the grid
 
 1. A person chooses Save Image to Squurl. The extension builds an `items.add` request with the picture's address and the page it was on, and hands it to `SquurlNativeHost` through Chrome's native messaging.
 2. The host sends it over the socket. If Squurl is closed, it writes the request to the Inbox folder, and the app plays it at the next launch.
