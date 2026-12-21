@@ -152,6 +152,21 @@ final class MediaAnnouncer: Sendable {
         }
     }
 
+    /// Saves whose original left the library folder outside Squurl (`OriginalsWatcher`), sent
+    /// now: what had gathered first, then these alone, with no variant. Clients that show the
+    /// file ask `items.media` again and find it missing. Kept apart because an event that also
+    /// lists previews made reads as previews only, and clients then ask about none of these.
+    func left(_ ids: [ItemID]) -> [API.MediaReadyEvent] {
+        gathered.withLock { g in
+            guard !ids.isEmpty else { return [] }
+            var events = g.take().map { [$0] } ?? []
+            var seen = Set<ItemID>()
+            for id in ids where seen.insert(id).inserted { g.ids.append(id) }
+            if let event = g.take() { events.append(event) }
+            return events
+        }
+    }
+
     /// Whatever has gathered, now (when the worker stops).
     func flush() -> API.MediaReadyEvent? { gathered.withLock { $0.take() } }
 }

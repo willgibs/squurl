@@ -535,9 +535,10 @@ export function missingWords(count: number): string {
 }
 /** The focused view's panel: MF0 puts the file back when the same file is added again. */
 export const FILE_MISSING_PANEL = `${FILE_MISSING} Add the same file again to put it back.`;
-/** The toast when a missing file is there again, in place of the duplicate's; and several. */
-export const FILE_FOUND = "Found. Squurl copied it back into its library.";
-export const FILES_FOUND = "Found. Squurl copied them back into its library.";
+/** The toast when a missing file is there again: added again (in place of the duplicate's) or
+ * put back outside Squurl while it runs, so it says nothing of who put it there; and several. */
+export const FILE_FOUND = "Found. The file for this item is back.";
+export const FILES_FOUND = "Found. The files for these items are back.";
 /** The sentence for `count` missing files that are there again. */
 export function foundWords(count: number): string {
   return count === 1 ? FILE_FOUND : FILES_FOUND;

@@ -521,11 +521,11 @@ describe("a missing file (lane MF1)", () => {
     expect(m.FILE_MISSING_PANEL).toBe(
       "The file for this item is missing. Add the same file again to put it back.",
     );
-    expect(m.FILE_FOUND).toBe("Found. Squurl copied it back into its library.");
+    expect(m.FILE_FOUND).toBe("Found. The file for this item is back.");
   });
   it("says Found for one file and for several", () => {
-    expect(m.foundWords(1)).toBe("Found. Squurl copied it back into its library.");
-    expect(m.foundWords(2)).toBe("Found. Squurl copied them back into its library.");
+    expect(m.foundWords(1)).toBe("Found. The file for this item is back.");
+    expect(m.foundWords(2)).toBe("Found. The files for these items are back.");
   });
   it("names the card and the File row", () => {
     expect(m.missingLabel("Harbor poster")).toBe("Harbor poster, file missing");

@@ -482,6 +482,43 @@ public enum ShellSmoke {
                 "chip \(text(color["chip"])), \(text(color["row"])), red card "
                     + "\(text(color["shown"]))" + (late.isEmpty ? "" : ", timed out: \(late)"))
 
+            // MF1: a file removed from the library while the page runs. The core notices it and
+            // says so; the card shows the mark without being opened or the page reloaded, and
+            // loses it once the file is put back.
+            begin("a file removed from the library while the page runs")
+            let live = try await evaluate(
+                webView,
+                "return JSON.stringify({ good: window.__squurlSmokeIds?.good ?? null });", [:])
+            let away = fixtures.folder.appending(path: "away.png")
+            if let good = live["good"] as? String,
+                let original = Self.moveOriginal(
+                    matching: fixtures.image, in: library.url, to: away)
+            {
+                await show(webView, "removed-while-running-0-at-once")
+                let gone = try await evaluate(
+                    webView, missingMarkCheck,
+                    ["ceiling": liveMarkMilliseconds, "id": good, "want": true])
+                await show(webView, "removed-while-running-1-marked")
+                check(
+                    "a file removed while the page runs: its card shows the missing mark, unopened",
+                    gone["card"] as? String == "missing" && gone["focused"] as? Bool == false,
+                    "card \(text(gone["card"])) after \(text(gone["ms"])) ms"
+                        + ", focused view \(text(gone["focused"]))")
+                let putBack = (try? FileManager.default.moveItem(at: away, to: original)) != nil
+                let back = try await evaluate(
+                    webView, missingMarkCheck,
+                    ["ceiling": liveMarkMilliseconds, "id": good, "want": false])
+                await show(webView, "removed-while-running-2-put-back")
+                check(
+                    "the file put back while the page runs: its card loses the mark",
+                    putBack && back["card"] as? String == "no mark",
+                    "put back \(putBack), card \(text(back["card"])) after \(text(back["ms"])) ms")
+            } else {
+                check(
+                    "a file removed while the page runs: its card shows the missing mark", false,
+                    "picture \(text(live["good"])); its original was not found to move")
+            }
+
             // FC1, last because it reloads the page: a file removed from the library before the
             // page starts. Its card shows the missing mark without being opened, from the real
             // core's answer. The drawing's card is its original, which the web view may still
@@ -497,7 +534,7 @@ public enum ShellSmoke {
                 if await pageBack(webView) {
                     let mark = try await evaluate(
                         webView, missingMarkCheck,
-                        ["ceiling": markMilliseconds, "id": lost["svg"] ?? ""])
+                        ["ceiling": markMilliseconds, "id": lost["svg"] ?? "", "want": true])
                     detail +=
                         "card \(text(mark["card"])), picture \(text(mark["picture"]))"
                         + ", focused view \(text(mark["focused"]))"
@@ -532,6 +569,9 @@ public enum ShellSmoke {
     /// The removed file's two waits (the page back, then the mark): short, so that the run's
     /// worst case and its watchdog need no new room; both take a second or two.
     private static let markMilliseconds = 30_000
+    /// The file removed while the page runs: the mark comes, then goes, each within this (about
+    /// a second each: FSEvents' half second, then one `items.media`). Short for the same reason.
+    private static let liveMarkMilliseconds = 10_000
 
     /// After a reload: true once the new page's shell has its grid, false after `markMilliseconds`.
     private static func pageBack(_ webView: WKWebView) async -> Bool {
@@ -546,8 +586,36 @@ public enum ShellSmoke {
         return false
     }
 
-    /// The removed file's card: "missing" once it carries the mark, its picture's state, and
-    /// whether the focused view opened (it must not have).
+    /// Moves the library's copy of `source` to `away`; the place it was taken from, or nil.
+    private static func moveOriginal(matching source: URL, in library: URL, to away: URL) -> URL? {
+        guard let want = try? Data(contentsOf: source),
+            let files = FileManager.default.enumerator(
+                at: library.appending(path: "originals"), includingPropertiesForKeys: nil)
+        else { return nil }
+        for case let file as URL in files where (try? Data(contentsOf: file)) == want {
+            return (try? FileManager.default.moveItem(at: file, to: away)) != nil ? file : nil
+        }
+        return nil
+    }
+
+    /// With `SQUURL_SMOKE_SHOW` naming a folder, writes the window there as `<name>.png`: the
+    /// before and after pictures a change that moves something visible leaves for review.
+    private static func show(_ webView: WKWebView, _ name: String) async {
+        guard let folder = ProcessInfo.processInfo.environment["SQUURL_SMOKE_SHOW"],
+            !folder.isEmpty, let window = webView.window
+        else { return }
+        let config = WKSnapshotConfiguration()
+        config.afterScreenUpdates = true
+        guard let image = try? await webView.takeSnapshot(configuration: config) else { return }
+        let file = URL(filePath: folder).appending(path: "\(name).png")
+        try? FileManager.default.createDirectory(
+            at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? ContactSheets.png(of: image, size: webView.bounds.size, ground: window).write(to: file)
+    }
+
+    /// The removed file's card once it carries the mark (`want` true) or once it does not
+    /// (false): "missing" or "no mark", after how many `ms`, its picture's state, and whether
+    /// the focused view opened (it must not have).
     private static let missingMarkCheck = #"""
         const out = {};
         const cardFor = () => {
@@ -555,10 +623,12 @@ public enum ShellSmoke {
           const idx = ctl?.rows.indexOf(id) ?? -1;
           return idx < 0 ? null : document.querySelector(`.sq-grid [data-idx='${idx}']`);
         };
-        const end = Date.now() + ceiling;
-        while (Date.now() < end && !cardFor()?.hasAttribute("data-missing")) {
+        const start = Date.now();
+        const end = start + ceiling;
+        while (Date.now() < end && cardFor()?.hasAttribute("data-missing") !== want) {
           await new Promise((r) => setTimeout(r, 50));
         }
+        out.ms = Date.now() - start;
         const card = cardFor();
         out.card = !card ? "not in the grid" : card.hasAttribute("data-missing")
           ? (card.querySelector(".sq-grid-missing") ? "missing" : "missing without its mark")

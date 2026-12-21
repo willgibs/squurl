@@ -164,7 +164,7 @@ test("put back by adding it again: media.ready asks again, the card unfades and 
     m?.ids.delete(i as never);
     m?.ready([i as never]);
   }, id);
-  await expect(toast(page, "Found. Squurl copied it back into its library.")).toBeVisible();
+  await expect(toast(page, "Found. The file for this item is back.")).toBeVisible();
   await expect(toast(page, "Found.").getByRole("button", { name: "Undo" })).toHaveCount(0);
   await expect(page.locator(".sq-focus-failed")).toHaveCount(0);
   await expect(page.locator(".sq-morph-image")).not.toHaveAttribute("data-missing", "");
@@ -400,12 +400,13 @@ test("a card whose picture fails after its file was found there asks again and s
   const asks = () => page.evaluate(() => window.__missingFiles?.asked.flat().map(String) ?? []);
   const before = await asks();
   expect(before).toContain(id);
-  // Its file goes; its picture is asked for again (a new address) and fails to load.
+  // Its file goes; its picture is asked for again (a new address: new previews, which ask
+  // nothing about the file themselves) and fails to load.
   await page.evaluate((i) => {
     const m = window.__missingFiles;
     m?.ids.add(i as never);
     m?.broken.add(i as never);
-    m?.ready([i as never]);
+    m?.ready([i as never], ["thumbnail"]);
   }, id);
   await expect(card).toHaveAttribute("data-missing", "");
   await expect(card.locator(".sq-grid-missing")).toHaveCount(1);

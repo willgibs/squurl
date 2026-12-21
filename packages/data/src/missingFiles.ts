@@ -22,7 +22,8 @@ const soon: Later = (fn) => void setTimeout(fn, 0);
 /**
  * The session's map of missing files. `want` with the records a view loaded: each save kept as a
  * file is asked about once, in calls of at most 50. It is asked again when its record changes
- * (a `changes` event), when a `media.ready` names it while it is missing, when its card's picture
+ * (a `changes` event), when a `media.ready` names it (its media changed: the core also says so
+ * when an original leaves the library folder or comes back while it runs), when its card's picture
  * fails (`failed`), and on `recheck` (the focused view's original failed, a host command refused
  * it, or an add found it a duplicate).
  * A failed ask marks nothing (it is asked again on the next of those). `getSnapshot` is the set of missing ids; it changes identity only when that set does.
@@ -91,14 +92,16 @@ export class MissingFiles {
   /**
    * Saves whose picture failed to load: the file may have gone since it was asked about (the
    * card shows its mark then, with no check of every file). Each kept as a file is asked about
-   * again soon, whatever the last answer was, in the same calls as `want`'s.
+   * again soon, whatever the last answer was, in the same calls as `want`'s, unless it is known
+   * missing: its picture failing then says nothing new (and a `media.ready` that names a file
+   * has already asked, so the reload it causes would ask twice).
    */
   failed(items: Iterable<Pick<Item, "id" | "kind">>): void {
     if (this.disposed) return;
     for (const item of items) {
       if (!keptAsFile(item)) continue;
       this.files.add(item.id);
-      if (!this.asking.has(item.id)) this.queued.add(item.id);
+      if (!this.asking.has(item.id) && !this.missing.has(item.id)) this.queued.add(item.id);
     }
     this.flushSoon();
   }
@@ -176,9 +179,17 @@ export class MissingFiles {
   private onEvent(e: Event): void {
     if (e.event === "changes") {
       void this.recheck(e.itemIds.filter((id) => this.answered.has(id) || this.asking.has(id)));
-    } else if (e.event === "media.ready" && this.missing.size > 0) {
-      // MF0 puts a file back when the same file is added again, and says so with media.ready.
-      const ids = e.truncated ? [...this.missing] : e.itemIds.filter((id) => this.missing.has(id));
+    } else if (e.event === "media.ready") {
+      // The core names a save whose original left the library folder (no variant) or came back
+      // (`original`) while it runs, removed, moved or put back in Finder; MF0's put-back of a
+      // file added again says `original` too. Those ask again about every loaded file they
+      // name; previews being made (thumbnails only) ask only about the missing. A truncated
+      // event asks only about the missing: every file loaded would be too many.
+      const files = e.variants.length === 0 || e.variants.includes("original");
+      const asked = (id: ItemID) => this.answered.has(id) || this.asking.has(id);
+      const ids = e.truncated
+        ? [...this.missing]
+        : e.itemIds.filter((id) => this.missing.has(id) || (files && asked(id)));
       void this.recheck(ids);
     }
   }

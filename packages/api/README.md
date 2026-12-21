@@ -178,7 +178,11 @@ SCOPE_DENIED is about one command; ACCESS_DENIED is about the client.
 and ids, never records (the pairing request is the one exception). `media.ready` lists items
 whose derived media (thumbnails, placeholder color, pixel size) became available, coalesced;
 derived media is made after an add and is not in the change feed, so this is how an interface
-learns to refetch rows, records and images. `analysis.ready` is shaped the same way (without
+learns to refetch rows, records and images. The Mac core also sends it when a save's original
+leaves the library folder or comes back while it runs (removed, moved or put back in Finder): no
+variant when it left, `original` when the same bytes came back; other bytes in its place get new
+previews, and their own `media.ready`. `items.media` then says which originals are missing.
+`analysis.ready` is shaped the same way (without
 `variants`) and names items whose analysis left pending (see "Picture analysis"). `client.presence` (from the service, to the interface
 only) says a client other than the app connected or disconnected; `agent.activity` says it acted.
 `client.pairingRequested` carries a new pending request as `clients.list` shows it (with the
