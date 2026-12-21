@@ -98,5 +98,5 @@ test("a given library keeps its dates, collections, nesting, tags, palettes and 
   expect(await ids({ text: "tiler" })).toEqual(["A tile"]);
 });
 
-const DEFAULT_FINGERPRINT = "cd38661925fd3459";
-const SMALL_FINGERPRINT = "afe3593a5b778b1a";
+const DEFAULT_FINGERPRINT = "bc0a02be40e9be9c";
+const SMALL_FINGERPRINT = "a7adf7cc658fc52e";

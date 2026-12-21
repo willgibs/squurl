@@ -142,9 +142,39 @@ export function seedLibrary(tables: Tables, ids: UlidFactory, options: FixtureOp
  */
 function keptAsFiles(tables: Tables, links: ItemID[]): void {
   const files: [string, Partial<ItemRow>][] = [
-    ["pdf", { kind: "file", mime: "application/pdf", width: 612, height: 792, color: 0xf2f1ee }],
-    ["zip", { kind: "file", mime: "application/zip", width: 0, height: 0, ingest: "no_preview" }],
-    ["mkv", { kind: "video", mime: "video/x-matroska", width: 0, height: 0, ingest: "no_preview" }],
+    [
+      "pdf",
+      {
+        kind: "file",
+        mime: "application/pdf",
+        width: 612,
+        height: 792,
+        color: 0xf2f1ee,
+        byteSize: 873_412,
+      },
+    ],
+    [
+      "zip",
+      {
+        kind: "file",
+        mime: "application/zip",
+        width: 0,
+        height: 0,
+        ingest: "no_preview",
+        byteSize: 41_906,
+      },
+    ],
+    [
+      "mkv",
+      {
+        kind: "video",
+        mime: "video/x-matroska",
+        width: 0,
+        height: 0,
+        ingest: "no_preview",
+        byteSize: 48_213_004,
+      },
+    ],
     [
       "pdf",
       {
@@ -154,6 +184,7 @@ function keptAsFiles(tables: Tables, links: ItemID[]): void {
         height: 595,
         color: 0xefeeea,
         originalGone: true,
+        byteSize: 1_204_557,
       },
     ],
   ];
@@ -167,7 +198,6 @@ function keptAsFiles(tables: Tables, links: ItemID[]): void {
       ...rest,
       ...change,
       fileName: `${name}.${ext}`,
-      byteSize: 20_000 + ((row.addedAt / 1000) % 900_000),
     } as ItemRow);
   });
 }
