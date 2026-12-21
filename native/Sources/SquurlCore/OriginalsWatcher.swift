@@ -228,7 +228,7 @@ extension Core {
         // Well under the event's 1000, with room for ingest's own ids gathered alongside.
         for start in stride(from: 0, to: left.count, by: 500) {
             let chunk = Array(left[start..<min(start + 500, left.count)])
-            if let event = mediaAnnouncer.left(chunk) { announcer.mediaReady(event) }
+            for event in mediaAnnouncer.left(chunk) { announcer.mediaReady(event) }
         }
         for start in stride(from: 0, to: back.count, by: 500) {
             let chunk = Array(back[start..<min(start + 500, back.count)])
