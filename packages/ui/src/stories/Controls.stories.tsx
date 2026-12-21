@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { Glass } from "../components/Glass.tsx";
 import { Kbd, KeyCombo } from "../components/Kbd.tsx";
 import { ModeSwitcher } from "../components/ModeSwitcher.tsx";
@@ -107,14 +107,41 @@ export const SearchOverDark: Story = {
   render: () => <Searches tone="dark" />,
 };
 
+/** A switch with its words beside it, which name it. */
+function Field({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    // biome-ignore lint/a11y/noLabelWithoutControl: the control is the switch inside.
+    <label
+      style={{
+        display: "inline-flex",
+        alignItems: "center",
+        gap: "var(--sq-space-3)",
+        font: "var(--sq-type-ui)",
+        color: "var(--sq-text-primary)",
+      }}
+    >
+      {children}
+      {label}
+    </label>
+  );
+}
+
 /** Off, on, keyboard focus, and disabled. On is Ember. */
 export const Switches: Story = {
   render: () => (
     <Panel column gap={12}>
-      <Switch label="Allow agents" />
-      <Switch label="Allow agents" defaultChecked />
-      <Switch label="Show captions" data-preview="focus" />
-      <Switch label="Sync (unavailable)" disabled />
+      <Field label="Allow agents">
+        <Switch />
+      </Field>
+      <Field label="Allow agents">
+        <Switch defaultChecked />
+      </Field>
+      <Field label="Show captions">
+        <Switch data-preview="focus" />
+      </Field>
+      <Field label="Sync (unavailable)">
+        <Switch disabled />
+      </Field>
     </Panel>
   ),
 };
@@ -180,7 +207,7 @@ export const Swatches: Story = {
             <Swatch key={c} color={c} />
           ))}
         </div>
-        <div className="sq-swatch-row">
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
           {named.map(([name, c], i) => (
             <SwatchButton
               key={name}

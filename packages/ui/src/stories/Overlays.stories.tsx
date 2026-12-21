@@ -1,15 +1,9 @@
+import { Dialog as BaseDialog } from "@base-ui/react/dialog";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { Check, Copy, Ellipsis, FolderPlus, Palette, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button, IconButton } from "../components/Button.tsx";
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogTrigger,
-  SheetContent,
-  SheetSection,
-} from "../components/Dialog.tsx";
+import { Dialog, DialogClose, DialogContent } from "../components/Dialog.tsx";
 import { Glass } from "../components/Glass.tsx";
 import {
   Menu,
@@ -22,8 +16,7 @@ import {
   MenuTrigger,
 } from "../components/Menu.tsx";
 import { Popover, PopoverContent, PopoverTrigger } from "../components/Popover.tsx";
-import { Swatch, SwatchButton } from "../components/Swatch.tsx";
-import { Tag } from "../components/Tag.tsx";
+import { SwatchButton } from "../components/Swatch.tsx";
 import { ToastProvider, useToast } from "../components/Toast.tsx";
 import { Tooltip } from "../components/Tooltip.tsx";
 import { Icon } from "../components/util.tsx";
@@ -57,7 +50,7 @@ function ColorPopover({ tone, open, fields }: { tone: Tone; open?: boolean; fiel
           />
         </Glass>
         <PopoverContent title="Color" align="center">
-          <div className="sq-swatch-row">
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
             {colors.map(([name, c]) => (
               <SwatchButton
                 key={name}
@@ -68,7 +61,11 @@ function ColorPopover({ tone, open, fields }: { tone: Tone; open?: boolean; fiel
               />
             ))}
           </div>
-          <div className="sq-overlay-label">Recent</div>
+          <div
+            style={{ margin: 0, font: "var(--sq-type-label)", color: "var(--sq-text-secondary)" }}
+          >
+            Recent
+          </div>
           <div style={{ display: "flex", gap: 6 }}>
             <Button variant="neutral" size="sm">
               teal posters
@@ -221,7 +218,7 @@ function TrashDialog({ tone, open, fields }: { tone: Tone; open?: boolean; field
   return (
     <Stage tone={tone} fields={fields}>
       <Dialog {...(open ? { defaultOpen: true } : {})}>
-        <DialogTrigger render={<Button variant="glass">Empty Trash…</Button>} />
+        <BaseDialog.Trigger render={<Button variant="glass">Empty Trash…</Button>} />
         <DialogContent
           title="Empty the Trash?"
           description="12 items will be deleted for good. This cannot be undone."
@@ -243,38 +240,6 @@ export const DialogOverDark: Story = { render: () => <TrashDialog tone="dark" op
 /** Over saturated red, blue and yellow: the surface reads as solid, each a faint tint at most. */
 export const DialogOverFields: Story = { render: () => <TrashDialog tone="pale" open fields /> };
 export const DialogClosed: Story = { render: () => <TrashDialog tone="pale" /> };
-
-function Inspector({ tone, open }: { tone: Tone; open?: boolean }) {
-  return (
-    <Stage tone={tone}>
-      <Dialog {...(open ? { defaultOpen: true } : {})}>
-        <DialogTrigger render={<Button variant="glass">Inspect</Button>} />
-        <SheetContent title="Form und Zeit">
-          <SheetSection title="Palette">
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 8 }}>
-              <Swatch color="#E4422B" />
-              <Swatch color="#141414" />
-              <Swatch color="#F4EFE6" />
-              <Swatch color="#F2C230" />
-            </div>
-          </SheetSection>
-          <SheetSection title="Tags">
-            <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-              <Tag>poster</Tag>
-              <Tag>swiss</Tag>
-              <Tag>1960s</Tag>
-            </div>
-          </SheetSection>
-        </SheetContent>
-      </Dialog>
-    </Stage>
-  );
-}
-
-/** The inspector recipe as a sheet, over pale and dark artwork. */
-export const SheetOverPale: Story = { render: () => <Inspector tone="pale" open /> };
-export const SheetOverDark: Story = { render: () => <Inspector tone="dark" open /> };
-export const SheetClosed: Story = { render: () => <Inspector tone="pale" /> };
 
 function ToastDemo({ auto }: { auto: boolean }) {
   const toast = useToast();

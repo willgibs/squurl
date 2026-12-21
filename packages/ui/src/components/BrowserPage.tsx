@@ -1,8 +1,8 @@
-import { Switch as BaseSwitch } from "@base-ui/react/switch";
 import { Globe, Info } from "lucide-react";
 import { type ReactElement, type Ref, useId, useLayoutEffect, useRef } from "react";
 import type { AgentsNotice } from "./AgentsPage.tsx";
 import { Button } from "./Button.tsx";
+import { Switch } from "./Switch.tsx";
 import { cleanUntrustedText, tileLetter } from "./untrusted.ts";
 import { Icon } from "./util.tsx";
 import { lastUsed, timeOfDay } from "./when.ts";
@@ -183,8 +183,6 @@ function BrowserRow({
   onChange: (id: string, enabled: boolean) => void;
 }): ReactElement {
   const id = useId();
-  // The second click of a double click is not another change.
-  const repeated = useRef(false);
   const pending = turning !== undefined;
   const name = browserName(browser.name);
   return (
@@ -214,28 +212,15 @@ function BrowserRow({
           )}
         </span>
       </div>
-      <BaseSwitch.Root
-        className="sq-unbutton sq-switch"
-        render={<button type="button" />}
-        nativeButton
+      <Switch
         checked={browser.enabled}
         disabled={still}
-        readOnly={pending}
+        busy={pending}
+        once
         aria-label={`${name}, extension`}
         aria-describedby={`${id}-line`}
-        onClickCapture={(e) => {
-          repeated.current = e.detail > 1;
-        }}
-        onKeyDown={(e) => {
-          // A held Return turns it once: the keys it repeats are not more clicks.
-          if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault();
-        }}
-        onCheckedChange={(next: boolean) => {
-          if (!pending && !repeated.current) onChange(browser.id, next);
-        }}
-      >
-        <BaseSwitch.Thumb className="sq-switch-thumb" />
-      </BaseSwitch.Root>
+        onCheckedChange={(next) => onChange(browser.id, next)}
+      />
     </li>
   );
 }

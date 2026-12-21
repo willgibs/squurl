@@ -102,14 +102,6 @@ test("Empty the Trash?", async ({ page }) => {
   await tabStaysInside(page, ask);
 });
 
-test("the side sheet", async ({ page }) => {
-  await openStory(page, "ui-overlays--sheet-closed");
-  await page.getByRole("button", { name: "Inspect" }).click();
-  const sheet = page.getByRole("dialog", { name: "Form und Zeit" });
-  await expect(sheet.getByRole("button", { name: "Close" })).toBeFocused();
-  await tabStaysInside(page, sheet);
-});
-
 test("New Collection", async ({ page }) => {
   await openStory(page, "app-collections--playground");
   await page.getByRole("option").nth(0).click();

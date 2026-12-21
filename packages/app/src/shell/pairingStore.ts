@@ -34,12 +34,3 @@ export function usePairingSnapshot(store: PairingStore | null): PairingSnapshot 
     () => store?.getSnapshot() ?? null,
   );
 }
-
-/** The pairing store for a client and its snapshot. */
-export function usePairing(client: CoreClient): {
-  store: PairingStore | null;
-  snap: PairingSnapshot | null;
-} {
-  const store = usePairingStore(client);
-  return { store, snap: usePairingSnapshot(store) };
-}

@@ -1,13 +1,11 @@
-// Putting saves in collections from the grid: the context menu on a card (right-click,
-// Shift+F10 or the menu key), the New collection dialog, and dragging saves onto a collection
-// in the rail. All of them act on the grid's selection, so they go through the shell's actions.
+// The context menu on a card (right-click, Shift+F10 or the menu key) and the New collection
+// dialog. Both act on the grid's selection, so they go through the shell's actions.
 import type { Collection, CollectionID, Item, ItemID } from "@squurl/api/types";
 import {
   Button,
   Dialog,
   DialogClose,
   DialogContent,
-  Glass,
   Icon,
   Menu,
   MenuContent,
@@ -16,7 +14,6 @@ import {
   MenuItem,
   MenuSeparator,
   MenuSubmenu,
-  modalOpen,
 } from "@squurl/ui";
 import { Check } from "lucide-react";
 import {
@@ -29,7 +26,7 @@ import {
   useRef,
   useState,
 } from "react";
-import type { GridHandle, ItemDragSession, ItemDragStart } from "../grid/index.ts";
+import type { GridHandle } from "../grid/index.ts";
 import { foundOnPage, linkAddress, openAddress } from "../shell/address.ts";
 import { copyText } from "../shell/clipboard.ts";
 import { plural } from "../shell/messages.ts";
@@ -468,75 +465,4 @@ export function NewCollectionDialog({
       </DialogContent>
     </Dialog>
   );
-}
-
-// ------------------------------------------------------------------ drag
-
-const TARGET = "a[href^='#collection:']";
-
-/**
- * Dragging saves from the grid onto a collection in the rail. Returns the grid's
- * `onItemDragStart` and the label that follows the pointer while a drag is on.
- */
-export function useItemDrag(
-  selectedCount: () => number,
-  collections: readonly Collection[],
-  onDrop: (action: CollectionAction) => void,
-): {
-  onItemDragStart(info: ItemDragStart<ItemID>, e: PointerEvent): ItemDragSession | undefined;
-  label: ReactElement | null;
-} {
-  const [at, setAt] = useState<{ x: number; y: number; count: number } | null>(null);
-  const list = useRef(collections);
-  list.current = collections;
-  const drop = useRef(onDrop);
-  drop.current = onDrop;
-
-  const onItemDragStart = useCallback(
-    (_info: ItemDragStart<ItemID>, e: PointerEvent): ItemDragSession => {
-      const count = Math.max(1, selectedCount());
-      let over: HTMLElement | null = null;
-      const mark = (el: HTMLElement | null) => {
-        if (el === over) return;
-        over?.removeAttribute("data-drop-target");
-        el?.setAttribute("data-drop-target", "");
-        over = el;
-      };
-      const find = (x: number, y: number) =>
-        document.elementFromPoint(x, y)?.closest<HTMLElement>(TARGET) ?? null;
-      setAt({ x: e.clientX, y: e.clientY, count });
-      return {
-        move(ev) {
-          setAt({ x: ev.clientX, y: ev.clientY, count });
-          mark(find(ev.clientX, ev.clientY));
-        },
-        end(ev, canceled) {
-          const el = canceled ? null : find(ev.clientX, ev.clientY);
-          mark(null);
-          setAt(null);
-          const id = el?.getAttribute("href")?.slice("#collection:".length) as
-            | CollectionID
-            | undefined;
-          const c = id ? list.current.find((x) => x.id === id) : undefined;
-          // A consent panel that appeared mid-drag owns the window: the drop does nothing.
-          if (c && !modalOpen()) {
-            drop.current({ kind: "collection", id: c.id, name: displayName(c) });
-          }
-        },
-      };
-    },
-    [selectedCount],
-  );
-
-  const label = at ? (
-    <Glass
-      className="sq-collections-drag"
-      shape="capsule"
-      aria-hidden="true"
-      style={{ left: at.x + 14, top: at.y + 14 }}
-    >
-      {plural(at.count, "item")}
-    </Glass>
-  ) : null;
-  return { onItemDragStart, label };
 }

@@ -236,17 +236,3 @@
   background: var(--sq-fill-current);
   color: var(--sq-text-primary);
 }
-/* DERIVED: what is being dragged, as the drop label's glass capsule beside the pointer. */
-.sq-collections-drag {
-  position: fixed;
-  z-index: var(--sq-layer-popup);
-  display: flex;
-  align-items: center;
-  height: var(--sq-control-md);
-  padding: 0 14px;
-  font: var(--sq-type-ui);
-  font-weight: var(--sq-weight-medium);
-  font-variant-numeric: var(--sq-numeric);
-  white-space: nowrap;
-  pointer-events: none;
-}

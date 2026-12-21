@@ -17,10 +17,6 @@ export function Popover({
 export function PopoverTrigger(props: ComponentProps<typeof BasePopover.Trigger>): ReactElement {
   return <BasePopover.Trigger {...props} />;
 }
-export function PopoverClose(props: ComponentProps<typeof BasePopover.Close>): ReactElement {
-  return <BasePopover.Close {...props} />;
-}
-
 export interface PopoverContentProps {
   children: ReactNode;
   /** A section label at the top; it also names the popup. */

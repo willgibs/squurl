@@ -1,4 +1,3 @@
-import { Switch as BaseSwitch } from "@base-ui/react/switch";
 import {
   type ReactElement,
   type ReactNode,
@@ -11,6 +10,7 @@ import {
 import { Button } from "./Button.tsx";
 import { libraryPath, middleTruncatePath } from "./path.ts";
 import { SegmentedControl, type SegmentOption } from "./SegmentedControl.tsx";
+import { Switch } from "./Switch.tsx";
 
 export interface GeneralPageProps {
   /** The page heading, where focus starts. */
@@ -94,8 +94,6 @@ const AUTO_DETAIL = "Once a day. It is the only time Squurl goes online by itsel
 /** The switch row: Ember only on the switch (round 16). */
 function AutomaticRow({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {
   const id = useId();
-  // The second click of a double click is not another change.
-  const repeated = useRef(false);
   return (
     <div className="sq-settings-row">
       <div className="sq-settings-row-text">
@@ -106,25 +104,13 @@ function AutomaticRow({ on, onChange }: { on: boolean; onChange: (on: boolean) =
           {AUTO_DETAIL}
         </span>
       </div>
-      <BaseSwitch.Root
-        className="sq-unbutton sq-switch"
-        render={<button type="button" />}
-        nativeButton
+      <Switch
         checked={on}
+        once
         aria-labelledby={`${id}-title`}
         aria-describedby={`${id}-detail`}
-        onClickCapture={(e) => {
-          repeated.current = e.detail > 1;
-        }}
-        onKeyDown={(e) => {
-          if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault();
-        }}
-        onCheckedChange={(next: boolean) => {
-          if (!repeated.current) onChange(next);
-        }}
-      >
-        <BaseSwitch.Thumb className="sq-switch-thumb" />
-      </BaseSwitch.Root>
+        onCheckedChange={onChange}
+      />
     </div>
   );
 }

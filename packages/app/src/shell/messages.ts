@@ -415,11 +415,7 @@ export const tagsNoMatch = (query: string): string => `No tag matches ${quoted(q
 export const tagRefused = (verb: "rename" | "delete", name: string, why: string): string =>
   `Could not ${verb} ${quotedTag(name)}: ${cleanUntrustedText(why, 200)}`;
 
-/** The licenses page's box is a row per library; these are its words (round 13, R13-3 A). */
-export const LICENSES_TITLE = "Open-Source Licenses";
-export const LICENSES_DETAIL = "The libraries Squurl is built with, and their licenses.";
-export const LICENSES_LEDE =
-  "Squurl is built with these libraries and uses each under the license shown. Choose one to read it.";
+/** The licenses page, when its list cannot be read. */
 export const LICENSES_REFUSED = "Could not read the licenses.";
 
 const LICENSE_NAMES: Readonly<Record<string, string>> = {
