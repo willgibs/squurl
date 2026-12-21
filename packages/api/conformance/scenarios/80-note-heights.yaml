@@ -11,13 +11,32 @@ steps:
     params:
       inputs:
         - { kind: note, text: "Warmer red." }
-        - { kind: note, text: "Notes for the spring poster: the woodblock reds lean towards brick in the early sheets and towards vermilion in the later ones, and most of the difference is th" }
-        - { kind: note, text: "Notes for the spring poster: the woodblock reds lean towards brick in the early sheets and towards vermilion in the later ones, and most of the difference is the" }
-        - { kind: note, text: "🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥" }
-        - { kind: note, text: "Notes for the spring poster: the woodblock reds lean towards brick in the early sheets and towards vermilion in the later ones, and most of the differ", title: "Spring poster" }
+        - {
+            kind: note,
+            text: "Notes for the spring poster: the woodblock reds lean towards brick in the early sheets and towards vermilion in the later ones, and most of the difference is th",
+          }
+        - {
+            kind: note,
+            text: "Notes for the spring poster: the woodblock reds lean towards brick in the early sheets and towards vermilion in the later ones, and most of the difference is the",
+          }
+        - {
+            kind: note,
+            text: "🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥🟥",
+          }
+        - {
+            kind: note,
+            text: "Notes for the spring poster: the woodblock reds lean towards brick in the early sheets and towards vermilion in the later ones, and most of the differ",
+            title: "Spring poster",
+          }
         - { kind: note, text: "grey card\nloupe\nsheet numbers\nframe sizes\ncrops\nscans" }
-        - { kind: note, text: "Notes for the spring poster: the woodblock reds lean towards brick in the early sheets and towards vermilion in the later ones, and most of the difference is the paper showing through the ink. Proof the swatch book's nearest match before deciding, and keep the" }
-        - { kind: note, text: "Notes for the spring poster: the woodblock reds lean towards brick in the early sheets and towards vermilion in the later ones, and most of the difference is the paper showing through the ink. Proof the swatch book's nearest match before deciding, and keep the!" }
+        - {
+            kind: note,
+            text: "Notes for the spring poster: the woodblock reds lean towards brick in the early sheets and towards vermilion in the later ones, and most of the difference is the paper showing through the ink. Proof the swatch book's nearest match before deciding, and keep the",
+          }
+        - {
+            kind: note,
+            text: "Notes for the spring poster: the woodblock reds lean towards brick in the early sheets and towards vermilion in the later ones, and most of the difference is the paper showing through the ink. Proof the swatch book's nearest match before deciding, and keep the!",
+          }
     save:
       {
         tiny: result.outcomes.0.id,
@@ -27,10 +46,23 @@ steps:
         titled: result.outcomes.4.id,
         list: result.outcomes.5.id,
         at260: result.outcomes.6.id,
-        at261: result.outcomes.7.id
+        at261: result.outcomes.7.id,
       }
   - call: items.get
-    params: { ids: ["${tiny}", "${at160}", "${at161}", "${emoji}", "${titled}", "${list}", "${at260}", "${at261}"] }
+    params:
+      {
+        ids:
+          [
+            "${tiny}",
+            "${at160}",
+            "${at161}",
+            "${emoji}",
+            "${titled}",
+            "${list}",
+            "${at260}",
+            "${at261}",
+          ],
+      }
     note: one sentence and 160 characters have no size, nor 150 emoji (300 UTF-16 units); 161 characters, 150 with a title, six short lines and 260 characters are 800 by 480; 261 are 800 by 600
     expect:
       result:
@@ -60,7 +92,11 @@ steps:
           - ["${at261}", 800, 600, { $any: true }]
   - call: items.update
     note: a short note made long is 800 by 600
-    params: { id: "${tiny}", note: "Notes for the spring poster: the woodblock reds lean towards brick in the early sheets and towards vermilion in the later ones, and most of the difference is the paper showing through the ink. Proof the swatch book's nearest match before deciding, and keep the!" }
+    params:
+      {
+        id: "${tiny}",
+        note: "Notes for the spring poster: the woodblock reds lean towards brick in the early sheets and towards vermilion in the later ones, and most of the difference is the paper showing through the ink. Proof the swatch book's nearest match before deciding, and keep the!",
+      }
     expect: { result: { item: { width: 800, height: 600 } } }
   - call: items.update
     note: a long note made short has no size
