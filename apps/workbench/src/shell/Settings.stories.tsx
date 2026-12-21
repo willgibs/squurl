@@ -2,7 +2,8 @@
 // long and hostile names; General, Browser and About (R11-4). The page is rendered on its own (it fills the window), with the clock
 // and time zone pinned so "last used" never drifts. The interaction tests use App/Settings in app.
 import type { ClientID, Event } from "@squurl/api/types";
-import { type HostServices, PreferencesProvider, Settings, type UpdateState } from "@squurl/app";
+import { type HostServices, PreferencesProvider, type UpdateState } from "@squurl/app";
+import { Settings } from "@squurl/app/settings";
 import "@squurl/app/styles.css";
 import { type CoreClient, createCoreClient, inProcessTransport } from "@squurl/core-client";
 import {

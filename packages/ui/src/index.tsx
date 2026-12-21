@@ -12,8 +12,6 @@ export {
   type ActivityPageProps,
   type ActivitySessionView,
   type ActivityUndo,
-  changeWords,
-  pointerOnUndo,
   RecentActivity,
   sessionWhen,
 } from "./components/ActivityFeed.tsx";
@@ -25,9 +23,8 @@ export {
   type AgentsNotice,
   AgentsPage,
   type AgentsPageProps,
-  lastUsed,
-  timeOfDay,
 } from "./components/AgentsPage.tsx";
+export { changeWords, pointerOnUndo } from "./components/activityWords.ts";
 export { BrandMark } from "./components/BrandMark.tsx";
 export {
   BrowserPage,
@@ -146,6 +143,7 @@ export {
   WhatsNewPage,
   type WhatsNewPageProps,
 } from "./components/WhatsNewPage.tsx";
+export { lastUsed, shortDate, timeOfDay } from "./components/when.ts";
 export {
   RailHeader,
   RailLink,

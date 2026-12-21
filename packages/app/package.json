@@ -3,11 +3,15 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "sideEffects": [
+    "*.css"
+  ],
   "exports": {
     ".": "./src/index.tsx",
     "./styles.css": "./src/styles.css",
     "./grid": "./src/grid/index.ts",
     "./grid.css": "./src/grid/grid.css",
+    "./settings": "./src/shell/Settings.tsx",
     "./sample": "./sample/host.ts",
     "./sample-art": "./sample/images.ts",
     "./sample-library": "./sample/library.json"

@@ -8,7 +8,9 @@ import OSLog
 ///
 /// Events are not replayed, so the paths are held until the page asks. `shell.filesOpened`
 /// (payload `null`) says there is something to take; it never carries a path, since any page
-/// script can hear it. The page also asks once when it starts.
+/// script can hear it. The page also asks once when it starts; an ask that comes while the
+/// library is still opening waits for it, so the start ask takes what the launch held without the
+/// event, which a window that has not drawn (an off-screen copy) never delivers.
 ///
 /// The hold waits while the library opens and ends when the page takes the files or the library
 /// cannot be opened (or no library is open: the sample library). At most `FileIntake.maxFiles`
@@ -26,6 +28,8 @@ public final class OpenedFiles {
 
     private(set) var state = State.waiting
     private var batches: [Batch] = []
+    /// Asks from the page that came while the library was opening.
+    private var asking: [CheckedContinuation<Void, Never>] = []
     private let pasted: PastedFiles
     private let log = Logger(subsystem: "com.squurl.app", category: "intake")
 
@@ -39,10 +43,11 @@ public final class OpenedFiles {
     init(temporaryRoot: URL) { pasted = PastedFiles.at(temporaryRoot) }
 
     var heldCount: Int { batches.reduce(0) { $0 + $1.paths.count } }
+    var askingCount: Int { asking.count }
 
     public func register(on bridge: ShellBridge) {
         bridge.register("shell.takeOpened") { [weak self] _ in
-            self?.take() ?? FileIntake.paths([])
+            await self?.ask() ?? FileIntake.paths([])
         }
     }
 
@@ -102,7 +107,9 @@ public final class OpenedFiles {
     public func libraryOpened() {
         guard state == .waiting else { return }
         state = .open
-        if !batches.isEmpty { onAvailable?() }
+        // A waiting ask takes the hold; the event is for a page that has not asked.
+        if asking.isEmpty, !batches.isEmpty { onAvailable?() }
+        answerAsking()
     }
 
     /// The library could not be opened, or none is open: nothing held is taken, nothing more is.
@@ -114,6 +121,19 @@ public final class OpenedFiles {
         }
         for batch in batches { if let token = batch.release { pasted.release(token) } }
         batches.removeAll()
+        answerAsking()
+    }
+
+    private func answerAsking() {
+        let waiting = asking
+        asking.removeAll()
+        for ask in waiting { ask.resume() }
+    }
+
+    /// `shell.takeOpened`: `take()`, once the library has opened or failed to.
+    func ask() async -> String {
+        if state == .waiting { await withCheckedContinuation { asking.append($0) } }
+        return take()
     }
 
     /// `shell.takeOpened`: the next batch, once; nothing until the library is open.

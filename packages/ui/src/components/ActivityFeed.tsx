@@ -8,10 +8,11 @@ import {
   useRef,
   useState,
 } from "react";
-import { lastUsed, shortDate, timeOfDay } from "./AgentsPage.tsx";
+import { changeWords, WORDS } from "./activityWords.ts";
 import { Button } from "./Button.tsx";
 import { SegmentedControl } from "./SegmentedControl.tsx";
 import { cleanUntrustedText, tileLetter } from "./untrusted.ts";
+import { lastUsed, shortDate, timeOfDay } from "./when.ts";
 
 // What agents did (board R8-6): "Recent activity" beside Paired apps (option A) and the Activity
 // page behind "Show All" (option B). Sessions sit under a small app tile with a header (app, when,
@@ -74,39 +75,6 @@ export interface ActivityFeedProps {
   locale?: string | undefined;
   /** "Kept on this Mac for … days.", from the host: under the list and in the empty state. */
   kept?: string | undefined;
-}
-
-/** Plain words for a change the core gave no summary for. */
-const WORDS: Record<string, string> = {
-  "items.add": "Added items",
-  "items.update": "Edited an item",
-  "items.trash": "Moved items to Trash",
-  "items.restore": "Restored items from Trash",
-  "items.hide": "Hid items",
-  "items.unhide": "Unhid items",
-  "collections.create": "Created a collection",
-  "collections.update": "Edited a collection",
-  "collections.delete": "Deleted a collection",
-  "collections.addItems": "Added items to a collection",
-  "collections.removeItems": "Removed items from a collection",
-  "collections.reorder": "Reordered collections",
-  "tags.add": "Tagged items",
-  "tags.remove": "Removed a tag from items",
-  "tags.rename": "Renamed a tag",
-  "tags.update": "Edited a tag",
-  "tags.delete": "Deleted a tag",
-  "history.undo": "Undid a change",
-  "sync.upsert": "Synced items",
-};
-
-/**
- * A change in words: the core's summary, cleaned and capped, or the table's words. A read the core
- * gave no summary for has no words (none are drawn), never "Changed your library".
- */
-export function changeWords(c: Pick<ActivityChangeView, "command" | "summary" | "read">): string {
-  const said = c.summary ? cleanUntrustedText(c.summary, 120) : "";
-  if (said || c.read) return said;
-  return WORDS[c.command] || "Changed your library";
 }
 
 const time = (iso: string, timeZone?: string, locale?: string) =>
@@ -172,14 +140,6 @@ function Tile({ s }: { s: ActivitySessionView }): ReactElement {
       )}
     </span>
   );
-}
-
-/**
- * Whether the pointer is on an Undo of a feed: the list then keeps still for an agent's reads,
- * which change nothing (the store's `holdReads`).
- */
-export function pointerOnUndo(): boolean {
-  return document.querySelector("[data-activity-undo]:hover") !== null;
 }
 
 /** A button that sends an undo once, on a double click or a held Return. */

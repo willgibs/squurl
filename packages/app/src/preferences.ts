@@ -14,103 +14,153 @@ import {
   useMemo,
   useSyncExternalStore,
 } from "react";
-import * as z from "zod/mini";
 import { APPEARANCES, type Appearance, type HostPreferences } from "./host.ts";
 import { CARD_SIZES, type CardSize, ORDERS } from "./shell/views.ts";
+
+/**
+ * What a stored value must be: the value as kept, or undefined when refused. Objects keep only
+ * the fields named. Written by hand, not with Zod: this table is read on the first frame, and
+ * Zod would add about 15 KB to the first chunk (apps/mac-ui/check-bundle.ts).
+ */
+type Check<T> = (value: unknown) => T | undefined;
 
 /** One known preference: its key, what a stored value must be, and what shows without one. */
 export interface Preference<T> {
   /** 1 to 80 characters, `^[a-z][A-Za-z0-9._:-]*$`: the Mac app refuses any other. */
   readonly key: string;
   /** Stored as JSON text; text that does not parse, or that this refuses, counts as absent. */
-  readonly schema: z.ZodMiniType<T>;
+  readonly check: Check<T>;
   readonly fallback: T;
 }
 
-function entry<T>(key: string, schema: z.ZodMiniType<T>, fallback: NoInfer<T>): Preference<T> {
-  return { key, schema, fallback };
+function entry<T>(key: string, check: Check<T>, fallback: NoInfer<T>): Preference<T> {
+  return { key, check, fallback };
 }
 
-const ID = z.string().check(z.maxLength(64));
-const DAY = z.string().check(z.refine(isDay));
-const COLOR = z.int().check(z.minimum(0), z.maximum(0xffffff));
-const SEARCH_SCHEMA = z.object({
-  words: z.string(),
-  conditions: z.array(
-    z.union([
-      z.object({ type: z.literal("tag"), id: ID }),
-      z.object({ type: z.literal("collection"), id: ID }),
-      z.object({ type: z.literal("kinds"), kinds: z.array(z.enum(ItemKindValues)) }),
-      z.object({ type: z.literal("added"), range: z.enum(DATE_RANGES) }),
-      // Chosen dates (round 13): local days, either end open.
-      z
-        .object({ type: z.literal("added"), from: z.optional(DAY), to: z.optional(DAY) })
-        .check(z.refine((o) => o.from !== undefined || o.to !== undefined)),
-      z.object({ type: z.literal("untagged") }),
-      // A color (round 14, R14-1 A).
-      z.object({ type: z.literal("color"), color: COLOR }),
-    ]),
-  ),
-});
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+const oneOf =
+  <const T extends string>(values: readonly T[]): Check<T> =>
+  (v) =>
+    typeof v === "string" && (values as readonly string[]).includes(v) ? (v as T) : undefined;
+const bool: Check<boolean> = (v) => (typeof v === "boolean" ? v : undefined);
+const id: Check<string> = (v) => (typeof v === "string" && v.length <= 64 ? v : undefined);
+const day: Check<string> = (v) => (typeof v === "string" && isDay(v) ? v : undefined);
+const color: Check<RGB24> = (v) =>
+  Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 0xffffff ? (v as RGB24) : undefined;
+const kind = oneOf(ItemKindValues);
+const range = oneOf(DATE_RANGES);
+
+type Condition = Search["conditions"][number];
+function condition(v: unknown): Condition | undefined {
+  if (!isRecord(v)) return undefined;
+  switch (v.type) {
+    case "tag":
+    case "collection": {
+      const at = id(v.id);
+      return at === undefined ? undefined : ({ type: v.type, id: at } as Condition);
+    }
+    case "kinds": {
+      if (!Array.isArray(v.kinds)) return undefined;
+      const kinds = v.kinds.map(kind);
+      return kinds.every((k) => k !== undefined) ? { type: "kinds", kinds } : undefined;
+    }
+    case "added": {
+      const r = range(v.range);
+      if (r !== undefined) return { type: "added", range: r };
+      // Chosen dates (round 13): local days, either end open, never both.
+      const from = v.from === undefined ? undefined : day(v.from);
+      const to = v.to === undefined ? undefined : day(v.to);
+      if ((v.from !== undefined && from === undefined) || (v.to !== undefined && to === undefined))
+        return undefined;
+      if (from === undefined && to === undefined) return undefined;
+      return {
+        type: "added",
+        ...(from === undefined ? {} : { from }),
+        ...(to === undefined ? {} : { to }),
+      } as Condition;
+    }
+    case "untagged":
+      return { type: "untagged" };
+    // A color (round 14, R14-1 A).
+    case "color": {
+      const c = color(v.color);
+      return c === undefined ? undefined : { type: "color", color: c };
+    }
+    default:
+      return undefined;
+  }
+}
+function search(v: unknown): Search | undefined {
+  if (!isRecord(v) || typeof v.words !== "string" || !Array.isArray(v.conditions)) return undefined;
+  const conditions = v.conditions.map(condition);
+  if (!conditions.every((c) => c !== undefined)) return undefined;
+  return { words: v.words, conditions } as Search;
+}
 /**
  * One stored search this build does not know (a later version's chip, a damaged entry) is left
  * out alone: the others are kept, so a new kind of chip never empties an older build's list.
  */
-const RECENT_SCHEMA = z.pipe(
-  z.array(z.unknown()),
-  z.transform((list) =>
-    list
-      .flatMap((s) => {
-        const parsed = SEARCH_SCHEMA.safeParse(s);
-        return parsed.success ? [parsed.data] : [];
-      })
-      .slice(0, RECENT_MAX),
-  ),
-) as unknown as z.ZodMiniType<Search[]>;
-const RECENT_COLORS_SCHEMA = z.pipe(
-  z.array(z.unknown()),
-  z.transform((list) =>
-    list.filter((c): c is number => COLOR.safeParse(c).success).slice(0, RECENT_COLORS_MAX),
-  ),
-) as unknown as z.ZodMiniType<RGB24[]>;
+const recentSearches: Check<Search[]> = (v) =>
+  Array.isArray(v)
+    ? v
+        .flatMap((s) => {
+          const kept = search(s);
+          return kept === undefined ? [] : [kept];
+        })
+        .slice(0, RECENT_MAX)
+    : undefined;
+const recentColors: Check<RGB24[]> = (v) =>
+  Array.isArray(v)
+    ? v
+        .flatMap((c) => {
+          const kept = color(c);
+          return kept === undefined ? [] : [kept];
+        })
+        .slice(0, RECENT_COLORS_MAX)
+    : undefined;
+const seenCounts: Check<Record<string, number> | null> = (v) => {
+  if (v === null) return null;
+  if (!isRecord(v)) return undefined;
+  const entries = Object.entries(v);
+  return entries.every(([, n]) => typeof n === "number" && Number.isFinite(n))
+    ? (Object.fromEntries(entries) as Record<string, number>)
+    : undefined;
+};
 
 /** Every preference the interface keeps. A lane that needs another adds its entry here. */
 export const PREFERENCES = {
   /** The card size, as the View menu and the command palette offer it. */
-  cardSize: entry<CardSize>("grid.cardSize", z.enum(CARD_SIZES), "medium"),
+  cardSize: entry<CardSize>("grid.cardSize", oneOf(CARD_SIZES), "medium"),
   /**
    * The rail hidden by hand (round 15, R15-1: the toggle, ⌃⌘S, View › Hide Sidebar). A value a
    * newer build wrote shows the rail and is kept until the person toggles.
    */
-  railHidden: entry<boolean>("rail.hidden", z.boolean(), false),
+  railHidden: entry<boolean>("rail.hidden", bool, false),
   /** The library's order, one choice for every view (the View menu): the contract's `ItemSort`. */
-  order: entry<ItemSort>("library.order", z.enum(ORDERS), "newest"),
+  order: entry<ItemSort>("library.order", oneOf(ORDERS), "newest"),
   /** The line said once over a picture's text (round 12, board 2): true once it was closed. */
-  imageTextSeen: entry<boolean>("notes.imageTextSeen", z.boolean(), false),
+  imageTextSeen: entry<boolean>("notes.imageTextSeen", bool, false),
   /**
    * A library's recent searches (round 11, board 3): words and chips by id, newest first. Kept
    * under one key per library: read and write it through `perLibrary`.
    */
-  recentSearches: entry<Search[]>("search.recent", RECENT_SCHEMA, []),
+  recentSearches: entry<Search[]>("search.recent", recentSearches, []),
   /**
    * A library's recent colors (round 14, R14-1 A): those that became a Color chip, newest first,
    * at most three. Per library, beside the recent searches: read and write it through `perLibrary`.
    */
-  recentColors: entry<RGB24[]>("search.recentColors", RECENT_COLORS_SCHEMA, []),
+  recentColors: entry<RGB24[]>("search.recentColors", recentColors, []),
   /**
    * Settings → General's Appearance: the whole app's (`HostServices.setAppearance`). A value a
    * newer build wrote shows "System" and is kept until the person chooses again.
    */
-  appearance: entry<Appearance>("window.appearance", z.enum(APPEARANCES), "system"),
+  appearance: entry<Appearance>("window.appearance", oneOf(APPEARANCES), "system"),
   /**
    * Each watched folder's `added` at the last look (round 17, R17-2 d), so what arrived while
    * Squurl was closed is said once; null before the first look. Per library: `perLibrary`.
    */
-  arrivalsSeen: entry<Record<string, number> | null>(
-    "inbox.arrivalsSeen",
-    z.nullable(z.record(z.string(), z.number())),
-    null,
-  ),
+  arrivalsSeen: entry<Record<string, number> | null>("inbox.arrivalsSeen", seenCounts, null),
 } as const;
 
 /** The stored appearance as the host keeps it at the start (boot's call, before the first render). */
@@ -138,8 +188,8 @@ export function readPreference<T>(preference: Preference<T>, stored: string | un
   } catch {
     return preference.fallback;
   }
-  const parsed = preference.schema.safeParse(value);
-  return parsed.success ? parsed.data : preference.fallback;
+  const kept = preference.check(value);
+  return kept === undefined ? preference.fallback : kept;
 }
 
 /** The preferences of one mounted app: the host's at the start, every change since. */

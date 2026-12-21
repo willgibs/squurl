@@ -113,7 +113,8 @@ debug_checks() {
   # does (the page's own ingest, which takes it when it starts). The open-documents event goes to
   # this copy by its process id, as soon as the copy can receive it: no LaunchServices launch
   # (which could start a copy on the real folder), no Finder, no pointer. Sent before the page
-  # starts, since an off-screen window never draws the frame that delivers a shell event.
+  # starts, since an off-screen window never draws the frame that delivers a shell event: the
+  # page's start ask takes it, waiting for the library if it is still opening.
   t="$sandbox/opened"
   mkdir -p "$t"
   python3 -I -c 'import os,struct,sys,zlib

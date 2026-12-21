@@ -96,6 +96,7 @@ import {
   type MediaUse,
   type SettingsControls,
 } from "../host.ts";
+import { usePart, usePreload } from "../lazy.ts";
 import { type MenuItemTurn, openInTitle, useMenuBar, viewChecks } from "../menuBar.ts";
 import { appearanceCommands, windowCommands } from "../palette/builtins.ts";
 import { ShellPalette } from "../palette/index.tsx";
@@ -122,12 +123,10 @@ import {
   placeDropLabel,
   withMissing,
 } from "./dropIn.ts";
-import { playerOf } from "./FocusPlayer.tsx";
-import { FocusStage, type FocusStageHandle, type StagePage } from "./FocusStage.tsx";
+import type { FocusStageHandle, StagePage } from "./FocusStage.tsx";
 import { START_DROP, whichEmpty } from "./firstLaunch.ts";
 import { pageOf } from "./focusPage.ts";
 import { useDebounced, useItemQuery, useLibrary } from "./hooks.ts";
-import { Inspector } from "./Inspector.tsx";
 import type { SimilarSource } from "./InspectorSimilar.tsx";
 import { inspectorPlace, pictureRoom } from "./inspectorPlace.ts";
 import { LikeEndLine } from "./LikeEnd.tsx";
@@ -146,13 +145,15 @@ import {
   trashedByLine,
 } from "./messages.ts";
 import { takeOpenedFiles } from "./opened.ts";
-import { PairingPrompt, usePairingStore } from "./Pairing.tsx";
 import { useAppPlace } from "./PlaceNote.tsx";
+import { usePairingStore } from "./pairingStore.ts";
+import { focusStagePart, inspectorPart, pairingPromptPart, SHELL_PARTS } from "./parts.ts";
+import { playerOf } from "./player.ts";
 import { dropLabel, Rail, railDrop } from "./Rail.tsx";
 import { RailToggle } from "./RailToggle.tsx";
 import { useReadingNote } from "./ReadingNote.tsx";
 import { type BarAction, SelectionBar } from "./SelectionBar.tsx";
-import { Settings } from "./Settings.tsx";
+import { SettingsPart } from "./SettingsPart.tsx";
 import { ShellToolbar } from "./ShellToolbar.tsx";
 import {
   EmptyState,
@@ -351,6 +352,11 @@ export function Shell({
   const { store, snap } = useLibrary(client, library);
   // One pairing store for the panel and for Settings, whose "Review Request" brings the panel up.
   const pairing = usePairingStore(real);
+  const PairingPrompt = usePart(pairingPromptPart);
+  const FocusStage = usePart(focusStagePart);
+  const Inspector = usePart(inspectorPart);
+  // The parts the first frame does not draw, fetched just after it; counted in the first loads.
+  const partsHere = usePreload(SHELL_PARTS);
   const [mode, setMode] = useState<Mode>(initial?.mode ?? "library");
   const [view, setView] = useState<ViewId>(initial?.view ?? "all");
   const [search, setSearch] = useState(initial?.search ?? "");
@@ -2568,9 +2574,10 @@ export function Shell({
   // Settled: first loads done (tests and screenshots wait for it; nothing visible reads it).
   const counting = (library?.countInbox ?? true) && snap?.inboxCount === null;
   const settled =
-    !!error ||
-    mode !== "library" ||
-    (status.state !== "loading" && snap?.status === "ready" && !counting && place !== undefined);
+    partsHere &&
+    (!!error ||
+      mode !== "library" ||
+      (status.state !== "loading" && snap?.status === "ready" && !counting && place !== undefined));
 
   // The empty library's ways in (R14-2 w1): Settings on Browser or Agents, and the samples.
   const ways: StartWays = {
@@ -2881,7 +2888,7 @@ export function Shell({
           open={focusId !== null}
           onDismiss={closeFocus}
         >
-          {focusId ? (
+          {focusId && FocusStage ? (
             <FocusStage
               ref={stage}
               itemKey={focusId}
@@ -2914,7 +2921,7 @@ export function Shell({
               announce={announce}
             />
           ) : null}
-          {focusId ? (
+          {focusId && Inspector ? (
             <Inspector
               item={focusItem}
               collections={snap?.collections ?? []}
@@ -3004,8 +3011,8 @@ export function Shell({
             toggleSamples: () => (samples.session ? samples.leave() : samples.open()),
           }}
         />
-        <PairingPrompt client={real} store={pairing} onError={toast} />
-        <Settings
+        {PairingPrompt ? <PairingPrompt client={real} store={pairing} onError={toast} /> : null}
+        <SettingsPart
           client={real}
           host={settingsHost}
           pairing={pairing}

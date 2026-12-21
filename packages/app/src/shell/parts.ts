@@ -1,0 +1,20 @@
+// What the library's first frame does not draw, each part its own chunk, fetched just after that
+// frame (../lazy.ts) so the first open after launch never waits. The palette fetches its own
+// (../palette/index.tsx). Only types come from these modules here: a value import would pull a
+// part back into the first chunk, which `apps/mac-ui/check-bundle.ts` holds to its budget.
+import { lazyPart } from "../lazy.ts";
+
+export const settingsPart = lazyPart(() => import("./Settings.tsx").then((m) => m.Settings));
+export const pairingPromptPart = lazyPart(() =>
+  import("./Pairing.tsx").then((m) => m.PairingPrompt),
+);
+/** The focused view, with its player and its pages; and the inspector beside it. */
+export const focusStagePart = lazyPart(() => import("./FocusStage.tsx").then((m) => m.FocusStage));
+export const inspectorPart = lazyPart(() => import("./Inspector.tsx").then((m) => m.Inspector));
+
+export const SHELL_PARTS = [
+  settingsPart,
+  pairingPromptPart,
+  focusStagePart,
+  inspectorPart,
+] as const;

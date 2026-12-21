@@ -28,8 +28,8 @@ import {
   useSyncExternalStore,
 } from "react";
 import { fullName } from "../collections/names.ts";
+import { useActivity } from "./agentStores.ts";
 import { addedAgo, collectionAdded, collectionAddedThese, collectionChanged } from "./messages.ts";
-import { useActivity } from "./Settings.tsx";
 import { onlyFirstReturn } from "./Trash.tsx";
 
 /** The line, ready to show. */

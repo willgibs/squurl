@@ -27,9 +27,10 @@ import {
   useState,
 } from "react";
 import { FilePanel, LinkCard, NotePage, type PageFile } from "./FocusPage.tsx";
-import { FocusPlayer, type Player, type PlayerHandle } from "./FocusPlayer.tsx";
+import { FocusPlayer, type PlayerHandle } from "./FocusPlayer.tsx";
 import type { FocusPage } from "./focusPage.ts";
 import { roomRight } from "./inspectorPlace.ts";
+import type { Player } from "./player.ts";
 import {
   clampView,
   fitScale,
