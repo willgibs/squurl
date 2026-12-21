@@ -6,7 +6,7 @@ import type { Item, ItemKind } from "@squurl/api/types";
 import { keptAsFile } from "@squurl/data";
 import { cleanUntrustedText, Icon } from "@squurl/ui";
 import { FileQuestion } from "lucide-react";
-import type { ReactElement } from "react";
+import type { CSSProperties, ReactElement } from "react";
 import type { GridWords } from "../grid/index.ts";
 import { middle, siteOf } from "./address.ts";
 import { byteWords, kindWords } from "./details.ts";
@@ -82,27 +82,50 @@ export function oneLine(t: CardText): string {
 const PAD = 10;
 /** Room kept at a card's bottom for a caption or the missing mark: 10 + 28 + 10. */
 const CLEAR = 48;
-const LINE = 20;
-/** A body character's width, on the wide side, so a name cut to fit never needs the clamp too. */
-const CHAR_W = 7.5;
 /** The glyph's row at a card's top, and the least room between it and the words at the foot. */
 const GLYPH = 20;
 const GLYPH_GAP = 8;
-/** A meta line (caption type) and the gap over it. */
-const META = 16 + 4;
+/** The gap over a meta line. */
+const META_GAP = 4;
 
-/** Whole body lines that fit a card `h` high below `used` px of other words. */
-export function linesFor(h: number, clear: boolean, used = 0): number {
-  return Math.max(1, Math.floor((h - PAD - (clear ? CLEAR : PAD) - used) / LINE));
+/**
+ * A card's type by its size (lane LF2): the words 13 / 14 / 16 px at about 1.5 lines, the meta
+ * line in the same ratio to them as the caption is to the body (12 to 13). Given to the words as
+ * custom properties, so the lines counted here are the lines drawn.
+ */
+const TYPE: Record<CardSize, { size: number; line: number; meta: number; metaLine: number }> = {
+  small: { size: 13, line: 20, meta: 12, metaLine: 16 },
+  medium: { size: 14, line: 21, meta: 13, metaLine: 17 },
+  large: { size: 16, line: 24, meta: 15, metaLine: 20 },
+};
+const typeStyle = (size: CardSize): CSSProperties => {
+  const t = TYPE[size];
+  return {
+    "--sq-card-words-size": `${t.size}px`,
+    "--sq-card-words-line": `${t.line}px`,
+    "--sq-card-words-meta-size": `${t.meta}px`,
+    "--sq-card-words-meta-line": `${t.metaLine}px`,
+  } as CSSProperties;
+};
+/** A meta line and the gap over it. */
+const metaOf = (size: CardSize): number => TYPE[size].metaLine + META_GAP;
+
+/** Whole lines `line` px high that fit a card `h` high below `used` px of other words. */
+export function linesFor(h: number, clear: boolean, used = 0, line = TYPE.small.line): number {
+  return Math.max(1, Math.floor((h - PAD - (clear ? CLEAR : PAD) - used) / line));
 }
 
-/** A file name cut in its middle to about `lines` lines of a card `w` wide: its extension stays. */
-export function nameFor(name: string, w: number, lines = 2): string {
-  return middle(name, Math.max(8, Math.floor((w - 2 * PAD) / CHAR_W)) * lines);
+/**
+ * A file name cut in its middle to about `lines` lines of a card `w` wide in `px` type: its
+ * extension stays. A character is counted wide (7.5 px at 13 px), so a cut name never needs the
+ * clamp too.
+ */
+export function nameFor(name: string, w: number, lines = 2, px = TYPE.small.size): string {
+  return middle(name, Math.max(8, Math.floor((w - 2 * PAD) / ((7.5 * px) / 13))) * lines);
 }
 
-/** The name lines of a file's card: one at Small, two at Medium and Large. */
-const nameLines = (size: CardSize): number => (size === "small" ? 1 : 2);
+/** The name lines of a file's card at every size (lane LF2: Small has two, as Medium has). */
+const NAME_LINES = 2;
 
 /**
  * The height of a card with no picture to keep (lane CD1), the grid's `plainHeight`: its glyph,
@@ -111,13 +134,15 @@ const nameLines = (size: CardSize): number => (size === "small" ? 1 : 2);
  */
 export function plainHeight(size: CardSize, clear: boolean): number {
   const between = size === "small" ? GLYPH_GAP : GLYPH_GAP + 4;
-  return PAD + GLYPH + between + nameLines(size) * LINE + META + (clear ? CLEAR : PAD);
+  const words = NAME_LINES * TYPE[size].line + metaOf(size);
+  return PAD + GLYPH + between + words + (clear ? CLEAR : PAD);
 }
 
 /** A link's title lines: as many as the card holds over its site, up to three (four at Large). */
 function titleLines(size: CardSize, h: number, clear: boolean, site: boolean): number {
   const most = size === "large" ? 4 : 3;
-  return Math.min(most, linesFor(h, clear, GLYPH + GLYPH_GAP + (site ? META : 0)));
+  const used = GLYPH + GLYPH_GAP + (site ? metaOf(size) : 0);
+  return Math.min(most, linesFor(h, clear, used, TYPE[size].line));
 }
 
 /**
@@ -140,8 +165,32 @@ function Words({
   clear: boolean;
   missing: boolean;
 }): ReactElement {
+  // The card's type for its size, around the words: a box of its own only to the inheritance.
+  return (
+    <div className="sq-card-words" style={typeStyle(size)}>
+      <Body t={t} size={size} w={w} h={h} clear={clear} missing={missing} />
+    </div>
+  );
+}
+
+function Body({
+  t,
+  size,
+  w,
+  h,
+  clear,
+  missing,
+}: {
+  t: CardText;
+  size: CardSize;
+  w: number;
+  h: number;
+  clear: boolean;
+  missing: boolean;
+}): ReactElement {
+  const line = TYPE[size].line;
   if (t.kind === "note") {
-    const lines = linesFor(h, clear, t.title ? LINE : 0);
+    const lines = linesFor(h, clear, t.title ? line : 0, line);
     return (
       <>
         {t.title ? <div className="sq-card-words-title">{t.title}</div> : null}
@@ -183,14 +232,14 @@ function Words({
       </>
     );
   }
-  const lines = nameLines(size);
+  const lines = NAME_LINES;
   const meta = missing ? CARD_FILE_MISSING : t.meta;
   return (
     <>
       {glyph}
       <div className="sq-card-words-end">
         <div className="sq-card-words-name" style={{ WebkitLineClamp: lines }}>
-          {nameFor(t.name, w, lines)}
+          {nameFor(t.name, w, lines, TYPE[size].size)}
         </div>
         {meta ? (
           <div className="sq-card-words-meta">

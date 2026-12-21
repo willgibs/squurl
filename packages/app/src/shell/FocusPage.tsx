@@ -2,7 +2,7 @@
 // a link as a raised card with Open link, a file as FV1's and MF1's panel with Open in and Show in
 // Finder. The words come from focusPage.ts; the stage places these in the room left of the
 // Inspector.
-import { Button, Glass, Icon } from "@squurl/ui";
+import { Button, Icon } from "@squurl/ui";
 import { type CSSProperties, type ReactElement, useEffect, useState } from "react";
 import type { FocusPage } from "./focusPage.ts";
 import { openFileWords } from "./messages.ts";
@@ -87,7 +87,10 @@ export function LinkCard(p: {
   );
 }
 
-/** A file with no preview: FV1's panel, naming the file and its facts, with the host's verbs. */
+/**
+ * A file with no preview: FV1's panel on the plain card (lane LF2), naming the file and its
+ * facts, with the host's verbs.
+ */
 export function FilePanel(p: {
   page: Extract<FocusPage, { kind: "file" }>;
   file: PageFile;
@@ -108,12 +111,7 @@ export function FilePanel(p: {
   }, [appOf]);
   const words = openFileWords(!!open, app);
   return (
-    <Glass
-      material="overlay"
-      shape="float"
-      className="sq-focus-failed sq-focus-file"
-      style={p.style}
-    >
+    <div className="sq-focus-failed sq-focus-file sq-focus-card" style={p.style}>
       <div className="sq-focus-failed-said">
         <Icon icon={KIND_ICONS.file} size={24} />
         <p className="sq-focus-failed-title">{p.page.name}</p>
@@ -133,6 +131,6 @@ export function FilePanel(p: {
           ) : null}
         </div>
       ) : null}
-    </Glass>
+    </div>
   );
 }
