@@ -28,7 +28,12 @@ let slots = "";
 beforeEach(() => {
   slots = temp("slots");
 });
-const env = () => ({ ...process.env, SQUURL_SLOT_DIR: slots, SQUURL_SLOTS: "1" });
+// Without the slot this run may hold (gate.sh runs `just verify` inside one): a held slot is
+// reentrant, so the scripts under test would not take their own.
+const env = () => {
+  const { SQUURL_SLOT_HELD: _held, ...outer } = process.env;
+  return { ...outer, SQUURL_SLOT_DIR: slots, SQUURL_SLOTS: "1" };
+};
 const run = (args: string[], extra: Record<string, string> = {}) =>
   spawnSync(join(ROOT, "scripts/slot"), args, {
     env: { ...env(), ...extra },
