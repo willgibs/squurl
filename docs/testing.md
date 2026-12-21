@@ -43,7 +43,7 @@ The mock can still hide a fault in what the real core sends, so a change that de
 
 ## On GitHub
 
-Every pull request runs lint, types, unit tests, the interface's build, `just parity` and the secret scan, on Linux. The Swift tests run each night, on a Mac, when `native/` or the contract changed. The browser and app suites run on the developer's Mac before a change lands.
+Every pull request runs what needs no Mac: lint, types, unit tests, the interface's build, `just parity` and the secret scan. The Swift tests run each night, on a Mac, when `native/` or the contract changed. The browser and app suites run on the developer's Mac before a change lands.
 
 ## What no test proves
 
