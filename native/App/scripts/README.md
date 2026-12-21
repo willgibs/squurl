@@ -33,6 +33,7 @@ finding. It is not part of `just verify`, and it runs under `scripts/slot`.
   number of cores or when no slot is free (it takes its slot with `scripts/slot --try`), and
   nothing is built, written or started first. Only a person runs it, by hand; no script, gate
   or agent does.
+- Under a command already wrapped in `scripts/slot` (which sets `SQUURL_SLOT_HELD=1` for it), it uses that slot and takes no second one.
 - Waits are said aloud: `scripts/slot` prints `slot: waiting for a turn (N of N slots in use)`
   when it finds no free slot (and `slot: still waiting (120s)` each minute on a terminal), the
   other modes wait for their slot that way, and each stage that can last more than ten seconds

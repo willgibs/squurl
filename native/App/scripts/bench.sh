@@ -13,6 +13,15 @@ mode="${1:-judge}"
 case "$mode" in judge | report | window | compare | clicks) ;; *) echo "usage: just bench [report|window|compare|clicks]" >&2; exit 64 ;; esac
 
 if [ -z "${SQUURL_BENCH_SLOTTED:-}" ]; then
+  # Under `scripts/slot bench.sh` (the slot sets SQUURL_SLOT_HELD) this run already holds a slot:
+  # a second one starved another queue for the whole bench on 20 December.
+  if [ -n "${SQUURL_SLOT_HELD:-}" ]; then
+    slot=(env)
+    slot_try=(env)
+  else
+    slot=(scripts/slot)
+    slot_try=(scripts/slot --try)
+  fi
   if [ "$mode" = window ]; then
     # Never waits and never measures on a busy Mac: refuses before the prompt, builds and writes nothing.
     cores="$(sysctl -n hw.ncpu)"
@@ -23,7 +32,7 @@ if [ -z "${SQUURL_BENCH_SLOTTED:-}" ]; then
     fi
     started="$(mktemp)"
     code=0
-    SQUURL_BENCH_STARTED="$started" scripts/slot --try env SQUURL_BENCH_SLOTTED=1 "$0" window || code=$?
+    SQUURL_BENCH_STARTED="$started" "${slot_try[@]}" env SQUURL_BENCH_SLOTTED=1 "$0" window || code=$?
     ran=""
     [ -s "$started" ] && ran=1
     rm -f "$started"
@@ -38,7 +47,7 @@ if [ -z "${SQUURL_BENCH_SLOTTED:-}" ]; then
     echo "just bench shows no window: it starts its own copy of Squurl (no Dock icon, no focus)"
     echo "on a library it makes in a temporary folder, and leaves nothing running."
   fi
-  exec env SQUURL_BENCH_SLOTTED=1 scripts/slot "$0" "$mode"
+  exec env SQUURL_BENCH_SLOTTED=1 "${slot[@]}" "$0" "$mode"
 fi
 
 if [ "$mode" = window ]; then
