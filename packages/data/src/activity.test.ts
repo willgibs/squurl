@@ -4,6 +4,7 @@ import { MockLibrary } from "@squurl/core-mock";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { activityKind } from "./activity.ts";
 import { type ActivityOptions, ActivityStore, READS_SHOWN_MS, undoRefusal } from "./index.ts";
+import { REFRESH_RETRY_MOST_MS, REFRESH_RETRY_MS } from "./query.ts";
 
 const tick = () => new Promise((r) => setTimeout(r, 0));
 const stores: ActivityStore[] = [];
@@ -70,6 +71,46 @@ function setup(pageSize?: number, options?: ActivityOptions) {
       });
       return release;
     },
+  };
+}
+
+/** The same with a clock that moves only when told to, firing what falls due. */
+function setupReads(pageSize?: number) {
+  let now = 0;
+  let due: { at: number; fn: () => void }[] = [];
+  let hold = false;
+  const clock = {
+    now: () => now,
+    setTimeout: (fn: () => void, ms: number) => {
+      const t = { at: now + ms, fn };
+      due.push(t);
+      return t;
+    },
+    clearTimeout: (t: unknown) => {
+      due = due.filter((x) => x !== t);
+    },
+  };
+  const s = setup(pageSize, { clock, holdReads: () => hold });
+  return {
+    ...s,
+    hold: (on: boolean) => {
+      hold = on;
+    },
+    timers: () => due.length,
+    /** Moves the clock and lets what it fired be answered. */
+    async pass(ms: number) {
+      now += ms;
+      const fired = due.filter((t) => t.at <= now);
+      due = due.filter((t) => t.at > now);
+      for (const t of fired) t.fn();
+      await tick();
+    },
+    rows: () =>
+      s.store
+        .getSnapshot()
+        .sessions.flatMap((x) =>
+          x.changes.map((c) => [x.clientName, c.command, c.read?.calls ?? 0]),
+        ),
   };
 }
 
@@ -547,47 +588,54 @@ describe("whose activity the feed lists", () => {
   });
 });
 
-describe("an agent's reads, which no change announces", () => {
-  /** A clock that moves only when told to, firing what falls due. */
-  function setupReads() {
-    let now = 0;
-    let due: { at: number; fn: () => void }[] = [];
-    let hold = false;
-    const clock = {
-      now: () => now,
-      setTimeout: (fn: () => void, ms: number) => {
-        const t = { at: now + ms, fn };
-        due.push(t);
-        return t;
-      },
-      clearTimeout: (t: unknown) => {
-        due = due.filter((x) => x !== t);
-      },
-    };
-    const s = setup(undefined, { clock, holdReads: () => hold });
-    return {
-      ...s,
-      hold: (on: boolean) => {
-        hold = on;
-      },
-      timers: () => due.length,
-      /** Moves the clock and lets what it fired be answered. */
-      async pass(ms: number) {
-        now += ms;
-        const fired = due.filter((t) => t.at <= now);
-        due = due.filter((t) => t.at > now);
-        for (const t of fired) t.fn();
-        await tick();
-      },
-      rows: () =>
-        s.store
-          .getSnapshot()
-          .sessions.flatMap((x) =>
-            x.changes.map((c) => [x.clientName, c.command, c.read?.calls ?? 0]),
-          ),
-    };
-  }
+describe("a history that cannot be read for a while", () => {
+  it("is read again with nothing else happening, and shows what was missed", async () => {
+    const { store, agent, create, rows, pass, failRead, fetches, timers } = setupReads();
+    const claude = agent("Claude Desktop");
+    await create(claude, "Posters");
+    await store.start();
+    failRead(true);
+    await create(claude, "The last one");
+    await tick();
+    expect(rows()).toHaveLength(1);
+    // Ever more rarely: after 1, 2, 4, 8 and 16 seconds, then every 30.
+    const before = fetches();
+    for (let i = 0; i < 61; i++) await pass(1000);
+    expect(fetches() - before).toBe(6);
+    failRead(false);
+    await pass(REFRESH_RETRY_MOST_MS);
+    expect(rows()).toHaveLength(2);
+    expect(timers()).toBe(0);
+  });
 
+  it("an older page that fails is not asked for again and again by a page at its end", async () => {
+    const { store, agent, create, rows, pass, failRead, fetches, timers } = setupReads(3);
+    const claude = agent("Claude Desktop");
+    for (let i = 0; i < 8; i++) await create(claude, `C${i}`);
+    await store.start();
+    // The Activity page with its end in view: each time it is drawn, it asks for the next page.
+    let drawing = false;
+    store.subscribe(() => {
+      if (drawing) return;
+      drawing = true;
+      void tick().then(() => {
+        drawing = false;
+        void store.loadMore();
+      });
+    });
+    failRead(true);
+    const before = fetches();
+    void store.loadMore();
+    for (let i = 0; i < 50; i++) await tick();
+    expect(fetches() - before).toBe(1);
+    failRead(false);
+    await pass(REFRESH_RETRY_MS);
+    await vi.waitFor(() => expect(rows()).toHaveLength(8));
+    expect(timers()).toBe(0);
+  });
+});
+
+describe("an agent's reads, which no change announces", () => {
   it("a read and nothing else shows within the second", async () => {
     const { store, agent, rows, pass, fetches } = setupReads();
     const claude = agent("Claude Desktop");

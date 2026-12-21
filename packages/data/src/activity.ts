@@ -22,6 +22,10 @@
 // read that joined an older one), and an undo names the entry it undid. The whole list is read
 // again when events may have been missed, when names may have changed, and when the host asks.
 //
+// A read that fails under a list leaves it as it was, which would pass for all there is: it is
+// tried again by itself, ever more rarely (as the grid's rows are). With no list yet the page says
+// so and has its own Try Again.
+//
 // A read changes nothing, so no `changes` event says it happened: `agent.activity` does, sent once
 // the read's row is in the history (the contract names the row in it). Agents read in runs, so the
 // history is read once for all the reads of half a second, and not while the host holds it (a
@@ -41,6 +45,7 @@ import type {
 } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
 import { isAgentClient } from "./clients.ts";
+import { REFRESH_RETRY_MOST_MS, REFRESH_RETRY_MS } from "./query.ts";
 import { type AgentClock, systemClock } from "./working.ts";
 
 /** How many activities a page of the history reads. */
@@ -154,6 +159,9 @@ export class ActivityStore {
   private readonly holdReads: () => boolean;
   /** The timer of the reads not shown yet. */
   private readsDue: unknown = null;
+  /** The timer of the next try after a read failed, and how many such tries failed in a row. */
+  private retryDue: unknown = null;
+  private retries = 0;
 
   constructor(
     readonly client: CoreClient,
@@ -223,9 +231,29 @@ export class ActivityStore {
     return this.run();
   }
 
-  /** Reads the next older page. */
+  /** Tries again later what a failed read owes. A read that something asks for does not wait. */
+  private retryLater(): void {
+    if (this.retryDue !== null) return;
+    const wait = Math.min(REFRESH_RETRY_MS * 2 ** this.retries++, REFRESH_RETRY_MOST_MS);
+    this.retryDue = this.clock.setTimeout(() => {
+      this.retryDue = null;
+      void this.readNew();
+    }, wait);
+  }
+
+  private retryDone(): void {
+    if (this.retryDue !== null) this.clock.clearTimeout(this.retryDue);
+    this.retryDue = null;
+    this.retries = 0;
+  }
+
+  /**
+   * Reads the next older page. Not while a failed read waits for its next try: the page asks each
+   * time it is drawn with its end in view, and that try draws it.
+   */
   loadMore(): Promise<void> {
     if (this.raw.length === 0 || !this.hasMore || this.loadingMore) return Promise.resolve();
+    if (this.retryDue !== null) return Promise.resolve();
     this.loadingMore = true;
     this.emit();
     return this.run();
@@ -263,12 +291,14 @@ export class ActivityStore {
       this.hasMore = history.hasMore;
       this.status = "ready";
       this.error = null;
+      this.retryDone();
     } catch (error) {
       if (this.disposed) return;
       // The next read owes what this one did not bring.
       this.whole ||= whole;
       if (heard) this.heard = older(heard, this.heard);
-      this.status = this.status === "ready" ? "ready" : "error";
+      if (this.status === "ready") this.retryLater();
+      else this.status = "error";
       this.error = error;
     }
     this.emit();
@@ -326,7 +356,7 @@ export class ActivityStore {
       this.raw = [...this.raw, ...page.activities];
       this.hasMore = page.hasMore;
     } catch {
-      // The next scroll tries again.
+      if (!this.disposed) this.retryLater();
     } finally {
       this.loadingMore = false;
       this.emit();
@@ -438,6 +468,7 @@ export class ActivityStore {
   dispose(): void {
     this.disposed = true;
     this.readsShown();
+    this.retryDone();
     for (const f of this.off) f();
     this.off = [];
     this.listeners.clear();
