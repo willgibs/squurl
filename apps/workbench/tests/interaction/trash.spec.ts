@@ -416,7 +416,7 @@ test("Cancel and Escape give focus back to what asked", async ({ page }) => {
   await expect.poll(() => focusAt(page)).toBe("grid");
 });
 
-test("focus stays in the grid when Restore, Delete Forever or Empty Trash take the focused card", async ({
+test("focus stays in the grid when Restore or Delete Forever take the focused card; Empty Trash gives it to the Trash row", async ({
   page,
 }) => {
   await open(page, "selection");
@@ -442,7 +442,8 @@ test("focus stays in the grid when Restore, Delete Forever or Empty Trash take t
   await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
   await dialog.getByRole("button", { name: "Empty Trash", exact: true }).press("Enter");
   await expect(page.getByRole("heading", { name: "The Trash is empty" })).toBeVisible();
-  await expect.poll(() => focusAt(page)).toBe("grid");
+  // The empty grid has nothing to show focus on (lane FC1).
+  await expect(page.locator(".sq-shell-rail a[href='#trash']")).toBeFocused();
 });
 
 test("a failure says why on one line, whatever the core's message holds", async ({ page }) => {
