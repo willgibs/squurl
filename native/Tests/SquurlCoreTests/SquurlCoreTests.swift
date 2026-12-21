@@ -327,19 +327,23 @@ import Testing
         let h = try Harness()
         let app = try await h.session()
         let cli = try await h.session(.cli, scopes: [.read])
-        let writer = try await h.session(.extension)
-        var events = app.events.makeAsyncIterator()
-        #expect(try await cli.send("items.query", ["limit": 1]).ok)
-        // Events go in request order, so whatever the read sent comes before this change's.
-        _ = try await writer.notes(["after the read"])
-        var seen: [[String: Any]] = []
-        while let data = await events.next(),
-            let event = try JSONSerialization.jsonObject(with: data) as? [String: Any]
-        {
-            if event["event"] as? String == "changes" { break }
-            seen.append(event)
+        let events = app.events
+        let heard = Task { () -> Data? in
+            for await data in events {
+                let event = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+                if event?["event"] as? String == "agent.activity" { return data }
+            }
+            return nil  // cancelled: nothing was announced in time
         }
-        let read = try #require(seen.first { $0["event"] as? String == "agent.activity" })
+        #expect(try await cli.send("items.query", ["limit": 1]).ok)
+        // Far more than it takes, so a busy machine cannot fail it; the page adds half a second.
+        let deadline = Task {
+            try await Task.sleep(for: .seconds(10))
+            heard.cancel()
+        }
+        let data = try #require(await heard.value)
+        deadline.cancel()
+        let read = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
         #expect(read["clientKind"] as? String == "cli")
         #expect(read["command"] as? String == "items.query")
         #expect(read["activityId"] is String)
