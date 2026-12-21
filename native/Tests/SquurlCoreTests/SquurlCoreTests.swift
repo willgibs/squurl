@@ -321,6 +321,31 @@ import Testing
         #expect(itemIDs == ids)
     }
 
+    /// A command-line tool that stays connected and only reads: no `changes` event follows a read,
+    /// so the app hears of it from `agent.activity`, as it does of an agent's read.
+    @Test func aCommandLineToolsReadIsAnnouncedAtOnce() async throws {
+        let h = try Harness()
+        let app = try await h.session()
+        let cli = try await h.session(.cli, scopes: [.read])
+        let writer = try await h.session(.extension)
+        var events = app.events.makeAsyncIterator()
+        #expect(try await cli.send("items.query", ["limit": 1]).ok)
+        // Events go in request order, so whatever the read sent comes before this change's.
+        _ = try await writer.notes(["after the read"])
+        var seen: [[String: Any]] = []
+        while let data = await events.next(),
+            let event = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+        {
+            if event["event"] as? String == "changes" { break }
+            seen.append(event)
+        }
+        let read = try #require(seen.first { $0["event"] as? String == "agent.activity" })
+        #expect(read["clientKind"] as? String == "cli")
+        #expect(read["command"] as? String == "items.query")
+        #expect(read["activityId"] is String)
+        #expect(read["touched"] == nil)
+    }
+
     @Test func concurrentRequestsFromManySessions() async throws {
         let h = try Harness()
         var sessions: [Session] = []

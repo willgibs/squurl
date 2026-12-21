@@ -218,16 +218,20 @@ struct Route: Sendable {
                         id: id, session.core.apiError(error, command: info.name))
                 }
                 let activities = call.activities
-                if !activities.isEmpty || session.caller.kind == .agent {
-                    // What the newest activity touched, for the agent's event.
+                // An agent's request and a command-line tool's are announced alike: no `changes`
+                // event follows a read, so `agent.activity` is how the app hears of one, even from
+                // a tool that stays connected.
+                let announced = RecordedReads.kinds.contains(session.caller.kind)
+                if !activities.isEmpty || announced {
+                    // What the newest activity touched, for the event.
                     var touched: API.ActivityTouched?
-                    if session.caller.kind == .agent, readBatch == nil, let last = activities.last {
+                    if announced, readBatch == nil, let last = activities.last {
                         touched = try? await session.core.store.activityRecord(last)?.touched
                     }
                     // Queued after the commit, in this request's task, so one session's
                     // events follow the order of its requests.
                     session.core.announcer.requestFinished(
-                        session.caller.kind == .agent
+                        announced
                             ? Announcer.AgentCall(
                                 caller: session.caller, command: info.name,
                                 activities: activities, batch: readBatch ?? call.batch,

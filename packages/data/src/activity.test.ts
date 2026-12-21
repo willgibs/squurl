@@ -476,14 +476,14 @@ describe("an agent's reads, which no change announces", () => {
     expect(rows()).toHaveLength(3);
   });
 
-  it("a command-line tool's read shows as the tool leaves: no event says it read", async () => {
+  it("a command-line tool that stays connected shows its read within the second", async () => {
     const { lib, store, rows, pass } = setupReads();
     await store.start();
     const session = lib.connect({ kind: "cli", name: "squurl", scopes: ["read"] });
     await createCoreClient(inProcessTransport(session)).call("items.query", { limit: 1 });
-    session.close();
     await pass(READS_SHOWN_MS);
     expect(rows()).toEqual([["squurl", "items.query", 1]]);
+    session.close();
   });
 
   it("a store that is done asks for nothing", async () => {
