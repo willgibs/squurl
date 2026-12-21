@@ -214,8 +214,11 @@ export const Loading: Story = { args: { core: "loading" } };
 export const Selection: Story = { args: { initial: { select: 3 } } };
 /** A search that matches nothing. */
 export const NoResults: Story = { args: { initial: { search: "zzzz" } } };
-/** The library opened, and the grid's page read is refused: the library is busy. */
-export const ErrorState: Story = { args: { core: "busy" } };
+/**
+ * The library opened, and the grid's page read is refused: the library is busy. The error shows
+ * once the grid's page retries give up, about 30 s in, so the matrix opens it first.
+ */
+export const ErrorState: Story = { args: { core: "busy" }, tags: ["snap-slow"] };
 /** The sample library, marked as such at the foot of the rail. */
 /** The library did not open (lane LO2): each failure's sentence and actions. */
 export const NotOpenLocked: Story = { args: { failure: "locked" } };

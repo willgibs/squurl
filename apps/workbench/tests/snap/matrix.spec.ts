@@ -1,13 +1,14 @@
+import { existsSync, unlinkSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
-import { listStories, openStory, type Scheme } from "../helpers/story.ts";
+import { listStories, openStory, type Scheme, type StoryEntry } from "../helpers/story.ts";
 
-// Every story x scheme x reduced motion. Baseline: baselines/<story-id>--<scheme>--<motion>.png
-// where motion is `full` (no preference) or `reduced` (prefers-reduced-motion: reduce).
+// Every story x scheme, each drawn with full motion and again with reduced motion. Baselines:
+// baselines/<story-id>--<scheme>--full.png always; baselines/<story-id>--<scheme>--reduced.png
+// only where reduced motion draws differently. Without a reduced baseline, the reduced picture
+// must match the full one, so a change that makes reduced motion draw differently still fails;
+// `just ui-snap update` then records the reduced picture, and drops one that has come to match.
 const schemes: Scheme[] = ["light", "dark"];
-const motions = [
-  { name: "full", reducedMotion: "no-preference" },
-  { name: "reduced", reducedMotion: "reduce" },
-] as const;
+const shot = { animations: "disabled" } as const;
 
 /**
  * The focused view's controls recede two seconds after the last pointer or key (FocusStage's
@@ -24,28 +25,68 @@ async function keepControls(page: Page): Promise<void> {
   });
 }
 
-for (const story of listStories().filter((s) => !s.tags.includes("no-snap"))) {
+async function open(page: Page, story: StoryEntry, scheme: Scheme): Promise<void> {
+  await openStory(page, story.id, scheme);
+  if (!story.tags.includes("snap-controls-receded")) await keepControls(page);
+}
+
+/** Takes pictures as `toHaveScreenshot` does until two in a row agree, and returns the last. */
+async function still(page: Page): Promise<Buffer> {
+  const capture = () => page.screenshot({ ...shot, caret: "hide", scale: "css" });
+  let last = await capture();
+  for (;;) {
+    const next = await capture();
+    if (next.equals(last)) return next;
+    last = next;
+  }
+}
+
+// A story that takes long to open (`snap-slow`) runs first, so that it does not end the run alone.
+const slow = (s: StoryEntry) => (s.tags.includes("snap-slow") ? 0 : 1);
+const stories = listStories()
+  .filter((s) => !s.tags.includes("no-snap"))
+  .sort((a, b) => slow(a) - slow(b));
+
+for (const story of stories) {
   // A narrower window for a `snap-wide` story: tag it `snap-width-<px>` as well.
   const width = Number(story.tags.find((t) => t.startsWith("snap-width-"))?.slice(11)) || 1280;
   // A shorter one (the window at its smallest): `snap-height-<px>`.
   const height = Number(story.tags.find((t) => t.startsWith("snap-height-"))?.slice(12)) || 800;
   for (const scheme of schemes) {
-    for (const motion of motions) {
-      test.describe(`${story.id} ${scheme} ${motion.name}`, () => {
-        test.use({
-          colorScheme: scheme,
-          reducedMotion: motion.reducedMotion,
-          // Compositions (toolbar, rail) need a window-sized frame; tag them `snap-wide`.
-          ...(story.tags.includes("snap-wide") ? { viewport: { width, height } } : {}),
-        });
-        test("matches baseline", async ({ page }) => {
-          await openStory(page, story.id, scheme);
-          if (!story.tags.includes("snap-controls-receded")) await keepControls(page);
-          await expect(page).toHaveScreenshot(`${story.id}--${scheme}--${motion.name}.png`, {
-            animations: "disabled",
-          });
-        });
+    test.describe(`${story.id} ${scheme}`, () => {
+      test.use({
+        colorScheme: scheme,
+        reducedMotion: "no-preference",
+        // Compositions (toolbar, rail) need a window-sized frame; tag them `snap-wide`.
+        ...(story.tags.includes("snap-wide") ? { viewport: { width, height } } : {}),
       });
-    }
+      test("matches baseline", async ({ page }, testInfo) => {
+        const full = `${story.id}--${scheme}--full.png`;
+        const reduced = `${story.id}--${scheme}--reduced.png`;
+        const reducedPath = testInfo.snapshotPath(reduced, { kind: "screenshot" });
+        const updating = ["all", "changed"].includes(testInfo.config.updateSnapshots);
+
+        await open(page, story, scheme);
+        await expect(page).toHaveScreenshot(full, shot);
+        const fullBytes = updating ? await still(page) : undefined;
+
+        // Opened again, so what reads the preference once on mount reads it too.
+        await page.emulateMedia({ reducedMotion: "reduce" });
+        await open(page, story, scheme);
+        if (updating) {
+          // Byte for byte: a picture that differs only below the threshold keeps its own baseline.
+          if (!(await still(page)).equals(fullBytes as Buffer)) {
+            await expect(page).toHaveScreenshot(reduced, shot);
+          } else if (existsSync(reducedPath)) unlinkSync(reducedPath);
+        } else if (existsSync(reducedPath)) {
+          await expect(page).toHaveScreenshot(reduced, shot);
+        } else {
+          await expect(
+            page,
+            `reduced motion draws ${story.id} differently from full motion: if that is meant, record ${reduced} with \`just ui-snap update\``,
+          ).toHaveScreenshot(full, shot);
+        }
+      });
+    });
   }
 }
