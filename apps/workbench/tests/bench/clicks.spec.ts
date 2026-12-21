@@ -151,10 +151,47 @@ async function centerOf(page: Page, idx: number): Promise<{ x: number; y: number
 
 /** The grid scrolled back to its first row (the focused view and a resize can move it). */
 async function toTop(page: Page): Promise<void> {
+  await steady(page);
   await page.evaluate(() => {
     for (let el = document.querySelector(".sq-grid"); el; el = el.parentElement) el.scrollTop = 0;
   });
-  await settle(page);
+  await steady(page);
+}
+
+/**
+ * Until the grid has held still for ten frames: nothing animates and no card or scroll moves. A
+ * resize changes the columns a few frames later in WebKit, then the cards fly to their new places
+ * and the grid scrolls to keep its anchor card in view, so a card measured before that is gone
+ * by the click.
+ */
+async function steady(page: Page): Promise<void> {
+  await page.evaluate(
+    () =>
+      new Promise<void>((done) => {
+        let last = "";
+        let still = 0;
+        const look = () => {
+          const grid = document.querySelector(".sq-grid");
+          const cards = [...document.querySelectorAll<HTMLElement>(".sq-grid [data-idx]")]
+            .slice(0, 12)
+            .map((c) => {
+              const r = c.getBoundingClientRect();
+              return `${c.dataset.idx}:${r.x},${r.y},${r.width}`;
+            });
+          const now = `${innerWidth} ${grid?.scrollTop} ${grid?.clientWidth} ${cards.join(" ")}`;
+          const moving = document
+            .getAnimations()
+            .some(
+              (a) => a.playState === "running" && a.effect?.getTiming().iterations !== Infinity,
+            );
+          still = now === last && !moving ? still + 1 : 0;
+          last = now;
+          if (still >= 10) done();
+          else requestAnimationFrame(look);
+        };
+        requestAnimationFrame(look);
+      }),
+  );
 }
 
 /** Until nothing animates (an endless animation aside) and two more frames have been drawn. */
@@ -188,6 +225,20 @@ async function backToGrid(page: Page): Promise<void> {
   await page.mouse.move(4, WIDE.height - 4);
   await settle(page);
 }
+
+/** The cards a click at their centre would reach (in view, not under the toolbar), in order. */
+const reachable = (page: Page) =>
+  page.evaluate(() =>
+    [...document.querySelectorAll<HTMLElement>(".sq-grid [data-idx]")]
+      .filter((c) => {
+        const r = c.getBoundingClientRect();
+        const y = r.top + r.height / 2;
+        const hit = document.elementFromPoint(r.left + r.width / 2, y);
+        return y < innerHeight && hit?.closest("[data-idx]") === c;
+      })
+      .map((c) => Number(c.dataset.idx))
+      .sort((a, b) => a - b),
+  );
 
 const total = (page: Page) =>
   page.evaluate(() => window.__squurlShell?.grid?.controller.total ?? -1);
@@ -367,8 +418,11 @@ async function round(page: Page, n: number): Promise<Partial<Record<ActionName, 
   await backToGrid(page);
 
   await page.setViewportSize(NARROW);
+  await page.waitForFunction((w) => innerWidth === w, NARROW.width);
   await toTop(page);
-  at = await centerOf(page, k);
+  // Two columns of wider cards here: card k may be below the fold.
+  const near = await reachable(page);
+  at = await centerOf(page, near[n % near.length] as number);
   await page.mouse.dblclick(at.x, at.y);
   await page.waitForFunction(() => !!document.querySelector(".sq-morph[role='dialog']"));
   await settle(page);
@@ -386,6 +440,7 @@ async function round(page: Page, n: number): Promise<Partial<Record<ActionName, 
   );
   await backToGrid(page);
   await page.setViewportSize(WIDE);
+  await page.waitForFunction((w) => innerWidth === w, WIDE.width);
   await settle(page);
   return out;
 }
