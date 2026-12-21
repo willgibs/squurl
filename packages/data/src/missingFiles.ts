@@ -178,12 +178,16 @@ export class MissingFiles {
     if (e.event === "changes") {
       void this.recheck(e.itemIds.filter((id) => this.answered.has(id) || this.asking.has(id)));
     } else if (e.event === "media.ready") {
-      // The core names a save whose original left the library folder or came back (removed,
-      // moved or put back in Finder while it runs), and MF0's put-back of a file added again.
-      // A truncated event asks only about the missing: every file loaded would be too many.
+      // The core names a save whose original left the library folder (no variant) or came back
+      // (`original`) while it runs, removed, moved or put back in Finder; MF0's put-back of a
+      // file added again says `original` too. Those ask again about every loaded file they
+      // name; previews being made (thumbnails only) ask only about the missing. A truncated
+      // event asks only about the missing: every file loaded would be too many.
+      const files = e.variants.length === 0 || e.variants.includes("original");
+      const asked = (id: ItemID) => this.answered.has(id) || this.asking.has(id);
       const ids = e.truncated
         ? [...this.missing]
-        : e.itemIds.filter((id) => this.answered.has(id) || this.asking.has(id));
+        : e.itemIds.filter((id) => this.missing.has(id) || (files && asked(id)));
       void this.recheck(ids);
     }
   }

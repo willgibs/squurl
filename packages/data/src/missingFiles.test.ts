@@ -52,8 +52,8 @@ const now = (fn: () => void) => fn();
 const settle = () => new Promise((r) => setTimeout(r, 0));
 const changes = (ids: ItemID[]) =>
   ({ event: "changes", itemIds: ids, truncated: false }) as unknown as Event;
-const ready = (ids: ItemID[], truncated = false) =>
-  ({ event: "media.ready", itemIds: ids, truncated, variants: ["original"] }) as unknown as Event;
+const ready = (ids: ItemID[], truncated = false, variants: string[] = ["original"]) =>
+  ({ event: "media.ready", itemIds: ids, truncated, variants }) as unknown as Event;
 
 describe("keptAsFile", () => {
   it("is a picture, a GIF, a video or a document, never a link, a post or a note", () => {
@@ -172,12 +172,18 @@ describe("MissingFiles", () => {
     files.want([rec(1), rec(2)]);
     calls[0]?.answer([]);
     await settle();
-    // The core saw 2's original leave the library folder; 9 was never loaded.
-    send(ready([id(2), id(9)]));
+    // Previews made for 1 and 2: nothing to ask about saves known to be there.
+    send(ready([id(1), id(2)], false, ["thumbnail", "large"]));
+    expect(calls).toHaveLength(1);
+    // The core saw 2's original leave the library folder (no variant); 9 was never loaded.
+    send(ready([id(2), id(9)], false, []));
     expect(calls[1]?.ids).toEqual([id(2)]);
     calls[1]?.answer([id(2)]);
     await settle();
     expect([...files.getSnapshot()]).toEqual([id(2)]);
+    // Previews made again for 2 while it is missing: asked again.
+    send(ready([id(2)], false, ["thumbnail"]));
+    expect(calls[2]?.ids).toEqual([id(2)]);
   });
 
   it("asks about every missing save after a truncated media.ready, and never on a reconnect", async () => {
