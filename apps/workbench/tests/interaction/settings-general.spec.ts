@@ -13,6 +13,11 @@ const row = (page: Page, title: string) =>
 const hostCalls = (page: Page, command: string) =>
   page.evaluate((c) => (window.__hostMock?.calls ?? []).filter(([k]) => k === c), command);
 const card = (page: Page) => page.locator(".sq-shell-rail-foot .sq-shell-place");
+/** Stops the page's clock (after a jump of 1 s), so that a timer fires only when the test moves it. */
+const pause = async (page: Page) => {
+  const t0 = await page.evaluate(() => Date.now());
+  await page.clock.pauseAt(t0 + 1000);
+};
 const fakeHost = (page: Page) =>
   page.addInitScript(() => {
     window.__useFakeHost = true;
@@ -78,22 +83,28 @@ test("Show in Finder shows the library once, and is absent without the host's co
   await expect.poll(() => hostCalls(page, "revealLibrary")).toHaveLength(1);
 });
 
-test("the size appears when the library has been measured", async ({ page }) => {
+// Round 21 (SG1): the row says "Measuring…" until the size comes, and it comes at once; it
+// had shown nothing for the first 10 s, which the first picture of General caught in the real app.
+test("the size row says Measuring… until the library has been measured, then the size", async ({
+  page,
+}) => {
   await page.clock.install();
   await openStory(page, "app-settings-in-app--from-general");
   await page.evaluate(() => {
     const lib = window.__settingsMock?.library;
     if (lib) lib.service.storage = { displayPath: "~/Pictures/Squurl/Main.squurllibrary" };
   });
+  await pause(page);
   await toggleKey(page);
+  await page.clock.runFor(100);
   await expect(heading(page, "General")).toBeFocused();
   await expect(row(page, "Size")).toContainText("originals and previews");
-  await expect(row(page, "Size").locator(".sq-settings-value")).toHaveCount(0);
+  await expect(row(page, "Size").locator(".sq-settings-value")).toHaveText("Measuring…");
   await page.evaluate(() => {
     const lib = window.__settingsMock?.library;
     if (lib) lib.service.storage = { ...lib.service.storage, bytes: 4_200_000_000 };
   });
-  await page.clock.runFor(10_000);
+  await page.clock.runFor(250);
   await expect(row(page, "Size").locator(".sq-settings-value")).toHaveText("4.2 GB");
 });
 
@@ -184,7 +195,7 @@ test("a control that asks for a page opens it, whatever page was open last", asy
   );
 });
 
-test("the size is asked for every 10 s while unknown, and not once it is known or Settings is closed", async ({
+test("an unknown size is asked for after 0.25, 0.5, 1, 2, 4 and 8 s, then every 10 s, never once known or closed", async ({
   page,
 }) => {
   await page.clock.install();
@@ -198,33 +209,50 @@ test("the size is asked for every 10 s while unknown, and not once it is known o
       lib.service.storage = b === undefined ? { displayPath } : { displayPath, bytes: b };
     }, bytes);
   await measured(undefined);
+  await pause(page);
   await toggleKey(page);
+  await page.clock.runFor(100);
   await expect(heading(page, "General")).toBeFocused();
   await expect.poll(sent).toBe(1);
-  await page.clock.runFor(10_000);
-  await expect.poll(sent).toBe(2);
+  const cadence: [number, number][] = [
+    [250, 2],
+    [500, 3],
+    [1_000, 4],
+    [2_000, 5],
+    [4_000, 6],
+    [8_000, 7],
+    [10_000, 8],
+    [10_000, 9],
+  ];
+  for (const [ms, n] of cadence) {
+    await page.clock.runFor(ms);
+    await expect.poll(sent, `after ${ms} ms more`).toBe(n);
+  }
   // About asks once when it opens (for Copy details), never again on a timer.
   await settings(page).getByRole("link", { name: "About" }).click();
-  await expect.poll(sent).toBe(3);
+  await expect.poll(sent).toBe(10);
   await page.clock.runFor(30_000);
-  expect(await sent()).toBe(3);
+  expect(await sent()).toBe(10);
   // Back on General: asked again at once.
   await settings(page).getByRole("link", { name: "General" }).click();
-  await expect.poll(sent).toBe(4);
+  await expect.poll(sent).toBe(11);
   // Closed: nothing is asked.
   await toggleKey(page);
+  await page.clock.runFor(500);
   await expect(settings(page)).toBeHidden();
+  const closed = await sent();
   await page.clock.runFor(30_000);
-  expect(await sent()).toBe(4);
-  // Open again, then measured: the size shows and nothing more is asked.
+  expect(await sent()).toBe(closed);
+  // Open again, then measured: the size shows at the next ask and nothing more is asked.
   await toggleKey(page);
-  await expect.poll(sent).toBe(5);
+  await page.clock.runFor(100);
+  await expect.poll(sent).toBe(closed + 1);
   await measured(4_200_000_000);
-  await page.clock.runFor(10_000);
+  await page.clock.runFor(250);
   await expect(row(page, "Size").locator(".sq-settings-value")).toHaveText("4.2 GB");
-  expect(await sent()).toBe(6);
+  expect(await sent()).toBe(closed + 2);
   await page.clock.runFor(60_000);
-  expect(await sent()).toBe(6);
+  expect(await sent()).toBe(closed + 2);
 });
 
 test("the Size line counts the library and the Inbox as the rail does", async ({ page }) => {

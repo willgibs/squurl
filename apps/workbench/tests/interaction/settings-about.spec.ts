@@ -95,6 +95,8 @@ test("the licenses open in place; a row unfolds and folds by click and by Return
 test("a license of 400 lines scrolls in the page; a long name ends in an ellipsis", async ({
   page,
 }) => {
+  // At the window's narrowest: in Settings' 760 px column at 1280 the story's name just fits.
+  await page.setViewportSize({ width: 720, height: 800 });
   await openStory(page, "app-settings--licenses-long");
   const text = settings(page).locator(".sq-licenses-text");
   await expect(text).toBeVisible();

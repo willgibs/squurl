@@ -16,10 +16,6 @@
   .sq-activity-panel {
     padding-bottom: 6px;
   }
-  /* R8-6 A: "Recent activity" starts 36 px below "Paired apps" (the board's column at top 104). */
-  .sq-agents-column > .sq-activity {
-    margin-top: 36px;
-  }
   .sq-activity-session + .sq-activity-session {
     box-shadow: inset 0 0.5px 0 var(--sq-line-divider);
   }
@@ -153,16 +149,11 @@
   }
 
   /* The Activity page: the header and app on one line, the words and their note on one line. */
-  .sq-activity-page {
-    max-width: 916px;
-  }
-  .sq-activity-page-header {
-    align-items: flex-start;
-  }
   .sq-activity-filter {
     flex-shrink: 1;
+    align-self: flex-start;
     min-width: 0;
-    max-width: 50%;
+    max-width: 100%;
     overflow: hidden;
   }
   .sq-activity-filter .sq-segment {

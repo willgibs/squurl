@@ -310,6 +310,8 @@ test("a browser that appears before Look again replaces the panel with the list"
 });
 
 test("a long browser name ends the new line in an ellipsis, on one line", async ({ page }) => {
+  // At the window's narrowest: in Settings' 760 px column the name, cut short in words, fits whole.
+  await page.setViewportSize({ width: 720, height: 800 });
   await open(page, () => {
     const lib = window.__settingsMock?.library;
     if (lib) {
