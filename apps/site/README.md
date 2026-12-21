@@ -30,7 +30,7 @@ Two environment variables build the site as it will be, for tests only (Playwrig
 
 - `just site-dev`: development server (pages render on request).
 - `just site-build`: `dist/`.
-- `just site-test`: build, then the Playwright tests and the measurement script.
+- `just site-test`: build, then the Playwright tests and the measurement script. The tests run through `scripts/e2e.sh`, which stops every server they started however the run ends, and stops a server an earlier run left.
 
 ## Stand-ins
 
