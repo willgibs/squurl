@@ -33,8 +33,11 @@ public enum ShellPictures {
         var size: NSSize
     }
 
+    /// Narrow is the window's own minimum width (the height is taller, so more of each state
+    /// shows): what breaks first when a person makes the window as small as it goes.
     static let widths = [
-        Width(name: "narrow", size: NSSize(width: 760, height: 820)),
+        Width(
+            name: "narrow", size: NSSize(width: ShellChrome.minimumContentSize.width, height: 820)),
         Width(name: "default", size: ShellChrome.defaultContentSize),
         Width(name: "wide", size: NSSize(width: 1680, height: 1000)),
     ]

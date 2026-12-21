@@ -127,7 +127,7 @@ ui-test:
 site-dev:
     pnpm --filter @squurl/site dev
 
-# Build the site to apps/site/dist. wrangler.jsonc still deploys the placeholder (apps/site/README.md).
+# Build the site to apps/site/dist, what wrangler.jsonc deploys to squurl.com (apps/site/README.md).
 site-build:
     pnpm --filter @squurl/site build
 

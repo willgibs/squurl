@@ -15,6 +15,7 @@ import {
   removeLabel,
   searchWords,
   typedForm,
+  unreadColor,
 } from "@squurl/data";
 import { Icon, type PaletteGroup, type PaletteOption, PaletteTile } from "@squurl/ui";
 import {
@@ -131,6 +132,9 @@ export function usePaletteConditions(client: CoreClient, open: boolean, p: Palet
   /** The words the core sees: without a typed form still being written. */
   const coreWords = searchWords(words, catalog).trim();
   const started = coreWords !== "" || conds.length > 0;
+  // A `color:` that is no color: the palette says what works, with chips as without (its empty
+  // line), so neither the search's total ("Show 0 items") nor Clear Conditions is listed.
+  const unread = unreadColor(words, catalog) !== null;
   const placeView: ViewId = started ? view : "all";
   const scope = collectionOf(placeView);
   const tag = tagOf(placeView);
@@ -152,7 +156,7 @@ export function usePaletteConditions(client: CoreClient, open: boolean, p: Palet
   // The total of the search as it stands in the palette, asked once typing pauses. Only with
   // chips: with words alone the palette is as it was, its first row the first save.
   const query = useMemo(() => {
-    if (!started || !chipped) return null;
+    if (!started || !chipped || unread) return null;
     const chips = conds.filter((c) => c.type !== "kinds");
     return queryFor(
       view,
@@ -161,7 +165,7 @@ export function usePaletteConditions(client: CoreClient, open: boolean, p: Palet
       kindsOf(conds),
       conditionsFilter(chips, { now: new Date() }),
     );
-  }, [started, chipped, view, coreWords, conds]);
+  }, [started, chipped, unread, view, coreWords, conds]);
   const key = query ? JSON.stringify(query) : "";
   const [count, setCount] = useState<{ key: string; total: number } | null>(null);
   useEffect(() => {
@@ -266,7 +270,7 @@ export function usePaletteConditions(client: CoreClient, open: boolean, p: Palet
 
   /** "Clear Conditions", listed first among the commands while there are chips. */
   const clearRow = (run: Map<string, () => void>): PaletteOption | null => {
-    if (conds.length === 0) return null;
+    if (conds.length === 0 || unread) return null;
     run.set("search:clear", () => onRunSearch({ view: placeView, words, conditions: [] }));
     return {
       id: "search:clear",
