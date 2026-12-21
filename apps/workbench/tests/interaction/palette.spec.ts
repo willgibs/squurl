@@ -627,3 +627,23 @@ test("color:red makes a Color chip through the same search the hex form uses; a 
   await expect(palette(page)).toBeHidden();
   await expect.poll(() => total(page)).toBe(shown);
 });
+
+test("with a chip set, a color: that is no color says what works, not Show 0 items", async ({
+  page,
+}) => {
+  const hint = "“reddish” is not a color. Try a name like red, or six hex digits like 1E6FD9.";
+  const run = palette(page).getByRole("option", { name: /^Show [\d,]+ items? in/ });
+  await open(page);
+  await page.keyboard.type("color:red");
+  await page.keyboard.press("Enter");
+  await expect(palette(page).locator(".sq-shell-search-chip")).toHaveText("D32F2F");
+  await expect(run).toBeVisible();
+  await page.keyboard.type("color:reddish");
+  await expect(palette(page).getByText(hint)).toBeVisible();
+  await expect(palette(page).getByRole("option")).toHaveCount(0);
+  // The chip stays, and a color it can read brings the search's total back.
+  await expect(palette(page).locator(".sq-shell-search-chip")).toHaveText("D32F2F");
+  for (let i = 0; i < 4; i++) await page.keyboard.press("Backspace");
+  await expect(run).toBeVisible();
+  await expect(palette(page).getByText(hint)).toHaveCount(0);
+});
