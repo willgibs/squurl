@@ -40,6 +40,31 @@ import Testing
         #expect(try paths(opened) == [])
     }
 
+    // The page's start ask can come before the library opens (smoke-debug.sh saw it): it waits,
+    // since the event that would tell the page later never reaches a window that has not drawn.
+    @Test func anAskWhileTheLibraryOpensWaitsForIt() async throws {
+        let (opened, _) = makeOpened()
+        var available = 0
+        opened.onAvailable = { available += 1 }
+        opened.receive([URL(filePath: "/tmp/a.png")])
+        let asked = Task { try json(await opened.ask())["paths"] as? [String] }
+        for _ in 0..<100 where opened.askingCount == 0 { await Task.yield() }
+        #expect(opened.askingCount == 1)
+        opened.libraryOpened()
+        #expect(try await asked.value == ["/tmp/a.png"])
+        // The waiting ask took the hold: no event, and nothing left.
+        #expect(available == 0)
+        #expect(try json(await opened.ask())["paths"] as? [String] == [])
+
+        let (failed, _) = makeOpened()
+        failed.receive([URL(filePath: "/tmp/b.png")])
+        let refused = Task { try json(await failed.ask())["paths"] as? [String] }
+        for _ in 0..<100 where failed.askingCount == 0 { await Task.yield() }
+        #expect(failed.askingCount == 1)
+        failed.libraryUnavailable()
+        #expect(try await refused.value == [])
+    }
+
     @Test func theHoldIsBoundedAndKeepsOnlyFileURLs() throws {
         let (opened, _) = makeOpened()
         let many = (0..<(FileIntake.maxFiles + 5)).map { URL(filePath: "/tmp/\($0).png") }
