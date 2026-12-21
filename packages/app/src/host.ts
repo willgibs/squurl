@@ -89,7 +89,8 @@ export interface HostServices {
   windowControls?: boolean;
   /**
    * The first real screen (the library, the welcome, an error, or the collections) has been
-   * drawn: called once, two frames after it first showed. The Mac app keeps its window
+   * drawn: called once, two frames after it first showed. The library shows once its first
+   * layout page is laid out; later pages only add rows below. The Mac app keeps its window
    * transparent until then, so the window appears with its content. Absent: nothing waits.
    */
   firstFrame?(screen: FirstScreen): void;

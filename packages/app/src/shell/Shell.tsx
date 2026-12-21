@@ -124,7 +124,14 @@ import {
   withMissing,
 } from "./dropIn.ts";
 import type { FocusStageHandle, StagePage } from "./FocusStage.tsx";
-import { firstScreen, useFirstFrame } from "./firstFrame.ts";
+import {
+  firstScreen,
+  GRID_LOADING,
+  type GridStatus,
+  progressed,
+  useFirstFrame,
+  waitingForRows,
+} from "./firstFrame.ts";
 import { START_DROP, whichEmpty } from "./firstLaunch.ts";
 import { pageOf } from "./focusPage.ts";
 import { useDebounced, useItemQuery, useLibrary } from "./hooks.ts";
@@ -600,10 +607,7 @@ export function Shell({
     [revealApp],
   );
 
-  const [status, setStatus] = useState<{ state: "loading" | "ready" | "error"; total: number }>({
-    state: "loading",
-    total: 0,
-  });
+  const [status, setStatus] = useState<GridStatus>(GRID_LOADING);
   const [gridError, setGridError] = useState<unknown>(null);
   const [selected, setSelected] = useState(0);
   // The one selected save, for File › Open in Default App.
@@ -640,7 +644,7 @@ export function Shell({
   // A new query starts loading.
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs once per query.
   useLayoutEffect(() => {
-    setStatus({ state: "loading", total: 0 });
+    setStatus(GRID_LOADING);
     setGridError(null);
   }, [query]);
 
@@ -2016,7 +2020,7 @@ export function Shell({
     }
     closeFocus();
     setGeneration((g) => g + 1);
-    setStatus({ state: "loading", total: 0 });
+    setStatus(GRID_LOADING);
     setSelected(0);
     setMode("library");
     setView("all");
@@ -2342,8 +2346,8 @@ export function Shell({
 
   const initialSelect = useRef(initial?.select ?? 0);
   const onProgress = useCallback((loaded: number, total: number) => {
+    setStatus((s) => progressed(s, loaded, total));
     if (loaded >= total) {
-      setStatus({ state: "ready", total });
       const pending = pendingOpen.current;
       pendingOpen.current = null;
       if (pending) openFromGrid.current(pending);
@@ -2361,7 +2365,7 @@ export function Shell({
         for (let i = 0; i < Math.min(n, ctl.rows.count); i++) ids.push(ctl.rows.idAt(i));
         queueMicrotask(() => ctl.setSelection(ctl.selection.union(ids)));
       }
-    } else setStatus((s) => (s.state === "loading" ? s : { state: "loading", total }));
+    }
   }, []);
 
   const onSelectionChange = useCallback(
@@ -2673,7 +2677,9 @@ export function Shell({
           : {})}
       />
     );
-  else if (status.state === "loading") overlay = <LoadingState />;
+  else if (waitingForRows(status)) overlay = <LoadingState />;
+  // The first page is drawn and later pages are on their way: the grid is the screen.
+  else if (status.state === "loading") overlay = null;
   else if (status.total === 0) {
     const showAll = kinds.length > 0 ? () => thenGrid(() => setKinds([])) : undefined;
     // Words and chips; the kinds keep their own way out, as lane VB built it.
@@ -2723,7 +2729,8 @@ export function Shell({
     firstScreen({
       error: !!error,
       mode,
-      loading: status.state === "loading" || snap?.status !== "ready",
+      libraryReady: snap?.status === "ready",
+      grid: status,
       starting,
     }),
     host.firstFrame,

@@ -21,6 +21,10 @@ declare global {
     __openedCopies?: string[];
     /** Test hook: the host commands the failure screen called (the library-not-open stories). */
     __failureCalls?: string[];
+    /** Test hook (`pages: "held"`): lets the grid's later pages through. */
+    __releasePages?: () => void;
+    /** Test hook (`pages: "held"`): each `firstFrame` call, with the grid's rows at that moment. */
+    __firstFrames?: { screen: string; rows: number; total: number }[];
   }
 }
 
@@ -38,6 +42,8 @@ interface Setup {
   confirm?: boolean;
   /** Starting values for the preferences, kept in memory: `{ "grid.cardSize": '"large"' }`. */
   preferences?: Record<string, string>;
+  /** "held": the grid's first page answers, its later pages wait for `__releasePages()`. */
+  pages?: "held";
 }
 
 type Reason = NonNullable<
@@ -63,6 +69,23 @@ const SENTENCES: Record<Reason, string> = {
     "Your items are still in the library’s folder. Try again, or look at the folder in Finder.",
 };
 
+/** The client with the grid's later pages (a query with a cursor) held until released. */
+function holdLaterPages(real: CoreClient): CoreClient {
+  let release = () => {};
+  const released = new Promise<void>((r) => {
+    release = r;
+  });
+  window.__releasePages = release;
+  const call = real.call as (c: string, ...a: unknown[]) => Promise<unknown>;
+  return {
+    ...real,
+    call: ((command: string, ...args: unknown[]) =>
+      command === "items.query" && (args[0] as { cursor?: string } | undefined)?.cursor
+        ? released.then(() => call(command, ...args))
+        : call(command, ...args)) as CoreClient["call"],
+  };
+}
+
 /** Colour placeholders only, so screenshots do not wait on image decoding. */
 const plainHost: HostServices = { mediaUrl: () => undefined };
 
@@ -72,6 +95,7 @@ function ShellStory({
   sample = false,
   core = "ok",
   preferences,
+  pages,
   confirm = false,
   failure = core === "damaged" ? "damaged" : undefined,
 }: Setup): ReactElement {
@@ -124,6 +148,8 @@ function ShellStory({
               )) as CoreClient["call"],
       };
     }
+    const held = pages === "held" ? holdLaterPages(client) : null;
+    if (held) client = held;
     const agent = storyAgent(library);
     const kept = storyPreferences(preferences);
     window.__shellMock = { library, agent, preferences: kept };
@@ -160,6 +186,15 @@ function ShellStory({
         } satisfies HostServices,
       };
     }
+    if (held) {
+      const seen: NonNullable<Window["__firstFrames"]> = [];
+      window.__firstFrames = seen;
+      const firstFrame = (screen: string) => {
+        const grid = window.__squurlShell?.grid?.controller;
+        seen.push({ screen, rows: grid?.rows.count ?? -1, total: grid?.total ?? -1 });
+      };
+      return { client, host: { ...plainHost, preferences: kept, firstFrame } };
+    }
     if (!sample) return { client, host: { ...plainHost, preferences: kept } };
     const s = sampleHost(client, { noArt: true });
     return { client: s.client, host: { ...s.host, preferences: kept } };
@@ -186,8 +221,9 @@ function ShellStory({
   const app = (
     <App key={mount} client={env.client} host={env.host} {...(initial ? { initial } : {})} />
   );
-  // Its queries never answer, so it never settles: the screenshot helper takes it as it is.
-  return core === "loading" ? (
+  // Its queries never answer (or its later pages wait), so it never settles: the screenshot
+  // helper takes it as it is.
+  return core === "loading" || pages === "held" ? (
     <div data-never-settles="" style={{ display: "contents" }}>
       {app}
     </div>
@@ -210,6 +246,8 @@ export const Populated: Story = { args: {} };
 export const Empty: Story = { args: { items: 0 } };
 /** Layout pages have not arrived. */
 export const Loading: Story = { args: { core: "loading" } };
+/** A library of three layout pages whose later two wait: the first page is the first screen. */
+export const FirstPage: Story = { args: { items: 5000, pages: "held" }, tags: ["no-snap"] };
 /** Three items selected: the rings, the ticks and the selection bar. */
 export const Selection: Story = { args: { initial: { select: 3 } } };
 /** A search that matches nothing. */
