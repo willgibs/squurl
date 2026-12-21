@@ -17,7 +17,7 @@ import {
 import { type ConnectApp, type SettingsPage, ToastProvider } from "@squurl/ui";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useEffect, useState } from "react";
-import { storyPreferences, withFakeHost } from "./fakeHost.ts";
+import { storyMediaUrl, storyPreferences, withFakeHost } from "./fakeHost.ts";
 import { APACHE_LICENSES, LONG_LICENSES } from "./licensesFixture.ts";
 import { type TagsFixture, tagsLibrary } from "./tagsFixture.ts";
 
@@ -228,7 +228,7 @@ function SettingsStory({
   refuseHistory = false,
 }: Setup) {
   const [host] = useState<HostServices>(() => {
-    const base = { mediaUrl: () => undefined, revealLibrary: noReveal, revealApp: noReveal };
+    const base = { mediaUrl: storyMediaUrl, revealLibrary: noReveal, revealApp: noReveal };
     // General's Appearance: recorded, never applied, and kept in memory for the story only.
     if (page === "general") {
       const fake = withFakeHost(base, update ? { ...UPDATE_IDLE, ...update } : undefined);

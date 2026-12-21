@@ -8,7 +8,7 @@ import { MockLibrary } from "@squurl/core-mock";
 import type { Condition, Search } from "@squurl/data";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type ReactElement, useEffect, useState } from "react";
-import { storyPreferences } from "./fakeHost.ts";
+import { storyMediaUrl, storyPreferences } from "./fakeHost.ts";
 
 declare global {
   interface Window {
@@ -115,7 +115,7 @@ function DatesStory({ prepare, drive }: Setup): ReactElement {
         key,
         remount: () => setMount((n) => n + 1),
       };
-      setEnv({ client, start, host: { mediaUrl: () => undefined, preferences: kept } });
+      setEnv({ client, start, host: { mediaUrl: storyMediaUrl, preferences: kept } });
     })();
   }, []);
   useEffect(() => {

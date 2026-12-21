@@ -1,6 +1,7 @@
 // A stand-in for the Mac app's host commands (opening an address, copying, "Show in Finder"):
 // each call is recorded, and can be refused or held, so the stories and the interaction tests
 // see what the interface asks the host for without a browser, a clipboard or Finder.
+import type { Item } from "@squurl/api/types";
 import type {
   HostPreferences,
   HostServices,
@@ -163,6 +164,38 @@ export function storyPreferences(start: Readonly<Record<string, string>> = {}): 
   window.__storyPreferencesKept = kept;
   return kept;
 }
+
+/**
+ * A PDF's first page, as the real core draws it for the card and the focused view: a white page at
+ * the item's size with a heading and lines of words in grey. Drawn, never decoded from a file, so
+ * screenshots do not wait on it.
+ */
+export function pdfPage(item: Item): string {
+  const w = item.width || 612;
+  const h = item.height || 792;
+  const margin = Math.round(Math.min(w, h) * 0.11);
+  const stroke = Math.max(2, Math.round(h * 0.011));
+  const step = Math.round(stroke * 2.4);
+  const width = w - 2 * margin;
+  let body = `<rect width="${w}" height="${h}" fill="#FFFFFF"/>`;
+  body += `<rect x="${margin}" y="${margin}" width="${Math.round(width * 0.55)}" height="${stroke * 2}" fill="#3A3936"/>`;
+  // Paragraphs of five lines, the last one short, until the bottom margin.
+  for (let y = margin + stroke * 5, n = 0; y + stroke <= h - margin; y += step, n++) {
+    if (n % 6 === 5) continue;
+    const length = n % 6 === 4 ? 0.62 : 1;
+    body += `<rect x="${margin}" y="${y}" width="${Math.round(width * length)}" height="${stroke}" fill="#CFCDC8"/>`;
+  }
+  return `data:image/svg+xml,${encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${body}</svg>`,
+  )}`;
+}
+
+/**
+ * The stories' picture addresses: a PDF shows its page, as in the real app; every other save shows
+ * its colour, so screenshots do not wait on decoding.
+ */
+export const storyMediaUrl: HostServices["mediaUrl"] = (item) =>
+  item.mime === "application/pdf" ? pdfPage(item) : undefined;
 
 /**
  * The story's host: with the fake commands when the story or the test asks for them, and its

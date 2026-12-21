@@ -7,7 +7,7 @@ import { createCoreClient, inProcessTransport } from "@squurl/core-client";
 import { MockLibrary } from "@squurl/core-mock";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type ReactElement, useState } from "react";
-import { storyHost } from "./fakeHost.ts";
+import { storyHost, storyMediaUrl } from "./fakeHost.ts";
 
 interface Setup {
   /** The shell's update state, over a ready 1.1. */
@@ -34,7 +34,7 @@ function UpdatesStory({ update = {}, pending = 0 }: Setup): ReactElement {
     const library = new MockLibrary({ items: 60, seed: 3, agentAccess: true });
     library.analysis.pendingCount = () => pending;
     const client = createCoreClient(inProcessTransport(library.connect()));
-    const host = storyHost({ mediaUrl: () => undefined }, true, {}, { ...READY, ...update });
+    const host = storyHost({ mediaUrl: storyMediaUrl }, true, {}, { ...READY, ...update });
     return { client, host };
   });
   return <App client={env.client} host={env.host} />;

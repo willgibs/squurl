@@ -8,7 +8,7 @@ import { type CoreClient, createCoreClient, inProcessTransport } from "@squurl/c
 import { MockLibrary } from "@squurl/core-mock";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type ReactElement, useEffect, useState } from "react";
-import { storyPreferences } from "./fakeHost.ts";
+import { storyMediaUrl, storyPreferences } from "./fakeHost.ts";
 import { storyAgent } from "./storyAgent.ts";
 
 declare global {
@@ -86,8 +86,8 @@ function holdLaterPages(real: CoreClient): CoreClient {
   };
 }
 
-/** Colour placeholders only, so screenshots do not wait on image decoding. */
-const plainHost: HostServices = { mediaUrl: () => undefined };
+/** Colours, and a PDF's page (`storyMediaUrl`): screenshots never wait on decoding. */
+const plainHost: HostServices = { mediaUrl: storyMediaUrl };
 
 function ShellStory({
   items = 60,

@@ -10,6 +10,7 @@ import { MockLibrary } from "@squurl/core-mock";
 import type { AgentClock } from "@squurl/data";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type ReactElement, useEffect, useState } from "react";
+import { storyMediaUrl } from "./fakeHost.ts";
 
 declare global {
   interface Window {
@@ -120,7 +121,7 @@ function AgentsStory({ connected = [], paused = false, drive, open, live }: Setu
         timers.delete(timer as Timer);
       },
     };
-    const host: HostServices = { mediaUrl: () => undefined };
+    const host: HostServices = { mediaUrl: storyMediaUrl };
     return {
       client,
       host,

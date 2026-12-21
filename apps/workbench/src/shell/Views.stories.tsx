@@ -6,7 +6,7 @@ import { type CoreClient, createCoreClient, inProcessTransport } from "@squurl/c
 import { MockLibrary } from "@squurl/core-mock";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type ReactElement, useEffect, useState } from "react";
-import { storyPreferences } from "./fakeHost.ts";
+import { storyMediaUrl, storyPreferences } from "./fakeHost.ts";
 
 declare global {
   interface Window {
@@ -53,7 +53,7 @@ function ViewsStory({ prepare, initial, drive, preferences }: Setup): ReactEleme
     const client = createCoreClient(inProcessTransport(library.connect()));
     window.__viewsMock = { library, client };
     const host: HostServices = {
-      mediaUrl: () => undefined,
+      mediaUrl: storyMediaUrl,
       preferences: storyPreferences(preferences),
     };
     return { client, host };

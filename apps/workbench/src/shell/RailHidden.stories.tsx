@@ -9,7 +9,7 @@ import { createCoreClient, inProcessTransport } from "@squurl/core-client";
 import { MockLibrary } from "@squurl/core-mock";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type ReactElement, useState } from "react";
-import { storyHost } from "./fakeHost.ts";
+import { storyHost, storyMediaUrl } from "./fakeHost.ts";
 
 type MenuItemState = Parameters<NonNullable<HostServices["setMenuItems"]>>[0][number];
 
@@ -93,7 +93,7 @@ function RailHiddenStory({
     window.__menuMock = mock;
     const host: HostServices = {
       ...storyHost(
-        { mediaUrl: () => undefined },
+        { mediaUrl: storyMediaUrl },
         false,
         stored === "" ? {} : { "rail.hidden": stored },
       ),

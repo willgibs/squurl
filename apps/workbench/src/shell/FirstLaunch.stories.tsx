@@ -22,7 +22,7 @@ import {
 import { MockLibrary } from "@squurl/core-mock";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type ReactElement, useEffect, useState } from "react";
-import { storyHost } from "./fakeHost.ts";
+import { storyHost, storyMediaUrl } from "./fakeHost.ts";
 
 declare global {
   interface Window {
@@ -143,7 +143,7 @@ function FirstLaunchStory({
       };
       return {
         client: createCoreClient(transport),
-        mediaUrl: works ? museumUrl : () => undefined,
+        mediaUrl: works ? museumUrl : storyMediaUrl,
         close: () => {
           ended = true;
           hooks.closed++;
@@ -151,7 +151,7 @@ function FirstLaunchStory({
       };
     };
     const base: HostServices = {
-      mediaUrl: () => undefined,
+      mediaUrl: storyMediaUrl,
       ...(noSamples ? {} : { sampleLibrary }),
       onShowItem: (listener) => {
         hooks.showItem = listener;

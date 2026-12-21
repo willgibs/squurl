@@ -5,7 +5,7 @@ import { type CoreClient, createCoreClient, inProcessTransport } from "@squurl/c
 import { MockLibrary } from "@squurl/core-mock";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type ReactElement, useEffect, useState } from "react";
-import { storyPreferences } from "./fakeHost.ts";
+import { storyMediaUrl, storyPreferences } from "./fakeHost.ts";
 
 declare global {
   interface Window {
@@ -69,7 +69,7 @@ function ReadingStory({ pending, prepare, drive }: Setup): ReactElement {
       });
     };
     window.__readingMock = { library, client, setPending };
-    const host: HostServices = { mediaUrl: () => undefined, preferences: storyPreferences() };
+    const host: HostServices = { mediaUrl: storyMediaUrl, preferences: storyPreferences() };
     return { client, host };
   });
   const [start, setStart] = useState<InitialState | null>(prepare ? null : {});

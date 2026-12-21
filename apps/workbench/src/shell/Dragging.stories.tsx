@@ -8,7 +8,7 @@ import { type CoreClient, createCoreClient, inProcessTransport } from "@squurl/c
 import { MockLibrary } from "@squurl/core-mock";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type ReactElement, useEffect, useState } from "react";
-import { storyPreferences } from "./fakeHost.ts";
+import { storyMediaUrl, storyPreferences } from "./fakeHost.ts";
 
 declare global {
   interface Window {
@@ -129,7 +129,7 @@ function DragStory({ initial, prepare, drive, missing }: Setup): ReactElement {
     };
     window.__dragMock = { library, client: real, calls };
     const host: HostServices = {
-      mediaUrl: () => undefined,
+      mediaUrl: storyMediaUrl,
       preferences: storyPreferences(),
       ...(window.__dragOutHost ? { dragOut: window.__dragOutHost } : {}),
       ...(missing === undefined
