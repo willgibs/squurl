@@ -11,7 +11,7 @@ debug_checks() {
   local app release="$2" ok=0
   app="$(cd "$1" && pwd -P)"
   local bin="$app/Contents/MacOS/Squurl" cli="$app/Contents/Helpers/squurl"
-  local plist="$app/Contents/Info.plist" sandbox first second t frame want got b name
+  local plist="$app/Contents/Info.plist" sandbox first second t frame want got b name sx sy sw sh
   pass() { echo "smoke: ok   $1"; }
   fail() { echo "smoke: FAIL $1"; ok=1; }
 
@@ -73,6 +73,22 @@ debug_checks() {
   placement() { echo "$(field x),$(field y),$(field width),$(field height),$(field zoomed)"; }
   write_placement() {
     printf '{"x":%s,"y":%s,"width":%s,"height":%s,"zoomed":%s}' "$@" >"$sandbox/window.json"
+  }
+
+  smaller() { echo $(($1 < $2 ? $1 : $2)); }
+  larger() { echo $(($1 > $2 ? $1 : $2)); }
+  # The visible frame (x y width height, without the menu bar and Dock) of the screen that holds a
+  # point, or of the first screen. Read only: osascript shows nothing and takes no focus.
+  screen_at() {
+    osascript -l JavaScript -e 'function run(argv) {
+      ObjC.import("AppKit");
+      const [x, y] = argv.map(Number);
+      const holds = ({ origin: o, size: s }) =>
+        x >= o.x && x < o.x + s.width && y >= o.y && y < o.y + s.height;
+      const screens = $.NSScreen.screens.js;
+      const { origin: o, size: s } = (screens.find((it) => holds(it.frame)) ?? screens[0]).visibleFrame;
+      return [Math.ceil(o.x), Math.ceil(o.y), Math.floor(s.width), Math.floor(s.height)].join(" ");
+    }' -- "$@"
   }
 
   # One copy per folder: a second copy hands over to the first and exits 0 at once.
@@ -205,7 +221,12 @@ open(sys.argv[1],"wb").write(b"\x89PNG\r\n\x1a\n"+c(b"IHDR",struct.pack(">IIBBBB
   # The window comes back where it was, zoomed or not, and onto a screen when it was off every one.
   frame="$(placement)"
   if [ -n "$(field width)" ]; then
-    want="$(($(field x) + 31)),$(($(field y) - 23)),$(($(field width) - 64)),$(($(field height) - 48))"
+    # Smaller than the default window and inside the screen it opened on, whatever that screen's
+    # size: a saved frame larger than its screen is refitted (WindowPlacement.restore), which is
+    # not what these launches check.
+    read -r sx sy sw sh < <(screen_at $(($(field x) + $(field width) / 2)) $(($(field y) + $(field height) / 2)))
+    want="$(($(larger "$(field x)" "$sx") + 31)),$(larger $(($(field y) - 23)) "$sy")"
+    want="$want,$(($(smaller "$(field width)" "$sw") - 64)),$(($(smaller "$(field height)" "$sh") - 48))"
     for zoomed in false true; do
       IFS=, read -r -a parts <<<"$want"
       write_placement "${parts[@]}" "$zoomed"
