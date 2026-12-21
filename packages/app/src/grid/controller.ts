@@ -12,6 +12,7 @@ import {
   type Layout,
   type LayoutRow,
   appendRows as layoutAppend,
+  type PlainRule,
   queryRect,
   type Rect,
 } from "./layout.ts";
@@ -160,6 +161,8 @@ export class GridController<Id, R> {
    * Kept by address, so a new one (after `media.ready`) is asked for once more. Bounded as above.
    */
   readonly imageFailed = new Map<Id, string>();
+  /** The plain rule every layout of this grid uses (`setPlain`). */
+  private plain: PlainRule<Id> | null = null;
   private lastScroll = { t: 0, top: 0 };
   private settleTimer = 0;
   private retryTimer = 0;
@@ -413,7 +416,7 @@ export class GridController<Id, R> {
     this.pageAttempts = 0;
     this.total = page.total;
     this.rows.append(page.rows);
-    layoutAppend(this.layout, page.rows);
+    layoutAppend(this.layout, page.rows, this.plain);
     this.callbacks.onProgress?.(this.rows.count, this.total);
     this.refreshMapping();
     const rf = this.refocus;
@@ -504,7 +507,13 @@ export class GridController<Id, R> {
     this.rows.clear();
     this.rows.append(rows);
     this.total = Math.max(total, rows.length);
-    this.layout = computeLayout(this.rows.rows, this.opts.columns, this.opts.gap, this.width);
+    this.layout = computeLayout(
+      this.rows.rows,
+      this.opts.columns,
+      this.opts.gap,
+      this.width,
+      this.plain,
+    );
     this.mapping = scrollMapping(this.docHeight(), this.viewportH, this.opts.maxScrollHeight);
     let newScroll = this.scrollTop;
     const ai = anchor === null ? -1 : this.rows.indexOf(anchor);
@@ -803,10 +812,24 @@ export class GridController<Id, R> {
 
   // ------------------------------------------------------------- relayout
 
-  setColumns(cols: number): void {
+  /** `force` lays out again at an unchanged count (the plain rule changed). */
+  setColumns(cols: number, force = false): void {
     const n = clamp(Math.round(cols), MIN_COLUMNS, MAX_GRID_COLUMNS);
-    if (n === this.opts.columns && n === this.layout.cols) return;
+    if (!force && n === this.opts.columns && n === this.layout.cols) return;
     this.relayout(n, !this.opts.reducedMotion && this.scroller !== null);
+  }
+
+  /**
+   * Cards with no picture to keep (lane CD1): `height` px for an item without a natural size and
+   * for each one `missing` names, or 0 for the ratio rule alone. Returns whether the rule changed;
+   * the caller lays out again (`setColumns(n, true)`), so a change of size and count is one move.
+   */
+  setPlain(height: number, missing: ((id: Id) => boolean) | null): boolean {
+    const h = height > 0 && Number.isFinite(height) ? Math.round(height) : 0;
+    const was = this.plain;
+    if (h === 0 ? was === null : was?.height === h && (was.of ?? null) === missing) return false;
+    this.plain = h > 0 ? { height: h, of: missing ?? undefined } : null;
+    return true;
   }
 
   /**
@@ -853,7 +876,13 @@ export class GridController<Id, R> {
 
     // 3. New layout (about 1 ms for 50k), new scroll position from the anchor.
     this.opts.columns = cols;
-    this.layout = computeLayout(this.rows.rows, cols, this.opts.gap, Math.max(1, this.width));
+    this.layout = computeLayout(
+      this.rows.rows,
+      cols,
+      this.opts.gap,
+      Math.max(1, this.width),
+      this.plain,
+    );
     this.mapping = scrollMapping(this.docHeight(), this.viewportH, this.opts.maxScrollHeight);
     let newScroll = this.scrollTop;
     if (anchor >= 0) {

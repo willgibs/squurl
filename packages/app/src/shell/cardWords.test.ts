@@ -1,6 +1,9 @@
 import type { Item } from "@squurl/api/types";
+import { createElement, Fragment, type ReactNode } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { cardText, cardWordsOf, linesFor, nameFor, oneLine } from "./cardWords.tsx";
+import { cardText, cardWordsOf, linesFor, nameFor, oneLine, plainHeight } from "./cardWords.tsx";
+import { CARD_FILE_MISSING } from "./messages.ts";
 
 const base = {
   id: "itm_01",
@@ -15,6 +18,7 @@ const base = {
   collectionIds: [],
 } as unknown as Item;
 const of = (over: Partial<Item>) => ({ ...base, ...over }) as Item;
+const html = (node: ReactNode) => renderToStaticMarkup(createElement(Fragment, null, node));
 
 describe("cardWordsOf", () => {
   it("gives a note words always, a link, post, file or video words without a picture", () => {
@@ -27,6 +31,41 @@ describe("cardWordsOf", () => {
   it("gives an image or a GIF no words", () => {
     expect(cardWordsOf(of({ kind: "image" }), "large")).toBeNull();
     expect(cardWordsOf(of({ kind: "gif" }), "small")).toBeNull();
+  });
+
+  it("gives a missing file words that always show and say so, whatever its kind", () => {
+    for (const kind of ["image", "gif", "video", "file"] as const) {
+      const words = cardWordsOf(of({ kind, fileName: "lost.png", byteSize: 4000 }), "medium", true);
+      expect(words?.always).toBe(true);
+      const drawn = html(words?.render(229, 112, false));
+      expect(drawn).toContain("lost.png");
+      expect(drawn).toContain(CARD_FILE_MISSING);
+      expect(drawn).not.toContain("4 KB");
+    }
+    // A note or a link has no file to miss: the same words as ever.
+    const note = of({ kind: "note", note: "a" });
+    expect(cardWordsOf(note, "medium", true)).toBe(cardWordsOf(note, "medium"));
+    const link = of({ kind: "url", url: "https://a.com/b" });
+    expect(cardWordsOf(link, "small", true)).toBe(cardWordsOf(link, "small"));
+  });
+
+  it("stands a file's glyph at the top and its name and line at the foot, at every size", () => {
+    const item = of({ kind: "file", fileName: "Palette export.sqx", byteSize: 4000 });
+    for (const size of ["small", "medium", "large"] as const) {
+      const drawn = html(cardWordsOf(item, size)?.render(229, plainHeight(size, false), false));
+      expect(drawn.indexOf("sq-card-words-glyph")).toBeLessThan(drawn.indexOf("sq-card-words-end"));
+      expect(drawn).toContain("Palette export.sqx");
+      expect(drawn).toContain("File · SQX · 4 KB");
+    }
+  });
+
+  it("makes a card with no picture as tall as its words: glyph, name lines and line", () => {
+    // 10 + 20 + 8 + 20 + 20 + 10, then two name lines and 4 px more room above them.
+    expect(plainHeight("small", false)).toBe(88);
+    expect(plainHeight("medium", false)).toBe(112);
+    expect(plainHeight("large", false)).toBe(112);
+    // The Trash's caption keeps its 48 px at the foot.
+    expect(plainHeight("medium", true)).toBe(150);
   });
 
   it("builds the words once per record and card size", () => {

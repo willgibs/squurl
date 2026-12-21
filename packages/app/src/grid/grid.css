@@ -116,7 +116,8 @@
 
 /* A save whose file is missing (lane MF1, board R14-3): its thumbnail faded and gray over the
  * window, not over the placeholder color, and the missing glyph in a round glass mark at rest. */
-.sq-grid-card[data-missing] {
+/* A missing file shown by its words (lane CD1) keeps the fill of every card without a picture. */
+.sq-grid-card[data-missing]:where(:not([data-words])) {
   background-color: transparent;
 }
 .sq-grid-card[data-missing] > img[data-loaded] {
@@ -124,7 +125,7 @@
   filter: grayscale(1);
 }
 /* Its words as faded as its picture would be; a picture loaded over them hides them (below). */
-.sq-grid-card[data-missing] > .sq-grid-words {
+.sq-grid-card[data-missing]:where(:not([data-words])) > .sq-grid-words {
   opacity: 0.4;
 }
 .sq-grid-card > img[data-loaded] ~ .sq-grid-words {

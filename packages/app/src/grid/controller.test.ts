@@ -51,6 +51,36 @@ function manualSource(total: number) {
 }
 
 describe("GridController", () => {
+  it("lays an unsized item and, once named, a missing file out plain (lane CD1)", async () => {
+    const ctl = new GridController<number, { id: number }>({ columns: 2, padding: 0, gap: 10 });
+    ctl.setViewport(210, 400);
+    const a = manualSource(4);
+    ctl.setSource(a.source);
+    expect(ctl.setPlain(40, null)).toBe(true);
+    expect(ctl.setPlain(40, null)).toBe(false);
+    await a.deliver(
+      [
+        [0, 0, 0, 0],
+        [1, 100, 100, 0],
+        [2, 100, 50, 0],
+        [3, 100, 100, 0],
+      ],
+      null,
+    );
+    const heights = () => [0, 1, 2, 3].map((i) => ctl.layout.rects[i * 4 + 3]);
+    expect(heights()).toEqual([40, 100, 50, 100]);
+    const missing = (id: number) => id === 1;
+    expect(ctl.setPlain(40, missing)).toBe(true);
+    ctl.setColumns(2, true);
+    expect(heights()).toEqual([40, 40, 50, 100]);
+    // Card 3 now goes under card 0, the shorter column: nothing is left with a gap.
+    expect(ctl.layout.rects[3 * 4 + 1]).toBe(50);
+    expect(ctl.setPlain(0, missing)).toBe(true);
+    expect(ctl.setPlain(0, null)).toBe(false);
+    ctl.setColumns(2, true);
+    expect(heights()).toEqual([75, 100, 50, 100]);
+  });
+
   it("tells the host when a new query clears the selection and focus", async () => {
     const ctl = new GridController<number, { id: number }>({ columns: 2, padding: 0, gap: 0 });
     const selections: Selection<number>[] = [];

@@ -6,6 +6,7 @@ import {
   contentHeight,
   createLayout,
   hitTest,
+  isPlainRow,
   type Layout,
   type LayoutRow,
   naturalSize,
@@ -37,6 +38,68 @@ function bruteQuery(l: Layout, x0: number, y0: number, x1: number, y1: number): 
   }
   return out;
 }
+
+/** Every column's cards sit one gap apart from its top down: the masonry packs without gaps. */
+function packed(l: Layout): boolean {
+  for (let c = 0; c < l.cols; c++) {
+    let y = 0;
+    for (let k = 0; k < (l.colLen[c] as number); k++) {
+      const r = rectOf(l, l.columns[c]?.[k] as number);
+      if (r.y !== y || r.x !== l.colX[c]) return false;
+      y = r.y + r.h + l.gap;
+    }
+    if (y !== l.colHeights[c]) return false;
+  }
+  return true;
+}
+
+describe("cards with no picture to keep (lane CD1)", () => {
+  const mixed: LayoutRow<number>[] = rows(300, 7).map((r, i) =>
+    i % 5 === 0 ? [r[0], 0, 0, null] : i % 7 === 0 ? [r[0], r[1], r[2], null] : r,
+  );
+  const missing = (id: number) => id % 7 === 0 && id % 5 !== 0;
+
+  it("lays an item with no size out at the plain height, and one the rule names", () => {
+    const l = computeLayout<number>(
+      [
+        [1, 0, 0, null],
+        [2, 400, 300, 0],
+        [3, 300, 600, 0],
+        [4, Number.NaN, 10, null],
+      ],
+      2,
+      10,
+      210,
+      { height: 112, of: (id) => id === 3 },
+    );
+    expect(rectOf(l, 0).h).toBe(112);
+    expect(rectOf(l, 1).h).toBe(75);
+    expect(rectOf(l, 2).h).toBe(112);
+    expect(rectOf(l, 3).h).toBe(112);
+  });
+
+  it("keeps the 4 by 3 placeholder without a rule, or with a height of 0", () => {
+    for (const rule of [undefined, null, { height: 0 }]) {
+      const l = computeLayout<number>([[1, 0, 0, null]], 2, 10, 210, rule);
+      expect(rectOf(l, 0).h).toBe(75);
+    }
+    expect(isPlainRow({ height: 0, of: () => true }, [1, 0, 0, null])).toBe(false);
+    expect(isPlainRow({ height: 88 }, [1, 4, 3, null])).toBe(false);
+  });
+
+  it("still packs every column without gaps, whole and page by page", () => {
+    const rule = { height: 88, of: missing };
+    for (const cols of [2, 3, 5, 8]) {
+      const whole = computeLayout(mixed, cols, 12, 1180, rule);
+      expect(packed(whole)).toBe(true);
+      const paged = createLayout(cols, 12, 1180);
+      for (let i = 0; i < mixed.length; i += 37) appendRows(paged, mixed.slice(i, i + 37), rule);
+      expect(paged.rects.subarray(0, paged.count * 4)).toEqual(
+        whole.rects.subarray(0, whole.count * 4),
+      );
+    }
+  });
+});
 
 describe("layout", () => {
   it("places each item in the shortest column, ties to the left", () => {

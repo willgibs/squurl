@@ -104,6 +104,27 @@ export function naturalSize(width: number, height: number): { w: number; h: numb
   return usable(width) && usable(height) ? { w: width, h: height } : { ...PLACEHOLDER_SIZE };
 }
 
+/**
+ * Cards with no picture to keep (lane CD1): an item without a natural size (a file nobody can
+ * draw, an item not measured yet) and every item `of` names (a save whose file is missing) is laid
+ * out `height` px tall, the height its words need, in place of a ratio.
+ */
+export interface PlainRule<Id> {
+  /** Whole CSS px, the same in every column. */
+  readonly height: number;
+  readonly of?: ((id: Id) => boolean) | undefined;
+}
+
+/** The row is laid out plain under the rule. */
+export function isPlainRow<Id>(
+  rule: PlainRule<Id> | null | undefined,
+  row: LayoutRow<Id>,
+): boolean {
+  if (!rule || !(rule.height > 0)) return false;
+  const usable = (n: number) => n > 0 && Number.isFinite(n);
+  return !usable(row[1]) || !usable(row[2]) || (rule.of?.(row[0]) ?? false);
+}
+
 /** Card height for a column width and a natural size; degenerate sizes fall back to 4 by 3. */
 export function cardHeight(colWidth: number, width: number, height: number): number {
   const n = naturalSize(width, height);
@@ -114,7 +135,11 @@ export function cardHeight(colWidth: number, width: number, height: number): num
  * Append rows in order. Shortest-column placement is prefix-stable: appending
  * page k never moves an item from an earlier page.
  */
-export function appendRows<Id>(l: Layout, rows: ArrayLike<LayoutRow<Id>>): void {
+export function appendRows<Id>(
+  l: Layout,
+  rows: ArrayLike<LayoutRow<Id>>,
+  plain?: PlainRule<Id> | null,
+): void {
   const n = rows.length;
   const need = l.count + n;
   l.rects = grow(l.rects, need * 4);
@@ -134,7 +159,9 @@ export function appendRows<Id>(l: Layout, rows: ArrayLike<LayoutRow<Id>>): void 
       }
     }
     const w = colW[c] as number;
-    const h = cardHeight(w, row[1], row[2]);
+    const h = isPlainRow(plain, row)
+      ? Math.max(1, Math.round(plain?.height ?? 1))
+      : cardHeight(w, row[1], row[2]);
     const idx = l.count++;
     const r = idx * 4;
     rects[r] = colX[c] as number;
@@ -161,9 +188,10 @@ export function computeLayout<Id>(
   cols: number,
   gap: number,
   width: number,
+  plain?: PlainRule<Id> | null,
 ): Layout {
   const l = createLayout(cols, gap, width, rows.length);
-  appendRows(l, rows);
+  appendRows(l, rows, plain);
   return l;
 }
 
