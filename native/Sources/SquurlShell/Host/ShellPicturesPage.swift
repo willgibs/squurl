@@ -74,7 +74,45 @@ extension ShellPictures {
         const searchInput = () => all("input").find((i) => i.closest("[class*=search]"));
         const done = async (reached = true, reason = "") =>
           reached ? { ok: true, settled: await settle() } : { ok: false, reason };
-        // Back to the library's All, Medium cards, nothing open, nothing searched.
+        // How far the grid is from its top.
+        const scrolled = () => {
+          let most = 0;
+          for (let el = document.querySelector(".sq-grid"); el; el = el.parentElement) most = Math.max(most, el.scrollTop);
+          return Math.round(most);
+        };
+        // The Debug app runs from a temporary folder, so app.info names a temporary place and
+        // extension.browsers says blocked: every picture would show "Move Squurl to Applications".
+        // The pictures show the app as it is in Applications: the page's client (the boot's test
+        // hook) leaves those two answers out, except in the temporary-place states. Only this walk
+        // changes; the app's own rule, and what the core answers, stay as they are.
+        const client = window.__squurlBoot?.client;
+        if (client && !client.__picsPlace) {
+          const call = client.call.bind(client);
+          client.call = async (command, ...rest) => {
+            const r = await call(command, ...rest);
+            if (window.__picsRealPlace || !r || typeof r !== "object") return r;
+            if (command === "app.info") { const { transientPlace, ...kept } = r; return kept; }
+            if (command === "extension.browsers") { const { blocked, ...kept } = r; return kept; }
+            return r;
+          };
+          client.__picsPlace = true;
+        }
+        // The page asks where the app is again when the window comes back (useAppPlace), but not
+        // while a question is on its way (the first one, at launch, can still be): asked until the
+        // sidebar agrees, or 5 s.
+        const placeTitle = "Move Squurl to Applications";
+        const place = async (real) => {
+          window.__picsRealPlace = real;
+          for (const end = Date.now() + 5000; Date.now() < end;) {
+            window.dispatchEvent(new Event("focus"));
+            await sleep(250);
+            if (!!named("*", placeTitle) === real) break;
+          }
+          await settle(3000);
+        };
+        await place(false);
+        // Back to the library's All, Medium cards, nothing open, nothing searched, the grid at its
+        // top, the app in Applications. Returns a note when the grid was found scrolled.
         const home = async () => {
           for (let i = 0; i < 6 && overlaid(); i++) {
             key("Escape", all("[role=dialog], [role=menu]").at(-1));
@@ -86,10 +124,21 @@ extension ShellPictures {
           input?.blur();
           for (const c of ["mode.library", "view.all", "selection.none", "cards.medium"]) cmd(c);
           await settle(4000);
+          if (window.__picsRealPlace) await place(false);
+          // Show in Squurl (focus, below) scrolls to its save: only a scroll the walk did not ask
+          // for is noted.
+          const asked = window.__picsShown;
+          window.__picsShown = false;
+          const away = scrolled();
+          if (!away) return {};
+          for (let el = document.querySelector(".sq-grid"); el; el = el.parentElement) el.scrollTop = 0;
+          await settle(2000);
+          return asked ? {} : { note: `the grid was ${away} px from its top before this state (put back)` };
         };
         // The focused view on one save: selected as Show in Squurl selects it, then opened.
         const focus = async (id) => {
           if (!id) return done(false, "that save was not added");
+          window.__picsShown = true;
           emit("shell.showItem", { id });
           await until(() => all(".sq-grid [aria-selected='true']").length > 0, 5000);
           cmd("item.openFocused");
@@ -108,7 +157,7 @@ extension ShellPictures {
           return r;
         };
         window.__pics = { emit, cmd, rpc, until, all, named, key, press, popped, setValue, settle, home, focus,
-          done, searchInput };
+          done, searchInput, place, scrolled };
         return "{}";
         """#
 
@@ -133,18 +182,27 @@ extension ShellPictures {
             return inputs.map(() => null);
           }
         };
+        const files = (list) => list.map((x) => ({ kind: "file", path: x.path, title: x.title,
+          sourceUrl: x.sourceUrl, sourceTitle: x.sourceTitle }));
         try {
-          const pictures = await add(s.samples.map((x) => ({ kind: "file", path: x.path, title: x.title,
-            sourceUrl: x.sourceUrl, sourceTitle: x.sourceTitle })), "the sample pictures");
-          ids.picture = pictures.find(Boolean);
+          // Newest first, the grid opens on the lead pictures (pictures.sh picks one per column of
+          // the widest grid drawn); the saves without a picture come just before them, so they sit
+          // lower in the first screen, and the rest of the pictures after.
+          const rest = s.samples.filter((x) => !x.lead);
+          const lead = s.samples.filter((x) => x.lead);
+          const restIds = await add(files(rest), "the sample pictures");
+          const dup = await P.rpc("items.add", { inputs: [{ kind: "file", path: s.duplicate }] });
+          ids.duplicateStatus = dup.outcomes[0]?.status;
           [ids.note] = await add([{ kind: "note", text: s.note }], "a note");
           [ids.link] = await add([{ kind: "url", url: s.link, title: s.linkTitle }], "a link with a title");
           [ids.linkBare] = await add([{ kind: "url", url: s.linkBare }], "a link without a title");
           [ids.pdf] = await add([{ kind: "file", path: s.pdf }], "a PDF");
           [ids.file] = await add([{ kind: "file", path: s.unknown }], "a file of an unknown type");
           [ids.removed] = await add([{ kind: "file", path: s.removed, title: "Lost original" }], "the save whose file is removed");
-          const dup = await P.rpc("items.add", { inputs: [{ kind: "file", path: s.duplicate }] });
-          ids.duplicateStatus = dup.outcomes[0]?.status;
+          const leadIds = await add(files(lead), "the lead pictures");
+          const idOf = new Map([...rest.map((x, i) => [x, restIds[i]]), ...lead.map((x, i) => [x, leadIds[i]])]);
+          const pictures = s.samples.map((x) => idOf.get(x));
+          ids.picture = pictures.find(Boolean);
 
           const tags = {};
           s.samples.forEach((x, i) => { for (const t of x.tags) (tags[t] ??= []).push(pictures[i]); });
@@ -162,7 +220,8 @@ extension ShellPictures {
             if (itemIds.length) await P.rpc("collections.addItems", { id: made[c.name], itemIds });
           }
           ids.collections = s.collections.map((c) => c.name);
-          const trash = pictures.filter(Boolean).slice(-3);
+          // From the oldest pictures, so the grid's first rows stay as they are.
+          const trash = restIds.filter(Boolean).slice(-3);
           if (trash.length) await P.rpc("items.trash", { ids: trash });
         } catch (e) {
           return JSON.stringify({ error: String(e?.message ?? e) });
@@ -218,16 +277,34 @@ extension ShellPictures {
             """)
     }
 
+    /// Another card size from the top of the grid; a grid that moves away from its top is noted.
+    private static func cards(_ size: String) -> String {
+        body(
+            """
+            P.cmd("cards.\(size)");
+            const r = await P.done();
+            const away = P.scrolled();
+            if (away) r.note = `the grid is ${away} px from its top after the card size changed`;
+            return r;
+            """)
+    }
+
     /// The states after the seed, in the order they are drawn.
     static let states: KeyValuePairs<String, String> = [
-        "grid-small": body(#"P.cmd("cards.small"); return P.done();"#),
+        "grid-small": cards("small"),
         "grid-medium": body("return P.done();"),
-        "grid-large": body(#"P.cmd("cards.large"); return P.done();"#),
+        "grid-large": cards("large"),
         "focus-picture": body("return P.focus(I.picture);"),
+        // From a focused view 832 wide the Inspector sits beside the picture and cannot be closed
+        // (round 15, option B), so focus-picture shows it; the Inspector brought over is drawn only
+        // where a narrower view starts with it aside.
         "focus-picture-inspector": body(
             """
             const r = await P.focus(I.picture);
             if (!r.ok) return r;
+            if (!P.all(".sq-focus-inspector-button").length) {
+              return P.done(false, "not drawn: the Inspector sits beside the picture at this width and cannot be closed (round 15, option B), so focus-picture shows it");
+            }
             P.cmd("focus.inspector");
             return P.done(await P.until(() => P.all("[class*=inspector]").length, 4000), "the Inspector did not open");
             """),
@@ -280,6 +357,23 @@ extension ShellPictures {
             if (!view) return P.done(false, "no View button in the toolbar");
             P.press(view);
             return P.done(await P.until(P.popped, 4000), "the View button drew no menu");
+            """),
+        // The app run from a temporary place (a disk image, translocated, Downloads' quarantine):
+        // the sidebar's card and the Browser page's row that say to move it to Applications.
+        "temporary-place": body(
+            """
+            await P.place(true);
+            return P.done(!!P.named("*", "Move Squurl to Applications"), "the sidebar showed no Move Squurl to Applications card");
+            """),
+        "temporary-place-browser": body(
+            """
+            await P.place(true);
+            P.emit("shell.settings", null);
+            if (!(await P.until(() => P.all(".sq-settings-rail").length))) return P.done(false, "Settings did not open");
+            const link = document.querySelector('.sq-settings-rail a[href="#browser"]');
+            if (!link) return P.done(false, "no browser link in the Settings rail");
+            link.click();
+            return P.done(await P.until(() => P.named("*", "Move Squurl to Applications"), 4000), "the Browser page showed no Move Squurl to Applications row");
             """),
     ]
 }
