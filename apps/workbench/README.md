@@ -22,11 +22,11 @@ The toolbar has Scheme (light, dark) and Motion (system, reduced). The decorator
 
 ## How the matrix names files
 
-`baselines/<story-id>--<scheme>--<motion>.png`, for example `examples-disclosure--closed--dark--reduced.png`. Scheme is `light` or `dark`. Motion is `full` (no preference) or `reduced` (the browser emulates `prefers-reduced-motion: reduce`). Each story runs in headless Playwright WebKit at 400 x 300 CSS px and device pixel ratio 2, with CSS animations settled to their end state.
+`baselines/<story-id>--<scheme>--<motion>.png`, for example `examples-disclosure--closed--dark--full.png`. Scheme is `light` or `dark`. Motion is `full` (no preference) or `reduced` (the browser emulates `prefers-reduced-motion: reduce`). Every story is drawn both ways, but a `reduced` baseline exists only where reduced motion draws a different picture; elsewhere the reduced picture is compared with the `full` baseline, and `just ui-snap update` records or drops `reduced` baselines to match. Each story runs in headless Playwright WebKit at 400 x 300 CSS px and device pixel ratio 2, with CSS animations settled to their end state.
 
 ## Review a diff
 
-`just ui-snap` fails on any pixel change. For each failure, `.ui-out/results/<test>/` (git-ignored) holds `<name>-expected.png` (before), `<name>-actual.png` (after) and `<name>-diff.png`. If the change is intended, run `just ui-snap update`, open the new baselines, and commit them with the code. If not, fix the code.
+`just ui-snap` fails on any pixel change. For each failure, `.ui-out/results/<test>/` (git-ignored) holds `<name>-expected.png` (before), `<name>-actual.png` (after) and `<name>-diff.png`; a reduced picture that no longer matches the `full` baseline it is compared with shows as `<story-id>--<scheme>--full-1-*.png`. If the change is intended, run `just ui-snap update`, open the new baselines, and commit them with the code. If not, fix the code.
 
 ## Filmstrips
 
