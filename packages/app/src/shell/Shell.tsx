@@ -224,6 +224,8 @@ export interface AppProps {
   agents?: AgentsAtWorkOptions;
   /** The search's clock for its dates (stories pin it). */
   search?: SearchClockOptions;
+  /** The grid's first wait before it asks again for a page that failed (stories shorten it). */
+  pageRetryMs?: number;
 }
 
 /** Test and probe hook: the grid, for scripted checks. Never read by the interface. */
@@ -248,6 +250,10 @@ const NO_COLLECTIONS: readonly Collection[] = [];
 const GRID_OPTIONS = { gap: GAP, padding: PAD, paddingTop: PAD_TOP };
 // A view's line under the toolbar: its 40 px box and an 8 px gap above the cards (board R11-2).
 const LINED_GRID_OPTIONS = { ...GRID_OPTIONS, paddingTop: PAD_TOP + 48 };
+const gridOptions = (line: boolean, pageRetryMs: number | undefined) => {
+  const options = line ? LINED_GRID_OPTIONS : GRID_OPTIONS;
+  return pageRetryMs === undefined ? options : { ...options, pageRetryMs };
+};
 
 /** The window buttons' centers, from the window's top: on the toolbar's line, or the counter's. */
 const TOOLBAR_LINE = 32;
@@ -319,6 +325,7 @@ export function Shell({
   library,
   agents: agentOptions,
   search: searchClock,
+  pageRetryMs,
 }: AppProps): ReactElement {
   // The sample library at run time (round 14, R14-2): while it shows, `client` and `host` are its
   // own; the person's library stays open underneath on `real`, which Settings, the pairing
@@ -2818,7 +2825,7 @@ export function Shell({
               className="sq-shell-grid"
               source={gridSource}
               columns={columns}
-              options={line ? LINED_GRID_OPTIONS : GRID_OPTIONS}
+              options={gridOptions(!!line, pageRetryMs)}
               imageOf={imageOf}
               labelOf={cardLabel}
               wordsOf={wordsOf}

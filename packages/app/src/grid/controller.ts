@@ -60,6 +60,8 @@ export interface GridOptions {
   reducedMotion: boolean;
   /** Most full records kept in memory. */
   recordCapacity: number;
+  /** The wait before a failed layout page is asked for again; it doubles with each try. */
+  pageRetryMs: number;
 }
 
 export const DEFAULT_OPTIONS: GridOptions = {
@@ -72,15 +74,15 @@ export const DEFAULT_OPTIONS: GridOptions = {
   maxScrollHeight: DEFAULT_MAX_SCROLL_HEIGHT,
   reducedMotion: false,
   recordCapacity: 4000,
+  pageRetryMs: 1000,
 };
 
 /** How many decoded images the grid remembers: many screens' worth, never the whole library. */
 export const IMAGE_MEMORY = 2000;
 /** Wait before asking again for records whose batch failed. */
 const RECORD_RETRY_MS = 1000;
-/** A failed layout page is retried this many times, after 1, 2, 4, 8 and 16 s. */
+/** A failed layout page is retried this many times: after 1, 2, 4, 8 and 16 s at the default wait. */
 const PAGE_RETRIES = 5;
-const PAGE_RETRY_BASE_MS = 1000;
 
 /** Large is one column at the narrowest window (looks pass, fault 6). */
 export const MIN_COLUMNS = 1;
@@ -376,7 +378,7 @@ export class GridController<Id, R> {
         if (ac.signal.aborted || this.loadAbort !== ac) return;
         if (this.pageAttempts < PAGE_RETRIES) {
           // Still loading: keep the estimate, try again from the failed page.
-          const delay = PAGE_RETRY_BASE_MS * 2 ** this.pageAttempts++;
+          const delay = this.opts.pageRetryMs * 2 ** this.pageAttempts++;
           this.pageRetryTimer = setTimeout(() => {
             this.pageRetryTimer = undefined;
             this.loadPages(this.resumeCursor);

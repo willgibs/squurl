@@ -219,7 +219,15 @@ function ShellStory({
     };
   }, []);
   const app = (
-    <App key={mount} client={env.client} host={env.host} {...(initial ? { initial } : {})} />
+    <App
+      key={mount}
+      client={env.client}
+      host={env.host}
+      {...(initial ? { initial } : {})}
+      // The busy core's grid tries its page again after 1, 2, 4, 8 and 16 ms rather than seconds,
+      // so the error state shows at once instead of 31 s in.
+      {...(core === "busy" ? { pageRetryMs: 1 } : {})}
+    />
   );
   // Its queries never answer (or its later pages wait), so it never settles: the screenshot
   // helper takes it as it is.
@@ -254,9 +262,9 @@ export const Selection: Story = { args: { initial: { select: 3 } } };
 export const NoResults: Story = { args: { initial: { search: "zzzz" } } };
 /**
  * The library opened, and the grid's page read is refused: the library is busy. The error shows
- * once the grid's page retries give up, about 30 s in, so the matrix opens it first.
+ * once the grid's page retries give up, which the story makes take milliseconds.
  */
-export const ErrorState: Story = { args: { core: "busy" }, tags: ["snap-slow"] };
+export const ErrorState: Story = { args: { core: "busy" } };
 /** The sample library, marked as such at the foot of the rail. */
 /** The library did not open (lane LO2): each failure's sentence and actions. */
 export const NotOpenLocked: Story = { args: { failure: "locked" } };
