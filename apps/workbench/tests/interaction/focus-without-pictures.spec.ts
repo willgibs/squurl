@@ -53,36 +53,59 @@ test("a note opens as a page: its title and text in the accessibility tree, zoom
   await openStory(page, story("note"));
   const sheet = page.locator(".sq-focus-page[data-kind='note']");
   await expect(sheet.getByRole("heading", { name: "Kerning notes" })).toBeVisible();
-  await expect(sheet).toContainText("The pair r and n reads as m");
+  await expect(sheet.getByRole("textbox", { name: "Note" })).toHaveValue(
+    /The pair r and n reads as m/,
+  );
   await expect(dialog(page)).toHaveAccessibleName("Kerning notes");
   await expectZoomOff(page);
-  // R10-4's place: 560 wide, 96 from the top, centered in the room left of the Inspector.
-  const box = await sheet.boundingBox();
-  const room = await page.locator(".sq-focus-page-scroll").boundingBox();
-  expect(box?.width).toBe(560);
-  expect(box?.y).toBe(96);
-  expect(Math.abs((box?.x ?? 0) * 2 + 560 - (room?.width ?? 0))).toBeLessThanOrEqual(1);
 });
 
-test("a note's text is selected as text and copies through the page's own selection", async ({
+/** A box's middle, its distance from the room's middle each way, and the room. */
+async function placeOf(page: Page, selector: string) {
+  const box = await page.locator(selector).boundingBox();
+  const room = await page.locator(".sq-focus-page-scroll").boundingBox();
+  if (!box || !room) throw new Error("no page");
+  return {
+    box,
+    dx: Math.abs(box.x + box.width / 2 - (room.x + room.width / 2)),
+    dy: Math.abs(box.y + box.height / 2 - (room.y + room.height / 2)),
+  };
+}
+
+test("every page sits where a picture at Fit does: centred, a long note from the top", async ({
   page,
 }) => {
+  // Lane IN1: a note opened at the top while a link's card sat in the middle.
   await openStory(page, story("note"));
-  const text = page.locator(".sq-focus-page-text");
-  // WebKit gives the property under its prefixed name.
-  expect(
-    await text.evaluate((el) => {
-      const c = getComputedStyle(el);
-      return [c.userSelect, c.webkitUserSelect].includes("text");
-    }),
-  ).toBe(true);
-  const box = await text.boundingBox();
+  const note = await placeOf(page, ".sq-focus-page[data-kind='note']");
+  expect(note.box.width).toBe(560);
+  expect(note.dx).toBeLessThanOrEqual(1);
+  expect(note.dy).toBeLessThanOrEqual(1);
+  await openStory(page, story("link-no-title"));
+  const link = await placeOf(page, ".sq-focus-page[data-kind='link']");
+  expect(link.dx).toBeLessThanOrEqual(1);
+  expect(link.dy).toBeLessThanOrEqual(1);
+  // Taller than the room: from the top, 48 px clear (zoom.ts MARGIN), its first line first.
+  await openStory(page, story("note-longest"));
+  const longest = await page.locator(".sq-focus-page[data-kind='note']").boundingBox();
+  expect(longest?.y).toBe(48);
+});
+
+/** The words selected in the note's field. */
+const fieldSelection = (page: Page) =>
+  page
+    .getByRole("textbox", { name: "Note" })
+    .evaluate((el: HTMLTextAreaElement) => el.value.slice(el.selectionStart, el.selectionEnd));
+
+test("a note's words are selected as text in the page's own field", async ({ page }) => {
+  await openStory(page, story("note"));
+  const box = await page.locator(".sq-focus-page-text").boundingBox();
   if (!box) throw new Error("no text");
   await page.mouse.move(box.x + 1, box.y + 4);
   await page.mouse.down();
   await page.mouse.move(box.x + box.width - 2, box.y + box.height - 4, { steps: 8 });
   await page.mouse.up();
-  const selected = await page.evaluate(() => getSelection()?.toString() ?? "");
+  const selected = await fieldSelection(page);
   expect(selected).toContain("Kerning notes: tighten the wordmark");
   expect(selected).toContain("phone");
   // A drag inside the page selects; it never closes the view.
@@ -101,7 +124,7 @@ test("a selection let go beside the page keeps the view open; a click there clos
   await page.mouse.down();
   await page.mouse.move(beside.x, beside.y, { steps: 8 });
   await page.mouse.up();
-  expect(await page.evaluate(() => getSelection()?.toString() ?? "")).toContain("Kerning");
+  expect(await fieldSelection(page)).toContain("Kerning");
   // The view closes in the click itself, so a frame later it would be gone.
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 50))));
   await expect(counter(page)).toBeVisible();
@@ -117,20 +140,38 @@ test("a click beside a file's panel closes the view", async ({ page }) => {
   await expect(dialog(page)).toHaveCount(0);
 });
 
-test("the page follows the Inspector's Note section as it is saved", async ({ page }) => {
+test("a note's words show once: edited on its page, the Inspector has no Note", async ({
+  page,
+}) => {
   await openStory(page, story("note"));
-  const note = page.getByRole("complementary", { name: "Inspector" }).getByRole("textbox", {
-    name: "Note",
-  });
+  const inspector = page.getByRole("complementary", { name: "Inspector" });
+  await expect(inspector.getByRole("heading", { name: "Note" })).toHaveCount(0);
+  await expect(inspector.getByRole("textbox", { name: "Note" })).toHaveCount(0);
+  await expect(inspector).not.toContainText("The pair r and n");
+  const note = page.locator(".sq-focus-page").getByRole("textbox", { name: "Note" });
   await note.click();
   await note.evaluate((el: HTMLTextAreaElement) =>
     el.setSelectionRange(el.value.length, el.value.length),
   );
-  await note.pressSequentially(" Then the captions.");
+  // Typing belongs to the field: arrows and Space never step or close the view.
+  await note.pressSequentially(" Then");
+  await note.press("ArrowLeft");
+  await note.press("ArrowRight");
+  await note.pressSequentially(" the captions.");
+  await expect(counter(page)).toHaveText("1 of 39");
   await note.press("ControlOrMeta+Enter");
-  await expect(page.locator(".sq-focus-page-text")).toContainText(
-    "phone screens. Then the captions.",
-  );
+  await expect(page.locator(".sq-toast", { hasText: "Saved the note" })).toBeVisible();
+  // Saved in the core: away and back, the page reads it.
+  await page.keyboard.press("ArrowRight");
+  await expect(counter(page)).toHaveText("2 of 39");
+  await page.keyboard.press("ArrowLeft");
+  await expect(note).toHaveValue(/phone screens\. Then the captions\.$/);
+  // Escape puts back what the field opened with, and leaves the view open.
+  await note.click();
+  await note.pressSequentially(" Not this.");
+  await note.press("Escape");
+  await expect(note).toHaveValue(/Then the captions\.$/);
+  await expect(page.locator(".sq-morph")).toBeVisible();
 });
 
 test("a long note scrolls by wheel and keys; ← still steps, Escape closes at once", async ({
@@ -262,11 +303,11 @@ test("the window at its smallest: the page fits the room, the panel clears the b
   await useFakeHost(page);
   await openStory(page, story("closed"));
   await openCase(page, "note");
-  const box = await page.locator(".sq-focus-page").boundingBox();
-  // 560 still fits the 720 px room less 24 at each side; centered in it.
-  expect(box?.width).toBe(560);
-  expect(box?.x).toBe(80);
-  expect(box?.y).toBe(96);
+  const { box, dy } = await placeOf(page, ".sq-focus-page");
+  // 560 still fits the 720 px room less 24 at each side; centered in it, both ways.
+  expect(box.width).toBe(560);
+  expect(box.x).toBe(80);
+  expect(dy).toBeLessThanOrEqual(1);
   await page.keyboard.press("Escape");
   await expect(dialog(page)).toHaveCount(0);
   await openCase(page, "file");

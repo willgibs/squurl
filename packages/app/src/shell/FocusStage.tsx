@@ -26,7 +26,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { FilePanel, LinkCard, NotePage, type PageFile } from "./FocusPage.tsx";
+import { FilePanel, LinkCard, NotePage, type PageFile, type PageNote } from "./FocusPage.tsx";
 import { FocusPlayer, type PlayerHandle } from "./FocusPlayer.tsx";
 import type { FocusPage } from "./focusPage.ts";
 import { roomRight } from "./inspectorPlace.ts";
@@ -112,6 +112,8 @@ export interface StagePage {
   /** The host's verbs for a file with no preview. */
   file: PageFile;
   onOpenLink(url: string): void;
+  /** A note's words, edited on its page (lane IN1); absent, the page only shows them. */
+  note?: PageNote | undefined;
 }
 
 export interface InspectorAside {
@@ -688,7 +690,7 @@ export function FocusStage(props: FocusStageProps): ReactElement {
           }}
         >
           {props.page.page.kind === "note" ? (
-            <NotePage page={props.page.page} />
+            <NotePage page={props.page.page} edit={props.page.note} />
           ) : (
             <LinkCard page={props.page.page} onOpen={props.page.onOpenLink} />
           )}

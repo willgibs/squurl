@@ -124,3 +124,61 @@ describe("a link's address", () => {
     expect(html).not.toContain("<h3>Link</h3>");
   });
 });
+
+describe("the Inspector names each kind as its card does (lane IN1)", () => {
+  const plain = { ...item, tags: [], collectionIds: [] } as unknown as Item;
+  const titleOf = (html: string) => /<textarea[^>]*aria-label="Title"[^>]*>/.exec(html)?.[0] ?? "";
+  const url = "https://www.example.org/notes/grids-and-margins";
+
+  it("gives a link without a title, a PDF and a file the names their cards show", () => {
+    const cases: [Partial<Item>, string][] = [
+      [{ kind: "url", url, sourceUrl: url }, "example.org/notes/grids-and-margins"],
+      [
+        { kind: "file", mime: "application/pdf", fileName: "Spring poster brief.pdf" },
+        "Spring poster brief.pdf",
+      ],
+      [{ kind: "file", mime: "application/zip", fileName: "fonts.zip" }, "fonts.zip"],
+    ];
+    for (const [fields, name] of cases) {
+      const field = titleOf(render({ ...plain, ...fields } as Item));
+      expect(field).toContain(`placeholder="${name}"`);
+      expect(field).toContain("data-named");
+    }
+  });
+
+  it("says Untitled only when nothing names the item", () => {
+    const field = titleOf(render(plain));
+    expect(field).toContain('placeholder="Untitled"');
+    expect(field).not.toContain("data-named");
+  });
+
+  it("leaves out rows that do not apply: a note and a PDF have no pixel size", () => {
+    const note = render({
+      ...plain,
+      kind: "note",
+      note: "Warmer red",
+      width: 800,
+      height: 600,
+    } as Item);
+    expect(note).not.toContain("800 × 600");
+    expect(note).not.toContain("<dt>Size</dt>");
+    const pdf = render({
+      ...plain,
+      kind: "file",
+      mime: "application/pdf",
+      fileName: "brief.pdf",
+      width: 612,
+      height: 792,
+      byteSize: 594,
+    } as Item);
+    expect(pdf).not.toContain("612 × 792");
+    expect(pdf).toContain("594 bytes");
+  });
+
+  it("shows a note's words once: on its page, not again under Note", () => {
+    const note = render({ ...plain, kind: "note", note: "Warmer red for the poster" } as Item);
+    expect(note).not.toContain("Warmer red for the poster</textarea>");
+    expect(note).not.toContain('id="sq-inspector-note"');
+    expect(render(plain)).toContain('id="sq-inspector-note"');
+  });
+});

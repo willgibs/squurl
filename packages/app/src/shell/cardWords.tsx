@@ -5,9 +5,9 @@ import type { Item, ItemKind } from "@squurl/api/types";
 import { cleanUntrustedText, Icon } from "@squurl/ui";
 import type { ReactElement } from "react";
 import type { GridWords } from "../grid/index.ts";
-import { middle, shortAddress, siteOf } from "./address.ts";
+import { middle, siteOf } from "./address.ts";
 import { byteWords, kindWords } from "./details.ts";
-import { cleanName, itemLabel } from "./labels.ts";
+import { cleanName, itemLabel, itemName } from "./labels.ts";
 import { KIND_ICONS } from "./ShellToolbar.tsx";
 import type { CardSize } from "./views.ts";
 
@@ -24,8 +24,6 @@ const FALLBACK: ReadonlySet<ItemKind> = new Set(["url", "post", "file", "video"]
 const NOTE_CHARS = 4000;
 /** A cleaned note line's cap, in characters as the person sees them (the card clips by lines). */
 const NOTE_LINE_MAX = 2000;
-/** Longer than any name the schema allows (255), so a name is never cut at its end. */
-const FILE_NAME_MAX = 1000;
 const BREAK = /\r\n|[\n\r\u2028\u2029]/;
 
 // Records are replaced, never mutated, when they change (as labels.ts relies on).
@@ -57,11 +55,11 @@ function compute(item: Item): CardText | null {
   if (!FALLBACK.has(item.kind)) return null;
   if (item.kind === "url" || item.kind === "post") {
     const url = item.url ?? "";
-    const title = cleanName(item.title) || (url ? shortAddress(url) : "") || itemLabel(item);
+    const title = itemName(item) || itemLabel(item);
     return { kind: "link", glyph: item.kind, title, site: url ? siteOf(url) : "" };
   }
   // Whole here (not `fileWords`, which cuts its end): the card cuts the middle, to its width.
-  const name = cleanName(item.fileName, FILE_NAME_MAX) || cleanName(item.title) || itemLabel(item);
+  const name = itemName(item) || itemLabel(item);
   const meta = [kindWords(item), item.byteSize !== undefined ? byteWords(item.byteSize) : ""];
   return { kind: "file", glyph: item.kind, name, meta: meta.filter(Boolean).join(" · ") };
 }

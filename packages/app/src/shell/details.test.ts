@@ -52,6 +52,19 @@ describe("Size", () => {
     expect(sizeWords(of({ kind: "url", width: 1200, height: 630, byteSize: 9000 }))).toBe("");
   });
 
+  it("leaves out a size that is not the item's own, for every kind (lane IN1)", () => {
+    const sized = { width: 800, height: 600, byteSize: 594 };
+    // A note has no pixel size (the core gives it 800 × 600) and no file.
+    expect(sizeWords(of({ kind: "note", ...sized }))).toBe("");
+    expect(sizeWords(of({ kind: "post", ...sized }))).toBe("");
+    // A PDF's or another file's width and height are its preview's: its bytes only.
+    expect(sizeWords(of({ kind: "file", mime: "application/pdf", ...sized }))).toBe("594 bytes");
+    expect(sizeWords(of({ kind: "file", width: 612, height: 792 }))).toBe("");
+    // A picture, a GIF and a video have their own pixels.
+    for (const kind of ["image", "gif", "video"] as const)
+      expect(sizeWords(of({ kind, ...sized }))).toBe("800 × 600 · 594 bytes");
+  });
+
   it("counts bytes the way Finder does", () => {
     expect(byteWords(1)).toBe("1 byte");
     expect(byteWords(999)).toBe("999 bytes");

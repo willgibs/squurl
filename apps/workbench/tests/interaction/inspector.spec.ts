@@ -291,7 +291,8 @@ test("a slow save keeps the text; another item never takes a draft", async ({ pa
   await mock(page, { refuse: null });
   await page.keyboard.press("j");
   await expect(title).not.toHaveValue("Harbor Festival poster");
-  await expect(note).not.toHaveValue(/Unsaved/);
+  // The next item is a note: its words are its page's field, not the Inspector's (lane IN1).
+  await expect(page.getByRole("textbox", { name: "Note" })).not.toHaveValue(/Unsaved/);
 });
 
 test("text being written survives a change made elsewhere", async ({ page }) => {
@@ -351,7 +352,7 @@ test("the title wraps, stays one line of text, and commits with Return", async (
   await expect(panel(page)).toBeVisible();
 });
 
-test("the title by the rename rule: leaving saves a change, Escape puts back, empty is Untitled", async ({
+test("the title by the rename rule: leaving saves a change, Escape puts back, empty shows its name", async ({
   page,
 }) => {
   const title = panel(page).getByRole("textbox", { name: "Title" });
@@ -377,7 +378,9 @@ test("the title by the rename rule: leaving saves a change, Escape puts back, em
   await page.keyboard.press("Tab");
   await expect.poll(async () => (await stored(page)).title ?? null).toBeNull();
   await expect(title).toHaveValue("");
-  await expect(title).toHaveAttribute("placeholder", "Untitled");
+  // With no title, the name it goes by everywhere: the page it came from (lane IN1).
+  await expect(title).toHaveAttribute("placeholder", "Notes on poster type");
+  await expect(title).toHaveAttribute("data-named", "");
 });
 
 test("the title stops at 500, and leaving it untouched keeps the stored title", async ({

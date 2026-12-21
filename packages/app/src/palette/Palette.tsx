@@ -36,6 +36,7 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import type { MediaUse } from "../host.ts";
+import { itemName } from "../shell/labels.ts";
 import { unreadColorText } from "../shell/messages.ts";
 import { type ShellCommandActions, useShellCommands } from "./builtins.ts";
 import { type PaletteConditionsProps, usePaletteConditions } from "./conditions.tsx";
@@ -163,11 +164,8 @@ export function Palette({
             .join(", ");
           return {
             id,
-            title:
-              clean(item.title) ||
-              clean(item.fileName) ||
-              clean(item.sourceTitle) ||
-              KIND[item.kind],
+            // The name its card and the Inspector give it (lane IN1).
+            title: clean(itemName(item)) || KIND[item.kind],
             subtitle: [where, KIND[item.kind], dateOf(item.addedAt)].filter(Boolean).join(" · "),
             leading: <PaletteThumb color={hex(item.color)} src={mediaOf(item, "card")} />,
             hint: "Open",

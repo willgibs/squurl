@@ -1,6 +1,8 @@
 import type { Item } from "@squurl/api/types";
 import { describe, expect, it } from "vitest";
-import { cleanName, itemLabel, LABEL_MAX } from "./labels.ts";
+import { cardText, oneLine } from "./cardWords.tsx";
+import { pageText } from "./focusPage.ts";
+import { cleanName, itemLabel, itemName, LABEL_MAX } from "./labels.ts";
 
 const base = {
   id: "itm_01",
@@ -22,7 +24,10 @@ describe("itemLabel", () => {
     expect(itemLabel(link)).toBe("example.com/type-specimens");
     expect(itemLabel({ ...link, kind: "post" } as Item)).toBe("example.com/type-specimens");
     expect(itemLabel({ ...link, title: "Type specimens" } as Item)).toBe("Type specimens");
-    expect(itemLabel({ ...link, sourceTitle: "Specimens" } as Item)).toBe("Specimens");
+    // The page it was found on is not the link's name: its address is, as its card shows it.
+    expect(itemLabel({ ...link, sourceTitle: "Specimens" } as Item)).toBe(
+      "example.com/type-specimens",
+    );
   });
 
   it("prefers the title, then the source page, then the file name", () => {
@@ -80,5 +85,78 @@ describe("itemLabel", () => {
   it("falls back to the kind and the day it was added", () => {
     expect(itemLabel({ ...base, kind: "video" })).toMatch(/^Video, added .*2026/);
     expect(itemLabel({ ...base, kind: "url", addedAt: "nonsense" } as Item)).toBe("Link");
+  });
+});
+
+describe("itemName, the one display name (lane IN1)", () => {
+  const url = "https://www.example.org/notes/grids-and-margins";
+  const link = { ...base, kind: "url", url, sourceUrl: url, sourceTitle: "Reading list" } as Item;
+  const pdf = {
+    ...base,
+    kind: "file",
+    mime: "application/pdf",
+    fileName: "Spring poster brief.pdf",
+    sourceTitle: "Briefs",
+  } as Item;
+  const note = { ...base, kind: "note", note: "\n  Warmer red\nbrick to vermilion" } as Item;
+
+  it("names a nameless link, PDF, file and note as their cards and pages do", () => {
+    expect(itemName(link)).toBe("example.org/notes/grids-and-margins");
+    expect(itemName(pdf)).toBe("Spring poster brief.pdf");
+    expect(itemName({ ...pdf, mime: "application/zip", fileName: "fonts.zip" })).toBe("fonts.zip");
+    expect(itemName({ ...pdf, kind: "video", fileName: "reel.mov" })).toBe("reel.mov");
+    expect(itemName(note)).toBe("Warmer red");
+    for (const item of [link, pdf]) {
+      const card = cardText(item);
+      expect(card && oneLine(card)).toBe(itemName(item));
+      const page = pageText(item);
+      expect(page?.kind === "link" ? page.title : page?.kind === "file" ? page.name : "").toBe(
+        itemName(item),
+      );
+    }
+  });
+
+  it("names a note by its first sentence, so it reads as a title", () => {
+    const named = (text: string) => itemName({ ...base, kind: "note", note: text } as Item);
+    expect(named("Kerning notes: tighten the wordmark at small sizes.")).toBe("Kerning notes");
+    expect(named("Ask the printer for the uncoated stock samples.")).toBe(
+      "Ask the printer for the uncoated stock samples",
+    );
+    // A stop that ends no sentence (an address, a time, a short abbreviation) stays.
+    expect(named("https://example.com/a: the reference")).toBe("https://example.com/a");
+    expect(named("Meet at 10:30 by the press")).toBe("Meet at 10:30 by the press");
+    expect(named("e.g. a warmer red for the poster. Then")).toBe(
+      "e.g. a warmer red for the poster",
+    );
+  });
+
+  it("puts a title first for every kind, the card included", () => {
+    for (const item of [link, pdf, note]) {
+      const titled = { ...item, title: "Spring poster" };
+      expect(itemName(titled)).toBe("Spring poster");
+      expect(itemLabel(titled)).toBe("Spring poster");
+    }
+    const card = cardText({ ...pdf, title: "Spring poster" });
+    expect(card && oneLine(card)).toBe("Spring poster");
+  });
+
+  it("names a picture by the page it came from, then its file name", () => {
+    expect(itemName({ ...base, sourceTitle: "Studio", fileName: "a.png" })).toBe("Studio");
+    expect(itemName({ ...base, fileName: "moodboard.png" })).toBe("moodboard.png");
+  });
+
+  it("is empty when nothing names the item, so a place can say Untitled", () => {
+    expect(itemName(base)).toBe("");
+    expect(itemName({ ...base, fileName: "9f86d081884c7d659a2feaa0c55ad015.png" })).toBe("");
+    expect(itemName({ ...base, kind: "note", note: "  \n " } as Item)).toBe("");
+    expect(itemName({ ...base, kind: "url" } as Item)).toBe("");
+    // A picture's note is about it, not its name.
+    expect(itemName({ ...base, note: "Great kerning" })).toBe("");
+  });
+
+  it("keeps a long name whole for the place to cut", () => {
+    const long = "a".repeat(400);
+    expect(itemName({ ...base, title: long })).toBe(long);
+    expect([...itemLabel({ ...base, title: long })].length).toBeLessThanOrEqual(LABEL_MAX);
   });
 });

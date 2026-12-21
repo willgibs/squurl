@@ -6,6 +6,7 @@ import { Button, Glass, Icon } from "@squurl/ui";
 import { type CSSProperties, type ReactElement, useEffect, useState } from "react";
 import type { FocusPage } from "./focusPage.ts";
 import { openFileWords } from "./messages.ts";
+import { NoteField } from "./NoteField.tsx";
 import { KIND_ICONS } from "./ShellToolbar.tsx";
 
 /** The host's verbs for a file; each is absent where the host has none (a browser). */
@@ -20,12 +21,37 @@ const once = (act: () => void) => (e: { detail: number }) => {
   if (e.detail <= 1) act();
 };
 
-/** A note set as a page on the raised surface: its title, then its own lines. */
-export function NotePage(p: { page: Extract<FocusPage, { kind: "note" }> }): ReactElement {
+/** A note's words to edit on its page: the record's own text and where a change is saved. */
+export interface PageNote {
+  /** The note as stored, "" for none. */
+  text: string;
+  /** The record: a new one starts afresh. */
+  key: string;
+  onSave(note: string | null): Promise<void>;
+}
+
+/**
+ * A note set as a page on the raised surface: its title, then its own lines. Given `edit`, the
+ * lines are a field (lane IN1): the words show once, here, where they are read, and are edited in
+ * place; the Inspector has no Note for a note.
+ */
+export function NotePage(p: {
+  page: Extract<FocusPage, { kind: "note" }>;
+  edit?: PageNote | undefined;
+}): ReactElement {
   return (
     <article className="sq-focus-page" data-kind="note">
       {p.page.title ? <h2 className="sq-focus-page-title">{p.page.title}</h2> : null}
-      {p.page.lines.length > 0 ? (
+      {p.edit ? (
+        <NoteField
+          stored={p.edit.text}
+          itemKey={p.edit.key}
+          onSave={p.edit.onSave}
+          className="sq-focus-page-text sq-focus-page-field"
+          placeholder="Add a note"
+          label="Note"
+        />
+      ) : p.page.lines.length > 0 ? (
         <p className="sq-focus-page-text">{p.page.lines.join("\n")}</p>
       ) : null}
     </article>
