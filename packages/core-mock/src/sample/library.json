@@ -2779,21 +2779,21 @@
       ]
     },
     {
-      "file": "met-777804",
-      "title": "La Perspective",
-      "author": "Salomon de Caus",
+      "file": "cma-135262",
+      "title": "Before the Race",
+      "author": "Edgar Degas (French, 1834–1917)",
       "age": 1128041080,
       "width": 1400,
-      "height": 1009,
-      "sourceUrl": "https://www.metmuseum.org/art/collection/search/777804",
-      "sourceTitle": "The Metropolitan Museum of Art",
-      "tags": ["woodcut", "engraving", "book"],
+      "height": 1207,
+      "sourceUrl": "https://clevelandart.org/art/1958.27",
+      "sourceTitle": "Cleveland Museum of Art",
+      "tags": ["drawing"],
       "palette": [
-        { "color": 11444103, "share": 260 },
-        { "color": 9470830, "share": 245 },
-        { "color": 12957857, "share": 199 },
-        { "color": 7563093, "share": 166 },
-        { "color": 14273464, "share": 130 }
+        { "color": 7044934, "share": 433 },
+        { "color": 6312488, "share": 252 },
+        { "color": 9472825, "share": 152 },
+        { "color": 10004908, "share": 96 },
+        { "color": 12699583, "share": 67 }
       ]
     },
     {
@@ -2851,21 +2851,21 @@
       ]
     },
     {
-      "file": "met-266382",
-      "title": "Architecture in Dharwar and Mysore",
-      "author": "Thomas Biggs",
+      "file": "cma-135469",
+      "title": "Vase of Flowers",
+      "author": "Odilon Redon (French, 1840–1916)",
       "age": 958457183,
-      "width": 1400,
-      "height": 1076,
-      "sourceUrl": "https://www.metmuseum.org/art/collection/search/266382",
-      "sourceTitle": "The Metropolitan Museum of Art",
-      "tags": ["photograph", "book", "silver"],
+      "width": 880,
+      "height": 1400,
+      "sourceUrl": "https://clevelandart.org/art/1958.46",
+      "sourceTitle": "Cleveland Museum of Art",
+      "tags": ["drawing"],
       "palette": [
-        { "color": 14341825, "share": 330 },
-        { "color": 6509385, "share": 216 },
-        { "color": 4075560, "share": 189 },
-        { "color": 9141612, "share": 144 },
-        { "color": 11642767, "share": 121 }
+        { "color": 14196287, "share": 346 },
+        { "color": 14000261, "share": 314 },
+        { "color": 11167809, "share": 173 },
+        { "color": 6830379, "share": 85 },
+        { "color": 7500386, "share": 82 }
       ]
     },
     {
@@ -3192,21 +3192,21 @@
       ]
     },
     {
-      "file": "cma-135262",
-      "title": "Before the Race",
-      "author": "Edgar Degas (French, 1834–1917)",
+      "file": "met-777804",
+      "title": "La Perspective",
+      "author": "Salomon de Caus",
       "age": 86168531,
       "width": 1400,
-      "height": 1207,
-      "sourceUrl": "https://clevelandart.org/art/1958.27",
-      "sourceTitle": "Cleveland Museum of Art",
-      "tags": ["drawing"],
+      "height": 1009,
+      "sourceUrl": "https://www.metmuseum.org/art/collection/search/777804",
+      "sourceTitle": "The Metropolitan Museum of Art",
+      "tags": ["woodcut", "engraving", "book"],
       "palette": [
-        { "color": 7044934, "share": 433 },
-        { "color": 6312488, "share": 252 },
-        { "color": 9472825, "share": 152 },
-        { "color": 10004908, "share": 96 },
-        { "color": 12699583, "share": 67 }
+        { "color": 11444103, "share": 260 },
+        { "color": 9470830, "share": 245 },
+        { "color": 12957857, "share": 199 },
+        { "color": 7563093, "share": 166 },
+        { "color": 14273464, "share": 130 }
       ]
     },
     {
@@ -3228,21 +3228,21 @@
       ]
     },
     {
-      "file": "cma-135469",
-      "title": "Vase of Flowers",
-      "author": "Odilon Redon (French, 1840–1916)",
+      "file": "met-266382",
+      "title": "Architecture in Dharwar and Mysore",
+      "author": "Thomas Biggs",
       "age": 15917147,
-      "width": 880,
-      "height": 1400,
-      "sourceUrl": "https://clevelandart.org/art/1958.46",
-      "sourceTitle": "Cleveland Museum of Art",
-      "tags": ["drawing"],
+      "width": 1400,
+      "height": 1076,
+      "sourceUrl": "https://www.metmuseum.org/art/collection/search/266382",
+      "sourceTitle": "The Metropolitan Museum of Art",
+      "tags": ["photograph", "book", "silver"],
       "palette": [
-        { "color": 14196287, "share": 346 },
-        { "color": 14000261, "share": 314 },
-        { "color": 11167809, "share": 173 },
-        { "color": 6830379, "share": 85 },
-        { "color": 7500386, "share": 82 }
+        { "color": 14341825, "share": 330 },
+        { "color": 6509385, "share": 216 },
+        { "color": 4075560, "share": 189 },
+        { "color": 9141612, "share": 144 },
+        { "color": 11642767, "share": 121 }
       ]
     }
   ]
