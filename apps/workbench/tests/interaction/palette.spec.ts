@@ -519,3 +519,111 @@ test.describe("with the pairing panel", () => {
     await expect(palette(page)).toBeVisible();
   });
 });
+
+/** Rows that straddle the list's bottom edge above the footer (where it clips), and whether the
+ * list overflows at all. */
+const cutRows = (page: Page) =>
+  palette(page)
+    .getByRole("listbox", { name: "Results" })
+    .evaluate((list) => {
+      const r = list.getBoundingClientRect();
+      const edge = r.top + list.clientTop + list.clientHeight;
+      const cut = [...list.querySelectorAll(".sq-palette-option, .sq-palette-group")]
+        .map((row) => ({ row, b: row.getBoundingClientRect() }))
+        .filter(({ b }) => b.top < edge - 0.5 && b.bottom > edge + 0.5)
+        .map(({ row }) => row.textContent?.trim() ?? "");
+      return { overflows: list.scrollHeight > list.clientHeight + 1, cut };
+    });
+
+test("a long list ends on a whole row above the footer, at the window's smallest size too", async ({
+  page,
+}) => {
+  for (const size of [
+    { width: 1280, height: 800 },
+    { width: 720, height: 500 },
+    { width: 900, height: 640 },
+  ]) {
+    await page.setViewportSize(size);
+    await open(page);
+    await expect
+      .poll(() => cutRows(page), `${size.width}×${size.height}`)
+      .toEqual({
+        overflows: true,
+        cut: [],
+      });
+    // Down to the last row and back: the list still ends whole wherever it scrolls by key.
+    await page.keyboard.press("End");
+    await page.keyboard.press("Home");
+    await page.keyboard.press("Escape");
+    await expect(palette(page)).toBeHidden();
+  }
+  // The window made smaller while it is open: the list follows.
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await open(page);
+  await page.setViewportSize({ width: 1000, height: 560 });
+  await expect.poll(() => cutRows(page)).toEqual({ overflows: true, cut: [] });
+});
+
+test("light, dark, appearance, theme and mode find the appearance commands, and one chooses it", async ({
+  page,
+}) => {
+  const titles = () => group(page, "Commands").locator(".sq-palette-title").allTextContents();
+  await open(page);
+  await page.keyboard.type("light");
+  await expect.poll(titles).toEqual(["Appearance: Light", "Appearance: System"]);
+  await field(page).fill("dark");
+  await expect.poll(titles).toEqual(["Appearance: Dark", "Appearance: System"]);
+  for (const text of ["appearance", "theme"]) {
+    await field(page).fill(text);
+    await expect
+      .poll(titles)
+      .toEqual(["Appearance: System", "Appearance: Light", "Appearance: Dark"]);
+  }
+  await field(page).fill("mode");
+  await expect(
+    group(page, "Commands").getByRole("option", { name: /Appearance: Dark/ }),
+  ).toBeVisible();
+  await field(page).fill("dark");
+  const dark = group(page, "Commands").getByRole("option", { name: /Appearance: Dark/ });
+  await expect(dark).not.toHaveAttribute("aria-checked", "true");
+  await page.keyboard.press("Enter");
+  await expect(palette(page)).toBeHidden();
+  await open(page);
+  await page.keyboard.type("appearance");
+  await expect(dark).toHaveAttribute("aria-checked", "true");
+  await expect(
+    group(page, "Commands").getByRole("option", { name: /Appearance: System/ }),
+  ).not.toHaveAttribute("aria-checked", "true");
+});
+
+test("color:red makes a Color chip through the same search the hex form uses; a word that is no color says what works", async ({
+  page,
+}) => {
+  await open(page);
+  await page.keyboard.type("color:reddish");
+  const hint = "“reddish” is not a color. Try a name like red, or six hex digits like 1E6FD9.";
+  await expect(palette(page).getByText(hint)).toBeVisible();
+  await expect(palette(page).getByText(/No results for/)).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(palette(page)).toBeHidden();
+  // The search bar's own empty result says the same.
+  const search = page.getByRole("searchbox", { name: "Search this view" });
+  await search.fill("color:reddish");
+  await expect(page.locator(".sq-grid-wrap, .sq-shell").getByText(hint).first()).toBeVisible();
+  await search.fill("");
+
+  await open(page);
+  await page.keyboard.type("color:red");
+  await page.keyboard.press("Enter");
+  const chip = palette(page).locator(".sq-shell-search-chip");
+  await expect(chip).toHaveText("D32F2F");
+  const run = palette(page).getByRole("option", { name: /^Show [\d,]+ items? in the library/ });
+  await expect(run).toBeVisible();
+  const shown = Number(
+    (/Show ([\d,]+)/.exec((await run.textContent()) ?? "")?.[1] ?? "-1").replace(/,/g, ""),
+  );
+  expect(shown).toBeGreaterThan(0);
+  await page.keyboard.press("Enter");
+  await expect(palette(page)).toBeHidden();
+  await expect.poll(() => total(page)).toBe(shown);
+});

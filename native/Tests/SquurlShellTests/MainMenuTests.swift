@@ -377,6 +377,56 @@ import Testing
         #expect(all.target === target)
     }
 
+    /// File › Add's open panel is a sheet: behind it no page item runs (File › Move to Trash
+    /// once acted on the library behind the panel), Undo and Select All are the panel's fields',
+    /// and everything comes back once it has gone. Settings… and About are off under it too.
+    @Test func aSheetTurnsThePageItemsOffAndGivesTheFieldItsEditItems() throws {
+        defer { MainMenu.Actions.shared.reset() }
+        let target = MainMenu.Actions.shared
+        var sent: [String] = []
+        MainMenu.onPageCommand { sent.append($0) }
+        MainMenu.onSettings {}
+        MainMenu.onSettingsPage { _ in }
+        let menu = MainMenu.make()
+        NSApplication.shared.mainMenu = menu
+        defer { NSApplication.shared.mainMenu = nil }
+        let edit = try #require(menu.item(withTitle: "Edit")?.submenu)
+        let undo = try #require(edit.item(withTitle: "Undo"))
+        let all = try #require(edit.item(withTitle: "Select All"))
+        let trash = try #require(
+            pageItems(menu).first { $0.representedObject as? String == "selection.trash" })
+        try describe(MainMenu.pageCommands)
+        #expect(target.validateMenuItem(trash))
+
+        var up = true
+        target.sheetUp = { up }
+        // Not refreshed yet (the menu bar validates before the sheet's notice is handled).
+        #expect(!target.validateMenuItem(trash))
+        target.pageCommand(trash)
+        MainMenu.refresh(menu)
+        #expect(undo.action == Selector(("undo:")) && undo.target == nil)
+        #expect(all.action == #selector(NSText.selectAll(_:)) && all.target == nil)
+        for item in pageItems(menu) where item.action == #selector(MainMenu.Actions.pageCommand(_:))
+        {
+            #expect(!target.validateMenuItem(item), "\(item.representedObject ?? "")")
+            target.pageCommand(item)
+        }
+        #expect(sent.isEmpty)
+        let about = NSMenuItem(
+            title: "About", action: #selector(MainMenu.Actions.showAbout(_:)), keyEquivalent: "")
+        #expect(!target.validateMenuItem(about))
+
+        up = false
+        MainMenu.refresh(menu)
+        #expect(
+            undo.action == #selector(MainMenu.Actions.pageCommand(_:)) && undo.target === target)
+        #expect(all.action == #selector(MainMenu.Actions.pageCommand(_:)))
+        #expect(target.validateMenuItem(trash))
+        target.pageCommand(trash)
+        #expect(sent == [#"{"command":"selection.trash"}"#])
+        #expect(target.validateMenuItem(about))
+    }
+
     @Test func mostAlikeShowsOnlyWhileItCanRun() throws {
         defer { MainMenu.Actions.shared.reset() }
         let menu = MainMenu.make()

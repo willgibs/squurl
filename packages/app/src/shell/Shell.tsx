@@ -39,6 +39,7 @@ import {
   SimilarQuery,
   searchWords,
   undo,
+  unreadColor,
   updateCollection,
   withOptimisticRemoval,
 } from "@squurl/data";
@@ -96,13 +97,14 @@ import {
   type SettingsControls,
 } from "../host.ts";
 import { type MenuItemTurn, openInTitle, useMenuBar, viewChecks } from "../menuBar.ts";
-import { windowCommands } from "../palette/builtins.ts";
+import { appearanceCommands, windowCommands } from "../palette/builtins.ts";
 import { ShellPalette } from "../palette/index.tsx";
 import { paletteCommands, usePaletteCommands } from "../palette/registry.ts";
 import { PREFERENCES, perLibrary, usePreference } from "../preferences.ts";
 import { type AgentsAtWorkOptions, useAgentsAtWork } from "./AgentsPopover.tsx";
 import { useAnnouncer } from "./Announcer.tsx";
 import { openAddress } from "./address.ts";
+import { useAppearance } from "./appearance.ts";
 import { arrivedWhileClosed, createArrivalRun, seenCounts } from "./arrivals.ts";
 import { CollectionLineContent, useCollectionMarks } from "./CollectionMark.tsx";
 import { cardWordsOf } from "./cardWords.tsx";
@@ -551,6 +553,8 @@ export function Shell({
       other?.focus({ preventScroll: true });
     });
   }, [toggleRail]);
+  const [appearance, chooseAppearance] = useAppearance(host.setAppearance);
+  usePaletteCommands(appearanceCommands(() => appearance, chooseAppearance));
   usePaletteCommands([
     {
       id: "rail.toggle",
@@ -2106,7 +2110,8 @@ export function Shell({
       if (isTextField(t)) return;
       if (t.closest?.("[role='menu'], [role='dialog']:not(.sq-morph)")) {
         // Inside a menu or a popover the keys that act on saves do nothing, and are taken so the
-        // menu bar's Undo, Select All and Move to Trash do not act behind it either.
+        // menu bar's Undo, Select All and Move to Trash do not act behind it either. A key a
+        // menu's row shows has already run that row (MenuContent) and arrives taken.
         const key = e.key.toLowerCase();
         const undo = !e.shiftKey && !e.altKey && key === "z";
         const all = !e.shiftKey && key === "a";
@@ -2616,7 +2621,14 @@ export function Shell({
       // stands alone, and the rows are asked again on analysis.ready (lane FX1, point E).
       overlay = null;
     } else if (text || conditions.chips.length > 0) {
-      overlay = <NoResults text={text} onClear={clearAll} onShowAllKinds={showAll} />;
+      overlay = (
+        <NoResults
+          text={text}
+          unreadColor={unreadColor(text, conditions.props.catalog)}
+          onClear={clearAll}
+          onShowAllKinds={showAll}
+        />
+      );
     } else if (showAll) {
       const place = placeName(view, fullName(inCollection ?? { name: "" }));
       overlay = (

@@ -10,6 +10,7 @@ import {
   type PaletteSaves,
   PaletteSearch,
   paletteText,
+  unreadColor,
 } from "@squurl/data";
 import {
   CommandPalette,
@@ -35,6 +36,7 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import type { MediaUse } from "../host.ts";
+import { unreadColorText } from "../shell/messages.ts";
 import { type ShellCommandActions, useShellCommands } from "./builtins.ts";
 import { type PaletteConditionsProps, usePaletteConditions } from "./conditions.tsx";
 import { type PaletteCommand, paletteCommands } from "./registry.ts";
@@ -291,6 +293,7 @@ export function Palette({
   );
 
   const onClose = useCallback(() => onOpenChange(false), [onOpenChange]);
+  const unread = unreadColor(text, searchProps.catalog);
 
   return (
     <CommandPalette
@@ -307,7 +310,13 @@ export function Palette({
       // UNDRAWN: the field's placeholder and the no-results line.
       // With chips in the field there is no room for it (NOT DRAWN: w9 always has words).
       placeholder={cond.hasChips ? "" : "Search items, collections, tags and commands"}
-      emptyText={text && saves.items ? `No results for “${cleanUntrustedText(text, 60)}”` : null}
+      emptyText={
+        text && saves.items
+          ? unread !== null
+            ? unreadColorText(unread)
+            : `No results for “${cleanUntrustedText(text, 60)}”`
+          : null
+      }
       chips={cond.chips}
       onInputKeyDown={cond.onInputKeyDown}
       footer={

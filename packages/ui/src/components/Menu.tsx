@@ -1,6 +1,13 @@
 import { Menu as BaseMenu } from "@base-ui/react/menu";
 import { ChevronRight } from "lucide-react";
-import type { ComponentProps, KeyboardEvent, MouseEvent, ReactElement, ReactNode } from "react";
+import {
+  type ComponentProps,
+  type KeyboardEvent,
+  type MouseEvent,
+  type ReactElement,
+  type ReactNode,
+  useCallback,
+} from "react";
 import { usePopupLayerClass, usePopupRoot } from "../modal.ts";
 import { cx, Icon } from "./util.tsx";
 
@@ -37,10 +44,71 @@ export interface MenuContentProps {
   label?: string;
 }
 
+/** The keys an event may carry for each key a row can show (its `shortcut`, after modifiers). */
+const SHOWN_KEYS: Readonly<Record<string, readonly string[]>> = {
+  "⌫": ["backspace", "delete"],
+  "⌦": ["delete"],
+  Space: [" "],
+  "←": ["arrowleft"],
+  "→": ["arrowright"],
+  "↑": ["arrowup"],
+  "↓": ["arrowdown"],
+  "↵": ["enter"],
+  "+": ["+", "="],
+  "−": ["-"],
+};
+
+/**
+ * Whether a key press is the shortcut a row shows ("⌘⌫", "⌥←", "F2", "Space"): the same key with
+ * exactly its modifiers (⌃ ⌥ ⇧ ⌘). "+" is typed with Shift or without (⌘= is ⌘+).
+ */
+export function isShownKey(
+  shortcut: string,
+  e: Pick<globalThis.KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "altKey" | "shiftKey">,
+): boolean {
+  const mods = /^[⌃⌥⇧⌘]*/u.exec(shortcut)?.[0] ?? "";
+  const key = shortcut.slice(mods.length);
+  if (!key) return false;
+  const keys = SHOWN_KEYS[key] ?? [key.toLowerCase()];
+  return (
+    keys.includes(e.key.toLowerCase()) &&
+    e.metaKey === mods.includes("⌘") &&
+    e.ctrlKey === mods.includes("⌃") &&
+    e.altKey === mods.includes("⌥") &&
+    (key === "+" || e.shiftKey === mods.includes("⇧"))
+  );
+}
+
+/**
+ * While a menu is open, a key shown on one of its rows runs that row and closes the menu, as in a
+ * macOS context menu: the row's own click, on what the menu is for. The key is taken either way,
+ * so nothing behind the menu (the grid, the menu bar) acts on it too; a dimmed row's key does
+ * nothing. Keys no row shows are left to the page, which takes those that act on items. Space
+ * chooses the highlighted row (Base UI's); with none highlighted it is Quick Look's, where shown.
+ */
+function runShownKey(popup: HTMLElement, e: globalThis.KeyboardEvent, ran: { done: boolean }) {
+  if (e.defaultPrevented || e.isComposing || !popup.isConnected) return;
+  if (popup.hasAttribute("data-closed") || popup.hasAttribute("data-ending-style")) return;
+  if (e.key === " " && popup.querySelector("[data-highlighted]")) return;
+  for (const row of popup.querySelectorAll<HTMLElement>("[data-sq-keys]")) {
+    if (row.closest("[role='menu']") !== popup) continue;
+    if (!isShownKey(row.dataset.sqKeys ?? "", e)) continue;
+    // Taken, not stopped: the page's own listeners see a taken key and leave it.
+    e.preventDefault();
+    // A held key repeats: the row runs once, and the repeats while the menu leaves do nothing.
+    if (e.repeat || ran.done || row.getAttribute("aria-disabled") === "true") return;
+    if (row.hasAttribute("data-disabled")) return;
+    ran.done = true;
+    row.click();
+    return;
+  }
+}
+
 /**
  * A menu of actions (recipes §14): the overlay surface with 30 px rows like
  * the rail, highlighted with the neutral current fill. Arrow keys move, Enter picks, typing
- * jumps to a matching item, Escape closes and returns focus to the trigger.
+ * jumps to a matching item, Escape closes and returns focus to the trigger. A key a row shows
+ * runs that row (`runShownKey`).
  */
 export function MenuContent({
   children,
@@ -53,6 +121,15 @@ export function MenuContent({
   label,
 }: MenuContentProps): ReactElement {
   const layer = usePopupLayerClass();
+  // On the window, ahead of the page's own keys, from the moment the menu shows: focus moves into
+  // it a frame or more later, and a key pressed before then is still the menu's.
+  const shownKeys = useCallback((popup: HTMLDivElement | null) => {
+    if (!popup) return;
+    const ran = { done: false };
+    const onKey = (e: globalThis.KeyboardEvent) => runShownKey(popup, e, ran);
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, []);
   return (
     <BaseMenu.Portal>
       <BaseMenu.Positioner
@@ -66,6 +143,7 @@ export function MenuContent({
         {...(anchor ? { anchor, sticky: true } : {})}
       >
         <BaseMenu.Popup
+          ref={shownKeys}
           className={cx("sq-glass sq-menu", className)}
           data-material="overlay"
           {...(finalFocus !== undefined ? { finalFocus } : {})}
@@ -81,7 +159,8 @@ export function MenuContent({
 export interface MenuItemProps {
   children: ReactNode;
   icon?: ReactNode;
-  /** Shown at the right in secondary text, e.g. "⌘⌫". */
+  /** Shown at the right in secondary text, e.g. "⌘⌫"; pressed while the menu is open, it runs
+   * the row (`isShownKey` reads it). */
   shortcut?: string;
   onClick?: () => void;
   disabled?: boolean;
@@ -137,6 +216,7 @@ export function MenuItem({
         : {})}
       {...(label ? { label } : {})}
       {...(title ? { title } : {})}
+      {...(shortcut ? { "data-sq-keys": shortcut } : {})}
       {...(checked === undefined
         ? {}
         : {

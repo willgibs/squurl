@@ -69,9 +69,9 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import type { Appearance, HostServices, SettingsControls } from "../host.ts";
-import { PREFERENCES, usePreference } from "../preferences.ts";
+import type { HostServices, SettingsControls } from "../host.ts";
 import { openAddress } from "./address.ts";
+import { useAppearance } from "./appearance.ts";
 import { folderLine, LIMIT_TIP, MAX_FOLDERS, phoneLines } from "./capture.ts";
 import { copyText as copyToClipboard } from "./clipboard.ts";
 import { byteWords } from "./details.ts";
@@ -471,8 +471,7 @@ export function Settings({
   const activity = useActivity(client, mounted);
   const facts = useSettingsFacts(client, mounted, page === "general", page === "about");
   const update = useUpdateState(host);
-  const [appearance, keepAppearance] = usePreference(PREFERENCES.appearance);
-  const askingAppearance = useRef<Appearance | null>(null);
+  const [appearance, chooseAppearance] = useAppearance(host.setAppearance);
   const browsers = useBrowsers(client, mounted && page === "browser");
   const folders = useFolders(client, mounted && page === "capture");
   const tagList = useTagList(client, library, mounted && page === "tags");
@@ -599,22 +598,6 @@ export function Settings({
   const revealLibrary = host.revealLibrary;
   // The note's "Show in Finder", as the rail card's; a refused reveal says nothing there either.
   const revealApp = host.revealApp;
-  // The whole app's appearance: kept once the host has taken it; a refusal changes nothing and
-  // is not retried. Boot gave the host the stored one before the first render. The same choice
-  // made again while the host answers (a double click, a held key) asks it only once.
-  const chooseAppearance = (next: Appearance) => {
-    const apply = host.setAppearance;
-    if (!apply) return keepAppearance(next);
-    if (askingAppearance.current === next) return;
-    askingAppearance.current = next;
-    const settle = () => {
-      if (askingAppearance.current === next) askingAppearance.current = null;
-    };
-    apply(next).then(() => {
-      settle();
-      keepAppearance(next);
-    }, settle);
-  };
   const turn = (next: SettingsPage) => {
     turned.current = true;
     setPage(next);

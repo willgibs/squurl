@@ -68,12 +68,17 @@ public enum MainMenu {
             editing = false
         }
 
-        /// Whether the page item of `id` can run now.
+        /// Whether the page item of `id` can run now. Never while a sheet is up (the open panel of
+        /// File › Add, an alert): the page behind it takes no keys, so no item acts on it either.
         func canRun(_ id: String) -> Bool {
-            guard let state = pageStates[id], state.enabled, runPageCommand != nil, windowOpen()
+            guard let state = pageStates[id], state.enabled, runPageCommand != nil, windowOpen(),
+                !sheetUp()
             else { return false }
             return !(editing && MainMenu.savesCommands.contains(id))
         }
+
+        /// Undo and Select All are the focused field's own: one in the page, or the sheet's.
+        var routedToField: Bool { editing || sheetUp() }
 
         /// A page item: emits its command (the item's `representedObject`) for the page to run.
         @objc func pageCommand(_ sender: Any?) {
@@ -136,6 +141,12 @@ public enum MainMenu {
             case #selector(pageCommand(_:)):
                 guard let id = item.representedObject as? String else { return false }
                 MainMenu.apply(to: item)
+                if let action = item.action, action != #selector(pageCommand(_:)) {
+                    // Routed to the field just now (a sheet came up): as the field answers.
+                    let field = NSApplication.shared.target(forAction: action, to: nil, from: item)
+                    return (field as? NSMenuItemValidation)?.validateMenuItem(item)
+                        ?? (field != nil)
+                }
                 return canRun(id)
             case #selector(checkForUpdates(_:)):
                 item.isHidden = updatesHidden
@@ -401,6 +412,26 @@ public enum MainMenu {
         app.windowsMenu = menu.item(withTitle: "Window")?.submenu
         app.servicesMenu = menu.items.first?.submenu?.item(withTitle: "Services")?.submenu
         app.helpMenu = menu.item(withTitle: "Help")?.submenu
+        watchSheets()
+    }
+
+    private static var sheetWatchers: [NSObjectProtocol] = []
+
+    /// A sheet coming and going turns the page items off and on, and Undo and Select All over to
+    /// its fields and back. Once the sheet is attached: the notification comes just before.
+    private static func watchSheets() {
+        guard sheetWatchers.isEmpty else { return }
+        for name in [NSWindow.willBeginSheetNotification, NSWindow.didEndSheetNotification] {
+            sheetWatchers.append(
+                NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) {
+                    _ in
+                    DispatchQueue.main.async {
+                        MainActor.assumeIsolated {
+                            if let menu = NSApplication.shared.mainMenu { refresh(menu) }
+                        }
+                    }
+                })
+        }
     }
 
     /// What "Settings…" (Cmd+,) does: the app asks the page to open Settings, through the same
@@ -536,13 +567,14 @@ public enum MainMenu {
     }
 
     /// A page item as the page last described it: its title and check; Undo and Select All
-    /// routed to the field while a text field has focus; Most Alike shown only while it can run.
+    /// routed to the field while a text field has focus or a sheet is up; Most Alike shown only
+    /// while it can run.
     static func apply(to entry: NSMenuItem) {
         guard let id = entry.representedObject as? String,
             let page = allPageItems.first(where: { $0.command == id })
         else { return }
         let actions = Actions.shared
-        if let field = page.whileEditing, actions.editing {
+        if let field = page.whileEditing, actions.routedToField {
             entry.action = field
             entry.target = nil
         } else {

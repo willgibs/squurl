@@ -112,6 +112,8 @@
   }
 
   .sq-palette-list {
+    /* Its rows' offsets are measured from it (CommandPalette's whole rows). */
+    position: relative;
     display: flex;
     flex-direction: column;
     /* UNDRAWN: the list scrolls past about ten rows, or what the window leaves. */

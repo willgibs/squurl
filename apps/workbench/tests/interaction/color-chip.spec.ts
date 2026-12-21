@@ -132,8 +132,20 @@ test("color: with six hex digits makes the chip; a beginning offers Choose a col
   await expect(input(page)).toHaveValue("poster color:#f0");
 
   // Anything else stays words: no list.
-  await input(page).fill("color:red");
+  await input(page).fill("color:rouge");
   await expect(page.locator(".sq-shell-suggest")).toHaveCount(0);
+});
+
+test("color: takes a color word, and offers the words a beginning grows into", async ({ page }) => {
+  await open(page, "typed");
+  const rows = page.locator(".sq-shell-suggest [role='option']");
+  await input(page).fill("color:gr");
+  await expect(rows).toHaveText(["Green", "Grey", "Gray"]);
+  await input(page).fill("color:red");
+  await expect(rows).toHaveText(["Red"]);
+  await page.keyboard.press("Enter");
+  await expect(chip(page)).toHaveText("Color D32F2F");
+  await expect(input(page)).toHaveValue("");
 });
 
 test("Pick a color on screen… asks the host's sampler; a cancel changes nothing", async ({
