@@ -51,6 +51,8 @@ While a drag is over the board call `view.carry(things, event)` for every move, 
 
 `BoardPicture` draws a board without any way to work on it: a cover from `Board.preview`, or a whole board for its picture (`words: true` adds frame titles and the hex on colors).
 
+For a picture of a board, `still()` says what is on it, how large it comes out and how the page looks at it: the whole board with room around it, or one frame alone as a page. Give its `size`, `viewport` and `density` to `BoardPicture`; `wordHeights` measures the words first, since they are as tall as they are drawn.
+
 ## Inside
 
-`model.ts` and `ops.ts` are the document; `engine.ts` its life with the core; `edit.ts` what a hand means, as operations; `snap.ts`, `crop.ts`, `arrow.ts`, `free.ts`, `colors.ts` and `geometry.ts` pure sums. `view.ts` ties together `camera.ts` (where the board is looked at from), `nodes.ts` (the things as DOM), `far.ts` (the same from far), `overlay.ts` (what is drawn over them), `gestures.ts` and `carry.ts` (what a pressed pointer does), `cropping.ts` (crop mode), `typing.ts` and `words.ts` (typing), `keys.ts` (the keyboard), `glide.ts` and `hand.ts` (motion). Measure with `CANVAS_PERF=1` (`apps/workbench/tests/interaction/canvas-perf.spec.ts`).
+`model.ts` and `ops.ts` are the document; `engine.ts` its life with the core; `edit.ts` what a hand means, as operations; `snap.ts`, `crop.ts`, `arrow.ts`, `free.ts`, `colors.ts` and `geometry.ts` pure sums. `view.ts` ties together `camera.ts` (where the board is looked at from), `nodes.ts` (the things as DOM), `far.ts` (the same from far), `still.ts` (how a picture of it is laid out), `overlay.ts` (what is drawn over them), `gestures.ts` and `carry.ts` (what a pressed pointer does), `cropping.ts` (crop mode), `typing.ts` and `words.ts` (typing), `keys.ts` (the keyboard), `glide.ts` and `hand.ts` (motion). Measure with `CANVAS_PERF=1` (`apps/workbench/tests/interaction/canvas-perf.spec.ts`).

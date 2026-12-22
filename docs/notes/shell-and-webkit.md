@@ -7,6 +7,10 @@
 - At launch the window is ordered in at alpha 0 and made opaque on `shell.firstFrame`, a failed first load or 2 s (`WindowReveal`): a check must not take `isVisible` for seen, and an `--off-screen` copy logs `window shown: …` instead.
 - A one-step resize (`setFrame(_:display: true)`, tiling, a zoom's end) returns in about 1 ms while the page needs several ms to lay out the new size: WebKit does not wait for that frame, so the window can show one frame of the page's old layers at the new size. The smoke check's detail prints both times.
 - `takeSnapshot` with `afterScreenUpdates = false` works in a never-shown window: page pixels can be probed without the screen.
+- A web view in no window is put to sleep and a call into its page never answers, unless `preferences.inactiveSchedulingPolicy` is `.none`. Then it loads, lays out and is drawn by `takeSnapshot`, also while the displays sleep; it still gets no `requestAnimationFrame`, no `ResizeObserver` and no transition.
+- `WKSnapshotConfiguration.snapshotWidth` is in points: the image has as many pixels to a point as the screen, and an odd size loses its last row. Divide by the page's `devicePixelRatio`, ask for a little more than is wanted and cut it.
+- `didFinish` can come before the page's module script has run: wait for the page's own `load`, inside the call.
+- The interface's styles say some things only under `.sq-shell` (the white of a card of words, its inset). What draws a board outside the shell needs `.sq-still`, and `still.test.ts` holds the two together.
 - WKURLSchemeHandler: never call `didReceive`/`didFinish` after `stop` (crash); key live tasks by a counter, not `ObjectIdentifier`. Media error responses need the CORS headers too, or `fetch` sees "Load failed".
 - Inserting about 500 `<img>` in one frame stalls the page 100 to 400 ms; 25 a frame is clean.
 - A WKWebView drop gives the page `File`s without paths: the shell reads the drag pasteboard in `performDragOperation`, before the DOM `drop`.

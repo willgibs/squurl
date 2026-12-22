@@ -169,6 +169,19 @@ About the app, not the library, so never a Core API command: only the page reach
 - The `Content-Type` comes from an allow-list of image and video types by extension (`MediaContentType`); anything else, HTML, XHTML and XML included, is `application/octet-stream`. SVG is sent as `image/svg+xml` so it renders in an `<img>` (where WebKit never runs its script or loads what it links to); opened as a document it is held by the sandbox policy below. Every response carries `X-Content-Type-Options: nosniff`. Responses support single `Range` requests (206 with `Content-Range`, 416 when out of range), send `Access-Control-Allow-Origin: *` and `Content-Security-Policy: sandbox; default-src 'none'` (a saved SVG or HTML file stays inert even as a document), expose `Content-Range`, so `fetch` with a `Range` header and `<video crossorigin="anonymous">` drawn to a canvas both work.
 - Content-Security-Policy for the bundled interface, sent on every `squurl-app` response: scripts and workers only from `'self'` (no inline, no eval, no `blob:` workers), styles from `'self'` plus inline, images, video and `fetch` from `'self'` and `squurl-media:`, no frames, no plugins, no network. If the interface needs more (a WebAssembly module, say), change `ContentSecurityPolicy.bundledInterface`.
 
+## A board's picture
+
+`boards.picture` is a Core API command; the core asks the shell to draw (`BoardArtist`, `BoardPainter`). The shell loads the same bundled interface at `squurl-app://app/index.html#board-picture` in a second web view that belongs to no window and has **no bridge**: `apps/mac-ui/src/main.tsx` then starts no interface and sets `window.squurlPicture`, a promise of `apps/mac-ui/src/picture.ts`. The shell calls
+
+```ts
+(await window.squurlPicture).lay(board: string /* JSON, BoardSheet */): Promise<string /* JSON, or "null" when there is nothing */>
+// { page: { w, h }, density, ratio, width, height, scale }
+```
+
+with everything that is on the board, and takes a snapshot of the page once it answers. The page lays the board out at its top left, `page` large in its own px, which is a little more than the picture; `density` is the picture's pixels for one of those, `ratio` the page's `devicePixelRatio`. It can load the interface's own files and `squurl-media:`, and it goes nowhere. It gets no display frames, so nothing in it may wait for `requestAnimationFrame`, an observer or a transition.
+
+One board is drawn at a time, for at most 30 s; then the web view goes. A person's request comes before a program's.
+
 ## Timing guidance from the spike
 
 - A sequential round trip is about 0.1 ms; 1,000 parallel requests finish in about 15 ms.
