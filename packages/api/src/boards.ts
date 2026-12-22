@@ -23,6 +23,8 @@ import {
 import { named } from "./registry.ts";
 
 export {
+  BOARD_CHANGES_AT_ONCE,
+  BOARD_CHANGES_PER_DAY,
   BOARD_COORD_MAX,
   BOARD_EVENT_NODES_MAX,
   BOARD_NODES_MAX,

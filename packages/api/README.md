@@ -128,7 +128,8 @@ when a socket session has 64 requests unanswered), APP_NOT_RUNNING (raised by tr
 retryable), RATE_LIMITED (retryable; `details.retryAfterMs`: the app-level service allows each
 agent or command-line client record a burst of 120 requests, refilled at 10 a second, shared by
 all its connections; a refused request runs and records nothing; the app itself, the extension
-and a phone are never limited), INTERNAL, and ACCESS_DENIED. ACCESS_DENIED is raised by the app-level service before
+and a phone are never limited; with `details.reason: "board_changes"` the core refuses a change to a
+board, see "How much one agent may change"), INTERNAL, and ACCESS_DENIED. ACCESS_DENIED is raised by the app-level service before
 any command runs, when the client itself may not act: `details.reason` `not_paired` (no or unknown
 token), `paused` (agents and the CLI are paused; retryable), `revoked`, `denied` (the user
 declined its pairing), `agents_off` (agent access was turned off) or `registry_unavailable` (the
@@ -858,6 +859,17 @@ all stand on the board itself or in one frame (INVALID). It reads them where the
 (column by column for `columns`), or takes them as `given`. Asked twice, it changes nothing the
 second time. An item gets its picture's shape again (its crop's, when it has one); anything else
 keeps its box's.
+
+**How much one agent may change.** What a change did is kept for thirty days, so that it can be
+undone: about 320 bytes for each thing, 1.6 MB for a gesture on a full board. So a client of kind
+`agent` or `cli` changes at most `BOARD_CHANGES_AT_ONCE` (50,000) things on boards, and
+`BOARD_CHANGES_PER_DAY` (100,000) a day are made good, evenly. Every thing it adds, changes or
+removes counts, those of its undos too. A change runs whole while anything is left, and what it took
+beyond that is made good first. After that its next change to what is on a board, or an undo of one,
+is RATE_LIMITED with `details.reason: "board_changes"` and `details.retryAfterMs`, retryable, and
+changes nothing; reading, naming, the Trash and everything outside boards go on. The person in the
+app is never limited, so they can always undo what an agent did. The count is the client's own, kept
+while the library is open.
 
 **A board's picture.** `boards.picture` draws the board, or one frame, as a PNG with some room
 around it. The core asks the host to draw, since only the app has the interface's code; no side is

@@ -40,6 +40,10 @@ extension API {
         public static let boardPreviewMax = 60
         /// The most things a board.changed event carries (BOARD_EVENT_NODES_MAX).
         public static let boardEventNodesMax = 500
+        /// The most things one agent changes on boards at once (BOARD_CHANGES_AT_ONCE).
+        public static let boardChangesAtOnce = 50000
+        /// How many of those a day makes good, evenly (BOARD_CHANGES_PER_DAY).
+        public static let boardChangesPerDay = 100000
         /// The longest side of a board's picture, in pixels (BOARD_PICTURE_MAX_SIDE).
         public static let boardPictureMaxSide = 8192
     }
@@ -253,42 +257,42 @@ extension API {
         public enum BoardsList: APICommand {
             public typealias Params = API.BoardsListParams
             public typealias Result = API.BoardsListResult
-            public static let info = CommandInfo(name: "boards.list", scope: .read, mutates: false, mcp: false, layer: .core)
+            public static let info = CommandInfo(name: "boards.list", scope: .read, mutates: false, mcp: true, layer: .core)
         }
 
         /// Read one board: everything on it in paint order, and what each item on it needs to be drawn.
         public enum BoardsGet: APICommand {
             public typealias Params = API.BoardsGetParams
             public typealias Result = API.BoardsGetResult
-            public static let info = CommandInfo(name: "boards.get", scope: .read, mutates: false, mcp: false, layer: .core)
+            public static let info = CommandInfo(name: "boards.get", scope: .read, mutates: false, mcp: true, layer: .core)
         }
 
         /// Make a board, empty or laid out from items or a collection.
         public enum BoardsCreate: APICommand {
             public typealias Params = API.BoardsCreateParams
             public typealias Result = API.BoardsCreateResult
-            public static let info = CommandInfo(name: "boards.create", scope: .canvas, mutates: true, mcp: false, layer: .core)
+            public static let info = CommandInfo(name: "boards.create", scope: .canvas, mutates: true, mcp: true, layer: .core)
         }
 
         /// Rename a board.
         public enum BoardsUpdate: APICommand {
             public typealias Params = API.BoardsUpdateParams
             public typealias Result = API.BoardsUpdateResult
-            public static let info = CommandInfo(name: "boards.update", scope: .canvas, mutates: true, mcp: false, layer: .core)
+            public static let info = CommandInfo(name: "boards.update", scope: .canvas, mutates: true, mcp: true, layer: .core)
         }
 
         /// Move boards to the Trash. Undoable. The items on them stay in the library. A board left in the Trash for 30 days is deleted forever by Squurl.
         public enum BoardsTrash: APICommand {
             public typealias Params = API.BoardIDsParams
             public typealias Result = API.BoardsStateResult
-            public static let info = CommandInfo(name: "boards.trash", scope: .canvas, mutates: true, mcp: false, layer: .core)
+            public static let info = CommandInfo(name: "boards.trash", scope: .canvas, mutates: true, mcp: true, layer: .core)
         }
 
         /// Bring boards back from the Trash.
         public enum BoardsRestore: APICommand {
             public typealias Params = API.BoardIDsParams
             public typealias Result = API.BoardsStateResult
-            public static let info = CommandInfo(name: "boards.restore", scope: .canvas, mutates: true, mcp: false, layer: .core)
+            public static let info = CommandInfo(name: "boards.restore", scope: .canvas, mutates: true, mcp: true, layer: .core)
         }
 
         /// Delete boards in the Trash forever. Ids not in the Trash are left alone, and no item is deleted. Cannot be undone.
@@ -302,21 +306,21 @@ extension API {
         public enum BoardsApplyOps: APICommand {
             public typealias Params = API.BoardsApplyOpsParams
             public typealias Result = API.BoardChangeResult
-            public static let info = CommandInfo(name: "boards.applyOps", scope: .canvas, mutates: true, mcp: false, layer: .core)
+            public static let info = CommandInfo(name: "boards.applyOps", scope: .canvas, mutates: true, mcp: true, layer: .core)
         }
 
         /// Put items on a board as one tidy block, beside what is there or inside a frame. The core works out the places.
         public enum BoardsAddItems: APICommand {
             public typealias Params = API.BoardsAddItemsParams
             public typealias Result = API.BoardsAddItemsResult
-            public static let info = CommandInfo(name: "boards.addItems", scope: .canvas, mutates: true, mcp: false, layer: .core)
+            public static let info = CommandInfo(name: "boards.addItems", scope: .canvas, mutates: true, mcp: true, layer: .core)
         }
 
         /// Lay out items and colors that are on a board in even rows, columns or a grid, every picture whole. The core works out the places.
         public enum BoardsArrange: APICommand {
             public typealias Params = API.BoardsArrangeParams
             public typealias Result = API.BoardChangeResult
-            public static let info = CommandInfo(name: "boards.arrange", scope: .canvas, mutates: true, mcp: false, layer: .core)
+            public static let info = CommandInfo(name: "boards.arrange", scope: .canvas, mutates: true, mcp: true, layer: .core)
         }
 
         /// Draw a board, or one frame of it, as a PNG. Agent and cli sessions also get a local file path to read.

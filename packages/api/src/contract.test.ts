@@ -378,6 +378,15 @@ test("the commands open to MCP are exactly the ones its tools use", () => {
   ).toEqual(
     [
       "library.info",
+      "boards.list",
+      "boards.get",
+      "boards.create",
+      "boards.update",
+      "boards.trash",
+      "boards.restore",
+      "boards.applyOps",
+      "boards.addItems",
+      "boards.arrange",
       "library.colors",
       "items.query",
       "items.get",

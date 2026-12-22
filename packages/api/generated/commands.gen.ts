@@ -253,7 +253,7 @@ export const commandTable = {
     summary: "List the boards, the one changed last first, or the ones in the Trash; optionally only those that hold any of the given items.",
     scope: "read",
     mutates: false,
-    mcp: false,
+    mcp: true,
     layer: "core",
   },
   "boards.get": {
@@ -261,7 +261,7 @@ export const commandTable = {
     summary: "Read one board: everything on it in paint order, and what each item on it needs to be drawn.",
     scope: "read",
     mutates: false,
-    mcp: false,
+    mcp: true,
     layer: "core",
   },
   "boards.create": {
@@ -269,7 +269,7 @@ export const commandTable = {
     summary: "Make a board, empty or laid out from items or a collection.",
     scope: "canvas",
     mutates: true,
-    mcp: false,
+    mcp: true,
     layer: "core",
   },
   "boards.update": {
@@ -277,7 +277,7 @@ export const commandTable = {
     summary: "Rename a board.",
     scope: "canvas",
     mutates: true,
-    mcp: false,
+    mcp: true,
     layer: "core",
   },
   "boards.trash": {
@@ -285,7 +285,7 @@ export const commandTable = {
     summary: "Move boards to the Trash. Undoable. The items on them stay in the library. A board left in the Trash for 30 days is deleted forever by Squurl.",
     scope: "canvas",
     mutates: true,
-    mcp: false,
+    mcp: true,
     layer: "core",
   },
   "boards.restore": {
@@ -293,7 +293,7 @@ export const commandTable = {
     summary: "Bring boards back from the Trash.",
     scope: "canvas",
     mutates: true,
-    mcp: false,
+    mcp: true,
     layer: "core",
   },
   "boards.deleteForever": {
@@ -309,7 +309,7 @@ export const commandTable = {
     summary: "Add, change and remove things on a board: all of it or nothing, as one undo. Removing a thing never touches the library.",
     scope: "canvas",
     mutates: true,
-    mcp: false,
+    mcp: true,
     layer: "core",
   },
   "boards.addItems": {
@@ -317,7 +317,7 @@ export const commandTable = {
     summary: "Put items on a board as one tidy block, beside what is there or inside a frame. The core works out the places.",
     scope: "canvas",
     mutates: true,
-    mcp: false,
+    mcp: true,
     layer: "core",
   },
   "boards.arrange": {
@@ -325,7 +325,7 @@ export const commandTable = {
     summary: "Lay out items and colors that are on a board in even rows, columns or a grid, every picture whole. The core works out the places.",
     scope: "canvas",
     mutates: true,
-    mcp: false,
+    mcp: true,
     layer: "core",
   },
   "boards.picture": {
