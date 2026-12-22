@@ -264,6 +264,8 @@ export interface SettingsProps {
    * the page lists what clients.list says and "Review Request" does nothing.
    */
   pairing?: PairingStore | null;
+  /** Closing could not give the focus back to what had it (it is gone): it goes here. */
+  onFocusLost?: () => void;
   /** Open from the start (stories and tests). */
   initialOpen?: boolean;
   /** Clock and time zone for "last used" (stories pin both). */
@@ -309,6 +311,7 @@ export function Settings({
   client,
   host,
   pairing = null,
+  onFocusLost,
   initialOpen = false,
   now,
   timeZone,
@@ -659,7 +662,16 @@ export function Settings({
     <SettingsSurface
       open={open}
       onClose={hide}
-      onClosed={() => setMounted(false)}
+      onClosed={() => {
+        setMounted(false);
+        // What opened it has gone meanwhile (the start, as a first save came from the browser). The
+        // focus is let go only once the dialog is out of the page.
+        if (returnTo.current?.isConnected !== false) return;
+        requestAnimationFrame(() => {
+          const at = document.activeElement;
+          if (!at || at === document.body) onFocusLost?.();
+        });
+      }}
       initialFocus={heading}
       finalFocus={() => (returnTo.current?.isConnected ? returnTo.current : null)}
       settling={

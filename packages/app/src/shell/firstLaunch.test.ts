@@ -4,7 +4,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { shellCommands } from "../palette/builtins.ts";
 import { addedToasts } from "./dropIn.ts";
-import { addedToYourLibrary, buttonsStack, whichEmpty } from "./firstLaunch.ts";
+import { addedToYourLibrary, whichEmpty } from "./firstLaunch.ts";
+import { Start } from "./Start.tsx";
 import { EmptyState, NoResults } from "./States.tsx";
 
 const none = () => {};
@@ -13,7 +14,7 @@ const html = (el: Parameters<typeof renderToStaticMarkup>[0]) =>
 const buttons = (markup: string) =>
   [...markup.matchAll(/<button[^>]*>(?:<svg.*?<\/svg>)?([^<]*)<\/button>/g)].map((m) => m[1]);
 
-describe("the empty library (round 14, R14-2)", () => {
+describe("the empty library", () => {
   it("shows the start only when nothing is searched or narrowed", () => {
     expect(whichEmpty({ searching: false, kinds: false })).toBe("empty");
     expect(whichEmpty({ searching: true, kinds: false })).toBe("no-results");
@@ -21,25 +22,32 @@ describe("the empty library (round 14, R14-2)", () => {
     expect(whichEmpty({ searching: false, kinds: true })).toBe("no-kinds");
   });
 
-  it("All's start: Squurl's mark, the words and three ways in, or two where the samples cannot open", () => {
-    const three = html(
-      createElement(EmptyState, {
-        view: "all",
-        ways: { onBrowser: none, onAgents: none, onSamples: none },
-      }),
-    );
-    expect(three).toContain("Start your library");
-    expect(three).toContain("Drop pictures here, paste one, or choose Add.");
-    expect(three).toContain('class="sq-shell-start-mark"');
-    expect(buttons(three)).toEqual([
+  it("is Squurl's mark, the words and two ways in, over the samples where they can open", () => {
+    const start = (samples: boolean) =>
+      html(
+        createElement(Start, {
+          ways: { onBrowser: none, onAgents: none, onSamples: samples ? none : undefined },
+          pictures: null,
+          columns: 4,
+          size: "medium",
+          whole: true,
+          saved: false,
+          first: true,
+          exit: null,
+          ref: null,
+          places: null,
+        }),
+      );
+    const markup = start(true);
+    expect(markup).toContain("Start your library");
+    expect(markup).toContain("Drop pictures here, paste one, or choose Add.");
+    expect(markup).toContain('class="sq-shell-start-mark"');
+    expect(buttons(markup)).toEqual([
       "Save from Your Browser",
       "Connect an Agent App",
       "Try the Sample Library",
     ]);
-    const two = html(
-      createElement(EmptyState, { view: "all", ways: { onBrowser: none, onAgents: none } }),
-    );
-    expect(buttons(two)).toEqual(["Save from Your Browser", "Connect an Agent App"]);
+    expect(buttons(start(false))).toEqual(["Save from Your Browser", "Connect an Agent App"]);
   });
 
   it("every other view keeps its built empty state, and a search its no-results", () => {
@@ -50,9 +58,7 @@ describe("the empty library (round 14, R14-2)", () => {
       ["collection", "This collection is empty"],
       ["tag", "Nothing has this tag"],
     ] as const) {
-      const markup = html(
-        createElement(EmptyState, { view, ways: { onBrowser: none, onAgents: none } }),
-      );
+      const markup = html(createElement(EmptyState, { view }));
       expect(markup).toContain(title);
       expect(markup).not.toContain("Start your library");
       expect(buttons(markup)).toEqual([]);
@@ -60,14 +66,6 @@ describe("the empty library (round 14, R14-2)", () => {
     const searched = html(createElement(NoResults, { text: "chair", onClear: none }));
     expect(searched).toContain("No results for “chair”");
     expect(searched).not.toContain("Start your library");
-  });
-
-  it("stacks the buttons when their row, gaps included, is wider than its room", () => {
-    const widths = [182, 172, 170];
-    expect(buttonsStack(widths, 6, 536)).toBe(false);
-    expect(buttonsStack(widths, 6, 535)).toBe(true);
-    expect(buttonsStack(widths.slice(0, 2), 6, 360)).toBe(false);
-    expect(buttonsStack(widths.slice(0, 2), 6, 359)).toBe(true);
   });
 });
 

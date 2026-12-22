@@ -340,3 +340,16 @@ An app chooses its own name, so the panel also shows which file on the Mac is as
 - A program inside an app shows the app (`/Applications/Claude.app`). With no usable path the line reads "Unknown file".
 - A path that does not fit is cut in the middle, so the last part, the name of the app or the tool, always shows. The whole path is its tooltip and what a screen reader says.
 - When a paired app already has a name that reads the same, one more line says so and suggests Don’t Allow.
+
+## 16. The start
+
+What an empty library shows (`Start.tsx`, `useStart.tsx`, `start.css`): the S at 40 px, "Start your library" in the display type, one line, two ways in, and Add where the toolbar has it. The sidebar and the rest of the toolbar are away, unless the sidebar has something to show: a collection, anything in the Trash or Hidden, or its note about where the app runs from.
+
+The first pictures of the sample library stand at the window's foot, from 57.5% of its height down (60% under 896 px), in the columns the grid would give them. They are asked for after the first frame and rise together once they can be drawn. "Try the Sample Library" is the one glass button over them.
+
+The grid is already in its place behind the start, hidden. What comes next is laid out and decoded there, and then the start goes in one step, so nothing is measured or moved twice:
+
+- **The samples:** the pictures travel from where they stood to their places, 260/32 spring, as the words fade (120 ms) and the sidebar and toolbar arrive (from 140 ms).
+- **The very first save:** it stands large where the words were, or at the pointer that dropped it, for about 400 ms, while the samples go back down. Then it takes the grid's first place and the window arrives round it, about a second in all. A key, a press, a scroll or another save puts everything in its place at once. It is drawn from its own file until its thumbnail is made (`useOwnFiles.ts`).
+- **A save into a library that was emptied:** the same without the pause.
+- **Reduce Motion:** the start fades and what follows is in its place.

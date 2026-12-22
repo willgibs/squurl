@@ -80,8 +80,13 @@ public enum ShellPictures {
             begin("starting the page")
             _ = try await walk.page(helpers)
 
-            // The empty first launch, before anything is added.
-            await walk.everywhere(["empty-first-launch": emptyLaunch])
+            // The first launch, before anything is added.
+            let samples =
+                (try? JSONSerialization.jsonObject(with: Data(seed.utf8)) as? [String: Any])
+                .flatMap { $0["samples"] as? [[String: Any]] }
+            let first = samples?.first?["path"] as? String ?? ""
+            await walk.everywhere(firstLaunch(picture: first))
+            _ = try await walk.page(empty)
 
             begin("seeding the library")
             let ids = try await walk.page(seeding, ["seed": seed])

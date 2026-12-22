@@ -3,6 +3,7 @@
 //
 //   useLibraryView    where the window is and what it asks for; everything that moves it calls `go`
 //   useLibraryRows    what the core answers to that, and the changes that reach it
+//   useStart          what an empty library shows, and how it gives way to the first saves
 //   useReveal         showing saves where they are, going there first when they are elsewhere
 //   useStage          the save shown large, and the verbs that open, step and close it
 //   useRediscover     a few old saves a day, over whatever was there
@@ -59,7 +60,7 @@ import { focusGridAfter } from "./gridFocus.ts";
 import { useLibrary } from "./hooks.ts";
 import { pictureRoom } from "./inspectorPlace.ts";
 import { isTextField } from "./keys.ts";
-import { isStart, LibraryPage, narrowed, useColumns } from "./LibraryPage.tsx";
+import { LibraryPage, narrowed, useColumns } from "./LibraryPage.tsx";
 import { tagName } from "./labels.ts";
 import { useMedia } from "./media.ts";
 import { AT_ONCE, errorText, foundWords } from "./messages.ts";
@@ -98,6 +99,7 @@ import { useSelection } from "./useSelection.ts";
 import { useSettingsControls } from "./useSettingsControls.ts";
 import { useShellKeys } from "./useShellKeys.ts";
 import { useStage } from "./useStage.ts";
+import { useStart } from "./useStart.tsx";
 import { useTrash } from "./useTrash.tsx";
 import { useUndoLog } from "./useUndoLog.ts";
 import { useUpdateNotice } from "./useUpdateNotice.ts";
@@ -255,9 +257,36 @@ export function Shell({
   const openCollection = (openId && collections.find((c) => c.id === openId)) || null;
   const error = libraryError ?? rows.error;
 
+  const [size, setSize] = usePreference(PREFERENCES.cardSize);
+  const columns = useColumns(area, size, mode);
+  const place = useAppPlace(real);
+  const settings = useSettingsControls(realHost);
+  const { open: openSettings } = settings;
+  // The parts the first frame does not draw, fetched just after it.
+  const partsHere = usePreload(SHELL_PARTS);
+  const start = useStart({
+    view: at,
+    rows,
+    snap,
+    error,
+    samples,
+    client,
+    host,
+    store,
+    mediaOf,
+    grid,
+    columns,
+    size,
+    note: place === undefined ? null : place !== null,
+    drawn: partsHere,
+    ways: {
+      onBrowser: () => openSettings("browser"),
+      onAgents: () => openSettings("agents"),
+    },
+  });
+
   // ------------------------------------------------- the saves and their stage
 
-  const [size, setSize] = usePreference(PREFERENCES.cardSize);
   const stage = useStage({
     client,
     store,
@@ -310,8 +339,7 @@ export function Shell({
 
   // The rail is the place things go while the Inbox is sorted, so Sort needs it and it needs Sort.
   const [sorting, setSorting] = useState(false);
-  const place = useAppPlace(real);
-  const rail = useRail(shell, { temporary: !!place, needed: sorting, closed });
+  const rail = useRail(shell, { temporary: !!place, needed: sorting, closed, away: start.whole });
   const sort = useSort({
     client,
     library: store,
@@ -519,8 +547,6 @@ export function Shell({
 
   // ------------------------------------------------ agents, Settings and notes
 
-  const settings = useSettingsControls(realHost);
-  const { open: openSettings } = settings;
   const manageTags = useCallback(() => openSettings("tags"), [openSettings]);
   // One pairing store for the panel and for Settings, whose "Review Request" brings the panel up.
   const pairing = usePairingStore(real);
@@ -734,20 +760,17 @@ export function Shell({
     rows.retry();
   };
   const problem = { ...(libraryError ? failure : {}), error, onRetry: retry };
-  const starting = !error && isStart(at, rows.status);
   // The Mac app's window appears once this first screen has been drawn.
   useFirstFrame(
     firstScreen({
       error: !!error,
       mode,
-      libraryReady: snap?.status === "ready",
+      libraryReady: snap?.status === "ready" && !start.undecided,
       grid: rows.status,
-      starting,
+      starting: start.showing,
     }),
     host.firstFrame,
   );
-  // The parts the first frame does not draw, fetched just after it.
-  const partsHere = usePreload(SHELL_PARTS);
   // Settled: first loads done (tests and screenshots wait for it; nothing visible reads it).
   const counting = (library?.countInbox ?? true) && snap?.inboxCount === null;
   const settled =
@@ -770,7 +793,6 @@ export function Shell({
     newCollectionFor: setNewFor,
     manageTags,
   });
-  const columns = useColumns(area, size, mode);
   // Test hook.
   useEffect(() => {
     window.__squurlShell = {
@@ -798,7 +820,7 @@ export function Shell({
         columns={columns}
         size={size}
         pageRetryMs={pageRetryMs}
-        mediaOf={mediaOf}
+        mediaOf={start.mediaOf}
         files={files}
         selection={selection}
         collection={openCollection}
@@ -812,11 +834,6 @@ export function Shell({
         onDragStart={dragOut.onStart}
         focusGrid={focusGridAsItGoes}
         onSort={sort.open}
-        start={{
-          onBrowser: () => openSettings("browser"),
-          onAgents: () => openSettings("agents"),
-          onSamples: samples.offered && !samples.session ? samples.open : undefined,
-        }}
         onRediscover={openRediscover}
       />
     ),
@@ -840,7 +857,11 @@ export function Shell({
   };
 
   const page = (
-    <ToastProvider toastManager={toasts} aboveSelectionBar={selection.count > 0 || sorting}>
+    <ToastProvider
+      toastManager={toasts}
+      // The start's one button stands where the bar does.
+      aboveSelectionBar={selection.count > 0 || sorting || start.button}
+    >
       <div
         ref={shell}
         className="sq-shell"
@@ -851,9 +872,11 @@ export function Shell({
         data-sort={
           sort.view ? (sort.view.current?.id === stage.id && stage.id ? "save" : "none") : undefined
         }
+        {...start.attributes}
       >
         <main ref={area} className="sq-shell-grid-area">
           {pages[mode]()}
+          {start.layer}
         </main>
         {rail.hidden ? (
           <div className="sq-shell-rail-hidden">
@@ -897,6 +920,7 @@ export function Shell({
             onClearKinds={clearKinds}
             onAdd={inTrash ? undefined : intake.choose}
             libraryControls={mode === "library"}
+            addOnly={start.whole}
             create={
               mode === "collections" ? { label: "New Collection", run: startCreate } : undefined
             }
@@ -1023,7 +1047,7 @@ export function Shell({
             onRediscover={openRediscover}
           />
         ) : null}
-        <IntakeLayer intake={intake} starting={starting} />
+        <IntakeLayer intake={intake} starting={start.showing} />
         <ShellPalette
           client={client}
           store={store}
@@ -1047,6 +1071,7 @@ export function Shell({
             undo: undo.undoLatest,
             canUndo: undo.canUndo,
             focusSearch: searchLibrary,
+            canSearch: () => !start.whole,
             selectAll: () => grid.current?.controller.selectAll(),
             hasFocused: () =>
               !shown() && !sorting && (grid.current?.controller.focusIdx ?? -1) >= 0,
@@ -1064,6 +1089,7 @@ export function Shell({
           host={settings.host}
           pairing={pairing}
           onChanged={settingsChanged}
+          onFocusLost={focusGrid}
           library={samples.session ? null : store}
           itemCount={realCounts ? realCounts.itemCount : (snap?.info?.itemCount ?? null)}
           inboxCount={realCounts ? realCounts.inboxCount : (snap?.inboxCount ?? null)}

@@ -137,6 +137,16 @@ describe("GridController", () => {
     ctl.dispose();
   });
 
+  it("focus on a card that is coming in neither scrolls to where it is drawn nor ends that", async () => {
+    const { ctl, scroller } = await drawnGrid();
+    const spring = { stiffness: 200, damping: 28 };
+    ctl.enter(new Map([[0, { x: 100, y: 5000, w: 100, h: 100 }]]), { spring });
+    ctl.setFocus(0, { scroll: true });
+    expect(ctl.scrollTop).toBe(0);
+    expect(scroller.dataset.entering).toBe("");
+    ctl.dispose();
+  });
+
   it("another row ends the entrance; a change of colors does not", async () => {
     const { ctl, scroller } = await drawnGrid();
     const spring = { stiffness: 200, damping: 28 };

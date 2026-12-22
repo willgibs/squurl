@@ -39,6 +39,7 @@ export {
   naturalSize,
   neighbor,
   PLACEHOLDER_SIZE,
+  type PlainRule,
   pageNeighbor,
   queryRect,
   type Rect,

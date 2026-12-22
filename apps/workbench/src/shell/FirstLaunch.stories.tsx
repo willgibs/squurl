@@ -33,6 +33,10 @@ declare global {
       client: CoreClient;
       samples: MockLibrary[];
       closed: number;
+      /** How many samples had been made when the host heard of the first frame; null before it. */
+      madeAtFirstFrame: number | null;
+      /** `lateThumbs`: the thumbnails are made, and the core says so. */
+      makeThumbs?: () => void;
       /** The extension's Show in Squurl, as the Mac host sends it (`onShowItem`). */
       showItem?: (id: ItemID) => void;
     };
@@ -54,6 +58,10 @@ interface Setup {
   size?: CardSize;
   /** The library's order starts at Oldest First. */
   oldest?: boolean;
+  /** Thumbnails are made only when a test says so (`makeThumbs`), as on a busy Mac. */
+  lateThumbs?: boolean;
+  /** A collection in the person's library, which holds nothing else. */
+  collection?: boolean;
   /** Steps on the page once it has settled; the screenshot waits for them. */
   drive?: () => Promise<void>;
 }
@@ -102,6 +110,17 @@ async function trySamples(): Promise<void> {
 /** Each museum work's picture by its source address, as the Mac app's sample session has it. */
 const PICTURES = new Map(museum.items.map((item) => [item.sourceUrl, item.file]));
 
+const FILES = new Set(PICTURES.values());
+
+/** A picture for each generated picture, in its own color alone: small in git, the same each time. */
+const flatUrl: HostServices["mediaUrl"] = (item, use, size) => {
+  const own = storyMediaUrl(item, use, size);
+  if (own || !["image", "gif", "video"].includes(item.kind) || item.color === undefined) return own;
+  const fill = `%23${item.color.toString(16).padStart(6, "0")}`;
+  const box = `width='${item.width}' height='${item.height}'`;
+  return `data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' ${box}><rect ${box} fill='${fill}'/></svg>`;
+};
+
 /** The products' choice of file, from the workbench's copy. */
 const museumUrl: HostServices["mediaUrl"] = (item, use, size) => {
   const file = item.sourceUrl === undefined ? undefined : PICTURES.get(item.sourceUrl);
@@ -116,16 +135,36 @@ function FirstLaunchStory({
   museum: works,
   size,
   oldest,
+  collection,
+  lateThumbs,
   drive,
 }: Setup): ReactElement {
   const [env] = useState(() => {
     const real = new MockLibrary({ items, seed: 3, agentAccess: true });
-    const client = createCoreClient(inProcessTransport(real.connect()));
+    const core = inProcessTransport(real.connect());
+    let thumbs = !lateThumbs;
+    const unsaid: (() => void)[] = [];
+    const client = createCoreClient({
+      ...core,
+      send: (request) => core.send(request),
+      subscribe: (handler) =>
+        core.subscribe((event) => {
+          handler(event);
+          // As the core does: it says so once a save's size is known, and again for its thumbnail.
+          if (!thumbs && event.event === "media.ready") unsaid.push(() => handler(event));
+        }),
+    });
+    if (collection) void client.call("collections.create", { name: "Posters" });
     const hooks: NonNullable<Window["__firstLaunch"]> = {
       real,
       client,
       samples: [],
       closed: 0,
+      madeAtFirstFrame: null,
+    };
+    hooks.makeThumbs = () => {
+      thumbs = true;
+      for (const say of unsaid.splice(0)) say();
     };
     window.__firstLaunch = hooks;
     const sampleLibrary = (): SampleSession => {
@@ -146,16 +185,25 @@ function FirstLaunchStory({
       };
       return {
         client: createCoreClient(transport),
-        mediaUrl: works ? museumUrl : storyMediaUrl,
+        mediaUrl: works ? museumUrl : flatUrl,
         close: () => {
           ended = true;
           hooks.closed++;
         },
       };
     };
+    // With the museum's pictures, a file added under a work's name shows that work.
+    const added: HostServices["mediaUrl"] = (item, use, size) => {
+      if (!thumbs && use === "card") return "./no-thumbnail-yet.webp";
+      const work = item.fileName?.replace(/\.\w+$/, "") ?? "";
+      return FILES.has(work) ? museumPicture(work, use, size) : storyMediaUrl(item, use, size);
+    };
     const base: HostServices = {
-      mediaUrl: storyMediaUrl,
+      mediaUrl: works ? added : storyMediaUrl,
       ...(noSamples ? {} : { sampleLibrary }),
+      firstFrame: () => {
+        hooks.madeAtFirstFrame = hooks.samples.length;
+      },
       onShowItem: (listener) => {
         hooks.showItem = listener;
         return () => {
@@ -198,10 +246,19 @@ type Story = StoryObj<typeof FirstLaunchStory>;
 /** w1: the empty library, Squurl's mark and the three ways in. */
 export const Empty: Story = {};
 
-/** Round 15, point 3: the width at which the row no longer fits and the buttons stack. */
-export const EmptyStacked: Story = { tags: ["snap-width-760"] };
+/** The same over the samples' real pictures, as the Mac app shows it (no baselines: SamplesMuseum). */
+export const EmptyMuseum: Story = { args: { museum: true }, tags: ["no-snap"] };
 
-/** The smallest window: the buttons stacked, the mark, title and line in view. */
+/** Interaction tests: the start, on a Mac that is slow to make thumbnails. */
+export const EmptyLateThumbs: Story = {
+  args: { museum: true, lateThumbs: true },
+  tags: ["no-snap"],
+};
+
+/** Nothing saved yet but a collection made: the sidebar stays, since it has something to show. */
+export const EmptyWithCollection: Story = { args: { collection: true } };
+
+/** The smallest window: the words, both ways and the button in view. */
 export const EmptySmallest: Story = { tags: ["snap-width-720", "snap-height-500"] };
 
 /** w4: files held over the empty library: the grid area's ink edge and the words by the pointer. */

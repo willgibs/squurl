@@ -1062,21 +1062,6 @@
   display: flex;
   gap: 6px;
 }
-/* Round 14, R14-2 w1: the empty library's start: Squurl's mark, the title, the line and the ways in. */
-.sq-shell-start-mark {
-  margin-bottom: var(--sq-space-2);
-}
-.sq-shell-start-way {
-  flex-shrink: 0;
-}
-/* Round 15, point 3: a row that does not fit the grid area stacks, each button 200 wide. */
-.sq-shell-start-ways[data-stacked] {
-  flex-direction: column;
-  align-items: center;
-}
-.sq-shell-start-ways[data-stacked] > .sq-shell-start-way {
-  width: 200px;
-}
 /* No library is open: what needs one takes no click and no focus (inert) and is drawn in the
    tokens' disabled state. */
 .sq-shell-closed {

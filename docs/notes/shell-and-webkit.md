@@ -30,6 +30,8 @@
 - A probe under `set -euo pipefail` dies on a failing `$(...)` or a `grep -q` SIGPIPE: add `|| true`.
 - The first launch of a fresh build waits on the system's scan: key a launch check to something `main.swift` does, never a sleep.
 - `just pictures` keeps the page fully alive without the screen: the window is ordered in (behind everything) at alpha 0, touching a screen by one point, so rAF and `bridge.emit` run; the page drives itself with `squurlBridge._deliver` (menu commands, `shell.showItem`, `shell.settings`). The toolbar's Add opens a real NSOpenPanel: never click it from a script.
+- The start (`useStart.tsx`) goes only on a frame, once the cards behind it are drawn: in a window that gets no frames (covered, `--off-screen`) the grid stays `visibility: hidden` behind it, though its cards and images are in the page.
+- The core sends `media.ready` for a new save more than once: first when its size is known, and on a busy Mac seconds before its thumbnail exists. A story that sends it only with the thumbnail hides cards that go blank in the app.
 
 ## Menu keys
 - AppKit gives every standard-selector NSMenuItem (Cut, Hide, Quit, Minimize…) an `image` of its own on macOS 26; a test that expects `image == nil` must look only at the app's own items.

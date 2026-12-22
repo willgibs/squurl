@@ -1,5 +1,5 @@
-// The first launch (round 14, R14-2): the empty library's start and its three ways in, the drop
-// over it, and the sample library opened and left at run time, against a stand-in host whose
+// The first launch: the empty library's start, how it gives way to the first saves or the samples and
+// comes back, the drop over it, and the sample library opened and left at run time, against a stand-in host whose
 // person's library is one mock core and whose `sampleLibrary` makes a fresh second one. Drags and
 // pastes are the page's own events with built DataTransfer objects: nothing reaches the system.
 import { expect as baseExpect, type Page, test } from "@playwright/test";
@@ -14,6 +14,9 @@ const settings = (page: Page) => page.getByRole("dialog", { name: "Settings" });
 const start = (page: Page) => page.locator(".sq-shell-start");
 const note = (page: Page) => page.getByRole("note", { name: "Sample library" });
 const ways = (page: Page) => start(page).getByRole("button");
+const shell = (page: Page) => page.locator(".sq-shell");
+const pictures = (page: Page) => page.locator(".sq-shell-start-picture");
+const sidebar = (page: Page) => page.locator(".sq-shell-rail");
 const total = (page: Page) =>
   page.evaluate(() => window.__squurlShell?.grid?.controller.total ?? -1);
 /** Saves in the person's own library, as its core counts them (the Trash left out). */
@@ -80,7 +83,7 @@ async function pasteFile(page: Page): Promise<void> {
   });
 }
 
-test("the empty library starts with three ways in; two open Settings on Browser and Agents", async ({
+test("the empty library starts with its ways in; two open Settings on Browser and Agents", async ({
   page,
 }) => {
   await open(page, "empty");
@@ -194,7 +197,7 @@ test("Cmd+Z in the samples leaves a change to the person's library; it undoes ag
 test("a search made in the samples is not kept; one in the person's library is", async ({
   page,
 }) => {
-  await open(page, "empty");
+  await open(page, "with-saves");
   const kept = () =>
     page.evaluate(() =>
       Object.entries(window.__storyPreferencesKept?.initial ?? {})
@@ -202,7 +205,7 @@ test("a search made in the samples is not kept; one in the person's library is",
         .map(([, v]) => v)
         .join(" "),
     );
-  await trySamples(page);
+  await paletteTry(page);
   const search = page.getByRole("searchbox", { name: "Search this view" });
   await search.fill("poster");
   await search.press("Enter");
@@ -210,7 +213,7 @@ test("a search made in the samples is not kept; one in the person's library is",
   await page.waitForTimeout(300);
   expect(await kept()).not.toContain("poster");
   await note(page).getByRole("button", { name: "Leave" }).click();
-  await expect(start(page)).toBeVisible();
+  await expect.poll(() => total(page)).toBe(12);
   await search.fill("chair");
   await search.press("Enter");
   await expect.poll(kept).toContain("chair");
@@ -241,28 +244,23 @@ test("a samples core that does not start says so, and the window stays on the pe
   await expect(start(page)).toBeVisible();
 });
 
-test("at the smallest window the buttons stack, 200 wide, and the start stays in view", async ({
+test("at the smallest window the start is whole, and the samples' note leaves the list three rows", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 720, height: 500 });
   await open(page, "empty");
-  const boxes = await ways(page).evaluateAll((els) =>
-    els.map((e) => e.getBoundingClientRect().toJSON() as DOMRect),
-  );
-  expect(boxes.map((b) => Math.round(b.width))).toEqual([200, 200, 200]);
-  expect(new Set(boxes.map((b) => Math.round(b.left))).size).toBe(1);
-  for (const part of [".sq-shell-start-mark", ".sq-shell-state-title", ".sq-shell-state-text"]) {
-    await expect(start(page).locator(part)).toBeInViewport({ ratio: 1 });
-  }
-  // At 1280 the row fits again.
-  await page.setViewportSize({ width: 1280, height: 800 });
-  await expect
-    .poll(() =>
-      ways(page).evaluateAll((els) => new Set(els.map((e) => e.getBoundingClientRect().top)).size),
-    )
-    .toBe(1);
-  // The samples' note leaves the rail's list at least three rows (RS1).
-  await page.setViewportSize({ width: 720, height: 500 });
+  const parts = [".sq-shell-start-mark", ".sq-shell-start-title", ".sq-shell-start-text"];
+  for (const part of parts) await expect(start(page).locator(part)).toBeInViewport({ ratio: 1 });
+  await expect(ways(page)).toHaveCount(3);
+  for (const way of await ways(page).all()) await expect(way).toBeInViewport({ ratio: 1 });
+  // The pictures begin under the words.
+  const foot = await ways(page)
+    .first()
+    .evaluate((el) => el.getBoundingClientRect().bottom);
+  const top = await pictures(page)
+    .first()
+    .evaluate((el) => el.getBoundingClientRect().top);
+  expect(top).toBeGreaterThan(foot + 16);
   await trySamples(page);
   const rows = await page.locator(".sq-shell-rail-list").evaluate((el) => {
     const box = el.getBoundingClientRect();
@@ -587,4 +585,394 @@ test("a sample whose full file fails to load shows the card's picture and the co
   await expect
     .poll(() => picture(page).evaluate((img: HTMLImageElement) => img.naturalWidth))
     .toBeGreaterThan(0);
+});
+
+// --------------------------------------------------------------- the start and what follows it
+
+/** What the page looked like in the frame the start gave way, and where each card came from. */
+interface Arrival {
+  /** The start's pictures in the frame before, left to right. */
+  band: { x: number; y: number; w: number; h: number }[];
+  /** Each card in view: where it is laid out, the first place of its flight, and its picture. */
+  cards: {
+    to: { x: number; y: number; w: number; h: number };
+    from: { x: number; y: number; w: number; h: number } | null;
+    loaded: boolean;
+  }[];
+}
+
+/** Watches for the start to go, from before what makes it go. */
+async function watchArrival(page: Page): Promise<() => Promise<Arrival>> {
+  await page.evaluate(() => {
+    const box = (el: Element) => {
+      const { x, y, width: w, height: h } = el.getBoundingClientRect();
+      return { x, y, w, h };
+    };
+    const root = document.querySelector(".sq-shell") as HTMLElement;
+    const w = window as unknown as { __arrival?: Promise<unknown> };
+    w.__arrival = new Promise((done) => {
+      let band: ReturnType<typeof box>[] = [];
+      const look = () => {
+        if (!root.hasAttribute("data-start-gone")) {
+          band = [...document.querySelectorAll(".sq-shell-start-picture")].map(box);
+          requestAnimationFrame(look);
+          return;
+        }
+        const ctl = window.__squurlShell?.grid?.controller;
+        const cards = (ctl?.visible ?? []).flatMap((i) => {
+          const el = ctl?.elementAt(i);
+          const area = ctl?.box;
+          if (!ctl || !el || !area) return [];
+          const r = i * 4;
+          const [x, y, w, h] = ctl.layout.rects.slice(r, r + 4) as unknown as number[];
+          const to = {
+            x: area.left + ctl.domX(x as number),
+            y: area.top + ctl.domY(y as number),
+            w: w as number,
+            h: h as number,
+          };
+          const flight = el
+            .getAnimations()
+            .map((a) => (a.effect as KeyframeEffect).getKeyframes())
+            .find((k) => typeof k[0]?.transform === "string");
+          const m = flight ? new DOMMatrix(String(flight[0]?.transform)) : null;
+          const from = m && {
+            x: area.left + m.e,
+            y: area.top + m.f,
+            w: to.w * m.a,
+            h: to.h * m.d,
+          };
+          const img = el.querySelector("img");
+          return [{ to, from, loaded: !img || (img.complete && img.naturalWidth > 0) }];
+        });
+        done({ band, cards });
+      };
+      requestAnimationFrame(look);
+    });
+  });
+  return () =>
+    page.evaluate(() => (window as unknown as { __arrival: Promise<Arrival> }).__arrival);
+}
+
+/** A save from another client, as the extension or an agent makes it. */
+const saveElsewhere = (page: Page, height = 90, fileName = "poster.png") =>
+  page.evaluate(
+    async ([height, fileName]) => {
+      const canvas = Object.assign(document.createElement("canvas"), { width: 60, height });
+      canvas.getContext("2d")?.fillRect(0, 0, 60, height);
+      const base64 = canvas.toDataURL("image/png").split(",")[1] ?? "";
+      await window.__firstLaunch?.client.call("items.add", {
+        inputs: [{ kind: "data", base64, mime: "image/png", fileName }],
+      });
+    },
+    [height, fileName] as const,
+  );
+
+test("an empty library shows the start alone, with Add in reach of the keyboard", async ({
+  page,
+}) => {
+  await open(page, "empty");
+  await expect(sidebar(page)).toBeHidden();
+  await expect(page.getByRole("searchbox")).toHaveCount(0);
+  await expect(page.getByRole("link")).toHaveCount(0);
+  const toolbar = page.getByRole("toolbar", { name: "Library actions" });
+  await expect(toolbar.getByRole("button")).toHaveText(["Add"]);
+  // The pictures are for the eye: the button says what they are.
+  await expect(start(page).getByRole("img")).toHaveCount(0);
+  await expect(page.locator(".sq-shell-start-band")).toHaveAttribute("aria-hidden", "true");
+  await ways(page).last().focus();
+  await page.keyboard.press("Tab");
+  await expect(toolbar.getByRole("button", { name: "Add" })).toBeFocused();
+});
+
+test("the samples' core starts after the first frame, and never for a library with saves", async ({
+  page,
+}) => {
+  await open(page, "empty");
+  await expect(pictures(page).first()).toBeVisible();
+  expect(
+    await page.evaluate(() => [
+      window.__firstLaunch?.madeAtFirstFrame,
+      window.__firstLaunch?.samples.length,
+    ]),
+  ).toEqual([0, 1]);
+  await open(page, "with-saves");
+  await expect(page.locator(".sq-grid-card").first()).toBeVisible();
+  expect(
+    await page.evaluate(() => [
+      window.__firstLaunch?.madeAtFirstFrame,
+      window.__firstLaunch?.samples.length,
+    ]),
+  ).toEqual([0, 0]);
+});
+
+test("Try lifts the pictures into the grid from where they stood, in the same columns", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await open(page, "empty-museum");
+  const add = page.getByRole("button", { name: "Add", exact: true });
+  const addAt = await add.boundingBox();
+  const arrival = await watchArrival(page);
+  await page.getByRole("button", { name: "Try the Sample Library" }).click();
+  const { band, cards } = await arrival();
+  expect(band.length).toBeGreaterThanOrEqual(4);
+  expect(cards.every((c) => c.loaded)).toBe(true);
+  // Every picture that stood there is a card that starts in its very place.
+  for (const p of band) {
+    const card = cards.find(
+      ({ from }) => from && Math.abs(from.x - p.x) < 1.5 && Math.abs(from.y - p.y) < 1.5,
+    );
+    expect(card, `${p.x}, ${p.y}`).toBeTruthy();
+    expect(Math.abs((card?.from?.w ?? 0) - p.w)).toBeLessThan(1.5);
+    expect(Math.abs((card?.from?.h ?? 0) - p.h)).toBeLessThan(1.5);
+  }
+  // The columns keep their order: what stood further left lands further left.
+  const xs = (of: "from" | "to") => [...new Set(cards.map((c) => Math.round(c[of]?.x ?? -1)))];
+  const byStart = [...cards].sort((a, b) => (a.from?.x ?? 0) - (b.from?.x ?? 0));
+  const landed = byStart.map((c) => c.to.x);
+  expect(landed).toEqual([...landed].sort((a, b) => a - b));
+  expect(xs("from")).toHaveLength(xs("to").length);
+  await expect(sidebar(page)).toBeVisible();
+  await expect(start(page)).toHaveCount(0);
+  expect(await add.boundingBox()).toEqual(addAt);
+});
+
+test("a first save from elsewhere: the picture lands in its place, and nothing else moves", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await open(page, "empty");
+  const add = page.getByRole("button", { name: "Add", exact: true });
+  const addAt = await add.boundingBox();
+  const arrival = await watchArrival(page);
+  await saveElsewhere(page);
+  const { cards } = await arrival();
+  expect(cards).toHaveLength(1);
+  const [card] = cards;
+  expect(card?.loaded).toBe(true);
+  // It is shown in the middle first, larger, then takes the grid's first place.
+  const middle = (card?.from?.x ?? 0) + (card?.from?.w ?? 0) / 2;
+  expect(Math.abs(middle - 640)).toBeLessThan(2);
+  await expect(start(page)).toHaveCount(0);
+  await expect(sidebar(page)).toBeVisible();
+  await expect(page.getByRole("searchbox", { name: "Search this view" })).toBeVisible();
+  await expect
+    .poll(async () => (await page.locator(".sq-grid-card").boundingBox())?.x)
+    .toBeCloseTo(card?.to.x ?? -1, 0);
+  // Laid out once, where it stays.
+  expect(card?.to.x).toBe(220);
+  expect(card?.to.y).toBe(64);
+  expect(await add.boundingBox()).toEqual(addAt);
+  // The core made ready for the samples went with the start.
+  expect(await page.evaluate(() => window.__firstLaunch?.closed)).toBe(1);
+});
+
+/** The card in view: whether it is still on its way, and how far it is drawn from its place. */
+const onItsWay = (page: Page) =>
+  page.evaluate(() => {
+    const ctl = window.__squurlShell?.grid?.controller;
+    const card = ctl?.elementAt(0);
+    const at = card?.getBoundingClientRect();
+    if (!ctl || !card || !at) return null;
+    const [x = 0, y = 0] = ctl.layout.rects;
+    return {
+      arriving: document.querySelector(".sq-shell")?.hasAttribute("data-start-gone"),
+      moving: card.getAnimations().some((a) => a instanceof Animation && a.playState === "running"),
+      off: Math.round(
+        Math.hypot(at.x - ctl.box.left - ctl.domX(x), at.y - ctl.box.top - ctl.domY(y)),
+      ),
+      start: document.querySelectorAll(".sq-shell-start").length,
+    };
+  });
+const IN_PLACE = { arriving: false, moving: false, off: 0, start: 0 };
+
+for (const [what, act] of [
+  ["a key", (page: Page) => page.keyboard.press("Shift")],
+  ["a press", (page: Page) => page.mouse.down()],
+  ["a second save", (page: Page) => saveElsewhere(page, 60)],
+] as const) {
+  test(`${what} as the first save lands puts everything in its place at once`, async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await open(page, "empty");
+    await page.mouse.move(1100, 700);
+    await saveElsewhere(page);
+    await page.waitForFunction(() =>
+      document.querySelector(".sq-shell")?.hasAttribute("data-start-gone"),
+    );
+    // Large and still, where the words were.
+    expect((await onItsWay(page))?.off).toBeGreaterThan(200);
+    await act(page);
+    if (what === "a second save") await expect.poll(() => total(page)).toBe(2);
+    else expect(await onItsWay(page)).toEqual(IN_PLACE);
+    await expect(start(page)).toHaveCount(0, { timeout: 300 });
+    await expect(sidebar(page)).toBeVisible();
+  });
+}
+
+test("a dropped picture comes from the pointer; Undo brings the start back", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await open(page, "empty");
+  const arrival = await watchArrival(page);
+  await page.evaluate(() => {
+    const el = document.elementFromPoint(900, 300);
+    const canvas = Object.assign(document.createElement("canvas"), { width: 60, height: 90 });
+    const base64 = canvas.toDataURL("image/png").split(",")[1] ?? "";
+    const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+    const dt = new DataTransfer();
+    dt.items.add(new File([bytes], "poster.png", { type: "image/png" }));
+    const at = { clientX: 900, clientY: 300 };
+    for (const type of ["dragenter", "dragover", "drop"])
+      el?.dispatchEvent(
+        new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true, ...at }),
+      );
+  });
+  const [card] = (await arrival()).cards;
+  const { x = 0, y = 0, w = 0, h = 0 } = card?.from ?? {};
+  expect(Math.abs(x + w / 2 - 900)).toBeLessThan(2);
+  expect(Math.abs(y + h / 2 - 300)).toBeLessThan(2);
+  // Large, so that it is recognized before it travels.
+  expect(w).toBeGreaterThan(card?.to.w ?? 0);
+  await expect(sidebar(page)).toBeVisible();
+  await front(page).getByRole("button", { name: "Undo" }).click();
+  await expect(start(page)).toBeVisible();
+  await expect(sidebar(page)).toBeHidden();
+  await expect(pictures(page).first()).toBeVisible();
+});
+
+test("the samples opened by Return come in as by the pointer, and the grid stays at its top", async ({
+  page,
+}) => {
+  await open(page, "empty");
+  await page.getByRole("button", { name: "Try the Sample Library" }).focus();
+  await page.keyboard.press("Enter");
+  // The first card has the focus while it is still on its way.
+  await page.waitForFunction(
+    () => document.activeElement?.matches(".sq-grid[data-entering] .sq-grid-card") === true,
+  );
+  await expect(page.locator(".sq-grid[data-entering]")).toHaveCount(0);
+  expect(await page.locator(".sq-grid").evaluate((el) => el.scrollTop)).toBe(0);
+});
+
+test("a first save does not wait for its thumbnail, nor stop when it comes", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await open(page, "empty-late-thumbs");
+  const src = () => page.locator(".sq-grid-card > img").getAttribute("src");
+  const arrival = await watchArrival(page);
+  await saveElsewhere(page, 90, "cma-129201.png");
+  const [card] = (await arrival()).cards;
+  expect(card?.loaded).toBe(true);
+  expect(await src()).toMatch(/^\.\/samples\/full\/cma-129201\.webp/);
+  // The thumbnail is made while the picture still stands large: it stays there.
+  await page.evaluate(() => window.__firstLaunch?.makeThumbs?.());
+  await expect.poll(src).toMatch(/^\.\/samples\/grid\/cma-129201\.webp\?v=/);
+  await expect(page.locator(".sq-grid[data-entering]")).toHaveCount(1);
+  await expect(page.locator(".sq-grid[data-entering]")).toHaveCount(0);
+  await expect(page.locator(".sq-grid-card > img[data-loaded]")).toHaveCount(1);
+});
+
+test("a wheel as the first save lands ends that, and the grid scrolls again", async ({ page }) => {
+  await open(page, "empty");
+  await page.mouse.move(700, 500);
+  await saveElsewhere(page);
+  await expect(page.locator(".sq-grid[data-entering]")).toHaveCount(1);
+  await page.mouse.wheel(0, 40);
+  await expect(page.locator(".sq-grid[data-entering]")).toHaveCount(0, { timeout: 300 });
+  await expect(start(page)).toHaveCount(0, { timeout: 300 });
+  await expect(page.locator(".sq-grid")).toHaveCSS("overflow-y", "auto");
+});
+
+test("a first save while Settings is open arrives behind it, and closing leaves the focus in the window", async ({
+  page,
+}) => {
+  await open(page, "empty");
+  // By the keyboard, so the button has the focus that Settings gives back.
+  await ways(page).filter({ hasText: "Save from Your Browser" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(settings(page)).toBeVisible();
+  await saveElsewhere(page);
+  await expect(start(page)).toHaveCount(0);
+  await expect(settings(page)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(settings(page)).toBeHidden();
+  await expect.poll(() => focusInWindow(page)).toBe(true);
+});
+
+test("a last save moved to the Trash keeps the sidebar, which now holds it", async ({ page }) => {
+  await open(page, "empty");
+  await saveElsewhere(page);
+  await page.locator(".sq-grid-card").click();
+  await page.keyboard.press("ControlOrMeta+Backspace");
+  await expect(start(page)).toBeVisible();
+  // It never left: not for the moment the Trash's count was still on its way either.
+  await expect(shell(page)).toHaveAttribute("data-start", "beside");
+  await expect(sidebar(page)).toBeVisible();
+  await page.getByRole("link", { name: /^Trash/ }).click();
+  await expect(start(page)).toHaveCount(0);
+  await expect.poll(() => total(page)).toBe(1);
+  // The next save is not the first of all: it comes without the ceremony.
+  await page.getByRole("link", { name: "All", exact: true }).click();
+  await expect(start(page)).toBeVisible();
+  await expect(start(page)).not.toHaveAttribute("data-first");
+});
+
+test("a collection and no saves: the start stands beside the sidebar", async ({ page }) => {
+  await open(page, "empty-with-collection");
+  await expect(start(page)).toBeVisible();
+  await expect(sidebar(page).getByRole("link", { name: "Posters" })).toBeVisible();
+  await expect(page.getByRole("searchbox", { name: "Search this view" })).toBeVisible();
+  const [left, right] = await page.evaluate(() => [
+    document.querySelector(".sq-shell-rail")?.getBoundingClientRect().right ?? 0,
+    Math.min(
+      ...[...document.querySelectorAll(".sq-shell-start-picture")].map(
+        (el) => el.getBoundingClientRect().left,
+      ),
+    ),
+  ]);
+  expect(right).toBeGreaterThanOrEqual(left as number);
+});
+
+test("the window's keys on the start: the places are reached and left, the rest wait", async ({
+  page,
+}) => {
+  await open(page, "empty");
+  // Nothing to hide and nothing to search: neither key does anything, nor says it can.
+  await page.keyboard.press("Control+Meta+s");
+  await page.keyboard.press("ControlOrMeta+f");
+  await expect(sidebar(page)).toBeHidden();
+  await page.keyboard.press("ControlOrMeta+k");
+  const field = page.getByRole("combobox", {
+    name: "Search items, collections, tags and commands",
+  });
+  await field.fill("sidebar");
+  await expect(page.getByRole("option", { name: "Hide Sidebar" })).toHaveCount(0);
+  await field.fill("inbox");
+  await page.getByRole("option", { name: "Show Inbox" }).click();
+  await expect(start(page)).toHaveCount(0);
+  await expect(sidebar(page)).toBeVisible();
+  await page.getByRole("link", { name: "All", exact: true }).click();
+  await expect(start(page)).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+2");
+  await expect(start(page)).toHaveCount(0);
+  await expect(sidebar(page)).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+1");
+  await expect(start(page)).toBeVisible();
+  await expect(sidebar(page)).toBeHidden();
+  // The sidebar was never hidden by hand.
+  await saveElsewhere(page);
+  await expect(sidebar(page)).toBeVisible();
+});
+
+test("with Reduce Motion nothing travels: the start fades and the pictures are in their places", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await open(page, "empty");
+  await expect(pictures(page).first()).toBeVisible();
+  const arrival = await watchArrival(page);
+  await page.getByRole("button", { name: "Try the Sample Library" }).click();
+  const { cards } = await arrival();
+  expect(cards.length).toBeGreaterThan(4);
+  expect(cards.every((c) => c.from === null)).toBe(true);
+  await expect(sidebar(page)).toBeVisible();
 });

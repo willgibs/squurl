@@ -222,10 +222,10 @@ test("the toggle works while the library loads, and the empty library centers in
   await showToggle(page).click();
   await expect(rail(page)).toBeVisible();
   await openStory(page, "app-rail-hidden--hidden-empty");
-  const state = page.locator(".sq-shell-state").first();
+  const state = page.locator(".sq-shell-start-words");
   await expect(state).toBeVisible();
   const box = await state.boundingBox();
-  // The grid area runs from 0 to 1280 with the rail hidden: its center is the window's.
+  // The start is over the whole window: its center is the window's.
   expect(box && Math.abs(box.x + box.width / 2 - 640)).toBeLessThan(2);
 });
 

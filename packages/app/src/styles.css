@@ -3,6 +3,7 @@
 @import "./grid/grid.css";
 @import "./shell/shell.css";
 @import "./shell/inspector.css";
+@import "./shell/start.css";
 @import "./collections/collections.css";
 @import "./palette/palette.css";
 @import "./rediscover/rediscover.css";

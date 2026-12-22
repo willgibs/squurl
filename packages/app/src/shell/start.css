@@ -1,0 +1,243 @@
+/* The start (Start.tsx): what an empty library shows, and how it gives way to the first pictures
+   (useStart.tsx). Unlayered, as shell.css. */
+
+.sq-shell-start {
+  /* The words stand over this much of the window; the pictures take the rest. */
+  --sq-start-foot: 57.5%;
+
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  outline: none;
+}
+/* The whole window, with the sidebar away. */
+.sq-shell-start[data-whole] {
+  left: calc(var(--sq-grid-gutter) - var(--sq-grid-left));
+}
+@media (max-width: 895px) {
+  .sq-shell-start {
+    --sq-start-foot: 60%;
+  }
+}
+
+/* The window drags by its top, up to Add. */
+.sq-shell-start-drag {
+  position: absolute;
+  top: 0;
+  right: 160px;
+  left: 0;
+  height: calc(2 * var(--sq-toolbar-top) + var(--sq-control-lg));
+}
+.sq-shell-start:not([data-whole]) > .sq-shell-start-drag {
+  display: none;
+}
+
+/* ------------------------------------------------------------------- words */
+
+/* In the middle of their part, and never further than 130 px from the pictures under them. */
+.sq-shell-start-words {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0 var(--sq-space-6);
+  text-align: center;
+  pointer-events: none;
+}
+.sq-shell-start[data-samples] > .sq-shell-start-words {
+  bottom: auto;
+  height: var(--sq-start-foot);
+}
+.sq-shell-start-words::before,
+.sq-shell-start-words::after {
+  content: "";
+  flex: 1 1 0;
+}
+.sq-shell-start[data-samples] > .sq-shell-start-words::after {
+  max-height: 130px;
+}
+.sq-shell-start-words > * {
+  pointer-events: auto;
+}
+.sq-shell-start-mark {
+  display: flex;
+}
+.sq-shell-start-title {
+  margin: 18px 0 0;
+  font: var(--sq-type-display);
+  letter-spacing: var(--sq-type-display-tracking);
+}
+.sq-shell-start-text {
+  margin: 8px 0 0;
+  font: 400 15px / 22px var(--sq-font-ui);
+  color: var(--sq-text-secondary);
+}
+.sq-shell-start-ways {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 20px;
+}
+
+/* ---------------------------------------------------------------- pictures */
+
+.sq-shell-start-band {
+  position: absolute;
+  top: var(--sq-start-foot);
+  right: var(--sq-grid-gutter);
+  bottom: 0;
+  left: var(--sq-grid-gutter);
+}
+.sq-shell-start-band:not([data-up]) {
+  visibility: hidden;
+}
+.sq-shell-start-picture {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: var(--sq-radius-card);
+  box-shadow: var(--sq-card-shadow);
+}
+.sq-shell-start-picture > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  object-fit: cover;
+}
+.sq-shell-start-try {
+  position: absolute;
+  bottom: 28px;
+  left: 50%;
+  translate: -50% 0;
+}
+
+/* --------------------------------------------------------- coming and going */
+
+/* What comes next is laid out and drawn behind the start, in its place, and shows with it gone. */
+.sq-shell[data-start] .sq-shell-grid {
+  visibility: hidden;
+}
+.sq-shell[data-start] .sq-shell-grid .sq-grid-card > img {
+  transition: none;
+}
+
+/* The start's own parts leave at once, over what takes their place. */
+.sq-shell-start[data-saved] > .sq-shell-start-try,
+.sq-shell-start[data-exit] > .sq-shell-start-words,
+.sq-shell-start[data-exit] > .sq-shell-start-try,
+.sq-shell-start[data-exit="leave"] > .sq-shell-start-band {
+  animation: sq-start-out 120ms var(--sq-ease-standard) both;
+}
+/* The grid's own cards are where these were. While they rise the start keeps its place over them, so
+   the second press of a double one opens no card; after a save, a press reaches what is there. */
+.sq-shell-start[data-exit="lift"] > .sq-shell-start-band {
+  visibility: hidden;
+}
+.sq-shell-start[data-exit]:not([data-exit="lift"]) {
+  pointer-events: none;
+}
+/* A first save: the samples go back down. */
+.sq-shell-start[data-exit="land"] > .sq-shell-start-band {
+  animation: sq-start-down 340ms cubic-bezier(0.4, 0, 0.9, 0.5) both;
+}
+/* The very first (useStart.tsx, FIRST_SAVE): the words give way to it, the samples leave it alone. */
+.sq-shell-start[data-first][data-exit="land"] > .sq-shell-start-words {
+  animation-duration: 180ms;
+}
+.sq-shell-start[data-first][data-exit="land"] > .sq-shell-start-band {
+  animation-duration: 460ms;
+}
+@keyframes sq-start-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes sq-start-down {
+  to {
+    transform: translateY(100%);
+  }
+}
+
+/* The sidebar and the toolbar are away; Add stays where it is (ShellToolbar's `addOnly`). */
+.sq-shell[data-start="whole"] > .sq-shell-rail,
+.sq-shell[data-start="whole"] > .sq-shell-rail-hidden,
+.sq-shell[data-start="whole"] .sq-shell-toolbar > :not(:last-child) {
+  visibility: hidden;
+}
+.sq-shell[data-start-gone] > .sq-shell-rail,
+.sq-shell[data-start-gone] > .sq-shell-rail-hidden,
+.sq-shell[data-start-gone] .sq-shell-toolbar > :not(:last-child) {
+  animation: sq-start-arrive var(--sq-start-arrive, 220ms) var(--sq-ease-standard)
+    var(--sq-start-wait, 140ms) both;
+}
+/* The very first save travels first, and the window arrives round it. */
+.sq-shell[data-start-gone="first-save"] {
+  --sq-start-arrive: 360ms;
+  --sq-start-wait: 500ms;
+}
+/* The capsule opens to the left from Add, and what it holds comes in with the rest. */
+.sq-shell[data-start-gone] .sq-toolbar-actions > .sq-icon-button:not(.sq-shell-agents-button),
+.sq-shell[data-start-gone] .sq-toolbar-actions > .sq-divider-v {
+  /* The icons are never drawn over each other while there is little room. */
+  overflow: clip;
+  animation:
+    sq-start-arrive var(--sq-start-arrive, 220ms) var(--sq-ease-standard)
+    var(--sq-start-wait, 140ms) both,
+    sq-start-open 300ms var(--sq-ease-travel) var(--sq-start-wait, 140ms) both;
+}
+/* Hidden until it begins, so a press never reaches what cannot be seen. */
+@keyframes sq-start-arrive {
+  from {
+    visibility: hidden;
+    opacity: 0;
+  }
+}
+@keyframes sq-start-open {
+  from {
+    width: 0;
+    margin-inline: -1px;
+  }
+}
+/* It came back: they leave before it. */
+.sq-shell[data-start-back] > .sq-shell-rail,
+.sq-shell[data-start-back] > .sq-shell-rail-hidden,
+.sq-shell[data-start-back] .sq-shell-toolbar > :not(:last-child) {
+  animation: sq-start-leave 160ms var(--sq-ease-standard);
+}
+.sq-shell[data-start-back] .sq-shell-start:not([data-exit]) > .sq-shell-start-words,
+.sq-shell[data-start-back] .sq-shell-start:not([data-exit]) > .sq-shell-start-try {
+  animation: sq-start-arrive 220ms var(--sq-ease-standard) 100ms both;
+}
+@keyframes sq-start-leave {
+  from {
+    visibility: visible;
+    opacity: 1;
+  }
+  to {
+    visibility: visible;
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sq-shell-start[data-exit="land"][data-exit] > .sq-shell-start-band {
+    animation-name: sq-start-out;
+    animation-duration: var(--sq-dur-reduced);
+  }
+  .sq-shell[data-start-gone] {
+    --sq-start-arrive: var(--sq-dur-reduced);
+    --sq-start-wait: 0s;
+  }
+  .sq-shell[data-start-gone] .sq-toolbar-actions > :is(.sq-icon-button, .sq-divider-v) {
+    animation-name: sq-start-arrive;
+    animation-duration: var(--sq-dur-reduced);
+  }
+}
+
+/* A drop anywhere in the window is a first save: its edge goes around the whole of it. */
+.sq-shell[data-start="whole"] > .sq-shell-drop-edge {
+  inset: 8px;
+}
