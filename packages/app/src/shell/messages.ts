@@ -11,6 +11,10 @@ import { tagName } from "./labels.ts";
 export const plural = (n: number, one: string, many = `${one}s`): string =>
   `${n.toLocaleString()} ${n === 1 ? one : many}`;
 
+/** What a collection's page shows: "16 items", or "3 of 16 items" while a search narrows it. */
+export const itemsShown = (whole: number, found: number | null = null): string =>
+  found === null ? plural(whole, "item") : `${found.toLocaleString()} of ${plural(whole, "item")}`;
+
 const REASONS: Record<AddReport["failed"][number]["reason"], [one: string, many: string]> = {
   too_large: ["it is larger than 20 MB", "they are larger than 20 MB"],
   unsupported: ["only images and videos can be added", "only images and videos can be added"],

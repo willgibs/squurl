@@ -404,6 +404,12 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
     return () => ctl.batch(() => ctl.setSource(null));
   }, [ctl, props.source]);
 
+  // The one option that may change while the grid is up: the head over it can grow and shrink.
+  const paddingTop = props.options?.paddingTop;
+  useLayoutEffect(() => {
+    ctl.batch(() => ctl.setPaddingTop(paddingTop));
+  }, [ctl, paddingTop]);
+
   // One layout for a change of count, of the plain height (a change of card size brings both) and
   // of the missing files, which leave their picture's height.
   const plainHeight = props.plainHeight ?? 0;

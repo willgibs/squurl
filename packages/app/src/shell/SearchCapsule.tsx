@@ -78,7 +78,7 @@ export interface SearchConditions {
   catalog: Catalog;
   /** A collection's mark (its four colors), as the rail shows it. */
   markOf(id: CollectionID): ReactNode;
-  /** The collection the search starts in, or null (w7). */
+  /** The collection the search starts in, or null (w7): the empty field names it. */
   scope: string | null;
   /** Removing the scope widens the same words and chips to the whole library. */
   onClearScope(): void;
@@ -718,8 +718,8 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
       ) : null}
       <SearchField
         label="Search this view"
-        // DERIVED: only text search exists in the core today, so the placeholder says so.
-        placeholder="Search by text"
+        // Beside its chip the collection is named already.
+        placeholder={p.scope === null || chipsShown ? "Search by text" : `Search ${p.scope}`}
         shortcut="⌘F"
         value={p.search}
         onValueChange={p.onSearch}

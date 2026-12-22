@@ -107,6 +107,7 @@ import { useAnnouncer } from "./Announcer.tsx";
 import { openAddress } from "./address.ts";
 import { useAppearance } from "./appearance.ts";
 import { arrivedWhileClosed, createArrivalRun, seenCounts } from "./arrivals.ts";
+import { CollectionHead, HEAD_ROOM } from "./CollectionHead.tsx";
 import { CollectionLineContent, useCollectionMarks } from "./CollectionMark.tsx";
 import { cardWordsOf, plainHeight } from "./cardWords.tsx";
 import { copyPictures } from "./clipboard.ts";
@@ -250,8 +251,14 @@ const NO_COLLECTIONS: readonly Collection[] = [];
 const GRID_OPTIONS = { gap: GAP, padding: PAD, paddingTop: PAD_TOP };
 // A view's line under the toolbar: its 40 px box and an 8 px gap above the cards (board R11-2).
 const LINED_GRID_OPTIONS = { ...GRID_OPTIONS, paddingTop: PAD_TOP + 48 };
-const gridOptions = (line: boolean, pageRetryMs: number | undefined) => {
-  const options = line ? LINED_GRID_OPTIONS : GRID_OPTIONS;
+const gridOptions = (line: boolean, head: number | null, pageRetryMs: number | undefined) => {
+  // A collection's name, and the line under it, take the room they measure (CollectionHead).
+  const options =
+    head !== null
+      ? { ...GRID_OPTIONS, paddingTop: head }
+      : line
+        ? LINED_GRID_OPTIONS
+        : GRID_OPTIONS;
   return pageRetryMs === undefined ? options : { ...options, pageRetryMs };
 };
 
@@ -2459,6 +2466,7 @@ export function Shell({
   }, []);
   onViewRef.current = onView;
   const openCollection = useCallback((c: Collection) => onView(collectionView(c.id)), [onView]);
+  const [headRoom, setHeadRoom] = useState(HEAD_ROOM);
   const openTag = useCallback((t: Tag) => onView(tagView(t.id)), [onView]);
   // Round 11, board 3, w9: the palette carries the toolbar's search over and runs its own.
   const paletteSearch = useMemo(
@@ -2743,14 +2751,7 @@ export function Shell({
     host.firstFrame,
   );
   const inTrash = mode === "library" && view === "trash";
-  const line =
-    mode === "library"
-      ? inTrash
-        ? TRASH_LINE
-        : collection && changed.line
-          ? "agent"
-          : viewLine(view)
-      : null;
+  const line = mode === "library" ? (inTrash ? TRASH_LINE : viewLine(view)) : null;
   // Board R11-1: the Trash's line shows once its items have loaded, never in the empty Trash
   // (w7); its Empty Trash… is there whenever the Trash holds anything (also while searching or
   // showing some kinds, when the grid's total is not the Trash's).
@@ -2777,27 +2778,37 @@ export function Shell({
       >
         <main ref={area} className="sq-shell-grid-area">
           {/* Before the grid, so a screen reader meets the line before the cards it describes. */}
-          {line && lineShown ? (
+          {openC ? (
+            <CollectionHead
+              key={openC.id}
+              c={openC}
+              collections={snap?.collections ?? NO_COLLECTIONS}
+              total={status.state === "ready" && !error ? status.total : null}
+              narrowed={narrowed}
+              markOf={conditions.props.markOf}
+              onOpen={(c) => thenGrid(() => openCollection(c))}
+              area={area}
+              onRoom={setHeadRoom}
+            >
+              {changed.line ? (
+                <CollectionLineContent
+                  line={changed.line}
+                  only={
+                    changed.line.batch !== undefined &&
+                    batchOf(conditions.chips) === changed.line.batch.batchId
+                  }
+                  onShowOnly={(batch) => {
+                    // The button goes with the chip: focus goes to the grid, as after Undo.
+                    if (document.activeElement?.closest(".sq-shell-view-line")) focusGrid();
+                    clearChips(addCondition(chipsNow.current, batch));
+                  }}
+                />
+              ) : null}
+            </CollectionHead>
+          ) : line && lineShown ? (
             <ViewLine
               key={view}
-              text={
-                line === "agent" && changed.line ? (
-                  <CollectionLineContent
-                    line={changed.line}
-                    only={
-                      changed.line.batch !== undefined &&
-                      batchOf(conditions.chips) === changed.line.batch.batchId
-                    }
-                    onShowOnly={(batch) => {
-                      // The button goes with the chip: focus goes to the grid, as after Undo.
-                      if (document.activeElement?.closest(".sq-shell-view-line")) focusGrid();
-                      clearChips(addCondition(chipsNow.current, batch));
-                    }}
-                  />
-                ) : (
-                  line
-                )
-              }
+              text={line}
               area={area}
               action={
                 inTrash && trashCount > 0 ? (
@@ -2820,12 +2831,12 @@ export function Shell({
             <MasonryGrid<ItemID, Item>
               // The line's room is the grid's top inset, which is set when the grid is made; a
               // new grid for each swap of the samples starts at the top.
-              key={`${line ? "lined" : "plain"}:${generation}`}
+              key={`${openC ? "headed" : line ? "lined" : "plain"}:${generation}`}
               ref={grid}
               className="sq-shell-grid"
               source={gridSource}
               columns={columns}
-              options={gridOptions(!!line, pageRetryMs)}
+              options={gridOptions(!!line, openC ? headRoom : null, pageRetryMs)}
               imageOf={imageOf}
               labelOf={cardLabel}
               wordsOf={wordsOf}

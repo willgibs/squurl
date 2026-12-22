@@ -81,6 +81,30 @@ describe("GridController", () => {
     expect(heights()).toEqual([75, 100, 50, 100]);
   });
 
+  it("moves the cards with the room over a grid at its top, and holds them in a scrolled one", async () => {
+    const ctl = new GridController<number, { id: number }>({
+      columns: 2,
+      padding: 0,
+      gap: 0,
+      paddingTop: 64,
+    });
+    ctl.setViewport(200, 300);
+    const a = manualSource(40);
+    ctl.setSource(a.source);
+    await a.deliver(rowsFor(0, 40), null);
+    const top = (i: number) => ctl.viewportRect(i)?.y;
+    expect(top(0)).toBe(64);
+    ctl.setPaddingTop(156);
+    expect(top(0)).toBe(156);
+    ctl.handleScroll(500);
+    const was = top(8);
+    ctl.setPaddingTop(206);
+    expect(ctl.scrollTop).toBe(550);
+    expect(top(8)).toBe(was);
+    ctl.setPaddingTop(undefined);
+    expect(top(8)).toBe(was);
+  });
+
   it("tells the host when a new query clears the selection and focus", async () => {
     const ctl = new GridController<number, { id: number }>({ columns: 2, padding: 0, gap: 0 });
     const selections: Selection<number>[] = [];
