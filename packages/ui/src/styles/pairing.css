@@ -85,16 +85,13 @@
     width: 44px;
     height: 44px;
     border-radius: 11px;
-    background: #2b2b2e;
+    background: var(--sq-app-tile);
     color: #ffffff;
     font-size: 20px;
     font-weight: 600;
     line-height: 24px;
   }
   /* A command-line tool: the terminal glyph in place of an app icon. */
-  .sq-pairing-tile[data-kind="cli"] {
-    background: #3a3a3c;
-  }
   .sq-pairing-heading {
     display: flex;
     flex-direction: column;
