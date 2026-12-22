@@ -1,0 +1,66 @@
+import type { Collection, Item, ItemID, RGB24, Tag } from "@squurl/api/types";
+import type { CoreClient } from "@squurl/core-client";
+import type { ImageTextStore } from "@squurl/data";
+import { type ReactElement, useMemo } from "react";
+import { usePart } from "../lazy.ts";
+import type { SimilarSource } from "./InspectorSimilar.tsx";
+import type { MediaOf } from "./media.ts";
+import { inspectorPart } from "./parts.ts";
+import type { InspectorPlacing } from "./useInspectorPlace.ts";
+import type { SaveEdits } from "./useSaveEdits.ts";
+import type { Stage } from "./useStage.ts";
+
+export interface FocusInspectorProps extends SaveEdits {
+  client: CoreClient;
+  stage: Stage;
+  inspector: InspectorPlacing;
+  collections: readonly Collection[];
+  tags: readonly Tag[];
+  imageTexts: ImageTextStore | null | undefined;
+  mediaOf: MediaOf;
+  fileMissing: boolean;
+  onReveal: ((id: ItemID) => Promise<void>) | undefined;
+  /** The grid under a search for what is like this picture, or for a color of it. */
+  onMoreLike(id: ItemID): void;
+  onShowColor(color: RGB24): void;
+}
+
+/** What stands around the save in the focused view: the Inspector, for the save on the stage. */
+export function FocusInspector({
+  client,
+  stage,
+  inspector,
+  mediaOf,
+  onMoreLike,
+  ...given
+}: FocusInspectorProps): ReactElement | null {
+  const Inspector = usePart(inspectorPart);
+  const { show } = stage;
+  // The nearest pictures come from the library, not from the window's search.
+  const similar = useMemo<SimilarSource>(
+    () => ({
+      load: async (id) => {
+        const near = await client.call("items.similar", { id, limit: 4 });
+        if (near.rows.length === 0) return [];
+        const got = await client.call("items.get", { ids: near.rows.map((r) => r[0]) });
+        const byId = new Map(got.items.map((i) => [i.id, i]));
+        return near.rows.flatMap((r) => byId.get(r[0]) ?? []);
+      },
+      srcOf: (item: Item) => mediaOf(item, "card"),
+      onOpen: (item: Item) => show(item.id, item),
+      onMore: onMoreLike,
+    }),
+    [client, mediaOf, show, onMoreLike],
+  );
+  if (!stage.id || !Inspector) return null;
+  return (
+    <Inspector
+      {...given}
+      item={stage.item}
+      similar={similar}
+      onClose={stage.close}
+      id={inspector.id}
+      place={inspector.place}
+    />
+  );
+}

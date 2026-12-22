@@ -1,10 +1,10 @@
 import { type RefObject, useCallback, useId, useLayoutEffect, useRef, useState } from "react";
-import { type InspectorPlace, inspectorPlace } from "./inspectorPlace.ts";
+import { type InspectorPlace, inspectorPlace, pictureRoom } from "./inspectorPlace.ts";
 
 const BUTTON = ".sq-focus-inspector-button";
 
 /** The focused view's own width: the layer it fills, never the window. */
-export function focusViewWidth(root: HTMLElement | null): number {
+function focusViewWidth(root: HTMLElement | null): number {
   return root?.querySelector<HTMLElement>(".sq-morph")?.clientWidth ?? root?.clientWidth ?? 0;
 }
 
@@ -12,14 +12,17 @@ export interface InspectorPlacing {
   place: InspectorPlace;
   /** The Inspector's id, for the button's aria-controls. */
   id: string;
-  /** The place as of the latest render, for key handlers. */
-  current: RefObject<InspectorPlace>;
   /** Brings the Inspector over the picture or sends it aside; nothing while it is beside. */
   toggle(): void;
+  /**
+   * The room it will take from the picture as the view opens, for where an opening picture lands:
+   * asked before the view has opened, so measured there and then.
+   */
+  room(): number;
 }
 
 /**
- * Where the Inspector is in the focused view (round 15, option B). Under 832 it starts aside;
+ * Where the Inspector is in the focused view. Under 832 it starts aside;
  * crossing 832 either way, and opening the view again, start over: nothing is remembered. A step
  * to another save keeps it where it is.
  */
@@ -31,8 +34,6 @@ export function useInspectorPlace(
   const [narrow, setNarrow] = useState(false);
   const [over, setOver] = useState(false);
   const place: InspectorPlace = narrow ? (over ? "over" : "aside") : "beside";
-  const current = useRef(place);
-  current.current = place;
 
   useLayoutEffect(() => {
     const layer = root.current?.querySelector<HTMLElement>(".sq-morph");
@@ -68,9 +69,8 @@ export function useInspectorPlace(
   }, [place, id, button]);
 
   const toggle = useCallback(() => {
-    const at = current.current;
-    if (at === "beside") return;
-    if (at === "aside") {
+    if (place === "beside") return;
+    if (place === "aside") {
       panelNext.current = true;
       setOver(true);
       return;
@@ -78,7 +78,11 @@ export function useInspectorPlace(
     // Focus goes back to the button first, so the field it leaves saves before the panel hides.
     button()?.focus({ preventScroll: true });
     setOver(false);
-  }, [button]);
+  }, [place, button]);
+  const room = useCallback(
+    () => pictureRoom(inspectorPlace(focusViewWidth(root.current), false)),
+    [root],
+  );
 
-  return { place, id, current, toggle };
+  return { place, id, toggle, room };
 }

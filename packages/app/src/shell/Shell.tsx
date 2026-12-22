@@ -20,7 +20,6 @@ import {
   likeEnd,
   PartialChangeError,
   removeFromCollection,
-  removeTag,
   unreadColor,
   updateCollection,
   withOptimisticRemoval,
@@ -59,14 +58,11 @@ import { DRAG_OUT_MAX, dragOutSaves } from "../grid/drop.ts";
 import {
   DragStack,
   type DragStackHandle,
-  type FocusMorphHandle,
-  FocusMorphLayer,
   followDrop,
   type GridHandle,
   type ItemDragSession,
   type ItemDragStart,
   MasonryGrid,
-  neighbor,
   type Selection,
 } from "../grid/index.ts";
 import { TrashMenu } from "../grid/TrashMenu.tsx";
@@ -86,7 +82,6 @@ import { paletteCommands, usePaletteCommands } from "../palette/registry.ts";
 import { PREFERENCES, usePreference } from "../preferences.ts";
 import { type AgentsAtWorkOptions, useAgentsAtWork } from "./AgentsPopover.tsx";
 import { useAnnouncer } from "./Announcer.tsx";
-import { openAddress } from "./address.ts";
 import { useAppearance } from "./appearance.ts";
 import { CollectionHead, HEAD_ROOM } from "./CollectionHead.tsx";
 import { CollectionLineContent, useCollectionMarks } from "./CollectionMark.tsx";
@@ -105,13 +100,12 @@ import {
   placeDropLabel,
   withMissing,
 } from "./dropIn.ts";
-import type { FocusStageHandle, StagePage } from "./FocusStage.tsx";
+import { FocusInspector } from "./FocusInspector.tsx";
 import { firstScreen, useFirstFrame, waitingForRows } from "./firstFrame.ts";
 import { START_DROP, whichEmpty } from "./firstLaunch.ts";
-import { pageOf } from "./focusPage.ts";
 import { useLibrary } from "./hooks.ts";
-import type { SimilarSource } from "./InspectorSimilar.tsx";
-import { inspectorPlace, pictureRoom } from "./inspectorPlace.ts";
+import { pictureRoom } from "./inspectorPlace.ts";
+import { isTextField } from "./keys.ts";
 import { LikeEndLine } from "./LikeEnd.tsx";
 import { tagName as cleanTagName, itemLabel, itemName } from "./labels.ts";
 import { useMedia } from "./media.ts";
@@ -120,7 +114,6 @@ import {
   daysLeft,
   deletedForever,
   errorText,
-  FILE_MISSING_PANEL,
   foundWords,
   missingLabel,
   missingWords,
@@ -132,8 +125,7 @@ import {
 import { takeOpenedFiles } from "./opened.ts";
 import { useAppPlace } from "./PlaceNote.tsx";
 import { usePairingStore } from "./pairingStore.ts";
-import { focusStagePart, inspectorPart, pairingPromptPart, SHELL_PARTS } from "./parts.ts";
-import { playerOf } from "./player.ts";
+import { pairingPromptPart, SHELL_PARTS } from "./parts.ts";
 import { dropLabel, Rail, railDrop } from "./Rail.tsx";
 import { RailToggle } from "./RailToggle.tsx";
 import { useReadingNote } from "./ReadingNote.tsx";
@@ -141,6 +133,7 @@ import { type BarAction, SelectionBar } from "./SelectionBar.tsx";
 import type { SettingsProps } from "./Settings.tsx";
 import { SettingsPart } from "./SettingsPart.tsx";
 import { ShellToolbar } from "./ShellToolbar.tsx";
+import { StageLayer } from "./StageLayer.tsx";
 import {
   EmptyState,
   ErrorState,
@@ -151,10 +144,12 @@ import {
   ViewLine,
 } from "./States.tsx";
 import { showItemView } from "./show-item.ts";
+import { stageKey } from "./stageKeys.ts";
 import { onlyFirstReturn, type TrashAsk, TrashQuestion } from "./Trash.tsx";
 import { type UpdateNoteView, updatedToast, updateNote, useUpdateState } from "./updates.ts";
 import { useArrivalNotices } from "./useArrivalNotices.ts";
-import { focusViewWidth, useInspectorPlace } from "./useInspectorPlace.ts";
+import { useInputKind } from "./useInputKind.ts";
+import { useInspectorPlace } from "./useInspectorPlace.ts";
 import { useLibraryRows } from "./useLibraryRows.ts";
 import { useLibraryView } from "./useLibraryView.ts";
 import { useLikeChip } from "./useLikeChip.ts";
@@ -162,8 +157,11 @@ import { useFileCheck } from "./useMissingFiles.ts";
 import { usePictureCaptions } from "./usePictureCaptions.tsx";
 import { useReveal } from "./useReveal.ts";
 import { samplesHost, useRealCounts, useSampleLibrary } from "./useSampleLibrary.ts";
+import { useSaveEdits } from "./useSaveEdits.ts";
 import { NO_SEARCH, type SearchClockOptions, viewSearch } from "./useSearchConditions.tsx";
+import { throughGrid, useStage } from "./useStage.ts";
 import { useUndoLog } from "./useUndoLog.ts";
+import { useWholeWindow } from "./useWholeWindow.ts";
 import {
   collectionOf,
   collectionView,
@@ -178,7 +176,6 @@ import {
   type ViewId,
   viewLine,
 } from "./views.ts";
-import { openingRect, type Size } from "./zoom.ts";
 
 /** Where the shell starts; for stories, tests and deep links. */
 export interface InitialState {
@@ -239,9 +236,6 @@ const gridOptions = (line: boolean, head: number | null, pageRetryMs: number | u
   return pageRetryMs === undefined ? options : { ...options, pageRetryMs };
 };
 
-/** The window buttons' centers, from the window's top: on the toolbar's line, or the counter's. */
-const TOOLBAR_LINE = 32;
-const FOCUS_COUNTER_LINE = 32;
 /** Board R11-1 w1: a trashed card's hover caption, its days left, after the board's clock. */
 const trashCaption = (item: Item): string | null => daysLeft(item.trashedAt, Date.now());
 /** Board R13-2 w1: over the days, the agent that moved it there, after the agents' icon. */
@@ -263,15 +257,6 @@ const CLOCK = (
     <path d="M12 7.5V12l3 2" />
   </svg>
 );
-
-const isMeta = (e: KeyboardEvent) => e.metaKey || e.ctrlKey;
-
-const TEXT_FIELD = "input, textarea, [contenteditable='true'], [contenteditable='']";
-
-/** The event's target takes typing (a field), so keys and pastes belong to it. */
-function isTextField(target: EventTarget | null): boolean {
-  return !!(target as HTMLElement | null)?.closest?.(TEXT_FIELD);
-}
 
 function placeOf(view: ViewId): "library" | "hidden" | "trash" {
   return view === "trash" ? "trash" : view === "hidden" ? "hidden" : "library";
@@ -312,8 +297,6 @@ export function Shell({
   // One pairing store for the panel and for Settings, whose "Review Request" brings the panel up.
   const pairing = usePairingStore(real);
   const PairingPrompt = usePart(pairingPromptPart);
-  const FocusStage = usePart(focusStagePart);
-  const Inspector = usePart(inspectorPart);
   // The parts the first frame does not draw, fetched just after it; counted in the first loads.
   const partsHere = usePreload(SHELL_PARTS);
   const [size, setSize] = usePreference(PREFERENCES.cardSize);
@@ -357,41 +340,8 @@ export function Shell({
   });
   const pictureNotes = usePictureCaptions(client, located.query?.filter.text ?? "");
 
-  const morph = useRef<FocusMorphHandle<ItemID>>(null);
-  const stage = useRef<FocusStageHandle>(null);
   const shellRoot = useRef<HTMLDivElement>(null);
-  // Which input came last, for the focus ring on a card. A press focuses its card from script, which
-  // browsers count as keyboard focus, so :focus-visible alone would ring a card only clicked. Kept
-  // here, not by the grid: a new grid (the samples opened, a mode changed) must know it too.
-  // Asked as focus lands, the same says whether the focused control was reached by keyboard:
-  // `:focus-visible` cannot, as the next key turns it on for a control that a click focused.
-  const focusByKey = useRef(false);
-  useEffect(() => {
-    const el = shellRoot.current;
-    if (!el) return;
-    const onPointer = () => {
-      el.dataset.byPointer = "";
-    };
-    const onKey = (e: KeyboardEvent) => {
-      // A modifier held for a click is still the pointer's.
-      if (!["Meta", "Shift", "Control", "Alt"].includes(e.key)) delete el.dataset.byPointer;
-    };
-    const onFocus = () => {
-      focusByKey.current = el.dataset.byPointer === undefined;
-    };
-    window.addEventListener("pointerdown", onPointer, { capture: true });
-    window.addEventListener("keydown", onKey, { capture: true });
-    window.addEventListener("focusin", onFocus);
-    return () => {
-      window.removeEventListener("focusin", onFocus);
-      window.removeEventListener("pointerdown", onPointer, { capture: true });
-      window.removeEventListener("keydown", onKey, { capture: true });
-    };
-  }, []);
-  // Set when the focused view opens; focus moves into it once it has rendered.
-  const focusDialog = useRef(false);
-  // Set by Rename… in the card's menu: the focused view opens with focus in the title field.
-  const renameNext = useRef(false);
+  const focusByKey = useInputKind(shellRoot);
   const fileInput = useRef<HTMLInputElement>(null);
   const area = useRef<HTMLElement>(null);
   // Opening an address and copying go through the host where it has commands for them.
@@ -496,24 +446,13 @@ export function Shell({
   // No library is open: the window takes no drop, no paste and no library key.
   const closed = useRef(false);
   closed.current = snap?.status === "error";
-  const [focusId, setFocusId] = useState<ItemID | null>(null);
-  // The window buttons sit on the toolbar's line while the rail is hidden (the board's 32: the
-  // toolbar's top plus half its height), and on the focused view's counter line while it is open
-  // (FX4 decision 12: its top, 12, plus half its 40); back to what was asked before as it closes.
-  const focusOpen = focusId !== null;
-  useEffect(() => {
-    setWindowButtons?.(focusOpen ? FOCUS_COUNTER_LINE : railHidden ? TOOLBAR_LINE : null);
-  }, [setWindowButtons, railHidden, focusOpen]);
-  const [focusItem, setFocusItem] = useState<Item | null>(null);
-  // Under 832 the Inspector is aside and the picture takes the focused view (round 15, B).
+  // The focused view: one save on the stage, stepping through the grid behind it.
+  const behind = useMemo(() => throughGrid(grid), []);
+  const stage = useStage({ client, store, grid, way: behind, mediaOf, size, files, announce });
+  const { id: focusId, shown: focusShown, open: onOpen, close: closeFocus } = stage;
+  // Under 832 the Inspector is aside and the picture takes the focused view.
   const inspector = useInspectorPlace(shellRoot, focusId !== null);
-  const { current: inspectorAt, toggle: toggleInspector } = inspector;
-  // The item the focused view shows, set at once (state lags a render). Answers for an item the
-  // person has already moved on from (J/K, close) are dropped.
-  const focusShown = useRef<ItemID | null>(null);
-  const takeFocusItem = useCallback((id: ItemID, item: Item | null) => {
-    if (focusShown.current === id) setFocusItem(item);
-  }, []);
+  useWholeWindow({ shell: shellRoot, open: focusId !== null, railHidden, setWindowButtons });
 
   // Columns follow the grid width and the chosen card size (the area remounts with the mode).
   // biome-ignore lint/correctness/useExhaustiveDependencies: re-measured when the mode changes.
@@ -526,18 +465,6 @@ export function Shell({
     ro.observe(el);
     return () => ro.disconnect();
   }, [size, mode]);
-
-  // The save shown is read again when a change may have touched it.
-  useEffect(() => {
-    if (!store || !focusId) return;
-    return store.onItemsChanged((change) => {
-      if (!change.truncated && !change.itemIds.includes(focusId)) return;
-      void client.call("items.get", { ids: [focusId] }).then(
-        (r) => takeFocusItem(focusId, r.items[0] ?? null),
-        () => {},
-      );
-    });
-  }, [store, client, focusId, takeFocusItem]);
 
   // Test hook.
   useEffect(() => {
@@ -1187,111 +1114,16 @@ export function Shell({
 
   // -------------------------------------------------------------- focus view
 
-  const recordOf = useCallback(
-    (id: ItemID): Item | undefined => grid.current?.controller.records?.get(id),
-    [],
-  );
-
-  const [pictureFailed, setPictureFailed] = useState<ItemID | null>(null);
-  const showFocusNow = useCallback(
-    (id: ItemID, how: "open" | "go", rec: Item) => {
-      // The card's image stands in if the focus image cannot be shown.
-      const card = mediaOf(rec, "card", size);
-      // A missing file has no full size to ask for (lane MF1): the card's image stands in.
-      const gone = missingNow(id);
-      const src = (gone ? card : mediaOf(rec, "focus")) ?? card ?? "";
-      files()?.want([rec]);
-      // A save that opens as a page (lane KC2) has no picture to fly: it opens without the flight.
-      const still = !gone && pageOf(rec, !card || !!grid.current?.showsWords(id)) !== null;
-      if (how === "open") morph.current?.open(id, src, card, still);
-      else morph.current?.go(id, src, card, still);
-      focusShown.current = id;
-      // A picture that failed once is asked for again each time its save opens.
-      setPictureFailed(null);
-      setFocusId(id);
-      setFocusItem(rec);
-      // Opening moves focus into the dialog, which reads its name; a step (J/K) does not.
-      if (how === "open") focusDialog.current = true;
-      else announce(itemLabel(rec));
-      void client.call("items.get", { ids: [id] }).then(
-        (r) => takeFocusItem(id, r.items[0] ?? null),
-        () => {},
-      );
-    },
-    [client, mediaOf, takeFocusItem, announce, size, files, missingNow],
-  );
-  // An open or a step asked for before the save's record or the view's parts are here (a card
-  // double-clicked as it arrives, an open in the first moment after launch): the view waits for
-  // them and then opens on the save, so it is never empty. A later open or step, or a close,
-  // replaces the wait; a save that left the grid meanwhile, or is gone, opens nothing.
-  const waiting = useRef<ItemID | null>(null);
-  const showFocus = useCallback(
-    (id: ItemID, how: "open" | "go", known?: Item) => {
-      const rec = known ?? recordOf(id);
-      if (rec && focusStagePart.ready() && inspectorPart.ready()) {
-        waiting.current = null;
-        showFocusNow(id, how, rec);
-        return;
-      }
-      if (waiting.current === id) return;
-      waiting.current = id;
-      const item = rec
-        ? Promise.resolve(rec)
-        : client.call("items.get", { ids: [id] }).then((r) => r.items[0]);
-      void Promise.all([item, focusStagePart.load(), inspectorPart.load()]).then(
-        ([got]) => {
-          if (waiting.current !== id) return;
-          waiting.current = null;
-          if (!got || (!known && (grid.current?.controller.rows.indexOf(id) ?? -1) < 0)) return;
-          // A step whose view closed meanwhile goes nowhere.
-          if (how === "go" && !focusShown.current) return;
-          showFocusNow(id, how, got);
-        },
-        () => {
-          if (waiting.current === id) waiting.current = null;
-        },
-      );
-    },
-    [client, recordOf, showFocusNow],
-  );
-
   // A card's picture failed: its file may have gone since it was asked about. The card shows its
-  // mark as soon as the core says so, with no check of every file at launch (lane FC1).
+  // mark as soon as the core says so, with no check of every file at launch.
   const onCardFailed = useCallback(
     (id: ItemID) => {
-      const rec = recordOf(id);
+      const rec = grid.current?.controller.records?.get(id);
       if (rec) files()?.failed([rec]);
     },
-    [recordOf, files],
+    [files],
   );
 
-  // Focus that was in the focused view (or nowhere) goes back to the grid once the card is back
-  // in place: the card is hidden while the image flies, and a hidden card cannot take focus.
-  const refocusGrid = useRef(false);
-  // The focused view is a modal dialog: focus moves in once it is named, then everything behind
-  // it goes inert (in that order: inert on an ancestor of the focused card drops focus to the
-  // body). The selection bar keeps its own inert prop. Toasts stay reachable.
-  useLayoutEffect(() => {
-    if (focusId && focusDialog.current) {
-      focusDialog.current = false;
-      // Rename… in the card's menu: the Inspector's title, its text selected.
-      const title = renameNext.current
-        ? shellRoot.current?.querySelector<HTMLTextAreaElement>(".sq-shell-inspector-title")
-        : null;
-      renameNext.current = false;
-      if (title) {
-        title.focus();
-        title.select();
-      } else morph.current?.focus();
-    }
-    const root = shellRoot.current;
-    if (!root) return;
-    for (const el of root.querySelectorAll<HTMLElement>(
-      ":scope > .sq-shell-grid-area, :scope > .sq-shell-rail, :scope > .sq-shell-toolbar-wrap",
-    )) {
-      el.inert = focusId !== null;
-    }
-  }, [focusId]);
   // No library is open: the rail's views take no click and no focus (drawn disabled in CSS).
   const noLibrary = snap?.status === "error";
   useLayoutEffect(() => {
@@ -1300,92 +1132,33 @@ export function Shell({
     );
     if (nav) nav.inert = noLibrary;
   }, [noLibrary]);
-  const closeFocus = useCallback(() => {
-    waiting.current = null;
-    const a = document.activeElement;
-    refocusGrid.current = !a || a === document.body || !!a.closest(".sq-morph");
-    morph.current?.close();
-    focusShown.current = null;
-    setFocusId(null);
-  }, []);
-
-  const onOpen = useCallback((id: ItemID) => showFocus(id, "open"), [showFocus]);
-
-  // A missing file in the focused view (lane MF1): its picture faded and gray, and a full size
-  // that fails to load asks about the file again.
-  const focusMissing = focusId !== null && missingIds.has(focusId);
-  useLayoutEffect(() => {
-    if (focusId) morph.current?.image?.toggleAttribute("data-missing", focusMissing);
-  }, [focusId, focusMissing]);
-  // The focused picture failed for good (lane KC2): the focus address and then the card's. A link
-  // or a file then opens as its page. Looked at once the event is over: by then the morph's own
-  // handler has asked for the card's address, and an image still loading is not complete.
-  useEffect(() => {
-    const img = focusId ? morph.current?.image : null;
-    const failed = () => {
-      const id = focusShown.current;
-      if (id) refused([id]);
-      setTimeout(() => {
-        if (!img?.complete || img.naturalWidth > 0 || img.onerror !== null) return;
-        if (id && focusShown.current === id) setPictureFailed(id);
-      });
-    };
-    img?.addEventListener("error", failed);
-    return () => img?.removeEventListener("error", failed);
-  }, [focusId, refused]);
-  // Found again (MF0 put it back when the same file was added): said once, with no Undo, and the
-  // focused view shows its full size.
+  // Files found again (the same files were added): said once, with no Undo.
   useEffect(
-    () =>
-      fileCheck.own?.onFound((ids) => {
-        toast(foundWords(ids.length));
-        const id = focusShown.current;
-        const rec = id && ids.includes(id) ? recordOf(id) : undefined;
-        const full = rec && mediaOf(rec, "focus");
-        const img = morph.current?.image;
-        if (img && full) img.src = full;
-      }),
-    [fileCheck.own, toast, recordOf, mediaOf],
+    () => fileCheck.own?.onFound((ids) => toast(foundWords(ids.length))),
+    [fileCheck.own, toast],
   );
-  const trashFocused = useCallback(() => {
-    const id = focusShown.current;
+  const trashFocused = () => {
+    const id = focusShown();
     if (!id) return;
     closeFocus();
     void act({ kind: "trash" }, [id]);
-  }, [closeFocus, act]);
+  };
 
-  // More like this, from the card's menu or the Inspector: the grid shows the pictures nearest
-  // to this one as a search, with a "Like" chip (one at a time; asking again replaces it).
+  // From the card's menu or the Inspector: the grid shows what is like this picture, or of this
+  // color, as a search with one chip for it.
   const moreLike = useCallback(
     (id: ItemID) => {
-      if (focusShown.current) closeFocus();
+      if (focusShown()) closeFocus();
       showLike(id);
     },
-    [closeFocus, showLike],
+    [focusShown, closeFocus, showLike],
   );
-  // "Show Items of This Color" from the Inspector's palette (round 14): the grid under that chip.
   const showColor = useCallback(
     (color: RGB24) => {
-      if (focusShown.current) closeFocus();
+      if (focusShown()) closeFocus();
       showColorChip(color);
     },
-    [closeFocus, showColorChip],
-  );
-  // The Inspector's four nearest (decision 3): the library, not the window's search.
-  const similarSection = useMemo<SimilarSource>(
-    () => ({
-      load: async (id) => {
-        const near = await client.call("items.similar", { id, limit: 4 });
-        if (near.rows.length === 0) return [];
-        const got = await client.call("items.get", { ids: near.rows.map((r) => r[0]) });
-        const byId = new Map(got.items.map((i) => [i.id, i]));
-        return near.rows.flatMap((r) => byId.get(r[0]) ?? []);
-      },
-      srcOf: (item) => mediaOf(item, "card"),
-      onOpen: (item) => showFocus(item.id, "go", item),
-      onMore: moreLike,
-    }),
-    [client, mediaOf, showFocus, moreLike],
+    [focusShown, closeFocus, showColorChip],
   );
 
   const quickLook = useRef(false);
@@ -1412,10 +1185,7 @@ export function Shell({
   const menuActions = useMemo<ItemMenuActions>(
     () => ({
       open: onOpen,
-      rename: (id) => {
-        renameNext.current = true;
-        onOpen(id);
-      },
+      rename: (id) => onOpen(id, "rename"),
       selectedIds: () => selectedIds().slice(0, AT_ONCE),
       records: recordsFor,
       ...(host.quickLook ? { quickLook: openQuickLook } : {}),
@@ -1487,45 +1257,11 @@ export function Shell({
     ],
   );
 
-  // A save with no picture opens as what it is (lane KC2): a note as a page, a link as a card, a
-  // file as a panel. A missing file keeps MF1's panel, which wins over every page.
-  const focusPage = focusItem
-    ? pageOf(
-        focusItem,
-        !mediaOf(focusItem, "card", size) ||
-          pictureFailed === focusItem.id ||
-          !!grid.current?.showsWords(focusItem.id),
-      )
-    : null;
-  const pageOpen = menuActions.openFile;
-  const pageApp = menuActions.defaultApp;
-  const pageFile = useMemo(
-    () =>
-      focusId
-        ? {
-            open: pageOpen && (() => pageOpen(focusId)),
-            app: pageApp && (() => pageApp(focusId)),
-            reveal: onReveal && (() => void onReveal(focusId)),
-          }
-        : {},
-    [focusId, pageOpen, pageApp, onReveal],
-  );
-  // A save that became a page after it opened (its picture failed for good) steps and closes as
-  // a page does, its card in place, never a blank place under a picture that is not there.
-  const asPage = focusPage !== null && !focusMissing;
-  useLayoutEffect(() => {
-    if (focusId && asPage) morph.current?.standStill();
-  }, [focusId, asPage]);
-  const stagePage: StagePage | undefined =
-    focusPage && !focusMissing
-      ? { page: focusPage, file: pageFile, onOpenLink: openAddress }
-      : undefined;
-
   const { openSave, showOwn, onLoaded } = useReveal({
     view: located,
     grid,
     samples,
-    open: (id) => showFocus(id, focusShown.current ? "go" : "open"),
+    open: stage.show,
   });
 
   useArrivalNotices({
@@ -1583,108 +1319,19 @@ export function Shell({
   }, [generation]);
 
   const { startCreate } = collections;
-  // The focused view steps through the view behind: J/K and the arrows, ‹ › and the edge arrows.
-  const step = useCallback(
-    (dir: 1 | -1 | "up" | "down") => {
-      const ctl = grid.current?.controller;
-      // From the save a step still waits for, so a held key walks on while records arrive.
-      const id = state.current.focusId && (waiting.current ?? state.current.focusId);
-      if (!ctl || !id) return;
-      const at = ctl.rows.indexOf(id);
-      if (at < 0) return;
-      const next =
-        typeof dir === "number"
-          ? Math.max(0, Math.min(ctl.rows.count - 1, at + dir))
-          : neighbor(ctl.layout, at, dir);
-      if (next === at || next < 0) return;
-      ctl.setFocus(next);
-      showFocus(ctl.rows.idAt(next), "go");
-    },
-    [showFocus],
+  const stageOpen = focusId !== null;
+  const onStageKey = useEffectEvent((e: KeyboardEvent) =>
+    stageKey(e, { stage, inspector, focusByKey }),
   );
   useEffect(() => {
-    // Capture: the focused view and Quick Look take keys before the grid sees them.
+    // Capture: the stage and Quick Look take keys before the grid sees them.
     const onCapture = (e: KeyboardEvent) => {
       if (modalOpen()) return;
-      const t = e.target as HTMLElement;
-      const typing = isTextField(t);
-      if (state.current.focusId) {
-        // Cmd+I brings the Inspector over the picture and sends it away, under 832 only, from
-        // anywhere in the view (a field left in the Inspector saves as leaving does).
-        if (
-          isMeta(e) &&
-          !e.shiftKey &&
-          !e.altKey &&
-          e.key.toLowerCase() === "i" &&
-          inspectorAt.current !== "beside"
-        ) {
-          e.preventDefault();
-          e.stopPropagation();
-          toggleInspector();
-          return;
-        }
-        if (typing) return;
-        // A menu, list or dialog opened inside the focused view keeps its keys: the arrows move
-        // in it, Return chooses, and Escape closes it before the view.
-        if (t.closest?.("[role='menu'], [role='listbox'], [role='dialog']:not(.sq-morph)")) return;
-        // An open menu has the keys even before focus has moved into it (it moves a frame late).
-        if (document.querySelector("[role='menu']:not([hidden])")) return;
-        // Space presses the button or link reached by keyboard, and closes the view from anywhere
-        // else: after a click too, which can leave the focus on a button.
-        const control = e.key === " " ? t.closest?.<HTMLElement>("button, a[href]") : null;
-        if (control && focusByKey.current) {
-          // A browser presses a button itself, once the key is up, but never a link.
-          if (control.tagName === "A") {
-            e.preventDefault();
-            if (!e.repeat) control.click();
-          }
-          return;
-        }
-        // Escape sends a brought-over Inspector away before the view's own Escape rules.
-        if (
-          e.key === "Escape" &&
-          inspectorAt.current === "over" &&
-          !isMeta(e) &&
-          !e.altKey &&
-          !e.shiftKey
-        ) {
-          e.preventDefault();
-          e.stopPropagation();
-          toggleInspector();
-          return;
-        }
-        // A slider (the video's time and volume) moves with ↑ and ↓, Home, End and the pages;
-        // ← and → still step items there, and Shift-← and Shift-→ move the video 5 seconds.
-        if (t.closest?.("[role='slider']") && /^(ArrowUp|ArrowDown|Page|Home$|End$)/.test(e.key))
-          return;
-        // Delete and Select All would act on the grid's selection, which is out of sight here.
-        if (e.key === "Backspace" || e.key === "Delete" || (isMeta(e) && e.key === "a")) {
-          e.preventDefault();
-          e.stopPropagation();
-          return;
-        }
-        // Zoom, moving a zoomed picture and Escape back to Fit come first.
-        if (stage.current?.key(e)) {
-          e.preventDefault();
-          e.stopPropagation();
-          return;
-        }
-        const keys: Record<string, 1 | -1 | "up" | "down"> = {
-          j: 1,
-          k: -1,
-          ArrowRight: 1,
-          ArrowLeft: -1,
-          ArrowDown: "down",
-          ArrowUp: "up",
-        };
-        const dir = keys[e.key];
-        if (e.key === "Escape" || e.key === " ") closeFocus();
-        else if (dir !== undefined && !e.metaKey && !e.ctrlKey) step(dir);
-        else return;
-        e.preventDefault();
-        e.stopPropagation();
+      if (stageOpen) {
+        onStageKey(e);
         return;
       }
+      const t = e.target as HTMLElement;
       // Space in the grid: Quick Look where the host has it (Enter still opens the focused view).
       if (e.key === " " && host.quickLook && t.closest?.(".sq-grid")) {
         e.preventDefault();
@@ -1791,16 +1438,13 @@ export function Shell({
       window.removeEventListener("keydown", onKey);
     };
   }, [
-    closeFocus,
+    stageOpen,
     host,
     runAction,
-    step,
     undo,
     startCreate,
     openQuickLook,
     copySelection,
-    inspectorAt,
-    toggleInspector,
     go,
     focusSearch,
   ]);
@@ -1851,7 +1495,7 @@ export function Shell({
         app: soleApp,
       },
       inspector: inspectorButton,
-      toggleInspector,
+      toggleInspector: inspector.toggle,
       order: () => located.order,
       alike: () => located.alike,
       closest: () => located.closest,
@@ -2023,84 +1667,14 @@ export function Shell({
     requestAnimationFrame(() => grid.current?.focus());
   }, []);
 
-  const onRename = useCallback(
-    async (title: string) => {
-      if (!focusId) return;
-      try {
-        const r = await client.call("items.update", {
-          id: focusId,
-          title: title === "" ? null : title,
-        });
-        takeFocusItem(r.item.id, r.item);
-        toast("Renamed", r.activityId ? [r.activityId] : []);
-      } catch (e) {
-        toast(`Could not rename: ${errorText(e)}`);
-        throw e;
-      }
-    },
-    [client, focusId, toast, takeFocusItem],
-  );
-  // The note is saved the way the title is: shown once the core has it, undoable from its toast.
-  const onNote = useCallback(
-    async (note: string | null) => {
-      if (!focusId) return;
-      try {
-        const r = await client.call("items.update", { id: focusId, note });
-        takeFocusItem(r.item.id, r.item);
-        toast(
-          note === null ? "Removed the note" : "Saved the note",
-          r.activityId ? [r.activityId] : [],
-        );
-      } catch (e) {
-        toast(`Could not save the note: ${errorText(e)}`);
-        throw e;
-      }
-    },
-    [client, focusId, toast, takeFocusItem],
-  );
-
-  // The Inspector's tag and collection edits: the same commands, toasts and Undo as the selection
-  // bar's, for the one item in view. The Inspector shows a change once the record is read again.
-  const inspectorEdits = useMemo(() => {
-    const run = async (action: BarAction, after?: () => Promise<unknown>) => {
-      const id = focusId;
-      if (!id) return;
-      let ok: boolean;
-      if (after) {
-        try {
-          await after();
-          ok = true;
-        } catch {
-          ok = false;
-        }
-      } else ok = await act(action, [id]);
-      const r = await client.call("items.get", { ids: [id] }).catch(() => null);
-      if (r) takeFocusItem(id, r.items[0] ?? null);
-      if (!ok) throw new Error("refused");
-    };
-    return {
-      addTag: (name: string) => run({ kind: "tag", name }),
-      removeTag: (tag: Item["tags"][number]) =>
-        run({ kind: "tag", name: tag.name }, async () => {
-          if (!focusId) return;
-          try {
-            const r = await removeTag(client, tag.id, [focusId]);
-            toast(`Removed the tag “${cleanTagName(tag)}”`, r.activityIds);
-          } catch (e) {
-            toast(`Could not remove the tag “${cleanTagName(tag)}”: ${errorText(e)}`);
-            throw e;
-          }
-        }),
-      addToCollection: (c: Collection) =>
-        run({ kind: "collection", id: c.id, name: displayName(c) }),
-      removeFromCollection: (c: Collection) =>
-        run({ kind: "uncollect", id: c.id, name: displayName(c) }),
-      newCollection: () => {
-        if (focusId) setNewFor([focusId]);
-      },
-      manageTags,
-    };
-  }, [act, client, focusId, takeFocusItem, toast, manageTags]);
+  const saveEdits = useSaveEdits({
+    client,
+    stage,
+    toast,
+    act,
+    newCollectionFor: setNewFor,
+    manageTags,
+  });
 
   // The card size goes with the address: a host may serve Large a larger file (the samples).
   const imageOf = useCallback((r: Item) => mediaOf(r, "card", size), [mediaOf, size]);
@@ -2108,31 +1682,6 @@ export function Shell({
   const wordsOf = useCallback(
     (r: Item) => cardWordsOf(r, size, missingIds.has(r.id)),
     [size, missingIds],
-  );
-  // The item's size as stated (0 by 0 when unknown; the zoom model sizes that itself, where the
-  // grid's natural size would make it a 1 px file).
-  const statedSize = useCallback((id: ItemID): Size => {
-    const rows = grid.current?.controller.rows;
-    const row = rows?.rows[rows.indexOf(id)];
-    return row ? { w: row[1], h: row[2] } : { w: 0, h: 0 };
-  }, []);
-  const morphOptions = useMemo(
-    () => ({
-      targetRect: (_n: { w: number; h: number }, vp: { w: number; h: number }, id: unknown) =>
-        openingRect(statedSize(id as ItemID), {
-          ...vp,
-          // The view opens with the Inspector beside from 832, else aside (round 15, B).
-          inspector: pictureRoom(inspectorPlace(focusViewWidth(shellRoot.current), false)),
-        }),
-      onSettled: (open: boolean) => {
-        if (open || !refocusGrid.current) return;
-        refocusGrid.current = false;
-        const a = document.activeElement;
-        // WebKit can leave focus on the hidden layer (or a field in it) rather than the body.
-        if (!a || a === document.body || a.closest(".sq-morph")) grid.current?.focus();
-      },
-    }),
-    [statedSize],
   );
   // The selection bar closed with focus on one of its buttons: focus goes back to the grid.
   const onBarFocusLeaving = useCallback(() => grid.current?.focus(), []);
@@ -2494,73 +2043,46 @@ export function Shell({
           onClose={() => setNewFor([])}
         />
         <DragStack ref={stack} />
-        <FocusMorphLayer<ItemID>
-          ref={morph}
-          host={() => grid.current?.morphHost() ?? null}
-          options={morphOptions}
-          label={focusItem ? itemLabel(focusItem) : "Item"}
-          open={focusId !== null}
-          onDismiss={closeFocus}
+        <StageLayer
+          stage={stage}
+          way={behind}
+          grid={grid}
+          mediaOf={mediaOf}
+          size={size}
+          files={fileCheck}
+          room={pictureRoom(inspector.place)}
+          openingRoom={inspector.room}
+          aside={
+            inspector.place === "beside"
+              ? undefined
+              : {
+                  over: inspector.place === "over",
+                  controls: inspector.id,
+                  onToggle: inspector.toggle,
+                }
+          }
+          openFile={menuActions.openFile}
+          defaultApp={menuActions.defaultApp}
+          onReveal={onReveal}
+          onNote={saveEdits.onNote}
+          onTrash={trashFocused}
+          announce={announce}
         >
-          {focusId && FocusStage ? (
-            <FocusStage
-              ref={stage}
-              itemKey={focusId}
-              natural={statedSize(focusId)}
-              overviewSrc={focusItem ? mediaOf(focusItem, "card") : undefined}
-              index={grid.current?.controller.rows.indexOf(focusId) ?? 0}
-              count={grid.current?.controller.rows.count ?? 1}
-              inspector={pictureRoom(inspector.place)}
-              inspectorAside={
-                inspector.place === "beside"
-                  ? undefined
-                  : {
-                      over: inspector.place === "over",
-                      controls: inspector.id,
-                      onToggle: toggleInspector,
-                    }
-              }
-              picture={() => morph.current}
-              onStep={step}
-              onDismiss={closeFocus}
-              player={
-                focusItem && !focusMissing
-                  ? playerOf(focusItem, mediaOf(focusItem, "play"), menuActions)
-                  : undefined
-              }
-              missing={
-                focusMissing ? { title: FILE_MISSING_PANEL, onTrash: trashFocused } : undefined
-              }
-              page={
-                stagePage && focusItem?.kind === "note"
-                  ? {
-                      ...stagePage,
-                      note: { text: focusItem.note ?? "", key: focusItem.id, onSave: onNote },
-                    }
-                  : stagePage
-              }
-              announce={announce}
-            />
-          ) : null}
-          {focusId && Inspector ? (
-            <Inspector
-              item={focusItem}
-              collections={snap?.collections ?? []}
-              onRename={onRename}
-              onNote={onNote}
-              tags={snap?.tags ?? []}
-              edits={inspectorEdits}
-              onReveal={onReveal}
-              fileMissing={focusMissing}
-              imageTexts={store?.imageTexts}
-              similar={similarSection}
-              onShowColor={showColor}
-              onClose={closeFocus}
-              id={inspector.id}
-              place={inspector.place}
-            />
-          ) : null}
-        </FocusMorphLayer>
+          <FocusInspector
+            {...saveEdits}
+            client={client}
+            stage={stage}
+            inspector={inspector}
+            collections={snap?.collections ?? []}
+            tags={snap?.tags ?? []}
+            imageTexts={store?.imageTexts}
+            mediaOf={mediaOf}
+            fileMissing={focusId !== null && missingIds.has(focusId)}
+            onReveal={onReveal}
+            onMoreLike={moreLike}
+            onShowColor={showColor}
+          />
+        </StageLayer>
         {dropping && starting && !dropping.over ? (
           <div className="sq-shell-drop-edge" aria-hidden="true" />
         ) : dropping ? (
@@ -2622,10 +2144,10 @@ export function Shell({
               focusSearch();
             },
             selectAll: () => grid.current?.controller.selectAll(),
-            hasFocused: () => !focusShown.current && (grid.current?.controller.focusIdx ?? -1) >= 0,
+            hasFocused: () => !focusShown() && (grid.current?.controller.focusIdx ?? -1) >= 0,
             openFocused: () => {
               const ctl = grid.current?.controller;
-              if (ctl && ctl.focusIdx >= 0) showFocus(ctl.rows.idAt(ctl.focusIdx), "open");
+              if (ctl && ctl.focusIdx >= 0) onOpen(ctl.rows.idAt(ctl.focusIdx));
             },
             samples: () => (samples.session ? "open" : samples.offered ? "closed" : null),
             toggleSamples: () => (samples.session ? samples.leave() : samples.open()),

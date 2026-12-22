@@ -1,0 +1,212 @@
+import type { Item, ItemID } from "@squurl/api/types";
+import {
+  type ReactElement,
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useMemo,
+} from "react";
+import { FocusMorphLayer, type GridHandle } from "../grid/index.ts";
+import type { MorphOptions } from "../grid/morph.ts";
+import { usePart } from "../lazy.ts";
+import { openAddress } from "./address.ts";
+import type { PageFile, PageNote } from "./FocusPage.tsx";
+import type { InspectorAside, StagePage } from "./FocusStage.tsx";
+import { pageOf } from "./focusPage.ts";
+import { itemLabel } from "./labels.ts";
+import type { MediaOf } from "./media.ts";
+import { FILE_MISSING_PANEL } from "./messages.ts";
+import { focusStagePart } from "./parts.ts";
+import { playerOf } from "./player.ts";
+import type { FileCheck } from "./useMissingFiles.ts";
+import type { Stage, Way } from "./useStage.ts";
+import type { CardSize } from "./views.ts";
+import { openingRect, type Size } from "./zoom.ts";
+
+export interface StageLayerProps {
+  stage: Stage;
+  way: Way;
+  grid: RefObject<GridHandle<ItemID, Item> | null>;
+  mediaOf: MediaOf;
+  size: CardSize;
+  files: FileCheck;
+  /** The room at the right that the picture leaves for what stands beside it. */
+  room: number;
+  /** That room as an opening picture will find it: asked before the stage has opened. Stable. */
+  openingRoom(): number;
+  aside: InspectorAside | undefined;
+  /** What the host can do with an original; each is absent where it cannot. */
+  openFile: ((id: ItemID) => void) | undefined;
+  defaultApp: ((id: ItemID) => Promise<string | null>) | undefined;
+  onReveal: ((id: ItemID) => Promise<void>) | undefined;
+  onNote: PageNote["onSave"];
+  /** Moves the save shown to the Trash, offered where its file is missing. */
+  onTrash(): void;
+  announce(text: string): void;
+  /** What stands around the save: the Inspector, in the focused view. */
+  children?: ReactNode;
+}
+
+/**
+ * The stage as it is drawn, the same for every way of showing one save: the picture and its flight
+ * from the card, its zoom and its player, a page in place of a picture, the panel for a missing
+ * file, and where the focus goes as it opens and closes.
+ */
+export function StageLayer(p: StageLayerProps): ReactElement {
+  const { stage, way, grid, mediaOf, files } = p;
+  const { id, item, morph, close, shown, setPictureFailed, takeLanding, takeReturn } = stage;
+  const FocusStage = usePart(focusStagePart);
+
+  // The focus goes in once the dialog has its name: to the title field, its text selected, for
+  // Rename… in the card's menu. What is behind goes inert after that (useWholeWindow.ts).
+  useLayoutEffect(() => {
+    const landing = id ? takeLanding() : null;
+    if (!landing) return;
+    const title =
+      landing === "title"
+        ? document.querySelector<HTMLTextAreaElement>(".sq-morph .sq-shell-inspector-title")
+        : null;
+    if (title) {
+      title.focus();
+      title.select();
+    } else morph.current?.focus();
+  }, [id, takeLanding, morph]);
+
+  // A missing file's picture is faded and gray.
+  const missing = id !== null && files.missing.has(id);
+  useLayoutEffect(() => {
+    if (id) morph.current?.image?.toggleAttribute("data-missing", missing);
+  }, [id, missing, morph]);
+
+  // The picture failed for good: the focus address and then the card's. Its file may have gone, so
+  // that is asked again. Looked at once the event is over: by then the morph's own handler has
+  // asked for the card's address, and an image still loading is not complete.
+  const { refused } = files;
+  useEffect(() => {
+    const img = id ? morph.current?.image : null;
+    const failed = () => {
+      const now = shown();
+      if (now) refused([now]);
+      setTimeout(() => {
+        if (!img?.complete || img.naturalWidth > 0 || img.onerror !== null) return;
+        if (now && shown() === now) setPictureFailed(now);
+      });
+    };
+    img?.addEventListener("error", failed);
+    return () => img?.removeEventListener("error", failed);
+  }, [id, morph, shown, refused, setPictureFailed]);
+
+  // Its file found again: the full size shows.
+  const showFull = useEffectEvent((ids: readonly ItemID[]) => {
+    const full = item && item.id === shown() && ids.includes(item.id) && mediaOf(item, "focus");
+    const img = morph.current?.image;
+    if (img && full) img.src = full;
+  });
+  const { own } = files;
+  useEffect(() => own?.onFound((ids) => showFull(ids)), [own]);
+
+  // A save with no picture opens as what it is: a note as a page, a link as a card, a file as a
+  // panel. A missing file's panel wins over every page.
+  const page =
+    item && !missing
+      ? pageOf(
+          item,
+          !mediaOf(item, "card", p.size) ||
+            stage.pictureFailed === item.id ||
+            !!grid.current?.showsWords(item.id),
+        )
+      : null;
+  const { openFile, defaultApp, onReveal } = p;
+  const file = useMemo<PageFile>(
+    () =>
+      id
+        ? {
+            open: openFile && (() => openFile(id)),
+            app: defaultApp && (() => defaultApp(id)),
+            reveal: onReveal && (() => void onReveal(id)),
+          }
+        : {},
+    [id, openFile, defaultApp, onReveal],
+  );
+  const stagePage: StagePage | undefined = page
+    ? {
+        page,
+        file,
+        onOpenLink: openAddress,
+        ...(item?.kind === "note"
+          ? { note: { text: item.note ?? "", key: item.id, onSave: p.onNote } }
+          : {}),
+      }
+    : undefined;
+  // A save that became a page after it opened steps and closes as a page does, its card in place,
+  // never a blank place under a picture that is not there.
+  const paged = page !== null;
+  useLayoutEffect(() => {
+    if (id && paged) morph.current?.standStill();
+  }, [id, paged, morph]);
+
+  // The item's size as stated: 0 by 0 when unknown, which the zoom model sizes itself (the grid's
+  // natural size would make it a 1 px file).
+  const statedSize = useCallback(
+    (of: ItemID): Size => {
+      const rows = grid.current?.controller.rows;
+      const row = rows?.rows[rows.indexOf(of)];
+      return row ? { w: row[1], h: row[2] } : { w: 0, h: 0 };
+    },
+    [grid],
+  );
+  // The flight keeps the options it was first given, so all of these must read what is so now.
+  const { openingRoom } = p;
+  const flight = useMemo<MorphOptions>(
+    () => ({
+      targetRect: (_natural, view, of) =>
+        openingRect(statedSize(of as ItemID), { ...view, inspector: openingRoom() }),
+      // The card is hidden while its image flies, and a hidden card cannot take the focus.
+      onSettled: (open) => {
+        if (open || !takeReturn()) return;
+        const a = document.activeElement;
+        // WebKit can leave the focus on the hidden layer (or a field in it), not the body.
+        if (!a || a === document.body || a.closest(".sq-morph")) grid.current?.focus();
+      },
+    }),
+    [statedSize, openingRoom, takeReturn, grid],
+  );
+
+  return (
+    <FocusMorphLayer<ItemID>
+      ref={morph}
+      host={() => grid.current?.morphHost() ?? null}
+      options={flight}
+      label={item ? itemLabel(item) : "Item"}
+      open={id !== null}
+      onDismiss={close}
+    >
+      {id && FocusStage ? (
+        <FocusStage
+          ref={stage.controls}
+          itemKey={id}
+          natural={statedSize(id)}
+          overviewSrc={item ? mediaOf(item, "card") : undefined}
+          {...way.place(id)}
+          inspector={p.room}
+          inspectorAside={p.aside}
+          picture={() => morph.current}
+          onStep={stage.step}
+          onDismiss={close}
+          player={
+            item && !missing
+              ? playerOf(item, mediaOf(item, "play"), { openFile, defaultApp })
+              : undefined
+          }
+          missing={missing ? { title: FILE_MISSING_PANEL, onTrash: p.onTrash } : undefined}
+          page={stagePage}
+          announce={p.announce}
+        />
+      ) : null}
+      {p.children}
+    </FocusMorphLayer>
+  );
+}
