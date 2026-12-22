@@ -83,14 +83,17 @@ function imageInput(url: string): AddUrlInput {
  * - link: the link's address, with no title (Chrome gives no link text, and the page's title
  *   would mislabel it), and the page it was found on as its source (address and title): since
  *   contract 0.5.0 a link item keeps its own address in `url` beside `sourceUrl`;
- * - page: the page's own address with its title, and itself as the source.
- * The extension sends no bytes and fetches nothing itself.
+ * - page: the page's own address with its title, itself as the source, and `picture`, when there
+ *   is one, as the picture of the page. An app older than contract 1.1.0 passes over it and saves
+ *   the link.
+ * The extension fetches nothing itself.
  */
 export function buildSave(
   kind: SaveKind,
   info: ClickInfo,
   tabTitle: unknown,
   id: string = nextRequestId(),
+  picture?: Picture,
 ): BuildResult {
   const raw = kind === "image" ? info.srcUrl : kind === "link" ? info.linkUrl : info.pageUrl;
   const target = cleanUrl(raw);
@@ -101,6 +104,7 @@ export function buildSave(
     kind === "image" ? imageInput(target.url) : { kind: "url", url: target.url };
   // A page is its own title. Images and links get none: Chrome gives no alt or link text.
   if (kind === "page" && title !== undefined) input.title = title;
+  if (kind === "page" && picture !== undefined) input.picture = { base64: picture.base64 };
   // Every save keeps the page it came from as its source. The page is context only: if its
   // address is unusable the save goes ahead without a source.
   const page = cleanUrl(info.pageUrl);

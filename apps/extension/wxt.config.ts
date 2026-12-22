@@ -44,11 +44,11 @@ export default defineConfig({
     // The solid mark on its tile, made from brand/kit/icon/ by `just icons` (public/icon/).
     icons: ICONS,
     action: { default_title: "Squurl", default_icon: ICONS },
-    // contextMenus: the three menu items. nativeMessaging: the host. activeTab: the title of the
-    // tab where the menu was just used, and nothing else. storage: only `storage.session`, the
-    // last save the popup explains (gone when the browser closes; no install warning). No host
-    // permissions or scripting: the extension never reads page content, and the app fetches what
-    // is saved.
+    // contextMenus: the three menu items. nativeMessaging: the host. activeTab: the address, title
+    // and picture of the tab where the menu was just used or the popup opened, and nothing else.
+    // storage: `storage.session`, the last save the popup explains (gone when the browser closes),
+    // and the one choice src/kept.ts keeps; no install warning. No host permissions or scripting:
+    // the extension runs nothing in a page, and the app fetches what is saved.
     permissions: ["activeTab", "contextMenus", "nativeMessaging", "storage"],
     ...(DEV_KEY_MODES.has(mode) ? { key: devKey() } : {}),
   }),

@@ -1,11 +1,18 @@
 // The popup: explains the badge from the last save and the connection kept in
 // `chrome.storage.session`. It builds its page with text nodes only (names and sites are text from
-// outside), makes no network request and fetches no picture: a capture's small picture is a
-// `data:` URL the worker made from the bytes it sent.
+// outside), makes no network request and fetches no picture: the small picture of a capture or a
+// saved page is a `data:` URL the worker made from the bytes it sent.
+import { addsPicture, keepAddsPicture } from "../../kept.ts";
 import { type LastSave, readSession, SESSION, type Session } from "../../last-save.ts";
 import { type Action, type TabKind, type View, viewFor } from "../../popup-view.ts";
 
 const byId = (id: string) => document.getElementById(id) as HTMLElement;
+/** Whether a saved page comes with a picture of what the tab shows; it holds for the menu too. */
+const withPicture = byId("with-picture");
+const isOn = () => withPicture.ariaChecked === "true";
+const turn = (on: boolean) => {
+  withPicture.ariaChecked = String(on);
+};
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, text = "", cls = "") {
   const node = document.createElement(tag);
@@ -43,7 +50,7 @@ function render(view: View, kind: string | undefined): void {
   if (view.row !== undefined) {
     const item = el("div", "", "it");
     // Never a saved picture's address (the browser must not fetch it again): a glyph for its
-    // kind, or a capture's own small picture, which is already here as a `data:` URL.
+    // kind, or the small picture of what the tab showed, which is already here as a `data:` URL.
     const th = el("span", "", "th");
     if (view.row.thumb !== undefined) {
       const img = el("img");
@@ -111,7 +118,11 @@ function show(session: Session): void {
   render(viewFor({ ...session, tab }), session.last?.kind);
 }
 
+/** The switch stands as it was left before anything is shown, whoever asks for it first. */
+const switchRead = addsPicture().then(turn);
+
 async function load(): Promise<void> {
+  await switchRead;
   show(readSession(await chrome.storage.session.get(Object.values(SESSION))));
 }
 
@@ -120,14 +131,17 @@ function kindOf(url: string | undefined): TabKind {
   return url !== undefined && /^https?:\/\//i.test(url) ? "web" : "other";
 }
 
-for (const [id, type] of [
-  ["save-page", "savePage"],
-  ["capture", "capture"],
-] as const) {
-  byId(id).addEventListener("click", (event) => {
-    if (event.detail <= 1) tell({ type });
-  });
-}
+byId("save-page").addEventListener("click", (event) => {
+  if (event.detail <= 1) tell({ type: "savePage", pictured: isOn() });
+});
+byId("capture").addEventListener("click", (event) => {
+  if (event.detail <= 1) tell({ type: "capture" });
+});
+withPicture.addEventListener("click", () => {
+  turn(!isOn());
+  // What could not be kept is not shown as if it were.
+  void keepAddsPicture(isOn()).catch(async () => turn(await addsPicture()));
+});
 
 // A held Return or Space repeats its key: only the first press may press a button.
 document.addEventListener(

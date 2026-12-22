@@ -29,7 +29,13 @@ export type FailReason =
  */
 export type State =
   | { kind: "idle" }
-  | { kind: "saved"; queued: boolean; item?: string | undefined }
+  | {
+      kind: "saved";
+      queued: boolean;
+      item?: string | undefined;
+      /** The app put the picture that came with the page on its link. */
+      picture?: true;
+    }
   | { kind: "problem"; reason: FailReason };
 
 export interface Badge {
@@ -228,9 +234,12 @@ export function stateFromSave(reply: unknown, id: string): State {
     // A duplicate is already in the library: from the user's side, it is saved.
     if (outcome["status"] === "added" || outcome["status"] === "duplicate") {
       const item = outcome["id"];
-      return typeof item === "string" && ITEM_ID_PATTERN.test(item)
-        ? { kind: "saved", queued: false, item }
-        : { kind: "saved", queued: false };
+      return {
+        kind: "saved",
+        queued: false,
+        ...(typeof item === "string" && ITEM_ID_PATTERN.test(item) && { item }),
+        ...(outcome["picture"] === "added" && { picture: true }),
+      };
     }
     if (outcome["status"] === "failed") {
       const error = outcome["error"];

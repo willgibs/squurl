@@ -40,6 +40,21 @@ features:
       - apps/extension/src/extension.test.ts
       - apps/extension/src/panel.test.ts
       - apps/extension/e2e/real-host.e2e.ts
+  - id: capture.page-picture
+    area: capture
+    does: "Save the page you are on in Chrome with a picture of what the tab shows, unless its switch is off. The page’s card, the focused view, boards, Sort and Rediscover show the picture, search finds the page by it, and Remove Picture takes it away. The address opens the page."
+    by_hand: "Save Page to Squurl from the right-click menu, in a person's own Chrome: no script opens Chrome's menu."
+    tests:
+      - apps/extension/src/page-picture.test.ts
+      - apps/extension/src/kept.test.ts
+      - apps/extension/e2e/real-host.e2e.ts
+      - packages/api/conformance/scenarios/110-link-picture.yaml
+      - native/Tests/SquurlStoreTests/LinkPictureTests.swift
+      - native/Tests/SquurlStoreTests/LinkPictureCopiesTests.swift
+      - native/Tests/SquurlIngestTests/LinkPictureStepsTests.swift
+      - native/Tests/SquurlCoreTests/LinkPictureCoreTests.swift
+      - native/Tests/SquurlSpoolTests/CommandParamsTests.swift
+      - apps/workbench/tests/interaction/saved-pages.spec.ts
   - id: capture.mac
     area: capture
     does: "Drop files on the Dock icon, open them with Squurl from Finder, or send them from another app's Services menu."
