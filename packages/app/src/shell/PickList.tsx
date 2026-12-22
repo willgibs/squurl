@@ -11,10 +11,13 @@ export interface PickOption {
   lead?: ReactNode;
   /** A rule above this row. */
   rule?: boolean;
+  /** A heading above this row, for it and those after it. */
+  group?: string;
   /** The row's name for assistive technology, when the label is not plain text. */
   name?: string;
   selected?: boolean;
-  choose(): void;
+  /** `by` is the key or the click that chose it. */
+  choose(by: { shiftKey: boolean }): void;
 }
 
 export interface PickList {
@@ -45,7 +48,7 @@ export function usePickList(): PickList {
       if (e.key === "Enter") {
         e.preventDefault();
         // A held Return sends its command once.
-        if (!e.repeat) options[Math.min(active, options.length - 1)]?.choose();
+        if (!e.repeat) options[Math.min(active, options.length - 1)]?.choose(e);
         return true;
       }
       return false;
@@ -70,21 +73,28 @@ export function PickListBox({
   options,
   label,
   top,
+  className,
 }: {
   list: PickList;
   options: readonly PickOption[];
   label: string;
-  /** Where the list starts, from the top of the element it is placed in. */
-  top: number;
+  /** Where the list starts, from the top of the element it is placed in; else its class says. */
+  top?: number;
+  className?: string;
 }): ReactElement {
   const at = Math.min(list.active, options.length - 1);
   return (
-    <div className="sq-glass sq-menu sq-shell-picklist" data-material="overlay" style={{ top }}>
+    <div
+      className={`sq-glass sq-menu sq-shell-picklist ${className ?? ""}`}
+      data-material="overlay"
+      style={top === undefined ? undefined : { top }}
+    >
       {options.length > 0 ? (
         <div role="listbox" id={`${list.id}-list`} aria-label={label}>
           {options.map((o, i) => (
             <div key={o.key} role="presentation">
               {o.rule ? <div className="sq-menu-separator" role="presentation" /> : null}
+              {o.group ? <div className="sq-menu-group-label">{o.group}</div> : null}
               {/* biome-ignore lint/a11y/useKeyWithClickEvents: keys are handled by the field. */}
               {/* biome-ignore lint/a11y/useFocusableInteractive: focus stays in the field. */}
               <div
@@ -97,7 +107,7 @@ export function PickListBox({
                 data-highlighted={i === at ? "" : undefined}
                 onPointerDown={(e) => e.preventDefault()}
                 onPointerMove={() => i !== at && list.setActive(i)}
-                onClick={() => o.choose()}
+                onClick={(e) => o.choose(e)}
               >
                 {o.lead}
                 <span className="sq-menu-label">{o.label}</span>

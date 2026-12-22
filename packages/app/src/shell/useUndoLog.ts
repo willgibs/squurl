@@ -18,6 +18,9 @@ export interface ToastMore {
   onUndone?: (() => void) | undefined;
 }
 
+/** Runs a change's undo where the change is shown, and gives the words that say it was undone. */
+export type Undoing = (undo: () => Promise<void>) => Promise<string | undefined>;
+
 /** Says what happened. With the change's activities it offers Undo and is on the log for Cmd+Z. */
 export type Toast = (title: string, activityIds?: readonly ActivityID[], more?: ToastMore) => void;
 
@@ -25,6 +28,13 @@ export interface UndoLog {
   toast: Toast;
   /** Puts a change of the person's own library on the log without a toast. */
   record(activityIds: readonly ActivityID[], onUndone?: () => void): void;
+  /**
+   * Puts a change of the library that shows on the log as it is asked for, without a toast, so
+   * Cmd+Z right after the key that made it undoes it. One the core refuses leaves the log.
+   */
+  begin(change: Promise<readonly ActivityID[]>, undoing?: Undoing): void;
+  /** The latest change of the library that shows, or none: to tell one from another. */
+  latest(): object | undefined;
   /** Undoes the latest change of the library that shows. */
   undoLatest(): void;
   canUndo(): boolean;
@@ -70,6 +80,8 @@ export function useUndoLog(o: {
     () => ({
       toast,
       record,
+      begin: (change, undoing) => session.begin(shown, change, undoing),
+      latest: () => session.latest(shown),
       undoLatest: () => session.undoLatest(shown),
       canUndo: () => session.latest(shown) !== undefined,
       offering: session.isOffering,
@@ -91,6 +103,9 @@ interface Change {
   /** The toast that offers it, closed once it is sent. */
   toastId?: string;
   onUndone: (() => void) | undefined;
+  /** Not answered by the core yet: its undo waits for this, which never rejects. */
+  made?: Promise<void>;
+  undoing?: Undoing | undefined;
 }
 
 /**
@@ -125,9 +140,24 @@ class UndoSession {
     onUndone: (() => void) | undefined,
   ): Change | null {
     if (activityIds.length === 0 || this.ended.has(on)) return null;
-    const log = this.logs.get(on) ?? [];
-    this.logs.set(on, log);
-    const change: Change = { on, activityIds: [...activityIds], undone: false, onUndone };
+    return this.log({ on, activityIds: [...activityIds], undone: false, onUndone });
+  }
+
+  begin(on: CoreClient, made: Promise<readonly ActivityID[]>, undoing: Undoing | undefined): void {
+    if (this.ended.has(on)) return;
+    const change: Change = { on, activityIds: [], undone: false, onUndone: undefined, undoing };
+    change.made = made.then(
+      (ids) => void change.activityIds.push(...ids),
+      () => {
+        change.undone = true;
+      },
+    );
+    this.log(change);
+  }
+
+  private log(change: Change): Change {
+    const log = this.logs.get(change.on) ?? [];
+    this.logs.set(change.on, log);
     log.push(change);
     if (log.length > LIMIT) log.splice(0, log.length - LIMIT);
     return change;
@@ -168,18 +198,20 @@ class UndoSession {
     change.undone = true;
     if (change.toastId) this.toasts.close(change.toastId);
     const send = async () => {
+      await change.made;
       for (let id = change.activityIds.at(-1); id; id = change.activityIds.at(-1)) {
         await undo(change.on, [id]);
         change.activityIds.pop();
       }
     };
     const before = this.chains.get(change.on) ?? Promise.resolve();
+    const sent = () => before.then(send);
     this.chains.set(
       change.on,
-      before.then(send).then(
-        () => {
+      (change.undoing?.(sent) ?? sent().then(() => undefined)).then(
+        (said) => {
           change.onUndone?.();
-          this.announce("Undone");
+          this.announce(said ?? "Undone");
         },
         (e: unknown) => {
           const title = `Could not undo: ${errorText(e)}`;
