@@ -63,6 +63,13 @@ function editable(lib: MockLibrary, id: BoardID): BoardRow {
   return row;
 }
 
+/** A board's name as it is kept: trimmed, and never empty. */
+function named(name: string): string {
+  const trimmed = name.trim();
+  if (!trimmed) throw new MockError("INVALID", "board name is empty");
+  return trimmed;
+}
+
 // Shapes --------------------------------------------------------------------
 
 function shapeOf(lib: MockLibrary, itemId: ItemID, crop: BoardCrop | undefined): LayoutThing {
@@ -347,6 +354,12 @@ function putItems(
   });
 }
 
+/** Everywhere a layout puts something, and how high its frame would have to be. */
+const reached = ({ boxes, frameHeight }: Placed): LayoutBox[] => [
+  ...boxes,
+  { x: 0, y: 0, w: 0, h: frameHeight ?? 0 },
+];
+
 function growFrame(tx: Tx, frameId: NodeID | undefined, height: number | undefined): void {
   const frame = frameId && tx.get("board_node", frameId);
   if (frame && height !== undefined) tx.put("board_node", frame.id, { ...frame, h: height });
@@ -474,7 +487,7 @@ export const boardHandlers: {
     const { found, missing } = split(lib, p.itemIds ?? inCollection);
     full(found.length);
     const id = lib.makeId<BoardID>("brd");
-    const name = p.name ?? collection?.name ?? "Untitled";
+    const name = p.name === undefined ? (collection?.name ?? "Untitled") : named(p.name);
     const placed = placeNew(
       p.layout ?? "rows",
       found.map((i) => shapeOf(lib, i, undefined)),
@@ -506,7 +519,7 @@ export const boardHandlers: {
 
   "boards.update": (ctx, p) => {
     const row = editable(ctx.lib, p.id);
-    const name = p.name ?? row.name;
+    const name = p.name === undefined ? row.name : named(p.name);
     const { activityId } = ctx.write(sentence.renamedBoard(row.name, name), (tx) => {
       if (name === row.name) return;
       tx.put("board", p.id, { ...row, name, updatedAt: tx.now });
@@ -570,7 +583,7 @@ export const boardHandlers: {
         held: boundsOf(nodes.filter((n) => n.frameId && n.frameId === p.frameId)),
       },
     );
-    onBoard(placed.boxes);
+    onBoard(reached(placed));
     const change = changed(
       ctx,
       p.id,
@@ -614,7 +627,7 @@ export const boardHandlers: {
       p.gap ?? BOARD_GAP_DEFAULT,
       frame ? boxOf(frame) : undefined,
     );
-    onBoard(placed.boxes);
+    onBoard(reached(placed));
     return changed(ctx, p.id, sentence.arrangedBoard, (tx) => {
       rows.forEach((n, i) => {
         tx.put("board_node", n.id, { ...n, ...(placed.boxes[i] as LayoutBox) });

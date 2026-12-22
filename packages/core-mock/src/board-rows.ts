@@ -268,7 +268,8 @@ export function linkGone(
   const wrote = (op.after as BoardNodeRow | undefined) ?? undefined;
   const now = current as BoardNodeRow;
   if (field === "itemId") {
-    return now.itemId === undefined && !!wrote?.itemId && !tables.item.has(wrote.itemId);
+    // An empty place counts as emptied, even when the item is in the library again.
+    return now.itemId === undefined && !!wrote?.itemId;
   }
   if (field !== "frameId") return false;
   if (isRelease(op, activity)) return true;

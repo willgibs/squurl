@@ -254,3 +254,34 @@ steps:
               },
           },
       }
+  - call: boards.create
+    note: a name is trimmed, as a collection's is
+    params: { name: "  Spaced  " }
+    expect: { result: { board: { name: Spaced } } }
+    save: { spaced: result.board.id }
+  - call: boards.create
+    params: { name: "   " }
+    expect: { error: { code: INVALID } }
+  - call: boards.update
+    params: { id: "${spaced}", name: " " }
+    expect: { error: { code: INVALID } }
+  - call: boards.update
+    params: { id: "${spaced}", name: " Spaced " }
+    expect: { result: { activityId: null } }
+  - call: boards.applyOps
+    params:
+      id: "${spaced}"
+      ops:
+        - {
+            op: add,
+            node:
+              { id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D9K, x: 0, y: -999000, w: 400, h: 100, frame: {} },
+          }
+  - call: boards.addItems
+    note: the frame would have to grow past what a side can be
+    params:
+      id: "${spaced}"
+      itemIds: ["${long}"]
+      frameId: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D9K
+      at: { x: 0, y: 999000 }
+    expect: { error: { code: CONFLICT, details: { reason: board_full, limit: 1000000 } } }

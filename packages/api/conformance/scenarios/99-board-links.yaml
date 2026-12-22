@@ -213,6 +213,27 @@ steps:
     params: { id: "${places}" }
     expect: { result: { nodes: [{ id: "${two}", item: { itemId: "${item}" } }] } }
   - call: items.add
+    params: { inputs: [{ kind: note, text: back again }] }
+    save: { again: result.outcomes.0.id, againAdd: result.activityId }
+  - call: boards.addItems
+    params: { id: "${places}", itemIds: ["${again}"] }
+    save: { againPlace: result.nodes.0.id, againPut: result.activityId }
+  - call: history.undo
+    params: { target: { kind: activity, id: "${againAdd}" } }
+    save: { againUndo: result.activityIds.0 }
+  - call: boards.applyOps
+    params: { id: "${places}", ops: [{ op: remove, id: "${againPlace}" }] }
+    save: { againTaken: result.activityId }
+  - call: history.undo
+    params: { target: { kind: activity, id: "${againUndo}" } }
+  - call: history.undo
+    note: the empty place comes back, and stays empty
+    params: { target: { kind: activity, id: "${againTaken}" } }
+  - call: history.undo
+    note: an empty place counts as emptied, though its item is in the library again
+    params: { target: { kind: activity, id: "${againPut}" } }
+    expect: { result: { undone: ["${againPut}"] } }
+  - call: items.add
     as: agent
     params: { inputs: [{ kind: note, text: the agent's own }] }
     save: { own: result.outcomes.0.id, ownAdd: result.activityId }
