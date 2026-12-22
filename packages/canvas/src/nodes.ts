@@ -1,0 +1,414 @@
+/**
+ * The things on the board as DOM: only what is in or near the view, mounted a few dozen a frame,
+ * each written only when something about it changed.
+ */
+
+import { arrowBounds, arrowOf, arrowPath } from "./arrow.ts";
+import type { DrawItem, ItemFace, ItemPlace } from "./faces.ts";
+import {
+  containsBox,
+  inflate,
+  intersects,
+  type Size,
+  union,
+  type Viewport,
+  visible,
+} from "./geometry.ts";
+import { Glides } from "./glide.ts";
+import {
+  type BoardDoc,
+  type BoardItem,
+  type BoardNode,
+  type Box,
+  boxOf,
+  hasPicture,
+  kindOf,
+  kindWord,
+  type NodeID,
+  nameOf,
+} from "./model.ts";
+import { div, type Lift, svg } from "./stage.ts";
+import { styleWords } from "./text.ts";
+
+export interface Mounted {
+  readonly el: HTMLDivElement;
+  readonly look: string;
+  /** Where the host draws, or the words themselves. */
+  readonly inner: HTMLElement;
+  node: BoardNode | null;
+  item: BoardItem | undefined;
+  face: ItemFace | null;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  z: number;
+  pixels: number;
+  selected: boolean;
+  lifted: boolean;
+  position: number;
+  total: number;
+}
+
+/** A set, or the keys of a map: only asked whether it has one. */
+export interface Has {
+  has(id: NodeID): boolean;
+}
+
+export interface NodeScene {
+  doc: BoardDoc;
+  viewport: Viewport;
+  size: Size;
+  selection: ReadonlySet<NodeID>;
+  lift: Lift | null;
+  /** Kept in the page wherever they are: what has focus, what is being edited. */
+  pinned: ReadonlySet<NodeID>;
+  /** Where each thing comes when read aloud, from 1. */
+  reading: ReadonlyMap<NodeID, number>;
+  /** Drawn in front of everything: what is dropped lands on top. */
+  raised: Has;
+  /** In the hand: moved, or brought in from outside. */
+  held: Has;
+  /**
+   * Set while the board is drawn from far (far.ts): whether a thing looks right there. Then only
+   * words are elements, and what is pinned.
+   */
+  far: ((n: BoardNode) => boolean) | null;
+  /** The far drawing still lies under the elements that take over from it: they need not hurry. */
+  under?: boolean;
+}
+
+export interface NodeLayerOptions {
+  uid: string;
+  draw: DrawItem;
+  name?: ((item: BoardItem) => string | undefined) | undefined;
+  /** Most things put in the page in one frame. */
+  budget: number;
+  /** Words came out taller or shorter than their box said. */
+  measured(): void;
+}
+
+/** What stays in the page around the view, as a share of the view's size on each side. */
+const AROUND = 0.3;
+/** Things put in the page in a frame while the far drawing shows them anyway. */
+const BUDGET_UNDER = 20;
+const PIXEL_STEPS = [128, 256, 512, 1024, 2048, 4096];
+
+/** What an arrow draws on, kept per node: nodes are never changed, only replaced. */
+const reach = new WeakMap<BoardNode, Box>();
+export function drawnBox(n: BoardNode): Box {
+  if (!n.arrow) return n;
+  let b = reach.get(n);
+  if (!b) {
+    b = arrowBounds(arrowOf(n, n.arrow));
+    reach.set(n, b);
+  }
+  return b;
+}
+
+export class NodeLayer {
+  readonly world = div("sq-board__world");
+  readonly glides = new Glides();
+  readonly mounted = new Map<NodeID, Mounted>();
+  /** Words being typed: their text is the editor's until it ends. */
+  editing: NodeID | null = null;
+  readonly #opts: NodeLayerOptions;
+  /**
+   * An empty element under everything and larger than all of it. A layer is as large as what is in
+   * it, and WebKit draws the whole of one again when that changes: with this, things that come and
+   * go at the edges of the view cost only themselves (23 slow frames in 240 became 2).
+   */
+  readonly #ground = div("sq-board__ground");
+  #grounded: Box = { x: 0, y: 0, w: 0, h: 0 };
+  readonly #tall = new Map<NodeID, number>();
+  readonly #sizes: ResizeObserver;
+  #order: { paint: readonly NodeID[]; at: ReadonlyMap<NodeID, number> } | null = null;
+
+  constructor(opts: NodeLayerOptions) {
+    this.#opts = opts;
+    this.world.setAttribute("role", "none");
+    this.world.append(this.#ground);
+    // Told after layout, so nothing here ever asks the page to lay itself out.
+    this.#sizes = new ResizeObserver((entries) => {
+      let changed = false;
+      for (const e of entries) {
+        const id = (e.target as HTMLElement).dataset.nodeId as NodeID;
+        const h = Math.ceil(e.borderBoxSize[0]?.blockSize ?? 0);
+        if (h === 0 || this.#tall.get(id) === h) continue;
+        this.#tall.set(id, h);
+        changed = true;
+      }
+      if (changed) this.#opts.measured();
+    });
+  }
+
+  destroy(): void {
+    this.#sizes.disconnect();
+    for (const m of this.mounted.values()) m.face?.remove();
+    this.mounted.clear();
+  }
+
+  idOf(id: NodeID): string {
+    return `${this.#opts.uid}-${id}`;
+  }
+
+  /** Pictures that have not come yet. */
+  get loading(): boolean {
+    return this.world.querySelector("img.sq-picture:not([data-loaded])") !== null;
+  }
+
+  /** The box a thing takes: words are as tall as they are drawn, whatever their box says. */
+  boxOf(n: BoardNode): Box {
+    const tall = n.text && this.#tall.get(n.id);
+    return tall ? { x: n.x, y: n.y, w: n.w, h: tall } : boxOf(n);
+  }
+
+  /** Keeps the ground under what is on the board and what is in view, with room to spare. */
+  #layGround(all: Box | null, view: Box): void {
+    const need = union(all ? [all, view] : [view]) as Box;
+    if (containsBox(this.#grounded, need)) return;
+    const b = inflate(need, Math.max(2000, need.w / 2, need.h / 2));
+    this.#grounded = b;
+    const s = this.#ground.style;
+    s.transform = `translate(${b.x}px, ${b.y}px)`;
+    s.width = `${b.w}px`;
+    s.height = `${b.h}px`;
+  }
+
+  /**
+   * Puts in the page what is near the view and takes out the rest. `full` writes everything again
+   * (the board or the selection changed), `still` lets pictures get sharper. True while some wait.
+   */
+  cull(scene: NodeScene, full: boolean, still: boolean): boolean {
+    const { doc, viewport, size, pinned, lift, far } = scene;
+    const view = visible(viewport, size);
+    const near = {
+      x: view.x - view.w * AROUND,
+      y: view.y - view.h * AROUND,
+      w: view.w * (1 + AROUND * 2),
+      h: view.h * (1 + AROUND * 2),
+    };
+    this.#layGround(union(doc.nodes.values()), view);
+    const waiting: BoardNode[] = [];
+    let kept = 0;
+    for (const n of doc.nodes.values()) {
+      const m = this.mounted.get(n.id);
+      let here = intersects(drawnBox(n), near) || pinned.has(n.id) || lift?.from.has(n.id);
+      // An element there already goes once the far drawing has its picture.
+      if (here && far && !n.text && !pinned.has(n.id)) here = m !== undefined && !far(n);
+      if (!here && !(m && this.glides.running(n.id))) {
+        if (m) this.#unmount(n.id, m);
+      } else if (m && m.look === lookOf(n)) {
+        kept += 1;
+        if (full) this.update(n, m, scene);
+        if (still) this.#sharpen(n, m, viewport.zoom);
+      } else {
+        if (m) this.#unmount(n.id, m);
+        waiting.push(n);
+      }
+    }
+    // Things taken off the board since.
+    if (this.mounted.size > kept) {
+      for (const [id, m] of this.mounted) if (!doc.nodes.has(id)) this.#unmount(id, m);
+    }
+    if (waiting.length === 0) return false;
+    const budget = scene.under ? BUDGET_UNDER : this.#opts.budget;
+    // What is in view comes first, then what is around it.
+    if (waiting.length > budget) {
+      waiting.sort((a, b) => Number(intersects(b, view)) - Number(intersects(a, view)));
+    }
+    const fresh = document.createDocumentFragment();
+    for (const [i, n] of waiting.entries()) {
+      if (i < budget || pinned.has(n.id)) fresh.append(this.#mount(n, scene).el);
+    }
+    this.world.append(fresh);
+    return waiting.length > budget;
+  }
+
+  /** Writes what is different about one thing. */
+  update(n: BoardNode, m: Mounted, scene: NodeScene): void {
+    const { doc, lift, selection, reading, raised } = scene;
+    const picked = lift?.from.get(n.id);
+    const x = picked && lift ? picked.x + lift.dx : n.x;
+    const y = picked && lift ? picked.y + lift.dy : n.y;
+    const { el } = m;
+    // In the hand, or in it until a moment ago.
+    if (m.lifted !== scene.held.has(n.id)) {
+      m.lifted = !m.lifted;
+      el.toggleAttribute("data-lifted", m.lifted);
+    }
+    if (m.x !== x || m.y !== y) {
+      el.style.transform = `translate(${x}px, ${y}px)`;
+      m.x = x;
+      m.y = y;
+    }
+    const resized = m.w !== n.w || m.h !== n.h;
+    if (resized) {
+      el.style.width = `${n.w}px`;
+      // Words are as tall as they need; their box says how wide they run.
+      if (!n.text) el.style.height = `${n.h}px`;
+      m.w = n.w;
+      m.h = n.h;
+    }
+    const z = (this.#paint(doc).get(n.id) ?? 0) + (raised.has(n.id) ? doc.nodes.size + 1 : 0);
+    if (m.z !== z) {
+      el.style.zIndex = String(z);
+      m.z = z;
+    }
+    const selected = selection.has(n.id);
+    if (m.selected !== selected) {
+      el.setAttribute("aria-selected", String(selected));
+      m.selected = selected;
+    }
+    const position = reading.get(n.id) ?? 0;
+    if (m.position !== position) {
+      el.setAttribute("aria-posinset", String(position));
+      m.position = position;
+    }
+    if (m.total !== reading.size) {
+      el.setAttribute("aria-setsize", String(reading.size));
+      m.total = reading.size;
+    }
+    const item = doc.itemOf(n);
+    if (m.node === n && m.item === item && !resized) return;
+    const before = m.node;
+    m.node = n;
+    m.item = item;
+    if (n.item?.itemId) this.#face(n, m, scene.viewport.zoom);
+    else if (n.text && before?.text !== n.text) {
+      styleWords(m.inner, n.text);
+      if (this.editing !== n.id) m.inner.textContent = n.text.text;
+    } else if (n.color && before?.color !== n.color) {
+      const { color } = n.color;
+      m.inner.style.background = color;
+      m.inner.style.color = isPale(color) ? "rgb(0 0 0 / 0.72)" : "rgb(255 255 255 / 0.88)";
+      m.inner.textContent = color.slice(1).toUpperCase();
+    } else if (n.arrow) {
+      const d = arrowPath(arrowOf(n, n.arrow), n);
+      for (const path of el.querySelectorAll("path")) path.setAttribute("d", d);
+    }
+    const held = n.frameId && doc.get(n.frameId)?.frame?.title.trim();
+    const own = nameOf(n, item && this.#opts.name?.(item));
+    const name = held ? `${own}, in ${held}` : own;
+    if (el.getAttribute("aria-label") !== name) el.setAttribute("aria-label", name);
+  }
+
+  #paint(doc: BoardDoc): ReadonlyMap<NodeID, number> {
+    const { paint } = doc;
+    if (this.#order?.paint !== paint) {
+      this.#order = { paint, at: new Map(paint.map((id, i) => [id, i + 1])) };
+    }
+    return this.#order.at;
+  }
+
+  #mount(n: BoardNode, scene: NodeScene): Mounted {
+    const look = lookOf(n);
+    const el = div(`sq-node sq-node--${look}`);
+    el.id = this.idOf(n.id);
+    el.dataset.nodeId = n.id;
+    el.setAttribute("role", "option");
+    el.setAttribute("aria-roledescription", kindWord(n));
+    el.setAttribute("aria-selected", "false");
+    const inner = div(n.text ? "sq-node__words" : "sq-node__face");
+    if (look === "empty") inner.append(emptyMark());
+    if (look === "unknown") inner.textContent = "From a newer Squurl";
+    if (n.arrow) {
+      const lines = svg("svg", "sq-node__lines");
+      lines.append(...["halo", "line"].map((c) => svg("path", `sq-node__${c}`)));
+      el.append(lines);
+    } else if (!n.frame) el.append(inner);
+    const m: Mounted = {
+      el,
+      look,
+      inner,
+      node: null,
+      item: undefined,
+      face: null,
+      x: Number.NaN,
+      y: Number.NaN,
+      w: Number.NaN,
+      h: Number.NaN,
+      z: -1,
+      pixels: 0,
+      selected: false,
+      lifted: false,
+      position: -1,
+      total: -1,
+    };
+    this.mounted.set(n.id, m);
+    this.update(n, m, scene);
+    if (n.text) this.#sizes.observe(el);
+    return m;
+  }
+
+  #unmount(id: NodeID, m: Mounted): void {
+    if (m.look === "text") this.#sizes.unobserve(m.el);
+    this.glides.drop(id);
+    m.face?.remove();
+    m.el.remove();
+    this.mounted.delete(id);
+  }
+
+  // --- kinds ---
+
+  #face(n: BoardNode, m: Mounted, zoom: number): void {
+    if (m.pixels === 0) m.pixels = pixelsOf(n, m.item, zoom, 0);
+    const place: ItemPlace = {
+      id: n.id,
+      itemId: n.item?.itemId as ItemPlace["itemId"],
+      item: m.item,
+      crop: n.item?.crop,
+      w: n.w,
+      h: n.h,
+      pixels: m.pixels,
+    };
+    if (m.face) m.face.update(place);
+    else m.face = this.#opts.draw(m.inner, place);
+  }
+
+  /** The zoom has settled: pictures as sharp as it needs. */
+  #sharpen(n: BoardNode, m: Mounted, zoom: number): void {
+    if (!m.face) return;
+    const pixels = pixelsOf(n, m.item, zoom, m.pixels);
+    if (pixels === m.pixels) return;
+    m.pixels = pixels;
+    this.#face(n, m, zoom);
+  }
+}
+
+/** Which element a thing needs: one drawn by the host, or one the board draws itself. */
+function lookOf(n: BoardNode): string {
+  const kind = kindOf(n);
+  return kind === "item" && !n.item?.itemId ? "empty" : kind;
+}
+
+/** The step just above what a picture covers. It goes down only when it would by two steps. */
+function pixelsOf(n: BoardNode, item: BoardItem | undefined, zoom: number, now: number): number {
+  const crop = n.item?.crop;
+  const long = Math.max(n.w / (crop?.w ?? 1), n.h / (crop?.h ?? 1));
+  const need = long * zoom * (globalThis.devicePixelRatio || 1);
+  const most = hasPicture(item) ? Math.max(item.width, item.height) : Number.POSITIVE_INFINITY;
+  const last = PIXEL_STEPS.at(-1) as number;
+  const step = PIXEL_STEPS.find((p) => p >= Math.min(need, most)) ?? last;
+  return step * 2 === now ? now : step;
+}
+
+/** Whether dark words read better on a color than light ones. */
+export function isPale(color: string): boolean {
+  const [r, g, b] = [1, 3, 5].map((i) => (Number.parseInt(color.slice(i, i + 2), 16) / 255) ** 2.2);
+  return 0.2126 * (r ?? 0) + 0.7152 * (g ?? 0) + 0.0722 * (b ?? 0) > 0.42;
+}
+
+/** A picture's outline with a line through it: what was here was deleted. */
+function emptyMark(): SVGSVGElement {
+  const mark = svg("svg", "sq-node__empty");
+  mark.setAttribute("viewBox", "0 0 28 28");
+  const line = svg("path");
+  line.setAttribute(
+    "d",
+    "M4 4.5 24 24.5M8.5 4.5H20.5A3.5 3.5 0 0 1 24 8V20M4.2 7.3A3.5 3.5 0 0 0 4 8V21" +
+      "A3.5 3.5 0 0 0 7.5 24.5H20.5M4 20 9.6 14.4M17.5 10.4A1.6 1.6 0 1 1 18.6 12.8",
+  );
+  mark.append(line);
+  return mark;
+}

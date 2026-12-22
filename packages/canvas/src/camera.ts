@@ -1,0 +1,185 @@
+/** Where a board is looked at from, and how the view gets from one place to another. */
+
+import { duration, ease, lerp, prefersReducedMotion } from "@squurl/tokens";
+import {
+  boxToScreen,
+  center,
+  clamp,
+  clearArea,
+  edgePull,
+  fitBox,
+  type Insets,
+  inflate,
+  panBy,
+  type Size,
+  toBoard,
+  type Viewport,
+  withinReach,
+} from "./geometry.ts";
+import type { Box, Point } from "./model.ts";
+import { easingFromToken } from "./motion.ts";
+
+/** The view has come to rest: pictures are sharpened, and elements take over from far. */
+const REST_MS = 160;
+/** A drag held at the edge scrolls after this long, so that passing over it does not. */
+const EDGE_WAIT_MS = 120;
+/** How far inside the clear room a thing brought into view stands. */
+const REVEAL_PAD = 16;
+
+const travel = easingFromToken(ease.travel);
+
+export interface CameraHost {
+  /** The smallest box around everything on the board. */
+  bounds(): Box | null;
+  /** The view is, or is about to be, somewhere else: draw it. */
+  moved(): void;
+  /** It has been still for a moment. */
+  rested(): void;
+}
+
+export class Camera {
+  size: Size = { w: 0, h: 0 };
+  insets: Insets;
+  readonly #host: CameraHost;
+  #at: Viewport = { x: 0, y: 0, zoom: 1 };
+  /** Everything is shown, and stays so when the window or the controls change. */
+  #fitted = false;
+  #journey: { from: Viewport; to: Viewport; t0: number } | null = null;
+  #rest: ReturnType<typeof setTimeout> | undefined;
+  #edgeSince = 0;
+  /** Off for a drag that comes in over an edge, until it has been inside. */
+  edgeArmed = true;
+
+  constructor(insets: Insets, host: CameraHost) {
+    this.insets = insets;
+    this.#host = host;
+  }
+
+  get at(): Viewport {
+    return this.#at;
+  }
+  /** The zoom a journey is going to, else the one there is. */
+  get zoomSoon(): number {
+    return this.#journey?.to.zoom ?? this.#at.zoom;
+  }
+  get moving(): boolean {
+    return this.#rest !== undefined || this.#journey !== null;
+  }
+  /** The middle of the part of the board the controls leave clear. */
+  get middle(): Point {
+    return toBoard(this.#at, center(clearArea(this.size, this.insets)));
+  }
+
+  resize(size: Size): boolean {
+    if (size.w === this.size.w && size.h === this.size.h) return false;
+    this.size = size;
+    if (this.#fitted) this.#at = this.#fit();
+    this.#changed();
+    return true;
+  }
+
+  /** Goes somewhere, at once or on the app's curve. */
+  look(to: Viewport, animate: boolean): void {
+    this.#fitted = false;
+    if (animate && !prefersReducedMotion()) {
+      this.#journey = { from: this.#at, to, t0: -1 };
+      this.#host.moved();
+      return;
+    }
+    this.#journey = null;
+    this.#at = { ...to };
+    this.#changed();
+  }
+  fit(animate: boolean): void {
+    this.look(this.#fit(), animate);
+    this.#fitted = true;
+  }
+  refit(insets: Insets): void {
+    this.insets = insets;
+    if (this.#fitted) this.fit(true);
+  }
+  #fit(): Viewport {
+    const b = this.#host.bounds();
+    return b ? fitBox(b, this.size, this.insets) : { x: 0, y: 0, zoom: 1 };
+  }
+
+  /** The view moved under a hand, which never loses the board. */
+  move(v: Viewport): void {
+    this.stop();
+    this.#at = withinReach(v, this.#host.bounds(), this.size, this.insets);
+    this.#changed();
+  }
+  /** A hand came down on the board: it stays where it is. */
+  stop(): void {
+    this.#journey = null;
+    this.#fitted = false;
+  }
+
+  /** Brings a thing into the clear part of the view, going no further than it must. */
+  reveal(thing: Box): void {
+    const area = inflate(clearArea(this.size, this.insets), -REVEAL_PAD);
+    const b = boxToScreen(this.#at, thing);
+    const by = (at: number, len: number, start: number, room: number) =>
+      len > room ? start + (room - len) / 2 - at : clamp(at, start, start + room - len) - at;
+    const dx = by(b.x, b.w, area.x, area.w);
+    const dy = by(b.y, b.h, area.y, area.h);
+    if (dx === 0 && dy === 0) return;
+    this.stop();
+    this.#at = panBy(this.#at, dx, dy);
+    this.#changed();
+  }
+
+  /** One frame of a journey: even in scale, the board's point in the middle going straight. */
+  travel(now: number): void {
+    const j = this.#journey;
+    if (!j) return;
+    if (j.t0 < 0) j.t0 = now;
+    const k = travel(Math.min(1, (now - j.t0) / duration.focusOpen));
+    const { from, to } = j;
+    if (k >= 1) {
+      this.#journey = null;
+      this.#at = to;
+      this.#changed();
+      return;
+    }
+    const zoom = Math.exp(lerp(Math.log(from.zoom), Math.log(to.zoom), k));
+    const c = { x: this.size.w / 2, y: this.size.h / 2 };
+    const [a, b] = [toBoard(from, c), toBoard(to, c)];
+    // At every scale it keeps an even pace on screen, not on the board.
+    const p =
+      from.zoom === to.zoom ? k : (1 / from.zoom - 1 / zoom) / (1 / from.zoom - 1 / to.zoom);
+    this.#at = { zoom, x: c.x - lerp(a.x, b.x, p) * zoom, y: c.y - lerp(a.y, b.y, p) * zoom };
+    this.#host.moved();
+  }
+
+  /** Scrolls while a drag is held near the edge at `at`; true when the board moved. */
+  pull(at: Point | null, now: number, dt: number): boolean {
+    const pull = at ? edgePull(at, this.size) : null;
+    if (!pull || (pull.x === 0 && pull.y === 0)) {
+      this.#edgeSince = 0;
+      if (at) this.edgeArmed = true;
+      return false;
+    }
+    if (!this.edgeArmed) return false;
+    if (this.#edgeSince === 0) this.#edgeSince = now;
+    this.#host.moved();
+    if (now - this.#edgeSince < EDGE_WAIT_MS) return false;
+    this.stop();
+    this.#at = panBy(this.#at, pull.x * dt, pull.y * dt);
+    this.#changed();
+    return true;
+  }
+
+  #changed(): void {
+    clearTimeout(this.#rest);
+    this.#rest = setTimeout(() => {
+      this.#rest = undefined;
+      if (!this.#journey) this.#host.rested();
+    }, REST_MS);
+    this.#host.moved();
+  }
+
+  destroy(): void {
+    clearTimeout(this.#rest);
+  }
+}

@@ -10,8 +10,9 @@ export interface Spring {
   mass?: number;
 }
 
-/** Placeholder motion values; the design system owns the final ones. */
+/** A card opening into the focused view, and back. */
 export const SPRING_MORPH: Spring = { stiffness: 380, damping: 36 };
+/** Things taking new places: the grid laid out again, a board tidied up. */
 export const SPRING_RELAYOUT: Spring = { stiffness: 420, damping: 40 };
 
 export interface SampledEasing {

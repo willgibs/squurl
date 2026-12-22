@@ -1,10 +1,13 @@
 /**
  * @squurl/canvas: a board. `BoardEngine` holds what the core said, the person's own changes on
- * their way to it and the selection, without a DOM; edit.ts turns what a hand means into the
- * contract's operations. The view comes next, on top of both.
+ * their way to it and the selection, without a DOM. `BoardView` draws a board and is worked on
+ * with the hand and the keyboard; `BoardPicture` only draws one, for a cover or a picture of it.
+ * edit.ts turns what a hand means into the contract's operations. How items are drawn is the
+ * host's (`DrawItem`). Hosts import `@squurl/canvas/canvas.css` after the tokens.
  */
 
 export * from "./arrow.ts";
+export type { Carried, Landing } from "./carry.ts";
 export * from "./crop.ts";
 export * from "./edit.ts";
 export {
@@ -18,7 +21,23 @@ export {
   type EngineOptions,
   GATHER_MS,
 } from "./engine.ts";
+export {
+  type DrawItem,
+  type ItemFace,
+  type ItemPlace,
+  type PictureOptions,
+  pictures,
+} from "./faces.ts";
 export * from "./geometry.ts";
 export * from "./model.ts";
 export { applied, type BoardOp, frontZ, MIN_SIDE, setOp } from "./ops.ts";
+export { BoardPicture, type BoardPictureOptions } from "./picture.ts";
 export * from "./snap.ts";
+export type { Tool } from "./stage.ts";
+export { FACES, SIZES } from "./text.ts";
+export {
+  BoardView,
+  type BoardViewOptions,
+  type BoardViewState,
+  type WordsStyle,
+} from "./view.ts";

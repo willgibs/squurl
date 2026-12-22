@@ -4,6 +4,8 @@
 // scrollTop on scroll and its box on resize or pointer down. Writes (scroll
 // position, Web Animations) happen after the commit, never interleaved with
 // reads.
+
+import { lerp, type SampledEasing, SPRING_RELAYOUT, springEasing } from "@squurl/tokens";
 import { commandForKey, type GridCommand, type KeyInput, moveFocus } from "./keyboard.ts";
 import {
   computeLayout,
@@ -26,7 +28,6 @@ import {
   type SelectionState,
 } from "./selection.ts";
 import { type GridSource, type LayoutPage, loadAllPages, RecordCache } from "./source.ts";
-import { lerp, type SampledEasing, SPRING_RELAYOUT, springEasing } from "./spring.ts";
 import {
   DEFAULT_MAX_SCROLL_HEIGHT,
   estimatedHeight,
