@@ -1,20 +1,19 @@
 // Library-wide state the shell shows around the grid: the library's counts, the collections
-// (with a colour mosaic each), the tags and the Inbox count. It follows the core's change events,
-// so a change made anywhere (this window, an agent, the extension) shows up here, and it tells
-// item listeners which items changed so open views refresh.
+// (and a picture for each one in sight), the tags and the Inbox count. It follows the core's
+// change events, so a change made anywhere (this window, an agent, the extension) shows up here,
+// and it tells item listeners which items changed so open views refresh.
 import type {
   AnalysisReadyEvent,
   ChangeEntity,
   ChangesEvent,
   Collection,
-  CollectionID,
   ItemID,
   LibraryInfoResult,
   MediaReadyEvent,
-  RGB24,
   Tag,
 } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
+import { CollectionPictures } from "./collectionPictures.ts";
 import { ImageTextStore } from "./imageText.ts";
 import {
   type Clock,
@@ -33,8 +32,6 @@ export interface LibrarySnapshot {
   tags: readonly Tag[];
   /** Items in the library that are in no collection; null until counted. */
   inboxCount: number | null;
-  /** Up to four dominant colours per collection, newest items first. */
-  mosaics: ReadonlyMap<CollectionID, readonly (RGB24 | null)[]>;
   /** The note while many pictures wait to be read; null when there is none. */
   reading: ReadingProgress | null;
 }
@@ -92,7 +89,6 @@ const INITIAL: LibrarySnapshot = {
   collections: [],
   tags: [],
   inboxCount: null,
-  mosaics: new Map(),
   reading: null,
 };
 
@@ -142,6 +138,8 @@ export class LibraryStore {
 
   /** The text read in pictures, for the Inspector: read again on `analysis.ready` and reconnect. */
   readonly imageTexts: ImageTextStore;
+  /** One picture for each collection in sight, read again whenever the collections are. */
+  readonly pictures: CollectionPictures;
 
   constructor(
     readonly client: CoreClient,
@@ -151,6 +149,7 @@ export class LibraryStore {
     this.debounceMs = options.debounceMs ?? 50;
     this.clock = options.clock ?? systemClock;
     this.imageTexts = new ImageTextStore(client);
+    this.pictures = new CollectionPictures(client, (id) => this.mediaVersion(id), this.clock);
   }
 
   // useSyncExternalStore
@@ -227,7 +226,8 @@ export class LibraryStore {
     };
     for (const l of this.itemListeners) l(change);
     this.imageTexts.reread("all");
-    for (const d of ["info", "collections", "tags"] as const) this.dirty.add(d);
+    for (const d of ["info", "tags"] as const) this.dirty.add(d);
+    this.markCollections();
     if (this.countInbox) this.dirty.add("inbox");
     clearTimeout(this.timer);
     this.flush();
@@ -242,7 +242,8 @@ export class LibraryStore {
     if (event.truncated) this.mediaAll++;
     for (const id of event.itemIds) this.mediaReady.set(id, (this.mediaReady.get(id) ?? 0) + 1);
     // Derived media is not in the change feed: the rows (size, colour), records and images of
-    // these items are refetched as for a change to them. Mosaics show item colours too.
+    // these items are refetched as for a change to them. A picture that
+    // stands for a collection may be one of them.
     const change: ItemChange = {
       itemIds: event.itemIds,
       truncated: event.truncated,
@@ -251,7 +252,7 @@ export class LibraryStore {
       media: true,
     };
     for (const l of this.itemListeners) l(change);
-    this.dirty.add("collections");
+    this.markCollections();
     clearTimeout(this.timer);
     this.timer = setTimeout(() => this.flush(), this.debounceMs);
   }
@@ -259,7 +260,7 @@ export class LibraryStore {
   private onAnalysisReady(event: AnalysisReadyEvent): void {
     // Analysis (palette, text in a picture) is derived and not in the change feed, as media is:
     // these records are refetched as for a change to them. A search by text may now match them;
-    // the row itself (size, colour, image) is unchanged, so no image or mosaic reloads.
+    // the row itself (size, colour, image) is unchanged, so no image reloads.
     const change: ItemChange = {
       itemIds: event.itemIds,
       truncated: event.truncated,
@@ -322,13 +323,19 @@ export class LibraryStore {
       if (this.countInbox) this.dirty.add("inbox");
     }
     if (entities.includes("collection") || entities.includes("collection_item")) {
-      this.dirty.add("collections");
+      this.markCollections();
     }
     // Trashing an item changes collection counts too.
-    if (entities.includes("item")) this.dirty.add("collections");
+    if (entities.includes("item")) this.markCollections();
     if (entities.includes("tag") || entities.includes("item_tag")) this.dirty.add("tags");
     clearTimeout(this.timer);
     this.timer = setTimeout(() => this.flush(), this.debounceMs);
+  }
+
+  /** The list is read again soon, and the pictures with it: until then they may be old. */
+  private markCollections(): void {
+    this.dirty.add("collections");
+    this.pictures.expect();
   }
 
   private flush(): void {
@@ -384,30 +391,21 @@ export class LibraryStore {
 
   private async loadCollections(): Promise<void> {
     const n = ++this.started.collections;
-    const { collections } = await this.client.call("collections.list");
+    let collections: readonly Collection[];
+    try {
+      ({ collections } = await this.client.call("collections.list"));
+    } catch (error) {
+      if (n === this.started.collections) this.pictures.expect(false);
+      throw error;
+    }
     if (n !== this.started.collections) return;
     // The core's order: parents before their children, each level by position.
     this.baseCollections = collections;
     for (const [token, o] of this.overlays) {
       if (o.committedAt > 0 && o.committedAt <= n) this.overlays.delete(token);
     }
-    const sorted = this.shownCollections();
-    this.set({ collections: sorted });
-    const mosaics = new Map<CollectionID, (RGB24 | null)[]>();
-    await Promise.all(
-      sorted.map(async (c) => {
-        const res = await this.client.call("items.query", {
-          filter: { collectionIds: [c.id] },
-          sort: "newest",
-          limit: 4,
-        });
-        mosaics.set(
-          c.id,
-          res.rows.map((r) => r[3]),
-        );
-      }),
-    );
-    if (n === this.started.collections) this.set({ mosaics });
+    this.set({ collections: this.shownCollections() });
+    this.pictures.follow(collections);
   }
 
   private async loadTags(): Promise<void> {
@@ -436,5 +434,6 @@ export class LibraryStore {
     this.listeners.clear();
     this.itemListeners.clear();
     this.imageTexts.dispose();
+    this.pictures.dispose();
   }
 }

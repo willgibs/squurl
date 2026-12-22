@@ -207,7 +207,6 @@ export function LibraryPage(p: LibraryPageProps): ReactElement {
           collections={p.collections}
           total={status.state === "ready" && !error ? status.total : null}
           narrowed={narrowed(at)}
-          markOf={search.props.markOf}
           onOpen={(c) => {
             at.go({ view: collectionView(c.id) });
             // The link pressed goes with the page it was on.

@@ -27,6 +27,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { CollectionPicturesContext } from "../collections/CollectionPicture.tsx";
 import {
   CollectionsView,
   ItemMenu,
@@ -181,6 +182,10 @@ export function Shell({
   const libraryError = snap?.status === "error" ? snap.error : null;
   const closed = snap?.status === "error";
   const mediaOf = useMedia(host, store);
+  const collectionPictures = useMemo(
+    () => ({ pictures: store?.pictures ?? null, mediaOf }),
+    [store, mediaOf],
+  );
   const files = useFileCheck(real, realHost.reveal !== undefined, samples.session !== null);
   const undo = useUndoLog({ toasts, real, shown: client, announce });
   const { toast } = undo;
@@ -679,7 +684,7 @@ export function Shell({
       ),
   };
 
-  return (
+  const page = (
     <ToastProvider toastManager={toasts} aboveSelectionBar={selection.count > 0}>
       <div
         ref={shell}
@@ -703,7 +708,6 @@ export function Shell({
             view={mode !== "library" ? ("none" as ViewId) : tagId ? "all" : view}
             onView={showView}
             collections={collections}
-            mosaics={snap?.mosaics ?? new Map()}
             inboxCount={snap?.inboxCount ?? null}
             sample={host.sample === true}
             reading={snap?.reading ?? null}
@@ -876,4 +880,5 @@ export function Shell({
       </div>
     </ToastProvider>
   );
+  return <CollectionPicturesContext value={collectionPictures}>{page}</CollectionPicturesContext>;
 }

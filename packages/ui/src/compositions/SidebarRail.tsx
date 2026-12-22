@@ -60,7 +60,7 @@ export function RailSection({
 export interface RailLinkProps {
   href: string;
   children: ReactNode;
-  /** An `<Icon>` or a `<RailMosaic>`. */
+  /** An `<Icon>` or a collection's `<PictureMark>`. */
   icon?: ReactNode;
   /** Only Inbox shows a count at rest. */
   count?: number;
@@ -113,17 +113,5 @@ export function RailLink({
       <span className="sq-rail-label">{children}</span>
       {count === undefined ? null : <span className="sq-rail-count">{count}</span>}
     </a>
-  );
-}
-
-/** A collection's 2 x 2 colour mosaic. */
-export function RailMosaic({ colors }: { colors: [string, string, string, string] }): ReactElement {
-  return (
-    <span className="sq-rail-mosaic" aria-hidden="true">
-      {colors.map((c, i) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: four fixed cells.
-        <span key={i} style={{ background: c }} />
-      ))}
-    </span>
   );
 }

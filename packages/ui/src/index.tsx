@@ -48,6 +48,7 @@ export {
 } from "./components/Menu.tsx";
 export { ModeSwitcher } from "./components/ModeSwitcher.tsx";
 export { PairingPanel } from "./components/PairingPanel.tsx";
+export { PictureMark } from "./components/PictureMark.tsx";
 export { Popover, PopoverContent, PopoverTrigger } from "./components/Popover.tsx";
 
 export { useRenameField } from "./components/renameField.ts";
@@ -67,7 +68,6 @@ export { lastUsed, timeOfDay } from "./components/when.ts";
 export {
   RailHeader,
   RailLink,
-  RailMosaic,
   RailNav,
   RailSection,
   SidebarRail,

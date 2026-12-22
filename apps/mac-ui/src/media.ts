@@ -8,6 +8,8 @@
 import type { Item } from "@squurl/api/types";
 import type { MediaUse } from "@squurl/app";
 
+/** A mark (a collection's in the sidebar, 18 px) decodes no more than it needs. */
+const MARK_VARIANT = "thumb256";
 /** Cards are at most 380 CSS px wide (Large) at 2x, so the 768 px thumbnail is sharp enough. */
 const CARD_VARIANT = "thumb768";
 /** The focused view's image when the original is not one the web view can show. */
@@ -40,13 +42,17 @@ export function macMediaUrl(item: Item, use: MediaUse): string | undefined {
   const variant = mime.startsWith("video/")
     ? use === "play"
       ? "original"
-      : "poster"
+      : use === "mark"
+        ? MARK_VARIANT
+        : "poster"
     : mime === SVG
       ? "original"
-      : use === "card"
-        ? CARD_VARIANT
-        : DISPLAYABLE.has(mime)
-          ? "original"
-          : LARGE_VARIANT;
+      : use === "mark"
+        ? MARK_VARIANT
+        : use === "card"
+          ? CARD_VARIANT
+          : DISPLAYABLE.has(mime)
+            ? "original"
+            : LARGE_VARIANT;
   return `squurl-media://media/${encodeURIComponent(item.id)}/${variant}`;
 }

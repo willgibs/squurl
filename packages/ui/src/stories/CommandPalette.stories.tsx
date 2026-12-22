@@ -20,9 +20,9 @@ import {
   PaletteThumb,
   PaletteTile,
 } from "../components/CommandPalette.tsx";
+import { PictureMark } from "../components/PictureMark.tsx";
 import { cleanUntrustedText } from "../components/untrusted.ts";
 import { Icon } from "../components/util.tsx";
-import { RailMosaic } from "../compositions/SidebarRail.tsx";
 import { ArtGrid, Fields } from "./art.tsx";
 
 // Recipes §7 and the board "Palette": the palette over a library-like grid, open and static, so
@@ -64,15 +64,11 @@ const save = (id: string, title: string, subtitle: string, color: string): Palet
   hint: "Open",
 });
 
-const collection = (id: string, name: string, n: number, colors: string[]): PaletteOption => ({
+const collection = (id: string, name: string, n: number, color: string): PaletteOption => ({
   id: `collection:${id}`,
   title: name,
   subtitle: `Collection · ${n} ${n === 1 ? "save" : "saves"}`,
-  leading: (
-    <PaletteTile>
-      <RailMosaic colors={[colors[0] ?? "", colors[1] ?? "", colors[2] ?? "", colors[3] ?? ""]} />
-    </PaletteTile>
-  ),
+  leading: <PictureMark className="sq-palette-picture" color={color} />,
   hint: "Open",
 });
 
@@ -101,7 +97,7 @@ const RESULTS: PaletteGroup[] = [
   {
     id: "collections",
     label: "Collections",
-    options: [collection("1", "Posters", 212, ["#E4422B", "#2440C8", "#161616", "#F2C230"])],
+    options: [collection("1", "Posters", 212, "#E4422B")],
   },
   { id: "tags", label: "Tags", options: [tag("1", "post-war", 14)] },
   {
@@ -134,9 +130,7 @@ const LONG_RESULTS: PaletteGroup[] = [
   {
     id: "collections",
     label: "Collections",
-    options: [
-      collection("1", cleanUntrustedText(`Collection ${LONG}`, 200), 3, ["#CFE3D3", "#1F5C3F"]),
-    ],
+    options: [collection("1", cleanUntrustedText(`Collection ${LONG}`, 200), 3, "#CFE3D3")],
   },
   {
     id: "tags",

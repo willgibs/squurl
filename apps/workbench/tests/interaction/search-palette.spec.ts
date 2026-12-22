@@ -268,7 +268,7 @@ const drawn = (chips: Locator) =>
   chips.evaluateAll((els) =>
     els.map((el) => {
       const mark = el.querySelector(
-        ".sq-icon, .sq-rail-mosaic, .sq-agent-mark, [class*='chip-thumb'], [class*='chip-swatch']",
+        ".sq-icon, .sq-picture-mark, .sq-agent-mark, [class*='chip-thumb'], [class*='chip-swatch']",
       );
       const text = el.querySelector(".sq-shell-tag-token-text")?.textContent;
       return `${text}: ${mark?.outerHTML}`;

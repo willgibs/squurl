@@ -132,10 +132,10 @@
   .sq-rail-row::after {
     bottom: -1px;
   }
-  /* A collection inside another starts one step in: the parent's mosaic and the row's gap, so the
-     child's mosaic sits under the parent's name. Only the left edge moves; the fills follow it. */
+  /* A collection inside another starts one step in, so its picture sits under the parent's name.
+     Only the left edge moves; the fills follow it. */
   .sq-rail-row[data-depth="1"] {
-    margin-left: 22px;
+    margin-left: 25px;
   }
   .sq-rail-row:hover,
   .sq-rail-row[data-preview~="hover"] {
@@ -165,14 +165,9 @@
     font-variant-numeric: var(--sq-numeric);
     color: var(--sq-text-secondary);
   }
-  .sq-rail-mosaic {
-    display: grid;
-    flex: none;
-    grid-template-columns: 1fr 1fr;
-    width: 14px;
-    height: 14px;
-    overflow: hidden;
-    border-radius: var(--sq-radius-mosaic);
-    box-shadow: 0 0 0 0.5px var(--sq-line-divider);
+  /* A collection's picture is 18 px in the 16 px an icon takes, so every row's name starts at one
+     line and a picture shares its middle with the icons above it. */
+  .sq-rail-row > .sq-picture-mark {
+    margin: 0 -1px;
   }
 }

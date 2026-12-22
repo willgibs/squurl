@@ -288,7 +288,6 @@ describe("LibraryStore", () => {
     const s = store.getSnapshot();
     expect(s.status).toBe("ready");
     expect(s.collections.length).toBeGreaterThan(0);
-    expect(s.mosaics.size).toBe(s.collections.length);
     await vi.waitFor(() => expect(store.getSnapshot().inboxCount).not.toBeNull());
 
     const changes: boolean[] = [];

@@ -4,9 +4,10 @@ import type { Item, ItemID, RGB24 } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
 import type { SettingsPage } from "@squurl/ui";
 import type { CardSize } from "./shell/views.ts";
-/** What an image is for: a card in the grid, the focused view, or what plays there (a video's
- * or an animated picture's file, served so the web view can seek it by byte ranges). */
-export type MediaUse = "card" | "focus" | "play";
+/** What an image is for: a mark the size of an icon (a collection's), a card in the grid, the
+ * focused view, or what plays there (a video's or an animated picture's file, served so the web
+ * view can seek it by byte ranges). */
+export type MediaUse = "mark" | "card" | "focus" | "play";
 
 /** A menu bar item as the page describes it (`shell.setMenuItems`): menuBar.ts makes these. */
 export interface MenuItemState {

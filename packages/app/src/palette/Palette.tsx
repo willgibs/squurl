@@ -21,7 +21,6 @@ import {
   type PaletteOption,
   PaletteThumb,
   PaletteTile,
-  RailMosaic,
 } from "@squurl/ui";
 import { Tag as TagIcon } from "lucide-react";
 import {
@@ -35,6 +34,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { flushSync } from "react-dom";
+import { CollectionPicture } from "../collections/CollectionPicture.tsx";
 import type { MediaUse } from "../host.ts";
 import { itemName } from "../shell/labels.ts";
 import { unreadColorText } from "../shell/messages.ts";
@@ -143,7 +143,6 @@ export function Palette({
   const text = saves.text;
   const collections = snap?.collections;
   const tags = snap?.tags;
-  const mosaics = snap?.mosaics;
   const actions = useRef(new Map<string, () => void>());
   // biome-ignore lint/correctness/useExhaustiveDependencies: commandsVersion re-reads the registry; open re-reads `available`.
   const groups = useMemo((): PaletteGroup[] => {
@@ -182,17 +181,11 @@ export function Palette({
           options: cs.map((c): PaletteOption => {
             const id = `collection:${c.id}`;
             run.set(id, () => openCollection(c));
-            const m = mosaics?.get(c.id) ?? [];
-            const cell = (i: number) => hex(m[i]) ?? "var(--sq-fill-control)";
             return {
               id,
               title: clean(c.name),
               subtitle: `Collection · ${plural(c.itemCount, "item")}`,
-              leading: (
-                <PaletteTile>
-                  <RailMosaic colors={[cell(0), cell(1), cell(2), cell(3)]} />
-                </PaletteTile>
-              ),
+              leading: <CollectionPicture id={c.id} className="sq-palette-picture" />,
               hint: "Open",
             };
           }),
@@ -268,7 +261,6 @@ export function Palette({
     saves,
     collections,
     tags,
-    mosaics,
     commandsVersion,
     open,
     mediaOf,

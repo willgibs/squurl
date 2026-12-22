@@ -1,16 +1,9 @@
-import type { Collection, CollectionID, RGB24 } from "@squurl/api/types";
+import type { Collection, CollectionID } from "@squurl/api/types";
 import type { CollectionMark, ReadingProgress } from "@squurl/data";
-import {
-  Icon,
-  RailHeader,
-  RailLink,
-  RailMosaic,
-  RailNav,
-  RailSection,
-  SidebarRail,
-} from "@squurl/ui";
+import { Icon, RailHeader, RailLink, RailNav, RailSection, SidebarRail } from "@squurl/ui";
 import { EyeOff, Inbox, LayoutGrid, type LucideIcon, Trash2 } from "lucide-react";
 import { memo, type ReactElement, type RefObject, useLayoutEffect, useRef, useState } from "react";
+import { CollectionPicture } from "../collections/CollectionPicture.tsx";
 import { displayName, fullName } from "../collections/names.ts";
 import { collectionDot, plural } from "./messages.ts";
 import { PlaceNote } from "./PlaceNote.tsx";
@@ -36,17 +29,12 @@ const ICONS: Record<FixedView, LucideIcon> = {
   trash: Trash2,
 };
 
-const EMPTY = "var(--sq-fill-control)";
-const hex = (c: RGB24 | null | undefined): string =>
-  c === null || c === undefined ? EMPTY : `#${c.toString(16).padStart(6, "0")}`;
-
 export interface RailProps {
   /** Hides the rail (round 15, R15-1): its toggle sits at the right of the rail's top row. */
   onHide?(): void;
   view: ViewId;
   onView(view: ViewId): void;
   collections: readonly Collection[];
-  mosaics: ReadonlyMap<CollectionID, readonly (RGB24 | null)[]>;
   inboxCount: number | null;
   sample: boolean;
   /** The note while many pictures wait to be read; none when null or absent. */
@@ -218,18 +206,13 @@ export const Rail = memo(function Rail(props: RailProps): ReactElement {
               <RailSection title="Collections" />
               <RailNav label="Collections">
                 {ordered(props.collections).map((c) => {
-                  const colors = props.mosaics.get(c.id) ?? [];
                   const id = collectionView(c.id);
                   const mark = props.marks?.get(c.id);
                   return (
                     <RailLink
                       key={c.id}
                       href={`#${id}`}
-                      icon={
-                        <RailMosaic
-                          colors={[hex(colors[0]), hex(colors[1]), hex(colors[2]), hex(colors[3])]}
-                        />
-                      }
+                      icon={<CollectionPicture id={c.id} />}
                       current={view === id}
                       depth={c.parentId ? 1 : 0}
                       onNavigate={() => onView(id)}

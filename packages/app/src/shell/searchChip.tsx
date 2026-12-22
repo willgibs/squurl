@@ -1,7 +1,6 @@
 // A search's chips as they are drawn, in the toolbar's search and in the command palette alike:
 // which come first, each one's mark and words, and the chip itself. Every switch here answers for
 // each type of condition, so a new type does not compile until it has a mark, a name and words.
-import type { CollectionID } from "@squurl/api/types";
 import {
   type Catalog,
   type Condition,
@@ -14,6 +13,7 @@ import {
 import { AgentMark, Icon, Tooltip } from "@squurl/ui";
 import { CalendarDays, TagIcon, TagX, X } from "lucide-react";
 import type { ReactElement, ReactNode } from "react";
+import { CollectionPicture } from "../collections/CollectionPicture.tsx";
 import { KIND_ICONS } from "./kindIcons.ts";
 import { agentName } from "./messages.ts";
 import { kindsChip } from "./views.ts";
@@ -23,8 +23,6 @@ export interface ChipContext {
   catalog: Catalog;
   /** Today, the time zone and the locale the dates are read and named by. */
   clock: SearchClock;
-  /** A collection's mark (its four colors), as the rail shows it. */
-  markOf(id: CollectionID): ReactNode;
   /** The picture a "Like" chip stands for (round 14): its title and its card image. */
   like?: { title: string | null; src: string | undefined; color: string } | null | undefined;
 }
@@ -48,7 +46,7 @@ export function chipIcon(c: Condition, ctx: ChipContext): ReactElement {
     case "tag":
       return <Icon icon={TagIcon} size={14} />;
     case "collection":
-      return <>{ctx.markOf(c.id)}</>;
+      return <CollectionPicture id={c.id} />;
     case "batch":
       return <AgentMark size={14} />;
     case "kinds":

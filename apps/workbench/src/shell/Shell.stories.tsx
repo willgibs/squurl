@@ -124,7 +124,7 @@ function ShellStory({
       client = {
         subscribe: real.subscribe,
         onReconnect: (h) => real.onReconnect?.(h) ?? (() => {}),
-        // The grid reads pages; the rail's mosaics (4) and the Inbox count (1) read a few rows.
+        // The grid reads pages; the sidebar's marks (4) and the Inbox count (1) read a few rows.
         call: ((command: string, ...args: unknown[]) =>
           (
             (command === "items.query" && ((args[0] as { limit?: number })?.limit ?? 5) > 4

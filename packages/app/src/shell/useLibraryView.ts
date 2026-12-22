@@ -28,7 +28,6 @@ import {
 } from "./views.ts";
 
 const NONE: never[] = [];
-const NO_MOSAICS = new Map();
 
 /** What to do with saves in the grid once it holds them (useReveal.ts does it). */
 export interface Reveal {
@@ -95,7 +94,6 @@ export function useLibraryView(o: {
     keepRecents: o.keepRecents,
     tags: o.snap?.tags ?? NONE,
     collections: o.snap?.collections ?? NONE,
-    mosaics: o.snap?.mosaics ?? NO_MOSAICS,
     view,
     onView: showView,
     focusSearch: o.focusSearch,

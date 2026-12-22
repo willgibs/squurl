@@ -114,7 +114,7 @@ function CollectionsStory({
         last.set(command, args[0]);
         if (held && command === "collections.list") return held;
         const q = args[0] as { filter?: { collectionIds?: string[] }; limit?: number } | undefined;
-        // Covers ask for three items (COVER_TILES); the rail's mosaics ask for four colours.
+        // Covers ask for three items (COVER_TILES); the sidebar's marks ask for four.
         if (command === "items.query" && q?.filter?.collectionIds && q.limit === 3) coverQueries++;
         if (core === "loading" && command === "collections.list") return new Promise(() => {});
         if (failAdd && command === "collections.addItems" && ++adds === failAdd.call) {

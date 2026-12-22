@@ -1,7 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import { openStory } from "../helpers/story.ts";
 
-// A collection inside another starts one step (22 px) in from its parent's row in the rail, with
+// A collection inside another starts one step (25 px) in from its parent's row in the rail, with
 // its row's fill, at the widest window and at the smallest; a long name still ends in "…".
 
 const LONG = "A collection inside another with a name far too long for the rail to show whole";
@@ -27,7 +27,7 @@ const rows = (page: Page) =>
     .evaluateAll((els) =>
       els.map((e) => ({
         left: e.getBoundingClientRect().left,
-        mosaic: e.querySelector(".sq-rail-mosaic")?.getBoundingClientRect().left ?? -1,
+        picture: e.querySelector(".sq-picture-mark")?.getBoundingClientRect().left ?? -1,
         name: e.querySelector(".sq-rail-label")?.getBoundingClientRect().left ?? -1,
         depth: e.getAttribute("data-depth"),
         text: e.textContent ?? "",
@@ -53,9 +53,9 @@ for (const size of [
       .reverse()
       .find((r) => r.depth === null);
     if (!child || !parent) throw new Error("no parent and child rows");
-    expect(child.left - parent.left).toBe(22);
-    // The child's mosaic sits under the parent's name.
-    expect(child.mosaic).toBe(parent.name);
+    expect(child.left - parent.left).toBe(25);
+    // The child's picture sits under the parent's name.
+    expect(child.picture).toBe(parent.name);
     // Top-level rows share one left edge.
     for (const r of all.filter((x) => x.depth === null)) expect(r.left).toBe(parent.left);
   });

@@ -29,9 +29,10 @@ export interface SampleHostOptions {
  * A museum work's picture for a use, one of the site's files, which both products serve beside
  * their page: the grid file (480 px wide) for a card at Small and Medium, the full one (1,400 px)
  * for a card at Large, which is 380 points and so 760 pixels on Retina, and for the focused view.
+ * A mark takes the grid file, the smallest there is.
  */
 export function museumPicture(file: string, use: MediaUse, size?: CardSize): string {
-  const full = use !== "card" || size === "large";
+  const full = use !== "mark" && (use !== "card" || size === "large");
   return `./samples/${full ? "full" : "grid"}/${file}.webp`;
 }
 

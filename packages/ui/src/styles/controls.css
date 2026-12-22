@@ -262,6 +262,38 @@
     box-shadow: var(--sq-focus-ring);
   }
 
+  /* One picture at the size of an icon: a collection's, beside its name. Its color stands in until
+     the picture is drawn; the edge keeps a pale one off the ground. */
+  .sq-picture-mark {
+    position: relative;
+    display: block;
+    flex: none;
+    width: 18px;
+    height: 18px;
+    overflow: hidden;
+    border-radius: 5px;
+    background: var(--sq-fill-control);
+  }
+  .sq-picture-mark > img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .sq-picture-mark::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 0.5px var(--sq-line-divider);
+  }
+  .sq-picture-mark > svg {
+    display: block;
+    fill: none;
+    stroke: var(--sq-text-secondary);
+    stroke-linecap: round;
+  }
+
   /* §6 and §8 Colour swatches. */
   .sq-swatch {
     display: flex;
