@@ -167,16 +167,13 @@ test("with Reduce Motion only the result is seen", async ({ page }) => {
         }),
       );
   const first = await seen();
-  const running = await surface(page).evaluate((el) =>
-    el
-      .getAnimations({ subtree: true })
-      .filter((a) => a.playState === "running")
-      .map((a) => {
-        const target = (a.effect as KeyframeEffect | null)?.target;
-        return `${target?.className} ${(a as CSSTransition).transitionProperty ?? ""}`;
-      }),
-  );
-  expect(running.filter((r) => !r.startsWith("sq-board__hand"))).toEqual([]);
+  // A picture may still fade in within its thing as its file arrives.
+  const underWay = await board(page)
+    .locator("[data-node-id]")
+    .evaluateAll(
+      (all) => all.filter((el) => el.getAnimations().some((a) => a.playState === "running")).length,
+    );
+  expect(underWay).toBe(0);
   await page.waitForTimeout(700);
   expect(await seen()).toEqual(first);
 });
