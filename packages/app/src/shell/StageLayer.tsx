@@ -22,13 +22,12 @@ import { FILE_MISSING_PANEL } from "./messages.ts";
 import { focusStagePart } from "./parts.ts";
 import { playerOf } from "./player.ts";
 import type { FileCheck } from "./useMissingFiles.ts";
-import type { Stage, Way } from "./useStage.ts";
+import type { Stage } from "./useStage.ts";
 import type { CardSize } from "./views.ts";
 import { openingRect, type Size } from "./zoom.ts";
 
 export interface StageLayerProps {
   stage: Stage;
-  way: Way;
   grid: RefObject<GridHandle<ItemID, Item> | null>;
   mediaOf: MediaOf;
   size: CardSize;
@@ -56,7 +55,7 @@ export interface StageLayerProps {
  * file, and where the focus goes as it opens and closes.
  */
 export function StageLayer(p: StageLayerProps): ReactElement {
-  const { stage, way, grid, mediaOf, files } = p;
+  const { stage, grid, mediaOf, files } = p;
   const { id, item, morph, close, shown, setPictureFailed, takeLanding, takeReturn } = stage;
   const FocusStage = usePart(focusStagePart);
 
@@ -190,7 +189,7 @@ export function StageLayer(p: StageLayerProps): ReactElement {
           itemKey={id}
           natural={statedSize(id)}
           overviewSrc={item ? mediaOf(item, "card") : undefined}
-          {...way.place(id)}
+          {...stage.way.place(id)}
           inspector={p.room}
           inspectorAside={p.aside}
           picture={() => morph.current}

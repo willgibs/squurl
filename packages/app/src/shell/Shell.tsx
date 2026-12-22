@@ -159,7 +159,7 @@ import { useReveal } from "./useReveal.ts";
 import { samplesHost, useRealCounts, useSampleLibrary } from "./useSampleLibrary.ts";
 import { useSaveEdits } from "./useSaveEdits.ts";
 import { NO_SEARCH, type SearchClockOptions, viewSearch } from "./useSearchConditions.tsx";
-import { throughGrid, useStage } from "./useStage.ts";
+import { useStage } from "./useStage.ts";
 import { useUndoLog } from "./useUndoLog.ts";
 import { useWholeWindow } from "./useWholeWindow.ts";
 import {
@@ -446,9 +446,7 @@ export function Shell({
   // No library is open: the window takes no drop, no paste and no library key.
   const closed = useRef(false);
   closed.current = snap?.status === "error";
-  // The focused view: one save on the stage, stepping through the grid behind it.
-  const behind = useMemo(() => throughGrid(grid), []);
-  const stage = useStage({ client, store, grid, way: behind, mediaOf, size, files, announce });
+  const stage = useStage({ client, store, grid, mediaOf, size, files, announce });
   const { id: focusId, shown: focusShown, open: onOpen, close: closeFocus } = stage;
   // Under 832 the Inspector is aside and the picture takes the focused view.
   const inspector = useInspectorPlace(shellRoot, focusId !== null);
@@ -1185,7 +1183,7 @@ export function Shell({
   const menuActions = useMemo<ItemMenuActions>(
     () => ({
       open: onOpen,
-      rename: (id) => onOpen(id, "rename"),
+      rename: (id) => onOpen(id, { rename: true }),
       selectedIds: () => selectedIds().slice(0, AT_ONCE),
       records: recordsFor,
       ...(host.quickLook ? { quickLook: openQuickLook } : {}),
@@ -2045,7 +2043,6 @@ export function Shell({
         <DragStack ref={stack} />
         <StageLayer
           stage={stage}
-          way={behind}
           grid={grid}
           mediaOf={mediaOf}
           size={size}

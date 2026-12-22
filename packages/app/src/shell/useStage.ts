@@ -1,7 +1,7 @@
 // The stage: one save shown large over the window, whatever set it is stepped through. This holds
 // which save shows and the verbs that change it; StageLayer.tsx draws it, stageKeys.ts has its
-// keys, and a `Way` says what comes next. The focused view steps through the grid behind it
-// (`throughGrid`); another way of showing saves one at a time is another `Way`.
+// keys, and a `Way` says what comes next. The focused view steps through the grid behind it, which
+// is the way unless `open` is given another.
 import type { Item, ItemID } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
 import type { LibraryStore } from "@squurl/data";
@@ -20,7 +20,7 @@ type Grid = RefObject<GridHandle<ItemID, Item> | null>;
 /** To the next or the previous save, or to the one above or below where the way has rows. */
 export type StageStep = 1 | -1 | "up" | "down";
 
-/** What the stage asks of the set of saves it steps through. */
+/** What the stage asks of the set of saves it steps through; the same object while it is open. */
 export interface Way {
   /** Moves on from `id`: the save to show now, or null to stay. */
   step(id: ItemID, dir: StageStep): ItemID | null;
@@ -34,7 +34,7 @@ export interface Way {
 type How = "open" | "rename" | "go";
 
 /** The grid's order, its focus following along, so closing lands on the save shown last. */
-export function throughGrid(grid: Grid): Way {
+function throughGrid(grid: Grid): Way {
   return {
     step(id, dir) {
       const ctl = grid.current?.controller;
@@ -63,8 +63,10 @@ export interface Stage {
   item: Item | null;
   /** The save that shows as of the call: `id` lags a render behind an open, a step or a close. */
   shown(): ItemID | null;
-  /** Opens on a save, from its card. */
-  open(id: ItemID, how?: "open" | "rename"): void;
+  /** The way it was opened on, which also says what stands around the save. */
+  way: Way;
+  /** Opens on a save, from its card where it has one. */
+  open(id: ItemID, on?: { way?: Way; rename?: boolean }): void;
   /**
    * Shows a save where the stage is open, else opens on it. `known` is its record, for a save that
    * may not be among the way's own.
@@ -91,7 +93,6 @@ export function useStage(o: {
   client: CoreClient;
   store: LibraryStore | null;
   grid: Grid;
-  way: Way;
   mediaOf: MediaOf;
   /** The card size: its image stands in for the picture while that loads, or if it cannot. */
   size: CardSize;
@@ -103,20 +104,19 @@ export function useStage(o: {
   const controls = useRef<FocusStageHandle>(null);
   const [id, setId] = useState<ItemID | null>(null);
   const [item, setItem] = useState<Item | null>(null);
+  const behind = useMemo(() => throughGrid(grid), [grid]);
+  const [way, setWay] = useState<Way>(behind);
   const [pictureFailed, setPictureFailed] = useState<ItemID | null>(null);
   // These hold what is so at once, between renders: answers from the core, frames and further keys
   // arrive before the next one.
   const showing = useRef<ItemID | null>(null);
+  const stepping = useRef<Way>(behind);
   const landing = useRef<"layer" | "title" | null>(null);
   const giveBack = useRef(false);
   // An open or a step asked for before the save's record or the view's parts are here (a card
   // double-clicked as it arrives, an open in the first moment after launch): the stage waits for
   // them, so it is never empty. A later open or step, or a close, replaces the wait.
   const waiting = useRef<ItemID | null>(null);
-  // The way as it is once a record has come: a feature sets its own way and opens on its first save
-  // in one go, before that way has been rendered.
-  const way = useRef(o.way);
-  way.current = o.way;
 
   const take = useCallback((of: ItemID, next: Item | null) => {
     if (showing.current === of) setItem(next);
@@ -131,7 +131,7 @@ export function useStage(o: {
   );
 
   const showNow = useCallback(
-    (next: ItemID, how: How, rec: Item) => {
+    (next: ItemID, how: How, rec: Item, on: Way) => {
       // The card's image stands in if the focus image cannot be shown.
       const card = mediaOf(rec, "card", size);
       // A missing file has no full size to ask for: the card's image stands in.
@@ -142,6 +142,8 @@ export function useStage(o: {
       const still = !gone && pageOf(rec, !card || !!grid.current?.showsWords(next)) !== null;
       morph.current?.[how === "go" ? "go" : "open"](next, src, card, still);
       showing.current = next;
+      stepping.current = on;
+      setWay(on);
       // A picture that failed once is asked for again each time its save opens.
       setPictureFailed(null);
       setId(next);
@@ -154,11 +156,11 @@ export function useStage(o: {
     [grid, mediaOf, size, files, announce, read],
   );
   const showWhenReady = useCallback(
-    (next: ItemID, how: How, known?: Item) => {
+    (next: ItemID, how: How, on: Way, known?: Item) => {
       const rec = known ?? grid.current?.controller.records?.get(next);
       if (rec && focusStagePart.ready() && inspectorPart.ready()) {
         waiting.current = null;
-        showNow(next, how, rec);
+        showNow(next, how, rec, on);
         return;
       }
       if (waiting.current === next) return;
@@ -170,10 +172,10 @@ export function useStage(o: {
         ([got]) => {
           if (waiting.current !== next) return;
           waiting.current = null;
-          if (!got || (!known && !way.current.has(next))) return;
+          if (!got || (!known && !on.has(next))) return;
           // A step whose stage closed meanwhile goes nowhere.
           if (how === "go" && !showing.current) return;
-          showNow(next, how, got);
+          showNow(next, how, got, on);
         },
         () => {
           if (waiting.current === next) waiting.current = null;
@@ -184,19 +186,23 @@ export function useStage(o: {
   );
 
   const open = useCallback(
-    (next: ItemID, how: "open" | "rename" = "open") => showWhenReady(next, how),
-    [showWhenReady],
+    (next: ItemID, { way: on = behind, rename = false }: { way?: Way; rename?: boolean } = {}) =>
+      showWhenReady(next, rename ? "rename" : "open", on),
+    [behind, showWhenReady],
   );
   const show = useCallback(
-    (next: ItemID, known?: Item) => showWhenReady(next, showing.current ? "go" : "open", known),
-    [showWhenReady],
+    (next: ItemID, known?: Item) =>
+      showing.current
+        ? showWhenReady(next, "go", stepping.current, known)
+        : showWhenReady(next, "open", behind, known),
+    [behind, showWhenReady],
   );
   const step = useCallback(
     (dir: StageStep) => {
       // From the save a step still waits for, so a held key walks on while records arrive.
       const from = showing.current && (waiting.current ?? showing.current);
-      const next = from && way.current.step(from, dir);
-      if (next) showWhenReady(next, "go");
+      const next = from && stepping.current.step(from, dir);
+      if (next) showWhenReady(next, "go", stepping.current);
     },
     [showWhenReady],
   );
@@ -236,6 +242,7 @@ export function useStage(o: {
   return {
     id,
     item,
+    way,
     open,
     show,
     step,
