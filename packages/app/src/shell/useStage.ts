@@ -26,6 +26,8 @@ export interface Way {
   step(id: ItemID, dir: StageStep): ItemID | null;
   /** Where `id` stands, from 0, and how many there are. */
   place(id: ItemID): { index: number; count: number };
+  /** Whether `id` is still among them: one that left while its record was read is not shown. */
+  has(id: ItemID): boolean;
 }
 
 /** An opening puts the focus in the stage ("rename": in the title field); a step leaves it. */
@@ -50,6 +52,7 @@ export function throughGrid(grid: Grid): Way {
       const rows = grid.current?.controller.rows;
       return { index: rows?.indexOf(id) ?? 0, count: rows?.count ?? 1 };
     },
+    has: (id) => (grid.current?.controller.rows.indexOf(id) ?? -1) >= 0,
   };
 }
 
@@ -62,7 +65,10 @@ export interface Stage {
   shown(): ItemID | null;
   /** Opens on a save, from its card. */
   open(id: ItemID, how?: "open" | "rename"): void;
-  /** Shows a save where the stage is open, else opens on it. */
+  /**
+   * Shows a save where the stage is open, else opens on it. `known` is its record, for a save that
+   * may not be among the way's own.
+   */
   show(id: ItemID, known?: Item): void;
   step(dir: StageStep): void;
   close(): void;
@@ -160,8 +166,7 @@ export function useStage(o: {
         ([got]) => {
           if (waiting.current !== next) return;
           waiting.current = null;
-          // Gone, or it left the grid meanwhile: nothing opens.
-          if (!got || (!known && (grid.current?.controller.rows.indexOf(next) ?? -1) < 0)) return;
+          if (!got || (!known && !way.has(next))) return;
           // A step whose stage closed meanwhile goes nowhere.
           if (how === "go" && !showing.current) return;
           showNow(next, how, got);
@@ -171,7 +176,7 @@ export function useStage(o: {
         },
       );
     },
-    [client, grid, showNow],
+    [client, grid, way, showNow],
   );
 
   const open = useCallback(
