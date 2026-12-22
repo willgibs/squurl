@@ -208,6 +208,29 @@ export function firstMatch(query: string[], text: string | undefined): WordSpan 
   };
 }
 
+/**
+ * Every place in a text where some query phrase stands, in the text's order, in code points
+ * (`end` is past the last), places that overlap or nest made one. For marking what was found.
+ */
+export function matchRanges(query: string[], text: string): { start: number; end: number }[] {
+  const own = wordSpans(text);
+  const found = query
+    .flatMap((q) =>
+      places(q, own).map((i) => ({
+        start: own[i]?.start ?? 0,
+        end: own[i + q.split(" ").length - 1]?.end ?? 0,
+      })),
+    )
+    .sort((a, b) => a.start - b.start || b.end - a.end);
+  const out: { start: number; end: number }[] = [];
+  for (const at of found) {
+    const last = out[out.length - 1];
+    if (last && at.start < last.end) last.end = Math.max(last.end, at.end);
+    else out.push(at);
+  }
+  return out;
+}
+
 const SPACE = /\p{White_Space}/u;
 const LINE_BREAK = /\r\n|[\n\v\f\r\u0085\u2028\u2029]/gu;
 const ENDS = /^\p{White_Space}+|\p{White_Space}+$/gu;

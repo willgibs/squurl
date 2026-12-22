@@ -8,7 +8,8 @@ import { Icon } from "@squurl/ui";
 import { Type } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { GridNote } from "../grid/MasonryGrid.tsx";
-import { pictureCaption, snippetText } from "./matchCaption.ts";
+import { pictureCaption } from "./matchCaption.ts";
+import { PictureCaption } from "./PictureCaption.tsx";
 
 const EMPTY: ReadonlyMap<ItemID, string> = new Map();
 const none = () => () => {};
@@ -55,15 +56,13 @@ export function usePictureCaptions(
         content: (
           <>
             <Icon icon={Type} size={14} />
-            <span>
-              Text in the picture: “<bdi>{snippetText(snippet)}</bdi>”
-            </span>
+            <PictureCaption snippet={snippet} search={text} />
           </>
         ),
       });
     }
     return out;
-  }, [snippets]);
+  }, [snippets, text]);
   const noteOf = useCallback(
     (id: ItemID) => (text ? (notes.get(id) ?? null) : null),
     [notes, text],

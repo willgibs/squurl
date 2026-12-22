@@ -58,20 +58,41 @@ describe("the five-line stop", () => {
 });
 
 describe("the languages line", () => {
+  const PLENTY = "words enough to tell a language by, ".repeat(4);
+  const line = (languages: readonly string[]) => languagesLine(languages, PLENTY);
   it("names two languages or more, in English, as a list", () => {
-    expect(languagesLine(["ja", "en"])).toBe("Read as Japanese and English");
-    expect(languagesLine(["fr", "en", "ja"])).toBe("Read as French, English, and Japanese");
+    expect(line(["ja", "en"])).toBe("Read as Japanese and English");
+    expect(line(["fr", "en", "ja"])).toBe("Read as French, English, and Japanese");
   });
   it("says nothing for one language, or none", () => {
-    expect(languagesLine(["en"])).toBeNull();
-    expect(languagesLine([])).toBeNull();
-    expect(languagesLine(["en", "en"])).toBeNull();
+    expect(line(["en"])).toBeNull();
+    expect(line([])).toBeNull();
+    expect(line(["en", "en"])).toBeNull();
   });
   it("leaves out a tag it cannot name", () => {
-    expect(languagesLine(["e", "xx", "ja"])).toBeNull();
-    expect(languagesLine(["e", 3 as unknown as string, "ja", "de"])).toBe(
-      "Read as Japanese and German",
-    );
+    expect(line(["e", "xx", "ja"])).toBeNull();
+    expect(line(["e", 3 as unknown as string, "ja", "de"])).toBe("Read as Japanese and German");
+  });
+  // Each with the two languages the recognizer answered for it (macOS 26).
+  it("does not state a guess made from a label's few words", () => {
+    for (const [text, languages] of [
+      ["MERIDIAN OPTIK\n50mm 1:1.2\nASPHERICAL", ["tr", "da"]],
+      ["aranca\nBLOOD ORANGE SODA\n330 ML", ["tr", "id"]],
+      ["Slow Machines\nTIDAL ROOM", ["en", "id"]],
+      ["halo\npeptide serum\nhyaluronic acid 2%\nniacinamide 30 ml", ["tr", "pl"]],
+      ["NORDISK FILM\nJOHAN ALDEN\nMARIA LINDQVIST\nERIK SANDBERG", ["sv", "nb"]],
+      ["서울역\nSEOUL STATION\nEXIT 3", ["id", "en"]],
+      [
+        "9:41 · 21.5 · 1234567890 · 1234567890 · 1234567890 · 1234567890 · 1234567890",
+        ["pl", "tr"],
+      ],
+    ] as const)
+      expect(languagesLine(languages, text)).toBeNull();
+  });
+  it("needs far fewer characters of Japanese or Chinese", () => {
+    expect(languagesLine(["ja", "en"], "本日は閉店しました。またのご来店を OPEN")).not.toBeNull();
+    expect(languagesLine(["zh-Hans", "en"], "营业时间每天上午九点到晚上十点")).not.toBeNull();
+    expect(languagesLine(["ja", "en"], "営業中 OPEN")).toBeNull();
   });
 });
 
@@ -180,9 +201,10 @@ describe("hostile text and tags", () => {
   });
   it("names languages without throwing whatever the tags are", () => {
     const odd = ["und", "x-private", "e", "en_US", "a".repeat(35), "a".repeat(5_000), "123"];
-    expect(() => languagesLine(odd)).not.toThrow();
+    const text = "a".repeat(200);
+    expect(() => languagesLine(odd, text)).not.toThrow();
     const twenty = ["ja", "en", "fr", "de", "it", "es", "pt", "nl", "sv", "da"];
-    const line = languagesLine([...twenty, ...twenty]);
+    const line = languagesLine([...twenty, ...twenty], text);
     expect(line).toBe(
       "Read as Japanese, English, French, German, Italian, Spanish, Portuguese, Dutch, Swedish, and Danish",
     );

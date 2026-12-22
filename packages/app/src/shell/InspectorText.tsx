@@ -57,7 +57,10 @@ function TextSection({ value, shown }: { value: ImageTextValue; shown: string })
   const toasts = useToast();
   const [seen, setSeen] = usePreference(PREFERENCES.imageTextSeen);
   const words = useMemo(() => wordCount(shown), [shown]);
-  const languages = useMemo(() => languagesLine(value.languages), [value.languages]);
+  const languages = useMemo(
+    () => languagesLine(value.languages, value.text),
+    [value.languages, value.text],
+  );
   const [open, setOpen] = useState(false);
   // Lines that wrap count toward the five as well: measured while the text is stopped.
   const [wraps, setWraps] = useState(false);
