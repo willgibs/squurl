@@ -109,7 +109,7 @@ enum BoardHandlers {
         guard issues.isEmpty else {
             throw CoreError.invalid("\(BoardOps.command): invalid request", issues: issues)
         }
-        return try await edit(call, params.id) { draft in
+        return try await edit(call, params.id, expectedRev: params.expectedRev) { draft in
             try BoardOps.apply(params.ops, to: &draft)
         }.result
     }
@@ -136,12 +136,13 @@ enum BoardHandlers {
 
     /// Changes what is on a board, and answers with it.
     private static func edit<T: Sendable>(
-        _ call: Call, _ id: BoardID,
+        _ call: Call, _ id: BoardID, expectedRev: Int? = nil,
         _ body: @escaping @Sendable (inout BoardDraft) throws -> T
     ) async throws -> (result: API.BoardChangeResult, T) {
         let (change, activity, value) = try await onBoard(id) {
             try await call.store.editBoard(
-                id, command: call.command, context: call.context, body)
+                id, command: call.command, expectedRev: expectedRev.map(Int64.init),
+                context: call.context, body)
         }
         call.wrote(activity)
         guard let board = change.board else { throw CoreError(.internal, "the board is gone") }

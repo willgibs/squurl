@@ -556,6 +556,13 @@ export const boardHandlers: {
     if (issues.length > 0) {
       throw new MockError("INVALID", "boards.applyOps: invalid request", undefined, issues);
     }
+    const { rev } = editable(ctx.lib, p.id);
+    if (p.expectedRev !== undefined && p.expectedRev !== rev) {
+      throw new MockError("CONFLICT", `the record is at revision ${rev}`, {
+        reason: "stale_rev",
+        rev,
+      });
+    }
     return changed(ctx, p.id, sentence.editedBoard, (tx) => applyOps(ctx.lib, tx, p.id, p.ops));
   },
 

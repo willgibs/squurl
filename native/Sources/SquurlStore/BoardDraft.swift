@@ -336,12 +336,16 @@ extension LibraryStore {
     /// is written as one activity. A board in the trash is refused. With nothing different there is
     /// no activity, and the change is the board as it is.
     public func editBoard<T: Sendable>(
-        _ id: BoardID, command: String, context: MutationContext? = nil,
+        _ id: BoardID, command: String, expectedRev: Int64? = nil,
+        context: MutationContext? = nil,
         _ body: @escaping @Sendable (inout BoardDraft) throws -> T
     ) async throws -> (change: BoardChange, activity: ActivityID?, result: T) {
         let now = clock()
         let done = try await changeBoard(command, context, now: now) { tx -> (T, API.Board) in
             let row = try Self.editable(tx, id)
+            if let expectedRev, case .int(let rev)? = row["rev"], rev != expectedRev {
+                throw StoreError.staleRevision(rev)
+            }
             var draft = try BoardDraft(tx.db, id, now: now)
             let result = try body(&draft)
             let new = try draft.write(&tx)

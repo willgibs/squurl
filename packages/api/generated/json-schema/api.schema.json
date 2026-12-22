@@ -1540,8 +1540,13 @@
       "type": "object"
     },
     "BoardsApplyOpsParams": {
-      "description": "All or nothing, as one activity (one undo). NOT_FOUND, CONFLICT and INVALID name the op that failed in details.op (from 0) and the id in details.id.",
+      "description": "All or nothing, as one activity (one undo). NOT_FOUND, CONFLICT and INVALID name the op that failed in details.op (from 0) and the id in details.id; about the board as a whole, there is no details.op.",
       "properties": {
+        "expectedRev": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
         "id": {
           "$ref": "#/$defs/BoardID"
         },
@@ -2167,6 +2172,9 @@
     "ClientRecord": {
       "description": "A client in the app's registry. Never carries a token or its hash.",
       "properties": {
+        "boards": {
+          "type": "boolean"
+        },
         "createdAt": {
           "$ref": "#/$defs/Timestamp"
         },

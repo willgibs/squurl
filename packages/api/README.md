@@ -744,6 +744,10 @@ them or none, as one activity. Each sees what the ones before it did.
   client believes is there when the operation's turn comes: a missing key is not compared, `null`
   expects no value (the one place besides a patch where null and absent differ). Any difference is
   CONFLICT `changed_since` for the whole command. Numbers are compared after rounding.
+- `expectedRev`, beside `ops`, is for a client that works places out from what it read
+  (`Board.rev`): when the board or anything on it has changed since, nothing is done, and CONFLICT
+  `stale_rev` carries `details.rev`, the board's rev now. The client reads again and works the
+  places out again. A thing that is dragged needs none of this: its `expect` is enough.
 - `remove { id }`. A thing already gone is no error: what was asked for is so. A `set` on a thing
   that is gone is NOT_FOUND, because its work would be lost. What a removed frame held stays where
   it is, on the board itself, with its `z`; a client that means to remove it too names it.
