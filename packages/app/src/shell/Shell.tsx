@@ -289,6 +289,13 @@ export function Shell({
   // or for a color of it.
   const { shown, close } = stage;
   const { showLike, showColor } = at;
+  /** Closes the stage and acts on the save it showed. */
+  const actOnShown = async (action: BarAction) => {
+    const id = shown();
+    if (!id) return;
+    close();
+    await act(action, [id]);
+  };
   const moreLike = useCallback(
     (id: ItemID) => {
       if (shown()) close();
@@ -305,16 +312,20 @@ export function Shell({
   );
   const { open } = stage;
   const { records } = selection;
+  const { showOnce: showInspectorOnce } = inspector;
   const menuActions = useMemo<ItemMenuActions>(
     () => ({
       ...fileCommands.menu,
       open,
-      rename: (id) => open(id, { rename: true }),
+      rename: (id) => {
+        showInspectorOnce();
+        open(id, { rename: true });
+      },
       selectedIds: () => selectedIds().slice(0, AT_ONCE),
       records,
       moreLike,
     }),
-    [fileCommands.menu, open, selectedIds, records, moreLike],
+    [fileCommands.menu, open, showInspectorOnce, selectedIds, records, moreLike],
   );
 
   // ---------------------------------------------- saves shown, added and dragged
@@ -534,8 +545,7 @@ export function Shell({
   });
   const [appearance, chooseAppearance] = useAppearance(host.setAppearance);
   usePaletteCommands(appearanceCommands(() => appearance, chooseAppearance));
-  const inspectorButton =
-    stage.id !== null && inspector.place !== "beside" ? inspector.place : "none";
+  const inspectorState = stage.id === null ? "none" : inspector.shown ? "shown" : "hidden";
   const { sole } = fileCommands;
   const { reveal: revealFiles, openFile } = fileCommands.menu;
   usePaletteCommands(
@@ -555,7 +565,7 @@ export function Shell({
         run: () => sole && openFile(sole.id),
         app: sole?.app ?? null,
       },
-      inspector: inspectorButton,
+      inspector: inspectorState,
       toggleInspector: inspector.toggle,
       order: () => at.order,
       alike: () => at.alike,
@@ -576,7 +586,7 @@ export function Shell({
     const turns: Record<string, MenuItemTurn> = {
       ...viewChecks(at.order, kinds, size, mode, view),
       "rail.toggle": { on: rail.hidden },
-      "focus.inspector": { on: inspectorButton === "over" },
+      "focus.inspector": { on: inspectorState === "shown" },
       "selection.openFile": { title: openInTitle(sole?.app) },
     };
     return { closed, editing: isTextField(document.activeElement), turns };
@@ -796,43 +806,34 @@ export function Shell({
           mediaOf={mediaOf}
           size={size}
           files={files}
-          room={pictureRoom(inspector.place)}
+          room={pictureRoom(inspector.shown)}
           openingRoom={inspector.room}
-          aside={
-            inspector.place === "beside"
-              ? undefined
-              : {
-                  over: inspector.place === "over",
-                  controls: inspector.id,
-                  onToggle: inspector.toggle,
-                }
-          }
+          inspector={inspector}
           openFile={openFile}
           defaultApp={fileCommands.menu.defaultApp}
           onReveal={fileCommands.reveal}
           onNote={saveEdits.onNote}
-          onTrash={() => {
-            const id = shown();
-            if (!id) return;
-            close();
-            void act({ kind: "trash" }, [id]);
-          }}
+          onTrash={() => void actOnShown({ kind: "trash" })}
           announce={announce}
         >
-          <FocusInspector
-            {...saveEdits}
-            client={client}
-            stage={stage}
-            inspector={inspector}
-            collections={collections}
-            tags={snap?.tags ?? []}
-            imageTexts={store?.imageTexts}
-            mediaOf={mediaOf}
-            fileMissing={stage.id !== null && files.missing.has(stage.id)}
-            onReveal={fileCommands.reveal}
-            onMoreLike={moreLike}
-            onShowColor={itemsOfColor}
-          />
+          {(page) => (
+            <FocusInspector
+              {...saveEdits}
+              client={client}
+              stage={stage}
+              inspector={inspector}
+              page={page}
+              collections={collections}
+              tags={snap?.tags ?? []}
+              imageTexts={store?.imageTexts}
+              mediaOf={mediaOf}
+              fileMissing={stage.id !== null && files.missing.has(stage.id)}
+              onReveal={fileCommands.reveal}
+              onRestore={() => actOnShown({ kind: "restore" })}
+              onMoreLike={moreLike}
+              onShowColor={itemsOfColor}
+            />
+          )}
         </StageLayer>
         <IntakeLayer intake={intake} starting={starting} />
         <ShellPalette

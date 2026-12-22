@@ -2,7 +2,7 @@
 // stage (lane IN1), so a note's words show once. Edited in place, growing with its text, saved on
 // leaving the field and on Cmd+Return; Escape puts back the text it opened with. A refused save
 // keeps the person's text in the field (the shell says why). The text is only ever a value.
-import type { ReactElement } from "react";
+import { type ReactElement, useRef } from "react";
 import { useDraft, useGrow } from "./draft.ts";
 
 /** The longest note the field takes, in UTF-16 units. */
@@ -17,8 +17,12 @@ export interface NoteFieldProps {
   onSave(note: string | null): Promise<void>;
   className: string;
   placeholder: string;
-  label?: string | undefined;
-  labelledBy?: string | undefined;
+  label: string;
+  /** Focus as it mounts: the note was asked for. */
+  autoFocus?: boolean | undefined;
+  onEnter?: (() => void) | undefined;
+  /** The field was left; `empty` when it now holds no words, `byKey` by Escape. */
+  onLeave?: ((empty: boolean, byKey: boolean) => void) | undefined;
 }
 
 export function NoteField(p: NoteFieldProps): ReactElement {
@@ -28,19 +32,30 @@ export function NoteField(p: NoteFieldProps): ReactElement {
     return (next ?? "") === stored ? Promise.resolve() : onSave(next);
   });
   const grow = useGrow(note.text);
+  const escaped = useRef(false);
   return (
     <textarea
       ref={grow}
       className={p.className}
       aria-label={p.label}
-      aria-labelledby={p.labelledBy}
+      // biome-ignore lint/a11y/noAutofocus: only a note the person just asked to write.
+      autoFocus={p.autoFocus}
       placeholder={p.placeholder}
       rows={1}
       value={note.text}
       maxLength={NOTE_MAX}
       onChange={(e) => note.set(e.target.value)}
-      onFocus={note.begin}
-      onBlur={() => void note.commit()}
+      onFocus={() => {
+        note.begin();
+        p.onEnter?.();
+      }}
+      onBlur={() => {
+        const byKey = escaped.current;
+        escaped.current = false;
+        void note.commit();
+        // Escape put the stored text back, which the field does not show yet.
+        p.onLeave?.((byKey ? stored : note.text).trim() === "", byKey);
+      }}
       onKeyDown={(e) => {
         if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
           e.preventDefault();
@@ -48,6 +63,7 @@ export function NoteField(p: NoteFieldProps): ReactElement {
         } else if (e.key === "Escape") {
           e.stopPropagation();
           note.cancel();
+          escaped.current = true;
           e.currentTarget.blur();
         }
       }}

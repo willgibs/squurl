@@ -1,13 +1,14 @@
 import type { Item } from "@squurl/api/types";
 import { describe, expect, it } from "vitest";
 import {
+  addedLine,
   addedWords,
   byteWords,
+  factWords,
   fileWords,
   hasLength,
   kindWords,
   lengthWords,
-  sizeWords,
 } from "./details.ts";
 
 const of = (fields: Partial<Item>) => ({ kind: "image", width: 0, height: 0, ...fields }) as Item;
@@ -40,29 +41,39 @@ describe("Kind", () => {
   });
 });
 
-describe("Size", () => {
-  it("gives the pixel size and the file size", () => {
-    expect(sizeWords(of({ width: 1600, height: 2000, byteSize: 2_100_000 }))).toBe(
-      "1600 × 2000 · 2.1 MB",
-    );
-    expect(sizeWords(of({ byteSize: 512 }))).toBe("512 bytes");
-    expect(sizeWords(of({ width: 10, height: 10 }))).toBe("10 × 10");
-    expect(sizeWords(of({}))).toBe("");
-    // A link's width and height are its preview's: no size.
-    expect(sizeWords(of({ kind: "url", width: 1200, height: 630, byteSize: 9000 }))).toBe("");
+describe("the facts", () => {
+  it("are the kind, the type, the pixels, the length and the bytes, each on its own", () => {
+    const sized = { width: 1600, height: 2000, byteSize: 2_100_000 };
+    expect(factWords(of({ mime: "image/png", ...sized }))).toEqual([
+      "Image",
+      "PNG",
+      "1600 × 2000",
+      "2.1 MB",
+    ]);
+    expect(factWords(of({ kind: "video", mime: "video/mp4", duration: 12.4, ...sized }))).toEqual([
+      "Video",
+      "MP4",
+      "1600 × 2000",
+      "0:12",
+      "2.1 MB",
+    ]);
+    expect(factWords(of({ byteSize: 512 }))).toEqual(["Image", "512 bytes"]);
+    expect(factWords(of({ width: 10, height: 10 }))).toEqual(["Image", "10 × 10"]);
+    expect(factWords(of({}))).toEqual(["Image"]);
   });
 
-  it("leaves out a size that is not the item's own, for every kind (lane IN1)", () => {
+  it("leave out a size that is not the item's own, for every kind (lane IN1)", () => {
     const sized = { width: 800, height: 600, byteSize: 594 };
-    // A note has no pixel size (the core gives it 800 × 600) and no file.
-    expect(sizeWords(of({ kind: "note", ...sized }))).toBe("");
-    expect(sizeWords(of({ kind: "post", ...sized }))).toBe("");
+    // A link's, a post's and a note's width and height are a preview's or a stand-in's.
+    expect(factWords(of({ kind: "url", ...sized }))).toEqual(["Link"]);
+    expect(factWords(of({ kind: "note", ...sized }))).toEqual(["Note"]);
+    expect(factWords(of({ kind: "post", ...sized }))).toEqual(["Post"]);
     // A PDF's or another file's width and height are its preview's: its bytes only.
-    expect(sizeWords(of({ kind: "file", mime: "application/pdf", ...sized }))).toBe("594 bytes");
-    expect(sizeWords(of({ kind: "file", width: 612, height: 792 }))).toBe("");
-    // A picture, a GIF and a video have their own pixels.
-    for (const kind of ["image", "gif", "video"] as const)
-      expect(sizeWords(of({ kind, ...sized }))).toBe("800 × 600 · 594 bytes");
+    expect(factWords(of({ kind: "file", mime: "application/pdf", ...sized }))).toEqual([
+      "File",
+      "PDF",
+      "594 bytes",
+    ]);
   });
 
   it("counts bytes the way Finder does", () => {
@@ -101,5 +112,8 @@ describe("Added", () => {
     const want = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
     expect(addedWords(at)).toBe(want.format(new Date(at)));
     expect(addedWords("not a date")).toBe("");
+    const day = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(new Date(at));
+    expect(addedLine(at).startsWith(`Added ${day} at `)).toBe(true);
+    expect(addedLine("not a date")).toBe("");
   });
 });

@@ -21,8 +21,8 @@ import {
   zoomStep,
 } from "./zoom.ts";
 
-// The boards' window: 1200 by 750, the Inspector's 368 px plus its 12 px insets on each side.
-const S: Stage = { w: 1200, h: 750, inspector: 392 };
+// The boards' window: 1200 by 750, and the room the Inspector's label takes beside the picture.
+const S: Stage = { w: 1200, h: 750, inspector: 304 };
 const POSTER: Size = { w: 1600, h: 2000 };
 const TALLPAGE: Size = { w: 1170, h: 7800 };
 const ICON: Size = { w: 32, h: 32 };
@@ -39,21 +39,21 @@ describe("opening view", () => {
   it.each([
     // name, size, scale, x, y
     [
-      "a poster at Fit, centered in the stage, its top clear of the controls (149 from the left)",
+      "a poster at Fit, centered in the stage, its top clear of the controls (193 from the left)",
       POSTER,
       0.319,
-      148.8,
+      192.8,
       64,
     ],
-    ["a tall page at the width that fits, from under the controls", TALLPAGE, 0.6085, 48, 64],
-    ["a 32 px icon at 800%, centered (as drawn: 276, 247)", ICON, 8, 276, 247],
-    ["a wide panorama at Fit", WIDE, 0.1187, 48, 315.7],
-    ["a small item at the largest whole-number zoom that fits: 100%", SMALL, 1, 154, 175],
-    ["a 1 by 1 file at 800%", { w: 1, h: 1 }, 8, 400, 371],
-    ["an unsized item as a square that fills the stage, not a dot", { w: 0, h: 0 }, 0.623, 85, 64],
-    ["a broken size as the same square", { w: Number.NaN, h: 10 }, 0.623, 85, 64],
-    ["1 by 4,000 at 100% from under the controls", { w: 1, h: 4000 }, 1, 403.5, 64],
-    ["20,000 by 20 at Fit", { w: 20000, h: 20 }, 0.0356, 48, 374.6],
+    ["a tall page at the width that fits, from under the controls", TALLPAGE, 0.7248, 24, 64],
+    ["a 32 px icon at 800%, centered", ICON, 8, 320, 247],
+    ["a wide panorama at Fit", WIDE, 0.1413, 24, 304.3],
+    ["a small item at the largest whole-number zoom that fits: 100%", SMALL, 1, 198, 175],
+    ["a 1 by 1 file at 800%", { w: 1, h: 1 }, 8, 444, 371],
+    ["an unsized item as a square that fills the stage, not a dot", { w: 0, h: 0 }, 0.623, 129, 64],
+    ["a broken size as the same square", { w: Number.NaN, h: 10 }, 0.623, 129, 64],
+    ["1 by 4,000 at 100% from under the controls", { w: 1, h: 4000 }, 1, 447.5, 64],
+    ["20,000 by 20 at Fit", { w: 20000, h: 20 }, 0.0424, 24, 374.6],
   ] as const)("%s", (_name, n, k, x, y) => {
     expect(round(openingView(n, S))).toEqual({ k, x, y });
   });
@@ -88,7 +88,7 @@ describe("zoom steps", () => {
     ["in at 800% stays", POSTER, 8, 1, 8],
     ["out at Fit stays", POSTER, 0.319, -1, 0.319],
     ["in between stops goes to the next", POSTER, 0.8, 1, 1],
-    ["a tall page steps through Fit width", TALLPAGE, 0.5, 1, 0.6085],
+    ["a tall page steps through Fit width", TALLPAGE, 0.6667, 1, 0.7248],
   ] as const)("%s", (_name, n, k, dir, want) => {
     expect(zoomStep(k, dir, n, S)).toBeCloseTo(want, 3);
   });
@@ -116,8 +116,8 @@ describe("zoom about a point", () => {
 describe("the limits of moving", () => {
   const at100 = clampView({ k: 1, x: -400, y: -500 }, POSTER, S);
   it.each([
-    ["left until the right edge is 48 inside the stage", -9999, 0, -840, -500],
-    ["right until the left edge is 48 inside", 9999, 0, 48, -500],
+    ["left until the right edge is 24 inside the stage", -9999, 0, -728, -500],
+    ["right until the left edge is 24 inside", 9999, 0, 24, -500],
     ["up until the bottom edge is 48 inside", 0, -9999, -400, -1298],
     ["down until the top edge is 64 inside, clear of the controls", 0, 9999, -400, 64],
   ] as const)("%s", (_name, dx, dy, x, y) => {
@@ -153,7 +153,7 @@ describe("the capsule's readout", () => {
     [
       "a tall page at Fit width",
       TALLPAGE,
-      0.6085,
+      openingView(TALLPAGE, S).k,
       { on: "readout", text: "Fit Width", after: false },
     ],
     ["an icon at 800%", ICON, 8, { on: "readout", text: "800%", after: true }],
@@ -181,7 +181,7 @@ describe("the overview", () => {
     const f = overviewFrame({ k: 1, x: -400, y: -500 }, POSTER, S);
     expect(f.x).toBeCloseTo(24, 6);
     expect(f.y).toBeCloseTo(30, 6);
-    expect(f.w).toBeCloseTo(48.48, 6);
+    expect(f.w).toBeCloseTo(53.76, 6);
     expect(f.h).toBeCloseTo(45, 6);
   });
 
@@ -192,6 +192,6 @@ describe("the overview", () => {
     expect(m.y).toBeCloseTo(-550, 6);
     const f = overviewFrame(m, POSTER, S);
     expect(f.x).toBeCloseTo(30, 6);
-    expect(moveByOverview(v, 999, 999, POSTER, S)).toEqual({ k: 1, x: -840, y: -1298 });
+    expect(moveByOverview(v, 999, 999, POSTER, S)).toEqual({ k: 1, x: -728, y: -1298 });
   });
 });

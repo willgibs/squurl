@@ -170,7 +170,7 @@ test("the focused view is a modal dialog: focus moves in, steps are read, focus 
   await expect(dialog).toBeFocused();
   const inspector = dialog.getByRole("complementary", { name: "Inspector" });
   await expect(inspector.getByRole("textbox", { name: "Title" })).toBeVisible();
-  await expect(inspector.getByRole("button", { name: "Close" })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Close" })).toBeVisible();
   // Everything behind it is out of reach.
   for (const sel of [".sq-shell-grid-area", ".sq-shell-rail", ".sq-shell-toolbar-wrap"]) {
     expect(await page.locator(sel).evaluate((el) => (el as HTMLElement).inert)).toBe(true);

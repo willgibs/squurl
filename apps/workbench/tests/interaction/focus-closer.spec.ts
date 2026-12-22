@@ -8,7 +8,10 @@ import { openStory } from "../helpers/story.ts";
 
 const W = 1280;
 const H = 800;
-const STAGE_R = W - 392; // the Inspector and its insets
+const LABEL = 304; // the room the Inspector takes
+const STAGE_R = W - LABEL;
+/** The margins at a picture's sides and its foot (zoom.ts). */
+const SIDE = 24;
 const MARGIN = 48;
 /** The stage's top margin, clear of the view's controls (zoom.ts, lane CD1). */
 const MARGIN_TOP = 64;
@@ -230,7 +233,7 @@ test("a drag moves a zoomed picture, within the limits of moving", async ({ page
   await page.mouse.down();
   await page.mouse.move(-2000, -3000, { steps: 4 });
   await page.mouse.up();
-  await expect.poll(async () => Math.round((await box(page)).x + 1600)).toBe(STAGE_R - MARGIN);
+  await expect.poll(async () => Math.round((await box(page)).x + 1600)).toBe(STAGE_R - SIDE);
   expect(Math.round((await box(page)).y + 2000)).toBe(H - MARGIN);
   // Still open: a drag is not a click on the ground.
   await expect(page.locator(".sq-morph[data-open]")).toBeAttached();
@@ -317,7 +320,7 @@ test("a tall page opens at Fit width from its top; Page Down moves it; Fit shows
   await expect(readout(page)).toHaveText("Fit Width");
   const b = await box(page);
   expect(Math.round(b.y)).toBe(MARGIN_TOP);
-  expect(Math.round(b.width)).toBe(STAGE_R - 2 * MARGIN);
+  expect(Math.round(b.width)).toBe(STAGE_R - 2 * SIDE);
   await expect(overview(page)).toBeVisible();
   await page.locator(".sq-morph").focus();
   await page.keyboard.press("PageDown");
@@ -426,11 +429,11 @@ test("a resized window keeps the zoomed picture and its overview in step", async
   await page.keyboard.press("Meta+1");
   await page.setViewportSize({ width: 1000, height: 700 });
   // At 100% the poster is 1600 wide; centered on an x-axis it cannot fit, it is held within its
-  // limits of moving for the new stage: its right edge no further left than 48 px inside it.
+  // limits of moving for the new stage: its right edge no further left than its margin inside it.
   await expect
     .poll(async () => {
       const b = await box(page);
-      return b.x + b.width >= 1000 - 392 - MARGIN - 1 && b.x <= MARGIN + 1;
+      return b.x + b.width >= 1000 - LABEL - SIDE - 1 && b.x <= SIDE + 1;
     })
     .toBe(true);
   await page.keyboard.press("Meta+0");
@@ -467,9 +470,11 @@ test("in the Mac app the counter starts after the window buttons, and they sit o
   await expect.poll(async () => (await asked()).at(-1)).toBeNull();
 });
 
-test("without the window's own buttons the counter stays at 12", async ({ page }) => {
+test("without the window's own buttons the counter stands on the picture's margin", async ({
+  page,
+}) => {
   await open(page, "at-fit");
-  expect((await counterBox(page)).left).toBe(12);
+  expect((await counterBox(page)).left).toBe(SIDE);
 });
 
 const layer = (p: Page) => p.locator(".sq-morph[data-open]");

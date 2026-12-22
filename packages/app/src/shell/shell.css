@@ -1059,450 +1059,6 @@
 .sq-shell .sq-morph-image {
   border-radius: var(--sq-radius-card);
 }
-.sq-shell-inspector {
-  position: absolute;
-  top: 12px;
-  right: 12px;
-  bottom: 12px;
-  display: flex;
-  flex-direction: column;
-  box-sizing: border-box;
-  width: var(--sq-inspector-width);
-  padding: 20px 20px 0;
-  overflow: hidden;
-  border-radius: var(--sq-radius-float);
-  animation: sq-panel-in var(--sq-dur-focus-open) var(--sq-ease-travel);
-}
-@keyframes sq-panel-in {
-  from {
-    opacity: 0;
-    transform: translateX(var(--sq-shift-panel));
-  }
-}
-/* Aside (round 15, B): out of sight, out of reach and out of the accessibility tree, but still laid
-   out, so its fields keep the height of their text for when it is brought over. */
-.sq-shell-inspector[hidden] {
-  visibility: hidden;
-}
-/* Brought over, it comes in with the motion it has when it appears beside the picture. */
-.sq-shell-inspector[data-material="overlay"] {
-  animation-name: sq-panel-over;
-}
-@keyframes sq-panel-over {
-  from {
-    opacity: 0;
-    transform: translateX(var(--sq-shift-panel));
-  }
-}
-/* Brought over, focus rests on the panel itself, as it rests on the focused view's layer. */
-.sq-shell-inspector:focus {
-  outline: none;
-}
-/* The title row stays; once the panel has scrolled it takes a hairline (round 10). */
-.sq-shell-inspector-head {
-  flex: none;
-  margin: -20px -20px 0;
-  padding: 20px 20px 14px;
-  border-bottom: 0.5px solid transparent;
-}
-.sq-shell-inspector[data-scrolled] .sq-shell-inspector-head {
-  border-bottom-color: var(--sq-line-divider);
-}
-/* One scroll for the whole panel; nothing scrolls inside a section. */
-.sq-shell-inspector-body {
-  flex: 1;
-  min-height: 0;
-  margin: 0 -20px;
-  padding: 0 20px;
-  overflow-x: hidden;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-.sq-shell-inspector[data-scrolled] .sq-shell-inspector-body > .sq-sheet-section:first-child {
-  border-top-color: transparent;
-}
-.sq-shell-inspector-title {
-  flex: 1;
-  min-width: 0;
-  margin: 0;
-  display: block;
-  resize: none;
-  /* A title too long for a third of the window scrolls in its field: the sections stay reachable. */
-  max-height: 33vh;
-  overflow-x: hidden;
-  overflow-y: auto;
-  overflow-wrap: anywhere;
-  padding: 2px 4px;
-  margin-left: -4px;
-  border: 0;
-  border-radius: var(--sq-radius-key);
-  background: transparent;
-  color: var(--sq-text-on-glass);
-  font: var(--sq-type-title);
-  letter-spacing: var(--sq-type-title-tracking);
-  outline: none;
-  caret-color: var(--sq-accent);
-}
-.sq-shell-inspector-title::placeholder {
-  color: var(--sq-text-on-glass-muted);
-}
-/* The name its card goes by reads as the title; editing, it dims: what is typed is the title. */
-.sq-shell-inspector-title[data-named]:not(:focus)::placeholder {
-  color: var(--sq-text-on-glass);
-}
-.sq-shell-inspector-title:hover {
-  background: var(--sq-fill-control-on-glass);
-}
-.sq-shell-inspector-title:focus-visible {
-  box-shadow: var(--sq-focus-ring);
-}
-.sq-shell-inspector-text {
-  margin: 0;
-  font: var(--sq-type-caption);
-  color: var(--sq-text-on-glass-muted);
-}
-.sq-shell-link {
-  font: var(--sq-type-ui);
-  color: var(--sq-text-on-glass);
-  text-decoration: underline;
-  text-decoration-color: var(--sq-line-outline);
-  text-underline-offset: 3px;
-  overflow-wrap: anywhere;
-}
-/* The found-on site is a link inside a muted line: it takes the line's size and colour. */
-.sq-shell-inspector-text .sq-shell-link {
-  font: inherit;
-  color: inherit;
-}
-/* A whole address in a tooltip: 320 px wide, as round 9 draws it; a found-on page's tooltip is
-   as wide as its text, up to the same. Both open below the Link section. */
-.sq-tooltip:has(> .sq-shell-address-tip) {
-  box-sizing: border-box;
-  width: 320px;
-}
-.sq-tooltip:has(> .sq-shell-address-tip),
-.sq-tooltip:has(> .sq-shell-site-tip) {
-  max-width: 320px;
-  max-height: var(--available-height, 100vh);
-  overflow: hidden;
-  padding: 6px 10px;
-  overflow-wrap: anywhere;
-}
-.sq-shell-link:focus-visible {
-  outline: none;
-  border-radius: 4px;
-  box-shadow: var(--sq-focus-ring);
-}
-/* The note (round 10): reads as text, edited in place, growing with its text. */
-.sq-shell-inspector-note {
-  display: block;
-  box-sizing: border-box;
-  width: calc(100% + 16px);
-  /* The field reaches past the text, so the text sits where the board puts it. */
-  margin: -6px -8px;
-  padding: 6px 8px;
-  border: 0;
-  border-radius: var(--sq-radius-row);
-  background: transparent;
-  color: var(--sq-text-on-glass);
-  font: var(--sq-type-body);
-  resize: none;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
-  outline: none;
-  caret-color: var(--sq-accent);
-}
-.sq-shell-inspector-note::placeholder {
-  color: var(--sq-text-on-glass-muted);
-}
-.sq-shell-inspector-note:hover {
-  background: var(--sq-fill-control-on-glass);
-}
-.sq-shell-inspector-note:focus {
-  background: var(--sq-surface-raised);
-  box-shadow: var(--sq-focus-ring);
-}
-/* Tags and collections (round 10): a chip's × shows on hover or keyboard focus. Hidden, it
-   takes no room and the chip keeps its 10 px sides; it stays reachable by Tab. */
-/* A name longer than the row is cut with an ellipsis: a chip never reaches past the panel. */
-.sq-shell-chip {
-  max-width: 100%;
-}
-/* A collection's color is a small rounded square (decided 1 December); a tag's stays round. */
-.sq-shell-chip-collection .sq-tag-swatch {
-  border-radius: 3px;
-}
-.sq-shell-chip-text {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.sq-shell-chip[data-removable] {
-  padding-right: 10px;
-}
-.sq-shell-chip .sq-tag-remove {
-  width: 0;
-  /* Takes back the 6 px gap before it, and only that: the chip's sides stay even (lane IN1). */
-  margin: 0 0 0 -6px;
-  overflow: hidden;
-  opacity: 0;
-}
-.sq-shell-chip:hover,
-.sq-shell-chip:focus-within {
-  padding-right: 4px;
-  background: var(--sq-button-neutral-hover);
-}
-.sq-shell-chip:hover .sq-tag-remove,
-.sq-shell-chip:focus-within .sq-tag-remove {
-  width: 16px;
-  margin: 0 0 0 -2px;
-  opacity: 1;
-}
-/* A tag an agent added (round 12, board 2): the agents' icon before its name. */
-.sq-shell-chip .sq-agent-mark {
-  flex: none;
-  margin-left: -3px;
-}
-/* The 24 px outlined add button at the end of a row of chips. */
-.sq-shell-add {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: var(--sq-control-sm);
-  height: var(--sq-control-sm);
-  border-radius: var(--sq-radius-capsule);
-  box-shadow: inset 0 0 0 0.5px var(--sq-line-outline);
-  color: var(--sq-icon-default);
-}
-.sq-shell-add:hover {
-  background: var(--sq-fill-control-on-glass);
-}
-.sq-shell-add:focus-visible {
-  outline: none;
-  box-shadow: var(--sq-focus-ring);
-}
-/* The tag field in the row of tags: a chip-sized field, focused while it shows. */
-.sq-shell-chip-field {
-  flex: 0 1 128px;
-  min-width: 128px;
-  height: var(--sq-control-sm);
-  box-sizing: border-box;
-  padding: 0 10px;
-  border: 0;
-  border-radius: var(--sq-radius-capsule);
-  background: var(--sq-surface-raised);
-  box-shadow: var(--sq-focus-ring);
-  color: var(--sq-text-on-glass);
-  font: var(--sq-type-caption);
-  outline: none;
-  caret-color: var(--sq-accent);
-}
-.sq-shell-picker-section {
-  position: relative;
-}
-/* The list a tag field or the collections button opens: the menu recipe, over the sections. */
-.sq-shell-picklist {
-  position: absolute;
-  left: 0;
-  z-index: 1;
-  width: 232px;
-  max-height: 320px;
-  min-width: 0;
-}
-.sq-shell-picklist-collections {
-  width: 252px;
-}
-.sq-shell-picklist b {
-  font-weight: var(--sq-weight-semibold);
-}
-.sq-shell-picklist-swatch {
-  flex: none;
-  width: 14px;
-  height: 14px;
-  /* A collection's color is a small rounded square (decided 1 December); a tag's stays round. */
-  border-radius: 3px;
-  background: var(--sq-fill-control);
-}
-.sq-shell-picklist-find {
-  color: var(--sq-text-on-glass-muted);
-}
-.sq-shell-picklist-find input {
-  flex: 1;
-  min-width: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--sq-text-on-glass);
-  font: inherit;
-  outline: none;
-  caret-color: var(--sq-accent);
-}
-.sq-shell-picklist-find input::placeholder {
-  color: var(--sq-text-on-glass-muted);
-}
-/* Text in image (round 12, board 2): the title with Copy beside it, the text as read in the
-   note's type, stopped after five lines; the line said once in a quiet box over the text. */
-.sq-shell-section-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--sq-space-2);
-}
-.sq-shell-section-head > h3 {
-  margin: 0;
-  font: var(--sq-type-label);
-  color: var(--sq-text-on-glass-muted);
-}
-.sq-shell-image-text {
-  margin: 0;
-  font: var(--sq-type-body);
-  color: var(--sq-text-on-glass);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  /* Each line takes its own direction, apart from the interface's. */
-  unicode-bidi: plaintext;
-}
-.sq-shell-image-text[data-stopped] {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 5;
-  overflow: hidden;
-}
-/* "Reading the text in this picture…" and the languages line: the board's muted line, in the
-   secondary text color. */
-.sq-shell-text-muted {
-  margin: 0;
-  font: var(--sq-type-caption);
-  color: var(--sq-text-secondary);
-}
-/* Copy, "Show all · n words" and "Show less": text buttons in the text's color. */
-.sq-shell-text-action {
-  display: inline-flex;
-  align-self: flex-start;
-  align-items: center;
-  gap: var(--sq-space-1);
-  font: var(--sq-type-small-button);
-  color: var(--sq-text-on-glass);
-  cursor: pointer;
-}
-.sq-shell-text-copy {
-  font: var(--sq-type-label);
-  font-weight: 500;
-}
-.sq-shell-once {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 10px 8px 10px 12px;
-  border-radius: var(--sq-radius-card);
-  background: var(--sq-fill-control);
-  color: var(--sq-text-on-glass);
-  font: var(--sq-type-caption);
-}
-.sq-shell-once > p {
-  flex: 1;
-  min-width: 0;
-  margin: 0;
-}
-.sq-shell-once-close {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  border-radius: var(--sq-radius-capsule);
-  color: var(--sq-icon-default);
-}
-.sq-shell-once-close:hover {
-  background: var(--sq-fill-control);
-}
-.sq-shell-text-action:focus-visible,
-.sq-shell-once-close:focus-visible {
-  outline: none;
-  border-radius: 4px;
-  box-shadow: var(--sq-focus-ring);
-}
-.sq-shell-once-close:focus-visible {
-  border-radius: var(--sq-radius-capsule);
-}
-/* Palette (round 10, board 3): five columns as drawn, six when the picture has six colors; a
-   swatch rings on hover and while its menu is open, and takes the focus ring by keyboard. */
-.sq-shell-palette {
-  display: grid;
-  grid-template-columns: repeat(var(--sq-palette-columns, 5), minmax(0, 1fr));
-  gap: 8px;
-}
-.sq-shell-palette-swatch {
-  min-width: 0;
-  color: var(--sq-text-on-glass-muted);
-  text-align: center;
-  cursor: default;
-}
-.sq-shell-palette-swatch .sq-swatch-block {
-  display: block;
-}
-.sq-shell-palette-swatch:hover .sq-swatch-block,
-.sq-shell-palette-swatch[data-open] .sq-swatch-block {
-  outline: 1px solid var(--sq-line-outline);
-  outline-offset: 2px;
-}
-.sq-shell-palette-swatch:focus-visible {
-  outline: none;
-}
-.sq-shell-palette-swatch:focus-visible .sq-swatch-block {
-  box-shadow: var(--sq-focus-ring);
-}
-/* Looks pass 2, fault 7: the Palette and Similar rows while they are worked out hold their final
-   height with blank blocks in the control fill and the swatch's hairline; no motion. */
-.sq-shell-waiting-block {
-  display: block;
-  background: var(--sq-fill-control);
-  box-shadow: inset 0 0 0 0.5px var(--sq-line-divider);
-}
-.sq-shell-waiting-link {
-  visibility: hidden;
-}
-/* Details (round 10): a 72 px column of names, the values beside them; long values wrap anywhere. */
-.sq-shell-details {
-  display: grid;
-  grid-template-columns: 72px minmax(0, 1fr);
-  column-gap: 12px;
-  row-gap: 6px;
-  align-items: baseline;
-  margin: 0;
-  font: var(--sq-type-caption);
-}
-.sq-shell-details > div {
-  display: contents;
-}
-.sq-shell-details dt {
-  color: var(--sq-text-on-glass-muted);
-}
-.sq-shell-details dd {
-  margin: 0;
-  color: var(--sq-text-on-glass);
-  overflow-wrap: anywhere;
-}
-/* "Show in Finder" under the file name (round 10): a quieter link at the row's size. */
-.sq-shell-details .sq-shell-reveal {
-  padding: 0;
-  border: 0;
-  background: none;
-  font: inherit;
-  color: var(--sq-text-on-glass-muted);
-  text-align: start;
-  cursor: pointer;
-}
-.sq-shell-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
 /* ------------------------------------------------------------------ drop */
 
 /* DERIVED: a drop shows the scrim and one glass capsule; nothing in the grid moves. */
@@ -1699,52 +1255,20 @@
   border-radius: var(--sq-radius-capsule);
 }
 .sq-focus-counter {
-  left: 12px;
+  left: 24px;
 }
 /* The Mac app draws its window buttons over the focused view's top left: the counter starts after
    them, where the hidden rail's toggle does (FX4 decision 12). */
 .sq-shell[data-window-controls] .sq-focus-counter {
   left: var(--sq-window-controls-end);
 }
-.sq-focus-zoom {
-  right: 12px;
-}
-/* Under 832 (round 15, B): the Inspector button at the stage's top right, the zoom capsule before
-   it. Brought over, the button sits 12 px left of the Inspector's left edge, pressed, and what the
-   Inspector covers is not there: the zoom capsule is out of sight and reach until it goes aside. */
-.sq-focus-controls[data-inspector] > .sq-focus-zoom {
-  right: 64px;
-}
-.sq-focus-controls[data-inspector="over"] > .sq-focus-zoom {
-  visibility: hidden;
-}
-.sq-focus-inspector-button {
-  position: absolute;
-  top: 12px;
-  right: 12px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  box-sizing: border-box;
-  width: var(--sq-control-lg);
-  height: var(--sq-control-lg);
-  padding: 0;
-  color: var(--sq-text-on-glass);
-}
-.sq-focus-controls[data-inspector="over"] > .sq-focus-inspector-button {
-  right: 392px;
-}
-.sq-focus-inspector-button:focus-visible {
-  outline: none;
-  box-shadow: var(--sq-focus-ring), var(--sq-glass-shadow);
-}
-.sq-focus-inspector-button[data-pressed] {
-  background: var(--sq-fill-segment-on);
-  box-shadow: var(--sq-segment-on-shadow);
-  color: var(--sq-text-primary);
-}
-.sq-focus-inspector-button[data-pressed]:focus-visible {
-  box-shadow: var(--sq-focus-ring), var(--sq-segment-on-shadow);
+/* In its corner the capsule stays when the others recede: the way out is always on screen. The
+   zoom capsule stands before it, or at the picture's right edge while a wide view shows the
+   label. */
+.sq-focus-corner {
+  right: 24px;
+  z-index: 1;
+  animation: sq-focus-controls-in var(--sq-dur-focus-open) var(--sq-ease-standard);
 }
 .sq-focus-count {
   padding: 0 6px;
@@ -1811,8 +1335,8 @@
 }
 .sq-focus-overview {
   position: absolute;
-  left: 12px;
-  bottom: 12px;
+  left: 24px;
+  bottom: 24px;
   padding: 6px;
   border-radius: var(--sq-radius-cover);
 }
@@ -2020,7 +1544,7 @@
   height: var(--sq-control-lg);
   border-radius: var(--sq-radius-capsule);
 }
-/* At rest only the item and the Inspector stay. */
+/* At rest only the item, the Inspector and the way out stay. */
 .sq-shell .sq-focus-controls[data-idle] > * {
   opacity: 0;
 }
@@ -2066,23 +1590,12 @@
   text-align: start;
   overflow-wrap: anywhere;
 }
-/* A save with no picture (lane KC2, R10-4): the morph's empty image never shows; a note is set
- * as a sheet of reading text and a link as a card in the room left of the Inspector; a file has
- * FV1's panel with its name, its facts and the host's verbs. All on the one plain card (LF2). */
+/* A save with no picture (lane KC2, R10-4): the morph's empty image never shows; its words are
+ * set as type on the ground, in the room beside the Inspector's label. */
 .sq-shell .sq-morph-image[data-page] {
   visibility: hidden;
 }
 .sq-focus-page-scroll {
-  /* Reading type (lane LF2; no tokens for it): written once here. A note's words 20/30, its
-   * title and a link's 24/30, a link's site and address 15/22; a step down in a narrow window. */
-  --sq-focus-page-size: 20px;
-  --sq-focus-page-leading: 30px;
-  --sq-focus-page-title-size: 24px;
-  --sq-focus-page-title-leading: 30px;
-  --sq-focus-page-small-size: 15px;
-  --sq-focus-page-small-leading: 22px;
-  --sq-focus-sheet-pad-block: 56px;
-  --sq-focus-sheet-pad-inline: 64px;
   position: absolute;
   top: 0;
   bottom: 0;
@@ -2091,143 +1604,168 @@
   flex-direction: column;
   overflow: auto;
   overscroll-behavior: contain;
+  container-type: inline-size;
   animation: sq-focus-controls-in var(--sq-dur-focus-open) var(--sq-ease-standard);
 }
-/* One placement for every page (lane IN1), a picture's at Fit: centred in the room left of the
- * Inspector with 48 px (zoom.ts MARGIN) clear at each end. A page taller than the room starts at
- * the top clear and scrolls, its end 48 px clear too (spacers, so the scroll keeps them). */
+/* One placement for every page (lane IN1), a picture's at Fit: centered in the room with 64 px
+ * (zoom.ts MARGIN_TOP) clear at each end. A page taller than the room starts at the top clear and
+ * scrolls, its end as clear (spacers, so the scroll keeps them). */
 .sq-focus-page-scroll::before,
 .sq-focus-page-scroll::after {
   content: "";
   flex: none;
-  height: var(--sq-space-12);
+  height: 64px;
 }
-@media (max-width: 900px) {
-  .sq-focus-page-scroll {
-    --sq-focus-page-size: 17px;
-    --sq-focus-page-leading: 26px;
-    --sq-focus-page-title-size: 20px;
-    --sq-focus-page-title-leading: 26px;
-    --sq-focus-page-small-size: 14px;
-    --sq-focus-page-small-leading: 20px;
-    --sq-focus-sheet-pad-block: 40px;
-    --sq-focus-sheet-pad-inline: 40px;
-  }
-}
-/* A note is read, not looked at (LF2): its sheet starts in the stage's top third, long or short,
- * and a long one scrolls on from there. */
+/* A note is read, not looked at (LF2): it starts in the stage's top third, long or short, and a
+ * long one scrolls on from there. */
 .sq-focus-page-scroll[data-kind="note"]::before {
-  height: max(64px, 14%);
+  height: max(80px, 19%);
 }
 .sq-focus-page {
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
-  gap: 14px;
+  align-items: flex-start;
   box-sizing: border-box;
-  width: min(560px, 100% - 48px);
+  width: min(600px, 100% - 64px);
   margin: auto;
-  padding: 32px;
-  border-radius: var(--sq-radius-card);
-  background: var(--sq-plain-card-fill);
-  box-shadow: var(--sq-plain-card-edge);
   color: var(--sq-text-primary);
   cursor: auto;
   overflow-wrap: anywhere;
 }
 .sq-focus-page[data-kind="note"] {
-  /* A sheet: its words at most about 36em to a line, with room around them. */
-  gap: 20px;
-  width: min(36em + 2 * var(--sq-focus-sheet-pad-inline), 100% - 48px);
+  /* Reading type (no tokens for it), written once here. */
+  --sq-focus-note: 400 22px / 34px var(--sq-font-ui);
+  width: min(560px, 100% - 64px);
   margin: 0 auto auto;
-  padding: var(--sq-focus-sheet-pad-block) var(--sq-focus-sheet-pad-inline);
-  font-size: var(--sq-focus-page-size);
+  letter-spacing: -0.2px;
   user-select: text;
   -webkit-user-select: text;
   cursor: text;
 }
-.sq-focus-page-title {
-  margin: 0;
-  font:
-    var(--sq-weight-semibold) var(--sq-focus-page-title-size) / var(--sq-focus-page-title-leading)
-    var(--sq-font-ui);
-  letter-spacing: -0.3px;
+.sq-focus-page[data-kind="note"][data-long] {
+  --sq-focus-note: 400 17px / 28px var(--sq-font-ui);
+  letter-spacing: -0.1px;
 }
 .sq-focus-page-text {
+  width: 100%;
   margin: 0;
-  font: 400 var(--sq-focus-page-size) / var(--sq-focus-page-leading) var(--sq-font-ui);
+  font: var(--sq-focus-note);
   white-space: pre-wrap;
+}
+.sq-focus-page-title {
+  max-width: 100%;
+  margin: 0;
+  font: var(--sq-weight-semibold) 17px / 24px var(--sq-font-ui);
+  letter-spacing: -0.2px;
+}
+.sq-focus-page[data-kind="note"] > .sq-focus-page-title {
+  margin-bottom: 12px;
+  font: var(--sq-focus-note);
+  font-weight: var(--sq-weight-semibold);
 }
 /* A note's words as a field on its page: the page's own type, no frame; the caret says it edits. */
 .sq-focus-page-field {
   display: block;
   box-sizing: border-box;
-  width: 100%;
   padding: 0;
   border: 0;
   background: transparent;
   color: inherit;
+  letter-spacing: inherit;
   resize: none;
   overflow: hidden;
   overflow-wrap: anywhere;
   outline: none;
+  caret-color: var(--sq-accent);
 }
 .sq-focus-page-field::placeholder {
   color: var(--sq-text-tertiary);
 }
-.sq-focus-page-site {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-  font: 400 var(--sq-focus-page-small-size) / var(--sq-focus-page-small-leading) var(--sq-font-ui);
-  color: var(--sq-text-secondary);
+/* An address, or a file's type, as large as its length lets it be. */
+.sq-focus-page-display {
+  max-width: 100%;
+  margin: 0;
+  font: var(--sq-weight-semibold) 44px / 50px var(--sq-font-ui);
+  letter-spacing: -1px;
+  text-wrap: balance;
 }
-.sq-focus-page-tile {
-  display: grid;
-  flex-shrink: 0;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  border-radius: var(--sq-radius-key);
-  background: var(--sq-fill-control);
-  font: var(--sq-weight-semibold) 12px / 1 var(--sq-font-ui);
-  color: var(--sq-text-primary);
+.sq-focus-page-display[data-step="2"] {
+  font-size: 34px;
+  line-height: 40px;
+  letter-spacing: -0.7px;
+}
+.sq-focus-page-display[data-step="3"] {
+  font-size: 26px;
+  line-height: 33px;
+  letter-spacing: -0.4px;
+}
+.sq-focus-page-display[data-quiet] {
+  margin-bottom: 10px;
+  color: var(--sq-text-tertiary);
+}
+.sq-focus-page-title + .sq-focus-page-display {
+  margin-top: 14px;
 }
 .sq-focus-page-address {
-  margin: 0;
-  font: 400 var(--sq-focus-page-small-size) / var(--sq-focus-page-small-leading) var(--sq-font-ui);
+  color: var(--sq-text-secondary);
+  font-weight: var(--sq-weight-regular);
+  text-decoration: none;
+}
+.sq-focus-page-address > bdi:first-child {
+  color: var(--sq-text-primary);
+  font-weight: var(--sq-weight-semibold);
+}
+.sq-focus-page-address:focus-visible {
+  outline: none;
+  border-radius: 4px;
+  box-shadow: var(--sq-focus-ring);
+}
+.sq-focus-page-facts {
+  margin: 4px 0 0;
+  font: var(--sq-type-ui);
   color: var(--sq-text-secondary);
 }
-/* A file's panel and a missing file's (LF2): FV1's place and verbs on the one plain card, not
- * raised glass; a missing file on the grey fill, laid over the ground so a faded picture behind
- * it never shows through. */
-.sq-shell .sq-focus-card {
-  padding: 32px;
-  border-radius: var(--sq-radius-card);
-  background: var(--sq-plain-card-fill);
-  box-shadow: var(--sq-plain-card-edge);
-}
-.sq-shell .sq-focus-card[data-missing] {
-  background: linear-gradient(var(--sq-fill-control), var(--sq-fill-control)), var(--sq-ground);
-  box-shadow: none;
-}
-.sq-shell .sq-focus-file .sq-focus-failed-title {
-  overflow-wrap: anywhere;
-}
-.sq-focus-file-facts {
-  margin: 0;
-  font: var(--sq-type-caption);
-  color: var(--sq-text-secondary);
-}
-.sq-focus-file-actions {
+.sq-focus-page-verbs {
   display: flex;
   flex-wrap: wrap;
   gap: var(--sq-space-2);
   max-width: 100%;
+  margin-top: 26px;
+}
+@container (max-width: 640px) {
+  .sq-focus-page[data-kind="note"] {
+    --sq-focus-note: 400 19px / 30px var(--sq-font-ui);
+  }
+  .sq-focus-page[data-kind="note"][data-long] {
+    --sq-focus-note: 400 16px / 26px var(--sq-font-ui);
+  }
+  .sq-focus-page-display {
+    font-size: 34px;
+    line-height: 40px;
+    letter-spacing: -0.7px;
+  }
+  .sq-focus-page-display[data-step="2"] {
+    font-size: 26px;
+    line-height: 33px;
+    letter-spacing: -0.4px;
+  }
+  .sq-focus-page-display[data-step="3"] {
+    font-size: 20px;
+    line-height: 28px;
+    letter-spacing: -0.2px;
+  }
+}
+/* A missing file's message (LF2): on the grey fill, laid over the ground so a faded picture behind
+ * it never shows through. */
+.sq-shell .sq-focus-card {
+  padding: 32px;
+  border-radius: var(--sq-radius-card);
+  background: linear-gradient(var(--sq-fill-control), var(--sq-fill-control)), var(--sq-ground);
 }
 @media (prefers-reduced-motion: reduce) {
-  .sq-focus-controls {
+  .sq-focus-controls,
+  .sq-focus-corner {
     animation: none;
   }
   .sq-focus-page-scroll {
@@ -2765,37 +2303,6 @@
     font: var(--sq-type-body);
     color: var(--sq-text-secondary);
   }
-}
-
-/* The Inspector's "Similar" (round 14, w2; recipes §6 .similar): four columns, 8 px apart, each
-   picture shown whole at 64 px on its own color, "More like this" at the title's right. */
-.sq-shell-similar > h3 {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--sq-space-2);
-}
-.sq-shell-similar > h3 > .sq-shell-link {
-  font: var(--sq-type-caption);
-}
-.sq-shell-similar-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
-}
-.sq-shell-similar-grid > button,
-.sq-shell-similar-grid > .sq-shell-waiting-block {
-  display: block;
-  min-width: 0;
-  height: 64px;
-  border-radius: var(--sq-radius-row);
-  overflow: hidden;
-  background: var(--sq-fill-control);
-  box-shadow: inset 0 0 0 0.5px var(--sq-line-divider);
-}
-.sq-shell-similar-grid > button:focus-visible {
-  outline: none;
-  box-shadow: var(--sq-focus-ring);
 }
 
 /* Round 14, R14-1 A: the color popover in the same place (recipes §8, the board's sizes). The

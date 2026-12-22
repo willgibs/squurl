@@ -606,7 +606,14 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
     };
     const onUp = (e: PointerEvent) => finish(e, false);
     // Pointer events carry no click count in Chromium (detail is 0), so open on dblclick.
+    // Only a pair that began here: the first click of one can close what lay over the grid (Restore
+    // in the focused view), and its second is not a choice of the card that was under it.
+    let beganHere = true;
+    const onAnyClick = (e: MouseEvent) => {
+      if (e.detail === 1) beganHere = e.target instanceof Node && el.contains(e.target);
+    };
     const onDblClick = (e: MouseEvent) => {
+      if (!beganHere) return;
       const idx = cardIdx(e.target);
       if (idx >= 0) propsRef.current.onOpen?.(ctl.rows.idAt(idx));
     };
@@ -657,6 +664,7 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
     win.addEventListener("pointerup", onPointerInput, { capture: true });
     win.addEventListener("pointercancel", onPointerInput, { capture: true });
     el.addEventListener("pointerdown", onDown);
+    win.addEventListener("click", onAnyClick, { capture: true });
     el.addEventListener("pointermove", onMove);
     win.addEventListener("pointerup", onUp);
     win.addEventListener("pointercancel", onCancel);
@@ -673,6 +681,7 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
       win.removeEventListener("pointerup", onPointerInput, { capture: true });
       win.removeEventListener("pointercancel", onPointerInput, { capture: true });
       el.removeEventListener("pointerdown", onDown);
+      win.removeEventListener("click", onAnyClick, { capture: true });
       el.removeEventListener("pointermove", onMove);
       win.removeEventListener("pointerup", onUp);
       win.removeEventListener("pointercancel", onCancel);

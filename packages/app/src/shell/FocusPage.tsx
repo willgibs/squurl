@@ -1,11 +1,12 @@
-// What the focused view shows for a save with no picture (lane KC2, R10-4): a note set as a page,
-// a link as a raised card with Open link, a file as FV1's and MF1's panel with Open in and Show in
-// Finder. The words come from focusPage.ts; the stage places these in the room left of the
-// Inspector.
-import { Button, Icon } from "@squurl/ui";
-import { type CSSProperties, type ReactElement, useEffect, useState } from "react";
+// What the focused view shows for a save with no picture (lane KC2, R10-4), set as type on the bare
+// ground: a note's words, a link's address with Open Link, a file's type and name with the host's
+// verbs. Each says only what the Inspector's label beside it does not; `alone`, with the label
+// hidden, it says its title and facts too. The words come from focusPage.ts.
+import { Button } from "@squurl/ui";
+import { type ReactElement, useEffect, useState } from "react";
 import type { FocusPage } from "./focusPage.ts";
-import { KIND_ICONS } from "./kindIcons.ts";
+import { AddressLink } from "./InspectorSource.tsx";
+import { cleanName } from "./labels.ts";
 import { openFileWords } from "./messages.ts";
 import { NoteField } from "./NoteField.tsx";
 
@@ -30,18 +31,26 @@ export interface PageNote {
   onSave(note: string | null): Promise<void>;
 }
 
+/** Past this a note is reading, not a line or two: its type steps down. */
+const LONG_NOTE = 600;
+
 /**
- * A note set as a page on the raised surface: its title, then its own lines. Given `edit`, the
- * lines are a field (lane IN1): the words show once, here, where they are read, and are edited in
- * place; the Inspector has no Note for a note.
+ * A note's own lines, large. Given `edit` they are a field (lane IN1): the words show once, here,
+ * where they are read, and are edited in place; the Inspector has no Note for a note.
  */
 export function NotePage(p: {
   page: Extract<FocusPage, { kind: "note" }>;
+  alone: boolean;
   edit?: PageNote | undefined;
 }): ReactElement {
+  const { title, lines } = p.page;
   return (
-    <article className="sq-focus-page" data-kind="note">
-      {p.page.title ? <h2 className="sq-focus-page-title">{p.page.title}</h2> : null}
+    <article
+      className="sq-focus-page"
+      data-kind="note"
+      data-long={lines.join("\n").length > LONG_NOTE || undefined}
+    >
+      {p.alone && title ? <h2 className="sq-focus-page-title">{title}</h2> : null}
       {p.edit ? (
         <NoteField
           stored={p.edit.text}
@@ -51,50 +60,55 @@ export function NotePage(p: {
           placeholder="Add a note"
           label="Note"
         />
-      ) : p.page.lines.length > 0 ? (
-        <p className="sq-focus-page-text">{p.page.lines.join("\n")}</p>
+      ) : lines.length > 0 ? (
+        <p className="sq-focus-page-text">{lines.join("\n")}</p>
       ) : null}
     </article>
   );
 }
 
-/** A link with no picture: the site, the title, the address and Open link. */
-export function LinkCard(p: {
+/** A link with no picture: its address, the site in ink and the path quiet, and Open Link. */
+export function LinkPage(p: {
   page: Extract<FocusPage, { kind: "link" }>;
+  alone: boolean;
   onOpen(url: string): void;
 }): ReactElement {
-  const { page } = p;
+  const { url, parts, title } = p.page;
+  const length = parts.join("/").length;
   return (
     <article className="sq-focus-page" data-kind="link">
-      {page.site ? (
-        <div className="sq-focus-page-site">
-          <span className="sq-focus-page-tile" aria-hidden="true">
-            {page.letter}
-          </span>
-          <span>{page.site}</span>
-        </div>
-      ) : null}
-      <h2 className="sq-focus-page-title">{page.title}</h2>
-      {page.address ? <p className="sq-focus-page-address">{page.address}</p> : null}
-      {page.url ? (
-        <div>
-          <Button variant="neutral" size="sm" onClick={once(() => page.url && p.onOpen(page.url))}>
-            Open Link
-          </Button>
-        </div>
+      {title && (p.alone || !url) ? <h2 className="sq-focus-page-title">{title}</h2> : null}
+      {url ? (
+        <>
+          <p
+            className="sq-focus-page-display"
+            data-step={length > 60 ? "3" : length > 32 ? "2" : undefined}
+          >
+            <AddressLink
+              url={url}
+              tip={cleanName(url, 512)}
+              parts={parts}
+              className="sq-focus-page-address"
+              wide
+              above
+            />
+          </p>
+          <div className="sq-focus-page-verbs">
+            <Button variant="neutral" onClick={once(() => p.onOpen(url))}>
+              Open Link
+            </Button>
+          </div>
+        </>
       ) : null}
     </article>
   );
 }
 
-/**
- * A file with no preview: FV1's panel on the plain card (lane LF2), naming the file and its
- * facts, with the host's verbs.
- */
-export function FilePanel(p: {
+/** A file with no preview: its type large, its name, and the host's verbs. */
+export function FilePage(p: {
   page: Extract<FocusPage, { kind: "file" }>;
+  alone: boolean;
   file: PageFile;
-  style: CSSProperties;
 }): ReactElement {
   const { open, app: appOf, reveal } = p.file;
   // The app's name arrives after `defaultApp` answers: "Open in Default App" until then.
@@ -110,27 +124,30 @@ export function FilePanel(p: {
     };
   }, [appOf]);
   const words = openFileWords(!!open, app);
+  const { name, type, facts } = p.page;
   return (
-    <div className="sq-focus-failed sq-focus-file sq-focus-card" style={p.style}>
-      <div className="sq-focus-failed-said">
-        <Icon icon={KIND_ICONS.file} size={24} />
-        <p className="sq-focus-failed-title">{p.page.name}</p>
-        {p.page.facts ? <p className="sq-focus-file-facts">{p.page.facts}</p> : null}
-      </div>
+    <article className="sq-focus-page" data-kind="file">
+      {type ? (
+        <p className="sq-focus-page-display" data-quiet="" aria-hidden="true">
+          {type}
+        </p>
+      ) : null}
+      <h2 className="sq-focus-page-title">{name}</h2>
+      {p.alone && facts ? <p className="sq-focus-page-facts">{facts}</p> : null}
       {(words && open) || reveal ? (
-        <div className="sq-focus-file-actions">
+        <div className="sq-focus-page-verbs">
           {words && open ? (
-            <Button variant="neutral" size="sm" onClick={once(open)}>
+            <Button variant="neutral" onClick={once(open)}>
               {words}
             </Button>
           ) : null}
           {reveal ? (
-            <Button variant="neutral" size="sm" onClick={once(reveal)}>
+            <Button variant="neutral" onClick={once(reveal)}>
               Show in Finder
             </Button>
           ) : null}
         </div>
       ) : null}
-    </div>
+    </article>
   );
 }

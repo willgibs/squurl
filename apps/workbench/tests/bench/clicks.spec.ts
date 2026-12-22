@@ -18,7 +18,7 @@ const STORY = "app-bench--library";
 const WARMUP = 2;
 const ROUNDS = 15;
 const WIDE = { width: 1280, height: 800 };
-/** Under 832 the Inspector waits aside and Cmd+I brings it over the picture. */
+/** Under 832 the Inspector is hidden and Cmd+I shows it beside the picture. */
 const NARROW = { width: 800, height: 800 };
 const WORD = "dusk";
 
@@ -442,6 +442,8 @@ async function round(page: Page, n: number): Promise<Partial<Record<ActionName, 
     },
     () => page.keyboard.press("ControlOrMeta+i"),
   );
+  // The choice is remembered: hidden again for the next round.
+  await page.keyboard.press("ControlOrMeta+i");
   await backToGrid(page);
   await page.setViewportSize(WIDE);
   await page.waitForFunction((w) => innerWidth === w, WIDE.width);

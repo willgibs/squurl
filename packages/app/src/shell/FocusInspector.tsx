@@ -3,9 +3,11 @@ import type { CoreClient } from "@squurl/core-client";
 import type { ImageTextStore } from "@squurl/data";
 import { type ReactElement, useMemo } from "react";
 import { usePart } from "../lazy.ts";
+import type { FocusPage } from "./focusPage.ts";
 import type { SimilarSource } from "./InspectorSimilar.tsx";
 import type { MediaOf } from "./media.ts";
 import { inspectorPart } from "./parts.ts";
+import { ROW_ASKS } from "./similarRow.ts";
 import type { InspectorPlacing } from "./useInspectorPlace.ts";
 import type { SaveEdits } from "./useSaveEdits.ts";
 import type { Stage } from "./useStage.ts";
@@ -14,12 +16,16 @@ export interface FocusInspectorProps extends SaveEdits {
   client: CoreClient;
   stage: Stage;
   inspector: InspectorPlacing;
+  /** What stands on the stage in place of a picture. */
+  page: FocusPage["kind"] | undefined;
   collections: readonly Collection[];
   tags: readonly Tag[];
   imageTexts: ImageTextStore | null | undefined;
   mediaOf: MediaOf;
   fileMissing: boolean;
   onReveal: ((id: ItemID) => Promise<void>) | undefined;
+  /** Takes the save shown out of the Trash. */
+  onRestore(): Promise<unknown>;
   /** The grid under a search for what is like this picture, or for a color of it. */
   onMoreLike(id: ItemID): void;
   onShowColor(color: RGB24): void;
@@ -40,7 +46,7 @@ export function FocusInspector({
   const similar = useMemo<SimilarSource>(
     () => ({
       load: async (id) => {
-        const near = await client.call("items.similar", { id, limit: 4 });
+        const near = await client.call("items.similar", { id, limit: ROW_ASKS });
         if (near.rows.length === 0) return [];
         const got = await client.call("items.get", { ids: near.rows.map((r) => r[0]) });
         const byId = new Map(got.items.map((i) => [i.id, i]));
@@ -58,9 +64,8 @@ export function FocusInspector({
       {...given}
       item={stage.item}
       similar={similar}
-      onClose={stage.close}
       id={inspector.id}
-      place={inspector.place}
+      shown={inspector.shown}
     />
   );
 }

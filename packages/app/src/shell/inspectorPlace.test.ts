@@ -1,33 +1,33 @@
 import { describe, expect, it } from "vitest";
-import { inspectorPlace, pictureRoom, roomRight } from "./inspectorPlace.ts";
+import { inspectorShown, pictureRoom, toggledChoice } from "./inspectorPlace.ts";
 
-describe("where the Inspector is in the focused view", () => {
-  it("is beside the picture from a view of 832, and aside under it", () => {
-    expect(inspectorPlace(1280, false)).toBe("beside");
-    expect(inspectorPlace(832, false)).toBe("beside");
-    expect(inspectorPlace(831.5, false)).toBe("aside");
-    expect(inspectorPlace(831, false)).toBe("aside");
-    expect(inspectorPlace(720, false)).toBe("aside");
+describe("whether the Inspector's label is there", () => {
+  it("goes by the view's width until the person chooses", () => {
+    expect(inspectorShown(1280, null)).toBe(true);
+    expect(inspectorShown(832, null)).toBe(true);
+    expect(inspectorShown(831.5, null)).toBe(false);
+    expect(inspectorShown(720, null)).toBe(false);
   });
 
-  it("is over the picture under 832 only once brought over", () => {
-    expect(inspectorPlace(831, true)).toBe("over");
-    expect(inspectorPlace(720, true)).toBe("over");
-    // At 832 and wider there is nothing to bring over: it is beside.
-    expect(inspectorPlace(832, true)).toBe("beside");
+  it("holds the person's choice at every width", () => {
+    for (const width of [720, 832, 1680]) {
+      expect(inspectorShown(width, "hidden")).toBe(false);
+      expect(inspectorShown(width, "shown")).toBe(true);
+    }
   });
 
-  it("leaves the Inspector's 392 to the picture only while beside", () => {
-    expect(pictureRoom("beside")).toBe(392);
-    expect(pictureRoom("aside")).toBe(0);
-    expect(pictureRoom("over")).toBe(0);
+  it("remembers only a choice that overrules the width", () => {
+    expect(toggledChoice(1280, null)).toBe("hidden");
+    expect(toggledChoice(1280, "hidden")).toBe(null);
+    expect(toggledChoice(720, null)).toBe("shown");
+    expect(toggledChoice(720, "shown")).toBe(null);
+    // Chosen at one width, pressed at the other: always the other state than the one on screen.
+    expect(toggledChoice(720, "hidden")).toBe("shown");
+    expect(toggledChoice(1280, "shown")).toBe("hidden");
   });
 
-  it("ends the video's room at the Inspector's left edge while it is over", () => {
-    expect(roomRight(720, "over")).toBe(340);
-    expect(roomRight(831, "over")).toBe(451);
-    expect(roomRight(720, "aside")).toBe(720);
-    // Beside, the stage already ends at the Inspector.
-    expect(roomRight(888, "beside")).toBe(888);
+  it("leaves the label's 304 to the picture only while it is not there", () => {
+    expect(pictureRoom(true)).toBe(304);
+    expect(pictureRoom(false)).toBe(0);
   });
 });

@@ -14,7 +14,7 @@ export const BUDGETS = {
   // 120 ms of it is the palette's wait for typing to pause (packages/data palette.ts), by design.
   paletteWord: { label: "the palette lists saves for a word (last key)", ms: 250 },
   collection: { label: "switch collection (rail)", ms: 50 },
-  inspector: { label: "bring the Inspector over (Cmd+I, narrow window)", ms: 50 },
+  inspector: { label: "show the Inspector (Cmd+I, narrow window)", ms: 50 },
   selectRange: { label: "select many cards (shift-click)", ms: 50 },
   settings: { label: "open Settings (Cmd+,)", ms: 50 },
 } as const satisfies Record<string, { label: string; ms: number }>;

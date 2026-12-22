@@ -1,20 +1,23 @@
-// The Inspector's "Similar" section (round 14, R14-1 A, w2; recipes §6 `.similar`): the four
-// pictures nearest to this one in the library, shown whole at 64 px on their own color, and
-// "More Like This" at the title's right. Left out when the item has no picture or the core
-// answers no rows. Until the core has answered for the picture as it now stands (read or not),
-// four blank tiles hold the section's final height, so nothing below moves when the four arrive
-// (looks pass 2, fault 7).
+// More Like This in the Inspector's label: the pictures nearest to this one in the library, whole,
+// in one line under their heading, which opens the grid of all of them. Left out when the item has
+// no picture, while it has not been read, and when the core answers no rows. It is the last thing
+// but the text and the facts, so the line that comes with the answer moves nothing above it; its
+// own height is held meanwhile.
 import type { Item, ItemID } from "@squurl/api/types";
 import { hasPicture } from "@squurl/data";
+import { Icon } from "@squurl/ui";
+import { ChevronRight } from "lucide-react";
 import { type KeyboardEvent, type ReactElement, useEffect, useState } from "react";
+import { LABEL } from "./inspectorPlace.ts";
 import { itemLabel } from "./labels.ts";
+import { similarRow } from "./similarRow.ts";
 
 /** What the section asks of the shell. */
 export interface SimilarSource {
-  /** The nearest four's records, nearest first. */
+  /** The nearest records, nearest first: `ROW_ASKS` of them. */
   load(id: ItemID): Promise<readonly Item[]>;
   srcOf(item: Item): string | undefined;
-  /** Opens one of the four in the focused view. */
+  /** Opens one of them in the focused view. */
   onOpen(item: Item): void;
   /** The grid with a "Like" chip for this picture. */
   onMore(id: ItemID): void;
@@ -36,7 +39,7 @@ export function InspectorSimilar({
   source: SimilarSource;
 }): ReactElement | null {
   // The answer, for the item and the analysis it was asked under: once the picture has been read
-  // the four are asked again, and the answer from before its reading is no longer the answer.
+  // it is asked again, and the answer from before its reading is no longer the answer.
   const [near, setNear] = useState<{
     id: ItemID;
     analysis: Item["analysis"];
@@ -45,11 +48,11 @@ export function InspectorSimilar({
   // The pictures whose image has loaded or failed: until then the section is still settling.
   const [done, setDone] = useState<ReadonlySet<string>>(new Set());
   const finish = (src: string) => setDone((d) => (d.has(src) ? d : new Set(d).add(src)));
-  const picture = hasPicture(item);
+  const read = hasPicture(item) && item.analysis !== "pending";
   // Asked again when the item is read (its analysis changes) or another item is shown.
   // biome-ignore lint/correctness/useExhaustiveDependencies: keyed by the item and its analysis.
   useEffect(() => {
-    if (!picture) return;
+    if (!read) return;
     let live = true;
     const { id, analysis } = item;
     source.load(id).then(
@@ -59,44 +62,51 @@ export function InspectorSimilar({
     return () => {
       live = false;
     };
-  }, [source, item.id, item.analysis, picture]);
-  if (!picture) return null;
-  // A picture being read has no four yet: the tiles wait with it, at rest (the reading is the
-  // core's work). A read picture waits for the core's answer, as the page does for its modules.
-  if (item.analysis === "pending") return <SimilarWaiting />;
-  if (near?.id !== item.id || near.analysis !== item.analysis) return <SimilarWaiting settling />;
-  if (near.items.length === 0) return null;
-  const srcs = near.items.map((n) => source.srcOf(n));
-  const waiting = srcs.some((src) => src !== undefined && !done.has(src));
+  }, [source, item.id, item.analysis, read]);
+  if (!read) return null;
+  const answered = near?.id === item.id && near.analysis === item.analysis;
+  if (answered && near.items.length === 0) return null;
+  // Between two pictures the heading stays where it is; with nothing said yet, or after a picture
+  // that had none, it waits for the answer unseen.
+  const unseen = !answered && !near?.items.length;
+  const row = answered ? similarRow(near.items, LABEL) : null;
+  const shown = answered && row ? near.items.slice(0, row.widths.length) : [];
+  const srcs = shown.map((n) => source.srcOf(n));
+  const waiting = !answered || srcs.some((src) => src !== undefined && !done.has(src));
   return (
-    <section className="sq-sheet-section sq-shell-similar" aria-labelledby="sq-inspector-similar">
+    <section
+      className="sq-shell-similar"
+      aria-labelledby="sq-inspector-similar"
+      aria-busy={!answered || undefined}
+      data-unseen={unseen || undefined}
+    >
       <h3>
-        <span id="sq-inspector-similar">Similar</span>
         <button
           type="button"
-          className="sq-unbutton sq-shell-link"
+          id="sq-inspector-similar"
+          className="sq-unbutton"
           onClick={(e) => e.detail <= 1 && source.onMore(item.id)}
           onKeyDown={once}
         >
           More Like This
+          <Icon icon={ChevronRight} size={14} />
         </button>
       </h3>
-      <div className="sq-shell-similar-grid">
-        {near.items.map((n, i) => {
+      <div className="sq-shell-similar-row" style={row ? { height: row.height } : undefined}>
+        {shown.map((n, i) => {
           const src = srcs[i];
           return (
             <button
               key={n.id}
               type="button"
-              className="sq-unbutton"
+              className="sq-unbutton sq-inspector-near"
               aria-label={itemLabel(n)}
-              style={{ background: hex(n.color) }}
+              style={{ width: row?.widths[i], background: hex(n.color) }}
               onClick={(e) => e.detail <= 1 && source.onOpen(n)}
               onKeyDown={once}
             >
               {src ? (
                 <img
-                  className="sq-shell-thumb-img"
                   src={src}
                   alt=""
                   draggable={false}
@@ -109,30 +119,6 @@ export function InspectorSimilar({
         })}
       </div>
       {waiting ? <span data-settling="" hidden /> : null}
-    </section>
-  );
-}
-
-/** The section while its four are worked out: the title and four blank tiles, nothing to press. */
-function SimilarWaiting({ settling = false }: { settling?: boolean }): ReactElement {
-  return (
-    <section
-      className="sq-sheet-section sq-shell-similar"
-      aria-busy="true"
-      data-waiting=""
-      data-settling={settling ? "" : undefined}
-    >
-      <h3>
-        <span>Similar</span>
-        {/* Holds the title row's height; hidden, so it is neither seen, read nor reached. */}
-        <span className="sq-shell-link sq-shell-waiting-link">More Like This</span>
-      </h3>
-      <div className="sq-shell-similar-grid" aria-hidden="true">
-        <span className="sq-shell-waiting-block" />
-        <span className="sq-shell-waiting-block" />
-        <span className="sq-shell-waiting-block" />
-        <span className="sq-shell-waiting-block" />
-      </div>
     </section>
   );
 }

@@ -192,15 +192,15 @@ interface Setup {
   item: Title;
   show: Show;
   unsized?: boolean;
-  /** Under 832: the Inspector brought over the picture by its button (round 15, B). */
-  over?: boolean;
+  /** The Inspector's button pressed: hidden in a wide window, shown in a narrow one. */
+  toggle?: boolean;
   /** The picture saved under a long title, with twelve tags. */
   long?: boolean;
   /** The Mac app's host: it draws its window buttons at the top left and moves them on asking. */
   windowControls?: boolean;
 }
 
-// Invented for Squurl: a title that wraps in the Inspector's head, and twelve tags.
+// Invented for Squurl: a title that wraps in the Inspector's label, and twelve tags.
 const LONG_TITLE =
   "Stripes and squares, a test card for a print run of festival posters, kept for its color blocks and its rhythm";
 const TWELVE_TAGS = [
@@ -221,7 +221,7 @@ const TWELVE_TAGS = [
 // The pointer keeps moving where the story says (the controls stay), as a hand on a trackpad would.
 let keepAwake: ReturnType<typeof setInterval> | undefined;
 
-async function drive({ item, show, over, long }: Setup): Promise<void> {
+async function drive({ item, show, toggle, long }: Setup): Promise<void> {
   await until(settled);
   const c = await until(() => card(long ? LONG_TITLE : item));
   await until(() => window.__squurlShell?.grid?.controller.record(0));
@@ -229,12 +229,14 @@ async function drive({ item, show, over, long }: Setup): Promise<void> {
   c.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
   await until(() => document.querySelector(".sq-focus-controls"));
   await animationsDone();
-  if (over) {
-    (await until(() => document.querySelector<HTMLElement>(".sq-focus-inspector-button"))).click();
+  if (toggle) {
+    (
+      await until(() => document.querySelector<HTMLElement>(".sq-focus-corner [aria-controls]"))
+    ).click();
     await frame();
     await animationsDone();
   }
-  const stageW = window.innerWidth - 392;
+  const stageW = window.innerWidth - 304;
   let at = { x: stageW / 2, y: window.innerHeight / 2 };
   if (show === "zoomed") key("1", true);
   if (show === "between") {
@@ -332,12 +334,12 @@ export const FocusedWithWindowControls: Story = {
 };
 /** At Fit, with the counter and the zoom capsule (R10-1 w1). */
 export const AtFit: Story = { args: { item: "Harbor poster", show: "fit" } };
-/** Two seconds after the pointer stops: only the item and the Inspector (R10-1 w3). */
+/** Two seconds after the pointer stops: the item, the Inspector and the way out (R10-1 w3). */
 export const AtRest: Story = {
   args: { item: "Harbor poster", show: "rest" },
   tags: ["snap-controls-receded"],
 };
-/** 100%, edge to edge under the Inspector, with the corner overview (R10-1 w4). */
+/** 100%, edge to edge under the Inspector and its glass, with the corner overview (R10-1 w4). */
 export const Zoomed: Story = { args: { item: "Harbor poster", show: "zoomed" } };
 /** In between: the readout and its menu (R10-1 w6). */
 export const InBetween: Story = { args: { item: "Harbor poster", show: "between" } };
@@ -351,31 +353,35 @@ export const Tiny: Story = { args: { item: "Tree icon", show: "open" } };
 export const Wide: Story = { args: { item: "Valley panorama", show: "open" } };
 /** A busy, high-contrast picture at 100% under the Inspector's glass (the glass check). */
 export const BusyUnderGlass: Story = { args: { item: "Stripes and squares", show: "zoomed" } };
-/** Under 832 the Inspector is aside and the picture takes the view; its button at the top right. */
-export const NarrowAside: Story = {
+/** The Inspector hidden by its button: the picture has its room, its name on a line under it. */
+export const Hidden: Story = {
+  args: { item: "Stripes and squares", show: "open", toggle: true },
+};
+/** Under 832 the Inspector steps aside on its own, and the picture takes the view. */
+export const NarrowHidden: Story = {
   args: { item: "Stripes and squares", show: "open" },
   tags: ["snap-width-720"],
 };
 
-export const NarrowAside831: Story = {
+export const NarrowHidden831: Story = {
   args: { item: "Stripes and squares", show: "open" },
   tags: ["snap-width-831"],
 };
 
-/** Brought over the picture, on the overlay surface; the zoom capsule is not there while it is. */
-export const NarrowOver: Story = {
-  args: { item: "Stripes and squares", show: "open", over: true },
+/** Asked for in a narrow window, it takes its room beside the picture there too. */
+export const NarrowShown: Story = {
+  args: { item: "Stripes and squares", show: "open", toggle: true },
   tags: ["snap-width-720"],
 };
 
-export const NarrowOver831: Story = {
-  args: { item: "Stripes and squares", show: "open", over: true },
+export const NarrowShown831: Story = {
+  args: { item: "Stripes and squares", show: "open", toggle: true },
   tags: ["snap-width-831"],
 };
 
-/** A long title and twelve tags in the brought-over Inspector, the window at its smallest. */
-export const NarrowOverLong: Story = {
-  args: { item: "Stripes and squares", show: "open", over: true, long: true },
+/** A long title and twelve tags, the window at its smallest: the label scrolls and fades. */
+export const NarrowShownLong: Story = {
+  args: { item: "Stripes and squares", show: "open", toggle: true, long: true },
   tags: ["snap-width-720", "snap-height-500"],
 };
 /** For interaction tests: an item with no stated size fills the stage at Fit, as before. */

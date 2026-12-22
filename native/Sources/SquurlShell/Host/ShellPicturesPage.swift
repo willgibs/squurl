@@ -357,28 +357,24 @@ extension ShellPictures {
         "grid-medium": body("return P.done();"),
         "grid-large": cards("large"),
         "focus-picture": body("return P.focus(I.picture);"),
-        // From a focused view 832 wide the Inspector sits beside the picture and cannot be closed
-        // (round 15, option B), so focus-picture shows it; the Inspector brought over is drawn only
-        // where a narrower view starts with it aside.
+        // The Inspector beside the picture once everything in it has come; a view too narrow to show
+        // it on its own is asked to (focus-picture shows the view as it opens).
         "focus-picture-inspector": body(
             """
             const r = await P.focus(I.picture);
             if (!r.ok) return r;
-            if (!P.all(".sq-focus-inspector-button").length) {
-              return P.done(false, "not drawn: the Inspector sits beside the picture at this width and cannot be closed (round 15, option B), so focus-picture shows it");
-            }
-            P.cmd("focus.inspector");
-            // The panel itself (the button that brings it over has "inspector" in its class too).
-            if (!(await P.until(() => P.all(".sq-shell-inspector .sq-shell-details").length, 4000))) return P.done(false, "the Inspector did not open");
-            // Drawn once the picture has been read: its Palette and Similar no longer hold blank
-            // places (aria-busy), and the text found in it has come (looks pass 2, fault 7).
+            const shown = () => P.all(".sq-shell-inspector .sq-shell-details").length > 0;
+            // Drawn once the picture has been read: its colors no longer hold a blank place
+            // (aria-busy), and what comes with them has come (looks pass 2, fault 7).
+            if (!shown()) P.cmd("focus.inspector");
+            if (!(await P.until(shown, 4000))) return P.done(false, "the Inspector did not open");
             const read = await P.until(() => !P.all(".sq-shell-inspector [aria-busy=true]").length, 30000);
             // The view's controls recede after 2 s without a move: one move in the page (never the
             // system's pointer), clear of the stage's edges, brings them back as a person's would.
             window.dispatchEvent(new PointerEvent("pointermove", { clientX: 200, clientY: innerHeight / 2, bubbles: true }));
-            const shown = await P.done();
-            if (!read) shown.note = "the Inspector was still working out the palette or the similar pictures after 30 s";
-            return shown;
+            const done = await P.done();
+            if (!read) done.note = "the Inspector was still working out the palette or the similar pictures after 30 s";
+            return done;
             """),
         "focus-note": body("return P.focus(I.note);"),
         "focus-link": body("return P.focus(I.link);"),

@@ -1,10 +1,10 @@
-// A save without a picture opens as what it is (lane KC2, R10-4): a note as a page, a link with no
-// picture as a card, a file with no preview as a panel. Kept apart from the component so the rule
+// A save without a picture opens as what it is (lane KC2, R10-4), set as type on the ground: a
+// note's words, a link's address, a file's type and name. Kept apart from the component so the rule
 // and the words are tested without a DOM. Every string from the record passes the shared cleaner.
 import type { Item } from "@squurl/api/types";
 import { cleanUntrustedText } from "@squurl/ui";
-import { shortAddress, siteOf } from "./address.ts";
-import { byteWords, kindWords } from "./details.ts";
+import { addressParts } from "./address.ts";
+import { factWords, typeWord } from "./details.ts";
 import { cleanName, itemLabel, itemName } from "./labels.ts";
 
 /** What the focused view draws in place of a picture. */
@@ -14,13 +14,12 @@ export type FocusPage =
       kind: "link";
       /** The address to open; null for a record saved before links kept one (no button). */
       url: string | null;
-      site: string;
-      letter: string;
+      /** The short address, the site first and then each segment; empty without one. */
+      parts: string[];
+      /** Its own title, "" for none: the address is then all it says. */
       title: string;
-      /** The short address, or null where it already stands as the title. */
-      address: string | null;
     }
-  | { kind: "file"; name: string; facts: string };
+  | { kind: "file"; name: string; type: string; facts: string };
 
 /** Longer than any title a page shows whole; the page wraps it. */
 const TITLE_MAX = 1000;
@@ -64,24 +63,21 @@ function compute(item: Item): FocusPage | null {
   }
   if (item.kind === "url" || item.kind === "post") {
     const url = item.url || null;
-    const name = itemName(item);
-    const address = url ? shortAddress(url) : "";
-    const site = url ? siteOf(url) : "";
+    const title = cleanName(item.title, TITLE_MAX);
+    // With no address and no title of its own it still says what it is.
     return {
       kind: "link",
       url,
-      site,
-      letter: site.match(/[\p{L}\p{N}]/u)?.[0]?.toUpperCase() ?? "",
-      title: name || itemLabel(item),
-      address: address && cleanName(address, TITLE_MAX) !== name ? address : null,
+      parts: url ? addressParts(url) : [],
+      title: title || (url ? "" : itemName(item) || itemLabel(item)),
     };
   }
   if (item.kind === "file") {
-    const facts = [kindWords(item), item.byteSize !== undefined ? byteWords(item.byteSize) : ""];
     return {
       kind: "file",
       name: itemName(item) || itemLabel(item),
-      facts: facts.filter(Boolean).join(" · "),
+      type: typeWord(item),
+      facts: factWords(item).join(" · "),
     };
   }
   return null;

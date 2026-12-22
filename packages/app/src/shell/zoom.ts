@@ -25,8 +25,11 @@ export interface Stage {
   readonly inspector: number;
 }
 
-/** Around a picture at Fit, and the closest a moved picture's edge comes to the stage's edge. */
+/** Under a picture at Fit, and the closest a moved picture's foot comes to the stage's. The line
+ * that names a picture while the Inspector is hidden (FocusCaption) fits in it. */
 export const MARGIN = 48;
+/** The same at its sides: a picture stands nearly to the view's edge. */
+export const MARGIN_SIDE = 24;
 /**
  * The same at the top, where it clears the view's controls (12 + 40 + 12): a picture that fits is
  * centered in the stage unless that would put its top under them (lane CD1: a page was).
@@ -61,9 +64,9 @@ export function stageRect(s: Stage): Rect {
 export function fitArea(s: Stage): Rect {
   const r = stageRect(s);
   return {
-    x: r.x + MARGIN,
+    x: r.x + MARGIN_SIDE,
     y: r.y + MARGIN_TOP,
-    w: Math.max(1, r.w - 2 * MARGIN),
+    w: Math.max(1, r.w - 2 * MARGIN_SIDE),
     h: Math.max(1, r.h - MARGIN_TOP - MARGIN),
   };
 }
@@ -95,11 +98,17 @@ export function clampZoom(k: number, n: Size, s: Stage): number {
 }
 
 // An axis that fits the stage less its margins is centered; a larger one moves until its edge is
-// the margin inside the stage's edge.
-// `lead` is the margin at the axis's start: MARGIN_TOP on the vertical one.
-function axis(pos: number, size: number, start: number, len: number, lead = MARGIN): number {
-  if (size <= len - lead - MARGIN + 1e-6) return Math.max(start + lead, start + (len - size) / 2);
-  return Math.min(start + lead, Math.max(start + len - MARGIN - size, pos));
+// the margin inside the stage's edge. `lead` and `tail` are the margins at its start and its end.
+function axis(
+  pos: number,
+  size: number,
+  start: number,
+  len: number,
+  lead: number,
+  tail: number,
+): number {
+  if (size <= len - lead - tail + 1e-6) return Math.max(start + lead, start + (len - size) / 2);
+  return Math.min(start + lead, Math.max(start + len - tail - size, pos));
 }
 
 /** Keeps a view's scale within Fit and 800% and its picture within the limits of moving. */
@@ -107,7 +116,11 @@ export function clampView(v: View, n: Size, s: Stage): View {
   const m = usable(n);
   const r = stageRect(s);
   const k = clampZoom(v.k, m, s);
-  return { k, x: axis(v.x, m.w * k, r.x, r.w), y: axis(v.y, m.h * k, r.y, r.h, MARGIN_TOP) };
+  return {
+    k,
+    x: axis(v.x, m.w * k, r.x, r.w, MARGIN_SIDE, MARGIN_SIDE),
+    y: axis(v.y, m.h * k, r.y, r.h, MARGIN_TOP, MARGIN),
+  };
 }
 
 /** The view an item opens at: Fit; a tall item at the width that fits, from its top; an item
@@ -149,7 +162,7 @@ export function moveBy(v: View, dx: number, dy: number, n: Size, s: Stage): View
 export function movable(v: View, n: Size, s: Stage): boolean {
   const m = usable(n);
   const r = stageRect(s);
-  return m.w * v.k > r.w - 2 * MARGIN + 0.5 || m.h * v.k > r.h - MARGIN_TOP - MARGIN + 0.5;
+  return m.w * v.k > r.w - 2 * MARGIN_SIDE + 0.5 || m.h * v.k > r.h - MARGIN_TOP - MARGIN + 0.5;
 }
 
 /** Part of the picture lies outside the stage: the overview shows. */

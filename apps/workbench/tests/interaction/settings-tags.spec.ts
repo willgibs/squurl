@@ -440,14 +440,14 @@ test("no tags: one box says where tags come from, with no bar", async ({ page })
 
 test("“Manage tags…” in the Inspector's list opens Settings at Tags", async ({ page }) => {
   await openStory(page, "app-inspector--edit");
-  const tagsSection = page.locator(".sq-shell-picker-section").filter({ hasText: "Tags" }).first();
+  const tagsSection = page.getByRole("complementary", { name: "Inspector" });
   await tagsSection.getByRole("button", { name: "Add a tag" }).click();
   await tagsSection.getByRole("combobox", { name: "Add a tag" }).pressSequentially("pos");
   const list = page.getByRole("listbox", { name: "Tags" });
   await list.getByRole("option", { name: "Manage Tags…" }).click();
   await expect(list).toHaveCount(0);
   await expect(heading(page)).toBeFocused();
-  // Closing Settings gives focus back to the Inspector's +.
+  // Closing Settings gives focus back to the Inspector's offer of a tag.
   await page.keyboard.press("Escape");
   await expect(tagsSection.getByRole("button", { name: "Add a tag" })).toBeFocused();
 });

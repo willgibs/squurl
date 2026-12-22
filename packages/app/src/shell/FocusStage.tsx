@@ -1,6 +1,7 @@
 // The focused view's stage (round 10, boards R10-1 and R10-4): zoom and moving around a picture,
 // the corner overview, next and previous, and controls that recede. The picture is the morph's own
 // image; the stage only moves it with a transform (FocusMorph.setView), never with layout.
+import type { Item } from "@squurl/api/types";
 import {
   Button,
   Glass,
@@ -13,7 +14,7 @@ import {
   MenuTrigger,
   Tooltip,
 } from "@squurl/ui";
-import { ChevronLeft, ChevronRight, FileQuestion, Minus, PanelRight, Plus } from "lucide-react";
+import { ChevronLeft, ChevronRight, FileQuestion, Minus, Plus } from "lucide-react";
 import {
   type ReactElement,
   type MouseEvent as ReactMouseEvent,
@@ -26,16 +27,20 @@ import {
   useRef,
   useState,
 } from "react";
-import { FilePanel, LinkCard, NotePage, type PageFile, type PageNote } from "./FocusPage.tsx";
+import { FocusCaption } from "./FocusCaption.tsx";
+import { FocusCorner, type InspectorSwitch } from "./FocusCorner.tsx";
+import { FilePage, LinkPage, NotePage, type PageFile, type PageNote } from "./FocusPage.tsx";
 import { FocusPlayer, type PlayerHandle } from "./FocusPlayer.tsx";
 import type { FocusPage } from "./focusPage.ts";
-import { roomRight } from "./inspectorPlace.ts";
+import { glideFrom, type Places, placesOn } from "./glide.ts";
+import { BESIDE_FROM } from "./inspectorPlace.ts";
 import type { Player } from "./player.ts";
 import {
   clampView,
   fitScale,
   fitView,
   MARGIN,
+  MARGIN_SIDE,
   MARGIN_TOP,
   movable,
   moveBy,
@@ -64,6 +69,10 @@ export const IDLE_MS = 2000;
 const EDGE = 120;
 /** An arrow key moves a zoomed picture this far. */
 const KEY_STEP = 80;
+/** From the view's right to the zoom capsule: the corner's inset, its two buttons and 12 between. A
+ * wide view with the Inspector shown has it at the picture's right edge instead; a narrow one has
+ * no room there beside the counter. */
+const ZOOM_RIGHT = 24 + 74 + 12;
 
 export interface FocusStageHandle {
   /** A key pressed in the focused view (outside a text field): true when the stage took it. */
@@ -72,7 +81,7 @@ export interface FocusStageHandle {
 
 /** What the stage needs of the morph layer. */
 export interface StagePicture {
-  setView(r: Rect | null): void;
+  setView(r: Rect | null, glide?: boolean): void;
   readonly image: HTMLImageElement | null;
   /** The morph is still flying (opening, closing or going to another item). */
   readonly busy?: boolean;
@@ -87,21 +96,22 @@ export interface FocusStageProps {
   /** The item's place in the view behind, from 0, and how many there are. */
   index: number;
   count: number;
-  /** The width the Inspector takes at the window's right, its insets included. */
+  /** The width the Inspector takes at the window's right, its insets included; 0 while hidden. */
   inspector: number;
-  /** Under 832 (round 15, option B): the Inspector is aside, or brought over the picture by the
-   * Inspector button at the stage's top right. Absent while the Inspector is beside. */
-  inspectorAside?: InspectorAside | undefined;
+  /** The Inspector's button, beside Close in the corner. */
+  inspectorSwitch: InspectorSwitch;
+  /** The item's record, for the line under it while the Inspector is hidden. */
+  item: Item | null;
   picture: () => StagePicture | null;
   onStep(dir: 1 | -1): void;
-  /** A click on the ground beside the picture closes, as the backdrop's did. */
+  /** Close, and a click on the ground beside the picture. */
   onDismiss(): void;
   /** A video or an animated picture: what plays over the poster, and from where. */
   player?: Player | undefined;
   /** The save's file is missing (lane MF1): one panel over the stage says so, and there is no
    * zoom (no full size to zoom into): the zoom capsule is not drawn. */
   missing?: { title: string; onTrash(): void } | undefined;
-  /** The save has no picture (lane KC2): a note's page, a link's card or a file's panel stands
+  /** The save has no picture (lane KC2): a note's words, a link's address or a file's name stand
    * in its place, and there is no zoom, as for a missing file. */
   page?: StagePage | undefined;
   announce(text: string): void;
@@ -115,13 +125,6 @@ export interface StagePage {
   onOpenLink(url: string): void;
   /** A note's words, edited on its page (lane IN1); absent, the page only shows them. */
   note?: PageNote | undefined;
-}
-
-export interface InspectorAside {
-  over: boolean;
-  /** The Inspector's id, for the button's aria-controls. */
-  controls: string;
-  onToggle(): void;
 }
 
 /** Where the picture is drawn for a view (null: where it opens), on whole pixels so a picture
@@ -173,15 +176,24 @@ export function FocusStage(props: FocusStageProps): ReactElement {
 
   // The window or the item's size changed (a size that arrives late): the picture follows the
   // view as it is now, not where the morph placed it at open.
+  const surface = useRef<HTMLDivElement>(null);
   const placedFor = useRef({ key: props.itemKey, w: n.w, h: n.h, sw: s.w, sh: s.h, si: inspector });
+  // Read while rendering, before the new layout: where things were when the Inspector came or went.
+  const before = useRef<Places | null>(null);
+  if (placedFor.current.si !== inspector && placedFor.current.sw === s.w)
+    before.current ??= placesOn(surface.current?.closest<HTMLElement>(".sq-morph"));
   useLayoutEffect(() => {
     const was = placedFor.current;
     placedFor.current = { key: props.itemKey, w: n.w, h: n.h, sw: s.w, sh: s.h, si: inspector };
+    const from = before.current;
+    before.current = null;
     if (was.key !== props.itemKey) return;
-    // The Inspector's room changes as the view crosses 832 (round 15, B).
+    // The Inspector's room is the picture's while it is hidden.
     if (was.w === n.w && was.h === n.h && was.sw === s.w && was.sh === s.h && was.si === inspector)
       return;
-    props.picture()?.setView(placed(held, n, s));
+    // Its room alone changed: it glides, and what stands with it. A window being resized does not.
+    props.picture()?.setView(placed(held, n, s), from !== null);
+    if (from) glideFrom(from);
   });
 
   // A new item opens where it opens (the morph has already placed it there).
@@ -306,7 +318,6 @@ export function FocusStage(props: FocusStageProps): ReactElement {
 
   // ------------------------------------------------- wheel, pinch and gestures
 
-  const surface = useRef<HTMLDivElement>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: reads the latest state by ref.
   useEffect(() => {
     const root = surface.current?.closest<HTMLElement>(".sq-morph");
@@ -413,7 +424,7 @@ export function FocusStage(props: FocusStageProps): ReactElement {
     drag.current = null;
     if (moved) return;
     const L = latest.current;
-    // Beside a file's panel it is all ground: the picture's place holds nothing.
+    // Beside a page it is all ground: the picture's place holds nothing.
     if (L.props.page || !inside({ x: e.clientX, y: e.clientY }, viewRect(L.v, L.n)))
       L.props.onDismiss();
   };
@@ -508,7 +519,7 @@ export function FocusStage(props: FocusStageProps): ReactElement {
   const stage = stageRect(s);
   const capsule = useRef<HTMLDivElement>(null);
   const over = overflows(v, n, s);
-  const aside = props.inspectorAside;
+  const at = placed(held, n, s);
   const first = props.index <= 0;
   const last = props.index >= props.count - 1;
   const hold = {
@@ -520,9 +531,16 @@ export function FocusStage(props: FocusStageProps): ReactElement {
       wake();
     },
   };
+  // A zoomed picture passes under the Inspector: its glass comes (inspector.css).
+  const under = inspector > 0 && over && at.x + at.w > stage.w + 0.5;
+  useLayoutEffect(() => {
+    const layer = surface.current?.closest<HTMLElement>(".sq-morph");
+    layer?.toggleAttribute("data-under", under);
+    return () => layer?.removeAttribute("data-under");
+  }, [under]);
   // Only what can zoom has the zoom capsule (looks pass, fault 1): a missing file and a save
   // drawn as a page have none, not a greyed one. The other capsules are placed on their own, so
-  // the counter and the Inspector button keep their places.
+  // the counter and the corner keep their places.
   const zooms = props.missing === undefined && props.page === undefined;
   const seg = (on: boolean) => ({
     className: "sq-unbutton sq-focus-seg",
@@ -628,7 +646,6 @@ export function FocusStage(props: FocusStageProps): ReactElement {
     frameDrag.current = null;
   };
 
-  const missingRoom = roomRight(stage.w, aside ? (aside.over ? "over" : "aside") : "beside");
   return (
     <>
       {props.player ? (
@@ -639,10 +656,10 @@ export function FocusStage(props: FocusStageProps): ReactElement {
           src={props.player.src}
           mime={props.player.mime}
           base={openingRect(n, s)}
-          at={placed(held, n, s)}
+          at={at}
           room={{
-            left: over ? 12 + o.w + 12 + 12 : 0,
-            right: roomRight(stage.w, aside ? (aside.over ? "over" : "aside") : "beside"),
+            left: over ? 24 + o.w + 12 : 0,
+            right: stage.w,
             bottom: stage.h,
           }}
           pixels={pixels}
@@ -670,7 +687,7 @@ export function FocusStage(props: FocusStageProps): ReactElement {
         onDoubleClick={onDoubleClick}
         aria-hidden="true"
       />
-      {props.page && props.page.page.kind !== "file" ? (
+      {props.page ? (
         // A click beside the page closes, as the ground does.
         // biome-ignore lint/a11y/useKeyWithClickEvents: Escape and Space close from the keyboard.
         // biome-ignore lint/a11y/noStaticElementInteractions: the ground, not a control.
@@ -679,7 +696,7 @@ export function FocusStage(props: FocusStageProps): ReactElement {
           ref={pageScroll}
           className="sq-focus-page-scroll"
           data-kind={props.page.page.kind}
-          style={{ width: missingRoom }}
+          style={{ width: stage.w }}
           onPointerDown={(e) => {
             pressedPage.current = !!(e.target as Element).closest(".sq-focus-page");
           }}
@@ -689,9 +706,11 @@ export function FocusStage(props: FocusStageProps): ReactElement {
           }}
         >
           {props.page.page.kind === "note" ? (
-            <NotePage page={props.page.page} edit={props.page.note} />
+            <NotePage page={props.page.page} alone={!inspector} edit={props.page.note} />
+          ) : props.page.page.kind === "link" ? (
+            <LinkPage page={props.page.page} alone={!inspector} onOpen={props.page.onOpenLink} />
           ) : (
-            <LinkCard page={props.page.page} onOpen={props.page.onOpenLink} />
+            <FilePage page={props.page.page} alone={!inspector} file={props.page.file} />
           )}
         </div>
       ) : null}
@@ -702,7 +721,6 @@ export function FocusStage(props: FocusStageProps): ReactElement {
         }}
         className="sq-focus-controls"
         data-idle={idle || undefined}
-        data-inspector={aside ? (aside.over ? "over" : "aside") : undefined}
         style={{ width: stage.w }}
       >
         <Glass
@@ -739,6 +757,9 @@ export function FocusStage(props: FocusStageProps): ReactElement {
           <Glass
             ref={capsule as Ref<HTMLElement>}
             className="sq-focus-capsule sq-focus-zoom"
+            style={{
+              right: s.w >= BESIDE_FROM && inspector ? MARGIN_SIDE : ZOOM_RIGHT - inspector,
+            }}
             role="group"
             aria-label="Zoom"
             {...hold}
@@ -773,7 +794,9 @@ export function FocusStage(props: FocusStageProps): ReactElement {
             </Tooltip>
           </Glass>
         ) : null}
-        {aside ? <InspectorButton {...aside} hold={hold} /> : null}
+        {inspector === 0 && zooms && !held && !over && props.item ? (
+          <FocusCaption item={props.item} at={at} stageWidth={stage.w} margin={MARGIN_SIDE} />
+        ) : null}
         {first ? null : (
           <IconButton
             label="Previous"
@@ -832,12 +855,11 @@ export function FocusStage(props: FocusStageProps): ReactElement {
           </Glass>
         ) : null}
         {props.missing ? (
-          // FV1's panel (R10-5 w2), centered in the room left of an Inspector over the picture,
-          // on the plain card's grey fill (lane LF2).
+          // FV1's panel (R10-5 w2), centered in the stage on the plain card's grey fill (lane LF2).
           <div
             className="sq-focus-failed sq-focus-card"
             data-missing=""
-            style={{ left: missingRoom / 2, maxWidth: missingRoom - 24 }}
+            style={{ left: stage.w / 2, maxWidth: stage.w - 24 }}
           >
             <div className="sq-focus-failed-said" role="status">
               <Icon icon={FileQuestion} size={24} />
@@ -852,44 +874,8 @@ export function FocusStage(props: FocusStageProps): ReactElement {
             </Button>
           </div>
         ) : null}
-        {props.page?.page.kind === "file" ? (
-          <FilePanel
-            key={props.itemKey}
-            page={props.page.page}
-            file={props.page.file}
-            style={{ left: missingRoom / 2, maxWidth: missingRoom - 24 }}
-          />
-        ) : null}
       </div>
+      <FocusCorner inspector={props.inspectorSwitch} onClose={props.onDismiss} hold={hold} />
     </>
-  );
-}
-
-/** The Inspector button (round 15): a 40 px glass circle that brings the Inspector over the
- * picture and sends it away again; pressed while the Inspector is over. */
-function InspectorButton(
-  p: InspectorAside & { hold: { onPointerEnter(): void; onPointerLeave(): void } },
-): ReactElement {
-  const label = p.over ? "Hide Inspector" : "Show Inspector";
-  return (
-    <Tooltip content={label} keys={["⌘", "I"]}>
-      <button
-        type="button"
-        className="sq-unbutton sq-glass sq-focus-inspector-button"
-        data-shape="capsule"
-        data-pressed={p.over || undefined}
-        aria-label={label}
-        aria-expanded={p.over}
-        aria-controls={p.controls}
-        // The second click of a double click and a held Return's repeats are not more presses.
-        onClick={(e) => e.detail <= 1 && p.onToggle()}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" && e.repeat) e.preventDefault();
-        }}
-        {...p.hold}
-      >
-        <Icon icon={PanelRight} />
-      </button>
-    </Tooltip>
   );
 }

@@ -140,15 +140,24 @@ test("Most alike leads the Order; another order re-sorts the same set, not the s
   );
 });
 
-test("the Inspector's four nearest open in the focused view; its button gives the chip", async ({
+test("the Inspector's nearest stand whole in one line and open in the view; its heading gives the chip", async ({
   page,
 }) => {
   await open(page, "inspector-similar");
   const section = page.locator(".sq-shell-similar");
-  const four = section.locator(".sq-shell-similar-grid > button");
-  await expect(four).toHaveCount(4);
-  const name = (await four.nth(1).getAttribute("aria-label")) ?? "";
-  await four.nth(1).click();
+  const near = section.locator(".sq-inspector-near");
+  await expect(near.first()).toBeVisible();
+  // One height, and together the label's width.
+  const boxes = await near.evaluateAll((els) =>
+    els.map((el) => {
+      const r = el.getBoundingClientRect();
+      return { h: r.height, right: r.right, left: r.left };
+    }),
+  );
+  expect(new Set(boxes.map((b) => b.h)).size).toBe(1);
+  expect((boxes.at(-1)?.right ?? 0) - (boxes[0]?.left ?? 0)).toBe(264);
+  const name = (await near.nth(1).getAttribute("aria-label")) ?? "";
+  await near.nth(1).click();
   await expect(page.getByRole("textbox", { name: "Title" })).toHaveValue(name);
 
   await section.getByRole("button", { name: "More Like This" }).click();

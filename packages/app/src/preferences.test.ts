@@ -31,6 +31,7 @@ describe("the table", () => {
     expect(Object.values(PREFERENCES).map((p) => p.key)).toEqual([
       "grid.cardSize",
       "rail.hidden",
+      "focus.inspector",
       "library.order",
       "notes.imageTextSeen",
       "search.recent",
@@ -38,6 +39,11 @@ describe("the table", () => {
       "window.appearance",
       "inbox.arrivalsSeen",
     ]);
+    // The Inspector: null while the view's width decides, whatever a newer build may write.
+    expect(PREFERENCES.inspector.fallback).toBeNull();
+    expect(readPreference(PREFERENCES.inspector, '"hidden"')).toBe("hidden");
+    expect(readPreference(PREFERENCES.inspector, "null")).toBeNull();
+    expect(readPreference(PREFERENCES.inspector, '"docked"')).toBeNull();
     // Round 17, R17-2 d: each folder's count at the last look, per library; null before it.
     expect(PREFERENCES.arrivalsSeen.fallback).toBeNull();
     expect(readPreference(PREFERENCES.arrivalsSeen, '{"wf_1":3}')).toEqual({ wf_1: 3 });

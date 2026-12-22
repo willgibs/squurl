@@ -25,15 +25,9 @@ export function stageKey(
 ): void {
   const { stage, inspector } = o;
   const t = e.target as HTMLElement;
-  // Cmd+I brings the Inspector over the picture and sends it away, under 832 only, from anywhere
-  // in the view (a field left in the Inspector saves as leaving does).
-  if (
-    isMeta(e) &&
-    !e.shiftKey &&
-    !e.altKey &&
-    e.key.toLowerCase() === "i" &&
-    inspector.place !== "beside"
-  ) {
+  // Cmd+I hides and shows the Inspector from anywhere in the view (a field left in it saves as
+  // leaving does).
+  if (isMeta(e) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "i") {
     take(e);
     inspector.toggle();
     return;
@@ -53,12 +47,6 @@ export function stageKey(
       e.preventDefault();
       if (!e.repeat) control.click();
     }
-    return;
-  }
-  // Escape sends a brought-over Inspector away before the stage's own Escape rules.
-  if (e.key === "Escape" && inspector.place === "over" && !isMeta(e) && !e.altKey && !e.shiftKey) {
-    take(e);
-    inspector.toggle();
     return;
   }
   // A slider (the video's time and volume) moves with ↑ and ↓, Home, End and the pages; ← and →

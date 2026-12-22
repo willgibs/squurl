@@ -13,9 +13,10 @@ import { FocusMorphLayer, type GridHandle } from "../grid/index.ts";
 import type { MorphOptions } from "../grid/morph.ts";
 import { usePart } from "../lazy.ts";
 import { openAddress } from "./address.ts";
+import type { InspectorSwitch } from "./FocusCorner.tsx";
 import type { PageFile, PageNote } from "./FocusPage.tsx";
-import type { InspectorAside, StagePage } from "./FocusStage.tsx";
-import { pageOf } from "./focusPage.ts";
+import type { StagePage } from "./FocusStage.tsx";
+import { type FocusPage, pageOf } from "./focusPage.ts";
 import { itemLabel } from "./labels.ts";
 import type { MediaOf } from "./media.ts";
 import { FILE_MISSING_PANEL } from "./messages.ts";
@@ -36,7 +37,8 @@ export interface StageLayerProps {
   room: number;
   /** That room as an opening picture will find it: asked before the stage has opened. Stable. */
   openingRoom(): number;
-  aside: InspectorAside | undefined;
+  /** The Inspector's button, beside Close. */
+  inspector: InspectorSwitch;
   /** What the host can do with an original; each is absent where it cannot. */
   openFile: ((id: ItemID) => void) | undefined;
   defaultApp: ((id: ItemID) => Promise<string | null>) | undefined;
@@ -45,8 +47,9 @@ export interface StageLayerProps {
   /** Moves the save shown to the Trash, offered where its file is missing. */
   onTrash(): void;
   announce(text: string): void;
-  /** What stands around the save: the Inspector, in the focused view. */
-  children?: ReactNode;
+  /** What stands around the save: the Inspector, in the focused view, told what stands on the
+   * stage in place of a picture, so that neither says what the other does. */
+  children?: (page: FocusPage["kind"] | undefined) => ReactNode;
 }
 
 /**
@@ -60,18 +63,21 @@ export function StageLayer(p: StageLayerProps): ReactElement {
   const FocusStage = usePart(focusStagePart);
 
   // The focus goes in once the dialog has its name: to the title field, its text selected, for
-  // Rename… in the card's menu. What is behind goes inert after that (useWholeWindow.ts).
+  // Rename… in the card's menu, or to the offer of a title. What is behind goes inert after that (useWholeWindow.ts).
   useLayoutEffect(() => {
     const landing = id ? takeLanding() : null;
     if (!landing) return;
     const title =
       landing === "title"
-        ? document.querySelector<HTMLTextAreaElement>(".sq-morph .sq-shell-inspector-title")
+        ? document.querySelector<HTMLElement>(
+            ".sq-shell-inspector-title, .sq-shell-inspector [data-offer='title']",
+          )
         : null;
-    if (title) {
+    if (title instanceof HTMLTextAreaElement) {
       title.focus();
       title.select();
-    } else morph.current?.focus();
+    } else if (title) title.click();
+    else morph.current?.focus();
   }, [id, takeLanding, morph]);
 
   // A missing file's picture is faded and gray.
@@ -107,8 +113,8 @@ export function StageLayer(p: StageLayerProps): ReactElement {
   const { own } = files;
   useEffect(() => own?.onFound((ids) => showFull(ids)), [own]);
 
-  // A save with no picture opens as what it is: a note as a page, a link as a card, a file as a
-  // panel. A missing file's panel wins over every page.
+  // A save with no picture opens as what it is: a note's words, a link's address, a file's type and
+  // name. A missing file's panel wins over every page.
   const page =
     item && !missing
       ? pageOf(
@@ -191,7 +197,8 @@ export function StageLayer(p: StageLayerProps): ReactElement {
           overviewSrc={item ? mediaOf(item, "card") : undefined}
           {...stage.way.place(id)}
           inspector={p.room}
-          inspectorAside={p.aside}
+          inspectorSwitch={p.inspector}
+          item={item}
           picture={() => morph.current}
           onStep={stage.step}
           onDismiss={close}
@@ -205,7 +212,7 @@ export function StageLayer(p: StageLayerProps): ReactElement {
           announce={p.announce}
         />
       ) : null}
-      {p.children}
+      {p.children?.(page?.kind)}
     </FocusMorphLayer>
   );
 }

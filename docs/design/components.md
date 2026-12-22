@@ -165,24 +165,31 @@ The tick straddles the ring's top-right corner, so it never covers artwork text.
 
 Order: count, Clear, divider, Add to Collection, Tag, divider, then icon-only Hide and Move to Trash. It rises 12 px when the first item is selected and drops straight down when the selection clears.
 
-## 6. Inspector panel (Focus)
+## 6. Inspector (Focus)
+
+A label beside the picture, as a museum sets one: text on the bare ground, with no card and no rules.
 
 ```css
-.inspector { position: absolute; right: 12px; top: 12px; bottom: 12px; width: var(--inspector-width);
-             padding: 20px 20px 0; border-radius: var(--radius-float); overflow: auto; /* .glass */ }
-.inspector h1 { font: var(--type-title); letter-spacing: var(--type-title-tracking); }
-.inspector section { display: flex; flex-direction: column; gap: var(--space-2); padding: 14px 0;
-                     border-top: 0.5px solid var(--line-divider); }
-.inspector h2 { font: var(--type-label); color: var(--text-secondary); }
-.swatch { height: 40px; border-radius: var(--radius-row); box-shadow: inset 0 0 0 0.5px var(--line-divider); }
-.swatch + .hex { font: var(--type-caption); font-variant-numeric: var(--numeric); }
-.tag { height: 24px; padding: 0 10px; border-radius: 12px; background: var(--fill-control); font: var(--type-caption); }
-.similar { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 8px; }
-.similar a { min-width: 0; border-radius: var(--radius-row); overflow: hidden; }
-.similar img { width: 100%; height: 64px; object-fit: contain; } /* whole composition; the link's background is the image's dominant color */
+.inspector { position: absolute; right: 24px; top: 74px; width: var(--label-width); color: var(--text-primary); }
+.inspector h1 { font: var(--type-label-title); }
+.chip { height: 26px; border-radius: 13px; background: var(--fill-control); }
+.offer { color: var(--text-secondary); }        /* "+ Collection", "+ Tag", "+ Note" */
+.strip { display: flex; height: 28px; }         /* each color as wide as its share, 16 px at the least */
+.inspector .glass { opacity: 0; }               /* comes under the text only while a zoomed picture passes there */
 ```
 
-**Opening Focus:** the card itself scales to the stage in `--dur-focus-open` with `--ease-travel` (shared-element transition). The inspector slides 16 px in from the right and fades over the same duration. Closing runs in reverse.
+In order: title, source, collections and tags in one row of chips, what can be added, the note, the palette, More Like This as whole pictures in one line, Text in Picture, and the facts at the foot.
+
+- What an item does not have is not named.
+- "+ Collection" and "+ Tag" turn their row into a field in the same place, and "+ Note" opens the note under it, so nothing above moves.
+- What is long folds and opens in place: past 12 tags the first 10 and "n More", a note after ten lines, a picture's text after five. Both texts fade out.
+- The text does not move when the glass comes.
+- Command-I hides and shows it at any width, the picture glides to its new room, and the choice is remembered. Left alone, it steps aside under 832 px. Shown there, it still stands beside the picture, never over it.
+- While it is hidden, one line under the picture gives its name and source, and recedes with the controls.
+- Close and the Inspector's button share a capsule at the top right that never recedes.
+- A note's words, a link's address and a file's type are set large on the ground, each saying only what the label does not.
+
+**Opening Focus:** the card itself scales to the stage in `--dur-focus-open` with `--ease-travel` (shared-element transition), and the label's lines set themselves as it lands. Closing runs in reverse.
 
 ## 7. Command palette
 

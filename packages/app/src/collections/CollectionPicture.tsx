@@ -69,10 +69,8 @@ export function CollectionPicture({
   className?: string;
 }): ReactElement {
   const { pictures, mediaOf } = useContext(CollectionPicturesContext);
-  const known = useSyncExternalStore(
-    pictures?.subscribe ?? nothing,
-    useCallback(() => pictures?.get(id), [pictures, id]),
-  );
+  const read = useCallback(() => pictures?.get(id), [pictures, id]);
+  const known = useSyncExternalStore(pictures?.subscribe ?? nothing, read, read);
   const el = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     const mark = el.current;

@@ -2,9 +2,10 @@ import { expect, type Page, test } from "@playwright/test";
 import { tabKey } from "../helpers/keys.ts";
 import { openStory } from "../helpers/story.ts";
 
-// A link's own address (round 9, option A) in WebKit and Chromium: the Inspector's Link
-// section, its tooltip, and the item menu's link actions. Opening and copying are recorded in the
-// page (a click on a new-window link, a clipboard write), not performed.
+// A link's own address (round 9, option A) in WebKit and Chromium: on the stage where the link has
+// no picture, the page it was found on in the Inspector, their tooltips, and the item menu's link
+// actions. Opening and copying are recorded in the page (a click on a new-window link, a clipboard
+// write), not performed.
 
 const LINK = "https://studio.example.com/work/harbour-festival-posters";
 const PAGE = "https://journal.example.org/2026/11/notes-on-poster-type";
@@ -56,6 +57,10 @@ test.beforeEach(async ({ page }) => {
 const opened = (page: Page) => page.evaluate(() => window.__opened);
 const copied = (page: Page) => page.evaluate(() => window.__copied);
 const inspector = (page: Page) => page.getByRole("complementary", { name: "Inspector" });
+/** What the focused view shows in place of the picture a link does not have. */
+const stage = (page: Page) => page.locator(".sq-focus-page[data-kind='link']");
+/** The label's own ground, clear of every link and tooltip. */
+const away = (page: Page) => inspector(page).getByRole("region", { name: "Details" });
 const item = (page: Page, name: string) => page.getByRole("menuitem", { name, exact: true });
 
 test("the menu on a link found on another page opens either address and copies the link", async ({
@@ -145,8 +150,7 @@ test("no link actions for several items, an image, or a link without its own add
 test("the address opens the link and the found-on site opens the page", async ({ page }) => {
   await openStory(page, "app-link-address--found-on-a-page");
   const panel = inspector(page);
-  await expect(panel.getByRole("heading", { name: "Link" })).toBeVisible();
-  await panel
+  await stage(page)
     .getByRole("link", { name: "studio.example.com/work/harbour-festival-posters" })
     .click();
   await panel.getByRole("link", { name: "journal.example.org" }).click();
@@ -158,7 +162,7 @@ test("Space opens the link reached by keyboard, once while it is held, and the v
   browserName,
 }) => {
   await openStory(page, "app-link-address--found-on-a-page");
-  const link = inspector(page).getByRole("link").first();
+  const link = stage(page).getByRole("link");
   for (let i = 0; i < 20; i++) {
     if (await link.evaluate((el) => el === document.activeElement)) break;
     await page.keyboard.press(tabKey(browserName));
@@ -173,9 +177,10 @@ test("Space opens the link reached by keyboard, once while it is held, and the v
 
 test("a link saved on its own shows one address and no found-on line", async ({ page }) => {
   await openStory(page, "app-link-address--saved-on-its-own");
-  const panel = inspector(page);
-  await expect(panel.getByRole("link")).toHaveCount(1);
-  await expect(panel.getByText("Found on")).toHaveCount(0);
+  // On the stage, and not again in the label beside it.
+  await expect(stage(page).getByRole("link")).toHaveCount(1);
+  await expect(inspector(page).getByRole("link")).toHaveCount(0);
+  await expect(inspector(page).getByText("Found on")).toHaveCount(0);
 });
 
 test("the whole address shows on hover and on keyboard focus", async ({ page }) => {
@@ -184,11 +189,10 @@ test("the whole address shows on hover and on keyboard focus", async ({ page }) 
   const tip = page.locator(".sq-tooltip");
   await expect(tip).toHaveText(LONG);
   const panel = inspector(page);
-  const link = panel.getByRole("link").first();
+  const link = stage(page).getByRole("link");
   await expect(link).toHaveText("archive.example.co.uk/…/plakat-für-die-ausstellung-„form“-zürich");
-  const away = panel.getByRole("heading", { name: "Collections" });
   await link.hover();
-  await away.hover();
+  await away(page).hover();
   await expect(tip).toBeHidden();
   // Keyboard focus opens it at once; leaving closes it.
   await link.focus();
@@ -197,25 +201,27 @@ test("the whole address shows on hover and on keyboard focus", async ({ page }) 
   await expect(tip).toBeHidden();
   await link.hover();
   await expect(tip).toHaveText(LONG);
-  // The found-on site's hover text is the page's title (the address's tooltip covers that line
-  // while it is open, so the pointer leaves first).
-  await away.hover();
+  // The found-on site's hover text is the page's title.
+  await away(page).hover();
   await expect(tip).toBeHidden();
   await panel.getByRole("link", { name: "forum.example.net" }).hover();
   await expect(tip).toHaveText("Swiss posters, a thread");
 });
 
-test("the address's tooltip sits below the whole Link section", async ({ page }) => {
+test("the address's tooltip is 320 wide; the found-on line's sits below the whole source", async ({
+  page,
+}) => {
   await openStory(page, "app-link-address--long-address");
-  const section = inspector(page).locator("section").filter({ hasText: "Found on" });
+  const section = inspector(page).locator(".sq-inspector-source");
   const tip = page.locator(".sq-tooltip");
   await expect(tip).toBeVisible();
   const s = await section.boundingBox();
   const t = await tip.boundingBox();
-  // 14 px below the section and 320 px wide, as round 9 draws it.
-  expect((t?.y ?? 0) - ((s?.y ?? 0) + (s?.height ?? 0))).toBeCloseTo(14, 0);
+  // Above the address, clear of it and of Open Link under it.
+  const link = await stage(page).getByRole("link").boundingBox();
+  expect((t?.y ?? 0) + (t?.height ?? 999)).toBeLessThanOrEqual(link?.y ?? 0);
   expect(t?.width).toBeCloseTo(320, 0);
-  // The found-on line's tooltip opens below the whole section too.
+  // 14 px below the source, as round 9 draws it.
   await section.getByRole("link", { name: "forum.example.net" }).focus();
   const open = page.locator(".sq-tooltip[data-open]");
   await expect(open).toContainText("Swiss posters, a thread");
@@ -228,11 +234,11 @@ test("a hostile address: the real site, read left to right, its tooltip inside t
   page,
 }) => {
   await openStory(page, "app-link-address--odd-address");
-  const link = inspector(page).getByRole("link").first();
+  const link = stage(page).getByRole("link");
   await expect(link).toHaveText("evil.example/שלום/עולם/123");
   // The site and each segment are isolated: on screen they run left to right, site first.
   const lefts = await link
-    .locator(":scope > *")
+    .locator(":scope > bdi")
     .evaluateAll((els) => els.map((el) => el.getBoundingClientRect().left));
   expect(lefts).toHaveLength(4);
   expect([...lefts].sort((a, b) => a - b)).toEqual(lefts);
@@ -249,15 +255,13 @@ test("a hostile address: the real site, read left to right, its tooltip inside t
   const title = inspector(page).getByRole("textbox", { name: "Title" });
   await title.click();
   await expect(title).toBeFocused();
-  await inspector(page).getByRole("heading", { name: "Collections" }).hover();
+  await away(page).hover();
   await expect(tip).toBeHidden();
 });
 
-test("a link with no address of its own keeps the Source section", async ({ page }) => {
+test("a link with no address of its own gives the page it came from", async ({ page }) => {
   await openStory(page, "app-link-address--legacy");
   const panel = inspector(page);
-  await expect(panel.getByRole("heading", { name: "Source" })).toBeVisible();
-  await expect(panel.getByRole("heading", { name: "Link" })).toHaveCount(0);
   await expect(panel.getByRole("link", { name: "Notes on poster type" })).toBeVisible();
 });
 

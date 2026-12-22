@@ -151,12 +151,8 @@ async function drive(show: Show, ids: ItemID[]): Promise<void> {
     await frame();
     await animationsDone();
     if (show === "details") {
-      const details = await until(() =>
-        [...document.querySelectorAll<HTMLElement>(".sq-shell-inspector h3")].find(
-          (h) => h.textContent === "Details",
-        ),
-      );
-      details.scrollIntoView({ block: "start" });
+      const facts = await until(() => document.querySelector(".sq-shell-details"));
+      facts.scrollIntoView({ block: "end" });
     }
   }
   if (id && show === "chip") {
@@ -248,7 +244,7 @@ export const EveryFileMissing: Story = { args: { show: "every" } };
 export const FocusedPicture: Story = { args: { show: "focus" } };
 /** A missing video: its poster faded, and this panel, never "cannot be played". */
 export const FocusedVideo: Story = { args: { show: "video" } };
-/** The Inspector's Details: the File row says "· missing". */
+/** The Inspector's facts: the file's name says "· missing". */
 export const InspectorDetails: Story = { args: { show: "details" } };
 /** The card's menu for a missing save: the rows that need the file are dimmed. */
 export const CardMenu: Story = { args: { show: "menu" } };

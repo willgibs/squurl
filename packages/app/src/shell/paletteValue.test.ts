@@ -1,14 +1,13 @@
 import type { Item } from "@squurl/api/types";
 import { describe, expect, it } from "vitest";
-import { paletteCaption, paletteValue, shownPalette } from "./paletteValue.ts";
+import { paletteValue, shownPalette, stripShares } from "./paletteValue.ts";
 
 // An item as far as the Palette reads it; anything the core might send, contract or not.
 const item = (analysis: unknown, palette: unknown) => ({ analysis, palette }) as unknown as Item;
 const colors = (i: Item) => shownPalette(i)?.map((e) => e.color) ?? null;
 
 describe("a palette color's value", () => {
-  it("is six upper-case hex digits under the swatch and copies with its #", () => {
-    expect(paletteCaption(0xf05a28)).toBe("F05A28");
+  it("is six upper-case hex digits after a #", () => {
     expect(paletteValue(0xf05a28)).toBe("#F05A28");
   });
 
@@ -22,6 +21,28 @@ describe("a palette color's value", () => {
     expect(paletteValue(0xffffff)).toBe("#FFFFFF");
     expect(paletteValue(0x1ffffff)).toBe("#FFFFFF");
     expect(paletteValue(-1)).toBe("#FFFFFF");
+  });
+});
+
+describe("the strip", () => {
+  const of = (...shares: number[]) => shares.map((share) => ({ color: 0, share }));
+  const sum = (parts: number[]) => parts.reduce((a, b) => a + b, 0);
+
+  it("gives each color its true share, whatever the shares add up to", () => {
+    expect(stripShares(of(0.6, 0.4))).toEqual([0.6, 0.4]);
+    expect(stripShares(of(300, 200)).map((s) => s.toFixed(3))).toEqual(["0.600", "0.400"]);
+  });
+
+  it("draws a sliver at 16 of 264 px, the others giving it that room in proportion", () => {
+    const parts = stripShares(of(0.66, 0.33, 0.01));
+    expect(parts[2]).toBeCloseTo(16 / 264, 6);
+    expect((parts[0] as number) / (parts[1] as number)).toBeCloseTo(2, 6);
+    expect(sum(parts)).toBeCloseTo(1, 6);
+  });
+
+  it("shares out evenly what has no shares, and takes a broken one as none", () => {
+    expect(stripShares(of(0, 0))).toEqual([0.5, 0.5]);
+    expect(sum(stripShares(of(1, Number.NaN, -3)))).toBeCloseTo(1, 6);
   });
 });
 

@@ -187,8 +187,8 @@ export interface WindowCommandActions {
   reveal?: { can(): boolean; run(): void } | undefined;
   /** Open in <app> for one selected save kept as a file; `app` once the host has named it. */
   openFile?: { can(): boolean; run(): void; app: string | null } | undefined;
-  /** The focused view's Inspector where its button shows (under 832), else "none". */
-  inspector: "none" | "aside" | "over";
+  /** The focused view's Inspector; "none" while no view is open. */
+  inspector: "none" | "shown" | "hidden";
   toggleInspector(): void;
   order(): ViewOrder;
   /** A "Like" chip is on: the Order holds "Most Alike". */
@@ -262,7 +262,7 @@ export function windowCommands(a: WindowCommandActions): PaletteCommand[] {
     },
     {
       id: "focus.inspector",
-      label: a.inspector === "over" ? "Hide Inspector" : "Show Inspector",
+      label: a.inspector === "shown" ? "Hide Inspector" : "Show Inspector",
       keywords: ["details", "info"],
       shortcut: ["⌘", "I"],
       icon: PanelRight,

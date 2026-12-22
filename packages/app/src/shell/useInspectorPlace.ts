@@ -1,44 +1,52 @@
-import { type RefObject, useCallback, useId, useLayoutEffect, useRef, useState } from "react";
-import { type InspectorPlace, inspectorPlace, pictureRoom } from "./inspectorPlace.ts";
+import {
+  type RefObject,
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { PREFERENCES, usePreference } from "../preferences.ts";
+import { BESIDE_FROM, inspectorShown, pictureRoom, toggledChoice } from "./inspectorPlace.ts";
 
-const BUTTON = ".sq-focus-inspector-button";
+const BUTTON = ".sq-focus-corner [aria-controls]";
 
 /** The focused view's own width: the layer it fills, never the window. */
-function focusViewWidth(root: HTMLElement | null): number {
+function viewWidth(root: HTMLElement | null): number {
   return root?.querySelector<HTMLElement>(".sq-morph")?.clientWidth ?? root?.clientWidth ?? 0;
 }
 
 export interface InspectorPlacing {
-  place: InspectorPlace;
+  shown: boolean;
   /** The Inspector's id, for the button's aria-controls. */
   id: string;
-  /** Brings the Inspector over the picture or sends it aside; nothing while it is beside. */
+  /** Hides or shows it, and remembers a choice that overrules the width. */
   toggle(): void;
-  /**
-   * The room it will take from the picture as the view opens, for where an opening picture lands:
-   * asked before the view has opened, so measured there and then.
-   */
+  /** Shows it until the view closes, whatever was chosen (Rename… needs its title field). */
+  showOnce(): void;
+  /** The room it takes from the picture as of now, for where an opening picture lands. */
   room(): number;
 }
 
-/**
- * Where the Inspector is in the focused view. Under 832 it starts aside;
- * crossing 832 either way, and opening the view again, start over: nothing is remembered. A step
- * to another save keeps it where it is.
- */
+/** Whether the Inspector is there in the focused view (inspectorPlace.ts), and its keys' verbs. */
 export function useInspectorPlace(
   root: RefObject<HTMLElement | null>,
   open: boolean,
 ): InspectorPlacing {
   const id = useId();
+  const [choice, setChoice] = usePreference(PREFERENCES.inspector);
+  const [once, setOnce] = useState(false);
   const [narrow, setNarrow] = useState(false);
-  const [over, setOver] = useState(false);
-  const place: InspectorPlace = narrow ? (over ? "over" : "aside") : "beside";
+  const shown = once || inspectorShown(narrow ? 0 : BESIDE_FROM, choice);
+  const now = useRef({ choice, once, shown });
+  now.current = { choice, once, shown };
 
   useLayoutEffect(() => {
     const layer = root.current?.querySelector<HTMLElement>(".sq-morph");
     if (!layer) return;
-    const measure = () => setNarrow(inspectorPlace(layer.clientWidth, false) !== "beside");
+    const measure = () => setNarrow(!inspectorShown(layer.clientWidth, null));
     measure();
     if (typeof ResizeObserver === "undefined") return;
     const watch = new ResizeObserver(measure);
@@ -46,43 +54,36 @@ export function useInspectorPlace(
     return () => watch.disconnect();
   }, [root]);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: crossing 832 is what starts over.
-  useLayoutEffect(() => setOver(false), [narrow]);
-  useLayoutEffect(() => {
-    if (!open) setOver(false);
+  useEffect(() => {
+    if (!open) setOnce(false);
   }, [open]);
 
-  const button = useCallback(
-    () => root.current?.querySelector<HTMLElement>(BUTTON) ?? null,
-    [root],
-  );
-  const panelNext = useRef(false);
+  // Hidden with focus inside (by a key, or as the window narrows): focus goes to the button, and a
+  // field left behind saves as leaving it does.
   useLayoutEffect(() => {
-    const panel = document.getElementById(id);
-    if (place === "over" && panelNext.current) panel?.focus({ preventScroll: true });
-    panelNext.current = false;
-    // Sent aside (by the button, a key or the window narrowing) with focus inside: it goes to the
-    // button, and a field left behind saves as leaving does.
-    if (place === "aside" && panel?.contains(document.activeElement)) {
-      button()?.focus({ preventScroll: true });
-    }
-  }, [place, id, button]);
+    if (shown || !document.getElementById(id)?.contains(document.activeElement)) return;
+    root.current?.querySelector<HTMLElement>(BUTTON)?.focus({ preventScroll: true });
+  }, [shown, id, root]);
 
   const toggle = useCallback(() => {
-    if (place === "beside") return;
-    if (place === "aside") {
-      panelNext.current = true;
-      setOver(true);
-      return;
-    }
-    // Focus goes back to the button first, so the field it leaves saves before the panel hides.
-    button()?.focus({ preventScroll: true });
-    setOver(false);
-  }, [place, button]);
-  const room = useCallback(
-    () => pictureRoom(inspectorPlace(focusViewWidth(root.current), false)),
-    [root],
-  );
+    const at = now.current;
+    const width = viewWidth(root.current);
+    setOnce(false);
+    // Shown only for a rename over a choice to hide it: hiding it again is that choice.
+    if (at.once && !inspectorShown(width, at.choice)) return;
+    setChoice(toggledChoice(width, at.choice));
+  }, [root, setChoice]);
+  const showOnce = useCallback(() => {
+    now.current.once = true;
+    setOnce(true);
+  }, []);
+  const room = useCallback(() => {
+    const at = now.current;
+    return pictureRoom(at.once || inspectorShown(viewWidth(root.current), at.choice));
+  }, [root]);
 
-  return { place, id, toggle, room };
+  return useMemo(
+    () => ({ shown, id, toggle, showOnce, room }),
+    [shown, id, toggle, showOnce, room],
+  );
 }

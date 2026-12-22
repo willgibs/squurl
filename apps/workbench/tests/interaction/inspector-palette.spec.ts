@@ -3,9 +3,9 @@ import { FRONT_TOAST } from "../../../../packages/ui/src/components/toastFront.t
 import { tabKey } from "../helpers/keys.ts";
 import { openStory } from "../helpers/story.ts";
 
-// The Inspector's Palette (round 10, board 3) in WebKit and Chromium: a swatch copies its value by
-// click, by keyboard and from its menu, once on a double click, and says so for 1.5 s; the
-// section arrives with `analysis.ready`. The page's clipboard is a recorder, set before the app.
+// The Inspector's palette in WebKit and Chromium: one strip, each color as wide as its share; a
+// color says its value under the pointer and with focus, copies it by click, by keyboard and from
+// its menu, once on a double click, and says so for 1.5 s; the colors arrive with `analysis.ready`. The page's clipboard is a recorder, set before the app.
 
 declare global {
   interface Window {
@@ -15,10 +15,12 @@ declare global {
 }
 
 const panel = (page: Page) => page.getByRole("complementary", { name: "Inspector" });
-const section = (page: Page) =>
-  panel(page)
-    .locator("section")
-    .filter({ has: page.getByRole("heading", { name: "Palette" }) });
+const section = (page: Page) => panel(page).getByRole("region", { name: "Palette" });
+/** The label has set itself, line by line, beside the opened picture: its places are final. */
+const labelSet = (page: Page) =>
+  expect(page.locator(".sq-shell-inspector[data-setting]")).toHaveCount(0);
+/** The one line under the strip: a color's value, or that it was copied. */
+const said = (page: Page) => section(page).locator(".sq-inspector-hex");
 const swatch = (page: Page, value: string) =>
   section(page).getByRole("button", { name: value, exact: true });
 const copied = (page: Page) => page.evaluate(() => window.__copied);
@@ -58,7 +60,7 @@ test("a refused copy says so with the app's toast, and nothing says it was copie
     hasText: "Could not copy",
   });
   await expect(failed).toBeVisible();
-  await expect(page.locator(".sq-tooltip").filter({ hasText: "Copied #F05A28" })).toHaveCount(0);
+  await expect(said(page)).toHaveText("#F05A28");
   expect(await copied(page)).toEqual([]);
 });
 
@@ -88,14 +90,44 @@ test("Shift+F10, the grid's key for a card's menu, opens a swatch's menu", async
   await expect(page.locator(".sq-morph[data-open]")).toBeAttached();
 });
 
-test("the swatches are buttons named by their values, in the palette's order", async ({ page }) => {
+test("the colors are buttons named by their values, in the palette's order and proportion", async ({
+  page,
+}) => {
   await openStory(page, "app-inspector--edit");
   const buttons = section(page).getByRole("button");
   await expect(buttons).toHaveCount(5);
   for (const [i, value] of BOARD.entries()) {
     await expect(buttons.nth(i)).toHaveAccessibleName(value);
-    await expect(buttons.nth(i)).toHaveText(value.slice(1));
   }
+  // The story's shares, 300 to 100 of 930: one strip the label's 264 px wide, without a gap.
+  const widths = await buttons.evaluateAll((els) =>
+    els.map((e) => e.getBoundingClientRect().width),
+  );
+  for (const [i, share] of [300, 220, 170, 140, 100].entries())
+    expect(widths[i]).toBeCloseTo((share / 930) * 264, 0);
+  expect(widths.reduce((a, b) => a + b, 0)).toBeCloseTo(264, 0);
+});
+
+test("the pointer names a color under it, between the label's edges, and moves nothing", async ({
+  page,
+}) => {
+  await openStory(page, "app-inspector--edit");
+  const facts = panel(page).getByRole("region", { name: "Details" });
+  await labelSet(page);
+  const at = await facts.boundingBox();
+  const strip = await section(page).boundingBox();
+  if (!strip) throw new Error("no strip");
+  await expect(said(page)).toHaveCount(0);
+  for (const value of BOARD) {
+    await swatch(page, value).hover();
+    await expect(said(page)).toHaveText(value);
+    const b = await said(page).boundingBox();
+    expect(b?.x ?? 0).toBeGreaterThanOrEqual(strip.x - 1);
+    expect((b?.x ?? 0) + (b?.width ?? 999)).toBeLessThanOrEqual(strip.x + strip.width + 1);
+  }
+  await page.mouse.move(300, 400);
+  await expect(said(page)).toHaveCount(0);
+  expect(await facts.boundingBox()).toEqual(at);
 });
 
 test("a click copies the value and says so for 1.5 s; a double click copies once", async ({
@@ -104,12 +136,12 @@ test("a click copies the value and says so for 1.5 s; a double click copies once
   await openStory(page, "app-inspector--edit");
   await swatch(page, "#F05A28").click();
   await expect.poll(() => copied(page)).toEqual(["#F05A28"]);
-  const tip = page.locator(".sq-tooltip").filter({ hasText: "Copied #F05A28" });
-  await expect(tip).toBeVisible();
+  await expect(said(page)).toHaveText("Copied #F05A28");
   await expect(page.locator("[aria-live='polite']", { hasText: "Copied #F05A28" })).toHaveCount(1);
-  await expect(tip).toBeHidden({ timeout: 3000 });
+  // Then the value again, for as long as the pointer rests there.
+  await expect(said(page)).toHaveText("#F05A28", { timeout: 3000 });
   await swatch(page, "#2E3FA8").dblclick();
-  await expect(page.locator(".sq-tooltip").filter({ hasText: "Copied #2E3FA8" })).toBeVisible();
+  await expect(said(page)).toHaveText("Copied #2E3FA8");
   expect(await copied(page)).toEqual(["#F05A28", "#2E3FA8"]);
 });
 
@@ -122,7 +154,7 @@ test("Tab reaches the next swatch; Return and Space copy it", async ({ page, bro
   await expect(swatch(page, "#1F2A44")).toBeFocused();
   await page.keyboard.press("Space");
   await expect.poll(() => copied(page)).toEqual(["#EDE6D8", "#1F2A44"]);
-  await expect(page.locator(".sq-tooltip").filter({ hasText: "Copied #1F2A44" })).toBeVisible();
+  await expect(said(page)).toHaveText("Copied #1F2A44");
 });
 
 test("the right-click menu has Copy, then Show items of this color", async ({ page }) => {
@@ -133,15 +165,15 @@ test("the right-click menu has Copy, then Show items of this color", async ({ pa
   await menu.getByRole("menuitem", { name: "Copy" }).click();
   await expect.poll(() => copied(page)).toEqual(["#D9C7A3"]);
   await expect(menu).toBeHidden();
-  await expect(page.locator(".sq-tooltip").filter({ hasText: "Copied #D9C7A3" })).toBeVisible();
+  await expect(said(page)).toHaveText("Copied #D9C7A3");
 });
 
 test("an unread picture holds the Palette's place; its colors arrive with analysis.ready", async ({
   page,
 }) => {
   await openStory(page, "app-inspector--edit-pending");
-  await expect(panel(page).getByRole("heading", { name: "Details" })).toBeVisible();
-  // Blank swatches, nothing to press or read, and the section says it is still busy.
+  await expect(panel(page).getByRole("region", { name: "Details" })).toBeVisible();
+  // A blank strip, nothing to press or read, and the section says it is still busy.
   await expect(section(page)).toHaveAttribute("aria-busy", "true");
   await expect(section(page).getByRole("button")).toHaveCount(0);
   await page.evaluate(() => window.__inspectorMock?.library.finishAnalysis());
@@ -150,51 +182,31 @@ test("an unread picture holds the Palette's place; its colors arrive with analys
   const count = await section(page).getByRole("button").count();
   expect(count).toBeGreaterThanOrEqual(3);
   await expect(section(page)).not.toHaveAttribute("aria-busy", "true");
-  // The section sits after Note and before Details.
-  await expect
-    .poll(async () => (await panel(page).getByRole("heading").allInnerTexts()).slice(-3))
-    .toEqual(["Note", "Palette", "Details"]);
 });
 
-test("the Inspector holds its shape while a picture is read: nothing above Details moves", async ({
+test("the Inspector holds its shape while a picture is read: what was there does not move", async ({
   page,
 }) => {
-  // Looks pass 2, fault 7: no line that shows and then goes, and Palette and Similar at their final
-  // height from the start. Every section's top, opened and then settled, to the pixel.
+  // Looks pass 2, fault 7: no line that shows and then goes. The strip holds its place from the
+  // start; what comes with the reading comes under it, and the facts are at the foot throughout.
   await openStory(page, "app-inspector--edit-pending-similar");
   const tops = () =>
     panel(page)
-      .locator("section")
+      .locator(".sq-shell-inspector-body > :not(.sq-shell-similar)")
       .evaluateAll((els) =>
-        els.map((el) => {
-          const name = el.querySelector("h3")?.textContent ?? el.className;
-          return `${name.trim()} @ ${Math.round(el.getBoundingClientRect().top)}`;
-        }),
+        els.map((el) => `${el.className} @ ${Math.round(el.getBoundingClientRect().top)}`),
       );
-  await expect(panel(page).getByRole("heading", { name: "Details" })).toBeVisible();
-  await expect(panel(page).locator("[aria-busy='true']")).toHaveCount(2);
+  await expect(panel(page).getByRole("region", { name: "Details" })).toBeVisible();
+  await expect(panel(page).locator("[aria-busy='true']")).toHaveCount(1);
+  await expect(panel(page).getByRole("button", { name: "More Like This" })).toHaveCount(0);
+  await labelSet(page);
   const opened = await tops();
   await page.evaluate(() => window.__inspectorMock?.library.finishAnalysis());
   await expect(section(page).getByRole("button").first()).toBeVisible();
-  await expect(panel(page).locator(".sq-shell-similar-grid > button")).toHaveCount(1);
+  await expect(panel(page).locator(".sq-inspector-near")).toHaveCount(1);
   await expect(panel(page).locator("[aria-busy='true']")).toHaveCount(0);
   await expect(panel(page).getByRole("heading", { name: "Text in Picture" })).toHaveCount(0);
   expect(await tops()).toEqual(opened);
-});
-
-test("a collection's color is a small rounded square, in its chip and in the list", async ({
-  page,
-}) => {
-  await openStory(page, "app-inspector--edit");
-  const radius = (selector: string) =>
-    page
-      .locator(selector)
-      .first()
-      .evaluate((el) => getComputedStyle(el).borderRadius);
-  expect(await radius(".sq-shell-chip-collection .sq-tag-swatch")).toBe("3px");
-  await panel(page).getByRole("button", { name: "Add to a Collection" }).click();
-  await expect(panel(page).getByRole("listbox")).toBeVisible();
-  expect(await radius(".sq-shell-picklist-swatch")).toBe("3px");
 });
 
 test("a held Return copies once", async ({ page }) => {

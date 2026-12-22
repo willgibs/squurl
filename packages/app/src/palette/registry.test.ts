@@ -109,7 +109,7 @@ describe("windowCommands", () => {
       trash: vi.fn(),
       reveal: { can: () => true, run: vi.fn() },
       openFile: { can: () => true, run: vi.fn(), app: null },
-      inspector: "aside",
+      inspector: "hidden",
       toggleInspector: vi.fn(),
       order: () => "newest",
       alike: () => false,
@@ -207,7 +207,7 @@ describe("windowCommands", () => {
 
   it("turns its labels with the state: the Inspector, the default app", () => {
     expect(byId(actions(), "focus.inspector").label).toBe("Show Inspector");
-    expect(byId(actions({ inspector: "over" }), "focus.inspector").label).toBe("Hide Inspector");
+    expect(byId(actions({ inspector: "shown" }), "focus.inspector").label).toBe("Hide Inspector");
     expect(byId(actions(), "selection.openFile").label).toBe("Open in Default App");
     const named = actions({ openFile: { can: () => true, run: vi.fn(), app: "Pre\u202eview" } });
     expect(byId(named, "selection.openFile").label).toBe("Open in Preview");
