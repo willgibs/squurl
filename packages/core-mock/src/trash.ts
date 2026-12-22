@@ -117,22 +117,24 @@ export function trashedIds(lib: MockLibrary, before?: number): ItemID[] {
 }
 
 /**
- * Removes activity older than ACTIVITY_KEEP_DAYS (and nothing younger) and the feed's
- * markers of removed deletions; returns the newest removed marker's seq (0 if none).
+ * Removes activity older than ACTIVITY_KEEP_DAYS (and nothing younger), the feed's markers of
+ * removed deletions, and what removed activities did on boards but for the last change of what is
+ * still there; returns the newest removed entry's seq (0 if none).
  */
 export function pruneActivity(lib: MockLibrary, now: number): number {
   const t = lib.tables;
   const cutoff = now - ACTIVITY_KEEP_DAYS * DAY_MS;
-  const old = new Set(
-    t.activities
-      .filter((a) => a.cannotUndo === "deleted_forever" && a.at < cutoff)
-      .map((a) => a.id),
-  );
+  const old = new Map(t.activities.filter((a) => a.at < cutoff).map((a) => [a.id, a]));
   let floor = 0;
   const feed = t.feed.filter((c) => {
-    const marker = c.op === "delete" && old.has(c.activityId);
-    if (marker) floor = Math.max(floor, c.seq);
-    return !marker;
+    const activity = old.get(c.activityId);
+    if (!activity) return true;
+    const onBoard = c.entity === "board" || c.entity === "board_node";
+    const goes = onBoard
+      ? t.table(c.entity).get(c.key)?.rev !== c.seq
+      : c.op === "delete" && activity.cannotUndo === "deleted_forever";
+    if (goes) floor = Math.max(floor, c.seq);
+    return !goes;
   });
   t.feed.splice(0, t.feed.length, ...feed);
   // Only what is itself older goes: a younger undo of a removed activity stays, its `undoes`

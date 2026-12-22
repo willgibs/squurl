@@ -332,6 +332,7 @@ features:
       - packages/api/conformance/scenarios/97-board-undo-and-what-is-gone.yaml
       - packages/api/conformance/scenarios/98-board-cores-agree.yaml
       - packages/api/conformance/scenarios/99-board-links.yaml
+      - packages/api/conformance/scenarios/100-board-feed.yaml
       - native/Tests/SquurlCoreTests/BoardTests.swift
       - native/Tests/SquurlStoreTests/BoardMigrationTests.swift
       - packages/core-mock/src/sample/boards.test.ts
