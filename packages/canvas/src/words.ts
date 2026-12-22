@@ -7,6 +7,8 @@ export interface WordsHost {
   /** Return starts a new line; otherwise it ends the typing. */
   lines: boolean;
   typed(): void;
+  /** What was pasted, dropped or typed would have made it `length` long. None of it was taken. */
+  tooLong(length: number): void;
   /** `keep` is false for Escape in a title, which puts the old one back. */
   done(keep: boolean, refocus: boolean): void;
   /** Command B. */
@@ -18,6 +20,8 @@ export class WordsEditor {
   readonly #host: WordsHost;
   readonly #hidden: string | null;
   #over = false;
+  /** A key at the limit is spoken of once, not for as long as it is held. */
+  #told = false;
 
   constructor(el: HTMLElement, host: WordsHost) {
     this.el = el;
@@ -30,6 +34,7 @@ export class WordsEditor {
     el.removeAttribute("aria-hidden");
     el.setAttribute("aria-label", host.label);
     if (host.lines) el.setAttribute("aria-multiline", "true");
+    el.addEventListener("beforeinput", this.#onBefore);
     el.addEventListener("input", this.#onInput);
     el.addEventListener("keydown", this.#onKey);
     el.addEventListener("blur", this.#onBlur);
@@ -59,6 +64,7 @@ export class WordsEditor {
   end(): void {
     this.#over = true;
     const { el } = this;
+    el.removeEventListener("beforeinput", this.#onBefore);
     el.removeEventListener("input", this.#onInput);
     el.removeEventListener("keydown", this.#onKey);
     el.removeEventListener("blur", this.#onBlur);
@@ -75,6 +81,19 @@ export class WordsEditor {
     if (el.contains(window.getSelection()?.anchorNode ?? null))
       window.getSelection()?.removeAllRanges();
   }
+
+  /** Refuses more than a text holds before any of it is in the text, rather than losing its end. */
+  #onBefore = (e: InputEvent): void => {
+    if (e.isComposing || !e.inputType.startsWith("insert")) return;
+    const coming = e.data ?? e.dataTransfer?.getData("text/plain") ?? "";
+    const goes = window.getSelection()?.toString() ?? "";
+    const length = [...this.#text()].length - [...goes].length + [...coming].length;
+    if (coming === "" || length <= BOARD_TEXT_MAX) return;
+    e.preventDefault();
+    if (e.inputType === "insertText" && this.#told) return;
+    this.#told = true;
+    this.#host.tooLong(length);
+  };
 
   #onInput = (): void => this.#host.typed();
 

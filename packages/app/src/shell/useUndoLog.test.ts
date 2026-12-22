@@ -10,6 +10,8 @@ import { type Toasts, UndoSession } from "./useUndoLog.ts";
 function setup() {
   const values = new Map<string, number>();
   const changes = new Map<string, { key: string; from: number; to: number }>();
+  /** Whether the board has no room for what an undo would bring back. */
+  const full = { now: false };
   const set = (key: string, to: number): ActivityID => {
     const id = `act_${changes.size + 1}`;
     changes.set(id, { key, from: values.get(key) ?? 0, to });
@@ -20,6 +22,13 @@ function setup() {
     call: async (command: string, { target }: { target: { id: string } }) => {
       if (command !== "history.undo") throw new Error(command);
       const c = changes.get(target.id);
+      if (full.now)
+        throw new CoreError({
+          code: "CONFLICT",
+          message: "full",
+          details: { reason: "board_full", of: "words", limit: 1_000_000 },
+          retryable: false,
+        });
       if (!c || values.get(c.key) !== c.to)
         throw new CoreError({
           code: "CONFLICT",
@@ -41,7 +50,17 @@ function setup() {
     session.record(client, [set(key, to)], { board, gesture: true });
   /** Until what was sent has been answered. */
   const settled = () => new Promise((r) => setTimeout(r, 5));
-  return { client, session, said, board, set, move, at: (key: string) => values.get(key), settled };
+  return {
+    client,
+    session,
+    said,
+    board,
+    set,
+    move,
+    full,
+    at: (key: string) => values.get(key),
+    settled,
+  };
 }
 
 it("undoes and does again what was done on a board, in order", async () => {
@@ -65,6 +84,22 @@ it("undoes and does again what was done on a board, in order", async () => {
   await settled();
   expect(at("a")).toBe(500);
   expect(said).toEqual(["Undone", "Undone", "Redone", "Redone", "Undone"]);
+});
+
+it("keeps an undo that a full board refused, for there can be room again", async () => {
+  const { client, session, said, board, move, full, at, settled } = setup();
+  move("a", 500);
+  full.now = true;
+  session.undoLatest(client, board);
+  await settled();
+  expect(at("a")).toBe(500);
+  expect(said).toEqual([
+    "Could not undo: the texts on a board hold at most 1,000,000 characters together, so some words have to go first",
+  ]);
+  full.now = false;
+  session.undoLatest(client, board);
+  await settled();
+  expect(at("a")).toBe(0);
 });
 
 it("keeps Undo to what is on screen: the board that is open, or everything but gestures", async () => {

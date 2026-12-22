@@ -4,7 +4,7 @@
 import type { HexColor } from "@squurl/api/types";
 import { type BoardDoc, colorName, colorWords } from "@squurl/canvas";
 import type { ItemRecords } from "@squurl/data";
-import { PopoverContent, SwatchButton } from "@squurl/ui";
+import { PopoverContent, SwatchButton, Tooltip } from "@squurl/ui";
 import {
   type FormEvent,
   type KeyboardEvent,
@@ -16,6 +16,23 @@ import {
 } from "react";
 import { COLOR_COLUMNS, colorChoices, typedHex } from "./colors.ts";
 
+type Ink = "plain" | "gray";
+
+const BLACK = "#000000" as HexColor;
+const WHITE = "#ffffff" as HexColor;
+const halves = (light: string, dark: string) =>
+  `linear-gradient(135deg, var(--sq-ref-${light}) 50%, var(--sq-ref-${dark}) 50%)`;
+/** The inks change with the appearance, and each shows both that it can be. */
+const INKS: readonly [id: Ink, name: string, color: string][] = [
+  ["plain", "Black in light, white in dark", halves("grey-900", "grey-dark-text")],
+  ["gray", "Gray in light and dark", halves("grey-650", "grey-400")],
+];
+/** For words on a picture, which is as dark in the light. */
+const FIXED: readonly [color: HexColor, name: string][] = [
+  [BLACK, "Always black"],
+  [WHITE, "Always white"],
+];
+
 export interface ColorChoiceProps {
   doc: BoardDoc;
   records: ItemRecords;
@@ -23,7 +40,7 @@ export interface ColorChoiceProps {
   value: string | undefined;
   onPick(color: HexColor): void;
   /** For words, which have an ink of their own: which one it is, unless they have a color. */
-  ink?: { now: "plain" | "gray" | null; onPick(ink: "plain" | "gray"): void } | undefined;
+  ink?: { now: Ink | null; onPick(ink: Ink): void } | undefined;
   finalFocus(): HTMLElement;
 }
 
@@ -31,6 +48,8 @@ export function ColorChoice(p: ColorChoiceProps): ReactElement {
   const { doc, records, value, onPick, ink } = p;
   const choices = useMemo(() => colorChoices(doc, (id) => records.get(id)), [doc, records]);
   const now = value?.toLowerCase();
+  // With the inks stand a black and a white that stay as they are: not once more under them.
+  const onBoard = ink ? choices.onBoard.filter((c) => c !== BLACK && c !== WHITE) : choices.onBoard;
   const swatches = (label: string, colors: readonly HexColor[]) =>
     colors.length > 0 ? (
       <Swatches label={label}>
@@ -55,21 +74,29 @@ export function ColorChoice(p: ColorChoiceProps): ReactElement {
     >
       {ink ? (
         <Swatches label="Ink">
-          <SwatchButton
-            color="var(--sq-text-primary)"
-            name="Black, or white in the dark"
-            pressed={ink.now === "plain"}
-            onPressedChange={() => ink.onPick("plain")}
-          />
-          <SwatchButton
-            color="var(--sq-text-secondary)"
-            name="Gray"
-            pressed={ink.now === "gray"}
-            onPressedChange={() => ink.onPick("gray")}
-          />
+          {INKS.map(([id, name, color]) => (
+            <Tooltip key={id} content={name} side="top">
+              <SwatchButton
+                color={color}
+                name={name}
+                pressed={ink.now === id}
+                onPressedChange={() => ink.onPick(id)}
+              />
+            </Tooltip>
+          ))}
+          {FIXED.map(([color, name]) => (
+            <Tooltip key={color} content={name} side="top">
+              <SwatchButton
+                color={color}
+                name={name}
+                pressed={now === color}
+                onPressedChange={() => onPick(color)}
+              />
+            </Tooltip>
+          ))}
         </Swatches>
       ) : null}
-      {swatches("On this board", choices.onBoard)}
+      {swatches("On this board", onBoard)}
       {swatches("In its pictures", choices.ofPictures)}
       {swatches("Colors", choices.first)}
       <HexField value={now} onPick={onPick} />

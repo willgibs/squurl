@@ -1,4 +1,5 @@
 // What Boards says in toasts and on its pages, kept apart so the wording is tested without a DOM.
+import { BOARD_TEXT_MAX } from "@squurl/api/limits";
 import type { Board } from "@squurl/api/types";
 import { displayName } from "../collections/names.ts";
 import { BOARD_THINGS_MOST, daysLeft, plural } from "../shell/messages.ts";
@@ -32,6 +33,13 @@ export const deletedBoard = (board: Named): string => `Deleted ${displayName(boa
 
 /** Said before the core is asked: it refuses the whole of what does not fit. */
 export const TOO_MANY = `A board holds at most ${BOARD_THINGS_MOST.toLocaleString("en-US")} things`;
+
+/** What was pasted or typed on a board is longer than one text holds. */
+export const textTooLong = (length: number): string =>
+  `A text on a board holds at most ${BOARD_TEXT_MAX.toLocaleString("en-US")} characters, and this would be ${length.toLocaleString("en-US")}`;
+
+/** Someone else changed a text while it was typed in here. */
+export const TEXT_PARTED = "Someone changed this text too, so yours is below it";
 
 /** The same of a board that holds some already, with how many more it takes. */
 export const tooManyFor = (room: number): string =>

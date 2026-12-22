@@ -1,4 +1,4 @@
-import type { ReactElement } from "react";
+import type { ComponentProps, ReactElement } from "react";
 import { cx } from "./util.tsx";
 
 export interface SwatchProps {
@@ -18,7 +18,9 @@ export function Swatch({ color, label, className }: SwatchProps): ReactElement {
   );
 }
 
-export interface SwatchButtonProps {
+export interface SwatchButtonProps
+  extends Omit<ComponentProps<"button">, "color" | "name" | "type" | "children"> {
+  /** Any CSS colour, or a picture made of some. */
   color: string;
   /** The colour's name; the accessible name of the button. */
   name: string;
@@ -33,16 +35,21 @@ export function SwatchButton({
   name,
   pressed = false,
   onPressedChange,
-  "data-preview": preview,
+  className,
+  onClick,
+  ...rest
 }: SwatchButtonProps): ReactElement {
   return (
     <button
+      {...rest}
       type="button"
-      className="sq-unbutton sq-swatch-button"
+      className={cx("sq-unbutton sq-swatch-button", className)}
       aria-label={name}
       aria-pressed={pressed}
-      onClick={() => onPressedChange?.(!pressed)}
-      data-preview={preview}
+      onClick={(e) => {
+        onClick?.(e);
+        onPressedChange?.(!pressed);
+      }}
     >
       <span style={{ background: color }} />
     </button>

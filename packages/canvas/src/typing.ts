@@ -4,6 +4,7 @@
  * hand.
  */
 
+import { BOARD_TEXT_MAX } from "@squurl/api/limits";
 import type { BoardTextPatch } from "@squurl/api/types";
 import { frameUnder, setOps } from "./edit.ts";
 import type { BoardEngine, CommandKind } from "./engine.ts";
@@ -29,6 +30,8 @@ export interface TypingHost {
   free(size: { w: number; h: number }, at: Point): Point;
   /** Command B. */
   bold(): void;
+  /** Words that would make a text `length` long are too many, and none of them were taken. */
+  tooLong(length: number): void;
   /** The typing ended, `refocus` when the board is to have the keyboard again. */
   ended(id: NodeID, refocus: boolean): void;
 }
@@ -103,6 +106,11 @@ export class Typing {
   }
   /** Words that come whole, in a box as wide as they run, in the free place nearest to a point. */
   paste(at: Point, style: WordsStyle, text: string): void {
+    const { length } = [...text];
+    if (length > BOARD_TEXT_MAX) {
+      this.#host.tooLong(length);
+      return;
+    }
     this.begin(at, style);
     const t = this.#now;
     if (!t) return;
@@ -138,6 +146,7 @@ export class Typing {
       label: kind === "text" ? "Text" : "Frame title",
       lines: kind === "text",
       typed: () => this.#typed(),
+      tooLong: (length) => this.#host.tooLong(length),
       done: (keep, refocus) => this.end(keep, refocus),
       ...(kind === "text" ? { bold: () => this.#host.bold() } : {}),
     });

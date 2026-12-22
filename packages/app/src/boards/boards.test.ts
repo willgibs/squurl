@@ -285,7 +285,8 @@ describe("the colors a board offers", () => {
     ]);
     expect(colorChoices(doc, itemOf)).toEqual({
       onBoard: ["#c8562f"],
-      ofPictures: ["#d7d3c0", "#1c3d6f"],
+      // The pale one is nearly gray, so it stands after those with a hue.
+      ofPictures: ["#1c3d6f", "#d7d3c0"],
       first: [],
     });
   });

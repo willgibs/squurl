@@ -148,6 +148,8 @@ export interface BoardViewOptions {
   open?(id: NodeID): void;
   /** The secondary click, or Shift F10: what was under it is chosen by now. */
   menu?(at: { clientX: number; clientY: number }): void;
+  /** A text would have been `length` characters long, more than one holds: nothing was put down. */
+  tooLong?(length: number): void;
   /** Most things put in the page in one frame. */
   budget?: number;
   /** After each frame drawn, how long the board's own work in it took. */
@@ -474,8 +476,9 @@ export class BoardView {
   /** Puts words on the board as they come, in the free place nearest the middle of what is seen. */
   write(text: string): void {
     this.#finish();
+    const was = this.#engine.selection;
     this.#typing.paste(this.#camera.middle, this.#style, text);
-    this.reveal(this.#engine.selection);
+    if (this.#engine.selection !== was) this.reveal(this.#engine.selection);
   }
   /** The free place nearest to a point for something of this size. */
   #free(size: { w: number; h: number }, at: Point = this.#camera.middle): Box {
@@ -860,6 +863,7 @@ export class BoardView {
       },
       change: (kind, ops, say, select) => this.#change(kind, ops, say, select),
       free: (size, at) => this.#free(size, at),
+      tooLong: (length) => this.#opts.tooLong?.(length),
       grown: (n) => {
         const b = this.#layer.boxOf(n);
         const room = clearArea(this.#camera.size, this.#camera.insets);

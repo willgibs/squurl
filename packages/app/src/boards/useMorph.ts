@@ -14,6 +14,7 @@ import {
 
 /** How long what goes is still seen. */
 const GONE_MS = 80;
+const HURRIED_MS = 40;
 /** What comes waits for the glass: nearly all of its way is done by then. */
 const WAIT_MS = { wider: 85, narrower: 50 };
 const COME_MS = 110;
@@ -23,12 +24,13 @@ const ENDS = 12;
 /**
  * How many of a bar's words fold to their icons, so that it fits in the room it has, tried one
  * after another before the frame is drawn; then its way from the width it had to the one it has.
- * `held` is what the glass holds, which is as wide as that comes out; `says` names everything its
- * width comes from.
+ * `held` is what the glass holds, which is as wide as that comes out, `ghosts` shows what has just
+ * left it, and `says` names everything its width comes from.
  */
 export function useBarWidth(
   room: RefObject<HTMLElement | null>,
   held: RefObject<HTMLElement | null>,
+  ghosts: RefObject<HTMLElement | null>,
   says: string,
   most: number,
 ): number {
@@ -76,6 +78,14 @@ export function useBarWidth(
       });
     }
     if (seen === 0 || Math.abs(seen - now) < 1 || still) return;
+    // As the glass narrows what stays in it comes over what leaves, which has to be quicker.
+    if (now < seen) {
+      for (const ghost of ghosts.current?.children ?? []) {
+        for (const fade of ghost.getAnimations()) {
+          fade.effect?.updateTiming({ duration: HURRIED_MS });
+        }
+      }
+    }
     el.dataset.morphing = "";
     const at = (width: number) => ({ width: `${width}px` });
     const way = el.animate([at(seen), at(now)], { duration: duration.barIn, easing: ease.travel });
@@ -85,7 +95,7 @@ export function useBarWidth(
       going.current = null;
       delete el.dataset.morphing;
     };
-  }, [held, key, tried, wide, most]);
+  }, [held, ghosts, key, tried, wide, most]);
   return tried.folds;
 }
 

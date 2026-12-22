@@ -91,7 +91,7 @@ export function BoardBar(p: BoardBarProps): ReactElement {
     face === "words"
       ? [look.words.face, look.words.size, look.mixed.join()]
       : [middle, chosen.count, chosen.tidies, chosen.aligns, chosen.opens];
-  const folds = useBarWidth(room, inside, `${face} ${said.join(" ")}`, FOLDS[face].length);
+  const folds = useBarWidth(room, inside, ghosts, `${face} ${said.join(" ")}`, FOLDS[face].length);
   const bar: BarState = {
     view,
     menu: (name) => ({

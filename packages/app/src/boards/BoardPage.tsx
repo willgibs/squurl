@@ -42,7 +42,7 @@ import {
 import type { BoardSession } from "./session.ts";
 import { useBoardIntake } from "./useBoardIntake.ts";
 import type { OpenBoard } from "./useBoards.ts";
-import { EMPTY_BOARD_TEXT, EMPTY_BOARD_TITLE, tooManyFor } from "./words.ts";
+import { EMPTY_BOARD_TEXT, EMPTY_BOARD_TITLE, textTooLong, tooManyFor } from "./words.ts";
 
 export interface BoardPageProps {
   open: OpenBoard;
@@ -205,6 +205,7 @@ export function BoardPage(p: BoardPageProps): ReactElement {
       viewport: cover ? onCover(cover, s) : (kept ?? "fit"),
       open: (id) => latest.current.onOpenItem(id, v),
       menu: (at) => setMenu({ x: at.clientX, y: at.clientY }),
+      tooLong: (length) => latest.current.toast(textTooLong(length)),
     });
     setView(v);
     latest.current.view.current = v;
