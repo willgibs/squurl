@@ -49,9 +49,8 @@ import UniformTypeIdentifiers
             let thumb256 = try #require(await locator.locate(id, .thumb256), "\(name)")
             let thumb768 = try #require(await locator.locate(id, .thumb768), "\(name)")
             let thumb1536 = try #require(await locator.locate(id, .thumb1536), "\(name)")
-            if DerivedEncoder.heicAvailable {
-                #expect(thumb256.pathExtension == "heic", "\(name)")
-            }
+            // On a real Mac always; a virtual one writes no HEIC (`DerivedEncoder.heicAvailable`).
+            #expect(thumb256.pathExtension == "heic" || DerivedEncoder.isVirtualMac, "\(name)")
             // Long edges: capped at the variant size, never above the original.
             let long = max(item.width, item.height)
             for (url, edge) in [(thumb256, 256), (thumb768, 768), (thumb1536, 1536)] {

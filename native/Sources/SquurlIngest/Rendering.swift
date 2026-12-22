@@ -153,9 +153,18 @@ enum Rendering {
 /// decodes), or, when HEIC encoding is unavailable or fails, PNG for images with transparency
 /// and JPEG for opaque ones. Images are normalised first (`Rendering.normalized`).
 enum DerivedEncoder {
+    /// Not on a virtual Mac. It has no video encoder of its own and hands each HEIC to its host's:
+    /// a process that ends while one is being written then never finishes ending, and no process on
+    /// that Mac can write another (seen on GitHub's, at the first or second try).
     static let heicAvailable: Bool = {
         let types = CGImageDestinationCopyTypeIdentifiers() as? [String] ?? []
-        return types.contains(UTType.heic.identifier)
+        return types.contains(UTType.heic.identifier) && !isVirtualMac
+    }()
+
+    static let isVirtualMac: Bool = {
+        var present: Int32 = 0
+        var size = MemoryLayout<Int32>.size
+        return sysctlbyname("kern.hv_vmm_present", &present, &size, nil, 0) == 0 && present == 1
     }()
 
     /// Writes atomically (a temporary file in `derived/.tmp/`, then rename into the item's
