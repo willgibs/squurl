@@ -100,6 +100,10 @@ Coordinates are CSS pixels in the viewport, origin top-left (the web view's magn
 | `shell.copyText` | `{text: string}` (1 to 100,000 characters) | `{copied: true}`: the one entry on the general pasteboard, plain text |
 | `shell.reveal` | `{itemId: string}` or `{itemIds: string[]}` (1 to 500) | `{shown: true}`: the item's original file selected in Finder; with `itemIds`, every original selected in one Finder window (one id with no file refuses the whole) |
 | `shell.copyPicture` | `{itemIds: string[]}` (1 to 500) | `{copied: true}`: the originals' file URLs are the general pasteboard's entries; for one picture of a kind AppKit reads (at most 100 MB), its image data too. `unavailable` when one has no file; the card's menu says "Could not copy." |
+| `shell.readyBoardPicture` | a board's picture (below), or `null` | `{width, height}` once it is made; `null` for `null`, which lets go of the one that waits |
+| `shell.saveBoardPicture` | a board's picture | `{saved: boolean}`: the save panel as a sheet, false when canceled. `failed` when it could not be drawn or written |
+| `shell.copyBoardPicture` | a board's picture | `{copied: true}`: its file and its image data are on the general pasteboard |
+| `shell.dragBoardPicture` | `{picture, grab?: {x, y}}` | `{operation: "copy" \| "none"}` when the drag ends; `none` when the button came up before the picture was made |
 | `shell.openFile` | `{itemId: string}` | `{opened: true}` once the original is handed to its default app; `failed` when the system refused, `unavailable` when there is no file. The card's menu says "Could not open the file." |
 | `shell.defaultApp` | `{itemId: string}` | `{name: string \| null}`: the display name (without ".app") of the app the Mac opens the original with, null when there is none |
 | `shell.revealLibrary` | `{}` (not read) | `{shown: true}`: the open library's folder selected in Finder; when the library did not open, whatever is at the place it was tried. `unavailable` when nothing is there |
@@ -181,6 +185,8 @@ About the app, not the library, so never a Core API command: only the page reach
 with everything that is on the board, and takes a snapshot of the page once it answers. The page lays the board out at its top left, `page` large in its own px, which is a little more than the picture; `density` is the picture's pixels for one of those, `ratio` the page's `devicePixelRatio`. It can load the interface's own files and `squurl-media:`, and it goes nowhere. It gets no display frames, so nothing in it may wait for `requestAnimationFrame`, an observer or a transition.
 
 One board is drawn at a time, for at most 30 s; then the web view goes. A person's request comes before a program's.
+
+**Out of the app.** The page names a picture as `{id, frameId?, scale, background, name, version}`: `boards.picture`'s own parameters, the file's name without its extension (the page's text, cleaned as the names of a drag out are) and `version`, another string for every change of the board. The host keeps one picture ready. The page asks for it with `shell.readyBoardPicture` as the pointer comes near the preview, since a drag must begin while the button is down and drawing takes up to a few seconds; Copy, Save and a drag with the same six fields use that one. Another picture asked for ends the drawing of the one before, unless something is being done with it. A picture that was handed out lies in the process's folder of dragged files until the app quits. `busy` and `failed` carry the core's plain sentence, for the log; without a library these are `unavailable`.
 
 ## Timing guidance from the spike
 

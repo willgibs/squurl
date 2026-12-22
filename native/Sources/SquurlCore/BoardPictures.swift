@@ -223,6 +223,7 @@ extension Core {
 /// Why the app has no picture of a board to save or copy.
 public struct BoardPictureError: Error, Sendable {
     public let error: API.ApiError
+    public init(error: API.ApiError) { self.error = error }
 }
 
 extension Core {

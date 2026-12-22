@@ -200,6 +200,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             commandHandler: CoreConnection.commandHandler(connection),
             isDebugBuild: Self.isDebugBuild)
         configuration.sampleLibrary = choice == .sample
+        if let library = self.library {
+            configuration.boardPicture = { try await library.value.core.pictureForApp($0) }
+        }
         configuration.frameProbe = ShellConfiguration.frameProbe(environment: environment)
         configuration.ephemeralDataStore = temporary || sessionLibrary != nil
         configuration.windowTitle = Self.appName

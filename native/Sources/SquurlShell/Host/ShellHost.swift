@@ -90,6 +90,7 @@ public final class ShellHost: NSObject {
         let native = NativeCommands(
             webView: webView, resolver: configuration.mediaResolver, effects: hostEffects)
         native.core = configuration.commandHandler
+        native.boardPictures.make = configuration.boardPicture
         native.applyAppearance = applyAppearance
         native.appearanceFile = configuration.appearanceFile
         native.register(on: bridge)
