@@ -14,6 +14,7 @@ import type {
   TagID,
   TagOrigin,
 } from "@squurl/api/types";
+import { type BoardNodeRow, type BoardRow, isRelease, isUpkeep, linkGone } from "./board-rows.ts";
 import type { Ingest } from "./media.ts";
 
 export interface ItemRow {
@@ -104,6 +105,8 @@ export interface Rows {
   tag: TagRow;
   item_tag: ItemTagRow;
   external_ref: ExternalRefRow;
+  board: BoardRow;
+  board_node: BoardNodeRow;
 }
 export type Entity = keyof Rows & ChangeEntity;
 type AnyRow = Rows[Entity];
@@ -149,8 +152,10 @@ export interface ActivityRow {
   undoneBy?: ActivityID;
   /** How many items it deleted forever. */
   deleted?: number;
+  /** How many boards it deleted forever. */
+  deletedBoards?: number;
   /** Why history.undo refuses it; its journal (`ops`) is empty then. */
-  cannotUndo?: "deleted_forever" | "needs_deleted_item";
+  cannotUndo?: "deleted_forever" | "needs_deleted_item" | "needs_deleted_board";
 }
 
 /** Thrown inside a transaction to roll it back and answer with an error. */
@@ -171,8 +176,15 @@ export class MockError extends Error {
   }
 }
 
+/** A value written the same whatever order its keys were set in. */
+const written = (v: unknown): string =>
+  JSON.stringify(v, (_, x) =>
+    x && typeof x === "object" && !Array.isArray(x)
+      ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1)))
+      : x,
+  );
 const sameRow = (a: AnyRow | undefined, b: AnyRow | undefined): boolean =>
-  JSON.stringify(a) === JSON.stringify(b);
+  written(a) === written(b);
 
 /**
  * A link table (item to tag, collection to item) indexed by both ends. Every write goes through
@@ -264,6 +276,8 @@ export class Tables {
   readonly tag = new Map<string, TagRow>();
   readonly item_tag = new LinkMap<ItemTagRow>((t) => t.tagId);
   readonly external_ref = new Map<string, ExternalRefRow>();
+  readonly board = new Map<string, BoardRow>();
+  readonly board_node = new Map<string, BoardNodeRow>();
   readonly feed: FeedRow[] = [];
   readonly activities: ActivityRow[] = [];
   seq = 0;
@@ -317,6 +331,36 @@ export class Tx {
     else this.delete(entity, key);
   }
 
+  /**
+   * Forgets the writes to rows that ended as they began, so that a command counts by what is
+   * different once all of it is done (boards: a thing moved and moved back, or added and removed).
+   */
+  dropUnchanged(entity: Entity, from = 0): void {
+    const began = new Map<string, AnyRow | undefined>();
+    for (const op of this.ops.slice(from)) {
+      if (op.entity === entity && !began.has(op.key)) began.set(op.key, op.before);
+    }
+    const table = this.tables.table(entity) as Map<string, AnyRow>;
+    for (const [key, before] of began) {
+      const now = table.get(key);
+      const bare = (row: AnyRow | undefined) => row && ({ ...row, rev: 0 } as AnyRow);
+      if (!sameRow(bare(before), bare(now))) began.delete(key);
+      else if (before) table.set(key, before);
+      else table.delete(key);
+    }
+    const kept = this.ops.filter((op, i) => i < from || op.entity !== entity || !began.has(op.key));
+    this.ops.splice(0, this.ops.length, ...kept);
+  }
+
+  /** Takes back the writes from the `from`th on, as if they had not been made. */
+  discard(from: number): void {
+    for (const op of this.ops.splice(from).reverse()) {
+      const table = this.tables.table(op.entity) as Map<string, AnyRow>;
+      if (op.before) table.set(op.key, op.before);
+      else table.delete(op.key);
+    }
+  }
+
   rollback(): void {
     for (const op of [...this.ops].reverse()) {
       const table = this.tables.table(op.entity) as Map<string, AnyRow>;
@@ -329,9 +373,9 @@ export class Tx {
 }
 
 /** Bookkeeping fields: never a reason to refuse an undo (as the store's volatile columns). */
-const VOLATILE = new Set(["rev", "updatedAt"]);
+const VOLATILE = new Set(["rev", "updatedAt", "stamp"]);
 
-const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+const same = (a: unknown, b: unknown): boolean => written(a) === written(b);
 
 /** What one activity did to each row: its first `before` and last `after`, newest row last. */
 function netEffects(activity: ActivityRow): RowOp[] {
@@ -346,7 +390,7 @@ function netEffects(activity: ActivityRow): RowOp[] {
 }
 
 /** Fields an update changed (rev aside). */
-function changedFields(before: AnyRow, after: AnyRow): string[] {
+export function changedFields(before: AnyRow, after: AnyRow): string[] {
   const keys = new Set([...Object.keys(before), ...Object.keys(after)]);
   return [...keys].filter((k) => k !== "rev" && !same((before as never)[k], (after as never)[k]));
 }
@@ -366,14 +410,18 @@ export function undoConflicts(tables: Tables, activity: ActivityRow): string[] {
       continue;
     }
     if (!current) {
-      out.push(where);
+      // Filling an emptied place, or marking a board changed, passes over what has gone since.
+      if (!isUpkeep(op, activity)) out.push(where);
       continue;
     }
     const fields = op.before
       ? changedFields(op.before, op.after)
       : [...new Set([...Object.keys(op.after), ...Object.keys(current)])];
     const moved = fields.some(
-      (k) => !VOLATILE.has(k) && !same((current as never)[k], (op.after as never)[k]),
+      (k) =>
+        !VOLATILE.has(k) &&
+        !same((current as never)[k], (op.after as never)[k]) &&
+        !linkGone(tables, op, activity, current, k),
     );
     if (moved) out.push(where);
   }
@@ -391,6 +439,8 @@ export function applyInverse(tx: Tx, activity: ActivityRow): void {
     if (!current) continue;
     const next = { ...current } as Record<string, unknown>;
     for (const k of changedFields(op.before, op.after)) {
+      // Put in another frame since the one it was in went: it stays there.
+      if (k === "frameId" && isRelease(op, activity) && next.frameId !== undefined) continue;
       const v = (op.before as unknown as Record<string, unknown>)[k];
       if (v === undefined) delete next[k];
       else next[k] = v;

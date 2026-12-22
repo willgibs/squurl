@@ -4,6 +4,7 @@
 // longer be undone.
 import { ACTIVITY_KEEP_DAYS, TRASH_DAYS_BEFORE_DELETION } from "@squurl/api";
 import type { ActivityID, ItemID } from "@squurl/api/types";
+import { emptyPlaces, isUpkeep, settleBoards } from "./board-rows.ts";
 import type { MockLibrary } from "./library.ts";
 import type { Entity, Tx } from "./store.ts";
 
@@ -23,6 +24,9 @@ export function deleteItemRows(lib: MockLibrary, tx: Tx, id: ItemID): void {
       tx.put("collection", k, { ...rest, updatedAt: tx.now } as never);
     }
   }
+  const from = tx.ops.length;
+  emptyPlaces(lib, tx, id);
+  settleBoards(tx, tx.ops.slice(from), false);
   tx.delete("item", id);
   lib.analysis.forget(id);
 }
@@ -33,7 +37,12 @@ export function deleteItemRows(lib: MockLibrary, tx: Tx, id: ItemID): void {
  * summary may name the item), and the deleted rows' earlier feed entries leave the feed. Its own entries stay as the
  * markers.
  */
-export function sealDeletion(lib: MockLibrary, activityId: ActivityID, deleted: number): void {
+export function sealDeletion(
+  lib: MockLibrary,
+  activityId: ActivityID,
+  deleted: number,
+  what: "items" | "boards" = "items",
+): void {
   const t = lib.tables;
   const activity = t.activities.find((a) => a.id === activityId);
   if (!activity) return;
@@ -45,18 +54,35 @@ export function sealDeletion(lib: MockLibrary, activityId: ActivityID, deleted: 
   const items = new Set(
     activity.ops.filter((op) => op.entity === "item" && !op.after).map((op) => op.key),
   );
+  // What an activity names: a row it made or removed, whole, and only the fields it changed of one
+  // it updated, as the store's journal keeps them. So moving an item's place names no item.
+  const journal = (a: (typeof t.activities)[number]) =>
+    a.ops.map((op) => {
+      if (!op.before || !op.after) return [op.key, op.before, op.after];
+      const [b, c] = [op.before, op.after] as unknown as Record<string, unknown>[];
+      const fields = Object.keys({ ...b, ...c }).filter(
+        (k) => JSON.stringify(b?.[k]) !== JSON.stringify(c?.[k]),
+      );
+      return [op.key, fields.map((k) => [b?.[k], c?.[k]])];
+    });
   const names = (a: (typeof t.activities)[number]) =>
     items.size > 0 &&
-    (JSON.stringify(a.ops).match(/itm_[0-9A-Za-z]{26}/g) ?? []).some((id) => items.has(id));
+    (JSON.stringify(journal(a)).match(/itm_[0-9A-Za-z]{26}/g) ?? []).some((id) => items.has(id));
   const first = Math.min(...activity.ops.map((op) => op.seq));
   activity.ops = [];
-  activity.deleted = deleted;
+  if (what === "boards") activity.deletedBoards = deleted;
+  else activity.deleted = deleted;
   activity.cannotUndo = "deleted_forever";
   for (const a of t.activities) {
     if (a === activity || a.cannotUndo) continue;
-    if (a.ops.some((op) => gone.has(`${op.entity}/${op.key}`)) || names(a)) {
+    // Undoing or redoing an item's add only empties or fills places, so a board deleted forever
+    // leaves that one as it was.
+    const needs = a.ops.some(
+      (op) => gone.has(`${op.entity}/${op.key}`) && !(what === "boards" && isUpkeep(op, a)),
+    );
+    if (needs || names(a)) {
       a.ops = [];
-      a.cannotUndo = "needs_deleted_item";
+      a.cannotUndo = what === "boards" ? "needs_deleted_board" : "needs_deleted_item";
       delete a.summary;
       delete a.undoesSummary;
     }

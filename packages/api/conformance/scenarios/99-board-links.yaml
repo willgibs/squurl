@@ -1,0 +1,360 @@
+name: board-links
+description: >-
+  A place's item and a thing's frame are emptied when what they name goes. That is nobody's edit: it
+  neither stops an undo nor counts as another client's work.
+covers:
+  [boards.create, boards.applyOps, boards.addItems, boards.get, history.undo, boards.deleteForever]
+clients:
+  agent: { kind: agent, scopes: [read, add, organize, canvas] }
+steps:
+  - call: boards.create
+    params: { name: Links }
+    save: { board: result.board.id }
+  - call: boards.applyOps
+    note: moved and moved back, added and removed, is no change and no activity
+    params:
+      id: "${board}"
+      ops:
+        - {
+            op: add,
+            node:
+              {
+                id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D8A,
+                x: 0,
+                y: 0,
+                w: 9,
+                h: 9,
+                color: { color: "#111111" },
+              },
+          }
+    save: { rev: result.board.rev }
+  - call: boards.applyOps
+    params:
+      id: "${board}"
+      ops:
+        - { op: set, id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D8A, set: { x: 5 } }
+        - {
+            op: add,
+            node:
+              {
+                id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D8B,
+                x: 0,
+                y: 0,
+                w: 9,
+                h: 9,
+                color: { color: "#111111" },
+              },
+          }
+        - { op: set, id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D8A, set: { x: 0 } }
+        - { op: remove, id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D8B }
+    expect:
+      result:
+        {
+          activityId: null,
+          nodes: [],
+          removedIds: [],
+          previousRev: "${rev}",
+          board: { rev: "${rev}" },
+        }
+  - call: boards.applyOps
+    params:
+      id: "${board}"
+      ops:
+        - {
+            op: add,
+            node: { id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D8F, x: 0, y: 0, w: 400, h: 400, frame: {} },
+          }
+  - call: boards.applyOps
+    params:
+      id: "${board}"
+      ops:
+        - {
+            op: add,
+            node:
+              {
+                id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D8C,
+                x: 0,
+                y: 0,
+                w: 9,
+                h: 9,
+                frameId: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D8F,
+                color: { color: "#111111" },
+              },
+          }
+    save: { intoFrame: result.activityId }
+  - call: boards.applyOps
+    params:
+      id: "${board}"
+      ops:
+        - {
+            op: set,
+            id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D8A,
+            set: { x: 50, frameId: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D8F },
+          }
+    save: { moveIn: result.activityId }
+  - call: boards.applyOps
+    params: { id: "${board}", ops: [{ op: remove, id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D8F }] }
+  - call: history.undo
+    params: { target: { kind: activity, id: "${moveIn}" } }
+    note: the frame it was moved into is gone; the rest of the move is taken back
+  - call: history.undo
+    params: { target: { kind: activity, id: "${intoFrame}" } }
+  - call: boards.get
+    params: { id: "${board}" }
+    expect:
+      {
+        result:
+          { nodes: [{ id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D8A, x: 0, frameId: { $absent: true } }] },
+      }
+  - call: boards.applyOps
+    params:
+      id: "${board}"
+      ops:
+        - {
+            op: add,
+            node: { id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D8F, x: 0, y: 0, w: 400, h: 400, frame: {} },
+          }
+        - {
+            op: add,
+            node: { id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D8G, x: 0, y: 0, w: 400, h: 400, frame: {} },
+          }
+        - {
+            op: add,
+            node:
+              {
+                id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D8H,
+                x: 0,
+                y: 0,
+                w: 9,
+                h: 9,
+                frameId: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D8F,
+                color: { color: "#111111" },
+              },
+          }
+        - {
+            op: add,
+            node:
+              {
+                id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D8J,
+                x: 0,
+                y: 0,
+                w: 9,
+                h: 9,
+                frameId: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D8F,
+                color: { color: "#111111" },
+              },
+          }
+        - {
+            op: add,
+            node:
+              {
+                id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D8K,
+                x: 0,
+                y: 0,
+                w: 9,
+                h: 9,
+                frameId: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D8F,
+                color: { color: "#111111" },
+              },
+          }
+  - call: boards.applyOps
+    params: { id: "${board}", ops: [{ op: remove, id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D8F }] }
+    save: { unframe: result.activityId }
+  - call: boards.applyOps
+    note: of what the frame held, one is removed and one put in another frame
+    params:
+      id: "${board}"
+      ops:
+        - { op: remove, id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D8J }
+        - {
+            op: set,
+            id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D8K,
+            set: { frameId: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D8G },
+          }
+  - call: history.undo
+    params: { target: { kind: activity, id: "${unframe}" } }
+    note: the frame comes back holding what is still there for it
+  - call: boards.get
+    params: { id: "${board}" }
+    expect:
+      result:
+        board: { nodeCount: 5 }
+        nodes:
+          $contains: { id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D8H, frameId: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D8F }
+  - call: boards.get
+    params: { id: "${board}" }
+    expect:
+      result:
+        nodes:
+          $contains: { id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D8K, frameId: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D8G }
+  - call: items.add
+    params: { inputs: [{ kind: note, text: comes and goes }] }
+    save: { item: result.outcomes.0.id, add: result.activityId }
+  - call: boards.create
+    params: { name: Places }
+    save: { places: result.board.id }
+  - call: boards.addItems
+    params: { id: "${places}", itemIds: ["${item}"] }
+    save: { one: result.nodes.0.id, putOne: result.activityId }
+  - call: boards.addItems
+    params: { id: "${places}", itemIds: ["${item}"] }
+    save: { two: result.nodes.0.id }
+  - call: history.undo
+    params: { target: { kind: activity, id: "${add}" } }
+    save: { undoAdd: result.activityIds.0 }
+  - call: history.undo
+    params: { target: { kind: activity, id: "${putOne}" } }
+    note: what put the item there still undoes, and takes the empty place
+  - call: history.undo
+    note: the redo fills the places that are left
+    params: { target: { kind: activity, id: "${undoAdd}" } }
+    save: { redoAdd: result.activityIds.0 }
+  - call: boards.get
+    params: { id: "${places}" }
+    expect: { result: { nodes: [{ id: "${two}", item: { itemId: "${item}" } }] } }
+  - call: items.add
+    params: { inputs: [{ kind: note, text: back again }] }
+    save: { again: result.outcomes.0.id, againAdd: result.activityId }
+  - call: boards.addItems
+    params: { id: "${places}", itemIds: ["${again}"] }
+    save: { againPlace: result.nodes.0.id, againPut: result.activityId }
+  - call: history.undo
+    params: { target: { kind: activity, id: "${againAdd}" } }
+    save: { againUndo: result.activityIds.0 }
+  - call: boards.applyOps
+    params: { id: "${places}", ops: [{ op: remove, id: "${againPlace}" }] }
+    save: { againTaken: result.activityId }
+  - call: history.undo
+    params: { target: { kind: activity, id: "${againUndo}" } }
+  - call: history.undo
+    note: the empty place comes back, and stays empty
+    params: { target: { kind: activity, id: "${againTaken}" } }
+  - call: history.undo
+    note: an empty place counts as emptied, though its item is in the library again
+    params: { target: { kind: activity, id: "${againPut}" } }
+    expect: { result: { undone: ["${againPut}"] } }
+  - call: items.add
+    as: agent
+    params: { inputs: [{ kind: note, text: the agent's own }] }
+    save: { own: result.outcomes.0.id, ownAdd: result.activityId }
+  - call: boards.addItems
+    as: agent
+    params: { id: "${places}", itemIds: ["${own}"] }
+  - call: history.undo
+    params: { target: { kind: activity, id: "${ownAdd}" } }
+    save: { away: result.activityIds.0 }
+  - call: history.undo
+    params: { target: { kind: activity, id: "${away}" } }
+  - call: history.undo
+    note: >-
+      the person emptied and filled the agent's place; it is still the agent's, which undoes its add
+    as: agent
+    params: { target: { kind: activity, id: "${ownAdd}" } }
+    expect: { result: { undone: ["${ownAdd}"] } }
+  - call: items.add
+    params: { inputs: [{ kind: note, text: on a board that goes }] }
+    save: { last: result.outcomes.0.id, lastAdd: result.activityId }
+  - call: boards.create
+    params: { name: Doomed }
+    save: { doomed: result.board.id }
+  - call: boards.addItems
+    params: { id: "${doomed}", itemIds: ["${last}"] }
+    save: { putLast: result.activityId }
+  - call: history.undo
+    params: { target: { kind: activity, id: "${lastAdd}" } }
+    save: { lastUndo: result.activityIds.0 }
+  - call: boards.trash
+    params: { ids: ["${doomed}"] }
+  - call: boards.deleteForever
+    params: { ids: ["${doomed}"] }
+  - call: history.undo
+    note: emptying a place there does not seal the undo of the add, which can still be redone
+    params: { target: { kind: activity, id: "${lastUndo}" } }
+    expect: { result: { undone: ["${lastUndo}"] } }
+  - call: items.get
+    params: { ids: ["${last}"] }
+    expect: { result: { items: [{ id: "${last}" }] } }
+  - call: history.undo
+    params: { target: { kind: activity, id: "${putLast}" } }
+    expect: { error: { code: CONFLICT, details: { reason: needs_deleted_board } } }
+  - call: boards.create
+    params: { name: Brief }
+    save: { brief: result.board.id, made: result.activityId }
+  - call: boards.applyOps
+    params:
+      id: "${brief}"
+      ops:
+        - {
+            op: add,
+            node:
+              {
+                id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D8M,
+                x: 0,
+                y: 0,
+                w: 9,
+                h: 9,
+                color: { color: "#111111" },
+              },
+          }
+  - call: boards.applyOps
+    params: { id: "${brief}", ops: [{ op: remove, id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D8M }] }
+    save: { emptied: result.activityId }
+  - call: history.undo
+    params: { target: { kind: activity, id: "${made}" } }
+  - call: history.undo
+    note: there is no board to put it back on
+    params: { target: { kind: activity, id: "${emptied}" } }
+    expect: { error: { code: CONFLICT, details: { reason: changed_since } } }
+  - call: items.add
+    params: { inputs: [{ kind: note, text: deleted for good }] }
+    save: { gone: result.outcomes.0.id }
+  - call: boards.addItems
+    params: { id: "${places}", itemIds: ["${gone}"] }
+    save: { gonePlace: result.nodes.0.id }
+  - call: boards.applyOps
+    params: { id: "${places}", ops: [{ op: remove, id: "${gonePlace}" }] }
+    save: { takenOff: result.activityId }
+  - call: items.trash
+    params: { ids: ["${gone}"] }
+  - call: items.deleteForever
+    params: { ids: ["${gone}"] }
+  - call: history.undo
+    note: what took a deleted item off a board cannot be undone, empty place or not
+    params: { target: { kind: activity, id: "${takenOff}" } }
+    expect: { error: { code: CONFLICT, details: { reason: needs_deleted_item } } }
+  - call: boards.create
+    params: { name: Full }
+    save: { full: result.board.id }
+  - call: boards.applyOps
+    params:
+      id: "${full}"
+      ops:
+        $repeat: 5000
+        each: { op: add, node: { x: "${i}", y: 0, w: 10, h: 10, color: { color: "#808080" } } }
+    save: { first: result.nodes.0.id }
+  - call: boards.applyOps
+    params: { id: "${full}", ops: [{ op: remove, id: "${first}" }] }
+    save: { made_room: result.activityId }
+  - call: boards.applyOps
+    params:
+      id: "${full}"
+      ops:
+        - {
+            op: add,
+            node:
+              {
+                id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D8N,
+                x: 0,
+                y: 0,
+                w: 9,
+                h: 9,
+                color: { color: "#111111" },
+              },
+          }
+  - call: history.undo
+    note: an undo does not take a board past what it holds
+    params: { target: { kind: activity, id: "${made_room}" } }
+    expect: { error: { code: CONFLICT, details: { reason: board_full, limit: 5000 } } }
+  - call: boards.get
+    params: { id: "${full}" }
+    expect: { result: { board: { nodeCount: 5000 } } }

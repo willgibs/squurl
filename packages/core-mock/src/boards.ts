@@ -1,0 +1,664 @@
+// Boards' commands in the mock (packages/api/README.md, "Boards"). The layout is the contract's own
+// (@squurl/api/board-layout); what a row change means for a board is in board-rows.ts.
+import { BOARD_COORD_MAX, BOARD_NODES_MAX, BOARD_PICTURE_MAX_SIDE } from "@squurl/api";
+import {
+  BOARD_GAP_DEFAULT,
+  boundsOf,
+  hundredth,
+  type LayoutBox,
+  type LayoutThing,
+  newItem,
+  type Placed,
+  placeAgain,
+  placeNew,
+  readingOrder,
+  sizeOf,
+} from "@squurl/api/board-layout";
+import type { CommandName, ParamsOf, ResultOf } from "@squurl/api/commands";
+import type {
+  ActivityID,
+  Board,
+  BoardChangeResult,
+  BoardCrop,
+  BoardID,
+  BoardNodePatch,
+  BoardOp,
+  ItemID,
+  NodeID,
+} from "@squurl/api/types";
+import {
+  type BoardNodeRow,
+  type BoardRow,
+  boardView,
+  byPaint,
+  changeOf,
+  deleteBoardRows,
+  itemsOf,
+  nodesOf,
+  nodeView,
+  touch,
+} from "./board-rows.ts";
+import type { Context, MockLibrary } from "./library.ts";
+import { layoutSize } from "./noteSize.ts";
+import { sentence } from "./sentences.ts";
+import { MockError, type RowOp, type Tx } from "./store.ts";
+
+const invalid = (command: string, path: string, message: string): MockError =>
+  new MockError("INVALID", `${command}: invalid request`, undefined, [{ path, message }]);
+const KINDS = ["item", "text", "color", "arrow", "frame"] as const;
+
+function board(lib: MockLibrary, id: BoardID): BoardRow {
+  const row = lib.tables.board.get(id);
+  if (!row) throw new MockError("NOT_FOUND", `board ${id} does not exist`, { id });
+  return row;
+}
+function editable(lib: MockLibrary, id: BoardID): BoardRow {
+  const row = board(lib, id);
+  if (row.trashedAt !== undefined) {
+    throw new MockError("CONFLICT", `board ${id} is in the Trash; restore it first`, {
+      reason: "in_trash",
+      id,
+    });
+  }
+  return row;
+}
+
+/** A board's name as it is kept: trimmed, and never empty. */
+function named(name: string): string {
+  const trimmed = name.trim();
+  if (!trimmed) throw new MockError("INVALID", "board name is empty");
+  return trimmed;
+}
+
+// Shapes --------------------------------------------------------------------
+
+function shapeOf(lib: MockLibrary, itemId: ItemID, crop: BoardCrop | undefined): LayoutThing {
+  const row = lib.tables.item.get(itemId);
+  const { width, height } = row ? layoutSize(row) : { width: 0, height: 0 };
+  return crop ? newItem(width * crop.w, height * crop.h) : newItem(width, height);
+}
+
+/** What boards.arrange lays out: an item in its picture's shape, else the box's own. */
+function thingOf(lib: MockLibrary, n: BoardNodeRow): LayoutThing {
+  const row = n.itemId ? lib.tables.item.get(n.itemId) : undefined;
+  const { width, height } = row ? layoutSize(row) : { width: 0, height: 0 };
+  const crop = n.item?.crop;
+  const ratio =
+    width > 0 && height > 0 ? (width * (crop?.w ?? 1)) / (height * (crop?.h ?? 1)) : n.w / n.h;
+  return { ratio, area: n.w * n.h };
+}
+
+function topOf(lib: MockLibrary, id: BoardID, frameId: NodeID | undefined): number {
+  let top = 0;
+  for (const n of lib.tables.board_node.values()) {
+    if (n.boardId === id && n.frameId === frameId) top = Math.max(top, Math.floor(n.z));
+  }
+  return top;
+}
+
+const inFront = (top: number): number => Math.min(top + 1, BOARD_COORD_MAX);
+
+/** A place or a size the core worked out must be one the contract can say. */
+function onBoard(boxes: readonly LayoutBox[], op?: number): void {
+  const past = (v: number) => Math.abs(v) > BOARD_COORD_MAX;
+  if (!boxes.some((b) => past(b.x) || past(b.y) || past(b.w) || past(b.h))) return;
+  throw new MockError("CONFLICT", "there is no room on the board there", {
+    reason: "board_full",
+    ...(op !== undefined ? { op } : {}),
+    limit: BOARD_COORD_MAX,
+  });
+}
+
+// Operations ----------------------------------------------------------------
+
+/** Everything about the ops that is wrong whatever is on the board. */
+function shapeIssues(ops: readonly BoardOp[]): { path: string; message: string }[] {
+  const issues: { path: string; message: string }[] = [];
+  const cropFits = (crop: BoardCrop | null | undefined, path: string) => {
+    if (crop && (crop.x + crop.w > 1.000001 || crop.y + crop.h > 1.000001)) {
+      issues.push({ path, message: "a crop ends inside the picture" });
+    }
+  };
+  ops.forEach((op, i) => {
+    const at = `$.params.ops[${i}]`;
+    if (op.op === "add") {
+      const n = op.node;
+      const kinds = KINDS.filter((k) => n[k] !== undefined);
+      if (kinds.length !== 1) {
+        issues.push({
+          path: `${at}.node`,
+          message: "needs exactly one of item, text, color, arrow and frame",
+        });
+        return;
+      }
+      for (const side of ["w", "h"] as const) {
+        const v = n[side];
+        if (v === undefined && !n.item) {
+          issues.push({
+            path: `${at}.node.${side}`,
+            message: "only an item may leave out its size",
+          });
+        } else if (v !== undefined && v < 1 && !n.arrow) {
+          issues.push({ path: `${at}.node.${side}`, message: "must be at least 1" });
+        }
+      }
+      if (n.frame && n.frameId) {
+        issues.push({ path: `${at}.node.frameId`, message: "a frame is never in a frame" });
+      }
+      cropFits(n.item?.crop, `${at}.node.item.crop`);
+    } else if (op.op === "set") {
+      const named = Object.entries(op.set).filter(
+        ([k, v]) =>
+          !(KINDS as readonly string[]).includes(k) || Object.keys(v as object).length > 0,
+      );
+      if (named.length === 0) {
+        issues.push({ path: `${at}.set`, message: "names nothing to change" });
+      }
+      cropFits(op.set.item?.crop, `${at}.set.item.crop`);
+    }
+  });
+  return issues;
+}
+
+function applyOps(lib: MockLibrary, tx: Tx, id: BoardID, ops: readonly BoardOp[]): void {
+  const command = "boards.applyOps";
+  const get = (nodeId: NodeID) => {
+    const n = tx.get("board_node", nodeId);
+    return n?.boardId === id ? n : undefined;
+  };
+  const missing = (op: number, what: string, gone: string) =>
+    new MockError("NOT_FOUND", `${what} ${gone} does not exist`, { op, id: gone });
+  const frame = (op: number, path: string, frameId: NodeID) => {
+    const f = get(frameId);
+    if (!f) throw missing(op, "frame", frameId);
+    if (!f.frame) throw invalid(command, path, `${frameId} is not a frame`);
+  };
+  let count = [...lib.tables.board_node.values()].filter((n) => n.boardId === id).length;
+  ops.forEach((op, i) => {
+    const at = `$.params.ops[${i}]`;
+    if (op.op === "remove") {
+      const removed = get(op.id);
+      if (!removed) return;
+      const children = [...lib.tables.board_node.values()]
+        .filter((n) => n.frameId === op.id)
+        .sort(byPaint);
+      tx.delete("board_node", op.id);
+      count--;
+      if (removed.frame) {
+        for (const held of children) {
+          const { frameId: _f, ...rest } = held;
+          tx.put("board_node", held.id, rest);
+        }
+      }
+      return;
+    }
+    if (op.op === "add") {
+      const n = op.node;
+      const nodeId = n.id ?? lib.makeId<NodeID>("nod");
+      if (tx.get("board_node", nodeId)) {
+        throw new MockError("CONFLICT", `${nodeId} already exists`, {
+          reason: "node_exists",
+          op: i,
+          id: nodeId,
+        });
+      }
+      if (n.item && !lib.tables.item.has(n.item.itemId)) throw missing(i, "item", n.item.itemId);
+      if (n.frameId) frame(i, `${at}.node.frameId`, n.frameId);
+      if (count >= BOARD_NODES_MAX) {
+        throw new MockError("CONFLICT", `a board holds at most ${BOARD_NODES_MAX} things`, {
+          reason: "board_full",
+          op: i,
+          limit: BOARD_NODES_MAX,
+        });
+      }
+      let size = { w: n.w ?? 0, h: n.h ?? 0 };
+      if (n.item && (n.w === undefined || n.h === undefined)) {
+        const thing = shapeOf(lib, n.item.itemId, n.item.crop);
+        if (n.w !== undefined) size = { w: n.w, h: Math.max(1, n.w / thing.ratio) };
+        else if (n.h !== undefined) size = { w: Math.max(1, n.h * thing.ratio), h: n.h };
+        else size = sizeOf(thing);
+        onBoard([{ x: 0, y: 0, ...size }], i);
+      }
+      tx.put("board_node", nodeId, {
+        id: nodeId,
+        boardId: id,
+        x: hundredth(n.x),
+        y: hundredth(n.y),
+        w: hundredth(size.w),
+        h: hundredth(size.h),
+        z: n.z ?? inFront(topOf(lib, id, n.frameId)),
+        ...(n.frameId ? { frameId: n.frameId } : {}),
+        ...(n.item
+          ? { itemId: n.item.itemId, item: n.item.crop ? { crop: n.item.crop } : {} }
+          : {}),
+        ...(n.text
+          ? {
+              text: {
+                text: n.text.text,
+                face: n.text.face ?? "sans",
+                size: n.text.size ?? "m",
+                bold: n.text.bold ?? false,
+                align: n.text.align ?? "left",
+                muted: n.text.muted ?? false,
+                ...(n.text.color ? { color: n.text.color } : {}),
+              },
+            }
+          : {}),
+        ...(n.color ? { color: n.color } : {}),
+        ...(n.arrow ? { arrow: { start: n.arrow.start, bend: n.arrow.bend ?? 0 } } : {}),
+        ...(n.frame ? { frame: { title: n.frame.title ?? "" } } : {}),
+        rev: 0,
+      });
+      count++;
+      return;
+    }
+    const n = get(op.id);
+    if (!n) throw missing(i, "thing", op.id);
+    for (const [part, patch] of [
+      ["expect", op.expect],
+      ["set", op.set],
+    ] as const) {
+      for (const k of KINDS) {
+        if (patch?.[k] !== undefined && n[k] === undefined) {
+          throw invalid(command, `${at}.${part}.${k}`, `${op.id} has no ${k}`);
+        }
+      }
+    }
+    if (op.expect && !holds(n, op.expect)) {
+      throw new MockError("CONFLICT", `${op.id} has changed since`, {
+        reason: "changed_since",
+        op: i,
+        id: op.id,
+      });
+    }
+    const next = { ...n } as BoardNodeRow;
+    for (const side of ["w", "h"] as const) {
+      const v = op.set[side];
+      if (v !== undefined && v < 1 && !n.arrow) {
+        throw invalid(command, `${at}.set.${side}`, "must be at least 1");
+      }
+    }
+    for (const k of ["x", "y", "w", "h"] as const) {
+      const v = op.set[k];
+      if (v !== undefined) next[k] = hundredth(v);
+    }
+    if (op.set.z !== undefined) next.z = op.set.z;
+    if (op.set.frameId !== undefined) {
+      if (op.set.frameId === null) delete next.frameId;
+      else {
+        if (n.frame) throw invalid(command, `${at}.set.frameId`, "a frame is never in a frame");
+        frame(i, `${at}.set.frameId`, op.set.frameId);
+        next.frameId = op.set.frameId;
+      }
+    }
+    for (const k of KINDS) {
+      const patch = op.set[k];
+      if (!patch) continue;
+      const merged: Record<string, unknown> = { ...(n[k] as object) };
+      for (const [f, v] of Object.entries(patch)) {
+        if (v === null) delete merged[f];
+        else if (v !== undefined) merged[f] = v;
+      }
+      (next as unknown as Record<string, unknown>)[k] = merged;
+    }
+    tx.put("board_node", op.id, next);
+  });
+}
+
+function holds(n: BoardNodeRow, expect: BoardNodePatch): boolean {
+  const same = (now: unknown, want: unknown) =>
+    want === null ? now === undefined : JSON.stringify(now) === JSON.stringify(want);
+  return Object.entries(expect).every(([k, want]) => {
+    const now = (n as unknown as Record<string, unknown>)[k];
+    if ((KINDS as readonly string[]).includes(k)) {
+      return Object.entries(want as object).every(([f, v]) =>
+        same((now as Record<string, unknown>)[f], v),
+      );
+    }
+    if (typeof want === "number" && k !== "z") return now === hundredth(want);
+    return same(now, want);
+  });
+}
+
+// Layout --------------------------------------------------------------------
+
+function split(lib: MockLibrary, ids: readonly ItemID[]) {
+  const found: ItemID[] = [];
+  const missing: ItemID[] = [];
+  for (const id of new Set(ids)) (lib.tables.item.has(id) ? found : missing).push(id);
+  return { found, missing };
+}
+
+function putItems(
+  lib: MockLibrary,
+  tx: Tx,
+  id: BoardID,
+  ids: readonly ItemID[],
+  placed: Placed,
+  frameId: NodeID | undefined,
+): void {
+  let z = topOf(lib, id, frameId);
+  ids.forEach((itemId, i) => {
+    const nodeId = lib.makeId<NodeID>("nod");
+    z = inFront(z);
+    tx.put("board_node", nodeId, {
+      id: nodeId,
+      boardId: id,
+      ...(placed.boxes[i] as LayoutBox),
+      z,
+      ...(frameId ? { frameId } : {}),
+      itemId,
+      item: {},
+      rev: 0,
+    });
+  });
+}
+
+/** Everywhere a layout puts something, and how high its frame would have to be. */
+const reached = ({ boxes, frameHeight }: Placed): LayoutBox[] => [
+  ...boxes,
+  { x: 0, y: 0, w: 0, h: frameHeight ?? 0 },
+];
+
+function growFrame(tx: Tx, frameId: NodeID | undefined, height: number | undefined): void {
+  const frame = frameId && tx.get("board_node", frameId);
+  if (frame && height !== undefined) tx.put("board_node", frame.id, { ...frame, h: height });
+}
+
+function full(count: number): void {
+  if (count > BOARD_NODES_MAX) {
+    throw new MockError("CONFLICT", `a board holds at most ${BOARD_NODES_MAX} things`, {
+      reason: "board_full",
+      limit: BOARD_NODES_MAX,
+    });
+  }
+}
+
+const boxOf = ({ x, y, w, h }: LayoutBox): LayoutBox => ({ x, y, w, h });
+
+// Commands ------------------------------------------------------------------
+
+type BoardCommand = Extract<CommandName, `boards.${string}`>;
+
+function changed(
+  ctx: Context,
+  id: BoardID,
+  say: (name: string) => string,
+  body: (tx: Tx) => void,
+): BoardChangeResult {
+  const row = editable(ctx.lib, id);
+  let ops: readonly RowOp[] = [];
+  const { activityId } = ctx.write(say(row.name), (tx) => {
+    body(tx);
+    tx.dropUnchanged("board_node");
+    if (tx.ops.length > 0) touch(tx, id);
+    ops = tx.ops;
+  });
+  const { rev: _rev, board: b, ...rest } = changeOf(ctx.lib, activityId ? ops : [], id);
+  return { ...rest, board: b as Board, activityId };
+}
+
+function setTrashed(ctx: Context, ids: readonly BoardID[], trashed: boolean) {
+  const lib = ctx.lib;
+  const unique = [...new Set(ids)];
+  const missing = unique.filter((id) => !lib.tables.board.has(id));
+  const rows = unique.flatMap((id) => lib.tables.board.get(id) ?? []);
+  const change = rows.filter((r) => (r.trashedAt !== undefined) !== trashed);
+  const { activityId } = ctx.write(
+    trashed ? sentence.trashedBoards(change) : sentence.restoredBoards(change),
+    (tx) => {
+      for (const { trashedAt: _a, trashedBy: _b, ...row } of change) {
+        tx.put("board", row.id, {
+          ...row,
+          ...(trashed
+            ? {
+                trashedAt: tx.now,
+                trashedBy: {
+                  clientId: ctx.client.id,
+                  clientName: ctx.client.name,
+                  clientKind: ctx.client.kind,
+                },
+              }
+            : {}),
+        });
+      }
+    },
+  );
+  return {
+    changed: change.length,
+    unchanged: rows.filter((r) => !change.includes(r)).map((r) => r.id),
+    missing,
+    activityId,
+  };
+}
+
+export const boardHandlers: {
+  [K in BoardCommand]: (ctx: Context, params: ParamsOf<K>) => ResultOf<K>;
+} = {
+  "boards.list": ({ lib, client }, p) => {
+    const app = client.kind === "app";
+    const wanted = p.itemIds && new Set<string>(p.itemIds);
+    const holding =
+      wanted &&
+      new Set(
+        [...lib.tables.board_node.values()]
+          .filter((n) => n.itemId && wanted.has(n.itemId))
+          .map((n) => n.boardId),
+      );
+    const boards = [...lib.tables.board.values()]
+      .filter((b) => (b.trashedAt !== undefined) === (p.trashed ?? false))
+      .filter((b) => !holding || holding.has(b.id))
+      .sort((a, b) => b.updatedAt - a.updatedAt || (a.id < b.id ? 1 : -1))
+      .map((b) => boardView(lib, b, app));
+    return {
+      boards,
+      items: itemsOf(
+        lib,
+        boards.flatMap((b) => b.preview ?? []),
+      ),
+    };
+  },
+
+  "boards.get": ({ lib }, p) => {
+    const row = board(lib, p.id);
+    const nodes = nodesOf(lib, p.id).map(nodeView);
+    return { board: boardView(lib, row), nodes, items: itemsOf(lib, nodes) };
+  },
+
+  "boards.create": (ctx, p) => {
+    const lib = ctx.lib;
+    if (p.itemIds && p.collectionId) {
+      throw invalid("boards.create", "$.params.collectionId", "not together with itemIds");
+    }
+    const collection = p.collectionId && lib.tables.collection.get(p.collectionId);
+    if (p.collectionId && !collection) {
+      throw new MockError("NOT_FOUND", `collection ${p.collectionId} does not exist`, {
+        id: p.collectionId,
+      });
+    }
+    const inCollection = collection
+      ? lib.tables.collection_item
+          .forOwner(collection.id)
+          .flatMap(([, m]) => lib.tables.item.get(m.itemId) ?? [])
+          .filter((i) => i.trashedAt === undefined && i.hiddenAt === undefined)
+          .sort((a, b) => b.addedAt - a.addedAt || (a.id < b.id ? 1 : -1))
+          .map((i) => i.id)
+      : [];
+    const { found, missing } = split(lib, p.itemIds ?? inCollection);
+    full(found.length);
+    const id = lib.makeId<BoardID>("brd");
+    const name = p.name === undefined ? (collection?.name ?? "Untitled") : named(p.name);
+    const placed = placeNew(
+      p.layout ?? "rows",
+      found.map((i) => shapeOf(lib, i, undefined)),
+      BOARD_GAP_DEFAULT,
+      {},
+    );
+    onBoard(placed.boxes);
+    const { activityId } = ctx.write(sentence.createdBoard(name, found.length), (tx) => {
+      tx.put("board", id, {
+        id,
+        name,
+        createdAt: tx.now,
+        updatedAt: tx.now,
+        stamp: 0,
+        rev: 0,
+      });
+      putItems(lib, tx, id, found, placed, undefined);
+      if (found.length > 0) touch(tx, id);
+    });
+    const nodes = nodesOf(lib, id).map(nodeView);
+    return {
+      board: boardView(lib, board(lib, id)),
+      nodes,
+      items: itemsOf(lib, nodes),
+      missing,
+      activityId: activityId as ActivityID,
+    };
+  },
+
+  "boards.update": (ctx, p) => {
+    const row = editable(ctx.lib, p.id);
+    const name = p.name === undefined ? row.name : named(p.name);
+    const { activityId } = ctx.write(sentence.renamedBoard(row.name, name), (tx) => {
+      if (name === row.name) return;
+      tx.put("board", p.id, { ...row, name, updatedAt: tx.now });
+    });
+    return { board: boardView(ctx.lib, board(ctx.lib, p.id)), activityId };
+  },
+
+  "boards.trash": (ctx, p) => setTrashed(ctx, p.ids, true),
+  "boards.restore": (ctx, p) => setTrashed(ctx, p.ids, false),
+
+  "boards.deleteForever": (ctx, p) => {
+    const lib = ctx.lib;
+    const ids = [...new Set(p.ids)];
+    const missing = ids.filter((id) => !lib.tables.board.has(id));
+    const rows = ids.flatMap((id) => lib.tables.board.get(id) ?? []);
+    const doomed = rows.filter((r) => r.trashedAt !== undefined);
+    const { activityId } = ctx.write(
+      sentence.deletedBoards("boards.deleteForever", doomed.length),
+      (tx) => {
+        for (const r of doomed) deleteBoardRows(lib, tx, r.id);
+      },
+    );
+    if (activityId) lib.sealBoards(activityId, doomed.length);
+    return {
+      deleted: doomed.length,
+      notInTrash: rows.filter((r) => r.trashedAt === undefined).map((r) => r.id),
+      missing,
+      activityId,
+    };
+  },
+
+  "boards.applyOps": (ctx, p) => {
+    const issues = shapeIssues(p.ops);
+    if (issues.length > 0) {
+      throw new MockError("INVALID", "boards.applyOps: invalid request", undefined, issues);
+    }
+    return changed(ctx, p.id, sentence.editedBoard, (tx) => applyOps(ctx.lib, tx, p.id, p.ops));
+  },
+
+  "boards.addItems": (ctx, p) => {
+    const lib = ctx.lib;
+    const row = editable(lib, p.id);
+    const nodes = nodesOf(lib, row.id);
+    const frame = p.frameId && nodes.find((n) => n.id === p.frameId);
+    if (p.frameId && !frame) {
+      throw new MockError("NOT_FOUND", `frame ${p.frameId} does not exist`, { id: p.frameId });
+    }
+    if (frame && !frame.frame) {
+      throw invalid("boards.addItems", "$.params.frameId", `${frame.id} is not a frame`);
+    }
+    const { found, missing } = split(lib, p.itemIds);
+    full(nodes.length + found.length);
+    const placed = placeNew(
+      p.layout ?? "rows",
+      found.map((i) => shapeOf(lib, i, undefined)),
+      p.gap ?? BOARD_GAP_DEFAULT,
+      {
+        at: p.at && { x: hundredth(p.at.x), y: hundredth(p.at.y) },
+        bounds: boundsOf(nodes),
+        frame: frame ? boxOf(frame) : undefined,
+        held: boundsOf(nodes.filter((n) => n.frameId && n.frameId === p.frameId)),
+      },
+    );
+    onBoard(reached(placed));
+    const change = changed(
+      ctx,
+      p.id,
+      (name) => sentence.addedToBoard(found.length, name),
+      (tx) => {
+        putItems(lib, tx, p.id, found, placed, p.frameId);
+        if (found.length > 0) growFrame(tx, p.frameId, placed.frameHeight);
+      },
+    );
+    return { ...change, missing };
+  },
+
+  "boards.arrange": (ctx, p) => {
+    const lib = ctx.lib;
+    editable(lib, p.id);
+    const all = nodesOf(lib, p.id);
+    const picked = p.nodeIds
+      ? [...new Set(p.nodeIds)].map((id) => {
+          const n = all.find((x) => x.id === id);
+          if (!n) throw new MockError("NOT_FOUND", `thing ${id} does not exist`, { id });
+          return n;
+        })
+      : all.filter((n) => !n.frameId);
+    if (new Set(picked.map((n) => n.frameId)).size > 1) {
+      throw invalid(
+        "boards.arrange",
+        "$.params.nodeIds",
+        "all on the board itself, or in one frame",
+      );
+    }
+    const loose = picked.filter((n) => n.item || n.color);
+    const order =
+      p.order === "given" ? loose.map((_, i) => i) : readingOrder(p.layout, loose.map(boxOf));
+    const rows = order.map((i) => loose[i] as BoardNodeRow);
+    const frameId = rows[0]?.frameId;
+    const frame = frameId && all.find((n) => n.id === frameId);
+    const placed = placeAgain(
+      p.layout,
+      rows.map((n) => thingOf(lib, n)),
+      rows.map(boxOf),
+      p.gap ?? BOARD_GAP_DEFAULT,
+      frame ? boxOf(frame) : undefined,
+    );
+    onBoard(reached(placed));
+    return changed(ctx, p.id, sentence.arrangedBoard, (tx) => {
+      rows.forEach((n, i) => {
+        tx.put("board_node", n.id, { ...n, ...(placed.boxes[i] as LayoutBox) });
+      });
+      if (rows.length > 0) growFrame(tx, frameId, placed.frameHeight);
+    });
+  },
+
+  "boards.picture": ({ lib, client }, p) => {
+    const nodes = nodesOf(lib, board(lib, p.id).id);
+    const frame = p.frameId && nodes.find((n) => n.id === p.frameId);
+    if (p.frameId && !frame) {
+      throw new MockError("NOT_FOUND", `frame ${p.frameId} does not exist`, { id: p.frameId });
+    }
+    if (frame && !frame.frame) {
+      throw invalid("boards.picture", "$.params.frameId", `${frame.id} is not a frame`);
+    }
+    const bounds = frame ? boxOf(frame) : boundsOf(nodes);
+    if (!bounds) {
+      throw new MockError("CONFLICT", "nothing on this board to draw", { reason: "board_empty" });
+    }
+    const side = Math.max(bounds.w, bounds.h) + 128;
+    const scale = Math.min(p.scale ?? 1, (p.maxSide ?? BOARD_PICTURE_MAX_SIDE) / side);
+    return {
+      width: Math.max(1, Math.floor((bounds.w + 128) * scale)),
+      height: Math.max(1, Math.floor((bounds.h + 128) * scale)),
+      scale,
+      bytes: 1,
+      ...(client.kind === "agent" || client.kind === "cli"
+        ? { path: `${lib.root}/tmp/pictures/${p.id}.png` }
+        : {}),
+    };
+  },
+};

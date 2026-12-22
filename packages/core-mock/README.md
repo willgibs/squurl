@@ -19,6 +19,18 @@ museum works of `library.json`, which `pnpm --filter @squurl/site samples` write
   opened, and the next request (Try Again) starts another.
 - Agent access is off, as in a new library, and no agent is connected.
 
+## Boards (contract 1.1.0)
+
+`src/boards.ts` is the commands, `src/board-rows.ts` what a row change means for a board; the
+layout is the contract's own (`@squurl/api/board-layout`).
+
+- **`boards.picture` draws nothing.** It refuses what the contract refuses and answers the size the
+  picture would have, with `bytes: 1` and, for agents and the command line, a path to no file.
+- **A given library may come with boards** (`GivenLibrary.boards`, `given-boards.ts`). The sample
+  library's are the list in `src/sample/boards.ts`, which names pictures by their file in
+  `library.json`: change it when the pictures change. They are seeded as rows, so the activity list
+  starts empty.
+
 ## Picture analysis (contract 0.7.0)
 
 `src/analysis.ts` stands in for the reading the Swift core does on pixels (lane BE2). It looks at

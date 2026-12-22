@@ -5,6 +5,7 @@ import "./zod-jitless.ts";
 import type { RequestEnvelope } from "@squurl/api/types";
 import { type MockConnection, MockLibrary } from "../library.ts";
 // The list stays in this worker's chunk: the page gets only the pictures' file names.
+import { SAMPLE_BOARDS } from "./boards.ts";
 import museum from "./library.json";
 
 /** This many generated items in place of the museum works, each answer after `latency` ms. */
@@ -32,7 +33,7 @@ self.onmessage = (e: MessageEvent<ToWorker>) => {
       post({ type: "pictures", json: JSON.stringify(pictures) });
     }
     const lib = new MockLibrary({
-      ...(m.generated ?? { library: museum }),
+      ...(m.generated ?? { library: { ...museum, boards: SAMPLE_BOARDS } }),
       name: "Sample library",
       // A person uses this library: its days are theirs, not the tests' fixed ones.
       clock: "live",

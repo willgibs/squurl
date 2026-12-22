@@ -1,0 +1,219 @@
+name: board-undo-and-what-is-gone
+description: >-
+  Undo where the world has moved on: a frame or an item that a thing was on is gone, another client
+  has built on what would go, or the board is in the Trash.
+covers: [boards.create, boards.applyOps, boards.addItems, boards.get, history.undo, boards.trash]
+clients:
+  agent: { kind: agent, scopes: [read, add, organize, canvas] }
+steps:
+  - call: boards.create
+    params: { name: Frames }
+    save: { board: result.board.id }
+  - call: boards.applyOps
+    params:
+      id: "${board}"
+      ops:
+        - {
+            op: add,
+            node: { id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D9F, x: 0, y: 0, w: 400, h: 400, frame: {} },
+          }
+        - {
+            op: add,
+            node:
+              {
+                id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D9A,
+                x: 10,
+                y: 10,
+                w: 50,
+                h: 50,
+                frameId: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D9F,
+                color: { color: "#111111" },
+              },
+          }
+        - {
+            op: add,
+            node:
+              {
+                id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D9B,
+                x: 70,
+                y: 10,
+                w: 50,
+                h: 50,
+                frameId: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D9F,
+                color: { color: "#222222" },
+              },
+          }
+  - call: boards.applyOps
+    params: { id: "${board}", ops: [{ op: remove, id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D9A }] }
+    save: { removal: result.activityId }
+  - call: boards.applyOps
+    params:
+      {
+        id: "${board}",
+        ops: [{ op: set, id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D9B, set: { frameId: null, x: 500 } }],
+      }
+    save: { move: result.activityId }
+  - call: boards.applyOps
+    params: { id: "${board}", ops: [{ op: remove, id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D9F }] }
+  - call: history.undo
+    note: the frame it was in is gone, so it comes back on the board itself, where it was
+    params: { target: { kind: activity, id: "${removal}" } }
+    expect: { result: { undone: ["${removal}"] } }
+  - call: history.undo
+    note: and a move out of that frame takes back the rest of the move
+    params: { target: { kind: activity, id: "${move}" } }
+    expect: { result: { undone: ["${move}"] } }
+  - call: boards.get
+    params: { id: "${board}" }
+    expect:
+      result:
+        board: { nodeCount: 2 }
+        nodes:
+          - { id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D9A, x: 10, frameId: { $absent: true } }
+          - { id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D9B, x: 70, frameId: { $absent: true } }
+  - call: boards.applyOps
+    params:
+      {
+        id: "${board}",
+        ops:
+          [
+            {
+              op: add,
+              node: { id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D9M, x: 0, y: 0, w: 9, h: 9, frame: {} },
+            },
+          ],
+      }
+  - call: boards.applyOps
+    params:
+      {
+        id: "${board}",
+        ops:
+          [
+            {
+              op: set,
+              id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D9A,
+              set: { frameId: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D9M },
+            },
+          ],
+      }
+  - call: boards.applyOps
+    params:
+      {
+        id: "${board}",
+        ops: [{ op: set, id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D9A, set: { frameId: null } }],
+      }
+    save: { onlyFrame: result.activityId }
+  - call: boards.applyOps
+    params: { id: "${board}", ops: [{ op: remove, id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D9M }] }
+    save: { still: result.board.rev }
+  - call: history.undo
+    note: all there was to take back was a frame that is gone, so nothing changes
+    params: { target: { kind: activity, id: "${onlyFrame}" } }
+    expect: { result: { undone: [], activityIds: [] } }
+  - call: boards.get
+    params: { id: "${board}" }
+    expect: { result: { board: { rev: "${still}" } } }
+  - call: boards.applyOps
+    as: agent
+    note: the agent makes a frame, and the person puts something of their own in it
+    params:
+      {
+        id: "${board}",
+        ops:
+          [
+            {
+              op: add,
+              node: { id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D9G, x: 0, y: 0, w: 400, h: 400, frame: {} },
+            },
+          ],
+      }
+    save: { frame: result.activityId }
+  - call: boards.applyOps
+    params:
+      {
+        id: "${board}",
+        ops:
+          [
+            {
+              op: set,
+              id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D9A,
+              set: { frameId: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D9G },
+            },
+          ],
+      }
+  - call: history.undo
+    as: agent
+    note: taking the frame back leaves what it holds, so nothing of the person's goes
+    params: { target: { kind: activity, id: "${frame}" } }
+    expect: { result: { undone: ["${frame}"] } }
+  - call: boards.get
+    params: { id: "${board}" }
+    expect:
+      result:
+        board: { nodeCount: 2 }
+        nodes:
+          { $contains: { id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D9A, x: 10, frameId: { $absent: true } } }
+  - call: items.add
+    as: agent
+    params: { inputs: [{ kind: note, text: found by the agent }] }
+    save: { item: result.outcomes.0.id, add: result.activityId }
+  - call: boards.addItems
+    note: the person puts what the agent saved on their board
+    params: { id: "${board}", itemIds: ["${item}"] }
+    save: { place: result.nodes.0.id, placed: result.board.updatedAt, rev: result.board.rev }
+  - call: history.undo
+    note: taking the item back would empty that place
+    params: { target: { kind: activity, id: "${add}" } }
+    expect: { error: { code: CONFLICT, details: { reason: depends_on_later } } }
+  - advanceDays: 0.01
+  - call: history.undo
+    note: forced, the place stays and is empty; nobody edited the board, so its date stays
+    params: { target: { kind: activity, id: "${add}" }, force: true }
+    save: { undoAdd: result.activityIds.0 }
+  - call: boards.get
+    params: { id: "${board}" }
+    expect:
+      result:
+        board: { updatedAt: "${placed}", rev: { $not: "${rev}" } }
+        nodes: { $contains: { id: "${place}", item: { $eq: {} } } }
+        items: []
+  - call: history.undo
+    note: the redo fills it
+    params: { target: { kind: activity, id: "${undoAdd}" } }
+  - call: boards.applyOps
+    params: { id: "${board}", ops: [{ op: remove, id: "${place}" }] }
+    save: { taken: result.activityId }
+  - call: history.undo
+    note: and now without the item's place on the board
+    params: { target: { kind: activity, id: "${add}" } }
+    save: { undoAgain: result.activityIds.0 }
+  - call: history.undo
+    note: a place for an item that is not in the library cannot come back; redo the add first
+    params: { target: { kind: activity, id: "${taken}" } }
+    expect: { error: { code: CONFLICT, details: { reason: changed_since } } }
+  - call: history.undo
+    params: { target: { kind: activity, id: "${undoAgain}" } }
+  - call: history.undo
+    params: { target: { kind: activity, id: "${taken}" } }
+    expect: { result: { undone: ["${taken}"] } }
+  - call: boards.applyOps
+    params:
+      { id: "${board}", ops: [{ op: set, id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D9A, set: { x: 900 } }] }
+    save: { edit: result.activityId }
+  - call: boards.trash
+    params: { ids: ["${board}"] }
+  - call: boards.addItems
+    params: { id: "${board}", itemIds: ["${item}"] }
+    expect: { error: { code: CONFLICT, details: { reason: in_trash } } }
+  - call: boards.arrange
+    params: { id: "${board}", layout: rows }
+    expect: { error: { code: CONFLICT, details: { reason: in_trash } } }
+  - call: history.undo
+    note: undo reaches a board in the Trash, as it reaches an item there
+    params: { target: { kind: activity, id: "${edit}" } }
+  - call: boards.get
+    params: { id: "${board}" }
+    expect:
+      result:
+        board: { trashedAt: { $type: string } }
+        nodes: { $contains: { id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D9A, x: 10 } }

@@ -1,0 +1,287 @@
+name: board-cores-agree
+description: >-
+  The corners where two cores could answer differently: what a command lists, the events of a batch
+  undo and of a large change, what a preview keeps, and the shape of a note.
+covers: [boards.create, boards.applyOps, boards.addItems, boards.list, boards.get, history.undo]
+steps:
+  - call: items.add
+    params:
+      inputs:
+        [
+          {
+            kind: note,
+            text: "A long note, so that items.query gives it a shape of five by three. A long note, so that items.query gives it a shape of five by three. A long note, so that items.query gives it a shape of five by three.",
+          },
+          { kind: note, text: gone },
+        ]
+    save: { long: result.outcomes.0.id, binned: result.outcomes.1.id }
+  - call: boards.create
+    note: a long note has a size in items.query, and is laid out in that shape
+    params: { name: Corners, itemIds: ["${long}"] }
+    expect:
+      result:
+        nodes: [{ w: 447, h: 268.2 }]
+        items: [{ id: "${long}", width: 800, height: 480 }]
+    save: { board: result.board.id }
+  - call: items.trash
+    params: { ids: ["${binned}"] }
+  - call: boards.addItems
+    note: an item in the Trash is still an item
+    params: { id: "${board}", itemIds: ["${binned}"] }
+    expect: { result: { items: [{ id: "${binned}", trashedAt: { $type: string } }], missing: [] } }
+  - call: boards.applyOps
+    note: a thing added and removed by one command is in neither list
+    params:
+      id: "${board}"
+      ops:
+        - {
+            op: add,
+            node:
+              {
+                id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D9A,
+                x: 0,
+                y: 0,
+                w: 9,
+                h: 9,
+                z: -5,
+                color: { color: "#111111" },
+              },
+          }
+        - {
+            op: add,
+            node:
+              {
+                id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D9B,
+                x: 0,
+                y: 0,
+                w: 9,
+                h: 9,
+                color: { color: "#222222" },
+              },
+          }
+        - { op: remove, id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D9B }
+    expect: { result: { nodes: [{ id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D9A }], removedIds: [] } }
+  - call: boards.applyOps
+    note: a side is measured as it was sent, before it is rounded
+    params: { id: "${board}", ops: [{ op: add, node: { x: 0, y: 0, w: 0.999, h: 9, frame: {} } }] }
+    expect: { error: { code: INVALID, issues: [{ path: "$.params.ops[0].node.w" }] } }
+  - call: boards.create
+    params: { name: Two edits }
+    save: { two: result.board.id }
+  - call: boards.applyOps
+    note: in front of a thing below 0 is 1
+    batch: bat_01JD3R5V8Q2W6Y9Z0A1B2C3D9A
+    params:
+      id: "${two}"
+      ops:
+        - {
+            op: add,
+            node:
+              {
+                id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D9C,
+                x: 0,
+                y: 0,
+                w: 9,
+                h: 9,
+                z: -5,
+                color: { color: "#111111" },
+              },
+          }
+        - {
+            op: add,
+            node:
+              {
+                id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D9D,
+                x: 0,
+                y: 0,
+                w: 9,
+                h: 9,
+                color: { color: "#222222" },
+              },
+          }
+    expect: { result: { nodes: [{ z: -5 }, { z: 1 }] } }
+  - call: boards.applyOps
+    batch: bat_01JD3R5V8Q2W6Y9Z0A1B2C3D9A
+    params: { id: "${two}", ops: [{ op: set, id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D9C, set: { x: 5 } }] }
+    save: { last: result.board.rev }
+  - call: history.undo
+    params: { target: { kind: batch, id: bat_01JD3R5V8Q2W6Y9Z0A1B2C3D9A } }
+    save: { first: result.activityIds.0, second: result.activityIds.1 }
+  - await: board.changed
+    note: >-
+      one event for each activity undone, each with the board as it stood right after that one, and
+      their revs follow one another
+    expect:
+      event:
+        activityId: "${first}"
+        previousRev: "${last}"
+        board: { nodeCount: 2 }
+        nodes: [{ id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D9C, x: 0 }]
+    save: { between: event.board.rev }
+  - await: board.changed
+    expect:
+      { event: { activityId: "${second}", previousRev: "${between}", removedIds: { $len: 2 } } }
+    save: { end: event.rev }
+  - call: boards.get
+    params: { id: "${two}" }
+    expect: { result: { board: { rev: "${end}", nodeCount: 0 } } }
+  - call: boards.create
+    params: { name: Many }
+    save: { many: result.board.id }
+  - call: boards.applyOps
+    note: more things than an event carries
+    params:
+      id: "${many}"
+      ops:
+        $repeat: 501
+        each: { op: add, node: { x: "${i}", y: 0, w: 10, h: 10, color: { color: "#808080" } } }
+  - await: board.changed
+    expect:
+      event: { boardId: "${many}", truncated: true, nodes: [], removedIds: [], items: [] }
+  - call: boards.create
+    params: { name: Cover }
+    save: { cover: result.board.id }
+  - call: boards.applyOps
+    params:
+      id: "${cover}"
+      ops:
+        $repeat: 60
+        each: { op: add, node: { x: "${i}", y: 0, w: 10, h: 10, color: { color: "#808080" } } }
+    save: { back: result.nodes.0.id, next: result.nodes.58.id, front: result.nodes.59.id }
+  - call: boards.applyOps
+    params:
+      id: "${cover}"
+      ops:
+        - {
+            op: add,
+            node:
+              {
+                id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D9E,
+                x: 0,
+                y: 0,
+                w: 5,
+                h: 5,
+                z: 0.5,
+                color: { color: "#111111" },
+              },
+          }
+        - {
+            op: add,
+            node:
+              {
+                id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D9H,
+                x: 0,
+                y: 0,
+                w: 900,
+                h: 900,
+                z: 100,
+                text:
+                  {
+                    text: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaae\u0301\U0001F600 and more",
+                  },
+              },
+          }
+  - call: boards.list
+    note: >-
+      a preview keeps the largest things, of equal ones the further back, and cuts long words at 500
+      code points
+    params: {}
+    expect:
+      result:
+        boards:
+          $contains:
+            id: "${cover}"
+            preview:
+              $len: 60
+  - call: boards.list
+    expect:
+      result:
+        boards:
+          $contains:
+            id: "${cover}"
+            preview:
+              {
+                $contains:
+                  {
+                    id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D9H,
+                    text:
+                      {
+                        text: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaae\u0301",
+                      },
+                  },
+              }
+  - call: boards.list
+    expect:
+      result:
+        boards:
+          $contains: { id: "${cover}", preview: { $contains: { id: "${back}" } } }
+  - call: boards.list
+    expect:
+      result:
+        boards:
+          $contains: { id: "${cover}", preview: { $contains: { id: "${next}" } } }
+  - call: boards.list
+    expect:
+      result:
+        boards:
+          $contains: { id: "${cover}", preview: { $not: { $contains: { id: "${front}" } } } }
+  - call: boards.list
+    expect:
+      result:
+        boards:
+          $contains:
+            {
+              id: "${cover}",
+              preview: { $not: { $contains: { id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D9E } } },
+            }
+  - call: boards.get
+    note: the board itself keeps every word
+    params: { id: "${cover}" }
+    expect:
+      {
+        result:
+          {
+            nodes:
+              {
+                $contains:
+                  {
+                    id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D9H,
+                    text:
+                      {
+                        text: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaae\u0301\U0001F600 and more",
+                      },
+                  },
+              },
+          },
+      }
+  - call: boards.create
+    note: a name is trimmed, as a collection's is
+    params: { name: "  Spaced  " }
+    expect: { result: { board: { name: Spaced } } }
+    save: { spaced: result.board.id }
+  - call: boards.create
+    params: { name: "   " }
+    expect: { error: { code: INVALID } }
+  - call: boards.update
+    params: { id: "${spaced}", name: " " }
+    expect: { error: { code: INVALID } }
+  - call: boards.update
+    params: { id: "${spaced}", name: " Spaced " }
+    expect: { result: { activityId: null } }
+  - call: boards.applyOps
+    params:
+      id: "${spaced}"
+      ops:
+        - {
+            op: add,
+            node:
+              { id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D9K, x: 0, y: -999000, w: 400, h: 100, frame: {} },
+          }
+  - call: boards.addItems
+    note: the frame would have to grow past what a side can be
+    params:
+      id: "${spaced}"
+      itemIds: ["${long}"]
+      frameId: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D9K
+      at: { x: 0, y: 999000 }
+    expect: { error: { code: CONFLICT, details: { reason: board_full, limit: 1000000 } } }
