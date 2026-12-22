@@ -109,3 +109,104 @@ describe("FocusMorph with a still opening (lane KC2)", () => {
     expect(r.hidden.at(-1)).toBe("c");
   });
 });
+
+describe("FocusMorph while the full picture loads", () => {
+  /** An image as the morph uses one: its source, and the events it sends the host. */
+  function rig(cached: readonly string[] = []) {
+    const el = layer();
+    const errors: string[] = [];
+    let src = "";
+    Object.defineProperty(el.image, "src", {
+      get: () => src,
+      set: (v: string) => {
+        src = v;
+      },
+    });
+    Object.assign(el.image, {
+      getAttribute: () => src,
+      dispatchEvent: (e: Event) => errors.push(`${e.type} ${el.image.onerror === null}`),
+    });
+    const loads: { src: string; done(): void; fail(naturalWidth?: number): void }[] = [];
+    const newImage = () => {
+      let settle = { done: () => {}, fail: () => {} };
+      const image = {
+        src: "",
+        get complete() {
+          return cached.includes(image.src);
+        },
+        naturalWidth: 0,
+        decode: () => new Promise<void>((done, fail) => (settle = { done, fail })),
+      };
+      loads.push({
+        get src() {
+          return image.src;
+        },
+        done: () => settle.done(),
+        fail: (naturalWidth = 0) => {
+          image.naturalWidth = naturalWidth;
+          settle.fail();
+        },
+      });
+      if (cached.length > 0) image.naturalWidth = 1400;
+      return image as unknown as HTMLImageElement;
+    };
+    const host: MorphHost<string> = {
+      sourceRect: () => ({ x: 10, y: 10, w: 100, h: 80 }),
+      naturalSize: () => ({ w: 800, h: 600 }),
+      reveal: () => {},
+      pin: () => () => {},
+      setHidden: () => {},
+    };
+    const morph = new FocusMorph(host, el, { viewport: () => ({ w: 1200, h: 780 }), newImage });
+    return { morph, el, loads, errors, shown: () => src };
+  }
+  const turn = () => new Promise((r) => setTimeout(r));
+
+  it("shows the card's own picture at once, then the full one", async () => {
+    const r = rig();
+    r.morph.open("a", "a-full.webp", "a-card.webp");
+    expect(r.shown()).toBe("a-card.webp");
+    r.loads[0]?.done();
+    await turn();
+    expect(r.shown()).toBe("a-full.webp");
+  });
+
+  it("never shows one item under another's picture, however late the first arrives", async () => {
+    const r = rig();
+    r.morph.open("a", "a-full.webp", "a-card.webp");
+    r.morph.go("b", "b-full.webp", "b-card.webp");
+    expect(r.shown()).toBe("b-card.webp");
+    r.loads[0]?.done();
+    await turn();
+    expect(r.shown()).toBe("b-card.webp");
+    r.loads[1]?.done();
+    await turn();
+    expect(r.shown()).toBe("b-full.webp");
+  });
+
+  it("shows a picture loaded before without its stand-in", () => {
+    const r = rig(["a-full.webp"]);
+    r.morph.open("a", "a-full.webp", "a-card.webp");
+    expect(r.shown()).toBe("a-full.webp");
+  });
+
+  it("keeps the card's picture when the full one fails, and the host hears of it once", async () => {
+    const r = rig();
+    r.morph.open("a", "a-full.webp", "a-card.webp");
+    // Until then a failed stand-in is not the picture failing: the handler says one is on its way.
+    expect(r.el.image.onerror).not.toBeNull();
+    r.loads[0]?.fail();
+    await turn();
+    expect(r.shown()).toBe("a-card.webp");
+    expect(r.errors).toEqual(["error true"]);
+  });
+
+  it("shows a picture that loaded but would not decode ahead", async () => {
+    const r = rig();
+    r.morph.open("a", "a-full.webp", "a-card.webp");
+    r.loads[0]?.fail(9000);
+    await turn();
+    expect(r.shown()).toBe("a-full.webp");
+    expect(r.errors).toEqual([]);
+  });
+});
