@@ -20,6 +20,7 @@ export function useWholeWindow(o: {
   setWindowButtons: HostServices["setWindowButtons"];
 }): void {
   const { shell, open, railHidden, setWindowButtons } = o;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a rail brought back is a new element.
   useLayoutEffect(() => {
     const root = shell.current;
     if (!root) return;
@@ -28,7 +29,7 @@ export function useWholeWindow(o: {
     )) {
       el.inert = open;
     }
-  }, [shell, open]);
+  }, [shell, open, railHidden]);
   // With the rail hidden they sit on the toolbar's line; else where the system puts them.
   useEffect(() => {
     setWindowButtons?.(open ? PAGE_LINE : railHidden ? TOOLBAR_LINE : null);
