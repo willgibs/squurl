@@ -120,12 +120,17 @@ test.beforeAll(async () => {
     }),
   );
 
-  context = await chromium.launchPersistentContext(userData, {
+  await launch();
+});
+
+/** Starts the browser on this run's own profile, also a second time. */
+async function launch(): Promise<void> {
+  context = await chromium.launchPersistentContext(join(root, "profile"), {
     channel: "chromium",
     args: [`--disable-extensions-except=${extensionDir}`, `--load-extension=${extensionDir}`],
   });
   worker = context.serviceWorkers()[0] ?? (await context.waitForEvent("serviceworker"));
-});
+}
 
 test.afterAll(async () => {
   await context?.close();
@@ -324,7 +329,7 @@ test("the session holds only the last save: no credential, no content, no other 
   });
   expect(JSON.stringify(second)).not.toContain("one.png");
   expect(JSON.stringify(second)).not.toContain("b.example");
-  expect(await otherAreas()).toEqual({ local: {}, sync: {} });
+  expect(await otherAreas()).toEqual({ local: { pagePicture: true }, sync: {} });
 });
 
 test("Try again repeats the same save once on a double click and on a held Return", async () => {
@@ -476,7 +481,6 @@ test("a worker stopped by the browser mid-save: the popup says the save did not 
   await expect
     .poll(async () => (await sessionNow())["lastSave"]?.phase, { timeout: 20_000 })
     .toBe("saving");
-  await new Promise((done) => setTimeout(done, 1500));
   const page = await context.newPage();
   const cdp = await context.newCDPSession(page);
   await cdp.send("ServiceWorker.enable");
@@ -491,5 +495,76 @@ test("a worker stopped by the browser mid-save: the popup says the save did not 
   await expect(heading(page)).toHaveText("Could not save this page", { timeout: 20_000 });
   await expect(page.getByText("Squurl did not answer in time.")).toBeVisible();
   console.log("badge after the restart:", JSON.stringify(await badge()));
+  await page.close();
+});
+
+test("the picture switch is on at first, and is all that is kept when Chrome closes", async () => {
+  setMode("running");
+  await menuClick("page", { pageUrl: "https://example.com/before-closing" });
+  expect(Object.keys(await sessionNow())).toContain("lastSave");
+  expect(await otherAreas()).toEqual({ local: { pagePicture: true }, sync: {} });
+  let page = await context.newPage();
+  await page.goto(POPUP);
+  const name = "Add a picture of what the tab shows";
+  let withPicture = page.getByRole("switch", { name });
+  await expect(withPicture).toBeChecked();
+  await expect(withPicture).toHaveAccessibleDescription(
+    "Also when you choose Save Page to Squurl from the right-click menu.",
+  );
+  await withPicture.click();
+  await expect(withPicture).not.toBeChecked();
+  await expect.poll(async () => (await otherAreas()).local).toEqual({ pagePicture: false });
+  // By the keyboard, as any switch.
+  await withPicture.press("Space");
+  await expect(withPicture).toBeChecked();
+  await withPicture.press("Enter");
+  await expect(withPicture).not.toBeChecked();
+  await expect.poll(async () => (await otherAreas()).local).toEqual({ pagePicture: false });
+  expect(await otherAreas()).toEqual({ local: { pagePicture: false }, sync: {} });
+
+  await context.close();
+  await launch();
+  expect(await otherAreas()).toEqual({ local: { pagePicture: false }, sync: {} });
+  expect((await sessionNow())["lastSave"]).toBeUndefined();
+  page = await context.newPage();
+  await page.goto(POPUP);
+  withPicture = page.getByRole("switch", { name });
+  await expect(withPicture).toBeVisible();
+  await expect(withPicture).not.toBeChecked();
+
+  // Nothing is shown before the switch is known, not even when a save asks for a new look.
+  const slow = await context.newPage();
+  await slow.addInitScript(() => {
+    const get = chrome.storage.local.get.bind(chrome.storage.local) as (
+      k: string,
+    ) => Promise<object>;
+    const late = (key: string) => new Promise((done) => setTimeout(() => done(get(key)), 700));
+    Object.assign(chrome.storage.local, { get: late });
+    const seen: unknown[] = [];
+    Object.assign(globalThis, { seen });
+    const look = () => {
+      const row = document.getElementById("with-picture");
+      if (row?.checkVisibility()) seen.push(row.ariaChecked);
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+  await slow.goto(POPUP);
+  await worker.evaluate(() => chrome.storage.session.set({ waiting: 1 }));
+  await expect(slow.getByRole("switch", { name })).toBeVisible();
+  await expect(slow.getByRole("switch", { name })).not.toBeChecked();
+  const seen = await slow.evaluate(() => (globalThis as never as { seen: unknown[] }).seen);
+  expect(new Set(seen)).toEqual(new Set(["false"]));
+  await slow.close();
+
+  // What cannot be read is off, and so is what was lost.
+  await worker.evaluate(() => chrome.storage.local.set({ pagePicture: "yes" }));
+  await page.reload();
+  await expect(withPicture).toBeVisible();
+  await expect(withPicture).not.toBeChecked();
+  await worker.evaluate(() => chrome.storage.local.clear());
+  await page.reload();
+  await expect(withPicture).toBeVisible();
+  await expect(withPicture).not.toBeChecked();
   await page.close();
 });

@@ -23,6 +23,51 @@ const FORBIDDEN_KEYS = [
   "key",
 ];
 
+/** The one source file that may use storage that stays when Chrome closes. */
+export const KEEPER = "kept.ts";
+
+/**
+ * All it may do there, as it is written and as the build writes it: read one key, and set that key
+ * to what a comparison gives, so to true or false.
+ */
+const KEPT_CALLS = [
+  /\bchrome\.storage\.local\.get\((["'`])pagePicture\1\)/g,
+  /\bchrome\.storage\.local\.set\(\{\s*pagePicture:\s*[\w$]+\s*===\s*(?:true|!0)\s*\}\)/g,
+];
+
+/** Where the build puts those calls: in the worker and in the popup's script. */
+const KEPT_IN = /^(?:background\.js|chunks\/popup-[\w-]+\.js)$/;
+
+/** Storage that stays, by the names it is reached with. The last save is in session storage. */
+const AREAS = ["storage.local", "storage.sync", "storage.managed"];
+/** The other ways a page or a worker has to leave something behind, by the bare word: whatever it
+ * is taken from or called afterwards, the word itself stands once in the build. */
+const OTHER_STORES = [
+  "localStorage",
+  "indexedDB",
+  "caches",
+  "cookie",
+  "cookieStore",
+  "sharedStorage",
+  "openDatabase",
+  "getDirectory",
+  "webkitRequestFileSystem",
+  "webkitResolveLocalFileSystemURL",
+  "webkitPersistentStorage",
+  "webkitTemporaryStorage",
+  "webkitStorageInfo",
+  "showSaveFilePicker",
+  "showOpenFilePicker",
+  "showDirectoryPicker",
+  "download",
+  "downloads",
+];
+
+/** The kinds of file a build has. Chrome runs a script whatever its file is called, unless it is a
+ * picture, so every other kind is read, and one that is not on the list fails the build. */
+const READ_KINDS = /\.(?:js|html|css)$|^manifest\.json$/;
+const PICTURES = /\.png$/;
+
 /** The store's limit on the manifest's `description` (and so on the store's short line). */
 export const DESCRIPTION_MAX = 132;
 
@@ -117,6 +162,40 @@ function checkRelease(manifest: Record<string, unknown>, release: Release): stri
   return problems;
 }
 
+/** The areas that stay which `text` uses, once the calls that are allowed there are taken out. */
+function areasIn(text: string, mayKeep: boolean): { areas: string[]; rest: string } {
+  const rest = mayKeep ? KEPT_CALLS.reduce((left, call) => left.replace(call, ""), text) : text;
+  return { areas: AREAS.filter((area) => rest.includes(area)), rest };
+}
+
+/**
+ * What a built file keeps after Chrome closes, other than the one choice of `KEEPER`: as far as it
+ * can be read there. A name that is put together while the code runs is out of its sight.
+ */
+function storageProblems(path: string, text: string): string[] {
+  if (PICTURES.test(path)) return [];
+  if (!READ_KINDS.test(path)) return [`${path} is a kind of file this check does not know`];
+  const { areas, rest } = areasIn(text, KEPT_IN.test(path));
+  const problems = areas.map((area) => `${path} uses ${area}`);
+  const words = new Set(text.match(/[\w$]+/g));
+  for (const store of OTHER_STORES) if (words.has(store)) problems.push(`${path} uses ${store}`);
+  // The permission is named there, and held to the list above.
+  if (path === "manifest.json") return problems;
+  // By another name, a computed one or taken apart: what is left must not speak of storage at all.
+  const left = rest.replace(/\bchrome\.storage\.session\b/g, "");
+  if (areas.length === 0 && /\bstorage\b/.test(left)) {
+    problems.push(`${path} reaches storage in a way this check does not know`);
+  }
+  return problems;
+}
+
+/** The sources, by their path in src/: only `KEEPER` may name storage that stays. */
+export function checkSources(files: Record<string, string>): string[] {
+  return Object.entries(files).flatMap(([path, text]) =>
+    areasIn(text, path === KEEPER).areas.map((area) => `src/${path} uses ${area}`),
+  );
+}
+
 /**
  * Problems with a production build: its manifest and the text of every file in it. With `release`,
  * also the store's rules (scripts/check-build.ts always passes it).
@@ -148,10 +227,7 @@ export function checkProductionBuild(
     }
   }
   for (const [path, text] of Object.entries(files)) {
-    // The last save is kept in session storage only, which the browser empties when it closes.
-    for (const area of ["storage.local", "storage.sync", "storage.managed"]) {
-      if (text.includes(area)) problems.push(`${path} uses ${area}`);
-    }
+    problems.push(...storageProblems(path, text));
     // The extension talks only to the app, through native messaging: no local server either.
     for (const local of ["localhost", "127.0.0.1"]) {
       if (text.includes(local)) problems.push(`${path} contains ${local}`);

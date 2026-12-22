@@ -14,7 +14,7 @@ Save images, links and pages to Squurl, the free design library on your Mac.
 
 Save images, links and pages from Chrome to Squurl, and keep every design reference in one place, on your Mac.
 
-Right-click an image, a link or the page and choose Save to Squurl. Or click Squurl in the toolbar to save the page you are on, or capture what it shows. Each item arrives in Squurl’s Inbox with the page it came from.
+Right-click an image, a link or the page and choose Save to Squurl. Or click Squurl in the toolbar to save the page you are on, or capture what it shows. A page you save can come with a picture of what its tab shows; a switch in the panel turns that off. Each item arrives in Squurl’s Inbox with the page it came from.
 
 The extension needs the Squurl app on your Mac. Get it free at squurl.com, then turn the extension on in Squurl’s Settings, under Browser.
 
@@ -48,9 +48,9 @@ Save images, links and pages from Chrome to the Squurl app on the same Mac.
 
 #### activeTab
 
-Reads the title of the tab where you just used the menu. When you click the toolbar button, it reads that tab’s address and title, for Save This Page, and takes a picture of what the tab shows only when you choose Capture Visible Page. It gives nothing for any other tab.
+Reads the title of the tab where you just used the menu, and the address and title of the tab in front when you click the toolbar button, for Save This Page. A page saved from the menu with a picture has its address read as well, so that no other page is in the picture. It takes a picture of what the tab shows only when you choose Capture Visible Page, or when you save that page, from the panel or the menu, with “Add a picture of what the tab shows” turned on, as it is at first. It gives nothing for any other tab.
 
-True because: apps/extension/src/entrypoints/background.ts.
+True because: apps/extension/src/entrypoints/background.ts, apps/extension/src/page-picture.ts.
 
 #### contextMenus
 
@@ -66,9 +66,9 @@ True because: apps/extension/src/save.ts, docs/protocols/native-host.md.
 
 #### storage
 
-Keeps the last save for the toolbar panel in session storage, which Chrome empties when it closes.
+Keeps the last save for the toolbar panel in session storage, which Chrome empties when it closes. One thing stays after Chrome closes: whether a saved page comes with a picture, on or off. Nothing else is kept, and nothing is synced.
 
-True because: apps/extension/src/last-save.ts; apps/extension/src/build-check.ts fails the build on any other storage.
+True because: apps/extension/src/last-save.ts, apps/extension/src/kept.ts; apps/extension/src/build-check.ts fails the build on any other key, any other kind of value and any other store that a file of the build names.
 
 ### Remote code
 
@@ -83,7 +83,7 @@ True because: Manifest V3 and apps/extension/src/build-check.ts (no `content_sec
 
 This data goes only to the Squurl app on the same Mac, on the person’s click, and to no server.
 
-True because: a save carries the address, the title and (for a capture) the picture of a page the person chose: apps/extension/src/request.ts, apps/extension/src/capture.ts.
+True because: a save carries the address, the title and (for a capture, or a page saved with its picture) what the tab showed of a page the person chose: apps/extension/src/request.ts, apps/extension/src/capture.ts, apps/extension/src/page-picture.ts.
 
 Certifications: all three.
 

@@ -27,7 +27,14 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { type BrowserContext, chromium, expect, test, type Worker } from "@playwright/test";
+import {
+  type BrowserContext,
+  chromium,
+  expect,
+  type Page,
+  test,
+  type Worker,
+} from "@playwright/test";
 import { extensionIdFromKey, pemBody } from "../src/build-check.ts";
 import { APP_VERSION_PATTERN } from "../src/state.ts";
 
@@ -243,7 +250,6 @@ let shownItem = "";
 async function openWebPage(path: string) {
   for (const open of context.pages()) await open.close();
   const page = await context.newPage();
-  await page.setViewportSize({ width: 800, height: 600 });
   await page.goto(`${webUrl}${path}`);
   await page.bringToFront();
   return page;
@@ -345,6 +351,8 @@ test.beforeAll(async () => {
   context = await chromium.launchPersistentContext(profile, {
     channel: "chromium",
     env: env as Record<string, string>,
+    // The window's own view and no emulated one: Chrome takes its picture now of one, now the other.
+    viewport: null,
     // `--enable-unsafe-extension-debugging` lets the protocol run the extension's action.
     args: [
       `--disable-extensions-except=${both}`,
@@ -509,18 +517,12 @@ test("(e) the popup's icon grants activeTab, and a capture is saved and read bac
   await page.close();
 });
 
-test("(e) Save this page saves the tab's own address and title, as the menu does", async () => {
-  const page = await openWebPage("/saved-page");
-  await clickIcon(`${webUrl}/saved-page`);
-  await fromPopup(dev, { type: "savePage" });
-  const last = await lastSave(dev);
-  expect(last).toMatchObject({ kind: "page", phase: "saved", name: WEB_TITLE });
-  const item = (await items()).find((i) => i.id === last["item"]);
-  expect(item).toMatchObject({ kind: "url", url: `${webUrl}/saved-page` });
-  expect(item?.sourceUrl).toBe(`${webUrl}/saved-page`);
-  expect(await badge(dev)).toEqual(saved);
-  // The menu's "Save Page to Squurl" on the same tab sends the same request: the app answers
-  // with the same item, and the last save reads the same but for its own id and moment.
+/** Chrome allows two captures a second (MAX_CAPTURE_VISIBLE_TAB_CALLS_PER_SECOND), refused ones
+ * included, and the tests take them faster than a person does. */
+const captureAgain = (page: Page) => page.waitForTimeout(1100);
+
+/** "Save Page to Squurl" in the menu of the tab in front, showing `path`. */
+async function pageFromMenu(path: string): Promise<Record<string, unknown>> {
   const tabId = await dev.evaluate(
     async () => (await chrome.tabs.query({ active: true, lastFocusedWindow: true }))[0]?.id,
   );
@@ -529,13 +531,90 @@ test("(e) Save this page saves the tab's own address and title, as the menu does
       (
         globalThis as never as { __squurlTestMenuClick(i: object, t?: number): Promise<unknown> }
       ).__squurlTestMenuClick(info, tab),
-    [{ menuItemId: "squurl-page", pageUrl: `${webUrl}/saved-page` }, tabId] as const,
+    [{ menuItemId: "squurl-page", pageUrl: `${webUrl}${path}` }, tabId] as const,
   );
-  const fromMenu = await lastSave(dev);
-  const same = ({ id: _id, at: _at, ...rest }: Record<string, unknown>) => rest;
+  return lastSave(dev);
+}
+const itemOf = async (last: Record<string, unknown>) =>
+  (await items()).find((i) => i.id === last["item"]);
+
+test("(e) Save this page saves the tab's own address, title and picture, as the menu does", async () => {
+  const page = await openWebPage("/saved-page");
+  await clickIcon(`${webUrl}/saved-page`);
+  await captureAgain(page);
+  await fromPopup(dev, { type: "savePage", pictured: true });
+  const last = await lastSave(dev);
+  expect(last).toMatchObject({ kind: "page", phase: "saved", name: WEB_TITLE });
+  expect(last["thumb"]).toMatch(/^data:image\/jpeg;base64,/);
+  const item = await itemOf(last);
+  // A link, with what the tab showed as its picture: the whole of the page's window.
+  expect(item).toMatchObject({ kind: "url", url: `${webUrl}/saved-page`, mime: "image/jpeg" });
+  const shown = await page.evaluate(() => innerWidth / innerHeight);
+  expect((item?.width ?? 0) / (item?.height ?? 1)).toBeCloseTo(shown, 1);
+  expect(item?.sourceUrl).toBe(`${webUrl}/saved-page`);
+  expect(await badge(dev)).toEqual(saved);
+  // The menu's "Save Page to Squurl" on the same tab sends the same request: the app answers
+  // with the same item, and the last save reads the same but for its own id and moment, and for
+  // the small picture, since the link keeps the one it has.
+  const fromMenu = await pageFromMenu("/saved-page");
+  const same = ({ id: _id, at: _at, thumb: _thumb, ...rest }: Record<string, unknown>) => rest;
   expect(fromMenu["id"]).not.toBe(last["id"]);
   expect(same(fromMenu)).toEqual(same(last));
+  expect(fromMenu["thumb"]).toBeUndefined();
   expect(await badge(dev)).toEqual(saved);
+  await page.close();
+});
+
+test("(e) a page comes without a picture when the switch is off or the browser gives none", async () => {
+  const keep = (on: boolean) =>
+    dev.evaluate((on) => chrome.storage.local.set({ pagePicture: on }), on);
+  // No click on the icon or in the menu, so no grant: the page is saved and nothing is a problem.
+  let page = await openWebPage("/no-grant");
+  let last = await pageFromMenu("/no-grant");
+  expect(last).toMatchObject({ kind: "page", phase: "saved" });
+  expect(last["thumb"]).toBeUndefined();
+  expect((await itemOf(last))?.mime).toBeUndefined();
+  expect(await badge(dev)).toEqual(saved);
+
+  page = await openWebPage("/switched-off");
+  await clickIcon(`${webUrl}/switched-off`);
+  await keep(false);
+  last = await pageFromMenu("/switched-off");
+  expect(last["phase"]).toBe("saved");
+  expect((await itemOf(last))?.mime).toBeUndefined();
+  // On again, the same page gives the link it already is its picture.
+  await keep(true);
+  // The switch as the popup shows it counts too, whatever is kept.
+  await fromPopup(dev, { type: "savePage", pictured: false });
+  expect((await itemOf(await lastSave(dev)))?.mime).toBeUndefined();
+  await captureAgain(page);
+  const again = await pageFromMenu("/switched-off");
+  expect(again["item"]).toBe(last["item"]);
+  expect(again["thumb"]).toMatch(/^data:image\/jpeg;base64,/);
+  expect((await itemOf(again))?.mime).toBe("image/jpeg");
+  await page.close();
+});
+
+test("(e) a page that is no longer in front is saved without a picture of another", async () => {
+  const page = await openWebPage("/left-behind");
+  await clickIcon(`${webUrl}/left-behind`);
+  const tabId = await dev.evaluate(
+    async () => (await chrome.tabs.query({ active: true, lastFocusedWindow: true }))[0]?.id,
+  );
+  const other = await context.newPage();
+  await other.goto(`${webUrl}/in-front`);
+  await other.bringToFront();
+  await dev.evaluate(
+    ([info, tab]) =>
+      (
+        globalThis as never as { __squurlTestMenuClick(i: object, t?: number): Promise<unknown> }
+      ).__squurlTestMenuClick(info, tab),
+    [{ menuItemId: "squurl-page", pageUrl: `${webUrl}/left-behind` }, tabId] as const,
+  );
+  const last = await lastSave(dev);
+  expect(last).toMatchObject({ kind: "page", phase: "saved" });
+  expect(await itemOf(last)).toMatchObject({ kind: "url", url: `${webUrl}/left-behind`, width: 0 });
+  await other.close();
   await page.close();
 });
 
@@ -598,14 +677,26 @@ test("(b) with nothing listening the save is queued in this run's Inbox", async 
   // A capture waits like any save, and the status counts it.
   const page = await openWebPage("/queued-capture");
   await clickIcon(`${webUrl}/queued-capture`);
-  // Chrome allows two captures a second (MAX_CAPTURE_VISIBLE_TAB_CALLS_PER_SECOND).
-  await page.waitForTimeout(1100);
+  await captureAgain(page);
   await fromPopup(dev, { type: "capture" });
   const { kind, phase, reason } = await lastSave(dev);
   expect({ kind, phase, reason }).toEqual({ kind: "capture", phase: "queued", reason: undefined });
   expect(spooled()).toHaveLength(2);
   expect(await rawStatus(dev)).toMatchObject({ app: "closed", spooled: 2 });
-  await page.close();
+
+  // So does a page with its picture, which lies beside its entry as a file of its own.
+  const queuedPage = await openWebPage("/queued-page");
+  await clickIcon(`${webUrl}/queued-page`);
+  await captureAgain(queuedPage);
+  await fromPopup(dev, { type: "savePage", pictured: true });
+  const waiting = await lastSave(dev);
+  expect(waiting).toMatchObject({ kind: "page", phase: "queued" });
+  expect(waiting["thumb"]).toMatch(/^data:image\/jpeg;base64,/);
+  const withPicture = spooled().filter((name) =>
+    existsSync(join(support, "Inbox", "new", name, "0.picture")),
+  );
+  expect(withPicture).toHaveLength(1);
+  await queuedPage.close();
 });
 
 // The service imports the Inbox when it starts, as the app does at launch (the app's own import
@@ -625,6 +716,80 @@ test("(b) once the service starts, the queued entry is imported", async () => {
   expect((await items()).filter((item) => item.sourceUrl === `${webUrl}/queued-capture`)).toEqual([
     expect.objectContaining({ kind: "image", mime: "image/png" }),
   ]);
+  // And the page as a link with its picture.
+  await expect
+    .poll(async () => (await items()).find((item) => item.url === `${webUrl}/queued-page`), {
+      timeout: 60_000,
+    })
+    .toMatchObject({ kind: "url", mime: "image/jpeg" });
   await expect.poll(spooled, { timeout: 60_000 }).toEqual([]);
   expect(await rawStatus(dev)).toMatchObject({ app: "running", spooled: 0 });
+});
+
+// Last, because the browser starts the extension anew when it is allowed there.
+test("(e) of a page saved from an incognito window nothing is kept once that window is closed", async () => {
+  const settings = await context.newPage();
+  await settings.goto("chrome://extensions/");
+  await settings.evaluate(async (extensionId) => {
+    type Change = (change: object, done: () => void) => void;
+    const { updateProfileConfiguration: profile, updateExtensionConfiguration: extension } = (
+      chrome as never as { developerPrivate: Record<string, Change> }
+    ).developerPrivate as { [name: string]: Change };
+    // Without developer mode Chrome turns off an extension from a folder when it starts it anew.
+    await new Promise<void>((done) => profile?.({ inDeveloperMode: true }, done));
+    await new Promise<void>((done) => extension?.({ extensionId, incognitoAccess: true }, done));
+  }, DEV_ID);
+  const find = async (): Promise<Worker | undefined> => {
+    for (const worker of context.serviceWorkers().toReversed()) {
+      if (new URL(worker.url()).host !== DEV_ID) continue;
+      const allowed = await worker
+        .evaluate(() => chrome.extension.isAllowedIncognitoAccess())
+        .catch(() => false);
+      if (allowed) return worker;
+    }
+    return undefined;
+  };
+  // The extension's panel wakes its worker.
+  await expect
+    .poll(
+      async () => {
+        await settings.goto(`chrome-extension://${DEV_ID}/popup.html`).catch(() => undefined);
+        return (await find()) !== undefined;
+      },
+      { timeout: 30_000 },
+    )
+    .toBe(true);
+  dev = (await find()) as Worker;
+  await dev.evaluate(() => chrome.storage.local.set({ pagePicture: true }));
+  await settings.close();
+
+  const url = `${webUrl}/incognito`;
+  const [first, second] = await dev.evaluate(async (url) => {
+    const open = async (url: string) =>
+      (await chrome.windows.create({ url, incognito: true, focused: true }))?.id as number;
+    return [await open("about:blank"), await open(url)] as const;
+  }, url);
+  await expect
+    .poll(() =>
+      dev.evaluate(async (windowId) => {
+        const [tab] = await chrome.tabs.query({ active: true, windowId });
+        return tab?.status;
+      }, second),
+    )
+    .toBe("complete");
+  await clickIcon(url);
+  await new Promise((done) => setTimeout(done, 1100));
+  await fromPopup(dev, { type: "savePage", pictured: true });
+  const last = await lastSave(dev);
+  // The library has the page with its picture; what the panel remembers has no small copy.
+  expect(last).toMatchObject({ kind: "page", phase: "saved", address: url, incognito: true });
+  expect(last["thumb"]).toBeUndefined();
+  expect(await itemOf(last)).toMatchObject({ kind: "url", url, mime: "image/jpeg" });
+
+  await dev.evaluate((id) => chrome.windows.remove(id), second);
+  await new Promise((done) => setTimeout(done, 500));
+  expect(await lastSave(dev)).toMatchObject({ address: url });
+  await dev.evaluate((id) => chrome.windows.remove(id), first);
+  const kept = () => dev.evaluate(async () => Object.keys(await chrome.storage.session.get(null)));
+  await expect.poll(kept).not.toContain("lastSave");
 });

@@ -17,7 +17,8 @@ export interface View {
   title: string;
   lines: string[];
   steps: string[];
-  /** "Save This Page" and "Capture Visible Page": shown, dimmed, or absent (not connected). */
+  /** "Save This Page", its switch and "Capture Visible Page": shown, dimmed, or absent (not
+   * connected). */
   rows: "on" | "off" | undefined;
   row: { name: string; detail: string; thumb?: string | undefined } | undefined;
   actions: Action[];
@@ -95,7 +96,7 @@ function row(last: LastSave): View["row"] {
   const what = DETAIL[last.kind];
   const detail = site === "" ? what : `${shortenMiddle(site, DETAIL_MAX)} · ${what}`;
   const shown = { name: shortenMiddle(name, NAME_MAX), detail };
-  return last.kind === "capture" && last.thumb !== undefined
+  return (last.kind === "capture" || last.kind === "page") && last.thumb !== undefined
     ? { ...shown, thumb: last.thumb }
     : shown;
 }

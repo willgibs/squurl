@@ -1,5 +1,6 @@
 // The save flow, independent of Chrome: a `send` function stands in for the native port.
 import { type CaptureFn, takePicture } from "./capture.ts";
+import { type PageCamera, pagePicture } from "./page-picture.ts";
 import {
   type BuildResult,
   buildCapture,
@@ -112,6 +113,29 @@ export function save(
   timeoutMs: number = REPLY_TIMEOUT_MS,
 ): Promise<State> {
   return sendBuilt(send, buildSave(kind, info, tabTitle), timeoutMs);
+}
+
+/**
+ * Saves a page with a picture of what its tab shows, or without one when there is none to have.
+ * `picture` is told the one that goes along. An address that cannot be saved is refused before any
+ * picture is taken. Never rejects.
+ */
+export async function savePage(
+  send: Send,
+  camera: PageCamera,
+  info: ClickInfo,
+  tabTitle: unknown,
+  picture: (taken: Picture) => Promise<void> = async () => {},
+  timeoutMs: number = REPLY_TIMEOUT_MS,
+  take: typeof pagePicture = pagePicture,
+): Promise<State> {
+  const plain = buildSave("page", info, tabTitle);
+  if (!plain.ok) return sendBuilt(send, plain, timeoutMs);
+  const taken = await take(info.pageUrl, camera);
+  if (taken === undefined) return sendBuilt(send, plain, timeoutMs);
+  await picture(taken).catch(() => undefined);
+  const { id } = plain.request;
+  return sendBuilt(send, buildSave("page", info, tabTitle, id, taken), timeoutMs);
 }
 
 /**

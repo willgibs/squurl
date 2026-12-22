@@ -1,5 +1,6 @@
 // "Capture Visible Page": a picture of what the tab shows, taken by the browser
 // (`chrome.tabs.captureVisibleTab`, allowed by the `activeTab` grant the popup's opening gives).
+// And the drawing it shares with the picture of a saved page (page-picture.ts).
 // The bytes go only to the native host; the popup shows a small copy made here, never fetched.
 import type { Picture } from "./request.ts";
 
@@ -47,29 +48,50 @@ export const THUMB_SIDE = 96;
 /** Longest small picture kept in session storage, as a `data:` URL. */
 export const THUMB_MAX = 64_000;
 
+/** The picture's pixels, from the bytes the extension holds (no request). Rejects when it cannot. */
+export async function decode(picture: Picture): Promise<ImageBitmap> {
+  const bytes = Uint8Array.from(atob(picture.base64), (c) => c.charCodeAt(0));
+  return createImageBitmap(new Blob([bytes], { type: picture.mime }));
+}
+
+/** Drawn as a JPEG, its longer side at most `side`; never larger than it is. */
+export async function drawJpeg(
+  bitmap: ImageBitmap,
+  side: number,
+  quality: number,
+): Promise<Blob | undefined> {
+  const scale = Math.min(1, side / Math.max(bitmap.width, bitmap.height));
+  const w = Math.max(1, Math.round(bitmap.width * scale));
+  const h = Math.max(1, Math.round(bitmap.height * scale));
+  const canvas = new OffscreenCanvas(w, h);
+  const g = canvas.getContext("2d");
+  if (g === null) return undefined;
+  g.imageSmoothingQuality = "high";
+  g.drawImage(bitmap, 0, 0, w, h);
+  return canvas.convertToBlob({ type: "image/jpeg", quality });
+}
+
+export async function base64Of(blob: Blob): Promise<string> {
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  let text = "";
+  // In pieces: a call takes only so many arguments.
+  for (let at = 0; at < bytes.length; at += 8192) {
+    text += String.fromCharCode(...bytes.subarray(at, at + 8192));
+  }
+  return btoa(text);
+}
+
 /**
- * A small JPEG of the picture as a `data:` URL, made in the worker (no request: the bytes are
- * decoded from the base64 the extension holds). Undefined when the browser cannot make one; the
- * popup then shows the glyph.
+ * A small JPEG of the picture as a `data:` URL, made in the worker. Undefined when the browser
+ * cannot make one; the popup then shows the glyph.
  */
 export async function makeThumb(picture: Picture): Promise<string | undefined> {
   try {
-    const bytes = Uint8Array.from(atob(picture.base64), (c) => c.charCodeAt(0));
-    const bitmap = await createImageBitmap(new Blob([bytes], { type: picture.mime }));
-    const scale = Math.min(1, THUMB_SIDE / Math.max(bitmap.width, bitmap.height));
-    const w = Math.max(1, Math.round(bitmap.width * scale));
-    const h = Math.max(1, Math.round(bitmap.height * scale));
-    const canvas = new OffscreenCanvas(w, h);
-    const g = canvas.getContext("2d");
-    if (g === null) return undefined;
-    g.imageSmoothingQuality = "high";
-    g.drawImage(bitmap, 0, 0, w, h);
+    const bitmap = await decode(picture);
+    const blob = await drawJpeg(bitmap, THUMB_SIDE, 0.85);
     bitmap.close();
-    const blob = await canvas.convertToBlob({ type: "image/jpeg", quality: 0.85 });
-    const small = new Uint8Array(await blob.arrayBuffer());
-    let text = "";
-    for (const b of small) text += String.fromCharCode(b);
-    const url = `data:image/jpeg;base64,${btoa(text)}`;
+    if (blob === undefined) return undefined;
+    const url = `data:image/jpeg;base64,${await base64Of(blob)}`;
     return url.length <= THUMB_MAX ? url : undefined;
   } catch {
     return undefined;

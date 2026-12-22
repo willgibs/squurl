@@ -692,6 +692,15 @@ for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme });
     for (const route of ROUTES) {
       await page.goto(route);
+      // WebKit fades a button's ground in when the page's style arrives: the words are read at rest.
+      await page.evaluate(() =>
+        Promise.allSettled(
+          document
+            .getAnimations()
+            .filter((a) => a instanceof CSSTransition)
+            .map((a) => a.finished),
+        ),
+      );
       expect(await page.evaluate(faint), route).toEqual([]);
     }
   });

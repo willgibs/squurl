@@ -45,14 +45,16 @@ const pageSave = (over: Partial<LastSave>) =>
     ...over,
   });
 
-/** A state: what storage holds, and whether the tab is one of the browser's own pages. */
+/** A state: what storage holds, whether the tab is one of the browser's own pages, and the switch
+ * where it is not as it is at first. */
 const STATES: Record<
   string,
-  { last?: LastSave; connection: string; waiting?: number; own?: boolean }
+  { last?: LastSave; connection: string; waiting?: number; own?: boolean; pictures?: boolean }
 > = {
   saved: { last: record({ item: ITEM }), connection: "connected" },
   captured: { last: pageSave({ kind: "capture", thumb: "THUMB" }), connection: "connected" },
   "saved-page": { last: pageSave({}), connection: "connected" },
+  "saved-page-picture": { last: pageSave({ thumb: "THUMB" }), connection: "connected" },
   "closed-waiting": { connection: "closed", waiting: 3 },
   "own-page": { connection: "connected", own: true },
   saving: { last: record({ phase: "saving" }), connection: "connected" },
@@ -69,6 +71,7 @@ const STATES: Record<
   },
   "not-connected": { connection: "not_connected" },
   "nothing-yet": { connection: "connected" },
+  "no-picture": { connection: "connected", pictures: false },
 };
 
 let root: string;
@@ -118,8 +121,12 @@ for (const [name, state] of Object.entries(STATES)) {
         await chrome.storage.session.clear();
         await chrome.storage.session.set(items);
       }, items);
+      await worker.evaluate(
+        (on) => chrome.storage.local.set({ pagePicture: on }),
+        state.pictures ?? true,
+      );
       const page = await context.newPage();
-      await page.setViewportSize({ width: 320, height: 400 });
+      await page.setViewportSize({ width: 320, height: 440 });
       await page.emulateMedia({ colorScheme: scheme });
       const own = state.own === true ? "&__squurlTestTab=other" : "";
       await page.goto(`chrome-extension://${DEV_ID}/popup.html?__squurlTestStill${own}`);

@@ -69,7 +69,7 @@ function pageWords(released: boolean): string {
         ]
       : []),
     "Save from Chrome",
-    "Right-click an image, a link or a page and choose Save to Squurl. The extension’s small panel saves the page you are on, or a picture of what the tab shows. It talks only to Squurl on this Mac.",
+    "Right-click an image, a link or a page and choose Save to Squurl. The extension’s small panel saves the page you are on, with a picture of what the tab shows, or that picture alone. It talks only to Squurl on this Mac.",
     ...(released ? ["Add to Chrome Free · needs Squurl on this Mac"] : []),
   ].join(" ");
 }

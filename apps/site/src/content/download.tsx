@@ -95,8 +95,8 @@ export function Download({ release }: { release: Release | null }): ReactElement
           </h2>
           <p className="doc-p">
             Right-click an image, a link or a page and choose Save to Squurl. The extension’s small
-            panel saves the page you are on, or a picture of what the tab shows. It talks only to
-            Squurl on this Mac.
+            panel saves the page you are on, with a picture of what the tab shows, or that picture
+            alone. It talks only to Squurl on this Mac.
           </p>
           {CHROME_STORE_URL ? (
             <div className="doc-row">

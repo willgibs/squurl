@@ -185,6 +185,7 @@ A web page is the hostile party here: it can script the DOM the user captures, c
 - Use `connectNative` from the service worker while the capture panel is open, and `sendNativeMessage` for a one-off right-click save. Both reach the same host.
 - Ids are the extension's own (1 to 64 characters), unique per port.
 - Keep a single `data` input under about 20 MB raw, as the contract says; a full-page capture larger than that should be scaled or split by the extension. "Capture visible page" sends a PNG, or a JPEG at quality 0.92 when the PNG's base64 is over 28,000,000 characters, and refuses beyond that.
+- A saved page is a `url` input that can carry a `picture` (contract 1.1.0): what its tab showed, as a JPEG of at most 512 KB and 2,048 px on its longer side, so that the entry of a host that does not know the field still fits the spool's `entry.json`. It is an extra: without the browser's leave, or when the tab shows something else by then, the page is saved without it. An app older than 1.1.0 passes over it and saves the link.
 - Show `queued` as saved; the wording and any indication that it waits for Squurl to open are the owner's call.
 
 ## Rejected alternatives

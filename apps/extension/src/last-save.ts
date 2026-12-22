@@ -1,6 +1,7 @@
 // The last save, as the popup explains it. Kept in `chrome.storage.session`, which the browser
 // empties when it closes: what was saved (its name, site and kind), how it went, when, and what
-// Try again needs. Never the page's content, never a credential, never in local or sync storage.
+// Try again needs. Of the page's content only the small copy of a picture that was sent, never a
+// credential, and nothing of it in storage that stays.
 
 import { removeInvisible } from "@squurl/api/invisible";
 import { validThumb } from "./capture.ts";
@@ -26,8 +27,16 @@ export interface LastSave {
   retry: { info: ClickInfo; title?: string };
   /** The item the app saved it as (an `added` or `duplicate` outcome): what Show in Squurl shows. */
   item?: string;
-  /** A capture's own small picture, a JPEG `data:` URL made from the bytes it sent. */
+  /** The small picture of a capture or of a page saved with one, a JPEG `data:` URL made from the
+   * bytes that were sent. */
   thumb?: string;
+  /** Saved from an incognito window: nothing of it outlives the last of those (`isOver`). */
+  incognito?: true;
+}
+
+/** Whether a save from an incognito window has none of them left, and so is to be forgotten. */
+export function isOver(last: LastSave | undefined, open: { incognito: boolean }[]): boolean {
+  return last?.incognito === true && !open.some((window) => window.incognito);
 }
 
 /**
@@ -110,6 +119,20 @@ export function outcome(state: State): { phase: Phase; reason?: FailReason; item
     case "idle":
       return { phase: "failed", reason: "bad_reply" };
   }
+}
+
+/**
+ * The record of a finished save. A page's small picture stays only where its link has that picture,
+ * or while the save waits for the app. (An Inbox that is full to within one picture takes the page
+ * alone, and the reply does not say so: then the picture shown here is one that did not go along.)
+ * A page that was not saved has none, nor does one saved by an app too old for pictures, or as a
+ * link that kept an earlier one.
+ */
+export function finished(record: LastSave, state: State): LastSave {
+  const last: LastSave = { ...record, ...outcome(state) };
+  const pictured = state.kind === "saved" && (state.queued || state.picture === true);
+  if (last.kind === "page" && !pictured) delete last.thumb;
+  return last;
 }
 
 const PHASES = new Set<string>(["saving", "saved", "queued", "failed"]);
