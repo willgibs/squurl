@@ -371,7 +371,6 @@ extension LibraryStore {
                     db, filter, color: color, sort: sort, after: cursor, limit: limit)
             }
         }
-        let (clause, arguments) = Self.whereClause(for: filter)
         let (keyColumn, descending) =
             switch sort {
             // Without a color nothing is near: as newest (`ItemSort`).
@@ -380,30 +379,38 @@ extension LibraryStore {
             case .mostViewed: ("view_count", true)
             }
         let direction = descending ? "DESC" : "ASC"
-        var pageClause = clause
-        var pageArguments = arguments
-        if let cursor {
-            pageClause += " AND (\(keyColumn), id) \(descending ? "<" : ">") (?, ?)"
-            pageArguments += [cursor.key, cursor.id]
-        }
-        // The page's rows are found first: where no index gives the order, SQLite works out every
-        // selected column for every match before it sorts, and a note's amount is not free.
-        let pageSQL = """
-            SELECT items.id AS id, \(Self.layoutSize), \(Self.textAmount), placeholder,
-                   page.sort_key AS sort_key
-            FROM (SELECT rid AS page_rid, id AS sort_id, \(keyColumn) AS sort_key
-                  FROM items
-                  WHERE \(pageClause)
-                  ORDER BY \(keyColumn) \(direction), id \(direction)
-                  LIMIT \(limit + 1)) AS page
-            CROSS JOIN items ON items.rid = page.page_rid
-            ORDER BY page.sort_key \(direction), page.sort_id \(direction)
-            """
-        let countSQL = "SELECT COUNT(*) FROM items WHERE \(clause)"
-        let finalArguments = pageArguments
         return try await pool.read { db in
-            let rows = try Row.fetchAll(db, sql: pageSQL, arguments: finalArguments)
-            let total = try Int.fetchOne(db, sql: countSQL, arguments: arguments) ?? 0
+            // A walk through the library in order finds the first rows of a large part sooner than
+            // reading the part whole; what all of them come to is read from the part either way.
+            let start = try Self.smallestPart(db, filter)
+            let every = Self.matching(filter, from: start?.part)
+            var matching = Self.matching(filter, from: start.flatMap { $0.isSmall ? $0.part : nil })
+            if let cursor {
+                matching.clause +=
+                    " AND (\(keyColumn), items.id) \(descending ? "<" : ">") (?, ?)"
+                matching.arguments += [cursor.key, cursor.id]
+            }
+            // The page's rows are found first: where no index gives the order, SQLite works out
+            // every selected column for every match before it sorts, and a note's amount is not
+            // free.
+            let rows = try Row.fetchAll(
+                db,
+                sql: """
+                    SELECT items.id AS id, \(Self.layoutSize), \(Self.textAmount), placeholder,
+                           page.sort_key AS sort_key
+                    FROM (SELECT rid AS page_rid, id AS sort_id, \(keyColumn) AS sort_key
+                          FROM \(matching.source)
+                          WHERE \(matching.clause)
+                          ORDER BY \(keyColumn) \(direction), id \(direction)
+                          LIMIT \(limit + 1)) AS page
+                    CROSS JOIN items ON items.rid = page.page_rid
+                    ORDER BY page.sort_key \(direction), page.sort_id \(direction)
+                    """, arguments: matching.arguments)
+            let total =
+                try Int.fetchOne(
+                    db, sql: "SELECT COUNT(*) FROM \(every.source) WHERE \(every.clause)",
+                    arguments: every.arguments)
+                ?? 0
             let page = rows.prefix(limit)
             let layout = page.map {
                 LayoutRow(
@@ -437,7 +444,97 @@ extension LibraryStore {
           AND json_extract(op.value, '$.table') IN ('items', 'collection_items', 'item_tags')
         """
 
-    static func whereClause(for filter: ItemFilter) -> (String, StatementArguments) {
+    /// The items a filter admits (its color aside), for a statement to read:
+    /// `SELECT … FROM \(source) WHERE \(clause)`. `items` is in `source`, and nothing else in it has a
+    /// column of the same name.
+    struct Matching {
+        var source: String
+        var clause: String
+        /// What `source` asks for, then what `clause` does.
+        var arguments: StatementArguments
+    }
+
+    /// A part of the library that a filter names and an index lists: a collection, a tag, the
+    /// Trash, the hidden items.
+    private struct NamedPart: Hashable {
+        /// Its items, as `member`: what `column` holds of each. `id` is the argument, if it has one.
+        var members: String
+        var column: String
+        var id: String?
+        /// Says of an item whether it is one of them; nil when the scope says it already.
+        var probe: String?
+
+        var arguments: StatementArguments { id.map { [$0] } ?? [] }
+
+        static func collection(_ id: String) -> Self {
+            Self(
+                members: """
+                    SELECT item_id AS member FROM collection_items WHERE collection_id = ?
+                    """,
+                column: "items.id", id: id,
+                probe: """
+                    EXISTS (SELECT 1 FROM collection_items c
+                            WHERE c.item_id = items.id AND c.collection_id = ?)
+                    """)
+        }
+
+        static func tag(_ id: String) -> Self {
+            Self(
+                members: "SELECT item_id AS member FROM item_tags WHERE tag_id = ?",
+                column: "items.id", id: id,
+                probe: """
+                    EXISTS (SELECT 1 FROM item_tags t
+                            WHERE t.item_id = items.id AND t.tag_id = ?)
+                    """)
+        }
+
+        /// The items with a date in `column` (`trashed_at`, `hidden_at`).
+        static func dated(_ column: String) -> Self {
+            Self(
+                members: "SELECT rid AS member FROM items WHERE \(column) IS NOT NULL",
+                column: "items.rid")
+        }
+    }
+
+    /// Up to how many items a part is read whole for the first page of an order. A larger one
+    /// has some on nearly every stretch of the library, which is then walked in that order and
+    /// left at the page's end.
+    static let smallPart = 2000
+
+    /// The parts `filter` names whose items it admits only: its collections and its tags.
+    private static func named(_ filter: ItemFilter) -> [NamedPart] {
+        filter.collections.sorted().map { .collection($0.rawValue) }
+            + filter.tags.sorted().map { .tag($0.rawValue) }
+    }
+
+    /// The smallest part `filter` names, and whether it is small; nil when it names none.
+    private static func smallestPart(_ db: Database, _ filter: ItemFilter) throws -> (
+        part: NamedPart, isSmall: Bool
+    )? {
+        var candidates = named(filter)
+        if filter.scope == .trash { candidates.append(.dated("trashed_at")) }
+        if filter.scope == .hidden { candidates.append(.dated("hidden_at")) }
+        var smallest: (part: NamedPart, count: Int)?
+        for part in candidates {
+            // Counted no further than it matters.
+            let count =
+                try Int.fetchOne(
+                    db,
+                    sql: "SELECT COUNT(*) FROM (\(part.members) LIMIT \(smallPart + 1))",
+                    arguments: part.arguments) ?? 0
+            if count < smallest?.count ?? .max { smallest = (part, count) }
+        }
+        return smallest.map { ($0.part, $0.count <= smallPart) }
+    }
+
+    /// The items `filter` admits, for a read of all of them.
+    static func matching(_ db: Database, _ filter: ItemFilter) throws -> Matching {
+        matching(filter, from: try smallestPart(db, filter)?.part)
+    }
+
+    /// The same, where SQLite starts from the items of `start`, so that reading a collection costs
+    /// what is in it and not what is in the library.
+    private static func matching(_ filter: ItemFilter, from start: NamedPart?) -> Matching {
         var parts: [String]
         var arguments = StatementArguments()
         switch filter.scope {
@@ -456,18 +553,9 @@ extension LibraryStore {
             arguments += [batch.rawValue]
         }
         // Every collection and every tag must hold: one condition for each distinct id.
-        for collection in filter.collections.sorted() {
-            parts.append(
-                """
-                EXISTS (SELECT 1 FROM collection_items c
-                        WHERE c.item_id = items.id AND c.collection_id = ?)
-                """)
-            arguments += [collection.rawValue]
-        }
-        for tag in filter.tags.sorted() {
-            parts.append(
-                "EXISTS (SELECT 1 FROM item_tags t WHERE t.item_id = items.id AND t.tag_id = ?)")
-            arguments += [tag.rawValue]
+        for part in named(filter) where part != start {
+            if let probe = part.probe { parts.append(probe) }
+            arguments += part.arguments
         }
         if filter.untagged {
             parts.append("NOT EXISTS (SELECT 1 FROM item_tags t WHERE t.item_id = items.id)")
@@ -498,7 +586,13 @@ extension LibraryStore {
             parts.append("added_at < ?")
             arguments += [before.millis]
         }
-        return (parts.joined(separator: " AND "), arguments)
+        let clause = parts.joined(separator: " AND ")
+        guard let start else {
+            return Matching(source: "items", clause: clause, arguments: arguments)
+        }
+        return Matching(
+            source: "(\(start.members)) AS part CROSS JOIN items ON \(start.column) = part.member",
+            clause: clause, arguments: start.arguments + arguments)
     }
 
     /// Turns user text into a safe FTS5 query: every phrase must be found in the item, in any

@@ -95,11 +95,14 @@ public struct BoardDraft {
             let name = try String.fetchOne(
                 db, sql: "SELECT name FROM collections WHERE id = ?", arguments: [id.rawValue])
         else { return nil }
-        let (clause, arguments) = LibraryStore.whereClause(
-            for: ItemFilter(scope: .library, collections: [id]))
+        let matching = try LibraryStore.matching(
+            db, ItemFilter(scope: .library, collections: [id]))
         let items = try String.fetchAll(
-            db, sql: "SELECT id FROM items WHERE \(clause) ORDER BY added_at DESC, id DESC",
-            arguments: arguments)
+            db,
+            sql: """
+                SELECT id FROM \(matching.source) WHERE \(matching.clause)
+                ORDER BY added_at DESC, id DESC
+                """, arguments: matching.arguments)
         return (name, items.map(ItemID.init(unchecked:)))
     }
 
