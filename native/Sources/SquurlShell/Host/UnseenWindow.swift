@@ -1,0 +1,59 @@
+import AppKit
+
+/// A window for the runs that must not disturb the person at the Mac (`--smoke`, `--pictures`):
+/// ordered in, so its page draws and hears events as a person's does, and never seen. It is clear,
+/// takes no mouse, stays out of Mission Control, and touches the outermost screen by one point of
+/// its corner. It must touch one: AppKit gives a view on no screen no frames, and WebKit stops a
+/// page whose window is on none.
+///
+/// The app is an accessory (main.swift), which becomes active only when it asks, and it must not
+/// ask: every menu action calls `ShellHost.showWindow` first, which does nothing here. Until it
+/// did, the smoke check's first menu action took the keyboard from the person for the whole run.
+@MainActor
+enum UnseenWindow {
+    /// Before the window is ordered in.
+    static func hide(_ window: NSWindow, size: NSSize? = nil) {
+        (window as? ShellWindow)?.staysWherePut = true
+        window.alphaValue = 0
+        window.ignoresMouseEvents = true
+        window.hasShadow = false
+        window.collectionBehavior = [.transient, .ignoresCycle]
+        window.setFrame(
+            NSRect(
+                origin: corner(of: NSScreen.screens.map(\.frame)),
+                size: size ?? window.frame.size), display: false)
+    }
+
+    /// Where a window's bottom left goes to be past every screen but for one point: the top right
+    /// of the screen furthest up and to the right, past which no other can reach. The window may
+    /// then grow and shrink and still touch it.
+    static func corner(of screens: [CGRect]) -> CGPoint {
+        let outermost = screens.max { $0.maxX + $0.maxY < $1.maxX + $1.maxY } ?? .zero
+        return CGPoint(x: outermost.maxX - 1, y: outermost.maxY - 1)
+    }
+
+    /// Why a person could notice the app now, or nil: it is active, or a window of its own is not
+    /// clear, would take a click, or has more than its corner on a screen.
+    static func noticed(_ app: NSApplication = .shared) -> String? {
+        if app.isActive { return "the app is active" }
+        for window in app.windows where window.isVisible {
+            if window.alphaValue > 0 { return "a window is at alpha \(window.alphaValue)" }
+            if !window.ignoresMouseEvents { return "a window takes the mouse" }
+            for screen in NSScreen.screens {
+                let on = screen.frame.intersection(window.frame)
+                if on.width > 1 || on.height > 1 { return "a window is on a screen: \(on)" }
+            }
+        }
+        return nil
+    }
+}
+
+/// The main window. AppKit brings a titled window onto a screen each time it is ordered in, which
+/// is right for a person's and not for an unseen run's.
+final class ShellWindow: NSWindow {
+    var staysWherePut = false
+
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect {
+        staysWherePut ? frameRect : super.constrainFrameRect(frameRect, to: screen)
+    }
+}

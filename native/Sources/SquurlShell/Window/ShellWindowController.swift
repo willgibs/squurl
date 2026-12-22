@@ -77,7 +77,7 @@ final class ShellWindowController: NSObject, NSWindowDelegate {
         self.vibrancy = vibrancy
         self.placement = placement
         self.placementFile = placementFile
-        window = NSWindow(
+        window = ShellWindow(
             contentRect: NSRect(origin: .zero, size: ShellChrome.defaultContentSize),
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
             backing: .buffered, defer: false)

@@ -2,8 +2,8 @@ import AppKit
 import SquurlShell
 
 // Top-level code in main.swift runs on the main actor. The global keeps the delegate alive.
-// `--smoke` runs the headless smoke check and exits with its result (see ShellSmoke); it runs as
-// an accessory app so it neither takes focus nor shows in the Dock.
+// `--smoke` runs the smoke check and exits with its result (see ShellSmoke); it runs as an accessory
+// app, not in the Dock, and its window is never seen and never activates it (UnseenWindow).
 
 // First of all, so a SIGTERM or SIGINT during launch quits as Quit does instead of killing the
 // app. The handler runs from the main queue, which drains only once the app runs, by which time
@@ -53,7 +53,12 @@ let quiet = smoke || offScreen || bench != nil
 // its own.
 let paths: ServicePaths? = smoke || bench != nil ? nil : ServicePaths.standard()
 let claim = paths.map { SingleInstance.claim($0.socket) }
-if offScreen || bench != nil { NSApplication.shared.setActivationPolicy(.accessory) }
+// An accessory app becomes active when it asks, and AppKit asks for it when a file is opened with it
+// (smoke-debug.sh does that). A prohibited one cannot, but the system then keeps its window out of
+// the window list, where its page would not draw: for the copies whose window is never shown at all.
+let policy: NSApplication.ActivationPolicy =
+    !quiet ? .regular : offScreen && pictures == nil ? .prohibited : .accessory
+if quiet { NSApplication.shared.setActivationPolicy(policy) }
 if let paths, case .handOver = claim {
     SingleInstance.handOver(paths.socket)
     exit(0)
@@ -63,5 +68,5 @@ let appDelegate = AppDelegate(
     pictures: pictures, paths: paths, claim: claim)
 delegate = appDelegate
 NSApplication.shared.delegate = appDelegate
-NSApplication.shared.setActivationPolicy(quiet ? .accessory : .regular)
+NSApplication.shared.setActivationPolicy(policy)
 NSApplication.shared.run()

@@ -9,11 +9,11 @@ import WebKit
 /// in Light and Dark at three widths, plus contact sheets and `MISSING.txt`.
 ///
 /// Nothing reaches the screen. The window is put in the window list (so the web view's display
-/// link runs and the core's events reach the page) at alpha 0, ignoring the mouse and far off every
-/// screen, behind every other window; the app is an accessory that never takes the focus. Pictures
-/// come from the web view's own snapshot. The page is driven from inside: the menu bar's commands
-/// and the shell's events through the bridge's own delivery, DOM clicks and key events, never a
-/// posted event.
+/// link runs and the core's events reach the page) clear, without the mouse and past the edge of
+/// every screen, behind every other window (`UnseenWindow`); the app is an accessory that never
+/// takes the focus. Pictures come from the web view's own snapshot. The page is driven from inside: the menu
+/// bar's commands and the shell's events through the bridge's own delivery, DOM clicks and key
+/// events, never a posted event.
 @MainActor
 public enum ShellPictures {
     /// Whether a debug build was given its support folder (SQUURL_SUPPORT): the run never opens
@@ -70,7 +70,9 @@ public enum ShellPictures {
         }
         try? FileManager.default.removeItem(at: seedFile)
 
-        hide(window)
+        // In the window list, so the page runs as it does for a person, but never seen.
+        UnseenWindow.hide(window, size: NSSize(width: 1200, height: 800))
+        window.orderBack(nil)
         var walk = Walk(webView: webView, window: window, folder: folder)
         if let only = ProcessInfo.processInfo.environment["SQUURL_PICTURES_ONLY"] {
             walk.missing.append("only the pictures matching \(only) were asked for")
@@ -125,15 +127,6 @@ public enum ShellPictures {
         return !walk.taken.isEmpty
     }
 
-    /// In the window list, so the page runs as it does for a person, but never seen.
-    private static func hide(_ window: NSWindow) {
-        window.alphaValue = 0
-        window.ignoresMouseEvents = true
-        window.hasShadow = false
-        window.setFrame(NSRect(x: -40000, y: -40000, width: 1200, height: 800), display: false)
-        window.orderBack(nil)
-    }
-
     /// Deletes the library's copy of `source` (found by its bytes), as a file lost from the
     /// library folder would be. The smoke check's removed file uses it too.
     static func removeOriginal(matching source: URL, in library: URL) -> Bool {
@@ -175,10 +168,9 @@ public enum ShellPictures {
                 NSApplication.shared.appearance = NSAppearance(named: appearance)
                 window.appearance = NSAppearance(named: appearance)
                 for width in widths {
-                    var frame = window.frameRect(
+                    let frame = window.frameRect(
                         forContentRect: NSRect(origin: .zero, size: width.size))
-                    frame.origin = NSPoint(x: -40000, y: -40000)
-                    window.setFrame(frame, display: true)
+                    UnseenWindow.hide(window, size: frame.size)
                     for (state, body) in list {
                         let name = "\(state)-\(look)-\(width.name)"
                         if let only, name.firstMatch(of: only) == nil { continue }

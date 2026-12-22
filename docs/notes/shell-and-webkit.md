@@ -3,7 +3,7 @@
 ## WebKit inside the app
 - WKWebView paints a document white until a stylesheet or `<meta name="color-scheme">` declares `color-scheme`, even under a dark app appearance. `underPageBackgroundColor` is resolved once when set; the shell sets it again in `viewDidChangeEffectiveAppearance`.
 - `requestAnimationFrame` runs at 60 Hz on a 120 Hz display unless `PreferPageRenderingUpdatesNear60FPSEnabled` is switched off through the private feature call.
-- The web view's display link stops when the window is ordered out or the app hidden, not at alpha 0 nor off screen. An `--off-screen` copy lays the page out but never fires rAF and never delivers a `bridge.emit` to the page.
+- The web view's display link stops when the window is ordered out, the app hidden, or the window on no screen at all; not at alpha 0, nor while one point of it is on a screen. AppKit pulls a titled window back onto a screen as it is ordered in (`ShellWindow`). An `--off-screen` copy lays the page out but never fires rAF and never delivers a `bridge.emit` to the page.
 - At launch the window is ordered in at alpha 0 and made opaque on `shell.firstFrame`, a failed first load or 2 s (`WindowReveal`): a check must not take `isVisible` for seen, and an `--off-screen` copy logs `window shown: …` instead.
 - A one-step resize (`setFrame(_:display: true)`, tiling, a zoom's end) returns in about 1 ms while the page needs several ms to lay out the new size: WebKit does not wait for that frame, so the window can show one frame of the page's old layers at the new size. The smoke check's detail prints both times.
 - `takeSnapshot` with `afterScreenUpdates = false` works in a never-shown window: page pixels can be probed without the screen.
@@ -22,11 +22,12 @@
 - A Debug Xcode app keeps its code in `Contents/MacOS/Squurl.debug.dylib`; Swift literals of 15 bytes or fewer are packed into instructions, so a binary grep needs a `StaticString`.
 
 ## Smoke and checks
+- A run nobody asked to see must be invisible and never active: `--smoke` and `--pictures` order a clear window in past the screens' edge (`UnseenWindow`), an `--off-screen` copy never orders one in and is `.prohibited`. An accessory app still becomes active when `showWindow` (every menu action) or an opened file asks. To check from outside: `CGWindowListCopyWindowInfo` for its windows, `SETFRONT` lines of `launchservicesd` in the system log for the front app.
 - A check that launches the app while a person works runs the Debug app with `--off-screen`; `--smoke` uses `ServicePaths.temporary`, never the real folders. Smoke's effects go through fake `HostEffects` installed before `host.start`.
 - Distributed notifications reach every process of the user: compare support folders after `realpath`.
 - A probe under `set -euo pipefail` dies on a failing `$(...)` or a `grep -q` SIGPIPE: add `|| true`.
 - The first launch of a fresh build waits on the system's scan: key a launch check to something `main.swift` does, never a sleep.
-- `just pictures` keeps the page fully alive without the screen: the window is ordered in (behind everything) at alpha 0, off every screen, so rAF and `bridge.emit` run; the page drives itself with `squurlBridge._deliver` (menu commands, `shell.showItem`, `shell.settings`). The toolbar's Add opens a real NSOpenPanel: never click it from a script.
+- `just pictures` keeps the page fully alive without the screen: the window is ordered in (behind everything) at alpha 0, touching a screen by one point, so rAF and `bridge.emit` run; the page drives itself with `squurlBridge._deliver` (menu commands, `shell.showItem`, `shell.settings`). The toolbar's Add opens a real NSOpenPanel: never click it from a script.
 
 ## Menu keys
 - AppKit gives every standard-selector NSMenuItem (Cut, Hide, Quit, Minimize…) an `image` of its own on macOS 26; a test that expects `image == nil` must look only at the app's own items.
