@@ -244,3 +244,43 @@ test("with a Like chip too, Most alike rules the Order and the color narrows it"
   );
   await expect(menu.getByRole("menuitemradio", { name: "Closest Color" })).toHaveCount(0);
 });
+
+/** A color the mock reads in one of the unread story's two pictures. */
+const UNREAD = "33CCE5";
+/** Searches the unread story for it: nothing is read yet, so nothing is found. */
+async function searchUnread(page: Page): Promise<void> {
+  await open(page, "unread");
+  await input(page).fill(`color:${UNREAD}`);
+  await page.keyboard.press("Enter");
+  await expect(chip(page)).toHaveText(`Color ${UNREAD}`);
+  await expect.poll(() => shown(page)).toEqual([]);
+}
+const finishReading = (page: Page) =>
+  page.evaluate(() => window.__colorMock?.library.finishAnalysis().length);
+
+test("a picture whose colors are read while its color is searched comes into the grid", async ({
+  page,
+}) => {
+  await searchUnread(page);
+  expect(await finishReading(page)).toBe(2);
+  const want = await answer(page, { color: hexNumber(`#${UNREAD}`) }, "nearest_color");
+  expect(want).toHaveLength(1);
+  await expect.poll(() => shown(page)).toEqual(want);
+});
+
+test("the palette's count follows a color read, and a picture trashed, while it is open", async ({
+  page,
+}) => {
+  await searchUnread(page);
+  await page.keyboard.press("ControlOrMeta+k");
+  const run = page.getByRole("option", { name: /^Show [\d,]+ items? in the library/ });
+  await expect(run).toHaveText(/^Show 0 items/);
+  await finishReading(page);
+  await expect(run).toHaveText(/^Show 1 item /);
+  const [id] = await answer(page, { color: hexNumber(`#${UNREAD}`) }, "nearest_color");
+  await page.evaluate(
+    (id) => window.__colorMock?.client.call("items.trash", { ids: [id as never] }),
+    id,
+  );
+  await expect(run).toHaveText(/^Show 0 items/);
+});

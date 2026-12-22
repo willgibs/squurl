@@ -91,7 +91,12 @@ public final class Core: Sendable {
         self.announcer = announcer
         self.analysisAnnouncer = analysisAnnouncer
         self.analysis = AnalysisWorker(store: store, configuration: analysis, log: log) { id in
-            if let ready = analysisAnnouncer.note(id) { announcer.analysisReady(ready) }
+            if let ready = analysisAnnouncer.note(id) { return announcer.analysisReady(ready) }
+            guard id != nil else { return }
+            Task {
+                try? await Task.sleep(for: AnalysisAnnouncer.gathering)
+                if let ready = analysisAnnouncer.overdue() { announcer.analysisReady(ready) }
+            }
         }
         announcer.start(core: self)
         if let opened = store.takeOpeningExpiry() { logRefusedRemovals(opened.refusedRemovals) }

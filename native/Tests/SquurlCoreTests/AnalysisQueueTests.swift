@@ -280,6 +280,36 @@ extension Harness {
         #expect(announcer.flush() == nil)
     }
 
+    /// A picture read is announced (a search by its color shows it) while the next one's reading
+    /// still runs, which can take as long as a reading may.
+    @Test func aReadingIsAnnouncedWithoutWaitingForTheNext() async throws {
+        let first = Mutex<String?>(nil)
+        let analyzer = RecordingAnalyzer(delay: .zero) { id in
+            if first.withLock({ $0 }) != id { try await Task.sleep(for: .seconds(20)) }
+            return .done(AnalysisResult(text: "", textMethod: "fake/v1"))
+        }
+        let pause = PauseSwitch()
+        pause.on.withLock { $0 = true }
+        let h = try Harness(analysis: analysisConfiguration(analyzer, pause: pause))
+        try await h.core.start()
+        let app = try await h.session()
+        var events = app.events.makeAsyncIterator()
+        let ids = try await h.addPictures(2, app)
+        first.withLock { $0 = ids[1] }
+        #expect(await h.core.waitUntilIngestIdle(timeout: .seconds(300)))
+        pause.on.withLock { $0 = false }
+        var announced: [String]?
+        while announced == nil, let data = await events.next() {
+            let event = try JSONSerialization.jsonObject(with: data) as? [String: Any] ?? [:]
+            if event["event"] as? String == "analysis.ready" {
+                announced = event["itemIds"] as? [String]
+            }
+        }
+        #expect(announced == [ids[1]])
+        #expect(analyzer.running == 1)
+        await h.core.stop()
+    }
+
     /// Decision 10 on the Swift core: a pure black and a pure white picture each have one
     /// palette entry, the whole picture.
     @Test func aFlatPictureHasOnePaletteEntry() async throws {

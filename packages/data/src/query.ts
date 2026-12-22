@@ -82,6 +82,9 @@ export function affectsQuery(filter: ItemFilter, entities: readonly ChangeEntity
     }
     // Words match tag names, and a renamed tag changes only its own row.
     if ((e === "item_text" || e === "tag") && filter.text) return true;
+    // A picture's reading (`analysis.ready`) comes as its text, its colors with it: until then the
+    // core finds it by none, so a search by color gains it now. (0 is a color: black.)
+    if (e === "item_text" && filter.color !== undefined) return true;
   }
   return false;
 }
@@ -352,6 +355,18 @@ export class ItemQuery {
     this.cancelRetry?.();
     this.cancelRetry = null;
     this.listeners.clear();
+  }
+}
+
+/**
+ * A search's total alone, kept as the core has it: read, refreshed and compared as the grid's rows
+ * are, so a count shown beside a search changes when that search's rows would.
+ */
+export class ItemCount extends ItemQuery {
+  protected override async fetchPage(): Promise<ItemsQueryResult> {
+    const { filter } = this.query;
+    const { total } = await this.client.call("items.query", { filter, limit: 1 });
+    return { rows: [], total, cursor: null };
   }
 }
 
