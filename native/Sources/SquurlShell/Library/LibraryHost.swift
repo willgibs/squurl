@@ -28,8 +28,9 @@ public final class LibraryHost: Sendable {
     /// A failed open is written to the log with its step and reason (public) and the library's
     /// path and the error's own description (private: either can hold the path).
     /// When nothing was at `url` and making a library there failed, the error is wrapped in
-    /// `LibraryNotCreated`.
-    public static func open(at url: URL) async throws -> LibraryHost {
+    /// `LibraryNotCreated`. `reading` holds the reading of pictures until it is let go (the smoke
+    /// run's).
+    public static func open(at url: URL, reading: HeldReading? = nil) async throws -> LibraryHost {
         let creating = !FileManager.default.fileExists(atPath: url.path(percentEncoded: false))
         let store: LibraryStore
         do {
@@ -43,7 +44,8 @@ public final class LibraryHost: Sendable {
             )
             throw creating ? LibraryNotCreated(underlying: error) : error
         }
-        let core = Core(store: store) { message in
+        let analysis = reading?.configuration ?? AnalysisConfiguration()
+        let core = Core(store: store, analysis: analysis) { message in
             Self.log.error("core: \(message, privacy: .public)")
         }
         do { try await core.start() } catch {

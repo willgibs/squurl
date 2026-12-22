@@ -259,8 +259,8 @@ export class LibraryStore {
 
   private onAnalysisReady(event: AnalysisReadyEvent): void {
     // Analysis (palette, text in a picture) is derived and not in the change feed, as media is:
-    // these records are refetched as for a change to them. A search by text may now match them;
-    // the row itself (size, colour, image) is unchanged, so no image reloads.
+    // these records are refetched as for a change to them. A search by text or by color may now
+    // match them; the row itself (size, colour, image) is unchanged, so no image reloads.
     const change: ItemChange = {
       itemIds: event.itemIds,
       truncated: event.truncated,

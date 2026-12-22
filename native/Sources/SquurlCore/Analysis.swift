@@ -343,10 +343,14 @@ final class Wakeup: Sendable {
     }
 }
 
-/// Gathers finished analyses into `analysis.ready`, exactly as `MediaAnnouncer` gathers ingest's
-/// events: at most 1000 ids, sent at 1000 or a quarter second after the first, and whatever has
-/// gathered when the queue goes idle or pauses.
+/// Gathers finished analyses into `analysis.ready`, as `MediaAnnouncer` gathers ingest's events: at
+/// most 1000 ids, sent at 1000 or a quarter second after the first, and whatever has gathered when
+/// the queue goes idle or pauses. Pictures are read one at a time and the next may take as long as
+/// a reading may (`itemLimit`), so the quarter second does not wait for it: `overdue`.
 final class AnalysisAnnouncer: Sendable {
+    /// How long a finished item may wait for others.
+    static let gathering = Duration.milliseconds(250)
+
     private struct Gathered {
         var ids: [ItemID] = []
         var seen = Set<ItemID>()
@@ -370,11 +374,21 @@ final class AnalysisAnnouncer: Sendable {
             if g.seen.insert(id).inserted { g.ids.append(id) }
             if g.since == nil { g.since = .now }
             if let since = g.since,
-                g.ids.count >= 1000 || ContinuousClock.now - since > .milliseconds(250)
+                g.ids.count >= 1000 || ContinuousClock.now - since > Self.gathering
             {
                 return g.take()
             }
             return nil
+        }
+    }
+
+    /// What has gathered for the whole quarter second, for the one who noted it and then waited.
+    func overdue() -> API.AnalysisReadyEvent? {
+        gathered.withLock { g in
+            guard let since = g.since, ContinuousClock.now - since >= Self.gathering else {
+                return nil
+            }
+            return g.take()
         }
     }
 

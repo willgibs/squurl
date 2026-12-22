@@ -949,6 +949,7 @@ export function Shell({
         <IntakeLayer intake={intake} starting={starting} />
         <ShellPalette
           client={client}
+          store={store}
           snap={snap}
           mediaOf={mediaOf}
           openItem={openSave}

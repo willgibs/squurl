@@ -151,7 +151,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         var copies: LibraryCopies?
         var failures: LibraryFailureCommands?
         if case .library(let url) = choice {
-            let library = Task { try await LibraryHost.open(at: url) }
+            let reading = smoke ? ShellSmoke.reading : nil
+            let library = Task { try await LibraryHost.open(at: url, reading: reading) }
             self.library = library
             copies = LibraryCopies(url: url, library: library)
             failures = LibraryFailureCommands(library: library) { [weak self] in self?.relaunch() }

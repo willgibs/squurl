@@ -165,6 +165,9 @@ type Story = StoryObj<typeof ColorStory>;
 /** The library with no condition (for the tests). */
 export const Plain: Story = { args: {}, tags: ["no-snap"] };
 
+/** Two pictures not read yet, until a test calls `library.finishAnalysis()`. */
+export const Unread: Story = { args: { unread: true }, tags: ["no-snap"] };
+
 /** A "Like" chip and a Color chip (for the tests). */
 export const LikeAndColor: Story = { args: { chip: true, like: true }, tags: ["no-snap"] };
 

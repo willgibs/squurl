@@ -9,6 +9,8 @@ import {
   choose,
   complete,
   conditionsFilter,
+  ItemCount,
+  type LibraryStore,
   likeOf,
   removeCondition,
   removeLabel,
@@ -36,6 +38,8 @@ export interface PaletteSearchState {
 }
 
 export interface PaletteConditionsProps {
+  /** Says when items change, for the search's total. */
+  store: LibraryStore | null;
   /** The toolbar's search, carried in at each opening. */
   search: PaletteSearchState;
   /** What the toolbar's chips are drawn from: the palette draws the same ones. */
@@ -65,7 +69,7 @@ export function usePaletteConditions(client: CoreClient, open: boolean, p: Palet
       setConds(p.search.conditions);
     }
   }
-  const { chipContext: ctx, onRunSearch } = p;
+  const { store, chipContext: ctx, onRunSearch } = p;
   const catalog = ctx.catalog;
   const typed = typedForm(words);
   const offered = typed ? choices(typed, catalog) : [];
@@ -86,8 +90,9 @@ export function usePaletteConditions(client: CoreClient, open: boolean, p: Palet
   // "More like this" is no filter: its search is the nearest pictures (`items.similar`), so an
   // `items.query` of the other chips would count the whole place.
   const like = likeOf(conds) !== null;
-  // The total of the search as it stands in the palette, asked once typing pauses. Only with
-  // chips: with words alone the palette is as it was, its first row the first save.
+  // The total of the search as it stands in the palette, asked once typing pauses and again when
+  // items change (a picture's colors are read after it is saved), as the grid asks for its rows.
+  // Only with chips: with words alone the palette is as it was, its first row the first save.
   const query = useMemo(() => {
     if (!started || !chipped || unread || like) return null;
     const chips = conds.filter((c) => c.type !== "kinds");
@@ -103,31 +108,23 @@ export function usePaletteConditions(client: CoreClient, open: boolean, p: Palet
   const [count, setCount] = useState<{ key: string; total: number } | null>(null);
   useEffect(() => {
     if (!open || !query) return;
-    let asked = 0;
-    let due: ReturnType<typeof setTimeout> | undefined;
-    const ask = () => {
-      due = undefined;
-      const n = ++asked;
-      client.call("items.query", { ...query, limit: 1 }).then(
-        (r) => n === asked && setCount({ key, total: r.total }),
-        () => {},
-      );
-    };
-    const soon = () => {
-      due ??= setTimeout(ask, DEBOUNCE_MS);
-    };
-    soon();
-    // While the palette is open the answer moves on: a save arrives, and a picture's colors and text
-    // are read some time after it, so a count asked too early would stay at what was read by then.
-    const off = client.subscribe((e) => {
-      if (e.event === "changes" || e.event === "analysis.ready") soon();
+    const live = new ItemCount(client, query);
+    const left = new AbortController();
+    const show = () => setCount({ key, total: live.total });
+    const t = setTimeout(() => {
+      live.page(null, left.signal).then(show, () => {});
+    }, DEBOUNCE_MS);
+    live.subscribe(show);
+    const off = store?.onItemsChanged((change) => {
+      if (live.affectedBy(change.entities)) void live.refresh();
     });
     return () => {
-      asked++;
-      clearTimeout(due);
-      off();
+      left.abort();
+      clearTimeout(t);
+      off?.();
+      live.dispose();
     };
-  }, [client, open, query, key]);
+  }, [client, store, open, query, key]);
   const total = count?.key === key ? count.total : null;
 
   const removeLast = useCallback(() => {
