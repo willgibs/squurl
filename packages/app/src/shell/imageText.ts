@@ -47,10 +47,29 @@ export function stopsByLines(text: string): boolean {
 }
 
 /**
- * "Read as Japanese and English" when the text was read in more than one language; null for one
- * or none. Names come from `Intl.DisplayNames` in English; a tag it cannot name is left out.
+ * The least text whose languages are named, in Latin-sized characters. Below it the recognizer
+ * hedges: three short words of a camera's label read as "Turkish and Danish", and lists of
+ * brands and ingredients up to some 50 letters as two languages neither of which they are in.
  */
-export function languagesLine(languages: readonly string[]): string | null {
+export const NAMES_FROM = 60;
+
+/** Kana, Han, Hangul and Thai say which language they are in with a few characters. */
+const TELLING = /[\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Han}\p{sc=Hangul}\p{sc=Thai}]/u;
+
+/** How much there is to tell a language by: letters only, a telling one counted as four. */
+function evidence(text: string): number {
+  let n = 0;
+  for (const c of text) if (/\p{L}/u.test(c)) n += TELLING.test(c) ? 4 : 1;
+  return n;
+}
+
+/**
+ * "Read as Japanese and English" when the text was read in more than one language; null for one
+ * or none, and for too little text to say. Names come from `Intl.DisplayNames` in English; a tag
+ * it cannot name is left out.
+ */
+export function languagesLine(languages: readonly string[], text: string): string | null {
+  if (evidence(text) < NAMES_FROM) return null;
   const names = new Intl.DisplayNames(["en"], { type: "language", fallback: "none" });
   const named: string[] = [];
   for (const tag of languages) {

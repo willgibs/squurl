@@ -28,7 +28,9 @@ test("the caption is on the card found only by its picture's text, and goes with
     "aria-description",
     /^Text in the picture: “HARBOR 26 summer festival on the quay”$/,
   );
-  await expect(captioned(page).locator(".sq-card-source")).toContainText("Text in the picture:");
+  // What is drawn is the quote alone, the found word marked.
+  await expect(captioned(page).locator(".sq-card-source mark")).toHaveText("HARBOR");
+  await expect(captioned(page).locator(".sq-card-source")).not.toContainText("Text in");
   // The cards found by their titles carry none.
   for (const title of ["Harbor at dusk", "Harbor lights, study"]) {
     await expect(page.getByRole("option", { name: new RegExp(title) })).not.toHaveAttribute(
@@ -43,6 +45,37 @@ test("the caption is on the card found only by its picture's text, and goes with
   await toolbar(page).fill("");
   await expect(captioned(page)).toHaveCount(0);
   await expect(page.locator(".sq-grid-card .sq-card-source:not(.sq-grid-caption)")).toHaveCount(0);
+});
+
+test("the found word shows on every small card, wherever it stands in the text", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 720, height: 800 });
+  await open(page, "picture-text-cut");
+  await expect(captioned(page)).toHaveCount(4);
+  const outside = () =>
+    captioned(page).evaluateAll((cards) =>
+      cards.flatMap((card) => {
+        const quote = card.querySelector(".sq-card-quote") as HTMLElement;
+        const mark = quote.querySelector("mark");
+        const box = quote.getBoundingClientRect();
+        const at = mark?.getBoundingClientRect();
+        // Where the mark starts is what must be in view: a word wider than the card loses its end.
+        const rtl = quote.querySelector("bdi")?.getAttribute("dir") === "rtl";
+        const starts = at && (rtl ? at.right : at.left);
+        const whole = at && (at.width > box.width - 30 || at.right <= box.right + 0.5);
+        return starts !== undefined && starts >= box.left && starts < box.right - 8 && whole
+          ? []
+          : [quote.textContent];
+      }),
+    );
+  await expect.poll(outside).toEqual([]);
+  // A wider window draws wider cards, and the quote is cut to them again.
+  const said = () => captioned(page).locator(".sq-card-quote").allTextContents();
+  const narrow = await said();
+  await page.setViewportSize({ width: 1600, height: 800 });
+  await expect.poll(said).not.toEqual(narrow);
+  await expect.poll(outside).toEqual([]);
 });
 
 test("an answer for words that have changed is dropped", async ({ page }) => {

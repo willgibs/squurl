@@ -44,6 +44,8 @@ interface Setup {
   palette?: boolean;
   /** Typed in the palette once it is open, and the row it waits for (its title's start). */
   typed?: { text: string; until: string };
+  /** Small cards, the narrowest the grid draws. */
+  small?: boolean;
 }
 interface Ids {
   tag(name: string): Promise<Condition>;
@@ -70,6 +72,7 @@ function SearchPaletteStory({
   start,
   palette,
   typed,
+  small,
 }: Setup): ReactElement {
   const [env, setEnv] = useState<{
     client: CoreClient;
@@ -139,7 +142,10 @@ function SearchPaletteStory({
       setEnv({
         client,
         initial: await start(ids),
-        host: { mediaUrl: storyMediaUrl, preferences: storyPreferences({}) },
+        host: {
+          mediaUrl: storyMediaUrl,
+          preferences: storyPreferences(small ? { "grid.cardSize": '"small"' } : {}),
+        },
       });
     })();
   }, []);
@@ -206,6 +212,21 @@ export const PictureTextHostile: Story = {
   args: {
     titles: ["Harbor at dusk"],
     readings: [HOSTILE_READING],
+    start: () => ({ search: "harbor" }),
+  },
+};
+
+/** The found word late in a long text, after a word wider than any card, among right-to-left
+ * and Japanese words: every small card still shows it, marked. */
+export const PictureTextCut: Story = {
+  args: {
+    small: true,
+    readings: [
+      "Three aspherical elements and a coating tuned by hand, so the lamps of the old harbor",
+      `Die alte Harbor${"schifffahrtsgesellschaft".repeat(3)} liegt am Kai`,
+      "نفتح كل يوم من الصباح حتى المساء بجانب Harbor في السوق القديم",
+      "本日は閉店しました。またのご来店をお待ちしております。 harbor 営業時間は午前九時から",
+    ],
     start: () => ({ search: "harbor" }),
   },
 };

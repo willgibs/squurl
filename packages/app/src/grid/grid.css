@@ -241,6 +241,20 @@
   }
 }
 
+/* The words read in a picture, quoted: PictureCaption.tsx cuts them to the card. The found ones
+ * are the ones in full ink and weight. */
+@layer components {
+  .sq-card-source > .sq-card-quote {
+    min-width: 0;
+    color: var(--sq-text-on-glass-muted);
+  }
+  .sq-card-quote mark {
+    background: none;
+    color: var(--sq-text-on-glass);
+    font-weight: var(--sq-weight-semibold);
+  }
+}
+
 /*
  * A card's hover caption (the Trash's days left, board R11-1 w1): the source chip above,
  * shown on hover or keyboard focus and never at rest. Its blur is off while it
