@@ -247,7 +247,7 @@ test("a menu taller than the window scrolls, and every item is reachable by key 
 }) => {
   await page.setViewportSize({ width: 1000, height: 260 });
   await openStory(page, "app-link-address--menu-found-on-a-page");
-  const menu = page.getByRole("menu");
+  const menu = page.getByRole("menu", { name: "1 selected item" });
   const items = menu.getByRole("menuitem");
   await expect(items.first()).toBeVisible();
   // The menu settles first (its entrance, then its place and height from the space left): an
@@ -274,8 +274,19 @@ test("a menu taller than the window scrolls, and every item is reachable by key 
   await page.keyboard.press("Home");
   await expect(items.first()).toHaveAttribute("data-highlighted", "");
   await expect(items.first()).toBeInViewport({ ratio: 1 });
-  // By pointer: the wheel scrolls the menu, and the last item takes the pointer.
-  await menu.hover();
+  // By pointer: the wheel scrolls the menu, and the last item takes the pointer. The pointer rests
+  // where Add to Collection is neither before the scroll nor after it: resting on that row opens its
+  // own menu, which in a window this small covers the last item.
+  const y = await menu.evaluate((m) => {
+    const top = m.getBoundingClientRect().top;
+    const row = m.querySelector("[aria-haspopup]")?.getBoundingClientRect();
+    const end = m.scrollHeight - m.clientHeight;
+    const clear = (at: number) => !row || at < row.top - top - 4 || at > row.bottom - top + 4;
+    for (let at = 12; at < m.clientHeight - 12; at += 4)
+      if (clear(at) && clear(at + end)) return at;
+    throw new Error("Add to Collection passes under every place in the menu");
+  });
+  await menu.hover({ position: { x: 40, y } });
   await page.mouse.wheel(0, 2000);
   await expect(last).toBeInViewport({ ratio: 1 });
   await last.hover();
