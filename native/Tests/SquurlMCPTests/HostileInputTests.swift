@@ -9,6 +9,44 @@ import Testing
 @Suite struct HostileInputTests {
     func harness(_ link: FakeLink = FakeLink()) -> Harness { Harness(link: { _ in link }) }
 
+    /// What a client sends when a text was cut inside an emoji (`JSON.stringify` writes the half as
+    /// an escape), and its like: the call that sent it hears why, and what to do.
+    @Test(arguments: [
+        (#""half \ud83d""#, "half of a character"), (#""\ude00\ud83d""#, "half of a character"),
+        (#""\\\ud83d""#, "half of a character"), ("\"a\tb\"", "control character"),
+        ("\"a\0b\"", "zero byte"), (#""\\ud83d \q""#, "not one JSON value"),
+        (#""\ud83d\ude00" 1"#, "not one JSON value"),
+    ])
+    func anUnreadableTextIsAParseErrorTheAgentCanActOn(text: String, words: String) async {
+        let h = harness()
+        for id in ["7", #""seven""#] {
+            let out = await h.send(
+                #"{"jsonrpc":"2.0","id":\#(id),"method":"tools/call","params":{"name":"add_items","arguments":{"inputs":[{"kind":"note","text":\#(text)}]}}}"#
+            )
+            let message = out.first?["error"]?["message"]?.string ?? ""
+            #expect(out.count == 1 && out.first?["error"]?["code"] == -32700)
+            #expect(message.contains(words), "\(message)")
+            if words != "not one JSON value" { #expect(message.contains("again")) }
+            // `1` after a value is a structure no id is taken from.
+            let certain = !text.hasSuffix(" 1")
+            #expect(out.first?["id"] == (certain ? (id == "7" ? 7 : "seven") : .null))
+        }
+        // The next message is served.
+        #expect(await h.request("tools/list")["result"]?["tools"] != nil)
+    }
+
+    @Test func bytesThatAreNotUTF8AreAParseErrorWithTheirID() {
+        let h = harness()
+        for bad: [UInt8] in [[0xFF], [0xED, 0xA0, 0xBD], [0xF0, 0x9F, 0x98]] {
+            h.server.receive(
+                Data(#"{"jsonrpc":"2.0","id":7,"method":"tools/list","params":{"x":""#.utf8)
+                    + Data(bad) + Data(#""}}"#.utf8))
+            let out = h.take().compactMap { JSON.parse($0) }
+            #expect(out.count == 1 && out.first?["id"] == 7)
+            #expect(out.first?["error"]?["message"]?.string?.contains("not valid UTF-8") == true)
+        }
+    }
+
     @Test func malformedMessages() async {
         let h = harness()
         #expect(
@@ -153,6 +191,38 @@ import Testing
         gate.continuation.yield()
         await h.server.waitUntilIdle()
         #expect(h.take().count == 1)
+    }
+
+    /// A broken message that names a request still in flight must not pass for its answer, however
+    /// that request wrote the number.
+    @Test(arguments: ["7", "7.0", "7e0"])
+    func anUnreadableMessageNeverAnswersARequestInFlight(running: String) async {
+        let gate = AsyncStream<Void>.makeStream()
+        let link = FakeLink { _, _ in
+            for await _ in gate.stream { break }
+            return ["tags": []]
+        }
+        let h = harness(link)
+        h.server.receive(
+            Data(
+                #"{"jsonrpc":"2.0","id":\#(running),"method":"tools/call","params":{"name":"list_tags","_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}}"#
+                    .utf8))
+        #expect(h.server.inFlightCount == 1)
+        for line in [
+            #"{"jsonrpc":"2.0","id":7,"x":"\ud83d"}"#, #"{"jsonrpc":"2.0","id":7,"x":"cut"#,
+        ] {
+            h.server.receive(Data(line.utf8))
+        }
+        let refusals = h.take().compactMap { JSON.parse($0) }
+        #expect(refusals.count == 2)
+        #expect(refusals.allSatisfy { $0["id"] == .null && $0["error"]?["code"] == -32700 })
+        gate.continuation.yield()
+        gate.continuation.finish()
+        #expect(await h.idle(within: .seconds(20)))
+        let own = h.take().compactMap { JSON.parse($0) }
+        #expect(own.count == 1 && own.first?["id"] == 7 && own.first?["result"] != nil)
+        // Answered, its id is free: the next broken message with it is refused under it.
+        #expect(await h.send(#"{"jsonrpc":"2.0","id":7,"x":"cut"#).first?["id"] == 7)
     }
 
     @Test func cancelledRequestsSendNothingMore() async {

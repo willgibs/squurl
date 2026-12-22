@@ -166,6 +166,30 @@ private final class Box<T>: @unchecked Sendable {
         #expect(JSONGuard.topLevelID(Data(text.utf8)) == nil)
     }
 
+    /// JSON-RPC's ids may be integers. One counts when it is written back digit for digit.
+    @Test func findsAnIntegerIDForAMessage() {
+        func id(_ text: String) -> JSONGuard.MessageID? {
+            JSONGuard.topLevelMessageID(Data(text.utf8))
+        }
+        #expect(id(#"{"id":7,"x":"\ud83d"}"#) == .integer(7))
+        #expect(id(#"{"x":"\ud83d","id":-7}"#) == .integer(-7))
+        #expect(id(#"{"id":0}"#) == .integer(0))
+        #expect(id(#"{"id":8999999999999999}"#) == .integer(8_999_999_999_999_999))
+        #expect(id(#"{"id":"7","x":"\ud83d"}"#) == .text("7"))
+        for other in [
+            "7.0", "7.5", "7e2", "07", "+7", "-0", "9000000000000000", "9007199254740993",
+            "100000000000000000000", "true", "null", "NaN", "0x7", "[7]", #"{"id":7}"#,
+        ] {
+            #expect(id(#"{"id":\#(other),"x":1}"#) == nil, "\(other)")
+        }
+        // Where the message stops, more digits may have been to come.
+        #expect(id(#"{"id":12"#) == nil)
+        #expect(id(#"{"id":12,"#) == .integer(12))
+        #expect(id(#"{"params":{"id":7},"x":"\ud83d"}"#) == nil)
+        #expect(id(#"{"id":7,"id":7}"#) == nil)
+        #expect(id(#"{"id":7,"id":"a"}"#) == nil)
+    }
+
     /// UTF-16 whose bytes would read as an id if they were taken for UTF-8, and the reverse: the
     /// scan reads bytes, so another encoding never has one.
     @Test(arguments: [String.Encoding.utf16LittleEndian, .utf16BigEndian, .utf16])
