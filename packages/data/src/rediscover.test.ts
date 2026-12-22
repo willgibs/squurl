@@ -377,6 +377,17 @@ describe("what changes meanwhile", () => {
     expect(again.r.getSnapshot().ahead).not.toContain(ahead[3]);
   });
 
+  it("does not come back to one that went while the place was closed", async () => {
+    const { g, p } = await setup();
+    p.r.next();
+    const id = p.r.getSnapshot().current?.id;
+    await g.client.call("items.trash", { ids: [id as never] });
+    p.r.dispose();
+    const again = await place(g, p.memory);
+    expect(again.r.getSnapshot()).toMatchObject({ of: 7, current: { number: 2, place: "inbox" } });
+    expect(again.r.getSnapshot().current?.id).not.toBe(id);
+  });
+
   it("asks again by itself when the core did not answer", async () => {
     const h = held();
     const g = await given({ new: { look: 0, days: 1 }, ...old(49) }, [], { wrap: h.wrap });

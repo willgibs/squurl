@@ -769,9 +769,10 @@ export class Sorting {
   private nearestWaiting({ basis }: Card): ItemID | null {
     if (basis?.by !== "look") return null;
     for (const { id } of basis.near) {
+      if (this.taken(id)) continue;
       const fact = this.facts.get(id);
       if (!fact) return null;
-      if (fact.waiting && !this.taken(id)) return id;
+      if (fact.waiting) return id;
     }
     return null;
   }

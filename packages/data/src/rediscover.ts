@@ -239,6 +239,8 @@ export class Rediscover {
   private failures = 0;
   private cancelRetry: (() => void) | null = null;
   private entered = false;
+  /** The person has just come back: nothing is before their eyes yet. */
+  private arriving = false;
   private disposed = false;
   private readonly off: () => void;
   private readonly memory: RediscoverMemory;
@@ -275,6 +277,7 @@ export class Rediscover {
     this.entered = true;
     if (this.kept.day === this.today() && this.kept.of > 0) {
       this.came = null;
+      this.arriving = true;
       this.stale = true;
       this.emit();
       this.work();
@@ -749,6 +752,8 @@ export class Rediscover {
     const items = wanted.size > 0 ? await recordsOf(this.library.client, [...wanted]) : new Map();
     if (run !== this.run) return;
     for (const id of wanted) this.records.set(id, items.get(id) ?? null);
+    const seen = this.arriving ? this.kept.at - 1 : this.kept.at;
+    this.arriving = false;
     for (const [i, save] of set.entries()) {
       if (this.asked.has(save.id)) continue;
       const item = items.get(save.id);
@@ -756,8 +761,8 @@ export class Rediscover {
         delete save.gone;
         continue;
       }
-      if (i > this.kept.at) {
-        // Not shown yet: it and all that follow from it are chosen again.
+      if (i > seen) {
+        // Not before their eyes yet: it and all that follow from it are chosen again.
         set.length = i;
         break;
       }
