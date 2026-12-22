@@ -108,9 +108,16 @@ steps:
     params: { target: { kind: batch, id: bat_01JD3R5V8Q2W6Y9Z0A1B2C3D9A } }
     save: { first: result.activityIds.0, second: result.activityIds.1 }
   - await: board.changed
-    note: one event for each activity undone, and their revs follow one another
-    expect: { event: { activityId: "${first}", previousRev: "${last}" } }
-    save: { between: event.rev }
+    note: >-
+      one event for each activity undone, each with the board as it stood right after that one, and
+      their revs follow one another
+    expect:
+      event:
+        activityId: "${first}"
+        previousRev: "${last}"
+        board: { nodeCount: 2 }
+        nodes: [{ id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D9C, x: 0 }]
+    save: { between: event.board.rev }
   - await: board.changed
     expect:
       { event: { activityId: "${second}", previousRev: "${between}", removedIds: { $len: 2 } } }
