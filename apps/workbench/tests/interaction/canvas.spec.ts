@@ -693,3 +693,65 @@ test.describe("From the library", () => {
     expect(await sent(page)).toEqual(["add"]);
   });
 });
+
+test.describe("A shadow", () => {
+  test.use({ viewport: { width: 900, height: 700 }, deviceScaleFactor: 1 });
+
+  test("only gets lighter going outward, at any scale", async ({ page }) => {
+    await openStory(page, "canvas-board--left-alone");
+    await page.addStyleTag({
+      content: `.sq-node:not([data-node-id="crane"]), .sq-board__overlay, .sq-board__labels,
+        .sq-board__dots { display: none !important }`,
+    });
+    for (const zoom of [0.3, 0.45, 0.52, 0.67, 0.81]) {
+      await (await hooks(page)).evaluate((c, zoom) => {
+        const n = c.core.doc.nodes.get("crane") as Thing;
+        const x = 450.3 - (n.x + n.w / 2) * zoom;
+        c.view.setViewport({ x, y: 350.7 - (n.y + n.h / 2) * zoom, zoom });
+      }, zoom);
+      await expect(root(page)).not.toHaveAttribute("data-moving");
+      await expect(root(page)).not.toHaveAttribute("data-mounting");
+      await frame(page);
+      const box = await node(page, "crane").boundingBox();
+      const png = (await page.screenshot()).toString("base64");
+      const worst = await page.evaluate(
+        async ([png, box]) => {
+          const picture = new Image();
+          picture.src = `data:image/png;base64,${png}`;
+          await picture.decode();
+          const { width, height } = picture;
+          const ctx = new OffscreenCanvas(width, height).getContext("2d");
+          if (!ctx || !box) throw new Error("nothing to look at");
+          ctx.drawImage(picture, 0, 0);
+          const { data } = ctx.getImageData(0, 0, width, height);
+          const at = (x: number, y: number) => data[(y * width + x) * 4] as number;
+          const left = Math.floor(box.x) - 2;
+          const top = Math.floor(box.y) - 2;
+          const right = Math.ceil(box.x + box.width) + 2;
+          const bottom = Math.ceil(box.y + box.height) + 2;
+          // The deepest dip on the way out from each side, over the reach of any shadow here.
+          let worst = 0;
+          const out = (px: (i: number) => number) => {
+            let lightest = 0;
+            for (let i = 0; i < 40; i++) {
+              worst = Math.max(worst, lightest - px(i));
+              lightest = Math.max(lightest, px(i));
+            }
+          };
+          for (let y = top; y <= bottom; y++) {
+            out((i) => at(right + i, y));
+            out((i) => at(left - i, y));
+          }
+          for (let x = left; x <= right; x++) {
+            out((i) => at(x, bottom + i));
+            out((i) => at(x, top - i));
+          }
+          return worst;
+        },
+        [png, box] as const,
+      );
+      // One level in 255 is rounding.
+      expect(worst, `at ${zoom * 100}%`).toBeLessThanOrEqual(1);
+    }
+  });
+});

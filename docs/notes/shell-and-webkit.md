@@ -12,6 +12,7 @@
 - A WKWebView drop gives the page `File`s without paths: the shell reads the drag pasteboard in `performDragOperation`, before the DOM `drop`.
 - The page must `preventDefault()` Cmd+Z outside text fields even with nothing to undo, or the menu's Undo reaches WebKit's text undo.
 - A picture that looks rough or sparkling at rest: when an `<img>` is drawn at two sizes in quick succession, WebKit draws every picture on the page at low quality for a moment, and one that is not painted again after that stays so (a 44 px picture landed rough in 44 of 70 quick steps). `image-rendering: optimizeQuality` opts a picture out. In the screenshot matrix it shows as a story whose picture differs from run to run by scattered pixels.
+- Thin lines in a soft `box-shadow` at a scale other than 1: WebKit puts the shadow of an upright box together from tiles whose edges show, and at some scales a sliver of what casts it appears one blur to the right. `rotate(0.0001deg)` on the box that has the shadow makes it draw the shadow whole; a `clip-path` between the shadow's end and one blur takes the sliver away (`.sq-node--item::before` in `packages/canvas/src/canvas.css`). Neither is a mistake. Look with the contrast turned up, and at 1 pixel per point, where the lines are darkest. Chromium has none, and there the turn itself leaves ripples.
 
 ## AppKit
 - Never call `NSApp.terminate` from a main-queue block when `applicationShouldTerminate` answers `terminateLater`: the quit's task never runs. Use `RunLoop.main.perform`.
