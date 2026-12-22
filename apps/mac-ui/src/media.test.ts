@@ -26,6 +26,13 @@ test("SVG has no thumbnails, so cards and the focused view use the original", ()
   expect(macMediaUrl(item("image/svg+xml"), "focus")).toBe("squurl-media://media/itm_01/original");
 });
 
+test("a mark takes the smallest thumbnail there is", () => {
+  for (const mime of ["image/png", "image/gif", "video/mp4", "application/pdf"])
+    expect(macMediaUrl(item(mime), "mark")).toBe("squurl-media://media/itm_01/thumb256");
+  expect(macMediaUrl(item("image/svg+xml"), "mark")).toBe("squurl-media://media/itm_01/original");
+  expect(macMediaUrl(item(undefined), "mark")).toBeUndefined();
+});
+
 test("a video plays from its original; every other use, and every other kind, maps as before", () => {
   expect(macMediaUrl(item("video/mp4"), "play")).toBe("squurl-media://media/itm_01/original");
   expect(macMediaUrl(item("video/quicktime"), "play")).toBe("squurl-media://media/itm_01/original");

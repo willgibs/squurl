@@ -645,10 +645,9 @@
 .sq-shell-head-mark {
   display: flex;
 }
-.sq-shell-head-mark > .sq-rail-mosaic {
+.sq-shell-head-mark > .sq-picture-mark {
   width: 20px;
   height: 20px;
-  border-radius: 5px;
 }
 /* An agent app's line stands under the name, not under the toolbar. */
 .sq-shell-head > .sq-shell-view-line {
@@ -2346,13 +2345,13 @@
   min-width: 0;
   max-width: 170px;
 }
-.sq-shell-search-chip > .sq-icon,
-.sq-shell-search-chip > .sq-rail-mosaic {
+.sq-shell-search-chip > .sq-icon {
   flex: none;
 }
 /* The "Like" chip's picture (round 14, w3): 18 px, shown whole on its own color; the img class
    also serves the Inspector's Similar pictures. */
-.sq-shell-search-chip:has(.sq-shell-search-chip-thumb) {
+.sq-shell-search-chip:has(> .sq-shell-search-chip-thumb),
+.sq-shell-search-chip:has(> .sq-picture-mark) {
   padding-left: 4px;
 }
 /* Round 14, R14-1 A: the Color chip's swatch, 14 px with round corners. */

@@ -88,10 +88,12 @@ The agent button in the actions capsule shows a 16 px line icon in `--icon-defau
                                  font-weight: var(--weight-medium); }
 .rail-row .count { margin-left: auto; font: var(--type-caption); font-variant-numeric: var(--numeric);
                    color: var(--text-secondary); }
-.rail-row .mosaic { width: 14px; height: 14px; border-radius: var(--radius-mosaic);
-                    display: grid; grid-template-columns: 1fr 1fr; overflow: hidden;
-                    box-shadow: 0 0 0 0.5px var(--line-divider); }
+.rail-row .picture-mark { width: 18px; height: 18px; margin: 0 -1px; border-radius: 5px; overflow: hidden;
+                          background: var(--fill-control); /* or the picture's own color, until it is drawn */ }
+.rail-row .picture-mark::after { box-shadow: inset 0 0 0 0.5px var(--line-divider); /* over the picture's edge */ }
 ```
+
+A collection's mark is one picture from it: its cover, or else its newest. It takes the 16 px of an icon, so every name starts at one line, and a nested collection's picture sits under its parent's name. An empty collection is the plain tile (an outlined one reads as a checkbox); one that holds only notes and links has a few lines of text on it. The search, its chips and the command palette draw the same mark.
 
 Only Inbox shows a count at rest. 11 px is allowed only for section labels and key caps; reading text is 12 px or larger. The current row is neutral, never Ember.
 
@@ -293,7 +295,7 @@ A card is drawn first in its picture's own color, at its final size, since the p
 ## 14. Smaller parts
 
 - **Key cap** (in lists and footers): 20 px high, radius 6, `--fill-control-on-glass`, 11 px medium, `--text-on-glass`. Inside the search capsule the hint is the 24 px pill from §2.
-- **Tag:** remove button 16 px; a tag that leads with a swatch or mosaic gets 6 px left padding.
+- **Tag:** remove button 16 px; a tag that leads with a swatch gets 6 px left padding, and one that leads with a picture 4 px.
 - **Menu:** overlay surface, radius 14, 30 px rows that match the rail rows, highlighted row `--fill-current`.
 - **Tooltip:** overlay surface, radius 8, caption type, `--dur-tooltip-delay`; no delay when moving from one tooltip to the next.
 - **Dialog:** overlay surface, 420 px wide, the palette's motion, with `--scrim` behind it.

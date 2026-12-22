@@ -58,6 +58,12 @@ export {
   type CollectionMarksSnapshot,
 } from "./collectionMarks.ts";
 export {
+  type CollectionPicture,
+  CollectionPictures,
+  PICTURES_GAP_MS,
+  standsFor,
+} from "./collectionPictures.ts";
+export {
   applyReorder,
   COVER_TILES,
   type CollectionPatch,

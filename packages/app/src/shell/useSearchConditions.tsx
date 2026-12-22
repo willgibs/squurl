@@ -1,6 +1,6 @@
 // The search as the window holds it: the words in the field, the kinds, the chips beside the
 // words, the filter they make, and the recent searches kept on this Mac for each library.
-import type { CollectionID, ItemFilter, ItemKind, RGB24 } from "@squurl/api/types";
+import type { ItemFilter, ItemKind } from "@squurl/api/types";
 import {
   addCondition,
   type Catalog,
@@ -17,8 +17,7 @@ import {
   sameSearch,
   searchWords,
 } from "@squurl/data";
-import { RailMosaic } from "@squurl/ui";
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { fullName } from "../collections/names.ts";
 import { PREFERENCES, type Preference, perLibrary, usePreference } from "../preferences.ts";
 import { useDebounced } from "./hooks.ts";
@@ -28,9 +27,6 @@ import { collectionOf, KINDS, type ViewId } from "./views.ts";
 
 /** The preference store's limit for one value, in bytes of UTF-8. */
 const VALUE_MAX = 16_384;
-const EMPTY = "var(--sq-fill-control)";
-const hex = (c: RGB24 | null | undefined) =>
-  c === null || c === undefined ? EMPTY : `#${c.toString(16).padStart(6, "0")}`;
 
 /** A number that changes at each midnight while `on`: a date range is worked out again. */
 function useDay(on: boolean): number {
@@ -109,7 +105,6 @@ export function useSearchConditions(o: {
   keepRecents?: boolean;
   tags: readonly { id: string; name: string; itemCount: number }[];
   collections: readonly { id: string; name: string; itemCount: number }[];
-  mosaics: ReadonlyMap<CollectionID, readonly (RGB24 | null)[]>;
   view: ViewId;
   onView(view: ViewId): void;
   /** Puts the focus in the search field, after its content was changed from outside it. */
@@ -151,7 +146,7 @@ export function useSearchConditions(o: {
   );
   const [stored, store] = useRecents(pref, o.keepRecents !== false);
   const recent = useMemo(() => liveSearches(stored, catalog), [stored, catalog]);
-  const { mosaics, onView, focusSearch, view, libraryId } = o;
+  const { onView, focusSearch, view, libraryId } = o;
   // Recent colors: each color that becomes the Color chip, by any way in, goes first.
   const colorsPref = useMemo(
     () => perLibrary(PREFERENCES.recentColors, o.libraryId ?? "none"),
@@ -204,19 +199,11 @@ export function useSearchConditions(o: {
     [stored, store],
   );
   const onForgetAll = useCallback(() => store([]), [store]);
-  const markOf = useCallback(
-    (id: CollectionID): ReactNode => {
-      const m = mosaics.get(id) ?? [];
-      return <RailMosaic colors={[hex(m[0]), hex(m[1]), hex(m[2]), hex(m[3])]} />;
-    },
-    [mosaics],
-  );
   const props = useMemo<SearchConditions>(
     () => ({
       chips,
       onChips: setChips,
       catalog,
-      markOf,
       scope,
       onClearScope: () => onView("all"),
       recent,
@@ -239,7 +226,6 @@ export function useSearchConditions(o: {
     [
       chips,
       catalog,
-      markOf,
       scope,
       onView,
       recent,

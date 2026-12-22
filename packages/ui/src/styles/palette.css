@@ -225,10 +225,11 @@
     height: 28px;
     border-radius: 8px;
   }
-  .sq-palette-tile > .sq-rail-mosaic {
-    width: 20px;
-    height: 20px;
-    border-radius: 5px;
+  /* A collection's picture, as large as an item's. */
+  .sq-palette-picture {
+    width: 36px;
+    height: 36px;
+    border-radius: 7px;
   }
 
   /* UNDRAWN: no results is one quiet line where the first row would be (the list's padding). */

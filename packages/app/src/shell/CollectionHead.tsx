@@ -2,7 +2,7 @@
 // shows and the collections inside it, then the line of an agent app that changed it. It scrolls
 // away with the grid. The grid's top inset is its height, so a long name or many collections
 // inside move the cards down and never run into them.
-import type { Collection, CollectionID } from "@squurl/api/types";
+import type { Collection } from "@squurl/api/types";
 import {
   type ReactElement,
   type ReactNode,
@@ -11,6 +11,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { CollectionPicture } from "../collections/CollectionPicture.tsx";
 import { displayName, fullName } from "../collections/names.ts";
 import { useGridScroll } from "./headScroll.ts";
 import { itemsShown, plural } from "./messages.ts";
@@ -30,7 +31,6 @@ export interface CollectionHeadProps {
   total: number | null;
   /** Words, chips or kinds narrow the page: `total` is what was found. */
   narrowed: boolean;
-  markOf(id: CollectionID): ReactNode;
   onOpen(c: Collection): void;
   /** The grid's area, whose scroller the head moves with. */
   area: RefObject<HTMLElement | null>;
@@ -108,7 +108,7 @@ export function CollectionHead(p: CollectionHeadProps): ReactElement {
                   }}
                 >
                   <span className="sq-shell-head-mark" aria-hidden="true">
-                    {p.markOf(x.id)}
+                    <CollectionPicture id={x.id} />
                   </span>
                   <span className="sq-shell-head-link-name">{fullName(x)}</span>
                   <span className="sq-shell-head-count">{x.itemCount.toLocaleString()}</span>

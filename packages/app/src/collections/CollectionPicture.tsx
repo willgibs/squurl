@@ -1,0 +1,110 @@
+// A collection's mark: one picture from it (`CollectionPictures`), wherever its name is drawn with
+// one, the sidebar first. A mark asks for its picture only while it is in sight.
+import type { CollectionID, Item } from "@squurl/api/types";
+import type { CollectionPictures } from "@squurl/data";
+import { PictureMark } from "@squurl/ui";
+import {
+  createContext,
+  type ReactElement,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useSyncExternalStore,
+} from "react";
+import type { MediaUse } from "../host.ts";
+
+const hex = (c: number): string => `#${c.toString(16).padStart(6, "0")}`;
+
+export interface CollectionPicturesValue {
+  /** Null until the library's store is there. */
+  pictures: CollectionPictures | null;
+  mediaOf(item: Item, use: MediaUse): string | undefined;
+}
+
+/** The pictures of the library the shell shows. */
+export const CollectionPicturesContext = createContext<CollectionPicturesValue>({
+  pictures: null,
+  mediaOf: () => undefined,
+});
+
+const nothing = () => () => {};
+
+/** How far past a list's edge a mark counts as in sight, so a scrolled row arrives with its picture. */
+const NEAR = "240px 0px";
+const watchers = new WeakMap<Element | Document, IntersectionObserver>();
+const onSight = new WeakMap<Element, (inSight: boolean) => void>();
+
+/** Calls `fn` as `el` comes into or near sight and leaves it; one observer for each list. */
+function watchSight(el: Element, fn: (inSight: boolean) => void): () => void {
+  if (typeof IntersectionObserver === "undefined") {
+    fn(true);
+    return () => {};
+  }
+  const list = el.closest("[data-drop-scroll]");
+  const root = list ?? el.ownerDocument;
+  let io = watchers.get(root);
+  if (!io) {
+    io = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) onSight.get(e.target)?.(e.isIntersecting);
+      },
+      { root: list, rootMargin: NEAR },
+    );
+    watchers.set(root, io);
+  }
+  onSight.set(el, fn);
+  io.observe(el);
+  return () => {
+    onSight.delete(el);
+    io.unobserve(el);
+  };
+}
+
+export function CollectionPicture({
+  id,
+  className,
+}: {
+  id: CollectionID;
+  className?: string;
+}): ReactElement {
+  const { pictures, mediaOf } = useContext(CollectionPicturesContext);
+  const known = useSyncExternalStore(
+    pictures?.subscribe ?? nothing,
+    useCallback(() => pictures?.get(id), [pictures, id]),
+  );
+  const el = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const mark = el.current;
+    if (!pictures || !mark) return;
+    // The stories' sign that something still loads: while the mark is in sight, or not known not to
+    // be, and its picture is still to be read or read again.
+    let near = true;
+    const settling = () => mark.toggleAttribute("data-settling", near && !pictures.current(id));
+    settling();
+    let release: (() => void) | null = null;
+    const stop = watchSight(mark, (inSight) => {
+      near = inSight;
+      release?.();
+      release = inSight ? pictures.want(id) : null;
+      settling();
+    });
+    const done = pictures.onReading(settling);
+    return () => {
+      stop();
+      done();
+      release?.();
+    };
+  }, [pictures, id]);
+  const picture = typeof known === "object" ? known : undefined;
+  const color = picture?.color ?? picture?.palette?.[0]?.color;
+  return (
+    <PictureMark
+      ref={el}
+      className={className}
+      src={picture ? mediaOf(picture, "mark") : undefined}
+      color={color === undefined ? undefined : hex(color)}
+      words={known === "words"}
+    />
+  );
+}

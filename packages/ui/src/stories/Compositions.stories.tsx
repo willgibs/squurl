@@ -13,13 +13,13 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { AgentMark } from "../components/AgentMark.tsx";
 import { Button, IconButton } from "../components/Button.tsx";
 import { ModeSwitcher } from "../components/ModeSwitcher.tsx";
+import { PictureMark } from "../components/PictureMark.tsx";
 import { SearchField } from "../components/SearchField.tsx";
 import { Tooltip } from "../components/Tooltip.tsx";
 import { Icon } from "../components/util.tsx";
 import {
   RailHeader,
   RailLink,
-  RailMosaic,
   RailNav,
   RailSection,
   SidebarRail,
@@ -118,12 +118,13 @@ export const ToolbarOverPale: Story = { render: () => <ToolbarFrame tone="pale" 
 /** The same over dark artwork. */
 export const ToolbarOverDark: Story = { render: () => <ToolbarFrame tone="dark" /> };
 
-const collections: Array<[string, [string, string, string, string]]> = [
-  ["Posters", ["#E4422B", "#2440C8", "#161616", "#F2C230"]],
-  ["Type", ["#EFE6D6", "#1A1A1A", "#121212", "#F3EFE6"]],
-  ["Colour", ["#D9A441", "#2F6F6A", "#F29BB8", "#23395B"]],
-  ["Interfaces", ["#DCE3EA", "#0D0F14", "#F3D7C4", "#C8F169"]],
-  ["Packaging", ["#CFE3D3", "#1F5C3F", "#C8A57A", "#1E2A4A"]],
+const collections: Array<[string, string | null]> = [
+  ["Posters", "#E4422B"],
+  ["Type", "#EFE6D6"],
+  ["Color", "#2F6F6A"],
+  ["Interfaces", "#0D0F14"],
+  ["Packaging", null],
+  ["Reading", "words"],
 ];
 
 function Rail() {
@@ -206,7 +207,7 @@ function Rail() {
           <RailLink
             key={name}
             href={`#${name.toLowerCase()}`}
-            icon={<RailMosaic colors={c} />}
+            icon={c === "words" ? <PictureMark words /> : <PictureMark color={c ?? undefined} />}
             current={current === name}
             onNavigate={nav(name)}
             data-preview={name === "Type" ? "hover" : undefined}
