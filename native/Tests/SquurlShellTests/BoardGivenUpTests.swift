@@ -17,14 +17,31 @@ import WebKit
         case waiting = "await new Promise(() => {});"
         /// It never lets go of its thread.
         case busy = "while (true) {}"
-        /// WebKit paints it, which takes seconds.
-        case painted = """
-            const words = "word ".repeat(400);
-            document.body.innerHTML = Array.from({ length: 4000 }, (_, i) =>
-              `<p style="position:absolute;margin:0;width:200px;font:21px sans-serif;transform:` +
-              `translate(${(i % 70) * 22}px,${Math.floor(i / 70) * 22}px) scale(.1);` +
-              `transform-origin:0 0">${words}</p>`).join("");
-            """
+        /// WebKit was asked for the picture and has yet to paint it (`Hold`).
+        case painted = ""
+    }
+
+    /// Keeps the painted stage for as long as a test needs: the page's own process is held still from
+    /// just before WebKit is asked for the picture, when the view takes the page's size.
+    @MainActor private final class Hold: NSObject {
+        private(set) var process: Int32 = 0
+
+        func watch(_ view: WKWebView) {
+            NotificationCenter.default.addObserver(
+                self, selector: #selector(stop), name: NSView.frameDidChangeNotification,
+                object: view)
+        }
+        @objc private func stop(_ note: Notification) {
+            guard process == 0, let view = note.object as? WKWebView,
+                let id = BoardGivenUpTests.process(of: view), kill(id, SIGSTOP) == 0
+            else { return }
+            process = id
+        }
+        /// It goes on from where it was. Does nothing to one that has ended.
+        func letGo() {
+            if process > 0 { kill(process, SIGCONT) }
+            process = 0
+        }
     }
 
     /// Lays a board of nothing out at once, and any other as `stage` has it.
@@ -47,20 +64,29 @@ import WebKit
             path: "squurl-given-up-\(UUID().uuidString)", directoryHint: .isDirectory)
     }
 
-    /// Waits until the page is at its stage; the view takes the page's size before it is painted.
-    private func atWork(_ painter: BoardPainter, _ stage: Stage) async throws -> Easel {
-        while painter.easel?.isBusy != true
-            || (stage == .painted && (painter.easel?.webView.frame.width ?? 0) < 1538)
-        { try await Task.sleep(for: .milliseconds(5)) }
-        try await Task.sleep(for: .milliseconds(100))
-        return try #require(painter.easel)
+    /// Has a board drawn, and waits until its page is at the stage. The boards after it are not held.
+    private func begin(_ painter: BoardPainter, _ stage: Stage, _ file: URL, _ hold: Hold)
+        async throws -> (asked: Task<DrawnBoard, any Error>, easel: Easel)
+    {
+        if stage == .painted { painter.prepare = { hold.watch($0) } }
+        let asked = Task { try await painter.draw(sheet(1), to: file, person: false) }
+        while painter.easel?.isBusy != true || (stage == .painted && hold.process == 0) {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        painter.prepare = { _ in }
+        // The other two stages never end by themselves: time for the page to come to them.
+        if stage != .painted { try await Task.sleep(for: .milliseconds(100)) }
+        return (asked, try #require(painter.easel))
     }
 
-    private func process(of easel: Easel) throws -> Int32 {
-        let number = easel.webView.value(forKey: "_webProcessIdentifier") as? NSNumber
-        let pid = try #require(number?.int32Value)
-        try #require(pid > 0)
-        return pid
+    private static func process(of view: WKWebView) -> Int32? {
+        let id = (view.value(forKey: "_webProcessIdentifier") as? NSNumber)?.int32Value
+        return id.flatMap { $0 > 0 ? $0 : nil }
+    }
+
+    /// Ends the page's process, as the system may.
+    private func end(_ easel: Easel) throws {
+        #expect(kill(try #require(Self.process(of: easel.webView)), SIGKILL) == 0)
     }
 
     private func sheet(_ scale: Double) -> BoardSheet {
@@ -71,15 +97,14 @@ import WebKit
         while !done() { try await Task.sleep(for: .milliseconds(10)) }
     }
 
-    /// Has a board drawn at the stage and gives it up; its asker hears at once.
-    private func giveUp(_ painter: BoardPainter, _ stage: Stage, _ file: URL) async throws -> Easel
+    /// Has a board drawn at the stage and gives it up. Its asker hears while the page is at work still.
+    private func giveUp(_ painter: BoardPainter, _ stage: Stage, _ file: URL, _ hold: Hold)
+        async throws -> Easel
     {
-        let asked = Task { try await painter.draw(sheet(1), to: file, person: false) }
-        let easel = try await atWork(painter, stage)
-        let from = ContinuousClock.now
+        let (asked, easel) = try await begin(painter, stage, file, hold)
         easel.fail(.tookTooLong)
         await #expect(throws: BoardArtistError.tookTooLong) { try await asked.value }
-        #expect(ContinuousClock.now - from < .seconds(1))
+        #expect(easel.isBusy)
         return easel
     }
 
@@ -89,9 +114,11 @@ import WebKit
         defer { try? FileManager.default.removeItem(at: folder) }
         let painter = try painter(folder, stage)
         let file = folder.appending(path: "out.png")
+        let hold = Hold()
+        defer { hold.letGo() }
         weak var view: WKWebView?
         do {
-            let easel = try await giveUp(painter, stage, file)
+            let easel = try await giveUp(painter, stage, file, hold)
             view = easel.webView
             #expect(painter.leaving.count == 1 && easel.isBusy)
             let next = folder.appending(path: "next.png")
@@ -100,7 +127,7 @@ import WebKit
             #expect(easel.isBusy && easel.webView.navigationDelegate === easel)
             // Only the page that is painted comes to an end by itself. The end of a process is an
             // answer too.
-            if stage != .painted { kill(try process(of: easel), SIGKILL) }
+            if stage == .painted { hold.letGo() } else { try end(easel) }
         }
         try await until { painter.leaving.isEmpty && view == nil }
         #expect(!FileManager.default.fileExists(atPath: file.path))
@@ -115,7 +142,7 @@ import WebKit
         painter.patience = .milliseconds(500)
         var easels: [Easel] = []
         for name in ["1.png", "2.png"] {
-            easels.append(try await giveUp(painter, .waiting, folder.appending(path: name)))
+            easels.append(try await giveUp(painter, .waiting, folder.appending(path: name), Hold()))
         }
         #expect(painter.leaving.count == 2)
         let next = folder.appending(path: "next.png")
@@ -127,11 +154,11 @@ import WebKit
             try await painter.draw(sheet(2), to: next, person: true)
         }
         #expect(painter.leaving.count == 2 && easels.allSatisfy(\.isBusy))
-        kill(try process(of: easels[0]), SIGKILL)
+        try end(easels[0])
         try await until { painter.leaving.count == 1 }
         #expect(try await painter.draw(sheet(2), to: next, person: true).width == 1536)
         #expect(easels[1].isBusy)
-        kill(try process(of: easels[1]), SIGKILL)
+        try end(easels[1])
         try await until { painter.leaving.isEmpty }
     }
 
@@ -141,10 +168,11 @@ import WebKit
         let folder = folder()
         defer { try? FileManager.default.removeItem(at: folder) }
         let painter = try painter(folder, stage)
-        let asked = Task {
-            try await painter.draw(sheet(1), to: folder.appending(path: "out.png"), person: false)
-        }
-        kill(try process(of: try await atWork(painter, stage)), SIGKILL)
+        let hold = Hold()
+        defer { hold.letGo() }
+        let (asked, easel) = try await begin(
+            painter, stage, folder.appending(path: "out.png"), hold)
+        try end(easel)
         await #expect(throws: BoardArtistError.self) { try await asked.value }
         try await until { painter.leaving.isEmpty }
         let next = folder.appending(path: "next.png")
