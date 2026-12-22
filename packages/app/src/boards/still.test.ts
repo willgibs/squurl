@@ -2,7 +2,9 @@
 // inside the shell is missing there without a word: the cards of notes and links once came out
 // without their white and with their words further in.
 import { globSync, readFileSync } from "node:fs";
+import type { Item } from "@squurl/api/types";
 import { expect, test } from "vitest";
+import { addressesOf } from "./still.ts";
 
 const styles = globSync("packages/app/src/**/*.css").map((file) => ({
   file,
@@ -48,4 +50,15 @@ test("so does every value such a rule takes from the shell", () => {
       .flatMap((r) => [...r.body.matchAll(/var\((--sq-[\w-]+)/g)].map((m) => m[1] as string)),
   );
   expect([...used].filter((name) => shell.has(name) && !still.has(name))).toEqual([]);
+});
+
+test("a picture is drawn from the smallest file that is large enough, else a larger, else a smaller", () => {
+  const of = (pixels: number, missing = false) =>
+    addressesOf({ id: "itm_a" } as Item, pixels, missing, (_, use) => use);
+  expect(of(150)).toEqual(["mark", "card", "board", "focus"]);
+  expect(of(800)).toEqual(["board", "focus", "card", "mark"]);
+  expect(of(5000)).toEqual(["focus", "board", "card", "mark"]);
+  // What is missing has its previews at most.
+  expect(of(800, true)).toEqual(["board", "card", "mark"]);
+  expect(of(5000, true)).toEqual(["board", "card", "mark"]);
 });

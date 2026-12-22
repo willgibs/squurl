@@ -126,15 +126,19 @@ export async function layStill(
   return { page, density, ratio: window.devicePixelRatio || 1, width, height, scale };
 }
 
-/** What could show it, the best first: the smallest file that is large enough, then smaller ones. */
-function addressesOf(
+/**
+ * What could show it, the best first: the smallest file that is large enough, then larger ones, since
+ * the previews of a picture that was only just added are still being made, then smaller ones. The
+ * original of one that is missing is not asked for: the board shows it as gone.
+ */
+export function addressesOf(
   record: Item,
   pixels: number,
   missing: boolean,
   mediaUrl: (item: Item, use: MediaUse) => string | undefined,
 ): string[] {
   const enough = USES.findIndex(([most]) => pixels <= most);
-  const uses = USES.slice(0, enough + 1).reverse();
+  const uses = [...USES.slice(enough), ...USES.slice(0, enough).reverse()];
   const from = missing ? uses.filter(([, use]) => use !== "focus") : uses;
   return [...new Set(from.flatMap(([, use]) => mediaUrl(record, use) ?? []))];
 }
