@@ -138,7 +138,7 @@ enum BoardTools {
             [
                 "action": Schema.described(
                     Schema.enumeration(actions.map(\.name)),
-                    "create: a new board, empty, from itemIds or from a collectionId (name, layout). rename: name. add: put itemIds beside what is there, or in a frame (layout, gap, frameId). arrange: lay items and colors out in even rows, columns or a grid; words, arrows and frames stay where they are (nodeIds, layout, order, gap). write: words on the board itself (words). color: swatches (colors, side, of). move: put nodeIds beside something, as they lie together (side, of). remove: take nodeIds off the board. trash, restore: the board itself."
+                    "create: a new board, empty, from itemIds or from a collectionId (name, layout). rename: name. add: put itemIds beside what is there, or in a frame (layout, gap, frameId). arrange: lay items and colors out in even rows, columns or a grid; nothing else is covered, words on a picture go with it, other words, arrows and frames stay, and colors among items keep their size in a strip under them (nodeIds, layout, order, gap). write: words on the board itself (words). color: swatches (colors, side, of). move: put nodeIds beside something, as they lie together (side, of). remove: take nodeIds off the board. trash, restore: the board itself."
                 ),
                 "id": Schema.described(
                     Schema.contract("BoardID"), "The board. Every action but create needs it."),
@@ -215,8 +215,14 @@ enum BoardTools {
         case "arrange":
             var params = args.pick(["id", "nodeIds", "layout", "order", "gap"])
             params["layout"] = params["layout"] ?? "rows"
-            let result = try await context.call("boards.arrange", .object(params))
-            return await done("Arranged the board", result, context)
+            do {
+                let result = try await context.call("boards.arrange", .object(params))
+                return await done("Arranged the board", result, context)
+            } catch let error as ToolError
+                where error.details?["reason"]?.string == "stale_rev"
+            {
+                throw ToolError.boardBusy
+            }
         case "write":
             let entries = args["words"]?.array ?? []
             try checkWords(entries)

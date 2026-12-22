@@ -19,7 +19,7 @@ enum BoardLayout {
         /// The width and height of the thing standing alone.
         var size: (w: Double, h: Double) {
             let w = (area * ratio).squareRoot()
-            return (hundredth(w), hundredth(w / ratio))
+            return (side(w), side(w / ratio))
         }
     }
 
@@ -32,6 +32,8 @@ enum BoardLayout {
 
     struct Placed {
         var boxes: [Box]
+        /// Where the colors go that stand in a strip under the pictures (boards.arrange).
+        var strip: [Box] = []
         /// The frame's height once it holds them.
         var frameHeight: Double?
     }
@@ -41,6 +43,23 @@ enum BoardLayout {
     static let ratio: Double = 1.6
     private static let evenness: Double = 12
     private static let least: Double = 8
+    /// A gain smaller than this is none. Equal shapes make exact ties, and a thing without a picture
+    /// takes its shape from its rounded box: without this a second time could break a tie the other
+    /// way.
+    private static let gain: Double = 0.002
+    /// The room above a frame in which its title is written.
+    static let titleRoom: Double = 34
+    /// The least part of its width a layout is narrowed to, to keep off what stays.
+    private static let narrowest: Double = 0.6
+    /// A block this many gaps below the top edge of its frame, or fewer, begins at the edge.
+    private static let nearTop: Double = 3
+    /// Two edges this near are one: each is rounded to a hundredth.
+    private static let slight: Double = 0.02
+    /// Two layouts whose edges are all this near are one: a hundredth more width adds up over rows.
+    private static let alike: Double = 0.5
+    /// Beside a shape longer than the first, that hundredth is worth more, by as much as it is
+    /// longer.
+    private static let long: (Double, Double) = (25, 200)
 
     static func hundredth(_ v: Double) -> Double { (v * 100 + 0.5).rounded(.down) / 100 }
     private static func off(_ v: Double) -> Double { v + 1 / v - 2 }
@@ -113,7 +132,7 @@ enum BoardLayout {
             for count in stride(from: low, through: high, by: 1) {
                 let tried = breaks(sums, count)
                 let cost = score(sums, tried, outline)
-                if cost < best { (best, ends) = (cost, tried) }
+                if cost < best - gain { (best, ends) = (cost, tried) }
             }
         }
         let line = length(sums, ends, gap, fit, area)
@@ -157,7 +176,8 @@ enum BoardLayout {
         case .fill(let fill, _): line = fill
         case .stack(let stack, _): line = (stack - gap * Double(ends.count - 1) + q) / p
         }
-        return max(line, low.rounded(.up))
+        // Shapes added up can come out a hair over the whole number they make.
+        return max(line, (low - slight).rounded(.up))
     }
 
     private static func stacked(_ sums: [Double], _ ends: [Int], _ gap: Double, _ line: Double)
@@ -181,6 +201,7 @@ enum BoardLayout {
             end += 1
             while end < n - (count - k),
                 abs(sums[end + 1] - mean * Double(k)) < abs(sums[end] - mean * Double(k))
+                    - gain * mean
             {
                 end += 1
             }
@@ -199,10 +220,10 @@ enum BoardLayout {
                 }
                 let end = ends[k]
                 let now = cost(end)
-                if end - 1 > from, cost(end - 1) < now {
+                if end - 1 > from, cost(end - 1) < now - gain {
                     ends[k] = end - 1
                     moved = true
-                } else if end + 1 < to, cost(end + 1) < now {
+                } else if end + 1 < to, cost(end + 1) < now - gain {
                     ends[k] = end + 1
                     moved = true
                 }
@@ -286,8 +307,11 @@ enum BoardLayout {
     private static func box(_ left: Double, _ top: Double, _ right: Double, _ bottom: Double) -> Box
     {
         let (x, y) = (hundredth(left), hundredth(top))
-        return Box(x: x, y: y, w: hundredth(right - x), h: hundredth(bottom - y))
+        return Box(x: x, y: y, w: side(right - x), h: side(bottom - y))
     }
+
+    /// A side to a hundredth, and never under 1: a picture as thin as a thread can still be seen.
+    private static func side(_ v: Double) -> Double { max(hundredth(v), 1) }
 
     /// The order things are read in where they are now, as indexes.
     static func readingOrder(_ name: Name, _ boxes: [Box]) -> [Int] {
@@ -353,17 +377,287 @@ enum BoardLayout {
             moved(boxes(name, things, gap: gap, inside: (w, area / w)), start), frame, gap)
     }
 
-    static func placeAgain(_ name: Name, _ things: [Thing], now: [Box], gap: Double, frame: Box?)
-        -> Placed
-    {
+    /// `stays` are the boxes of what is not laid out and must not be covered. If the layout would
+    /// cover one, it is narrower and ends a gap before what is beside it; if `narrowest` is not
+    /// narrow enough, it moves as a whole to the nearest clear place, a gap from everything (in a
+    /// frame straight down, for the frame can grow).
+    ///
+    /// `colors` are the boxes of the colors tidied together with pictures, in the order they are
+    /// read. A palette is small on purpose: they keep their size and stand in a strip under the
+    /// pictures, from the left edge, wrapped where the pictures end. The strip is part of what must
+    /// cover nothing.
+    ///
+    /// `beside` are words in front of what is laid out that only touch it (`lying`): not covered
+    /// either. But they do not count against things that stand laid out already, since words can
+    /// come to reach past what carries them, and a second time must change nothing.
+    static func placeAgain(
+        _ name: Name, _ things: [Thing], now: [Box], gap: Double, frame: Box?, stays: [Box] = [],
+        colors: [Box] = [], beside: [Box] = []
+    ) -> Placed {
         guard let bounds = bounds(now) else { return Placed(boxes: []) }
-        guard let frame else {
-            return Placed(boxes: moved(boxes(name, things, gap: gap), (bounds.x, bounds.y)))
+        let clear = stays + beside
+        let corner: (x: Double, y: Double) =
+            if let frame { (frame.x + gap, top(in: frame, bounds.y, gap, clear)) } else {
+                (bounds.x, bounds.y)
+            }
+        // The pictures' boxes, then the colors'.
+        func laid(_ inside: (w: Double, h: Double)?) -> [Box] {
+            // The first cells of a grid can have room around their pictures. The picture furthest
+            // up and, but for a frame's equal cells, the one furthest left are where such a one was
+            // before.
+            let boxes = boxes(name, things, gap: gap, inside: inside)
+            guard let own = self.bounds(boxes) else { return boxes }
+            let pictures = moved(
+                boxes, (corner.x - (frame == nil ? own.x : 0), corner.y - own.y))
+            return pictures + strip(colors, under: pictures, gap, frame)
         }
-        let start = (frame.x + gap, max(bounds.y, frame.y + gap))
-        let w = max(frame.w - gap * 2, 1)
-        return inFrame(
-            moved(boxes(name, things, gap: gap, inside: (w, bounds.h)), start), frame, gap)
+        func done(_ boxes: [Box]) -> Placed {
+            Placed(
+                boxes: Array(boxes.prefix(things.count)),
+                strip: Array(boxes.dropFirst(things.count)),
+                frameHeight: frame.flatMap { inFrame(boxes, $0, gap).frameHeight })
+        }
+
+        let wide = laid(frame.map { (max($0.w - gap * 2, 1), bounds.h) })
+        // Laid out already: it changes nothing. Beside something that stays it may be narrower than
+        // it would be, and then ends a gap before it; a grid ends there with its cells, not its
+        // pictures.
+        let all = now + colors
+        let widths = Set(clear.map { hundredth($0.x - gap - corner.x) }).sorted(by: >)
+        if !all.contains(where: { covers($0, stays) }) {
+            let longest = things.reduce(long.0) { max($0, max($1.ratio, 1 / $1.ratio)) }
+            let near = alike * min(longest, long.1) / long.0
+            if isAlike(wide, all, near) { return done(all) }
+            // In a frame, whether few things fill its width can hang on how they were rounded: rows
+            // are whole pixels long, which is worth a few hundredths of the area of a low one.
+            let less = things.map { Thing(ratio: $0.ratio, area: $0.area * 0.9) }
+            if let frame, !fills(less, gap, frame.w - gap * 2), isAlike(laid(nil), all, near) {
+                return done(all)
+            }
+            let most = name == .grid ? bounds.w / narrowest : bounds.w + near
+            for w in widths where w <= most && w >= bounds.w - near {
+                if isAlike(laid((w, bounds.h)), all, near) { return done(all) }
+            }
+        }
+        guard let block = self.bounds(wide),
+            let most = self.bounds(Array(wide.prefix(things.count)))?.w
+        else { return done(wide) }
+        if !covers(block, clear) { return done(wide) }
+
+        // The height that keeps the area the pictures take, with the gaps between them.
+        guard let free = self.bounds(boxes(name, things, gap: gap)) else { return done(wide) }
+        for w in widths where w < most {
+            if w < most * narrowest { break }
+            let h = (free.w * free.h) / w
+            // Not clear at half its height: not worth laying out.
+            if covers(Box(x: corner.x, y: corner.y, w: w, h: h / 2), clear) { continue }
+            let boxes = laid((w, h))
+            // Too narrow for the smallest a picture may be, with the gaps: it does not end where it
+            // should.
+            if let pictures = self.bounds(Array(boxes.prefix(things.count))),
+                pictures.w > w + slight
+            {
+                continue
+            }
+            if let tried = self.bounds(boxes), !covers(tried, clear) { return done(boxes) }
+        }
+        let to = clearCorner(block, clear, gap, down: frame != nil)
+        return done(moved(wide, (to.x - block.x, to.y - block.y)))
+    }
+
+    /// The colors in rows under the pictures, as large as they are. One wider than the pictures has
+    /// a row of its own; in a frame none is wider than the frame's inside.
+    private static func strip(_ colors: [Box], under pictures: [Box], _ gap: Double, _ frame: Box?)
+        -> [Box]
+    {
+        guard let above = bounds(pictures) else { return colors }
+        let left = frame.map { $0.x + gap } ?? above.x
+        let right = above.x + above.w
+        let most = frame.map { max($0.w - gap * 2, 1) } ?? .infinity
+        var out: [Box] = []
+        var x = left
+        var y = above.y + above.h + gap
+        var high = 0.0
+        for color in colors {
+            let w = min(color.w, most)
+            let h = w < color.w ? side((color.h * w) / color.w) : color.h
+            if x > left, x + w > right + slight {
+                x = left
+                y += high + gap
+                high = 0
+            }
+            out.append(Box(x: hundredth(x), y: hundredth(y), w: w, h: h))
+            x += w + gap
+            high = max(high, h)
+        }
+        return out
+    }
+
+    /// How words lie on the things under them (`lying`).
+    enum Lying: Equatable {
+        /// Half of their box or more is on this one: they are its caption and go with it.
+        case on(Int)
+        /// The things together have half, as under a title over a collage: they stay, in front.
+        case across
+        /// The things have less: they are to be kept clear of.
+        case beside
+    }
+
+    /// How words lie on the things under them, `under`, the topmost last.
+    static func lying(_ words: Box, on under: [Box]) -> Lying {
+        let half = (words.w * words.h) / 2
+        if let top = under.lastIndex(where: { shared(words, [$0]) >= half }) { return .on(top) }
+        return shared(words, under) >= half ? .across : .beside
+    }
+
+    /// How much of a box the others have together, what several have counted once.
+    private static func shared(_ box: Box, _ others: [Box]) -> Double {
+        let parts = others.compactMap { other -> Wall? in
+            let part = Wall(
+                left: max(other.x, box.x), right: min(other.x + other.w, box.x + box.w),
+                top: max(other.y, box.y), bottom: min(other.y + other.h, box.y + box.h))
+            return part.left < part.right && part.top < part.bottom ? part : nil
+        }.sorted { $0.top < $1.top }
+        let edges = Set(parts.flatMap { [$0.left, $0.right] }).sorted()
+        var area = 0.0
+        // Upright strips between neighboring edges: in each a part is there from side to side or
+        // not.
+        for (left, right) in zip(edges, edges.dropFirst()) {
+            var high = 0.0
+            var end = box.y
+            for p in parts where p.left <= left && p.right >= right && p.bottom > end {
+                high += p.bottom - max(p.top, end)
+                end = p.bottom
+            }
+            area += high * (right - left)
+        }
+        return area
+    }
+
+    /// The edge of their box that words are set along.
+    enum Edge: String { case left, center, right }
+
+    /// Words that go with a thing: their middle keeps its place on it, and their size stays. Words
+    /// that were wholly on it are kept on it where they fit. A box too wide for it keeps the edge
+    /// its words are set along (centered words their middle) as far inside as it was, and one too
+    /// tall its top; but no further than leaves half of the box on it. On a thing that stays as it
+    /// is, so do they.
+    static func carried(_ words: Box, from: Box, to: Box, edge: Edge = .left) -> Box {
+        if from == to { return words }
+        let (w, h) = (words.w, words.h)
+        let isWhole =
+            words.x >= from.x - slight && words.y >= from.y - slight
+            && words.x + w <= from.x + from.w + slight
+            && words.y + h <= from.y + from.h + slight
+        let byEdge = w > to.w && edge != .center
+        var x = to.x + ((words.x + w / 2 - from.x) * to.w) / from.w - w / 2
+        var y = to.y + ((words.y + h / 2 - from.y) * to.h) / from.h - h / 2
+        if isWhole, w <= to.w { x = max(to.x, min(x, to.x + to.w - w)) }
+        if isWhole, h <= to.h { y = max(to.y, min(y, to.y + to.h - h)) }
+        if h > to.h {
+            let across = byEdge ? to.w : min(x + w, to.x + to.w) - max(x, to.x)
+            y = to.y + inset(words.y - from.y, to.h, h, across / w)
+        }
+        if byEdge {
+            let down = (min(y + h, to.y + to.h) - max(y, to.y)) / h
+            x =
+                edge == .left
+                ? to.x + inset(words.x - from.x, to.w, w, down)
+                : to.x + to.w - w - inset(from.x + from.w - words.x - w, to.w, w, down)
+        }
+        return Box(x: hundredth(x), y: hundredth(y), w: w, h: h)
+    }
+
+    /// How far inside a side `room` long an edge of words `long` stays that was `was` inside: with
+    /// `other`, the share of them on the thing the other way, half of their box is still on it.
+    private static func inset(_ was: Double, _ room: Double, _ long: Double, _ other: Double)
+        -> Double
+    {
+        let most = other > 0 ? room - long / (2 * other) - slight : 0
+        return max(0, min(was, most))
+    }
+
+    /// Whether a box lies on any of the others.
+    static func covers(_ b: Box, _ others: [Box]) -> Bool { others.contains { covers(b, $0) } }
+
+    /// Whether two boxes lie on each other.
+    static func covers(_ a: Box, _ b: Box) -> Bool {
+        a.x + a.w > b.x + slight && b.x + b.w > a.x + slight && a.y + a.h > b.y + slight
+            && b.y + b.h > a.y + slight
+    }
+
+    /// Where a block that began at `y` begins in a frame: never less than a gap below its top edge,
+    /// and exactly that when it began near it with nothing above, so that the top is as wide as the
+    /// sides.
+    private static func top(in frame: Box, _ y: Double, _ gap: Double, _ clear: [Box]) -> Double {
+        let least = frame.y + gap
+        let above = Box(x: frame.x, y: frame.y, w: frame.w, h: y - frame.y)
+        return above.h <= gap * nearTop && !covers(above, clear) ? least : max(y, least)
+    }
+
+    /// Whether every place and long side is as near as `near`, and every short side as `alike`.
+    private static func isAlike(_ a: [Box], _ b: [Box], _ near: Double) -> Bool {
+        zip(a, b).allSatisfy {
+            abs($0.x - $1.x) <= near && abs($0.y - $1.y) <= near
+                && abs(max($0.w, $0.h) - max($1.w, $1.h)) <= near
+                && abs(min($0.w, $0.h) - min($1.w, $1.h)) <= alike
+        }
+    }
+
+    /// A box by its edges.
+    private struct Wall {
+        var left: Double
+        var right: Double
+        var top: Double
+        var bottom: Double
+    }
+
+    /// The place nearest to where a block is at which it is `gap` away from everything that stays,
+    /// as its top left corner. A place as near as can be touches what keeps it from being nearer, so
+    /// only the upright lines that do are looked at, the nearest first. With `down`, straight down.
+    private static func clearCorner(_ block: Box, _ stays: [Box], _ gap: Double, down: Bool)
+        -> (x: Double, y: Double)
+    {
+        let walls = stays.map {
+            Wall(
+                left: $0.x - gap - block.w, right: $0.x + $0.w + gap, top: $0.y - gap - block.h,
+                bottom: $0.y + $0.h + gap)
+        }.sorted { $0.top < $1.top }
+        let lines = (down ? [] : walls.flatMap { [$0.left, $0.right] }).sorted {
+            let (a, b) = (abs($0 - block.x), abs($1 - block.x))
+            return a != b ? a < b : $0 < $1
+        }
+        var best = (x: block.x, y: block.y)
+        var least = Double.infinity
+        for x in [block.x] + lines {
+            let across = (x - block.x) * (x - block.x)
+            if across >= least { break }
+            let y = clear(of: walls, on: x, near: block.y, down: down)
+            let far = across + (y - block.y) * (y - block.y)
+            if far < least {
+                least = far
+                best = (x, y)
+            }
+        }
+        return best
+    }
+
+    /// The height nearest to `y` that is free on the line `x`. `walls` come the topmost first.
+    private static func clear(of walls: [Wall], on x: Double, near y: Double, down: Bool) -> Double
+    {
+        // Walls that overlap are one: from `top` to `bottom`.
+        var top = y
+        var bottom = y
+        for wall in walls where x > wall.left && x < wall.right {
+            if wall.top < bottom, top < bottom {
+                bottom = max(bottom, wall.bottom)
+                continue
+            }
+            if top < y, y < bottom { break }
+            (top, bottom) = (wall.top, wall.bottom)
+        }
+        if y <= top || y >= bottom { return y }
+        return !down && y - top < bottom - y ? top : bottom
     }
 
     private static func moved(_ boxes: [Box], _ to: (x: Double, y: Double)) -> [Box] {

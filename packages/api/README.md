@@ -857,7 +857,7 @@ has. `boards.deleteForever` needs `destroy`, and the core deletes what has been 
 **Where the core puts things.** `boards.create`, `boards.addItems` and `boards.arrange` work the
 places out, so no client guesses coordinates. The steps are `src/board-layout.ts` (the mock runs it,
 the Swift core has the same steps) and `conformance/layout-pairs.json` holds the results both must
-give, to the hundredth. In every layout each picture is whole, in order, and no row falls short:
+give, to the hundredth. In every layout each picture is whole, in order, no side is under 1, and no row falls short:
 
 - `rows`: the things of a row have one height, and every row fills the same width. The breaks are
   the ones that make the rows' heights most alike.
@@ -871,11 +871,37 @@ must (never up or narrower). Few things that would have to double their area to 
 size. A new item covers 120,000 square pixels (400 by 300 at 4 by 3, the shape of a note and of one
 not measured yet). New things go beside what is there, three gaps away, or below it once the board is wide; in a
 frame, under what it holds; or with `at`, where the caller says, on top of what may be there.
-`boards.arrange` lays out items and colors and leaves words, arrows and frames alone; `nodeIds` must
-all stand on the board itself or in one frame (INVALID). It reads them where they are, row by row
-(column by column for `columns`), or takes them as `given`. Asked twice, it changes nothing the
-second time. An item gets its picture's shape again (its crop's, when it has one); anything else
-keeps its box's.
+`boards.arrange` lays out items and colors, and nothing it lays out ever comes to lie over anything
+else:
+
+1. The block keeps its top left corner. Where it would cover something that stays, it is narrower,
+   down to six tenths of its width, and ends a gap before it; where that is not enough, it moves as a
+   whole to the nearest clear place, a gap from everything (in a frame, straight down). In a frame,
+   a block that began within three gaps of the top edge begins one gap below it, like at the sides,
+   unless something that stays is above it.
+2. Everything not laid out stays and is kept clear of: words, arrows and frames, a frame's title (34
+   pixels above it), and items and colors that `nodeIds` leaves out.
+3. Words in front of an item or a color that has half of their box or more are its caption, the
+   topmost such thing's. They go with it: their middle keeps its place on it, but words that were
+   wholly on it are kept on it where they fit, and their size stays. A box too wide for it keeps the
+   edge its words are aligned to (centered: the middle) as far inside as it was, one too tall its
+   top, but with half of the box still on it. When it is not laid out, they stay as it does.
+4. Words in front of several things that only together have half of them stay where they are, and so
+   does an arrow in front of anything: they come to the front if something would lie over them.
+5. Colors laid out together with items are a palette: they keep their size and stand in a strip under
+   the items, from the same left edge, a gap apart, wrapped at the items' width. Colors by themselves
+   are laid out as items are.
+6. What already stands laid out is left as it is, also where words come to touch it, so asking twice
+   changes nothing the second time. (Not promised for pictures over 200 times as long as they are
+   wide, where a hundredth of a pixel of width is worth pixels of length, nor where a gap near half
+   the width of a frame leaves pictures a few pixels large.)
+
+When the board changes while a long layout is worked out, it is worked out again; a board that keeps
+changing is answered with CONFLICT `stale_rev`, and nothing has moved: ask again.
+
+`nodeIds` must all stand on the board itself or in one frame (INVALID). It reads them where they are,
+row by row (column by column for `columns`, but never for a palette), or takes them as `given`. An
+item gets its picture's shape again (its crop's, when it has one); anything else keeps its box's.
 
 **How much one agent may change.** What a change did is kept for thirty days, so that it can be
 undone: about 400 bytes for each thing and its words on top, 2 MB for a gesture on a full board. So

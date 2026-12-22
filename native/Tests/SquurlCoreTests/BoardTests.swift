@@ -1,6 +1,7 @@
 import Foundation
 import GRDB
 import SquurlModels
+import Synchronization
 import Testing
 
 @testable import SquurlCore
@@ -170,6 +171,66 @@ import Testing
         #expect(try await edit(["op": "remove", "id": long]).ok)
         let undone = try await undo(app, shortening)
         #expect(undone.ok, "\(undone.json)")
+    }
+
+    /// Where B was each time a layout was worked out.
+    private final class Seen: Sendable { let places = Mutex<[Double]>([]) }
+
+    /// Tidying up is worked out beside the write. When someone changes the board meanwhile it is
+    /// worked out again, from what is there now, and the third time nobody can come between. That
+    /// one holds up everyone, so what takes long is refused instead.
+    @Test(arguments: [(0, true), (1, true), (2, true), (1, false), (2, false)])
+    func whatIsWorkedOutIsWrittenOnlyOnTheBoardItSaw(changes: Int, isQuick: Bool) async throws {
+        let h = try Harness()
+        let app = try await h.session()
+        let board = try await make(app).board
+        try await app.send(
+            "boards.applyOps",
+            ["id": board, "ops": [Self.color(Self.id("A")), Self.color(Self.id("B"), x: 50)]])
+        let store = h.core.store
+        let seen = Seen()
+        func tidy() async throws -> (change: BoardChange, activity: ActivityID?) {
+            try await store.moveOnBoard(
+                BoardID(unchecked: board), command: "boards.arrange",
+                context: MutationContext(client: store.appClientID),
+                patience: isQuick ? .seconds(60) : .zero
+            ) { draft in
+                guard var a = draft.thing(NodeID(unchecked: Self.id("A"))),
+                    let b = draft.thing(NodeID(unchecked: Self.id("B")))
+                else { return [] }
+                let turn = seen.places.withLock {
+                    $0.append(b.x)
+                    return $0.count
+                }
+                if turn <= changes {
+                    // Someone else moves B while this is being worked out.
+                    try store.pool.write { db in
+                        try db.execute(
+                            sql: "UPDATE board_nodes SET x = x + 1 WHERE id = ?",
+                            arguments: [Self.id("B")])
+                        try db.execute(
+                            sql: "UPDATE boards SET rev = rev + 1 WHERE id = ?", arguments: [board])
+                    }
+                }
+                a.x = b.x + 100
+                return [a]
+            }
+        }
+        if changes == 2, !isQuick {
+            let before = try await app.send("boards.get", ["id": board]).result
+            let rev = try #require((before["board"] as? [String: Any])?["rev"] as? Int64)
+            await #expect(throws: StoreError.staleRevision(rev + 2)) { try await tidy() }
+            #expect(try await nodes(app, board).first?["x"] as? Double != 150)
+        } else {
+            let (change, activity) = try await tidy()
+            #expect(activity != nil && change.nodes.map(\.x) == [150 + Double(changes)])
+        }
+        #expect(seen.places.withLock { $0.count } == (isQuick ? changes + 1 : 2))
+        #expect(
+            seen.places.withLock { $0 }
+                == seen.places.withLock { $0.indices.map { 50 + Double($0) } })
+        let b = try await nodes(app, board).first { $0["id"] as? String == Self.id("B") }
+        #expect(b?["x"] as? Double == 50 + Double(changes))
     }
 
     /// The same for things: a move on a board that holds too many can be taken back.
