@@ -142,7 +142,8 @@ import Testing
         }
         let pause = PauseSwitch()
         pause.on.withLock { $0 = true }
-        let h = try Harness(analysis: analysisConfiguration(analyzer, limit: 0.3, pause: pause))
+        // Long enough for the two that answer at once on a Mac with much else to do.
+        let h = try Harness(analysis: analysisConfiguration(analyzer, limit: 3, pause: pause))
         try await h.core.start()
         let app = try await h.session()
         let added = try await h.addPictures(3, app)
@@ -162,10 +163,18 @@ import Testing
         await h.core.stop()
 
         slow.withLock { $0 = false }
-        let again = Core(store: h.core.store, analysis: analysisConfiguration(analyzer, limit: 0.3))
+        // Nothing is slow any more, so the limit is the usual one: it is not what is tested here.
+        let again = Core(store: h.core.store, analysis: analysisConfiguration(analyzer))
         try await again.start()
+        // The reading is over once it is stored, some time after the analyzer was asked.
         let end = ContinuousClock.now + .seconds(60)
-        while analyzer.order.count < 4, ContinuousClock.now < end {
+        while ContinuousClock.now < end {
+            let state = try await h.core.store.pool.read { db in
+                try String.fetchOne(
+                    db, sql: "SELECT state FROM item_analysis WHERE item_id = ?",
+                    arguments: [added[0]])
+            }
+            if state == "done" { break }
             try await Task.sleep(for: .milliseconds(20))
         }
         try await Task.sleep(for: .milliseconds(600))
