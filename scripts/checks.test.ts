@@ -21,7 +21,7 @@ const BROWSER = ["ui-test", "ui-snap", "site-test", "extension-real"] as const;
 describe("the checks a change needs", () => {
   it.each([
     // what changed, its files, before the landing, at night
-    ["words", ["README.md", "docs/plan.md", "native/CLAUDE.md"], [], []],
+    ["words", ["README.md", "docs/architecture.md", "native/CLAUDE.md"], [], []],
     ["a page the servers are held to", ["docs/protocols/mcp.md"], ["swift"], []],
     ["unit tests", ["packages/ui/src/modal.test.ts", "scripts/icons.test.ts"], [], []],
     ["a unit test Linux skips", ["scripts/release/install.sh.in"], [], ["test-scripts"]],

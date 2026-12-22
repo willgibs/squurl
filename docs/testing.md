@@ -1,6 +1,6 @@
 # Tests
 
-What each suite proves, and when to run it. While you work, run the narrow test for what you changed. Run the suites your change touches once before it lands.
+What each suite proves, and when to run it. While you work, run the narrow test for what you changed. Before it lands, run the specs and stories of what you changed; the full browser suites run afterwards ([On GitHub](#on-github)).
 
 ## The everyday ones
 
@@ -30,20 +30,24 @@ What each suite proves, and when to run it. While you work, run the narrow test 
 
 ## Two cores, one set of scenarios
 
-The stories and most interface tests run on the mock core, which is quick and needs no Mac. That is only safe because the mock and the real core play the same scenarios: `packages/api/conformance/scenarios`, one YAML file per rule, sent as requests and compared answer by answer. A new command needs a scenario; a test fails without one. [Its README](../packages/api/conformance/README.md) explains the format.
+The stories and most interface tests run on the mock core, which is quick and needs no Mac. That is only safe because the mock and the real core play the same scenarios: `packages/api/conformance/scenarios`, one YAML file per rule, sent as requests and compared answer by answer. A new command needs a scenario; a test fails without one. `not-yet.json` beside them names the commands a core does not answer yet, whose scenarios wait. [Its README](../packages/api/conformance/README.md) explains the format.
 
 The mock can still hide a fault in what the real core sends, so a change that depends on that is proven with `just smoke`.
 
 ## What the tests keep to
 
 - Temporary folders only. `just smoke` checks that it left the person's own Squurl and browser folders as it found them.
-- The suites show no window and never take the focus. `just bench window` does, and only a person runs it.
+- The browser suites show no window. What starts the Mac app (`just smoke`, `just update-test`, `just bench`) can show its window and take the focus. On GitHub's Macs nobody is there to see it.
 - A failing test is a fault in the code or in the test. It is never run again until it passes.
 - [`docs/parity.yaml`](parity.yaml) lists what Squurl does and the tests that hold each part. `just parity` fails when one of them is missing.
 
 ## On GitHub
 
-Every pull request runs what needs no Mac: lint, types, unit tests, the interface's build, `just parity` and the secret scan. The suites that need a Mac run on GitHub's Macs or on the developer's own, with the same `just` recipes, so a pass in either place counts. `.github/workflows` says what runs when.
+Every pull request runs what needs no Mac: lint, types, unit tests, the interface's build, `just parity` and the secret scan. If it changes the Swift side or the contract, one of GitHub's Macs runs the Swift tests too, and if it changes native code, the bridge or what the interface asks of the core, `just smoke`. The recipes are the same on a developer's own Mac, and a pass in either place counts.
+
+The interaction tests, the pictures, the site and the extension run on `main` after a landing, over whatever landed since each last passed. Before a release, `just release-check` runs everything on one commit, and all of it must pass.
+
+`scripts/checks.ts` maps files to checks, and `just checks` prints the ones a branch needs. A check that never got a machine has not run, which is not a pass.
 
 ## What no test proves
 

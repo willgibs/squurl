@@ -23,7 +23,7 @@ Squurl began as three directions on a board. Two were built on one-bit dithering
 - **A picture has no caption at rest.** Its source and its actions appear on hover, selection or focus.
 - **The system font**, with figures that line up.
 - **The brand is a light touch.** The S appears on the app icon, in About and where an empty library starts. It is never a control's icon.
-- **Plain names.** Library, Collections, Inbox, Trash.
+- **Plain names.** Library, Collections, Boards, Inbox, Trash.
 - **Nothing is promised that is not there.** What Squurl does not do yet is not shown.
 
 ## Where it is written down

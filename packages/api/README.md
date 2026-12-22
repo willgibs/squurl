@@ -1,8 +1,8 @@
 # @squurl/api
 
 The Core API contract. The Zod schemas in `src/` are the single source of truth; everything else is
-generated from them or tested against them. The contract's version is `API_VERSION` in `src/index.ts`,
-1.0.0 since it was frozen.
+generated from them or tested against them. The contract's version is `API_VERSION` in `src/index.ts`.
+It was frozen at 1.0.0 and has only grown since: 1.1.0 adds boards (see "Boards").
 
 ## Versions
 
@@ -979,8 +979,8 @@ command on it and fail when one is answered with anything but UNKNOWN_COMMAND, a
 off it, its scenarios play.
 
 Adapters: `inProcessAdapter` (any core with `connect(client)`, such as `new MockLibrary({ items:
-0 })`; run by Vitest in `packages/core-mock`) `stdioAdapter` for the real core and `socketAdapter` for the
-real service in front of it.
+0 })`; run by Vitest in `packages/core-mock`), `stdioAdapter` for the real core, and `socketAdapter` for
+the real service in front of it.
 
 **Stdio framing.** `squurl rpc --stdio --library <dir>` (debug builds only) serves one library per
 process, because the store holds an exclusive lock per library, and multiplexes one session per
