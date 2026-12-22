@@ -335,9 +335,9 @@ export class Tx {
    * Forgets the writes to rows that ended as they began, so that a command counts by what is
    * different once all of it is done (boards: a thing moved and moved back, or added and removed).
    */
-  dropUnchanged(entity: Entity): void {
+  dropUnchanged(entity: Entity, from = 0): void {
     const began = new Map<string, AnyRow | undefined>();
-    for (const op of this.ops) {
+    for (const op of this.ops.slice(from)) {
       if (op.entity === entity && !began.has(op.key)) began.set(op.key, op.before);
     }
     const table = this.tables.table(entity) as Map<string, AnyRow>;
@@ -348,8 +348,17 @@ export class Tx {
       else if (before) table.set(key, before);
       else table.delete(key);
     }
-    const kept = this.ops.filter((op) => op.entity !== entity || !began.has(op.key));
+    const kept = this.ops.filter((op, i) => i < from || op.entity !== entity || !began.has(op.key));
     this.ops.splice(0, this.ops.length, ...kept);
+  }
+
+  /** Takes back the writes from the `from`th on, as if they had not been made. */
+  discard(from: number): void {
+    for (const op of this.ops.splice(from).reverse()) {
+      const table = this.tables.table(op.entity) as Map<string, AnyRow>;
+      if (op.before) table.set(op.key, op.before);
+      else table.delete(op.key);
+    }
   }
 
   rollback(): void {

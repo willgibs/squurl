@@ -902,6 +902,12 @@ function historyUndo(ctx: Context, p: ParamsOf<"history.undo">): ResultOf<"histo
         activityId: target.id,
       });
     }
+    // Putting a thing back into a frame that has gone since may leave nothing to take back but
+    // the board's own mark: then the undo changed nothing.
+    tx.dropUnchanged("board_node", undoing);
+    if (tx.ops.slice(undoing).every((op) => op.entity === "board" && isUpkeep(op, target))) {
+      tx.discard(undoing);
+    }
     settleBoards(tx, tx.ops.slice(undoing));
     const boards = boardChanges(lib, tx.ops.slice(from));
     ranges.push({ target, from, to: tx.ops.length, boards });

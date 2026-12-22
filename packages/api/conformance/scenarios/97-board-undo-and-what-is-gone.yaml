@@ -72,6 +72,48 @@ steps:
           - { id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D9A, x: 10, frameId: { $absent: true } }
           - { id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D9B, x: 70, frameId: { $absent: true } }
   - call: boards.applyOps
+    params:
+      {
+        id: "${board}",
+        ops:
+          [
+            {
+              op: add,
+              node: { id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D9M, x: 0, y: 0, w: 9, h: 9, frame: {} },
+            },
+          ],
+      }
+  - call: boards.applyOps
+    params:
+      {
+        id: "${board}",
+        ops:
+          [
+            {
+              op: set,
+              id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D9A,
+              set: { frameId: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D9M },
+            },
+          ],
+      }
+  - call: boards.applyOps
+    params:
+      {
+        id: "${board}",
+        ops: [{ op: set, id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D9A, set: { frameId: null } }],
+      }
+    save: { onlyFrame: result.activityId }
+  - call: boards.applyOps
+    params: { id: "${board}", ops: [{ op: remove, id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D9M }] }
+    save: { still: result.board.rev }
+  - call: history.undo
+    note: all there was to take back was a frame that is gone, so nothing changes
+    params: { target: { kind: activity, id: "${onlyFrame}" } }
+    expect: { result: { undone: [], activityIds: [] } }
+  - call: boards.get
+    params: { id: "${board}" }
+    expect: { result: { board: { rev: "${still}" } } }
+  - call: boards.applyOps
     as: agent
     note: the agent makes a frame, and the person puts something of their own in it
     params:
