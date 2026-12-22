@@ -10,7 +10,7 @@ import UniformTypeIdentifiers
 /// The real, on-device reading through the core, on pictures made in the test.
 @Suite(.serialized) struct AnalysisVisionTests {
     static func vision() -> AnalysisConfiguration {
-        AnalysisConfiguration(idlePoll: .milliseconds(50), pauseReason: { nil })
+        AnalysisConfiguration(errorWait: .milliseconds(50), pauseReason: { nil })
     }
 
     static func close(_ a: Int, _ b: Int) -> Bool {

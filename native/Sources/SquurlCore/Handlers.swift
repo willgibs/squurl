@@ -656,6 +656,11 @@ enum Handlers {
             throw CoreError(.notFound, "nothing to undo: \(what)")
         }
         for step in steps { call.wrote(step.activity) }
+        // An item brought back may be one whose picture was never read. Ingest says so when it
+        // makes the previews again, but not of a file it could not read before.
+        if let changes = try? await call.store.changes(of: steps.map(\.activity)) {
+            call.core.analysis.arrived(changes.itemIDs)
+        }
         return API.HistoryUndoResult(
             undone: steps.map(\.undone), activityIds: steps.map(\.activity))
     }

@@ -20,12 +20,17 @@ import Testing
         }
     }
 
-    /// Adds one picture, lets ingest finish while the queue is paused, and stores the reading an
-    /// earlier pass made (done, no labels row), so the queue only reads its labels.
-    static func readPicture(_ h: Harness, _ pause: PauseSwitch) async throws -> String {
+    /// A library with one picture that an earlier launch read with no labels kept (done, no labels
+    /// row), so a queue that starts on it only reads its labels. The harness's core has stopped.
+    static func readPicture() async throws -> (h: Harness, id: String) {
+        let pause = PauseSwitch()
+        pause.on.withLock { $0 = true }
+        let h = try Harness(analysis: analysisConfiguration(RecordingAnalyzer(), pause: pause))
+        try await h.core.start()
         let app = try await h.session()
         let id = try #require(try await h.addPictures(1, app).first)
         #expect(await h.core.waitUntilIngestIdle(timeout: .seconds(300)))
+        await h.core.stop()
         try await h.core.store.pool.write { db in
             try db.execute(
                 sql: """
@@ -33,7 +38,7 @@ import Testing
                     VALUES (?, 'done', 'fake/v1', 0, 0, 0)
                     """, arguments: [id])
         }
-        return id
+        return (h, id)
     }
 
     /// Waits until `analyzer` has read labels `count` times; false after a minute.
@@ -53,27 +58,18 @@ import Testing
             try await Task.sleep(for: .seconds(30))
             return ["late"]
         }
-        let pause = PauseSwitch()
-        pause.on.withLock { $0 = true }
-        let h = try Harness(analysis: analysisConfiguration(analyzer, limit: 0.3, pause: pause))
-        try await h.core.start()
-        let id = try await Self.readPicture(h, pause)
-        pause.on.withLock { $0 = false }
-        #expect(try await Self.waitForLabelled(analyzer, 1))
-        // Many idle turns (50 ms each): the queue does not pick the picture again.
-        try await Task.sleep(for: .milliseconds(800))
-        #expect(analyzer.labelled == 1)
-        #expect(try await Self.labelsRow(h.core.store, id) == nil)
-        await h.core.stop()
-
-        // A new launch reads it once more.
-        let again = Core(store: h.core.store, analysis: analysisConfiguration(analyzer, limit: 0.3))
-        try await again.start()
-        #expect(try await Self.waitForLabelled(analyzer, 2))
-        try await Task.sleep(for: .milliseconds(800))
-        #expect(analyzer.labelled == 2)
-        #expect(try await Self.labelsRow(h.core.store, id) == nil)
-        await again.stop()
+        let (h, id) = try await Self.readPicture()
+        for launch in 1...2 {
+            let core = Core(
+                store: h.core.store, analysis: analysisConfiguration(analyzer, limit: 0.3))
+            try await core.start()
+            #expect(try await Self.waitForLabelled(analyzer, launch))
+            // Time for the reading to run out, and for the queue to pick the picture again.
+            try await Task.sleep(for: .milliseconds(800))
+            #expect(analyzer.labelled == launch)
+            #expect(try await Self.labelsRow(h.core.store, id) == nil)
+            await core.stop()
+        }
     }
 
     @Test(arguments: ["no picture loads", "unreadable", "nothing found"])
@@ -83,22 +79,16 @@ import Testing
             // No picture loads, or the reading found nothing: both answer no labels.
             return []
         }
-        let pause = PauseSwitch()
-        pause.on.withLock { $0 = true }
-        let h = try Harness(analysis: analysisConfiguration(analyzer, pause: pause))
-        try await h.core.start()
-        let id = try await Self.readPicture(h, pause)
-        pause.on.withLock { $0 = false }
-        #expect(try await Self.waitForLabelled(analyzer, 1))
-        try await Task.sleep(for: .milliseconds(400))
-        #expect(try await Self.labelsRow(h.core.store, id) == "")
-        await h.core.stop()
-
-        let again = Core(store: h.core.store, analysis: analysisConfiguration(analyzer))
-        try await again.start()
-        try await Task.sleep(for: .milliseconds(600))
-        #expect(analyzer.labelled == 1)
-        await again.stop()
+        let (h, id) = try await Self.readPicture()
+        for _ in 1...2 {
+            let core = Core(store: h.core.store, analysis: analysisConfiguration(analyzer))
+            try await core.start()
+            #expect(try await Self.waitForLabelled(analyzer, 1))
+            try await Task.sleep(for: .milliseconds(400))
+            #expect(analyzer.labelled == 1)
+            #expect(try await Self.labelsRow(h.core.store, id) == "")
+            await core.stop()
+        }
     }
 
     /// The main reading: labels that failed inside a done reading write no row, so the labels
@@ -212,11 +202,8 @@ import Testing
                         """, arguments: [id, error])
             }
         }
-        let found = try await h.core.store.timedOutAnalysisCandidates()
-        #expect(found.map(\.id.rawValue) == [ids[0]])
-        let left = try await h.core.store.timedOutAnalysisCandidates(
-            excluding: [ItemID(unchecked: ids[0])])
-        #expect(left.isEmpty)
+        let found = try await h.core.store.waiting(for: .readingAgain)
+        #expect(found.map(\.rawValue) == [ids[0]])
         await h.core.stop()
     }
 }

@@ -92,32 +92,14 @@ import Testing
         try await o.store.close()
     }
 
-    /// The workers look for jobs several times a second, which writes nothing.
-    @Test func anIdleLibraryIsQuietWithItsWorkersRunning() async throws {
-        let dir = try TempDir()
-        let clock = Clock()
-        let looks = Mutex(0)
-        let store = try LibraryStore.create(
-            at: dir.url.appending(path: "Test.squurllibrary"), name: "Test",
-            options: .init(dailySnapshot: false, clock: { clock.now }))
-        let core = Core(
-            store: store,
-            ingest: IngestConfiguration(
-                idlePoll: .milliseconds(5), reconcileInterval: .milliseconds(20),
-                pauseReason: {
-                    looks.withLock { $0 += 1 }
-                    return nil
-                }),
-            expiryClock: { clock.now })
-        try await core.start()
-        clock.advance(3_600)
-        // Every worker looks at least twice more, so each has finished a look at the new time.
-        let enough = looks.withLock { $0 } + 40
-        while looks.withLock({ $0 }) < enough { try await Task.sleep(for: .milliseconds(5)) }
-        core.copyIfDue(now: clock.now)
-        #expect(try store.snapshots().map(\.reason) == [.daily])
-        await core.stop()
-        try await store.close()
+    /// A look for a job that finds none commits a transaction, but writes nothing.
+    @Test func aLookForWorkIsNotAWrite() async throws {
+        let o = try Open()
+        o.clock.advance(3_600)
+        #expect(try await o.store.claimJobs(prefix: "ingest.", limit: 1).isEmpty)
+        o.core.copyIfDue(now: o.clock.now)
+        #expect(o.daily.count == 1)
+        try await o.store.close()
     }
 
     /// Waits for `reached` (a minute at most, for a loaded machine).

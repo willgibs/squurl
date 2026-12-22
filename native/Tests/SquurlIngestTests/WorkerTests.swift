@@ -184,7 +184,7 @@ import UniformTypeIdentifiers
         worker = IngestWorker(
             store: store,
             configuration: IngestConfiguration(
-                concurrency: 2, idlePoll: .milliseconds(20), reconcileInterval: .milliseconds(200),
+                concurrency: 2, errorWait: .milliseconds(20), reconcileInterval: .milliseconds(200),
                 pauseReason: { nil }))
         try await worker.start()
         #expect(await worker.waitUntilIdle(timeout: .seconds(60)))

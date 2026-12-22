@@ -102,15 +102,18 @@ import Testing
         Work("the newest activity") { _ = try await $0.activity(limit: 50) },
         Work("looking for a job when there is none") {
             let claimed = try await $0.claimJobs(prefix: "ingest.", limit: 1)
-            let due = try await $0.nextJobTime(prefix: "ingest.")
+            let due = try await $0.untilNextJob(prefix: "ingest.")
             let left = try await $0.itemsAwaitingIngest()
             #expect(claimed.isEmpty && due == nil && left.isEmpty)
         },
-        Work("the next picture to read", grows: ["SELECT id, kind FROM items": everyPicture]) {
-            var found = try await $0.analysisCandidates(limit: 1)
-            found += try await $0.timedOutAnalysisCandidates(limit: 1)
-            found += try await $0.labelCandidates(limit: 1)
-            #expect(found.isEmpty)
+        Work("the next picture to read, and one just added") {
+            let next = try await $0.analysisCandidate(1, .reading)
+            let added = try await $0.unreadRows(among: Library.ids(1...3))
+            #expect(next == nil && added.isEmpty)
+        },
+        Work("what waits to be read, asked once a launch", grows: ["AS need": everyPicture]) {
+            let backlog = try await $0.analysisBacklog()
+            #expect(backlog.next == nil)
         },
         Work("adding a note") {
             _ = try await $0.addItems([NewItem(.note("Dyed with indigo, by hand"))])

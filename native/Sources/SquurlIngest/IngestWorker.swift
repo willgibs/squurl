@@ -10,11 +10,12 @@ public struct IngestConfiguration: Sendable {
     public var maxAttempts: Int
     /// Wait before retry n (1-based); the last entry repeats.
     public var retryDelays: [TimeInterval]
-    /// How often an idle worker looks for new jobs on its own.
-    public var idlePoll: Duration
-    /// How often a paused worker re-checks the conditions.
+    /// How long after a look for jobs that failed the worker looks again.
+    public var errorWait: Duration
+    /// How often a paused worker with a job held back re-checks the conditions. macOS says when
+    /// they change (`MachineWatch`); this is for a change it did not tell.
     public var pausedPoll: Duration
-    /// How often the worker looks for items that were added without jobs.
+    /// How long after a write to the library the worker looks for items left without jobs.
     public var reconcileInterval: Duration
     /// The longest one decode may take before the job is failed (and retried, within
     /// `maxAttempts`). A stalled decoder is abandoned, not waited for.
@@ -28,7 +29,7 @@ public struct IngestConfiguration: Sendable {
     public init(
         concurrency: Int = max(2, min(4, ProcessInfo.processInfo.activeProcessorCount / 2)),
         maxAttempts: Int = 3, retryDelays: [TimeInterval] = [2, 10, 60],
-        idlePoll: Duration = .milliseconds(500), pausedPoll: Duration = .seconds(2),
+        errorWait: Duration = .seconds(5), pausedPoll: Duration = .seconds(300),
         reconcileInterval: Duration = .seconds(5), decodeLimit: Duration = .seconds(60),
         headerProbeLimit: Duration = .seconds(2),
         pauseReason: @escaping @Sendable () -> IngestPauseReason? = IngestConfiguration
@@ -37,7 +38,7 @@ public struct IngestConfiguration: Sendable {
         self.concurrency = max(1, concurrency)
         self.maxAttempts = max(1, maxAttempts)
         self.retryDelays = retryDelays.isEmpty ? [0] : retryDelays
-        self.idlePoll = idlePoll
+        self.errorWait = errorWait
         self.pausedPoll = pausedPoll
         self.reconcileInterval = reconcileInterval
         self.decodeLimit = decodeLimit
@@ -60,14 +61,22 @@ public struct IngestConfiguration: Sendable {
 /// writes the item and its first job, and the worker catches up at utility priority, pausing
 /// under thermal pressure or Low Power Mode. State lives in the `jobs` table, so a relaunch
 /// carries on where the last session stopped.
+///
+/// With nothing to do it does nothing: no timer runs. Work can only come from a write to the
+/// library, which one process alone may open, so every write is followed by one look for what was
+/// left without a job, and nothing else needs to ask.
 public actor IngestWorker {
     private let store: LibraryStore
     private let configuration: IngestConfiguration
     private let pipeline: IngestPipeline
     private let hub = IngestEventHub()
-    private let gate = WakeGate()
+    /// Woken whenever there may be a job to claim, or the machine's conditions changed.
+    private let gate = Wakeup()
+    /// Woken by every write to the library.
+    private let written = Wakeup()
     /// Woken whenever a job ends or is queued, for `waitUntilIdle`.
-    private let progress = WakeGate()
+    private let progress = Wakeup()
+    private let conditions: MachineWatch
     private var tasks: [Task<Void, Never>] = []
     /// Bumped by every `start()` and `stop()`, so one that suspended can tell it was overtaken.
     private var generation = 0
@@ -79,6 +88,8 @@ public actor IngestWorker {
         self.store = store
         self.configuration = configuration
         self.pipeline = IngestPipeline(store: store, limit: configuration.decodeLimit)
+        self.conditions = MachineWatch(gate)
+        store.onWrite { [written] in written.wake() }
     }
 
     public var isRunning: Bool { !tasks.isEmpty }
@@ -109,8 +120,8 @@ public actor IngestWorker {
     /// Queues ingest for items already in the library (the first step of the chain).
     public func enqueue(_ ids: [ItemID]) async throws {
         try await store.enqueue(ids.map { IngestPipeline.spec(.probe, $0) })
-        await gate.wake()
-        await progress.wake()
+        gate.wake()
+        progress.wake()
     }
 
     /// Rebuilds derived files and colours for the given items from their originals.
@@ -118,7 +129,7 @@ public actor IngestWorker {
         try await store.enqueue(
             ids.map { IngestPipeline.spec(.probe, $0, payload: .init(force: true)) },
             replacingQueued: true)
-        await gate.wake()
+        gate.wake()
     }
 
     /// Rebuilds everything in the library. Safe to call at any time; runs at utility priority.
@@ -142,7 +153,7 @@ public actor IngestWorker {
     /// Queues failed jobs again.
     public func retryFailed() async throws {
         try await store.retryFailedJobs(prefix: SquurlIngest.jobPrefix)
-        await gate.wake()
+        gate.wake()
     }
 
     // MARK: Progress
@@ -170,14 +181,13 @@ public actor IngestWorker {
     public func waitUntilIdle(timeout: Duration = .seconds(60)) async -> Bool {
         let deadline = ContinuousClock.now + timeout
         while !Task.isCancelled {
-            if let counts = try? await store.jobCounts(prefix: SquurlIngest.jobPrefix),
-                counts.isIdle
-            {
+            let seen = progress.count
+            if (try? await store.hasJobsLeft(prefix: SquurlIngest.jobPrefix)) == false {
                 return true
             }
             let remaining = deadline - ContinuousClock.now
             if remaining <= .zero { return false }
-            await progress.wait(timeout: min(remaining, .seconds(1)))
+            await progress.wait(after: seen, atMost: min(remaining, .seconds(1)))
         }
         return false
     }
@@ -198,12 +208,13 @@ public actor IngestWorker {
         pipeline.layout.clearTemporaries()
         try await store.recoverRunningJobs(
             prefix: SquurlIngest.jobPrefix, maxAttempts: configuration.maxAttempts)
+        let seen = written.count
         try await reconcile()
         guard generation == mine, stopping == nil else { return }
         for _ in 0..<configuration.concurrency {
             tasks.append(Task(priority: .utility) { [self] in await workLoop() })
         }
-        tasks.append(Task(priority: .utility) { [self] in await reconcileLoop() })
+        tasks.append(Task(priority: .utility) { [self] in await reconcileLoop(after: seen) })
     }
 
     /// Stops taking work and waits for the jobs in flight to finish. Whatever is still queued
@@ -218,59 +229,64 @@ public actor IngestWorker {
         generation += 1
         let running = tasks
         tasks = []
-        let gate = self.gate
         let task = Task {
             for task in running { task.cancel() }
-            await gate.wake()
             for task in running { await task.value }
         }
         stopping = task
         await task.value
         stopping = nil
-        await progress.wake()
+        progress.wake()
     }
 
     // MARK: Loops
 
     private func workLoop() async {
         while !Task.isCancelled {
-            if let reason = configuration.pauseReason() {
-                setPause(reason)
-                await gate.wait(timeout: configuration.pausedPoll)
-                continue
-            }
-            setPause(nil)
-            let claimed: [JobRecord]
+            let seen = gate.count
             do {
-                claimed = try await store.claimJobs(prefix: SquurlIngest.jobPrefix, limit: 1)
+                if let reason = configuration.pauseReason() {
+                    setPause(reason)
+                    // With nothing held back there is nothing to look out for.
+                    let held = try await store.untilNextJob(prefix: SquurlIngest.jobPrefix) != nil
+                    await gate.wait(after: seen, atMost: held ? configuration.pausedPoll : nil)
+                    continue
+                }
+                setPause(nil)
+                let claimed = try await store.claimJobs(prefix: SquurlIngest.jobPrefix, limit: 1)
+                guard let job = claimed.first else {
+                    // Until the next delayed job is due, if there is one.
+                    let due = try await store.untilNextJob(prefix: SquurlIngest.jobPrefix)
+                    await gate.wait(
+                        after: seen, atMost: due.map { .seconds(max(0, $0)) + .milliseconds(5) })
+                    continue
+                }
+                await process(job)
             } catch {
                 // The store is closing or busy; look again shortly.
-                await gate.wait(timeout: configuration.idlePoll)
-                continue
+                await gate.wait(after: gate.count, atMost: configuration.errorWait)
             }
-            guard let job = claimed.first else {
-                await gate.wait(timeout: await nextWait())
-                continue
-            }
-            await process(job)
         }
     }
 
-    /// Sleeps until the next delayed job is due, but never longer than the idle poll.
-    private func nextWait() async -> Duration {
-        guard let due = try? await store.nextJobTime(prefix: SquurlIngest.jobPrefix) else {
-            return configuration.idlePoll
-        }
-        let seconds = due.timeIntervalSinceNow
-        return seconds <= 0
-            ? .milliseconds(5) : min(configuration.idlePoll, .seconds(seconds) + .milliseconds(5))
-    }
-
-    private func reconcileLoop() async {
+    /// Looks for items left without a job, once after each burst of writes. `seen` is how many
+    /// writes there had been before the last look.
+    private func reconcileLoop(after seen: Int) async {
+        var seen: Int? = seen
         while !Task.isCancelled {
+            if let seen { await written.wait(after: seen) }
+            // An add writes its items first and queues their jobs right behind.
             try? await Task.sleep(for: configuration.reconcileInterval)
             if Task.isCancelled { return }
-            try? await reconcile()
+            let now = written.count
+            do {
+                try await reconcile()
+                seen = now
+                // For a job that was queued with nobody told.
+                gate.wake()
+            } catch {
+                seen = nil
+            }
         }
     }
 
@@ -280,7 +296,7 @@ public actor IngestWorker {
             let ids = try await store.itemsAwaitingIngest(limit: 500)
             guard !ids.isEmpty else { return }
             try await store.enqueue(ids.map { IngestPipeline.spec(.probe, $0) })
-            await gate.wake()
+            gate.wake()
             // A job that fails for good keeps the item "pending" but with a failed job, which
             // `itemsAwaitingIngest` skips, so this loop ends.
             if ids.count < 500 { return }
@@ -296,13 +312,13 @@ public actor IngestWorker {
     // MARK: One job
 
     private func process(_ job: JobRecord) async {
-        defer { Task { [progress] in await progress.wake() } }
+        defer { progress.wake() }
         do {
             let outcome = try await pipeline.run(job)
             try await store.finishJob(job.id, enqueueing: outcome.next)
             for event in outcome.events { hub.send(event) }
             if outcome.next.isEmpty { await announceIdleIfDrained() }
-            if !outcome.next.isEmpty { await gate.wake() }
+            if !outcome.next.isEmpty { gate.wake() }
         } catch {
             // Stopped mid-job: whatever error the decoder raised on its way out, the job goes
             // back in the queue uncounted instead of failing the item.
@@ -325,6 +341,8 @@ public actor IngestWorker {
             let index = min(job.attempts, configuration.retryDelays.count) - 1
             try? await store.retryJob(
                 job.id, error: message, delay: configuration.retryDelays[max(0, index)])
+            // The others sleep until the next job is due, which is now perhaps this one.
+            gate.wake()
             hub.send(.retrying(id, attempt: job.attempts))
             return
         }
@@ -340,59 +358,8 @@ public actor IngestWorker {
     }
 
     private func announceIdleIfDrained() async {
-        if let counts = try? await store.jobCounts(prefix: SquurlIngest.jobPrefix),
-            counts.isIdle
-        {
+        if (try? await store.hasJobsLeft(prefix: SquurlIngest.jobPrefix)) == false {
             hub.send(.idle)
-        }
-    }
-}
-
-/// Lets idle workers sleep until something is queued, until a timeout, or until their task is
-/// cancelled. Woken waiters cancel their timers, so nothing piles up.
-actor WakeGate {
-    private var waiters: [Int: (CheckedContinuation<Void, Never>, Task<Void, Never>?)] = [:]
-    private var next = 0
-    private var pendingWake = false
-
-    func wait(timeout: Duration) async {
-        if pendingWake {
-            pendingWake = false
-            return
-        }
-        if Task.isCancelled { return }
-        let id = next
-        next += 1
-        await withTaskCancellationHandler {
-            await withCheckedContinuation { continuation in
-                let timer = Task { [weak self] in
-                    try? await Task.sleep(for: timeout)
-                    await self?.release(id)
-                }
-                waiters[id] = (continuation, timer)
-            }
-        } onCancel: {
-            Task { [weak self] in await self?.release(id) }
-        }
-    }
-
-    private func release(_ id: Int) {
-        guard let (continuation, timer) = waiters.removeValue(forKey: id) else { return }
-        timer?.cancel()
-        continuation.resume()
-    }
-
-    /// Wakes every waiter, or the next one to wait if there is none.
-    func wake() {
-        if waiters.isEmpty {
-            pendingWake = true
-            return
-        }
-        let all = waiters
-        waiters = [:]
-        for (continuation, timer) in all.values {
-            timer?.cancel()
-            continuation.resume()
         }
     }
 }

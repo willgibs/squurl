@@ -231,16 +231,31 @@ extension LibraryStore {
         }
     }
 
-    /// When the earliest queued job becomes ready (in the past if one is ready now).
-    public func nextJobTime(prefix: String) async throws -> Date? {
+    /// Whether any job of this prefix is queued or running. Stops at the first one, where
+    /// `jobCounts` reads them all.
+    public func hasJobsLeft(prefix: String) async throws -> Bool {
         try await pool.read { db in
+            try Bool.fetchOne(
+                db,
+                sql: """
+                    SELECT EXISTS (SELECT 1 FROM jobs WHERE state IN ('queued', 'running')
+                                   AND kind LIKE ? ESCAPE '\\')
+                    """, arguments: [Self.likePrefix(prefix)]) ?? false
+        }
+    }
+
+    /// Seconds until the earliest queued job is ready (below zero when one is ready now); nil
+    /// when none is queued. By the library's own clock, as `claimJobs` judges it.
+    public func untilNextJob(prefix: String) async throws -> TimeInterval? {
+        let now = clock().millis
+        return try await pool.read { db in
             try Int64.fetchOne(
                 db,
                 sql: """
                     SELECT MIN(run_after) FROM jobs
                     WHERE state = 'queued' AND kind LIKE ? ESCAPE '\\'
                     """, arguments: [Self.likePrefix(prefix)]
-            ).map(Date.init(millis:))
+            ).map { TimeInterval($0 - now) / 1000 }
         }
     }
 

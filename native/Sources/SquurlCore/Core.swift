@@ -104,7 +104,7 @@ public final class Core: Sendable {
         ingest.observe { [weak self] event in
             guard let self else { return }
             switch event {
-            case .appearance, .failed, .idle: self.analysis.wake()
+            case .appearance(let id), .failed(let id, _): self.analysis.arrived([id])
             default: break
             }
             guard let ready = self.mediaAnnouncer.note(event) else { return }

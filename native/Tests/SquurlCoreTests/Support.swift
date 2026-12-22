@@ -2,6 +2,7 @@ import Foundation
 import SquurlIngest
 import SquurlModels
 import SquurlStore
+import Synchronization
 
 @testable import SquurlCore
 
@@ -30,7 +31,7 @@ struct Harness {
     init(
         fetcher: MediaFetcher = MediaFetcher(transport: FakeFetchTransport()),
         analysis: AnalysisConfiguration = AnalysisConfiguration(
-            analyzer: StubAnalyzer(), idlePoll: .milliseconds(50), pauseReason: { nil }),
+            analyzer: StubAnalyzer(), errorWait: .milliseconds(50), pauseReason: { nil }),
         log: @escaping @Sendable (String) -> Void = { _ in }
     ) throws {
         dir = try TempDir()
@@ -43,7 +44,7 @@ struct Harness {
         core = Core(
             store: store,
             ingest: IngestConfiguration(
-                concurrency: 2, retryDelays: [0.05], idlePoll: .milliseconds(50),
+                concurrency: 2, retryDelays: [0.05], errorWait: .milliseconds(50),
                 reconcileInterval: .milliseconds(200), headerProbeLimit: .seconds(300),
                 pauseReason: { nil }),
             analysis: analysis, fetcher: fetcher, log: log)
@@ -106,5 +107,41 @@ struct StubAnalyzer: PictureAnalyzing {
     var method: String { "stub/v1" }
     func analyze(_ pictures: [URL]) async throws -> PictureOutcome {
         .done(AnalysisResult(text: "", textMethod: method))
+    }
+}
+
+/// Counts what something does unasked.
+final class Doings: Sendable {
+    private let done = Mutex(0)
+
+    var count: Int { done.withLock { $0 } }
+    func note() { done.withLock { $0 += 1 } }
+
+    /// Whether a time as long as `quiet` comes in which nothing is done. Waits up to a minute for
+    /// it, so that a busy Mac which is late with something only makes the wait longer.
+    func cease(for quiet: Duration) async throws -> Bool {
+        let end = ContinuousClock.now + .seconds(60)
+        var (last, since) = (count, ContinuousClock.now)
+        while ContinuousClock.now < end {
+            let now = count
+            if now != last { (last, since) = (now, .now) }
+            if ContinuousClock.now - since >= quiet { return true }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        return false
+    }
+}
+
+extension LibraryStore {
+    /// The items whose pictures wait for `need`, in the order the queue takes them.
+    func waiting(for need: AnalysisBacklog.Need) async throws -> [ItemID] {
+        var backlog = try await analysisBacklog()
+        var found: [ItemID] = []
+        while let next = backlog.next {
+            backlog.remove(next.row, next.need)
+            guard next.need == need else { continue }
+            if let item = try await analysisCandidate(next.row, need) { found.append(item.id) }
+        }
+        return found
     }
 }

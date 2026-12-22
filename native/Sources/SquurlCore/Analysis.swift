@@ -35,22 +35,23 @@ public struct AnalysisConfiguration: Sendable {
     public var analyzer: any PictureAnalyzing
     /// The longest one item may take before it is recorded as failed (not tried again).
     public var itemLimit: Double
-    /// How often an idle queue looks for new pictures on its own (it is also woken by ingest).
-    public var idlePoll: Duration
-    /// How often a paused queue re-checks the conditions.
+    /// How long after a read or a write of the library that failed the queue goes on.
+    public var errorWait: Duration
+    /// How often a paused queue with pictures left re-checks the conditions. macOS says when they
+    /// change (`MachineWatch`); this is for a change it did not tell.
     public var pausedPoll: Duration
     /// Non-nil pauses the queue: Low Power Mode, a serious or critical thermal state.
     public var pauseReason: @Sendable () -> IngestPauseReason?
 
     public init(
         analyzer: any PictureAnalyzing = VisionPictureAnalyzer(), itemLimit: Double = 30,
-        idlePoll: Duration = .seconds(10), pausedPoll: Duration = .seconds(2),
+        errorWait: Duration = .seconds(10), pausedPoll: Duration = .seconds(300),
         pauseReason: @escaping @Sendable () -> IngestPauseReason? = IngestConfiguration
             .systemPauseReason
     ) {
         self.analyzer = analyzer
         self.itemLimit = itemLimit
-        self.idlePoll = idlePoll
+        self.errorWait = errorWait
         self.pausedPoll = pausedPoll
         self.pauseReason = pauseReason
     }
@@ -118,20 +119,22 @@ public struct VisionPictureAnalyzer: PictureAnalyzing {
 /// nothing pending it reads, one at a time, the labels of pictures read before labels were kept
 /// (their reading and `rev` stay as they are), and names each in `analysis.ready`. It pauses
 /// under Low Power Mode or a serious thermal state and resumes by itself.
+///
+/// It looks through the library for what waits once, when it starts. After that ingest names each
+/// picture it has finished with (`arrived`), so a picture read costs a few lookups by key, and a
+/// queue with nothing left does nothing at all.
 final class AnalysisWorker: Sendable {
     private let store: LibraryStore
     private let configuration: AnalysisConfiguration
     private let wakeup = Wakeup()
+    private let conditions: MachineWatch
+    /// Items named since the queue last looked: their pictures may wait to be read.
+    private let named = Mutex<[ItemID]>([])
     private let task = Mutex<Task<Void, Never>?>(nil)
     private let paused = Mutex<IngestPauseReason?>(nil)
     private let log: @Sendable (String) -> Void
     /// Called with each item that left pending, and with nil when the queue goes idle.
     private let finished: @Sendable (ItemID?) -> Void
-    /// What this launch must not read again (memory only): readings that failed in it or were
-    /// read again in it, and labels that failed or ran out of time in it. Only failures go in,
-    /// so neither grows with the library (each becomes a `NOT IN` list in its query).
-    private let readAgain = Mutex<Set<ItemID>>([])
-    private let labelsTried = Mutex<Set<ItemID>>([])
 
     init(
         store: LibraryStore, configuration: AnalysisConfiguration,
@@ -142,8 +145,10 @@ final class AnalysisWorker: Sendable {
         self.configuration = configuration
         self.log = log
         self.finished = finished
+        self.conditions = MachineWatch(wakeup)
     }
 
+    /// Why nothing is read now although pictures are left.
     var pauseReason: IngestPauseReason? { paused.withLock { $0 } }
 
     func start() {
@@ -153,8 +158,12 @@ final class AnalysisWorker: Sendable {
         }
     }
 
-    /// Looks for work now (ingest finished a picture).
-    func wake() { wakeup.wake() }
+    /// Reads the pictures of `ids` too, if they have not been read (ingest finished with them).
+    func arrived(_ ids: [ItemID]) {
+        guard !ids.isEmpty else { return }
+        named.withLock { $0 += ids }
+        wakeup.wake()
+    }
 
     /// Stops after the item in hand; a stalled Vision request is left behind, not waited for.
     func stop() async {
@@ -168,75 +177,65 @@ final class AnalysisWorker: Sendable {
 
     private func loop() async {
         let locator = MediaLocator(store: store)
+        var backlog: AnalysisBacklog?
         var announcedIdle = false
         while !Task.isCancelled {
+            let seen = wakeup.count
+            do {
+                backlog = try await upToDate(backlog)
+            } catch {
+                if Task.isCancelled { return }
+                log("analysis could not read its queue: \(error)")
+                backlog = nil
+                await wakeup.wait(after: wakeup.count, atMost: configuration.errorWait)
+                continue
+            }
+            guard let next = backlog?.next else {
+                paused.withLock { $0 = nil }
+                if !announcedIdle { finished(nil) }
+                announcedIdle = true
+                await wakeup.wait(after: seen)
+                continue
+            }
             if let reason = configuration.pauseReason() {
                 paused.withLock { $0 = reason }
                 finished(nil)
-                await wakeup.wait(configuration.pausedPoll)
+                await wakeup.wait(after: seen, atMost: configuration.pausedPoll)
                 continue
             }
             paused.withLock { $0 = nil }
-            var next: AnalysisCandidate?
-            do {
-                next = try await store.analysisCandidates(limit: 1).first
-                // After the pending ones: a reading that ran out of time at an earlier launch.
-                if next == nil {
-                    let done = readAgain.withLock { $0 }
-                    next = try await store.timedOutAnalysisCandidates(limit: 1, excluding: done)
-                        .first
-                    // Read again at most once in this launch, whatever its outcome.
-                    if let next { readAgain.withLock { _ = $0.insert(next.id) } }
-                }
-            } catch {
-                log("analysis could not read its queue: \(error)")
-                await wakeup.wait(configuration.idlePoll)
-                continue
-            }
-            guard let next else {
-                switch await readEarlierLabels(locator) {
-                case .some(true):
-                    announcedIdle = false
-                    continue
-                case .some(false): break
-                case .none: return
-                }
-                if !announcedIdle { finished(nil) }
-                announcedIdle = true
-                await wakeup.wait(configuration.idlePoll)
-                continue
-            }
             announcedIdle = false
-            let analyzer = configuration.analyzer
-            let found = await Self.pictures(of: next, locator)
-            let outcome: PictureOutcome
             do {
-                outcome = try await Bounded.run(within: configuration.itemLimit) {
-                    try await analyzer.analyze(found)
+                if let item = try await store.analysisCandidate(next.row, next.need) {
+                    let pictures = await Self.pictures(of: item, locator)
+                    if next.need == .labels {
+                        try await readLabels(item, pictures)
+                    } else if try await read(item, pictures) == .labelsLeft {
+                        backlog?.insert(next.row, .labels)
+                    }
                 }
+                // Whatever came of it, it is not read again in this launch.
+                backlog?.remove(next.row, next.need)
             } catch is CancellationError {
                 return
             } catch {
-                outcome = .failed(String(describing: error))
-            }
-            if Task.isCancelled { return }
-            do {
-                let kept: Bool
-                switch outcome {
-                case .done(let result): kept = try await store.recordAnalysis(next.id, result)
-                case .failed(let reason):
-                    // A first reading that failed is not read again in this launch. Only
-                    // failures go in the set, so it stays small and so does its query.
-                    readAgain.withLock { _ = $0.insert(next.id) }
-                    kept = try await store.recordAnalysisFailure(
-                        next.id, method: analyzer.method, reason: reason)
-                }
-                if kept { finished(next.id) }
-            } catch {
                 log("analysis could not store a result: \(error)")
-                await wakeup.wait(configuration.idlePoll)
+                await wakeup.wait(after: wakeup.count, atMost: configuration.errorWait)
             }
         }
+    }
+
+    /// The backlog with the items named since it was last looked at; asked from the library the
+    /// first time, and after a look that failed (which may have lost some).
+    private func upToDate(_ backlog: AnalysisBacklog?) async throws -> AnalysisBacklog {
+        let new = named.withLock { named in
+            defer { named = [] }
+            return named
+        }
+        guard var backlog else { return try await store.analysisBacklog() }
+        guard !new.isEmpty else { return backlog }
+        for row in try await store.unreadRows(among: new) { backlog.insert(row, .reading) }
+        return backlog
     }
 
     /// The item's pictures, best first.
@@ -251,95 +250,57 @@ final class AnalysisWorker: Sendable {
         return pictures
     }
 
-    /// Reads the labels of one picture with a done reading and no labels row. True when one was
-    /// handled (stored, empty when the picture cannot be read; nothing stored when the reading
-    /// failed or ran out of time, and not picked again in this launch), false when none waits
-    /// or the queue could not be read, nil when cancelled.
-    private func readEarlierLabels(_ locator: MediaLocator) async -> Bool? {
-        let next: AnalysisCandidate
-        do {
-            let tried = labelsTried.withLock { $0 }
-            guard let found = try await store.labelCandidates(limit: 1, excluding: tried).first
-            else { return false }
-            next = found
-        } catch {
-            log("analysis could not read the pictures waiting for labels: \(error)")
-            return false
-        }
+    private enum Reading { case whole, labelsLeft }
+
+    /// Reads a picture and stores what came of it. Throws `CancellationError` when stopped, and
+    /// what the store threw.
+    private func read(_ item: AnalysisCandidate, _ pictures: [URL]) async throws -> Reading {
         let analyzer = configuration.analyzer
-        let found = await Self.pictures(of: next, locator)
+        let outcome: PictureOutcome
+        do {
+            outcome = try await Bounded.run(within: configuration.itemLimit) {
+                try await analyzer.analyze(pictures)
+            }
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            outcome = .failed(String(describing: error))
+        }
+        try Task.checkCancellation()
+        switch outcome {
+        case .done(let result):
+            if try await store.recordAnalysis(item.id, result) { finished(item.id) }
+            return result.labels == nil ? .labelsLeft : .whole
+        case .failed(let reason):
+            if try await store.recordAnalysisFailure(
+                item.id, method: analyzer.method, reason: reason)
+            {
+                finished(item.id)
+            }
+            return .whole
+        }
+    }
+
+    /// Reads the labels of a picture with a done reading and no labels row, and stores them, empty
+    /// when the picture cannot be read. A reading that failed or ran out of time stores nothing.
+    /// Throws as `read` does.
+    private func readLabels(_ item: AnalysisCandidate, _ pictures: [URL]) async throws {
+        let analyzer = configuration.analyzer
         let labels: [String]
         do {
             labels = try await Bounded.run(within: configuration.itemLimit) {
-                try await analyzer.labels(found)
+                try await analyzer.labels(pictures)
             }
         } catch is CancellationError {
-            return nil
+            throw CancellationError()
         } catch {
-            log("analysis could not read the labels of \(next.id.rawValue): \(error)")
+            log("analysis could not read the labels of \(item.id.rawValue): \(error)")
             // Cannot load at all (no picture, or the system cannot read it): no try differs.
-            guard (error as? AnalysisFailure)?.kind == .unreadableImage else {
-                // No row: not picked again in this launch. Only these go in the set (a stored
-                // row leaves the candidates by itself), so it stays small and so does its query.
-                labelsTried.withLock { _ = $0.insert(next.id) }
-                return true
-            }
+            guard (error as? AnalysisFailure)?.kind == .unreadableImage else { return }
             labels = []
         }
-        if Task.isCancelled { return nil }
-        do {
-            if try await store.recordLabels(next.id, labels) { finished(next.id) }
-            return true
-        } catch {
-            log("analysis could not store labels: \(error)")
-            return false
-        }
-    }
-}
-
-/// Lets the queue sleep until woken, until a timeout, or until its task is cancelled. A wake
-/// with nobody waiting is kept for the next wait.
-final class Wakeup: Sendable {
-    private struct State {
-        var pending = false
-        var waiter: CheckedContinuation<Void, Never>?
-    }
-
-    private let state = Mutex(State())
-
-    func wake() {
-        let waiter = state.withLock { s -> CheckedContinuation<Void, Never>? in
-            guard let waiter = s.waiter else {
-                s.pending = true
-                return nil
-            }
-            s.waiter = nil
-            return waiter
-        }
-        waiter?.resume()
-    }
-
-    func wait(_ timeout: Duration) async {
-        let timer = Task { [weak self] in
-            try? await Task.sleep(for: timeout)
-            if !Task.isCancelled { self?.wake() }
-        }
-        await withTaskCancellationHandler {
-            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-                let now = state.withLock { s -> Bool in
-                    if s.pending {
-                        s.pending = false
-                        return true
-                    }
-                    s.waiter = continuation
-                    return false
-                }
-                if now { continuation.resume() }
-            }
-        } onCancel: {
-            wake()
-        }
-        timer.cancel()
+        try Task.checkCancellation()
+        if try await store.recordLabels(item.id, labels) { finished(item.id) }
     }
 }
 
