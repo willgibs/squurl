@@ -13,7 +13,7 @@ import WebKit
 /// next, so there are never more than two.
 ///
 /// The page has no bridge. It is handed the board and can reach the interface's own files and the
-/// library's media, nothing else (`apps/mac-ui/src/picture.ts`).
+/// media of the items on that board, nothing else (`apps/mac-ui/src/picture.ts`).
 @MainActor
 public final class BoardPainter: BoardArtist {
     /// The longest one picture may take, from its turn on: a program stops listening at some time,
@@ -68,7 +68,9 @@ public final class BoardPainter: BoardArtist {
         let activity = ProcessInfo.processInfo.beginActivity(
             options: .userInitiatedAllowingIdleSystemSleep, reason: "Drawing a board")
         defer { ProcessInfo.processInfo.endActivity(activity) }
-        let easel = Easel(interfaceRoot: interfaceRoot, startURL: startURL, resolver: resolver)
+        let easel = Easel(
+            interfaceRoot: interfaceRoot, startURL: startURL,
+            resolver: BoardMedia(sheet, in: resolver))
         easel.write = write
         self.easel = easel
         defer { leave(easel, file) }
@@ -155,6 +157,23 @@ public final class BoardPainter: BoardArtist {
         drawing = true
         waiting.removeFirst().turn.resume()
     }
+}
+
+/// The library's media as the page of one board has it: the files of the items on that board. Any
+/// other item is answered as one without a file is, so the page cannot even learn that it is there.
+private struct BoardMedia: MediaResolver {
+    private let items: Set<String>
+    private let library: any MediaResolver
+
+    init(_ sheet: BoardSheet, in library: any MediaResolver) {
+        items = Set(sheet.nodes.compactMap { $0.item?.itemId?.rawValue })
+        self.library = library
+    }
+
+    func resolve(_ ref: MediaRef) async -> URL? {
+        items.contains(ref.id) ? await library.resolve(ref) : nil
+    }
+    func libraryFolder() async -> URL? { await library.libraryFolder() }
 }
 
 /// One board's web view, for as long as it is being drawn.

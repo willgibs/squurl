@@ -159,6 +159,49 @@ import WebKit
         #expect(!FileManager.default.fileExists(atPath: first.path))
     }
 
+    /// The page has the files of its board and of nothing else in the library: another item is no
+    /// different to it from one that has no file.
+    @Test func thePageReachesOnlyWhatIsOnItsBoard() async throws {
+        let ids = ["1", "2", "3"].map { "itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4\($0)" }
+        let page = try Page(
+            """
+            const loads = (id) => new Promise((done) => {
+              const img = new Image();
+              img.onload = () => done("loads");
+              img.onerror = () => done("fails");
+              img.src = `squurl-media://media/${id}/original`;
+            });
+            const seen = [];
+            for (const id of \(ids)) seen.push(await loads(id));
+            throw new Error(seen.join(" "));
+            """)
+        defer { page.remove() }
+        let picture = page.folder.appending(path: "picture.png")
+        let red = try Page(Self.red(20, 20, density: 1))
+        defer { red.remove() }
+        _ = try await red.painter().draw(sheet(), to: picture, person: true)
+        // The second is in the library and not on the board; the third has no file at all.
+        let library = MapResolver([
+            "\(ids[0])/original": picture, "\(ids[1])/original": picture,
+        ])
+        let nodes = try JSONDecoder().decode(
+            [API.BoardNode].self,
+            from: Data(
+                """
+                [{"id":"nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4F","x":0,"y":0,"w":10,"h":10,"z":1,
+                  "item":{"itemId":"\(ids[0])"}},
+                 {"id":"nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4G","x":0,"y":0,"w":10,"h":10,"z":2,
+                  "item":{"itemId":"\(ids[2])"}}]
+                """.utf8))
+        let painter = BoardPainter(interfaceRoot: page.folder, resolver: library)
+        await #expect(throws: BoardArtistError.failed("Error: loads fails fails")) {
+            try await painter.draw(
+                BoardSheet(nodes: nodes, items: [], records: []), to: page.file, person: true)
+        }
+        // The library was never asked for the one that is not on the board.
+        #expect(library.count == 2)
+    }
+
     @Test func aPageThatFailsSaysWhy() async throws {
         let page = try Page(#"throw new Error("no such font");"#)
         defer { page.remove() }
