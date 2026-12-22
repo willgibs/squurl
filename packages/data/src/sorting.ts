@@ -727,8 +727,8 @@ export class Sorting {
     const item = card?.item;
     if (card && item && isPicture(item)) {
       // In a large Inbox the nearest one stands among the pictures the offer was judged by.
-      const known = this.nearestWaiting(card);
-      const [first] = known ? await open([known]) : [];
+      const near = await this.nearestWaiting(card);
+      const [first] = near ? await open([near]) : [];
       if (first) return first;
       const look = await lookOf(
         client,
@@ -737,8 +737,8 @@ export class Sorting {
         Math.min(NEAREST, skipped + 8),
       );
       if (look.state === "ready") {
-        const [near] = await open(look.near.map((n) => n.id));
-        if (near) return near;
+        const [next] = await open(look.near.map((n) => n.id));
+        if (next) return next;
       }
     }
     const site = item ? siteOf(item) : null;
@@ -765,14 +765,21 @@ export class Sorting {
     return null;
   }
 
-  /** The nearest picture in no collection, when every nearer one is known; else null. */
-  private nearestWaiting({ basis }: Card): ItemID | null {
+  /**
+   * The nearest picture that waits in the Inbox, if one is among the nearest hundred. Reading what
+   * is not known of those costs far less than comparing every picture again.
+   */
+  private async nearestWaiting({ basis }: Card): Promise<ItemID | null> {
     if (basis?.by !== "look") return null;
-    for (const { id } of basis.near) {
-      if (this.taken(id)) continue;
-      const fact = this.facts.get(id);
-      if (!fact) return null;
-      if (fact.waiting) return id;
+    for (const part of chunk(basis.near.slice(0, 2 * RECORDS), RECORDS)) {
+      const free = part.map((n) => n.id).filter((id) => !this.taken(id));
+      const unknown = free.filter((id) => !this.facts.has(id));
+      if (unknown.length > 0) await this.readFacts(unknown);
+      for (const id of free) {
+        const fact = this.facts.get(id);
+        if (!fact) return null;
+        if (fact.waiting) return id;
+      }
     }
     return null;
   }

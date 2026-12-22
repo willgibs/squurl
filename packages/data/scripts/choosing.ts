@@ -25,7 +25,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
+import { cpus, loadavg, tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -486,7 +486,7 @@ function spent(core: Core): string {
     .sort((a, b) => b[1].reduce((x, y) => x + y) - a[1].reduce((x, y) => x + y))
     .map(
       ([c, list]) =>
-        `${c} ${list.length} x ${at(list, 0.5).toFixed(0)} ms (most ${Math.max(...list).toFixed(0)})`,
+        `${c} ${list.length} x ${at(list, 0.5).toFixed(0)} ms (${Math.min(...list).toFixed(0)} to ${Math.max(...list).toFixed(0)})`,
     )
     .join(", ");
 }
@@ -607,7 +607,7 @@ async function cost(core: Core): Promise<void> {
   }
   library.dispose();
   console.log(
-    `\nlibrary of ${info.itemCount}, core ${args.core.includes("release") ? "optimized" : "debug"}`,
+    `\nlibrary of ${info.itemCount}; load ${loadavg()[0]?.toFixed(0)} on ${cpus().length} cores`,
   );
 }
 
