@@ -35,6 +35,7 @@
 - A pairing request whose asking connection closes is withdrawn; only the 120 s wait timing out leaves it pending.
 - `ContractSchemas.swift` in SquurlMCP is a hand copy of contract `$defs`; `Schema.contract(name)` gives `{}` for a missing name.
 - `swift test -c release` does not build (SquurlLinkTests needs DEBUG-only symbols); judge speed from `just bench`.
+- `squurl rpc` is in debug builds only. For timings of single commands: `swift build -c release --package-path native --scratch-path <folder> -Xswiftc -DDEBUG --product squurl`. A library of 50,000 in seconds instead of an hour: `squurl-bench fill` a few thousand, then multiply the rows with SQL; drop the `item_*` triggers first and make them again after, because plain SQLite lacks the `squurl` tokenizer.
 - An `AsyncStream` whose stream value is released answers every `yield` with `.terminated`, never `.dropped`: a test of `bufferingNewest` drops keeps the stream alive (`withExtendedLifetime`).
 - A test that loops `for await` on a session's events hangs forever when the event never comes; race it against a sleep in a task group (`PutBackCoreTests.restoredEvent`).
 - The December fixture's ledger ends at v13, so a migration inserted after it passes `aLibraryAnEarlierBuildWroteOpensWhole`; only a change inside the ledger fails it.

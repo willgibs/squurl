@@ -1,4 +1,8 @@
 {
   "extends": "../../tsconfig.base.json",
-  "include": ["src"]
+  "include": ["src", "scripts"],
+  "compilerOptions": {
+    // For scripts/, which starts the real core. Nothing in src uses Node.
+    "types": ["node"]
+  }
 }
