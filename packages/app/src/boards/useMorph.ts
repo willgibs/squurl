@@ -15,7 +15,7 @@ import {
 /** How long what goes is still seen. */
 const GONE_MS = 80;
 /** What comes waits for the glass: nearly all of its way is done by then. */
-const WAIT_MS = { wider: 110, narrower: 50 };
+const WAIT_MS = { wider: 85, narrower: 50 };
 const COME_MS = 110;
 /** The glass goes this much further than what it holds, both ends together. */
 const ENDS = 12;

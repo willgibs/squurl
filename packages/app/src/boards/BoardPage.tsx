@@ -4,8 +4,8 @@
 // view traveling from the cover's to the whole; a board just made from a selection has its pictures
 // fly from their cards. It leaves the way it came: back onto its cover where that is in sight, or
 // it fades. Under Reduce Motion it fades both ways.
-import type { BoardLayout, ItemID, NodeID } from "@squurl/api/types";
-import { BoardView, pictureViewport, type Size, type Viewport } from "@squurl/canvas";
+import type { BoardLayout, BoardNode, ItemID, NodeID } from "@squurl/api/types";
+import { BoardView, pictureViewport, type Size, sameBox, type Viewport } from "@squurl/canvas";
 import { BOARD_COVER_MOST } from "@squurl/data";
 import { duration, prefersReducedMotion } from "@squurl/tokens";
 import { Button } from "@squurl/ui";
@@ -64,7 +64,7 @@ export interface BoardPageProps {
   library: BesideLibrary;
   panel: RefObject<BoardPanel | null>;
   /** Lays out groups of things on the board, each where it stands, as one change to undo. */
-  onTidy(groups: readonly NodeID[][], layout: BoardLayout): void;
+  onTidy(groups: readonly NodeID[][], layout: BoardLayout): Promise<readonly BoardNode[]>;
   /** Puts items beside what is on the board; answers with their places on it. */
   onAdd(ids: readonly ItemID[]): Promise<readonly NodeID[]>;
   /** Where the window's intake hands what comes from outside. */
@@ -346,8 +346,15 @@ export function BoardPage(p: BoardPageProps): ReactElement {
     [view, session],
   );
   const tidy = useCallback(
-    (layout: BoardLayout) => {
-      if (view) latest.current.onTidy(tidyGroups(view.engine.doc, chosenOrAll(view)), layout);
+    async (layout: BoardLayout) => {
+      if (!view) return;
+      const groups = tidyGroups(view.engine.doc, chosenOrAll(view));
+      const moved = await latest.current.onTidy(groups, layout);
+      const last = moved.at(-1);
+      if (!last) return;
+      // Seen where they stand now: they may take more room than the heap did.
+      await until(view.engine, () => sameBox(view.engine.doc.get(last.id) ?? last, last));
+      view.reveal(moved.map((n) => n.id));
     },
     [view],
   );

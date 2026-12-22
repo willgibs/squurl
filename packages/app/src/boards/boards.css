@@ -150,6 +150,8 @@
 .sq-board-page {
   position: absolute;
   inset: 0;
+  /* Never scrolled: the closed library waits past its right edge. */
+  overflow: clip;
   z-index: calc(var(--sq-layer-modal) - 1);
 }
 .sq-board-page[data-leaving] {

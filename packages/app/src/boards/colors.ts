@@ -1,7 +1,7 @@
 // The colors a person is offered on a board: those it has already, then those of its pictures. As
 // the contract writes each: a number in an item's palette, "#rrggbb" on a board.
 import type { HexColor, Item, ItemID, NodeID } from "@squurl/api/types";
-import { apart, type BoardDoc, chromaOf, GRAY, hueOf, labOf, readingOrder } from "@squurl/canvas";
+import { apart, type BoardDoc, chromaOf, hueOf, labOf, readingOrder } from "@squurl/canvas";
 import { COLLECTION_COLORS } from "../collections/palette.ts";
 
 export const hexOf = (rgb: number): HexColor => `#${rgb.toString(16).padStart(6, "0")}` as HexColor;
@@ -19,6 +19,8 @@ const MOST_ON_BOARD = COLOR_COLUMNS * 2;
 const MOST_OF_PICTURES = COLOR_COLUMNS * 2;
 /** Two colors nearer than this are one choice. */
 const ALIKE = 0.05;
+/** Under this a color is nearly gray, and its hue says little to the eye. */
+const FAINT = 0.045;
 
 export interface ColorChoices {
   onBoard: HexColor[];
@@ -57,9 +59,9 @@ export function colorChoices(
     taken.push(lab);
     ofPictures.push({ hex, lab });
   }
-  // Around the color circle, then the grays from dark to light, as a row of pencils lies.
+  // Around the color circle, then those that are nearly gray from dark to light.
   const place = (c: (typeof ofPictures)[number]) =>
-    chromaOf(c.lab) < GRAY ? 400 + c.lab.light : (hueOf(c.lab) + 340) % 360;
+    chromaOf(c.lab) < FAINT ? 400 + c.lab.light : (hueOf(c.lab) + 340) % 360;
   ofPictures.sort((a, b) => place(a) - place(b));
   const none = has.length + ofPictures.length === 0;
   return {

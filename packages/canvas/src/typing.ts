@@ -23,6 +23,8 @@ export interface TypingHost {
   /** Draws at once: the words need their element, or have a new size. */
   render(): void;
   change(kind: CommandKind, ops: readonly BoardOp[], say: string, select?: NodeID[]): boolean;
+  /** The words take more room than before: as long as they fit, all of them stay in view. */
+  grown(n: BoardNode): void;
   /** The free place nearest to a point for the middle of something of this size. */
   free(size: { w: number; h: number }, at: Point): Point;
   /** Command B. */
@@ -163,6 +165,7 @@ export class Typing {
       if (w !== t.node.w) t.node = { ...t.node, w, x: t.node.x + (t.node.w - w) * share };
     }
     this.#host.render();
+    if (t?.node.text && t.editor.read() !== t.before) this.#host.grown(t.node);
   }
 
   /** The style of what is typed; false when the board has it and is to be told. */

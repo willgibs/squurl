@@ -860,6 +860,12 @@ export class BoardView {
       },
       change: (kind, ops, say, select) => this.#change(kind, ops, say, select),
       free: (size, at) => this.#free(size, at),
+      grown: (n) => {
+        const b = this.#layer.boxOf(n);
+        const room = clearArea(this.#camera.size, this.#camera.insets);
+        const { zoom } = this.#camera.at;
+        if (b.w * zoom < room.w - 32 && b.h * zoom < room.h - 32) this.#camera.reveal(b);
+      },
       bold: () => this.#bold(),
       ended: (id, refocus) => {
         this.#focused = [...this.#engine.selection][0] ?? id;

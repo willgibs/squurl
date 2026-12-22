@@ -44,7 +44,7 @@ import { GhostsContext, useBarWidth } from "./useMorph.ts";
 const FOLDS: Record<BarFace, readonly string[]> = {
   tools: [],
   chosen: ["remove", "second", "first", "count"],
-  words: ["face", "sizes"],
+  words: ["remove", "face", "sizes"],
   crop: [],
 };
 const LABELS: Record<BarFace, string> = {
@@ -184,7 +184,7 @@ export function BoardBar(p: BoardBarProps): ReactElement {
             {face === "chosen" || face === "words" ? (
               <Part key="end">
                 <Worded
-                  folded={face === "words" || bar.folded("remove")}
+                  folded={bar.folded("remove")}
                   label="Remove"
                   icon={SquareMinus}
                   keys={["⌫"]}
