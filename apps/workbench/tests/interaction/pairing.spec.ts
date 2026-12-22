@@ -176,7 +176,7 @@ test("Don’t Allow declines", async ({ page }) => {
 for (const [level, scopes] of [
   ["Read", ["read"]],
   ["Add", ["read", "add"]],
-  ["Organize", ["read", "add", "organize"]],
+  ["Organize", ["read", "add", "organize", "canvas"]],
 ] as const) {
   test(`Allow at ${level}`, async ({ page }) => {
     await open(page, "request");
@@ -321,7 +321,9 @@ test("the dialog is named by its title and described by its text", async ({ page
   await expect(
     page.getByRole("alertdialog", { name: "Claude Desktop wants to connect" }),
   ).toBeVisible();
-  await expect(panel(page)).toHaveAccessibleDescription(/Everything an agent does is logged/);
+  await expect(panel(page)).toHaveAccessibleDescription(
+    /Everything is logged. A change can be undone unless the same thing was changed since/,
+  );
 });
 
 test("a panel that replaces another is armed afresh", async ({ page }) => {
