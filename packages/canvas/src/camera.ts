@@ -29,6 +29,10 @@ const REVEAL_PAD = 16;
 
 const travel = easingFromToken(ease.travel);
 
+/** The same to the eye: nothing on screen is half a px elsewhere. */
+export const sameView = (a: Viewport, b: Viewport): boolean =>
+  Math.abs(a.x - b.x) < 0.5 && Math.abs(a.y - b.y) < 0.5 && Math.abs(a.zoom / b.zoom - 1) < 1e-4;
+
 export interface CameraHost {
   /** The smallest box around everything on the board. */
   bounds(): Box | null;
@@ -59,9 +63,9 @@ export class Camera {
   get at(): Viewport {
     return this.#at;
   }
-  /** The zoom a journey is going to, else the one there is. */
-  get zoomSoon(): number {
-    return this.#journey?.to.zoom ?? this.#at.zoom;
+  /** Where a journey is going to, else where it is. */
+  get soon(): Viewport {
+    return this.#journey?.to ?? this.#at;
   }
   get fitted(): boolean {
     return this.#fitted;
@@ -95,8 +99,14 @@ export class Camera {
     this.#changed();
   }
   fit(animate: boolean): void {
-    this.look(this.#fit(), animate);
+    const to = this.#fit();
+    if (!sameView(to, this.soon)) this.look(to, animate);
     this.#fitted = true;
+  }
+  /** All of a board with these bounds is in the clear part of the view, or soon will be. */
+  sees(bounds: Box | null): boolean {
+    const clear = clearArea(this.size, this.insets);
+    return !bounds || containsBox(inflate(clear, 0.5), boxToScreen(this.soon, bounds));
   }
   refit(insets: Insets): void {
     this.insets = insets;

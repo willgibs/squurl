@@ -297,11 +297,15 @@
 }
 .sq-board-zoom {
   right: 100px;
-  transition: right var(--sq-dur-image-fade) var(--sq-ease-standard);
+  /* Its own list takes the place of the one above, so the fade is in it too. */
+  transition:
+    opacity var(--sq-dur-image-fade) var(--sq-ease-standard),
+    right var(--sq-dur-image-fade) var(--sq-ease-standard);
 }
 .sq-board-add {
   right: 12px;
-  animation: sq-fade-in var(--sq-dur-image-fade) var(--sq-ease-standard) both;
+  /* Not held once it has ended: it would stand in for the fade with the others. */
+  animation: sq-fade-in var(--sq-dur-image-fade) var(--sq-ease-standard) backwards;
 }
 /* What floats over the board keeps to the part the panel leaves. */
 .sq-board-page[data-library] :is(.sq-board-zoom, .sq-board-bar, .sq-board-empty) {
@@ -521,4 +525,30 @@ body:has(.sq-board-page[data-library][data-beside]) .sq-toast-viewport {
   .sq-board-controls > * {
     transition: none;
   }
+}
+
+/* ------------------------------------------------------- an app at work */
+
+/* Beside the zoom, which stays where the pointer may be on it. Seen for as long as the app works,
+   when the other controls have left too. */
+.sq-board-agents {
+  position: absolute;
+  top: 12px;
+  right: 232px;
+  height: var(--sq-control-lg);
+  pointer-events: auto;
+}
+.sq-board-controls[data-idle] > .sq-board-agents {
+  opacity: 1;
+}
+/* No room beside the board's name: it stands under the row. */
+@media (max-width: 1060px) {
+  .sq-board-agents {
+    top: 60px;
+    right: 12px;
+  }
+}
+.sq-board-page[data-library] .sq-board-agents {
+  top: 60px;
+  right: calc(var(--sq-board-panel) + 24px);
 }

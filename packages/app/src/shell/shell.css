@@ -251,14 +251,14 @@
   align-items: center;
   gap: var(--sq-space-3);
 }
-.sq-shell-toolbar-wrap .sq-agent-capsule[data-leaving] {
+:is(.sq-shell-toolbar-wrap, .sq-board-agents) .sq-agent-capsule[data-leaving] {
   pointer-events: none;
 }
 /* Never wider than 280 px: the app's name gives, and nothing else does. */
-.sq-shell-toolbar-wrap .sq-agent-capsule {
+:is(.sq-shell-toolbar-wrap, .sq-board-agents) .sq-agent-capsule {
   max-width: 280px;
 }
-.sq-shell-toolbar-wrap .sq-agent-capsule > .sq-icon-button,
+:is(.sq-shell-toolbar-wrap, .sq-board-agents) .sq-agent-capsule > .sq-icon-button,
 .sq-shell-agent-words > :not(.sq-shell-agent-text),
 .sq-shell-agent-verb {
   flex: none;

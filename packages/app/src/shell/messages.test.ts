@@ -182,6 +182,12 @@ describe("an agent at work", () => {
       ["items.trash", "organizing"],
       ["items.restore", "organizing"],
       ["items.update", "organizing"],
+      ["boards.create", "arranging"],
+      ["boards.applyOps", "arranging"],
+      ["boards.arrange", "arranging"],
+      ["boards.trash", "arranging"],
+      ["boards.list", "searching"],
+      ["boards.get", "looking"],
       ["items.query", "searching"],
       ["items.similar", "searching"],
       ["collections.list", "searching"],
@@ -200,6 +206,7 @@ describe("an agent at work", () => {
   it("has been given a verb for every command in the contract", () => {
     // App-only commands (clients, extension, inbox, app, library) never come from an agent.
     const [add, tag, org, find, look] = ["adding", "tagging", "organizing", "searching", "looking"];
+    const board = "arranging";
     const verbs: Record<string, string> = {
       "items.add": add,
       "sync.upsert": add,
@@ -221,6 +228,16 @@ describe("an agent at work", () => {
       "items.deleteForever": org,
       "items.emptyTrash": org,
       "items.update": org,
+      "boards.create": board,
+      "boards.update": board,
+      "boards.applyOps": board,
+      "boards.addItems": board,
+      "boards.arrange": board,
+      "boards.trash": board,
+      "boards.restore": board,
+      "boards.list": find,
+      "boards.get": look,
+      "boards.picture": look,
       "items.query": find,
       "items.matches": find,
       "items.similar": find,

@@ -395,7 +395,12 @@
   stroke-width: 3;
 }
 
-/* What an agent has in hand. */
+/* What an agent has in hand: as wide on screen at every zoom. */
+.sq-node[data-in-hand] {
+  outline: calc(1.5px / var(--sq-board-zoom, 1)) solid
+    color-mix(in srgb, var(--sq-accent) 55%, transparent);
+  outline-offset: calc(2.5px / var(--sq-board-zoom, 1));
+}
 .sq-board__held {
   stroke: var(--sq-accent);
   stroke-opacity: 0.55;
