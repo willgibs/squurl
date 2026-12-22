@@ -720,7 +720,9 @@ CURSOR_EXPIRED: resync from scratch.
 | `siblingsChanged` | CONFLICT, `reason: "siblings_changed"` |
 | `alreadyUndone` | CONFLICT, `reason: "already_undone"` |
 | `undoConflict` | CONFLICT, `reason: "changed_since"` or `"depends_on_later"` |
-| `cannotUndo` | CONFLICT, `reason: "deleted_forever"` or `"needs_deleted_item"` |
+| `cannotUndo` | CONFLICT, `reason: "deleted_forever"`, `"needs_deleted_item"` or `"needs_deleted_board"` |
+| `boardInTrash` | CONFLICT, `reason: "in_trash"` |
+| `boardFull` | CONFLICT, `reason: "board_full"` |
 | `cursorExpired` | CURSOR_EXPIRED |
 | `libraryLocked`, `closed` | LIBRARY_LOCKED, retryable |
 | `newerFormat`, `notALibrary`, `integrityCheckFailed`, `alreadyExists`, `unknownTable` | INTERNAL (open-time problems the app shows itself) |
@@ -776,22 +778,25 @@ under 1, a crop past its picture, a frame added into a frame, a `set` that names
 its turn a `set` of another kind than the thing's own, a side of it under 1, or a `frameId` that is
 not a frame or is given to one. Since unknown keys are ignored, a kind or a field this core does not
 know leaves an `add` without a kind or a `set` without a field, and is refused rather than half done.
-CONFLICT `board_full` is one more thing than fits, or a place or a size the core works out itself
-that would lie past `BOARD_COORD_MAX`; `details.limit` says which. A board in the Trash can be read,
+CONFLICT `board_full` is one more thing than fits, or a place or a size the core works out itself (a
+frame's new height too) that would lie past `BOARD_COORD_MAX`; `details.limit` says which. A board in the Trash can be read,
 not changed: CONFLICT `in_trash`.
 
 **What a change answers.** Every command that changes things answers `board`, `previousRev`,
 `nodes` (each thing added or changed, whole, once, in the order it was first touched; what a removed
 frame held comes with it), `removedIds` and `items`: what is needed to draw each item those nodes
-name. `items` comes wherever nodes do. When nothing changed `activityId` is null and nothing is
-listed.
+name. `items` comes wherever nodes do. What counts is what is different once the whole command is
+done: a thing moved and moved back has not changed, and one added and removed again is in neither
+list. When nothing changed `activityId` is null, nothing is listed and `rev` stays.
 
 **Following a board.** `Board.rev` rises with every change to the board or anything on it.
 `board.changed` (the app's sessions only) carries the same as the answer, with `rev` and
 `previousRev`: when `previousRev` is the rev the client holds, it puts the nodes in place and takes
 the removed ones out; when `rev` is not above it, it has seen this already; otherwise it missed one
-and calls `boards.get`. Over `BOARD_EVENT_NODES_MAX` (500) things the lists are empty and
-`truncated` is true. A board that is gone (deleted forever, or its creation undone) has no `board`.
+and calls `boards.get`. Each event is its own change and no later one: `board.rev` is `rev`, and
+`board`, `nodes` and `items` are as they stood right after that activity, so the events of a batch
+undone at once follow one another too. Over `BOARD_EVENT_NODES_MAX` (500) things the lists are empty
+and `truncated` is true: read the board again, whatever the revs say. A board that is gone (deleted forever, or its creation undone) has no `board`.
 `updatedAt` is when a client last changed the name or anything on the board, an undo included; the
 Trash, and the core emptying a place, leave it alone.
 
@@ -802,7 +807,28 @@ thing, and is refused `changed_since` when someone has moved it. An undo of the 
 as often as wanted, also of a batch: undo it in a batch of its own and undo that one. Undoing
 `boards.create` takes the board with what is on it (`depends_on_later` when another client put
 something there); undoing an added frame leaves what it holds on the board. Naming a new board
-belongs in the batch of its `boards.create`, or the creation alone is `changed_since`.
+belongs in the batch of its `boards.create`, or the creation alone is `changed_since`. An undo
+reaches a board in the Trash, as it reaches an item there. One that would leave more on a board than
+it holds is `board_full`, and one that would put something on a board that is gone is
+`changed_since`.
+
+**Undo and what is gone.** An item that goes empties its places, and a frame that goes lets go of what
+it held. That is nobody's edit of the place or the thing: it never makes an undo `changed_since`, nor
+counts as another client's work (`depends_on_later`), and undoing it never fails for what others did
+meanwhile. So:
+
+- What put an item on a board, or a thing into a frame, can still be undone after the item's add was
+  undone or the frame removed: the empty place goes, and the other fields of the move are taken back.
+- Undoing the removal of a frame brings it back holding what it held that is still there and in no
+  frame. Redoing an item's add fills the places it emptied that are still there and empty.
+- An undo that would put a thing back into a frame that is gone leaves it on the board itself, at its
+  own coordinates.
+- An undo that would bring back a place, when the item's add has been undone since, is
+  `changed_since`: redo the add first, and the place comes back with its picture.
+- Undoing an item's add when another client put it on a board, or was the last to change its place, is
+  `depends_on_later`. With `force` the place is emptied.
+- Deleting a board forever does not seal the undo or the redo of an item's add that only emptied or
+  filled places on it.
 
 **When an item goes.** An item in the Trash keeps its places: its entry in `items` has `trashedAt`,
 and the board has not changed. When an item's record goes (deleted forever, or its add undone) each
@@ -813,10 +839,11 @@ place can still be undone.
 
 **Boards themselves.** `boards.create` starts empty, from `itemIds` (each once) or from a collection (what
 `items.query` lists for it, newest first; not both: INVALID); without a `name` it takes the
-collection's, else "Untitled". `boards.list` answers the boards that are not in the Trash, or with
+collection's, else "Untitled". A name loses the white space at its ends, as a collection's does, and
+one with nothing left is INVALID. `boards.list` answers the boards that are not in the Trash, or with
 `trashed` those that are, by `updatedAt` and then id, the latest first. For the app each has a
 `preview`: its `BOARD_PREVIEW_MAX` (60) largest things by area (of equal ones the
-further back), in paint order, words cut at 500 characters,
+further back), in paint order, words cut at 500 characters (code points),
 so that a cover is drawn by the code that draws the board; no other client gets previews.
 `boards.trash` and `boards.restore` need `canvas`; a board in the Trash has `trashedBy` as an item
 has. `boards.deleteForever` needs `destroy`, and the core deletes what has been in the Trash for

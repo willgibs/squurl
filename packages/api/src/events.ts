@@ -82,8 +82,8 @@ export const Event = named(
         at: Timestamp,
         boardId: BoardID,
         /**
-         * The board as it is now, without a preview. Absent once it is gone: deleted forever, or
-         * its creation undone.
+         * The board right after this change, without a preview: its rev is `rev`. Absent once it is
+         * gone: deleted forever, or its creation undone.
          */
         board: Board.optional(),
         /** The board's rev after this change and before it. */
@@ -91,7 +91,10 @@ export const Event = named(
         previousRev: z.int().nonnegative(),
         clientId: ClientID,
         activityId: ActivityID,
-        /** Everything added or changed, whole and as it is now, in the order it was first touched. */
+        /**
+         * Everything added or changed, whole and as it stood right after this change, in the order
+         * it was first touched.
+         */
         nodes: z.array(BoardNode).max(BOARD_EVENT_NODES_MAX),
         removedIds: z.array(NodeID).max(BOARD_EVENT_NODES_MAX),
         /** Every item the nodes show, once each. */
@@ -184,6 +187,6 @@ export const Event = named(
   ]),
   {
     description:
-      "changes: the change feed moved. job.progress: background work advanced. agent.activity: an agent or a command-line tool ran a command. board.changed: a board or something on it changed (the interface only, never agents: it carries what is on the board); apply it when previousRev is the rev you hold, ignore it when rev is not above it, else call boards.get. media.ready: derived media for items became available. analysis.ready: items' palette, picture text and labels were read. client.presence: a client other than the app connected or disconnected (the interface only). client.pairingRequested and client.pairingResolved: a pairing request arrived or left pending (the interface only, never agents). inbox.arrived: a watched folder or the iPhone's folder finished a batch of arrivals (the interface only, never agents; no replay: what arrived while the window was closed is read from inbox.folders' added). Events are hints: a client must stay correct if it misses one.",
+      "changes: the change feed moved. job.progress: background work advanced. agent.activity: an agent or a command-line tool ran a command. board.changed: a board or something on it changed (the interface only, never agents: it carries what is on the board); when truncated call boards.get; else apply it when previousRev is the rev you hold, ignore it when rev is not above it, and otherwise call boards.get. media.ready: derived media for items became available. analysis.ready: items' palette, picture text and labels were read. client.presence: a client other than the app connected or disconnected (the interface only). client.pairingRequested and client.pairingResolved: a pairing request arrived or left pending (the interface only, never agents). inbox.arrived: a watched folder or the iPhone's folder finished a batch of arrivals (the interface only, never agents; no replay: what arrived while the window was closed is read from inbox.folders' added). Events are hints: a client must stay correct if it misses one.",
   },
 );
