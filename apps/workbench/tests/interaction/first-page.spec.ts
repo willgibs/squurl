@@ -43,3 +43,53 @@ test("the first screen is told once the first page is drawn, with later pages to
   await expect(page.locator(".sq-shell-loading")).toHaveCount(0);
   expect(await told(page)).toHaveLength(1);
 });
+
+/** The scripts asked for once the shell stands in the page. */
+async function scriptsAfterShell(page: Page, story: string): Promise<() => Promise<string[]>> {
+  await page.addInitScript(() => {
+    performance.setResourceTimingBufferSize(5000);
+    const seen = new MutationObserver(() => {
+      if (!document.querySelector(".sq-shell")) return;
+      seen.disconnect();
+      performance.mark("shell");
+    });
+    seen.observe(document, { childList: true, subtree: true });
+  });
+  await openStory(page, story);
+  return () =>
+    page.evaluate(() => {
+      const from = performance.getEntriesByName("shell")[0]?.startTime ?? 0;
+      return performance
+        .getEntriesByType("resource")
+        .filter((e) => e.startTime > from && /\.(js|mjs|tsx?)(\?|$)/.test(e.name))
+        .map((e) => new URL(e.name).pathname.split("/").at(-1) ?? "");
+    });
+}
+
+test("no other part of the interface is fetched before the first screen is drawn", async ({
+  page,
+}) => {
+  // A library that never answers has no first screen, only the loading state: whatever is fetched
+  // here would be fetched while a person waits for theirs. A part that stands in the shell from
+  // the start says when it is wanted (`usePart`), and the preload does the rest.
+  const waiting = await scriptsAfterShell(page, "app-shell--loading");
+  await expect(page.locator(".sq-shell-loading")).toBeVisible();
+  await page.evaluate(async () => {
+    for (let i = 0; i < 30; i++) await new Promise((r) => requestAnimationFrame(r));
+    await new Promise((r) => setTimeout(r, 500));
+  });
+  expect(await waiting()).toEqual([]);
+
+  // And once it is drawn they come by themselves.
+  const drawn = await scriptsAfterShell(page, "app-shell--populated");
+  await expect.poll(async () => (await drawn()).length).toBeGreaterThan(4);
+});
+
+test("Settings opens while the library is still loading, and brings its own part", async ({
+  page,
+}) => {
+  await openStory(page, "app-shell--loading");
+  await expect(page.locator(".sq-shell-loading")).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+,");
+  await expect(page.getByRole("dialog", { name: "Settings" })).toBeVisible();
+});

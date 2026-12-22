@@ -1,9 +1,11 @@
-// What the library's first frame does not draw, each part its own chunk, fetched just after that
-// frame (../lazy.ts) so the first open after launch never waits. The palette fetches its own
-// (../palette/index.tsx). Only types come from these modules here: a value import would pull a
-// part back into the first chunk, which `apps/mac-ui/check-bundle.ts` holds to its budget.
+// What the library's first screen does not draw, each part its own chunk, fetched just after that
+// screen (../lazy.ts) so the first open after launch never waits. Whatever stands in the shell from
+// the start says when it wants its part (`usePart`): first-page.spec.ts fails on one that does not.
+// Only types come from these modules here: a value import would pull a part back into the first
+// chunk, which `apps/mac-ui/check-bundle.ts` holds to its budget.
 import { lazyPart } from "../lazy.ts";
 
+export const palettePart = lazyPart(() => import("../palette/Palette.tsx").then((m) => m.Palette));
 export const settingsPart = lazyPart(() => import("./Settings.tsx").then((m) => m.Settings));
 export const pairingPromptPart = lazyPart(() =>
   import("./Pairing.tsx").then((m) => m.PairingPrompt),
@@ -18,6 +20,7 @@ export const rediscoverPart = lazyPart(() => import("../rediscover/part.ts"));
 export const sortPart = lazyPart(() => import("../sort/index.ts"));
 
 export const SHELL_PARTS = [
+  palettePart,
   settingsPart,
   pairingPromptPart,
   focusStagePart,

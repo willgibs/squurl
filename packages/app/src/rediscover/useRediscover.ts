@@ -86,7 +86,7 @@ export function useRediscover(o: {
   const [on, setOn] = useState(false);
   // What the person came to it with stays: the store follows the library from the first visit on.
   const [visited, setVisited] = useState(false);
-  const part = usePart(rediscoverPart);
+  const part = usePart(rediscoverPart, visited);
 
   // --------------------------------------------------------------- the rule
 

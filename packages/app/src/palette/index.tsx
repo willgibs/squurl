@@ -1,16 +1,11 @@
 // The shell's palette: its commands, Cmd+K, and the palette itself. The palette's code is a
-// separate chunk fetched just after the shell mounts (never on the first frame), so opening it
+// separate chunk fetched just after the shell's first screen (shell/parts.ts), so opening it
 // later is instant and the page's first load does not carry it.
 import { closeMenus, modalOpen } from "@squurl/ui";
 import { Command } from "lucide-react";
-import {
-  type ComponentType,
-  type ReactElement,
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+import { type ReactElement, useCallback, useEffect, useRef, useState } from "react";
+import { usePart } from "../lazy.ts";
+import { palettePart } from "../shell/parts.ts";
 import type { PaletteProps } from "./Palette.tsx";
 import { usePaletteCommands } from "./registry.ts";
 
@@ -19,26 +14,9 @@ export { type PaletteCommand, paletteCommands, usePaletteCommands } from "./regi
 
 export type ShellPaletteProps = Omit<PaletteProps, "open" | "onOpenChange">;
 
-let loading: Promise<ComponentType<PaletteProps>> | null = null;
-const loadPalette = () => {
-  loading ??= import("./Palette.tsx").then((m) => m.Palette);
-  return loading;
-};
-
 export function ShellPalette(props: ShellPaletteProps): ReactElement | null {
-  const [Palette, setPalette] = useState<ComponentType<PaletteProps> | null>(null);
   const [open, setOpen] = useState(false);
-
-  useEffect(() => {
-    let live = true;
-    loadPalette().then(
-      (P) => live && setPalette(() => P),
-      () => {},
-    );
-    return () => {
-      live = false;
-    };
-  }, []);
+  const Palette = usePart(palettePart, open);
 
   // Cmd+K, before anything else sees it, from anywhere: a text field, the focused view, the
   // palette itself. Never while a consent prompt is up, and never mid-composition.

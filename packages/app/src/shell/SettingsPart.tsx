@@ -1,8 +1,9 @@
-// Settings as the shell mounts it: the page is a part of its own (./parts.ts). Until it has
-// arrived, the host's menu item and the shell reach stand-in controls that keep the latest ask
-// (Cmd+, , About Squurl, "Open Agents Page") and hand it to Settings when it connects, so an ask
-// made in the first moments after launch still opens it.
-import { type ReactElement, useEffect, useMemo, useRef } from "react";
+// Settings as the shell mounts it: the page is a part of its own (./parts.ts), fetched after the
+// first screen or as soon as it is asked for. Until it has arrived, Cmd+, , the host's menu item
+// and the shell reach stand-in controls that keep the latest ask (About Squurl, "Open Agents Page")
+// and hand it to Settings when it connects, so an ask made in the first moments after launch still
+// opens it.
+import { type ReactElement, useEffect, useMemo, useRef, useState } from "react";
 import type { HostServices, SettingsControls } from "../host.ts";
 import { usePart } from "../lazy.ts";
 import { settingsPart } from "./parts.ts";
@@ -11,27 +12,40 @@ import type { SettingsProps } from "./Settings.tsx";
 type Ask = (controls: SettingsControls) => void;
 
 export function SettingsPart(props: SettingsProps): ReactElement | null {
-  const Settings = usePart(settingsPart);
+  const [wanted, setWanted] = useState(false);
+  const Settings = usePart(settingsPart, wanted);
   const { host } = props;
   const asked = useRef<Ask | null>(null);
 
   useEffect(() => {
     if (Settings) return;
-    return host.connectSettings?.({
-      open: (page) => {
-        asked.current = (c) => c.open(page);
-      },
-      openWhatsNew: () => {
-        asked.current = (c) => c.openWhatsNew?.();
-      },
+    const ask = (what: Ask) => {
+      asked.current = what;
+      setWanted(true);
+    };
+    const standIn: SettingsControls = {
+      open: (page) => ask((c) => c.open(page)),
+      openWhatsNew: () => ask((c) => c.openWhatsNew?.()),
       close: () => {
         asked.current = null;
       },
       toggle: () => {
-        asked.current = asked.current ? null : (c) => c.open();
+        if (asked.current) asked.current = null;
+        else ask((c) => c.open());
       },
       isOpen: () => asked.current !== null,
-    });
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "," || !(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey) return;
+      e.preventDefault();
+      if (!e.repeat) standIn.toggle();
+    };
+    window.addEventListener("keydown", onKey, { capture: true });
+    const off = host.connectSettings?.(standIn);
+    return () => {
+      window.removeEventListener("keydown", onKey, { capture: true });
+      off?.();
+    };
   }, [host, Settings]);
 
   const handing = useMemo<HostServices>(

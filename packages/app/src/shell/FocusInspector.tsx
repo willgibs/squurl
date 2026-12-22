@@ -40,7 +40,7 @@ export function FocusInspector({
   onMoreLike,
   ...given
 }: FocusInspectorProps): ReactElement | null {
-  const Inspector = usePart(inspectorPart);
+  const Inspector = usePart(inspectorPart, stage.id !== null);
   const { show } = stage;
   // The nearest pictures come from the library, not from the window's search.
   const similar = useMemo<SimilarSource>(
