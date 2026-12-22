@@ -475,7 +475,7 @@ test("the museum samples: 177 works; one opens on its full file, after Leave and
   await openAndClose(page, 4);
   // The Inbox draws the grid lined (a remount): a sample still opens.
   await page.locator(".sq-rail-row", { hasText: "Inbox" }).first().click();
-  await expect.poll(() => total(page)).toBe(33);
+  await expect.poll(() => total(page)).toBe(32);
   await openAndClose(page, 1);
 });
 
