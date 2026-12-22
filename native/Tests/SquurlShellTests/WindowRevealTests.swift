@@ -91,6 +91,9 @@ import Testing
         let shown = await host.waitForReveal()
         #expect(shown.reason == .drawn("welcome") && shown.wasHidden)
         #expect(window.alphaValue == 0 && window.ignoresMouseEvents && !window.isVisible)
+        // Behind the person's windows and on one Space, until the system says it is covered.
+        #expect(
+            window.level == .normal && window.collectionBehavior == [.transient, .ignoresCycle])
         #expect(window.frame.size == size)
         // What AppKit asks as it orders the window in: a person's comes onto the screen.
         let far = window.frame

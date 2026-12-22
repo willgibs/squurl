@@ -71,8 +71,7 @@ public enum ShellPictures {
         try? FileManager.default.removeItem(at: seedFile)
 
         // In the window list, so the page runs as it does for a person, but never seen.
-        UnseenWindow.hide(window, size: NSSize(width: 1200, height: 800))
-        window.orderBack(nil)
+        UnseenWindow.orderIn(window, size: NSSize(width: 1200, height: 800))
         var walk = Walk(webView: webView, window: window, folder: folder)
         if let only = ProcessInfo.processInfo.environment["SQUURL_PICTURES_ONLY"] {
             walk.missing.append("only the pictures matching \(only) were asked for")

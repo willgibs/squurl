@@ -191,7 +191,12 @@ public enum ShellSmoke {
         _ = await settle { actions.pageStates["mode.library"]?.checked == true }
     }
 
-    nonisolated public static func begin(_ name: String) { step.withLock { $0 = name } }
+    /// Said as it starts, on the error output: the report comes only at the end, and a run that is
+    /// ended from outside would say nothing of where it was.
+    nonisolated public static func begin(_ name: String) {
+        step.withLock { $0 = name }
+        FileHandle.standardError.write(Data("smoke: \(name)\n".utf8))
+    }
 
     /// Gives `host` the smoke run's fake effects, before `start` so that nothing the page asks
     /// for can reach the real ones, and its own reveal limit. Returns them (the same ones when called again).
@@ -222,12 +227,49 @@ public enum ShellSmoke {
         }
     }
 
+    /// Why the run ended before its checks did, or nil.
+    public private(set) static var gaveUp: String?
+
+    /// Ends the run when its page gets no frame for ten seconds. Nearly every wait of the checks is
+    /// for something a frame brings, and each would go on to its own limit without a word of why.
+    private static func watchFrames(_ host: ShellHost) {
+        let frame = """
+            return await Promise.race([
+              new Promise((r) => requestAnimationFrame(() => r(true))),
+              new Promise((r) => setTimeout(() => r(false), 5000))]);
+            """
+        Task {
+            var missed = 0
+            while missed < 2 {
+                try? await Task.sleep(for: .seconds(1))
+                guard let webView = host.webView, let window = webView.window else { return }
+                // Ordered out by a check, or a page that is loading again: no frame is owed.
+                guard window.isVisible,
+                    let came = try? await webView.callAsyncJavaScript(
+                        frame, arguments: [:], in: nil, contentWorld: .page) as? Bool,
+                    window.isVisible
+                else {
+                    missed = 0
+                    continue
+                }
+                missed = came ? 0 : missed + 1
+            }
+            let covered = host.window.map(UnseenWindow.isCovered) == true
+            gaveUp =
+                (covered ? "covered, no frames" : "no frames, though the window is not covered")
+                + " for 10 s, while \(currentStep)"
+            kill(getpid(), SIGTERM)
+        }
+    }
+
     /// The run's last check, made as the app quits.
     public static func unseenCheck() -> (name: String, ok: Bool, detail: String) {
         let why = noticed ?? UnseenWindow.noticed()
+        let raised = host?.window?.level == UnseenWindow.uncovered
         return (
             "the run could not be noticed: never active, its window clear, past the screens, no mouse",
-            why == nil, why ?? "from its start to its quit"
+            why == nil,
+            why ?? "from its start to its quit" + (raised ? "; covered, so above the menu bar" : "")
         )
     }
 
@@ -274,6 +316,7 @@ public enum ShellSmoke {
         guard loaded, let webView = host.webView, let library else {
             return Result(passed: false, checks: checks)
         }
+        watchFrames(host)
         // Before anything is added, so the page's first screen is the new library's welcome. The
         // page's word that it has drawn is what shows a person's window (WindowRevealTests: a real
         // window turns opaque on it). This run's stays clear.

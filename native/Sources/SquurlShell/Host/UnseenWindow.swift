@@ -4,13 +4,36 @@ import AppKit
 /// ordered in, so its page draws and hears events as a person's does, and never seen. It is clear,
 /// takes no mouse, stays out of Mission Control, and touches the outermost screen by one point of
 /// its corner. It must touch one: AppKit gives a view on no screen no frames, and WebKit stops a
-/// page whose window is on none.
+/// page whose window is on none, or is covered. The window is behind every other, on the Space the
+/// run starts on, and goes above the menu bar only when the system says it is covered: an opaque
+/// menu bar (Reduce Transparency, as on GitHub's Macs) covers that point.
 ///
 /// The app is an accessory (main.swift), which becomes active only when it asks, and it must not
 /// ask: every menu action calls `ShellHost.showWindow` first, which does nothing here. Until it
 /// did, the smoke check's first menu action took the keyboard from the person for the whole run.
 @MainActor
 enum UnseenWindow {
+    /// The least that is above an opaque menu bar, whose own level is not (measured on macOS 26).
+    static let uncovered = NSWindow.Level.statusBar
+
+    /// Hides the window and orders it in, and keeps it from being covered for as long as it lives.
+    static func orderIn(_ window: NSWindow, size: NSSize? = nil) {
+        hide(window, size: size)
+        window.orderBack(nil)
+        Task { @MainActor [weak window] in
+            // Just ordered in, a window counts as covered for a moment: two looks in a row.
+            var looks = 0
+            while looks < 2 {
+                try? await Task.sleep(for: .milliseconds(100))
+                guard let window else { return }
+                looks = window.isVisible && isCovered(window) ? looks + 1 : 0
+            }
+            window?.level = uncovered
+        }
+    }
+
+    static func isCovered(_ window: NSWindow) -> Bool { !window.occlusionState.contains(.visible) }
+
     /// Before the window is ordered in.
     static func hide(_ window: NSWindow, size: NSSize? = nil) {
         (window as? ShellWindow)?.staysWherePut = true
