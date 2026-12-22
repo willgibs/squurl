@@ -21,6 +21,9 @@ test("patterns match subsets, arrays exactly, and operators", () => {
   expect(match([1, 2, 3], { $len: 3 })).toEqual([]);
   expect(match(5, { $gte: 6 })).toHaveLength(1);
   expect(match({ a: 1, b: 2 }, { $eq: { a: 1 } })).toHaveLength(1);
+  expect(match({ b: { d: 1, c: 2 }, a: 1 }, { $eq: { a: 1, b: { c: 2, d: 1 } } })).toEqual([]);
+  expect(match({ b: 1, a: 1 }, { $eq: { a: 1, b: 2 } })).toHaveLength(1);
+  expect(match([2, 1], { $eq: [1, 2] })).toHaveLength(1);
 });
 
 test("variables keep their type and $repeat expands", () => {

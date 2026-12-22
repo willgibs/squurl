@@ -193,6 +193,51 @@ export function requiredLayer(s: Scenario): ScenarioLayer {
   return service ? "service" : "core";
 }
 
+// Commands a core does not answer yet ------------------------------------------------
+
+/** The two cores that play the scenarios. */
+export type NotYet = "mock" | "swift";
+
+/**
+ * The commands of the contract that one core does not answer yet (not-yet.json), so the contract
+ * can land first. A scenario that needs one waits on that core. The list cannot outlive its reason:
+ * `notYetAnswered` finds a command on it that the core does answer, and the run fails.
+ */
+export function notYet(core: NotYet): readonly string[] {
+  const file = fileURLToPath(new URL("./not-yet.json", import.meta.url));
+  const names = (JSON.parse(readFileSync(file, "utf8")) as Record<NotYet, string[]>)[core];
+  for (const name of names) {
+    if (!commandsByName.has(name)) throw new Error(`not-yet.json: ${name} is not in the contract`);
+  }
+  return names;
+}
+
+/** The commands a scenario needs that are on `list`: what it calls and what it covers. */
+export function waitsFor(s: Scenario, list: readonly string[]): string[] {
+  const needs = new Set([...s.steps.map((step) => step.call), ...(s.covers ?? [])]);
+  return list.filter((name) => needs.has(name));
+}
+
+/**
+ * Asks the core for every command on `list`: the ones it answers with anything but
+ * UNKNOWN_COMMAND, which are ready to come off the list.
+ */
+export async function notYetAnswered(list: readonly string[], adapter: Adapter): Promise<string[]> {
+  if (list.length === 0) return [];
+  const session = await adapter.open({ app: { kind: "app" } });
+  const answered: string[] = [];
+  try {
+    for (const [i, command] of list.entries()) {
+      const request = { v: 1, id: `n${i}`, command, params: {} } as RequestEnvelope;
+      const reply = await session.send("app", request);
+      if (reply.status === "ok" || reply.error.code !== "UNKNOWN_COMMAND") answered.push(command);
+    }
+  } finally {
+    await session.close();
+  }
+  return answered;
+}
+
 // Values --------------------------------------------------------------------------
 
 type Vars = Record<string, unknown>;
@@ -245,7 +290,8 @@ export function interpolate(value: unknown, vars: Vars): unknown {
  * Checks `actual` against a pattern. Objects match when every listed key matches (other keys are
  * ignored); arrays must match element by element; `$`-operators: $any, $absent, $type, $len,
  * $gte, $lte, $contains (an array element matches), $includes (text that holds this text), $not
- * (the pattern does not match), $eq (deep equality, no subset).
+ * (the pattern does not match), $eq (deep equality, no subset; the order of an object's keys
+ * says nothing, and the two cores write them in different ones).
  */
 export function match(actual: unknown, pattern: unknown, path = "$"): string[] {
   if (pattern && typeof pattern === "object" && !Array.isArray(pattern)) {
@@ -297,7 +343,7 @@ export function match(actual: unknown, pattern: unknown, path = "$"): string[] {
               out.push(`${path}: unexpectedly matches ${show(arg)}`);
             break;
           case "$eq":
-            if (JSON.stringify(actual) !== JSON.stringify(arg)) {
+            if (exact(actual) !== exact(arg)) {
               out.push(`${path}: expected exactly ${show(arg)}, got ${show(actual)}`);
             }
             break;
@@ -323,6 +369,14 @@ export function match(actual: unknown, pattern: unknown, path = "$"): string[] {
   }
   return actual === pattern ? [] : [`${path}: expected ${show(pattern)}, got ${show(actual)}`];
 }
+
+/** A value as text that is the same whatever order its objects' keys came in; arrays keep theirs. */
+const exact = (v: unknown): string | undefined =>
+  JSON.stringify(v, (_, x) =>
+    x && typeof x === "object" && !Array.isArray(x)
+      ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1)))
+      : x,
+  );
 
 const show = (v: unknown): string => {
   const s = JSON.stringify(v);

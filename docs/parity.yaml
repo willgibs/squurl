@@ -9,7 +9,6 @@ rows:
     after_1_0:
       - "zip archives"
       - "a drop dock"
-      - "canvases"
     lane: ui
     status: done
     note: "Done by tests down to the system's edge (round 17, R17-2 a): DropContentTests read a private pasteboard in the shell's order (files, promised files, picture data with its address, addresses alone); the interaction tests drop files, links and files on a collection's row, card and open grid. Receiving a browser's promised files needs a real drag: a hand check for Will, NOT PROVEN BY A SCRIPT."
@@ -490,15 +489,24 @@ rows:
       - apps/workbench/tests/interaction/search-palette.spec.ts
   - id: boards.list
     area: boards
-    title: "Boards list with canvas previews and sorting"
+    title: "Boards: a sorted list with covers drawn from the boards themselves; a new board from a selection, a collection or nothing; the Trash keeps one for 30 days (Cmd+3, Shift+Cmd+N)."
+    reference: "Boards list with canvas previews and sorting"
     lane: canvas
-    status: later
+    status: planned
+    note: "In 1.0 since docs/adr/0014-boards-in-1-0.md. The contract is there; the cores and the interface are not."
     tests: []
   - id: boards.tools
     area: boards
-    title: "Tools: select, text (sans, serif, mono), sticky notes, frames, shapes, lines, arrows, elbow arrows, image library drawer"
+    title: "On a board: any item, words in three faces and four sizes, a color, an arrow and a named frame; the library opens beside it, and what is dropped or pasted on it is saved to the library first."
+    reference: "Tools: select, text (sans, serif, mono), sticky notes, frames, shapes, lines, arrows, elbow arrows, image library drawer"
+    after_1_0:
+      - "shapes"
+      - "elbow arrows, and arrows that follow what they point at"
+      - "a pencil"
+      - "a board's own background"
     lane: canvas
-    status: later
+    status: planned
+    note: "No sticky notes: words sit on the board itself."
     tests:
       - apps/workbench/tests/interaction/canvas.spec.ts
       - packages/canvas/src/edit.test.ts
@@ -506,16 +514,26 @@ rows:
       - packages/canvas/src/history.test.ts
   - id: boards.arrange
     area: boards
-    title: "Align, distribute, group, z-order, lock, snap lines"
+    title: "Edges, centers and equal gaps snap; Tidy Up lays out even rows, columns or a grid; align, order, crop and duplicate."
+    reference: "Align, distribute, group, z-order, lock, snap lines"
+    after_1_0:
+      - "groups"
+      - "locks"
+      - "rotation"
     lane: canvas
-    status: later
+    status: planned
     tests:
       - packages/canvas/src/edit.test.ts
+      - packages/api/src/board-layout.test.ts
   - id: boards.export
     area: boards
-    title: "PNG export; animated GIF moodboard export"
+    title: "A board or one of its frames leaves as a PNG, 1 to 3 times its size, light, dark or without a background: saved, copied or dragged out."
+    reference: "PNG export; animated GIF moodboard export"
+    after_1_0:
+      - "a moving picture"
+      - "PDF"
     lane: canvas
-    status: later
+    status: planned
     tests: []
   - id: ai.per-save
     area: ai
@@ -630,7 +648,6 @@ rows:
     title: "The keyboard: Cmd+K, Cmd+F, Cmd+1 and Cmd+2, Cmd+N, Cmd+comma, Cmd+V, Cmd+A, Delete, J and K, Escape and Space."
     reference: "Keyboard map: Cmd+K, Cmd+F, Cmd+1/2/3, Cmd+N, Cmd+Shift+N, Cmd+Shift+S, Cmd+Shift+R, Cmd+, Cmd+V, Cmd+A, Delete, J/K, Esc, Space, canvas tool keys"
     after_1_0:
-      - "Cmd+3 (Boards)"
       - "Cmd+Shift+N (a new library)"
       - "Cmd+Shift+S (capture)"
       - "Cmd+Shift+R (Rediscover)"

@@ -1,7 +1,14 @@
 // The conformance suite against the mock core. The real core runs the same scenarios over stdio
 // (packages/api/conformance/run.ts).
 import { commands } from "@squurl/api";
-import { inProcessAdapter, loadScenarios, runScenario } from "@squurl/api/conformance";
+import {
+  inProcessAdapter,
+  loadScenarios,
+  notYet,
+  notYetAnswered,
+  runScenario,
+  waitsFor,
+} from "@squurl/api/conformance";
 import { expect, test } from "vitest";
 import { MockLibrary } from "./index.ts";
 
@@ -11,7 +18,17 @@ const scenarios = loadScenarios();
 // Explicit, though it is the mock's default, because the product's default is off.
 const adapter = inProcessAdapter("mock", () => new MockLibrary({ items: 0, agentAccess: true }));
 
-test.each(scenarios.map((s) => [s.name, s] as const))("%s", async (_, scenario) => {
+/** Commands the mock does not answer yet; a scenario that needs one waits. */
+const missing = notYet("mock");
+const played = scenarios.filter((s) => waitsFor(s, missing).length === 0);
+
+test("a command the mock answers is not on not-yet.json", async () => {
+  // Red as soon as a handler arrives: take its name off "mock" there, and its scenarios play.
+  expect(await notYetAnswered(missing, adapter)).toEqual([]);
+  expect(played.length).toBeGreaterThan(50);
+});
+
+test.each(played.map((s) => [s.name, s] as const))("%s", async (_, scenario) => {
   const result = await runScenario(scenario, adapter);
   expect(result.failures).toEqual([]);
 });

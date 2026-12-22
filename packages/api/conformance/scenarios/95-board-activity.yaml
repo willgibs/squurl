@@ -1,0 +1,82 @@
+name: board-activity
+description: >-
+  One sentence per board command, naming the board as it was then, and the boards each change
+  touched. Putting an item on a board does not touch the item.
+covers:
+  [
+    boards.create,
+    boards.update,
+    boards.applyOps,
+    boards.addItems,
+    boards.arrange,
+    boards.trash,
+    boards.restore,
+    history.list,
+    history.undo,
+  ]
+clients:
+  bot: { kind: agent, name: Helper bot, scopes: [read, canvas] }
+steps:
+  - call: items.add
+    params: { inputs: [{ kind: note, text: a }, { kind: note, text: b }, { kind: note, text: c }] }
+    save: { a: result.outcomes.0.id, b: result.outcomes.1.id, c: result.outcomes.2.id }
+  - call: boards.create
+    as: bot
+    params: { name: Vessels, itemIds: ["${a}", "${b}"] }
+    save: { board: result.board.id, node: result.nodes.0.id, made: result.activityId }
+  - await: agent.activity
+    expect:
+      event:
+        command: boards.create
+        activityId: "${made}"
+        touched:
+          { items: 0, collectionIds: [], tagIds: [], boardIds: ["${board}"], truncated: false }
+  - call: boards.update
+    params: { id: "${board}", name: Urns }
+  - call: boards.applyOps
+    params: { id: "${board}", ops: [{ op: set, id: "${node}", set: { y: 500 } }] }
+    save: { edit: result.activityId }
+  - call: boards.addItems
+    params: { id: "${board}", itemIds: ["${c}"] }
+  - call: boards.arrange
+    params: { id: "${board}", layout: rows }
+  - call: boards.create
+    params: { name: Empty }
+    save: { other: result.board.id }
+  - call: boards.trash
+    params: { ids: ["${board}"] }
+  - call: boards.trash
+    params: { ids: ["${other}"] }
+    save: { gone: result.activityId }
+  - call: boards.restore
+    params: { ids: ["${board}", "${other}"] }
+  - call: history.undo
+    params: { target: { kind: activity, id: "${edit}" } }
+    note: the thing was arranged since
+    expect: { error: { code: CONFLICT, details: { reason: changed_since } } }
+  - call: items.add
+    note: a change that touches no board says nothing about boards
+    params: { inputs: [{ kind: note, text: d }] }
+  - call: history.list
+    params: { limit: 10 }
+    expect:
+      result:
+        activities:
+          - { summary: Added 1 item, touched: { items: 1, boardIds: { $absent: true } } }
+          - {
+              command: boards.restore,
+              summary: Restored 2 boards,
+              touched: { boardIds: { $len: 2 } },
+            }
+          - { command: boards.trash, summary: Moved board Empty to Trash }
+          - { command: boards.trash, summary: Moved board Urns to Trash }
+          - { command: boards.create, summary: Created board Empty }
+          - { command: boards.arrange, summary: Arranged board Urns }
+          - { command: boards.addItems, summary: Added 1 item to board Urns, touched: { items: 0 } }
+          - { command: boards.applyOps, summary: Edited board Urns }
+          - { command: boards.update, summary: Renamed board Vessels to Urns }
+          - {
+              command: boards.create,
+              summary: Created board Vessels with 2 items,
+              clientKind: agent,
+            }

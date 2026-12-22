@@ -292,7 +292,9 @@ final class Sent: @unchecked Sendable {
     /// the core refuses, and `rpc` prints that refusal and exits 5 like any other.
     @Test func rpcOfADestroyCommandPrintsTheCoresRefusal() async throws {
         let destroying = API.Commands.all.filter { $0.scope == .destroy }.map(\.name)
-        #expect(Set(destroying) == ["items.deleteForever", "items.emptyTrash"])
+        #expect(
+            Set(destroying)
+                == ["items.deleteForever", "items.emptyTrash", "boards.deleteForever"])
         let app = try FakeApp { peer, _ in
             serve(peer) { command, _ in
                 destroying.contains(command)

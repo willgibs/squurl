@@ -30,6 +30,11 @@
           "minimum": 0,
           "type": "integer"
         },
+        "deletedBoards": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
         "id": {
           "$ref": "#/$defs/ActivityID"
         },
@@ -76,7 +81,8 @@
     "ActivityCannotUndo": {
       "enum": [
         "deleted_forever",
-        "needs_deleted_item"
+        "needs_deleted_item",
+        "needs_deleted_board"
       ],
       "type": "string"
     },
@@ -107,8 +113,15 @@
       "type": "object"
     },
     "ActivityTouched": {
-      "description": "What a change touched, as ids: a client resolves the names it shows. Trashing or hiding an item does not touch the collections it is in.",
+      "description": "What a change touched, as ids: a client resolves the names it shows. Trashing or hiding an item does not touch the collections or boards it is in, and putting an item on a board does not touch the item.",
       "properties": {
+        "boardIds": {
+          "items": {
+            "$ref": "#/$defs/BoardID"
+          },
+          "maxItems": 20,
+          "type": "array"
+        },
         "collectionIds": {
           "items": {
             "$ref": "#/$defs/CollectionID"
@@ -577,6 +590,1317 @@
       "pattern": "^bat_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
       "type": "string",
       "x-id-prefix": "bat"
+    },
+    "Board": {
+      "properties": {
+        "bounds": {
+          "$ref": "#/$defs/BoardBounds"
+        },
+        "createdAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "id": {
+          "$ref": "#/$defs/BoardID"
+        },
+        "name": {
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        },
+        "nodeCount": {
+          "maximum": 5000,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "preview": {
+          "items": {
+            "$ref": "#/$defs/BoardNode"
+          },
+          "maxItems": 60,
+          "type": "array"
+        },
+        "rev": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "trashedAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "trashedBy": {
+          "$ref": "#/$defs/ClientStamp"
+        },
+        "updatedAt": {
+          "$ref": "#/$defs/Timestamp"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "nodeCount",
+        "createdAt",
+        "updatedAt",
+        "rev"
+      ],
+      "type": "object"
+    },
+    "BoardArrangeOrder": {
+      "description": "place: as they are read where they are now, row by row (column by column for columns). given: the order of nodeIds.",
+      "enum": [
+        "place",
+        "given"
+      ],
+      "type": "string"
+    },
+    "BoardArrowInput": {
+      "properties": {
+        "bend": {
+          "maximum": 1,
+          "minimum": -1,
+          "type": "number"
+        },
+        "start": {
+          "$ref": "#/$defs/BoardCorner"
+        }
+      },
+      "required": [
+        "start"
+      ],
+      "type": "object"
+    },
+    "BoardArrowPatch": {
+      "properties": {
+        "bend": {
+          "maximum": 1,
+          "minimum": -1,
+          "type": "number"
+        },
+        "start": {
+          "$ref": "#/$defs/BoardCorner"
+        }
+      },
+      "type": "object"
+    },
+    "BoardBackground": {
+      "description": "The scheme the picture is drawn in. none: light, with nothing behind the things.",
+      "enum": [
+        "light",
+        "dark",
+        "none"
+      ],
+      "type": "string"
+    },
+    "BoardBounds": {
+      "description": "The smallest box around everything on a board, in the board's own pixels.",
+      "properties": {
+        "h": {
+          "maximum": 3000000,
+          "minimum": 0,
+          "type": "number"
+        },
+        "w": {
+          "maximum": 3000000,
+          "minimum": 0,
+          "type": "number"
+        },
+        "x": {
+          "maximum": 1000000,
+          "minimum": -1000000,
+          "type": "number"
+        },
+        "y": {
+          "maximum": 1000000,
+          "minimum": -1000000,
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "w",
+        "h"
+      ],
+      "type": "object"
+    },
+    "BoardChangeResult": {
+      "properties": {
+        "activityId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ActivityID"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "board": {
+          "$ref": "#/$defs/Board"
+        },
+        "items": {
+          "items": {
+            "$ref": "#/$defs/BoardItem"
+          },
+          "type": "array"
+        },
+        "nodes": {
+          "items": {
+            "$ref": "#/$defs/BoardNode"
+          },
+          "maxItems": 5000,
+          "type": "array"
+        },
+        "previousRev": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "removedIds": {
+          "items": {
+            "$ref": "#/$defs/NodeID"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "board",
+        "previousRev",
+        "nodes",
+        "removedIds",
+        "items",
+        "activityId"
+      ],
+      "type": "object"
+    },
+    "BoardChangedEvent": {
+      "properties": {
+        "activityId": {
+          "$ref": "#/$defs/ActivityID"
+        },
+        "at": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "board": {
+          "$ref": "#/$defs/Board"
+        },
+        "boardId": {
+          "$ref": "#/$defs/BoardID"
+        },
+        "clientId": {
+          "$ref": "#/$defs/ClientID"
+        },
+        "event": {
+          "const": "board.changed",
+          "type": "string"
+        },
+        "items": {
+          "items": {
+            "$ref": "#/$defs/BoardItem"
+          },
+          "maxItems": 500,
+          "type": "array"
+        },
+        "nodes": {
+          "items": {
+            "$ref": "#/$defs/BoardNode"
+          },
+          "maxItems": 500,
+          "type": "array"
+        },
+        "previousRev": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "removedIds": {
+          "items": {
+            "$ref": "#/$defs/NodeID"
+          },
+          "maxItems": 500,
+          "type": "array"
+        },
+        "rev": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "truncated": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "event",
+        "at",
+        "boardId",
+        "rev",
+        "previousRev",
+        "clientId",
+        "activityId",
+        "nodes",
+        "removedIds",
+        "items",
+        "truncated"
+      ],
+      "type": "object"
+    },
+    "BoardColorPatch": {
+      "properties": {
+        "color": {
+          "$ref": "#/$defs/HexColor"
+        }
+      },
+      "type": "object"
+    },
+    "BoardCorner": {
+      "enum": [
+        "top_left",
+        "top_right",
+        "bottom_left",
+        "bottom_right"
+      ],
+      "type": "string"
+    },
+    "BoardCrop": {
+      "description": "The part of a picture that shows, as fractions of the whole picture from its top left; x + w and y + h are at most 1.",
+      "properties": {
+        "h": {
+          "maximum": 1,
+          "minimum": 0.001,
+          "type": "number"
+        },
+        "w": {
+          "maximum": 1,
+          "minimum": 0.001,
+          "type": "number"
+        },
+        "x": {
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number"
+        },
+        "y": {
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "w",
+        "h"
+      ],
+      "type": "object"
+    },
+    "BoardFace": {
+      "description": "The Mac's own typefaces: the system font, New York, SF Mono.",
+      "enum": [
+        "sans",
+        "serif",
+        "mono"
+      ],
+      "type": "string"
+    },
+    "BoardFrameInput": {
+      "properties": {
+        "title": {
+          "maxLength": 200,
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "BoardFramePatch": {
+      "properties": {
+        "title": {
+          "maxLength": 200,
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "BoardID": {
+      "description": "A board: \"brd_\" and a 26-character ULID.",
+      "pattern": "^brd_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "brd"
+    },
+    "BoardIDsParams": {
+      "properties": {
+        "ids": {
+          "items": {
+            "$ref": "#/$defs/BoardID"
+          },
+          "maxItems": 5000,
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "required": [
+        "ids"
+      ],
+      "type": "object"
+    },
+    "BoardItem": {
+      "description": "What is needed to draw an item's place before its record is read.",
+      "properties": {
+        "color": {
+          "$ref": "#/$defs/RGB24"
+        },
+        "height": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "id": {
+          "$ref": "#/$defs/ItemID"
+        },
+        "kind": {
+          "$ref": "#/$defs/ItemKind"
+        },
+        "trashedAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "width": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "width",
+        "height"
+      ],
+      "type": "object"
+    },
+    "BoardItemInput": {
+      "properties": {
+        "crop": {
+          "$ref": "#/$defs/BoardCrop"
+        },
+        "itemId": {
+          "$ref": "#/$defs/ItemID"
+        }
+      },
+      "required": [
+        "itemId"
+      ],
+      "type": "object"
+    },
+    "BoardItemPatch": {
+      "properties": {
+        "crop": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BoardCrop"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "BoardLayout": {
+      "description": "Every picture whole and in order. rows: rows of equal height within, all filling one width. columns: the same turned, all columns ending level. grid: equal cells, each picture in the middle of its own.",
+      "enum": [
+        "rows",
+        "columns",
+        "grid"
+      ],
+      "type": "string"
+    },
+    "BoardNode": {
+      "description": "A thing on a board: a box, and exactly one of item, text, color, arrow or frame. With none of them it is of a kind this client does not know: keep its place, let it be moved, ordered and removed, and never copy it.",
+      "properties": {
+        "arrow": {
+          "$ref": "#/$defs/BoardNodeArrow"
+        },
+        "color": {
+          "$ref": "#/$defs/BoardNodeColor"
+        },
+        "frame": {
+          "$ref": "#/$defs/BoardNodeFrame"
+        },
+        "frameId": {
+          "$ref": "#/$defs/NodeID"
+        },
+        "h": {
+          "maximum": 1000000,
+          "minimum": 0,
+          "type": "number"
+        },
+        "id": {
+          "$ref": "#/$defs/NodeID"
+        },
+        "item": {
+          "$ref": "#/$defs/BoardNodeItem"
+        },
+        "text": {
+          "$ref": "#/$defs/BoardNodeText"
+        },
+        "w": {
+          "maximum": 1000000,
+          "minimum": 0,
+          "type": "number"
+        },
+        "x": {
+          "maximum": 1000000,
+          "minimum": -1000000,
+          "type": "number"
+        },
+        "y": {
+          "maximum": 1000000,
+          "minimum": -1000000,
+          "type": "number"
+        },
+        "z": {
+          "maximum": 1000000,
+          "minimum": -1000000,
+          "type": "number"
+        }
+      },
+      "required": [
+        "id",
+        "x",
+        "y",
+        "w",
+        "h",
+        "z"
+      ],
+      "type": "object"
+    },
+    "BoardNodeArrow": {
+      "description": "An arrow across its box, from one corner to the opposite one.",
+      "properties": {
+        "bend": {
+          "maximum": 1,
+          "minimum": -1,
+          "type": "number"
+        },
+        "start": {
+          "$ref": "#/$defs/BoardCorner"
+        }
+      },
+      "required": [
+        "start",
+        "bend"
+      ],
+      "type": "object"
+    },
+    "BoardNodeColor": {
+      "properties": {
+        "color": {
+          "$ref": "#/$defs/HexColor"
+        }
+      },
+      "required": [
+        "color"
+      ],
+      "type": "object"
+    },
+    "BoardNodeFrame": {
+      "description": "A named area. What it holds names it in frameId; a frame is never in a frame.",
+      "properties": {
+        "title": {
+          "maxLength": 200,
+          "type": "string"
+        }
+      },
+      "required": [
+        "title"
+      ],
+      "type": "object"
+    },
+    "BoardNodeInput": {
+      "description": "A new thing: a box, and exactly one of item, text, color, arrow or frame.",
+      "properties": {
+        "arrow": {
+          "$ref": "#/$defs/BoardArrowInput"
+        },
+        "color": {
+          "$ref": "#/$defs/BoardNodeColor"
+        },
+        "frame": {
+          "$ref": "#/$defs/BoardFrameInput"
+        },
+        "frameId": {
+          "$ref": "#/$defs/NodeID"
+        },
+        "h": {
+          "maximum": 1000000,
+          "minimum": 0,
+          "type": "number"
+        },
+        "id": {
+          "$ref": "#/$defs/NodeID"
+        },
+        "item": {
+          "$ref": "#/$defs/BoardItemInput"
+        },
+        "text": {
+          "$ref": "#/$defs/BoardTextInput"
+        },
+        "w": {
+          "maximum": 1000000,
+          "minimum": 0,
+          "type": "number"
+        },
+        "x": {
+          "maximum": 1000000,
+          "minimum": -1000000,
+          "type": "number"
+        },
+        "y": {
+          "maximum": 1000000,
+          "minimum": -1000000,
+          "type": "number"
+        },
+        "z": {
+          "maximum": 1000000,
+          "minimum": -1000000,
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y"
+      ],
+      "type": "object"
+    },
+    "BoardNodeItem": {
+      "description": "An item's place on a board. It fills its box; when the shapes differ the picture is cut evenly, never stretched.",
+      "properties": {
+        "crop": {
+          "$ref": "#/$defs/BoardCrop"
+        },
+        "itemId": {
+          "$ref": "#/$defs/ItemID"
+        }
+      },
+      "type": "object"
+    },
+    "BoardNodePatch": {
+      "description": "Some fields of a thing. In set: a missing key keeps the value, null clears it, a value sets it. In expect: a missing key is not compared, null expects no value, a value expects that value. Only the kind the thing already has may be named.",
+      "properties": {
+        "arrow": {
+          "$ref": "#/$defs/BoardArrowPatch"
+        },
+        "color": {
+          "$ref": "#/$defs/BoardColorPatch"
+        },
+        "frame": {
+          "$ref": "#/$defs/BoardFramePatch"
+        },
+        "frameId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NodeID"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "h": {
+          "maximum": 1000000,
+          "minimum": 0,
+          "type": "number"
+        },
+        "item": {
+          "$ref": "#/$defs/BoardItemPatch"
+        },
+        "text": {
+          "$ref": "#/$defs/BoardTextPatch"
+        },
+        "w": {
+          "maximum": 1000000,
+          "minimum": 0,
+          "type": "number"
+        },
+        "x": {
+          "maximum": 1000000,
+          "minimum": -1000000,
+          "type": "number"
+        },
+        "y": {
+          "maximum": 1000000,
+          "minimum": -1000000,
+          "type": "number"
+        },
+        "z": {
+          "maximum": 1000000,
+          "minimum": -1000000,
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "BoardNodeText": {
+      "description": "Words on the board itself. Lines wrap at the box's width.",
+      "properties": {
+        "align": {
+          "$ref": "#/$defs/BoardTextAlign"
+        },
+        "bold": {
+          "type": "boolean"
+        },
+        "color": {
+          "$ref": "#/$defs/HexColor"
+        },
+        "face": {
+          "$ref": "#/$defs/BoardFace"
+        },
+        "muted": {
+          "type": "boolean"
+        },
+        "size": {
+          "$ref": "#/$defs/BoardTextSize"
+        },
+        "text": {
+          "maxLength": 10000,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "text",
+        "face",
+        "size",
+        "bold",
+        "align",
+        "muted"
+      ],
+      "type": "object"
+    },
+    "BoardOp": {
+      "description": "One change to a board. Moving a frame does not move what it holds: name those too. Removing a thing never touches the library.",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/BoardOpAdd"
+        },
+        {
+          "$ref": "#/$defs/BoardOpSet"
+        },
+        {
+          "$ref": "#/$defs/BoardOpRemove"
+        }
+      ]
+    },
+    "BoardOpAdd": {
+      "properties": {
+        "node": {
+          "$ref": "#/$defs/BoardNodeInput"
+        },
+        "op": {
+          "const": "add",
+          "type": "string"
+        }
+      },
+      "required": [
+        "op",
+        "node"
+      ],
+      "type": "object"
+    },
+    "BoardOpRemove": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/NodeID"
+        },
+        "op": {
+          "const": "remove",
+          "type": "string"
+        }
+      },
+      "required": [
+        "op",
+        "id"
+      ],
+      "type": "object"
+    },
+    "BoardOpSet": {
+      "properties": {
+        "expect": {
+          "$ref": "#/$defs/BoardNodePatch"
+        },
+        "id": {
+          "$ref": "#/$defs/NodeID"
+        },
+        "op": {
+          "const": "set",
+          "type": "string"
+        },
+        "set": {
+          "$ref": "#/$defs/BoardNodePatch"
+        }
+      },
+      "required": [
+        "op",
+        "id",
+        "set"
+      ],
+      "type": "object"
+    },
+    "BoardPoint": {
+      "properties": {
+        "x": {
+          "maximum": 1000000,
+          "minimum": -1000000,
+          "type": "number"
+        },
+        "y": {
+          "maximum": 1000000,
+          "minimum": -1000000,
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y"
+      ],
+      "type": "object"
+    },
+    "BoardTextAlign": {
+      "enum": [
+        "left",
+        "center",
+        "right"
+      ],
+      "type": "string"
+    },
+    "BoardTextInput": {
+      "properties": {
+        "align": {
+          "$ref": "#/$defs/BoardTextAlign"
+        },
+        "bold": {
+          "type": "boolean"
+        },
+        "color": {
+          "$ref": "#/$defs/HexColor"
+        },
+        "face": {
+          "$ref": "#/$defs/BoardFace"
+        },
+        "muted": {
+          "type": "boolean"
+        },
+        "size": {
+          "$ref": "#/$defs/BoardTextSize"
+        },
+        "text": {
+          "maxLength": 10000,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "type": "object"
+    },
+    "BoardTextPatch": {
+      "properties": {
+        "align": {
+          "$ref": "#/$defs/BoardTextAlign"
+        },
+        "bold": {
+          "type": "boolean"
+        },
+        "color": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HexColor"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "face": {
+          "$ref": "#/$defs/BoardFace"
+        },
+        "muted": {
+          "type": "boolean"
+        },
+        "size": {
+          "$ref": "#/$defs/BoardTextSize"
+        },
+        "text": {
+          "maxLength": 10000,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "BoardTextSize": {
+      "description": "Type size on its line height, in the board's pixels: s 16 on 23, m 24 on 33, l 44 on 50, xl 96 on 100.",
+      "enum": [
+        "s",
+        "m",
+        "l",
+        "xl"
+      ],
+      "type": "string"
+    },
+    "BoardsAddItemsParams": {
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/BoardPoint"
+        },
+        "frameId": {
+          "$ref": "#/$defs/NodeID"
+        },
+        "gap": {
+          "maximum": 400,
+          "minimum": 0,
+          "type": "number"
+        },
+        "id": {
+          "$ref": "#/$defs/BoardID"
+        },
+        "itemIds": {
+          "items": {
+            "$ref": "#/$defs/ItemID"
+          },
+          "maxItems": 5000,
+          "minItems": 1,
+          "type": "array"
+        },
+        "layout": {
+          "$ref": "#/$defs/BoardLayout"
+        }
+      },
+      "required": [
+        "id",
+        "itemIds"
+      ],
+      "type": "object"
+    },
+    "BoardsAddItemsResult": {
+      "properties": {
+        "activityId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ActivityID"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "board": {
+          "$ref": "#/$defs/Board"
+        },
+        "items": {
+          "items": {
+            "$ref": "#/$defs/BoardItem"
+          },
+          "type": "array"
+        },
+        "missing": {
+          "items": {
+            "$ref": "#/$defs/ItemID"
+          },
+          "type": "array"
+        },
+        "nodes": {
+          "items": {
+            "$ref": "#/$defs/BoardNode"
+          },
+          "maxItems": 5000,
+          "type": "array"
+        },
+        "previousRev": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "removedIds": {
+          "items": {
+            "$ref": "#/$defs/NodeID"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "board",
+        "previousRev",
+        "nodes",
+        "removedIds",
+        "items",
+        "activityId",
+        "missing"
+      ],
+      "type": "object"
+    },
+    "BoardsApplyOpsParams": {
+      "description": "All or nothing, as one activity (one undo). NOT_FOUND, CONFLICT and INVALID name the op that failed in details.op (from 0) and the id in details.id.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/BoardID"
+        },
+        "ops": {
+          "items": {
+            "$ref": "#/$defs/BoardOp"
+          },
+          "maxItems": 5000,
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "ops"
+      ],
+      "type": "object"
+    },
+    "BoardsArrangeParams": {
+      "properties": {
+        "gap": {
+          "maximum": 400,
+          "minimum": 0,
+          "type": "number"
+        },
+        "id": {
+          "$ref": "#/$defs/BoardID"
+        },
+        "layout": {
+          "$ref": "#/$defs/BoardLayout"
+        },
+        "nodeIds": {
+          "items": {
+            "$ref": "#/$defs/NodeID"
+          },
+          "maxItems": 5000,
+          "minItems": 1,
+          "type": "array"
+        },
+        "order": {
+          "$ref": "#/$defs/BoardArrangeOrder"
+        }
+      },
+      "required": [
+        "id",
+        "layout"
+      ],
+      "type": "object"
+    },
+    "BoardsCreateParams": {
+      "properties": {
+        "collectionId": {
+          "$ref": "#/$defs/CollectionID"
+        },
+        "itemIds": {
+          "items": {
+            "$ref": "#/$defs/ItemID"
+          },
+          "maxItems": 5000,
+          "minItems": 1,
+          "type": "array"
+        },
+        "layout": {
+          "$ref": "#/$defs/BoardLayout"
+        },
+        "name": {
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "BoardsCreateResult": {
+      "properties": {
+        "activityId": {
+          "$ref": "#/$defs/ActivityID"
+        },
+        "board": {
+          "$ref": "#/$defs/Board"
+        },
+        "items": {
+          "items": {
+            "$ref": "#/$defs/BoardItem"
+          },
+          "type": "array"
+        },
+        "missing": {
+          "items": {
+            "$ref": "#/$defs/ItemID"
+          },
+          "type": "array"
+        },
+        "nodes": {
+          "items": {
+            "$ref": "#/$defs/BoardNode"
+          },
+          "maxItems": 5000,
+          "type": "array"
+        }
+      },
+      "required": [
+        "board",
+        "nodes",
+        "items",
+        "missing",
+        "activityId"
+      ],
+      "type": "object"
+    },
+    "BoardsDeleteForeverResult": {
+      "properties": {
+        "activityId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ActivityID"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "deleted": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "missing": {
+          "items": {
+            "$ref": "#/$defs/BoardID"
+          },
+          "type": "array"
+        },
+        "notInTrash": {
+          "items": {
+            "$ref": "#/$defs/BoardID"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "deleted",
+        "notInTrash",
+        "missing",
+        "activityId"
+      ],
+      "type": "object"
+    },
+    "BoardsGetParams": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/BoardID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "BoardsGetResult": {
+      "properties": {
+        "board": {
+          "$ref": "#/$defs/Board"
+        },
+        "items": {
+          "items": {
+            "$ref": "#/$defs/BoardItem"
+          },
+          "type": "array"
+        },
+        "nodes": {
+          "items": {
+            "$ref": "#/$defs/BoardNode"
+          },
+          "maxItems": 5000,
+          "type": "array"
+        }
+      },
+      "required": [
+        "board",
+        "nodes",
+        "items"
+      ],
+      "type": "object"
+    },
+    "BoardsListParams": {
+      "properties": {
+        "itemIds": {
+          "items": {
+            "$ref": "#/$defs/ItemID"
+          },
+          "maxItems": 500,
+          "minItems": 1,
+          "type": "array"
+        },
+        "trashed": {
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "BoardsListResult": {
+      "properties": {
+        "boards": {
+          "items": {
+            "$ref": "#/$defs/Board"
+          },
+          "type": "array"
+        },
+        "items": {
+          "items": {
+            "$ref": "#/$defs/BoardItem"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "boards",
+        "items"
+      ],
+      "type": "object"
+    },
+    "BoardsPictureParams": {
+      "properties": {
+        "background": {
+          "$ref": "#/$defs/BoardBackground"
+        },
+        "frameId": {
+          "$ref": "#/$defs/NodeID"
+        },
+        "id": {
+          "$ref": "#/$defs/BoardID"
+        },
+        "maxSide": {
+          "maximum": 8192,
+          "minimum": 64,
+          "type": "integer"
+        },
+        "scale": {
+          "maximum": 3,
+          "minimum": 0.01,
+          "type": "number"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "BoardsPictureResult": {
+      "properties": {
+        "bytes": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "height": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "path": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "type": "string"
+        },
+        "scale": {
+          "minimum": 0,
+          "type": "number"
+        },
+        "width": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "width",
+        "height",
+        "scale",
+        "bytes"
+      ],
+      "type": "object"
+    },
+    "BoardsStateResult": {
+      "properties": {
+        "activityId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ActivityID"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "changed": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "missing": {
+          "items": {
+            "$ref": "#/$defs/BoardID"
+          },
+          "type": "array"
+        },
+        "unchanged": {
+          "items": {
+            "$ref": "#/$defs/BoardID"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "changed",
+        "unchanged",
+        "missing",
+        "activityId"
+      ],
+      "type": "object"
+    },
+    "BoardsUpdateParams": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/BoardID"
+        },
+        "name": {
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "BoardsUpdateResult": {
+      "properties": {
+        "activityId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ActivityID"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "board": {
+          "$ref": "#/$defs/Board"
+        }
+      },
+      "required": [
+        "board",
+        "activityId"
+      ],
+      "type": "object"
     },
     "BrowserId": {
       "description": "A browser the extension runs in: Google Chrome, Google Chrome Beta, Google Chrome Canary, Chromium, Microsoft Edge, Brave or Arc, in that order.",
@@ -1593,7 +2917,7 @@
       "type": "string"
     },
     "Event": {
-      "description": "changes: the change feed moved. job.progress: background work advanced. agent.activity: an agent or a command-line tool ran a command. media.ready: derived media for items became available. analysis.ready: items' palette, picture text and labels were read. client.presence: a client other than the app connected or disconnected (the interface only). client.pairingRequested and client.pairingResolved: a pairing request arrived or left pending (the interface only, never agents). inbox.arrived: a watched folder or the iPhone's folder finished a batch of arrivals (the interface only, never agents; no replay: what arrived while the window was closed is read from inbox.folders' added). Events are hints: a client must stay correct if it misses one.",
+      "description": "changes: the change feed moved. job.progress: background work advanced. agent.activity: an agent or a command-line tool ran a command. board.changed: a board or something on it changed (the interface only, never agents: it carries what is on the board); when truncated call boards.get; else apply it when previousRev is the rev you hold, ignore it when rev is not above it, and otherwise call boards.get. media.ready: derived media for items became available. analysis.ready: items' palette, picture text and labels were read. client.presence: a client other than the app connected or disconnected (the interface only). client.pairingRequested and client.pairingResolved: a pairing request arrived or left pending (the interface only, never agents). inbox.arrived: a watched folder or the iPhone's folder finished a batch of arrivals (the interface only, never agents; no replay: what arrived while the window was closed is read from inbox.folders' added). Events are hints: a client must stay correct if it misses one.",
       "oneOf": [
         {
           "$ref": "#/$defs/ChangesEvent"
@@ -1603,6 +2927,9 @@
         },
         {
           "$ref": "#/$defs/AgentActivityEvent"
+        },
+        {
+          "$ref": "#/$defs/BoardChangedEvent"
         },
         {
           "$ref": "#/$defs/MediaReadyEvent"
@@ -3274,6 +4601,12 @@
         "original"
       ],
       "type": "string"
+    },
+    "NodeID": {
+      "description": "A thing on a board: \"nod_\" and a 26-character ULID.",
+      "pattern": "^nod_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "nod"
     },
     "PairingOutcome": {
       "description": "How a pairing request left pending. approved and denied: the app answered it. expired: nobody answered in time. cancelled: the asking program disconnected first.",

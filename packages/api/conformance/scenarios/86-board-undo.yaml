@@ -1,0 +1,112 @@
+name: board-undo
+description: >-
+  Every change to a board is one undo, an undo of the undo is the redo, and the pair can go back and
+  forth. An undo takes back its own fields only, and is refused when one of them was changed since.
+covers: [boards.create, boards.applyOps, boards.get, boards.update, history.undo]
+clients:
+  agent: { kind: agent, scopes: [read, organize, canvas] }
+steps:
+  - call: items.add
+    params: { inputs: [{ kind: note, text: one }, { kind: note, text: two }] }
+    save: { a: result.outcomes.0.id, b: result.outcomes.1.id }
+  - call: boards.create
+    note: the name typed right after belongs to the same undo, so both have one batch
+    batch: bat_01JD3R5V8Q2W6Y9Z0A1B2C3D7A
+    params: { itemIds: ["${a}", "${b}"] }
+    save: { board: result.board.id, n1: result.nodes.0.id, n2: result.nodes.1.id }
+  - call: boards.update
+    batch: bat_01JD3R5V8Q2W6Y9Z0A1B2C3D7A
+    params: { id: "${board}", name: Vessels }
+  - call: boards.applyOps
+    params:
+      id: "${board}"
+      ops:
+        - { op: set, id: "${n1}", set: { x: 100, y: 100 } }
+        - { op: remove, id: "${n2}" }
+        - {
+            op: add,
+            node:
+              {
+                id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4C,
+                x: 0,
+                y: 0,
+                w: 90,
+                h: 33,
+                text: { text: words },
+              },
+          }
+    save: { change: result.activityId, after: result.board.rev, edited: result.board.updatedAt }
+  - advanceDays: 0.01
+  - call: history.undo
+    params: { target: { kind: activity, id: "${change}" } }
+    expect: { result: { undone: ["${change}"], activityIds: { $len: 1 } } }
+    save: { undo: result.activityIds.0 }
+  - call: boards.get
+    note: everything is where it was, the removed thing with its own id; the undo is a change too, so rev and date go on
+    params: { id: "${board}" }
+    expect:
+      result:
+        board:
+          {
+            nodeCount: 2,
+            rev: { $gte: "${after}", $not: "${after}" },
+            updatedAt: { $not: "${edited}" },
+          }
+        nodes:
+          - { id: "${n1}", x: 0, y: 0, z: 1 }
+          - { id: "${n2}", x: 416, y: 0, z: 2, item: { itemId: "${b}" } }
+  - call: history.undo
+    note: the redo
+    params: { target: { kind: activity, id: "${undo}" } }
+    expect: { result: { undone: ["${undo}"] } }
+    save: { redo: result.activityIds.0 }
+  - call: boards.get
+    params: { id: "${board}" }
+    expect:
+      result:
+        nodes: [{ id: "${n1}", x: 100, y: 100 }, { id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4C }]
+  - call: history.undo
+    note: and back again, by the first change's own id
+    params: { target: { kind: activity, id: "${change}" } }
+    save: { undo2: result.activityIds.0 }
+  - call: history.undo
+    note: and forth
+    params: { target: { kind: activity, id: "${undo2}" } }
+  - call: boards.applyOps
+    as: agent
+    note: the agent resizes the picture the person moved, and rewrites the words the person added
+    params:
+      id: "${board}"
+      ops: [{ op: set, id: "${n1}", set: { w: 200, h: 150 } }]
+  - call: boards.applyOps
+    note: the person moves it once more
+    params: { id: "${board}", ops: [{ op: set, id: "${n1}", set: { x: 300 } }] }
+    save: { move: result.activityId }
+  - call: boards.applyOps
+    as: agent
+    params: { id: "${board}", ops: [{ op: set, id: "${n1}", set: { z: 9 } }] }
+    save: { front: result.activityId }
+  - call: history.undo
+    note: the agent changed other fields, so the person's move is undone and the agent's work stays
+    params: { target: { kind: activity, id: "${move}" } }
+    expect: { result: { undone: ["${move}"] } }
+    save: { unmove: result.activityIds.0 }
+  - call: boards.get
+    params: { id: "${board}" }
+    expect: { result: { nodes: { $contains: { id: "${n1}", x: 100, w: 200, z: 9 } } } }
+  - call: boards.applyOps
+    as: agent
+    params: { id: "${board}", ops: [{ op: set, id: "${n1}", set: { x: 7 } }] }
+  - call: history.undo
+    note: now the agent moved it too, so the redo would take the agent's move away
+    params: { target: { kind: activity, id: "${unmove}" } }
+    expect: { error: { code: CONFLICT, details: { reason: changed_since } } }
+  - call: history.undo
+    as: agent
+    note: an agent undoes its own changes only
+    params: { target: { kind: activity, id: "${change}" } }
+    expect: { error: { code: SCOPE_DENIED, details: { reason: not_own_activity } } }
+  - call: history.undo
+    as: agent
+    params: { target: { kind: activity, id: "${front}" } }
+    expect: { result: { undone: ["${front}"] } }

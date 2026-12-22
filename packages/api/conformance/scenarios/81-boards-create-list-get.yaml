@@ -1,0 +1,96 @@
+name: boards-create-list-get
+description: >-
+  A board starts empty, from items or from a collection, laid out in even rows; boards.get gives
+  everything on it, and boards.list the boards changed last first.
+covers: [boards.create, boards.get, boards.list, boards.update]
+steps:
+  - call: boards.create
+    note: with nothing said it is empty and has a name all the same
+    expect:
+      result:
+        board:
+          { name: Untitled, nodeCount: 0, bounds: { $absent: true }, trashedAt: { $absent: true } }
+        nodes: []
+        items: []
+        missing: []
+        activityId: { $type: string }
+    save: { empty: result.board.id, emptyRev: result.board.rev }
+  - call: items.add
+    params:
+      inputs: [{ kind: note, text: one }, { kind: note, text: two }, { kind: note, text: three }]
+    save: { a: result.outcomes.0.id, b: result.outcomes.1.id, c: result.outcomes.2.id }
+  - call: boards.create
+    note: >-
+      three short notes are 4 by 3 each, 400 by 300, in one row with gaps of 16; an item named twice
+      is placed once, and an unknown one is reported
+    params:
+      name: Vessels
+      itemIds: ["${b}", "${a}", "${b}", itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4E, "${c}"]
+    expect:
+      result:
+        board: { name: Vessels, nodeCount: 3, bounds: { $eq: { x: 0, y: 0, w: 1232, h: 300 } } }
+        nodes:
+          - { x: 0, y: 0, w: 400, h: 300, item: { itemId: "${b}" }, frameId: { $absent: true } }
+          - { x: 416, y: 0, w: 400, h: 300, item: { itemId: "${a}" } }
+          - { x: 832, y: 0, w: 400, h: 300, item: { itemId: "${c}", crop: { $absent: true } } }
+        items: { $len: 3, $contains: { id: "${a}", kind: note, width: 0, height: 0 } }
+        missing: [itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4E]
+        activityId: { $type: string }
+    save: { vessels: result.board.id, nodes: result.nodes, rev: result.board.rev }
+  - call: boards.get
+    note: the same things, back to front
+    params: { id: "${vessels}" }
+    expect:
+      result:
+        board: { id: "${vessels}", rev: "${rev}", preview: { $absent: true } }
+        nodes: "${nodes}"
+        items: { $len: 3 }
+  - call: collections.create
+    params: { name: Letters }
+    save: { col: result.collection.id }
+  - call: collections.addItems
+    params: { id: "${col}", itemIds: ["${a}", "${b}", "${c}"] }
+  - call: items.hide
+    params: { ids: ["${b}"] }
+  - call: boards.create
+    note: a collection gives its name and what it shows, newest first; columns of one row here
+    params: { collectionId: "${col}", layout: grid }
+    expect:
+      result:
+        board: { name: Letters, nodeCount: 2 }
+        nodes: [{ item: { itemId: "${c}" } }, { item: { itemId: "${a}" } }]
+    save: { letters: result.board.id }
+  - call: boards.create
+    params: { collectionId: "${col}", itemIds: ["${a}"] }
+    expect: { error: { code: INVALID, issues: [{ path: $.params.collectionId }] } }
+  - call: boards.create
+    params: { collectionId: col_01JD3R5V8Q2W6Y9Z0A1B2C3D4E }
+    expect: { error: { code: NOT_FOUND } }
+  - call: boards.list
+    note: the newest first; the app gets previews, and every item they show once
+    expect:
+      result:
+        boards:
+          - { id: "${letters}", preview: { $len: 2 } }
+          - { id: "${vessels}", preview: "${nodes}", nodeCount: 3 }
+          - { id: "${empty}", preview: [], rev: "${emptyRev}" }
+        items: { $len: 3 }
+  - call: boards.update
+    params: { id: "${empty}", name: Spring Poster }
+    expect: { result: { board: { name: Spring Poster }, activityId: { $type: string } } }
+  - call: boards.update
+    note: the same name again changes nothing
+    params: { id: "${empty}", name: Spring Poster }
+    expect: { result: { board: { name: Spring Poster }, activityId: null } }
+  - call: boards.list
+    note: the board changed last is first, and only boards that hold one of the items are listed
+    expect: { result: { boards: [{ id: "${empty}" }, { id: "${letters}" }, { id: "${vessels}" }] } }
+  - call: boards.list
+    params: { itemIds: ["${b}"] }
+    expect: { result: { boards: [{ id: "${vessels}" }] } }
+  - call: boards.get
+    params: { id: brd_01JD3R5V8Q2W6Y9Z0A1B2C3D4E }
+    expect: { error: { code: NOT_FOUND, details: { id: brd_01JD3R5V8Q2W6Y9Z0A1B2C3D4E } } }
+  - call: boards.update
+    params: { id: brd_01JD3R5V8Q2W6Y9Z0A1B2C3D4E, name: x }
+    expect: { error: { code: NOT_FOUND } }

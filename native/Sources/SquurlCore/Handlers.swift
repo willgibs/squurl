@@ -48,8 +48,14 @@ enum Routes {
 
     /// Core commands in the contract that this core does not answer yet. They get UNKNOWN_COMMAND
     /// "unknown command <name>", as the service answers a service command it does not route yet
-    /// (contract 0.4.0).
-    static let notYet: Set<String> = []
+    /// (contract 0.4.0). The same names stand under `swift` in packages/api/conformance/not-yet.json,
+    /// which keeps their scenarios waiting: a name leaves both when its route arrives, and the
+    /// conformance run fails until it has.
+    static let notYet: Set<String> = [
+        "boards.list", "boards.get", "boards.create", "boards.update", "boards.trash",
+        "boards.restore", "boards.deleteForever", "boards.applyOps", "boards.addItems",
+        "boards.arrange", "boards.picture",
+    ]
 }
 
 enum Handlers {

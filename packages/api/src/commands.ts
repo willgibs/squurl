@@ -2,6 +2,26 @@
 import type { z } from "zod";
 import { AppInfoParams, AppInfoResult } from "./app.ts";
 import {
+  BoardChangeResult,
+  BoardIDsParams,
+  BoardsAddItemsParams,
+  BoardsAddItemsResult,
+  BoardsApplyOpsParams,
+  BoardsArrangeParams,
+  BoardsCreateParams,
+  BoardsCreateResult,
+  BoardsDeleteForeverResult,
+  BoardsGetParams,
+  BoardsGetResult,
+  BoardsListParams,
+  BoardsListResult,
+  BoardsPictureParams,
+  BoardsPictureResult,
+  BoardsStateResult,
+  BoardsUpdateParams,
+  BoardsUpdateResult,
+} from "./boards.ts";
+import {
   ClientResult,
   ClientsAnswerPairingParams,
   ClientsAnswerPairingResult,
@@ -115,9 +135,8 @@ import {
 } from "./tags.ts";
 
 /**
- * Command namespaces. A command's noun must be one of these. `boards` (the canvas feature) is
- * reserved: no commands yet. `clients`, `inbox`, `app` and `extension` belong to the app-level
- * service, and so does `library.storage`.
+ * Command namespaces. A command's noun must be one of these. `clients`, `inbox`, `app` and
+ * `extension` belong to the app-level service, and so does `library.storage`.
  */
 export const NAMESPACES = [
   "app",
@@ -454,6 +473,123 @@ export const commands = [
     scope: "organize",
     mutates: true,
     mcp: true,
+    layer: "core",
+  }),
+  command({
+    name: "boards.list",
+    summary:
+      "List the boards, the one changed last first, or the ones in the Trash; optionally only those that hold any of the given items.",
+    params: BoardsListParams,
+    result: BoardsListResult,
+    scope: "read",
+    mutates: false,
+    mcp: false,
+    layer: "core",
+  }),
+  command({
+    name: "boards.get",
+    summary:
+      "Read one board: everything on it in paint order, and what each item on it needs to be drawn.",
+    params: BoardsGetParams,
+    result: BoardsGetResult,
+    scope: "read",
+    mutates: false,
+    mcp: false,
+    layer: "core",
+  }),
+  command({
+    name: "boards.create",
+    summary: "Make a board, empty or laid out from items or a collection.",
+    params: BoardsCreateParams,
+    result: BoardsCreateResult,
+    scope: "canvas",
+    mutates: true,
+    mcp: false,
+    layer: "core",
+  }),
+  command({
+    name: "boards.update",
+    summary: "Rename a board.",
+    params: BoardsUpdateParams,
+    result: BoardsUpdateResult,
+    scope: "canvas",
+    mutates: true,
+    mcp: false,
+    layer: "core",
+  }),
+  command({
+    name: "boards.trash",
+    summary: `Move boards to the Trash. Undoable. The items on them stay in the library. A board left in the Trash for ${TRASH_DAYS_BEFORE_DELETION} days is deleted forever by Squurl.`,
+    params: BoardIDsParams,
+    result: BoardsStateResult,
+    scope: "canvas",
+    mutates: true,
+    mcp: false,
+    layer: "core",
+  }),
+  command({
+    name: "boards.restore",
+    summary: "Bring boards back from the Trash.",
+    params: BoardIDsParams,
+    result: BoardsStateResult,
+    scope: "canvas",
+    mutates: true,
+    mcp: false,
+    layer: "core",
+  }),
+  command({
+    name: "boards.deleteForever",
+    summary:
+      "Delete boards in the Trash forever. Ids not in the Trash are left alone, and no item is deleted. Cannot be undone.",
+    params: BoardIDsParams,
+    result: BoardsDeleteForeverResult,
+    scope: "destroy",
+    mutates: true,
+    mcp: false,
+    layer: "core",
+  }),
+  command({
+    name: "boards.applyOps",
+    summary:
+      "Add, change and remove things on a board: all of it or nothing, as one undo. Removing a thing never touches the library.",
+    params: BoardsApplyOpsParams,
+    result: BoardChangeResult,
+    scope: "canvas",
+    mutates: true,
+    mcp: false,
+    layer: "core",
+  }),
+  command({
+    name: "boards.addItems",
+    summary:
+      "Put items on a board as one tidy block, beside what is there or inside a frame. The core works out the places.",
+    params: BoardsAddItemsParams,
+    result: BoardsAddItemsResult,
+    scope: "canvas",
+    mutates: true,
+    mcp: false,
+    layer: "core",
+  }),
+  command({
+    name: "boards.arrange",
+    summary:
+      "Lay out items and colors that are on a board in even rows, columns or a grid, every picture whole. The core works out the places.",
+    params: BoardsArrangeParams,
+    result: BoardChangeResult,
+    scope: "canvas",
+    mutates: true,
+    mcp: false,
+    layer: "core",
+  }),
+  command({
+    name: "boards.picture",
+    summary:
+      "Draw a board, or one frame of it, as a PNG. Agent and cli sessions also get a local file path to read.",
+    params: BoardsPictureParams,
+    result: BoardsPictureResult,
+    scope: "read",
+    mutates: false,
+    mcp: false,
     layer: "core",
   }),
   command({

@@ -99,27 +99,29 @@ schemas from `@squurl/api`.
    raise the minor of `API_VERSION` (see "Versions").
 4. Implement it in `packages/core-mock/src/handlers.ts` (the handler table is typed, so a missing
    command does not compile) and add a scenario in `conformance/scenarios/` that calls it and lists
-   it in `covers`. A command without a scenario is not done; a test enforces it.
+   it in `covers`. A command without a scenario is not done; a test enforces it. A command that
+   lands before a core answers it stands in `conformance/not-yet.json` (see "Conformance").
 5. In Swift the core implements `API.Commands.<NounVerb>.Params -> .Result`; routing and scope
    checks read `API.Commands.info(named:)`.
 
 ## Conventions
 
 **Names.** Commands are `noun.verb`, lowerCamel on each side (`collections.addItems`). Nouns:
-`app`, `library`, `items`, `collections`, `tags`, `boards` (the canvas feature; reserved, no
-commands yet), `history`, `sync`, `clients`, `inbox`. Type and property names are the same in TypeScript
+`app`, `library`, `items`, `collections`, `tags`, `boards`, `history`, `sync`, `clients`, `inbox`,
+`extension`. Type and property names are the same in TypeScript
 and Swift; Swift types live in the `API` namespace (`API.Item`), so they never clash with the
 store's own types. Enum values are snake_case (`most_viewed`), except error codes, which are
 SCREAMING_CASE; Swift cases are lowerCamel (`.mostViewed`, `.notFound`).
 
-**Ids.** `itm_`, `col_`, `tag_`, `cli_`, `act_`, `bat_`, `lib_` plus a 26-character ULID. They are
+**Ids.** `itm_`, `col_`, `tag_`, `brd_`, `nod_`, `cli_`, `act_`, `bat_`, `lib_` plus a 26-character ULID. They are
 branded strings in TypeScript and the hand-written `ItemID`, `CollectionID`... structs in Swift
 (`SquurlModels/Identifiers.swift`); the generator refuses an id type Swift does not have.
 
 **Scopes.** Every command declares one of read, add, organize, canvas, settings, destroy; whether
 it mutates (writes go to the activity log and can be undone); and whether MCP exposes it. Agents
 never get settings or destroy, so no MCP command needs them (a test checks). Undoable deletions
-(collections, tags) are organize; destroy is for permanent deletion of library records only.
+(collections, tags) are organize; canvas is making and changing boards, their Trash included;
+destroy is for permanent deletion of library records only.
 
 Each kind of client can hold only some scopes (`GRANTABLE_SCOPES`, from
 `docs/protocols/socket.md`): `app` all; `agent` and `cli` read, add, organize, canvas; `extension`
@@ -154,7 +156,8 @@ Response `{ status: "ok", id, result }` or `{ status: "error", id, error }`, whe
 under "Folders Squurl watches"), UNKNOWN_COMMAND, NOT_FOUND,
 CONFLICT (`details.reason`: `stale_rev`, `nesting`, `name_taken`, `already_undone`,
 `changed_since`, `depends_on_later`, `siblings_changed` (a `collections.reorder` whose `ids` are
-not exactly that level's collections), and from the service `label_taken`, `revoked`, `not_revoked`,
+not exactly that level's collections), `node_exists`, `board_full`, `in_trash` and `board_empty`
+(see "Boards"), and from the service `label_taken`, `revoked`, `not_revoked`,
 `registry_unavailable`, `already_watched` and `newer_settings`),
 SCOPE_DENIED (`details.reason`: `not_own_activity`, `not_own_batch` (a `batchId` another client
 already wrote in; a batch belongs to the client that first wrote in it), `force_not_allowed`,
@@ -174,8 +177,9 @@ its name, because each library keeps its own copy of the name of every client th
 SCOPE_DENIED is about one command; ACCESS_DENIED is about the client.
 
 **Events** are `{ event, at, ... }`: `changes`, `job.progress`, `agent.activity`, `media.ready`,
-`analysis.ready`, `client.presence`, `client.pairingRequested` and `client.pairingResolved`. They carry positions
-and ids, never records (the pairing request is the one exception). `media.ready` lists items
+`analysis.ready`, `board.changed`, `client.presence`, `client.pairingRequested` and
+`client.pairingResolved`. They carry positions and ids, never records (the pairing request and
+`board.changed` are the exceptions, and both go to the app alone). `media.ready` lists items
 whose derived media (thumbnails, placeholder color, pixel size) became available, coalesced;
 derived media is made after an add and is not in the change feed, so this is how an interface
 learns to refetch rows, records and images. The Mac core also sends it when a save's original
@@ -588,8 +592,10 @@ client's activity still says what kind of client it was. `touched` says what the
 as ids (a client resolves the names it shows): `items`, how many items it added, edited, moved,
 tagged or took out of a collection; `collectionIds`, the collections it created, edited, deleted
 or changed the membership of; `tagIds`, the tags it attached, detached, created, edited, renamed or
-deleted. Each list is sorted and holds at most 20 ids; `truncated` is true when one was cut.
-Trashing or hiding an item does not touch the collections it is in. An activity written before
+deleted; `boardIds`, the boards it made, renamed, trashed, restored or changed anything on, absent
+when there are none. Each list is sorted and holds at most 20 ids; `truncated` is true when one was cut.
+Trashing or hiding an item does not touch the collections or boards it is in, and putting an item
+on a board does not touch the item. An activity written before
 0.10.0 has no `clientKind` and no `touched`, and its `clientName` is the client's name now, as
 before (nothing is filled in afterwards: activity is removed after `ACTIVITY_KEEP_DAYS`).
 `agent.activity` carries the agent's `clientKind` and, when the command changed the library, the
@@ -597,8 +603,8 @@ before (nothing is filled in afterwards: activity is removed after `ACTIVITY_KEE
 
 **Reads.** A read by a client of kind `agent` or `cli` is recorded when the command returns a
 person's items: `items.query`, `items.get`, `items.media`, `items.imageText`, `items.matches`,
-`items.similar` and `sync.changes` (not `library.info`, `collections.list`, `tags.list` or
-`history.list`, which show names and counts). Such an activity has `read`: `calls`, how many
+`items.similar`, `boards.get`, `boards.picture` and `sync.changes` (not `library.info`,
+`collections.list`, `tags.list`, `boards.list` or `history.list`, which show names and counts). Such an activity has `read`: `calls`, how many
 commands were merged into it, and `items`, how many items they returned, added up call by call
 (`sync.changes`: the distinct items its changes name); it has no `touched`. Counts only: nothing
 says which items were read, and the words of a search are not kept. A read joins the client's
@@ -637,11 +643,18 @@ names, then "and 2 more"; never an item's title, address, note or file name.
 | `tags.rename` | Renamed tag wayfinding to signage |
 | `tags.update` | Edited tag wayfinding |
 | `tags.delete` | Deleted tag wayfinding |
+| `boards.create` | Created board Vessels; with items on it: Created board Vessels with 7 items |
+| `boards.update` | Renamed board Vessels to Urns |
+| `boards.applyOps` | Edited board Vessels |
+| `boards.addItems` | Added 3 items to board Vessels |
+| `boards.arrange` | Arranged board Vessels |
+| `boards.trash`, `boards.restore` | Moved board Vessels to Trash, Restored board Vessels; for several: Moved 2 boards to Trash, Restored 2 boards |
+| `boards.deleteForever` | Deleted 2 boards forever |
 | `history.undo` | Undid: and the undone activity's sentence (none when it has none), cut to the contract's 500 UTF-16 code units, "…" included, never inside a character |
 | `sync.upsert` | Imported 3 items |
 | `items.deleteForever` | Deleted 3 items forever |
 | `items.emptyTrash` | Emptied the Trash (3 items) |
-| `trash.expire` | Deleted 3 items that were in the Trash for 30 days (1 item that was); the days are `TRASH_DAYS_BEFORE_DELETION` |
+| `trash.expire` | Deleted 3 items that were in the Trash for 30 days (1 item that was); the days are `TRASH_DAYS_BEFORE_DELETION`. Boards have an activity of their own: Deleted 1 board that was in the Trash for 30 days |
 | `items.query` (a read) | Searched the library; from the second call: Searched the library 12 times |
 | `items.similar` (a read) | Looked for similar pictures; Looked for similar pictures 3 times |
 | `sync.changes` (a read) | Read changes to the library; Read changes to the library 4 times |
@@ -649,6 +662,8 @@ names, then "and 2 more"; never an item's title, address, note or file name.
 | `items.media` (a read) | Looked at 8 pictures (Looked at 1 picture) |
 | `items.imageText` (a read) | Read the text in 8 pictures (Read the text in 1 picture) |
 | `items.matches` (a read) | Checked what matched in 24 items (Checked what matched in 1 item) |
+| `boards.get` (a read) | Read a board; from the second call: Read boards 3 times |
+| `boards.picture` (a read) | Looked at a board; Looked at boards 3 times |
 
 **Undo.** `history.undo` takes one activity or a batch (`{ kind: "activity" | "batch", id }`);
 undoing an undo redoes. It fails with CONFLICT `changed_since` (and changes nothing) if the
@@ -705,13 +720,165 @@ CURSOR_EXPIRED: resync from scratch.
 | `siblingsChanged` | CONFLICT, `reason: "siblings_changed"` |
 | `alreadyUndone` | CONFLICT, `reason: "already_undone"` |
 | `undoConflict` | CONFLICT, `reason: "changed_since"` or `"depends_on_later"` |
-| `cannotUndo` | CONFLICT, `reason: "deleted_forever"` or `"needs_deleted_item"` |
+| `cannotUndo` | CONFLICT, `reason: "deleted_forever"`, `"needs_deleted_item"` or `"needs_deleted_board"` |
+| `boardInTrash` | CONFLICT, `reason: "in_trash"` |
+| `boardFull` | CONFLICT, `reason: "board_full"` |
 | `cursorExpired` | CURSOR_EXPIRED |
 | `libraryLocked`, `closed` | LIBRARY_LOCKED, retryable |
 | `newerFormat`, `notALibrary`, `integrityCheckFailed`, `alreadyExists`, `unknownTable` | INTERNAL (open-time problems the app shows itself) |
 
 `AddItemResult.duplicate` and `.duplicateInTrash` become `{ status: "duplicate", trashed }`; the
 core reads `hidden` from the record. `FeedCursor { epoch, seq }` is `SyncCursor` field for field.
+
+## Boards
+
+A board is a free canvas that arranges items, words, colors, arrows and frames (since 1.1.0). Why
+its data is shaped as it is: `docs/adr/0014-boards-in-1-0.md`.
+
+**Things.** Everything on a board is a `BoardNode`: a box (`x`, `y`, `w`, `h`, in the board's own
+pixels, `y` downward), an order (`z`), perhaps a frame (`frameId`), and exactly one of `item`,
+`text`, `color`, `arrow` or `frame`. The box says the same for every kind, so a client can move,
+order and remove a thing it cannot draw: a node with none of the five is of a kind made after that
+client, which keeps its place and leaves it be. Coordinates are always the board's, in a frame too.
+The core keeps `x`, `y`, `w` and `h` to a hundredth of a pixel, `floor(v × 100 + 0.5) / 100`; a
+side is at least 1, but an arrow's may be 0 (a level or upright one). An arrow crosses its box from
+the corner `start` to the opposite one, so moving or resizing its box is all there is to do. An
+item fills its box, cut evenly when the shapes differ, never stretched; `crop` picks the part that
+shows, in fractions of the picture (`x + w` and `y + h` at most 1, a millionth over is rounding).
+
+**Order.** Paint order, back to front, is `z` and then the id among what shares a frame (or stands
+on the board itself); a frame is painted with what it holds right after it, so nothing outside
+comes between them. `boards.get` answers `nodes` in that order. An added node without a `z` goes in
+front: `floor(z) + 1` of the highest `z` beside it, 1 when that is not above 0, and never more than
+`BOARD_COORD_MAX`, where the newer id is in front. Between two things is any `z` between theirs;
+when no number is left between them, the client numbers the row again.
+
+**Operations.** `boards.applyOps` takes 1 to `BOARD_NODES_MAX` (5,000) operations and does all of
+them or none, as one activity. Each sees what the ones before it did.
+
+- `add { node }`. The client may make the id, to show the thing before the answer; an id that is
+  taken is CONFLICT `node_exists`, which is also what sending an add again after a lost answer gets.
+  An item may leave out `w` and `h` (the size `boards.addItems` gives it) or one of them (the other
+  follows from its picture's shape, and is at least 1).
+- `set { id, set, expect? }`. Changes the fields `set` names, inside `text`, `item` and the others
+  too, and leaves every other as it is, so two clients that change different fields both keep their
+  work. A field both change holds the later one. `expect` has the same shape and says what the
+  client believes is there when the operation's turn comes: a missing key is not compared, `null`
+  expects no value (the one place besides a patch where null and absent differ). Any difference is
+  CONFLICT `changed_since` for the whole command. Numbers are compared after rounding.
+- `remove { id }`. A thing already gone is no error: what was asked for is so. A `set` on a thing
+  that is gone is NOT_FOUND, because its work would be lost. What a removed frame held stays where
+  it is, on the board itself, with its `z`; a client that means to remove it too names it.
+
+Moving a frame moves nothing else: the client names what it holds in the same command. NOT_FOUND
+and CONFLICT carry `details.op` (the operation, from 0) and `details.id` (what it names: the thing,
+the frame, the item or, for a missing board, the board without `op`). Wrong shapes are INVALID with
+an issue at the field, found before anything is looked up: not exactly one kind, a side left out or
+under 1, a crop past its picture, a frame added into a frame, a `set` that names nothing; and in
+its turn a `set` of another kind than the thing's own, a side of it under 1, or a `frameId` that is
+not a frame or is given to one. Since unknown keys are ignored, a kind or a field this core does not
+know leaves an `add` without a kind or a `set` without a field, and is refused rather than half done.
+CONFLICT `board_full` is one more thing than fits, or a place or a size the core works out itself (a
+frame's new height too) that would lie past `BOARD_COORD_MAX`; `details.limit` says which. A board in the Trash can be read,
+not changed: CONFLICT `in_trash`.
+
+**What a change answers.** Every command that changes things answers `board`, `previousRev`,
+`nodes` (each thing added or changed, whole, once, in the order it was first touched; what a removed
+frame held comes with it), `removedIds` and `items`: what is needed to draw each item those nodes
+name. `items` comes wherever nodes do. What counts is what is different once the whole command is
+done: a thing moved and moved back has not changed, and one added and removed again is in neither
+list. When nothing changed `activityId` is null, nothing is listed and `rev` stays.
+
+**Following a board.** `Board.rev` rises with every change to the board or anything on it.
+`board.changed` (the app's sessions only) carries the same as the answer, with `rev` and
+`previousRev`: when `previousRev` is the rev the client holds, it puts the nodes in place and takes
+the removed ones out; when `rev` is not above it, it has seen this already; otherwise it missed one
+and calls `boards.get`. Each event is its own change and no later one: `board.rev` is `rev`, and
+`board`, `nodes` and `items` are as they stood right after that activity, so the events of a batch
+undone at once follow one another too. Over `BOARD_EVENT_NODES_MAX` (500) things the lists are empty
+and `truncated` is true: read the board again, whatever the revs say. A board that is gone (deleted forever, or its creation undone) has no `board`.
+`updatedAt` is when a client last changed the name or anything on the board, an undo included; the
+Trash, and the core emptying a place, leave it alone.
+
+**Undo.** `history.undo` works on boards as on everything, field by field: `x`, `y`, `w`, `h`, `z`
+and `frameId` each stand alone, and what a thing is (its words and their style, its crop, its color,
+its bend) is one value. So taking back a move does not mind that someone has since resized the
+thing, and is refused `changed_since` when someone has moved it. An undo of the undo is the redo,
+as often as wanted, also of a batch: undo it in a batch of its own and undo that one. Undoing
+`boards.create` takes the board with what is on it (`depends_on_later` when another client put
+something there); undoing an added frame leaves what it holds on the board. Naming a new board
+belongs in the batch of its `boards.create`, or the creation alone is `changed_since`. An undo
+reaches a board in the Trash, as it reaches an item there. One that would leave more on a board than
+it holds is `board_full`, and one that would put something on a board that is gone is
+`changed_since`.
+
+**Undo and what is gone.** An item that goes empties its places, and a frame that goes lets go of what
+it held. That is nobody's edit of the place or the thing: it never makes an undo `changed_since`, nor
+counts as another client's work (`depends_on_later`), and undoing it never fails for what others did
+meanwhile. So:
+
+- What put an item on a board, or a thing into a frame, can still be undone after the item's add was
+  undone or the frame removed: the empty place goes, and the other fields of the move are taken back.
+- Undoing the removal of a frame brings it back holding what it held that is still there and in no
+  frame. Redoing an item's add fills the places it emptied that are still there and empty.
+- An undo that would put a thing back into a frame that is gone leaves it on the board itself, at its
+  own coordinates.
+- An undo that would bring back a place, when the item's add has been undone since, is
+  `changed_since`: redo the add first, and the place comes back with its picture.
+- Undoing an item's add when another client was the last to change a place of it (putting it there
+  counts) is `depends_on_later`. With `force` the place is emptied.
+- Deleting a board forever does not seal the undo or the redo of an item's add that only emptied or
+  filled places on it.
+
+**When an item goes.** An item in the Trash keeps its places: its entry in `items` has `trashedAt`,
+and the board has not changed. When an item's record goes (deleted forever, or its add undone) each
+place stays, with its box, `z`, frame and crop, and without `itemId`; the board's `rev` rises. Such
+a place can be moved, ordered and removed, never made. An earlier activity that put the item on a
+board or took it off is `needs_deleted_item`; one that only moved, resized, ordered or cropped its
+place can still be undone.
+
+**Boards themselves.** `boards.create` starts empty, from `itemIds` (each once) or from a collection (what
+`items.query` lists for it, newest first; not both: INVALID); without a `name` it takes the
+collection's, else "Untitled". A name loses the white space at its ends, as a collection's does, and
+one with nothing left is INVALID. `boards.list` answers the boards that are not in the Trash, or with
+`trashed` those that are, by `updatedAt` and then id, the latest first. For the app each has a
+`preview`: its `BOARD_PREVIEW_MAX` (60) largest things by area (of equal ones the
+further back), in paint order, words cut at 500 characters (code points),
+so that a cover is drawn by the code that draws the board; no other client gets previews.
+`boards.trash` and `boards.restore` need `canvas`; a board in the Trash has `trashedBy` as an item
+has. `boards.deleteForever` needs `destroy`, and the core deletes what has been in the Trash for
+`TRASH_DAYS_BEFORE_DELETION` days (`trash.expire`, in an activity apart from the items'); both carry
+`deletedBoards`, both leave every item in the library, and every earlier activity on such a board is
+`needs_deleted_board`. `items.emptyTrash` deletes items only.
+
+**Where the core puts things.** `boards.create`, `boards.addItems` and `boards.arrange` work the
+places out, so no client guesses coordinates. The steps are `src/board-layout.ts` (the mock runs it,
+the Swift core has the same steps) and `conformance/layout-pairs.json` holds the results both must
+give, to the hundredth. In every layout each picture is whole, in order, and no row falls short:
+
+- `rows`: the things of a row have one height, and every row fills the same width. The breaks are
+  the ones that make the rows' heights most alike.
+- `columns`: rows on their side. Every column has its own width and they all end level.
+- `grid`: equal cells, the shape of the middle picture, each picture in the middle of its own. When
+  the things do not divide evenly the last rows hold one fewer, spread over the same width.
+
+On the board itself a layout keeps the area its things take and comes out about 1.6 times as wide as
+high; in a frame it fills the frame's width, a gap from each edge, and the frame grows down when it
+must (never up or narrower). Few things that would have to double their area to do that keep their
+size. A new item covers 120,000 square pixels (400 by 300 at 4 by 3, the shape of one not measured
+yet). New things go beside what is there, three gaps away, or below it once the board is wide; in a
+frame, under what it holds; or with `at`, where the caller says, on top of what may be there.
+`boards.arrange` lays out items and colors and leaves words, arrows and frames alone; `nodeIds` must
+all stand on the board itself or in one frame (INVALID). It reads them where they are, row by row
+(column by column for `columns`), or takes them as `given`. Asked twice, it changes nothing the
+second time. An item gets its picture's shape again (its crop's, when it has one); anything else
+keeps its box's.
+
+**A board's picture.** `boards.picture` draws the board, or one frame, as a PNG with some room
+around it. The core asks the host to draw, since only the app has the interface's code; no side is
+longer than `maxSide` or `BOARD_PICTURE_MAX_SIDE` (8,192), and `scale` says what was used. The file
+lies inside the library's package and `path` names it to `agent` and `cli` sessions only, as in
+`items.media`. An empty board is CONFLICT `board_empty`.
 
 ## Settings facts
 
@@ -843,6 +1010,12 @@ kind's grantable scopes are dropped. A step has `call`, `as` (client), `params`,
 keyed `a`. Expectations match subsets of objects and whole arrays, with operators `$any`, `$absent`,
 `$type`, `$len`, `$gte`, `$lte`, `$contains`, `$includes`, `$not`, `$eq`. Each scenario starts from an empty
 library and stops at its first failing step.
+
+`not-yet.json` lists, per core (`mock`, `swift`), the commands of the contract that core does not
+answer yet, so a contract can land before the cores that implement it. A scenario that calls or
+covers one waits on that core. The list cannot be forgotten: both runs ask the core for every
+command on it and fail when one is answered with anything but UNKNOWN_COMMAND, and once a name is
+off it, its scenarios play.
 
 Adapters: `inProcessAdapter` (any core with `connect(client)`, such as `new MockLibrary({ items:
 0 })`; run by Vitest in `packages/core-mock`) and `stdioAdapter` for the real core.

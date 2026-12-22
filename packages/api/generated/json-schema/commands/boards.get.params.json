@@ -1,0 +1,22 @@
+{
+  "$defs": {
+    "BoardID": {
+      "description": "A board: \"brd_\" and a 26-character ULID.",
+      "pattern": "^brd_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "brd"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Read one board: everything on it in paint order, and what each item on it needs to be drawn.",
+  "properties": {
+    "id": {
+      "$ref": "#/$defs/BoardID"
+    }
+  },
+  "required": [
+    "id"
+  ],
+  "title": "boards.get",
+  "type": "object"
+}

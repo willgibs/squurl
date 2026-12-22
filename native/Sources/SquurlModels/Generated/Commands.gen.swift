@@ -3,7 +3,7 @@
 
 extension API {
     /// The contract version these types implement (API_VERSION in packages/api/src/index.ts).
-    public static let version = "1.0.0"
+    public static let version = "1.1.0"
 
     /// Limits every transport and the core share (packages/api/src/limits.ts).
     public enum Limits {
@@ -30,6 +30,18 @@ extension API {
         public static let colorMatchDistance: Double = 14.4
         /// The most colors library.colors returns (LIBRARY_COLORS_MAX).
         public static let libraryColorsMax = 12
+        /// The most things on one board, and the most operations in one boards.applyOps (BOARD_NODES_MAX).
+        public static let boardNodesMax = 5000
+        /// The furthest a coordinate or a side goes on a board, either way from 0 (BOARD_COORD_MAX).
+        public static let boardCoordMax: Double = 1000000
+        /// The most code points in one text on a board (BOARD_TEXT_MAX).
+        public static let boardTextMax = 10000
+        /// The most things a board's preview holds, the largest ones (BOARD_PREVIEW_MAX).
+        public static let boardPreviewMax = 60
+        /// The most things a board.changed event carries (BOARD_EVENT_NODES_MAX).
+        public static let boardEventNodesMax = 500
+        /// The longest side of a board's picture, in pixels (BOARD_PICTURE_MAX_SIDE).
+        public static let boardPictureMaxSide = 8192
     }
 
     /// The command table. Routing, scope checks and the MCP shim derive from it.
@@ -235,6 +247,83 @@ extension API {
             public typealias Params = API.TagsDeleteParams
             public typealias Result = API.TagsDeleteResult
             public static let info = CommandInfo(name: "tags.delete", scope: .organize, mutates: true, mcp: true, layer: .core)
+        }
+
+        /// List the boards, the one changed last first, or the ones in the Trash; optionally only those that hold any of the given items.
+        public enum BoardsList: APICommand {
+            public typealias Params = API.BoardsListParams
+            public typealias Result = API.BoardsListResult
+            public static let info = CommandInfo(name: "boards.list", scope: .read, mutates: false, mcp: false, layer: .core)
+        }
+
+        /// Read one board: everything on it in paint order, and what each item on it needs to be drawn.
+        public enum BoardsGet: APICommand {
+            public typealias Params = API.BoardsGetParams
+            public typealias Result = API.BoardsGetResult
+            public static let info = CommandInfo(name: "boards.get", scope: .read, mutates: false, mcp: false, layer: .core)
+        }
+
+        /// Make a board, empty or laid out from items or a collection.
+        public enum BoardsCreate: APICommand {
+            public typealias Params = API.BoardsCreateParams
+            public typealias Result = API.BoardsCreateResult
+            public static let info = CommandInfo(name: "boards.create", scope: .canvas, mutates: true, mcp: false, layer: .core)
+        }
+
+        /// Rename a board.
+        public enum BoardsUpdate: APICommand {
+            public typealias Params = API.BoardsUpdateParams
+            public typealias Result = API.BoardsUpdateResult
+            public static let info = CommandInfo(name: "boards.update", scope: .canvas, mutates: true, mcp: false, layer: .core)
+        }
+
+        /// Move boards to the Trash. Undoable. The items on them stay in the library. A board left in the Trash for 30 days is deleted forever by Squurl.
+        public enum BoardsTrash: APICommand {
+            public typealias Params = API.BoardIDsParams
+            public typealias Result = API.BoardsStateResult
+            public static let info = CommandInfo(name: "boards.trash", scope: .canvas, mutates: true, mcp: false, layer: .core)
+        }
+
+        /// Bring boards back from the Trash.
+        public enum BoardsRestore: APICommand {
+            public typealias Params = API.BoardIDsParams
+            public typealias Result = API.BoardsStateResult
+            public static let info = CommandInfo(name: "boards.restore", scope: .canvas, mutates: true, mcp: false, layer: .core)
+        }
+
+        /// Delete boards in the Trash forever. Ids not in the Trash are left alone, and no item is deleted. Cannot be undone.
+        public enum BoardsDeleteForever: APICommand {
+            public typealias Params = API.BoardIDsParams
+            public typealias Result = API.BoardsDeleteForeverResult
+            public static let info = CommandInfo(name: "boards.deleteForever", scope: .destroy, mutates: true, mcp: false, layer: .core)
+        }
+
+        /// Add, change and remove things on a board: all of it or nothing, as one undo. Removing a thing never touches the library.
+        public enum BoardsApplyOps: APICommand {
+            public typealias Params = API.BoardsApplyOpsParams
+            public typealias Result = API.BoardChangeResult
+            public static let info = CommandInfo(name: "boards.applyOps", scope: .canvas, mutates: true, mcp: false, layer: .core)
+        }
+
+        /// Put items on a board as one tidy block, beside what is there or inside a frame. The core works out the places.
+        public enum BoardsAddItems: APICommand {
+            public typealias Params = API.BoardsAddItemsParams
+            public typealias Result = API.BoardsAddItemsResult
+            public static let info = CommandInfo(name: "boards.addItems", scope: .canvas, mutates: true, mcp: false, layer: .core)
+        }
+
+        /// Lay out items and colors that are on a board in even rows, columns or a grid, every picture whole. The core works out the places.
+        public enum BoardsArrange: APICommand {
+            public typealias Params = API.BoardsArrangeParams
+            public typealias Result = API.BoardChangeResult
+            public static let info = CommandInfo(name: "boards.arrange", scope: .canvas, mutates: true, mcp: false, layer: .core)
+        }
+
+        /// Draw a board, or one frame of it, as a PNG. Agent and cli sessions also get a local file path to read.
+        public enum BoardsPicture: APICommand {
+            public typealias Params = API.BoardsPictureParams
+            public typealias Result = API.BoardsPictureResult
+            public static let info = CommandInfo(name: "boards.picture", scope: .read, mutates: false, mcp: false, layer: .core)
         }
 
         /// List recent activity, newest first, optionally for one batch or client.
@@ -450,6 +539,17 @@ extension API {
             TagsRename.info,
             TagsUpdate.info,
             TagsDelete.info,
+            BoardsList.info,
+            BoardsGet.info,
+            BoardsCreate.info,
+            BoardsUpdate.info,
+            BoardsTrash.info,
+            BoardsRestore.info,
+            BoardsDeleteForever.info,
+            BoardsApplyOps.info,
+            BoardsAddItems.info,
+            BoardsArrange.info,
+            BoardsPicture.info,
             HistoryList.info,
             HistoryUndo.info,
             SyncChanges.info,

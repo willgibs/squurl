@@ -1,0 +1,122 @@
+name: board-two-clients
+description: >-
+  A person and an agent change the same board. Changes to different fields both stay; the last
+  change to one field wins, unless the client said what it expected to find; a thing both remove is
+  no error.
+covers: [boards.create, boards.applyOps, boards.get]
+clients:
+  agent: { kind: agent, scopes: [read, canvas] }
+steps:
+  - call: boards.create
+    params: { name: Green Room }
+    save: { board: result.board.id }
+  - call: boards.applyOps
+    params:
+      id: "${board}"
+      ops:
+        - {
+            op: add,
+            node:
+              {
+                id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4A,
+                x: 0,
+                y: 0,
+                w: 340,
+                h: 70,
+                text: { text: Quiet greens },
+              },
+          }
+        - {
+            op: add,
+            node:
+              {
+                id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4B,
+                x: 0,
+                y: 100,
+                w: 74,
+                h: 102,
+                color: { color: "#142810" },
+              },
+          }
+  - call: boards.get
+    as: agent
+    note: what the agent plans with
+    params: { id: "${board}" }
+    save: { seen: result.board.rev }
+  - call: boards.applyOps
+    note: meanwhile the person moves the words and makes them bold
+    params:
+      id: "${board}"
+      ops: [{ op: set, id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4A, set: { x: 50, text: { bold: true } } }]
+    save: { mine: result.board.rev }
+  - call: boards.applyOps
+    as: agent
+    note: the agent rewrites them; the place and the weight are the person's still, and previousRev tells it that it missed something
+    params:
+      id: "${board}"
+      ops:
+        [{ op: set, id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4A, set: { text: { text: Glaze and leaf } } }]
+    expect:
+      result:
+        previousRev: "${mine}"
+        nodes: [{ x: 50, text: { text: Glaze and leaf, bold: true } }]
+  - call: boards.applyOps
+    as: agent
+    note: it moves both only if the words are where it saw them; they are not, so the color stays too
+    params:
+      id: "${board}"
+      ops:
+        - { op: set, id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4B, set: { x: 400 }, expect: { x: 0, y: 100 } }
+        - { op: set, id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4A, set: { x: 400 }, expect: { x: 0 } }
+    expect:
+      error:
+        code: CONFLICT
+        details: { reason: changed_since, op: 1, id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4A }
+  - call: boards.applyOps
+    as: agent
+    note: expect reads any field, one that is absent with null, and one the op does not change
+    params:
+      id: "${board}"
+      ops:
+        - op: set
+          id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4A
+          set: { y: 10 }
+          expect: { x: 50, frameId: null, text: { text: Glaze and leaf, color: null } }
+    expect: { result: { nodes: [{ x: 50, y: 10 }] } }
+  - call: boards.applyOps
+    as: agent
+    params:
+      id: "${board}"
+      ops:
+        [
+          {
+            op: set,
+            id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4A,
+            set: { y: 20 },
+            expect: { text: { color: "#000000" } },
+          },
+        ]
+    expect: { error: { code: CONFLICT, details: { reason: changed_since } } }
+  - call: boards.applyOps
+    note: with nothing expected the last to move a thing wins
+    params:
+      { id: "${board}", ops: [{ op: set, id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4A, set: { y: 0 } }] }
+    expect: { result: { nodes: [{ y: 0 }] } }
+  - call: boards.applyOps
+    params: { id: "${board}", ops: [{ op: remove, id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4B }] }
+  - call: boards.applyOps
+    as: agent
+    note: both removed it, and the rest of the agent's change still happens
+    params:
+      id: "${board}"
+      ops:
+        - { op: remove, id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4B }
+        - { op: set, id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4A, set: { w: 300 } }
+    expect: { result: { removedIds: [], nodes: [{ w: 300 }] } }
+  - call: boards.applyOps
+    as: agent
+    note: changing what the person removed is lost work, so it is an error
+    params:
+      { id: "${board}", ops: [{ op: set, id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4B, set: { x: 1 } }] }
+    expect:
+      error: { code: NOT_FOUND, details: { op: 0, id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4B } }

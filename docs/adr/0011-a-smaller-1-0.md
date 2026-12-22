@@ -1,6 +1,6 @@
 # 0011. A smaller 1.0
 
-Status: accepted (8 December 2026).
+Status: accepted (8 December 2026). Boards no longer waits: 0014.
 
 ## Context
 

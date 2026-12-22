@@ -1,0 +1,72 @@
+name: board-picture
+description: >-
+  boards.picture draws the board, or one frame, at the scale asked for or smaller; only programs on
+  this Mac learn where the file is.
+covers: [boards.create, boards.applyOps, boards.picture, history.list]
+clients:
+  agent: { kind: agent, name: Looker, scopes: [read, canvas] }
+steps:
+  - call: boards.create
+    params: { name: Indigo }
+    save: { board: result.board.id }
+  - call: boards.picture
+    note: there is nothing to draw
+    params: { id: "${board}" }
+    expect: { error: { code: CONFLICT, details: { reason: board_empty } } }
+  - call: boards.applyOps
+    params:
+      id: "${board}"
+      ops:
+        - {
+            op: add,
+            node:
+              {
+                id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4F,
+                x: 1000,
+                y: 0,
+                w: 400,
+                h: 200,
+                frame: { title: Cover },
+              },
+          }
+        - {
+            op: add,
+            node:
+              {
+                id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4C,
+                x: 0,
+                y: 0,
+                w: 100,
+                h: 100,
+                color: { color: "#1b3c6e" },
+              },
+          }
+  - call: boards.picture
+    note: at least the things themselves, with room around them
+    params: { id: "${board}" }
+    expect:
+      result:
+        width: { $gte: 1400, $lte: 1800 }
+        height: { $gte: 200, $lte: 600 }
+        scale: 1
+        bytes: { $gte: 1 }
+        path: { $absent: true }
+  - call: boards.picture
+    params: { id: "${board}", frameId: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4F, scale: 2, background: none }
+    expect:
+      { result: { width: { $gte: 800, $lte: 1200 }, height: { $gte: 400, $lte: 800 }, scale: 2 } }
+  - call: boards.picture
+    as: agent
+    note: no side longer than asked, and scale says what that took
+    params: { id: "${board}", maxSide: 700 }
+    expect:
+      result: { width: { $lte: 700 }, scale: { $lte: 0.5 }, path: { $type: string } }
+  - call: history.list
+    params: { limit: 1 }
+    expect: { result: { activities: [{ command: boards.picture, summary: Looked at a board }] } }
+  - call: boards.picture
+    params: { id: "${board}", frameId: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4C }
+    expect: { error: { code: INVALID, issues: [{ path: $.params.frameId }] } }
+  - call: boards.picture
+    params: { id: "${board}", frameId: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4H }
+    expect: { error: { code: NOT_FOUND } }

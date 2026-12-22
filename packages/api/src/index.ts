@@ -1,5 +1,6 @@
 // Importing every module registers every named type in `api`.
 export * from "./app.ts";
+export * from "./boards.ts";
 export * from "./clients.ts";
 export * from "./collections.ts";
 export * from "./commands.ts";
@@ -16,4 +17,4 @@ export * from "./sync.ts";
 export * from "./tags.ts";
 
 /** Contract version. Bumped on every contract change; lane briefs name the version they build on. */
-export const API_VERSION = "1.0.0" as const;
+export const API_VERSION = "1.1.0" as const;

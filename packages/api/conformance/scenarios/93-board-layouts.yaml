@@ -1,0 +1,138 @@
+name: board-layouts
+description: >-
+  boards.addItems puts a tidy block beside what is there or inside a frame, and boards.arrange lays
+  out what is there, reading it row by row; the core works out every place. The exact rule is held
+  by layout-pairs.json in each core's own tests.
+covers: [boards.create, boards.addItems, boards.arrange, boards.applyOps, boards.get]
+steps:
+  - call: items.add
+    params:
+      inputs:
+        [
+          { kind: note, text: a },
+          { kind: note, text: b },
+          { kind: note, text: c },
+          { kind: note, text: d },
+        ]
+    save:
+      {
+        a: result.outcomes.0.id,
+        b: result.outcomes.1.id,
+        c: result.outcomes.2.id,
+        d: result.outcomes.3.id,
+      }
+  - call: boards.create
+    params: { name: Layouts, itemIds: ["${a}"] }
+    save: { board: result.board.id, na: result.nodes.0.id }
+  - call: boards.addItems
+    note: 400 by 300 is not a wide board, so the next goes three gaps to the right
+    params: { id: "${board}", itemIds: ["${b}", itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4E] }
+    expect:
+      result:
+        nodes: [{ x: 448, y: 0, w: 400, h: 300, z: 2, item: { itemId: "${b}" } }]
+        missing: [itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4E]
+        removedIds: []
+    save: { nb: result.nodes.0.id }
+  - call: boards.addItems
+    note: 848 by 300 is, so these go below, as wide as they need, with the gap asked for
+    params: { id: "${board}", itemIds: ["${c}", "${d}"], gap: 20 }
+    expect:
+      result: { nodes: [{ x: 0, y: 360, w: 400, h: 300 }, { x: 420, y: 360, w: 400, h: 300 }] }
+    save: { nc: result.nodes.0.id, nd: result.nodes.1.id }
+  - call: boards.addItems
+    note: only unknown items is no change
+    params: { id: "${board}", itemIds: [itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4E] }
+    expect: { result: { nodes: [], activityId: null, missing: { $len: 1 } } }
+  - call: boards.arrange
+    note: read row by row, in two even rows, from the top left corner; nothing changes size
+    params: { id: "${board}", layout: rows }
+    expect:
+      result:
+        nodes:
+          - { id: "${nb}", x: 416, y: 0, w: 400, h: 300 }
+          - { id: "${nc}", x: 0, y: 316 }
+          - { id: "${nd}", x: 416, y: 316 }
+        board: { bounds: { $eq: { x: 0, y: 0, w: 816, h: 616 } } }
+    save: { arranged: result.activityId }
+  - call: boards.arrange
+    note: again changes nothing
+    params: { id: "${board}", layout: rows }
+    expect: { result: { nodes: [], activityId: null } }
+  - call: boards.arrange
+    note: in the order given
+    params:
+      { id: "${board}", nodeIds: ["${nd}", "${nc}", "${nb}", "${na}"], layout: rows, order: given }
+  - call: boards.get
+    params: { id: "${board}" }
+    expect:
+      result:
+        nodes:
+          - { id: "${na}", x: 416, y: 316, z: 1 }
+          - { id: "${nb}", x: 0, y: 316 }
+          - { id: "${nc}", x: 416, y: 0 }
+          - { id: "${nd}", x: 0, y: 0 }
+  - call: boards.applyOps
+    params:
+      id: "${board}"
+      ops:
+        - {
+            op: add,
+            node:
+              {
+                id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4F,
+                x: 1000,
+                y: 0,
+                w: 432,
+                h: 200,
+                frame: { title: Cover },
+              },
+          }
+        - {
+            op: add,
+            node:
+              {
+                id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4T,
+                x: 0,
+                y: 700,
+                w: 300,
+                h: 66,
+                text: { text: words },
+              },
+          }
+  - call: boards.addItems
+    note: in a frame they fill its width, and it grows down to hold them
+    params: { id: "${board}", itemIds: ["${a}"], frameId: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4F }
+    expect:
+      result:
+        nodes:
+          - { x: 1016, y: 16, w: 400, h: 300, z: 1, frameId: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4F }
+          - { id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4F, x: 1000, y: 0, w: 432, h: 332 }
+    save: { held: result.nodes.0.id }
+  - call: boards.addItems
+    note: the next goes under it
+    params: { id: "${board}", itemIds: ["${b}"], frameId: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4F }
+    expect: { result: { nodes: [{ x: 1016, y: 332, z: 2 }, { h: 648 }] } }
+  - call: boards.addItems
+    note: at a place of the caller's choosing it may cover what is there
+    params: { id: "${board}", itemIds: ["${c}"], at: { x: 10.128, y: 5 } }
+    expect: { result: { nodes: [{ x: 10.13, y: 5, w: 400, h: 300 }] } }
+    save: { over: result.nodes.0.id }
+  - call: boards.arrange
+    note: words, arrows and frames stay where they are
+    params:
+      {
+        id: "${board}",
+        nodeIds: [nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4T, nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4F],
+        layout: grid,
+      }
+    expect: { result: { nodes: [], activityId: null } }
+  - call: boards.arrange
+    note: what is on the board and what is in a frame are not one block
+    params: { id: "${board}", nodeIds: ["${na}", "${held}"], layout: columns }
+    expect: { error: { code: INVALID, issues: [{ path: $.params.nodeIds }] } }
+  - call: boards.arrange
+    params: { id: "${board}", nodeIds: [nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4H], layout: columns }
+    expect: { error: { code: NOT_FOUND, details: { id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4H } } }
+  - call: boards.addItems
+    params: { id: "${board}", itemIds: ["${a}"], frameId: "${over}" }
+    expect: { error: { code: INVALID, issues: [{ path: $.params.frameId }] } }

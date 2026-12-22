@@ -1,0 +1,97 @@
+name: board-scopes
+description: >-
+  Reading a board needs read and changing one canvas, which organize does not include. Only the app
+  gets previews. An agent's reading of a board is listed, its look at the list of names is not.
+covers:
+  [
+    boards.create,
+    boards.list,
+    boards.get,
+    boards.applyOps,
+    boards.addItems,
+    boards.arrange,
+    boards.update,
+    boards.trash,
+    boards.restore,
+    history.list,
+  ]
+clients:
+  reader: { kind: agent, name: Reader, scopes: [read] }
+  before: { kind: agent, name: Paired before, scopes: [read, add, organize] }
+  painter: { kind: agent, name: Painter, scopes: [canvas] }
+steps:
+  - call: items.add
+    params: { inputs: [{ kind: note, text: one }] }
+    save: { item: result.outcomes.0.id }
+  - call: boards.create
+    params: { name: Indigo, itemIds: ["${item}"] }
+    save: { board: result.board.id, node: result.nodes.0.id }
+  - call: boards.create
+    as: before
+    note: an app paired before boards were part of Organize has no canvas until the person picks its level again
+    params: { name: Mine }
+    expect: { error: { code: SCOPE_DENIED, details: { scope: canvas } } }
+  - call: boards.applyOps
+    as: before
+    params: { id: "${board}", ops: [{ op: remove, id: "${node}" }] }
+    expect: { error: { code: SCOPE_DENIED, details: { scope: canvas } } }
+  - call: boards.addItems
+    as: before
+    params: { id: "${board}", itemIds: ["${item}"] }
+    expect: { error: { code: SCOPE_DENIED } }
+  - call: boards.arrange
+    as: before
+    params: { id: "${board}", layout: rows }
+    expect: { error: { code: SCOPE_DENIED } }
+  - call: boards.update
+    as: before
+    params: { id: "${board}", name: x }
+    expect: { error: { code: SCOPE_DENIED } }
+  - call: boards.trash
+    as: before
+    params: { ids: ["${board}"] }
+    expect: { error: { code: SCOPE_DENIED } }
+  - call: boards.restore
+    as: before
+    params: { ids: ["${board}"] }
+    expect: { error: { code: SCOPE_DENIED } }
+  - call: boards.list
+    as: reader
+    expect:
+      {
+        result:
+          { boards: [{ id: "${board}", nodeCount: 1, preview: { $absent: true } }], items: [] },
+      }
+  - call: history.list
+    note: names and counts are not a read of anything
+    params: { limit: 1 }
+    expect: { result: { activities: [{ command: boards.create }] } }
+  - call: boards.get
+    as: reader
+    params: { id: "${board}" }
+    expect: { result: { nodes: [{ id: "${node}" }] } }
+  - call: history.list
+    params: { limit: 1 }
+    expect:
+      result:
+        activities:
+          - command: boards.get
+            clientName: Reader
+            summary: Read a board
+            read: { calls: 1, items: 1 }
+            touched: { $absent: true }
+  - call: boards.get
+    as: reader
+    params: { id: "${board}" }
+  - call: history.list
+    params: { limit: 1 }
+    expect:
+      { result: { activities: [{ summary: Read boards 2 times, read: { calls: 2, items: 2 } }] } }
+  - call: boards.get
+    as: painter
+    params: { id: "${board}" }
+    expect: { error: { code: SCOPE_DENIED, details: { scope: read } } }
+  - call: boards.applyOps
+    as: painter
+    params: { id: "${board}", ops: [{ op: set, id: "${node}", set: { x: 5 } }] }
+    expect: { result: { nodes: [{ x: 5 }] } }

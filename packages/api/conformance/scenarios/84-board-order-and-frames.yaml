@@ -1,0 +1,186 @@
+name: board-order-and-frames
+description: >-
+  Paint order is z among what shares a frame, then the id; a frame is painted with what it holds
+  right after it. A frame holds by name only: moving it moves nothing else, and removing it leaves
+  what it held on the board.
+covers: [boards.create, boards.applyOps, boards.get]
+steps:
+  - call: boards.create
+    params: { name: Order }
+    save: { board: result.board.id }
+  - call: boards.applyOps
+    note: a thing without a z goes in front of what shares its frame, so the first in the frame is 1 again
+    params:
+      id: "${board}"
+      ops:
+        - {
+            op: add,
+            node:
+              {
+                id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4F,
+                x: 0,
+                y: 0,
+                w: 400,
+                h: 400,
+                frame: { title: Cover },
+              },
+          }
+        - {
+            op: add,
+            node:
+              {
+                id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4C,
+                x: 500,
+                y: 0,
+                w: 50,
+                h: 50,
+                color: { color: "#111111" },
+              },
+          }
+        - {
+            op: add,
+            node:
+              {
+                id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4B,
+                x: 20,
+                y: 20,
+                w: 50,
+                h: 50,
+                frameId: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4F,
+                color: { color: "#222222" },
+              },
+          }
+        - {
+            op: add,
+            node:
+              {
+                id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4A,
+                x: 40,
+                y: 40,
+                w: 50,
+                h: 50,
+                frameId: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4F,
+                color: { color: "#333333" },
+              },
+          }
+    expect: { result: { nodes: [{ z: 1 }, { z: 2 }, { z: 1 }, { z: 2 }] } }
+  - call: boards.get
+    note: what the frame holds is painted with it, under everything in front of the frame
+    params: { id: "${board}" }
+    expect:
+      result:
+        nodes:
+          - { id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4F }
+          - { id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4B }
+          - { id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4A }
+          - { id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4C }
+  - call: boards.applyOps
+    note: between two things is a z between theirs; at the same z the smaller id is behind
+    params:
+      id: "${board}"
+      ops:
+        - {
+            op: add,
+            node:
+              {
+                id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4H,
+                x: 500,
+                y: 60,
+                w: 50,
+                h: 50,
+                z: 1.5,
+                color: { color: "#444444" },
+              },
+          }
+        - { op: set, id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4A, set: { z: 1 } }
+  - call: boards.get
+    params: { id: "${board}" }
+    expect:
+      result:
+        nodes:
+          - { id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4F }
+          - { id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4A }
+          - { id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4B }
+          - { id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4H }
+          - { id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4C }
+  - call: boards.applyOps
+    note: moving the frame moves the frame; into it and out of it is a frameId
+    params:
+      id: "${board}"
+      ops:
+        - { op: set, id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4F, set: { x: 100 } }
+        - {
+            op: set,
+            id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4C,
+            set: { frameId: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4F },
+          }
+        - {
+            op: set,
+            id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4B,
+            set: { frameId: null },
+            expect: { frameId: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4F },
+          }
+    expect:
+      result:
+        nodes:
+          - { x: 100, frame: { title: Cover } }
+          - { x: 500, frameId: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4F }
+          - { x: 20, frameId: { $absent: true } }
+  - call: boards.applyOps
+    note: a frame is never in a frame
+    params:
+      id: "${board}"
+      ops:
+        [
+          {
+            op: add,
+            node: { x: 0, y: 0, w: 9, h: 9, frame: {}, frameId: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4F },
+          },
+        ]
+    expect: { error: { code: INVALID, issues: [{ path: "$.params.ops[0].node.frameId" }] } }
+  - call: boards.applyOps
+    note: a color holds nothing
+    params:
+      id: "${board}"
+      ops:
+        [
+          {
+            op: set,
+            id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4H,
+            set: { frameId: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4B },
+          },
+        ]
+    expect: { error: { code: INVALID, issues: [{ path: "$.params.ops[0].set.frameId" }] } }
+  - call: boards.applyOps
+    params:
+      id: "${board}"
+      ops:
+        [
+          {
+            op: set,
+            id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4H,
+            set: { frameId: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4J },
+          },
+        ]
+    expect: { error: { code: NOT_FOUND, details: { op: 0, id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4J } } }
+  - call: boards.applyOps
+    note: removing the frame leaves what it held where it is, on the board itself, and says so
+    params: { id: "${board}", ops: [{ op: remove, id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4F }] }
+    expect:
+      result:
+        removedIds: [nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4F]
+        nodes:
+          - { id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4A, x: 40, y: 40, z: 1, frameId: { $absent: true } }
+          - { id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4C, x: 500, z: 2, frameId: { $absent: true } }
+        board: { nodeCount: 4 }
+    save: { removal: result.activityId }
+  - call: history.undo
+    params: { target: { kind: activity, id: "${removal}" } }
+  - call: boards.get
+    note: undone, the frame holds them again
+    params: { id: "${board}" }
+    expect:
+      result:
+        board: { nodeCount: 5 }
+        nodes:
+          $contains: { id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4C, frameId: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4F }

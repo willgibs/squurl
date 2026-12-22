@@ -21,9 +21,10 @@ extension API {
         public var undoneAt: Date?
         public var undoneByClient: ClientStamp?
         public var deleted: Int?
+        public var deletedBoards: Int?
         public var cannotUndo: ActivityCannotUndo?
 
-        public init(id: ActivityID, batchId: BatchID, clientId: ClientID, clientName: String? = nil, clientKind: ClientKind? = nil, command: String, summary: String? = nil, touched: ActivityTouched? = nil, read: ActivityRead? = nil, at: Date, undoes: ActivityID? = nil, undoesCommand: String? = nil, undoesSummary: String? = nil, undoneBy: ActivityID? = nil, undoneAt: Date? = nil, undoneByClient: ClientStamp? = nil, deleted: Int? = nil, cannotUndo: ActivityCannotUndo? = nil) {
+        public init(id: ActivityID, batchId: BatchID, clientId: ClientID, clientName: String? = nil, clientKind: ClientKind? = nil, command: String, summary: String? = nil, touched: ActivityTouched? = nil, read: ActivityRead? = nil, at: Date, undoes: ActivityID? = nil, undoesCommand: String? = nil, undoesSummary: String? = nil, undoneBy: ActivityID? = nil, undoneAt: Date? = nil, undoneByClient: ClientStamp? = nil, deleted: Int? = nil, deletedBoards: Int? = nil, cannotUndo: ActivityCannotUndo? = nil) {
             self.id = id
             self.batchId = batchId
             self.clientId = clientId
@@ -41,6 +42,7 @@ extension API {
             self.undoneAt = undoneAt
             self.undoneByClient = undoneByClient
             self.deleted = deleted
+            self.deletedBoards = deletedBoards
             self.cannotUndo = cannotUndo
         }
 
@@ -62,6 +64,7 @@ extension API {
             case undoneAt
             case undoneByClient
             case deleted
+            case deletedBoards
             case cannotUndo
         }
 
@@ -84,6 +87,7 @@ extension API {
             self.undoneAt = try c.decodeAbsentOrValue(Date.self, forKey: .undoneAt)
             self.undoneByClient = try c.decodeAbsentOrValue(ClientStamp.self, forKey: .undoneByClient)
             self.deleted = try c.decodeAbsentOrValue(Int.self, forKey: .deleted)
+            self.deletedBoards = try c.decodeAbsentOrValue(Int.self, forKey: .deletedBoards)
             self.cannotUndo = try c.decodeAbsentOrValue(ActivityCannotUndo.self, forKey: .cannotUndo)
         }
 
@@ -106,6 +110,7 @@ extension API {
             try c.encodeIfPresent(undoneAt, forKey: .undoneAt)
             try c.encodeIfPresent(undoneByClient, forKey: .undoneByClient)
             try c.encodeIfPresent(deleted, forKey: .deleted)
+            try c.encodeIfPresent(deletedBoards, forKey: .deletedBoards)
             try c.encodeIfPresent(cannotUndo, forKey: .cannotUndo)
         }
 
@@ -135,12 +140,16 @@ extension API {
             if let v = self.deleted {
                 APICheck.number(Double(v), at: path + ".deleted", min: 0, max: 9007199254740991, into: &issues)
             }
+            if let v = self.deletedBoards {
+                APICheck.number(Double(v), at: path + ".deletedBoards", min: 0, max: 9007199254740991, into: &issues)
+            }
         }
     }
 
     public enum ActivityCannotUndo: String, Codable, Hashable, Sendable, CaseIterable {
         case deletedForever = "deleted_forever"
         case needsDeletedItem = "needs_deleted_item"
+        case needsDeletedBoard = "needs_deleted_board"
     }
 
     /// A read by an agent or the command line, counts only: nothing says which items were read, and the words of a search are not kept. A read joins the client's newest read of the same command when that read is less than 60 seconds old and the client has changed nothing since; it cannot be undone.
@@ -159,24 +168,55 @@ extension API {
         }
     }
 
-    /// What a change touched, as ids: a client resolves the names it shows. Trashing or hiding an item does not touch the collections it is in.
+    /// What a change touched, as ids: a client resolves the names it shows. Trashing or hiding an item does not touch the collections or boards it is in, and putting an item on a board does not touch the item.
     public struct ActivityTouched: APIPayload {
         public var items: Int
         public var collectionIds: [CollectionID]
         public var tagIds: [TagID]
+        public var boardIds: [BoardID]?
         public var truncated: Bool
 
-        public init(items: Int, collectionIds: [CollectionID], tagIds: [TagID], truncated: Bool) {
+        public init(items: Int, collectionIds: [CollectionID], tagIds: [TagID], boardIds: [BoardID]? = nil, truncated: Bool) {
             self.items = items
             self.collectionIds = collectionIds
             self.tagIds = tagIds
+            self.boardIds = boardIds
             self.truncated = truncated
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case items
+            case collectionIds
+            case tagIds
+            case boardIds
+            case truncated
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.items = try c.decode(Int.self, forKey: .items)
+            self.collectionIds = try c.decode([CollectionID].self, forKey: .collectionIds)
+            self.tagIds = try c.decode([TagID].self, forKey: .tagIds)
+            self.boardIds = try c.decodeAbsentOrValue([BoardID].self, forKey: .boardIds)
+            self.truncated = try c.decode(Bool.self, forKey: .truncated)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(items, forKey: .items)
+            try c.encode(collectionIds, forKey: .collectionIds)
+            try c.encode(tagIds, forKey: .tagIds)
+            try c.encodeIfPresent(boardIds, forKey: .boardIds)
+            try c.encode(truncated, forKey: .truncated)
         }
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
             APICheck.number(Double(self.items), at: path + ".items", min: 0, max: 9007199254740991, into: &issues)
             APICheck.count(self.collectionIds.count, at: path + ".collectionIds", max: 20, into: &issues)
             APICheck.count(self.tagIds.count, at: path + ".tagIds", max: 20, into: &issues)
+            if let v = self.boardIds {
+                APICheck.count(v.count, at: path + ".boardIds", max: 20, into: &issues)
+            }
         }
     }
 
@@ -849,6 +889,1908 @@ extension API {
         }
     }
 
+    public struct Board: APIPayload {
+        public var id: BoardID
+        public var name: String
+        public var nodeCount: Int
+        public var bounds: BoardBounds?
+        public var preview: [BoardNode]?
+        public var createdAt: Date
+        public var updatedAt: Date
+        public var trashedAt: Date?
+        public var trashedBy: ClientStamp?
+        public var rev: Int
+
+        public init(id: BoardID, name: String, nodeCount: Int, bounds: BoardBounds? = nil, preview: [BoardNode]? = nil, createdAt: Date, updatedAt: Date, trashedAt: Date? = nil, trashedBy: ClientStamp? = nil, rev: Int) {
+            self.id = id
+            self.name = name
+            self.nodeCount = nodeCount
+            self.bounds = bounds
+            self.preview = preview
+            self.createdAt = createdAt
+            self.updatedAt = updatedAt
+            self.trashedAt = trashedAt
+            self.trashedBy = trashedBy
+            self.rev = rev
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case id
+            case name
+            case nodeCount
+            case bounds
+            case preview
+            case createdAt
+            case updatedAt
+            case trashedAt
+            case trashedBy
+            case rev
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.id = try c.decode(BoardID.self, forKey: .id)
+            self.name = try c.decode(String.self, forKey: .name)
+            self.nodeCount = try c.decode(Int.self, forKey: .nodeCount)
+            self.bounds = try c.decodeAbsentOrValue(BoardBounds.self, forKey: .bounds)
+            self.preview = try c.decodeAbsentOrValue([BoardNode].self, forKey: .preview)
+            self.createdAt = try c.decode(Date.self, forKey: .createdAt)
+            self.updatedAt = try c.decode(Date.self, forKey: .updatedAt)
+            self.trashedAt = try c.decodeAbsentOrValue(Date.self, forKey: .trashedAt)
+            self.trashedBy = try c.decodeAbsentOrValue(ClientStamp.self, forKey: .trashedBy)
+            self.rev = try c.decode(Int.self, forKey: .rev)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(id, forKey: .id)
+            try c.encode(name, forKey: .name)
+            try c.encode(nodeCount, forKey: .nodeCount)
+            try c.encodeIfPresent(bounds, forKey: .bounds)
+            try c.encodeIfPresent(preview, forKey: .preview)
+            try c.encode(createdAt, forKey: .createdAt)
+            try c.encode(updatedAt, forKey: .updatedAt)
+            try c.encodeIfPresent(trashedAt, forKey: .trashedAt)
+            try c.encodeIfPresent(trashedBy, forKey: .trashedBy)
+            try c.encode(rev, forKey: .rev)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.string(self.name, at: path + ".name", min: 1, max: 200, into: &issues)
+            APICheck.number(Double(self.nodeCount), at: path + ".nodeCount", min: 0, max: 5000, into: &issues)
+            if let v = self.bounds {
+                v.validate(at: path + ".bounds", into: &issues)
+            }
+            if let v = self.preview {
+                APICheck.count(v.count, at: path + ".preview", max: 60, into: &issues)
+                for (i0, e0) in v.enumerated() {
+                    e0.validate(at: path + ".preview" + "[\(i0)]", into: &issues)
+                }
+            }
+            if let v = self.trashedBy {
+                v.validate(at: path + ".trashedBy", into: &issues)
+            }
+            APICheck.number(Double(self.rev), at: path + ".rev", min: 0, max: 9007199254740991, into: &issues)
+        }
+    }
+
+    /// place: as they are read where they are now, row by row (column by column for columns). given: the order of nodeIds.
+    public enum BoardArrangeOrder: String, Codable, Hashable, Sendable, CaseIterable {
+        case place = "place"
+        case given = "given"
+    }
+
+    public struct BoardArrowInput: APIPayload {
+        public var start: BoardCorner
+        public var bend: Double?
+
+        public init(start: BoardCorner, bend: Double? = nil) {
+            self.start = start
+            self.bend = bend
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case start
+            case bend
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.start = try c.decode(BoardCorner.self, forKey: .start)
+            self.bend = try c.decodeAbsentOrValue(Double.self, forKey: .bend)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(start, forKey: .start)
+            try c.encodeIfPresent(bend, forKey: .bend)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            if let v = self.bend {
+                APICheck.number(Double(v), at: path + ".bend", min: -1, max: 1, into: &issues)
+            }
+        }
+    }
+
+    public struct BoardArrowPatch: APIPayload {
+        public var start: BoardCorner?
+        public var bend: Double?
+
+        public init(start: BoardCorner? = nil, bend: Double? = nil) {
+            self.start = start
+            self.bend = bend
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case start
+            case bend
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.start = try c.decodeAbsentOrValue(BoardCorner.self, forKey: .start)
+            self.bend = try c.decodeAbsentOrValue(Double.self, forKey: .bend)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encodeIfPresent(start, forKey: .start)
+            try c.encodeIfPresent(bend, forKey: .bend)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            if let v = self.bend {
+                APICheck.number(Double(v), at: path + ".bend", min: -1, max: 1, into: &issues)
+            }
+        }
+    }
+
+    /// The scheme the picture is drawn in. none: light, with nothing behind the things.
+    public enum BoardBackground: String, Codable, Hashable, Sendable, CaseIterable {
+        case light = "light"
+        case dark = "dark"
+        case none = "none"
+    }
+
+    /// The smallest box around everything on a board, in the board's own pixels.
+    public struct BoardBounds: APIPayload {
+        public var x: Double
+        public var y: Double
+        public var w: Double
+        public var h: Double
+
+        public init(x: Double, y: Double, w: Double, h: Double) {
+            self.x = x
+            self.y = y
+            self.w = w
+            self.h = h
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.number(Double(self.x), at: path + ".x", min: -1000000, max: 1000000, into: &issues)
+            APICheck.number(Double(self.y), at: path + ".y", min: -1000000, max: 1000000, into: &issues)
+            APICheck.number(Double(self.w), at: path + ".w", min: 0, max: 3000000, into: &issues)
+            APICheck.number(Double(self.h), at: path + ".h", min: 0, max: 3000000, into: &issues)
+        }
+    }
+
+    public struct BoardChangeResult: APIPayload {
+        public var board: Board
+        public var previousRev: Int
+        public var nodes: [BoardNode]
+        public var removedIds: [NodeID]
+        public var items: [BoardItem]
+        public var activityId: ActivityID?
+
+        public init(board: Board, previousRev: Int, nodes: [BoardNode], removedIds: [NodeID], items: [BoardItem], activityId: ActivityID?) {
+            self.board = board
+            self.previousRev = previousRev
+            self.nodes = nodes
+            self.removedIds = removedIds
+            self.items = items
+            self.activityId = activityId
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case board
+            case previousRev
+            case nodes
+            case removedIds
+            case items
+            case activityId
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.board = try c.decode(Board.self, forKey: .board)
+            self.previousRev = try c.decode(Int.self, forKey: .previousRev)
+            self.nodes = try c.decode([BoardNode].self, forKey: .nodes)
+            self.removedIds = try c.decode([NodeID].self, forKey: .removedIds)
+            self.items = try c.decode([BoardItem].self, forKey: .items)
+            self.activityId = try c.decode(ActivityID?.self, forKey: .activityId)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(board, forKey: .board)
+            try c.encode(previousRev, forKey: .previousRev)
+            try c.encode(nodes, forKey: .nodes)
+            try c.encode(removedIds, forKey: .removedIds)
+            try c.encode(items, forKey: .items)
+            try c.encode(activityId, forKey: .activityId)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            self.board.validate(at: path + ".board", into: &issues)
+            APICheck.number(Double(self.previousRev), at: path + ".previousRev", min: 0, max: 9007199254740991, into: &issues)
+            APICheck.count(self.nodes.count, at: path + ".nodes", max: 5000, into: &issues)
+            for (i0, e0) in self.nodes.enumerated() {
+                e0.validate(at: path + ".nodes" + "[\(i0)]", into: &issues)
+            }
+            for (i0, e0) in self.items.enumerated() {
+                e0.validate(at: path + ".items" + "[\(i0)]", into: &issues)
+            }
+        }
+    }
+
+    /// A case of `Event` (event = "board.changed").
+    public struct BoardChangedEvent: APIPayload {
+        public var at: Date
+        public var boardId: BoardID
+        public var board: Board?
+        public var rev: Int
+        public var previousRev: Int
+        public var clientId: ClientID
+        public var activityId: ActivityID
+        public var nodes: [BoardNode]
+        public var removedIds: [NodeID]
+        public var items: [BoardItem]
+        public var truncated: Bool
+
+        public init(at: Date, boardId: BoardID, board: Board? = nil, rev: Int, previousRev: Int, clientId: ClientID, activityId: ActivityID, nodes: [BoardNode], removedIds: [NodeID], items: [BoardItem], truncated: Bool) {
+            self.at = at
+            self.boardId = boardId
+            self.board = board
+            self.rev = rev
+            self.previousRev = previousRev
+            self.clientId = clientId
+            self.activityId = activityId
+            self.nodes = nodes
+            self.removedIds = removedIds
+            self.items = items
+            self.truncated = truncated
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case at
+            case boardId
+            case board
+            case rev
+            case previousRev
+            case clientId
+            case activityId
+            case nodes
+            case removedIds
+            case items
+            case truncated
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.at = try c.decode(Date.self, forKey: .at)
+            self.boardId = try c.decode(BoardID.self, forKey: .boardId)
+            self.board = try c.decodeAbsentOrValue(Board.self, forKey: .board)
+            self.rev = try c.decode(Int.self, forKey: .rev)
+            self.previousRev = try c.decode(Int.self, forKey: .previousRev)
+            self.clientId = try c.decode(ClientID.self, forKey: .clientId)
+            self.activityId = try c.decode(ActivityID.self, forKey: .activityId)
+            self.nodes = try c.decode([BoardNode].self, forKey: .nodes)
+            self.removedIds = try c.decode([NodeID].self, forKey: .removedIds)
+            self.items = try c.decode([BoardItem].self, forKey: .items)
+            self.truncated = try c.decode(Bool.self, forKey: .truncated)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(at, forKey: .at)
+            try c.encode(boardId, forKey: .boardId)
+            try c.encodeIfPresent(board, forKey: .board)
+            try c.encode(rev, forKey: .rev)
+            try c.encode(previousRev, forKey: .previousRev)
+            try c.encode(clientId, forKey: .clientId)
+            try c.encode(activityId, forKey: .activityId)
+            try c.encode(nodes, forKey: .nodes)
+            try c.encode(removedIds, forKey: .removedIds)
+            try c.encode(items, forKey: .items)
+            try c.encode(truncated, forKey: .truncated)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            if let v = self.board {
+                v.validate(at: path + ".board", into: &issues)
+            }
+            APICheck.number(Double(self.rev), at: path + ".rev", min: 0, max: 9007199254740991, into: &issues)
+            APICheck.number(Double(self.previousRev), at: path + ".previousRev", min: 0, max: 9007199254740991, into: &issues)
+            APICheck.count(self.nodes.count, at: path + ".nodes", max: 500, into: &issues)
+            for (i0, e0) in self.nodes.enumerated() {
+                e0.validate(at: path + ".nodes" + "[\(i0)]", into: &issues)
+            }
+            APICheck.count(self.removedIds.count, at: path + ".removedIds", max: 500, into: &issues)
+            APICheck.count(self.items.count, at: path + ".items", max: 500, into: &issues)
+            for (i0, e0) in self.items.enumerated() {
+                e0.validate(at: path + ".items" + "[\(i0)]", into: &issues)
+            }
+        }
+    }
+
+    public struct BoardColorPatch: APIPayload {
+        public var color: HexColor?
+
+        public init(color: HexColor? = nil) {
+            self.color = color
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case color
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.color = try c.decodeAbsentOrValue(HexColor.self, forKey: .color)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encodeIfPresent(color, forKey: .color)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            if let v = self.color {
+                APICheck.string(v, at: path + ".color", pattern: APIPatterns.p2, into: &issues)
+            }
+        }
+    }
+
+    public enum BoardCorner: String, Codable, Hashable, Sendable, CaseIterable {
+        case topLeft = "top_left"
+        case topRight = "top_right"
+        case bottomLeft = "bottom_left"
+        case bottomRight = "bottom_right"
+    }
+
+    /// The part of a picture that shows, as fractions of the whole picture from its top left; x + w and y + h are at most 1.
+    public struct BoardCrop: APIPayload {
+        public var x: Double
+        public var y: Double
+        public var w: Double
+        public var h: Double
+
+        public init(x: Double, y: Double, w: Double, h: Double) {
+            self.x = x
+            self.y = y
+            self.w = w
+            self.h = h
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.number(Double(self.x), at: path + ".x", min: 0, max: 1, into: &issues)
+            APICheck.number(Double(self.y), at: path + ".y", min: 0, max: 1, into: &issues)
+            APICheck.number(Double(self.w), at: path + ".w", min: 0.001, max: 1, into: &issues)
+            APICheck.number(Double(self.h), at: path + ".h", min: 0.001, max: 1, into: &issues)
+        }
+    }
+
+    /// The Mac's own typefaces: the system font, New York, SF Mono.
+    public enum BoardFace: String, Codable, Hashable, Sendable, CaseIterable {
+        case sans = "sans"
+        case serif = "serif"
+        case mono = "mono"
+    }
+
+    public struct BoardFrameInput: APIPayload {
+        public var title: String?
+
+        public init(title: String? = nil) {
+            self.title = title
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case title
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.title = try c.decodeAbsentOrValue(String.self, forKey: .title)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encodeIfPresent(title, forKey: .title)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            if let v = self.title {
+                APICheck.string(v, at: path + ".title", max: 200, into: &issues)
+            }
+        }
+    }
+
+    public struct BoardFramePatch: APIPayload {
+        public var title: String?
+
+        public init(title: String? = nil) {
+            self.title = title
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case title
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.title = try c.decodeAbsentOrValue(String.self, forKey: .title)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encodeIfPresent(title, forKey: .title)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            if let v = self.title {
+                APICheck.string(v, at: path + ".title", max: 200, into: &issues)
+            }
+        }
+    }
+
+    public struct BoardIDsParams: APIPayload {
+        public var ids: [BoardID]
+
+        public init(ids: [BoardID]) {
+            self.ids = ids
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.count(self.ids.count, at: path + ".ids", min: 1, max: 5000, into: &issues)
+        }
+    }
+
+    /// What is needed to draw an item's place before its record is read.
+    public struct BoardItem: APIPayload {
+        public var id: ItemID
+        public var kind: ItemKind
+        public var width: Int
+        public var height: Int
+        public var color: RGB24?
+        public var trashedAt: Date?
+
+        public init(id: ItemID, kind: ItemKind, width: Int, height: Int, color: RGB24? = nil, trashedAt: Date? = nil) {
+            self.id = id
+            self.kind = kind
+            self.width = width
+            self.height = height
+            self.color = color
+            self.trashedAt = trashedAt
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case id
+            case kind
+            case width
+            case height
+            case color
+            case trashedAt
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.id = try c.decode(ItemID.self, forKey: .id)
+            self.kind = try c.decode(ItemKind.self, forKey: .kind)
+            self.width = try c.decode(Int.self, forKey: .width)
+            self.height = try c.decode(Int.self, forKey: .height)
+            self.color = try c.decodeAbsentOrValue(RGB24.self, forKey: .color)
+            self.trashedAt = try c.decodeAbsentOrValue(Date.self, forKey: .trashedAt)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(id, forKey: .id)
+            try c.encode(kind, forKey: .kind)
+            try c.encode(width, forKey: .width)
+            try c.encode(height, forKey: .height)
+            try c.encodeIfPresent(color, forKey: .color)
+            try c.encodeIfPresent(trashedAt, forKey: .trashedAt)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.number(Double(self.width), at: path + ".width", min: 0, max: 9007199254740991, into: &issues)
+            APICheck.number(Double(self.height), at: path + ".height", min: 0, max: 9007199254740991, into: &issues)
+            if let v = self.color {
+                APICheck.number(Double(v), at: path + ".color", min: 0, max: 16777215, into: &issues)
+            }
+        }
+    }
+
+    public struct BoardItemInput: APIPayload {
+        public var itemId: ItemID
+        public var crop: BoardCrop?
+
+        public init(itemId: ItemID, crop: BoardCrop? = nil) {
+            self.itemId = itemId
+            self.crop = crop
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case itemId
+            case crop
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.itemId = try c.decode(ItemID.self, forKey: .itemId)
+            self.crop = try c.decodeAbsentOrValue(BoardCrop.self, forKey: .crop)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(itemId, forKey: .itemId)
+            try c.encodeIfPresent(crop, forKey: .crop)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            if let v = self.crop {
+                v.validate(at: path + ".crop", into: &issues)
+            }
+        }
+    }
+
+    public struct BoardItemPatch: APIPayload {
+        public var crop: Patch<BoardCrop>
+
+        public init(crop: Patch<BoardCrop> = .keep) {
+            self.crop = crop
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case crop
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.crop = try c.decodePatch(BoardCrop.self, forKey: .crop)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encodePatch(crop, forKey: .crop)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            if case .set(let v) = self.crop {
+                v.validate(at: path + ".crop", into: &issues)
+            }
+        }
+    }
+
+    /// Every picture whole and in order. rows: rows of equal height within, all filling one width. columns: the same turned, all columns ending level. grid: equal cells, each picture in the middle of its own.
+    public enum BoardLayout: String, Codable, Hashable, Sendable, CaseIterable {
+        case rows = "rows"
+        case columns = "columns"
+        case grid = "grid"
+    }
+
+    /// A thing on a board: a box, and exactly one of item, text, color, arrow or frame. With none of them it is of a kind this client does not know: keep its place, let it be moved, ordered and removed, and never copy it.
+    public struct BoardNode: APIPayload {
+        public var id: NodeID
+        public var x: Double
+        public var y: Double
+        public var w: Double
+        public var h: Double
+        public var z: Double
+        public var frameId: NodeID?
+        public var item: BoardNodeItem?
+        public var text: BoardNodeText?
+        public var color: BoardNodeColor?
+        public var arrow: BoardNodeArrow?
+        public var frame: BoardNodeFrame?
+
+        public init(id: NodeID, x: Double, y: Double, w: Double, h: Double, z: Double, frameId: NodeID? = nil, item: BoardNodeItem? = nil, text: BoardNodeText? = nil, color: BoardNodeColor? = nil, arrow: BoardNodeArrow? = nil, frame: BoardNodeFrame? = nil) {
+            self.id = id
+            self.x = x
+            self.y = y
+            self.w = w
+            self.h = h
+            self.z = z
+            self.frameId = frameId
+            self.item = item
+            self.text = text
+            self.color = color
+            self.arrow = arrow
+            self.frame = frame
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case id
+            case x
+            case y
+            case w
+            case h
+            case z
+            case frameId
+            case item
+            case text
+            case color
+            case arrow
+            case frame
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.id = try c.decode(NodeID.self, forKey: .id)
+            self.x = try c.decode(Double.self, forKey: .x)
+            self.y = try c.decode(Double.self, forKey: .y)
+            self.w = try c.decode(Double.self, forKey: .w)
+            self.h = try c.decode(Double.self, forKey: .h)
+            self.z = try c.decode(Double.self, forKey: .z)
+            self.frameId = try c.decodeAbsentOrValue(NodeID.self, forKey: .frameId)
+            self.item = try c.decodeAbsentOrValue(BoardNodeItem.self, forKey: .item)
+            self.text = try c.decodeAbsentOrValue(BoardNodeText.self, forKey: .text)
+            self.color = try c.decodeAbsentOrValue(BoardNodeColor.self, forKey: .color)
+            self.arrow = try c.decodeAbsentOrValue(BoardNodeArrow.self, forKey: .arrow)
+            self.frame = try c.decodeAbsentOrValue(BoardNodeFrame.self, forKey: .frame)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(id, forKey: .id)
+            try c.encode(x, forKey: .x)
+            try c.encode(y, forKey: .y)
+            try c.encode(w, forKey: .w)
+            try c.encode(h, forKey: .h)
+            try c.encode(z, forKey: .z)
+            try c.encodeIfPresent(frameId, forKey: .frameId)
+            try c.encodeIfPresent(item, forKey: .item)
+            try c.encodeIfPresent(text, forKey: .text)
+            try c.encodeIfPresent(color, forKey: .color)
+            try c.encodeIfPresent(arrow, forKey: .arrow)
+            try c.encodeIfPresent(frame, forKey: .frame)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.number(Double(self.x), at: path + ".x", min: -1000000, max: 1000000, into: &issues)
+            APICheck.number(Double(self.y), at: path + ".y", min: -1000000, max: 1000000, into: &issues)
+            APICheck.number(Double(self.w), at: path + ".w", min: 0, max: 1000000, into: &issues)
+            APICheck.number(Double(self.h), at: path + ".h", min: 0, max: 1000000, into: &issues)
+            APICheck.number(Double(self.z), at: path + ".z", min: -1000000, max: 1000000, into: &issues)
+            if let v = self.item {
+                v.validate(at: path + ".item", into: &issues)
+            }
+            if let v = self.text {
+                v.validate(at: path + ".text", into: &issues)
+            }
+            if let v = self.color {
+                v.validate(at: path + ".color", into: &issues)
+            }
+            if let v = self.arrow {
+                v.validate(at: path + ".arrow", into: &issues)
+            }
+            if let v = self.frame {
+                v.validate(at: path + ".frame", into: &issues)
+            }
+        }
+    }
+
+    /// An arrow across its box, from one corner to the opposite one.
+    public struct BoardNodeArrow: APIPayload {
+        public var start: BoardCorner
+        public var bend: Double
+
+        public init(start: BoardCorner, bend: Double) {
+            self.start = start
+            self.bend = bend
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.number(Double(self.bend), at: path + ".bend", min: -1, max: 1, into: &issues)
+        }
+    }
+
+    public struct BoardNodeColor: APIPayload {
+        public var color: HexColor
+
+        public init(color: HexColor) {
+            self.color = color
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.string(self.color, at: path + ".color", pattern: APIPatterns.p2, into: &issues)
+        }
+    }
+
+    /// A named area. What it holds names it in frameId; a frame is never in a frame.
+    public struct BoardNodeFrame: APIPayload {
+        public var title: String
+
+        public init(title: String) {
+            self.title = title
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.string(self.title, at: path + ".title", max: 200, into: &issues)
+        }
+    }
+
+    /// A new thing: a box, and exactly one of item, text, color, arrow or frame.
+    public struct BoardNodeInput: APIPayload {
+        public var id: NodeID?
+        public var x: Double
+        public var y: Double
+        public var w: Double?
+        public var h: Double?
+        public var z: Double?
+        public var frameId: NodeID?
+        public var item: BoardItemInput?
+        public var text: BoardTextInput?
+        public var color: BoardNodeColor?
+        public var arrow: BoardArrowInput?
+        public var frame: BoardFrameInput?
+
+        public init(id: NodeID? = nil, x: Double, y: Double, w: Double? = nil, h: Double? = nil, z: Double? = nil, frameId: NodeID? = nil, item: BoardItemInput? = nil, text: BoardTextInput? = nil, color: BoardNodeColor? = nil, arrow: BoardArrowInput? = nil, frame: BoardFrameInput? = nil) {
+            self.id = id
+            self.x = x
+            self.y = y
+            self.w = w
+            self.h = h
+            self.z = z
+            self.frameId = frameId
+            self.item = item
+            self.text = text
+            self.color = color
+            self.arrow = arrow
+            self.frame = frame
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case id
+            case x
+            case y
+            case w
+            case h
+            case z
+            case frameId
+            case item
+            case text
+            case color
+            case arrow
+            case frame
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.id = try c.decodeAbsentOrValue(NodeID.self, forKey: .id)
+            self.x = try c.decode(Double.self, forKey: .x)
+            self.y = try c.decode(Double.self, forKey: .y)
+            self.w = try c.decodeAbsentOrValue(Double.self, forKey: .w)
+            self.h = try c.decodeAbsentOrValue(Double.self, forKey: .h)
+            self.z = try c.decodeAbsentOrValue(Double.self, forKey: .z)
+            self.frameId = try c.decodeAbsentOrValue(NodeID.self, forKey: .frameId)
+            self.item = try c.decodeAbsentOrValue(BoardItemInput.self, forKey: .item)
+            self.text = try c.decodeAbsentOrValue(BoardTextInput.self, forKey: .text)
+            self.color = try c.decodeAbsentOrValue(BoardNodeColor.self, forKey: .color)
+            self.arrow = try c.decodeAbsentOrValue(BoardArrowInput.self, forKey: .arrow)
+            self.frame = try c.decodeAbsentOrValue(BoardFrameInput.self, forKey: .frame)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encodeIfPresent(id, forKey: .id)
+            try c.encode(x, forKey: .x)
+            try c.encode(y, forKey: .y)
+            try c.encodeIfPresent(w, forKey: .w)
+            try c.encodeIfPresent(h, forKey: .h)
+            try c.encodeIfPresent(z, forKey: .z)
+            try c.encodeIfPresent(frameId, forKey: .frameId)
+            try c.encodeIfPresent(item, forKey: .item)
+            try c.encodeIfPresent(text, forKey: .text)
+            try c.encodeIfPresent(color, forKey: .color)
+            try c.encodeIfPresent(arrow, forKey: .arrow)
+            try c.encodeIfPresent(frame, forKey: .frame)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.number(Double(self.x), at: path + ".x", min: -1000000, max: 1000000, into: &issues)
+            APICheck.number(Double(self.y), at: path + ".y", min: -1000000, max: 1000000, into: &issues)
+            if let v = self.w {
+                APICheck.number(Double(v), at: path + ".w", min: 0, max: 1000000, into: &issues)
+            }
+            if let v = self.h {
+                APICheck.number(Double(v), at: path + ".h", min: 0, max: 1000000, into: &issues)
+            }
+            if let v = self.z {
+                APICheck.number(Double(v), at: path + ".z", min: -1000000, max: 1000000, into: &issues)
+            }
+            if let v = self.item {
+                v.validate(at: path + ".item", into: &issues)
+            }
+            if let v = self.text {
+                v.validate(at: path + ".text", into: &issues)
+            }
+            if let v = self.color {
+                v.validate(at: path + ".color", into: &issues)
+            }
+            if let v = self.arrow {
+                v.validate(at: path + ".arrow", into: &issues)
+            }
+            if let v = self.frame {
+                v.validate(at: path + ".frame", into: &issues)
+            }
+        }
+    }
+
+    /// An item's place on a board. It fills its box; when the shapes differ the picture is cut evenly, never stretched.
+    public struct BoardNodeItem: APIPayload {
+        public var itemId: ItemID?
+        public var crop: BoardCrop?
+
+        public init(itemId: ItemID? = nil, crop: BoardCrop? = nil) {
+            self.itemId = itemId
+            self.crop = crop
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case itemId
+            case crop
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.itemId = try c.decodeAbsentOrValue(ItemID.self, forKey: .itemId)
+            self.crop = try c.decodeAbsentOrValue(BoardCrop.self, forKey: .crop)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encodeIfPresent(itemId, forKey: .itemId)
+            try c.encodeIfPresent(crop, forKey: .crop)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            if let v = self.crop {
+                v.validate(at: path + ".crop", into: &issues)
+            }
+        }
+    }
+
+    /// Some fields of a thing. In set: a missing key keeps the value, null clears it, a value sets it. In expect: a missing key is not compared, null expects no value, a value expects that value. Only the kind the thing already has may be named.
+    public struct BoardNodePatch: APIPayload {
+        public var x: Double?
+        public var y: Double?
+        public var w: Double?
+        public var h: Double?
+        public var z: Double?
+        public var frameId: Patch<NodeID>
+        public var item: BoardItemPatch?
+        public var text: BoardTextPatch?
+        public var color: BoardColorPatch?
+        public var arrow: BoardArrowPatch?
+        public var frame: BoardFramePatch?
+
+        public init(x: Double? = nil, y: Double? = nil, w: Double? = nil, h: Double? = nil, z: Double? = nil, frameId: Patch<NodeID> = .keep, item: BoardItemPatch? = nil, text: BoardTextPatch? = nil, color: BoardColorPatch? = nil, arrow: BoardArrowPatch? = nil, frame: BoardFramePatch? = nil) {
+            self.x = x
+            self.y = y
+            self.w = w
+            self.h = h
+            self.z = z
+            self.frameId = frameId
+            self.item = item
+            self.text = text
+            self.color = color
+            self.arrow = arrow
+            self.frame = frame
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case x
+            case y
+            case w
+            case h
+            case z
+            case frameId
+            case item
+            case text
+            case color
+            case arrow
+            case frame
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.x = try c.decodeAbsentOrValue(Double.self, forKey: .x)
+            self.y = try c.decodeAbsentOrValue(Double.self, forKey: .y)
+            self.w = try c.decodeAbsentOrValue(Double.self, forKey: .w)
+            self.h = try c.decodeAbsentOrValue(Double.self, forKey: .h)
+            self.z = try c.decodeAbsentOrValue(Double.self, forKey: .z)
+            self.frameId = try c.decodePatch(NodeID.self, forKey: .frameId)
+            self.item = try c.decodeAbsentOrValue(BoardItemPatch.self, forKey: .item)
+            self.text = try c.decodeAbsentOrValue(BoardTextPatch.self, forKey: .text)
+            self.color = try c.decodeAbsentOrValue(BoardColorPatch.self, forKey: .color)
+            self.arrow = try c.decodeAbsentOrValue(BoardArrowPatch.self, forKey: .arrow)
+            self.frame = try c.decodeAbsentOrValue(BoardFramePatch.self, forKey: .frame)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encodeIfPresent(x, forKey: .x)
+            try c.encodeIfPresent(y, forKey: .y)
+            try c.encodeIfPresent(w, forKey: .w)
+            try c.encodeIfPresent(h, forKey: .h)
+            try c.encodeIfPresent(z, forKey: .z)
+            try c.encodePatch(frameId, forKey: .frameId)
+            try c.encodeIfPresent(item, forKey: .item)
+            try c.encodeIfPresent(text, forKey: .text)
+            try c.encodeIfPresent(color, forKey: .color)
+            try c.encodeIfPresent(arrow, forKey: .arrow)
+            try c.encodeIfPresent(frame, forKey: .frame)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            if let v = self.x {
+                APICheck.number(Double(v), at: path + ".x", min: -1000000, max: 1000000, into: &issues)
+            }
+            if let v = self.y {
+                APICheck.number(Double(v), at: path + ".y", min: -1000000, max: 1000000, into: &issues)
+            }
+            if let v = self.w {
+                APICheck.number(Double(v), at: path + ".w", min: 0, max: 1000000, into: &issues)
+            }
+            if let v = self.h {
+                APICheck.number(Double(v), at: path + ".h", min: 0, max: 1000000, into: &issues)
+            }
+            if let v = self.z {
+                APICheck.number(Double(v), at: path + ".z", min: -1000000, max: 1000000, into: &issues)
+            }
+            if let v = self.item {
+                v.validate(at: path + ".item", into: &issues)
+            }
+            if let v = self.text {
+                v.validate(at: path + ".text", into: &issues)
+            }
+            if let v = self.color {
+                v.validate(at: path + ".color", into: &issues)
+            }
+            if let v = self.arrow {
+                v.validate(at: path + ".arrow", into: &issues)
+            }
+            if let v = self.frame {
+                v.validate(at: path + ".frame", into: &issues)
+            }
+        }
+    }
+
+    /// Words on the board itself. Lines wrap at the box's width.
+    public struct BoardNodeText: APIPayload {
+        public var text: String
+        public var face: BoardFace
+        public var size: BoardTextSize
+        public var bold: Bool
+        public var align: BoardTextAlign
+        public var muted: Bool
+        public var color: HexColor?
+
+        public init(text: String, face: BoardFace, size: BoardTextSize, bold: Bool, align: BoardTextAlign, muted: Bool, color: HexColor? = nil) {
+            self.text = text
+            self.face = face
+            self.size = size
+            self.bold = bold
+            self.align = align
+            self.muted = muted
+            self.color = color
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case text
+            case face
+            case size
+            case bold
+            case align
+            case muted
+            case color
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.text = try c.decode(String.self, forKey: .text)
+            self.face = try c.decode(BoardFace.self, forKey: .face)
+            self.size = try c.decode(BoardTextSize.self, forKey: .size)
+            self.bold = try c.decode(Bool.self, forKey: .bold)
+            self.align = try c.decode(BoardTextAlign.self, forKey: .align)
+            self.muted = try c.decode(Bool.self, forKey: .muted)
+            self.color = try c.decodeAbsentOrValue(HexColor.self, forKey: .color)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(text, forKey: .text)
+            try c.encode(face, forKey: .face)
+            try c.encode(size, forKey: .size)
+            try c.encode(bold, forKey: .bold)
+            try c.encode(align, forKey: .align)
+            try c.encode(muted, forKey: .muted)
+            try c.encodeIfPresent(color, forKey: .color)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.string(self.text, at: path + ".text", min: 1, max: 10000, into: &issues)
+            if let v = self.color {
+                APICheck.string(v, at: path + ".color", pattern: APIPatterns.p2, into: &issues)
+            }
+        }
+    }
+
+    /// One change to a board. Moving a frame does not move what it holds: name those too. Removing a thing never touches the library.
+    /// Discriminated by `op`.
+    public enum BoardOp: APIPayload {
+        case add(BoardOpAdd)
+        case set(BoardOpSet)
+        case remove(BoardOpRemove)
+
+        private enum DiscriminatorKey: String, CodingKey { case op }
+
+        /// The wire value of `op` for this case.
+        public var op: String {
+            switch self {
+            case .add: "add"
+            case .set: "set"
+            case .remove: "remove"
+            }
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: DiscriminatorKey.self)
+            let tag = try c.decode(String.self, forKey: .op)
+            switch tag {
+            case "add": self = .add(try BoardOpAdd(from: decoder))
+            case "set": self = .set(try BoardOpSet(from: decoder))
+            case "remove": self = .remove(try BoardOpRemove(from: decoder))
+            default:
+                throw DecodingError.dataCorruptedError(
+                    forKey: .op, in: c,
+                    debugDescription: "unknown op \"\(tag)\"; expected one of add, set, remove")
+            }
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: DiscriminatorKey.self)
+            try c.encode(op, forKey: .op)
+            switch self {
+            case .add(let v): try v.encode(to: encoder)
+            case .set(let v): try v.encode(to: encoder)
+            case .remove(let v): try v.encode(to: encoder)
+            }
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            switch self {
+            case .add(let v): v.validate(at: path, into: &issues)
+            case .set(let v): v.validate(at: path, into: &issues)
+            case .remove(let v): v.validate(at: path, into: &issues)
+            }
+        }
+    }
+
+    /// A case of `BoardOp` (op = "add").
+    public struct BoardOpAdd: APIPayload {
+        public var node: BoardNodeInput
+
+        public init(node: BoardNodeInput) {
+            self.node = node
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            self.node.validate(at: path + ".node", into: &issues)
+        }
+    }
+
+    /// A case of `BoardOp` (op = "remove").
+    public struct BoardOpRemove: APIPayload {
+        public var id: NodeID
+
+        public init(id: NodeID) {
+            self.id = id
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+        }
+    }
+
+    /// A case of `BoardOp` (op = "set").
+    public struct BoardOpSet: APIPayload {
+        public var id: NodeID
+        public var set: BoardNodePatch
+        public var expect: BoardNodePatch?
+
+        public init(id: NodeID, set: BoardNodePatch, expect: BoardNodePatch? = nil) {
+            self.id = id
+            self.set = set
+            self.expect = expect
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case id
+            case set
+            case expect
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.id = try c.decode(NodeID.self, forKey: .id)
+            self.set = try c.decode(BoardNodePatch.self, forKey: .set)
+            self.expect = try c.decodeAbsentOrValue(BoardNodePatch.self, forKey: .expect)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(id, forKey: .id)
+            try c.encode(set, forKey: .set)
+            try c.encodeIfPresent(expect, forKey: .expect)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            self.set.validate(at: path + ".set", into: &issues)
+            if let v = self.expect {
+                v.validate(at: path + ".expect", into: &issues)
+            }
+        }
+    }
+
+    public struct BoardPoint: APIPayload {
+        public var x: Double
+        public var y: Double
+
+        public init(x: Double, y: Double) {
+            self.x = x
+            self.y = y
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.number(Double(self.x), at: path + ".x", min: -1000000, max: 1000000, into: &issues)
+            APICheck.number(Double(self.y), at: path + ".y", min: -1000000, max: 1000000, into: &issues)
+        }
+    }
+
+    public enum BoardTextAlign: String, Codable, Hashable, Sendable, CaseIterable {
+        case left = "left"
+        case center = "center"
+        case right = "right"
+    }
+
+    public struct BoardTextInput: APIPayload {
+        public var text: String
+        public var face: BoardFace?
+        public var size: BoardTextSize?
+        public var bold: Bool?
+        public var align: BoardTextAlign?
+        public var muted: Bool?
+        public var color: HexColor?
+
+        public init(text: String, face: BoardFace? = nil, size: BoardTextSize? = nil, bold: Bool? = nil, align: BoardTextAlign? = nil, muted: Bool? = nil, color: HexColor? = nil) {
+            self.text = text
+            self.face = face
+            self.size = size
+            self.bold = bold
+            self.align = align
+            self.muted = muted
+            self.color = color
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case text
+            case face
+            case size
+            case bold
+            case align
+            case muted
+            case color
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.text = try c.decode(String.self, forKey: .text)
+            self.face = try c.decodeAbsentOrValue(BoardFace.self, forKey: .face)
+            self.size = try c.decodeAbsentOrValue(BoardTextSize.self, forKey: .size)
+            self.bold = try c.decodeAbsentOrValue(Bool.self, forKey: .bold)
+            self.align = try c.decodeAbsentOrValue(BoardTextAlign.self, forKey: .align)
+            self.muted = try c.decodeAbsentOrValue(Bool.self, forKey: .muted)
+            self.color = try c.decodeAbsentOrValue(HexColor.self, forKey: .color)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(text, forKey: .text)
+            try c.encodeIfPresent(face, forKey: .face)
+            try c.encodeIfPresent(size, forKey: .size)
+            try c.encodeIfPresent(bold, forKey: .bold)
+            try c.encodeIfPresent(align, forKey: .align)
+            try c.encodeIfPresent(muted, forKey: .muted)
+            try c.encodeIfPresent(color, forKey: .color)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.string(self.text, at: path + ".text", min: 1, max: 10000, into: &issues)
+            if let v = self.color {
+                APICheck.string(v, at: path + ".color", pattern: APIPatterns.p2, into: &issues)
+            }
+        }
+    }
+
+    public struct BoardTextPatch: APIPayload {
+        public var text: String?
+        public var face: BoardFace?
+        public var size: BoardTextSize?
+        public var bold: Bool?
+        public var align: BoardTextAlign?
+        public var muted: Bool?
+        public var color: Patch<HexColor>
+
+        public init(text: String? = nil, face: BoardFace? = nil, size: BoardTextSize? = nil, bold: Bool? = nil, align: BoardTextAlign? = nil, muted: Bool? = nil, color: Patch<HexColor> = .keep) {
+            self.text = text
+            self.face = face
+            self.size = size
+            self.bold = bold
+            self.align = align
+            self.muted = muted
+            self.color = color
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case text
+            case face
+            case size
+            case bold
+            case align
+            case muted
+            case color
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.text = try c.decodeAbsentOrValue(String.self, forKey: .text)
+            self.face = try c.decodeAbsentOrValue(BoardFace.self, forKey: .face)
+            self.size = try c.decodeAbsentOrValue(BoardTextSize.self, forKey: .size)
+            self.bold = try c.decodeAbsentOrValue(Bool.self, forKey: .bold)
+            self.align = try c.decodeAbsentOrValue(BoardTextAlign.self, forKey: .align)
+            self.muted = try c.decodeAbsentOrValue(Bool.self, forKey: .muted)
+            self.color = try c.decodePatch(HexColor.self, forKey: .color)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encodeIfPresent(text, forKey: .text)
+            try c.encodeIfPresent(face, forKey: .face)
+            try c.encodeIfPresent(size, forKey: .size)
+            try c.encodeIfPresent(bold, forKey: .bold)
+            try c.encodeIfPresent(align, forKey: .align)
+            try c.encodeIfPresent(muted, forKey: .muted)
+            try c.encodePatch(color, forKey: .color)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            if let v = self.text {
+                APICheck.string(v, at: path + ".text", min: 1, max: 10000, into: &issues)
+            }
+            if case .set(let v) = self.color {
+                APICheck.string(v, at: path + ".color", pattern: APIPatterns.p2, into: &issues)
+            }
+        }
+    }
+
+    /// Type size on its line height, in the board's pixels: s 16 on 23, m 24 on 33, l 44 on 50, xl 96 on 100.
+    public enum BoardTextSize: String, Codable, Hashable, Sendable, CaseIterable {
+        case s = "s"
+        case m = "m"
+        case l = "l"
+        case xl = "xl"
+    }
+
+    public struct BoardsAddItemsParams: APIPayload {
+        public var id: BoardID
+        public var itemIds: [ItemID]
+        public var at: BoardPoint?
+        public var frameId: NodeID?
+        public var layout: BoardLayout?
+        public var gap: Double?
+
+        public init(id: BoardID, itemIds: [ItemID], at: BoardPoint? = nil, frameId: NodeID? = nil, layout: BoardLayout? = nil, gap: Double? = nil) {
+            self.id = id
+            self.itemIds = itemIds
+            self.at = at
+            self.frameId = frameId
+            self.layout = layout
+            self.gap = gap
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case id
+            case itemIds
+            case at
+            case frameId
+            case layout
+            case gap
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.id = try c.decode(BoardID.self, forKey: .id)
+            self.itemIds = try c.decode([ItemID].self, forKey: .itemIds)
+            self.at = try c.decodeAbsentOrValue(BoardPoint.self, forKey: .at)
+            self.frameId = try c.decodeAbsentOrValue(NodeID.self, forKey: .frameId)
+            self.layout = try c.decodeAbsentOrValue(BoardLayout.self, forKey: .layout)
+            self.gap = try c.decodeAbsentOrValue(Double.self, forKey: .gap)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(id, forKey: .id)
+            try c.encode(itemIds, forKey: .itemIds)
+            try c.encodeIfPresent(at, forKey: .at)
+            try c.encodeIfPresent(frameId, forKey: .frameId)
+            try c.encodeIfPresent(layout, forKey: .layout)
+            try c.encodeIfPresent(gap, forKey: .gap)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.count(self.itemIds.count, at: path + ".itemIds", min: 1, max: 5000, into: &issues)
+            if let v = self.at {
+                v.validate(at: path + ".at", into: &issues)
+            }
+            if let v = self.gap {
+                APICheck.number(Double(v), at: path + ".gap", min: 0, max: 400, into: &issues)
+            }
+        }
+    }
+
+    public struct BoardsAddItemsResult: APIPayload {
+        public var board: Board
+        public var previousRev: Int
+        public var nodes: [BoardNode]
+        public var removedIds: [NodeID]
+        public var items: [BoardItem]
+        public var activityId: ActivityID?
+        public var missing: [ItemID]
+
+        public init(board: Board, previousRev: Int, nodes: [BoardNode], removedIds: [NodeID], items: [BoardItem], activityId: ActivityID?, missing: [ItemID]) {
+            self.board = board
+            self.previousRev = previousRev
+            self.nodes = nodes
+            self.removedIds = removedIds
+            self.items = items
+            self.activityId = activityId
+            self.missing = missing
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case board
+            case previousRev
+            case nodes
+            case removedIds
+            case items
+            case activityId
+            case missing
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.board = try c.decode(Board.self, forKey: .board)
+            self.previousRev = try c.decode(Int.self, forKey: .previousRev)
+            self.nodes = try c.decode([BoardNode].self, forKey: .nodes)
+            self.removedIds = try c.decode([NodeID].self, forKey: .removedIds)
+            self.items = try c.decode([BoardItem].self, forKey: .items)
+            self.activityId = try c.decode(ActivityID?.self, forKey: .activityId)
+            self.missing = try c.decode([ItemID].self, forKey: .missing)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(board, forKey: .board)
+            try c.encode(previousRev, forKey: .previousRev)
+            try c.encode(nodes, forKey: .nodes)
+            try c.encode(removedIds, forKey: .removedIds)
+            try c.encode(items, forKey: .items)
+            try c.encode(activityId, forKey: .activityId)
+            try c.encode(missing, forKey: .missing)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            self.board.validate(at: path + ".board", into: &issues)
+            APICheck.number(Double(self.previousRev), at: path + ".previousRev", min: 0, max: 9007199254740991, into: &issues)
+            APICheck.count(self.nodes.count, at: path + ".nodes", max: 5000, into: &issues)
+            for (i0, e0) in self.nodes.enumerated() {
+                e0.validate(at: path + ".nodes" + "[\(i0)]", into: &issues)
+            }
+            for (i0, e0) in self.items.enumerated() {
+                e0.validate(at: path + ".items" + "[\(i0)]", into: &issues)
+            }
+        }
+    }
+
+    /// All or nothing, as one activity (one undo). NOT_FOUND, CONFLICT and INVALID name the op that failed in details.op (from 0) and the id in details.id.
+    public struct BoardsApplyOpsParams: APIPayload {
+        public var id: BoardID
+        public var ops: [BoardOp]
+
+        public init(id: BoardID, ops: [BoardOp]) {
+            self.id = id
+            self.ops = ops
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.count(self.ops.count, at: path + ".ops", min: 1, max: 5000, into: &issues)
+            for (i0, e0) in self.ops.enumerated() {
+                e0.validate(at: path + ".ops" + "[\(i0)]", into: &issues)
+            }
+        }
+    }
+
+    public struct BoardsArrangeParams: APIPayload {
+        public var id: BoardID
+        public var nodeIds: [NodeID]?
+        public var layout: BoardLayout
+        public var order: BoardArrangeOrder?
+        public var gap: Double?
+
+        public init(id: BoardID, nodeIds: [NodeID]? = nil, layout: BoardLayout, order: BoardArrangeOrder? = nil, gap: Double? = nil) {
+            self.id = id
+            self.nodeIds = nodeIds
+            self.layout = layout
+            self.order = order
+            self.gap = gap
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case id
+            case nodeIds
+            case layout
+            case order
+            case gap
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.id = try c.decode(BoardID.self, forKey: .id)
+            self.nodeIds = try c.decodeAbsentOrValue([NodeID].self, forKey: .nodeIds)
+            self.layout = try c.decode(BoardLayout.self, forKey: .layout)
+            self.order = try c.decodeAbsentOrValue(BoardArrangeOrder.self, forKey: .order)
+            self.gap = try c.decodeAbsentOrValue(Double.self, forKey: .gap)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(id, forKey: .id)
+            try c.encodeIfPresent(nodeIds, forKey: .nodeIds)
+            try c.encode(layout, forKey: .layout)
+            try c.encodeIfPresent(order, forKey: .order)
+            try c.encodeIfPresent(gap, forKey: .gap)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            if let v = self.nodeIds {
+                APICheck.count(v.count, at: path + ".nodeIds", min: 1, max: 5000, into: &issues)
+            }
+            if let v = self.gap {
+                APICheck.number(Double(v), at: path + ".gap", min: 0, max: 400, into: &issues)
+            }
+        }
+    }
+
+    public struct BoardsCreateParams: APIPayload {
+        public var name: String?
+        public var itemIds: [ItemID]?
+        public var collectionId: CollectionID?
+        public var layout: BoardLayout?
+
+        public init(name: String? = nil, itemIds: [ItemID]? = nil, collectionId: CollectionID? = nil, layout: BoardLayout? = nil) {
+            self.name = name
+            self.itemIds = itemIds
+            self.collectionId = collectionId
+            self.layout = layout
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case name
+            case itemIds
+            case collectionId
+            case layout
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.name = try c.decodeAbsentOrValue(String.self, forKey: .name)
+            self.itemIds = try c.decodeAbsentOrValue([ItemID].self, forKey: .itemIds)
+            self.collectionId = try c.decodeAbsentOrValue(CollectionID.self, forKey: .collectionId)
+            self.layout = try c.decodeAbsentOrValue(BoardLayout.self, forKey: .layout)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encodeIfPresent(name, forKey: .name)
+            try c.encodeIfPresent(itemIds, forKey: .itemIds)
+            try c.encodeIfPresent(collectionId, forKey: .collectionId)
+            try c.encodeIfPresent(layout, forKey: .layout)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            if let v = self.name {
+                APICheck.string(v, at: path + ".name", min: 1, max: 200, into: &issues)
+            }
+            if let v = self.itemIds {
+                APICheck.count(v.count, at: path + ".itemIds", min: 1, max: 5000, into: &issues)
+            }
+        }
+    }
+
+    public struct BoardsCreateResult: APIPayload {
+        public var board: Board
+        public var nodes: [BoardNode]
+        public var items: [BoardItem]
+        public var missing: [ItemID]
+        public var activityId: ActivityID
+
+        public init(board: Board, nodes: [BoardNode], items: [BoardItem], missing: [ItemID], activityId: ActivityID) {
+            self.board = board
+            self.nodes = nodes
+            self.items = items
+            self.missing = missing
+            self.activityId = activityId
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            self.board.validate(at: path + ".board", into: &issues)
+            APICheck.count(self.nodes.count, at: path + ".nodes", max: 5000, into: &issues)
+            for (i0, e0) in self.nodes.enumerated() {
+                e0.validate(at: path + ".nodes" + "[\(i0)]", into: &issues)
+            }
+            for (i0, e0) in self.items.enumerated() {
+                e0.validate(at: path + ".items" + "[\(i0)]", into: &issues)
+            }
+        }
+    }
+
+    public struct BoardsDeleteForeverResult: APIPayload {
+        public var deleted: Int
+        public var notInTrash: [BoardID]
+        public var missing: [BoardID]
+        public var activityId: ActivityID?
+
+        public init(deleted: Int, notInTrash: [BoardID], missing: [BoardID], activityId: ActivityID?) {
+            self.deleted = deleted
+            self.notInTrash = notInTrash
+            self.missing = missing
+            self.activityId = activityId
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case deleted
+            case notInTrash
+            case missing
+            case activityId
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.deleted = try c.decode(Int.self, forKey: .deleted)
+            self.notInTrash = try c.decode([BoardID].self, forKey: .notInTrash)
+            self.missing = try c.decode([BoardID].self, forKey: .missing)
+            self.activityId = try c.decode(ActivityID?.self, forKey: .activityId)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(deleted, forKey: .deleted)
+            try c.encode(notInTrash, forKey: .notInTrash)
+            try c.encode(missing, forKey: .missing)
+            try c.encode(activityId, forKey: .activityId)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.number(Double(self.deleted), at: path + ".deleted", min: 0, max: 9007199254740991, into: &issues)
+        }
+    }
+
+    public struct BoardsGetParams: APIPayload {
+        public var id: BoardID
+
+        public init(id: BoardID) {
+            self.id = id
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+        }
+    }
+
+    public struct BoardsGetResult: APIPayload {
+        public var board: Board
+        public var nodes: [BoardNode]
+        public var items: [BoardItem]
+
+        public init(board: Board, nodes: [BoardNode], items: [BoardItem]) {
+            self.board = board
+            self.nodes = nodes
+            self.items = items
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            self.board.validate(at: path + ".board", into: &issues)
+            APICheck.count(self.nodes.count, at: path + ".nodes", max: 5000, into: &issues)
+            for (i0, e0) in self.nodes.enumerated() {
+                e0.validate(at: path + ".nodes" + "[\(i0)]", into: &issues)
+            }
+            for (i0, e0) in self.items.enumerated() {
+                e0.validate(at: path + ".items" + "[\(i0)]", into: &issues)
+            }
+        }
+    }
+
+    public struct BoardsListParams: APIPayload {
+        public var itemIds: [ItemID]?
+        public var trashed: Bool?
+
+        public init(itemIds: [ItemID]? = nil, trashed: Bool? = nil) {
+            self.itemIds = itemIds
+            self.trashed = trashed
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case itemIds
+            case trashed
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.itemIds = try c.decodeAbsentOrValue([ItemID].self, forKey: .itemIds)
+            self.trashed = try c.decodeAbsentOrValue(Bool.self, forKey: .trashed)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encodeIfPresent(itemIds, forKey: .itemIds)
+            try c.encodeIfPresent(trashed, forKey: .trashed)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            if let v = self.itemIds {
+                APICheck.count(v.count, at: path + ".itemIds", min: 1, max: 500, into: &issues)
+            }
+        }
+    }
+
+    public struct BoardsListResult: APIPayload {
+        public var boards: [Board]
+        public var items: [BoardItem]
+
+        public init(boards: [Board], items: [BoardItem]) {
+            self.boards = boards
+            self.items = items
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            for (i0, e0) in self.boards.enumerated() {
+                e0.validate(at: path + ".boards" + "[\(i0)]", into: &issues)
+            }
+            for (i0, e0) in self.items.enumerated() {
+                e0.validate(at: path + ".items" + "[\(i0)]", into: &issues)
+            }
+        }
+    }
+
+    public struct BoardsPictureParams: APIPayload {
+        public var id: BoardID
+        public var frameId: NodeID?
+        public var scale: Double?
+        public var maxSide: Int?
+        public var background: BoardBackground?
+
+        public init(id: BoardID, frameId: NodeID? = nil, scale: Double? = nil, maxSide: Int? = nil, background: BoardBackground? = nil) {
+            self.id = id
+            self.frameId = frameId
+            self.scale = scale
+            self.maxSide = maxSide
+            self.background = background
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case id
+            case frameId
+            case scale
+            case maxSide
+            case background
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.id = try c.decode(BoardID.self, forKey: .id)
+            self.frameId = try c.decodeAbsentOrValue(NodeID.self, forKey: .frameId)
+            self.scale = try c.decodeAbsentOrValue(Double.self, forKey: .scale)
+            self.maxSide = try c.decodeAbsentOrValue(Int.self, forKey: .maxSide)
+            self.background = try c.decodeAbsentOrValue(BoardBackground.self, forKey: .background)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(id, forKey: .id)
+            try c.encodeIfPresent(frameId, forKey: .frameId)
+            try c.encodeIfPresent(scale, forKey: .scale)
+            try c.encodeIfPresent(maxSide, forKey: .maxSide)
+            try c.encodeIfPresent(background, forKey: .background)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            if let v = self.scale {
+                APICheck.number(Double(v), at: path + ".scale", min: 0.01, max: 3, into: &issues)
+            }
+            if let v = self.maxSide {
+                APICheck.number(Double(v), at: path + ".maxSide", min: 64, max: 8192, into: &issues)
+            }
+        }
+    }
+
+    public struct BoardsPictureResult: APIPayload {
+        public var width: Int
+        public var height: Int
+        public var scale: Double
+        public var bytes: Int
+        public var path: String?
+
+        public init(width: Int, height: Int, scale: Double, bytes: Int, path: String? = nil) {
+            self.width = width
+            self.height = height
+            self.scale = scale
+            self.bytes = bytes
+            self.path = path
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case width
+            case height
+            case scale
+            case bytes
+            case path
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.width = try c.decode(Int.self, forKey: .width)
+            self.height = try c.decode(Int.self, forKey: .height)
+            self.scale = try c.decode(Double.self, forKey: .scale)
+            self.bytes = try c.decode(Int.self, forKey: .bytes)
+            self.path = try c.decodeAbsentOrValue(String.self, forKey: .path)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(width, forKey: .width)
+            try c.encode(height, forKey: .height)
+            try c.encode(scale, forKey: .scale)
+            try c.encode(bytes, forKey: .bytes)
+            try c.encodeIfPresent(path, forKey: .path)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.number(Double(self.width), at: path + ".width", min: 1, max: 9007199254740991, into: &issues)
+            APICheck.number(Double(self.height), at: path + ".height", min: 1, max: 9007199254740991, into: &issues)
+            APICheck.number(Double(self.scale), at: path + ".scale", min: 0, into: &issues)
+            APICheck.number(Double(self.bytes), at: path + ".bytes", min: 1, max: 9007199254740991, into: &issues)
+            if let v = self.path {
+                APICheck.string(v, at: path + ".path", min: 1, max: 4096, into: &issues)
+            }
+        }
+    }
+
+    public struct BoardsStateResult: APIPayload {
+        public var changed: Int
+        public var unchanged: [BoardID]
+        public var missing: [BoardID]
+        public var activityId: ActivityID?
+
+        public init(changed: Int, unchanged: [BoardID], missing: [BoardID], activityId: ActivityID?) {
+            self.changed = changed
+            self.unchanged = unchanged
+            self.missing = missing
+            self.activityId = activityId
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case changed
+            case unchanged
+            case missing
+            case activityId
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.changed = try c.decode(Int.self, forKey: .changed)
+            self.unchanged = try c.decode([BoardID].self, forKey: .unchanged)
+            self.missing = try c.decode([BoardID].self, forKey: .missing)
+            self.activityId = try c.decode(ActivityID?.self, forKey: .activityId)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(changed, forKey: .changed)
+            try c.encode(unchanged, forKey: .unchanged)
+            try c.encode(missing, forKey: .missing)
+            try c.encode(activityId, forKey: .activityId)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.number(Double(self.changed), at: path + ".changed", min: 0, max: 9007199254740991, into: &issues)
+        }
+    }
+
+    public struct BoardsUpdateParams: APIPayload {
+        public var id: BoardID
+        public var name: String?
+
+        public init(id: BoardID, name: String? = nil) {
+            self.id = id
+            self.name = name
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case id
+            case name
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.id = try c.decode(BoardID.self, forKey: .id)
+            self.name = try c.decodeAbsentOrValue(String.self, forKey: .name)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(id, forKey: .id)
+            try c.encodeIfPresent(name, forKey: .name)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            if let v = self.name {
+                APICheck.string(v, at: path + ".name", min: 1, max: 200, into: &issues)
+            }
+        }
+    }
+
+    public struct BoardsUpdateResult: APIPayload {
+        public var board: Board
+        public var activityId: ActivityID?
+
+        public init(board: Board, activityId: ActivityID?) {
+            self.board = board
+            self.activityId = activityId
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case board
+            case activityId
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.board = try c.decode(Board.self, forKey: .board)
+            self.activityId = try c.decode(ActivityID?.self, forKey: .activityId)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(board, forKey: .board)
+            try c.encode(activityId, forKey: .activityId)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            self.board.validate(at: path + ".board", into: &issues)
+        }
+    }
+
     /// A browser the extension runs in: Google Chrome, Google Chrome Beta, Google Chrome Canary, Chromium, Microsoft Edge, Brave or Arc, in that order.
     public enum BrowserId: String, Codable, Hashable, Sendable, CaseIterable {
         case chrome = "chrome"
@@ -1016,7 +2958,7 @@ extension API {
         }
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
-            APICheck.string(self.requestId, at: path + ".requestId", pattern: APIPatterns.p2, into: &issues)
+            APICheck.string(self.requestId, at: path + ".requestId", pattern: APIPatterns.p3, into: &issues)
         }
     }
 
@@ -1122,7 +3064,7 @@ extension API {
         }
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
-            APICheck.string(self.label, at: path + ".label", pattern: APIPatterns.p3, into: &issues)
+            APICheck.string(self.label, at: path + ".label", pattern: APIPatterns.p4, into: &issues)
             APICheck.string(self.name, at: path + ".name", min: 1, max: 120, into: &issues)
             APICheck.count(self.scopes.count, at: path + ".scopes", max: 6, into: &issues)
             APICheck.number(Double(self.sessions), at: path + ".sessions", min: 0, max: 9007199254740991, into: &issues)
@@ -1237,7 +3179,7 @@ extension API {
         }
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
-            APICheck.string(self.requestId, at: path + ".requestId", pattern: APIPatterns.p2, into: &issues)
+            APICheck.string(self.requestId, at: path + ".requestId", pattern: APIPatterns.p3, into: &issues)
             if let v = self.scopes {
                 APICheck.count(v.count, at: path + ".scopes", max: 6, into: &issues)
             }
@@ -1292,7 +3234,7 @@ extension API {
         }
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
-            APICheck.string(self.label, at: path + ".label", pattern: APIPatterns.p3, into: &issues)
+            APICheck.string(self.label, at: path + ".label", pattern: APIPatterns.p4, into: &issues)
             APICheck.string(self.name, at: path + ".name", min: 1, max: 120, into: &issues)
             APICheck.count(self.scopes.count, at: path + ".scopes", max: 6, into: &issues)
         }
@@ -1364,7 +3306,7 @@ extension API {
             }
             APICheck.count(self.declined.count, at: path + ".declined", max: 1000, into: &issues)
             for (i0, e0) in self.declined.enumerated() {
-                APICheck.string(e0, at: path + ".declined" + "[\(i0)]", pattern: APIPatterns.p3, into: &issues)
+                APICheck.string(e0, at: path + ".declined" + "[\(i0)]", pattern: APIPatterns.p4, into: &issues)
             }
         }
     }
@@ -1457,7 +3399,7 @@ extension API {
             if let v = self.clearDeclined {
                 APICheck.count(v.count, at: path + ".clearDeclined", max: 1000, into: &issues)
                 for (i0, e0) in v.enumerated() {
-                    APICheck.string(e0, at: path + ".clearDeclined" + "[\(i0)]", pattern: APIPatterns.p3, into: &issues)
+                    APICheck.string(e0, at: path + ".clearDeclined" + "[\(i0)]", pattern: APIPatterns.p4, into: &issues)
                 }
             }
         }
@@ -1629,7 +3571,7 @@ extension API {
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
             APICheck.string(self.name, at: path + ".name", min: 1, max: 200, into: &issues)
             if let v = self.color {
-                APICheck.string(v, at: path + ".color", pattern: APIPatterns.p4, into: &issues)
+                APICheck.string(v, at: path + ".color", pattern: APIPatterns.p2, into: &issues)
             }
             APICheck.number(Double(self.itemCount), at: path + ".itemCount", min: 0, max: 9007199254740991, into: &issues)
             APICheck.number(Double(self.rev), at: path + ".rev", min: 0, max: 9007199254740991, into: &issues)
@@ -1757,7 +3699,7 @@ extension API {
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
             APICheck.string(self.name, at: path + ".name", min: 1, max: 200, into: &issues)
             if let v = self.color {
-                APICheck.string(v, at: path + ".color", pattern: APIPatterns.p4, into: &issues)
+                APICheck.string(v, at: path + ".color", pattern: APIPatterns.p2, into: &issues)
             }
         }
     }
@@ -1977,7 +3919,7 @@ extension API {
                 APICheck.string(v, at: path + ".name", min: 1, max: 200, into: &issues)
             }
             if case .set(let v) = self.color {
-                APICheck.string(v, at: path + ".color", pattern: APIPatterns.p4, into: &issues)
+                APICheck.string(v, at: path + ".color", pattern: APIPatterns.p2, into: &issues)
             }
         }
     }
@@ -2007,12 +3949,13 @@ extension API {
         case rateLimited = "RATE_LIMITED"
     }
 
-    /// changes: the change feed moved. job.progress: background work advanced. agent.activity: an agent or a command-line tool ran a command. media.ready: derived media for items became available. analysis.ready: items' palette, picture text and labels were read. client.presence: a client other than the app connected or disconnected (the interface only). client.pairingRequested and client.pairingResolved: a pairing request arrived or left pending (the interface only, never agents). inbox.arrived: a watched folder or the iPhone's folder finished a batch of arrivals (the interface only, never agents; no replay: what arrived while the window was closed is read from inbox.folders' added). Events are hints: a client must stay correct if it misses one.
+    /// changes: the change feed moved. job.progress: background work advanced. agent.activity: an agent or a command-line tool ran a command. board.changed: a board or something on it changed (the interface only, never agents: it carries what is on the board); when truncated call boards.get; else apply it when previousRev is the rev you hold, ignore it when rev is not above it, and otherwise call boards.get. media.ready: derived media for items became available. analysis.ready: items' palette, picture text and labels were read. client.presence: a client other than the app connected or disconnected (the interface only). client.pairingRequested and client.pairingResolved: a pairing request arrived or left pending (the interface only, never agents). inbox.arrived: a watched folder or the iPhone's folder finished a batch of arrivals (the interface only, never agents; no replay: what arrived while the window was closed is read from inbox.folders' added). Events are hints: a client must stay correct if it misses one.
     /// Discriminated by `event`.
     public enum Event: APIPayload {
         case changes(ChangesEvent)
         case jobProgress(JobProgressEvent)
         case agentActivity(AgentActivityEvent)
+        case boardChanged(BoardChangedEvent)
         case mediaReady(MediaReadyEvent)
         case analysisReady(AnalysisReadyEvent)
         case clientPresence(ClientPresenceEvent)
@@ -2028,6 +3971,7 @@ extension API {
             case .changes: "changes"
             case .jobProgress: "job.progress"
             case .agentActivity: "agent.activity"
+            case .boardChanged: "board.changed"
             case .mediaReady: "media.ready"
             case .analysisReady: "analysis.ready"
             case .clientPresence: "client.presence"
@@ -2044,6 +3988,7 @@ extension API {
             case "changes": self = .changes(try ChangesEvent(from: decoder))
             case "job.progress": self = .jobProgress(try JobProgressEvent(from: decoder))
             case "agent.activity": self = .agentActivity(try AgentActivityEvent(from: decoder))
+            case "board.changed": self = .boardChanged(try BoardChangedEvent(from: decoder))
             case "media.ready": self = .mediaReady(try MediaReadyEvent(from: decoder))
             case "analysis.ready": self = .analysisReady(try AnalysisReadyEvent(from: decoder))
             case "client.presence": self = .clientPresence(try ClientPresenceEvent(from: decoder))
@@ -2053,7 +3998,7 @@ extension API {
             default:
                 throw DecodingError.dataCorruptedError(
                     forKey: .event, in: c,
-                    debugDescription: "unknown event \"\(tag)\"; expected one of changes, job.progress, agent.activity, media.ready, analysis.ready, client.presence, client.pairingRequested, client.pairingResolved, inbox.arrived")
+                    debugDescription: "unknown event \"\(tag)\"; expected one of changes, job.progress, agent.activity, board.changed, media.ready, analysis.ready, client.presence, client.pairingRequested, client.pairingResolved, inbox.arrived")
             }
         }
 
@@ -2064,6 +4009,7 @@ extension API {
             case .changes(let v): try v.encode(to: encoder)
             case .jobProgress(let v): try v.encode(to: encoder)
             case .agentActivity(let v): try v.encode(to: encoder)
+            case .boardChanged(let v): try v.encode(to: encoder)
             case .mediaReady(let v): try v.encode(to: encoder)
             case .analysisReady(let v): try v.encode(to: encoder)
             case .clientPresence(let v): try v.encode(to: encoder)
@@ -2078,6 +4024,7 @@ extension API {
             case .changes(let v): v.validate(at: path, into: &issues)
             case .jobProgress(let v): v.validate(at: path, into: &issues)
             case .agentActivity(let v): v.validate(at: path, into: &issues)
+            case .boardChanged(let v): v.validate(at: path, into: &issues)
             case .mediaReady(let v): v.validate(at: path, into: &issues)
             case .analysisReady(let v): v.validate(at: path, into: &issues)
             case .clientPresence(let v): v.validate(at: path, into: &issues)
@@ -4085,8 +6032,8 @@ extension API {
         }
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
-            APICheck.string(self.requestId, at: path + ".requestId", pattern: APIPatterns.p2, into: &issues)
-            APICheck.string(self.label, at: path + ".label", pattern: APIPatterns.p3, into: &issues)
+            APICheck.string(self.requestId, at: path + ".requestId", pattern: APIPatterns.p3, into: &issues)
+            APICheck.string(self.label, at: path + ".label", pattern: APIPatterns.p4, into: &issues)
             APICheck.string(self.name, at: path + ".name", min: 1, max: 120, into: &issues)
             APICheck.count(self.scopes.count, at: path + ".scopes", max: 6, into: &issues)
             if let v = self.executablePath {
@@ -4403,7 +6350,7 @@ extension API {
         }
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
-            APICheck.string(self.system, at: path + ".system", pattern: APIPatterns.p3, into: &issues)
+            APICheck.string(self.system, at: path + ".system", pattern: APIPatterns.p4, into: &issues)
             APICheck.count(self.records.count, at: path + ".records", min: 1, max: 200, into: &issues)
             for (i0, e0) in self.records.enumerated() {
                 e0.validate(at: path + ".records" + "[\(i0)]", into: &issues)
@@ -4496,7 +6443,7 @@ extension API {
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
             APICheck.string(self.name, at: path + ".name", min: 1, max: 100, into: &issues)
             if let v = self.color {
-                APICheck.string(v, at: path + ".color", pattern: APIPatterns.p4, into: &issues)
+                APICheck.string(v, at: path + ".color", pattern: APIPatterns.p2, into: &issues)
             }
             APICheck.number(Double(self.itemCount), at: path + ".itemCount", min: 0, max: 9007199254740991, into: &issues)
             APICheck.number(Double(self.rev), at: path + ".rev", min: 0, max: 9007199254740991, into: &issues)
@@ -4785,7 +6732,7 @@ extension API {
                 APICheck.number(Double(v), at: path + ".expectedRev", min: 0, max: 9007199254740991, into: &issues)
             }
             if case .set(let v) = self.color {
-                APICheck.string(v, at: path + ".color", pattern: APIPatterns.p4, into: &issues)
+                APICheck.string(v, at: path + ".color", pattern: APIPatterns.p2, into: &issues)
             }
         }
     }
@@ -5228,9 +7175,9 @@ extension API {
     enum APIPatterns {
         static let p0 = APIPattern("^https?:\\/\\/[^/?#\\\\\\x00-\\x20\\x7f-\\x9f\\u2028\\u2029]+([/?#][^\\x00-\\x20\\x7f-\\x9f\\u2028\\u2029]*)?$", icu: "^https?:\\/\\/[^/?#\\\\\\x00-\\x20\\x7f-\\x9f\\u2028\\u2029]+([/?#][^\\x00-\\x20\\x7f-\\x9f\\u2028\\u2029]*)?\\z")
         static let p1 = APIPattern("^\\/", icu: "^\\/")
-        static let p2 = APIPattern("^[A-Za-z0-9_-]{1,64}$", icu: "^[A-Za-z0-9_-]{1,64}\\z")
-        static let p3 = APIPattern("^[a-z][a-z0-9-]{0,31}$", icu: "^[a-z][a-z0-9-]{0,31}\\z")
-        static let p4 = APIPattern("^#[0-9a-f]{6}$", icu: "^#[0-9a-f]{6}\\z")
+        static let p2 = APIPattern("^#[0-9a-f]{6}$", icu: "^#[0-9a-f]{6}\\z")
+        static let p3 = APIPattern("^[A-Za-z0-9_-]{1,64}$", icu: "^[A-Za-z0-9_-]{1,64}\\z")
+        static let p4 = APIPattern("^[a-z][a-z0-9-]{0,31}$", icu: "^[a-z][a-z0-9-]{0,31}\\z")
         static let p5 = APIPattern("^[A-Za-z0-9][A-Za-z0-9._-]{7,63}$", icu: "^[A-Za-z0-9][A-Za-z0-9._-]{7,63}\\z")
         static let p6 = APIPattern("^[A-Za-z][A-Za-z_]{0,63}$", icu: "^[A-Za-z][A-Za-z_]{0,63}\\z")
         static let p7 = APIPattern("^[a-z][a-zA-Z]*\\.[a-z][a-zA-Z]*$", icu: "^[a-z][a-zA-Z]*\\.[a-z][a-zA-Z]*\\z")

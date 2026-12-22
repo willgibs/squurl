@@ -1,0 +1,53 @@
+{
+  "$defs": {
+    "BoardBackground": {
+      "description": "The scheme the picture is drawn in. none: light, with nothing behind the things.",
+      "enum": [
+        "light",
+        "dark",
+        "none"
+      ],
+      "type": "string"
+    },
+    "BoardID": {
+      "description": "A board: \"brd_\" and a 26-character ULID.",
+      "pattern": "^brd_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "brd"
+    },
+    "NodeID": {
+      "description": "A thing on a board: \"nod_\" and a 26-character ULID.",
+      "pattern": "^nod_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "nod"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Draw a board, or one frame of it, as a PNG. Agent and cli sessions also get a local file path to read.",
+  "properties": {
+    "background": {
+      "$ref": "#/$defs/BoardBackground"
+    },
+    "frameId": {
+      "$ref": "#/$defs/NodeID"
+    },
+    "id": {
+      "$ref": "#/$defs/BoardID"
+    },
+    "maxSide": {
+      "maximum": 8192,
+      "minimum": 64,
+      "type": "integer"
+    },
+    "scale": {
+      "maximum": 3,
+      "minimum": 0.01,
+      "type": "number"
+    }
+  },
+  "required": [
+    "id"
+  ],
+  "title": "boards.picture",
+  "type": "object"
+}

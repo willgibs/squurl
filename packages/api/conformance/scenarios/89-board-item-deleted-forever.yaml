@@ -1,0 +1,91 @@
+name: board-item-deleted-forever
+description: >-
+  A place whose item was deleted forever stays on the board, empty and nameless, where it was and as
+  large, and its crop with it; it can be moved, and removed. What put the item on a board cannot be
+  undone any more; what only moved it can.
+covers:
+  [boards.create, boards.applyOps, boards.get, items.deleteForever, history.undo, history.list]
+clients:
+  agent: { kind: agent, scopes: [read, canvas] }
+steps:
+  - call: items.add
+    params: { inputs: [{ kind: note, text: going }, { kind: note, text: staying }] }
+    save: { going: result.outcomes.0.id, staying: result.outcomes.1.id }
+  - call: boards.create
+    params: { name: Indigo, itemIds: ["${going}", "${staying}"] }
+    save: { board: result.board.id, place: result.nodes.0.id, create: result.activityId }
+  - call: boards.applyOps
+    params:
+      id: "${board}"
+      ops:
+        [{ op: set, id: "${place}", set: { x: 30, item: { crop: { x: 0, y: 0, w: 1, h: 0.5 } } } }]
+    save: { crop: result.activityId, rev: result.board.rev, edited: result.board.updatedAt }
+  - call: boards.applyOps
+    params: { id: "${board}", ops: [{ op: set, id: "${place}", set: { y: 40 } }] }
+    save: { move: result.activityId, moved: result.board.updatedAt }
+  - call: items.trash
+    params: { ids: ["${going}"] }
+  - call: items.deleteForever
+    params: { ids: ["${going}"] }
+    expect: { result: { deleted: 1 } }
+  - call: boards.get
+    note: nobody edited the board, but it is not the same, so its rev rose and its date did not
+    params: { id: "${board}" }
+    expect:
+      result:
+        board: { nodeCount: 2, updatedAt: "${moved}", rev: { $not: "${rev}" } }
+        nodes:
+          - id: "${place}"
+            x: 30
+            y: 40
+            w: 400
+            h: 300
+            item: { $eq: { crop: { x: 0, y: 0, w: 1, h: 0.5 } } }
+          - { item: { itemId: "${staying}" } }
+        items: [{ id: "${staying}" }]
+  - call: history.undo
+    note: moving the place named no item, and neither did cropping it
+    params: { target: { kind: activity, id: "${move}" } }
+    expect: { result: { undone: ["${move}"] } }
+  - call: history.undo
+    params: { target: { kind: activity, id: "${crop}" } }
+    expect: { result: { undone: ["${crop}"] } }
+  - call: boards.get
+    params: { id: "${board}" }
+    expect: { result: { nodes: [{ id: "${place}", x: 0, y: 0, item: { $eq: {} } }, {}] } }
+  - call: history.undo
+    note: the board was made from the item
+    params: { target: { kind: activity, id: "${create}" } }
+    expect: { error: { code: CONFLICT, details: { reason: needs_deleted_item } } }
+  - call: history.list
+    params: { limit: 50 }
+    expect:
+      result:
+        activities:
+          {
+            $contains:
+              { id: "${create}", cannotUndo: needs_deleted_item, summary: { $absent: true } },
+          }
+  - call: boards.applyOps
+    as: agent
+    note: an empty place moves like any other, and a new one cannot be made
+    params: { id: "${board}", ops: [{ op: set, id: "${place}", set: { x: 7 } }] }
+    expect:
+      {
+        result:
+          { nodes: [{ id: "${place}", x: 7, item: { itemId: { $absent: true } } }], items: [] },
+      }
+  - call: boards.applyOps
+    params: { id: "${board}", ops: [{ op: add, node: { x: 0, y: 0, w: 9, h: 9, item: {} } }] }
+    expect: { error: { code: INVALID } }
+  - call: boards.applyOps
+    params: { id: "${board}", ops: [{ op: remove, id: "${place}" }] }
+    expect: { result: { removedIds: ["${place}"], board: { nodeCount: 1 } } }
+    save: { removal: result.activityId }
+  - call: history.undo
+    note: the empty place comes back as it was
+    params: { target: { kind: activity, id: "${removal}" } }
+    expect: { result: { undone: ["${removal}"] } }
+  - call: boards.get
+    params: { id: "${board}" }
+    expect: { result: { board: { nodeCount: 2 } } }

@@ -2,6 +2,7 @@ import { z } from "zod";
 import {
   ActivityID,
   BatchID,
+  BoardID,
   ClientID,
   ClientKind,
   CollectionID,
@@ -19,12 +20,17 @@ export const ActivityTouched = named(
     collectionIds: z.array(CollectionID).max(20),
     /** The tags it attached, detached, created, edited, renamed or deleted. */
     tagIds: z.array(TagID).max(20),
+    /**
+     * The boards it created, renamed, trashed, restored or changed anything on (contract 1.1.0).
+     * Absent when it touched none.
+     */
+    boardIds: z.array(BoardID).max(20).optional(),
     /** True when a list was cut at 20. */
     truncated: z.boolean(),
   }),
   {
     description:
-      "What a change touched, as ids: a client resolves the names it shows. Trashing or hiding an item does not touch the collections it is in.",
+      "What a change touched, as ids: a client resolves the names it shows. Trashing or hiding an item does not touch the collections or boards it is in, and putting an item on a board does not touch the item.",
   },
 );
 
@@ -107,14 +113,17 @@ export const Activity = named(
     undoneByClient: ClientStamp.optional(),
     /** How many items this activity deleted forever (items.deleteForever, items.emptyTrash, trash.expire). */
     deleted: z.int().nonnegative().optional(),
+    /** How many boards this activity deleted forever (boards.deleteForever, trash.expire). */
+    deletedBoards: z.int().nonnegative().optional(),
     /**
      * Set when history.undo cannot take this activity back, with the CONFLICT reason it answers.
-     * deleted_forever: it deleted items forever. needs_deleted_item: it changed an item that has
-     * since been deleted forever.
+     * deleted_forever: it deleted items or boards forever. needs_deleted_item: it changed an item,
+     * or put one on a board, that has since been deleted forever. needs_deleted_board: it changed
+     * a board that has.
      */
     cannotUndo: named(
       "ActivityCannotUndo",
-      z.enum(["deleted_forever", "needs_deleted_item"]),
+      z.enum(["deleted_forever", "needs_deleted_item", "needs_deleted_board"]),
     ).optional(),
   }),
 );

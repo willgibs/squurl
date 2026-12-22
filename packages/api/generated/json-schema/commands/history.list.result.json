@@ -30,6 +30,11 @@
           "minimum": 0,
           "type": "integer"
         },
+        "deletedBoards": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
         "id": {
           "$ref": "#/$defs/ActivityID"
         },
@@ -76,7 +81,8 @@
     "ActivityCannotUndo": {
       "enum": [
         "deleted_forever",
-        "needs_deleted_item"
+        "needs_deleted_item",
+        "needs_deleted_board"
       ],
       "type": "string"
     },
@@ -107,8 +113,15 @@
       "type": "object"
     },
     "ActivityTouched": {
-      "description": "What a change touched, as ids: a client resolves the names it shows. Trashing or hiding an item does not touch the collections it is in.",
+      "description": "What a change touched, as ids: a client resolves the names it shows. Trashing or hiding an item does not touch the collections or boards it is in, and putting an item on a board does not touch the item.",
       "properties": {
+        "boardIds": {
+          "items": {
+            "$ref": "#/$defs/BoardID"
+          },
+          "maxItems": 20,
+          "type": "array"
+        },
         "collectionIds": {
           "items": {
             "$ref": "#/$defs/CollectionID"
@@ -145,6 +158,12 @@
       "pattern": "^bat_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
       "type": "string",
       "x-id-prefix": "bat"
+    },
+    "BoardID": {
+      "description": "A board: \"brd_\" and a 26-character ULID.",
+      "pattern": "^brd_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "brd"
     },
     "ClientID": {
       "description": "A client of the core: \"cli_\" and a 26-character ULID.",

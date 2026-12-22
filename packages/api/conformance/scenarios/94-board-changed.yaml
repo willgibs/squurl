@@ -1,0 +1,107 @@
+name: board-changed
+description: >-
+  board.changed carries what a change did, so an open board follows without reading again: whole
+  things as they are now, and the revs that say whether one was missed.
+covers:
+  [boards.create, boards.applyOps, boards.update, boards.trash, items.deleteForever, history.undo]
+clients:
+  agent: { kind: agent, scopes: [read, canvas] }
+steps:
+  - call: items.add
+    params: { inputs: [{ kind: note, text: one }] }
+    save: { item: result.outcomes.0.id }
+  - call: boards.create
+    params: { name: Green Room, itemIds: ["${item}"] }
+    save:
+      {
+        board: result.board.id,
+        node: result.nodes.0.id,
+        rev0: result.board.rev,
+        create: result.activityId,
+      }
+  - await: board.changed
+    expect:
+      event:
+        boardId: "${board}"
+        board: { name: Green Room, nodeCount: 1, preview: { $absent: true } }
+        previousRev: 0
+        rev: "${rev0}"
+        activityId: "${create}"
+        nodes: [{ id: "${node}" }]
+        items: [{ id: "${item}" }]
+        truncated: false
+  - call: boards.applyOps
+    as: agent
+    params:
+      id: "${board}"
+      ops:
+        - {
+            op: add,
+            node:
+              {
+                id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4T,
+                x: 0,
+                y: -80,
+                w: 420,
+                h: 50,
+                text: { text: Green Room },
+              },
+          }
+        - { op: set, id: "${node}", set: { x: 40 } }
+        - { op: set, id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4T, set: { y: -90 } }
+    save: { change: result.activityId, rev1: result.board.rev }
+  - await: board.changed
+    note: each thing once, as it ended, in the order the agent first touched it
+    expect:
+      event:
+        boardId: "${board}"
+        previousRev: "${rev0}"
+        rev: "${rev1}"
+        activityId: "${change}"
+        clientId: { $type: string }
+        nodes: [{ id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4T, y: -90 }, { id: "${node}", x: 40 }]
+        removedIds: []
+  - call: history.undo
+    params: { target: { kind: activity, id: "${change}" } }
+    save: { undo: result.activityIds.0 }
+  - await: board.changed
+    expect:
+      event:
+        activityId: "${undo}"
+        previousRev: "${rev1}"
+        nodes: [{ id: "${node}", x: 0 }]
+        removedIds: [nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4T]
+    save: { rev2: event.rev }
+  - call: boards.update
+    params: { id: "${board}", name: Greens }
+  - await: board.changed
+    expect:
+      event:
+        { board: { name: Greens }, previousRev: "${rev2}", nodes: [], removedIds: [], items: [] }
+  - call: items.trash
+    params: { ids: ["${item}"] }
+  - call: items.deleteForever
+    params: { ids: ["${item}"] }
+    save: { deletion: result.activityId }
+  - await: board.changed
+    note: trashing the item was no change of the board, deleting it is
+    expect:
+      event:
+        activityId: "${deletion}"
+        nodes: [{ id: "${node}", item: { itemId: { $absent: true } } }]
+        items: []
+  - call: boards.trash
+    params: { ids: ["${board}"] }
+  - await: board.changed
+    expect: { event: { board: { trashedAt: { $type: string } }, nodes: [] } }
+  - call: boards.create
+    params: { name: Brief }
+    save: { brief: result.board.id, made: result.activityId }
+  - call: history.undo
+    params: { target: { kind: activity, id: "${made}" } }
+  - await: board.changed
+    note: the one for its making
+    expect: { event: { boardId: "${brief}", previousRev: 0, board: { name: Brief } } }
+  - await: board.changed
+    note: a board that is gone has no record
+    expect: { event: { boardId: "${brief}", board: { $absent: true } } }
