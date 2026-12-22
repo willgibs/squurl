@@ -17,8 +17,15 @@ struct BoardThing {
     var item: ItemID?
     var x, y, w, h, z: Double
     var data: String?
+    /// `data` was left out of the row because it is long.
+    var isLong = false
 
     static let columns = "id, parent_id, kind, item_id, x, y, w, h, z, data"
+    /// SQLite answers `octet_length` from a row's first bytes, without reading the value.
+    static let columnsWithoutLongWords = """
+        id, parent_id, kind, item_id, x, y, w, h, z, \
+        CASE WHEN octet_length(data) <= 2000 THEN data END, octet_length(data) > 2000
+        """
 
     /// From a row whose first columns are `columns`, read by position: by name costs a search each.
     init(_ row: Row) {
@@ -28,6 +35,7 @@ struct BoardThing {
         item = (row[3] as String?).map(ItemID.init(unchecked:))
         (x, y, w, h, z) = (row[4], row[5], row[6], row[7], row[8])
         data = row[9]
+        if row.count > 10 { isLong = row[10] ?? false }
     }
 
     var isFrame: Bool { kind == Kind.frame.rawValue }

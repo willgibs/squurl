@@ -61,9 +61,9 @@ extension LibraryStore {
             var boards: [API.Board] = []
             var shown: [API.BoardNode] = []
             for row in rows {
-                let things = try Self.things(db, on: row["id"])
+                let things = try Self.things(db, on: row["id"], leavingLongWords: true)
                 var board = Self.boardView(row, extent: Self.extent(things))
-                let preview = Self.preview(things)
+                let preview = try Self.preview(things) { try Self.data(db, of: $0) }
                 shown += preview
                 board.preview = preview
                 boards.append(board)
@@ -87,14 +87,25 @@ extension LibraryStore {
         }
     }
 
-    static func things(_ db: Database, on board: String) throws -> [BoardThing] {
+    /// Everything on a board, in no order. Leaving long words, a text that would take pages to read
+    /// comes without them (`isLong`): a board holds thousands of texts and its cover shows sixty.
+    static func things(_ db: Database, on board: String, leavingLongWords: Bool = false) throws
+        -> [BoardThing]
+    {
+        let columns = leavingLongWords ? BoardThing.columnsWithoutLongWords : BoardThing.columns
         let rows = try Row.fetchCursor(
-            db.cachedStatement(
-                sql: "SELECT \(BoardThing.columns) FROM board_nodes WHERE board_id = ?"),
+            db.cachedStatement(sql: "SELECT \(columns) FROM board_nodes WHERE board_id = ?"),
             arguments: [board])
         var things: [BoardThing] = []
         while let row = try rows.next() { things.append(BoardThing(row)) }
         return things
+    }
+
+    /// What a thing is, whole.
+    private static func data(_ db: Database, of id: NodeID) throws -> String? {
+        try String.fetchOne(
+            db.cachedStatement(sql: "SELECT data FROM board_nodes WHERE id = ?"),
+            arguments: [id.rawValue])
     }
 
     /// How many things are on a board, and the box around them.
@@ -146,8 +157,10 @@ extension LibraryStore {
     static let previewWords = 500
 
     /// What a board's cover is drawn from: its largest things (of equal ones the further back), in
-    /// paint order.
-    static func preview(_ things: [BoardThing]) -> [API.BoardNode] {
+    /// paint order. `data` reads what `things` left out.
+    static func preview(_ things: [BoardThing], data: (NodeID) throws -> String?) rethrows
+        -> [API.BoardNode]
+    {
         let most = API.Limits.boardPreviewMax
         let ordered = inPaintOrder(things, id: \.id, z: \.z, frame: \.frame)
         var chosen = Array(ordered.indices)
@@ -156,8 +169,10 @@ extension LibraryStore {
             chosen.sort { areas[$0] != areas[$1] ? areas[$0] > areas[$1] : $0 < $1 }
             chosen = chosen.prefix(most).sorted()
         }
-        return chosen.map { index in
-            var node = ordered[index].node()
+        return try chosen.map { index in
+            var thing = ordered[index]
+            if thing.isLong { thing.data = try data(thing.id) }
+            var node = thing.node()
             if let text = node.text?.text, text.unicodeScalars.count > previewWords {
                 node.text?.text = String(
                     String.UnicodeScalarView(text.unicodeScalars.prefix(previewWords)))
