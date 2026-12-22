@@ -113,7 +113,9 @@ struct ToolError: Error, Sendable {
             "The board ends before there is room for \(what) on that side. Choose another side, or put it beside something else."
         return ToolError(
             sentence: Sentence.notApplied, code: "CONFLICT", message: message,
-            details: ["reason": "board_full"],
+            details: [
+                "reason": "board_full", "limit": .double(API.Limits.boardCoordMax),
+            ],
             issues: [["path": .string(path), "message": .string(message)]])
     }
 

@@ -538,6 +538,7 @@ import Testing
             ])
         let error = try #require(refused.structured["error"])
         #expect(error["details"]?["reason"] == "board_full", "\(error)")
+        #expect(error["details"]?["limit"] == 1_000_000)
         let path = error["issues"]?.array?.first?["path"]?.string ?? ""
         #expect(path.hasPrefix("$.words["), "\(path)")
         #expect(error["message"]?.string?.contains("words[") == true)
