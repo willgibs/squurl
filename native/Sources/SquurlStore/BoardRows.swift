@@ -62,6 +62,20 @@ struct BoardThing {
         return node
     }
 
+    /// How many characters (code points) the words of a row have: 0 for all but a text.
+    static func words(in row: SQLRow) -> Int {
+        guard case .text(Kind.text.rawValue)? = row["kind"], case .text(let data)? = row["data"]
+        else { return 0 }
+        return words(in: data)
+    }
+
+    /// The same for the `data` of a text.
+    static func words(in data: String) -> Int {
+        struct Words: Decodable { let text: String }
+        let words = try? JSONDecoder().decode(Words.self, from: Data(data.utf8))
+        return words?.text.unicodeScalars.count ?? 0
+    }
+
     /// The `kind` and `data` columns of a thing; nil for a kind this build does not know.
     static func content(of node: API.BoardNode) throws -> (kind: Kind, data: String?)? {
         func json(_ value: some Encodable) throws -> String {

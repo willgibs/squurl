@@ -114,7 +114,8 @@ struct ToolError: Error, Sendable {
         return ToolError(
             sentence: Sentence.notApplied, code: "CONFLICT", message: message,
             details: [
-                "reason": "board_full", "limit": .double(API.Limits.boardCoordMax),
+                "reason": "board_full", "of": "place",
+                "limit": .double(API.Limits.boardCoordMax),
             ],
             issues: [["path": .string(path), "message": .string(message)]])
     }

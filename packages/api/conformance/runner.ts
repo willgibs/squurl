@@ -281,8 +281,11 @@ export function interpolate(value: unknown, vars: Vars): unknown {
       for (let i = 0; i < Number(o.$nest); i++) nested = o.objects ? { a: nested } : [nested];
       return nested;
     }
-    // { $long: n }: a text of n characters.
-    if ("$long" in o) return "x".repeat(Number(o.$long));
+    if ("$long" in o) {
+      // { $long: n, of?: text }: a text of n characters (code points), "x" or `of` over and over.
+      const of = [...String(interpolate(o.of ?? "x", vars))];
+      return Array.from({ length: Number(o.$long) }, (_, i) => of[i % of.length]).join("");
+    }
     if ("$json" in o) {
       // { $json: text }: what the JSON text says, for what YAML cannot write (half of a
       // surrogate pair).

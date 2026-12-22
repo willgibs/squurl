@@ -518,6 +518,7 @@ export class SwiftEmitter {
       boardNodesMax: number;
       boardCoordMax: number;
       boardTextMax: number;
+      boardWordsMax: number;
       boardPreviewMax: number;
       boardEventNodesMax: number;
       boardBytesAtOnce: number;
@@ -571,6 +572,8 @@ export class SwiftEmitter {
       `    public static let boardCoordMax: Double = ${limits.boardCoordMax}`,
       "    /// The most code points in one text on a board (BOARD_TEXT_MAX).",
       `    public static let boardTextMax = ${limits.boardTextMax}`,
+      "    /// The most code points in all the texts of one board together (BOARD_WORDS_MAX).",
+      `    public static let boardWordsMax = ${limits.boardWordsMax}`,
       "    /// The most things a board's preview holds (BOARD_PREVIEW_MAX).",
       `    public static let boardPreviewMax = ${limits.boardPreviewMax}`,
       "    /// The most things a board.changed event carries (BOARD_EVENT_NODES_MAX).",

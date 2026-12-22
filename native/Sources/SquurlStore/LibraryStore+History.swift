@@ -262,6 +262,7 @@ extension LibraryStore {
         do {
             return try await pool.write { [self] db in
                 var created: [UndoStep] = []
+                var grown: [String: BoardGrowth] = [:]
                 let rows = try targets(db)
                 for row in rows where row["read_calls"] as Int? == nil {
                     if let command = try Self.commandUndone(db, row) { try allows(command) }
@@ -295,7 +296,9 @@ extension LibraryStore {
                         try tx.apply(Self.withDigestOfItsFile(op, db, package))
                     }
                     guard !tx.isEmpty else { continue }
-                    try Self.checkRoom(db, on: tx.boards)
+                    for track in tx.boards.all {
+                        grown[track.id, default: BoardGrowth()] += track.grown
+                    }
                     try Self.requeueRestoredItems(db, inverse: inverse)
                     // Marked through the write path, so the flip is in the feed and in this
                     // undo's inverse: undoing the undo (a redo) clears it again, and the
@@ -316,6 +319,10 @@ extension LibraryStore {
                             tx.activityID.rawValue,
                         ])
                     created.append(UndoStep(undone: target, activity: tx.activityID))
+                }
+                // Once all of a batch is undone: what one step adds, the next may take away.
+                for (board, grown) in grown {
+                    try Self.checkRoom(db, grown, on: board)
                 }
                 return created
             }

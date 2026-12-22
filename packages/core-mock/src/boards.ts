@@ -1,6 +1,11 @@
 // Boards' commands in the mock (packages/api/README.md, "Boards"). The layout is the contract's own
 // (@squurl/api/board-layout); what a row change means for a board is in board-rows.ts.
-import { BOARD_COORD_MAX, BOARD_NODES_MAX, BOARD_PICTURE_MAX_SIDE } from "@squurl/api";
+import {
+  BOARD_COORD_MAX,
+  BOARD_NODES_MAX,
+  BOARD_PICTURE_MAX_SIDE,
+  BOARD_WORDS_MAX,
+} from "@squurl/api";
 import {
   BOARD_GAP_DEFAULT,
   boundsOf,
@@ -105,6 +110,7 @@ function onBoard(boxes: readonly LayoutBox[], op?: number): void {
   throw new MockError("CONFLICT", "there is no room on the board there", {
     reason: "board_full",
     ...(op !== undefined ? { op } : {}),
+    of: "place",
     limit: BOARD_COORD_MAX,
   });
 }
@@ -208,6 +214,7 @@ function applyOps(lib: MockLibrary, tx: Tx, id: BoardID, ops: readonly BoardOp[]
         throw new MockError("CONFLICT", `a board holds at most ${BOARD_NODES_MAX} things`, {
           reason: "board_full",
           op: i,
+          of: "things",
           limit: BOARD_NODES_MAX,
         });
       }
@@ -369,8 +376,42 @@ function full(count: number): void {
   if (count > BOARD_NODES_MAX) {
     throw new MockError("CONFLICT", `a board holds at most ${BOARD_NODES_MAX} things`, {
       reason: "board_full",
+      of: "things",
       limit: BOARD_NODES_MAX,
     });
+  }
+}
+
+const wordsOf = (n: BoardNodeRow | undefined): number => (n?.text ? [...n.text.text].length : 0);
+
+/**
+ * Refuses a change that leaves more on a board than it holds. A board can have more already, from
+ * another version: a change that adds nothing to it is never refused.
+ */
+export function checkRoom(lib: MockLibrary, ops: readonly RowOp[]): void {
+  const grown = new Map<BoardID, { things: number; words: number }>();
+  for (const op of ops) {
+    if (op.entity !== "board_node") continue;
+    const [before, after] = [op.before, op.after] as (BoardNodeRow | undefined)[];
+    const id = (after ?? before)?.boardId;
+    if (!id) continue;
+    const by = grown.get(id) ?? { things: 0, words: 0 };
+    by.things += (after ? 1 : 0) - (before ? 1 : 0);
+    by.words += wordsOf(after) - wordsOf(before);
+    grown.set(id, by);
+  }
+  for (const [id, by] of grown) {
+    if (by.things <= 0 && by.words <= 0) continue;
+    const things = [...lib.tables.board_node.values()].filter((n) => n.boardId === id);
+    if (by.things > 0) full(things.length);
+    if (by.words <= 0) continue;
+    const total = things.reduce((sum, n) => sum + wordsOf(n), 0);
+    if (total <= BOARD_WORDS_MAX) continue;
+    throw new MockError(
+      "CONFLICT",
+      `the texts of a board hold at most ${BOARD_WORDS_MAX} characters together`,
+      { reason: "board_full", of: "words", limit: BOARD_WORDS_MAX },
+    );
   }
 }
 
@@ -391,6 +432,7 @@ function changed(
   const { activityId } = ctx.write(say(row.name), (tx) => {
     body(tx);
     tx.dropUnchanged("board_node");
+    checkRoom(ctx.lib, tx.ops);
     if (tx.ops.length > 0) touch(tx, id);
     ops = tx.ops;
   });

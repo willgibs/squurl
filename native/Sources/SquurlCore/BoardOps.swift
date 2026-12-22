@@ -25,7 +25,7 @@ enum BoardOps {
         let most = API.Limits.boardNodesMax
         return conflict(
             "board_full", "a board holds at most \(most) things",
-            limit(Double(most), op: op))
+            limit(Double(most), of: "things", op: op))
     }
 
     /// Refuses a place or a size the core worked out that the contract cannot say.
@@ -33,11 +33,14 @@ enum BoardOps {
         let most = API.Limits.boardCoordMax
         if values.allSatisfy({ abs($0) <= most }) { return }
         throw conflict(
-            "board_full", "there is no room on the board there", limit(most, op: op))
+            "board_full", "there is no room on the board there",
+            limit(most, of: "place", op: op))
     }
 
-    private static func limit(_ limit: Double, op: Int?) -> [String: API.JSONValue] {
-        var details: [String: API.JSONValue] = ["limit": .number(limit)]
+    private static func limit(_ limit: Double, of what: String, op: Int?)
+        -> [String: API.JSONValue]
+    {
+        var details: [String: API.JSONValue] = ["of": .string(what), "limit": .number(limit)]
         if let op { details["op"] = .number(Double(op)) }
         return details
     }

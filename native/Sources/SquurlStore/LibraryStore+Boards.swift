@@ -315,16 +315,46 @@ extension LibraryStore {
         }
     }
 
-    /// Refuses an undo that would leave more on a board than it holds.
-    static func checkRoom(_ db: Database, on boards: BoardTracks) throws {
-        for track in boards.all where !track.isGone && !track.things.isEmpty {
+    /// Refuses a change that would leave more on a board than it holds. A board can have more
+    /// already, from another version: a change that adds nothing to it is never refused.
+    static func checkRoom(_ db: Database, _ grown: BoardGrowth, on board: String) throws {
+        if grown.things > 0 {
             let count = try Int.fetchOne(
                 db.cachedStatement(sql: "SELECT COUNT(*) FROM board_nodes WHERE board_id = ?"),
-                arguments: [track.id])
+                arguments: [board])
             if let count, count > API.Limits.boardNodesMax {
                 throw StoreError.boardFull(API.Limits.boardNodesMax)
             }
         }
+        if grown.words > 0, try !hasRoomForWords(db, on: board) {
+            throw StoreError.boardFullOfWords(API.Limits.boardWordsMax)
+        }
+    }
+
+    /// Whether the texts of a board have no more characters together than it holds.
+    private static func hasRoomForWords(_ db: Database, on board: String) throws -> Bool {
+        let most = API.Limits.boardWordsMax
+        // No text has more characters than bytes, and SQLite knows the bytes without reading them:
+        // nearly every board ends here.
+        let bytes = try Int.fetchOne(
+            db.cachedStatement(
+                sql: """
+                    SELECT coalesce(sum(octet_length(data)), 0) FROM board_nodes
+                    WHERE board_id = ? AND kind = 'text'
+                    """), arguments: [board])
+        if let bytes, bytes <= most { return true }
+        var words = 0
+        let texts = try String.fetchCursor(
+            db.cachedStatement(
+                sql: """
+                    SELECT data FROM board_nodes
+                    WHERE board_id = ? AND kind = 'text' AND data IS NOT NULL
+                    """), arguments: [board])
+        while let data = try texts.next() {
+            words += BoardThing.words(in: data)
+            if words > most { return false }
+        }
+        return true
     }
 
     // MARK: The board itself

@@ -398,6 +398,9 @@ extension LibraryStore {
                     now: now.millis)
                 tx.answersWithBoards = true
                 let result = try body(&tx)
+                for track in tx.boards.all {
+                    try Self.checkRoom(db, track.grown, on: track.id)
+                }
                 try record(db, &tx, kind: kind, context: context)
                 return (result, tx.boardChanges, tx.isEmpty ? nil : tx.activityID)
             }

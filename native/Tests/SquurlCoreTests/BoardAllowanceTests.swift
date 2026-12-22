@@ -48,25 +48,45 @@ import Testing
                 scopes: kind == .app ? Harness.allScopes : [.read, .organize, .canvas])
         }
 
-        /// Writes texts of 10,000 characters: 100 of them keep a little over a megabyte.
-        func write(_ hundreds: Int, on board: String) async throws -> Reply {
-            let text = String(repeating: "x", count: 10_000)
-            return try await session().send(
+        /// The texts of each board, and the character they were last written with.
+        private var texts: [String: [String]] = [:]
+        private var letter: UInt32 = 0x4E00
+
+        /// Writes other words over some of a board's texts, which is as full of them as it can be.
+        /// 10,000 characters of three bytes are kept once as they were and twice as they are (to do
+        /// again, and to tell on an undo whether someone changed them since), so 100 texts keep a
+        /// little over nine megabytes.
+        func write(_ megabytes: Int, on board: String) async throws -> Reply {
+            // Never the same twice: words written over themselves change nothing and cost nothing.
+            letter += 1
+            let text = String(
+                repeating: Character(try #require(UnicodeScalar(letter))), count: 10_000)
+            let some = try #require(texts[board]).prefix((megabytes * 100 + 8) / 9)
+            let reply = try await session().send(
                 "boards.applyOps",
                 [
                     "id": board,
-                    "ops": (0..<hundreds * 100).map { _ in
-                        [
-                            "op": "add",
-                            "node": ["x": 0, "y": 0, "w": 10, "h": 10, "text": ["text": text]],
-                        ] as [String: Any]
+                    "ops": some.map {
+                        ["op": "set", "id": $0, "set": ["text": ["text": text]]] as [String: Any]
                     },
                 ])
+            #expect(!reply.ok || reply.result["activityId"] is String, "it wrote nothing")
+            return reply
         }
 
+        /// A full board, made by the person: nothing of the agent's is spent on it.
         func board() async throws -> String {
-            let made = try await session().send("boards.create", ["name": "Large"])
-            return try #require((made.result["board"] as? [String: Any])?["id"] as? String)
+            let person = try await session(.app)
+            let made = try await person.send("boards.create", ["name": "Large"])
+            let id = try #require((made.result["board"] as? [String: Any])?["id"] as? String)
+            let text = String(repeating: "う", count: 10_000)
+            let node: [String: Any] = ["x": 0, "y": 0, "w": 10, "h": 10, "text": ["text": text]]
+            let filled = try await person.send(
+                "boards.applyOps",
+                ["id": id, "ops": Array(repeating: ["op": "add", "node": node], count: 100)])
+            let nodes = try #require(filled.result["nodes"] as? [[String: Any]])
+            texts[id] = nodes.compactMap { $0["id"] as? String }
+            return id
         }
     }
 

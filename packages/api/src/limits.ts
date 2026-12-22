@@ -212,6 +212,11 @@ export const BOARD_NODES_MAX = 5000;
 export const BOARD_COORD_MAX = 1_000_000;
 /** The most characters (code points) in one text on a board. */
 export const BOARD_TEXT_MAX = 10_000;
+/**
+ * The most characters (code points) in all the texts of one board together. With this a change to
+ * a whole board always fits in one request, and what is kept of it for undo stays in the megabytes.
+ */
+export const BOARD_WORDS_MAX = 1_000_000;
 /** The most things a board's preview holds: past it, those nearest the top left corner. */
 export const BOARD_PREVIEW_MAX = 60;
 /** The most things a board.changed event carries; past it, `truncated` says to read the board. */
