@@ -176,7 +176,10 @@ describe("RecordCache invalidation", () => {
       cache.invalidate([1]);
       cache.request([1]);
       expect(cache.get(1)).toEqual({ v: was });
+      // What acts on it is not given what it was.
+      expect(cache.current(1)).toBeUndefined();
       await answer();
+      expect(cache.current(1)).toEqual(next === null ? undefined : { v: next });
     }
     expect(cache.get(1)).toBeUndefined();
     expect(cache.batches).toBe(3);

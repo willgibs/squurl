@@ -13,8 +13,8 @@ export interface GridSelection {
   idsIn(selection: Selection<ItemID>): ItemID[];
   clear(): void;
   /**
-   * The records of some saves: the grid's, and the rest read from the core (`items.get`, whose
-   * limit the caller keeps). A save that cannot be read is left out of the map, and a read that
+   * The records of some saves: the grid's, and those it lacks or that have changed since read from
+   * the core (`items.get`, whose limit the caller keeps). A save that cannot be read is left out of the map, and a read that
    * fails is handed to `failed`.
    */
   records(
@@ -50,7 +50,7 @@ export function useSelection(
       const out = new Map<ItemID, Item>();
       const missing: ItemID[] = [];
       for (const id of of) {
-        const r = cached?.get(id);
+        const r = cached?.current(id);
         if (r) out.set(id, r);
         else missing.push(id);
       }
