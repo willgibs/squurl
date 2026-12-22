@@ -1335,6 +1335,8 @@ export class BoardView {
   }
 
   #onLost = (e: PointerEvent): void => {
+    // Said late, of a capture before this one: the pointer is held again by now.
+    if (e.type === "lostpointercapture" && this.root.hasPointerCapture(e.pointerId)) return;
     if (this.#press?.pointer === e.pointerId || this.#pointer === e.pointerId) this.#cancel();
   };
 
