@@ -1,25 +1,26 @@
-// A save without a picture shows what it is (lane KC1): a note its own words, a link its title
-// and site, a file or a frameless video its name and type, as quiet text on the card's ground;
-// a save whose file is missing its name and that it is missing (lane CD1).
+// A save without a picture is set as type (lane KC1, whole-app round 1): a note is its own words,
+// large when they are few; a link is its address, the site in ink and the path quiet, or its title
+// over its site; a file or a frameless video leads with its extension. A save whose file is missing
+// is set as a file and says that it is missing (lane CD1).
 // Every outside text passes the shared cleaner first; the words are only ever text, never markup.
 import type { Item, ItemKind } from "@squurl/api/types";
 import { keptAsFile } from "@squurl/data";
 import { cleanUntrustedText, Icon } from "@squurl/ui";
-import { FileQuestion } from "lucide-react";
-import type { CSSProperties, ReactElement } from "react";
+import { ArrowUpRight, FileQuestion } from "lucide-react";
+import { type CSSProperties, Fragment, type ReactElement } from "react";
 import type { GridWords } from "../grid/index.ts";
-import { middle, siteOf } from "./address.ts";
-import { byteWords, kindWords } from "./details.ts";
-import { KIND_ICONS } from "./kindIcons.ts";
+import { addressParts, middle, siteOf } from "./address.ts";
+import { byteWords, typeWord } from "./details.ts";
 import { cleanName, itemLabel, itemName } from "./labels.ts";
 import { CARD_FILE_MISSING } from "./messages.ts";
 import type { CardSize } from "./views.ts";
 
 /** What a card without a picture says, worked out once per record. */
 export type CardText =
-  | { kind: "note"; title: string; text: string }
-  | { kind: "link"; glyph: ItemKind; title: string; site: string }
-  | { kind: "file"; glyph: ItemKind; name: string; meta: string };
+  | { kind: "note"; title: string; text: string; amount: number }
+  /** `title` is empty on a link known by its address alone; `foot` is its site, or what it is. */
+  | { kind: "link"; title: string; url: string; foot: string }
+  | { kind: "file"; lead: string; name: string; meta: string };
 
 /** The kinds that show words when they have no picture; a note always does. */
 const FALLBACK: ReadonlySet<ItemKind> = new Set(["url", "post", "file", "video"]);
@@ -54,222 +55,429 @@ function compute(item: Item): CardText | null {
     while (lines.length > 0 && lines[lines.length - 1] === "") lines.pop();
     const title = cleanName(item.title);
     const text = lines.join("\n");
-    return { kind: "note", title, text: text || title ? text : itemLabel(item) };
+    const amount = item.textAmount ?? 0;
+    // A title alone is the note's words.
+    if (!text) return { kind: "note", title: "", text: title || itemLabel(item), amount };
+    return { kind: "note", title, text, amount };
   }
   if (!FALLBACK.has(item.kind)) return null;
   if (item.kind === "url" || item.kind === "post") {
     const url = item.url ?? "";
-    const title = itemName(item) || itemLabel(item);
-    return { kind: "link", glyph: item.kind, title, site: url ? siteOf(url) : "" };
+    const kind = item.kind === "url" ? "Link" : "Post";
+    const title = cleanName(item.title, NAME_MAX) || (url ? "" : itemName(item) || itemLabel(item));
+    return { kind: "link", title, url, foot: (title && url ? siteOf(url) : "") || kind };
   }
   return fileText(item);
 }
 
-/** A save kept as a file, by its name, kind, type and size (a missing picture's card too). */
+/** Longer than any title the schema allows (500). */
+const NAME_MAX = 1000;
+
+/** A save kept as a file, by its type, name and size (a missing picture's card too). */
 function fileText(item: Item): CardText {
   // Whole here (not `fileWords`, which cuts its end): the card cuts the middle, to its width.
   const name = itemName(item) || itemLabel(item);
-  const meta = [kindWords(item), item.byteSize !== undefined ? byteWords(item.byteSize) : ""];
-  return { kind: "file", glyph: item.kind, name, meta: meta.filter(Boolean).join(" · ") };
+  const kind = item.kind === "video" ? "Video" : item.kind === "file" ? "" : "Image";
+  const size = item.byteSize !== undefined ? byteWords(item.byteSize) : "";
+  const ext = /\.([A-Za-z0-9]{1,8})$/.exec(item.fileName ?? "")?.[1];
+  const lead = ext?.toUpperCase() || typeWord(item) || "File";
+  return { kind: "file", lead, name, meta: [kind, size].filter(Boolean).join(" · ") || "File" };
 }
 
 /** A card's name in one line: the title, else the address, else the file name, else the note. */
 export function oneLine(t: CardText): string {
   if (t.kind === "note") return t.title || (t.text.split("\n", 1)[0] ?? "");
-  return t.kind === "link" ? t.title : t.name;
+  return t.kind === "link" ? t.title || addressParts(t.url).join("/") : t.name;
 }
 
-const PAD = 10;
-/** Room kept at a card's bottom for a caption or the missing mark: 10 + 28 + 10. */
+/** Room kept at a card's bottom for a caption: 10 + 28 + 10. */
 const CLEAR = 48;
-/** The glyph's row at a card's top, and the least room between it and the words at the foot. */
-const GLYPH = 20;
-const GLYPH_GAP = 8;
-/** The gap over a meta line. */
-const META_GAP = 4;
 
-/**
- * A card's type by its size (lane LF2): the words 13 / 14 / 16 px at about 1.5 lines, the meta
- * line in the same ratio to them as the caption is to the body (12 to 13). Given to the words as
- * custom properties, so the lines counted here are the lines drawn.
- */
-const TYPE: Record<CardSize, { size: number; line: number; meta: number; metaLine: number }> = {
-  small: { size: 13, line: 20, meta: 12, metaLine: 16 },
-  medium: { size: 14, line: 21, meta: 13, metaLine: 17 },
-  large: { size: 16, line: 24, meta: 15, metaLine: 20 },
-};
-const typeStyle = (size: CardSize): CSSProperties => {
-  const t = TYPE[size];
-  return {
-    "--sq-card-words-size": `${t.size}px`,
-    "--sq-card-words-line": `${t.line}px`,
-    "--sq-card-words-meta-size": `${t.meta}px`,
-    "--sq-card-words-meta-line": `${t.metaLine}px`,
-  } as CSSProperties;
-};
-/** A meta line and the gap over it. */
-const metaOf = (size: CardSize): number => TYPE[size].metaLine + META_GAP;
-
-/** Whole lines `line` px high that fit a card `h` high below `used` px of other words. */
-export function linesFor(h: number, clear: boolean, used = 0, line = TYPE.small.line): number {
-  return Math.max(1, Math.floor((h - PAD - (clear ? CLEAR : PAD) - used) / line));
+interface Type {
+  /** The card's inset, at its sides and at its top and bottom. */
+  x: number;
+  y: number;
+  /** Running words, a note's. */
+  size: number;
+  line: number;
+  /** A few words, set large: a short note, a link's address or title. */
+  big: number;
+  bigLine: number;
+  /** A longer address or title, still a headline. */
+  mid: number;
+  midLine: number;
+  /** A file's extension. */
+  lead: number;
+  leadLine: number;
+  /** A file's name. */
+  name: number;
+  nameLine: number;
+  /** The quiet line at the foot. */
+  meta: number;
+  metaLine: number;
 }
 
 /**
- * The least of a cut note's next line that shows under its whole lines, fading out, as a share of
- * a line (lane NS1): less, and the line's tops read as clipped rather than fading.
+ * A card's type by its size (lane LF2). Given to the words as custom properties, so the lines
+ * counted here are the lines drawn.
  */
-const FADE_MIN = 0.7;
+const TYPE: Record<CardSize, Type> = {
+  small: {
+    x: 13,
+    y: 12,
+    size: 13,
+    line: 20,
+    big: 16,
+    bigLine: 21,
+    mid: 13,
+    midLine: 18,
+    lead: 22,
+    leadLine: 26,
+    name: 13,
+    nameLine: 17,
+    meta: 12,
+    metaLine: 16,
+  },
+  medium: {
+    x: 16,
+    y: 14,
+    size: 14,
+    line: 21,
+    big: 19,
+    bigLine: 25,
+    mid: 15,
+    midLine: 20,
+    lead: 28,
+    leadLine: 32,
+    name: 13,
+    nameLine: 18,
+    meta: 12,
+    metaLine: 16,
+  },
+  large: {
+    x: 20,
+    y: 18,
+    size: 16,
+    line: 24,
+    big: 24,
+    bigLine: 31,
+    mid: 18,
+    midLine: 24,
+    lead: 36,
+    leadLine: 40,
+    name: 15,
+    nameLine: 20,
+    meta: 14,
+    metaLine: 19,
+  },
+};
+
+const px = (n: number) => `${n}px`;
+const styles = Object.fromEntries(
+  (Object.keys(TYPE) as CardSize[]).map((size) => {
+    const t = TYPE[size];
+    const vars: Record<string, string> = { "--sq-card-inset": `${t.y}px ${t.x}px` };
+    for (const role of ["size", "big", "mid", "lead", "name", "meta"] as const) {
+      const line = role === "size" ? t.line : t[`${role}Line`];
+      vars[`--sq-card-${role}`] = `${t[role]}px / ${line}px var(--sq-font-ui)`;
+    }
+    return [size, vars as CSSProperties];
+  }),
+) as Record<CardSize, CSSProperties>;
+
+// ------------------------------------------------------------------ a note
+
+/** What one line break adds to a note's `textAmount`; the rest is ems. */
+const AMOUNT_BREAK = 1000;
+/** Up to so many ems (about a sentence) in up to three lines of its own, a note is set large. */
+const BIG_EMS = 30;
+const BIG_BREAKS = 2;
+/** The most lines a note's card is tall enough for; longer, its last ones fade out. */
+const NOTE_LINES = 12;
+/** What a line loses, in ems, to the word that did not fit on it. */
+const LOST = 1.5;
+
+/** A few words: set large. */
+export function isBigNote(amount: number): boolean {
+  return amount % AMOUNT_BREAK <= BIG_EMS && amount <= BIG_BREAKS * AMOUNT_BREAK + BIG_EMS;
+}
 
 /**
- * A note's words in a card `h` high below `used` px of other words (lane NS1): the whole `lines`
- * that fit, and under them room, into the card's bottom inset, where words past them fade out. A
- * note that fits ends above that room, so only a note longer than its card shows its next line
- * fading, and none ends in an ellipsis. `height` is the words' box: the lines and that room.
+ * How many lines a note takes in a card `w` px wide, from how much text it holds and nothing else:
+ * the grid never measures text to lay out. Checked against WebKit at every card width over some
+ * 10,000 cases, texts in five scripts and lists of short and long lines: the lines it takes or one
+ * more in 97 of 100, one too few in 2.
+ */
+export function noteLines(amount: number, w: number, size: CardSize): number {
+  const t = TYPE[size];
+  const ems = amount % AMOUNT_BREAK;
+  const breaks = Math.floor(amount / AMOUNT_BREAK);
+  const measure = (w - 2 * t.x) / (isBigNote(amount) ? t.big : t.size);
+  if (breaks === 0 && ems * 1.02 <= measure) return 1;
+  const line = Math.max(4, measure - LOST);
+  // Its own lines are about as long as each other; each takes one, or its length and the half a
+  // line its last one leaves empty.
+  const own = breaks + 1;
+  const lines = breaks === 0 ? ems / line + 0.05 : own * Math.max(1, ems / own / line + 0.5);
+  return Math.min(NOTE_LINES, Math.max(1, Math.ceil(lines)));
+}
+
+type TextHeight = (amount: number, w: number) => number;
+const heights = new Map<string, TextHeight>();
+
+/**
+ * The height of a note's card for a card size (`clear`: its bottom is kept free for a caption), as
+ * the grid's `textHeight`. One function per answer, so the grid sees a change only when it is one.
+ */
+export function noteHeightOf(size: CardSize, clear: boolean): TextHeight {
+  const key = `${size}:${clear}`;
+  let of = heights.get(key);
+  if (!of) {
+    const t = TYPE[size];
+    of = (amount, w) => {
+      const line = isBigNote(amount) ? t.bigLine : t.line;
+      // One word still gets a card, not a strip.
+      return t.y + Math.max(2, noteLines(amount, w, size)) * line + (clear ? CLEAR : t.y);
+    };
+    heights.set(key, of);
+  }
+  return of;
+}
+
+/**
+ * A note's words in a card `h` high (lane NS1): the whole `lines` that fit under `used` others, and
+ * the `fade` under them, in the card's bottom inset, where words past them go. A note that fits
+ * ends above it, so only a longer one shows its next line fading, and none ends in an ellipsis.
  */
 export function noteBox(
   h: number,
   clear: boolean,
+  size: CardSize,
+  big: boolean,
   used = 0,
-  line = TYPE.small.line,
-): { lines: number; height: number } {
-  const room = h - (clear ? CLEAR : PAD) - used;
-  const lines = Math.max(1, Math.floor((room - Math.ceil(FADE_MIN * line)) / line));
-  return { lines, height: lines * line + Math.max(0, Math.min(line, room - lines * line)) };
+): { lines: number; solid: number; height: number } {
+  const t = TYPE[size];
+  const line = big ? t.bigLine : t.line;
+  const fits = Math.floor((h - t.y - (clear ? CLEAR : t.y)) / line) - used;
+  const lines = Math.max(1, fits);
+  // Over a caption the words stop 10 px sooner than the clear room does.
+  return { lines, solid: lines * line, height: lines * line + (clear ? 10 : t.y) };
+}
+
+// ------------------------------------------------------- a link and a file
+
+const NARROW = /[ !'(),\-./:;I[\]fijlrt|]/;
+/** Capitals, the widest letters, and what is not Latin, Greek, Cyrillic, Hebrew or Arabic. */
+const WIDE = /[A-Z%@mw]|[\u0900-\u{10ffff}]/u;
+
+/** About how wide `text` is set in one line of the interface's semibold, in ems. */
+function widthOf(text: string): number {
+  let ems = 0;
+  for (const c of text) ems += NARROW.test(c) ? 0.33 : WIDE.test(c) ? 0.8 : 0.61;
+  return ems;
+}
+
+/** About how many lines the pieces take in `width` ems; a line breaks only between two of them. */
+function linesOf(pieces: readonly string[], width: number): number {
+  let lines = 1;
+  let at = 0;
+  // A little less than the line, so an estimate errs toward one line too many.
+  const measure = width * 0.94;
+  for (const piece of pieces) {
+    const w = widthOf(piece);
+    // The space that ends a line hangs past it.
+    if (at > 0 && at + widthOf(piece.trimEnd()) > measure) {
+      lines++;
+      at = 0;
+    }
+    at += w;
+    // A piece longer than a line breaks anywhere.
+    while (at > measure) {
+      lines++;
+      at -= measure;
+    }
+  }
+  return lines;
+}
+
+/** Where words may break: after a space. */
+const words = (text: string) => text.split(/(?<= )/);
+/** Where an address may break: after its slashes and the marks that join its words. */
+const joints = (part: string) => part.split(/(?<=[-_.…])/);
+const addressPieces = (parts: readonly string[]) =>
+  parts.flatMap((part, i) => (i > 0 ? ["/", ...joints(part)] : joints(part)));
+
+/** A link's words: large when they fit so, else a step down. */
+const BIG_LINES = 2;
+const MID_LINES = 3;
+
+/** Whether a link's words are set large in a card `w` px wide. */
+export function isBigHead(pieces: readonly string[], w: number, size: CardSize): boolean {
+  const t = TYPE[size];
+  return linesOf(pieces, (w - 2 * t.x) / t.big) <= BIG_LINES;
 }
 
 /**
- * A file name cut in its middle to about `lines` lines of a card `w` wide in `px` type: its
- * extension stays. A character is counted wide (7.5 px at 13 px), so a cut name never needs the
- * clamp too.
+ * An address for a card `w` px wide: whole when it fits, else with the middle of its path, then of
+ * its site, cut (`addressParts`), so its end is never lost to the clamp.
  */
-export function nameFor(name: string, w: number, lines = 2, px = TYPE.small.size): string {
-  return middle(name, Math.max(8, Math.floor((w - 2 * PAD) / ((7.5 * px) / 13))) * lines);
+export function addressFor(url: string, w: number, size: CardSize): string[] {
+  const t = TYPE[size];
+  const measure = (w - 2 * t.x) / t.mid;
+  const parts = addressParts(url, Number.MAX_SAFE_INTEGER);
+  const fits = (p: readonly string[]) => linesOf(addressPieces(p), measure) <= MID_LINES;
+  if (fits(parts)) return parts;
+  let max = Math.min(parts.join("/").length, Math.ceil((measure * MID_LINES) / 0.5));
+  for (; max > 24; max -= 3) {
+    const cut = addressParts(url, max);
+    if (fits(cut)) return cut;
+  }
+  return addressParts(url, 24);
 }
 
-/** The name lines of a file's card at every size (lane LF2: Small has two, as Medium has). */
+/** The most lines of a file's name. */
 const NAME_LINES = 2;
 
 /**
- * The height of a card with no picture to keep (lane CD1), the grid's `plainHeight`: its glyph,
- * its name and its line, and no more, with the bottom kept clear where the view shows captions.
- * Medium and Large keep a little more room between the glyph and the words than Small.
+ * A file's name in a card `w` px wide: whole when it fits its lines, else cut in its middle, so
+ * its extension stays. A character is then counted wide (7.5 px at 13 px), so a cut name never
+ * needs the clamp too.
  */
-export function plainHeight(size: CardSize, clear: boolean): number {
-  const between = size === "small" ? GLYPH_GAP : GLYPH_GAP + 4;
-  const words = NAME_LINES * TYPE[size].line + metaOf(size);
-  return PAD + GLYPH + between + words + (clear ? CLEAR : PAD);
+export function nameFor(name: string, w: number, size: CardSize): string {
+  const t = TYPE[size];
+  const measure = (w - 2 * t.x) / t.name;
+  if (linesOf(words(name), measure) <= NAME_LINES) return name;
+  return middle(name, Math.max(8, Math.floor((measure * 13) / 7.5)) * NAME_LINES);
 }
 
-/** A link's title lines: as many as the card holds over its site, up to three (four at Large). */
-function titleLines(size: CardSize, h: number, clear: boolean, site: boolean): number {
-  const most = size === "large" ? 4 : 3;
-  const used = GLYPH + GLYPH_GAP + (site ? metaOf(size) : 0);
-  return Math.min(most, linesFor(h, clear, used, TYPE[size].line));
-}
+/** The least room between a file's extension and its name. */
+const LEAD_GAP = 9;
 
 /**
- * The words of a card without a picture (lane CD1): a file, a link or a missing file stands its
- * glyph at the card's top and its words at its foot, so the card is composed at every size; a note
- * is its own words from the top.
+ * The height of a card with no picture and no text of its own to fit (lane CD1), the grid's
+ * `plainHeight`: a file's extension, its name in two lines and its size, with the bottom kept
+ * clear where the view shows captions. A link takes the same.
  */
-function Words({
-  t,
-  size,
-  w,
-  h,
-  clear,
-  missing,
-}: {
+export function plainHeight(size: CardSize, clear: boolean): number {
+  const t = TYPE[size];
+  const words = t.leadLine + LEAD_GAP + NAME_LINES * t.nameLine + 1 + t.metaLine;
+  return t.y + words + (clear ? CLEAR : t.y);
+}
+
+/** An address part with a place to break after each mark that joins its words. */
+function breakable(part: string): ReactElement[] {
+  return joints(part).map((piece, i) => (
+    // biome-ignore lint/suspicious/noArrayIndexKey: the pieces of one fixed string.
+    <Fragment key={i}>
+      {i > 0 ? <wbr /> : null}
+      {piece}
+    </Fragment>
+  ));
+}
+
+/** An address as type: the site in ink, the path quiet, broken after its slashes. */
+function Address({ parts }: { parts: readonly string[] }): ReactElement {
+  const [site = "", ...path] = parts;
+  return (
+    <span dir="ltr">
+      <b>{breakable(site)}</b>
+      {path.map((part, i) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: an address's parts have a place and no name.
+        <Fragment key={i}>
+          /<wbr />
+          <bdi>{breakable(part)}</bdi>
+        </Fragment>
+      ))}
+    </span>
+  );
+}
+
+interface WordsProps {
   t: CardText;
   size: CardSize;
   w: number;
   h: number;
   clear: boolean;
   missing: boolean;
-}): ReactElement {
-  // The card's type for its size, around the words: a box of its own only to the inheritance.
+}
+
+/** The words of a card without a picture, in the card's type for its size. */
+function Words(p: WordsProps): ReactElement {
   return (
-    <div className="sq-card-words" style={typeStyle(size)}>
-      <Body t={t} size={size} w={w} h={h} clear={clear} missing={missing} />
+    <div
+      className="sq-card-words"
+      data-kind={p.t.kind}
+      data-clear={p.clear ? "" : undefined}
+      style={styles[p.size]}
+    >
+      <Body {...p} />
     </div>
   );
 }
 
-function Body({
-  t,
-  size,
-  w,
-  h,
-  clear,
-  missing,
-}: {
-  t: CardText;
-  size: CardSize;
-  w: number;
-  h: number;
-  clear: boolean;
-  missing: boolean;
-}): ReactElement {
-  const line = TYPE[size].line;
+function Body({ t, size, w, h, clear, missing }: WordsProps): ReactElement {
   if (t.kind === "note") {
-    const box = noteBox(h, clear, t.title ? line : 0, line);
-    const style = { height: box.height, "--sq-card-words-solid": `${box.lines * line}px` };
+    const big = isBigNote(t.amount);
+    const box = noteBox(h, clear, size, big, t.title ? 1 : 0);
+    const style = { maxHeight: box.height, "--sq-card-solid": px(box.solid) };
     return (
-      <>
-        {t.title ? <div className="sq-card-words-title">{t.title}</div> : null}
-        {t.text ? (
-          <div
-            className="sq-card-words-text"
-            data-first={t.title ? undefined : ""}
-            style={style as CSSProperties}
-          >
-            {t.text}
-          </div>
-        ) : null}
-      </>
-    );
-  }
-  const glyph = (
-    <div className="sq-card-words-glyph">
-      <Icon icon={missing ? FileQuestion : KIND_ICONS[t.glyph]} size={16} />
-    </div>
-  );
-  if (t.kind === "link") {
-    return (
-      <>
-        {glyph}
-        <div className="sq-card-words-end">
-          <div
-            className="sq-card-words-title"
-            data-lines="2"
-            style={{ WebkitLineClamp: titleLines(size, h, clear, t.site !== "") }}
-          >
+      <div className="sq-card-note" data-big={big ? "" : undefined}>
+        {t.title ? (
+          <div className="sq-card-note-title" dir="auto">
             {t.title}
           </div>
-          {t.site ? (
-            <div className="sq-card-words-meta">
-              <span>{t.site}</span>
-            </div>
-          ) : null}
+        ) : null}
+        <div className="sq-card-note-text" dir="auto" style={style as CSSProperties}>
+          {t.text}
+        </div>
+      </div>
+    );
+  }
+  // A card with a height of its own (a video with no frame, a link whose picture failed) may be
+  // shorter than its words: they give way, the extension first, and none is cut by its edge.
+  const type = TYPE[size];
+  const free = h - type.y - (clear ? CLEAR : type.y) - type.metaLine;
+  const atMost = (lines: number, line: number) =>
+    Math.max(1, Math.min(lines, Math.floor(free / line)));
+  if (t.kind === "link") {
+    const address = t.title ? [] : addressFor(t.url, w, size);
+    const big = isBigHead(t.title ? words(t.title) : addressPieces(address), w, size);
+    return (
+      <>
+        <div
+          className="sq-card-head"
+          dir={t.title ? "auto" : undefined}
+          data-big={big ? "" : undefined}
+          style={{
+            WebkitLineClamp: big
+              ? atMost(BIG_LINES, type.bigLine)
+              : atMost(MID_LINES, type.midLine),
+          }}
+        >
+          {t.title ? <b>{t.title}</b> : <Address parts={address} />}
+        </div>
+        <div className="sq-card-foot">
+          <span>{t.foot}</span>
+          <Icon icon={ArrowUpRight} size={14} />
         </div>
       </>
     );
   }
-  const lines = NAME_LINES;
-  const meta = missing ? CARD_FILE_MISSING : t.meta;
+  const led = free >= type.leadLine + LEAD_GAP + type.nameLine + 1;
+  const lines =
+    led && free < type.leadLine + LEAD_GAP + NAME_LINES * type.nameLine ? 1 : NAME_LINES;
   return (
     <>
-      {glyph}
-      <div className="sq-card-words-end">
-        <div className="sq-card-words-name" style={{ WebkitLineClamp: lines }}>
-          {nameFor(t.name, w, lines, TYPE[size].size)}
-        </div>
-        {meta ? (
-          <div className="sq-card-words-meta">
-            <span>{meta}</span>
-          </div>
-        ) : null}
+      {led ? <div className="sq-card-lead">{t.lead}</div> : null}
+      <div
+        className="sq-card-name"
+        style={{ WebkitLineClamp: led ? lines : atMost(NAME_LINES, type.nameLine) }}
+      >
+        <bdi>{nameFor(t.name, w, size)}</bdi>
+      </div>
+      <div className="sq-card-foot">
+        <span>{missing ? CARD_FILE_MISSING : t.meta}</span>
+        {missing ? <Icon icon={FileQuestion} size={14} /> : null}
       </div>
     </>
   );

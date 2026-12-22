@@ -8,7 +8,7 @@ import { fullName } from "../collections/names.ts";
 import { type GridHandle, MasonryGrid } from "../grid/index.ts";
 import { CollectionHead, HEAD_ROOM } from "./CollectionHead.tsx";
 import { CollectionLineContent, type CollectionLineView } from "./CollectionMark.tsx";
-import { cardWordsOf, plainHeight } from "./cardWords.tsx";
+import { cardWordsOf, noteHeightOf, plainHeight } from "./cardWords.tsx";
 import { type GridStatus, waitingForRows } from "./firstFrame.ts";
 import { whichEmpty } from "./firstLaunch.ts";
 import { LikeEndLine } from "./LikeEnd.tsx";
@@ -156,6 +156,8 @@ export function LibraryPage(p: LibraryPageProps): ReactElement {
   const { error, ...remedies } = p.problem;
   const inTrash = view === "trash";
   const words = at.query?.filter.text ?? "";
+  // A text search may show a picture-text chip at rest, and the Trash its captions, on a card.
+  const captioned = inTrash || words !== "";
   const notes = usePictureCaptions(p.client, words);
 
   // The card size goes with the address: a host may serve Large a larger file (the samples).
@@ -262,8 +264,8 @@ export function LibraryPage(p: LibraryPageProps): ReactElement {
         onImageFailed={onImageFailed}
         missingOf={missing.size > 0 ? isMissing : undefined}
         missingIcon={MISSING_MARK}
-        // A text search may show a picture-text chip at rest on a missing picture's plain card.
-        plainHeight={plainHeight(size, inTrash || words !== "")}
+        plainHeight={plainHeight(size, captioned)}
+        textHeight={noteHeightOf(size, captioned)}
         {...(inTrash
           ? {
               captionOf: trashCaption,

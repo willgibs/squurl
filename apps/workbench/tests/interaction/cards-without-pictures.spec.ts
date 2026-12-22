@@ -9,6 +9,8 @@ test.describe.configure({ timeout: 180_000 });
 
 type Case = "note" | "noteWord" | "link" | "linkBare" | "file" | "video";
 type Box = { x: number; y: number; w: number; h: number };
+/** The notes of the Notes stories. */
+const NOTES = 18;
 
 const idOf = (page: Page, which: Case) =>
   page.evaluate((c) => String(window.__cardsWithoutPictures?.ids[c as Case]), which);
@@ -88,7 +90,7 @@ test("every card without a picture shows its words inside it, on the fill, named
     for (const w of words) expect(inside(w, box), `${which} words inside`).toBe(true);
   }
   await expect(await card(page, "note")).toHaveAttribute("aria-label", "Kerning notes");
-  await expect((await card(page, "note")).locator(".sq-card-words-text")).toContainText(
+  await expect((await card(page, "note")).locator(".sq-card-note-text")).toContainText(
     "Kerning notes: tighten",
   );
   await expect(await card(page, "noteWord")).toHaveAttribute("aria-label", "Kerning");
@@ -96,73 +98,102 @@ test("every card without a picture shows its words inside it, on the fill, named
     "aria-label",
     "example.org/type-specimens",
   );
-  await expect((await card(page, "linkBare")).locator(".sq-card-words-title")).toHaveText(
-    "example.org/type-specimens",
+  const bare = await card(page, "linkBare");
+  await expect(bare.locator(".sq-card-head")).toHaveText("example.org/type-specimens");
+  await expect(bare.locator(".sq-card-head b")).toHaveText("example.org");
+  await expect(bare.locator(".sq-card-foot")).toHaveText("Link");
+  await expect((await card(page, "link")).locator(".sq-card-foot")).toHaveText("example.com");
+  const file = await card(page, "file");
+  await expect(file.locator(".sq-card-lead")).toHaveText("MKV");
+  await expect(file.locator(".sq-card-foot")).toHaveText("2.1 MB");
+  expect(await file.locator(".sq-card-name").textContent()).toMatch(
+    /^festival-poster.*….*v12\.mkv$/,
   );
-  await expect((await card(page, "link")).locator(".sq-card-words-meta")).toHaveText("example.com");
-  await expect((await card(page, "file")).locator(".sq-card-words-meta")).toHaveText(
-    "File · MKV · 2.1 MB",
-  );
-  const name = await (await card(page, "file")).locator(".sq-card-words-name").textContent();
-  expect(name).toMatch(/^festival-poster.*….*v12\.mkv$/);
-  await expect((await card(page, "video")).locator(".sq-card-words-meta")).toHaveText(
-    "Video · AVI · 117 KB",
-  );
-  // The file nobody could measure (0 by 0) is a plain card, its words' height at Medium (115 px:
-  // lane CD1), and so is a link with no picture (lane LS1) and a note of a word, which the core
-  // sizes by its length (lane NS1); the long note is 4 by 3, the video keeps its own 16 by 9.
-  for (const plain of ["file", "link", "linkBare", "noteWord"] as const) {
-    expect(Math.round((await boxOf(await card(page, plain))).h)).toBe(115);
+  const reel = await card(page, "video");
+  await expect(reel.locator(".sq-card-lead")).toHaveText("AVI");
+  await expect(reel.locator(".sq-card-foot")).toHaveText("Video · 117 KB");
+  // The file nobody could measure (0 by 0) is a plain card, its words' height at Medium (122 px),
+  // and so is a link with no picture; the video keeps its own 16 by 9.
+  for (const plain of ["file", "link", "linkBare"] as const) {
+    expect(Math.round((await boxOf(await card(page, plain))).h)).toBe(122);
   }
-  const long = await boxOf(await card(page, "note"));
-  expect(Math.abs(long.w / long.h - 4 / 3)).toBeLessThan(0.02);
-  const video = await boxOf(await card(page, "video"));
+  const video = await boxOf(reel);
   expect(Math.abs(video.w / video.h - 16 / 9)).toBeLessThan(0.02);
-  // The long note's words run on past its last whole line into the room under it, where they fade
-  // out (no ellipsis); the word ends above that room, so nothing of it fades.
-  const words = async (which: Case) =>
-    (await card(page, which)).locator(".sq-card-words-text").evaluate((el) => {
-      const style = getComputedStyle(el);
-      const range = document.createRange();
-      range.selectNodeContents(el);
-      return {
-        solid: Number.parseFloat(style.getPropertyValue("--sq-card-words-solid")),
-        box: el.clientHeight,
-        text: range.getBoundingClientRect().height,
-        mask: style.maskImage || style.webkitMaskImage,
-        clamp: style.webkitLineClamp,
-      };
-    });
-  const cut = await words("note");
-  expect(cut.mask).toContain("gradient");
-  expect(cut.clamp).toBe("none");
-  expect(cut.box - cut.solid).toBeGreaterThanOrEqual(15); // 0.7 of Medium's 21 px line
-  expect(cut.text).toBeGreaterThan(cut.box);
-  const whole = await words("noteWord");
-  expect(whole.text).toBeLessThanOrEqual(whole.solid);
 });
 
-test("a Small card stands its kind's glyph at the top and its words at the foot", async ({
+/** A note's words as drawn: how tall they are, and how much of the card's height they leave. */
+const noteOf = (c: Locator) =>
+  c.evaluate((el) => {
+    const words = el.querySelector(".sq-card-words") as HTMLElement;
+    const text = el.querySelector(".sq-card-note-text") as HTMLElement;
+    const style = getComputedStyle(words);
+    const range = document.createRange();
+    range.selectNodeContents(text);
+    const room =
+      words.clientHeight -
+      Number.parseFloat(style.paddingTop) -
+      Number.parseFloat(style.paddingBottom);
+    return {
+      line: Number.parseFloat(getComputedStyle(text).lineHeight),
+      text: range.getBoundingClientRect().height,
+      room,
+      box: text.clientHeight,
+      title: el.querySelector(".sq-card-note-title")?.clientHeight ?? 0,
+      solid: Number.parseFloat(getComputedStyle(text).getPropertyValue("--sq-card-solid")),
+      mask: getComputedStyle(text).maskImage || getComputedStyle(text).webkitMaskImage,
+    };
+  });
+
+test("a note's card fits its words whole at every size, and only a longer one fades", async ({
   page,
 }) => {
+  for (const [story, width] of [
+    ["notes", 1280],
+    ["notes-small", 1280],
+    ["notes-small", 720],
+    ["notes-large", 1280],
+  ] as const) {
+    await page.setViewportSize({ width, height: 2400 });
+    await openStory(page, `app-cards-without-pictures--${story}`);
+    const notes = page.locator(".sq-grid-card:has(.sq-card-note)");
+    await expect(notes.nth(NOTES - 1)).toBeAttached();
+    let faded = 0;
+    for (const c of await notes.all()) {
+      const n = await noteOf(c);
+      const says = `${story} at ${width}: ${(await c.textContent())?.slice(0, 30)}`;
+      if (n.text > n.solid + 1) {
+        // Longer than its card: its words run on into the room under its last whole line.
+        faded++;
+        expect(n.mask, says).toContain("gradient");
+        expect(n.box, says).toBeGreaterThan(n.solid);
+        expect(n.solid / n.line, says).toBeGreaterThanOrEqual(11);
+      } else {
+        // Every line is drawn whole, and at most one is left over (one word still gets a card two
+        // lines tall).
+        expect(n.box, says).toBeLessThanOrEqual(n.solid + 1);
+        expect(n.room - n.box - n.title, says).toBeLessThanOrEqual(n.line + 1);
+      }
+    }
+    // The one of seven hundred characters; in the narrowest column two more pass twelve lines.
+    expect(faded).toBe(width === 720 ? 3 : 1);
+  }
+});
+
+test("a file leads with its extension, and its name has two lines at Small", async ({ page }) => {
   await openStory(page, "app-cards-without-pictures--small");
-  const cards = page.locator(".sq-grid-card[data-words]:has(.sq-card-words-glyph)");
+  const cards = page.locator(".sq-grid-card[data-words]:has(.sq-card-foot)");
   // The file, the video and the two links.
   await expect(cards.nth(3)).toBeAttached();
   for (const c of await cards.all()) {
-    const layer = c.locator(".sq-grid-words");
-    await expect(layer.locator(".sq-card-words-glyph svg")).toHaveCount(1);
     const box = await boxOf(c);
-    const glyph = await boxOf(layer.locator(".sq-card-words-glyph"));
-    const end = await boxOf(layer.locator(".sq-card-words-end"));
-    expect(glyph.y - box.y).toBeLessThan(16);
-    expect(box.y + box.h - (end.y + end.h)).toBeLessThan(16);
-    expect(end.y).toBeGreaterThanOrEqual(glyph.y + glyph.h);
+    const foot = await boxOf(c.locator(".sq-card-foot"));
+    expect(box.y + box.h - (foot.y + foot.h)).toBeLessThan(16);
     for (const w of await wordBoxes(c)) expect(inside(w, box)).toBe(true);
   }
-  // A file's name has two lines at Small, as at Medium, over its line (lane LF2).
-  const name = (await card(page, "file")).locator(".sq-card-words-name");
-  const rows = await name.evaluate((el) => {
+  const file = await card(page, "file");
+  const lead = await boxOf(file.locator(".sq-card-lead"));
+  expect(lead.y - (await boxOf(file)).y).toBeLessThan(16);
+  const rows = await file.locator(".sq-card-name").evaluate((el) => {
     const range = document.createRange();
     range.selectNodeContents(el);
     return new Set([...range.getClientRects()].map((r) => Math.round(r.y))).size;

@@ -153,6 +153,8 @@ public struct ItemRecord: Hashable, Sendable, Identifiable {
     public var placeholder: UInt32? = nil
     /// Where reading its picture stands; nil for an item that is never analysed.
     public var analysis: AnalysisSummary? = nil
+    /// How much text a note holds (`NoteShape`); nil for every other kind.
+    public var textAmount: Int? = nil
 }
 
 /// The compact row the grid needs to lay out an item without loading it.
@@ -163,6 +165,8 @@ public struct LayoutRow: Hashable, Sendable {
     /// One 24-bit colour (`0xRRGGBB`) standing in for the image until its thumbnail loads. Nil
     /// until ingest has seen the file.
     public var placeholder: UInt32?
+    /// How much text a note holds (`NoteShape`); nil for every other kind.
+    public var textAmount: Int? = nil
 }
 
 /// Which items a windowed query covers.

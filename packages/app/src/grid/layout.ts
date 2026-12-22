@@ -9,7 +9,14 @@ export type GridColor = number | string | null;
  * A compact layout row as the core sends it: `[id, width, height, colour]`.
  * Width and height are the item's natural size; only their ratio matters here.
  */
-export type LayoutRow<Id> = readonly [id: Id, width: number, height: number, color: GridColor];
+export type LayoutRow<Id> = readonly [
+  id: Id,
+  width: number,
+  height: number,
+  color: GridColor,
+  /** How much text it holds, for a card of nothing but text (`PlainRule.text`). */
+  text?: number,
+];
 
 export interface Rect {
   x: number;
@@ -112,6 +119,11 @@ export function naturalSize(width: number, height: number): { w: number; h: numb
 export interface PlainRule<Id> {
   /** Whole CSS px, the same in every column. */
   readonly height: number;
+  /**
+   * The height of a card of nothing but text, in px, from how much text its row says there is (the
+   * core's `textAmount`) and the column's width. Undefined gives it the plain height.
+   */
+  readonly text?: ((amount: number, colWidth: number) => number) | undefined;
   readonly of?: ((id: Id) => boolean) | undefined;
 }
 
@@ -123,6 +135,13 @@ export function isPlainRow<Id>(
   if (!rule || !(rule.height > 0)) return false;
   const usable = (n: number) => n > 0 && Number.isFinite(n);
   return !usable(row[1]) || !usable(row[2]) || (rule.of?.(row[0]) ?? false);
+}
+
+/** The height of a plain row in a column: its text's when it holds text, else the rule's own. */
+function plainRowHeight<Id>(rule: PlainRule<Id>, row: LayoutRow<Id>, colWidth: number): number {
+  const amount = rule.text && !rule.of?.(row[0]) ? row[4] : undefined;
+  const h = rule.text && amount ? rule.text(amount, colWidth) : rule.height;
+  return Math.max(1, Math.round(Number.isFinite(h) ? h : rule.height));
 }
 
 /** Card height for a column width and a natural size; degenerate sizes fall back to 4 by 3. */
@@ -159,9 +178,10 @@ export function appendRows<Id>(
       }
     }
     const w = colW[c] as number;
-    const h = isPlainRow(plain, row)
-      ? Math.max(1, Math.round(plain?.height ?? 1))
-      : cardHeight(w, row[1], row[2]);
+    const h =
+      plain && isPlainRow(plain, row)
+        ? plainRowHeight(plain, row, w)
+        : cardHeight(w, row[1], row[2]);
     const idx = l.count++;
     const r = idx * 4;
     rects[r] = colX[c] as number;

@@ -1,5 +1,5 @@
 // The live query where two things meet: a refresh and a failure, a removal and a first load.
-import type { ItemID, LayoutRow } from "@squurl/api/types";
+import type { ItemID, ItemsQueryResult } from "@squurl/api/types";
 import {
   type CoreClient,
   CoreError,
@@ -8,7 +8,13 @@ import {
 } from "@squurl/core-client";
 import { MockLibrary } from "@squurl/core-mock";
 import { describe, expect, it } from "vitest";
-import { ItemQuery, REFRESH_RETRY_MOST_MS, REFRESH_RETRY_MS } from "./query.ts";
+import {
+  ItemQuery,
+  REFRESH_RETRY_MOST_MS,
+  REFRESH_RETRY_MS,
+  rowsOf,
+  type TextRow,
+} from "./query.ts";
 
 const signal = new AbortController().signal;
 const tick = () => new Promise((r) => setTimeout(r, 0));
@@ -103,7 +109,7 @@ function setup(items: number, pageSize?: number) {
 
 /** A grid: lays out each page as it comes, then takes whole new row lists. */
 function grid(q: ItemQuery) {
-  let rows: readonly LayoutRow[] = [];
+  let rows: readonly TextRow[] = [];
   let total = 0;
   let loading = false;
   let told = 0;
@@ -283,5 +289,59 @@ describe("a removal and the first load", () => {
     await g.load();
     expect(g.ids()).toEqual(all.slice(0, 5));
     expect(g.total()).toBe(5);
+  });
+});
+
+describe("how much text a note holds", () => {
+  const answer = (textAmounts?: number[]) =>
+    ({
+      total: 2,
+      rows: [
+        ["itm_a", 40, 30, 1],
+        ["itm_b", 0, 0, null],
+      ],
+      cursor: null,
+      ...(textAmounts ? { textAmounts } : {}),
+    }) as unknown as ItemsQueryResult;
+
+  it("joins a note's row from beside the rows, and leaves every other row as it came", () => {
+    const res = answer([0, 1020]);
+    expect(rowsOf(res)).toEqual([
+      ["itm_a", 40, 30, 1],
+      ["itm_b", 0, 0, null, 1020],
+    ]);
+    expect(rowsOf(res)[0]).toBe(res.rows[0]);
+    // An answer with no note is handed on as it is; so is one whose list is not the rows'.
+    const none = answer();
+    expect(rowsOf(none)).toBe(none.rows);
+    const short = answer([1020]);
+    expect(rowsOf(short)).toBe(short.rows);
+  });
+
+  it("reaches the grid on every page, and again when the note is edited", async () => {
+    const lib = new MockLibrary({ items: 0 });
+    const client = createCoreClient(inProcessTransport(lib.connect({ kind: "app" })));
+    const { outcomes } = await client.call("items.add", {
+      inputs: [
+        { kind: "note", text: "Kerning" },
+        { kind: "url", url: "https://example.org/grids" },
+        { kind: "note", text: "Red\nBlack" },
+      ],
+    });
+    const q = new ItemQuery(client, { filter: {}, sort: "oldest" }, { pageSize: 1 });
+    const amounts = () => q.rows().map((r) => r[4]);
+    for (let cursor: string | null | undefined; cursor !== null; ) {
+      cursor = (await q.page(cursor ?? null, new AbortController().signal)).nextCursor;
+    }
+    expect(amounts()).toEqual([4, undefined, 1005]);
+    const told: (readonly TextRow[])[] = [];
+    q.subscribe((rows) => told.push(rows));
+    const first = outcomes[0];
+    if (first?.status !== "added") throw new Error("not added");
+    await client.call("items.update", { id: first.id, note: "Kerning\nTracking\nLeading" });
+    await q.refresh();
+    expect(told).toHaveLength(1);
+    expect(amounts()).toEqual([2013, undefined, 1005]);
+    q.dispose();
   });
 });

@@ -63,7 +63,7 @@ export function byteWords(bytes: number): string {
 
 /** The kinds whose width and height are their own pixels (lane IN1). A link's and a post's are
  * their preview's, a file's are its preview's (a PDF's first page, in points), and a note has
- * none: the core gives it a stand-in size. */
+ * none. */
 const PIXELS: ReadonlySet<Item["kind"]> = new Set(["image", "gif", "video"]);
 /** The kinds with no file of their own: no byte size either. */
 const NO_FILE: ReadonlySet<Item["kind"]> = new Set(["url", "post", "note"]);

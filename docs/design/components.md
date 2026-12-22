@@ -113,6 +113,18 @@ Only Inbox shows a count at rest. 11 px is allowed only for section labels and k
 
 The grid runs under the toolbar. Cards have no caption at rest.
 
+**A card without a picture** is set as type, with no icon at its head, on the raised surface with a 0.5 px edge.
+- **Link:** with no title, its address, large, the site in ink and the path in gray, over "Link"; with one, its title over its site. An address too long for its card loses the middle of its path, then of its site, and never the end, which says whose site it is.
+- **Note:** about a sentence is set large; more is running type, whole up to twelve lines, and past them it fades. A title is its first line, semibold. The card's height comes from how much text the core says the note holds (`textAmount`), the column and the type, so nothing measures text to lay out. It is right or one line too tall, so a note sits in the middle of its card and that line is no hole at the foot.
+- **File, or a video with no frame:** its extension, large and faint, over its name and size. A missing file is the same and says "File missing".
+
+| px | Small | Medium | Large |
+|---|---|---|---|
+| Inset, top and side | 12, 13 | 14, 16 | 18, 20 |
+| Large words | 16 / 21 | 19 / 25 | 24 / 31 |
+| Running words | 13 / 20 | 14 / 21 | 16 / 24 |
+| Extension | 22 / 26 | 28 / 32 | 36 / 40 |
+
 **Hover:**
 ```css
 .card:hover { transform: translateY(var(--lift-hover)); box-shadow: var(--card-shadow-hover);

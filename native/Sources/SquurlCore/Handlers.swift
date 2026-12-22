@@ -130,6 +130,8 @@ enum Handlers {
         let page = try await call.store.queryLayout(
             ItemFilter(query.filter), sort: ItemSort(query.sort), after: after,
             limit: params.limit ?? defaultPage)
+        // One amount per row, and none at all on a page without a note.
+        let holdsNote = page.rows.contains { $0.textAmount != nil }
         return API.ItemsQueryResult(
             total: page.total,
             rows: page.rows.map {
@@ -137,6 +139,7 @@ enum Handlers {
                     id: $0.id, width: $0.width, height: $0.height,
                     color: $0.placeholder.map(Int.init))
             },
+            textAmounts: holdsNote ? page.rows.map { $0.textAmount ?? 0 } : nil,
             cursor: page.next.map { cursors.cursor(epoch: epoch, query: queryID, after: $0) })
     }
 

@@ -173,6 +173,10 @@ describe("GridController", () => {
     expect(heights()).toEqual([40, 40, 50, 100]);
     // Card 3 now goes under card 0, the shorter column: nothing is left with a gap.
     expect(ctl.layout.rects[3 * 4 + 1]).toBe(50);
+    // Another way to size text is another rule; the same one is not.
+    const text = () => 60;
+    expect(ctl.setPlain(40, missing, text)).toBe(true);
+    expect(ctl.setPlain(40, missing, text)).toBe(false);
     expect(ctl.setPlain(0, missing)).toBe(true);
     expect(ctl.setPlain(0, null)).toBe(false);
     ctl.setColumns(2, true);

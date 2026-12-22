@@ -29,14 +29,24 @@ export interface ViewQuery {
   sort: ItemSort;
 }
 
+/** A layout row as the grid takes it: a note's has a fifth value, how much text it holds. */
+export type TextRow = readonly [...LayoutRow, text?: number];
+
+/** An answer's rows, each note with its amount from beside them (`textAmounts`). */
+export function rowsOf(res: ItemsQueryResult): readonly TextRow[] {
+  const amounts = res.textAmounts;
+  if (!amounts || amounts.length !== res.rows.length) return res.rows;
+  return res.rows.map((row, i) => (amounts[i] ? [...row, amounts[i]] : row));
+}
+
 /** Shaped like the grid's `LayoutPage`. */
 export interface RowPage {
   total: number;
-  rows: readonly LayoutRow[];
+  rows: readonly TextRow[];
   nextCursor: string | null;
 }
 
-export type RowsListener = (rows: readonly LayoutRow[], total: number) => void;
+export type RowsListener = (rows: readonly TextRow[], total: number) => void;
 
 export interface ItemQueryOptions {
   /** Rows per `items.query` page. Default 2,000 (the contract's default). */
@@ -45,12 +55,13 @@ export interface ItemQueryOptions {
   clock?: Clock;
 }
 
-const sameRows = (a: readonly LayoutRow[], b: readonly LayoutRow[]): boolean => {
+const sameRows = (a: readonly TextRow[], b: readonly TextRow[]): boolean => {
   if (a.length !== b.length) return false;
   for (let i = 0; i < a.length; i++) {
-    const x = a[i] as LayoutRow;
-    const y = b[i] as LayoutRow;
-    if (x[0] !== y[0] || x[1] !== y[1] || x[2] !== y[2] || x[3] !== y[3]) return false;
+    const x = a[i] as TextRow;
+    const y = b[i] as TextRow;
+    if (x[0] !== y[0] || x[1] !== y[1] || x[2] !== y[2] || x[3] !== y[3] || x[4] !== y[4])
+      return false;
   }
   return true;
 };
@@ -76,7 +87,7 @@ export function affectsQuery(filter: ItemFilter, entities: readonly ChangeEntity
 }
 
 export class ItemQuery {
-  private base: LayoutRow[] = [];
+  private base: TextRow[] = [];
   private baseTotal = 0;
   private loaded = false;
   /** A refresh was asked for that no read has answered yet: a failed one keeps it set. */
@@ -128,10 +139,11 @@ export class ItemQuery {
       this.base = [];
       this.unsaid = false;
     }
-    for (const row of res.rows) this.base.push(row);
+    const rows = rowsOf(res);
+    for (const row of rows) this.base.push(row);
     this.baseTotal = res.total;
     this.failures = 0;
-    const page = { total: this.total, rows: this.shown(res.rows), nextCursor: res.cursor };
+    const page = { total: this.total, rows: this.shown(rows), nextCursor: res.cursor };
     if (res.cursor === null) {
       this.loaded = true;
       // Earlier pages were handed over with other removals: say the rows again as they are now.
@@ -172,7 +184,7 @@ export class ItemQuery {
   // ------------------------------------------------------------ live rows
 
   /** The rows as shown: the core's rows minus pending optimistic removals. */
-  rows(): readonly LayoutRow[] {
+  rows(): readonly TextRow[] {
     return this.shown(this.base);
   }
 
@@ -197,7 +209,7 @@ export class ItemQuery {
   }
 
   /** `rows` minus the pending optimistic removals. */
-  private shown(rows: readonly LayoutRow[]): readonly LayoutRow[] {
+  private shown(rows: readonly TextRow[]): readonly TextRow[] {
     if (this.removals.size === 0) return rows;
     const removed = new Set<ItemID>();
     for (const r of this.removals.values()) for (const id of r.ids) removed.add(id);
@@ -255,7 +267,7 @@ export class ItemQuery {
   private async read(): Promise<boolean> {
     const seq = ++this.refreshSeq;
     const generation = this.generation;
-    let fresh: { rows: LayoutRow[]; total: number };
+    let fresh: { rows: TextRow[]; total: number };
     try {
       fresh = await this.fetchAll();
     } catch {
@@ -283,15 +295,15 @@ export class ItemQuery {
     return true;
   }
 
-  private async fetchAll(): Promise<{ rows: LayoutRow[]; total: number }> {
+  private async fetchAll(): Promise<{ rows: TextRow[]; total: number }> {
     for (let attempt = 0; ; attempt++) {
       try {
-        const rows: LayoutRow[] = [];
+        const rows: TextRow[] = [];
         let total = 0;
         let cursor: string | null = null;
         do {
           const res: ItemsQueryResult = await this.fetchPage(cursor);
-          for (const row of res.rows) rows.push(row);
+          for (const row of rowsOf(res)) rows.push(row);
           total = res.total;
           cursor = res.cursor;
         } while (cursor !== null && !this.disposed);

@@ -386,11 +386,18 @@ extension LibraryStore {
             pageClause += " AND (\(keyColumn), id) \(descending ? "<" : ">") (?, ?)"
             pageArguments += [cursor.key, cursor.id]
         }
+        // The page's rows are found first: where no index gives the order, SQLite works out every
+        // selected column for every match before it sorts, and a note's amount is not free.
         let pageSQL = """
-            SELECT id, \(Self.layoutSize), placeholder, \(keyColumn) AS sort_key FROM items
-            WHERE \(pageClause)
-            ORDER BY \(keyColumn) \(direction), id \(direction)
-            LIMIT \(limit + 1)
+            SELECT items.id AS id, \(Self.layoutSize), \(Self.textAmount), placeholder,
+                   page.sort_key AS sort_key
+            FROM (SELECT rid AS page_rid, id AS sort_id, \(keyColumn) AS sort_key
+                  FROM items
+                  WHERE \(pageClause)
+                  ORDER BY \(keyColumn) \(direction), id \(direction)
+                  LIMIT \(limit + 1)) AS page
+            CROSS JOIN items ON items.rid = page.page_rid
+            ORDER BY page.sort_key \(direction), page.sort_id \(direction)
             """
         let countSQL = "SELECT COUNT(*) FROM items WHERE \(clause)"
         let finalArguments = pageArguments
@@ -403,7 +410,7 @@ extension LibraryStore {
                     id: ItemID(unchecked: $0["id"]), width: $0["width"], height: $0["height"],
                     placeholder: ($0["placeholder"] as Int64?).map {
                         UInt32(truncatingIfNeeded: $0)
-                    })
+                    }, textAmount: $0["text_amount"])
             }
             let next =
                 rows.count > limit
@@ -571,13 +578,18 @@ extension LibraryStore {
     /// internet shortcut) has an original and its own measured size. Whoever gives a link a
     /// picture of its page changes this rule and `isBareLink` together.
     ///
-    /// A note is answered by its length (lane NS1, `NoteShape`); its stored 800 x 600 is never read.
+    /// A note has no pixels, so no size either: its stored 800 x 600 is never read, and what a card
+    /// needs to know is how much text it holds (`textAmount`).
     static let layoutSize = """
-        CASE WHEN kind IN ('url', 'post') AND original_path IS NULL THEN 0 \
-        WHEN kind = 'note' THEN \(NoteShape.widthSQL) ELSE width END AS width, \
-        CASE WHEN kind IN ('url', 'post') AND original_path IS NULL THEN 0 \
-        WHEN kind = 'note' THEN \(NoteShape.heightSQL) ELSE height END AS height
+        CASE WHEN kind = 'note' OR kind IN ('url', 'post') AND original_path IS NULL THEN 0 \
+        ELSE width END AS width, \
+        CASE WHEN kind = 'note' OR kind IN ('url', 'post') AND original_path IS NULL THEN 0 \
+        ELSE height END AS height
         """
+
+    /// How much text a note holds (`NoteShape`), null for every other kind: for the read that lays
+    /// items out, and no other, since it reads the note's words.
+    static let textAmount = "CASE WHEN kind = 'note' THEN \(NoteShape.sql) END AS text_amount"
 
     /// `layoutSize`'s rule for a whole record.
     static func isBareLink(_ kind: ItemKind, originalPath: String?) -> Bool {
@@ -598,12 +610,7 @@ extension LibraryStore {
         let note: String? = row["note"]
         var width: Int = row["width"]
         var height: Int = row["height"]
-        if bare {
-            (width, height) = (0, 0)
-        } else if kind == .note {
-            let size = NoteShape.size(note: note, title: title)
-            (width, height) = (size.width, size.height)
-        }
+        if bare || kind == .note { (width, height) = (0, 0) }
         return ItemRecord(
             id: ItemID(unchecked: row["id"]), kind: kind,
             title: title, note: note, url: url, sourceURL: row["source_url"],
@@ -616,7 +623,8 @@ extension LibraryStore {
             viewCount: row["view_count"], hiddenAt: date("hidden_at"),
             trashedAt: date("trashed_at"), trashedBy: Self.stamp(row, "trashed_by"),
             rev: row["rev"], tags: [], collectionIDs: [],
-            placeholder: (row["placeholder"] as Int64?).map { UInt32(truncatingIfNeeded: $0) })
+            placeholder: (row["placeholder"] as Int64?).map { UInt32(truncatingIfNeeded: $0) },
+            textAmount: kind == .note ? NoteShape.amount(note: note, title: title) : nil)
     }
 
     // MARK: Edits
