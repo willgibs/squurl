@@ -1,16 +1,16 @@
 # Tests
 
-What each suite proves, and when to run it. While you work, run the narrow test for what you changed. `just checks` names what a branch's files need: what a landing waits for, and what runs on main after it.
+What each suite proves, and when to run it. While you work, run the narrow test for what you changed. Run the suites your change touches once before it lands.
 
 ## The everyday ones
 
 | Command | What it proves | Run it when |
 |---|---|---|
 | `pnpm test` | The packages' logic, the contract's promises, the repository's own scripts, and every conformance scenario on the mock core. No browser, any system, seconds | Always |
-| `just swift` | The core, the store, the socket, the MCP server, the command line and the native host, on temporary libraries, then every conformance scenario on the real core. Several suites start the built programs, not only their code | You touched `native/` or the contract |
-| `just test` | Both of the above | You touched both sides |
+| `swift test --package-path native` | The core, the store, the socket, the MCP server, the command line and the native host, on temporary libraries. Several suites start the built programs, not only their code | You touched `native/` |
+| `just test` | Both of the above, and the conformance scenarios on the real core | You touched the contract |
 | `just lint` | Generated code is current, types, formatting, license notices, a source for every picture, no AppKit outside the shell, no secrets | Always |
-| `just verify` | `lint`, `test` and a whole build | You want all of it, here |
+| `just verify` | `lint`, `test` and a whole build | Swift, the contract or the tooling changed |
 
 ## The ones with a browser or the app
 
@@ -43,11 +43,7 @@ The mock can still hide a fault in what the real core sends, so a change that de
 
 ## On GitHub
 
-- **A pull request** runs what needs no Mac on Linux: lint, types, unit tests, the interface's build, `just parity` and the secret scan. On GitHub's Macs it runs `just swift` and `just smoke`, when its files can affect them.
-- **Main** runs the browser suites after a landing, over whatever landed since each last passed. A red one is the next thing to fix.
-- **A release** runs every check there is on its exact commit (`just release-check`).
-
-Each check is the same `just` recipe a person runs, so a pass in either place counts. `scripts/checks.ts` is the map from files to checks, and a job that found no machine is not a pass.
+Every pull request runs what needs no Mac: lint, types, unit tests, the interface's build, `just parity` and the secret scan. The suites that need a Mac run on GitHub's Macs or on the developer's own, with the same `just` recipes, so a pass in either place counts. `.github/workflows` says what runs when.
 
 ## What no test proves
 
