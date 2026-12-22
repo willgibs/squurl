@@ -519,7 +519,7 @@ public enum ShellSmoke {
             let late = (color["timedOut"] as? [String] ?? []).joined(separator: ", ")
             check(
                 "the palette's color:red makes a Color chip whose search shows the red picture",
-                color["chip"] as? String == "D32F2F" && color["shown"] as? Bool == true,
+                color["chip"] as? String == "Color D32F2F" && color["shown"] as? Bool == true,
                 "chip \(text(color["chip"])), \(text(color["row"])), red card "
                     + "\(text(color["shown"]))" + (late.isEmpty ? "" : ", timed out: \(late)"))
 
