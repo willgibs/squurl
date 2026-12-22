@@ -30,7 +30,7 @@ export const BOARD_NEW_ITEM_AREA = 120_000;
 /** The outline a free layout aims for, width over height. */
 export const BOARD_LAYOUT_RATIO = 1.6;
 /** How much more alike rows count than the outline does. */
-const EVENNESS = 8;
+const EVENNESS = 12;
 /** No row is lower than this, nor a cell narrower, unless the width leaves no choice. */
 const LEAST = 8;
 
@@ -289,9 +289,9 @@ function grid(
     const ideal = Math.floor(Math.sqrt((n * cell) / BOARD_LAYOUT_RATIO));
     for (let tried = Math.max(1, ideal - 1); tried <= Math.min(n, ideal + 2); tried++) {
       const across = Math.ceil(n / tried);
-      // A quarter of the weight rows have: an empty cell is spread over its row, not left.
+      // An empty cell is spread over its row, not left, so it weighs little.
       const cost =
-        ((EVENNESS / 4) * (across * tried - n)) / (across * tried) +
+        (2 * (across * tried - n)) / (across * tried) +
         off((across * cell) / tried / BOARD_LAYOUT_RATIO);
       if (cost < best) {
         best = cost;
@@ -345,24 +345,30 @@ function box(left: number, top: number, right: number, bottom: number): LayoutBo
 /**
  * The order things are read in where they are now, as indexes: rows from the top, each from the
  * left (for `columns`: columns from the left, each from the top). A row is the thing whose middle
- * is highest and every other whose middle is above that thing's lower edge.
+ * is highest and every other that stands beside it for at least half the height of the lower one.
  */
 export function readingOrder(layout: BoardLayoutName, boxes: readonly LayoutBox[]): number[] {
-  const at = boxes.map((b, i) =>
+  const things = boxes.map((b, i) =>
     layout === "columns"
-      ? { i, start: b.y, middle: b.x + b.w / 2, end: b.x + b.w }
-      : { i, start: b.x, middle: b.y + b.h / 2, end: b.y + b.h },
+      ? { i, start: b.y, top: b.x, high: b.w, middle: b.x + b.w / 2 }
+      : { i, start: b.x, top: b.y, high: b.h, middle: b.y + b.h / 2 },
   );
-  at.sort((a, b) => a.middle - b.middle || a.start - b.start || a.i - b.i);
+  things.sort((a, b) => a.middle - b.middle || a.start - b.start || a.i - b.i);
   const out: number[] = [];
-  for (let from = 0; from < at.length; ) {
-    const lower = (at[from] as (typeof at)[number]).end;
-    let to = from + 1;
-    while (to < at.length && (at[to] as (typeof at)[number]).middle < lower) to++;
-    const row = at.slice(from, to);
+  let rest = things;
+  while (rest[0]) {
+    const first = rest[0];
+    const row: typeof things = [];
+    const later: typeof things = [];
+    for (const thing of rest) {
+      const shared =
+        Math.min(first.top + first.high, thing.top + thing.high) - Math.max(first.top, thing.top);
+      const beside = thing === first || shared * 2 >= Math.min(first.high, thing.high);
+      (beside ? row : later).push(thing);
+    }
     row.sort((a, b) => a.start - b.start || a.middle - b.middle || a.i - b.i);
     for (const { i } of row) out.push(i);
-    from = to;
+    rest = later;
   }
   return out;
 }
@@ -372,12 +378,85 @@ export function readingOrder(layout: BoardLayoutName, boxes: readonly LayoutBox[
  * with its top while the board is less than BOARD_LAYOUT_RATIO times as wide as high, else below,
  * level with its left edge. (0, 0) on an empty board.
  */
-export function arrivalPoint(
-  bounds: LayoutBox | undefined,
-  gap: number = BOARD_GAP_DEFAULT,
-): { x: number; y: number } {
+export function arrivalPoint(bounds: LayoutBox | undefined, gap: number): { x: number; y: number } {
   if (!bounds) return { x: 0, y: 0 };
   return bounds.w < bounds.h * BOARD_LAYOUT_RATIO
     ? { x: hundredth(bounds.x + bounds.w + gap * 3), y: bounds.y }
     : { x: bounds.x, y: hundredth(bounds.y + bounds.h + gap * 3) };
+}
+
+/** The boxes' own bounds, or undefined for none. */
+export function boundsOf(boxes: readonly LayoutBox[]): LayoutBox | undefined {
+  const [first, ...rest] = boxes;
+  if (!first) return undefined;
+  let [left, top, right, bottom] = [first.x, first.y, first.x + first.w, first.y + first.h];
+  for (const b of rest) {
+    left = Math.min(left, b.x);
+    top = Math.min(top, b.y);
+    right = Math.max(right, b.x + b.w);
+    bottom = Math.max(bottom, b.y + b.h);
+  }
+  return { x: left, y: top, w: hundredth(right - left), h: hundredth(bottom - top) };
+}
+
+export interface Placed {
+  boxes: LayoutBox[];
+  /** The frame's height once it holds them: it grows down when they need it and never shrinks. */
+  frameHeight?: number;
+}
+
+/**
+ * boards.create and boards.addItems. `bounds` is what is on the board now; with a `frame`, `held`
+ * is what is in the frame now. `at` is the block's top left corner, when the caller chose it.
+ */
+export function placeNew(
+  layout: BoardLayoutName,
+  things: readonly LayoutThing[],
+  gap: number,
+  where: {
+    at?: { x: number; y: number } | undefined;
+    bounds?: LayoutBox | undefined;
+    frame?: LayoutBox | undefined;
+    held?: LayoutBox | undefined;
+  },
+): Placed {
+  const { at, bounds, frame, held } = where;
+  if (!frame) {
+    return { boxes: moved(layoutBoxes(layout, things, gap), at ?? arrivalPoint(bounds, gap)) };
+  }
+  const start = at ?? { x: frame.x + gap, y: held ? held.y + held.h + gap : frame.y + gap };
+  let area = 0;
+  for (const thing of things) area += thing.area;
+  const w = Math.max(frame.x + frame.w - gap - start.x, 1);
+  return inFrame(moved(layoutBoxes(layout, things, gap, { w, h: area / w }), start), frame, gap);
+}
+
+/**
+ * boards.arrange. `now` are the things' boxes as they are, `things` their shapes and the areas of
+ * those boxes, both in the order they are to be laid out. They stay where their top left corner is,
+ * or fill the width of the `frame` they are in.
+ */
+export function placeAgain(
+  layout: BoardLayoutName,
+  things: readonly LayoutThing[],
+  now: readonly LayoutBox[],
+  gap: number,
+  frame?: LayoutBox,
+): Placed {
+  const bounds = boundsOf(now);
+  if (!bounds) return { boxes: [] };
+  if (!frame) return { boxes: moved(layoutBoxes(layout, things, gap), bounds) };
+  const start = { x: frame.x + gap, y: Math.max(bounds.y, frame.y + gap) };
+  const w = Math.max(frame.w - gap * 2, 1);
+  return inFrame(moved(layoutBoxes(layout, things, gap, { w, h: bounds.h }), start), frame, gap);
+}
+
+function moved(boxes: LayoutBox[], to: { x: number; y: number }): LayoutBox[] {
+  return boxes.map(({ x, y, w, h }) => ({ x: hundredth(to.x + x), y: hundredth(to.y + y), w, h }));
+}
+
+function inFrame(boxes: LayoutBox[], frame: LayoutBox, gap: number): Placed {
+  let bottom = 0;
+  for (const b of boxes) bottom = Math.max(bottom, b.y + b.h - frame.y + gap);
+  return { boxes, frameHeight: Math.max(frame.h, hundredth(bottom)) };
 }
