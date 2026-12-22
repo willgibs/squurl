@@ -115,8 +115,7 @@ public final class ShellHost: NSObject {
         if configuration.windowOffScreen {
             log.notice("the window stays off screen")
         } else if configuration.windowUnseen {
-            UnseenWindow.hide(controller.window)
-            controller.window.orderBack(nil)
+            UnseenWindow.orderIn(controller.window)
         } else if activate {
             controller.window.alphaValue = 0
             controller.window.makeKeyAndOrderFront(nil)

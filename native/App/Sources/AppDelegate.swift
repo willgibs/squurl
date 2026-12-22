@@ -448,7 +448,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let folder = smokeFolder { try? FileManager.default.removeItem(at: folder) }
         try? FileManager.default.removeItem(at: smokeServiceFolder)
         guard var result = smokeResult else {
-            print("smoke: FAIL the app quit before the checks finished")
+            print("smoke: FAIL \(ShellSmoke.gaveUp ?? "the app quit before the checks finished")")
             exit(1)
         }
         result.checks.append(
