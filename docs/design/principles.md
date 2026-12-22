@@ -100,7 +100,7 @@ Decided by the orchestrator from the round 10 boards (R10-1, R10-4) under Will's
 3. Where am I: option A, a corner overview at the bottom left with a frame for the part in view; dragging the frame moves the view.
 4. At 100% and above the picture runs edge to edge under the Inspector's glass (measured readable over a busy picture).
 5. The controls recede: 2 s after the pointer stops they fade (240 ms); any move, key or zoom brings them back; never while focus or the pointer is in one or a menu is open; no fade with reduced motion.
-6. Keys: Escape returns a zoomed picture to Fit, then closes; Space closes; J/K from a zoomed item opens the next at its opening view; while zoomed in the arrows and Page Up/Down move the picture.
+6. Keys: Escape returns a zoomed picture to Fit, then closes; Space closes, except on a button or link reached by keyboard, which it presses; J/K from a zoomed item opens the next at its opening view; while zoomed in the arrows and Page Up/Down move the picture.
 7. Tall, wide and tiny: taller than 3:1 opens at the width that fits (never above 100%) from its top, reading "Fit width"; wide opens at Fit; smaller than the stage opens at the largest whole-number zoom that fits, up to 800%, with sharp pixels and a hairline at the file's edge.
 
 Video and animated items (board R10-2), decided the same way on 30 November:

@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { tabKey } from "../helpers/keys.ts";
 import { openStory } from "../helpers/story.ts";
 
 // Looking closer in the focused view (round 10, R10-1 and R10-4) in WebKit and Chromium: the keys,
@@ -469,4 +470,56 @@ test("in the Mac app the counter starts after the window buttons, and they sit o
 test("without the window's own buttons the counter stays at 12", async ({ page }) => {
   await open(page, "at-fit");
   expect((await counterBox(page)).left).toBe(12);
+});
+
+const layer = (p: Page) => p.locator(".sq-morph[data-open]");
+// The story opens the last of five: Previous is the one that moves.
+const previous = (p: Page) =>
+  p.getByRole("group", { name: "Items" }).getByRole("button", { name: "Previous" });
+
+test("Space presses the button reached by keyboard, and closes the view from anywhere else", async ({
+  page,
+  browserName,
+}) => {
+  await open(page);
+  const start = await count(page).textContent();
+  for (let i = 0; i < 12; i++) {
+    if (await previous(page).evaluate((el) => el === document.activeElement)) break;
+    await page.keyboard.press(tabKey(browserName));
+  }
+  await expect(previous(page)).toBeFocused();
+  await page.keyboard.press("Space");
+  await expect(count(page)).not.toHaveText(start ?? "");
+  const second = await count(page).textContent();
+  await expect(layer(page)).toBeAttached();
+  // The focus stays on it, so the next Space moves on again.
+  await page.keyboard.press("Space");
+  await expect(count(page)).not.toHaveText(second ?? "");
+  await expect(layer(page)).toBeAttached();
+  // Off the button, Space is the view's own again.
+  await previous(page).evaluate((el: HTMLElement) => el.blur());
+  await page.keyboard.press("Space");
+  await expect(layer(page)).toHaveCount(0);
+});
+
+test("Space closes the view after a click on one of its buttons, or in a menu that gives focus back", async ({
+  page,
+}) => {
+  await open(page);
+  const start = await count(page).textContent();
+  await previous(page).click();
+  await expect(count(page)).not.toHaveText(start ?? "");
+  await page.keyboard.press("Space");
+  await expect(layer(page)).toHaveCount(0);
+
+  await open(page);
+  await page.keyboard.press("Meta+Equal");
+  await readout(page).click();
+  await page.getByRole("menuitem", { name: /^Zoom In/ }).click();
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  // The menu hands the focus back to the button that opened it.
+  await expect(readout(page)).toBeFocused();
+  await page.keyboard.press("Space");
+  await expect(layer(page)).toHaveCount(0);
+  await expect(page.getByRole("menu")).toHaveCount(0);
 });

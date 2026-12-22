@@ -162,6 +162,7 @@ import { dropLabel, Rail, railDrop } from "./Rail.tsx";
 import { RailToggle } from "./RailToggle.tsx";
 import { useReadingNote } from "./ReadingNote.tsx";
 import { type BarAction, SelectionBar } from "./SelectionBar.tsx";
+import type { SettingsProps } from "./Settings.tsx";
 import { SettingsPart } from "./SettingsPart.tsx";
 import { ShellToolbar } from "./ShellToolbar.tsx";
 import {
@@ -305,10 +306,22 @@ function isTextField(target: EventTarget | null): boolean {
 interface UndoEntry {
   /** The client the change was made on (the person's library, or the samples). */
   client: CoreClient;
+  /** Oldest first; each leaves as it is undone, so trying again sends only the rest. */
   activityIds: ActivityID[];
+  /** Undone, or on its way: nothing sends it again. */
   undone: boolean;
+  /** The toast that offers it, closed once it is sent. */
   toastId?: string;
+  /** Runs once it has been undone, from the toast or by Cmd+Z alike. */
+  onUndone?: (() => void) | undefined;
 }
+
+/**
+ * The core will not undo this change however often it is asked (something changed since, or its
+ * record is gone). Kept on the log, it would stand before every earlier change.
+ */
+const refusedForGood = (e: unknown) =>
+  e instanceof CoreError && (e.code === "CONFLICT" || e.code === "NOT_FOUND");
 
 /** How many of this session's changes Cmd+Z can reach back through. */
 const UNDO_LIMIT = 100;
@@ -508,6 +521,9 @@ export function Shell({
   // Which input came last, for the focus ring on a card. A press focuses its card from script, which
   // browsers count as keyboard focus, so :focus-visible alone would ring a card only clicked. Kept
   // here, not by the grid: a new grid (the samples opened, a mode changed) must know it too.
+  // Asked as focus lands, the same says whether the focused control was reached by keyboard:
+  // `:focus-visible` cannot, as the next key turns it on for a control that a click focused.
+  const focusByKey = useRef(false);
   useEffect(() => {
     const el = shellRoot.current;
     if (!el) return;
@@ -518,9 +534,14 @@ export function Shell({
       // A modifier held for a click is still the pointer's.
       if (!["Meta", "Shift", "Control", "Alt"].includes(e.key)) delete el.dataset.byPointer;
     };
+    const onFocus = () => {
+      focusByKey.current = el.dataset.byPointer === undefined;
+    };
     window.addEventListener("pointerdown", onPointer, { capture: true });
     window.addEventListener("keydown", onKey, { capture: true });
+    window.addEventListener("focusin", onFocus);
     return () => {
+      window.removeEventListener("focusin", onFocus);
       window.removeEventListener("pointerdown", onPointer, { capture: true });
       window.removeEventListener("keydown", onKey, { capture: true });
     };
@@ -729,37 +750,6 @@ export function Shell({
   // One chain per client: an undo in the samples that never answers (they were left while it
   // ran, and their core ended) never holds up one in the person's library.
   const undoChains = useRef(new WeakMap<CoreClient, Promise<void>>());
-  const runUndo = useCallback(
-    (entry: UndoEntry) => {
-      if (entry.undone) return;
-      entry.undone = true;
-      if (entry.toastId) toasts.close(entry.toastId);
-      const chain = undoChains.current.get(entry.client) ?? Promise.resolve();
-      undoChains.current.set(
-        entry.client,
-        chain.then(() =>
-          undo(entry.client, entry.activityIds).then(
-            () => announce("Undone"),
-            (e: unknown) => {
-              toasts.add({ title: `Could not undo: ${message(e)}` });
-            },
-          ),
-        ),
-      );
-    },
-    [toasts, announce],
-  );
-  const undoLatest = useCallback(() => {
-    const log = undoLog.current;
-    while (log.length > 0) {
-      const entry = log.pop();
-      if (entry && !entry.undone) {
-        runUndo(entry);
-        return;
-      }
-    }
-  }, [runUndo]);
-
   // Pictures arriving from a watched folder or the iPhone (round 17, R17-2 c): one quiet toast
   // per run, after any Undo toast of the person's own (counted here) has gone.
   const undoShowing = useRef(0);
@@ -794,60 +784,118 @@ export function Shell({
       }),
     [toasts],
   );
+  const runUndo = useRef<(entry: UndoEntry) => void>(() => {});
+  /** A toast whose button undoes `entry`. Arrivals wait until it has gone. */
+  const offerUndo = useCallback(
+    (entry: UndoEntry, title: string, button: string, description?: readonly string[]) => {
+      undoShowing.current++;
+      entry.toastId = toasts.add({
+        title,
+        ...(description ? { description } : {}),
+        actionProps: { children: button, onClick: () => runUndo.current(entry) },
+        onClose: () => {
+          undoShowing.current = Math.max(0, undoShowing.current - 1);
+          arrivals.flush();
+        },
+      });
+    },
+    [toasts, arrivals],
+  );
+  runUndo.current = (entry) => {
+    if (entry.undone) return;
+    entry.undone = true;
+    if (entry.toastId) toasts.close(entry.toastId);
+    const send = async () => {
+      for (let id = entry.activityIds.at(-1); id; id = entry.activityIds.at(-1)) {
+        await undo(entry.client, [id]);
+        entry.activityIds.pop();
+      }
+    };
+    const chain = undoChains.current.get(entry.client) ?? Promise.resolve();
+    undoChains.current.set(
+      entry.client,
+      chain.then(send).then(
+        () => {
+          entry.onUndone?.();
+          announce("Undone");
+        },
+        (e: unknown) => {
+          const title = `Could not undo: ${message(e)}`;
+          if (refusedForGood(e)) {
+            toasts.add({ title });
+            return;
+          }
+          // Still on the log in its own place: Cmd+Z or the toast sends it again.
+          entry.undone = false;
+          offerUndo(entry, title, "Try Again");
+        },
+      ),
+    );
+  };
+  const undoLatest = useCallback(() => {
+    const entry = undoLog.current.findLast((e) => !e.undone);
+    if (entry) runUndo.current(entry);
+  }, []);
+
   // The client that shows now (the samples' while they are open).
   const shownClient = useRef<CoreClient>(real);
   shownClient.current = client;
-  const toast = useCallback(
+  /**
+   * Puts a change on its own client's log: the person's (set aside while the samples show) or the
+   * samples' while they are open. Null for a change of samples already left, which has none.
+   */
+  const record = useCallback(
     (
-      title: string,
-      activityIds?: readonly ActivityID[],
-      on: CoreClient = client,
-      description?: readonly string[],
-    ) => {
-      // A change goes on its own client's log: the person's (set aside while the samples show)
-      // or the samples' while they are open; a change of samples already left has none.
+      activityIds: readonly ActivityID[],
+      on: CoreClient,
+      onUndone?: () => void,
+    ): UndoEntry | null => {
       const log =
         on === real
           ? (realLog.current ?? undoLog.current)
           : on === shownClient.current
             ? undoLog.current
             : null;
-      const entry: UndoEntry | null =
-        log && activityIds && activityIds.length > 0
-          ? { client: on, activityIds: [...activityIds], undone: false }
-          : null;
-      const id = toasts.add({
-        title,
-        ...(description ? { description } : {}),
-        ...(entry
-          ? {
-              actionProps: { children: "Undo", onClick: () => runUndo(entry) },
-              onClose: () => {
-                undoShowing.current = Math.max(0, undoShowing.current - 1);
-                arrivals.flush();
-              },
-            }
-          : {}),
-      });
-      if (entry) undoShowing.current++;
-      if (entry && log) {
-        entry.toastId = id;
-        log.push(entry);
-        if (log.length > UNDO_LIMIT) log.splice(0, log.length - UNDO_LIMIT);
-      }
+      if (!log || activityIds.length === 0) return null;
+      const entry: UndoEntry = {
+        client: on,
+        activityIds: [...activityIds],
+        undone: false,
+        onUndone,
+      };
+      log.push(entry);
+      if (log.length > UNDO_LIMIT) log.splice(0, log.length - UNDO_LIMIT);
+      return entry;
     },
-    [toasts, runUndo, arrivals, client, real],
+    [real],
+  );
+  const toast = useCallback(
+    (
+      title: string,
+      activityIds: readonly ActivityID[] = [],
+      on: CoreClient = client,
+      description?: readonly string[],
+      onUndone?: () => void,
+    ) => {
+      const entry = record(activityIds, on, onUndone);
+      if (entry) offerUndo(entry, title, "Undo", description);
+      else toasts.add({ title, ...(description ? { description } : {}) });
+    },
+    [toasts, offerUndo, record, client],
   );
   // An undo made in Settings' activity feed: the person's own change, on the same log, so Cmd+Z
   // (once Settings is closed) takes it back. No toast: the feed itself shows the result.
   // Settings, the agents capsule and the collection marks act on the person's library.
   const recordUndo = useCallback(
-    (activityIds: readonly ActivityID[]) => {
-      const log = realLog.current ?? undoLog.current;
-      log.push({ client: real, activityIds: [...activityIds], undone: false });
-      if (log.length > UNDO_LIMIT) log.splice(0, log.length - UNDO_LIMIT);
+    (activityIds: readonly ActivityID[]) => void record(activityIds, real),
+    [record, real],
+  );
+  const settingsChanged = useCallback<NonNullable<SettingsProps["onChanged"]>>(
+    (activityIds, said) => {
+      if (said) toast(said.title, activityIds, real, undefined, said.onUndone);
+      else recordUndo(activityIds);
     },
-    [real],
+    [toast, recordUndo, real],
   );
 
   // The toolbar's agents button (round 12, board 1): an undo from its popover goes on the same log.
@@ -2101,6 +2149,17 @@ export function Shell({
         if (t.closest?.("[role='menu'], [role='listbox'], [role='dialog']:not(.sq-morph)")) return;
         // An open menu has the keys even before focus has moved into it (it moves a frame late).
         if (document.querySelector("[role='menu']:not([hidden])")) return;
+        // Space presses the button or link reached by keyboard, and closes the view from anywhere
+        // else: after a click too, which can leave the focus on a button.
+        const control = e.key === " " ? t.closest?.<HTMLElement>("button, a[href]") : null;
+        if (control && focusByKey.current) {
+          // A browser presses a button itself, once the key is up, but never a link.
+          if (control.tagName === "A") {
+            e.preventDefault();
+            if (!e.repeat) control.click();
+          }
+          return;
+        }
         // Escape sends a brought-over Inspector away before the view's own Escape rules.
         if (
           e.key === "Escape" &&
@@ -2361,24 +2420,25 @@ export function Shell({
   const initialSelect = useRef(initial?.select ?? 0);
   const onProgress = useCallback((loaded: number, total: number) => {
     setStatus((s) => progressed(s, loaded, total));
-    if (loaded >= total) {
-      const pending = pendingOpen.current;
-      pendingOpen.current = null;
-      if (pending) openFromGrid.current(pending);
-      const shown = pendingShow.current;
-      pendingShow.current = null;
-      if (shown) showFromGrid.current(shown);
-      const n = initialSelect.current;
-      const ctl = grid.current?.controller;
-      const arrived = pendingSelect.current;
-      pendingSelect.current = null;
-      if (arrived?.length && ctl) queueMicrotask(() => ctl.setSelection(Selection.of(arrived)));
-      if (n > 0 && ctl && ctl.rows.count > 0) {
-        initialSelect.current = 0;
-        const ids: ItemID[] = [];
-        for (let i = 0; i < Math.min(n, ctl.rows.count); i++) ids.push(ctl.rows.idAt(i));
-        queueMicrotask(() => ctl.setSelection(ctl.selection.union(ids)));
-      }
+  }, []);
+  // What waited for the view: a save to open or show, and the saves to select.
+  const onLoaded = useCallback(() => {
+    const pending = pendingOpen.current;
+    pendingOpen.current = null;
+    if (pending) openFromGrid.current(pending);
+    const shown = pendingShow.current;
+    pendingShow.current = null;
+    if (shown) showFromGrid.current(shown);
+    const ctl = grid.current?.controller;
+    const arrived = pendingSelect.current;
+    pendingSelect.current = null;
+    if (arrived?.length) ctl?.setSelection(Selection.of(arrived));
+    const n = initialSelect.current;
+    if (n > 0 && ctl && ctl.rows.count > 0) {
+      initialSelect.current = 0;
+      const ids: ItemID[] = [];
+      for (let i = 0; i < Math.min(n, ctl.rows.count); i++) ids.push(ctl.rows.idAt(i));
+      ctl.setSelection(ctl.selection.union(ids));
     }
   }, []);
 
@@ -2857,6 +2917,7 @@ export function Shell({
               onVisibleIds={pictureNotes.onVisibleIds}
               aria-label={collection ? "Collection" : "Library"}
               onProgress={onProgress}
+              onLoaded={onLoaded}
               onError={onGridError}
               onSelectionChange={onSelectionChange}
               onOpen={onOpen}
@@ -3100,8 +3161,7 @@ export function Shell({
           openTag={openTag}
           onFocusLost={paletteFocusLost}
           search={paletteSearch}
-          catalog={conditions.props.catalog}
-          markOf={conditions.props.markOf}
+          chipContext={searchConditions}
           onRunSearch={runSearch}
           actions={{
             mode: () => state.current.mode,
@@ -3130,7 +3190,7 @@ export function Shell({
           client={real}
           host={settingsHost}
           pairing={pairing}
-          onUndone={recordUndo}
+          onChanged={settingsChanged}
           library={samples.session ? null : store}
           itemCount={realCounts ? realCounts.itemCount : (snap?.info?.itemCount ?? null)}
           inboxCount={realCounts ? realCounts.inboxCount : (snap?.inboxCount ?? null)}

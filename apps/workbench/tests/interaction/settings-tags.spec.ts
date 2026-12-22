@@ -277,6 +277,137 @@ test("delete asks nothing; Undo from the toast puts the tag back on the same sav
   expect(await sent(page, "history.undo")).toBe(1);
 });
 
+const total = (page: Page) =>
+  page.evaluate(() => window.__squurlShell?.grid?.controller.total ?? -1);
+const tagNames = async (page: Page) => (await tags(page)).map((t) => t.name);
+
+async function closeSettings(page: Page): Promise<void> {
+  await heading(page).focus();
+  await page.keyboard.press("Escape");
+  await expect(settings(page)).toHaveCount(0);
+}
+
+async function pressUndo(page: Page): Promise<void> {
+  await page.locator(".sq-grid [role='option']").first().focus();
+  await page.keyboard.press("ControlOrMeta+z");
+}
+
+/** Hides the first save, then opens Settings on Tags again: a change before the ones made there. */
+async function openAfterHiding(page: Page): Promise<number> {
+  await open(page);
+  await closeSettings(page);
+  const before = await total(page);
+  await page.locator(".sq-grid [role='option']").first().click();
+  await page
+    .getByRole("toolbar", { name: "Selection" })
+    .getByRole("button", { name: "Hide" })
+    .click();
+  await expect.poll(() => total(page)).toBe(before - 1);
+  await page.evaluate(() => window.__settingsMock?.controls()?.open("tags"));
+  await expect(heading(page)).toBeFocused();
+  return before;
+}
+
+test("Cmd+Z after Settings closes brings a deleted tag back and nothing else, then goes further back", async ({
+  page,
+}) => {
+  const before = await openAfterHiding(page);
+  const blue = (await tags(page)).find((t) => t.name === "blue");
+  await trash(page, "blue").click();
+  await expect.poll(() => tagNames(page)).not.toContain("blue");
+  await closeSettings(page);
+  await pressUndo(page);
+  await expect.poll(async () => (await tags(page)).find((t) => t.name === "blue")).toEqual(blue);
+  expect(await total(page)).toBe(before - 1);
+  // Its row is back in Settings too.
+  await page.evaluate(() => window.__settingsMock?.controls()?.open("tags"));
+  await expect(row(page, "blue")).toBeVisible();
+  await closeSettings(page);
+  await pressUndo(page);
+  await expect.poll(() => total(page)).toBe(before);
+});
+
+test("the toast's Undo and then Cmd+Z undo a deleted tag once", async ({ page }) => {
+  const before = await openAfterHiding(page);
+  await trash(page, "blue").click();
+  await page
+    .locator(".sq-toast")
+    .filter({ hasText: `Deleted ${q("blue")}` })
+    .getByRole("button", { name: "Undo" })
+    .click();
+  await expect(row(page, "blue")).toBeVisible();
+  expect(await sent(page, "history.undo")).toBe(1);
+  await closeSettings(page);
+  // The tag is done with: this one is the hidden save's.
+  await pressUndo(page);
+  await expect.poll(() => total(page)).toBe(before);
+  expect(await sent(page, "history.undo")).toBe(2);
+  expect(await tagNames(page)).toContain("blue");
+  await pressUndo(page);
+  // Guard: with nothing left to undo, nothing is sent; only its absence can be checked.
+  await page.waitForTimeout(300);
+  expect(await sent(page, "history.undo")).toBe(2);
+});
+
+test("Cmd+Z after Settings closes takes a rename back, and nothing else", async ({ page }) => {
+  const before = await openAfterHiding(page);
+  await pencil(page, "blue").click();
+  await field(page, "blue").fill("navy");
+  await field(page, "blue").press("Enter");
+  await expect(row(page, "navy")).toBeVisible();
+  await closeSettings(page);
+  await pressUndo(page);
+  await expect.poll(() => tagNames(page)).toEqual(["blue", "grid", "poster"]);
+  expect(await total(page)).toBe(before - 1);
+});
+
+test("an undo that failed can be tried again, by Cmd+Z and from its toast", async ({ page }) => {
+  await open(page);
+  await trash(page, "blue").click();
+  await expect.poll(() => tagNames(page)).not.toContain("blue");
+  await page.evaluate(() => window.__settingsMock?.fail("history.undo", true));
+  const failed = page.locator(".sq-toast:not([data-ending-style])").filter({
+    hasText: "Could not undo: The service did not answer",
+  });
+  await page
+    .locator(".sq-toast")
+    .filter({ hasText: `Deleted ${q("blue")}` })
+    .getByRole("button", { name: "Undo" })
+    .click();
+  await expect(failed).toBeVisible();
+  // Nothing came back, so nothing shows as if it had.
+  await expect(names(page)).toHaveText(["poster", "grid"]);
+  await failed.getByRole("button", { name: "Try Again" }).click();
+  await expect.poll(() => sent(page, "history.undo")).toBe(2);
+  await expect(failed).toBeVisible();
+  await closeSettings(page);
+  await page.evaluate(() => window.__settingsMock?.fail("history.undo", false));
+  await pressUndo(page);
+  await expect.poll(() => tagNames(page)).toEqual(["blue", "grid", "poster"]);
+  await expect(failed).toHaveCount(0);
+  expect(await sent(page, "history.undo")).toBe(3);
+});
+
+test("an undo the core refuses for good leaves Cmd+Z free for the change before it", async ({
+  page,
+}) => {
+  const before = await openAfterHiding(page);
+  await trash(page, "blue").click();
+  await expect.poll(() => tagNames(page)).not.toContain("blue");
+  await closeSettings(page);
+  await page.evaluate(() =>
+    window.__settingsMock?.refuse("history.undo", {
+      code: "CONFLICT",
+      message: "something else changed it since",
+      details: { reason: "changed_since" },
+    }),
+  );
+  await pressUndo(page);
+  await expect(page.locator(".sq-toast").filter({ hasText: "Could not undo" })).toBeVisible();
+  await pressUndo(page);
+  await expect.poll(() => total(page)).toBe(before);
+});
+
 test("a refused delete brings the row back and shows the notice", async ({ page }) => {
   await open(page);
   await page.evaluate(() => window.__settingsMock?.fail("tags.delete", true));

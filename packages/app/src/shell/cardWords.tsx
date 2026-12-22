@@ -10,9 +10,9 @@ import type { CSSProperties, ReactElement } from "react";
 import type { GridWords } from "../grid/index.ts";
 import { middle, siteOf } from "./address.ts";
 import { byteWords, kindWords } from "./details.ts";
+import { KIND_ICONS } from "./kindIcons.ts";
 import { cleanName, itemLabel, itemName } from "./labels.ts";
 import { CARD_FILE_MISSING } from "./messages.ts";
-import { KIND_ICONS } from "./ShellToolbar.tsx";
 import type { CardSize } from "./views.ts";
 
 /** What a card without a picture says, worked out once per record. */

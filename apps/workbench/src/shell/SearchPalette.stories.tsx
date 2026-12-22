@@ -1,7 +1,7 @@
 // A search's other two windows (round 11, board 3): a card found only by the text read in its
 // picture carries a caption quoting it (w8), and the command palette carries the search's words
 // and chips over (w9). The interaction tests drive them through `window.__searchPaletteMock`.
-import type { ItemID } from "@squurl/api/types";
+import type { BatchID, CollectionID, ItemID } from "@squurl/api/types";
 import { App, type HostServices, type InitialState } from "@squurl/app";
 import "@squurl/app/styles.css";
 import { type CoreClient, createCoreClient, inProcessTransport } from "@squurl/core-client";
@@ -48,6 +48,8 @@ interface Setup {
 interface Ids {
   tag(name: string): Promise<Condition>;
   collection: string;
+  /** The items whose title the story set, in order. */
+  titled: readonly ItemID[];
 }
 
 const frame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
@@ -132,6 +134,7 @@ function SearchPaletteStory({
           return { type: "tag", id: tag.id };
         },
         collection: collections[0]?.id ?? "",
+        titled,
       };
       setEnv({
         client,
@@ -258,4 +261,55 @@ export const PaletteClosestColor: Story = {
     typed: { text: "Order:", until: "Order: Closest Color" },
     start: () => ({ conditions: [{ type: "color", color: 0xf05a28 }] }),
   },
+};
+
+const FROM_CLAUDE: Condition = {
+  type: "batch",
+  batchId: "bat_01JEZ0000000000000000000P4" as BatchID,
+  clientName: "Claude Desktop",
+  items: 3,
+  at: Date.UTC(2026, 10, 13, 9, 12),
+};
+const like = (ids: Ids): Condition => ({ type: "like", id: ids.titled[0] as ItemID });
+
+/** The chips no form is typed for, and a color, as the toolbar draws them; no count beside Like. */
+export const PaletteLikeFromColor: Story = {
+  args: {
+    palette: true,
+    titles: ["Harbor at dusk"],
+    start: (ids) => ({
+      conditions: [{ type: "color", color: 0xf05a28 }, FROM_CLAUDE, like(ids)],
+    }),
+  },
+};
+
+/** Interaction tests: every type of chip at once, out of order (more than the field has room for). */
+export const PaletteEveryChip: Story = {
+  args: {
+    palette: true,
+    titles: ["Harbor at dusk"],
+    start: async (ids) => ({
+      kinds: ["image"],
+      conditions: [
+        { type: "untagged" },
+        { type: "color", color: 0xf05a28 },
+        { type: "added", range: "thisYear" },
+        FROM_CLAUDE,
+        { type: "collection", id: ids.collection as CollectionID },
+        await ids.tag("poster"),
+        like(ids),
+      ],
+    }),
+  },
+  tags: ["no-snap"],
+};
+
+/** Interaction tests: a "More Like This" search carried over. */
+export const PaletteLike: Story = {
+  args: {
+    palette: true,
+    titles: ["Harbor at dusk"],
+    start: (ids) => ({ conditions: [like(ids)] }),
+  },
+  tags: ["no-snap"],
 };

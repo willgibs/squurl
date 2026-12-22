@@ -445,6 +445,86 @@ test("on an empty library a sample opens in the focused view", async ({ page }) 
   await openAndClose(page);
 });
 
+/** The save's card, whole on the screen inside the grid. */
+const inSight = (page: Page, id: string) =>
+  expect
+    .poll(() =>
+      page.evaluate((x) => {
+        const ctl = window.__squurlShell?.grid?.controller;
+        const at = ctl?.rows.indexOf(x as never) ?? -1;
+        const card = document.querySelector(`.sq-grid [data-idx='${at}']`)?.getBoundingClientRect();
+        const box = document.querySelector(".sq-shell-grid")?.getBoundingClientRect();
+        if (at < 0 || !card || !box) return "no card";
+        return card.top >= box.top && card.bottom <= box.bottom ? "in sight" : "off screen";
+      }, id),
+    )
+    .toBe("in sight");
+/** The row of a query of the person's own library `back` places from its end. */
+const fromTheEnd = (page: Page, scope: "library" | "unsorted", back: number) =>
+  page.evaluate(
+    async ([scope, back]) => {
+      const r = await window.__firstLaunch?.client.call("items.query", { filter: { scope } });
+      return String(r?.rows.at(-1 - back)?.[0]);
+    },
+    [scope, back] as const,
+  );
+
+for (const [where, back] of [
+  ["the last", 0],
+  ["one in the middle", 60],
+] as const) {
+  test(`Show in Squurl scrolls to ${where} of many saves, from another view`, async ({ page }) => {
+    await open(page, "many-saves");
+    const id = await fromTheEnd(page, "unsorted", back);
+    await page.evaluate((x) => window.__firstLaunch?.showItem?.(x as never), id);
+    await expect(page.getByRole("link", { name: /^Inbox/ })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    await inSight(page, id);
+    await expect(page.locator(".sq-grid-card[aria-selected='true']")).toHaveCount(1);
+  });
+}
+
+test("Show on the added toast scrolls to the new save at the end of Oldest First", async ({
+  page,
+}) => {
+  await open(page, "many-saves-oldest");
+  const before = await realCount(page);
+  await paletteTry(page);
+  await pasteFile(page);
+  await expect.poll(() => realCount(page)).toBe(before + 1);
+  await front(page).getByRole("button", { name: "Show" }).click();
+  await expect(note(page)).toHaveCount(0);
+  await expect.poll(() => total(page)).toBe(before + 1);
+  const id = await page.evaluate(async () => {
+    const r = await window.__firstLaunch?.client.call("items.query", { sort: "newest", limit: 1 });
+    return String(r?.rows[0]?.[0]);
+  });
+  await inSight(page, id);
+});
+
+test("a save opened from the palette, in a view it is not in, is where the grid is left", async ({
+  page,
+}) => {
+  await open(page, "many-saves");
+  const id = await fromTheEnd(page, "library", 0);
+  await page.evaluate(
+    (x) => window.__firstLaunch?.client.call("items.update", { id: x as never, title: "Zebra" }),
+    id,
+  );
+  await page.getByRole("link", { name: /^Trash/ }).click();
+  await expect.poll(() => total(page)).toBeLessThan(100);
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.keyboard.type("Zebra");
+  await page.getByRole("option", { name: /Zebra/ }).click();
+  await seenFocused(page);
+  await inSight(page, id);
+  await page.keyboard.press("Escape");
+  await expect(focused(page)).toHaveCount(0);
+  await inSight(page, id);
+});
+
 const picture = (page: Page) => page.locator(".sq-morph-image");
 const cardPictures = (page: Page) =>
   page.locator(".sq-grid-card > img").evaluateAll((els) => els.map((e) => e.getAttribute("src")));

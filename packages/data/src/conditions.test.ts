@@ -26,6 +26,7 @@ import {
   removeLabel,
   type Search,
   searchWords,
+  sortConditions,
   typedForm,
   unreadColor,
 } from "./conditions.ts";
@@ -131,6 +132,31 @@ describe("choosing and completing", () => {
       { type: "untagged" },
     ]);
   });
+  it("sorts every type into its place, and keeps the order within one", () => {
+    const list = [
+      { type: "untagged" },
+      { type: "color", color: 1 },
+      { type: "added", range: "today" },
+      { type: "kinds", kinds: ["image"] },
+      { type: "batch", batchId: "b", clientName: "Cursor", items: 1, at: 0 },
+      { type: "collection", id: "c" },
+      { type: "tag", id: "t2" },
+      { type: "tag", id: "t1" },
+      { type: "like", id: "i" },
+    ] as Condition[];
+    expect(sortConditions(list).map((c) => ("id" in c ? c.id : c.type))).toEqual([
+      "i",
+      "t2",
+      "t1",
+      "c",
+      "batch",
+      "kinds",
+      "added",
+      "color",
+      "untagged",
+    ]);
+  });
+
   it("names a chip and its remove control", () => {
     expect(conditionName(tag("t3"), catalog)).toBe("typography");
     expect(conditionName(tag("gone"), catalog)).toBeNull();

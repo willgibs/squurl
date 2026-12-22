@@ -429,6 +429,99 @@ describe("replaceRows", () => {
   });
 });
 
+describe("a row shown once loading is over", () => {
+  /** A grid on a page that, as a browser does, holds a scroll to the height of the last commit. */
+  function onPage() {
+    const ctl = new GridController<number, { id: number }>({ columns: 2, padding: 0, gap: 0 });
+    let height = 0;
+    let top = 0;
+    const scroller = {
+      get scrollTop() {
+        return top;
+      },
+      set scrollTop(v: number) {
+        top = Math.max(0, Math.min(v, height - 400));
+      },
+      contains: () => false,
+      focus() {},
+    };
+    ctl.attach(scroller as unknown as HTMLElement, { style: {} } as HTMLElement);
+    ctl.sync = (fn) => {
+      fn();
+      height = ctl.mapping.spacer;
+      ctl.afterCommit();
+    };
+    ctl.opts.reducedMotion = true;
+    ctl.setViewport(200, 400);
+    /** Whether the row is whole in the window at the page's own scroll position. */
+    const inView = (id: number) => {
+      const i = ctl.rows.indexOf(id) * 4;
+      const y = ctl.layout.rects[i + 1] as number;
+      return y >= top && y + (ctl.layout.rects[i + 3] as number) <= top + 400;
+    };
+    const show = (id: number) => {
+      ctl.callbacks.onLoaded = () => {
+        ctl.callbacks.onLoaded = () => {};
+        ctl.setFocus(ctl.rows.indexOf(id), { scroll: true });
+      };
+    };
+    return { ctl, inView, show };
+  }
+
+  it.each([0, 250, 499])("is scrolled to in a view of one page (row %i of 500)", async (id) => {
+    const { ctl, inView, show } = onPage();
+    const s = manualSource(500);
+    show(id);
+    ctl.setSource(s.source);
+    await s.deliver(rowsFor(0, 500), null);
+    expect(ctl.focusIdx).toBe(id);
+    expect(inView(id)).toBe(true);
+  });
+
+  it("is scrolled to in a view of several pages, once the last has come", async () => {
+    const { ctl, inView, show } = onPage();
+    const s = manualSource(500);
+    show(499);
+    ctl.setSource(s.source);
+    // The rest is taller than the first page promised.
+    await s.deliver(rowsFor(0, 250), "250");
+    expect(ctl.focusIdx).toBe(-1);
+    await s.deliver(rowsFor(250, 250, 300), null);
+    expect(inView(499)).toBe(true);
+  });
+
+  it("is scrolled to when a change in place brings it, over the place the grid would keep", async () => {
+    const { ctl, inView, show } = onPage();
+    const s = manualSource(20);
+    ctl.setSource(s.source);
+    await s.deliver(rowsFor(0, 20), null);
+    ctl.scrollToIndex(10);
+    show(499);
+    expect(ctl.replaceRows(rowsFor(0, 500))).toBe(true);
+    expect(inView(499)).toBe(true);
+  });
+
+  it("is not looked for when the commit that ended the load began another query", async () => {
+    const { ctl } = onPage();
+    const loaded = vi.fn();
+    ctl.callbacks.onLoaded = loaded;
+    const a = manualSource(4);
+    const b = manualSource(6);
+    ctl.setSource(a.source);
+    let turned = false;
+    ctl.subscribe(() => {
+      if (ctl.rows.count !== 4 || turned) return;
+      turned = true;
+      ctl.setSource(b.source);
+    });
+    await a.deliver(rowsFor(0, 4), null);
+    expect(turned).toBe(true);
+    expect(loaded).not.toHaveBeenCalled();
+    await b.deliver(rowsFor(0, 6), null);
+    expect(loaded).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("replaceRows with select all", () => {
   it("does not select items another client adds after Select All", async () => {
     const ctl = new GridController<number, { id: number }>({ columns: 2, padding: 0, gap: 0 });

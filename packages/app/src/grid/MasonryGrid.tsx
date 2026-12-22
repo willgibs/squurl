@@ -121,6 +121,8 @@ export interface MasonryGridProps<Id, R> {
   onOpen?(id: Id): void;
   onItemDragStart?(info: ItemDragStart<Id>, e: PointerEvent): ItemDragSession | undefined;
   onProgress?(loaded: number, total: number): void;
+  /** Loading is over and its rows are drawn: one can be focused and scrolled to. */
+  onLoaded?(): void;
   /** Layout pages failed after the automatic retries; `GridHandle.retry()` resumes. */
   onError?(error: unknown): void;
   "aria-label"?: string;
@@ -364,6 +366,7 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
     onOpen: (id) => propsRef.current.onOpen?.(id),
     onImageFailed: (id) => propsRef.current.onImageFailed?.(id),
     onProgress: (a, b) => propsRef.current.onProgress?.(a, b),
+    onLoaded: () => propsRef.current.onLoaded?.(),
     onError: (e) => propsRef.current.onError?.(e),
   };
 

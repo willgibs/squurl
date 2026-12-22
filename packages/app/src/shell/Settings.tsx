@@ -27,7 +27,6 @@ import {
   levelOf,
   type PairingStore,
   setupText,
-  undo as undoActivities,
   undoRefusal,
 } from "@squurl/data";
 import {
@@ -290,10 +289,15 @@ export interface SettingsProps {
   itemCount?: number | null;
   inboxCount?: number | null;
   /**
-   * An undo made in the activity feed went through: the activities that record it. The shell puts
-   * them on its undo log, so Cmd+Z takes the feed's undo back like any change the person made.
+   * The person changed something here (an undo made in the activity feed, a tag renamed or
+   * deleted), by the activities that record it. The shell puts it on its undo log, so Cmd+Z takes
+   * it back like any other change; with `said` it also shows a toast, whose Undo is that same
+   * entry. `onUndone` runs once the change has been undone, whichever of the two did it.
    */
-  onUndone?: (activityIds: readonly ActivityID[]) => void;
+  onChanged?: (
+    activityIds: readonly ActivityID[],
+    said?: { title: string; onUndone: () => void },
+  ) => void;
   /**
    * The shell's library store: the Tags page lists its tags, read again on the core's change
    * events. Without it (Settings shown on its own) the page keeps a store of its own.
@@ -318,7 +322,7 @@ export function Settings({
   initialDetailsCopied = false,
   itemCount = null,
   inboxCount = null,
-  onUndone,
+  onChanged,
   library = null,
 }: SettingsProps): ReactElement | null {
   const [open, setOpen] = useState(initialOpen);
@@ -413,8 +417,8 @@ export function Settings({
   const tagList = useTagList(client, library, mounted && page === "tags");
   const [tagQuery, setTagQuery] = useState("");
   const [tagOrder, setTagOrder] = useState<TagsOrder>("used");
-  // Deleted tags leave the list at once, before the store reads the list again; Undo or a
-  // refusal brings them back.
+  // Deleted tags leave the list at once, before the store reads the list again; a refusal or an
+  // undo (from the toast, or by Cmd+Z once this page has closed) brings them back.
   const [tagsGone, setTagsGone] = useState<ReadonlySet<string>>(new Set());
   // The iPhone's code shown again (Show Code); it folds by itself at each arrival (R16-1, 6).
   const [phoneCode, setPhoneCode] = useState(false);
@@ -507,7 +511,7 @@ export function Settings({
       .finally(() => sending.current.delete(key))
       .then(
         (ids) => {
-          if (ids.length > 0) onUndone?.(ids);
+          if (ids.length > 0) onChanged?.(ids);
         },
         (e: unknown) => {
           const why = undoRefusal(e) ?? cleanUntrustedText(message(e), 200);
@@ -615,7 +619,9 @@ export function Settings({
     if (check.kind === "empty") return tagNameEmpty(tagShownName(tag));
     if (check.kind === "taken") return tagNameTaken(tagShownName(check.tag), tagShownName(tag));
     try {
-      await client.call("tags.rename", { id: tag.id, name: check.name });
+      const { activityId } = await client.call("tags.rename", { id: tag.id, name: check.name });
+      // No toast: the row itself shows the new name.
+      if (activityId) onChanged?.([activityId]);
       return null;
     } catch (e) {
       if (e instanceof CoreError && e.error.details?.reason === "name_taken") {
@@ -631,25 +637,11 @@ export function Settings({
     if (!tag) return;
     showGone(tag.id, true);
     client.call("tags.delete", { id: tag.id }).then(
-      ({ untagged, activityId }) => {
-        // Undo acts once: a double click or a held Return sends one undo.
-        let undone = false;
-        toasts.add({
+      ({ untagged, activityId }) =>
+        onChanged?.([activityId], {
           title: tagDeleted(tag.name, untagged),
-          actionProps: {
-            children: "Undo",
-            onClick: () => {
-              if (undone) return;
-              undone = true;
-              showGone(tag.id, false);
-              // A refusal is said as the shell's own Undo says it.
-              undoActivities(client, [activityId]).catch((e: unknown) => {
-                toasts.add({ title: `Could not undo: ${message(e)}` });
-              });
-            },
-          },
-        });
-      },
+          onUndone: () => showGone(tag.id, false),
+        }),
       (e: unknown) => {
         showGone(tag.id, false);
         say(tagRefused("delete", tagShownName(tag), message(e)));

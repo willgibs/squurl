@@ -14,7 +14,7 @@
 ## Input
 - An assistive press arrives as a lone `click` with no pointer events: detect real input from pointer events only.
 - A held Return repeats `keydown`: buttons that act on Enter refuse `e.repeat`; a control that moves or changes what is under the pointer guards its click with `e.detail <= 1`.
-- In the focused view the Shell takes Escape, Space and arrows in the capture phase from any non-text target, open menus included.
+- In the focused view the Shell takes Escape, Space and arrows in the capture phase from any non-text target. An open menu keeps its keys, and a button or link reached by keyboard keeps Space. `:focus-visible` cannot say which those are: any key turns it on for a control that a click (Chromium) or a script after a click (WebKit too) focused.
 - Check `e.isComposing || e.keyCode === 229` before treating Enter or Escape as commit or cancel.
 - React moves a keyed node to reorder, which drops pointer capture in Chromium: a live-reordering drag listens on `window`.
 

@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { tabKey } from "../helpers/keys.ts";
 import { openStory } from "../helpers/story.ts";
 
 // A link's own address (round 9, option A) in WebKit and Chromium: the Inspector's Link
@@ -150,6 +151,24 @@ test("the address opens the link and the found-on site opens the page", async ({
     .click();
   await panel.getByRole("link", { name: "journal.example.org" }).click();
   expect(await opened(page)).toEqual([LINK, PAGE]);
+});
+
+test("Space opens the link reached by keyboard, once while it is held, and the view stays", async ({
+  page,
+  browserName,
+}) => {
+  await openStory(page, "app-link-address--found-on-a-page");
+  const link = inspector(page).getByRole("link").first();
+  for (let i = 0; i < 20; i++) {
+    if (await link.evaluate((el) => el === document.activeElement)) break;
+    await page.keyboard.press(tabKey(browserName));
+  }
+  await expect(link).toBeFocused();
+  await page.keyboard.down("Space");
+  await page.keyboard.down("Space");
+  await page.keyboard.up("Space");
+  await expect.poll(() => opened(page)).toEqual([LINK]);
+  await expect(page.locator(".sq-morph[data-open]")).toBeAttached();
 });
 
 test("a link saved on its own shows one address and no found-on line", async ({ page }) => {

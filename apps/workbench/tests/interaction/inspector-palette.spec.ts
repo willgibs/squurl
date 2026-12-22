@@ -113,15 +113,14 @@ test("a click copies the value and says so for 1.5 s; a double click copies once
   expect(await copied(page)).toEqual(["#F05A28", "#2E3FA8"]);
 });
 
-// Space is not tried: in the focused view it closes the view from any button (Shell's keys).
-test("Tab reaches the next swatch and Return copies it", async ({ page, browserName }) => {
+test("Tab reaches the next swatch; Return and Space copy it", async ({ page, browserName }) => {
   await openStory(page, "app-inspector--edit");
   await swatch(page, "#EDE6D8").focus();
   await page.keyboard.press("Enter");
   await expect.poll(() => copied(page)).toEqual(["#EDE6D8"]);
   await page.keyboard.press(tabKey(browserName));
   await expect(swatch(page, "#1F2A44")).toBeFocused();
-  await page.keyboard.press("Enter");
+  await page.keyboard.press("Space");
   await expect.poll(() => copied(page)).toEqual(["#EDE6D8", "#1F2A44"]);
   await expect(page.locator(".sq-tooltip").filter({ hasText: "Copied #1F2A44" })).toBeVisible();
 });
