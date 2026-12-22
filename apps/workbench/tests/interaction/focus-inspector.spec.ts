@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { openStory, remountStory } from "../helpers/story.ts";
+import { atRest, openStory, remountStory } from "../helpers/story.ts";
 
 // The Inspector shown and hidden in the focused view, in WebKit and Chromium: there on its own from
 // 832, hidden under it; Command-I and its button at every width; what is remembered; Close always
@@ -367,6 +367,8 @@ test("a video keeps its capsule inside it, with the Inspector shown at 720", asy
   const capsule = page.locator(".sq-focus-video");
   // The video stands where its poster does, its controls inside it.
   await expect.poll(async () => (await box(page, video)).x).toBe((await box(page)).x);
+  // They glide on their own: on a busy machine the capsule can still be on its way.
+  await atRest(capsule);
   const v = await box(page, video);
   const c = await box(page, capsule);
   expect(c.x).toBeGreaterThanOrEqual(v.x + 12);
