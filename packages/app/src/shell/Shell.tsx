@@ -1192,6 +1192,7 @@ export function Shell({
             library={besideBoard}
             panel={boardPanel}
             onAdd={boards.addHere}
+            onTidy={boards.tidyHere}
             intake={boardIntake}
             agents={(back) => (
               <BoardAgents agents={agents} onOpenAgentsPage={openAgentsPage} back={back} />

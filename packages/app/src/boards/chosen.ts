@@ -1,30 +1,72 @@
 // What can be done with what is chosen on a board, for its bar and its menu.
 import type { NodeID } from "@squurl/api/types";
-import { type BoardDoc, hasPicture } from "@squurl/canvas";
+import { type BoardDoc, type BoardNode, hasPicture, type Kind, kindOf } from "@squurl/canvas";
 
 export interface Chosen {
   count: number;
+  /** What the one thing is, when it is one. */
+  only: Kind | null;
   /** Items among them that are in the Trash. */
   trashed: number;
   /** One item that is still in the library, in the Trash or not. */
   opens: boolean;
   /** One picture. */
   crops: boolean;
+  /** Things that can be laid out in rows, columns or a grid. */
+  tidies: boolean;
+  /** Things that can be lined up: with each other, or one with the frame it is in. */
+  aligns: boolean;
+  /** Three or more, whose spaces can be made even. */
+  spaces: boolean;
+  /** Things a new frame can be put around. */
+  frames: boolean;
+}
+
+const isLoose = (n: BoardNode) => n.item !== undefined || n.color !== undefined;
+
+/**
+ * What Tidy Up lays out, by where it stands: on the board itself and in each frame, every group in
+ * its own place. A chosen frame stands for what it holds; no `ids` is everything. A picture alone
+ * in its place is in order already.
+ */
+export function tidyGroups(doc: BoardDoc, ids?: Iterable<NodeID>): NodeID[][] {
+  const groups = new Map<NodeID | undefined, Set<NodeID>>();
+  const add = (id: NodeID) => {
+    const n = doc.get(id);
+    if (!n || !isLoose(n)) return;
+    groups.set(n.frameId, (groups.get(n.frameId) ?? new Set()).add(id));
+  };
+  for (const id of ids ?? doc.nodes.keys()) {
+    add(id);
+    for (const held of doc.heldBy(id)) add(held);
+  }
+  return [...groups.values()].filter((g) => g.size > 1).map((g) => [...g]);
 }
 
 export function chosenOn(doc: BoardDoc, selection: ReadonlySet<NodeID>): Chosen {
   let trashed = 0;
+  let movable = 0;
+  let framed = 0;
   for (const id of selection) {
     const n = doc.get(id);
-    if (n && doc.itemOf(n)?.trashedAt !== undefined) trashed++;
+    if (!n) continue;
+    if (doc.itemOf(n)?.trashedAt !== undefined) trashed++;
+    // In a chosen frame it goes where the frame goes.
+    if (!n.frameId || !selection.has(n.frameId)) movable++;
+    if (!n.frame) framed++;
   }
   const [first] = selection;
   const only = selection.size === 1 && first ? doc.get(first) : undefined;
   const item = only && doc.itemOf(only);
   return {
     count: selection.size,
+    only: only ? kindOf(only) : null,
     trashed,
     opens: item !== undefined,
     crops: hasPicture(item),
+    tidies: tidyGroups(doc, selection).length > 0,
+    aligns: movable > 1,
+    spaces: movable > 2,
+    frames: framed > 0,
   };
 }

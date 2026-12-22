@@ -1,11 +1,10 @@
 // What floats over an open board: its name at the left, the zoom at the right, and the bar for what
 // is chosen, in the focused view's glass. All of it leaves once nothing has been touched for two
 // seconds and nothing is chosen, so a board shown to someone is only the board.
-import type { Board } from "@squurl/api/types";
+import type { Board, BoardLayout } from "@squurl/api/types";
 import type { BoardView, OrderStep } from "@squurl/canvas";
 import {
   Button,
-  Divider,
   Glass,
   Icon,
   IconButton,
@@ -14,30 +13,27 @@ import {
   MenuItem,
   MenuSeparator,
   MenuTrigger,
-  ToolbarActions,
   Tooltip,
 } from "@squurl/ui";
-import {
-  ChevronDown,
-  ChevronLeft,
-  Crop,
-  Layers2,
-  Maximize2,
-  Minus,
-  Plus,
-  RotateCcw,
-  SquareMinus,
-  X,
-} from "lucide-react";
+import { ChevronDown, ChevronLeft, Minus, Plus } from "lucide-react";
 import { type ReactElement, useRef, useState, useSyncExternalStore } from "react";
 import { NameField } from "../collections/NameField.tsx";
 import { displayName, fullName } from "../collections/names.ts";
-import { ORDER_ROWS } from "./BoardMenu.tsx";
-import { chosenOn } from "./chosen.ts";
+import { BoardBar } from "./BoardBar.tsx";
 import { useStillness } from "./useStillness.ts";
 
 export type BoardAct = (
-  what: OrderStep | "open" | "crop" | "restore" | "remove" | "duplicate" | "all" | "fit",
+  what:
+    | OrderStep
+    | "open"
+    | "crop"
+    | "colors"
+    | "rename"
+    | "restore"
+    | "remove"
+    | "duplicate"
+    | "all"
+    | "fit",
 ) => void;
 
 export interface BoardControlsProps {
@@ -53,6 +49,8 @@ export interface BoardControlsProps {
   onNamed(): void;
   onTrash(): void;
   act: BoardAct;
+  /** Lays out what is chosen, or everything. */
+  onTidy(layout: BoardLayout): void;
   /** The library is open beside the board. */
   library: boolean;
   onLibrary(): void;
@@ -70,12 +68,19 @@ export function BoardControls(p: BoardControlsProps): ReactElement {
     () => engine.selection,
   );
   const [renaming, setRenaming] = useState(p.naming);
-  const [open, setOpen] = useState<"name" | "zoom" | "order" | null>(null);
-  const menu = (which: "name" | "zoom" | "order") => ({
+  const [open, setOpen] = useState<string | null>(null);
+  const menu = (which: "name" | "zoom") => ({
     open: open === which,
     onOpenChange: (on: boolean) => setOpen(on ? which : null),
   });
-  const working = selection.size > 0 || renaming || open !== null || p.menuOpen || state.busy;
+  const working =
+    selection.size > 0 ||
+    renaming ||
+    open !== null ||
+    p.menuOpen ||
+    state.busy ||
+    state.tool !== "select" ||
+    state.editing !== null;
   const still = useStillness(box, working);
   // A press on a control leaves the keys with the board.
   const back = () => view.root.focus({ preventScroll: true });
@@ -175,118 +180,7 @@ export function BoardControls(p: BoardControlsProps): ReactElement {
         </Glass>
       )}
 
-      <ChosenBar
-        view={view}
-        cropping={state.cropping !== null}
-        cropped={state.cropped}
-        act={(what) => {
-          p.act(what);
-          if (what !== "open") back();
-        }}
-        order={menu("order")}
-      />
-    </div>
-  );
-}
-
-/** The bar at the foot for what is chosen, with the selection bar's rise and fall. */
-function ChosenBar(p: {
-  view: BoardView;
-  cropping: boolean;
-  /** Part of the picture being cropped is cut away. */
-  cropped: boolean;
-  act: BoardAct;
-  order: { open: boolean; onOpenChange(on: boolean): void };
-}): ReactElement {
-  const { view, act } = p;
-  const { engine } = view;
-  const doc = useSyncExternalStore(
-    (fn) => engine.subscribe(fn),
-    () => engine.doc,
-  );
-  const selection = useSyncExternalStore(
-    (fn) => engine.subscribe(fn),
-    () => engine.selection,
-  );
-  const now = chosenOn(doc, selection);
-  const open = now.count > 0 || p.cropping;
-  // What it said stays while the bar drops away.
-  const last = useRef(now);
-  if (now.count > 0) last.current = now;
-  const c = last.current;
-  return (
-    <div className="sq-board-bar" data-open={open ? "" : undefined} inert={!open}>
-      <ToolbarActions label={p.cropping ? "Crop" : "Selection"} className="sq-board-bar-actions">
-        {p.cropping ? (
-          <>
-            <Button variant="quiet" disabled={!p.cropped} onClick={() => view.uncrop()}>
-              Whole Picture
-            </Button>
-            <Divider />
-            <Button variant="quiet" onClick={() => view.finish()}>
-              Done
-            </Button>
-          </>
-        ) : (
-          <>
-            <span className="sq-board-count">
-              {c.count.toLocaleString()}
-              <span> selected</span>
-            </span>
-            <Tooltip content="Clear Selection" keys={["Esc"]}>
-              <IconButton label="Clear Selection" size={28} onClick={() => engine.select([])}>
-                <Icon icon={X} size={14} />
-              </IconButton>
-            </Tooltip>
-            <Divider />
-            {c.trashed > 0 ? (
-              <Button
-                variant="quiet"
-                icon={<Icon icon={RotateCcw} />}
-                onClick={() => act("restore")}
-              >
-                Restore
-              </Button>
-            ) : c.crops ? (
-              <Button variant="quiet" icon={<Icon icon={Crop} />} onClick={() => act("crop")}>
-                Crop
-              </Button>
-            ) : null}
-            <Menu {...p.order}>
-              <Tooltip content="Order">
-                <MenuTrigger
-                  render={
-                    <IconButton label="Order">
-                      <Icon icon={Layers2} />
-                    </IconButton>
-                  }
-                />
-              </Tooltip>
-              <MenuContent side="top" align="center" label="Order" finalFocus={() => view.root}>
-                {ORDER_ROWS.map(([step, label, keys]) => (
-                  <MenuItem key={step} shortcut={keys} onClick={() => act(step)}>
-                    {label}
-                  </MenuItem>
-                ))}
-              </MenuContent>
-            </Menu>
-            {c.opens ? (
-              <Tooltip content="Open" keys={["↵"]}>
-                <IconButton label="Open" onClick={() => act("open")}>
-                  <Icon icon={Maximize2} />
-                </IconButton>
-              </Tooltip>
-            ) : null}
-            <Button
-              variant="quiet"
-              icon={<Icon icon={SquareMinus} />}
-              onClick={() => act("remove")}
-            >
-              Remove
-            </Button>
-          </>
-        )}
-      </ToolbarActions>
+      <BoardBar view={view} act={p.act} onTidy={p.onTidy} open={open} onOpen={setOpen} />
     </div>
   );
 }

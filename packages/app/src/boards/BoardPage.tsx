@@ -4,7 +4,7 @@
 // view traveling from the cover's to the whole; a board just made from a selection has its pictures
 // fly from their cards. It leaves the way it came: back onto its cover where that is in sight, or
 // it fades. Under Reduce Motion it fades both ways.
-import type { ItemID, NodeID } from "@squurl/api/types";
+import type { BoardLayout, ItemID, NodeID } from "@squurl/api/types";
 import { BoardView, pictureViewport, type Size, type Viewport } from "@squurl/canvas";
 import { BOARD_COVER_MOST } from "@squurl/data";
 import { duration, prefersReducedMotion } from "@squurl/tokens";
@@ -28,6 +28,8 @@ import type { Toast } from "../shell/useUndoLog.ts";
 import { type BoardAct, BoardControls } from "./BoardControls.tsx";
 import { type BesideLibrary, BoardLibrary, type BoardPanel } from "./BoardLibrary.tsx";
 import { BoardMenu, type MenuPoint } from "./BoardMenu.tsx";
+import { tidyGroups } from "./chosen.ts";
+import { hexOf } from "./colors.ts";
 import type { BoardDrawing } from "./draw.tsx";
 import {
   BOARD_INSETS,
@@ -61,6 +63,8 @@ export interface BoardPageProps {
   /** The library that opens beside the board, and how the window's keys reach it. */
   library: BesideLibrary;
   panel: RefObject<BoardPanel | null>;
+  /** Lays out groups of things on the board, each where it stands, as one change to undo. */
+  onTidy(groups: readonly NodeID[][], layout: BoardLayout): void;
   /** Puts items beside what is on the board; answers with their places on it. */
   onAdd(ids: readonly ItemID[]): Promise<readonly NodeID[]>;
   /** Where the window's intake hands what comes from outside. */
@@ -195,7 +199,6 @@ export function BoardPage(p: BoardPageProps): ReactElement {
       name: drawing.name,
       insets: firstInsets.current,
       viewport: cover ? onCover(cover, s) : (kept ?? "fit"),
-      tools: false,
       open: (id) => latest.current.onOpenItem(id, v),
       menu: (at) => setMenu({ x: at.clientX, y: at.clientY }),
     });
@@ -302,6 +305,19 @@ export function BoardPage(p: BoardPageProps): ReactElement {
         case "crop":
           view.startCrop();
           return;
+        case "colors": {
+          const item = first && doc.get(first)?.item?.itemId;
+          const palette = item ? session.records.get(item)?.palette : undefined;
+          if (first && palette)
+            view.addColors(
+              palette.map((c) => hexOf(c.color)),
+              first,
+            );
+          return;
+        }
+        case "rename":
+          if (first) view.edit(first);
+          return;
         case "remove":
           view.remove();
           view.root.focus({ preventScroll: true });
@@ -319,6 +335,12 @@ export function BoardPage(p: BoardPageProps): ReactElement {
         default:
           view.order(what);
       }
+    },
+    [view, session],
+  );
+  const tidy = useCallback(
+    (layout: BoardLayout) => {
+      if (view) latest.current.onTidy(tidyGroups(view.engine.doc, chosenOrAll(view)), layout);
     },
     [view],
   );
@@ -373,6 +395,7 @@ export function BoardPage(p: BoardPageProps): ReactElement {
           }}
           onTrash={p.onTrash}
           act={act}
+          onTidy={tidy}
           library={library}
           onLibrary={() => p.panel.current?.search()}
           agents={p.agents?.(() => view.root) ?? null}
@@ -402,6 +425,10 @@ export function BoardPage(p: BoardPageProps): ReactElement {
     </section>
   );
 }
+
+/** What is chosen, or nothing named for the whole board. */
+const chosenOrAll = ({ engine }: BoardView): ReadonlySet<NodeID> | undefined =>
+  engine.selection.size > 0 ? engine.selection : undefined;
 
 /** The window's own width, kept as it changes. */
 function useWindowWidth(): number {

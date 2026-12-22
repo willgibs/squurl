@@ -10,6 +10,7 @@ import type {
   Board,
   BoardChangedEvent,
   BoardID,
+  BoardLayout,
   BoardsGetResult,
   ClientID,
   CollectionID,
@@ -94,6 +95,8 @@ export interface Boards {
   add(board: Board, ids: readonly ItemID[]): void;
   /** The same for the board that is open, where they are seen to arrive: nothing is said. */
   addHere(ids: readonly ItemID[]): Promise<readonly NodeID[]>;
+  /** Lays out groups of things on the open board, each in its own place, as one change to undo. */
+  tidyHere(groups: readonly NodeID[][], layout: BoardLayout): void;
   rename(board: Board, name: string): void;
   trash(board: Board): void;
   restore(board: Board): void;
@@ -366,6 +369,23 @@ export function useBoards(o: {
     }
   });
 
+  const tidyHere = useEvent(async (groups: readonly NodeID[][], layout: BoardLayout) => {
+    const now = shown.current?.session;
+    if (!now || groups.length === 0) return;
+    const done: ActivityID[] = [];
+    try {
+      // What a hand did just now is on the board before the core looks where things are.
+      await now.engine.settled();
+      for (const nodeIds of groups) {
+        const r = await client.call("boards.arrange", { id: now.id, nodeIds, layout });
+        if (r.activityId) done.push(r.activityId);
+      }
+    } catch (e) {
+      toast(`Could not tidy up: ${refusalText(e)}`);
+    }
+    if (done.length > 0) undo.recordOnBoard(now.id, done);
+  });
+
   const rename = useEvent((board: Board, typed: string) => {
     const name = typedName(typed);
     if (!name || name === board.name) return;
@@ -439,6 +459,7 @@ export function useBoards(o: {
       create,
       add,
       addHere,
+      tidyHere,
       rename,
       trash: (board: Board) => setTrashed(board, true),
       restore: (board: Board) => setTrashed(board, false),
@@ -456,6 +477,7 @@ export function useBoards(o: {
       create,
       add,
       addHere,
+      tidyHere,
       rename,
       setTrashed,
       deleteForever,
