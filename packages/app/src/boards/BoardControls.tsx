@@ -57,7 +57,7 @@ export interface BoardControlsProps {
   library: boolean;
   onLibrary(): void;
   /** Who is at work, if an app is. */
-  agents: ReactElement;
+  agents: ReactElement | null;
 }
 
 export function BoardControls(p: BoardControlsProps): ReactElement {
