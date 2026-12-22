@@ -1,12 +1,15 @@
 import Foundation
+import SQLite3
+import SquurlIngest
+import SquurlModels
 import Synchronization
 import Testing
 
 @testable import SquurlCore
 @testable import SquurlStore
 
-/// The daily snapshot while the library stays open: checked hourly, taken 24 hours after the
-/// newest daily one, put off by a burst of writes for at most six hours.
+/// The daily snapshot while the library is open: taken at the start when one is due, then 24 hours
+/// after the newest daily one, put off by a burst of writes for at most six hours.
 @Suite struct DailySnapshotCoreTests {
     final class Clock: Sendable {
         private let date = Mutex(Date(timeIntervalSince1970: 1_794_000_000))
@@ -86,6 +89,139 @@ import Testing
         o.clock.advance(60)
         o.core.copyIfDue(now: o.clock.now)
         #expect(o.daily.count == 1)
+        try await o.store.close()
+    }
+
+    /// The workers look for jobs several times a second, which writes nothing.
+    @Test func anIdleLibraryIsQuietWithItsWorkersRunning() async throws {
+        let dir = try TempDir()
+        let clock = Clock()
+        let looks = Mutex(0)
+        let store = try LibraryStore.create(
+            at: dir.url.appending(path: "Test.squurllibrary"), name: "Test",
+            options: .init(dailySnapshot: false, clock: { clock.now }))
+        let core = Core(
+            store: store,
+            ingest: IngestConfiguration(
+                idlePoll: .milliseconds(5), reconcileInterval: .milliseconds(20),
+                pauseReason: {
+                    looks.withLock { $0 += 1 }
+                    return nil
+                }),
+            expiryClock: { clock.now })
+        try await core.start()
+        clock.advance(3_600)
+        // Every worker looks at least twice more, so each has finished a look at the new time.
+        let enough = looks.withLock { $0 } + 40
+        while looks.withLock({ $0 }) < enough { try await Task.sleep(for: .milliseconds(5)) }
+        core.copyIfDue(now: clock.now)
+        #expect(try store.snapshots().map(\.reason) == [.daily])
+        await core.stop()
+        try await store.close()
+    }
+
+    /// Waits for `reached` (a minute at most, for a loaded machine).
+    static func wait(_ what: String, until reached: () throws -> Bool) async throws {
+        let deadline = ContinuousClock.now + .seconds(60)
+        while try !reached() {
+            guard ContinuousClock.now < deadline else {
+                Issue.record("\(what) did not happen")
+                return
+            }
+            try await Task.sleep(for: .milliseconds(5))
+        }
+    }
+
+    /// The copy a launch takes is held just before its check: the core has started, a session
+    /// opens and a write commits meanwhile.
+    @Test func nothingWaitsForTheCopyAtTheStart() async throws {
+        let dir = try TempDir()
+        let store = try LibraryStore.create(
+            at: dir.url.appending(path: "Test.squurllibrary"), name: "Test",
+            options: .init(dailySnapshot: true))
+        let held = DispatchSemaphore(value: 0)
+        let reached = Mutex(false)
+        store.copies.willCheck.withLock {
+            $0 = {
+                reached.withLock { $0 = true }
+                held.wait()
+            }
+        }
+        let core = Core(store: store)
+        try await core.start()
+        try await Self.wait("the copy at the start") { reached.withLock { $0 } }
+        let session = try await core.openSession(
+            id: store.appClientID, name: "Squurl", kind: .app, scopes: API.Scope.allCases)
+        _ = try await store.createCollection(named: "Written meanwhile")
+        #expect(try store.snapshots().isEmpty)
+        held.signal()
+        try await Self.wait("the copy") { try !store.snapshots().isEmpty }
+        #expect(try store.snapshots().map(\.reason) == [.daily])
+        session.close()
+        await core.stop()
+        try await store.close()
+    }
+
+    /// Ingest that cannot start is no reason to go without a copy.
+    @Test func aLibraryWhoseIngestDoesNotStartIsCopied() async throws {
+        let dir = try TempDir()
+        let url = dir.url.appending(path: "Test.squurllibrary")
+        try await LibraryStore.create(at: url, name: "Test").close()
+        var database: OpaquePointer?
+        #expect(sqlite3_open(url.appending(path: "squurl.db").path, &database) == SQLITE_OK)
+        #expect(sqlite3_exec(database, "DROP TABLE jobs", nil, nil, nil) == SQLITE_OK)
+        #expect(sqlite3_close(database) == SQLITE_OK)
+        let store = try LibraryStore.open(at: url)
+        let core = Core(store: store)
+        await #expect(throws: (any Error).self) { try await core.start() }
+        try await Self.wait("the copy") { try !store.snapshots().isEmpty }
+        await core.stop()
+        try await store.close()
+    }
+
+    @Test func aCopyThatFailsIsLoggedAndTakenAtTheNextLook() async throws {
+        let dir = try TempDir()
+        let clock = Clock()
+        let lines = Mutex<[String]>([])
+        let store = try LibraryStore.create(
+            at: dir.url.appending(path: "Test.squurllibrary"), name: "Test",
+            options: .init(dailySnapshot: false, clock: { clock.now }))
+        let core = Core(
+            store: store, log: { line in lines.withLock { $0.append(line) } },
+            expiryClock: { clock.now })
+        let folder = store.package.snapshotsURL.path
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: folder)
+        guard access(folder, W_OK) != 0 else { return }  // running as root: nothing fails
+        #expect(core.copyIfDue(now: clock.now) == .seconds(3_600))
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder).isEmpty)
+        let logged = lines.withLock { $0 }
+        #expect(logged.count == 1 && logged[0].hasPrefix("daily snapshot failed: "))
+        #expect(!logged[0].contains(dir.url.lastPathComponent), "\(logged)")
+        clock.advance(3_600)
+        core.copyIfDue(now: clock.now)
+        #expect(try store.snapshots().map(\.reason) == [.daily])
+        #expect(lines.withLock { $0.count } == 1)
+        try await store.close()
+    }
+
+    /// The next look comes when the copy falls due or the minute could be quiet, an hour at most.
+    @Test func aLookSaysWhenToLookAgain() async throws {
+        let o = try Open()
+        #expect(o.core.copyIfDue(now: o.clock.now) == .seconds(3_600))
+        #expect(o.daily.count == 1)
+        o.clock.advance(3_600)
+        #expect(o.core.copyIfDue(now: o.clock.now) == .seconds(3_600))
+        o.clock.advance(82_800 - 1_200)
+        #expect(o.core.copyIfDue(now: o.clock.now) == .seconds(1_200))
+        o.clock.advance(1_190)
+        _ = try await o.store.createCollection(named: "Busy")
+        o.clock.advance(10)
+        #expect(o.core.copyIfDue(now: o.clock.now) == .seconds(50))
+        #expect(o.daily.count == 1)
+        o.clock.advance(50)
+        o.core.copyIfDue(now: o.clock.now)
+        #expect(o.daily.count == 2)
         try await o.store.close()
     }
 }

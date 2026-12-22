@@ -596,9 +596,10 @@ rows:
       - "exporting the library as a zip"
     lane: core
     status: done
-    note: "Daily copies with seven daily and four weekly kept, and the integrity check, are tested (SnapshotTests, HardeningTests); the copy is taken while the app runs and at its own open (DailySnapshotCoreTests, LibraryCopiesTests), and a library that cannot be opened is offered the newest good copy (LibraryCopiesTests, library-copy.spec.ts)."
+    note: "Daily copies with seven daily and four weekly kept, and the integrity check, are tested (SnapshotTests, HardeningTests); only a whole, checked copy counts and a restore cut short leaves one library whole (CopySafetyTests); the copy is taken in the background once the library is open and while the app runs (DailySnapshotCoreTests, LibraryCopiesTests), and a library that cannot be opened is offered the newest good copy (LibraryCopiesTests, library-copy.spec.ts)."
     tests:
       - native/Tests/SquurlStoreTests/SnapshotTests.swift
+      - native/Tests/SquurlStoreTests/CopySafetyTests.swift
       - native/Tests/SquurlStoreTests/HardeningTests.swift
       - native/Tests/SquurlShellTests/LibraryCopiesTests.swift
       - native/Tests/SquurlCoreTests/DailySnapshotCoreTests.swift

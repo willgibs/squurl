@@ -49,7 +49,7 @@ public final class Core: Sendable {
     /// before a request once a day of that clock has passed since they last ran, as the mock's do.
     private let expiryClock: (@Sendable () -> Date)?
     private let lastExpiry: Mutex<Date?>
-    /// How often the daily snapshot is checked for (it is taken 24 hours after the last one).
+    /// The longest between two looks at whether the daily snapshot is due.
     private let copyCheckInterval: Duration
     private let lastCopyCheck: Mutex<Date?>
     /// Since when a due snapshot has been put off by a burst of writes.
@@ -104,6 +104,8 @@ public final class Core: Sendable {
 
     /// Starts background work (the ingest worker). Call once the library is open.
     public func start() async throws {
+        // First, since the rest can fail: a library whose ingest did not start is copied too.
+        startCopies()
         // Downloads left by a session that died are never used.
         try? FileManager.default.removeItem(at: fetchDirectory)
         try await ingest.start()
@@ -121,16 +123,34 @@ public final class Core: Sendable {
             }
         }
         expiryTask.withLock { $0 = task }
-        // The daily snapshot, also while the library stays open: checked once an hour.
-        let check = copyCheckInterval
-        let copies = Task { [weak self] in
-            while !Task.isCancelled {
-                try? await Task.sleep(for: check)
-                guard !Task.isCancelled, let self else { return }
-                self.copyIfDue(now: Date())
+    }
+
+    /// Looks after the daily snapshot for as long as the core runs, behind everything else: at
+    /// once when the host asked for that, then whenever the last look said to look again. Nothing
+    /// waits for it. The first look needs no quiet minute: nothing was written since the library
+    /// opened, and what starting up writes next can wait for tomorrow's copy.
+    private func startCopies() {
+        let atOnce = store.dailySnapshotAtStart
+        let later = copyCheckInterval
+        let task = Task(priority: .utility) { [weak self] in
+            var wait = atOnce ? await self?.lookForCopy(atStart: true) : later
+            while let next = wait {
+                try? await Task.sleep(for: next)
+                guard !Task.isCancelled else { return }
+                wait = await self?.lookForCopy()
             }
         }
-        copyTask.withLock { $0 = copies }
+        copyTask.withLock { $0 = task }
+    }
+
+    /// `copyIfDue` on a thread of its own: a copy holds its thread until it is done, and Swift's
+    /// cooperative pool has only one per core.
+    private func lookForCopy(atStart: Bool = false) async -> Duration {
+        await withCheckedContinuation { done in
+            DispatchQueue.global(qos: .utility).async {
+                done.resume(returning: self.copyIfDue(now: Date(), atStart: atStart))
+            }
+        }
     }
 
     /// With an injected clock: runs the thirty-day rules when a day of it has passed since they
@@ -157,19 +177,25 @@ public final class Core: Sendable {
         if copyDue { copyIfDue(now: now) }
     }
 
-    /// A write this recent puts the daily snapshot off (`VACUUM INTO` holds the writer)...
+    /// A write this recent puts the daily snapshot off, so it does not catch a burst halfway...
     static let copyQuietPeriod: TimeInterval = 60
     /// ...for at most this long.
     static let copyLongestPutOff: TimeInterval = 6 * 3600
 
-    /// Takes the daily snapshot when 24 hours have passed since the last one, unless a write
-    /// happened in the last minute (then at a later check, put off for at most six hours).
-    func copyIfDue(now: Date) {
+    /// Takes the daily snapshot when 24 hours have passed since the last good one, unless a write
+    /// happened in the last minute (then once a minute has passed without one, put off for at
+    /// most six hours). A failure is logged and tried again at the next look. Returns how long
+    /// until that: an hour, or less when the snapshot falls due, or can be quiet, sooner.
+    @discardableResult
+    func copyIfDue(now: Date, atStart: Bool = false) -> Duration {
+        func within(_ seconds: TimeInterval) -> Duration {
+            min(copyCheckInterval, .seconds(max(1, seconds)))
+        }
         do {
-            guard try store.dailySnapshotDue(at: now) else { return }
-            let busy = store.lastWriteAt.map { now.timeIntervalSince($0) < Self.copyQuietPeriod }
+            if let wait = try store.untilDailySnapshot(at: now) { return within(wait) }
+            let sinceWrite = atStart ? nil : store.lastWriteAt.map { now.timeIntervalSince($0) }
             let putOff = copyPutOffSince.withLock { since in
-                guard busy == true else {
+                guard let sinceWrite, sinceWrite < Self.copyQuietPeriod else {
                     since = nil
                     return false
                 }
@@ -181,11 +207,20 @@ public final class Core: Sendable {
                 }
                 return true
             }
-            if putOff { return }
-            try store.snapshotIfDue(at: now)
+            if putOff, let sinceWrite { return within(Self.copyQuietPeriod - sinceWrite) }
+            try store.snapshotIfDue(at: now) { [log] count in
+                log("Left \(count) old copies of the library in place: they could not be deleted.")
+            }
+        } catch is CancellationError {
+            // The library is closing; the next launch takes it.
         } catch {
-            log("daily snapshot failed: \(error)")
+            // Without the error's own words where they may hold a path: hosts log this in public.
+            let error = error as NSError
+            log(
+                "daily snapshot failed: \((error as? StoreError)?.description ?? "\(error.domain) \(error.code)")"
+            )
         }
+        return copyCheckInterval
     }
 
     /// The one line about queued paths a pass left in place (the store has no logger).

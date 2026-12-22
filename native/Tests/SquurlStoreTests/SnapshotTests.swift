@@ -94,13 +94,14 @@ import Testing
             calendar.dateComponents([.yearForWeekOfYear, .weekOfYear], from: $0.date)
         }
         #expect(Set(weeks).count == 4)
-        // Opening with the default options takes the daily snapshot itself.
+        // Opening takes none, due or not: that is the core's, once the library is open.
         try store.close()
         clock.advance(86_400)
         var options = clock.options
         options.dailySnapshot = true
         let reopened = try LibraryStore.open(at: dir.libraryURL, options: options)
-        #expect(try reopened.snapshots().first?.date == clock.now)
+        #expect(try reopened.snapshots().filter { $0.reason == .daily } == daily)
+        #expect(try reopened.dailySnapshotDue())
         try reopened.close()
     }
 }

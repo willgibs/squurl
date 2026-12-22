@@ -57,7 +57,7 @@ import Testing
     }
 
     /// The step that failed before the refusal: listing the snapshots through the link (reached
-    /// from `snapshotIfDue` at open) is refused by the file system with ENOTDIR.
+    /// from `snapshotIfDue`) is refused by the file system with ENOTDIR.
     @Test func listingSnapshotsThroughALinkFailsWithNotADirectory() throws {
         let (dir, _) = try Self.linkedLibrary("snapshots")
         let package = LibraryPackage(root: dir.libraryURL)
@@ -179,7 +179,7 @@ import Testing
         try FileManager.default.removeItem(at: package.derivedURL)
         let store = try LibraryStore.open(
             at: dir.libraryURL, options: LibraryStore.OpenOptions(dailySnapshot: true))
-        #expect(try store.snapshots().count == 1)
+        #expect(try store.snapshotIfDue() != nil)
         try store.close()
         for url in [package.snapshotsURL, package.derivedURL, package.originalsURL] {
             var isFolder: ObjCBool = false

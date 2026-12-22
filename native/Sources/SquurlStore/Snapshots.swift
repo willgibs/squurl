@@ -1,5 +1,6 @@
 import Foundation
 import GRDB
+import Synchronization
 
 /// A database snapshot in `snapshots/`, named `squurl-YYYYMMDD-HHMMSS-<reason>.db` (UTC).
 public struct Snapshot: Hashable, Sendable {
@@ -28,25 +29,90 @@ enum Snapshots {
         return formatter
     }
 
+    // MARK: Taking one
+
+    /// Copies the library's database into `snapshots/`. The copy gets its name only when it is
+    /// whole, checked and on the disk; until then it is a temporary file no version of Squurl
+    /// lists. A copy cut short is not harmless under its final name: SQLite leaves a file that
+    /// opens as an empty database and passes `quick_check`.
+    ///
+    /// `VACUUM INTO` writes a compact, consistent copy. It runs on a read-only connection of its
+    /// own, so the app reads and writes the library meanwhile.
     static func take(
-        pool: DatabasePool, package: LibraryPackage, reason: Snapshot.Reason, now: Date
-    )
-        throws -> Snapshot
-    {
+        _ package: LibraryPackage, reason: Snapshot.Reason, now: Date,
+        work: CopyWork = CopyWork()
+    ) throws -> Snapshot {
         try FileManager.default.createDirectory(
             at: package.snapshotsURL, withIntermediateDirectories: true)
-        var url = package.snapshotsURL.appending(path: name(date: now, reason: reason))
-        var suffix = 1
-        while FileManager.default.fileExists(atPath: url.path) {
-            suffix += 1
-            url = package.snapshotsURL.appending(
-                path: name(date: now, reason: reason, suffix: suffix))
+        let partial = partialURL(in: package)
+        defer { DatabaseFiles.remove(partial) }
+        var configuration = Configuration()
+        configuration.readonly = true
+        configuration.busyMode = .timeout(5)
+        configuration.label = "squurl.snapshot"
+        configuration.registerSearchWords()
+        let library = try DatabaseQueue(
+            path: package.databaseURL.path, configuration: configuration)
+        try work.read(library) { db in
+            try db.execute(sql: "VACUUM INTO ?", arguments: [partial.path])
         }
-        // VACUUM INTO writes a compact, consistent copy without blocking readers.
-        try pool.writeWithoutTransaction { db in
-            try db.execute(sql: "VACUUM INTO ?", arguments: [url.path])
-        }
+        work.willCheck.withLock { $0 }?()
+        let verdict = verdict(partial, work: work)
+        try work.checkOpen()
+        guard verdict.isWhole == true else { throw StoreError.snapshotNotWhole }
+        try DatabaseFiles.sync(partial)
+        let url = freeURL(in: package, date: now, reason: reason)
+        try FileManager.default.moveItem(at: partial, to: url)
+        DatabaseFiles.syncFolder(package.snapshotsURL)
         return Snapshot(url: url, date: now, reason: reason)
+    }
+
+    /// Keeps the files of a database SQLite cannot copy (a damaged one) as they are, under a
+    /// `prerestore` name: its WAL, if it has one, stays beside it.
+    static func keepRaw(_ package: LibraryPackage, now: Date) throws {
+        let files = FileManager.default
+        try files.createDirectory(at: package.snapshotsURL, withIntermediateDirectories: true)
+        let partial = partialURL(in: package)
+        defer { DatabaseFiles.remove(partial) }
+        try DatabaseFiles.copy(package.databaseURL, to: partial)
+        let url = freeURL(in: package, date: now, reason: .prerestore)
+        // The database last: it is what makes the pair a copy.
+        for suffix in ["-wal", ""] where files.fileExists(atPath: partial.path + suffix) {
+            try files.moveItem(atPath: partial.path + suffix, toPath: url.path + suffix)
+        }
+        DatabaseFiles.syncFolder(package.snapshotsURL)
+    }
+
+    private static func partialURL(in package: LibraryPackage) -> URL {
+        package.snapshotsURL.appending(path: PartialFiles.prefix + UUID().uuidString)
+    }
+
+    /// Removes what copies cut short (a crash, a forced quit) left in `snapshots/`. Called with
+    /// the library's lock just taken, so no copy is being made.
+    static func sweep(_ package: LibraryPackage) {
+        let names = try? FileManager.default.contentsOfDirectory(atPath: package.snapshotsURL.path)
+        for name in names ?? [] {
+            let stem = String(name.prefix(PartialFiles.prefix.count + 36))
+            guard PartialFiles.isPartialName(stem) else { continue }
+            unlink(package.snapshotsURL.appending(path: name).path)
+        }
+    }
+
+    /// The first name for a copy that nothing has, not even a WAL left without its database.
+    private static func freeURL(in package: LibraryPackage, date: Date, reason: Snapshot.Reason)
+        -> URL
+    {
+        var suffix = 1
+        while true {
+            let url = package.snapshotsURL.appending(
+                path: name(date: date, reason: reason, suffix: suffix))
+            if ["", "-wal"].allSatisfy({
+                !FileManager.default.fileExists(atPath: url.path + $0)
+            }) {
+                return url
+            }
+            suffix += 1
+        }
     }
 
     static func name(date: Date, reason: Snapshot.Reason, suffix: Int = 1) -> String {
@@ -74,38 +140,64 @@ enum Snapshots {
         .sorted { $0.date > $1.date }
     }
 
-    /// The daily snapshots to delete: keeps the newest per day for the 7 most recent days, then
-    /// the newest per week for the 4 most recent weeks before those.
-    static func expired(_ snapshots: [Snapshot], calendar: Calendar) -> [Snapshot] {
-        let daily = snapshots.filter { $0.reason == .daily }.sorted { $0.date > $1.date }
-        var keep = Set<URL>()
-        var days = Set<DateComponents>()
-        var older: [Snapshot] = []
-        for snapshot in daily {
-            let day = calendar.dateComponents([.year, .month, .day], from: snapshot.date)
-            if days.contains(day) { continue }
-            if days.count < 7 {
-                days.insert(day)
-                keep.insert(snapshot.url)
-            } else {
-                older.append(snapshot)
+    // MARK: Judging one
+
+    enum Verdict {
+        /// Whole, and this build can open it.
+        case good
+        /// Whole, but written by a newer Squurl.
+        case newer
+        /// Not a copy to go back to: cut short, damaged, or not a database file of its own.
+        case broken
+        /// It could not be read just now (its permissions, a drive that does not answer), which
+        /// says nothing about it.
+        case unreadable
+
+        /// Whether it is a whole copy; nil when that is not known.
+        var isWhole: Bool? {
+            switch self {
+            case .good, .newer: true
+            case .broken: false
+            case .unreadable: nil
             }
         }
-        var weeks = Set<DateComponents>()
-        for snapshot in older {
-            let week = calendar.dateComponents(
-                [.yearForWeekOfYear, .weekOfYear], from: snapshot.date)
-            if weeks.contains(week) || weeks.count >= 4 { continue }
-            weeks.insert(week)
-            keep.insert(snapshot.url)
-        }
-        // Safety snapshots keep the newest few of each reason; manual ones are never pruned.
-        let safety = [Snapshot.Reason.premigration, .prerestore].flatMap { reason in
-            snapshots.filter { $0.reason == reason }.sorted { $0.date > $1.date }
-                .dropFirst(keptPerSafetyReason)
-        }
-        return daily.filter { !keep.contains($0.url) } + safety
     }
+
+    /// Judges the file on its own, opened read-only and immutable (a URI filename, as
+    /// `refuseNewerDatabase` reads), so nothing is written beside it.
+    static func verdict(_ url: URL, work: CopyWork = CopyWork()) -> Verdict {
+        let files = FileManager.default
+        guard let kind = try? files.attributesOfItem(atPath: url.path)[.type] else {
+            return .unreadable
+        }
+        guard kind as? FileAttributeType == .typeRegular,
+            !files.fileExists(atPath: url.path + "-wal")
+        else { return .broken }
+        var configuration = Configuration()
+        configuration.readonly = true
+        configuration.label = "squurl.snapshot-check"
+        configuration.registerSearchWords()
+        do {
+            let copy = try DatabaseQueue(
+                path: url.absoluteString + "?immutable=1", configuration: configuration)
+            let migrator = Schema.migrator()
+            return try work.read(copy) { db in
+                // A copy cut short has no tables, and passes `quick_check`.
+                guard try !migrator.appliedIdentifiers(db).isEmpty,
+                    try String.fetchAll(db, sql: "PRAGMA quick_check") == ["ok"]
+                else { return .broken }
+                return try migrator.hasBeenSuperseded(db) ? .newer : .good
+            }
+        } catch let error as DatabaseError
+            where [.SQLITE_CORRUPT, .SQLITE_NOTADB].contains(error.resultCode)
+        {
+            return .broken
+        } catch {
+            return .unreadable
+        }
+    }
+
+    // MARK: Pruning
 
     /// How long after the newest daily snapshot the next one is due.
     static let dailyInterval: TimeInterval = 24 * 3600
@@ -113,12 +205,127 @@ enum Snapshots {
     /// How many premigration and how many prerestore snapshots are kept.
     static let keptPerSafetyReason = 3
 
-    /// Deletes expired snapshots (and the WAL a raw snapshot may carry).
-    static func prune(_ package: LibraryPackage, calendar: Calendar) throws {
-        for snapshot in expired(try list(in: package), calendar: calendar) {
-            try FileManager.default.removeItem(at: snapshot.url)
-            try? FileManager.default.removeItem(at: URL(filePath: snapshot.url.path + "-wal"))
+    /// The daily snapshots to delete: keeps the newest per day for the 7 most recent days, then
+    /// the newest per week for the 4 most recent weeks before those. Only a whole copy takes one
+    /// of those places. A broken one (earlier versions could leave them), or one that cannot be
+    /// read just now, takes none, and goes once newer copies have them all, when a whole one of
+    /// its date would go too.
+    static func expiredDaily(
+        _ snapshots: [Snapshot], calendar: Calendar, whole: (Snapshot) -> Bool?
+    ) -> [Snapshot] {
+        let daily = snapshots.filter { $0.reason == .daily }.sorted { $0.date > $1.date }
+        var keep: [Snapshot] = []
+        var unfit = Set<URL>()
+        var days = Set<DateComponents>()
+        var weeks = Set<DateComponents>()
+        for snapshot in daily {
+            guard whole(snapshot) == true else {
+                unfit.insert(snapshot.url)
+                continue
+            }
+            let day = calendar.dateComponents([.year, .month, .day], from: snapshot.date)
+            if days.contains(day) { continue }
+            if days.count < 7 {
+                days.insert(day)
+                keep.append(snapshot)
+                continue
+            }
+            let week = calendar.dateComponents(
+                [.yearForWeekOfYear, .weekOfYear], from: snapshot.date)
+            if weeks.contains(week) || weeks.count >= 4 { continue }
+            weeks.insert(week)
+            keep.append(snapshot)
         }
+        let kept = Set(keep.map(\.url))
+        let oldest = weeks.count == 4 ? keep.last?.date : nil
+        return daily.filter { snapshot in
+            guard unfit.contains(snapshot.url) else { return !kept.contains(snapshot.url) }
+            return oldest.map { snapshot.date < $0 } ?? false
+        }
+    }
+
+    /// The snapshots of a safety reason to delete: the newest few whole ones are kept, and as
+    /// many raw ones (a damaged database's own files), so neither pushes the other out. One that
+    /// cannot be read just now could be either, and stays. Manual ones are never deleted.
+    static func expiredSafety(
+        _ snapshots: [Snapshot], _ reason: Snapshot.Reason, whole: (Snapshot) -> Bool?
+    ) -> [Snapshot] {
+        let all = snapshots.filter { $0.reason == reason }.sorted { $0.date > $1.date }
+        guard all.count > keptPerSafetyReason else { return [] }
+        let groups = Dictionary(grouping: all, by: whole)
+        return [true, false].flatMap { (groups[$0] ?? []).dropFirst(keptPerSafetyReason) }
+    }
+
+    /// Deletes the snapshots of a safety reason that are past keeping, of a library that is not
+    /// open (an open one prunes with its daily snapshot). Best effort.
+    static func pruneSafety(_ package: LibraryPackage, _ reason: Snapshot.Reason) {
+        let all = (try? list(in: package)) ?? []
+        delete(expiredSafety(all, reason) { verdict($0.url).isWhole })
+    }
+
+    /// Deletes snapshots (and the WAL a raw one may carry). One that cannot be deleted (locked in
+    /// Finder, say) stays and the rest still go. Returns how many stayed.
+    @discardableResult
+    static func delete(_ snapshots: [Snapshot]) -> Int {
+        var left = 0
+        for snapshot in snapshots {
+            do { try FileManager.default.removeItem(at: snapshot.url) } catch {
+                left += 1
+                continue
+            }
+            unlink(snapshot.url.path + "-wal")
+        }
+        return left
+    }
+}
+
+/// The copying a store does: one copy at a time, and none outlives the store.
+final class CopyWork: Sendable {
+    private struct State {
+        var closed = false
+        var reading: DatabaseQueue?
+    }
+
+    private let state = Mutex(State())
+    /// Recursive, so that taking a copy may first ask whether one is due.
+    private let turn = NSRecursiveLock()
+    /// Test seam: run when a copy has been written and is about to be checked.
+    let willCheck = Mutex<(@Sendable () -> Void)?>(nil)
+
+    /// Runs `body` when no other copy is being made.
+    func inTurn<T>(_ body: () throws -> T) throws -> T {
+        turn.lock()
+        defer { turn.unlock() }
+        try checkOpen()
+        return try body()
+    }
+
+    func checkOpen() throws {
+        if state.withLock({ $0.closed }) { throw CancellationError() }
+    }
+
+    /// Reads through a connection opened for this alone, and closes it. Throws
+    /// `CancellationError` when `close()` cut it short.
+    func read<T>(_ queue: DatabaseQueue, _ body: (Database) throws -> T) throws -> T {
+        defer { try? queue.close() }
+        state.withLock { $0.reading = queue }
+        defer { state.withLock { $0.reading = nil } }
+        try checkOpen()
+        do { return try queue.inDatabase(body) } catch {
+            try checkOpen()
+            throw error
+        }
+    }
+
+    /// Cuts short the copy being made, waits for it to clean up, and refuses any other.
+    func close() {
+        state.withLock { $0.closed = true }
+        // An interrupt reaches only a statement that is running, so it is sent until the copy
+        // has ended.
+        while !turn.lock(before: Date(timeIntervalSinceNow: 0.01)) {
+            state.withLock { $0.reading?.interrupt() }
+        }
+        turn.unlock()
     }
 }
 
@@ -126,142 +333,85 @@ extension LibraryStore {
     /// Takes a snapshot now.
     @discardableResult
     public func snapshot(reason: Snapshot.Reason = .manual) throws -> Snapshot {
-        try Snapshots.take(pool: pool, package: package, reason: reason, now: clock())
+        try copies.inTurn {
+            try Snapshots.take(package, reason: reason, now: clock(), work: copies)
+        }
     }
 
     /// All snapshots, newest first.
     public func snapshots() throws -> [Snapshot] { try Snapshots.list(in: package) }
 
-    /// Whether a daily snapshot is due at `now`: there is none, or 24 hours have passed since the
-    /// newest one (either way, so a clock set back does not stop the copies).
-    public func dailySnapshotDue(at now: Date? = nil) throws -> Bool {
+    /// How long after `now` a daily snapshot is due; nil when it is due already. Only a good one
+    /// within 24 hours of `now`, on either side, puts the next one off, so neither a broken copy
+    /// nor a clock set back stops them.
+    public func untilDailySnapshot(at now: Date? = nil) throws -> TimeInterval? {
         let now = now ?? clock()
-        guard let newest = try snapshots().first(where: { $0.reason == .daily }) else {
-            return true
+        return try copies.inTurn {
+            let newest = try snapshots().first {
+                $0.reason == .daily
+                    && abs(now.timeIntervalSince($0.date)) < Snapshots.dailyInterval
+                    && verdict($0) == .good
+            }
+            return newest.map { $0.date.timeIntervalSince(now) + Snapshots.dailyInterval }
         }
-        return abs(now.timeIntervalSince(newest.date)) >= Snapshots.dailyInterval
+    }
+
+    /// Whether a daily snapshot is due at `now` (`untilDailySnapshot`).
+    public func dailySnapshotDue(at now: Date? = nil) throws -> Bool {
+        try untilDailySnapshot(at: now) == nil
     }
 
     /// Takes a daily snapshot when one is due (`dailySnapshotDue`), then prunes: daily snapshots
     /// to 7 daily and 4 weekly, premigration and prerestore to the newest 3 each, manual never.
-    /// Returns the new snapshot, if one was taken.
+    /// Returns the new snapshot, if one was taken. `leftInPlace` hears how many old ones could
+    /// not be deleted.
     @discardableResult
-    public func snapshotIfDue(at now: Date? = nil, calendar: Calendar = .current) throws
-        -> Snapshot?
-    {
+    public func snapshotIfDue(
+        at now: Date? = nil, calendar: Calendar = .current, leftInPlace: (Int) -> Void = { _ in }
+    ) throws -> Snapshot? {
         let now = now ?? clock()
-        let taken: Snapshot? =
-            try dailySnapshotDue(at: now)
-            ? Snapshots.take(pool: pool, package: package, reason: .daily, now: now) : nil
-        try Snapshots.prune(package, calendar: calendar)
-        return taken
+        return try copies.inTurn {
+            let taken: Snapshot? =
+                try dailySnapshotDue(at: now)
+                ? Snapshots.take(package, reason: .daily, now: now, work: copies) : nil
+            let whole = { [self] in verdict($0).isWhole }
+            let all = try snapshots()
+            let expired =
+                Snapshots.expiredDaily(all, calendar: calendar, whole: whole)
+                + [.premigration, .prerestore].flatMap {
+                    Snapshots.expiredSafety(all, $0, whole: whole)
+                }
+            // A check that closing the library cut short says nothing about its copy.
+            try copies.checkOpen()
+            let left = Snapshots.delete(expired)
+            if left > 0 { leftInPlace(left) }
+            return taken
+        }
+    }
+
+    /// `Snapshots.verdict`, remembered while the store is open when the copy is whole (the check
+    /// reads the whole file).
+    private func verdict(_ snapshot: Snapshot) -> Snapshots.Verdict {
+        let path = snapshot.url.path
+        if let known = verdicts.withLock({ $0[path] }) { return known }
+        let verdict = Snapshots.verdict(snapshot.url, work: copies)
+        if verdict.isWhole == true { verdicts.withLock { $0[path] = verdict } }
+        return verdict
     }
 
     /// When the last write to this store was committed (by this process, since it opened), or
     /// nil when nothing was written since.
-    public var lastWriteAt: Date? { lastWrite.at.withLock { $0 } }
+    public var lastWriteAt: Date? { lastWrite.at }
 
     /// The snapshots of a library that need not be open, newest first.
     public static func snapshots(libraryAt url: URL) throws -> [Snapshot] {
         try Snapshots.list(in: LibraryPackage(root: url))
     }
 
-    /// Whether a snapshot passes `PRAGMA quick_check` on its own, opened read-only and immutable
-    /// (a URI filename, as `refuseNewerDatabase` reads), so nothing is written beside it. A raw
-    /// copy of a damaged database (one that carries its WAL) is never offered, nor anything in
-    /// the folder that is not a file of its own (a link, a folder) or not a Squurl database this
-    /// build can open (an empty file passes `quick_check`).
+    /// Whether a snapshot is a whole Squurl database this build can open. A raw copy of a damaged
+    /// database (one that carries its WAL) is never offered, nor anything in the folder that is
+    /// not a file of its own (a link, a folder).
     public static func snapshotPassesCheck(_ snapshot: Snapshot) -> Bool {
-        let files = FileManager.default
-        guard let kind = try? files.attributesOfItem(atPath: snapshot.url.path)[.type],
-            kind as? FileAttributeType == .typeRegular,
-            !files.fileExists(atPath: snapshot.url.path + "-wal")
-        else { return false }
-        var configuration = Configuration()
-        configuration.readonly = true
-        configuration.label = "squurl.snapshot-check"
-        configuration.registerSearchWords()
-        do {
-            let queue = try DatabaseQueue(
-                path: snapshot.url.absoluteString + "?immutable=1", configuration: configuration)
-            defer { try? queue.close() }
-            let migrator = Schema.migrator()
-            return try queue.read { db in
-                guard try String.fetchAll(db, sql: "PRAGMA quick_check") == ["ok"],
-                    try !migrator.appliedIdentifiers(db).isEmpty
-                else { return false }
-                return try !migrator.hasBeenSuperseded(db)
-            }
-        } catch {
-            return false
-        }
-    }
-
-    /// Replaces a closed library's database with a snapshot. Throws `libraryLocked` while any
-    /// store has the library open. The current database is first
-    /// saved as a `prerestore` snapshot, so a restore can itself be undone. Open the library
-    /// again afterwards.
-    public static func restore(libraryAt url: URL, from snapshot: Snapshot, now: Date = Date())
-        throws
-    {
-        let package = LibraryPackage(root: url)
-        _ = try package.readManifest()
-        let lock = try LibraryLock.acquire(package)
-        defer { lock.release() }
-        // The restored database gets a full check on its next open.
-        try? FileManager.default.removeItem(at: package.cleanCloseURL)
-        let files = FileManager.default
-        guard files.fileExists(atPath: snapshot.url.path) else {
-            throw StoreError.notFound(snapshot.url.lastPathComponent)
-        }
-        if files.fileExists(atPath: package.databaseURL.path) {
-            do {
-                let current = try DatabasePool(
-                    path: package.databaseURL.path, configuration: .searchWords)
-                defer { try? current.close() }
-                _ = try Snapshots.take(
-                    pool: current, package: package, reason: .prerestore, now: now)
-            } catch {
-                // A damaged database cannot be vacuumed, and it is the usual reason to restore.
-                // Keep its raw files instead so nothing is thrown away.
-                let name = Snapshots.name(date: now, reason: .prerestore)
-                let kept = package.snapshotsURL.appending(path: name)
-                try files.createDirectory(
-                    at: package.snapshotsURL, withIntermediateDirectories: true)
-                for suffix in ["", "-wal"]
-                where files.fileExists(atPath: package.databaseURL.path + suffix) {
-                    let target = URL(filePath: kept.path + suffix)
-                    try? files.removeItem(at: target)
-                    try files.copyItem(
-                        at: URL(filePath: package.databaseURL.path + suffix), to: target)
-                }
-            }
-        }
-        let staging = package.root.appending(path: "squurl.db.restoring")
-        try? files.removeItem(at: staging)
-        try? files.removeItem(at: URL(filePath: staging.path + "-wal"))
-        try files.copyItem(at: snapshot.url, to: staging)
-        // A raw snapshot (kept from a damaged database) may carry its WAL beside it.
-        if files.fileExists(atPath: snapshot.url.path + "-wal") {
-            try files.copyItem(
-                at: URL(filePath: snapshot.url.path + "-wal"),
-                to: URL(filePath: staging.path + "-wal"))
-        }
-        // The restored feed rewinds, so it gets a new epoch and old cursors expire.
-        let queue = try DatabaseQueue(path: staging.path, configuration: .searchWords)
-        try queue.write { db in try LibraryStore.renewFeedEpoch(db) }
-        try queue.close()
-        for suffix in ["-wal", "-shm"] {
-            try? files.removeItem(at: URL(filePath: staging.path + suffix))
-        }
-        for suffix in ["-wal", "-shm"] {
-            try? files.removeItem(at: URL(filePath: package.databaseURL.path + suffix))
-        }
-        if files.fileExists(atPath: package.databaseURL.path) {
-            _ = try files.replaceItemAt(package.databaseURL, withItemAt: staging)
-        } else {
-            try files.moveItem(at: staging, to: package.databaseURL)
-        }
-        try Snapshots.prune(package, calendar: .current)
+        Snapshots.verdict(snapshot.url) == .good
     }
 }
