@@ -65,15 +65,29 @@ public final class ShellBridge: NSObject, WKScriptMessageHandlerWithReply {
 
     // MARK: Page to native
 
+    /// Not the `async` form of this method: that starts each message's task off the main actor, and
+    /// two sent at once could reach it in either order, so of two quick choices the older was kept.
     public func userContentController(
-        _ userContentController: WKUserContentController, didReceive message: WKScriptMessage
-    ) async -> (Any?, String?) {
+        _ userContentController: WKUserContentController, didReceive message: WKScriptMessage,
+        replyHandler: @escaping @MainActor @Sendable (Any?, String?) -> Void
+    ) {
         guard message.frameInfo.isMainFrame, isAllowedOrigin(message.frameInfo.securityOrigin)
         else {
             log.error("refused a bridge message from a frame outside the interface")
-            return (nil, BridgeError.forbidden.json)
+            replyHandler(nil, BridgeError.forbidden.json)
+            return
         }
-        return await handle(message.body)
+        take(message.body, reply: replyHandler)
+    }
+
+    /// Answers one message body, begun after those that came before it: its task starts on the main
+    /// actor, whose queue is first in, first out. So shell commands that wait for nothing act in the
+    /// order the page asked; one that waits, and the core's, end in their own time.
+    func take(_ body: Any, reply: @escaping @MainActor @Sendable (Any?, String?) -> Void) {
+        Task {
+            let (value, error) = await handle(body)
+            reply(value, error)
+        }
     }
 
     /// Decodes and answers one message body from an allowed frame: a reply or an error JSON.
