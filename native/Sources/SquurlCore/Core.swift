@@ -23,11 +23,11 @@ public final class Core: Sendable {
     /// Sends `changes` and `agent.activity` events in commit order.
     let announcer: Announcer
     /// Gathers ingest's events into `media.ready`, sent through `announcer`.
-    let mediaAnnouncer = MediaAnnouncer()
+    let mediaAnnouncer: MediaAnnouncer
     /// Reads every saved picture: its text, vector and suggested tags.
     let analysis: AnalysisWorker
     /// Gathers finished analyses into `analysis.ready`, sent through `announcer`.
-    let analysisAnnouncer: AnalysisAnnouncer
+    let analysisAnnouncer: Gathering<Never>
     /// Notices originals removed, put back or replaced outside Squurl while the core runs.
     let originals = OriginalsWatcher()
     /// Services stopped first by `stop()` (the Inbox importer).
@@ -87,16 +87,15 @@ public final class Core: Sendable {
         self.fetcher = fetcher
         self.log = log
         let announcer = Announcer()
-        let analysisAnnouncer = AnalysisAnnouncer()
+        let analysisAnnouncer = Gathering<Never> { ids, _ in
+            announcer.analysisReady(
+                API.AnalysisReadyEvent(at: Date(), itemIds: ids, truncated: false))
+        }
         self.announcer = announcer
+        self.mediaAnnouncer = MediaAnnouncer { announcer.mediaReady($0) }
         self.analysisAnnouncer = analysisAnnouncer
         self.analysis = AnalysisWorker(store: store, configuration: analysis, log: log) { id in
-            if let ready = analysisAnnouncer.note(id) { return announcer.analysisReady(ready) }
-            guard id != nil else { return }
-            Task {
-                try? await Task.sleep(for: AnalysisAnnouncer.gathering)
-                if let ready = analysisAnnouncer.overdue() { announcer.analysisReady(ready) }
-            }
+            if let id { analysisAnnouncer.note(id) } else { analysisAnnouncer.sendNow() }
         }
         announcer.start(core: self)
         if let opened = store.takeOpeningExpiry() { logRefusedRemovals(opened.refusedRemovals) }
@@ -107,8 +106,7 @@ public final class Core: Sendable {
             case .appearance(let id), .failed(let id, _): self.analysis.arrived([id])
             default: break
             }
-            guard let ready = self.mediaAnnouncer.note(event) else { return }
-            self.announcer.mediaReady(ready)
+            self.mediaAnnouncer.note(event)
         }
     }
 
@@ -331,8 +329,8 @@ public final class Core: Sendable {
         copyTask.withLock { $0?.cancel() }
         await analysis.stop()
         await ingest.stop()
-        if let ready = mediaAnnouncer.flush() { announcer.mediaReady(ready) }
-        if let ready = analysisAnnouncer.flush() { announcer.analysisReady(ready) }
+        mediaAnnouncer.flush()
+        analysisAnnouncer.sendNow()
         await announcer.drain()
         let all = subscribers.withLock { subscribers in
             defer { subscribers.removeAll() }

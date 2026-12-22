@@ -266,18 +266,18 @@ extension Harness {
     /// `analysis.ready` gathers as `media.ready` does: at most 1000 ids an event, each id once,
     /// the rest when the queue goes idle.
     @Test func theEventIsCappedAt1000AndSendsTheRestWhenIdle() {
-        let announcer = AnalysisAnnouncer()
-        #expect(announcer.note(nil) == nil)
+        let events = Sent<[ItemID]>()
+        let announcer = Gathering<Never>(time: .seconds(3600)) { ids, _ in events.add(ids) }
+        announcer.sendNow()
+        #expect(events.take().isEmpty)
         let ids = (0..<2500).map { ItemID(unchecked: String(format: "itm_%026d", $0)) }
-        var sent: [API.AnalysisReadyEvent] = []
-        for id in ids.prefix(500) + ids.prefix(10) + ids.dropFirst(500) {
-            if let event = announcer.note(id) { sent.append(event) }
-        }
-        if let rest = announcer.note(nil) { sent.append(rest) }
-        #expect(sent.map(\.itemIds.count) == [1000, 1000, 500])
-        #expect(sent.flatMap(\.itemIds) == ids)
-        #expect(sent.allSatisfy { !$0.truncated })
-        #expect(announcer.flush() == nil)
+        for id in ids.prefix(500) + ids.prefix(10) + ids.dropFirst(500) { announcer.note(id) }
+        announcer.sendNow()
+        let sent = events.take()
+        #expect(sent.map(\.count) == [1000, 1000, 500])
+        #expect(sent.flatMap(\.self) == ids)
+        announcer.sendNow()
+        #expect(events.take().isEmpty)
     }
 
     /// A picture read is announced (a search by its color shows it) while the next one's reading

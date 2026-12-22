@@ -90,83 +90,51 @@ extension Handlers {
 }
 
 /// Turns ingest's events into `media.ready`: item ids whose derived media (thumbnails, colour,
-/// pixel size) became available and the variants among them, coalesced until the worker goes
-/// idle or pauses, 1000 items gather, or 250 ms have passed when the next event comes. Ingest
-/// sends its events only after the job's files are written and its rows committed, so an item
-/// is never named before its media is there. Fed synchronously by `IngestWorker.observe`, so
-/// nothing is buffered or dropped, and `Core.stop()` sends what is left. Events are hints;
-/// clients refetch on reconnect.
+/// pixel size) became available and the variants among them, gathered (`Gathering`) until the
+/// worker goes idle or pauses at the latest. Ingest sends its events only after the job's files are
+/// written and its rows committed, so an item is never named before its media is there. Fed
+/// synchronously by `IngestWorker.observe`, so nothing is buffered or dropped, and `Core.stop()`
+/// sends what is left. Events are hints; clients refetch on reconnect.
 final class MediaAnnouncer: Sendable {
-    private struct Gathered {
-        var ids: [ItemID] = []
-        var seen = Set<ItemID>()
-        var variants = Set<API.MediaVariant>()
-        var since: ContinuousClock.Instant?
+    private let gathering: Gathering<API.MediaVariant>
 
-        mutating func take() -> API.MediaReadyEvent? {
-            defer { self = Gathered() }
-            guard !ids.isEmpty else { return nil }
-            return API.MediaReadyEvent(
-                at: Date(), itemIds: Array(ids.prefix(1000)), truncated: ids.count > 1000,
-                variants: API.MediaVariant.allCases.filter(variants.contains))
+    /// `time` is how long the first item of an event may wait for others.
+    init(
+        time: Duration = .milliseconds(250),
+        send: @escaping @Sendable (API.MediaReadyEvent) -> Void
+    ) {
+        gathering = Gathering(time: time) { ids, variants in
+            send(
+                API.MediaReadyEvent(
+                    at: Date(), itemIds: Array(ids.prefix(1000)), truncated: ids.count > 1000,
+                    variants: API.MediaVariant.allCases.filter(variants.contains)))
         }
     }
 
-    private let gathered = Mutex(Gathered())
-
-    /// Notes one ingest event; returns an event to send when it is time to.
-    func note(_ event: IngestEvent) -> API.MediaReadyEvent? {
-        gathered.withLock { g in
-            func add(_ id: ItemID) {
-                if g.seen.insert(id).inserted { g.ids.append(id) }
-                if g.since == nil { g.since = .now }
-            }
-            switch event {
-            case .variant(let id, let variant):
-                add(id)
-                if let api = MediaVariants.api(variant) { g.variants.insert(api) }
-            case .metadata(let id), .appearance(let id):
-                add(id)
-            case .idle, .paused:
-                return g.take()
-            default:
-                break
-            }
-            if let since = g.since,
-                g.ids.count >= 1000 || ContinuousClock.now - since > .milliseconds(250)
-            {
-                return g.take()
-            }
-            return nil
+    func note(_ event: IngestEvent) {
+        switch event {
+        case .variant(let id, let variant): gathering.note(id, MediaVariants.api(variant))
+        case .metadata(let id), .appearance(let id): gathering.note(id)
+        case .idle, .paused: gathering.sendNow()
+        default: break
         }
     }
 
-    /// Saves whose original an add put back: gathered with the rest and sent now, since no
-    /// ingest event may follow to send them.
-    func restored(_ ids: [ItemID]) -> API.MediaReadyEvent? {
-        gathered.withLock { g in
-            guard !ids.isEmpty else { return nil }
-            for id in ids where g.seen.insert(id).inserted { g.ids.append(id) }
-            g.variants.insert(.original)
-            return g.take()
-        }
+    /// Saves whose original an add put back: sent now, with what has gathered.
+    func restored(_ ids: [ItemID]) {
+        guard !ids.isEmpty else { return }
+        gathering.sendNow(with: ids, .original)
     }
 
     /// Saves whose original left the library folder outside Squurl (`OriginalsWatcher`), sent
     /// now: what had gathered first, then these alone, with no variant. Clients that show the
     /// file ask `items.media` again and find it missing. Kept apart because an event that also
     /// lists previews made reads as previews only, and clients then ask about none of these.
-    func left(_ ids: [ItemID]) -> [API.MediaReadyEvent] {
-        gathered.withLock { g in
-            guard !ids.isEmpty else { return [] }
-            var events = g.take().map { [$0] } ?? []
-            var seen = Set<ItemID>()
-            for id in ids where seen.insert(id).inserted { g.ids.append(id) }
-            if let event = g.take() { events.append(event) }
-            return events
-        }
+    func left(_ ids: [ItemID]) {
+        guard !ids.isEmpty else { return }
+        gathering.sendNow(apart: ids)
     }
 
     /// Whatever has gathered, now (when the worker stops).
-    func flush() -> API.MediaReadyEvent? { gathered.withLock { $0.take() } }
+    func flush() { gathering.sendNow() }
 }

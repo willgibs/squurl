@@ -211,17 +211,22 @@ import Testing
     /// An original that leaves while previews are gathered goes out on its own, with no
     /// variant: in one event with thumbnails, the interface would ask about none of it.
     @Test func aFileThatLeftIsSentApartFromPreviewsGathered() {
-        let announcer = MediaAnnouncer()
+        let sent = Sent<API.MediaReadyEvent>()
+        let announcer = MediaAnnouncer(time: .seconds(3600)) { sent.add($0) }
         let a = ItemID(unchecked: "itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4E")
         let b = ItemID(unchecked: "itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4F")
-        #expect(announcer.left([]).isEmpty)
-        _ = announcer.note(.variant(a, .thumb256))
-        let sent = announcer.left([b, a, b])
-        #expect(sent.map(\.itemIds) == [[a], [b, a]])
-        #expect(sent.map(\.variants) == [[.thumbnail], []])
-        #expect(sent.allSatisfy { !$0.truncated })
-        #expect(announcer.left([b]).map(\.itemIds) == [[b]])
-        #expect(announcer.flush() == nil)
+        announcer.left([])
+        #expect(sent.take().isEmpty)
+        announcer.note(.variant(a, .thumb256))
+        announcer.left([b, a, b])
+        let events = sent.take()
+        #expect(events.map(\.itemIds) == [[a], [b, a]])
+        #expect(events.map(\.variants) == [[.thumbnail], []])
+        #expect(events.allSatisfy { !$0.truncated })
+        announcer.left([b])
+        #expect(sent.take().map(\.itemIds) == [[b]])
+        announcer.flush()
+        #expect(sent.take().isEmpty)
     }
 
     /// The core's own add, put-back and delete for good say nothing of an original leaving.
