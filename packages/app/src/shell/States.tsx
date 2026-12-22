@@ -14,6 +14,7 @@ import {
   useState,
 } from "react";
 import { buttonsStack, START_GAP, START_TEXT, START_TITLE, TRY_SAMPLES } from "./firstLaunch.ts";
+import { useGridScroll } from "./headScroll.ts";
 import { TRASH_EMPTY_TEXT, unreadColorText } from "./messages.ts";
 import { onlyFirstReturn } from "./Trash.tsx";
 import type { FixedView } from "./views.ts";
@@ -254,24 +255,7 @@ export function ViewLine({
   action?: ReactNode;
 }): ReactElement {
   const line = useRef<HTMLParagraphElement>(null);
-  useEffect(() => {
-    const scroller = area.current?.querySelector<HTMLElement>(".sq-shell-grid");
-    const el = line.current;
-    if (!scroller || !el) return;
-    const follow = () => {
-      el.style.transform = `translateY(${-Math.min(scroller.scrollTop, 120)}px)`;
-    };
-    const reveal = () => {
-      if (scroller.scrollTop > 0) scroller.scrollTop = 0;
-    };
-    follow();
-    scroller.addEventListener("scroll", follow, { passive: true });
-    el.addEventListener("focusin", reveal);
-    return () => {
-      scroller.removeEventListener("scroll", follow);
-      el.removeEventListener("focusin", reveal);
-    };
-  }, [area]);
+  useGridScroll(line, area);
   return (
     <p ref={line} className="sq-shell-view-line">
       {text}

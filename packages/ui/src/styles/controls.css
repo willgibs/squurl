@@ -111,6 +111,10 @@
     color: var(--sq-text-placeholder-on-glass);
     opacity: 1;
   }
+  /* A placeholder can hold a name (a collection's): one too long for the field ends in "…". */
+  .sq-search-input:placeholder-shown {
+    text-overflow: ellipsis;
+  }
   /* The system clear button is hidden; a neutral one replaces it. */
   .sq-search-input::-webkit-search-cancel-button,
   .sq-search-input::-webkit-search-decoration {

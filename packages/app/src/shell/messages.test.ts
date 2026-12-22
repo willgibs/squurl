@@ -43,6 +43,15 @@ import {
   trashedByLine,
 } from "./messages.ts";
 
+describe("itemsShown", () => {
+  it("counts what a collection's page shows, and what a search found of it", () => {
+    expect(m.itemsShown(1)).toBe("1 item");
+    expect(m.itemsShown(5000)).toBe("5,000 items");
+    expect(m.itemsShown(5000, 12)).toBe("12 of 5,000 items");
+    expect(m.itemsShown(1, 0)).toBe("0 of 1 item");
+  });
+});
+
 describe("failureMessage", () => {
   it("names one file and why", () => {
     expect(failureMessage([{ name: "big.mov", reason: "too_large" }])).toBe(

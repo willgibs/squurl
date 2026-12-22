@@ -47,7 +47,7 @@ export interface GridOptions {
   gap: number;
   padding: number;
   /** Top inset, when the top needs more room than the sides (a toolbar floats over it). Defaults to `padding`. */
-  paddingTop?: number;
+  paddingTop?: number | undefined;
   /** Extra px mounted above and below the viewport. */
   overscanPx: number;
   /** Above this scroll speed (px/ms) newly mounted cards do not request images. */
@@ -300,6 +300,25 @@ export class GridController<Id, R> {
       this.refreshMapping();
       this.updateWindow(true);
     }
+  }
+
+  /**
+   * Room for what the host draws over the top of the grid (a view's line, a collection's name).
+   * A grid at its top stays there and its cards move; a scrolled one keeps its cards in place.
+   */
+  setPaddingTop(px: number | undefined): void {
+    const was = this.padTop;
+    this.opts.paddingTop = px;
+    const moved = this.padTop - was;
+    if (moved === 0) return;
+    this.mapping = scrollMapping(this.docHeight(), this.viewportH, this.opts.maxScrollHeight);
+    if (this.scrollTop > 0) {
+      const top = clamp(this.scrollTop + moved, 0, this.maxScrollTop());
+      this.pendingScroll = this.scroller ? top : null;
+      this.lastScroll = { t: performance.now(), top };
+      this.placeFromScroll(top);
+    } else this.placeFromScroll(0);
+    this.updateWindow(true);
   }
 
   // ---------------------------------------------------------------- data

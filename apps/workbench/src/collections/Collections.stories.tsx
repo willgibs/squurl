@@ -296,6 +296,62 @@ export const Opened: Story = {
   },
 };
 
+/** A new collection holding the first `n` items, opened. */
+const openedNew =
+  (name: string, n: number, inside?: string): Prepare =>
+  async (client) => {
+    const { collection } = await client.call("collections.create", {
+      name,
+      ...(inside ? { parentId: await byName(client, inside) } : {}),
+    });
+    const { rows } = await client.call("items.query", { limit: Math.max(1, n) });
+    const itemIds = rows.slice(0, n).map((r) => r[0]);
+    if (n > 0) await client.call("collections.addItems", { id: collection.id, itemIds });
+    return { view: `collection:${collection.id}` };
+  };
+
+/** A collection that holds others: they stand beside its count. */
+export const OpenedParent: Story = {
+  args: {
+    prepare: async (client) => ({ view: `collection:${await byName(client, "Typography")}` }),
+  },
+};
+
+/** More collections inside than a glance can take: twelve, and one button for the rest. */
+export const OpenedManyInside: Story = {
+  args: {
+    prepare: async (client) => {
+      const parentId = await byName(client, "Interiors");
+      const { rows } = await client.call("items.query", { limit: 6 });
+      for (let i = 1; i <= 17; i++) {
+        const { collection } = await client.call("collections.create", {
+          name: ["Chairs", "Lamps", "Rooms with a view", "Doors"][i % 4] + (i > 3 ? ` ${i}` : ""),
+          parentId,
+        });
+        await client.call("collections.addItems", {
+          id: collection.id,
+          itemIds: rows.slice(i % 6).map((r) => r[0]),
+        });
+      }
+      return { view: `collection:${parentId}` };
+    },
+  },
+};
+
+/** A long name inside another collection: three lines at most, and the cards move down. */
+export const OpenedLongName: Story = {
+  args: {
+    prepare: openedNew(
+      "Everything pinned up for the spring poster: woodblock reds, split fountains, hand lettering, and the printer’s own notes on paper",
+      6,
+      "Posters",
+    ),
+  },
+};
+
+/** Nothing in it yet. */
+export const OpenedEmpty: Story = { args: { prepare: openedNew("Album covers", 0) } };
+
 /** Right-clicks the first selected card and waits for the card's menu. */
 async function openCardMenu(): Promise<void> {
   const card = await until(() =>
