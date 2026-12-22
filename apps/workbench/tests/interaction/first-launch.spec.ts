@@ -706,6 +706,21 @@ test("the samples' core starts after the first frame, and never for a library wi
   ).toEqual([0, 0]);
 });
 
+test("the window does not wait to hear where the app runs from; its note comes when it is known", async ({
+  page,
+}) => {
+  await openStory(page, story("empty-late-place"));
+  // The host has heard of the first screen, which shows the window, and it is the start.
+  await expect
+    .poll(() => page.evaluate(() => window.__firstLaunch?.madeAtFirstFrame ?? null))
+    .not.toBeNull();
+  await expect(ways(page).first()).toBeVisible();
+  await expect(sidebar(page)).toBeHidden();
+  await page.evaluate(() => window.__firstLaunch?.sayPlace?.());
+  await expect(sidebar(page).locator(".sq-shell-place")).toBeVisible();
+  await expect(ways(page).first()).toBeVisible();
+});
+
 test("Try lifts the pictures into the grid from where they stood, in the same columns", async ({
   page,
 }) => {

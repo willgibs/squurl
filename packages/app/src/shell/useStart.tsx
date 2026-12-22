@@ -87,9 +87,9 @@ export function useStart(o: {
   grid: RefObject<GridHandle<ItemID, Item> | null>;
   columns: number;
   size: CardSize;
-  /** The sidebar has something to say; null until that is known. */
-  note: boolean | null;
-  /** The window's first frame is drawn, with the parts fetched after it. */
+  /** The sidebar has something to say, as far as is known: the window waits for no answer to this. */
+  note: boolean;
+  /** The first screen is drawn, and the parts fetched after it are here. */
   drawn: boolean;
   ways: Omit<StartWays, "onSamples">;
 }): StartRun {
@@ -97,7 +97,7 @@ export function useStart(o: {
   const info = snap?.info;
   // The rows can say so before the counts do, as a last save goes to the Trash: wait for both.
   const nothing = !o.error && isStart(view, rows.status);
-  const empty = nothing && info?.itemCount === 0 && note !== null;
+  const empty = nothing && info?.itemCount === 0;
   const { total } = rows.status;
   const [phase, setPhase] = useState<Phase>("away");
   const [exit, setExit] = useState<StartExit>("leave");

@@ -37,6 +37,8 @@ declare global {
       madeAtFirstFrame: number | null;
       /** `lateThumbs`: the thumbnails are made, and the core says so. */
       makeThumbs?: () => void;
+      /** `latePlace`: `app.info` answers, with a temporary place. */
+      sayPlace?: () => void;
       /** The extension's Show in Squurl, as the Mac host sends it (`onShowItem`). */
       showItem?: (id: ItemID) => void;
     };
@@ -62,6 +64,8 @@ interface Setup {
   lateThumbs?: boolean;
   /** A collection in the person's library, which holds nothing else. */
   collection?: boolean;
+  /** Where the app runs from is said only when a test says so (`sayPlace`), after all else. */
+  latePlace?: boolean;
   /** Steps on the page once it has settled; the screenshot waits for them. */
   drive?: () => Promise<void>;
 }
@@ -137,6 +141,7 @@ function FirstLaunchStory({
   oldest,
   collection,
   lateThumbs,
+  latePlace,
   drive,
 }: Setup): ReactElement {
   const [env] = useState(() => {
@@ -144,9 +149,15 @@ function FirstLaunchStory({
     const core = inProcessTransport(real.connect());
     let thumbs = !lateThumbs;
     const unsaid: (() => void)[] = [];
+    let sayPlace: () => void = () => {};
+    const placeKnown = latePlace && new Promise<void>((said) => (sayPlace = said));
+    if (latePlace) real.service.appInfo = { version: "1.0.0", transientPlace: "translocated" };
     const client = createCoreClient({
       ...core,
-      send: (request) => core.send(request),
+      send: async (request) => {
+        if (request.command === "app.info") await placeKnown;
+        return core.send(request);
+      },
       subscribe: (handler) =>
         core.subscribe((event) => {
           handler(event);
@@ -166,6 +177,7 @@ function FirstLaunchStory({
       thumbs = true;
       for (const say of unsaid.splice(0)) say();
     };
+    hooks.sayPlace = () => sayPlace();
     window.__firstLaunch = hooks;
     const sampleLibrary = (): SampleSession => {
       const library = works
@@ -231,6 +243,7 @@ function FirstLaunchStory({
     <div style={{ display: "contents" }}>
       <App client={env.client} host={env.host} />
       {driving ? <span data-settling="" data-story-driving="" hidden /> : null}
+      {latePlace ? <span data-never-settles="" hidden /> : null}
     </div>
   );
 }
@@ -254,6 +267,9 @@ export const EmptyLateThumbs: Story = {
   args: { museum: true, lateThumbs: true },
   tags: ["no-snap"],
 };
+
+/** Interaction tests: the start, with where the app runs from not known yet. */
+export const EmptyLatePlace: Story = { args: { latePlace: true }, tags: ["no-snap"] };
 
 /** Nothing saved yet but a collection made: the sidebar stays, since it has something to show. */
 export const EmptyWithCollection: Story = { args: { collection: true } };
