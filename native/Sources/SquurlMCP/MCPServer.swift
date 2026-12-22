@@ -58,7 +58,8 @@ public final class MCPServer: Sendable {
     public func receive(_ line: Data) {
         if line.allSatisfy({ $0 == 0x20 || $0 == 0x09 || $0 == 0x0D }) { return }
         guard let message = JSON.parse(line) else {
-            return write(Self.error(id: .null, code: -32700, "Parse error: not one JSON value"))
+            return write(
+                Self.error(id: idOfUnread(line), code: -32700, UnreadableLine.message(line)))
         }
         guard let object = message.object else {
             return write(
@@ -106,6 +107,20 @@ public final class MCPServer: Sendable {
         if !started, !state.withLock({ $0.shuttingDown }) {
             write(Self.error(id: id, code: -32600, "Invalid request: that id is already in flight"))
         }
+    }
+
+    /// The id to answer a line under that cannot be read: a client gives a null id to no call, so
+    /// the agent's call would wait on. Null when the scan is not certain of it, and when that request
+    /// is still in flight: its client would take this error for its answer. (A request leaves the
+    /// table only after its answer is written.)
+    private func idOfUnread(_ line: Data) -> JSON {
+        let id: JSON
+        switch JSONGuard.topLevelMessageID(line) {
+        case .text(let text)?: id = .string(text)
+        case .integer(let number)?: id = .int(number)
+        case nil: return .null
+        }
+        return state.withLock { $0.inFlight[id] == nil } ? id : .null
     }
 
     /// A line over the size limit was skipped: its id is unknown, so the error has `id: null`.
