@@ -17,6 +17,8 @@ const LEAD_MS = 160;
 const LINGER_MS = 2400;
 const HOLD_MS = 700;
 
+const NOTHING: ReadonlySet<NodeID> = new Set();
+
 interface Turn {
   id: NodeID;
   at: number;
@@ -51,6 +53,12 @@ export class AgentHand {
   busy(now: number): boolean {
     const last = this.#turns.at(-1);
     return last !== undefined && now < last.at + HOLD_MS;
+  }
+
+  /** What it has let go of only a moment ago is on its way still, and with what it has now. */
+  carries(now: number): ReadonlySet<NodeID> {
+    const some = this.#turns.filter((t) => t.at <= now && now < t.at + HOLD_MS);
+    return some.length === 0 ? NOTHING : new Set(some.map((t) => t.id));
   }
 
   /** Takes the things in turn; says how long each has to wait for its own. */

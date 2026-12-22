@@ -32,6 +32,14 @@ const places = (all: BoardNode[]) => all.map((n) => [n.id, n.x, n.y, n.w, n.h]);
 async function open(page: Page): Promise<void> {
   await openStory(page, "app-boards--open");
   await expect(surface(page)).toBeFocused();
+  await still(page);
+}
+/** Until the view has stopped traveling. */
+async function still(page: Page): Promise<void> {
+  await page.evaluate(
+    () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))),
+  );
+  await expect(surface(page)).not.toHaveAttribute("data-moving");
 }
 
 test.beforeEach(({ page }) => page.setViewportSize({ width: 1280, height: 800 }));
@@ -90,17 +98,21 @@ test("Pause stops the agent, and the board stays as it is", async ({ page }) => 
 test("the person goes on while the agent works", async ({ page }) => {
   await open(page);
   const id = (await nodes(page)).find((n) => n.item)?.id as string;
-  await arrange(page, "grid");
-  await expect(hand(page)).toHaveAttribute("data-shown", "");
-  // What they take hold of is theirs at once, wherever it was going.
-  await page.keyboard.press("Escape");
-  await expect(board(page)).toHaveCount(0);
-  await openStory(page, "app-boards--open");
   await arrange(page, "columns");
+  await expect(hand(page)).toHaveAttribute("data-shown", "");
+  // It has found its place while others are still on their way.
   const thing = board(page).locator(`[data-node-id="${id}"]`);
-  const box = await thing.boundingBox();
-  if (!box) throw new Error("not on screen");
-  const from = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  let last = "";
+  await expect
+    .poll(async () => {
+      const now = JSON.stringify(await thing.boundingBox());
+      const same = now === last;
+      last = now;
+      return same;
+    })
+    .toBe(true);
+  const b = await box(thing);
+  const from = { x: b.x + b.width / 2, y: b.y + b.height / 2 };
   await page.mouse.move(from.x, from.y);
   await page.mouse.down();
   await page.mouse.move(from.x + 60, from.y + 40, { steps: 4 });
@@ -147,6 +159,103 @@ const box = async (l: Locator) => {
   if (!b) throw new Error("not on screen");
   return b;
 };
+
+/** The view: how large things are shown, and from where. */
+const view = (page: Page) =>
+  board(page)
+    .locator(".sq-board__world")
+    .evaluate((el) => (el as HTMLElement).style.transform);
+/** Everything on the board is within the window, clear of its edges. */
+const allInView = async (page: Page) => {
+  const all = await surface(page).boundingBox();
+  if (!all) throw new Error("no board");
+  const boxes = await board(page)
+    .locator("[data-node-id]")
+    .evaluateAll((els) => els.map((el) => el.getBoundingClientRect().toJSON()));
+  return boxes.every(
+    (b) =>
+      b.left >= all.x &&
+      b.right <= all.x + all.width &&
+      b.top >= all.y &&
+      b.bottom <= all.y + all.height,
+  );
+};
+const played = (page: Page) => expect(board(page).locator("[data-in-hand]")).toHaveCount(0);
+
+test("the outline of what the agent has in hand is the thing's own", async ({ page }) => {
+  await open(page);
+  await arrange(page, "grid");
+  const inHand = board(page).locator("[data-node-id][data-in-hand]");
+  await expect(inHand).toHaveCount(1);
+  await expect(inHand).toHaveCSS("outline-style", "solid");
+  // None is drawn beside it.
+  await expect(board(page).locator(".sq-board__held")).not.toHaveAttribute("d", /./);
+  // Nothing whose turn has not come lies over it.
+  const above = await board(page)
+    .locator("[data-node-id]")
+    .evaluateAll((all) => {
+      const z = (el: Element) => Number((el as HTMLElement).style.zIndex);
+      const mine = all.find((el) => el.hasAttribute("data-in-hand"));
+      const still = all.filter((el) => el.getAnimations().every((a) => Number(a.currentTime) < 0));
+      return mine ? still.filter((el) => el !== mine && z(el) > z(mine)).length : -1;
+    });
+  expect(above).toBe(0);
+  await played(page);
+});
+
+test("a board that showed everything shows everything again when the call has played", async ({
+  page,
+}) => {
+  await open(page);
+  expect(await allInView(page)).toBe(true);
+  const before = await view(page);
+  await arrange(page, "grid");
+  // The view stands still while the things are on their way.
+  await expect(board(page).locator("[data-in-hand]")).toHaveCount(1);
+  expect(await view(page)).toBe(before);
+  await expect.poll(() => view(page)).not.toBe(before);
+  await still(page);
+  expect(await allInView(page)).toBe(true);
+  // And again when the call is taken back.
+  await capsule(page)
+    .getByRole("button", { name: /is arranging/ })
+    .click();
+  await page.getByRole("dialog", { name: "Agents" }).getByRole("button", { name: "Undo" }).click();
+  await expect.poll(() => view(page)).toBe(before);
+});
+
+test("the view waits for a person in the middle of something, and leaves one they chose", async ({
+  page,
+}) => {
+  await open(page);
+  const before = await view(page);
+  const id = (await nodes(page)).find((n) => n.item)?.id as string;
+  const thing = await box(board(page).locator(`[data-node-id="${id}"]`));
+  await page.mouse.move(thing.x + thing.width / 2, thing.y + thing.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(thing.x + thing.width / 2 + 30, thing.y + thing.height / 2 + 30, {
+    steps: 3,
+  });
+  await arrange(page, "grid");
+  await expect(board(page).locator("[data-in-hand]")).toHaveCount(1);
+  await played(page);
+  // Longer than the hand stays: nothing else would draw the board again.
+  await page.waitForTimeout(3000);
+  expect(await view(page)).toBe(before);
+  await page.mouse.up();
+  await expect.poll(() => view(page)).not.toBe(before);
+  await still(page);
+  expect(await allInView(page)).toBe(true);
+
+  await page.mouse.wheel(0, 120);
+  await still(page);
+  const chosen = await view(page);
+  await arrange(page, "columns");
+  await expect(board(page).locator("[data-in-hand]")).toHaveCount(1);
+  await played(page);
+  await page.waitForTimeout(600);
+  expect(await view(page)).toBe(chosen);
+});
 
 for (const width of [1600, 1280, 1060, 900, 720]) {
   test(`at ${width} px the capsule stands clear of the other controls`, async ({ page }) => {

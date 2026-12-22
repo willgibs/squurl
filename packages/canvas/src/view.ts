@@ -239,6 +239,8 @@ export class BoardView {
   #glideNext = false;
   /** Set while everything is to be shown again: where the view was, or was going, when it did. */
   #fitFrom: Viewport | null = null;
+  /** What an agent moves is over the rest, as what a person lifts is. */
+  #carried: ReadonlySet<NodeID> = new Set();
   /** The element that has the outline of what an agent has in hand. */
   #outlined: HTMLElement | undefined;
 
@@ -955,7 +957,11 @@ export class BoardView {
     const kept = this.#kept.size === 0 ? NONE : new Set([...this.#kept].flatMap((p) => p.ids));
     const behind = this.#showing.behind ?? this.#cropping;
     // What is dropped lands on top, and a picture being cropped stands before its own whole.
-    const raised = behind ? new Set([behind.id]) : this.#showing.raise ? held : NONE;
+    const mine = behind ? new Set([behind.id]) : this.#showing.raise ? held : NONE;
+    const theirs = this.#carried;
+    const raised: Has = theirs.size
+      ? { has: (id: NodeID) => mine.has(id) || theirs.has(id) }
+      : mine;
     if (behind) pinned.add(behind.id);
     return {
       under: this.#underUntil > 0,
@@ -976,6 +982,10 @@ export class BoardView {
   #render(now: number): void {
     const d = this.#dirty;
     this.#read();
+    const carried = prefersReducedMotion() ? NONE_CARRIED : this.#hand.carries(now);
+    for (const id of carried) if (!this.#carried.has(id)) this.#touched.add(id);
+    for (const id of this.#carried) if (!carried.has(id)) this.#touched.add(id);
+    this.#carried = carried;
     if (d.view || d.all || d.rest) this.#chooseFar(now);
     const scene = this.#scene();
     if (d.view) this.#placeWorld();
@@ -1874,6 +1884,7 @@ export class BoardView {
 }
 
 const NONE: Has = new Set<NodeID>();
+const NONE_CARRIED: ReadonlySet<NodeID> = new Set();
 function sameStyle(a: WordsStyle, b: WordsStyle): boolean {
   const keys = ["face", "size", "bold", "align", "muted", "color"] as const;
   return keys.every((k) => a[k] === b[k]);

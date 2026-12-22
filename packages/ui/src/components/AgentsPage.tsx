@@ -192,8 +192,8 @@ export function AgentsPage(props: AgentsPageProps): ReactElement {
           </h1>
           <p className="sq-agents-lede">
             Apps on this Mac can work with your library through Squurl’s built-in MCP server. You
-            see every action while it happens. A change can be undone unless the same thing was
-            changed since, and the Trash keeps things for 30 days.
+            see every change as it happens. A change can be undone unless the same thing was changed
+            since, and the Trash keeps things for 30 days.
           </p>
         </div>
         {status === "ready" && props.registryUnavailable ? (
