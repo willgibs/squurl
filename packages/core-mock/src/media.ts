@@ -4,6 +4,7 @@
 // really is, its size, and whether a preview can be made. The real core decodes; the mock reads
 // headers (PNG, GIF, JPEG, WebP, PDF, MP4 and QuickTime), which is what the stories and the
 // conformance scenarios send.
+import { LINK_PICTURE_MAX_SIDE } from "@squurl/api/limits";
 import type { ItemKind } from "@squurl/api/types";
 
 /** Video containers the system may have no movie type for: videos by their name. */
@@ -139,6 +140,26 @@ export function probeData(bytes: Uint8Array, mime: string, fileName?: string): P
     height: 0,
     ingest: "no_preview",
   };
+}
+
+/** The stills a link carries, by what their bytes are. */
+const LINK_PICTURES = new Set(["image/png", "image/jpeg", "image/webp"]);
+
+/** A picture sent with a link, by its bytes; undefined for what a link cannot carry. */
+export function probeLinkPicture(
+  bytes: Uint8Array,
+): { mime: string; width: number; height: number } | undefined {
+  const image = imageInfo(bytes);
+  if (!image || image.animated || !LINK_PICTURES.has(image.mime)) return undefined;
+  const { mime, width, height } = image;
+  const long = Math.max(width, height);
+  if (Math.min(width, height) < 1 || long > LINK_PICTURE_MAX_SIDE) return undefined;
+  return { mime, width, height };
+}
+
+/** Whether an item is a link that carries a picture of its page. One without is 0 by 0. */
+export function isPage(row: { kind: ItemKind; width: number; height: number }): boolean {
+  return (row.kind === "url" || row.kind === "post") && row.width > 0 && row.height > 0;
 }
 
 function ascii(bytes: Uint8Array, from: number, to: number): string {

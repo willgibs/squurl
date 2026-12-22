@@ -5,6 +5,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import {
+  arriving,
   type BoardLayoutName,
   boundsOf,
   carried,
@@ -14,6 +15,10 @@ import {
   layoutBoxes,
   lying,
   newItem,
+  newPage,
+  PAGE_FOOT,
+  PAGE_LOW,
+  PAGE_TALL,
   placeAgain,
   placeNew,
   readingOrder,
@@ -50,6 +55,7 @@ const list = JSON.parse(
   readFileSync(new URL("../conformance/layout-pairs.json", import.meta.url), "utf8"),
 ) as {
   sizes: Four[];
+  pages: Four[];
   new: NewCase[];
   again: AgainCase[];
   lying: { name: string; words: Four; under: Four[]; lies: number | "across" | "beside" }[];
@@ -69,6 +75,20 @@ test("a new item is 400 by 300 large, in its own shape", () => {
     expect(sizeOf(newItem(width, height))).toEqual({ w, h });
   }
   expect(sizeOf(newItem(0, 0))).toEqual({ w: 400, h: 300 });
+});
+
+test("a page is as large as any new item, with room for its foot", () => {
+  for (const [width, height, w, h] of list.pages) {
+    for (const kind of ["url", "post"])
+      expect(sizeOf(arriving(kind, width, height))).toEqual({ w, h });
+    const { ratio } = newPage(width, height);
+    const tall = Math.min(PAGE_TALL, Math.max(PAGE_LOW, height / width));
+    // The picture and the foot make up the card, at any size.
+    expect(w * tall + PAGE_FOOT * Math.sqrt(w * h)).toBeCloseTo(h, 1);
+    expect(ratio).toBeCloseTo(w / h, 3);
+  }
+  expect(arriving("url", 0, 0)).toEqual(newItem(0, 0));
+  expect(arriving("image", 2048, 1280)).toEqual(newItem(2048, 1280));
 });
 
 test("a hundredth is rounded halves up, below 0 too", () => {

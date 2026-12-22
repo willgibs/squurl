@@ -148,6 +148,7 @@ func withAPIType<R>(named name: String, _ body: (any APIPayload.Type) throws -> 
     case "LibraryInfoResult": return try body(API.LibraryInfoResult.self)
     case "LibraryStorageParams": return try body(API.LibraryStorageParams.self)
     case "LibraryStorageResult": return try body(API.LibraryStorageResult.self)
+    case "LinkPictureInput": return try body(API.LinkPictureInput.self)
     case "MediaFile": return try body(API.MediaFile.self)
     case "PairingRequest": return try body(API.PairingRequest.self)
     case "PaletteEntry": return try body(API.PaletteEntry.self)

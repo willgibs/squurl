@@ -48,6 +48,8 @@ extension API {
         public static let boardBytesPerDay = 40000000
         /// The longest side of a board's picture, in pixels (BOARD_PICTURE_MAX_SIDE).
         public static let boardPictureMaxSide = 8192
+        /// The longest side of a picture a link carries, in pixels (LINK_PICTURE_MAX_SIDE).
+        public static let linkPictureMaxSide = 4096
     }
 
     /// The command table. Routing, scope checks and the MCP shim derive from it.

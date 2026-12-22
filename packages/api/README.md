@@ -3,7 +3,8 @@
 The Core API contract. The Zod schemas in `src/` are the single source of truth; everything else is
 generated from them or tested against them. The contract's version is `API_VERSION` in `src/index.ts`.
 It was frozen at 1.0.0 and has only grown since: 1.1.0 adds boards (see "Boards") and
-how much text a note holds (`textAmount` and `textAmounts`, see "Windowed queries").
+how much text a note holds (`textAmount` and `textAmounts`, see "Windowed queries"), and lets a link
+carry a picture of its page (see "Links").
 
 ## Versions
 
@@ -359,7 +360,21 @@ position. Query cursors expire the same way when the core cannot honor them.
 **Links.** An item of kind `url` or `post` carries `url`, the address it is; no other kind does.
 A `url` input that becomes a link sets it to the input's `url`, whatever `sourceUrl` says, and
 `items.update` never changes it. `sourceUrl` and `sourceTitle` say where the item was found; a
-link added without a `sourceUrl` keeps its own address there too, as before 0.5.0. A link is a
+link added without a `sourceUrl` keeps its own address there too, as before 0.5.0.
+A link can carry a picture of its page (since 1.1.0): the `picture` of a `url` input, a still PNG,
+JPEG or WebP of at most `LINK_PICTURE_MAX_SIDE` px on a side, told by its bytes alone. It stays a
+link; its `mime`, `byteSize`, `width`, `height`, `color` and everything analysis reads are the
+picture's, `items.media` answers for it as for an image, and whoever may read the item may see it.
+A link without one is 0 by 0 and has none of these. A picture is never the reason a link is not
+saved: the outcome's own `picture` says `added`, `kept`, `unreadable`, `failed` or `not_allowed`.
+Saving an address again stays a `duplicate`; when that link had no picture it gets the one that
+came, wherever it is (in the trash or hidden it stays there), as one change that can be undone, and
+one it had is kept. For that, an agent or a command-line client needs organize as well as add, as
+for any change to an item that is there. `items.update` with `picture: null` takes the picture away,
+with what was read from it. `items.query` and `items.similar` say in `pages` which of their rows are
+links with a picture, by position, so a client can lay out a card that is more than the picture.
+`filter.picture` admits only items with a still picture of their own (`true`: those that carry
+`analysis`) or only the others (`false`). A link is a
 duplicate of the link with the same `url`, wherever each was found. A text search (`filter.text`)
 finds a link by the words of its own `url` and any item by the words of its `sourceUrl` (see
 "Text search").
@@ -869,7 +884,9 @@ On the board itself a layout keeps the area its things take and comes out about 
 high; in a frame it fills the frame's width, a gap from each edge, and the frame grows down when it
 must (never up or narrower). Few things that would have to double their area to do that keep their
 size. A new item covers 120,000 square pixels (400 by 300 at 4 by 3, the shape of a note and of one
-not measured yet). New things go beside what is there, three gaps away, or below it once the board is wide; in a
+not measured yet). A link that carries a picture of its page is as large, in the shape of its card:
+the picture, between 25 by 9 and 4 by 5, over a foot whose height is 0.144 of the root of the card's
+area (`newPage` in `src/board-layout.ts`); a crop does not change it. New things go beside what is there, three gaps away, or below it once the board is wide; in a
 frame, under what it holds; or with `at`, where the caller says, on top of what may be there.
 `boards.arrange` lays out items and colors, and nothing it lays out ever comes to lie over anything
 else:

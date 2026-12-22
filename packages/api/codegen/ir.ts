@@ -25,7 +25,9 @@ export type TypeRef =
   | { k: "const"; value: string | number | boolean }
   | { k: "array"; items: TypeRef; minItems?: number; maxItems?: number }
   | { k: "record"; values: TypeRef }
-  | { k: "nullable"; inner: TypeRef };
+  | { k: "nullable"; inner: TypeRef }
+  /** No value at all: the inner type of a field that takes only null (`z.null()`). */
+  | { k: "nothing" };
 
 /**
  * A property. `optional` means the key may be absent. An optional property whose type is
@@ -86,6 +88,7 @@ function typeRef(s: JsonSchema, where: string): TypeRef {
     }
     fail(`${where}: inline union. Register it with named() so both languages get a type name.`);
   }
+  if (s.type === "null") return { k: "nullable", inner: { k: "nothing" } };
   if (s.const !== undefined) return { k: "const", value: s.const };
   if (s.enum) fail(`${where}: inline enum. Register it with named().`);
   const num = { minimum: s.minimum, maximum: s.maximum };

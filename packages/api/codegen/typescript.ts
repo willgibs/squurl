@@ -43,7 +43,9 @@ export class TsEmitter {
       case "record":
         return `Record<string, ${this.type(t.values)}>`;
       case "nullable":
-        return `${this.type(t.inner)} | null`;
+        return t.inner.k === "nothing" ? "null" : `${this.type(t.inner)} | null`;
+      case "nothing":
+        return "never";
     }
   }
 

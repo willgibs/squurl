@@ -69,6 +69,14 @@
         }
       ]
     },
+    "pages": {
+      "items": {
+        "maximum": 9007199254740991,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "type": "array"
+    },
     "rows": {
       "items": {
         "$ref": "#/$defs/LayoutRow"

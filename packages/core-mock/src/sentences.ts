@@ -50,6 +50,12 @@ const items = (n: number): string => `${n} item${n === 1 ? "" : "s"}`;
 export const sentence = {
   added: (n: number, collection?: string): string =>
     collection === undefined ? `Added ${items(n)}` : `Added ${items(n)} to ${name(collection)}`,
+  /** An add that also, or only, gave pictures to links that were there. */
+  addedPictures: (n: number, pictures: number, collection?: string): string => {
+    const given = pictures === 1 ? "a picture to 1 link" : `pictures to ${pictures} links`;
+    return n === 0 ? `Added ${given}` : `${sentence.added(n, collection)}, and ${given}`;
+  },
+  removedPicture: (): string => "Removed the picture from 1 link",
   edited: (): string => "Edited 1 item",
   itemState: (command: string, n: number): string => {
     switch (command) {
