@@ -1,0 +1,54 @@
+name: undo-what-is-taken
+description: An undo does not give a tag a name that another tag has by now, nor bring back an item that was added again since. Both are changed_since, and change nothing.
+covers: [history.undo, tags.rename, tags.delete]
+steps:
+  - call: items.add
+    params: { inputs: [{ kind: note, text: tagged }] }
+    save: { item: result.outcomes.0.id }
+  - call: tags.add
+    params: { name: grain, itemIds: ["${item}"] }
+    save: { tag: result.tag.id }
+  - call: tags.rename
+    params: { id: "${tag}", name: texture }
+    save: { rename: result.activityId }
+  - call: tags.add
+    note: another tag takes the old name, in other letters
+    params: { name: Grain, itemIds: ["${item}"] }
+    save: { other: result.tag.id }
+  - call: history.undo
+    params: { target: { kind: activity, id: "${rename}" } }
+    expect: { error: { code: CONFLICT, details: { reason: changed_since } } }
+  - call: history.undo
+    note: force changes nothing about it
+    params: { target: { kind: activity, id: "${rename}" }, force: true }
+    expect: { error: { code: CONFLICT, details: { reason: changed_since } } }
+  - call: tags.list
+    expect: { result: { tags: [{ id: "${other}", name: Grain }, { id: "${tag}", name: texture }] } }
+  - call: tags.delete
+    params: { id: "${other}" }
+    save: { delete: result.activityId }
+  - call: history.undo
+    note: the name is free again
+    params: { target: { kind: activity, id: "${rename}" } }
+    expect: { result: { undone: ["${rename}"] } }
+  - call: history.undo
+    note: and now the deleted tag cannot come back
+    params: { target: { kind: activity, id: "${delete}" } }
+    expect: { error: { code: CONFLICT, details: { reason: changed_since } } }
+  - call: tags.list
+    expect: { result: { tags: [{ id: "${tag}", name: grain }] } }
+  - call: items.add
+    params: { inputs: [{ kind: note, text: twice }] }
+    save: { add: result.activityId }
+  - call: history.undo
+    params: { target: { kind: activity, id: "${add}" } }
+    save: { undo: result.activityIds.0 }
+  - call: items.add
+    params: { inputs: [{ kind: note, text: twice }] }
+    expect: { result: { outcomes: [{ status: added }] } }
+  - call: history.undo
+    note: the first of the two cannot come back beside the second
+    params: { target: { kind: activity, id: "${undo}" } }
+    expect: { error: { code: CONFLICT, details: { reason: changed_since } } }
+  - call: items.query
+    expect: { result: { total: 2 } }

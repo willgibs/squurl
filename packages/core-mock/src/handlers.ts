@@ -53,6 +53,7 @@ import {
   type ActivityRow,
   applyInverse,
   type CollectionRow,
+  clash,
   type Entity,
   type ItemRow,
   MockError,
@@ -944,6 +945,14 @@ function historyUndo(ctx: Context, p: ParamsOf<"history.undo">): ResultOf<"histo
     if (!settlePlaces(tx, tx.ops.slice(undoing))) {
       tx.rollback();
       throw new MockError("CONFLICT", `the item ${target.id} would put back is gone`, {
+        reason: "changed_since",
+        activityId: target.id,
+      });
+    }
+    const clashes = clash(lib.tables, tx.ops.slice(undoing));
+    if (clashes) {
+      tx.rollback();
+      throw new MockError("CONFLICT", `the records were edited since: ${clashes}`, {
         reason: "changed_since",
         activityId: target.id,
       });

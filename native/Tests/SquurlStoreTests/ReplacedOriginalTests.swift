@@ -186,7 +186,7 @@ import Testing
             Issue.record("nothing holds these bytes")
             return
         }
-        await #expect(throws: StoreError.undoConflict("items row clashes with a newer row")) {
+        await #expect(throws: StoreError.undoConflict("the same thing was added again")) {
             try await store.undo(undo)
         }
         #expect(try await store.items([id]).isEmpty)

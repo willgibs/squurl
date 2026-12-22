@@ -37,7 +37,7 @@ import Testing
             Issue.record("expected a fresh add")
             return
         }
-        await #expect(throws: StoreError.undoConflict("items row clashes with a newer row")) {
+        await #expect(throws: StoreError.undoConflict("the same thing was added again")) {
             try await store.undo(removal)
         }
         #expect(try await store.queryLayout().total == 1)

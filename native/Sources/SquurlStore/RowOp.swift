@@ -284,15 +284,7 @@ struct WriteTx {
                 sql: "INSERT INTO \(table.quotedDatabaseIdentifier) (\(names)) VALUES (\(marks))"
             ).execute(arguments: StatementArguments(columns.map { row[$0]!.databaseValue }))
         } catch let error as DatabaseError where checkExpectations {
-            switch error.extendedResultCode {
-            // A newer row took a unique value (such as the same file added again).
-            case .SQLITE_CONSTRAINT_UNIQUE:
-                throw StoreError.undoConflict("\(table) row clashes with a newer row")
-            // What the row belongs to has gone since (its item's add was undone, its board too).
-            case .SQLITE_CONSTRAINT_FOREIGNKEY:
-                throw StoreError.undoConflict("\(table) row names something that is gone")
-            default: throw error
-            }
+            throw Self.undoRefusal(table, error)
         }
         if table == "boards" {
             // Bringing a board back is a change a client made to it; making one is its first.
@@ -349,10 +341,8 @@ struct WriteTx {
             try db.cachedStatement(
                 sql: "UPDATE \(table.quotedDatabaseIdentifier) SET \(assignments) WHERE \(clause)"
             ).execute(arguments: arguments)
-        } catch let error as DatabaseError
-            where checkExpectations && error.extendedResultCode == .SQLITE_CONSTRAINT_FOREIGNKEY
-        {
-            throw StoreError.undoConflict("\(table) row names something that is gone")
+        } catch let error as DatabaseError where checkExpectations {
+            throw Self.undoRefusal(table, error)
         }
         var previous = SQLRow()
         for column in changed.keys { previous[column] = before[column] ?? .null }
@@ -366,6 +356,23 @@ struct WriteTx {
             .update(
                 table: table, key: key, set: previous,
                 expect: changed.filter { !volatile.contains($0.key) }))
+    }
+
+    /// Why an undo cannot put a row of `table` back as it was, when the database says so.
+    private static func undoRefusal(_ table: String, _ error: DatabaseError) -> any Error {
+        switch error.extendedResultCode {
+        // A newer row took a unique value.
+        case .SQLITE_CONSTRAINT_UNIQUE:
+            switch table {
+            case "tags": StoreError.undoConflict("another tag has that name now")
+            case "items": StoreError.undoConflict("the same thing was added again")
+            default: StoreError.undoConflict("\(table) row clashes with a newer row")
+            }
+        // What the row belongs to has gone since (its item's add was undone, its board too).
+        case .SQLITE_CONSTRAINT_FOREIGNKEY:
+            StoreError.undoConflict("\(table) row names something that is gone")
+        default: error
+        }
     }
 
     /// Deletes a row and, first, the rows that depend on it, so every removed row has an inverse.
