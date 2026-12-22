@@ -61,8 +61,12 @@ export class AgentHand {
 
   /** Moves the hand for this frame. */
   draw(now: number, v: Viewport, seen: (id: NodeID) => Box | null, still: boolean): void {
-    const next = this.#turns[0];
-    if (!next) return;
+    if (this.#turns.length === 0) {
+      this.#at = null;
+      this.held = null;
+      this.root.removeAttribute("data-shown");
+      return;
+    }
     // The latest thing whose turn has come; before the first one, the hand is on its way to it.
     let i = this.#turns.findLastIndex((t) => t.at <= now);
     if (still) i = this.#turns.length - 1;
