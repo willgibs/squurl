@@ -128,6 +128,12 @@ interface PendingRelayout {
   entrance?: Entrance;
 }
 
+/** A card, and how far under the viewport's top it stands. */
+interface Anchor<Id> {
+  id: Id;
+  offset: number;
+}
+
 /** How cards come in from places outside the grid. */
 export interface Entrance {
   spring: Spring;
@@ -214,6 +220,11 @@ export class GridController<Id, R> {
   private els = new Map<number, HTMLElement>();
   private flights = new Map<number, Flight>();
   private pendingScroll: number | null = null;
+  /**
+   * The card the last change held in place, and where: the next one holds the same card. It counts
+   * only while nothing else has laid the grid out or scrolled it since.
+   */
+  private held: (Anchor<Id> & { layout: Layout; top: number }) | null = null;
   private pendingRelayout: PendingRelayout | null = null;
   private pendingFocus = -1;
   /** The pending focus follows a press, so it shows no keyboard ring. */
@@ -573,20 +584,14 @@ export class GridController<Id, R> {
     // stays: what the person is looking at does not move, and new saves wait above.
     const next = new Set<Id>();
     for (const row of rows) next.add(row[0]);
-    let anchor: Id | null = null;
-    let anchorOffset = 0;
     const focusId = this.focusIdx >= 0 && this.focusIdx < old.count ? idAt(this.focusIdx) : null;
+    const onFocus =
+      focusId !== null && next.has(focusId) && this.inView(old, oldViewTop, this.focusIdx);
+    let anchor: Anchor<Id> | null = null;
     if (this.scrollTop > 0) {
-      let ai = -1;
-      if (focusId !== null && next.has(focusId) && this.inView(old, oldViewTop, this.focusIdx)) {
-        ai = this.focusIdx;
-      } else {
-        ai = this.firstInView(old, oldViewTop, (i) => next.has(idAt(i)));
-      }
-      if (ai >= 0) {
-        anchor = idAt(ai);
-        anchorOffset = (old.rects[ai * 4 + 1] as number) - oldViewTop;
-      }
+      anchor = onFocus
+        ? this.anchorAt(old, oldViewTop, this.focusIdx)
+        : this.anchorIn(old, oldViewTop, (i) => next.has(idAt(i)));
     }
     const active = typeof document === "undefined" ? null : document.activeElement;
     const domFocus = !!this.scroller && active !== this.scroller && this.scroller.contains(active);
@@ -611,16 +616,9 @@ export class GridController<Id, R> {
       this.plain,
     );
     this.mapping = scrollMapping(this.docHeight(), this.viewportH, this.opts.maxScrollHeight);
-    let newScroll = this.scrollTop;
-    const ai = anchor === null ? -1 : this.rows.indexOf(anchor);
-    if (ai >= 0) {
-      const ay = this.layout.rects[ai * 4 + 1] as number;
-      newScroll = Math.round(toScroll(this.mapping, ay - anchorOffset + this.padTop));
-    }
-    newScroll = clamp(newScroll, 0, this.maxScrollTop());
-    this.placeFromScroll(newScroll);
-    this.lastScroll = { t: performance.now(), top: newScroll };
-    this.pendingScroll = this.scroller ? newScroll : null;
+    this.holdPlace(anchor);
+    // The focus says for itself which card the next change holds.
+    if (onFocus) this.held = null;
 
     // 4. Selection and focus follow ids; a removed focus moves to the item now in its place.
     const sel = this.sel.selection;
@@ -976,8 +974,11 @@ export class GridController<Id, R> {
     // card first in view stays first in view, at the same place, as Photos keeps its place when
     // its grid zooms. Not the focused card: one left focused by an earlier step pulled a grid at
     // its top down to wherever that card went.
-    const anchor = this.scrollTop > 0 ? this.firstInView(old, oldViewTop) : -1;
-    const anchorOffset = anchor >= 0 ? (old.rects[anchor * 4 + 1] as number) - oldViewTop : 0;
+    // A person who changes the card size looks at what is in view now, whatever was held before;
+    // the same columns laid out again belong to the new saves that asked for it.
+    const resized = cols !== old.cols;
+    if (resized) this.held = null;
+    const anchor = this.scrollTop > 0 ? this.anchorIn(old, oldViewTop) : null;
 
     // 3. New layout (about 1 ms for 50k), new scroll position from the anchor.
     this.opts.columns = cols;
@@ -989,16 +990,8 @@ export class GridController<Id, R> {
       this.plain,
     );
     this.mapping = scrollMapping(this.docHeight(), this.viewportH, this.opts.maxScrollHeight);
-    let newScroll = this.scrollTop;
-    if (anchor >= 0) {
-      const ay = this.layout.rects[anchor * 4 + 1] as number;
-      const contentTop = ay - anchorOffset + this.padTop;
-      newScroll = Math.round(toScroll(this.mapping, contentTop));
-    }
-    newScroll = clamp(newScroll, 0, this.maxScrollTop());
-    this.placeFromScroll(newScroll);
-    this.lastScroll = { t: performance.now(), top: newScroll };
-    this.pendingScroll = this.scroller ? newScroll : null;
+    this.holdPlace(anchor);
+    if (resized) this.held = null;
 
     // 4. Leavers stay mounted while they fly to their new (off-screen) place.
     clearTimeout(this.transientTimer);
@@ -1006,6 +999,49 @@ export class GridController<Id, R> {
     this.pendingRelayout = animate ? { from } : null;
     this.updateWindow(true);
     this.lastRelayoutMs = performance.now() - t0;
+  }
+
+  private anchorAt(L: Layout, top: number, i: number): Anchor<Id> {
+    return { id: this.rows.idAt(i), offset: (L.rects[i * 4 + 1] as number) - top };
+  }
+
+  /**
+   * The card a change holds in place: the one the last change held, else the first in view. The
+   * new layout may bring a card that comes earlier in the order into view above the held one. Taking
+   * that one next would let go of the first, and a run of new saves would carry it away.
+   */
+  private anchorIn(L: Layout, top: number, keep: (i: number) => boolean = () => true) {
+    const held = this.held;
+    if (held && held.layout === L && Math.abs(held.top - this.scrollTop) < 1) {
+      const i = this.rows.indexOf(held.id);
+      if (i >= 0 && keep(i) && this.inView(L, top, i)) return held;
+    }
+    const first = this.firstInView(L, top, keep);
+    return first < 0 ? null : this.anchorAt(L, top, first);
+  }
+
+  /** Scrolls the new layout so that `anchor` is where it was; with none the scroll stays. */
+  private holdPlace(anchor: Anchor<Id> | null): void {
+    const i = anchor === null ? -1 : this.rows.indexOf(anchor.id);
+    const y = i < 0 ? 0 : (this.layout.rects[i * 4 + 1] as number);
+    const wanted =
+      anchor === null || i < 0
+        ? this.scrollTop
+        : Math.round(toScroll(this.mapping, y - anchor.offset + this.padTop));
+    const top = clamp(wanted, 0, this.maxScrollTop());
+    this.placeFromScroll(top);
+    this.lastScroll = { t: performance.now(), top };
+    this.pendingScroll = this.scroller ? top : null;
+    // At an end of the grid the card stops short of its place, and is held where it is.
+    this.held =
+      anchor === null || i < 0
+        ? null
+        : {
+            id: anchor.id,
+            offset: top === wanted ? anchor.offset : y - this.viewTop,
+            layout: this.layout,
+            top,
+          };
   }
 
   /** Whether card `i` of layout `L` overlaps the viewport whose top is at layout y `top`. */
