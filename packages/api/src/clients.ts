@@ -61,6 +61,12 @@ export const ClientRecord = named(
      * can tell the two apart. Absent means false.
      */
     nameShared: z.boolean().optional(),
+    /**
+     * Agents and command-line tools: the person chose the level when its words named boards.
+     * Absent means not: the client reads and changes no board, whatever its scopes, until its
+     * level is chosen again (clients.update with scopes).
+     */
+    boards: z.boolean().optional(),
   }),
   { description: "A client in the app's registry. Never carries a token or its hash." },
 );

@@ -25,6 +25,9 @@
     "ClientRecord": {
       "description": "A client in the app's registry. Never carries a token or its hash.",
       "properties": {
+        "boards": {
+          "type": "boolean"
+        },
         "createdAt": {
           "$ref": "#/$defs/Timestamp"
         },

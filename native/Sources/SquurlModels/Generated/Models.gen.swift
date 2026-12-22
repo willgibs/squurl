@@ -2314,20 +2314,45 @@ extension API {
         }
     }
 
-    /// All or nothing, as one activity (one undo). NOT_FOUND, CONFLICT and INVALID name the op that failed in details.op (from 0) and the id in details.id.
+    /// All or nothing, as one activity (one undo). NOT_FOUND, CONFLICT and INVALID name the op that failed in details.op (from 0) and the id in details.id; about the board as a whole, there is no details.op.
     public struct BoardsApplyOpsParams: APIPayload {
         public var id: BoardID
         public var ops: [BoardOp]
+        public var expectedRev: Int?
 
-        public init(id: BoardID, ops: [BoardOp]) {
+        public init(id: BoardID, ops: [BoardOp], expectedRev: Int? = nil) {
             self.id = id
             self.ops = ops
+            self.expectedRev = expectedRev
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case id
+            case ops
+            case expectedRev
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.id = try c.decode(BoardID.self, forKey: .id)
+            self.ops = try c.decode([BoardOp].self, forKey: .ops)
+            self.expectedRev = try c.decodeAbsentOrValue(Int.self, forKey: .expectedRev)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(id, forKey: .id)
+            try c.encode(ops, forKey: .ops)
+            try c.encodeIfPresent(expectedRev, forKey: .expectedRev)
         }
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
             APICheck.count(self.ops.count, at: path + ".ops", min: 1, max: 5000, into: &issues)
             for (i0, e0) in self.ops.enumerated() {
                 e0.validate(at: path + ".ops" + "[\(i0)]", into: &issues)
+            }
+            if let v = self.expectedRev {
+                APICheck.number(Double(v), at: path + ".expectedRev", min: 0, max: 9007199254740991, into: &issues)
             }
         }
     }
@@ -3000,8 +3025,9 @@ extension API {
         public var sessions: Int
         public var paused: Bool?
         public var nameShared: Bool?
+        public var boards: Bool?
 
-        public init(id: ClientID, label: ClientLabel, name: String, kind: ClientKind, scopes: [Scope], state: ClientRecordState, setup: ClientSetup, createdAt: Date, lastSeenAt: Date? = nil, sessions: Int, paused: Bool? = nil, nameShared: Bool? = nil) {
+        public init(id: ClientID, label: ClientLabel, name: String, kind: ClientKind, scopes: [Scope], state: ClientRecordState, setup: ClientSetup, createdAt: Date, lastSeenAt: Date? = nil, sessions: Int, paused: Bool? = nil, nameShared: Bool? = nil, boards: Bool? = nil) {
             self.id = id
             self.label = label
             self.name = name
@@ -3014,6 +3040,7 @@ extension API {
             self.sessions = sessions
             self.paused = paused
             self.nameShared = nameShared
+            self.boards = boards
         }
 
         private enum CodingKeys: String, CodingKey {
@@ -3029,6 +3056,7 @@ extension API {
             case sessions
             case paused
             case nameShared
+            case boards
         }
 
         public init(from decoder: any Decoder) throws {
@@ -3045,6 +3073,7 @@ extension API {
             self.sessions = try c.decode(Int.self, forKey: .sessions)
             self.paused = try c.decodeAbsentOrValue(Bool.self, forKey: .paused)
             self.nameShared = try c.decodeAbsentOrValue(Bool.self, forKey: .nameShared)
+            self.boards = try c.decodeAbsentOrValue(Bool.self, forKey: .boards)
         }
 
         public func encode(to encoder: any Encoder) throws {
@@ -3061,6 +3090,7 @@ extension API {
             try c.encode(sessions, forKey: .sessions)
             try c.encodeIfPresent(paused, forKey: .paused)
             try c.encodeIfPresent(nameShared, forKey: .nameShared)
+            try c.encodeIfPresent(boards, forKey: .boards)
         }
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {

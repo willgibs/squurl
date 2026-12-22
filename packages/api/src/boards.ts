@@ -473,10 +473,15 @@ export const BoardsApplyOpsParams = named(
     id: BoardID,
     /** In order; each sees what the ones before it did. */
     ops: z.array(BoardOp).min(1).max(BOARD_NODES_MAX),
+    /**
+     * The board's rev the ops were worked out from. When the board has another by now, nothing is
+     * done: CONFLICT "stale_rev", with the board's rev in details.rev.
+     */
+    expectedRev: z.int().nonnegative().optional(),
   }),
   {
     description:
-      "All or nothing, as one activity (one undo). NOT_FOUND, CONFLICT and INVALID name the op that failed in details.op (from 0) and the id in details.id.",
+      "All or nothing, as one activity (one undo). NOT_FOUND, CONFLICT and INVALID name the op that failed in details.op (from 0) and the id in details.id; about the board as a whole, there is no details.op.",
   },
 );
 

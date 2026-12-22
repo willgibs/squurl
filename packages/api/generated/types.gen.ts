@@ -433,10 +433,11 @@ export interface BoardsAddItemsResult {
   missing: ItemID[];
 }
 
-/** All or nothing, as one activity (one undo). NOT_FOUND, CONFLICT and INVALID name the op that failed in details.op (from 0) and the id in details.id. */
+/** All or nothing, as one activity (one undo). NOT_FOUND, CONFLICT and INVALID name the op that failed in details.op (from 0) and the id in details.id; about the board as a whole, there is no details.op. */
 export interface BoardsApplyOpsParams {
   id: BoardID;
   ops: BoardOp[];
+  expectedRev?: number | undefined;
 }
 
 export interface BoardsArrangeParams {
@@ -610,6 +611,7 @@ export interface ClientRecord {
   sessions: number;
   paused?: boolean | undefined;
   nameShared?: boolean | undefined;
+  boards?: boolean | undefined;
 }
 
 /** active: paired and usable (unless agents are paused). revoked: kept so old activity keeps its name. */

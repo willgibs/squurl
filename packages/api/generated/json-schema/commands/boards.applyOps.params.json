@@ -435,8 +435,13 @@
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "Add, change and remove things on a board: all of it or nothing, as one undo. Removing a thing never touches the library. All or nothing, as one activity (one undo). NOT_FOUND, CONFLICT and INVALID name the op that failed in details.op (from 0) and the id in details.id.",
+  "description": "Add, change and remove things on a board: all of it or nothing, as one undo. Removing a thing never touches the library. All or nothing, as one activity (one undo). NOT_FOUND, CONFLICT and INVALID name the op that failed in details.op (from 0) and the id in details.id; about the board as a whole, there is no details.op.",
   "properties": {
+    "expectedRev": {
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "type": "integer"
+    },
     "id": {
       "$ref": "#/$defs/BoardID"
     },

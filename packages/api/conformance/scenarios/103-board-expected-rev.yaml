@@ -1,0 +1,80 @@
+name: board-expected-rev
+description: >-
+  A client that worked places out from what it read names the board's rev. When the board has changed
+  since, by anyone and in any way, nothing is done and it learns the rev now. Without the rev a
+  change is done whatever happened since.
+covers: [boards.create, boards.applyOps, boards.addItems, boards.update, boards.get]
+clients:
+  agent: { kind: agent, scopes: [read, canvas] }
+steps:
+  - call: items.add
+    params: { inputs: [{ kind: note, text: one }] }
+    save: { item: result.outcomes.0.id }
+  - call: boards.create
+    params: { name: Shared }
+    save: { board: result.board.id, first: result.board.rev }
+  - call: boards.applyOps
+    as: agent
+    params:
+      id: "${board}"
+      expectedRev: "${first}"
+      ops: [{ op: add, node: { x: 0, y: 0, w: 10, h: 10, color: { color: "#808080" } } }]
+    expect: { result: { previousRev: "${first}", nodes: [{ x: 0 }] } }
+    save: { second: result.board.rev }
+  - call: boards.applyOps
+    note: what the agent itself changed since counts too
+    as: agent
+    params:
+      id: "${board}"
+      expectedRev: "${first}"
+      ops: [{ op: add, node: { x: 0, y: 0, w: 10, h: 10, color: { color: "#808080" } } }]
+    expect: { error: { code: CONFLICT, details: { reason: stale_rev, rev: "${second}" } } }
+  - call: boards.addItems
+    note: the person puts something on it
+    params: { id: "${board}", itemIds: ["${item}"] }
+    save: { third: result.board.rev }
+  - call: boards.applyOps
+    as: agent
+    params:
+      id: "${board}"
+      expectedRev: "${second}"
+      ops: [{ op: add, node: { x: 20, y: 0, w: 10, h: 10, color: { color: "#808080" } } }]
+    expect: { error: { code: CONFLICT, details: { reason: stale_rev, rev: "${third}" } } }
+  - call: boards.get
+    params: { id: "${board}" }
+    expect: { result: { board: { rev: "${third}", nodeCount: 2 } } }
+  - call: boards.applyOps
+    note: read again, worked out again
+    as: agent
+    params:
+      id: "${board}"
+      expectedRev: "${third}"
+      ops: [{ op: add, node: { x: 20, y: 0, w: 10, h: 10, color: { color: "#808080" } } }]
+    expect: { result: { board: { nodeCount: 3 } } }
+    save: { fourth: result.board.rev }
+  - call: boards.update
+    note: a new name is a change of the board as well
+    params: { id: "${board}", name: Shared by two }
+    save: { fifth: result.board.rev }
+  - call: boards.applyOps
+    as: agent
+    params:
+      id: "${board}"
+      expectedRev: "${fourth}"
+      ops: [{ op: add, node: { x: 40, y: 0, w: 10, h: 10, color: { color: "#808080" } } }]
+    expect: { error: { code: CONFLICT, details: { reason: stale_rev, rev: "${fifth}" } } }
+  - call: boards.applyOps
+    note: a wrong shape is told first
+    as: agent
+    params:
+      id: "${board}"
+      expectedRev: "${fourth}"
+      ops: [{ op: add, node: { x: 40, y: 0, w: 10, h: 10 } }]
+    expect: { error: { code: INVALID } }
+  - call: boards.applyOps
+    note: without the rev it is done
+    as: agent
+    params:
+      id: "${board}"
+      ops: [{ op: add, node: { x: 40, y: 0, w: 10, h: 10, color: { color: "#808080" } } }]
+    expect: { result: { previousRev: "${fifth}", board: { nodeCount: 4 } } }
