@@ -1,16 +1,16 @@
-// Boards in the whole window, on the museum pictures of the sample library: the page of covers,
+// Boards in the whole window, on the museum pictures (apps/workbench/museum): the page of covers,
 // an open board and the ways to one. The core is the mock, and every command the window sends it is
 // kept, so a test can say what was sent and read what is on the board afterwards.
 import type { Board, BoardID, ItemID } from "@squurl/api/types";
 import { App, type HostServices, type InitialState } from "@squurl/app";
 import "@squurl/app/styles.css";
-import { museumPicture } from "@squurl/app/sample";
+import { samplePicture } from "@squurl/app/sample";
 import { type CoreClient, createCoreClient, inProcessTransport } from "@squurl/core-client";
 import { MockLibrary } from "@squurl/core-mock";
-import { SAMPLE_BOARDS } from "@squurl/core-mock/sample-boards";
-import museum from "@squurl/core-mock/sample-library";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type ReactElement, useEffect, useState } from "react";
+import { MUSEUM_BOARDS } from "../../museum/boards.ts";
+import museum from "../../museum/library.json";
 import { storyPreferences } from "./fakeHost.ts";
 
 declare global {
@@ -44,7 +44,7 @@ interface Setup {
 const PICTURES = new Map(museum.items.map((item) => [item.sourceUrl, item.file]));
 const mediaUrl: HostServices["mediaUrl"] = (item, use, size) => {
   const file = item.sourceUrl === undefined ? undefined : PICTURES.get(item.sourceUrl);
-  if (file !== undefined) return museumPicture(file, use, size);
+  if (file !== undefined) return samplePicture(file, use, size);
   // As the Mac app answers: an address for whatever is kept as a file, with or without a picture.
   return item.mime === undefined ? undefined : `./samples/none/${item.id}.webp`;
 };
@@ -69,7 +69,7 @@ const NAMES = [
 const DAY = 86_400_000;
 
 /** Boards of differing size, shape and age, by name. */
-function made(names: readonly string[]): typeof SAMPLE_BOARDS {
+function made(names: readonly string[]): typeof MUSEUM_BOARDS {
   const layouts = ["rows", "columns", "grid"] as const;
   return names.map((name, i) => ({
     name,
@@ -87,14 +87,14 @@ function made(names: readonly string[]): typeof SAMPLE_BOARDS {
   }));
 }
 
-function given(boards: Boards): typeof SAMPLE_BOARDS {
+function given(boards: Boards): typeof MUSEUM_BOARDS {
   switch (boards) {
     case "samples":
-      return SAMPLE_BOARDS;
+      return MUSEUM_BOARDS;
     case "none":
       return [];
     case "one":
-      return SAMPLE_BOARDS.slice(0, 1);
+      return MUSEUM_BOARDS.slice(0, 1);
     case "many":
       return made([...NAMES, ...NAMES.map((n) => `${n} 2`)]);
     case "names":

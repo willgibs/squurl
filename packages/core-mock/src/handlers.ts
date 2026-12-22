@@ -1218,7 +1218,8 @@ export const handlers: Handlers = {
       const theirs = lib.analysis.fields(row);
       if (theirs.analysis === "pending") pending = true;
       if (theirs.palette) {
-        found.push({ row, distance: paletteDistance(own.palette, theirs.palette) });
+        const measured = lib.analysis.measuredDistance(start.id, row.id);
+        found.push({ row, distance: measured ?? paletteDistance(own.palette, theirs.palette) });
       }
     }
     found.sort((a, b) => a.distance - b.distance || (a.row.id < b.row.id ? -1 : 1));

@@ -811,13 +811,6 @@ summary:focus-visible {
 .color-dot {
   width: 14px;
   height: 14px;
-  border-radius: 7px;
-  background: #e4422b;
-}
-
-.search-text {
-  white-space: nowrap;
-  font: 400 15px / 20px var(--sq-font-ui);
 }
 
 .results {

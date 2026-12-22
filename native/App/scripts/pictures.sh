@@ -38,8 +38,8 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# The seed: sixty sample pictures with their titles, sources, tags and collections (two of them
-# nested), the grid's first row among them, a note, two links, a one-page PDF, a file of an
+# The seed: up to sixty of the sample pictures with their titles, sources, tags and collections (one
+# nested in another), the grid's first row among them, a note, two links, a one-page PDF, a file of an
 # unknown type, a duplicate, and a picture whose file is removed from the library once added.
 python3 -I - "$manifest" "$(pwd)/$samples" "$sandbox/fixtures" "$out/seed.json" <<'EOF'
 import collections, json, os, re, sys
@@ -47,10 +47,14 @@ manifest, samples, fixtures, seed_file = sys.argv[1:]
 os.makedirs(fixtures)
 items = [i for i in json.load(open(manifest))["items"]
          if os.path.exists(os.path.join(samples, i["file"] + ".webp"))]
-wanted = ["Posters", "Pattern", "Tilework"]
-first = [i for i in items if set(i.get("collections", [])) & set(wanted)][:18]
-chosen = first + [i for i in items if i not in first][: 60 - len(first)]
-spare = [i for i in items if i not in chosen][0]
+# Three of the set's own collections: one, the one another sits in, and that other.
+sets = json.load(open(manifest))["collections"]
+inner = next((c for c in sets if "parent" in c), sets[2])
+outer = inner.get("parent", sets[1]["name"])
+wanted = [next(c["name"] for c in sets if c["name"] not in (outer, inner["name"])), outer, inner["name"]]
+spare = items[-1]
+first = [i for i in items[:-1] if set(i.get("collections", [])) & set(wanted)][:18]
+chosen = first + [i for i in items[:-1] if i not in first][: 60 - len(first)]
 path = lambda i: os.path.join(samples, i["file"] + ".webp")
 words = collections.Counter(w.lower() for i in chosen for w in re.findall(r"[A-Za-z]{5,}", i["title"]))
 # The grid's first row: one picture per column of the widest grid drawn (Small at 1680 has
@@ -121,7 +125,7 @@ json.dump({
     "samples": [{"path": path(i), "title": i["title"], "sourceUrl": i.get("sourceUrl"),
                  "sourceTitle": i.get("sourceTitle"), "tags": i.get("tags", []),
                  "collections": i.get("collections", []), "lead": i in lead} for i in chosen],
-    "collections": [{"name": "Posters"}, {"name": "Pattern"}, {"name": "Tilework", "parent": "Pattern"}],
+    "collections": [{"name": wanted[0]}, {"name": outer}, {"name": inner["name"], "parent": outer}],
     "note": "Looking for a warmer red for the spring poster: somewhere between brick and vermilion. "
             "The woodblock prints have it; try those before the swatch book.",
     # Notes of three more lengths (lane NS1), so the grid shows a note's card by its length.

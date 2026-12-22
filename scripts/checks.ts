@@ -131,7 +131,7 @@ const RULES: readonly Rule[] = [
   [/^(vitest\.config\.ts|biome\.json|packages\/api\/biome\.json|\.git[^/]+|\.editorconfig)$/, NONE],
   [/^\.githooks\/|^\.github\/workflows\/ci\.yml$|^tools\//, NONE],
   [
-    /^scripts\/(icons|parity|provenance-check|invisible-chars|notices|notices-lib)\.(ts|mjs)$/,
+    /^scripts\/(icons|samples|new-samples|parity|provenance-check|invisible-chars|notices|notices-lib)\.(ts|mjs)$/,
     NONE,
   ],
   [/^scripts\/notices\//, NONE],
@@ -156,7 +156,8 @@ const RULES: readonly Rule[] = [
   [/^THIRD-PARTY-NOTICES\.json$/, ["swift", "smoke"]], // About's list: read by a test, copied into the app
 
   // Files read from outside their own folder.
-  [/^apps\/site\/src\/static\/samples\//, [...WORKBENCH, "site-test"]], // the one copy of the sample pictures
+  [/^apps\/workbench\/museum\//, WORKBENCH], // the stories' own pictures
+  [/^apps\/site\/src\/static\/samples\//, ["site-test"]], // the sample pictures, which the app copies
   [/^release\/changes\.json$/, [...WORKBENCH, "site-test"]], // What's New
   [/^release\//, ["site-test"]],
   [/^brand\/samples\//, ["site-test"]],

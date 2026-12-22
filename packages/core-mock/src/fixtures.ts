@@ -225,6 +225,10 @@ export interface GivenItem {
   palette?: PaletteEntry[];
   /** The words in the picture, if any. */
   text?: string;
+  /** The languages those words were read as (BCP 47), most text first. */
+  languages?: string[];
+  /** What the picture shows, in the Mac classifier's words. */
+  labels?: string[];
 }
 
 /** A library given whole: collections in order (a parent before its children), then items. */
@@ -232,15 +236,25 @@ export interface GivenLibrary {
   collections: { name: string; parent?: string }[];
   items: GivenItem[];
   boards?: readonly GivenBoard[];
+  /**
+   * How far apart the pictures look, as the Swift core measured them (items.similar's distance):
+   * for each item of `items`, its distance to every item before it. Absent: the mock compares
+   * their palettes.
+   */
+  apart?: readonly (readonly number[])[];
 }
 
 /** What the picture analysis starts from for a given item. */
 export interface GivenReading {
   palette?: PaletteEntry[];
   text: string;
+  languages: string[];
+  labels: string[];
+  /** Its measured distance to each other given item, where the library has them. */
+  apart?: ReadonlyMap<ItemID, number>;
 }
 
-/** Seeds a library given whole, oldest item first; returns each item's palette and text. */
+/** Seeds a library given whole, oldest item first; returns what was read from each picture. */
 export function seedGiven(
   tables: Tables,
   ids: UlidFactory,
@@ -270,9 +284,11 @@ export function seedGiven(
   const counts = new Map<CollectionID, number>();
   const pictures = new Map<string, GivenPicture>();
   const items = [...library.items].sort((a, b) => b.age - a.age);
+  const idOf = new Map<GivenItem, ItemID>();
   items.forEach((item, i) => {
     const at = now - item.age;
     const id = ids.make("itm", at) as ItemID;
+    idOf.set(item, id);
     if (item.file) pictures.set(item.file, { id, width: item.width, height: item.height });
     tables.item.set(id, {
       id,
@@ -318,8 +334,37 @@ export function seedGiven(
         rev: 0,
       });
     }
-    readings.set(id, { ...(item.palette ? { palette: item.palette } : {}), text: item.text ?? "" });
+    readings.set(id, {
+      ...(item.palette ? { palette: item.palette } : {}),
+      text: item.text ?? "",
+      languages: item.languages ?? [],
+      labels: item.labels ?? [],
+    });
   });
+  if (library.apart) {
+    const apart = measured(library.items, library.apart, idOf);
+    for (const [id, reading] of readings) reading.apart = apart.get(id) as Map<ItemID, number>;
+  }
   seedBoards(tables, ids, library.boards ?? [], pictures, now);
   return readings;
+}
+
+/** Each item's distance to every other, both ways round, from the half that `apart` holds. */
+function measured(
+  items: readonly GivenItem[],
+  apart: readonly (readonly number[])[],
+  idOf: ReadonlyMap<GivenItem, ItemID>,
+): Map<ItemID, Map<ItemID, number>> {
+  const ids = items.map((item) => idOf.get(item) as ItemID);
+  const out = new Map(ids.map((id) => [id, new Map<ItemID, number>()]));
+  if (apart.length !== items.length || apart.some((row, i) => row.length !== i))
+    throw new Error("the given distances are not one for each pair of items");
+  ids.forEach((a, i) => {
+    ids.slice(0, i).forEach((b, j) => {
+      const distance = apart[i]?.[j] as number;
+      out.get(a)?.set(b, distance);
+      out.get(b)?.set(a, distance);
+    });
+  });
+  return out;
 }

@@ -194,11 +194,13 @@ export function AboutPage(props: AboutPageProps): ReactElement {
             <Icon icon={ChevronRight} />
           </button>
         ) : null}
-        {/* The sample library's pictures: a plain row, credited as the site credits them. */}
+        {/* The sample library's pictures: a plain row, in the site's words for them. */}
         <div className="sq-settings-row">
           <div className="sq-settings-row-text">
             <span className="sq-settings-row-title">Sample Pictures</span>
-            <span className="sq-settings-row-detail">Public-domain works from three museums.</span>
+            <span className="sq-settings-row-detail">
+              Original pictures, with invented brands in them.
+            </span>
           </div>
         </div>
         <a

@@ -7,13 +7,13 @@ as the Swift core, plus the ones marked `mockOnly` that the Swift core does not 
 ## The sample library
 
 `src/sample/` is the one part people use: the Mac app's sample library and the site's live demo.
-`openSampleCore()` (`@squurl/core-mock/sample`) starts the mock in a worker (`mock-worker.ts`) on the
-museum works of `library.json`, which `pnpm --filter @squurl/site samples` writes.
+`openSampleCore()` (`@squurl/core-mock/sample`) starts the mock in a worker (`mock-worker.ts`) on
+`library.json`, which `just samples` writes (`brand/samples/README.md`).
 
-- **Its clock is the real one** (`clock: "live"`), and the list says how old each work is, not a
+- **Its clock is the real one** (`clock: "live"`), and the list says how old each picture is, not a
   date, so the samples are always from the last ninety days. Everywhere else the clock starts on
   13 November 2026 and moves 1 ms per read, so that a test repeats.
-- **The newest works are the first launch.** An empty library in the Mac app shows them at its foot
+- **The newest pictures are the first launch.** An empty library in the Mac app shows them at its foot
   (`packages/app/src/shell/useStart.tsx`), in the order the grid has: the least `age` first.
 - **The list stays in the worker's chunk.** The page gets the pictures' file names from the worker;
   `apps/mac-ui/check-bundle.ts` and the site's `samples.spec.ts` hold that.
@@ -28,10 +28,8 @@ layout is the contract's own (`@squurl/api/board-layout`).
 
 - **`boards.picture` draws nothing.** It refuses what the contract refuses and answers the size the
   picture would have, with `bytes: 1` and, for agents and the command line, a path to no file.
-- **A given library may come with boards** (`GivenLibrary.boards`, `given-boards.ts`). The sample
-  library's are the list in `src/sample/boards.ts`, which names pictures by their file in
-  `library.json`: change it when the pictures change. They are seeded as rows, so the activity list
-  starts empty.
+- **A given library may come with boards** (`GivenLibrary.boards`, `given-boards.ts`), which name
+  its pictures by their files. They are seeded as rows, so the activity list starts empty.
 
 ## Picture analysis
 
@@ -44,6 +42,10 @@ pixels.
   keeps new pictures pending until a test calls `finishAnalysis()`.
 - **Palette.** Worked out from the item's `color` by a fixed rule (`mockPalette`): 3 to 5 entries
   whose shares add up to 1000.
+- **A given library's readings** are its own: the colors, the text and its languages, the labels,
+  and `GivenLibrary.apart`, how far apart its pictures look as the Swift core measured them.
+  `items.similar` answers with those, and with the distance between two palettes for any picture
+  that has none, such as one added since.
 - **Sample texts.** The five newest sample images in the library carry invented texts; search
   `marche`, `kiln` or `lantern` to find them.
 - **A test's own text.** A test gives a new PNG its text in a `tEXt` chunk whose keyword is

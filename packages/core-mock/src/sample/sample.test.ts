@@ -4,9 +4,11 @@ import type { ItemID } from "@squurl/api/types";
 import { createApi } from "@squurl/core-client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { openSampleCore } from "./client.ts";
+import samples from "./library.json";
 import { ThisThread } from "./thisThread.ts";
 
 const DAY = 86_400_000;
+const COUNT = samples.items.length;
 
 beforeEach(() => {
   ThisThread.made = [];
@@ -18,16 +20,16 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-test("the samples are the 177 museum works in eleven collections, each with its picture", async () => {
+test("the samples are the pictures of library.json in its collections, each with its file", async () => {
   const core = openSampleCore();
   const api = createApi(core.client);
   const { rows, total } = await api.items.query({ filter: { scope: "library" }, limit: 200 });
-  expect(total).toBe(177);
+  expect(total).toBe(COUNT);
   const { collections } = await api.collections.list({});
-  expect(collections).toHaveLength(11);
-  expect(collections.map((c) => c.name)).toContain("Woodblock prints");
+  expect(collections.map((c) => c.name)).toEqual(samples.collections.map((c) => c.name));
   const { items } = await api.items.get({ ids: rows.map((r) => r[0] as ItemID) });
-  for (const item of items) expect(core.pictureOf(item), item.title).toMatch(/^(met|aic|cma)-/);
+  const files = samples.items.map((item) => item.file);
+  expect(items.map((item) => core.pictureOf(item)).sort()).toEqual(files.sort());
   expect(core.pictureOf({})).toBeUndefined();
   expect(core.pictureOf({ sourceUrl: "https://example.com/" })).toBeUndefined();
   core.close();
@@ -63,7 +65,7 @@ test.each(["2027-02-28T23:30:00Z", "2041-06-15T12:00:00Z"])(
       expect(
         ages.filter((age) => age >= from && age < from + 14).length,
         `${from}`,
-      ).toBeGreaterThan(9);
+      ).toBeGreaterThan(4);
 
     // Hours later, in the same session.
     vi.setSystemTime(opened + 5 * 3_600_000);
@@ -93,13 +95,13 @@ test("a worker that does not load refuses what waits; the next request starts an
   expect(ThisThread.made.map((w) => w.ended)).toEqual([true]);
   await expect(core.client.call("library.info")).rejects.toThrow();
   ThisThread.missing = false;
-  expect((await core.client.call("library.info")).itemCount).toBe(177);
+  expect((await core.client.call("library.info")).itemCount).toBe(COUNT);
   expect(ThisThread.made).toHaveLength(3);
 
   // One that has answered is running: a later error of its own refuses nothing.
   const asking = core.client.call("library.info");
   ThisThread.made.at(-1)?.onerror?.();
-  expect((await asking).itemCount).toBe(177);
+  expect((await asking).itemCount).toBe(COUNT);
   core.close();
 });
 

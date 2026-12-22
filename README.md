@@ -21,7 +21,7 @@ Squurl is not released yet. [squurl.com](https://squurl.com) runs this interface
 |---|---|
 | ![A saved picture opened large, with its tags, palette and similar pictures beside it](docs/pictures/item.webp) | ![A search for a blue: the pictures that hold it, closest first](docs/pictures/color.webp) |
 
-These show the sample library, public-domain works from museum collections. [`brand/PROVENANCE.md`](brand/PROVENANCE.md) names the source of each.
+These show the sample library: original pictures made for Squurl, with invented brands in them. [`brand/PROVENANCE.md`](brand/PROVENANCE.md) says how each was made.
 
 ## Build and run
 

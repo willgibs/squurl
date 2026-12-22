@@ -642,7 +642,7 @@ test("the run-time sample library is offered with the real core only; close() en
   expect(FakeWorker.made[0]?.posted[0]).toEqual({ type: "init" });
   first?.close();
   expect(FakeWorker.made.map((w) => w.ended)).toEqual([true, false]);
-  // A save of no museum work has no generated art in the museum samples: its colour shows.
+  // A save that is no sample gets no generated art among the samples: its colour shows.
   expect(second?.mediaUrl({ id: "a" } as never, "card")).toBeUndefined();
 
   // A worker that fails refuses what waits and what follows, so the window can say so.
@@ -652,34 +652,34 @@ test("the run-time sample library is offered with the real core only; close() en
   vi.unstubAllGlobals();
 });
 
-/** A museum session whose worker has sent its pictures, as the real worker does at init. */
-function museumSession() {
+/** A sample session whose worker has sent its pictures, as the real worker does at init. */
+function pictureSession() {
   const session = sampleSession();
   const worker = FakeWorker.made.at(-1) as FakeWorker;
-  const pictures = [["https://museum.example/1", "cma-122190"]];
+  const pictures = [["https://samples.example/1", "space-04"]];
   worker.onmessage?.({
     data: { type: "pictures", json: JSON.stringify(pictures) },
   } as MessageEvent);
   return { session, worker };
 }
 
-test("a museum sample's card takes the grid file at Small and Medium, the full one at Large and open", () => {
+test("a sample's card takes the grid file at Small and Medium, the full one at Large and open", () => {
   vi.stubGlobal("Worker", FakeWorker);
-  const { session } = museumSession();
-  const work = { id: "w", sourceUrl: "https://museum.example/1" } as never;
-  expect(session.mediaUrl(work, "card", "small")).toBe("./samples/grid/cma-122190.webp");
-  expect(session.mediaUrl(work, "card", "medium")).toBe("./samples/grid/cma-122190.webp");
-  expect(session.mediaUrl(work, "card")).toBe("./samples/grid/cma-122190.webp");
-  expect(session.mediaUrl(work, "card", "large")).toBe("./samples/full/cma-122190.webp");
-  expect(session.mediaUrl(work, "focus", "small")).toBe("./samples/full/cma-122190.webp");
-  expect(session.mediaUrl(work, "play")).toBe("./samples/full/cma-122190.webp");
+  const { session } = pictureSession();
+  const work = { id: "w", sourceUrl: "https://samples.example/1" } as never;
+  expect(session.mediaUrl(work, "card", "small")).toBe("./samples/grid/space-04.webp");
+  expect(session.mediaUrl(work, "card", "medium")).toBe("./samples/grid/space-04.webp");
+  expect(session.mediaUrl(work, "card")).toBe("./samples/grid/space-04.webp");
+  expect(session.mediaUrl(work, "card", "large")).toBe("./samples/full/space-04.webp");
+  expect(session.mediaUrl(work, "focus", "small")).toBe("./samples/full/space-04.webp");
+  expect(session.mediaUrl(work, "play")).toBe("./samples/full/space-04.webp");
   session.close();
   vi.unstubAllGlobals();
 });
 
-test("a picture added to the museum samples shows from its own bytes", async () => {
+test("a picture added to the samples shows from its own bytes", async () => {
   vi.stubGlobal("Worker", FakeWorker);
-  const { session, worker } = museumSession();
+  const { session, worker } = pictureSession();
   const adding = session.client.call("items.add", {
     inputs: [{ kind: "data", base64: btoa("png"), mime: "image/png", filename: "a.png" }],
   } as never);
@@ -689,13 +689,13 @@ test("a picture added to the museum samples shows from its own bytes", async () 
     data: { type: "res", json: JSON.stringify({ id: req.id, result: { outcomes } }) },
   } as MessageEvent);
   await adding;
-  const added = { id: "new", sourceUrl: "https://museum.example/1" } as never;
+  const added = { id: "new", sourceUrl: "https://samples.example/1" } as never;
   expect(session.mediaUrl(added, "card", "large")).toMatch(/^blob:/);
   session.close();
   vi.unstubAllGlobals();
 });
 
-test("--sample-library's boot asks for the museum works; a browser's keeps the generated set", async () => {
+test("--sample-library's boot asks for the sample pictures; a browser's keeps the generated set", async () => {
   vi.stubGlobal("Worker", FakeWorker);
   vi.stubGlobal("location", { search: "?items=40" });
   const bridge = fakeBridge(async (command) =>

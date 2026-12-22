@@ -362,7 +362,7 @@ features:
       - packages/api/conformance/scenarios/100-board-feed.yaml
       - native/Tests/SquurlCoreTests/BoardTests.swift
       - native/Tests/SquurlStoreTests/BoardMigrationTests.swift
-      - packages/core-mock/src/sample/boards.test.ts
+      - packages/core-mock/src/sample/library.test.ts
       - packages/canvas/src/geometry.test.ts
   - id: reading.pictures
     area: reading

@@ -77,7 +77,7 @@ function Hero(): ReactElement {
           <span className="live-dot" aria-hidden="true" />
           <span>
             <strong>This is the app itself.</strong> Click into it, then scroll, click a card, open
-            one. The pictures are public-domain works from three museums.
+            one. The pictures are original, and the brands in them are invented.
           </span>
         </p>
       </div>

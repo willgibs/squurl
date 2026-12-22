@@ -12,7 +12,7 @@ import {
   type UpdateState,
 } from "@squurl/app";
 import "@squurl/app/styles.css";
-import { museumPicture } from "@squurl/app/sample";
+import { samplePicture } from "@squurl/app/sample";
 import {
   type CoreClient,
   createCoreClient,
@@ -20,9 +20,9 @@ import {
   type Transport,
 } from "@squurl/core-client";
 import { MockLibrary } from "@squurl/core-mock";
-import museum from "@squurl/core-mock/sample-library";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type ReactElement, useEffect, useState } from "react";
+import museum from "../../museum/library.json";
 import { storyHost, storyMediaUrl } from "./fakeHost.ts";
 
 declare global {
@@ -128,7 +128,7 @@ const flatUrl: HostServices["mediaUrl"] = (item, use, size) => {
 /** The products' choice of file, from the workbench's copy. */
 const museumUrl: HostServices["mediaUrl"] = (item, use, size) => {
   const file = item.sourceUrl === undefined ? undefined : PICTURES.get(item.sourceUrl);
-  return file === undefined ? undefined : museumPicture(file, use, size);
+  return file === undefined ? undefined : samplePicture(file, use, size);
 };
 
 function FirstLaunchStory({
@@ -208,7 +208,7 @@ function FirstLaunchStory({
     const added: HostServices["mediaUrl"] = (item, use, size) => {
       if (!thumbs && use === "card") return "./no-thumbnail-yet.webp";
       const work = item.fileName?.replace(/\.\w+$/, "") ?? "";
-      return FILES.has(work) ? museumPicture(work, use, size) : storyMediaUrl(item, use, size);
+      return FILES.has(work) ? samplePicture(work, use, size) : storyMediaUrl(item, use, size);
     };
     const base: HostServices = {
       mediaUrl: works ? added : storyMediaUrl,
@@ -360,7 +360,7 @@ async function tryMuseum(): Promise<void> {
 }
 
 /**
- * The Mac app's sample library: the site's museum works with their pictures (lane SL2). Real
+ * A sample library as the Mac app opens it, on the museum pictures. Real
  * photographs would add large baselines to git, so these are left out of the matrix; the
  * interaction tests prove their states.
  */

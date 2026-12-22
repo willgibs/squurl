@@ -1,11 +1,10 @@
-// The sample library's boards: a few pictures of library.json each, by file name, with words and
-// colors beside them. This list is all there is to change when the pictures change. The colors are
-// taken from the palettes of the pictures on the same board.
-import type { GivenBoard } from "../given-boards.ts";
+// Boards of the museum pictures: a few of library.json's each, by file name, with words and colors
+// beside them. The colors are taken from the palettes of the pictures on the same board.
+import type { GivenBoard } from "@squurl/core-mock";
 
 const DAY = 86_400_000;
 
-export const SAMPLE_BOARDS: GivenBoard[] = [
+export const MUSEUM_BOARDS: GivenBoard[] = [
   {
     name: "Birds and blossom",
     age: 2 * DAY,

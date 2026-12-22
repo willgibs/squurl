@@ -17,6 +17,8 @@ Baselines are generated on macOS only, because font rasterization differs per OS
 
 Put `Thing.stories.tsx` next to the component in `packages/<pkg>/src/`. Stories under `apps/workbench/src/` also load (the examples live in `src/examples/`). Use `satisfies Meta<typeof Thing>` and name a story with a noun, not a sentence; its id (`title--name`, lower-cased) becomes the file name. Colors come from `var(--sq-*)`, the tokens in `packages/tokens`. Tag a story `no-snap` to leave it out of the matrix. Run `just ui-snap update`, look at the new images, commit them. Keep each baseline under 200 KB.
 
+Stories that need real pictures use `museum/`: public-domain works from three museums, served at `/samples`. They are fixed test data and ship in nothing, so a new sample set in the app changes no baseline.
+
 The toolbar has Scheme (light, dark) and Motion (system, reduced). The decorator sets `data-scheme` and `data-motion` (`reduce` or `full`) on `<html>`; `data-motion` follows `prefers-reduced-motion` unless the toolbar forces `reduce`. In the URL: `?globals=scheme:dark;motion:reduce`.
 
 ## How the matrix names files

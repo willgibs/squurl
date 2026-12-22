@@ -437,7 +437,7 @@ export function macHost(bridge: SquurlBridge): HostServices {
   };
 }
 
-/** A fresh sample core and its host: the museum works, or `generated` items for `just dev`. */
+/** A fresh sample core and its host: the sample pictures, or `generated` items for `just dev`. */
 function samples(generated?: Parameters<typeof openSampleCore>[0]) {
   const core = openSampleCore(generated);
   return {
@@ -467,7 +467,7 @@ function sampleBoot(
   const params = new URLSearchParams(location.search);
   const items = Number(params.get("items") ?? "") || 200;
   const latency = Number(params.get("latency") ?? "") || 0;
-  // The Mac app's samples are the museum works; a browser's are generated, `?items=` of them.
+  // The Mac app's samples are the product's own; a browser's are generated, `?items=` of them.
   const { client, host } = samples(bridge ? undefined : { items, latency });
   return {
     client,

@@ -6,13 +6,13 @@ import type { FromWorker, Generated, ToWorker } from "./mock-worker.ts";
 
 export interface SampleCore {
   client: CoreClient;
-  /** The picture file of the museum work an item is; undefined for any other item. */
+  /** The picture file of the sample an item is; undefined for any other item. */
   pictureOf(item: Pick<Item, "sourceUrl">): string | undefined;
   /** Ends the worker and all it holds; what is still asked is never answered. */
   close(): void;
 }
 
-/** A fresh sample library: the museum works, or `generated` items for development. */
+/** A fresh sample library: the product's pictures, or `generated` items for development. */
 export function openSampleCore(generated?: Generated): SampleCore {
   const waiting = new Map<
     string,
