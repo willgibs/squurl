@@ -30,3 +30,4 @@
 - Stories that load data mark `data-settling` until done; a section that loads later renders `<span data-settling hidden />`.
 - Every named export of a `*.stories.tsx` is a story: keep helpers unexported.
 - Stand-ins: `window.__useFakeHost` with `__hostMock` (`calls`, `refuse`, `hold`, `release`); many stories expose `__<name>Mock` hooks and `__remountShell()`. A story that refuses a command does so before calling the mock.
+- A shelf out of view on the Collections page has no element: a test that looks for one by name uses a tall window, or scrolls to it first.

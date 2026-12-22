@@ -97,7 +97,15 @@ import { useTrash } from "./useTrash.tsx";
 import { useUndoLog } from "./useUndoLog.ts";
 import { useUpdateNotice } from "./useUpdateNotice.ts";
 import { useWholeWindow } from "./useWholeWindow.ts";
-import { collectionOf, collectionView, type Mode, tagOf, tagView, type ViewId } from "./views.ts";
+import {
+  type CardSize,
+  collectionOf,
+  collectionView,
+  type Mode,
+  tagOf,
+  tagView,
+  type ViewId,
+} from "./views.ts";
 
 /** Where the shell starts; for stories, tests and deep links. */
 export interface InitialState {
@@ -255,7 +263,12 @@ export function Shell({
     notice,
   });
   const collectionsPage = useCollections({ client, store, toast, showCollections });
-  const { startCreate } = collectionsPage;
+  const { startCreate, sort: shelfOrder, setSort: setShelfOrder } = collectionsPage;
+  const collectionsView = useMemo(
+    () => ({ sort: shelfOrder, onSort: setShelfOrder }),
+    [shelfOrder, setShelfOrder],
+  );
+  const pictureOf = useCallback((item: Item, at: CardSize) => mediaOf(item, "card", at), [mediaOf]);
   // The saves a new collection is being named for.
   const [newFor, setNewFor] = useState<ItemID[]>([]);
   const newCollectionForSelection = useCallback(() => setNewFor(selectedIds()), [selectedIds]);
@@ -684,11 +697,15 @@ export function Shell({
         <ErrorState {...failure} message={errorText(libraryError)} onRetry={retry} />
       ) : (
         <CollectionsView
-          client={client}
           collections={collections}
           status={snap?.status ?? "loading"}
           ctl={collectionsPage}
-          imageOf={(item) => mediaOf(item, "card", size)}
+          size={size}
+          hiddenCount={snap?.info?.hiddenCount}
+          // The samples' collections take nothing.
+          receiving={intake.dragging !== null && !samples.session}
+          marks={changed.marks}
+          pictureOf={pictureOf}
           onOpen={(id) => showView(collectionView(id))}
         />
       ),
@@ -748,6 +765,9 @@ export function Shell({
             libraryControls={mode === "library"}
             create={
               mode === "collections" ? { label: "New Collection", run: startCreate } : undefined
+            }
+            collectionsView={
+              mode === "collections" && collections.length > 0 ? collectionsView : undefined
             }
             tag={tagId ? (tag ? tagName(tag) : "Tag") : null}
             onClearTag={clearTag}

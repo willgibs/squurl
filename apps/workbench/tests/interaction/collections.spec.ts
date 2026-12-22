@@ -35,6 +35,8 @@ async function focusCard(page: Page, c: Locator): Promise<void> {
 }
 
 test.beforeEach(async ({ page }) => {
+  // Tall enough for every shelf of the sample: one out of view has no element to find.
+  await page.setViewportSize({ width: 1280, height: 1500 });
   await openStory(page, PLAYGROUND);
   await expect(page.locator(".sq-shell")).not.toHaveAttribute("data-settling");
 });
@@ -189,14 +191,15 @@ test("reorder by dragging and by keyboard, each undoable", async ({ page }) => {
   await toCollections(page);
   const order = await names(page);
   const at = order.indexOf("Interiors");
-  // Drag Interiors past the middle of Swiss, two places on.
+  // Drag Interiors down past Swiss, two places on: its name passes the middle of Swiss's shelf.
   const from = await card(page, "Interiors").boundingBox();
   const to = await card(page, "Swiss").boundingBox();
   if (!from || !to) throw new Error("no boxes");
-  await page.mouse.move(from.x + 40, from.y + 40);
+  await page.mouse.move(from.x + 20, from.y + 10);
   await page.mouse.down();
-  await page.mouse.move(from.x + 60, from.y + 50, { steps: 4 });
-  await page.mouse.move(to.x + to.width - 20, to.y + 60, { steps: 8 });
+  await page.mouse.move(from.x + 30, from.y + 20, { steps: 4 });
+  // The page scrolls under a shelf held at its foot, so the pointer goes no further than it must.
+  await page.mouse.move(to.x + 20, to.y - 60, { steps: 8 });
   await page.mouse.up();
   await expect(page.getByText("Moved Interiors")).toBeVisible();
   await expect.poll(() => names(page)).toEqual(swap(order, at, at + 2));
@@ -204,9 +207,9 @@ test("reorder by dragging and by keyboard, each undoable", async ({ page }) => {
   await expect(board(page)).toBeVisible();
   await page.getByRole("button", { name: "Undo" }).click();
   await expect.poll(() => names(page)).toEqual(order);
-  // Option+Right moves the focused card one place later and keeps focus on it.
+  // Option+Down moves the focused shelf one place down and keeps focus on it.
   await focusCard(page, card(page, "Interiors"));
-  await page.keyboard.press("Alt+ArrowRight");
+  await page.keyboard.press("Alt+ArrowDown");
   await expect.poll(() => names(page)).toEqual(swap(order, at, at + 1));
   await expect(card(page, "Interiors")).toBeFocused();
   await page.keyboard.press("ControlOrMeta+z");
@@ -231,11 +234,11 @@ test("the card menu sets a color and is reachable from the keyboard", async ({ p
   await expect(card(page, "Swiss")).toBeFocused();
 });
 
-test("arrows move between covers and Enter opens a collection", async ({ page }) => {
+test("arrows move between shelves and Enter opens a collection", async ({ page }) => {
   await toCollections(page);
   const order = await names(page);
   await focusCard(page, card(page, order[0] as string));
-  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowDown");
   await expect(card(page, order[1] as string)).toBeFocused();
   await page.keyboard.press("End");
   await expect(card(page, order[order.length - 1] as string)).toBeFocused();

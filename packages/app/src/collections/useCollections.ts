@@ -2,24 +2,15 @@
 // recolour, set a cover, reorder and delete collections, and make one for a selection. Every change
 // goes through the Core API, shows at once (optimistically) and offers Undo through the shell's
 // toast, which also puts it on the session's Cmd+Z list.
-import type {
-  ActivityID,
-  Collection,
-  CollectionID,
-  HexColor,
-  Item,
-  ItemID,
-} from "@squurl/api/types";
+import type { ActivityID, Collection, CollectionID, HexColor, ItemID } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
 import {
   addToCollection,
   applyReorder,
-  type Covers,
   createCollection,
   deleteCollection,
   isSiblingsChanged,
   type LibraryStore,
-  loadCovers,
   PartialChangeError,
   reorderCollections,
   reorderPlan,
@@ -27,13 +18,21 @@ import {
   withChildren,
   withOptimisticCollections,
 } from "@squurl/data";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
+import { PREFERENCES, usePreference } from "../preferences.ts";
 import { plural } from "../shell/messages.ts";
+import type { CollectionSort } from "../shell/views.ts";
 import { displayName, typedName } from "./names.ts";
+import { type Shelves, useShelves } from "./shelves.ts";
 
 export type Toast = (title: string, activityIds?: readonly ActivityID[]) => void;
 
 export interface CollectionsController {
+  /** The page's shelves, kept while another page shows. */
+  shelves: Shelves | null;
+  /** The shelves' order, remembered between launches. */
+  sort: CollectionSort;
+  setSort(sort: CollectionSort): void;
   /** The new-collection card is open in the Collections mode. */
   creating: boolean;
   /** Opens the Collections mode with a new collection's name field focused (Cmd+N). */
@@ -80,6 +79,8 @@ export function useCollections({
   toast,
   showCollections,
 }: CollectionsOptions): CollectionsController {
+  const shelves = useShelves(client, store);
+  const [sort, setSort] = usePreference(PREFERENCES.collectionOrder);
   const [creating, setCreating] = useState(false);
   const [created, setCreated] = useState<CollectionID | null>(null);
 
@@ -193,9 +194,7 @@ export function useCollections({
         "Could not change the cover",
         null,
         () => updateCollection(client, c.id, { coverItemId: item }),
-        item
-          ? `Set the cover of ${displayName(c)}`
-          : `${displayName(c)} shows its newest items again`,
+        item ? `Set the cover of ${displayName(c)}` : `Removed the cover of ${displayName(c)}`,
       ),
     [change, client],
   );
@@ -268,6 +267,9 @@ export function useCollections({
 
   return useMemo(
     () => ({
+      shelves,
+      sort,
+      setSort,
       creating,
       startCreate,
       cancelCreate,
@@ -283,6 +285,9 @@ export function useCollections({
       remove,
     }),
     [
+      shelves,
+      sort,
+      setSort,
       creating,
       startCreate,
       cancelCreate,
@@ -298,57 +303,4 @@ export function useCollections({
       remove,
     ],
   );
-}
-
-/**
- * Cover items for the collections on screen (`visible`, null for every one). Each cover is
- * loaded when its card first comes near the view and again, still only while on screen, when
- * the store hands over a new list (after any change to collections, their items or media); a
- * board of hundreds of collections costs a screenful of queries, not hundreds. The last covers
- * stay shown while new ones load; null until the first cards' covers are in.
- */
-export function useCovers(
-  client: CoreClient,
-  collections: readonly Collection[],
-  visible: ReadonlySet<CollectionID> | null = null,
-): Covers | null {
-  const [covers, setCovers] = useState<Covers | null>(null);
-  // Each new list is a new generation; a cover is current when loaded (or loading) for it.
-  const gen = useRef({ list: collections, n: 1 });
-  if (gen.current.list !== collections) gen.current = { list: collections, n: gen.current.n + 1 };
-  const loaded = useRef(new Map<CollectionID, number>());
-  const asked = useRef(new Map<CollectionID, number>());
-  useEffect(() => {
-    const n = gen.current.n;
-    const wanted = collections.filter(
-      (c) =>
-        (visible === null || visible.has(c.id)) &&
-        (asked.current.get(c.id) ?? 0) < n &&
-        (loaded.current.get(c.id) ?? 0) < n,
-    );
-    if (wanted.length === 0) {
-      // Nothing to load: settle (an empty board, or every card on screen is current).
-      if (collections.length === 0 || visible === null || visible.size > 0) {
-        setCovers((prev) => prev ?? new Map<CollectionID, Item[]>());
-      }
-      return;
-    }
-    for (const c of wanted) asked.current.set(c.id, n);
-    const done = (got: Map<CollectionID, Item[]> | null) => {
-      // An answer for an older list never replaces one for a newer list.
-      const fresh = wanted.filter((c) => (loaded.current.get(c.id) ?? 0) < n);
-      if (got) for (const c of fresh) loaded.current.set(c.id, n);
-      else for (const c of fresh) if (asked.current.get(c.id) === n) asked.current.delete(c.id);
-      setCovers((prev) => {
-        const next = new Map(prev ?? []);
-        for (const c of fresh) {
-          const items = got?.get(c.id);
-          if (items) next.set(c.id, items);
-        }
-        return next;
-      });
-    };
-    loadCovers(client, wanted).then(done, () => done(null));
-  }, [client, collections, visible]);
-  return covers;
 }

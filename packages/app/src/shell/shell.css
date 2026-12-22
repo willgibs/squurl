@@ -1104,9 +1104,8 @@
 .sq-shell .sq-collection[data-drop-target] {
   z-index: calc(var(--sq-layer-modal) + 1);
 }
-.sq-shell .sq-collection[data-drop-target] .sq-collection-cover {
-  outline: 1.5px solid var(--sq-text-primary);
-  outline-offset: 1px;
+.sq-shell .sq-collection[data-drop-target]::before {
+  box-shadow: inset 0 0 0 1.5px var(--sq-text-primary);
 }
 
 /* ------------------------------------------------------------------ drag */

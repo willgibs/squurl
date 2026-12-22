@@ -81,6 +81,11 @@ export class RecordCache<Id, R> {
     return this.cache.size;
   }
 
+  /** Records asked for and not here yet. */
+  get pending(): number {
+    return this.queued.size + this.inflight.size;
+  }
+
   /** Ask for records; missing and old ones are fetched in the next frame's batch. */
   request(ids: Iterable<Id>): void {
     let added = false;

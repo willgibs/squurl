@@ -16,7 +16,6 @@ import {
   isSiblingsChanged,
   LIMITS,
   LibraryStore,
-  loadCovers,
   moveCollection,
   PartialChangeError,
   removeFromCollection,
@@ -143,25 +142,6 @@ describe("collection commands", () => {
     } finally {
       (LIMITS as { ids: number }).ids = original;
     }
-  });
-
-  it("covers put the chosen cover first, then the newest items", async () => {
-    const lib = new MockLibrary({ items: 8 });
-    const client = connect(lib);
-    const ids = await itemIds(client, 5);
-    const { collection } = await createCollection(client, { name: "Covered" });
-    await addToCollection(client, collection.id, ids);
-    const empty = (await createCollection(client, { name: "Empty" })).collection;
-    const last = ids[4] as ItemID;
-    const { collection: updated } = await updateCollection(client, collection.id, {
-      coverItemId: last,
-    });
-    const covers = await loadCovers(client, [updated, empty]);
-    const tiles = covers.get(collection.id)?.map((i) => i.id) ?? [];
-    expect(tiles).toHaveLength(3);
-    expect(tiles[0]).toBe(last);
-    expect(new Set(tiles).size).toBe(3);
-    expect(covers.get(empty.id)).toEqual([]);
   });
 });
 
