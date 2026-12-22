@@ -33,6 +33,10 @@ public enum StoreError: Error, Hashable, Sendable {
     /// The activity can never be undone: it deleted items forever (`deleted_forever`) or changed
     /// an item deleted forever since (`needs_deleted_item`).
     case cannotUndo(activity: String, reason: String)
+    /// A board in the trash is read, not changed (its id is attached).
+    case boardInTrash(String)
+    /// An undo would leave more things on a board than one holds (the most is attached).
+    case boardFull(Int)
     /// Invalid input, such as an empty name.
     case invalid(String)
     /// The batch already holds another client's activities; nothing was written.

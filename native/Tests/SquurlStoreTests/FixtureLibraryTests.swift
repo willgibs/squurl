@@ -19,6 +19,21 @@ import Testing
         var hidden: [String]
         var search: Search
         var migrations: [String]
+        /// From the first build with boards on.
+        var boards: [Board]?
+        /// A gesture an earlier build made, and the board as it was before.
+        var undo: Undo?
+        struct Undo: Decodable {
+            var activity: ActivityID
+            var board: BoardID
+            var nodes: [API.BoardNode]
+        }
+        struct Board: Decodable {
+            var id: BoardID
+            var name: String
+            var trashed: Bool
+            var nodes: [API.BoardNode]
+        }
         struct Search: Decodable {
             var text: String
             var finds: [String]
@@ -28,7 +43,7 @@ import Testing
     static let fixtures = URL(filePath: #filePath).deletingLastPathComponent()
         .appending(path: "../Fixtures/libraries", directoryHint: .isDirectory).standardized
 
-    @Test(arguments: ["main-2026-12"])
+    @Test(arguments: ["main-2026-12", "boards-2026-12"])
     func aLibraryAnEarlierBuildWroteOpensWhole(_ name: String) async throws {
         let folder = Self.fixtures.appending(path: name, directoryHint: .isDirectory)
         let expected = try JSONDecoder().decode(
@@ -52,7 +67,11 @@ import Testing
         try ledgerQueue.close()
         #expect(ledger == expected.migrations)
         #expect(Array(shipped.prefix(ledger.count)) == ledger)
-        var options = LibraryStore.OpenOptions(dailySnapshot: false)
+        // Opened a day after it was made, whatever the date is: thirty days later the item in the
+        // Trash, and every activity, would rightly be gone.
+        let made = try #require(expected.activity.last.flatMap(ActivityID.init)?.date)
+        var options = LibraryStore.OpenOptions(
+            dailySnapshot: false, clock: { made.addingTimeInterval(86_400) })
         if Set(shipped) == Set(expected.migrations) {
             options.extraMigrations = [
                 (
@@ -128,7 +147,8 @@ import Testing
                 )
             }
         }
-        #expect(stored.count == 3 && stored.allSatisfy { $0.size == "800x600" })
+        #expect(stored.count == 3)
+        if name == "main-2026-12" { #expect(stored.allSatisfy { $0.size == "800x600" }) }
         let ofKind = { (kind: String) in
             stored.filter { $0.kind == kind }.map { ItemID(unchecked: $0.id) }
         }
@@ -144,6 +164,23 @@ import Testing
         }
         let linkRows = rows.filter { links.contains($0.id) }
         #expect(linkRows.count == 2 && linkRows.allSatisfy { $0.width == 0 && $0.height == 0 })
+
+        // Every board reads as it was, each thing on it whole and in its place.
+        let boards =
+            try await store.boards(previews: false).boards
+            + store.boards(trashed: true, previews: false).boards
+        #expect(boards.map(\.id) == (expected.boards ?? []).map(\.id))
+        for board in expected.boards ?? [] {
+            let found = try #require(try await store.board(board.id))
+            #expect(found.board.name == board.name)
+            #expect((found.board.trashedAt != nil) == board.trashed)
+            #expect(found.nodes == board.nodes && found.nodes.count == found.board.nodeCount)
+        }
+        // And what an earlier build did can still be taken back.
+        if let undo = expected.undo {
+            try await store.undo(undo.activity)
+            #expect(try await store.board(undo.board)?.nodes == undo.nodes)
+        }
         try await store.close()
     }
 }

@@ -41,7 +41,8 @@ enum Schema {
     }
 
     /// Rows that must go before a parent row is deleted: (child table, child column, parent
-    /// column). The write path deletes these itself so each removal is captured for undo.
+    /// column). The write path deletes these itself so each removal is captured for undo. What a
+    /// deleted row leaves standing is in `nullified` and `links`.
     static func dependents(of table: String) -> [(String, String, String)] {
         switch table {
         case "items":
@@ -49,13 +50,12 @@ enum Schema {
                 ("item_media", "item_id", "id"), ("collection_items", "item_id", "id"),
                 ("item_tags", "item_id", "id"), ("item_colors", "item_id", "id"),
                 ("item_text", "item_id", "id"), ("item_analysis", "item_id", "id"),
-                ("embeddings", "item_id", "id"), ("board_nodes", "item_id", "id"),
+                ("embeddings", "item_id", "id"),
             ]
         case "collections":
             [("collection_items", "collection_id", "id"), ("collections", "parent_id", "id")]
         case "tags": [("item_tags", "tag_id", "id")]
         case "boards": [("board_nodes", "board_id", "id")]
-        case "board_nodes": [("board_nodes", "parent_id", "id")]
         case "models": [("embeddings", "model_id", "id")]
         default: []
         }
@@ -93,6 +93,7 @@ enum Schema {
         migrator.registerMigration("v13_who_and_twins", migrate: v13WhoAndTwins)
         migrator.registerMigration("v14_search_scripts", migrate: v14SearchScripts)
         migrator.registerMigration("v15_search_composed", migrate: v15SearchComposed)
+        migrator.registerMigration("v16_boards", migrate: v16Boards)
         for (identifier, body) in extra { migrator.registerMigration(identifier, migrate: body) }
         return migrator
     }

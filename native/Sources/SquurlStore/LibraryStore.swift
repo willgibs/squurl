@@ -50,6 +50,8 @@ public final class LibraryStore: Sendable {
     let copies = CopyWork()
     /// What the check said of each snapshot it did not find broken, by path.
     let verdicts = Mutex<[String: Snapshots.Verdict]>([:])
+    /// What each write did to the boards, kept until the core has announced it.
+    let boardNews = BoardNews()
     /// Whether this open ran `PRAGMA quick_check` (at most daily, or after an unclean close).
     let ranIntegrityCheck: Bool
 
@@ -337,12 +339,12 @@ public final class LibraryStore: Sendable {
         let context = context ?? MutationContext(client: appClientID)
         let now = clock()
         do {
-            return try await pool.write { db in
+            return try await pool.write { [self] db in
                 var tx = WriteTx(
                     db: db, activityID: .generate(at: now), client: context.client,
                     now: now.millis)
                 let result = try body(&tx)
-                try Self.recordActivity(db, tx: tx, kind: kind, context: context, undoes: nil)
+                try record(db, &tx, kind: kind, context: context)
                 return result
             }
         } catch let error as DatabaseError {
@@ -350,11 +352,20 @@ public final class LibraryStore: Sendable {
         }
     }
 
-    static func recordActivity(
-        _ db: Database, tx: WriteTx, kind: String, context: MutationContext,
-        undoes: ActivityID?, deletedForever: Int? = nil
+    /// What a deletion forever deleted, and how many.
+    enum DeletedForever {
+        case items(Int)
+        case boards(Int)
+    }
+
+    /// Ends a write: settles the boards it changed, stores its activity, and leaves what became of
+    /// each board for the core to announce. A write that changed nothing records nothing.
+    func record(
+        _ db: Database, _ tx: inout WriteTx, kind: String, context: MutationContext,
+        undoes: ActivityID? = nil, deletedForever: DeletedForever? = nil
     ) throws {
         guard !tx.isEmpty else { return }
+        try tx.settleBoards()
         // A batch belongs to the client that wrote in it first. Joining another client's batch
         // would let a client mix its work into someone else's undo (and block theirs).
         if try Bool.fetchOne(
@@ -368,24 +379,44 @@ public final class LibraryStore: Sendable {
         encoder.outputFormatting = .sortedKeys
         // A deletion forever keeps no journal: it cannot be undone, and the rows it removed
         // (titles, addresses, file names) must not outlive them. Its sentence holds a count only.
-        let forward = deletedForever == nil ? try encoder.encode(tx.forward) : Data("[]".utf8)
-        let inverse = deletedForever == nil ? try encoder.encode(tx.inverse) : Data("[]".utf8)
+        let (forward, inverse) =
+            deletedForever == nil
+            ? (
+                try encoder.encode(tx.forward.packed(expecting: false)),
+                try encoder.encode(tx.inverse.packed(expecting: true))
+            ) : (Data("[]".utf8), Data("[]".utf8))
         // Who wrote it and what it touched, as they were now (contract 0.10.0).
-        let writer = try writer(db, context)
+        let writer = try Self.writer(db, context)
+        var deleted: (items: Int?, boards: Int?) = (nil, nil)
+        switch deletedForever {
+        case .items(let count): deleted.items = count
+        case .boards(let count): deleted.boards = count
+        case nil: break
+        }
         try db.execute(
             sql: """
                 INSERT INTO activity
                     (id, batch_id, client_id, kind, summary, at, forward, inverse, undoes, rev,
-                     deleted, cannot_undo, client_kind, client_name, touched)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                     deleted, deleted_boards, cannot_undo, client_kind, client_name, touched)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
             arguments: [
                 tx.activityID.rawValue, context.batch.rawValue, context.client.rawValue, kind,
                 context.summary ?? tx.summary, tx.now, String(decoding: forward, as: UTF8.self),
                 String(decoding: inverse, as: UTF8.self), undoes?.rawValue, tx.lastSeq,
-                deletedForever, deletedForever == nil ? nil : "deleted_forever", writer.kind,
-                writer.name, try encodeTouched(touched(tx.forward)),
+                deleted.items, deleted.boards, deletedForever == nil ? nil : "deleted_forever",
+                writer.kind, writer.name,
+                try Self.encodeTouched(Self.touched(tx.forward, boards: tx.boards.ids)),
             ])
+        guard !tx.boards.all.isEmpty else { return }
+        // Read here, so that what is announced is this change and not a later one.
+        tx.boardChanges = try tx.boards.all.map {
+            try Self.boardChange(db, $0, whole: tx.answersWithBoards)
+        }
+        let activity = tx.activityID
+        boardNews.add(activity, tx.boardChanges.map(\.announced))
+        db.afterNextTransaction(
+            onCommit: { _ in }, onRollback: { [boardNews] _ in boardNews.forget(activity) })
     }
 
     static func translate(_ error: DatabaseError) -> Error {

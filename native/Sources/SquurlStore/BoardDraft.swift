@@ -1,0 +1,401 @@
+import Foundation
+import GRDB
+import SquurlModels
+
+/// A board while a command changes it: everything on it, in memory, so each step sees what the
+/// ones before it did. What is different at the end is written in one go (`LibraryStore.editBoard`)
+/// as one row operation for each thing, so a thing put back where it was, or added and removed
+/// again, is no change.
+public struct BoardDraft {
+    let db: Database
+    public let id: BoardID
+    /// The time of the command, for new ids.
+    let now: Date
+
+    private struct Entry {
+        var thing: BoardThing
+        /// What it is, once it was asked for or set...
+        var node: API.BoardNode?
+        /// ...and what it was, for a thing that was there before.
+        var original: API.BoardNode?
+        let before: BoardThing?
+        var isThere = true
+        /// Removed and added again under the same id: another thing, in a row of its own.
+        var isRemade = false
+    }
+
+    private var entries: [Entry] = []
+    private var index: [NodeID: Int] = [:]
+    /// Entries touched, the first touched first.
+    private var order: [Int] = []
+    private var touched: Set<Int> = []
+    /// The highest `z` in each frame and (nil) on the board itself, kept while nothing leaves.
+    private var tops: [NodeID?: Double] = [:]
+    /// How many things are on the board.
+    public private(set) var count = 0
+
+    init(_ db: Database, _ id: BoardID, now: Date) throws {
+        self.db = db
+        self.id = id
+        self.now = now
+        for thing in try LibraryStore.things(db, on: id.rawValue) {
+            index[thing.id] = entries.count
+            entries.append(Entry(thing: thing, before: thing))
+        }
+        count = entries.count
+    }
+
+    // MARK: Looking
+
+    /// A thing on the board, or nil.
+    public mutating func thing(_ id: NodeID) -> API.BoardNode? {
+        guard let at = index[id], entries[at].isThere else { return nil }
+        if let node = entries[at].node { return node }
+        let node = entries[at].thing.node()
+        (entries[at].node, entries[at].original) = (node, node)
+        return node
+    }
+
+    /// The box, order and frame of everything on the board, in no order and without what each
+    /// thing is.
+    public var boxes: [API.BoardNode] {
+        entries.filter(\.isThere).map {
+            let t = $0.thing
+            return API.BoardNode(id: t.id, x: t.x, y: t.y, w: t.w, h: t.h, z: t.z, frameId: t.frame)
+        }
+    }
+
+    /// Whether an id is taken, here or on another board.
+    public func isTaken(_ id: NodeID) throws -> Bool {
+        if let at = index[id] { return entries[at].isThere }
+        return try Bool.fetchOne(
+            db.cachedStatement(sql: "SELECT EXISTS (SELECT 1 FROM board_nodes WHERE id = ?)"),
+            arguments: [id.rawValue]) ?? false
+    }
+
+    /// The highest `z` among what a frame holds, or on the board itself; nil where nothing is.
+    public mutating func top(in frame: NodeID?) -> Double? {
+        if let known = tops[frame] { return known }
+        var top: Double?
+        for entry in entries where entry.isThere && entry.thing.frame == frame {
+            top = max(top ?? entry.thing.z, entry.thing.z)
+        }
+        tops[frame] = top
+        return top
+    }
+
+    /// What is needed to lay out and draw these items, those that exist.
+    public func items(_ ids: [ItemID]) throws -> [ItemID: API.BoardItem] {
+        try LibraryStore.boardItems(db, ids)
+    }
+
+    /// A collection's name and what it lists, newest first; nil when there is none.
+    public func collection(_ id: CollectionID) throws -> (name: String, items: [ItemID])? {
+        guard
+            let name = try String.fetchOne(
+                db, sql: "SELECT name FROM collections WHERE id = ?", arguments: [id.rawValue])
+        else { return nil }
+        let (clause, arguments) = LibraryStore.whereClause(
+            for: ItemFilter(scope: .library, collections: [id]))
+        let items = try String.fetchAll(
+            db, sql: "SELECT id FROM items WHERE \(clause) ORDER BY added_at DESC, id DESC",
+            arguments: arguments)
+        return (name, items.map(ItemID.init(unchecked:)))
+    }
+
+    // MARK: Changing
+
+    public func newID() -> NodeID { .generate(at: now) }
+
+    /// Puts a new thing on the board. Its id must be free (`isTaken`).
+    public mutating func add(_ node: API.BoardNode) {
+        let kind = BoardThing.Kind(of: node)?.rawValue ?? ""
+        let thing = BoardThing(node, kind: kind)
+        if let at = index[node.id] {
+            entries[at].isThere = true
+            entries[at].isRemade = entries[at].before != nil
+            (entries[at].thing, entries[at].node) = (thing, node)
+            touch(at)
+        } else {
+            index[node.id] = entries.count
+            touch(entries.count)
+            entries.append(Entry(thing: thing, node: node, before: nil))
+        }
+        count += 1
+        if let top = tops[node.frameId] { tops[node.frameId] = max(top, node.z) }
+    }
+
+    /// Changes a thing that `thing` gave, of the kind it was.
+    public mutating func put(_ node: API.BoardNode) {
+        guard let at = index[node.id], entries[at].isThere else { return }
+        let was = entries[at].thing
+        if was.z != node.z || was.frame != node.frameId {
+            tops[was.frame] = nil
+            tops[node.frameId] = nil
+        }
+        entries[at].thing = BoardThing(node, kind: was.kind, data: was.data)
+        entries[at].node = node
+        touch(at)
+    }
+
+    /// Takes a thing off the board. What it held, when it is a frame, stands on the board itself
+    /// from then on.
+    public mutating func remove(_ id: NodeID) {
+        guard let at = index[id], entries[at].isThere else { return }
+        entries[at].isThere = false
+        count -= 1
+        tops[entries[at].thing.frame] = nil
+        touch(at)
+        guard entries[at].thing.isFrame else { return }
+        let held = entries.indices.filter {
+            entries[$0].isThere && entries[$0].thing.frame == id
+        }.sorted {
+            let (a, b) = (entries[$0].thing, entries[$1].thing)
+            return a.z != b.z ? a.z < b.z : a.id < b.id
+        }
+        for child in held {
+            entries[child].thing.frame = nil
+            entries[child].node?.frameId = nil
+            touch(child)
+        }
+        tops[id] = nil
+        if !held.isEmpty { tops[nil] = nil }
+    }
+
+    private mutating func touch(_ at: Int) {
+        if touched.insert(at).inserted { order.append(at) }
+    }
+
+    // MARK: Writing
+
+    /// Writes what is different and returns how many things are new. What leaves goes first, held
+    /// things before their frames; then new frames, so that nothing names one before it is there.
+    func write(_ tx: inout WriteTx) throws -> Int {
+        func key(_ at: Int) -> SQLRow { ["id": .text(entries[at].thing.id.rawValue)] }
+        var leaving = order.filter {
+            entries[$0].before != nil && (!entries[$0].isThere || entries[$0].isRemade)
+        }
+        leaving =
+            leaving.filter { !entries[$0].before!.isFrame }
+            + leaving.filter { entries[$0].before!.isFrame }
+        let gone = Set(leaving.map { entries[$0].thing.id })
+        // The answer lists things in the order the command touched them, not in this one.
+        for at in order where entries[at].isThere || entries[at].before != nil {
+            guard try !isSame(at) else { continue }
+            try tx.expectThing(
+                entries[at].thing.id.rawValue, on: id.rawValue, existed: entries[at].before != nil)
+        }
+        for at in leaving { try tx.delete("board_nodes", key: key(at)) }
+
+        let new = order.filter {
+            entries[$0].isThere && (entries[$0].before == nil || entries[$0].isRemade)
+        }
+        for at in new.filter({ entries[$0].thing.isFrame })
+            + new.filter({ !entries[$0].thing.isFrame })
+        {
+            let thing = entries[at].thing
+            var row: SQLRow = [
+                "id": .text(thing.id.rawValue), "board_id": .text(id.rawValue),
+                "kind": .text(thing.kind), "x": .real(thing.x), "y": .real(thing.y),
+                "w": .real(thing.w), "h": .real(thing.h), "z": .real(thing.z),
+                "created_at": .int(tx.now), "updated_at": .int(tx.now),
+            ]
+            if let frame = thing.frame { row["parent_id"] = .text(frame.rawValue) }
+            if let item = thing.item { row["item_id"] = .text(item.rawValue) }
+            if let node = entries[at].node, let data = try BoardThing.content(of: node)?.data {
+                row["data"] = .text(data)
+            }
+            try tx.insert("board_nodes", row)
+        }
+
+        for at in order where entries[at].isThere && !entries[at].isRemade {
+            guard var before = entries[at].before else { continue }
+            // Its frame has just gone, and let go of it.
+            if let frame = before.frame, gone.contains(frame) { before.frame = nil }
+            let set = try changes(at, from: before)
+            if !set.isEmpty { try tx.update("board_nodes", key: key(at), set: set) }
+        }
+        return new.count
+    }
+
+    /// The columns in which a thing differs from its row, each apart, so that an undo takes back
+    /// only what this changed.
+    private func changes(_ at: Int, from before: BoardThing) throws -> SQLRow {
+        let now = entries[at].thing
+        var set = SQLRow()
+        if now.x != before.x { set["x"] = .real(now.x) }
+        if now.y != before.y { set["y"] = .real(now.y) }
+        if now.w != before.w { set["w"] = .real(now.w) }
+        if now.h != before.h { set["h"] = .real(now.h) }
+        if now.z != before.z { set["z"] = .real(now.z) }
+        if now.frame != before.frame { set["parent_id"] = .of(now.frame?.rawValue) }
+        // What it is: compared as it reads, so a row this build could not read is left as it was.
+        if let node = entries[at].node, let was = entries[at].original,
+            node.item?.crop != was.item?.crop || node.text != was.text || node.color != was.color
+                || node.arrow != was.arrow || node.frame != was.frame
+        {
+            set["data"] = .of(try BoardThing.content(of: node)?.data)
+        }
+        return set
+    }
+
+    /// Whether a touched thing ended as it began.
+    private func isSame(_ at: Int) throws -> Bool {
+        let entry = entries[at]
+        guard let before = entry.before else { return !entry.isThere }
+        guard entry.isThere, !entry.isRemade else { return false }
+        return try changes(at, from: before).isEmpty
+    }
+}
+
+extension BoardThing.Kind {
+    init?(of node: API.BoardNode) {
+        if node.item != nil {
+            self = .item
+        } else if node.text != nil {
+            self = .text
+        } else if node.color != nil {
+            self = .color
+        } else if node.arrow != nil {
+            self = .arrow
+        } else if node.frame != nil {
+            self = .frame
+        } else {
+            return nil
+        }
+    }
+}
+
+extension BoardThing {
+    /// The row of a thing. `data` is only what its row held before: `BoardDraft` writes what
+    /// `node` says it is.
+    init(_ node: API.BoardNode, kind: String, data: String? = nil) {
+        id = node.id
+        frame = node.frameId
+        self.kind = kind
+        item = node.item?.itemId
+        (x, y, w, h, z) = (node.x, node.y, node.w, node.h, node.z)
+        self.data = data
+    }
+}
+
+extension LibraryStore {
+    /// Makes a board: `body` fills an empty draft and returns the board's name. Everything is one
+    /// activity.
+    public func createBoard<T: Sendable>(
+        context: MutationContext? = nil,
+        _ body: @escaping @Sendable (inout BoardDraft) throws -> (name: String, T)
+    ) async throws -> (change: BoardChange, activity: ActivityID, result: T) {
+        let now = clock()
+        let id = BoardID.generate(at: now)
+        let done = try await changeBoard("boards.create", context, now: now) { tx in
+            var draft = try BoardDraft(tx.db, id, now: now)
+            let (given, result) = try body(&draft)
+            guard let name = Self.clean(given) else {
+                throw StoreError.invalid("board name is empty")
+            }
+            try tx.insert(
+                "boards",
+                [
+                    "id": .text(id.rawValue), "name": .text(name), "created_at": .int(tx.now),
+                    "updated_at": .int(tx.now),
+                ])
+            tx.summary = ActivitySentence.createdBoard(name, with: try draft.write(&tx))
+            return result
+        }
+        guard let change = done.changes.first, let activity = done.activity else {
+            throw StoreError.notFound(id.rawValue)
+        }
+        return (change, activity, done.result)
+    }
+
+    /// Renames a board. There is no activity when it had that name.
+    public func renameBoard(_ id: BoardID, to name: String?, context: MutationContext? = nil)
+        async throws -> (board: API.Board, activity: ActivityID?)
+    {
+        let name = try name.map { name -> String in
+            guard let name = Self.clean(name) else {
+                throw StoreError.invalid("board name is empty")
+            }
+            return name
+        }
+        let done = try await changeBoard("boards.update", context, now: clock()) { tx in
+            let row = try Self.editable(tx, id)
+            let was = Self.nameColumn(row)
+            if let name, name != was {
+                try tx.update("boards", key: ["id": .text(id.rawValue)], set: ["name": .text(name)])
+                tx.summary = ActivitySentence.renamedBoard(was, to: name)
+            }
+        }
+        if let board = done.changes.first?.board { return (board, done.activity) }
+        guard let board = try await board(id)?.board else { throw StoreError.notFound(id.rawValue) }
+        return (board, nil)
+    }
+
+    /// Changes what is on a board: `body` changes a draft of it, and what is different at the end
+    /// is written as one activity. A board in the trash is refused. With nothing different there is
+    /// no activity, and the change is the board as it is.
+    public func editBoard<T: Sendable>(
+        _ id: BoardID, command: String, context: MutationContext? = nil,
+        _ body: @escaping @Sendable (inout BoardDraft) throws -> T
+    ) async throws -> (change: BoardChange, activity: ActivityID?, result: T) {
+        let now = clock()
+        let done = try await changeBoard(command, context, now: now) { tx -> (T, API.Board) in
+            let row = try Self.editable(tx, id)
+            var draft = try BoardDraft(tx.db, id, now: now)
+            let result = try body(&draft)
+            let new = try draft.write(&tx)
+            let name = Self.nameColumn(row)
+            tx.summary =
+                switch command {
+                case "boards.addItems": ActivitySentence.added(new, toBoard: name)
+                case "boards.arrange": ActivitySentence.arrangedBoard(name)
+                default: ActivitySentence.editedBoard(name)
+                }
+            guard
+                let now = try Row.fetchOne(
+                    tx.db.cachedStatement(sql: "SELECT * FROM boards WHERE id = ?"),
+                    arguments: [id.rawValue])
+            else { throw StoreError.notFound(id.rawValue) }
+            return (result, Self.boardView(now, extent: try Self.extent(tx.db, id.rawValue)))
+        }
+        if let change = done.changes.first { return (change, done.activity, done.result.0) }
+        let board = done.result.1
+        let same = BoardChange(
+            id: id, board: board, rev: Int64(board.rev), previousRev: Int64(board.rev), nodes: [],
+            removed: [], items: [])
+        return (same, nil, done.result.0)
+    }
+
+    /// The board's row, when it may be changed.
+    private static func editable(_ tx: WriteTx, _ id: BoardID) throws -> SQLRow {
+        guard let row = try tx.fetchRow("boards", key: ["id": .text(id.rawValue)]) else {
+            throw StoreError.notFound(id.rawValue)
+        }
+        guard (row["trashed_at"] ?? .null) == .null else {
+            throw StoreError.boardInTrash(id.rawValue)
+        }
+        return row
+    }
+
+    /// One write that answers with what it did to its board.
+    private func changeBoard<T: Sendable>(
+        _ kind: String, _ context: MutationContext?, now: Date,
+        _ body: @escaping @Sendable (inout WriteTx) throws -> T
+    ) async throws -> (result: T, changes: [BoardChange], activity: ActivityID?) {
+        let context = context ?? MutationContext(client: appClientID)
+        do {
+            return try await pool.write { [self] db in
+                var tx = WriteTx(
+                    db: db, activityID: .generate(at: now), client: context.client,
+                    now: now.millis)
+                tx.answersWithBoards = true
+                let result = try body(&tx)
+                try record(db, &tx, kind: kind, context: context)
+                return (result, tx.boardChanges, tx.isEmpty ? nil : tx.activityID)
+            }
+        } catch let error as DatabaseError {
+            throw Self.translate(error)
+        }
+    }
+}
