@@ -119,6 +119,19 @@ test("Control-Command-S turns the rail both ways, but not while a dialog is open
   expect(await stored(page)).toBe("false");
 });
 
+test("a rail brought back behind the focused view takes no focus until the view closes", async ({
+  page,
+}) => {
+  await open(page, HIDDEN);
+  await page.locator(".sq-grid [aria-setsize]").first().dblclick();
+  await expect(page.locator("[role='dialog'].sq-morph")).toHaveCount(1);
+  await page.keyboard.press("Control+Meta+s");
+  await expect(rail(page)).toHaveCount(1);
+  await expect(rail(page)).toHaveJSProperty("inert", true);
+  await page.keyboard.press("Escape");
+  await expect(rail(page)).toHaveJSProperty("inert", false);
+});
+
 test("a menu bar item for rail.toggle turns the rail, and the palette's row turns with it", async ({
   page,
 }) => {

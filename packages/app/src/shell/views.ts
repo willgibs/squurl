@@ -5,10 +5,26 @@ import { type Condition, colorOf, likeOf, type ViewQuery } from "@squurl/data";
 export type FixedView = "all" | "inbox" | "hidden" | "trash";
 /** `tag:` is the library narrowed to one tag (opened from the command palette). */
 export type ViewId = FixedView | `collection:${CollectionID}` | `tag:${TagID}`;
-export type Mode = "library" | "collections";
+/**
+ * The window's modes, in the switcher's order, which is also the order of their keys (Cmd+1,
+ * Cmd+2). The switcher, the keys and the palette's "Go to" commands are all made from this list; a
+ * new mode also needs its page in Shell.tsx, its icon in builtins.ts and its row in the Mac's Go
+ * menu (menuBar.ts).
+ */
+export const MODES = [
+  { id: "library", label: "Library" },
+  { id: "collections", label: "Collections" },
+] as const;
+export type Mode = (typeof MODES)[number]["id"];
+
 /** The card sizes the View menu and the command palette offer. */
 export const CARD_SIZES = ["small", "medium", "large"] as const;
 export type CardSize = (typeof CARD_SIZES)[number];
+export const CARD_SIZE_LABELS: Record<CardSize, string> = {
+  small: "Small",
+  medium: "Medium",
+  large: "Large",
+};
 
 /** The views at the top of the rail (board R11-2, option A). */
 export const FIXED_VIEWS: { id: FixedView; label: string }[] = [

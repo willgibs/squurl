@@ -15,6 +15,12 @@ export const plural = (n: number, one: string, many = `${one}s`): string =>
 export const itemsShown = (whole: number, found: number | null = null): string =>
   found === null ? plural(whole, "item") : `${found.toLocaleString()} of ${plural(whole, "item")}`;
 
+/** What an error says, for the end of a sentence: "Could not add: …". */
+export function errorText(error: unknown): string {
+  if (error && typeof error === "object" && "message" in error) return String(error.message);
+  return String(error);
+}
+
 const REASONS: Record<AddReport["failed"][number]["reason"], [one: string, many: string]> = {
   too_large: ["it is larger than 20 MB", "they are larger than 20 MB"],
   unsupported: ["only images and videos can be added", "only images and videos can be added"],

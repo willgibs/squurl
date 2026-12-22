@@ -1,7 +1,8 @@
-// The search's conditions as the shell holds them (round 11, board 3): the chips beside the
+// The search as the window holds it: the words in the field, the kinds, the chips beside the
 // words, the filter they make, and the recent searches kept on this Mac for each library.
 import type { CollectionID, ItemFilter, ItemKind, RGB24 } from "@squurl/api/types";
 import {
+  addCondition,
   type Catalog,
   type Condition,
   colorOf,
@@ -10,19 +11,22 @@ import {
   liveSearches,
   remember,
   rememberColor,
+  removeCondition,
   type Search,
   type SearchClock,
   sameSearch,
+  searchWords,
 } from "@squurl/data";
 import { RailMosaic } from "@squurl/ui";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { fullName } from "../collections/names.ts";
 import { PREFERENCES, type Preference, perLibrary, usePreference } from "../preferences.ts";
+import { useDebounced } from "./hooks.ts";
 import { tagName } from "./labels.ts";
 import type { SearchConditions } from "./SearchCapsule.tsx";
 import { collectionOf, KINDS, type ViewId } from "./views.ts";
 
-/** The preference store's limit for one value, in bytes of UTF-8 (lane PF1). */
+/** The preference store's limit for one value, in bytes of UTF-8. */
 const VALUE_MAX = 16_384;
 const EMPTY = "var(--sq-fill-control)";
 const hex = (c: RGB24 | null | undefined) =>
@@ -49,17 +53,46 @@ export interface SearchClockOptions {
   locale?: string;
 }
 
-export interface SearchConditionsState {
+/** One whole search. The kinds are apart from the other conditions: the View menu holds them too. */
+export interface ViewSearch {
+  /** The words as typed. */
+  words: string;
+  kinds: readonly ItemKind[];
+  /** The chips, with no `kinds` among them. */
   chips: readonly Condition[];
-  setChips(list: Condition[]): void;
-  /** The conditions' part of the filter (kinds go their own way, as lane VB built). */
+}
+
+export const NO_SEARCH: ViewSearch = { words: "", kinds: [], chips: [] };
+
+/** A search as it is remembered and as the palette runs it, whose conditions hold the kinds. */
+export function viewSearch(s: Search): ViewSearch {
+  const k = s.conditions.find((c) => c.type === "kinds");
+  return {
+    words: s.words,
+    kinds: k?.type === "kinds" ? k.kinds : [],
+    chips: s.conditions.filter((c) => c.type !== "kinds"),
+  };
+}
+
+export interface SearchState extends ViewSearch {
+  /** The words the core is asked: once typing rests, without a typed form still being written. */
+  text: string;
+  /** The chips' part of the filter. */
   filter: ItemFilter;
+  /** Replaces the whole search. */
+  set(search: ViewSearch): void;
+  setWords(words: string): void;
+  setKinds(kinds: readonly ItemKind[]): void;
+  /** Adds a chip to those there now, in the place of one it excludes (one color, one "Like"). */
+  add(chip: Condition): void;
+  remove(chip: Condition): void;
+  /** What the toolbar's search field is given. */
   props: SearchConditions;
 }
 
 /**
- * A library's recents: kept on this Mac, or (the samples opened at run time, decision 12 of the
- * first launch) held in memory only, for that library, and never stored.
+ * A library's recents: kept on this Mac, or (the samples opened at run time) held in memory only,
+ * for that library, and never stored.
  */
 function useRecents<T>(pref: Preference<T>, keep: boolean): [T, (value: T) => void] {
   const [stored, store] = usePreference(pref);
@@ -70,7 +103,7 @@ function useRecents<T>(pref: Preference<T>, keep: boolean): [T, (value: T) => vo
 }
 
 export function useSearchConditions(o: {
-  initial: readonly Condition[] | undefined;
+  initial: ViewSearch;
   libraryId: string | undefined;
   /** False for the samples: their recent searches and colors are never stored. */
   keepRecents?: boolean;
@@ -79,13 +112,13 @@ export function useSearchConditions(o: {
   mosaics: ReadonlyMap<CollectionID, readonly (RGB24 | null)[]>;
   view: ViewId;
   onView(view: ViewId): void;
-  search: string;
-  setSearch(text: string): void;
-  setKinds(kinds: readonly ItemKind[]): void;
+  /** Puts the focus in the search field, after its content was changed from outside it. */
   focusSearch(): void;
   clock?: SearchClockOptions | undefined;
-}): SearchConditionsState {
-  const [chips, setChipsNow] = useState<readonly Condition[]>(o.initial ?? []);
+}): SearchState {
+  const [words, setWords] = useState(o.initial.words);
+  const [kinds, setKinds] = useState(o.initial.kinds);
+  const [chips, setChipsNow] = useState(o.initial.chips);
   const [dismissed, setDismissed] = useState<string | null>(null);
   const day = useDay(chips.some((c) => c.type === "added"));
   const c = o.clock;
@@ -118,17 +151,18 @@ export function useSearchConditions(o: {
   );
   const [stored, store] = useRecents(pref, o.keepRecents !== false);
   const recent = useMemo(() => liveSearches(stored, catalog), [stored, catalog]);
-  const { mosaics, onView, setSearch, setKinds, focusSearch, view, libraryId } = o;
-  // Recent colors (round 14): each color that becomes the Color chip, by any way in, goes first.
+  const { mosaics, onView, focusSearch, view, libraryId } = o;
+  // Recent colors: each color that becomes the Color chip, by any way in, goes first.
   const colorsPref = useMemo(
     () => perLibrary(PREFERENCES.recentColors, o.libraryId ?? "none"),
     [o.libraryId],
   );
   const [recentColors, storeColors] = useRecents(colorsPref, o.keepRecents !== false);
+  // Read by what outlives a render: a chip is added to the chips there when it is added.
   const now = useRef({ chips, recentColors });
   now.current = { chips, recentColors };
   const setChips = useCallback(
-    (list: Condition[]) => {
+    (list: readonly Condition[]) => {
       const color = colorOf(list);
       const was = now.current;
       setChipsNow(list);
@@ -137,6 +171,22 @@ export function useSearchConditions(o: {
       if (JSON.stringify(next) !== JSON.stringify(was.recentColors)) storeColors(next);
     },
     [libraryId, storeColors],
+  );
+  const add = useCallback(
+    (chip: Condition) => setChips(addCondition(now.current.chips, chip)),
+    [setChips],
+  );
+  const remove = useCallback(
+    (chip: Condition) => setChips(removeCondition(now.current.chips, chip)),
+    [setChips],
+  );
+  const set = useCallback(
+    (s: ViewSearch) => {
+      setWords(s.words);
+      setKinds(s.kinds);
+      setChips(s.chips);
+    },
+    [setChips],
   );
   const scopeId = collectionOf(view);
   const scope = scopeId ? (catalog.collections.find((c) => c.id === scopeId)?.name ?? null) : null;
@@ -178,16 +228,11 @@ export function useSearchConditions(o: {
       onForgetAll,
       clock,
       onRestore: (s) => {
-        setSearch(s.words);
-        setChips(s.conditions.filter((c) => c.type !== "kinds"));
-        const k = s.conditions.find((c) => c.type === "kinds");
-        setKinds(k?.type === "kinds" ? k.kinds : []);
+        set(viewSearch(s));
         focusSearch();
       },
       onClearAll: () => {
-        setSearch("");
-        setChips([]);
-        setKinds([]);
+        set(NO_SEARCH);
         focusSearch();
       },
     }),
@@ -200,15 +245,19 @@ export function useSearchConditions(o: {
       recent,
       recentColors,
       setChips,
+      set,
       dismissed,
       onRemember,
       onForget,
       onForgetAll,
       clock,
-      setSearch,
-      setKinds,
       focusSearch,
     ],
   );
-  return { chips, setChips, filter, props };
+  // The core never sees a typed form still being written; Escape keeps it as words.
+  const debounced = useDebounced(words, 150);
+  const raw = words.trim() === "" ? "" : debounced;
+  const asked = raw !== "" && raw === dismissed ? raw : searchWords(raw, catalog);
+  const text = asked.trim() === "" ? "" : asked;
+  return { words, kinds, chips, text, filter, set, setWords, setKinds, add, remove, props };
 }

@@ -1,0 +1,257 @@
+// The stage: one save shown large over the window, whatever set it is stepped through. This holds
+// which save shows and the verbs that change it; StageLayer.tsx draws it, stageKeys.ts has its
+// keys, and a `Way` says what comes next. The focused view steps through the grid behind it, which
+// is the way unless `open` is given another.
+import type { Item, ItemID } from "@squurl/api/types";
+import type { CoreClient } from "@squurl/core-client";
+import type { LibraryStore } from "@squurl/data";
+import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type FocusMorphHandle, type GridHandle, neighbor } from "../grid/index.ts";
+import type { FocusStageHandle } from "./FocusStage.tsx";
+import { pageOf } from "./focusPage.ts";
+import { itemLabel } from "./labels.ts";
+import type { MediaOf } from "./media.ts";
+import { focusStagePart, inspectorPart } from "./parts.ts";
+import type { FileCheck } from "./useMissingFiles.ts";
+import type { CardSize } from "./views.ts";
+
+type Grid = RefObject<GridHandle<ItemID, Item> | null>;
+
+/** To the next or the previous save, or to the one above or below where the way has rows. */
+export type StageStep = 1 | -1 | "up" | "down";
+
+/** What the stage asks of the set of saves it steps through; the same object while it is open. */
+export interface Way {
+  /** Moves on from `id`: the save to show now, or null to stay. */
+  step(id: ItemID, dir: StageStep): ItemID | null;
+  /** Where `id` stands, from 0, and how many there are. */
+  place(id: ItemID): { index: number; count: number };
+  /** Whether `id` is still among them: one that left while its record was read is not shown. */
+  has(id: ItemID): boolean;
+}
+
+/** An opening puts the focus in the stage ("rename": in the title field); a step leaves it. */
+type How = "open" | "rename" | "go";
+
+/** The grid's order, its focus following along, so closing lands on the save shown last. */
+function throughGrid(grid: Grid): Way {
+  return {
+    step(id, dir) {
+      const ctl = grid.current?.controller;
+      const at = ctl ? ctl.rows.indexOf(id) : -1;
+      if (!ctl || at < 0) return null;
+      const next =
+        typeof dir === "number"
+          ? Math.max(0, Math.min(ctl.rows.count - 1, at + dir))
+          : neighbor(ctl.layout, at, dir);
+      if (next === at || next < 0) return null;
+      ctl.setFocus(next);
+      return ctl.rows.idAt(next);
+    },
+    place(id) {
+      const rows = grid.current?.controller.rows;
+      return { index: rows?.indexOf(id) ?? 0, count: rows?.count ?? 1 };
+    },
+    has: (id) => (grid.current?.controller.rows.indexOf(id) ?? -1) >= 0,
+  };
+}
+
+export interface Stage {
+  /** The save that shows; null while the stage is closed. */
+  id: ItemID | null;
+  /** Its record; null once it is gone. Kept while the stage closes. */
+  item: Item | null;
+  /** The save that shows as of the call: `id` lags a render behind an open, a step or a close. */
+  shown(): ItemID | null;
+  /** The way it was opened on, which also says what stands around the save. */
+  way: Way;
+  /** Opens on a save, from its card where it has one. */
+  open(id: ItemID, on?: { way?: Way; rename?: boolean }): void;
+  /**
+   * Shows a save where the stage is open, else opens on it. `known` is its record, for a save that
+   * may not be among the way's own.
+   */
+  show(id: ItemID, known?: Item): void;
+  step(dir: StageStep): void;
+  close(): void;
+  /** Takes a save's record as answered; dropped when the person has moved on from it. */
+  take(id: ItemID, item: Item | null): void;
+  /** The save whose picture failed for good since it was opened. */
+  pictureFailed: ItemID | null;
+  setPictureFailed(id: ItemID): void;
+  /** Where the focus goes once the stage has been drawn; taken once per opening. */
+  takeLanding(): "layer" | "title" | null;
+  /** Whether closing gives the focus back to the grid; taken once per closing. */
+  takeReturn(): boolean;
+  /** The picture's flight between its card and the stage, and the picture itself. */
+  morph: RefObject<FocusMorphHandle<ItemID> | null>;
+  /** The stage's zoom and player keys. */
+  controls: RefObject<FocusStageHandle | null>;
+}
+
+export function useStage(o: {
+  client: CoreClient;
+  store: LibraryStore | null;
+  grid: Grid;
+  mediaOf: MediaOf;
+  /** The card size: its image stands in for the picture while that loads, or if it cannot. */
+  size: CardSize;
+  files: FileCheck["files"];
+  announce(text: string): void;
+}): Stage {
+  const { client, store, grid, mediaOf, size, files, announce } = o;
+  const morph = useRef<FocusMorphHandle<ItemID>>(null);
+  const controls = useRef<FocusStageHandle>(null);
+  const [id, setId] = useState<ItemID | null>(null);
+  const [item, setItem] = useState<Item | null>(null);
+  const behind = useMemo(() => throughGrid(grid), [grid]);
+  const [way, setWay] = useState<Way>(behind);
+  const [pictureFailed, setPictureFailed] = useState<ItemID | null>(null);
+  // These hold what is so at once, between renders: answers from the core, frames and further keys
+  // arrive before the next one.
+  const showing = useRef<ItemID | null>(null);
+  const stepping = useRef<Way>(behind);
+  const landing = useRef<"layer" | "title" | null>(null);
+  const giveBack = useRef(false);
+  // An open or a step asked for before the save's record or the view's parts are here (a card
+  // double-clicked as it arrives, an open in the first moment after launch): the stage waits for
+  // them, so it is never empty. A later open or step, or a close, replaces the wait.
+  const waiting = useRef<ItemID | null>(null);
+
+  const take = useCallback((of: ItemID, next: Item | null) => {
+    if (showing.current === of) setItem(next);
+  }, []);
+  const read = useCallback(
+    (of: ItemID) =>
+      void client.call("items.get", { ids: [of] }).then(
+        (r) => take(of, r.items[0] ?? null),
+        () => {},
+      ),
+    [client, take],
+  );
+
+  const showNow = useCallback(
+    (next: ItemID, how: How, rec: Item, on: Way) => {
+      // The card's image stands in if the focus image cannot be shown.
+      const card = mediaOf(rec, "card", size);
+      // A missing file has no full size to ask for: the card's image stands in.
+      const gone = !!files()?.isMissing(next);
+      const src = (gone ? card : mediaOf(rec, "focus")) ?? card ?? "";
+      files()?.want([rec]);
+      // A save that opens as a page has no picture to fly: it opens without the flight.
+      const still = !gone && pageOf(rec, !card || !!grid.current?.showsWords(next)) !== null;
+      morph.current?.[how === "go" ? "go" : "open"](next, src, card, still);
+      showing.current = next;
+      stepping.current = on;
+      setWay(on);
+      // A picture that failed once is asked for again each time its save opens.
+      setPictureFailed(null);
+      setId(next);
+      setItem(rec);
+      // The focus moving into the dialog reads its name; a step is said.
+      if (how === "go") announce(itemLabel(rec));
+      else landing.current = how === "rename" ? "title" : "layer";
+      read(next);
+    },
+    [grid, mediaOf, size, files, announce, read],
+  );
+  const showWhenReady = useCallback(
+    (next: ItemID, how: How, on: Way, known?: Item) => {
+      const rec = known ?? grid.current?.controller.records?.get(next);
+      if (rec && focusStagePart.ready() && inspectorPart.ready()) {
+        waiting.current = null;
+        showNow(next, how, rec, on);
+        return;
+      }
+      if (waiting.current === next) return;
+      waiting.current = next;
+      const found = rec
+        ? Promise.resolve(rec)
+        : client.call("items.get", { ids: [next] }).then((r) => r.items[0]);
+      void Promise.all([found, focusStagePart.load(), inspectorPart.load()]).then(
+        ([got]) => {
+          if (waiting.current !== next) return;
+          waiting.current = null;
+          if (!got || (!known && !on.has(next))) return;
+          // A step whose stage closed meanwhile goes nowhere.
+          if (how === "go" && !showing.current) return;
+          showNow(next, how, got, on);
+        },
+        () => {
+          if (waiting.current === next) waiting.current = null;
+        },
+      );
+    },
+    [client, grid, showNow],
+  );
+
+  const open = useCallback(
+    (next: ItemID, { way: on = behind, rename = false }: { way?: Way; rename?: boolean } = {}) =>
+      showWhenReady(next, rename ? "rename" : "open", on),
+    [behind, showWhenReady],
+  );
+  const show = useCallback(
+    (next: ItemID, known?: Item) =>
+      showing.current
+        ? showWhenReady(next, "go", stepping.current, known)
+        : showWhenReady(next, "open", behind, known),
+    [behind, showWhenReady],
+  );
+  const step = useCallback(
+    (dir: StageStep) => {
+      // From the save a step still waits for, so a held key walks on while records arrive.
+      const from = showing.current && (waiting.current ?? showing.current);
+      const next = from && stepping.current.step(from, dir);
+      if (next) showWhenReady(next, "go", stepping.current);
+    },
+    [showWhenReady],
+  );
+  const close = useCallback(() => {
+    waiting.current = null;
+    const a = document.activeElement;
+    giveBack.current = !a || a === document.body || !!a.closest(".sq-morph");
+    morph.current?.close();
+    showing.current = null;
+    setId(null);
+  }, []);
+
+  // The save shown is read again when a change may have touched it.
+  useEffect(() => {
+    if (!store || !id) return;
+    return store.onItemsChanged((c) => {
+      if (c.truncated || c.itemIds.includes(id)) read(id);
+    });
+  }, [store, id, read]);
+
+  const verbs = useMemo(
+    () => ({
+      shown: () => showing.current,
+      takeLanding: () => {
+        const at = landing.current;
+        landing.current = null;
+        return at;
+      },
+      takeReturn: () => {
+        const back = giveBack.current;
+        giveBack.current = false;
+        return back;
+      },
+    }),
+    [],
+  );
+  return {
+    id,
+    item,
+    way,
+    open,
+    show,
+    step,
+    close,
+    take,
+    pictureFailed,
+    setPictureFailed,
+    ...verbs,
+    morph,
+    controls,
+  };
+}

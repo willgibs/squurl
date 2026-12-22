@@ -47,6 +47,9 @@ async function palette(page: Page, label: string): Promise<void> {
   });
   await expect(field).toBeFocused();
   await field.fill(label);
+  // The list still holds every command until the core has answered the words, and then closes up: a
+  // click made as it does lands where the row was.
+  await expect(page.getByRole("option", { name: "Go to Collections" })).toHaveCount(0);
   await page.getByRole("option", { name: label }).click();
 }
 

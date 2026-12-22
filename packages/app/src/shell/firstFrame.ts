@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import type { FirstScreen } from "../host.ts";
+import type { Mode } from "./views.ts";
 
 /** The grid's loading as the shell keeps it, from the grid's progress (`progressed`). */
 export interface GridStatus {
@@ -33,16 +34,16 @@ export function waitingForRows(s: GridStatus): boolean {
 /** The first real screen the shell shows, or null while it still waits for the library. */
 export function firstScreen(state: {
   error: boolean;
-  mode: "library" | "collections";
+  mode: Mode;
   /** The library's own first answer (`snap.status` is `ready`). */
   libraryReady: boolean;
   grid: GridStatus;
   starting: boolean;
 }): FirstScreen | null {
   if (state.error) return "error";
-  if (state.mode === "collections") return "collections";
+  if (state.mode !== "library") return state.mode;
   // The first page is enough: the window shows the rows at its top, and later pages only add
-  // rows below them (lane FF1).
+  // rows below them.
   if (!state.libraryReady || waitingForRows(state.grid)) return null;
   return state.starting ? "welcome" : "library";
 }

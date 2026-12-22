@@ -8,7 +8,7 @@ import {
   SimilarQuery,
   type ViewQuery,
 } from "@squurl/data";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 const noop = () => () => {};
 
@@ -72,4 +72,16 @@ export function useDebounced<T>(value: T, ms: number): T {
     return () => clearTimeout(t);
   }, [value, ms, out]);
   return out;
+}
+
+/**
+ * One function for as long as the component lives, which always runs the newest `fn`. For what
+ * keeps a function past the render that made it: a toast's button, the host, an answer still on its
+ * way. An effect's own listener uses React's `useEffectEvent`; a function only passed down as a prop
+ * needs neither.
+ */
+export function useEvent<A extends unknown[], R>(fn: (...args: A) => R): (...args: A) => R {
+  const latest = useRef(fn);
+  latest.current = fn;
+  return useCallback((...args: A) => latest.current(...args), []);
 }
