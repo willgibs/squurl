@@ -60,13 +60,15 @@ extension LibraryStore {
             "added_at": .int(now.millis), "updated_at": .int(now.millis),
         ]
         do {
-            try await write("items.add", context) { tx in try tx.insert("items", row) }
-            return .added(id)
-        } catch let error as DatabaseError where error.resultCode == .SQLITE_CONSTRAINT {
-            // Lost a race with an identical add.
+            // Looked for again where nobody else can write: an identical add may have come first.
+            let existing = try await write("items.add", context) { tx -> AddItemResult? in
+                if let existing = try Self.duplicate(tx.db, ofSHA256: digest) { return existing }
+                try tx.insert("items", row)
+                return nil
+            }
+            guard let existing else { return .added(id) }
             try? FileManager.default.removeItem(at: destination)
-            if let existing = try await duplicate(ofSHA256: digest) { return existing }
-            throw error
+            return existing
         } catch {
             try? FileManager.default.removeItem(at: destination)
             throw error
@@ -75,15 +77,18 @@ extension LibraryStore {
 
     /// The existing item with these bytes, as a duplicate result (in the trash or not).
     func duplicate(ofSHA256 digest: String) async throws -> AddItemResult? {
-        try await pool.read { db in
-            guard
-                let row = try Row.fetchOne(
-                    db, sql: "SELECT id, trashed_at FROM items WHERE sha256 = ?",
-                    arguments: [digest])
-            else { return nil }
-            let id = ItemID(unchecked: row["id"])
-            return (row["trashed_at"] as Int64?) == nil ? .duplicate(id) : .duplicateInTrash(id)
-        }
+        try await pool.read { db in try Self.duplicate(db, ofSHA256: digest) }
+    }
+
+    private static func duplicate(_ db: Database, ofSHA256 digest: String) throws -> AddItemResult?
+    {
+        guard
+            let row = try Row.fetchOne(
+                db, sql: "SELECT id, trashed_at FROM items WHERE sha256 = ?",
+                arguments: [digest])
+        else { return nil }
+        let id = ItemID(unchecked: row["id"])
+        return (row["trashed_at"] as Int64?) == nil ? .duplicate(id) : .duplicateInTrash(id)
     }
 
     /// Where hashing and copying run: blocking file I/O on big files must not hold one of the

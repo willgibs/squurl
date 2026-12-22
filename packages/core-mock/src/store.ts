@@ -463,6 +463,30 @@ function onlyRenewed(tables: Tables, op: RowOp, current: AnyRow): boolean {
   return trashing(tables, op, now, last) === trashing(tables, op, then, op.seq + 1);
 }
 
+/** What a row that `ops` put back shares with a newer one, where no two may have the same. */
+export function clash(tables: Tables, ops: RowOp[]): string | undefined {
+  for (const { entity, key } of ops) {
+    const tag = entity === "tag" ? tables.tag.get(key as TagID) : undefined;
+    if (tag) {
+      const name = tag.name.toLowerCase();
+      for (const other of tables.tag.values()) {
+        if (other.id !== tag.id && other.name.toLowerCase() === name) {
+          return "another tag has that name now";
+        }
+      }
+    }
+    const item = entity === "item" ? tables.item.get(key as ItemID) : undefined;
+    if (item) {
+      for (const other of tables.item.values()) {
+        if (other.id !== item.id && other.contentKey === item.contentKey) {
+          return "the same thing was added again";
+        }
+      }
+    }
+  }
+  return undefined;
+}
+
 /**
  * Applies the inverse of `activity` inside `tx`, newest row change first, field by field. What it
  * puts back in the Trash starts its thirty days there again.
