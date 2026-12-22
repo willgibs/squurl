@@ -7,21 +7,34 @@ import WebKit
 
 @testable import SquurlShell
 
-/// A board that is given up while WebKit paints it: its web view stays until WebKit has answered, and
-/// the app outlives the end of its web process, which the system brings about when memory is short.
+/// A board that is given up while its page is at work: the page ends at once, its web view stays until
+/// WebKit has answered, and the app outlives the end of its web process, which the system may bring
+/// about too, when memory is short.
 @MainActor @Suite(.serialized) struct BoardGivenUpTests {
-    /// A page of `count` texts that takes seconds to paint.
-    private func painter(_ folder: URL, _ count: Int) throws -> BoardPainter {
+    /// What the page is at.
+    enum Stage: String, CaseIterable {
+        /// It waits for something that never comes.
+        case waiting = "await new Promise(() => {});"
+        /// It never lets go of its thread.
+        case busy = "while (true) {}"
+        /// WebKit paints it, which takes seconds.
+        case painted = """
+            const words = "word ".repeat(400);
+            document.body.innerHTML = Array.from({ length: 1500 }, (_, i) =>
+              `<p style="position:absolute;margin:0;width:200px;font:21px sans-serif;transform:` +
+              `translate(${(i % 70) * 22}px,${Math.floor(i / 70) * 22}px) scale(.1);` +
+              `transform-origin:0 0">${words}</p>`).join("");
+            """
+    }
+
+    /// Lays a board of nothing out at once, and any other as `stage` has it.
+    private func painter(_ folder: URL, _ stage: Stage) throws -> BoardPainter {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try #"<!doctype html><body style="margin:0"><script type="module" src="page.js"></script>"#
             .write(to: folder.appending(path: "index.html"), atomically: true, encoding: .utf8)
         try """
         window.squurlPicture = Promise.resolve({ lay: async (json) => {
-          const words = "word ".repeat(400);
-          document.body.innerHTML = Array.from({ length: \(count) }, (_, i) =>
-            `<p style="position:absolute;margin:0;width:200px;font:21px sans-serif;transform:` +
-            `translate(${(i % 70) * 22}px,${Math.floor(i / 70) * 22}px) scale(.1);transform-origin:0 0">` +
-            `${words}</p>`).join("");
+          if (JSON.parse(json).scale === 1) { \(stage.rawValue) }
           return JSON.stringify({ page: { w: 1538, h: 1538 }, density: 1, ratio: devicePixelRatio,
             width: 1536, height: 1536, scale: 0.1 });
         } });
@@ -29,62 +42,63 @@ import WebKit
         return BoardPainter(interfaceRoot: folder, resolver: NoMediaResolver())
     }
 
-    private func sheet(_ things: Int) throws -> BoardSheet {
-        let node = try JSONDecoder().decode(
-            API.BoardNode.self,
-            from: Data(
-                ##"{"id":"nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4F","x":0,"y":0,"w":10,"h":10,"z":1,"color":{"color":"#112233"}}"##
-                    .utf8))
-        return BoardSheet(nodes: Array(repeating: node, count: things), items: [], records: [])
-    }
-
     private func folder() -> URL {
         FileManager.default.temporaryDirectory.appending(
             path: "squurl-given-up-\(UUID().uuidString)", directoryHint: .isDirectory)
     }
 
-    /// Waits until WebKit paints a part of the board.
-    private func painting(_ painter: BoardPainter) async throws -> Easel {
-        while painter.easel?.isBusy != true { try await Task.sleep(for: .milliseconds(5)) }
+    /// Waits until the page is at its stage; the view takes the page's size before it is painted.
+    private func atWork(_ painter: BoardPainter, _ stage: Stage) async throws -> Easel {
+        while painter.easel?.isBusy != true
+            || (stage == .painted && painter.easel?.webView.frame.width != 1538)
+        { try await Task.sleep(for: .milliseconds(5)) }
+        try await Task.sleep(for: .milliseconds(100))
         return try #require(painter.easel)
     }
 
-    @Test(.timeLimit(.minutes(3))) func itsViewStaysUntilWebKitHasAnswered() async throws {
+    private func process(of easel: Easel) throws -> Int32 {
+        let number = easel.webView.value(forKey: "_webProcessIdentifier") as? NSNumber
+        let pid = try #require(number?.int32Value)
+        try #require(pid > 0)
+        return pid
+    }
+
+    /// The next board has its turn, and a page of its own.
+    private func another(_ painter: BoardPainter, _ file: URL) async throws {
+        let sheet = BoardSheet(nodes: [], items: [], records: [], scale: 2)
+        #expect(try await painter.draw(sheet, to: file, person: true).width == 1536)
+    }
+
+    @Test(.timeLimit(.minutes(2)), arguments: Stage.allCases)
+    func itsPageEndsAtOnce(_ stage: Stage) async throws {
         let folder = folder()
         defer { try? FileManager.default.removeItem(at: folder) }
-        let painter = try painter(folder, 1500)
+        let painter = try painter(folder, stage)
         let file = folder.appending(path: "out.png")
-        let sheet = try sheet(1500)
+        let sheet = BoardSheet(nodes: [], items: [], records: [])
         let asked = Task { try await painter.draw(sheet, to: file, person: false) }
-        let easel = try await painting(painter)
+        let easel = try await atWork(painter, stage)
+        let pid = try process(of: easel)
         easel.fail(.tookTooLong)
         await #expect(throws: BoardArtistError.tookTooLong) { try await asked.value }
-        #expect(painter.easel === easel && easel.isBusy)
-        while painter.easel != nil { try await Task.sleep(for: .milliseconds(20)) }
-        #expect(!easel.isBusy)
+        try await another(painter, folder.appending(path: "next.png"))
+        #expect(!easel.isBusy && easel.webView.navigationDelegate == nil)
+        #expect(kill(pid, 0) != 0, "its process is still there")
         #expect(!FileManager.default.fileExists(atPath: file.path))
     }
 
-    /// The process of this test's own web view, and no other, is ended.
-    @Test(.timeLimit(.minutes(3)), arguments: [true, false])
-    func theAppOutlivesItsWebProcess(_ givenUp: Bool) async throws {
+    /// The process of this test's own web view, and no other, is ended from outside.
+    @Test(.timeLimit(.minutes(2)), arguments: Stage.allCases)
+    func whoWaitsHearsThatTheProcessEnded(_ stage: Stage) async throws {
         let folder = folder()
         defer { try? FileManager.default.removeItem(at: folder) }
-        let painter = try painter(folder, 1500)
-        let file = folder.appending(path: "out.png")
-        let sheet = try sheet(1500)
-        let asked = Task { try await painter.draw(sheet, to: file, person: false) }
-        let easel = try await painting(painter)
-        if givenUp { easel.fail(.tookTooLong) }
-        let process = easel.webView.value(forKey: "_webProcessIdentifier") as? NSNumber
-        let pid = try #require(process?.int32Value)
-        try #require(pid > 0)
-        kill(pid, SIGKILL)
+        let painter = try painter(folder, stage)
+        let sheet = BoardSheet(nodes: [], items: [], records: [])
+        let asked = Task {
+            try await painter.draw(sheet, to: folder.appending(path: "out.png"), person: false)
+        }
+        kill(try process(of: try await atWork(painter, stage)), SIGKILL)
         await #expect(throws: BoardArtistError.self) { try await asked.value }
-        while painter.easel != nil { try await Task.sleep(for: .milliseconds(20)) }
-        #expect(!FileManager.default.fileExists(atPath: file.path))
-        // The next board has its turn, and a page of its own.
-        let next = try await painter.draw(try self.sheet(1), to: file, person: true)
-        #expect(next.width == 1536)
+        try await another(painter, folder.appending(path: "next.png"))
     }
 }

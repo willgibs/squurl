@@ -140,7 +140,7 @@ extension ShellSmoke {
     private static func sample(_ library: LibraryHost, _ params: API.BoardsPictureParams)
         async throws -> Sample
     {
-        let made = Mutex<Result<(drawn: DrawnBoard, file: URL), any Error>?>(nil)
+        let made = Mutex<Swift.Result<(drawn: DrawnBoard, file: URL), any Error>?>(nil)
         _ = await endsWithin(.seconds(onePictureSeconds)) {
             do {
                 let picture = try await library.core.pictureForApp(params)

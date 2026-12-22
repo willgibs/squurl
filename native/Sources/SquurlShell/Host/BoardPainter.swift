@@ -35,6 +35,9 @@ public final class BoardPainter: BoardArtist {
     private var drawing = false
     /// The board that is being drawn, or that is given up and not at rest yet.
     private(set) var easel: Easel?
+    /// Kept for good, since closing them could end the app. There are none unless a page's process
+    /// could not be ended and it never came back.
+    private var neverAnswered: [Easel] = []
     private var waiting: [Waiting] = []
 
     private struct Waiting {
@@ -104,19 +107,19 @@ public final class BoardPainter: BoardArtist {
         waiting.remove(at: place).turn.resume(throwing: CancellationError())
     }
 
-    /// Its turn is over once nothing of it runs any more. A picture that is given up cannot be
-    /// stopped while a part of it is painted or while it is compressed: its web view is kept that
-    /// long, since WebKit ends the app when a page's process ends that has a snapshot to answer and
-    /// no view, and its file goes after that.
+    /// Its turn is over once nothing of it runs any more. For one that was given up the page's
+    /// process is ended, and the web view kept until WebKit has answered whatever it was asked: one
+    /// that is let go of before takes the whole app down when its process ends. Compressing cannot be
+    /// stopped, and what it wrote goes after it.
     private func leave(_ easel: Easel, _ file: URL) {
         guard easel.isBusy else {
             easel.close()
             self.easel = nil
             return passTurn()
         }
+        easel.endPage()
         Task {
-            await easel.rest()
-            easel.close()
+            if await easel.rest() { easel.close() } else { neverAnswered.append(easel) }
             self.easel = nil
             try? FileManager.default.removeItem(at: file)
             passTurn()
@@ -136,8 +139,8 @@ final class Easel: NSObject, WKNavigationDelegate {
     var write: @Sendable (CGImage, URL) -> Bool = Easel.write
     /// The picture on its way into its file; nil before and after.
     private var writing: Task<Bool, Never>?
-    /// WebKit has yet to answer for a snapshot.
-    private var snapping = false
+    /// What WebKit was asked and has yet to answer: scripts and snapshots.
+    private var owed = 0
     private var atRest: [CheckedContinuation<Void, Never>] = []
     private let startURL: URL
     /// Set once nothing more is to come: whoever waits is told, and so is whoever asks later.
@@ -190,9 +193,11 @@ final class Easel: NSObject, WKNavigationDelegate {
         }
         let json = String(decoding: try APICoders.encoder().encode(sheet), as: UTF8.self)
         let answer: String = try await once { done in
+            self.owed += 1
             self.webView.callAsyncJavaScript(
                 Self.lay, arguments: ["board": json], in: nil, in: .page
             ) { result in
+                self.answered()
                 done(
                     result.map { $0 as? String ?? "null" }.mapError {
                         BoardArtistError.failed(Self.reason($0))
@@ -203,19 +208,32 @@ final class Easel: NSObject, WKNavigationDelegate {
             throw BoardArtistError.failed("there was nothing to draw")
         }
         webView.setFrameSize(NSSize(width: laid.page.w, height: laid.page.h))
-        let bands = Self.bands(of: laid, things: sheet.nodes.count)
-        let paper = Paper(width: laid.width, height: laid.height)
-        for band in bands {
-            let image = try await snapshot(band, of: laid)
-            guard image.width >= laid.width,
-                await paper.lay(image, from: Int(band.lowerBound * laid.density))
-            else { throw BoardArtistError.failed("drawn at \(image.width) by \(image.height)") }
+        let config = WKSnapshotConfiguration()
+        config.afterScreenUpdates = false
+        config.rect = NSRect(x: 0, y: 0, width: laid.page.w, height: laid.page.h)
+        // Counted in points, of which the web view thinks each has as many pixels as on the screen.
+        config.snapshotWidth = NSNumber(value: laid.page.w * laid.density / laid.ratio)
+        let image: CGImage = try await once { done in
+            self.owed += 1
+            self.webView.takeSnapshot(with: config) { picture, error in
+                self.answered()
+                if let image = picture?.cgImage(forProposedRect: nil, context: nil, hints: nil) {
+                    done(.success(image))
+                } else {
+                    done(.failure(.failed(error?.localizedDescription ?? "no picture")))
+                }
+            }
         }
+        guard image.width >= laid.width, image.height >= laid.height else {
+            throw BoardArtistError.failed("drawn at \(image.width) by \(image.height)")
+        }
+        // The page is a little larger than the picture, so that its last pixels are whole ones.
+        let box = CGRect(x: 0, y: 0, width: laid.width, height: laid.height)
         let opaque = sheet.background != .none
         let written: Bool = try await once { done in
             let task = Task.detached(priority: .userInitiated) { [write] in
-                guard let whole = await paper.picture() else { return false }
-                return write(opaque ? Self.withoutAlpha(whole) : whole, file)
+                guard let cut = image.cropping(to: box) else { return false }
+                return write(opaque ? Self.withoutAlpha(cut) : cut, file)
             }
             self.writing = task
             Task { done(.success(await task.value)) }
@@ -225,56 +243,40 @@ final class Easel: NSObject, WKNavigationDelegate {
         return DrawnBoard(width: laid.width, height: laid.height, scale: laid.scale)
     }
 
-    /// The parts of the page that are painted one after the other, in its own px. A snapshot cannot be
-    /// stopped, and thousands of words take WebKit ten seconds in one: in parts, a picture that is
-    /// given up ends soon. Only where a part ends on a whole pixel.
-    private static func bands(of laid: Laid, things: Int) -> [Range<Double>] {
-        let most = laid.density.rounded() == laid.density ? min(16, things / 300 + 1) : 1
-        let high = max(64, (laid.page.h / Double(most)).rounded(.up))
-        return stride(from: 0, to: laid.page.h, by: high).map {
-            $0..<min($0 + high, laid.page.h)
-        }
-    }
-
-    private func snapshot(_ band: Range<Double>, of laid: Laid) async throws -> CGImage {
-        let config = WKSnapshotConfiguration()
-        config.afterScreenUpdates = false
-        config.rect = NSRect(
-            x: 0, y: band.lowerBound, width: laid.page.w,
-            height: band.upperBound - band.lowerBound)
-        // Counted in points, of which the web view thinks each has as many pixels as on the screen.
-        config.snapshotWidth = NSNumber(value: laid.page.w * laid.density / laid.ratio)
-        return try await once { done in
-            self.snapping = true
-            self.webView.takeSnapshot(with: config) { picture, error in
-                self.snapping = false
-                self.tellRest()
-                if let image = picture?.cgImage(forProposedRect: nil, context: nil, hints: nil) {
-                    done(.success(image))
-                } else {
-                    done(.failure(.failed(error?.localizedDescription ?? "no picture")))
-                }
-            }
-        }
-    }
-
     // MARK: Coming to rest
 
-    /// Something of this picture still runs that cannot be stopped.
-    var isBusy: Bool { snapping || writing != nil }
+    /// Something of this picture still runs.
+    var isBusy: Bool { owed > 0 || writing != nil }
 
-    /// Waits until nothing does; for a page that never answers, no longer than `restLimit`.
-    func rest() async {
+    /// Ends the page for good, whatever it is at: WebKit then answers all it was asked with an error.
+    /// A page that is only closed goes on for a minute, and no call of WebKit's own ends one. The
+    /// process is this page's alone, since its data store is.
+    func endPage() {
+        guard owed > 0, webView.responds(to: NSSelectorFromString(Self.process)),
+            let pid = (webView.value(forKey: Self.process) as? NSNumber)?.int32Value, pid > 0
+        else { return }
+        kill(pid, SIGKILL)
+    }
+    private static let process = "_webProcessIdentifier"
+
+    /// Waits until nothing runs. False when WebKit has not answered after `restLimit`.
+    func rest() async -> Bool {
         _ = await writing?.value
-        guard snapping else { return }
+        guard owed > 0 else { return true }
         let clock = Task {
             try await Task.sleep(for: Self.restLimit)
             tellRest()
         }
         await withCheckedContinuation { atRest.append($0) }
         clock.cancel()
+        return owed == 0
     }
-    private static let restLimit: Duration = .seconds(120)
+    private static let restLimit: Duration = .seconds(60)
+
+    private func answered() {
+        owed -= 1
+        if owed == 0 { tellRest() }
+    }
 
     private func tellRest() {
         for waiting in atRest { waiting.resume() }
@@ -392,43 +394,5 @@ final class Easel: NSObject, WKNavigationDelegate {
             url.port == startURL.port
         else { return .cancel }
         return .allow
-    }
-}
-
-/// The picture as its parts come in, off the app's own thread.
-private actor Paper {
-    private let width: Int
-    private let height: Int
-    private var context: CGContext?
-
-    init(width: Int, height: Int) {
-        self.width = width
-        self.height = height
-    }
-
-    /// Lays a part of the page where it belongs, from the `top`th row of pixels on. The page is a
-    /// little larger than the picture, so that its last pixels are whole ones: what is over is cut.
-    func lay(_ part: CGImage, from top: Int) -> Bool {
-        if context == nil {
-            context = CGContext(
-                data: nil, width: width, height: height, bitsPerComponent: 8,
-                bytesPerRow: width * 4,
-                space: part.colorSpace ?? CGColorSpace(name: CGColorSpace.sRGB)!,
-                bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue
-                    | CGBitmapInfo.byteOrder32Little.rawValue)
-            context?.interpolationQuality = .none
-            context?.setBlendMode(.copy)
-        }
-        guard let context else { return false }
-        context.draw(
-            part,
-            in: CGRect(
-                x: 0, y: height - top - part.height, width: part.width, height: part.height))
-        return true
-    }
-
-    func picture() -> CGImage? {
-        defer { context = nil }
-        return context?.makeImage()
     }
 }
