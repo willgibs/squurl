@@ -58,6 +58,8 @@ const until = async (what: () => boolean, ms = 10_000) => {
 };
 const pidFile = (p: number) => join(tmp, "pids", `${p}.pid`);
 const serverPid = (p: number) => Number(readFileSync(pidFile(p), "utf8").split(" ")[0]);
+/** Its pid file is there and written: a file exists before anything is in it, and pid 0 is this process's group. */
+const served = (p: number) => existsSync(pidFile(p)) && serverPid(p) > 0;
 const listening = (p: number) =>
   new Promise<boolean>((done) => {
     const s = createServer().once("error", () => done(true));
@@ -114,7 +116,7 @@ afterEach(() => {
   for (const child of started.splice(0))
     if (child.pid && alive(child.pid)) process.kill(-child.pid, "SIGKILL");
   for (const p of [port, port + 1]) {
-    if (existsSync(pidFile(p))) {
+    if (served(p)) {
       const pid = serverPid(p);
       if (alive(pid)) process.kill(pid, "SIGKILL");
     }
@@ -125,7 +127,7 @@ afterEach(() => {
 describe("site-test's servers", () => {
   it("are all stopped when a run is stopped part way, and the next run starts", async () => {
     const first = run();
-    await until(() => existsSync(pidFile(port)) && existsSync(pidFile(port + 1)));
+    await until(() => served(port) && served(port + 1));
     const pids = [serverPid(port), serverPid(port + 1)];
 
     // A second run in the same checkout leaves the first one's servers alone.
@@ -153,7 +155,7 @@ describe("site-test's servers", () => {
 
   it("stop by themselves when the run is killed with no chance to clean up", async () => {
     const first = run();
-    await until(() => existsSync(pidFile(port)) && existsSync(pidFile(port + 1)));
+    await until(() => served(port) && served(port + 1));
     const pids = [serverPid(port), serverPid(port + 1)];
     // The script and the stand-in, not the servers: they sit in process groups of their own.
     process.kill(-(first.child.pid ?? 0), "SIGKILL");
