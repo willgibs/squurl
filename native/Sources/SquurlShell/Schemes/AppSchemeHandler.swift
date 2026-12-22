@@ -11,6 +11,8 @@ public final class AppSchemeHandler: NSObject, WKURLSchemeHandler {
     public let root: URL
     public var contentSecurityPolicy: String
     private let registry = SchemeTaskRegistry()
+    /// Only in the smoke run.
+    var times: FirstScreenTimes?
 
     public init(root: URL, contentSecurityPolicy: String = ContentSecurityPolicy.bundledInterface) {
         self.root = root
@@ -29,7 +31,9 @@ public final class AppSchemeHandler: NSObject, WKURLSchemeHandler {
         }
         let index = AppPath.resolve(ShellScheme.indexURL, root: root)
         let clientRoute = AppPath.isClientRoute(url)
+        let served = times?.file(file.lastPathComponent)
         Task {
+            defer { served?() }
             var target = file
             if await SchemeFileIO.info(file) == nil {
                 guard clientRoute, let index, await SchemeFileIO.info(index) != nil else {

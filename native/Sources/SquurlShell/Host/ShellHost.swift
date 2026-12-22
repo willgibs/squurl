@@ -28,6 +28,8 @@ public final class ShellHost: NSObject {
     private var quitting = false
     private var samplerWaiters: [CheckedContinuation<Void, Never>] = []
     private var frameProbe: FrameProbe?
+    /// Where the time to the first screen went: the smoke run's, set before `start`.
+    var times: FirstScreenTimes?
     private var loadWaiters: [CheckedContinuation<Bool, Never>] = []
     private(set) var lastLoadError: String?
     /// Page loads committed so far (the first load and every reload). For the smoke check.
@@ -110,6 +112,7 @@ public final class ShellHost: NSObject {
         if let dev = configuration.devServerURL {
             log.notice("loading the interface from the dev server \(dev, privacy: .public)")
         }
+        times?.load()
         webView.load(URLRequest(url: startURL))
         startRevealLimit()
         if configuration.windowOffScreen {
@@ -196,8 +199,10 @@ public final class ShellHost: NSObject {
 
     private func makeWebConfiguration() -> WKWebViewConfiguration {
         let config = WKWebViewConfiguration()
-        config.setURLSchemeHandler(
-            AppSchemeHandler(root: configuration.interfaceRoot), forURLScheme: ShellScheme.app)
+        let files = AppSchemeHandler(root: configuration.interfaceRoot)
+        files.times = times
+        bridge.times = times
+        config.setURLSchemeHandler(files, forURLScheme: ShellScheme.app)
         config.setURLSchemeHandler(
             MediaSchemeHandler(resolver: configuration.mediaResolver),
             forURLScheme: ShellScheme.media)
