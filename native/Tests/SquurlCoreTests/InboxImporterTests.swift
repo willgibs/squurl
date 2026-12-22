@@ -24,11 +24,14 @@ private func limits() -> Spool.Limits {
 /// timer unless asked: tests drive scans themselves.
 private func importer(
     _ h: Harness, root: URL? = nil, watch: Bool = false, concurrency: Int = 2,
-    paired: Flag? = nil, beforeCommand: (@Sendable (String) async -> Void)? = nil
+    paired: Flag? = nil, rescan: Duration = .seconds(3600),
+    beforeCommand: (@Sendable (String) async -> Void)? = nil,
+    now: @escaping @Sendable () -> Date = { Date() }
 ) -> InboxImporter {
     var configuration = InboxImporter.Configuration()
     configuration.watch = watch
-    configuration.rescanInterval = .seconds(3600)
+    configuration.rescanInterval = rescan
+    configuration.now = now
     configuration.concurrency = concurrency
     configuration.beforeCommand = beforeCommand
     let spool = Spool(root: root ?? h.dir.url.appending(path: "Inbox"), limits: limits())
@@ -355,6 +358,43 @@ private final class Signal: Sendable {
             try await Task.sleep(for: .milliseconds(20))
         }
         #expect(try await itemCount(app) == 1)
+        await h.core.stop()
+    }
+
+    /// With nothing left to import nothing runs, also beside an entry only a newer Squurl can
+    /// take. An importer that cannot watch `new/` keeps looking.
+    @Test(arguments: [true, false])
+    func itScansAgainOnlyWhileSomethingIsLeftOrUnseen(watched: Bool) async throws {
+        let h = try Harness()
+        let scans = Doings()
+        let inbox = importer(
+            h, watch: watched, rescan: .milliseconds(50),
+            now: {
+                scans.note()
+                return Date()
+            })
+        let newer = try inbox.spool.write(noteDraft("from a newer Squurl"))
+        let file = inbox.spool.root.appending(path: "new/\(newer)/entry.json")
+        try String(contentsOf: file, encoding: .utf8)
+            .replacingOccurrences(of: #""spool":1"#, with: #""spool":2"#)
+            .write(to: file, atomically: true, encoding: .utf8)
+        _ = try inbox.spool.write(noteDraft("waiting"))
+        try await inbox.start()
+        let app = try await h.session()
+        let deadline = ContinuousClock.now + .seconds(60)
+        while try await itemCount(app) == 0, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        if watched {
+            #expect(try await scans.cease(for: .seconds(1)))
+        } else {
+            let enough = scans.count + 3
+            while scans.count < enough, ContinuousClock.now < deadline {
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            #expect(scans.count >= enough)
+        }
+        #expect(names(inbox.spool, "new") == [newer])
         await h.core.stop()
     }
 

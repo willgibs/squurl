@@ -1,3 +1,4 @@
+import CoreServices
 import Foundation
 import SquurlModels
 import Synchronization
@@ -342,6 +343,92 @@ private func settle(_ watcher: FolderWatcher, _ w: World) async {
         try put(drop, ".IMG_0001.heic.icloud", Data())
         await settle(watcher, w)
         #expect(w.downloads.withLock { $0 } == ["IMG_0001.heic", "IMG_0001.heic"])
+    }
+
+    /// The watcher as the app runs it: a pass follows what happens in the folder, a file written in
+    /// place included. While nothing happens there is none, unless the folder is gone, which only
+    /// looking can tell the end of.
+    @Test func aPassComesOnlyWhenSomethingHappensOrTheFolderIsGone() async throws {
+        let h = try Harness()
+        let drop = try folder(h)
+        let passes = Doings()
+        var c = FolderWatcher.Configuration(
+            stateFile: h.dir.url.appending(path: "watch-state.json"))
+        c.rescanInterval = .milliseconds(100)
+        c.still = 0.3
+        // Asked once for each folder a pass can read.
+        c.now = {
+            passes.note()
+            return Date()
+        }
+        let watcher = FolderWatcher(core: h.core, configuration: c, arrived: { _ in })
+        await watcher.watch([spec(drop)])
+        watcher.start()
+        func waitForTotal(_ wanted: Int) async throws {
+            let end = ContinuousClock.now + .seconds(60)
+            while try await total(h) != wanted, ContinuousClock.now < end {
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            #expect(try await total(h) == wanted)
+        }
+        try put(drop, "new.png", Pictures.png(bands: [(0x336699, 1)]))
+        try await waitForTotal(1)
+        #expect(try await passes.cease(for: .seconds(1)))
+
+        // In place: the same file, its name untouched.
+        let file = try FileHandle(forWritingTo: drop.appending(path: "new.png"))
+        try file.truncate(atOffset: 0)
+        try file.write(contentsOf: Pictures.png(width: 90, bands: [(0x996633, 1)]))
+        try file.close()
+        try await waitForTotal(2)
+        #expect(try await passes.cease(for: .seconds(1)))
+
+        let aside = h.dir.url.appending(path: "Aside")
+        try FileManager.default.moveItem(at: drop, to: aside)
+        try await Task.sleep(for: .milliseconds(500))
+        try FileManager.default.moveItem(at: aside, to: drop)
+        try put(drop, "back.png", Pictures.png(width: 80, bands: [(0x339966, 1)]))
+        try await waitForTotal(3)
+        #expect(try await passes.cease(for: .seconds(1)))
+        await h.core.stop()
+    }
+
+    @Test func whatHappensInAFolderInsideIsNoneOfItsBusiness() {
+        func concerns(_ path: String, _ flag: Int = kFSEventStreamEventFlagItemCreated) -> Bool {
+            FolderWatcher.concerns(
+                FolderEvents.Change(path: path, flags: FSEventStreamEventFlags(flag)), "/a/Drop")
+        }
+        #expect(concerns("/a/Drop/new.png") && concerns("/a/Drop") && concerns("/a/Drop/inner"))
+        #expect(!concerns("/a/Drop/inner/deep.png"))
+        #expect(concerns("/private/a/Drop/new.png"))
+        #expect(concerns("/a/Drop/inner", kFSEventStreamEventFlagMustScanSubDirs))
+        #expect(concerns("/a", kFSEventStreamEventFlagRootChanged))
+    }
+
+    /// Sixty times an hour for days, the file would be written with what it holds already.
+    @Test func theStateFileIsWrittenOnlyWhenItWouldChange() async throws {
+        let h = try Harness()
+        let w = World()
+        let drop = try folder(h)
+        let watcher = watcher(h, w)
+        let file = h.dir.url.appending(path: "watch-state.json")
+        await watcher.watch([])
+        await watcher.scan()
+        #expect(!FileManager.default.fileExists(atPath: file.path), "no folder, nothing to keep")
+        // Each write is a new file renamed into place.
+        func written() throws -> UInt64 {
+            var info = Darwin.stat()
+            try #require(lstat(file.path, &info) == 0)
+            return info.st_ino
+        }
+        await watcher.watch([spec(drop)])
+        let first = try written()
+        await settle(watcher, w)
+        #expect(try written() == first)
+        try put(drop, "new.png", Pictures.png(bands: [(0x336699, 1)]))
+        await settle(watcher, w)
+        #expect(try written() != first)
+        #expect(try String(contentsOf: file, encoding: .utf8).contains("new.png"))
     }
 
     @Test func aNewerStateFileIsLeftUntouchedAndNothingIsWatched() async throws {

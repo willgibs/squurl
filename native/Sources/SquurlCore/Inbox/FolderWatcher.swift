@@ -1,5 +1,5 @@
+import CoreServices
 import Darwin
-import Dispatch
 import Foundation
 import SquurlModels
 import Synchronization
@@ -13,6 +13,11 @@ import Synchronization
 /// `watch-state.json`, so nothing is added twice and a failed file is not tried again until it
 /// changes. `trash` moves a file to the Trash only once the library holds its copy, safely
 /// (`LibraryStore.safelyHolds`); any other file stays where the person put it.
+///
+/// A pass follows a change in a folder, and each pass says whether another has to follow it
+/// unasked: soon for a file still growing, in a minute for what no change will tell of (a folder
+/// that is not there, a drive on another Mac, a file the library could not take). Else nothing
+/// runs until something changes.
 public final class FolderWatcher: Sendable {
     /// A folder to watch, as the service's list gives it.
     public struct Folder: Sendable, Hashable {
@@ -41,10 +46,11 @@ public final class FolderWatcher: Sendable {
     public struct Configuration: Sendable {
         /// `watch-state.json` (in `Inbox/`).
         public var stateFile: URL
+        /// How long until the next pass while something is left that no change will tell of.
         public var rescanInterval: Duration = .seconds(60)
         /// How long a file's size and date must stay unchanged before it is read.
         public var still: TimeInterval = 2
-        /// Watch the folders for changes (kqueue); else only the rescans find arrivals.
+        /// Watch the folders for changes (FSEvents); else only the rescans find arrivals.
         public var watch = true
         public var now: @Sendable () -> Date = { Date() }
         /// Moves a file to the Mac's Trash. Tests pass a closure that records.
@@ -90,6 +96,8 @@ public final class FolderWatcher: Sendable {
     static let linkKinds: Set<String> = ["webloc", "url", "txt"]
     static let maxLinkFileBytes = 4096
     static let batch = 200
+    /// How long a file asked of iCloud Drive is looked for every few seconds.
+    static let downloadPatience: TimeInterval = 60
 
     let core: Core
     let configuration: Configuration
@@ -105,15 +113,19 @@ public final class FolderWatcher: Sendable {
         var removed: [String: Place] = [:]
         /// Files waiting to be still: (as seen, since when).
         var growing: [String: [String: (Seen, Date)]] = [:]
+        /// Files iCloud Drive was asked to download, and since when.
+        var asked: [String: [String: Date]] = [:]
+        /// What the state file holds; nil until it was read or written.
+        var saved: [String: Place]?
         /// A newer Squurl wrote the state file: it is left untouched and nothing is watched.
         var newer = false
         var started = false
         var stopped = false
         var kick: AsyncStream<Void>.Continuation?
         var loop: Task<Void, Never>?
-        var ticker: Task<Void, Never>?
+        /// The next pass, when one has to come unasked.
         var nudge: Task<Void, Never>?
-        var sources: [String: (node: [UInt64], source: any DispatchSourceFileSystemObject)] = [:]
+        var watches: [String: (node: [UInt64], events: FolderEvents)] = [:]
         var service: UUID?
     }
 
@@ -128,7 +140,7 @@ public final class FolderWatcher: Sendable {
         self.log = log
         var initial = State()
         switch Self.load(configuration.stateFile) {
-        case .places(let places): initial.places = places
+        case .places(let places): (initial.places, initial.saved) = (places, places)
         case .newer:
             initial.newer = true
             log("watch-state.json was written by a newer Squurl; no folder is watched")
@@ -150,22 +162,13 @@ public final class FolderWatcher: Sendable {
         }
         guard begin else { return }
         let token = core.services.add { [weak self] in await self?.stop() }
-        let interval = configuration.rescanInterval
         let loop = Task { [weak self] in
             for await _ in stream {
                 guard let self else { return }
                 await self.scan()
             }
         }
-        let ticker = Task {
-            while !Task.isCancelled {
-                try? await Task.sleep(for: interval)
-                kick.yield()
-            }
-        }
-        state.withLock { s in
-            (s.service, s.loop, s.ticker) = (token, loop, ticker)
-        }
+        state.withLock { s in (s.service, s.loop) = (token, loop) }
         kick.yield()
     }
 
@@ -174,13 +177,12 @@ public final class FolderWatcher: Sendable {
         let (loop, service, closing) = state.withLock { s in
             s.stopped = true
             s.kick?.finish()
-            s.ticker?.cancel()
             s.nudge?.cancel()
-            defer { (s.kick, s.loop, s.ticker, s.nudge, s.sources) = (nil, nil, nil, nil, [:]) }
-            return (s.loop, s.service, s.sources.values.map(\.source))
+            defer { (s.kick, s.loop, s.nudge, s.watches) = (nil, nil, nil, [:]) }
+            return (s.loop, s.service, s.watches.values.map(\.events))
         }
         if let service { core.services.remove(service) }
-        for source in closing { source.cancel() }
+        for events in closing { events.stop() }
         await loop?.value
         await gate.acquire()
         gate.release()
@@ -189,9 +191,7 @@ public final class FolderWatcher: Sendable {
     deinit {
         state.withLock { s in
             s.kick?.finish()
-            s.ticker?.cancel()
             s.nudge?.cancel()
-            for entry in s.sources.values { entry.source.cancel() }
         }
     }
 
@@ -207,6 +207,7 @@ public final class FolderWatcher: Sendable {
                 s.removed[id] = place
                 s.places[id] = nil
                 s.growing[id] = nil
+                s.asked[id] = nil
             }
             for folder in folders {
                 if s.places[folder.id] == nil, let back = s.removed.removeValue(forKey: folder.id) {
@@ -268,35 +269,51 @@ public final class FolderWatcher: Sendable {
 
     // MARK: A pass
 
+    /// Why another pass has to follow this one unasked, the most pressing last.
+    private enum Again: Int, Comparable {
+        case no, inAWhile, soon
+        static func < (a: Self, b: Self) -> Bool { a.rawValue < b.rawValue }
+    }
+
     /// One pass over every folder: files still for long enough are added, batch by batch.
     public func scan() async {
         await gate.acquire()
         defer { gate.release() }
         let (folders, stopped) = state.withLock { s in (s.newer ? [] : s.folders, s.stopped) }
         guard !stopped else { return }
-        var waiting = false
+        dropWatches(notOf: folders)
+        var again = Again.no
         for folder in folders {
             if state.withLock({ $0.stopped }) { return }
-            rearm(folder)
-            let ready = look(at: folder, waiting: &waiting)
+            // Before the look: what changes after it is told.
+            if !rearm(folder) { again = max(again, .inAWhile) }
+            let ready = look(at: folder, &again)
             var start = 0
             while start < ready.count {
                 let batch = Array(ready[start..<min(start + Self.batch, ready.count)])
                 start += Self.batch
                 if !(await add(batch, from: folder)) { break }
             }
+            // The library did not take them now: they are still new.
+            let left = state.withLock { s in
+                ready.contains { s.places[folder.id]?.files[$0.0]?.same($0.1) != true }
+            }
+            if left { again = max(again, .inAWhile) }
         }
         save()
-        if waiting { nudge() }
+        follow(again)
     }
 
     /// The files at the top level that are new or changed and have been still for long enough.
-    private func look(at folder: Folder, waiting: inout Bool) -> [(String, Seen)] {
+    private func look(at folder: Folder, _ again: inout Again) -> [(String, Seen)] {
         var info = Darwin.stat()
         // Missing or denied: the list says so; nothing is forgotten.
         guard lstat(folder.path, &info) == 0, info.st_mode & S_IFMT == S_IFDIR,
             let names = Self.names(folder.path)
-        else { return [] }
+        else {
+            again = max(again, .inAWhile)
+            return []
+        }
         let now = configuration.now()
         let present = Set(names)
         var ready: [(String, Seen)] = []
@@ -310,6 +327,7 @@ public final class FolderWatcher: Sendable {
                 return
             }
             var growing = s.growing[folder.id] ?? [:]
+            var asked: [String: Date] = [:]
             // A file that went is forgotten, so it is new again if it comes back.
             place.files = place.files.filter { present.contains($0.key) }
             growing = growing.filter { present.contains($0.key) }
@@ -321,6 +339,7 @@ public final class FolderWatcher: Sendable {
                         if Self.takes(real) {
                             configuration.download(
                                 URL(filePath: folder.path).appending(path: real))
+                            again = max(again, .inAWhile)
                         }
                     }
                     continue
@@ -329,7 +348,11 @@ public final class FolderWatcher: Sendable {
                 if let known = place.files[name], known.same(seen) { continue }
                 if Self.isPlaceholder(folder.path + "/" + name) {
                     configuration.download(URL(filePath: folder.path).appending(path: name))
-                    waiting = true
+                    // It mostly comes within seconds, but without a network not for days.
+                    let since = s.asked[folder.id]?[name] ?? now
+                    asked[name] = since
+                    let late = now.timeIntervalSince(since) >= Self.downloadPatience
+                    again = max(again, late ? .inAWhile : .soon)
                     continue
                 }
                 if let (before, since) = growing[name], before.same(seen),
@@ -338,11 +361,12 @@ public final class FolderWatcher: Sendable {
                     ready.append((name, seen))
                 } else {
                     if growing[name]?.0.same(seen) != true { growing[name] = (seen, now) }
-                    waiting = true
+                    again = .soon
                 }
             }
             s.places[folder.id] = place
             s.growing[folder.id] = growing
+            s.asked[folder.id] = asked
         }
         return ready
     }
@@ -614,49 +638,72 @@ public final class FolderWatcher: Sendable {
 
     // MARK: Watching
 
-    /// Watches the folder with kqueue, or moves the watch when the folder at the path is no
-    /// longer the one watched. Without a watch the rescans still find everything.
-    private func rearm(_ folder: Folder) {
-        guard configuration.watch else { return }
+    /// Watches the folder, or watches anew when the folder at the path is no longer the one
+    /// watched. False when a change may go untold: the watch has only begun, the folder is not
+    /// there or cannot be read, or it lies on another machine, which others change too.
+    private func rearm(_ folder: Folder) -> Bool {
+        guard configuration.watch else { return false }
         var info = Darwin.stat()
-        guard lstat(folder.path, &info) == 0, info.st_mode & S_IFMT == S_IFDIR else { return }
+        guard lstat(folder.path, &info) == 0, info.st_mode & S_IFMT == S_IFDIR,
+            access(folder.path, R_OK) == 0
+        else {
+            state.withLock { $0.watches.removeValue(forKey: folder.id) }?.events.stop()
+            return false
+        }
         let node = [UInt64(UInt32(bitPattern: info.st_dev)), UInt64(info.st_ino)]
-        let (current, kick) = state.withLock { ($0.sources[folder.id]?.node, $0.kick) }
-        guard let kick, current != node else { return }
-        let fd = Darwin.open(folder.path, O_EVTONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
-        guard fd >= 0 else { return }
-        let source = DispatchSource.makeFileSystemObjectSource(
-            fileDescriptor: fd, eventMask: [.write, .link, .rename, .delete, .extend],
-            queue: DispatchQueue(label: "squurl.watch"))
-        source.setEventHandler { kick.yield() }
-        source.setCancelHandler { Darwin.close(fd) }
-        source.activate()
-        let replaced = state.withLock { s -> (any DispatchSourceFileSystemObject)? in
-            guard !s.stopped, s.folders.contains(where: { $0.id == folder.id }) else {
-                return source
+        let (current, kick) = state.withLock { ($0.watches[folder.id]?.node, $0.kick) }
+        guard let kick else { return false }
+        if current != node {
+            let top = FolderEvents.resolved(folder.path)
+            let events = FolderEvents(folder.path) { changes in
+                if changes.contains(where: { Self.concerns($0, top) }) { kick.yield() }
             }
-            defer { s.sources[folder.id] = (node, source) }
-            return s.sources[folder.id]?.source
+            guard let events else { return false }
+            let replaced = state.withLock { s -> FolderEvents? in
+                guard !s.stopped else { return events }
+                defer { s.watches[folder.id] = (node, events) }
+                return s.watches[folder.id]?.events
+            }
+            replaced?.stop()
+            return false
         }
-        replaced?.cancel()
-        // Folders no longer listed lose their watch.
-        let gone = state.withLock { s -> [any DispatchSourceFileSystemObject] in
-            let listed = Set(s.folders.map(\.id))
-            let ids = s.sources.keys.filter { !listed.contains($0) }
-            return ids.compactMap { s.sources.removeValue(forKey: $0)?.source }
-        }
-        for source in gone { source.cancel() }
+        var volume = statfs()
+        return statfs(folder.path, &volume) == 0 && volume.f_flags & UInt32(MNT_LOCAL) != 0
     }
 
-    /// A pass soon, for files still growing.
-    private func nudge() {
-        let wait = configuration.still
+    /// Whether a change is about the folder itself or a file directly in it, the only ones looked
+    /// at: what goes on in the folders inside `top` is none of its business. A path that does not
+    /// read as one inside may be the same place written otherwise, and is worth a look.
+    static func concerns(_ change: FolderEvents.Change, _ top: String) -> Bool {
+        guard !change.losesTrack, change.path.hasPrefix(top + "/") else { return true }
+        return !change.path.dropFirst(top.count + 1).contains("/")
+    }
+
+    /// Folders no longer listed lose their watch.
+    private func dropWatches(notOf folders: [Folder]) {
+        let listed = Set(folders.map(\.id))
+        let gone = state.withLock { s in
+            s.watches.keys.filter { !listed.contains($0) }
+                .compactMap { s.watches.removeValue(forKey: $0)?.events }
+        }
+        for events in gone { events.stop() }
+    }
+
+    /// Plans the pass after this one, if one has to come unasked, in place of any planned before.
+    private func follow(_ again: Again) {
+        let wait: Duration? =
+            switch again {
+            case .no: nil
+            case .inAWhile: configuration.rescanInterval
+            case .soon: .seconds(configuration.still)
+            }
         state.withLock { s in
-            guard s.nudge == nil, let kick = s.kick, !s.stopped else { return }
-            s.nudge = Task { [weak self] in
-                try? await Task.sleep(for: .seconds(wait))
-                self?.state.withLock { $0.nudge = nil }
-                kick.yield()
+            s.nudge?.cancel()
+            s.nudge = nil
+            guard let wait, let kick = s.kick, !s.stopped else { return }
+            s.nudge = Task {
+                try? await Task.sleep(for: wait)
+                if !Task.isCancelled { kick.yield() }
             }
         }
     }
@@ -691,10 +738,11 @@ public final class FolderWatcher: Sendable {
         return .places(stored.folders)
     }
 
-    /// Writes the state file whole: a new 0600 file renamed into place.
+    /// Writes the state file whole, a new 0600 file renamed into place, when it does not hold
+    /// what was seen already.
     private func save() {
-        let (places, newer) = state.withLock { ($0.places, $0.newer) }
-        guard !newer else { return }
+        let (places, saved, newer) = state.withLock { ($0.places, $0.saved, $0.newer) }
+        guard !newer, places != saved else { return }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         guard let data = try? encoder.encode(Stored(v: Self.version, folders: places)) else {
@@ -715,6 +763,7 @@ public final class FolderWatcher: Sendable {
             log("watch-state.json cannot be written")
             return
         }
+        state.withLock { $0.saved = places }
     }
 }
 
