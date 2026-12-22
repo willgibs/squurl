@@ -55,4 +55,29 @@ actor Gate {
         for task in held { #expect(await task.value == "1") }
         #expect(await bridge.handle(body).0 as? String == "1")
     }
+
+    /// Two quick choices keep the later one: messages are begun in the order they came.
+    @Test func beginsMessagesInTheOrderTheyCame() async {
+        @MainActor final class Seen {
+            var begun: [String] = []
+            var answered = 0
+        }
+        let seen = Seen()
+        let bridge = ShellBridge(commandHandler: { _, _ in "1" }, isAllowedOrigin: { _ in true })
+        bridge.register("shell.note") { payload in
+            seen.begun.append(payload)
+            return "{}"
+        }
+        let sent = (0..<200).map { "\($0)" }
+        await withCheckedContinuation { (all: CheckedContinuation<Void, Never>) in
+            for payload in sent {
+                bridge.take(["v": 1, "cmd": "shell.note", "payload": payload]) { _, error in
+                    #expect(error == nil)
+                    seen.answered += 1
+                    if seen.answered == sent.count { all.resume() }
+                }
+            }
+        }
+        #expect(seen.begun == sent)
+    }
 }

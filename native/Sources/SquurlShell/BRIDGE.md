@@ -42,7 +42,7 @@ The interface talks to the real core through one command and one event, carrying
 - Default: `~/Pictures/Squurl/Main.squurllibrary`, created (with its folders) when missing.
 - Override for tests and development: `--library <path>` or `SQUURL_LIBRARY=<path>` (the argument wins). The smoke check always uses a temporary library; nothing automated may use the default one.
 - Demo switch: `--sample-library` or `SQUURL_SAMPLE_LIBRARY=1` opens no library; `shell.info` reports `sampleLibrary: true` and the page runs the bundled sample library, marked as such. Without the switch the page never shows sample data.
-- Requests may run in parallel; each promise settles exactly once. At most 256 may be unanswered at a time; beyond that a request rejects at once with `busy`. A request made while a native menu is open settles after the menu closes.
+- Requests are begun in the order they were sent and may then run in parallel; each promise settles exactly once. Of two `shell.setPreference` sent at once the later is the one kept. At most 256 may be unanswered at a time; beyond that a request rejects at once with `busy`. A request made while a native menu is open settles after the menu closes.
 - Only the interface's main frame may call the bridge: `squurl-app://app`, or `http://localhost:5173` in a Debug build run with `SQUURL_UI_DEV=1`. Anything else is rejected with `forbidden`.
 
 ### Errors
