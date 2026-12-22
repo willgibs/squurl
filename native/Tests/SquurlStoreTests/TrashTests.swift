@@ -211,6 +211,180 @@ import Testing
         #expect(record.kind == "trash.expire" && record.clientID == store.appClientID)
     }
 
+    /// A thing that goes to the Trash and comes back by a command, each an activity.
+    private enum Kind: String, CaseIterable { case item, board }
+
+    private struct Binned {
+        let store: LibraryStore
+        let item: ItemID
+        let board: BoardID
+        let kind: Kind
+
+        func put(inTrash: Bool, _ context: MutationContext? = nil) async throws -> ActivityID {
+            switch kind {
+            case .item where inTrash: try await store.trash([item], context: context)
+            case .item: try await store.restore([item], context: context)
+            case .board:
+                _ = try await store.setBoards([board], trashed: inTrash, context: context)
+            }
+            return try #require(try await store.activity(limit: 1).first?.id)
+        }
+
+        /// When it was put in the Trash; nil when it is not there.
+        func since() async throws -> Date? {
+            let (table, id) =
+                kind == .item ? ("items", item.rawValue) : ("boards", board.rawValue)
+            return try await store.pool.read { db in
+                let row = try #require(
+                    try Row.fetchOne(
+                        db, sql: "SELECT trashed_at FROM \(table) WHERE id = ?", arguments: [id]))
+                return (row["trashed_at"] as Int64?).map(Date.init(millis:))
+            }
+        }
+    }
+
+    private func binned(_ dir: TempDir, _ clock: TestClock, _ kind: Kind) async throws -> Binned {
+        let store = try makeStore(dir, clock: clock)
+        return Binned(
+            store: store, item: try await picture(store, dir, seed: 1),
+            board: try await store.createBoard { _ in ("Wall", ()) }.change.id, kind: kind)
+    }
+
+    /// Trashed on day 0, restored on day 25, the restore undone on day 29: a person expects it to
+    /// be there for thirty days from then, not to be gone on day 30.
+    @Test(arguments: Kind.allCases)
+    private func whatAnUndoPutsBackInTheTrashHasThirtyDaysThere(kind: Kind) async throws {
+        let dir = try TempDir()
+        let clock = TestClock()
+        let thing = try await binned(dir, clock, kind)
+        func expired() throws -> Int {
+            let outcome = try thing.store.expire()
+            return outcome.deleted + outcome.deletedBoards
+        }
+        _ = try await thing.put(inTrash: true)
+        clock.advance(25 * day)
+        let restored = try await thing.put(inTrash: false)
+        clock.advance(4 * day)
+        let undo = try #require(try await thing.store.undo(restored))
+        clock.advance(2 * day)
+        try #require(try expired() == 0)
+        // A redo of the trash starts them again too.
+        let out = try #require(try await thing.store.undo(undo))
+        #expect(try await thing.since() == nil)
+        clock.advance(20 * day)
+        try await thing.store.undo(out)
+        clock.advance(30 * day - 60)
+        #expect(try expired() == 0)
+        clock.advance(120)
+        #expect(try expired() == 1)
+    }
+
+    /// The date an undo wrote is no change since: everything done before it can still be undone and
+    /// redone, in any order that worked when undos put the old date back.
+    @Test(arguments: Kind.allCases)
+    private func theDateAnUndoWroteStopsNoOtherUndo(kind: Kind) async throws {
+        let dir = try TempDir()
+        let clock = TestClock()
+        let thing = try await binned(dir, clock, kind)
+        func undo(_ activity: ActivityID, leavesItInTrash: Bool) async throws -> ActivityID {
+            clock.advance(60)
+            let undo = try #require(try await thing.store.undo(activity))
+            let since = try await thing.since()
+            #expect((since != nil) == leavesItInTrash)
+            // The date is the undo's own.
+            if leavesItInTrash {
+                #expect(since == (try await thing.store.activity(limit: 1).first?.at))
+            }
+            return undo
+        }
+        let trashed = try await thing.put(inTrash: true)
+        clock.advance(60)
+        let restored = try await thing.put(inTrash: false)
+        let first = try await undo(restored, leavesItInTrash: true)
+        clock.advance(60)
+        let again = try await thing.put(inTrash: false)
+        _ = try await undo(again, leavesItInTrash: true)
+        // Two undos later it is in the Trash as `trashed` left it.
+        let second = try await undo(trashed, leavesItInTrash: false)
+        let third = try await undo(second, leavesItInTrash: true)
+        let fourth = try await undo(first, leavesItInTrash: false)
+        _ = try await undo(fourth, leavesItInTrash: true)
+        _ = try await undo(third, leavesItInTrash: false)
+
+        // Undone and made again by two ways round: the date there and the one it was left with are
+        // both an undo's, and both of the same trashing.
+        let start = try await thing.put(inTrash: true)
+        let out = try await undo(start, leavesItInTrash: false)
+        let back = try await undo(out, leavesItInTrash: true)
+        let outAgain = try await undo(start, leavesItInTrash: false)
+        let backAgain = try await undo(outAgain, leavesItInTrash: true)
+        _ = try await undo(back, leavesItInTrash: false)
+        _ = try await undo(out, leavesItInTrash: true)
+        _ = try await undo(backAgain, leavesItInTrash: false)
+
+        // Trashed twice by hand: what is there is the second, however often that was undone.
+        let one = try await thing.put(inTrash: true)
+        clock.advance(60)
+        _ = try await thing.put(inTrash: false)
+        clock.advance(60)
+        let two = try await thing.put(inTrash: true)
+        await #expect(throws: StoreError.self) { try await thing.store.undo(one) }
+        clock.advance(60)
+        let last = try await thing.put(inTrash: false)
+        _ = try await undo(last, leavesItInTrash: true)
+        await #expect(throws: StoreError.self) { try await thing.store.undo(one) }
+        #expect(try await thing.since() != nil)
+        _ = try await undo(two, leavesItInTrash: false)
+    }
+
+    /// One batch that trashed, restored and trashed again, undone and redone whole.
+    @Test(arguments: Kind.allCases)
+    private func aBatchThroughTheTrashIsUndoneAndRedoneWhole(kind: Kind) async throws {
+        let dir = try TempDir()
+        let clock = TestClock()
+        let thing = try await binned(dir, clock, kind)
+        let context = MutationContext(client: thing.store.appClientID)
+        for inTrash in [true, false, true] {
+            _ = try await thing.put(inTrash: inTrash, context)
+            clock.advance(60)
+        }
+        var batch = context.batch
+        for inTrash in [false, true, false, true] {
+            clock.advance(day)
+            let undo = MutationContext(client: thing.store.appClientID)
+            _ = try await thing.store.undo(batch: batch, context: undo)
+            batch = undo.batch
+            #expect((try await thing.since() != nil) == inTrash)
+        }
+    }
+
+    /// An add can be undone while its item is in the Trash, and made again long after.
+    @Test func anItemAddedAgainIntoTheTrashHasThirtyDaysThere() async throws {
+        let dir = try TempDir()
+        let clock = TestClock()
+        let store = try makeStore(dir, clock: clock)
+        let id = try await picture(store, dir, seed: 1)
+        let added = try #require(try await store.activity(limit: 1).first?.id)
+        clock.advance(day)
+        try await store.trash([id])
+        let trashed = try #require(try await store.activity(limit: 1).first?.id)
+        let undo = try #require(try await store.undo(added))
+        clock.advance(20 * day)
+        let redo = try #require(try await store.undo(undo))
+        #expect(try await store.items([id]).first?.trashedAt == clock.now)
+        clock.advance(9 * day)
+        try store.expire()
+        #expect(try await store.items([id]).count == 1)
+        // What the redo brought back is still what it brought back once the trash was undone and
+        // made again.
+        let out = try #require(try await store.undo(trashed))
+        #expect(try await store.items([id]).first?.trashedAt == nil)
+        clock.advance(60)
+        try await store.undo(out)
+        try await store.undo(redo)
+        #expect(try await store.items([id]).isEmpty)
+    }
+
     @Test func anActivityAndAnUndoOfItAsOldAreBothRemovedAfterThirtyDays() async throws {
         let dir = try TempDir()
         let clock = TestClock()

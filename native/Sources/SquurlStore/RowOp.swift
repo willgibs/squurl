@@ -164,6 +164,8 @@ struct WriteTx {
     var answersWithBoards = false
     /// The activity's sentence (`ActivitySentence`), set by the body that makes the change.
     var summary: String?
+    /// During an undo: tells a date an undo wrote in the Trash from one of something trashed anew.
+    var trashDates = TrashDates()
 
     init(db: Database, activityID: ActivityID, client: ClientID, now: Int64) {
         self.db = db
@@ -266,7 +268,9 @@ struct WriteTx {
         if checkExpectations, try fetchRow(table, key: key) != nil {
             throw StoreError.undoConflict("\(table) row already exists")
         }
-        let values = checkExpectations ? try withoutGoneFrame(table, values, in: values) : values
+        let values =
+            checkExpectations
+            ? renewed(try withoutGoneFrame(table, values, in: values), in: [:]) : values
         if table == "board_nodes" {
             try noteThing(key, on: values["board_id"], existed: false, edited: true)
         }
@@ -313,9 +317,12 @@ struct WriteTx {
         if checkExpectations {
             for (column, value) in expect where !Self.same(before[column] ?? .null, value) {
                 if try Self.wasCleared(db, table, column, of: before, from: value) { continue }
+                if try trashDates.onlyRenewed(db, table, column, of: before, from: value) {
+                    continue
+                }
                 throw StoreError.undoConflict("\(table).\(column) changed since")
             }
-            values = try withoutGoneFrame(table, values, in: before)
+            values = renewed(try withoutGoneFrame(table, values, in: before), in: before)
         }
         let changed = values.filter { !Self.same(before[$0.key] ?? .null, $0.value) }
         guard !changed.isEmpty else { return }
@@ -514,6 +521,17 @@ struct WriteTx {
         else { return values }
         var values = values
         values["parent_id"] = .null
+        return values
+    }
+
+    /// `values` as an undo writes them: what it puts back in the Trash starts its thirty days there
+    /// again. With the date it had before, a restore undone late would be followed within a day by
+    /// the item's deletion forever.
+    private func renewed(_ values: SQLRow, in row: SQLRow) -> SQLRow {
+        guard (values["trashed_at"] ?? .null) != .null, (row["trashed_at"] ?? .null) == .null
+        else { return values }
+        var values = values
+        values["trashed_at"] = .int(now)
         return values
     }
 

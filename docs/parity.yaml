@@ -139,6 +139,7 @@ features:
       - packages/api/conformance/scenarios/46-undo-batch-after-undone.yaml
       - packages/api/conformance/scenarios/54-trash-expire-under-the-app.yaml
       - packages/api/conformance/scenarios/67-trashed-by.yaml
+      - packages/api/conformance/scenarios/102-trash-starts-again.yaml
       - packages/core-mock/src/trash.test.ts
       - packages/core-mock/src/who-and-twins.test.ts
       - native/Tests/SquurlCoreTests/WhoAndTwinsCoreTests.swift

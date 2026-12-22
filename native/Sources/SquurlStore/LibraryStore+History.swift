@@ -270,7 +270,7 @@ extension LibraryStore {
                     let forward = try JSONDecoder().decode(
                         [RowOp].self, from: Data((row["forward"] as String).utf8)
                     ).unpacked()
-                    try Self.checkInsertedRowsUnchanged(db, forward: forward)
+                    try Self.checkInsertedRowsUnchanged(db, forward: forward, of: target)
                     let inverse = try JSONDecoder().decode(
                         [RowOp].self, from: Data((row["inverse"] as String).utf8)
                     ).unpacked()
@@ -278,6 +278,7 @@ extension LibraryStore {
                         db: db, activityID: .generate(at: now), client: context.client,
                         now: now.millis)
                     tx.checkExpectations = true
+                    tx.trashDates = TrashDates(undoing: target)
                     if !force { tx.undoGuard = (row["client_id"], row["batch_id"]) }
                     for op in inverse.reversed() {
                         try tx.apply(Self.withDigestOfItsFile(op, db, package))
@@ -329,7 +330,9 @@ extension LibraryStore {
     /// Undoing an insert deletes the row, which must not throw away edits made since: every
     /// row the activity inserted must still hold what the activity left in it (bookkeeping
     /// columns, and what ingest owns, aside). Otherwise `undoConflict`, force or not.
-    static func checkInsertedRowsUnchanged(_ db: Database, forward: [RowOp]) throws {
+    static func checkInsertedRowsUnchanged(
+        _ db: Database, forward: [RowOp], of activity: ActivityID
+    ) throws {
         var expected: [String: (table: String, key: SQLRow, row: SQLRow)] = [:]
         func id(_ table: String, _ key: SQLRow) -> String {
             table + "\u{0}" + key.keys.sorted().map { "\($0)=\(key[$0]!)" }.joined(separator: ",")
@@ -357,6 +360,7 @@ extension LibraryStore {
             case .link, .updates: break  // Only in an inverse, and only as stored.
             }
         }
+        var trashDates = TrashDates(undoing: activity)
         let volatile: Set<String> = [
             "rev", "rid", "updated_at", "last_seen_at", "last_viewed_at", "view_count",
             "undone_by",
@@ -382,6 +386,7 @@ extension LibraryStore {
                 if WriteTx.same(now[column] ?? .null, value) { continue }
                 // A place that emptied, or a thing whose frame went, was not edited.
                 if try WriteTx.wasCleared(db, table, column, of: now, from: value) { continue }
+                if try trashDates.onlyRenewed(db, table, column, of: now, from: value) { continue }
                 throw StoreError.undoConflict("\(table).\(column) changed since")
             }
         }

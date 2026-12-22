@@ -1,0 +1,189 @@
+name: trash-starts-again
+description: >-
+  An undo or a redo that puts something back in the Trash starts its thirty days there again. The
+  new date is no change since: every undo and redo before it still works. Something trashed anew
+  is one.
+covers: [history.undo, items.trash, items.restore, boards.trash, boards.restore]
+steps:
+  - call: items.add
+    params: { inputs: [{ kind: note, text: a vase }, { kind: note, text: a lamp }] }
+    save: { vase: result.outcomes.0.id, lamp: result.outcomes.1.id }
+  - call: boards.create
+    params: { name: Wall }
+    save: { wall: result.board.id }
+  - call: items.trash
+    note: day 0
+    params: { ids: ["${vase}"] }
+  - call: boards.trash
+    params: { ids: ["${wall}"] }
+  - advanceDays: 25
+  - call: items.restore
+    params: { ids: ["${vase}"] }
+    save: { restored: result.activityId }
+  - call: boards.restore
+    params: { ids: ["${wall}"] }
+    save: { restoredWall: result.activityId }
+  - advanceDays: 4
+  - call: history.undo
+    note: day 29, back into the Trash
+    params: { target: { kind: activity, id: "${restored}" } }
+    save: { undone: result.activityIds.0 }
+  - call: history.undo
+    params: { target: { kind: activity, id: "${restoredWall}" } }
+    save: { undoneWall: result.activityIds.0 }
+  - call: items.get
+    params: { ids: ["${vase}"] }
+    expect: { result: { items: [{ trashedAt: { $type: string }, trashedBy: { $any: true } }] } }
+    save: { since: result.items.0.trashedAt }
+  - call: boards.list
+    params: { trashed: true }
+    expect: { result: { boards: [{ id: "${wall}", trashedBy: { $any: true } }] } }
+    save: { sinceWall: result.boards.0.trashedAt }
+  - advanceDays: 2
+  - call: items.get
+    note: day 31, thirty days after it was first trashed and two after it was put back
+    params: { ids: ["${vase}"] }
+    expect: { result: { items: [{ id: "${vase}", trashedAt: "${since}" }], missing: [] } }
+  - call: boards.list
+    params: { trashed: true }
+    expect: { result: { boards: [{ id: "${wall}", trashedAt: "${sinceWall}" }] } }
+  - call: history.undo
+    note: the undo recorded the date it wrote, so it can be undone in turn
+    params: { target: { kind: activity, id: "${undone}" } }
+    save: { redone: result.activityIds.0 }
+  - call: history.undo
+    params: { target: { kind: activity, id: "${undoneWall}" } }
+    save: { redoneWall: result.activityIds.0 }
+  - call: items.get
+    params: { ids: ["${vase}"] }
+    expect: { result: { items: [{ trashedAt: { $absent: true }, trashedBy: { $absent: true } }] } }
+  - call: history.undo
+    note: and that one too, which puts it in the Trash a third time
+    params: { target: { kind: activity, id: "${redone}" } }
+  - call: history.undo
+    params: { target: { kind: activity, id: "${redoneWall}" } }
+  - call: items.get
+    params: { ids: ["${vase}"] }
+    expect:
+      result: { items: [{ trashedAt: { $type: string } }] }
+  - call: items.get
+    params: { ids: ["${vase}"] }
+    expect: { result: { items: [{ trashedAt: { $not: { $eq: "${since}" } } }] } }
+  - advanceDays: 29
+  - call: items.get
+    params: { ids: ["${vase}"] }
+    expect: { result: { missing: [] } }
+  - call: boards.list
+    params: { trashed: true }
+    expect: { result: { boards: [{ id: "${wall}" }] } }
+  - advanceDays: 2
+  - call: items.get
+    note: then its thirty days are over
+    params: { ids: ["${vase}"] }
+    expect: { result: { items: [], missing: ["${vase}"] } }
+  - call: boards.list
+    params: { trashed: true }
+    expect: { result: { boards: [] } }
+  - call: items.trash
+    note: a new date is not a change since, whichever way the undos go
+    params: { ids: ["${lamp}"] }
+    save: { trashed: result.activityId }
+  - advanceDays: 1
+  - call: items.restore
+    params: { ids: ["${lamp}"] }
+    save: { restored: result.activityId }
+  - advanceDays: 1
+  - call: history.undo
+    params: { target: { kind: activity, id: "${restored}" } }
+    expect: { result: { undone: ["${restored}"] } }
+    save: { first: result.activityIds.0 }
+  - advanceDays: 1
+  - call: items.restore
+    note: twice over
+    params: { ids: ["${lamp}"] }
+    save: { restoredAgain: result.activityId }
+  - advanceDays: 1
+  - call: history.undo
+    params: { target: { kind: activity, id: "${restoredAgain}" } }
+  - advanceDays: 1
+  - call: history.undo
+    params: { target: { kind: activity, id: "${trashed}" } }
+    expect: { result: { undone: ["${trashed}"] } }
+    save: { second: result.activityIds.0 }
+  - call: items.get
+    params: { ids: ["${lamp}"] }
+    expect: { result: { items: [{ trashedAt: { $absent: true } }] } }
+  - advanceDays: 1
+  - call: history.undo
+    note: the trash made again
+    params: { target: { kind: activity, id: "${second}" } }
+    expect: { result: { undone: ["${second}"] } }
+  - advanceDays: 1
+  - call: history.undo
+    note: and the restore
+    params: { target: { kind: activity, id: "${first}" } }
+    expect: { result: { undone: ["${first}"] } }
+  - call: items.get
+    params: { ids: ["${lamp}"] }
+    expect: { result: { items: [{ trashedAt: { $absent: true } }] } }
+  - call: items.trash
+    note: undone and made again by two ways round, all of them the same trashing
+    params: { ids: ["${lamp}"] }
+    save: { start: result.activityId }
+  - advanceDays: 0.1
+  - call: history.undo
+    params: { target: { kind: activity, id: "${start}" } }
+    expect: { result: { undone: ["${start}"] } }
+    save: { out: result.activityIds.0 }
+  - advanceDays: 0.1
+  - call: history.undo
+    params: { target: { kind: activity, id: "${out}" } }
+    expect: { result: { undone: ["${out}"] } }
+    save: { back: result.activityIds.0 }
+  - advanceDays: 0.1
+  - call: history.undo
+    params: { target: { kind: activity, id: "${start}" } }
+    expect: { result: { undone: ["${start}"] } }
+    save: { outAgain: result.activityIds.0 }
+  - advanceDays: 0.1
+  - call: history.undo
+    params: { target: { kind: activity, id: "${outAgain}" } }
+    expect: { result: { undone: ["${outAgain}"] } }
+    save: { backAgain: result.activityIds.0 }
+  - advanceDays: 0.1
+  - call: history.undo
+    params: { target: { kind: activity, id: "${back}" } }
+    expect: { result: { undone: ["${back}"] } }
+  - advanceDays: 0.1
+  - call: history.undo
+    params: { target: { kind: activity, id: "${out}" } }
+    expect: { result: { undone: ["${out}"] } }
+  - advanceDays: 0.1
+  - call: history.undo
+    note: the date there and the one this left are both an undo's
+    params: { target: { kind: activity, id: "${backAgain}" } }
+    expect: { result: { undone: ["${backAgain}"] } }
+  - call: items.get
+    params: { ids: ["${lamp}"] }
+    expect: { result: { items: [{ trashedAt: { $absent: true } }] } }
+  - call: items.trash
+    note: trashed anew, restored, and that undone
+    params: { ids: ["${lamp}"] }
+    save: { anew: result.activityId }
+  - advanceDays: 1
+  - call: items.restore
+    params: { ids: ["${lamp}"] }
+    save: { restored: result.activityId }
+  - advanceDays: 1
+  - call: history.undo
+    params: { target: { kind: activity, id: "${restored}" } }
+  - call: history.undo
+    note: what is in the Trash now is what the second trash put there, not the first
+    params: { target: { kind: activity, id: "${trashed}" } }
+    expect: { error: { code: CONFLICT, details: { reason: changed_since } } }
+  - call: history.undo
+    params: { target: { kind: activity, id: "${anew}" } }
+    expect: { result: { undone: ["${anew}"] } }
+  - call: items.get
+    params: { ids: ["${lamp}"] }
+    expect: { result: { items: [{ trashedAt: { $absent: true } }] } }
