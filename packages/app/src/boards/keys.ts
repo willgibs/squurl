@@ -6,7 +6,7 @@ import { isMeta, take } from "../shell/keys.ts";
 
 export function boardKey(
   e: KeyboardEvent,
-  o: { view: BoardView | null; close(): void; undo(): void; redo(): void },
+  o: { view: BoardView | null; close(): void; undo(): void; redo(): void; tidy(): void },
 ): void {
   const { view } = o;
   const t = e.target as HTMLElement;
@@ -19,6 +19,12 @@ export function boardKey(
     e.preventDefault();
     if (e.shiftKey) o.redo();
     else o.undo();
+    return;
+  }
+  // Control T, not Command T: the letter with Control alone, whatever has the keys.
+  if (e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "t") {
+    e.preventDefault();
+    if (!e.repeat) o.tidy();
     return;
   }
   if (!view) return;

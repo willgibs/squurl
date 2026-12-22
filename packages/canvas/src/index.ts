@@ -8,6 +8,7 @@
 
 export * from "./arrow.ts";
 export type { Carried, Landing } from "./carry.ts";
+export * from "./colors.ts";
 export * from "./crop.ts";
 export * from "./edit.ts";
 export {

@@ -3,6 +3,7 @@
 // seconds and nothing is chosen, so a board shown to someone is only the board.
 import type { Board, BoardLayout } from "@squurl/api/types";
 import type { BoardView, OrderStep } from "@squurl/canvas";
+import type { ItemRecords } from "@squurl/data";
 import {
   Button,
   Glass,
@@ -29,6 +30,7 @@ export type BoardAct = (
     | "crop"
     | "colors"
     | "rename"
+    | "frame"
     | "restore"
     | "remove"
     | "duplicate"
@@ -51,6 +53,10 @@ export interface BoardControlsProps {
   act: BoardAct;
   /** Lays out what is chosen, or everything. */
   onTidy(layout: BoardLayout): void;
+  records: ItemRecords;
+  /** Which menu over the board is open. */
+  open: string | null;
+  onOpen(menu: string | null): void;
   /** The library is open beside the board. */
   library: boolean;
   onLibrary(): void;
@@ -68,15 +74,14 @@ export function BoardControls(p: BoardControlsProps): ReactElement {
     () => engine.selection,
   );
   const [renaming, setRenaming] = useState(p.naming);
-  const [open, setOpen] = useState<string | null>(null);
   const menu = (which: "name" | "zoom") => ({
-    open: open === which,
-    onOpenChange: (on: boolean) => setOpen(on ? which : null),
+    open: p.open === which,
+    onOpenChange: (on: boolean) => p.onOpen(on ? which : null),
   });
   const working =
     selection.size > 0 ||
     renaming ||
-    open !== null ||
+    p.open !== null ||
     p.menuOpen ||
     state.busy ||
     state.tool !== "select" ||
@@ -180,7 +185,14 @@ export function BoardControls(p: BoardControlsProps): ReactElement {
         </Glass>
       )}
 
-      <BoardBar view={view} act={p.act} onTidy={p.onTidy} open={open} onOpen={setOpen} />
+      <BoardBar
+        view={view}
+        records={p.records}
+        act={p.act}
+        onTidy={p.onTidy}
+        open={p.open}
+        onOpen={p.onOpen}
+      />
     </div>
   );
 }

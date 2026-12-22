@@ -433,21 +433,28 @@ body:has(.sq-board-page[data-library][data-beside]) .sq-toast-viewport {
   align-items: center;
   gap: 2px;
   height: 100%;
-  animation: sq-fade-in var(--sq-dur-hover-in) var(--sq-ease-standard) 40ms backwards;
 }
-/* What has just gone, over the middle of the glass and out of its flow. */
+/* On its way the glass may be narrower than what it holds: the middle gives way, never the ends. */
+.sq-board-bar-inside[data-morphing] {
+  overflow: clip;
+}
+.sq-board-bar-inside[data-morphing] > [data-middle] {
+  flex: 0 1 auto;
+  justify-content: center;
+  min-width: 0;
+  overflow: clip;
+}
+/* What has just gone, where it stood, and never outside the glass. */
 .sq-board-bar-ghosts {
   position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 50%;
-  width: 0;
+  inset: 0;
+  border-radius: inherit;
+  overflow: clip;
   pointer-events: none;
 }
-.sq-board-bar-ghosts > * {
+.sq-board-bar-ghosts > .sq-board-bar-part {
   position: absolute;
   top: 0;
-  animation: none;
 }
 .sq-board-bar .sq-button {
   height: 36px;
@@ -515,6 +522,45 @@ body:has(.sq-board-page[data-library][data-beside]) .sq-toast-viewport {
   height: 16px;
   border-radius: 8px;
   box-shadow: inset 0 0 0 0.5px var(--sq-line-outline);
+}
+.sq-board-dot[data-none] {
+  background: var(--sq-fill-control);
+}
+/* The choice of a color: eight swatches in a row, then the field for one that is not among them. */
+.sq-board-colors {
+  width: auto;
+  gap: 14px;
+}
+.sq-board-swatches > .sq-popover-title {
+  margin: 0 0 6px;
+}
+.sq-board-swatch-rows {
+  display: grid;
+  grid-template-columns: repeat(8, 28px);
+  gap: 4px;
+  margin: 0 -2px;
+}
+.sq-board-hex {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.sq-board-hex > .sq-board-dot {
+  width: 24px;
+  height: 24px;
+  border-radius: 12px;
+}
+.sq-board-hex > .sq-shell-input {
+  flex: 1;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+.sq-board-hex-wrong {
+  flex-basis: 100%;
+  margin: 0;
+  font: var(--sq-type-caption);
+  color: var(--sq-text-secondary);
 }
 .sq-board-count {
   padding: 0 6px 0 12px;

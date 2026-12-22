@@ -1,17 +1,30 @@
 // The bar at the foot of a board is one piece of glass whatever it holds: it widens and narrows
-// about its middle as what it holds changes, and is never seen to go and come again.
+// about its middle as what it holds changes, and is never seen to go and come again. What leaves
+// fades where it stood, inside the glass; what comes waits until there is room for it.
 import { duration, ease, prefersReducedMotion } from "@squurl/tokens";
-import { type RefObject, useCallback, useLayoutEffect, useRef, useState } from "react";
+import {
+  createContext,
+  type RefObject,
+  useCallback,
+  useContext,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 
-/** How long what goes is still seen, under what comes. */
+/** How long what goes is still seen. */
 const GONE_MS = 80;
+/** What comes waits for the glass: nearly all of its way is done by then. */
+const WAIT_MS = { wider: 110, narrower: 50 };
+const COME_MS = 110;
 /** The glass goes this much further than what it holds, both ends together. */
 const ENDS = 12;
 
 /**
  * How many of a bar's words fold to their icons, so that it fits in the room it has, tried one
  * after another before the frame is drawn; then its way from the width it had to the one it has.
- * `held` is what the glass holds, which is as wide as that comes out; `says` names everything the bar's width comes from.
+ * `held` is what the glass holds, which is as wide as that comes out; `says` names everything its
+ * width comes from.
  */
 export function useBarWidth(
   room: RefObject<HTMLElement | null>,
@@ -35,29 +48,49 @@ export function useBarWidth(
 
   const was = useRef(0);
   const going = useRef<Animation | null>(null);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: another `says`, another width.
+  /** The parts that have been seen already. */
+  const known = useRef(new WeakSet<Element>());
   useLayoutEffect(() => {
     const el = held.current;
     if (!el || wide === 0) return;
     const seen = going.current ? el.getBoundingClientRect().width : was.current;
     going.current?.cancel();
     going.current = null;
+    delete el.dataset.morphing;
     const now = el.offsetWidth;
     if (now + ENDS > wide && tried.folds < most) {
       setTried({ key, folds: tried.folds + 1 });
       return;
     }
     was.current = now;
-    if (seen === 0 || Math.abs(seen - now) < 1 || prefersReducedMotion()) return;
-    const at = (width: number) => ({ width: `${width}px`, overflow: "clip" });
+    const still = prefersReducedMotion();
+    const come = [...el.children].filter((part) => !known.current.has(part));
+    for (const part of come) {
+      known.current.add(part);
+      if (seen === 0) continue;
+      part.animate([{ opacity: 0 }, { opacity: 1 }], {
+        duration: still ? duration.reduced : COME_MS,
+        delay: still ? 0 : now > seen + ENDS ? WAIT_MS.wider : WAIT_MS.narrower,
+        easing: ease.standard,
+        fill: "backwards",
+      });
+    }
+    if (seen === 0 || Math.abs(seen - now) < 1 || still) return;
+    el.dataset.morphing = "";
+    const at = (width: number) => ({ width: `${width}px` });
     const way = el.animate([at(seen), at(now)], { duration: duration.barIn, easing: ease.travel });
     going.current = way;
     way.onfinish = () => {
-      if (going.current === way) going.current = null;
+      if (going.current !== way) return;
+      going.current = null;
+      delete el.dataset.morphing;
     };
   }, [held, key, tried, wide, most]);
   return tried.folds;
 }
+
+/** Where a bar shows what has just gone from it, over the middle of the glass. */
+export const GhostsContext = createContext<RefObject<HTMLElement | null>>({ current: null });
 
 /** Where the parts of a bar stood as the first of them left: the next to leave would have moved. */
 const stood = new WeakMap<Element, ReadonlyMap<Element, number>>();
@@ -66,9 +99,8 @@ const stood = new WeakMap<Element, ReadonlyMap<Element, number>>();
  * For a part of the bar that another takes the place of: a picture of it stays where it stood for
  * a moment and fades. Nothing of the picture can be pressed or read.
  */
-export function useFadeAway(
-  ghosts: RefObject<HTMLElement | null>,
-): RefObject<HTMLDivElement | null> {
+export function useFadeAway(): RefObject<HTMLDivElement | null> {
+  const ghosts = useContext(GhostsContext);
   const ref = useRef<HTMLDivElement>(null);
   const leave = useCallback(
     (el: HTMLElement) => {
@@ -76,7 +108,8 @@ export function useFadeAway(
       if (!host?.isConnected || !bar || prefersReducedMotion()) return;
       let places = stood.get(bar);
       if (!places) {
-        const middle = host.getBoundingClientRect().left;
+        const glass = host.getBoundingClientRect();
+        const middle = glass.left + glass.width / 2;
         places = new Map(
           [...bar.children].map((part) => [part, part.getBoundingClientRect().left - middle]),
         );
@@ -85,7 +118,7 @@ export function useFadeAway(
       }
       const ghost = el.cloneNode(true) as HTMLElement;
       for (const named of ghost.querySelectorAll("[id]")) named.removeAttribute("id");
-      ghost.style.left = `${places.get(el) ?? 0}px`;
+      ghost.style.left = `calc(50% + ${places.get(el) ?? 0}px)`;
       host.append(ghost);
       const gone = ghost.animate([{ opacity: 1 }, { opacity: 0 }], {
         duration: GONE_MS,

@@ -20,6 +20,8 @@ export interface Chosen {
   spaces: boolean;
   /** Things a new frame can be put around. */
   frames: boolean;
+  /** Nothing but texts. */
+  words: boolean;
 }
 
 const isLoose = (n: BoardNode) => n.item !== undefined || n.color !== undefined;
@@ -47,6 +49,7 @@ export function chosenOn(doc: BoardDoc, selection: ReadonlySet<NodeID>): Chosen 
   let trashed = 0;
   let movable = 0;
   let framed = 0;
+  let texts = 0;
   for (const id of selection) {
     const n = doc.get(id);
     if (!n) continue;
@@ -54,6 +57,7 @@ export function chosenOn(doc: BoardDoc, selection: ReadonlySet<NodeID>): Chosen 
     // In a chosen frame it goes where the frame goes.
     if (!n.frameId || !selection.has(n.frameId)) movable++;
     if (!n.frame) framed++;
+    if (n.text) texts++;
   }
   const [first] = selection;
   const only = selection.size === 1 && first ? doc.get(first) : undefined;
@@ -68,5 +72,6 @@ export function chosenOn(doc: BoardDoc, selection: ReadonlySet<NodeID>): Chosen 
     aligns: movable > 1,
     spaces: movable > 2,
     frames: framed > 0,
+    words: texts > 0 && texts === selection.size,
   };
 }

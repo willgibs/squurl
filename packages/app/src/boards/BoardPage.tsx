@@ -74,6 +74,8 @@ export interface BoardPageProps {
   toast: Toast;
   /** The view while the board is open, for the window's keys. */
   view: RefObject<BoardView | null>;
+  /** Tidies up what is chosen, or the board, for the window's keys. */
+  tidyKey: RefObject<(() => void) | null>;
   /** Where the person was looking when it was open last; null to show everything. */
   lookAgain(size: Size): Viewport | null;
   /** Where they were looking as it closes; null for everything. */
@@ -117,6 +119,8 @@ export function BoardPage(p: BoardPageProps): ReactElement {
   const host = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<BoardView | null>(null);
   const [menu, setMenu] = useState<MenuPoint | null>(null);
+  /** Which of the controls' own menus is open. */
+  const [barMenu, setBarMenu] = useState<string | null>(null);
   const latest = useRef(p);
   latest.current = p;
 
@@ -318,6 +322,9 @@ export function BoardPage(p: BoardPageProps): ReactElement {
         case "rename":
           if (first) view.edit(first);
           return;
+        case "frame":
+          view.frameSelection();
+          return;
         case "remove":
           view.remove();
           view.root.focus({ preventScroll: true });
@@ -344,6 +351,15 @@ export function BoardPage(p: BoardPageProps): ReactElement {
     },
     [view],
   );
+
+  const { tidyKey } = p;
+  useEffect(() => {
+    if (leaving || covered) return;
+    tidyKey.current = () => tidy("rows");
+    return () => {
+      tidyKey.current = null;
+    };
+  }, [tidyKey, tidy, leaving, covered]);
 
   // The board is the whole window, so a ring around it says something only to one who came to it
   // with Tab. Taking the focus back after a control or a menu shows none.
@@ -396,6 +412,9 @@ export function BoardPage(p: BoardPageProps): ReactElement {
           onTrash={p.onTrash}
           act={act}
           onTidy={tidy}
+          records={session.records}
+          open={barMenu}
+          onOpen={setBarMenu}
           library={library}
           onLibrary={() => p.panel.current?.search()}
           agents={p.agents?.(() => view.root) ?? null}
@@ -420,7 +439,15 @@ export function BoardPage(p: BoardPageProps): ReactElement {
         />
       ) : null}
       {view && !leaving ? (
-        <BoardMenu view={view} at={menu} onClose={() => setMenu(null)} act={act} />
+        <BoardMenu
+          view={view}
+          records={session.records}
+          at={menu}
+          onClose={() => setMenu(null)}
+          act={act}
+          onTidy={tidy}
+          onOpen={setBarMenu}
+        />
       ) : null}
     </section>
   );

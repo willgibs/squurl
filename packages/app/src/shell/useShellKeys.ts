@@ -39,7 +39,11 @@ export function useShellKeys(o: {
   /** A new board: of what is selected, or empty. */
   newBoard(): void;
   /** The board that is open, or null. */
-  board: { view: RefObject<BoardView | null>; close(): void } | null;
+  board: {
+    view: RefObject<BoardView | null>;
+    tidy: RefObject<(() => void) | null>;
+    close(): void;
+  } | null;
   /** Goes to the library with the focus in its search field. */
   searchLibrary(): void;
   undoLatest(): void;
@@ -118,8 +122,14 @@ export function useShellKeys(o: {
     }
     if (isTextField(t)) return;
     if (o.board && stage.id === null) {
-      const { view: board, close } = o.board;
-      boardKey(e, { view: board.current, close, undo: o.undoLatest, redo: o.redoLatest });
+      const { view: board, tidy, close } = o.board;
+      boardKey(e, {
+        view: board.current,
+        close,
+        undo: o.undoLatest,
+        redo: o.redoLatest,
+        tidy: () => tidy.current?.(),
+      });
       return;
     }
     // The stage and Rediscover are dialogs too, but the window's own: Cmd+Z still undoes there.

@@ -4,6 +4,7 @@
  */
 
 import type { BoardItem, BoardNode, ItemID, NodeID } from "@squurl/api/types";
+import { colorName } from "./colors.ts";
 
 export type { BoardItem, BoardNode, ItemID, NodeID };
 
@@ -157,7 +158,7 @@ export function nameOf(n: BoardNode, itemName?: string): string {
     case "text":
       return n.text?.text.trim().slice(0, 120) || "Text";
     case "color":
-      return (n.color?.color ?? "").toUpperCase();
+      return colorName(n.color?.color ?? "");
     case "arrow":
       return "Arrow";
     case "frame":
