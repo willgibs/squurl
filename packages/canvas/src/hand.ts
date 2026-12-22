@@ -47,6 +47,12 @@ export class AgentHand {
     return this.#at !== null;
   }
 
+  /** It has something to do still, or has the last thing in hand. */
+  busy(now: number): boolean {
+    const last = this.#turns.at(-1);
+    return last !== undefined && now < last.at + HOLD_MS;
+  }
+
   /** Takes the things in turn; says how long each has to wait for its own. */
   take(name: string, ids: readonly NodeID[], now: number): number[] {
     if (this.#name.textContent !== name) this.#name.textContent = name;

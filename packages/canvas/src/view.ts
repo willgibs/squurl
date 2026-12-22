@@ -12,7 +12,7 @@
 import type { BoardNodeText, BoardTextPatch } from "@squurl/api/types";
 import { prefersReducedMotion } from "@squurl/tokens";
 import { arrowOf, boxOfArrow, distanceTo } from "./arrow.ts";
-import { Camera } from "./camera.ts";
+import { Camera, sameView } from "./camera.ts";
 import { boxesAround, type Carried, CarryGesture, type Landing } from "./carry.ts";
 import { Behind, Cropping, pictureUnder } from "./cropping.ts";
 import {
@@ -237,6 +237,10 @@ export class BoardView {
   #dirty = { view: true, all: true, over: true, rest: true, waiting: false };
   #touched = new Set<NodeID>();
   #glideNext = false;
+  /** Set while everything is to be shown again: where the view was, or was going, when it did. */
+  #fitFrom: Viewport | null = null;
+  /** The element that has the outline of what an agent has in hand. */
+  #outlined: HTMLElement | undefined;
 
   #press: Press | null = null;
   #gesture: Gesture | null = null;
@@ -492,7 +496,7 @@ export class BoardView {
   }
   /** The next step in (1) or out (-1). */
   zoomStep(dir: 1 | -1): void {
-    const z = this.#camera.zoomSoon;
+    const z = this.#camera.soon.zoom;
     const next = dir === 1 ? ZOOMS.find((s) => s > z * 1.02) : ZOOMS.findLast((s) => s < z / 1.02);
     const to = clampZoom(next ?? (dir === 1 ? z : MIN_ZOOM));
     this.zoom(to);
@@ -900,6 +904,7 @@ export class BoardView {
     const t0 = this.#opts.onFrame ? performance.now() : 0;
     const dt = Math.min(50, now - this.#lastFrame);
     this.#lastFrame = now;
+    this.#fitAgain(now);
     this.#camera.travel(now);
     // A drag held near the edge scrolls the board under what it holds.
     const g = this.#gesture;
@@ -910,6 +915,28 @@ export class BoardView {
     if (this.#gesture?.settling) this.#wake();
     this.#opts.onFrame?.(performance.now() - t0);
   };
+
+  /**
+   * A board that showed everything shows everything again once what came from elsewhere has found
+   * its place. It waits while a person is in the middle of something, and is given up when they
+   * have moved the view.
+   */
+  #fitAgain(now: number): void {
+    const from = this.#fitFrom;
+    if (!from) return;
+    const { at, fitted } = this.#camera;
+    if (!fitted && !sameView(at, from)) {
+      this.#fitFrom = null;
+      return;
+    }
+    if (this.#press || this.#gesture || this.#pinch || this.#typing.id || this.#cropping) return;
+    if (!prefersReducedMotion() && (this.#hand.busy(now) || this.#layer.glides.active)) {
+      this.#wake();
+      return;
+    }
+    this.#fitFrom = null;
+    this.#camera.fit(true);
+  }
 
   #scene(): NodeScene {
     const doc = this.#compose();
@@ -1017,6 +1044,21 @@ export class BoardView {
     return this.#layer.glides.active ? this.#layer.glides.seen(n.id, b) : b;
   };
 
+  /**
+   * The outline of what an agent has in hand is the thing's own, so it cannot trail behind it: a
+   * glide runs ahead of what a script draws. From far there are no elements, and it is drawn.
+   */
+  #outline(id: NodeID | null): NodeID | null {
+    const el = id ? this.#layer.mounted.get(id)?.el : undefined;
+    if (this.#outlined !== el) {
+      this.#outlined?.removeAttribute("data-in-hand");
+      this.#outlined = el;
+      if (el) el.dataset.inHand = "";
+    }
+    el?.style.setProperty("--sq-board-zoom", String(this.#camera.at.zoom));
+    return el ? null : id;
+  }
+
   #drawOver(scene: NodeScene, now: number): void {
     const showing = this.#showing;
     const still = prefersReducedMotion();
@@ -1048,7 +1090,7 @@ export class BoardView {
       guides: showing.guides ?? null,
       marquee: showing.marquee ?? null,
       into: showing.into ?? null,
-      held: this.#hand.held,
+      held: this.#outline(this.#hand.held),
       keys: focusShown,
       ringless: this.#isFar && this.#engine.selection.size > MOST_RINGS,
     } as const;
@@ -1094,6 +1136,7 @@ export class BoardView {
         this.#focused = this.#neighbor(this.#focused);
       // Where things are seen at this moment, before anything is written.
       if (e.origin === "elsewhere" || this.#glideNext) this.#animate(e);
+      if (e.origin === "elsewhere" && this.#camera.fitted) this.#fitFrom = this.#camera.soon;
       const crop = this.#cropping;
       if (crop && !doc.nodes.has(crop.id)) {
         this.#cropping = null;
