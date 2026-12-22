@@ -61,6 +61,9 @@ final class ShellWindowController: NSObject, NSWindowDelegate {
     /// frames it passes through on the way are never taken for the person's.
     private var inFullScreen = false
     private var lastSaved: WindowPlacement?
+    /// Whether the window has its place (`restorePlacement`). AppKit tells the delegate of every
+    /// frame on the way there, and none of them is the person's: nothing is saved before.
+    private var isPlaced = false
     /// Told as the window starts into full screen, before AppKit's transition (`WindowReveal`).
     var onWillEnterFullScreen: (@MainActor () -> Void)?
     /// Where the page asked the window buttons' centers to sit, from the window's top
@@ -135,19 +138,25 @@ final class ShellWindowController: NSObject, NSWindowDelegate {
     }
 
     /// The saved frame, brought onto a screen when it is off every screen or too large, and the
-    /// zoomed state; the default size, centred, when nothing is saved.
+    /// zoomed state; when nothing is saved, the default size, centred, or the screen's where that
+    /// is smaller.
     private func restorePlacement() {
+        defer { isPlaced = true }
         let screens = NSScreen.screens.map(\.visibleFrame)
+        let minimum = window.frameRect(
+            forContentRect: NSRect(origin: .zero, size: ShellChrome.minimumContentSize)
+        ).size
         guard let file = placementFile, let saved = WindowPlacement.load(from: file),
             let primary = screens.first
         else {
             window.center()
+            if let screen = (window.screen ?? NSScreen.main)?.visibleFrame {
+                let frame = WindowPlacement.first(window.frame, on: screen, minimum: minimum)
+                if frame != window.frame { window.setFrame(frame, display: false) }
+            }
             normalFrame = window.frame
             return
         }
-        let minimum = window.frameRect(
-            forContentRect: NSRect(origin: .zero, size: ShellChrome.minimumContentSize)
-        ).size
         let frame = WindowPlacement.restore(
             saved.frame, screens: screens, primary: primary, minimum: minimum)
         window.setFrame(frame, display: false)
@@ -169,7 +178,7 @@ final class ShellWindowController: NSObject, NSWindowDelegate {
 
     /// Writes the placement when it changed: at quit, on Close Window, and after a move or resize.
     func savePlacement() {
-        guard let file = placementFile else { return }
+        guard isPlaced, let file = placementFile else { return }
         let now = currentPlacement
         guard now != lastSaved else { return }
         now.save(to: file)
