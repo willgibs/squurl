@@ -63,6 +63,9 @@ public enum ShellPictures {
             print("pictures: FAIL the interface did not load: \(host.lastLoadError ?? "?")")
             return false
         }
+        if ProcessInfo.processInfo.environment["SQUURL_PICTURES_AGAIN"] != nil {
+            return await runAgain(webView, window, folder)
+        }
         let seedFile = folder.appending(path: "seed.json")
         guard let seed = try? String(contentsOf: seedFile, encoding: .utf8) else {
             print("pictures: FAIL no seed.json in \(folder.lastPathComponent)")
@@ -87,6 +90,9 @@ public enum ShellPictures {
             let first = samples?.first?["path"] as? String ?? ""
             await walk.everywhere(firstLaunch(picture: first))
             _ = try await walk.page(empty)
+            await walk.everywhere(["empty-boards": emptyBoards])
+            // The seeding watches the grid.
+            _ = try await walk.page(toLibrary)
 
             begin("seeding the library")
             let ids = try await walk.page(seeding, ["seed": seed])
@@ -110,6 +116,7 @@ public enum ShellPictures {
                             ?? Data("{}".utf8),
                         encoding: .utf8) ?? "{}"
             }
+            try? walk.ids.write(to: idsFile(folder), atomically: true, encoding: .utf8)
             begin("waiting for ingest")
             if !(await ingestIdle()) { walk.missing.append("seeding: ingest never went idle") }
             if let days = ids["days"] as? [String: Double] {
@@ -133,6 +140,42 @@ public enum ShellPictures {
             "pictures: wrote \(walk.taken.count) pictures and \(sheets) contact sheets;"
                 + " \(walk.missing.count) lines in MISSING.txt")
         return !walk.taken.isEmpty
+    }
+
+    /// The seed's ids, for the launch after this one.
+    private static func idsFile(_ folder: URL) -> URL { folder.appending(path: "ids.json") }
+
+    /// The second launch (`SQUURL_PICTURES_AGAIN`), on the library the first one seeded and closed:
+    /// what a person finds on opening Squurl again.
+    private static func runAgain(_ webView: WKWebView, _ window: NSWindow, _ folder: URL) async
+        -> Bool
+    {
+        guard let ids = try? String(contentsOf: idsFile(folder), encoding: .utf8) else {
+            print("pictures: FAIL the first launch left no ids.json")
+            return false
+        }
+        UnseenWindow.orderIn(window, size: NSSize(width: 1200, height: 800))
+        var walk = Walk(webView: webView, window: window, folder: folder)
+        walk.ids = ids
+        do {
+            begin("starting the page again")
+            _ = try await walk.page(helpers)
+            _ = try await walk.page(
+                "window.__picsIds = JSON.parse(ids); return '{}';", ["ids": ids])
+            await walk.everywhere(afterRestart)
+        } catch {
+            print("pictures: FAIL \(currentStep): \(error)")
+            return false
+        }
+        let file = folder.appending(path: "MISSING.txt")
+        if !walk.missing.isEmpty, let before = try? String(contentsOf: file, encoding: .utf8) {
+            try? (before + walk.missing.joined(separator: "\n") + "\n")
+                .write(to: file, atomically: true, encoding: .utf8)
+        }
+        print(
+            "pictures: wrote \(walk.taken.count) pictures after a second launch;"
+                + " \(walk.missing.count) lines in MISSING.txt")
+        return walk.missing.isEmpty
     }
 
     /// Deletes the library's copy of `source` (found by its bytes), as a file lost from the

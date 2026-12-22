@@ -37,6 +37,8 @@ When it closes: `view.destroy()`, then `engine.close()`, which still sends what 
 - **How an item is drawn is the host's** (`DrawItem`): it gets an element, the item, its crop, its box and about how many pixels it covers, and is told when any of that changes. `pictures()` draws plain pictures. A `mark` keeps its size on screen, such as the days left in the Trash.
 - **From far the board draws pictures itself.** Past about 120 things in view it asks `small(item)` for the address of the smallest picture there is and draws all of them on one canvas; only words stay elements. Without `small` they show as their color. Once the view is still and fewer are in view, they are the host's elements again.
 - **The controls are the host's.** `view.state` with `view.subscribe` says the zoom, the tool, what is being typed or cropped and how the words look (it fits `useSyncExternalStore`); `engine.selection` with `engine.subscribe` says what is chosen. Put `data-board-keep` on controls that act on words while they are typed, so that pressing one does not end the typing.
+- **`tools: false`** leaves out the keys and the double click that make new words, arrows, frames and colors, for a host that shows no controls for them.
+- **In and out.** `comeFrom` lets things fly to their places from where the page showed them before. `rectOf` and `setHidden` say where a thing is in the window and leave its place empty while it flies to a larger view. `pictureViewport` is how a cover looks at a board, for a way from one to the other.
 - **`insets`** is the room the floating controls take. A board that was fitted fits again when `setInsets` changes it.
 
 ## Bringing things in

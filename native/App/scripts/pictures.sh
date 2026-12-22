@@ -147,25 +147,30 @@ EOF
 # A clone of the app (copy on write, so nearly free) under the sandbox: `just smoke`'s check that
 # no Debug copy is left behind looks for the build folder's path, and must not see this run.
 cp -Rc "$app" "$sandbox/Squurl.app"
-env ${only:+"SQUURL_PICTURES_ONLY=$only"} SQUURL_SUPPORT="$sandbox" "$sandbox/Squurl.app/Contents/MacOS/Squurl" --pictures "$out" >"$sandbox.log" 2>&1 &
-pid=$!
-# The app's own watchdog (ShellPictures.watchdogSeconds, 3000 s) names the step it stopped in.
 status=0
-for _ in $(seq 1 6200); do
-  kill -0 "$pid" 2>/dev/null || break
-  sleep 0.5
-done
-if kill -0 "$pid" 2>/dev/null; then
-  echo "pictures: FAIL the app never ended"
-  status=1
-else
-  wait "$pid" || status=$?
-fi
-pid=""
+launch() {
+  env ${only:+"SQUURL_PICTURES_ONLY=$only"} "$@" SQUURL_SUPPORT="$sandbox" "$sandbox/Squurl.app/Contents/MacOS/Squurl" --pictures "$out" >>"$sandbox.log" 2>&1 &
+  pid=$!
+  # The app's own watchdog (ShellPictures.watchdogSeconds, 3000 s) names the step it stopped in.
+  for _ in $(seq 1 6200); do
+    kill -0 "$pid" 2>/dev/null || break
+    sleep 0.5
+  done
+  if kill -0 "$pid" 2>/dev/null; then
+    echo "pictures: FAIL the app never ended"
+    status=1
+  else
+    wait "$pid" || status=$?
+    pid=""
+  fi
+}
+launch
+# Squurl quit and opened again on the same library: what was made is there as it was.
+[ "$status" -ne 0 ] || launch SQUURL_PICTURES_AGAIN=1
 grep "^pictures:" "$sandbox.log" || true
 for need in MISSING.txt sheet-01.png; do
   [ -s "$out/$need" ] || { echo "pictures: FAIL no $need"; status=1; }
 done
-rm -f "$out/seed.json"
+rm -f "$out/seed.json" "$out/ids.json"
 echo "pictures: $out"
 exit "$status"

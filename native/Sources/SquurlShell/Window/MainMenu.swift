@@ -39,7 +39,7 @@ public enum MainMenu {
         var toggleFullScreen: @MainActor () -> Void = Actions.keyWindowFullScreen
         /// The last `shell.setMenuItems`, by command id. An item not in it is disabled.
         var pageStates: [String: PageItemState] = [:]
-        /// A text field in the page has focus: Undo and Select All are the field's own, and the
+        /// A text field in the page has focus: Undo, Redo and Select All are the field's own, and the
         /// items that act on saves are disabled.
         var editing = false
 
@@ -77,7 +77,7 @@ public enum MainMenu {
             return !(editing && MainMenu.savesCommands.contains(id))
         }
 
-        /// Undo and Select All are the focused field's own: one in the page, or the sheet's.
+        /// Undo, Redo and Select All are the focused field's own: one in the page, or the sheet's.
         var routedToField: Bool { editing || sheetUp() }
 
         /// A page item: emits its command (the item's `representedObject`) for the page to run.
@@ -193,7 +193,7 @@ public enum MainMenu {
         var key = ""
         var modifiers: NSEvent.ModifierFlags = .command
         /// While a text field has focus the item is the field's own: this selector, sent to the
-        /// first responder (Undo, Select All).
+        /// first responder (Undo, Redo, Select All).
         var whileEditing: Selector?
         /// Shown only while the page says it can run (View › Most Alike).
         var hiddenWhenOff = false
@@ -219,6 +219,9 @@ public enum MainMenu {
     static let fileItems: [[PageItem]] = [
         [
             page("collection.new", "New Collection", "n", symbol: "folder.badge.plus"),
+            page(
+                "board.new", "New Board", "n", [.command, .shift],
+                symbol: "rectangle.3.group"),
             page("library.add", "Add…", symbol: "plus"),
         ],
         [
@@ -232,11 +235,14 @@ public enum MainMenu {
     static let undoItem = PageItem(
         command: "history.undo", title: "Undo", key: "z", whileEditing: Selector(("undo:")),
         symbol: "arrow.uturn.backward")
+    static let redoItem = PageItem(
+        command: "history.redo", title: "Redo", key: "z", modifiers: [.command, .shift],
+        whileEditing: Selector(("redo:")), symbol: "arrow.uturn.forward")
     static let selectAllItem = PageItem(
         command: "selection.all", title: "Select All", key: "a",
         whileEditing: #selector(NSText.selectAll(_:)), symbol: "checkmark.circle")
     static let editItems: [PageItem] = [
-        undoItem, selectAllItem, page("selection.none", "Deselect All"),
+        undoItem, redoItem, selectAllItem, page("selection.none", "Deselect All"),
         page("view.search", "Find…", "f", symbol: "magnifyingglass"),
     ]
 
@@ -281,10 +287,13 @@ public enum MainMenu {
         page("library.sample", "Sample Library", symbol: "photo.on.rectangle")
     ]
 
-    /// Go: the window's two screens (Library has no key: "1" is the focused view's), the rail's
+    /// Go: the window's three screens (Library has no key: "1" is the focused view's), the rail's
     /// places in the rail's order, then sorting the Inbox.
     static let goItems: [[PageItem]] = [
-        [page("mode.library", "Library"), page("mode.collections", "Collections", "2")],
+        [
+            page("mode.library", "Library"), page("mode.collections", "Collections", "2"),
+            page("mode.boards", "Boards", "3"),
+        ],
         [
             page("view.all", "All"), page("view.inbox", "Inbox"),
             page("view.rediscover", "Rediscover", "r", [.shift, .command]),
@@ -346,15 +355,15 @@ public enum MainMenu {
 
         let edit = NSMenu(title: "Edit")
         edit.addItem(pageEntry(undoItem))
-        edit.addItem(item("Redo", Selector(("redo:")), "z", [.command, .shift]))
+        edit.addItem(pageEntry(redoItem))
         edit.addItem(.separator())
         edit.addItem(item("Cut", #selector(NSText.cut(_:)), "x"))
         edit.addItem(item("Copy", #selector(NSText.copy(_:)), "c"))
         edit.addItem(item("Paste", #selector(NSText.paste(_:)), "v"))
         edit.addItem(pageEntry(selectAllItem))
-        edit.addItem(pageEntry(editItems[2]))
-        edit.addItem(.separator())
         edit.addItem(pageEntry(editItems[3]))
+        edit.addItem(.separator())
+        edit.addItem(pageEntry(editItems[4]))
         main.addItem(submenu: edit, title: "Edit")
 
         let view = NSMenu(title: "View")

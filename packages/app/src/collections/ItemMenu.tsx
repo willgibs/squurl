@@ -26,6 +26,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { type AddToBoardChoices, AddToBoardRows } from "../boards/AddToBoard.tsx";
 import type { GridHandle } from "../grid/index.ts";
 import { foundOnPage, linkAddress, openAddress } from "../shell/address.ts";
 import { copyText } from "../shell/clipboard.ts";
@@ -98,6 +99,8 @@ export interface ItemMenuProps {
   selected: number;
   onAction(action: ItemAction): void;
   onNewCollection(): void;
+  /** Add to Board: a new one, or one of those there are. */
+  toBoard: AddToBoardChoices;
   actions?: ItemMenuActions;
 }
 
@@ -307,6 +310,7 @@ export function ItemMenu(p: ItemMenuProps): ReactElement {
         if (here) p.onAction({ kind: "cover", id: here.id, name: displayName(here) });
         return;
       case "add":
+      case "board":
         return;
     }
   };
@@ -354,6 +358,22 @@ export function ItemMenu(p: ItemMenuProps): ReactElement {
       {rows.map((row) =>
         row.id === "add" ? (
           addMenu
+        ) : row.id === "board" ? (
+          <MenuSubmenu key="board" label="Add to Board">
+            <AddToBoardRows
+              {...p.toBoard}
+              onNew={() => {
+                // The board takes the focus; the menu must not give it to the grid after.
+                keepFocus.current = true;
+                close();
+                p.toBoard.onNew();
+              }}
+              onAdd={(b) => {
+                close();
+                p.toBoard.onAdd(b);
+              }}
+            />
+          </MenuSubmenu>
         ) : (
           <MenuItem
             key={row.id}
@@ -377,6 +397,7 @@ export function ItemMenu(p: ItemMenuProps): ReactElement {
       {anchor ? (
         <MenuContent
           anchor={anchor}
+          className="sq-item-menu"
           label={plural(p.selected, "selected item")}
           finalFocus={() => {
             if (keepFocus.current) keepFocus.current = false;

@@ -34,6 +34,7 @@ import {
   useState,
 } from "react";
 import { type AgentsAtWork, AgentsPopoverContent } from "./AgentsPopover.tsx";
+import { type BoardsViewChoices, BoardsViewMenu } from "./BoardsViewMenu.tsx";
 import { type CollectionsViewChoices, CollectionsViewMenu } from "./CollectionsViewMenu.tsx";
 import { KIND_ICONS } from "./kindIcons.ts";
 import { AGENTS_PAUSED, agentIsVerb, agentsConnected, agentsWorking } from "./messages.ts";
@@ -88,6 +89,8 @@ export interface ShellToolbarProps {
   libraryControls: boolean;
   /** On the Collections page, what its own View menu chooses. */
   collectionsView?: CollectionsViewChoices | undefined;
+  /** The same on the Boards page. */
+  boardsView?: BoardsViewChoices | undefined;
   /**
    * The start shows: the capsule holds Add alone, with the agents button once an app is connected.
    * The places and the search keep their room, hidden (start.css).
@@ -121,16 +124,19 @@ function Shut({ closed, children }: { closed: boolean; children: ReactNode }): R
 }
 
 /**
- * Whether the search and Add fold, measured from the toolbar's own width, not the window's: the
- * rail takes some of that. A hidden probe in the actions capsule finds the toolbar and the capsule;
- * the folds matter only in Library. Add's width with its word is remembered from when it last
- * showed it, so the measure is the same folded or not; where there is no Add (the Trash) the
- * capsule is measured as it is.
+ * Whether the search and the ink button (Add, New Collection, New Board) fold, measured from the
+ * toolbar's own width, not the window's: the rail takes some of that. A hidden probe in the actions
+ * capsule finds the toolbar and the capsule. The button's width with each of its words is remembered
+ * from when it last showed them, so the measure is the same folded or not; words not seen yet show
+ * first, for no frame. Where there is no button (the Trash) the capsule is measured as it is.
  */
-function useToolbarFold(on: boolean): [Ref<HTMLSpanElement>, Ref<HTMLButtonElement>, ToolbarFold] {
+function useToolbarFold(
+  searches: boolean,
+  label: string,
+): [Ref<HTMLSpanElement>, Ref<HTMLButtonElement>, ToolbarFold] {
   const probe = useRef<HTMLSpanElement>(null);
   const add = useRef<HTMLButtonElement>(null);
-  const word = useRef(0);
+  const words = useRef(new Map<string, number>());
   const [fold, setFold] = useState<ToolbarFold>({ search: false, add: false });
   const measure = useCallback(() => {
     const el = add.current;
@@ -138,35 +144,37 @@ function useToolbarFold(on: boolean): [Ref<HTMLSpanElement>, Ref<HTMLButtonEleme
     const actions = probe.current?.closest(".sq-toolbar-actions");
     if (!bar || !actions) return;
     const width = (x: Element | null) => x?.getBoundingClientRect().width ?? 0;
-    if (el && !el.hasAttribute("data-icon-only")) word.current = width(el);
+    if (el && !el.hasAttribute("data-icon-only")) words.current.set(label, width(el));
     const next = toolbarFold({
       bar: width(bar),
       places: width(bar.firstElementChild),
       gap: Number.parseFloat(getComputedStyle(bar).columnGap) || 0,
-      actions: width(actions) - (el ? width(el) - word.current : 0),
+      actions: width(actions) - (el ? width(el) - (words.current.get(label) ?? 0) : 0),
+      searches,
     });
     setFold((f) => (f.search === next.search && f.add === next.add ? f : next));
-  }, []);
+  }, [searches, label]);
   useLayoutEffect(measure);
   useEffect(() => {
     const bar = probe.current?.closest(".sq-toolbar");
-    if (!on || !bar) return;
+    if (!bar) return;
     const watch = new ResizeObserver(measure);
     for (const el of [bar, bar.firstElementChild, probe.current?.closest(".sq-toolbar-actions")])
       if (el) watch.observe(el);
     return () => watch.disconnect();
-  }, [on, measure]);
-  return [probe, add, on ? fold : { search: false, add: false }];
+  }, [measure]);
+  return [probe, add, { search: fold.search, add: fold.add && words.current.has(label) }];
 }
 
 export const ShellToolbar = memo(function ShellToolbar(p: ShellToolbarProps): ReactElement {
   const closed = p.closed === true;
-  const [probeRef, addRef, fold] = useToolbarFold(!p.create);
+  const ink = p.create?.label ?? "Add";
+  const [probeRef, addRef, fold] = useToolbarFold(p.libraryControls, ink);
   const folded = fold.search && p.libraryControls;
-  // Add with its word or as its icon: the second click of a double click must not ask for files
-  // again (a click whose `detail` is above 1 is ignored).
+  // With its word or as its icon: the second click of a double click must not ask for files, or
+  // make another board (a click whose `detail` is above 1 is ignored).
   const add = (e: { detail: number }) => {
-    if (e.detail <= 1) p.onAdd?.();
+    if (e.detail <= 1) (p.create?.run ?? p.onAdd)?.();
   };
   return (
     <Toolbar
@@ -297,23 +305,21 @@ export const ShellToolbar = memo(function ShellToolbar(p: ShellToolbarProps): Re
               </Menu>
             ) : p.collectionsView ? (
               <CollectionsViewMenu {...p.collectionsView} size={p.size} onSize={p.onSize} />
+            ) : p.boardsView ? (
+              <BoardsViewMenu {...p.boardsView} />
             ) : null}
           </Shut>
           {p.create || p.onAdd ? (
             <Shut closed={closed}>
-              {p.create ? (
-                <Button variant="ink" icon={<Icon icon={Plus} size={14} />} onClick={p.create.run}>
-                  {p.create.label}
-                </Button>
-              ) : fold.add ? (
-                // Under the second fold point, Add is its icon alone.
-                <Tooltip content="Add">
+              {fold.add ? (
+                // Under the second fold point, it is its icon alone.
+                <Tooltip content={ink}>
                   <Button
                     ref={addRef}
                     variant="ink"
                     className="sq-shell-add-icon"
                     data-icon-only=""
-                    aria-label="Add"
+                    aria-label={ink}
                     icon={<Icon icon={Plus} size={14} />}
                     onClick={add}
                   />
@@ -325,7 +331,7 @@ export const ShellToolbar = memo(function ShellToolbar(p: ShellToolbarProps): Re
                   icon={<Icon icon={Plus} size={14} />}
                   onClick={add}
                 >
-                  Add
+                  {ink}
                 </Button>
               )}
             </Shut>

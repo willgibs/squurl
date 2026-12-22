@@ -101,6 +101,8 @@ describe("the palette's sample library command", () => {
       add: none,
       undo: none,
       canUndo: () => false,
+      redo: () => {},
+      canRedo: () => false,
       focusSearch: none,
       selectAll: none,
       openFocused: none,

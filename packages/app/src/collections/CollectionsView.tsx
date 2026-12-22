@@ -68,6 +68,8 @@ export interface CollectionsViewProps {
   marks: ReadonlyMap<CollectionID, CollectionMark>;
   /** An item's picture for a card of a size. */
   pictureOf(item: Item, size: CardSize): string | undefined;
+  /** A new board of everything in a collection. */
+  onNewBoard(id: CollectionID): void;
   /** Opens a collection's own page, at the item that was pressed. */
   onOpen(id: CollectionID, item?: ItemID): void;
 }
@@ -541,6 +543,9 @@ function ShelvesPage(p: CollectionsViewProps & { shelves: Shelves }): ReactEleme
             onRename={() => setRenaming(menu.collection.id)}
             onColor={() => setColorFor(menu.collection)}
             onResetCover={() => void ctl.setCover(menu.collection, null)}
+            onNewBoard={
+              menu.collection.itemCount > 0 ? () => p.onNewBoard(menu.collection.id) : undefined
+            }
             onMove={(d) => moveBy(menu.collection, d)}
             all={collections}
             onNest={(parent) => void ctl.nest(menu.collection, parent)}

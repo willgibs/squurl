@@ -159,6 +159,11 @@ describe("the Trash's words", () => {
     );
     expect(deletedForever(3)).toBe("Deleted 3 items forever");
     expect(deletedForever(1)).toBe("Deleted 1 item forever");
+    // Boards are in the Trash too, and Empty Trash takes them.
+    expect(emptyTrashText(13, 1)).toMatch(/^All 13 items and 1 board in the Trash will be /);
+    expect(emptyTrashText(0, 2)).toMatch(/^All 2 boards in the Trash will be /);
+    expect(deletedForever(13, 1)).toBe("Deleted 13 items and 1 board forever");
+    expect(deletedForever(0, 2)).toBe("Deleted 2 boards forever");
   });
 });
 

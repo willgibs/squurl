@@ -54,7 +54,7 @@ Only `SquurlShell` and the executables use AppKit, and `just lint` checks it. Th
 | `tokens` | Every visual value, for light and dark |
 | `ui` | Components. They know nothing of the core |
 | `app` | The whole interface: grid, focused view, search, palette, Settings |
-| `canvas` | The surface a board is drawn on: its things, the selection, and a person's changes on their way to the core, which keeps the undo. Boards is being built, so nothing in the app uses it yet |
+| `canvas` | The surface a board is drawn on: its things, the selection, and a person's changes on their way to the core, which keeps the undo |
 
 `app` never imports a transport. Its host gives it a `CoreClient` and a set of host services, so the same interface runs in three places: in the Mac app over the bridge, in the browser for development and tests over the mock, and on squurl.com as the live demo.
 

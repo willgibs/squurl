@@ -11,6 +11,7 @@ import {
   Image as ImageIcon,
   Inbox,
   Layers,
+  LayoutDashboard,
   LayoutGrid,
   Library,
   ListFilter,
@@ -18,6 +19,7 @@ import {
   Maximize2,
   PanelRight,
   Plus,
+  Redo2,
   Search,
   SquareCheck,
   SquareX,
@@ -45,7 +47,8 @@ import {
 import { type PaletteCommand, usePaletteCommands } from "./registry.ts";
 
 export interface ShellCommandActions {
-  mode(): Mode;
+  /** The page that shows; null while a board is open over it. */
+  mode(): Mode | null;
   setMode(mode: Mode): void;
   showView(view: FixedView): void;
   setSize(size: CardSize): void;
@@ -53,9 +56,12 @@ export interface ShellCommandActions {
   /** Undoes this session's latest change; `canUndo` says whether there is one. */
   undo(): void;
   canUndo(): boolean;
+  redo(): void;
+  canRedo(): boolean;
   focusSearch(): void;
   /** False while the start stands in the search's place. Absent: always. */
   canSearch?(): boolean;
+  /** Everything in the grid, or on the open board. */
   selectAll(): void;
   /** Rediscover: a few old saves a day, one at a time; `inRediscover` while it is open. */
   rediscover(): void;
@@ -68,7 +74,11 @@ export interface ShellCommandActions {
   toggleSamples?(): void;
 }
 
-const MODE_ICONS: Record<Mode, LucideIcon> = { library: Library, collections: Layers };
+const MODE_ICONS: Record<Mode, LucideIcon> = {
+  library: Library,
+  collections: Layers,
+  boards: LayoutDashboard,
+};
 
 const VIEWS: { view: FixedView; label: string; icon: LucideIcon }[] = [
   // The rail's icons for the same rows.
@@ -121,12 +131,22 @@ export function shellCommands(a: ShellCommandActions): PaletteCommand[] {
       order: 30,
     },
     {
+      id: "history.redo",
+      label: "Redo",
+      keywords: ["again"],
+      shortcut: ["⇧", "⌘", "Z"],
+      icon: Redo2,
+      available: a.canRedo,
+      run: a.redo,
+      order: 31,
+    },
+    {
       id: "view.search",
       label: "Search This View",
       keywords: ["find", "filter"],
       shortcut: ["⌘", "F"],
       icon: Search,
-      available: () => a.canSearch?.() ?? true,
+      available: () => a.mode() !== null && (a.canSearch?.() ?? true),
       run: a.focusSearch,
       order: 40,
     },
@@ -168,7 +188,7 @@ export function shellCommands(a: ShellCommandActions): PaletteCommand[] {
       keywords: ["selection"],
       shortcut: ["⌘", "A"],
       icon: SquareCheck,
-      available: inLibrary,
+      available: () => a.mode() === null || inLibrary(),
       run: a.selectAll,
       order: 70,
     },
@@ -179,6 +199,7 @@ export function shellCommands(a: ShellCommandActions): PaletteCommand[] {
         keywords: ["cards", "grid", "zoom", "size"],
         icon: LayoutGrid,
         // The grid's cards and the Collections page's shelves.
+        available: () => a.mode() !== null,
         run: () => a.setSize(size),
         order: 80 + i,
       }),
@@ -195,6 +216,8 @@ export interface WindowCommandActions {
   inLibrary(): boolean;
   /** ⌘N's new collection, named in place. */
   newCollection(): void;
+  /** ⇧⌘N's new board: of what is selected, or empty. */
+  newBoard(): void;
   /** How many saves are selected, and whether the Trash is shown (where ⌫ trashes nothing). */
   selected(): number;
   inTrash(): boolean;
@@ -239,6 +262,15 @@ export function windowCommands(a: WindowCommandActions): PaletteCommand[] {
       icon: FolderPlus,
       run: a.newCollection,
       order: 90,
+    },
+    {
+      id: "board.new",
+      label: some() ? "New Board from Selection" : "New Board",
+      keywords: ["create", "canvas", "moodboard", "arrange"],
+      shortcut: ["⇧", "⌘", "N"],
+      icon: LayoutDashboard,
+      run: a.newBoard,
+      order: 90.5,
     },
     {
       id: "selection.reveal",

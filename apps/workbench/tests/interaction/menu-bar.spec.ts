@@ -46,12 +46,14 @@ test("every page item is described once the page has loaded, enabled exactly whe
   // The whole table: each item as its command's available() gives it, checks as the window's.
   expect(all).toEqual({
     "collection.new": "New Collection:true",
+    "board.new": "New Board:true",
     "library.add": "Add…:true",
     "item.openFocused": "Open:false",
     "selection.reveal": "Show in Finder:false",
     "selection.openFile": "Open in Default App:false",
     "selection.trash": "Move to Trash:false",
     "history.undo": "Undo:false",
+    "history.redo": "Redo:false",
     "selection.all": "Select All:true",
     "selection.none": "Deselect All:false",
     "view.search": "Find…:true",
@@ -76,6 +78,7 @@ test("every page item is described once the page has loaded, enabled exactly whe
     // Go checks where the window is and dims nothing for being current (FX3 decision 8).
     "mode.library": "Library:true:checked",
     "mode.collections": "Collections:true",
+    "mode.boards": "Boards:true",
     "view.all": "All:true:checked",
     "view.inbox": "Inbox:true",
     "view.rediscover": "Rediscover:true",

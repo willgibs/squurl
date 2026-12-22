@@ -64,6 +64,7 @@ describe("the card's menu", () => {
       "Open in Preview",
       "—",
       "Add to Collection",
+      "Add to Board",
       "Rename…",
       "—",
       "Hide",
@@ -94,6 +95,7 @@ describe("the card's menu", () => {
       "Share…",
       "—",
       "Add to Collection",
+      "Add to Board",
       "Rename…",
       "—",
       "Hide",
@@ -112,6 +114,7 @@ describe("the card's menu", () => {
       "Share…",
       "—",
       "Add to Collection",
+      "Add to Board",
       "Rename…",
       "—",
       "Hide",
@@ -122,8 +125,9 @@ describe("the card's menu", () => {
   test("inside a collection: Remove from and Use as cover after Add to collection", () => {
     const rows = shown({ here: interiors });
     const at = rows.indexOf("Add to Collection");
-    expect(rows.slice(at, at + 4)).toEqual([
+    expect(rows.slice(at, at + 5)).toEqual([
       "Add to Collection",
+      "Add to Board",
       "Remove from Interiors",
       "Use as Cover",
       "Rename…",
@@ -147,6 +151,7 @@ describe("the card's menu", () => {
       "Show in Finder",
       "—",
       "Add to Collection",
+      "Add to Board",
       "Remove from Interiors",
       "—",
       "Hide",
@@ -168,6 +173,7 @@ describe("the card's menu", () => {
       "Open",
       "—",
       "Add to Collection",
+      "Add to Board",
       "Rename…",
       "—",
       "Hide",
@@ -181,6 +187,7 @@ describe("the card's menu", () => {
       "Quick Look (Space)",
       "—",
       "Add to Collection",
+      "Add to Board",
       "Remove from Interiors",
       "Use as Cover",
       "—",

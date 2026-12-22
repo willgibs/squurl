@@ -19,12 +19,23 @@ import {
   EyeOff,
   FolderMinus,
   FolderPlus,
+  LayoutDashboard,
+  type LucideIcon,
   RotateCcw,
   Tag as TagIcon,
   Trash2,
   X,
 } from "lucide-react";
-import { type FormEvent, memo, type ReactElement, useLayoutEffect, useRef, useState } from "react";
+import {
+  type FormEvent,
+  memo,
+  type ReactElement,
+  type RefObject,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { type AddToBoardChoices, AddToBoardRows } from "../boards/AddToBoard.tsx";
 import { displayName } from "../collections/names.ts";
 import { tagName } from "./labels.ts";
 import { onlyFirstReturn } from "./Trash.tsx";
@@ -51,6 +62,8 @@ export interface SelectionBarProps {
   onAction(action: BarAction): void;
   /** Names a new collection for the selection. */
   onNewCollection?(): void;
+  /** Add to Board: a new one, or one of those there are. */
+  toBoard?: AddToBoardChoices | undefined;
   onClear(): void;
   /** In the Trash: asks whether to delete the selection forever (`from` is the bar's button). */
   onDeleteForever?(from: HTMLElement): void;
@@ -63,9 +76,11 @@ export interface SelectionBarProps {
 function TagPopover({
   tags,
   onTag,
+  folded,
 }: {
   tags: readonly Tag[];
   onTag(name: string): void;
+  folded: boolean;
 }): ReactElement {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
@@ -84,13 +99,9 @@ function TagPopover({
   };
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger
-        render={
-          <Button variant="quiet" icon={<Icon icon={TagIcon} />}>
-            Tag
-          </Button>
-        }
-      />
+      <Folding folded={folded} label="Tag">
+        <PopoverTrigger render={worded(folded, "Tag", TagIcon)} />
+      </Folding>
       <PopoverContent title="Tag" side="top" align="center" className="sq-shell-tag-popover">
         <form
           onSubmit={(e: FormEvent) => {
@@ -130,10 +141,76 @@ function TagPopover({
   );
 }
 
+/** A button of the bar with its word, or as its icon with the word as its name. */
+const worded = (folded: boolean, label: string, icon: LucideIcon): ReactElement =>
+  folded ? (
+    <IconButton label={label}>
+      <Icon icon={icon} />
+    </IconButton>
+  ) : (
+    <Button variant="quiet" icon={<Icon icon={icon} />}>
+      {label}
+    </Button>
+  );
+
+/** An icon alone says its word in a tooltip. */
+const Folding = (p: { folded: boolean; label: string; children: ReactElement }): ReactElement =>
+  p.folded ? <Tooltip content={p.label}>{p.children}</Tooltip> : p.children;
+
+function RemoveButton(p: { from: string; folded: boolean; onClick(): void }): ReactElement {
+  const label = `Remove from ${p.from}`;
+  return p.folded ? (
+    <Tooltip content={label}>
+      <IconButton label={label} onClick={p.onClick}>
+        <Icon icon={FolderMinus} />
+      </IconButton>
+    </Tooltip>
+  ) : (
+    <Button
+      variant="quiet"
+      icon={<Icon icon={FolderMinus} />}
+      aria-label={label}
+      onClick={p.onClick}
+    >
+      Remove
+    </Button>
+  );
+}
+
+/** The order the words go in, from the right. */
+const FOLDS = ["tag", "board", "remove", "collection"] as const;
+
+/**
+ * How many of the bar's words fold for it to fit where it stands, tried one after another before
+ * the frame is drawn. It starts over when the room or anything the bar says changes (`says`), so
+ * one width has one answer.
+ */
+function useFolds(root: RefObject<HTMLElement | null>, says: string): number {
+  const [room, setRoom] = useState(0);
+  const key = `${room} ${says}`;
+  const [tried, setTried] = useState({ key, folds: 0 });
+  if (tried.key !== key) setTried({ key, folds: 0 });
+  useLayoutEffect(() => {
+    const el = root.current;
+    if (!el) return;
+    const measure = () => setRoom(el.clientWidth);
+    measure();
+    const watch = new ResizeObserver(measure);
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [root]);
+  useLayoutEffect(() => {
+    const bar = root.current?.firstElementChild as HTMLElement | null | undefined;
+    if (!bar || room === 0 || tried.folds >= FOLDS.length) return;
+    if (bar.offsetWidth > room) setTried({ key: tried.key, folds: tried.folds + 1 });
+  }, [root, room, tried]);
+  return tried.folds;
+}
+
 /**
  * The floating selection bar (recipes §5): count, Clear, then what can be done to the selection.
  * It rises when the first item is selected and drops when the selection clears. Left out until
- * those features exist: Add to board and Export.
+ * that feature exists: Export.
  */
 export const SelectionBar = memo(function SelectionBar(p: SelectionBarProps): ReactElement {
   // Keep the last count on screen while the bar drops away.
@@ -143,6 +220,9 @@ export const SelectionBar = memo(function SelectionBar(p: SelectionBarProps): Re
   const n = shown.current;
   const root = useRef<HTMLDivElement>(null);
   const { onFocusLeaving } = p;
+  const inside = p.inCollection ? displayName(p.inCollection) : null;
+  const folds = useFolds(root, `${n} ${p.place} ${inside !== null} ${p.toBoard !== undefined}`);
+  const folded = (word: (typeof FOLDS)[number]) => FOLDS.indexOf(word) < folds;
   // Inert drops focus to the body (Chromium does so as soon as the attribute is set), so whether
   // focus was inside is read while rendering, before the commit makes the bar inert.
   const focusWasInside =
@@ -197,13 +277,11 @@ export const SelectionBar = memo(function SelectionBar(p: SelectionBarProps): Re
         ) : (
           <>
             <Menu>
-              <MenuTrigger
-                render={
-                  <Button variant="quiet" icon={<Icon icon={FolderPlus} />}>
-                    Add to Collection
-                  </Button>
-                }
-              />
+              <Folding folded={folded("collection")} label="Add to Collection">
+                <MenuTrigger
+                  render={worded(folded("collection"), "Add to Collection", FolderPlus)}
+                />
+              </Folding>
               <MenuContent side="top" align="center" finalFocus={menuFinalFocus}>
                 {p.collections
                   .filter((c) => c.id !== p.inCollection?.id)
@@ -222,20 +300,31 @@ export const SelectionBar = memo(function SelectionBar(p: SelectionBarProps): Re
                 ) : null}
               </MenuContent>
             </Menu>
-            {p.inCollection ? (
-              <Button
-                variant="quiet"
-                icon={<Icon icon={FolderMinus} />}
-                aria-label={`Remove from ${displayName(p.inCollection)}`}
+            {p.inCollection && inside !== null ? (
+              <RemoveButton
+                from={inside}
+                folded={folded("remove")}
                 onClick={() => {
                   const c = p.inCollection;
                   if (c) p.onAction({ kind: "uncollect", id: c.id, name: displayName(c) });
                 }}
-              >
-                Remove
-              </Button>
+              />
             ) : null}
-            <TagPopover tags={p.tags} onTag={(name) => p.onAction({ kind: "tag", name })} />
+            {p.toBoard ? (
+              <Menu>
+                <Folding folded={folded("board")} label="Add to Board">
+                  <MenuTrigger render={worded(folded("board"), "Add to Board", LayoutDashboard)} />
+                </Folding>
+                <MenuContent side="top" align="center" finalFocus={menuFinalFocus}>
+                  <AddToBoardRows {...p.toBoard} />
+                </MenuContent>
+              </Menu>
+            ) : null}
+            <TagPopover
+              tags={p.tags}
+              onTag={(name) => p.onAction({ kind: "tag", name })}
+              folded={folded("tag")}
+            />
             <Divider />
             {p.place === "hidden" ? (
               <Tooltip content="Unhide">

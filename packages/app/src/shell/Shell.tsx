@@ -9,6 +9,7 @@
 //   useRediscover     a few old saves a day, over whatever was there
 //   useUndoLog        every toast, and the session's changes behind Undo
 //   useSelection, useItemActions, useTrash, useFileCommands    what is selected, what is done to it
+//   useBoards         every board, and the one that is open over the window
 //   useIntake, useDragOut    saves coming in from outside, and dragged from the grid
 //   useShellKeys      the window's keys
 //   useShelfFlight    the pictures' way between a shelf and its collection's page
@@ -17,7 +18,17 @@
 // drawn over the rest while useWholeWindow keeps what is behind it still, and has its keys asked
 // for first in useShellKeys. Another way of showing one save at a time opens the stage on its own
 // `Way` (useStage.ts), and what stands around the save is the StageLayer's children.
-import type { Collection, CollectionID, Item, ItemID, ItemKind, RGB24 } from "@squurl/api/types";
+import type {
+  BoardID,
+  Collection,
+  CollectionID,
+  Item,
+  ItemID,
+  ItemKind,
+  NodeID,
+  RGB24,
+} from "@squurl/api/types";
+import type { BoardView } from "@squurl/canvas";
 import type { CoreClient } from "@squurl/core-client";
 import type { Condition, LibraryStoreOptions } from "@squurl/data";
 import { closeMenus, createToastManager, type SettingsPage, ToastProvider } from "@squurl/ui";
@@ -29,7 +40,15 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
+import { BoardMarksContext } from "../boards/BoardMark.tsx";
+import { BoardsView } from "../boards/BoardsView.tsx";
+import { useFocusBack } from "../boards/focusBack.ts";
+import { leftAt, lookAgain } from "../boards/lookedAt.ts";
+import { TrashedBoards } from "../boards/TrashedBoards.tsx";
+import { fromCards, useBoards } from "../boards/useBoards.ts";
+import { throughBoard } from "../boards/way.ts";
 import { CollectionPicturesContext } from "../collections/CollectionPicture.tsx";
 import {
   CollectionsView,
@@ -66,7 +85,7 @@ import { useMedia } from "./media.ts";
 import { AT_ONCE, errorText, foundWords } from "./messages.ts";
 import { useAppPlace } from "./PlaceNote.tsx";
 import { usePairingStore } from "./pairingStore.ts";
-import { pairingPromptPart, rediscoverPart, SHELL_PARTS, sortPart } from "./parts.ts";
+import { boardPart, pairingPromptPart, rediscoverPart, SHELL_PARTS, sortPart } from "./parts.ts";
 import { Rail } from "./Rail.tsx";
 import { RailToggle } from "./RailToggle.tsx";
 import { useReadingNote } from "./ReadingNote.tsx";
@@ -118,6 +137,8 @@ import {
 export interface InitialState {
   mode?: Mode;
   view?: ViewId;
+  /** A board open over the window. */
+  board?: BoardID;
   search?: string;
   /** Select the first n items once they are laid out. */
   select?: number;
@@ -202,8 +223,12 @@ export function Shell({
     [store, mediaOf],
   );
   const files = useFileCheck(real, realHost.reveal !== undefined, samples.session !== null);
-  const undo = useUndoLog({ toasts, real, shown: client, announce });
+  const openBoard = useRef<BoardID | null>(null);
+  const boardNow = useCallback(() => openBoard.current, []);
+  const undo = useUndoLog({ toasts, real, shown: client, board: boardNow, announce });
   const { toast } = undo;
+  // Drawn again when there is something to undo or redo, or no longer, for the menu bar.
+  useSyncExternalStore(undo.onChange, () => `${undo.canUndo()} ${undo.canRedo()}`);
   // Files found again (the same files were added): said once, with no Undo.
   useEffect(() => files.own?.onFound((ids) => toast(foundWords(ids.length))), [files.own, toast]);
 
@@ -224,6 +249,7 @@ export function Shell({
     clock: searchClock,
   });
   const { mode, view, go, search } = at;
+  openBoard.current = at.board;
   const rows = useLibraryRows({
     client,
     store,
@@ -235,7 +261,8 @@ export function Shell({
   const flight = useShelfFlight(area, grid);
   const showMode = useCallback(
     (to: Mode) => {
-      if (to === "collections") flight.close();
+      // From a board there is no page in sight that the pictures could travel from.
+      if (to === "collections" && !openBoard.current) flight.close();
       go({ mode: to });
     },
     [flight, go],
@@ -360,15 +387,93 @@ export function Shell({
     makeWay: rediscover.leave,
   });
   if (sorting !== (sort.session !== null)) setSorting(sort.session !== null);
+  const { leave: leaveSort } = sort;
+  useFocusBack(at.board !== null, () => {
+    // Rediscover and the stage take the focus themselves.
+    if (mode === "library" && !rediscover.on && !stage.shown()) focusGridAfter(grid);
+  });
   useWholeWindow({
     shell,
-    open: (stage.id !== null && !sorting) || rediscover.whole,
+    open: (stage.id !== null && !sorting) || rediscover.whole || at.board !== null,
     besideRail: sorting || (rediscover.on && !rediscover.whole),
     railHidden: rail.hidden,
     setWindowButtons: host.setWindowButtons,
   });
   // While searching, or with some kinds hidden, the grid's total is not the Trash's.
   const trashCount = narrowed(at) ? (snap?.info?.trashCount ?? 0) : rows.status.total;
+  const { clear: clearSelection } = selection;
+  const boards = useBoards({
+    client,
+    library: store,
+    ready: drawn || at.board !== null,
+    at: at.board,
+    go: useCallback(
+      (board) => {
+        if (board) leaveSort();
+        go({ board });
+      },
+      [leaveSort, go],
+    ),
+    undo,
+    mediaOf,
+    size,
+    files,
+    clearSelection,
+  });
+  const { list: boardList, show: showBoard, create: createBoard, add: addToBoard } = boards;
+  const { drawing: boardDrawing, records: boardRecords } = boards;
+  const boardMarks = useMemo(
+    () => ({
+      items: boardList.items,
+      drawing: boardDrawing,
+      want: (ids: readonly ItemID[]) => void boardRecords?.want(ids),
+    }),
+    [boardList.items, boardDrawing, boardRecords],
+  );
+  const boardView = useRef<BoardView | null>(null);
+  const [lookedAt, setLookedAt] = usePreference(PREFERENCES.boardsLookedAt);
+  const [boardOrder, setBoardOrder] = usePreference(PREFERENCES.boardOrder);
+  const boardsView = useMemo(
+    () => ({ sort: boardOrder, onSort: setBoardOrder }),
+    [boardOrder, setBoardOrder],
+  );
+  const showBoards = useCallback(() => go({ mode: "boards" }), [go]);
+  const { shown, close } = stage;
+  const lookingBack = rediscover.on;
+  /** Of what is selected in the grid, whose pictures fly onto it, or empty. */
+  const newBoard = useCallback(() => {
+    // What is selected under a board or Rediscover is out of sight.
+    const inSight = mode === "library" && view !== "trash" && !openBoard.current && !lookingBack;
+    const ids = inSight && !shown() ? selectedIds() : [];
+    if (shown()) close();
+    if (ids.length === 0) createBoard();
+    else {
+      const rows = grid.current?.controller.rows;
+      createBoard(
+        { itemIds: ids },
+        fromCards(area, (id) => rows?.indexOf(id) ?? -1),
+      );
+    }
+  }, [mode, view, lookingBack, shown, close, selectedIds, createBoard]);
+  const toBoard = useMemo(
+    () => ({
+      boards: boardList.boards,
+      onNew: newBoard,
+      onAdd: (b: (typeof boardList.boards)[number]) => addToBoard(b, selectedIds()),
+    }),
+    [boardList, newBoard, addToBoard, selectedIds],
+  );
+  // Undo waits until the core has answered what a hand just did on the open board.
+  const boardEngine = boards.open?.session.engine;
+  const { undoLatest, redoLatest } = undo;
+  const undoNow = useCallback(
+    () => void (boardEngine?.settled() ?? Promise.resolve()).then(undoLatest),
+    [boardEngine, undoLatest],
+  );
+  const redoNow = useCallback(
+    () => void (boardEngine?.settled() ?? Promise.resolve()).then(redoLatest),
+    [boardEngine, redoLatest],
+  );
   const trash = useTrash({
     client,
     items: rows.items,
@@ -376,6 +481,7 @@ export function Shell({
     selection,
     toast,
     count: trashCount,
+    boards: boardList.trashed,
     // The Trash's row in the rail, where the person is; the search field while the rail is hidden.
     focusWhenEmpty: () =>
       (rail.hidden
@@ -386,7 +492,6 @@ export function Shell({
 
   // From the card's menu or the Inspector: the grid under a search for what is like this picture,
   // or for a color of it.
-  const { shown, close } = stage;
   const { showLike, showColor } = at;
   /** Closes the stage and acts on the save it showed. */
   const actOnShown = async (action: BarAction) => {
@@ -395,19 +500,24 @@ export function Shell({
     close();
     await act(action, [id]);
   };
+  // From an item on a board the window goes to the whole library: what it was on would narrow it.
+  const toLibrary = useCallback(() => {
+    if (shown()) close();
+    if (openBoard.current) go({ view: "all", search: NO_SEARCH });
+  }, [shown, close, go]);
   const moreLike = useCallback(
     (id: ItemID) => {
-      if (shown()) close();
+      toLibrary();
       showLike(id);
     },
-    [shown, close, showLike],
+    [toLibrary, showLike],
   );
   const itemsOfColor = useCallback(
     (color: RGB24) => {
-      if (shown()) close();
+      toLibrary();
       showColor(color);
     },
-    [shown, close, showColor],
+    [toLibrary, showColor],
   );
   // From an old save the window goes to the whole library first: what it was on would narrow it.
   const moreLikeOld = useCallback(
@@ -439,7 +549,6 @@ export function Shell({
 
   // Sort stands over the Inbox and ends as anything else is shown: another view by itself, and by
   // these where the view stays the Inbox. Rediscover lies over any view, and ends the same way.
-  const { leave: leaveSort } = sort;
   const showRow = useCallback(
     (to: ViewId) => {
       if (to === "inbox") leaveSort();
@@ -450,8 +559,9 @@ export function Shell({
   const { on: inRediscover, open: beginRediscover, leave: leaveRediscover } = rediscover;
   const openRediscover = useCallback(() => {
     leaveSort();
+    if (openBoard.current) go({ board: null });
     beginRediscover();
-  }, [leaveSort, beginRediscover]);
+  }, [leaveSort, go, beginRediscover]);
   const showSave = useCallback(
     (id: ItemID, known?: Item) => {
       leaveSort();
@@ -503,6 +613,11 @@ export function Shell({
     grid,
     selection,
     collections,
+    boards: boardList.boards,
+    addToBoard: (id, ids) => {
+      const board = boardList.boards.find((b) => b.id === id);
+      if (board) addToBoard(board, ids);
+    },
     dragOut: host.dragOut,
     isMissing: files.isMissing,
     act,
@@ -518,7 +633,8 @@ export function Shell({
       mode === "library" && openCollection
         ? { id: openCollection.id, name: displayName(openCollection) }
         : null,
-    closed,
+    // What is dropped or pasted goes to the library, which a board covers: nothing would show it.
+    closed: closed || at.board !== null,
     ownDrag: dragOut.isOut,
     toast,
     toasts,
@@ -662,6 +778,7 @@ export function Shell({
 
   // ------------------------------------------------------- keys and commands
 
+  const closeBoard = useCallback(() => go({ board: null }), [go]);
   const searchLibrary = () => {
     leaveSort();
     go({ mode: "library" });
@@ -671,7 +788,7 @@ export function Shell({
   useShellKeys({
     view: at,
     stage,
-    rediscover,
+    rediscover: { ...rediscover, open: openRediscover },
     sort,
     collections,
     inspector,
@@ -682,8 +799,11 @@ export function Shell({
     closed,
     showMode,
     newCollection: startCreate,
+    newBoard,
+    board: at.board ? { view: boardView, close: closeBoard } : null,
     searchLibrary,
-    undoLatest: undo.undoLatest,
+    undoLatest: undoNow,
+    redoLatest: redoNow,
     trash: trashSelection,
   });
   const [appearance, chooseAppearance] = useAppearance(host.setAppearance);
@@ -705,8 +825,9 @@ export function Shell({
   const { reveal: revealFiles, openFile } = fileCommands.menu;
   usePaletteCommands(
     windowCommands({
-      inLibrary: () => mode === "library",
+      inLibrary: () => mode === "library" && at.board === null,
       newCollection: startCreate,
+      newBoard,
       // Rediscover lies over the grid: what is selected under it is out of sight.
       selected: () => (rediscover.on ? 0 : selection.count),
       inTrash: () => view === "trash",
@@ -748,6 +869,9 @@ export function Shell({
         rediscover.on ? "rediscover" : view,
       ),
       "rail.toggle": { on: rail.hidden },
+      "board.new": {
+        on: mode === "library" && !at.board && !rediscover.on && selection.count > 0,
+      },
       "focus.inspector": { on: inspectorState === "shown" },
       "selection.openFile": { title: openInTitle(sole?.app) },
     };
@@ -816,6 +940,18 @@ export function Shell({
     () => ({ on: inRediscover, open: openRediscover }),
     [inRediscover, openRediscover],
   );
+  const BoardPart = usePart(boardPart, at.board !== null);
+  const shownBoard = boards.open?.session;
+  const { left: letBoardGo } = boards;
+  const boardLeft = useCallback(
+    () => shownBoard && letBoardGo(shownBoard),
+    [shownBoard, letBoardGo],
+  );
+  const [boardChosen, setBoardChosen] = useState(false);
+  const openOnBoard = (node: NodeID, view: BoardView) => {
+    const id = shownBoard?.engine.doc.get(node)?.item?.itemId;
+    if (shownBoard && id) open(id, { way: throughBoard(shownBoard, view, node) });
+  };
 
   const pages: Record<Mode, () => ReactElement> = {
     library: () => (
@@ -837,7 +973,8 @@ export function Shell({
         collections={collections}
         agentLine={openId ? changed.line : null}
         problem={problem}
-        trashCount={trashCount}
+        trashCount={trashCount + boardList.trashed.length}
+        trashedBoards={boardList.trashed.length > 0 ? <TrashedBoards boards={boards} /> : null}
         onEmptyTrash={trash.askEmpty}
         onLoaded={onGridLoaded}
         onOpen={open}
@@ -861,8 +998,15 @@ export function Shell({
           receiving={intake.dragging !== null && !samples.session}
           marks={changed.marks}
           pictureOf={pictureOf}
+          onNewBoard={(collectionId) => createBoard({ collectionId })}
           onOpen={openShelf}
         />
+      ),
+    boards: () =>
+      libraryError ? (
+        <ErrorState {...failure} message={errorText(libraryError)} onRetry={retry} />
+      ) : (
+        <BoardsView boards={boards} sort={boardOrder} onOpen={showBoard} onRetry={boards.retry} />
       ),
   };
 
@@ -870,13 +1014,14 @@ export function Shell({
     <ToastProvider
       toastManager={toasts}
       // The start's one button stands where the bar does.
-      aboveSelectionBar={selection.count > 0 || sorting || start.button}
+      aboveSelectionBar={at.board ? boardChosen : selection.count > 0 || sorting || start.button}
     >
       <div
         ref={shell}
         className="sq-shell"
         data-settling={settled ? undefined : ""}
         data-window-controls={host.windowControls ? "" : undefined}
+        data-board-open={boards.open && !boards.open.leaving ? "" : undefined}
         data-rail-hidden={rail.hidden ? "" : undefined}
         // The save that the keys act on is on the stage; or it is not yet, or no more.
         data-sort={
@@ -910,6 +1055,9 @@ export function Shell({
             update={updateNote}
             marks={changed.marks}
             onLeaveSamples={samples.session ? samples.leave : undefined}
+            boards={boardList.boards}
+            onBoard={showBoard}
+            onAllBoards={showBoards}
           />
         )}
         <div className="sq-shell-toolbar-wrap">
@@ -932,8 +1080,13 @@ export function Shell({
             libraryControls={mode === "library"}
             addOnly={start.whole}
             create={
-              mode === "collections" ? { label: "New Collection", run: startCreate } : undefined
+              mode === "collections"
+                ? { label: "New Collection", run: startCreate }
+                : mode === "boards"
+                  ? { label: "New Board", run: newBoard }
+                  : undefined
             }
+            boardsView={mode === "boards" && boardList.boards.length > 1 ? boardsView : undefined}
             collectionsView={
               mode === "collections" && collections.length > 0 ? collectionsView : undefined
             }
@@ -954,10 +1107,11 @@ export function Shell({
             tags={snap?.tags ?? []}
             onAction={actOnSelection}
             onNewCollection={newCollectionForSelection}
+            toBoard={toBoard}
             onClear={selection.clear}
             onDeleteForever={trash.askDelete}
             onFocusLeaving={focusGrid}
-            blocked={stage.id !== null || sorting || rediscover.on}
+            blocked={stage.id !== null || sorting || rediscover.on || at.board !== null}
           />
         ) : null}
         {inTrash ? (
@@ -978,6 +1132,7 @@ export function Shell({
             hidden={view === "hidden"}
             onAction={actOnSelection}
             onNewCollection={newCollectionForSelection}
+            toBoard={toBoard}
             actions={menuActions}
           />
         ) : null}
@@ -994,6 +1149,28 @@ export function Shell({
             covered={stage.id}
             mediaOf={mediaOf}
             isMissing={files.isMissing}
+          />
+        ) : null}
+        {boards.open && boards.drawing && BoardPart ? (
+          <BoardPart.BoardPage
+            key={boards.open.session.opening}
+            open={boards.open}
+            drawing={boards.drawing}
+            covered={stage.id !== null}
+            view={boardView}
+            onClose={closeBoard}
+            onLeft={boardLeft}
+            onRename={(name) => shownBoard && boards.rename(shownBoard.board, name)}
+            onNamed={boards.named}
+            onTrash={() => shownBoard && boards.trash(shownBoard.board)}
+            onRestoreItems={boards.restoreItems}
+            onChosen={setBoardChosen}
+            onOpenItem={openOnBoard}
+            onLibrary={() => go({ mode: "library" })}
+            lookAgain={(size) => (shownBoard ? lookAgain(lookedAt, shownBoard.id, size) : null)}
+            onLeftAt={(v, size) =>
+              shownBoard && setLookedAt(leftAt(lookedAt, shownBoard.id, v, size))
+            }
           />
         ) : null}
         <StageLayer
@@ -1071,18 +1248,24 @@ export function Shell({
           chipContext={searchConditions}
           onRunSearch={runSearch}
           actions={{
-            mode: () => mode,
+            mode: () => (at.board ? null : mode),
             setMode: showMode,
             showView,
             rediscover: openRediscover,
             inRediscover: () => rediscover.on,
             setSize,
             add: intake.choose,
-            undo: undo.undoLatest,
+            undo: undoNow,
             canUndo: undo.canUndo,
+            redo: redoNow,
+            canRedo: undo.canRedo,
             focusSearch: searchLibrary,
             canSearch: () => !start.whole,
-            selectAll: () => grid.current?.controller.selectAll(),
+            selectAll: () => {
+              const board = boardView.current;
+              if (board) board.engine.select(board.engine.doc.paint);
+              else grid.current?.controller.selectAll();
+            },
             hasFocused: () =>
               !shown() && !sorting && (grid.current?.controller.focusIdx ?? -1) >= 0,
             openFocused: () => {
@@ -1109,5 +1292,9 @@ export function Shell({
       </div>
     </ToastProvider>
   );
-  return <CollectionPicturesContext value={collectionPictures}>{page}</CollectionPicturesContext>;
+  return (
+    <CollectionPicturesContext value={collectionPictures}>
+      <BoardMarksContext value={boardMarks}>{page}</BoardMarksContext>
+    </CollectionPicturesContext>
+  );
 }

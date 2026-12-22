@@ -1,0 +1,256 @@
+// How a board draws an item, on its cover and when it is open: its picture at about the size it is
+// seen, its own words where it has no picture, faded and with its days left while it is in the
+// Trash, gray while its file is missing.
+import type { BoardItem, Item, ItemID } from "@squurl/api/types";
+import { type DrawItem, type ItemFace, type ItemPlace, pictures } from "@squurl/canvas";
+import type { ItemRecords } from "@squurl/data";
+import { Icon } from "@squurl/ui";
+import { FileQuestion, Trash2 } from "lucide-react";
+import type { ReactElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { cardWordsOf } from "../shell/cardWords.tsx";
+import { itemLabel } from "../shell/labels.ts";
+import type { MediaOf } from "../shell/media.ts";
+import { boardDaysLeft, daysLeft, missingLabel } from "../shell/messages.ts";
+import type { CardSize } from "../shell/views.ts";
+
+/** The type a card without a picture is set in on a board, which zooms with it. */
+const WORDS_SIZE: CardSize = "medium";
+/** Seen this large (device pixels on the longer side) or smaller, a picture is the one named. */
+const MARK_PIXELS = 256;
+const CARD_PIXELS = 512;
+const BOARD_PIXELS = 2048;
+/** What a board asks pictures for. */
+const USES = ["mark", "card", "board", "focus"] as const;
+/** A picture is sharpened once it has had this long to arrive: past any flight into place. */
+const SHARPEN_MS = 480;
+
+export interface BoardDrawingOptions {
+  records: ItemRecords;
+  mediaOf: MediaOf;
+  /** The grid's card size: its picture is in memory already, so it is the one shown first. */
+  size(): CardSize;
+  isMissing(id: ItemID): boolean;
+  now?(): number;
+}
+
+export interface BoardDrawing {
+  draw: DrawItem;
+  /** The smallest picture there is, for a board seen from far. */
+  small(item: BoardItem): string | null;
+  /** What a screen reader calls it. */
+  name(item: BoardItem): string | undefined;
+  /** Draws these again: a record came, or a file went missing or was found. */
+  refresh(ids: Iterable<ItemID> | "all"): void;
+  /** Hears of every `refresh`, for a view's marks and names. */
+  subscribe(fn: () => void): () => void;
+  /** How often it was refreshed: another number, other answers from `small` and `name`. */
+  readonly version: number;
+  dispose(): void;
+}
+
+/**
+ * Enough of a record to ask for a picture before the record is here. A drawing (SVG) or a link
+ * without a picture answers nothing at that address, and shows its color until the record comes.
+ */
+function guessed(item: BoardItem): Item | null {
+  if (item.width === 0 || item.kind === "note") return null;
+  return { ...item, mime: item.kind === "video" ? "video/mp4" : "image/jpeg" } as unknown as Item;
+}
+
+export function boardDrawing(o: BoardDrawingOptions): BoardDrawing {
+  const { records, mediaOf } = o;
+  const faces = new Map<ItemID, Set<(again?: boolean) => void>>();
+  // An address is no promise of a picture: a file of a type nothing can draw has one too.
+  const failed = new Map<ItemID, string>();
+  const src = (item: BoardItem, pixels: number): string | null => {
+    const rec = records.get(item.id) ?? guessed(item);
+    if (!rec) return null;
+    const use =
+      pixels <= MARK_PIXELS
+        ? "mark"
+        : pixels <= CARD_PIXELS
+          ? "card"
+          : pixels <= BOARD_PIXELS
+            ? "board"
+            : "focus";
+    return mediaOf(rec, use, o.size()) ?? null;
+  };
+  const now = o.now ?? Date.now;
+  const picture = pictures({
+    src,
+    missing: (item) => o.isMissing(item.id),
+    mark: (item) => {
+      const left = daysLeft(item.trashedAt, now());
+      if (left) return chip("trash", left);
+      return o.isMissing(item.id) ? chip("missing") : null;
+    },
+    failed: (item, address) => {
+      failed.set(item.id, address);
+      for (const show of [...(faces.get(item.id) ?? [])]) show();
+    },
+  });
+  const hasPicture = (rec: Item) => {
+    if (!mediaOf(rec, "card", o.size())) return false;
+    const bad = failed.get(rec.id);
+    return bad === undefined || !USES.some((use) => mediaOf(rec, use, o.size()) === bad);
+  };
+  const wordsOf = (rec: Item | undefined) => {
+    if (!rec) return null;
+    const words = cardWordsOf(rec, WORDS_SIZE, o.isMissing(rec.id));
+    return words && (words.always || !hasPicture(rec)) ? words : null;
+  };
+
+  const draw: DrawItem = (el, first) => {
+    let place = first;
+    let face: ItemFace | null = null;
+    let words: Root | null = null;
+    let soft = place.pixels > CARD_PIXELS;
+    let sharpen: ReturnType<typeof setTimeout> | undefined;
+
+    const show = (again = false) => {
+      // A picture looks at its item again only when it is another one: what is said of the same
+      // item (its file is missing) may have changed too.
+      if (again && place.item) place = { ...place, item: { ...place.item } };
+      const rec = records.get(place.itemId);
+      const says = wordsOf(rec);
+      if (says) {
+        face?.remove();
+        face = null;
+        if (!words) {
+          el.replaceChildren();
+          words = createRoot(el);
+        }
+        el.dataset.words = "";
+        el.toggleAttribute("data-trashed", place.item?.trashedAt !== undefined);
+        words.render(<div className="sq-grid-words">{says.render(place.w, place.h, false)}</div>);
+        return;
+      }
+      if (words) {
+        unmount(words);
+        words = null;
+        delete el.dataset.words;
+        el.replaceChildren();
+      }
+      // The card's picture first, which the grid most likely has in memory, then the sharper one.
+      const seen = soft ? { ...place, pixels: CARD_PIXELS } : place;
+      if (face) face.update(seen);
+      else face = picture(el, seen);
+      if (soft && sharpen === undefined) {
+        sharpen = setTimeout(() => {
+          soft = false;
+          show();
+        }, SHARPEN_MS);
+      }
+    };
+
+    const drawn = faces.get(place.itemId) ?? new Set();
+    faces.set(place.itemId, drawn);
+    drawn.add(show);
+    show();
+    return {
+      update(next: ItemPlace) {
+        place = next;
+        show();
+      },
+      remove() {
+        clearTimeout(sharpen);
+        drawn.delete(show);
+        if (drawn.size === 0) faces.delete(first.itemId);
+        face?.remove();
+        if (words) unmount(words);
+      },
+      get mark() {
+        if (face) return face.mark ?? null;
+        return wordsMark(place.item);
+      },
+    };
+  };
+
+  /** The days left on a card of words, kept while they are the same. */
+  const marks = new WeakMap<BoardItem, HTMLElement | null>();
+  const wordsMark = (item: BoardItem | undefined): HTMLElement | null => {
+    if (!item) return null;
+    let mark = marks.get(item);
+    if (mark === undefined) {
+      const left = daysLeft(item.trashedAt, now());
+      mark = left ? chip("trash", left) : null;
+      marks.set(item, mark);
+    }
+    return mark;
+  };
+
+  const heard = new Set<() => void>();
+  let version = 0;
+  const refresh = (ids: Iterable<ItemID> | "all") => {
+    for (const id of ids === "all" ? [...faces.keys()] : ids)
+      for (const show of [...(faces.get(id) ?? [])]) show(true);
+    version++;
+    for (const fn of [...heard]) fn();
+  };
+  const seen = new Set<ItemID>();
+  const off = records.subscribe((ids) => {
+    for (const id of ids) {
+      // Another record of the same item: its picture may have been made since.
+      if (seen.has(id)) failed.delete(id);
+      else if (records.get(id)) seen.add(id);
+    }
+    refresh(ids);
+  });
+  return {
+    draw,
+    small: (item) => {
+      const rec = records.get(item.id) ?? guessed(item);
+      return rec ? (mediaOf(rec, "mark", o.size()) ?? null) : null;
+    },
+    name: (item) => {
+      const rec = records.get(item.id);
+      if (!rec) return undefined;
+      const name = o.isMissing(item.id) ? missingLabel(itemLabel(rec)) : itemLabel(rec);
+      const left = boardDaysLeft(item.trashedAt, now());
+      return left ? `${name}, ${left}` : name;
+    },
+    refresh,
+    subscribe(fn) {
+      heard.add(fn);
+      return () => void heard.delete(fn);
+    },
+    get version() {
+      return version;
+    },
+    dispose() {
+      off();
+      heard.clear();
+      faces.clear();
+      failed.clear();
+    },
+  };
+}
+
+/** React refuses to unmount one root while it draws another. */
+function unmount(root: Root): void {
+  setTimeout(() => root.unmount());
+}
+
+const CHIPS: Record<"trash" | "missing", ReactElement> = {
+  trash: <Icon icon={Trash2} size={14} />,
+  missing: <Icon icon={FileQuestion} size={14} />,
+};
+
+/** A small mark over a picture: glass, an icon, and words where there is room for all of them. */
+function chip(kind: "trash" | "missing", words?: string): HTMLElement {
+  const el = document.createElement("div");
+  el.className = "sq-glass sq-board-chip";
+  el.dataset.material = "chip";
+  el.dataset.kind = kind;
+  // Its icon, its padding and about this much for each letter: the board leaves the words out
+  // where a thing is narrower, without measuring anything as it draws.
+  if (words) el.dataset.needs = String(Math.ceil(34 + words.length * 6.4));
+  createRoot(el).render(
+    <>
+      {CHIPS[kind]}
+      {words ? <span>{words}</span> : null}
+    </>,
+  );
+  return el;
+}

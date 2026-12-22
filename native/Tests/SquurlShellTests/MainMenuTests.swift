@@ -46,6 +46,7 @@ import Testing
         #expect(
             rows(menu.items[1].submenu) == [
                 "New Collection · pageCommand: · ⌘N · collection.new",
+                "New Board · pageCommand: · ⇧⌘N · board.new",
                 "Add… · pageCommand: · library.add", "-",
                 "Open · pageCommand: · item.openFocused",
                 "Show in Finder · pageCommand: · selection.reveal",
@@ -55,7 +56,9 @@ import Testing
             ])
         #expect(
             rows(menu.items[2].submenu) == [
-                "Undo · pageCommand: · ⌘Z · history.undo", "Redo · redo: · ⇧⌘Z", "-",
+                "Undo · pageCommand: · ⌘Z · history.undo",
+                "Redo · pageCommand: · ⇧⌘Z · history.redo",
+                "-",
                 "Cut · cut: · ⌘X", "Copy · copy: · ⌘C", "Paste · paste: · ⌘V",
                 "Select All · pageCommand: · ⌘A · selection.all",
                 "Deselect All · pageCommand: · selection.none", "-",
@@ -82,7 +85,8 @@ import Testing
         #expect(
             rows(menu.items[4].submenu) == [
                 "Library · pageCommand: · mode.library",
-                "Collections · pageCommand: · ⌘2 · mode.collections", "-",
+                "Collections · pageCommand: · ⌘2 · mode.collections",
+                "Boards · pageCommand: · ⌘3 · mode.boards", "-",
                 "All · pageCommand: · view.all", "Inbox · pageCommand: · view.inbox",
                 "Rediscover · pageCommand: · ⇧⌘R · view.rediscover",
                 "Hidden · pageCommand: · view.hidden", "Trash · pageCommand: · view.trash", "-",
@@ -341,7 +345,7 @@ import Testing
         for item in items { #expect(!target.validateMenuItem(item)) }
     }
 
-    @Test func editingRoutesUndoAndSelectAllToTheFieldAndDisablesTheSaveItems() throws {
+    @Test func editingRoutesUndoRedoAndSelectAllToTheFieldAndDisablesTheSaveItems() throws {
         defer { MainMenu.Actions.shared.reset() }
         let target = MainMenu.Actions.shared
         var sent: [String] = []
@@ -351,6 +355,7 @@ import Testing
         defer { NSApplication.shared.mainMenu = nil }
         let edit = try #require(menu.item(withTitle: "Edit")?.submenu)
         let undo = try #require(edit.item(withTitle: "Undo"))
+        let redo = try #require(edit.item(withTitle: "Redo"))
         let all = try #require(edit.item(withTitle: "Select All"))
         try describe(MainMenu.pageCommands)
         #expect(
@@ -358,6 +363,7 @@ import Testing
         #expect(all.action == #selector(MainMenu.Actions.pageCommand(_:)))
         try describe(MainMenu.pageCommands, editing: true)
         #expect(undo.action == Selector(("undo:")) && undo.target == nil)
+        #expect(redo.action == Selector(("redo:")) && redo.target == nil)
         #expect(all.action == #selector(NSText.selectAll(_:)) && all.target == nil)
         #expect(undo.title == "T history.undo")
         for item in pageItems(menu) where item.action == #selector(MainMenu.Actions.pageCommand(_:))
@@ -456,10 +462,12 @@ import Testing
         let symbols: [String: String] = [
             "About Squurl": "info.circle", "Check for Updates…": "arrow.down.circle",
             "Restart to Update": "arrow.clockwise", "Settings…": "gearshape",
-            "New Collection": "folder.badge.plus", "Add…": "plus",
+            "New Collection": "folder.badge.plus", "New Board": "rectangle.3.group",
+            "Add…": "plus",
             "Open": "arrow.up.forward.square", "Show in Finder": "folder",
             "Open in Default App": "arrow.up.forward.app", "Move to Trash": "trash",
-            "Undo": "arrow.uturn.backward", "Select All": "checkmark.circle",
+            "Undo": "arrow.uturn.backward", "Redo": "arrow.uturn.forward",
+            "Select All": "checkmark.circle",
             "Find…": "magnifyingglass", "Show Inspector": "sidebar.right",
             "Hide Sidebar": "sidebar.left", "Command Palette…": "command",
             "Squurl Help": "questionmark.circle", "What’s New": "sparkles",

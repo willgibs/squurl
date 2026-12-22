@@ -324,6 +324,30 @@ extension ShellPictures {
           ids.collections = s.collections.map((c) => c.name);
           // From the oldest pictures, so the grid's first rows stay as they are.
           const trash = restIds.filter(Boolean).slice(-3);
+
+          // Boards: a few pictures as New Board lays them out; what has no picture, and what is
+          // gone; hundreds of things; the longest name; one in the Trash.
+          const some = pictures.filter(Boolean);
+          const board = async (name, itemIds, layout) => {
+            const r = await P.rpc("boards.create", { name, itemIds, ...(layout ? { layout } : {}) });
+            return r.board.id;
+          };
+          ids.boardLong = await board(
+            "Everything for the spring poster, first and second round, with the reds that were nearly chosen",
+            some.slice(20, 24));
+          ids.boardTrashed = await board("First thoughts", some.slice(30, 35));
+          await P.rpc("boards.trash", { ids: [ids.boardTrashed] });
+          ids.boardMany = await board("Everything so far", some, "columns");
+          for (let i = 0; i < 4; i++)
+            await P.rpc("boards.addItems", { id: ids.boardMany, itemIds: some });
+          const forever = some.at(-6);
+          ids.boardGone = await board("Loose ends", [some[0], trash[0], forever, ids.removed, ids.note,
+            ids.link, ids.linkBare, ids.pdf, ids.file].filter(Boolean));
+          ids.board = await board("Spring poster", some.slice(1, 8));
+          if (forever) {
+            await P.rpc("items.trash", { ids: [forever] });
+            await P.rpc("items.deleteForever", { ids: [forever] });
+          }
           if (trash.length) await P.rpc("items.trash", { ids: trash });
         } catch (e) {
           return JSON.stringify({ error: String(e?.message ?? e) });
@@ -379,6 +403,42 @@ extension ShellPictures {
     private static func body(_ code: String) -> String {
         "const P = window.__pics; const I = window.__picsIds; return JSON.stringify(await (async () => { \(code) })());"
     }
+
+    /// Before anything is added.
+    static let emptyBoards = body(#"P.cmd("mode.boards"); return P.done();"#)
+    static let toLibrary = body(
+        """
+        P.cmd("view.all");
+        return P.done(await P.until(() => window.__squurlShell?.grid?.controller?.scroller, 5000), "no grid");
+        """)
+
+    /// The board of the seed's id `which`, open and at rest, then `more`.
+    private static func board(_ which: String, _ more: String = "return P.done();") -> String {
+        body(
+            """
+            P.cmd("mode.boards");
+            const cover = () => document.querySelector(`[data-board="${I.\(which)}"]`);
+            if (!(await P.until(cover))) return P.done(false, "no cover for \(which)");
+            cover().click();
+            const open = () => document.querySelector(".sq-board-page:not([data-leaving]) .sq-board");
+            if (!(await P.until(open))) return P.done(false, "the board did not open");
+            await P.settle();
+            const board = open();
+            // The controls recede after 2 s without a move: one brings them back.
+            const wake = () => window.dispatchEvent(new PointerEvent("pointermove", { bubbles: true }));
+            wake();
+            \(more)
+            """)
+    }
+
+    /// What a second launch draws of the library the first one left: it was closed in between.
+    static let afterRestart: KeyValuePairs<String, String> = [
+        "again-boards": body(#"P.cmd("mode.boards"); return P.done();"#),
+        "again-board": board("board"),
+        "again-board-gone": board("boardGone"),
+        "again-board-many": board("boardMany"),
+        "again-grid": body("return P.done();"),
+    ]
 
     private static func settings(_ page: String) -> String {
         body(
@@ -537,6 +597,50 @@ extension ShellPictures {
         "collections": body(#"P.cmd("mode.collections"); return P.done();"#),
         "collection": collection("I.collections[0]"),
         "collection-nested": collection("I.collections[2]"),
+        "boards": body(#"P.cmd("mode.boards"); return P.done();"#),
+        "board": board("board"),
+        "board-chosen": board(
+            "board",
+            """
+            P.key("Tab", board);
+            if (!(await P.until(() => P.all(".sq-board-bar[data-open]").length, 3000)))
+              return P.done(false, "Tab chose nothing on the board");
+            return P.done();
+            """),
+        "board-everything-chosen": board(
+            "board",
+            """
+            P.cmd("selection.all");
+            if (!(await P.until(() => P.all(".sq-board-bar[data-open]").length, 3000)))
+              return P.done(false, "Select All chose nothing on the board");
+            return P.done();
+            """),
+        "board-gone": board("boardGone"),
+        "board-long-name": board("boardLong"),
+        "board-many": board("boardMany"),
+        "board-item": board(
+            "board",
+            """
+            P.key("Tab", board);
+            P.key("Enter", board);
+            return P.done(await P.until(() => document.querySelector(".sq-focus-stage"), 5000),
+              "Return opened no focused view");
+            """),
+        "board-idle": board(
+            "board",
+            """
+            return P.done(await P.until(() => document.querySelector(".sq-board-controls[data-idle]"), 5000),
+              "the controls did not leave");
+            """),
+        "add-to-board": body(
+            """
+            P.cmd("selection.all");
+            const add = () => P.named("button", "Add to Board");
+            if (!(await P.until(add, 4000))) return P.done(false, "no Add to Board in the selection bar");
+            await P.settle(2000);
+            P.press(add());
+            return P.done(await P.until(() => P.all("[role=menu]").length, 4000), "Add to Board drew no menu");
+            """),
         "trash": body(#"P.cmd("view.trash"); return P.done();"#),
         "settings-general": settings("general"),
         "settings-capture": settings("capture"),

@@ -18,6 +18,7 @@ export type RowId =
   | "reveal"
   | "openIn"
   | "add"
+  | "board"
   | "uncollect"
   | "cover"
   | "rename"
@@ -76,6 +77,7 @@ const COPY: Row = { id: "copy", text: "Copy", shortcut: "⌘C" };
 const SHARE: Row = { id: "share", text: "Share…" };
 const REVEAL: Row = { id: "reveal", text: "Show in Finder" };
 const ADD: Row = { id: "add", text: "Add to Collection" };
+const BOARD: Row = { id: "board", text: "Add to Board" };
 const TRASH: Row = { id: "trash", text: "Move to Trash", shortcut: "⌘⌫" };
 
 /** The menu's label row (several selected) and its groups, separators between them. */
@@ -102,7 +104,7 @@ export function menuRows(c: MenuCase): { label?: string; groups: Row[][] } {
         ...(c.host.share ? gone(SHARE, c.shareable) : []),
       ],
       c.host.reveal ? gone(REVEAL, c.files) : [],
-      [ADD, ...(c.here ? [uncollect(c.here)] : [])],
+      [ADD, BOARD, ...(c.here ? [uncollect(c.here)] : [])],
       [hide, TRASH],
     ];
     return { label: plural(c.count, "item"), groups: groups.filter((g) => g.length > 0) };
@@ -139,7 +141,7 @@ export function menuRows(c: MenuCase): { label?: string; groups: Row[][] } {
           }),
         ),
       ],
-      [ADD, ...here, ...rename],
+      [ADD, BOARD, ...here, ...rename],
       [hide, TRASH],
     ];
   } else {
@@ -152,7 +154,7 @@ export function menuRows(c: MenuCase): { label?: string; groups: Row[][] } {
       ],
       like,
       [...copyLink, ...when(c.host.share && shareable, SHARE)],
-      [ADD, ...here, ...rename],
+      [ADD, BOARD, ...here, ...rename],
       [hide, TRASH],
     ];
   }

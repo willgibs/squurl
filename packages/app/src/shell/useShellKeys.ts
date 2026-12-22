@@ -2,8 +2,10 @@
 // Look), and one for what nothing else took. A page over the window has its keys asked for in the
 // first, as the stage has.
 import type { Collection, Item, ItemID } from "@squurl/api/types";
+import type { BoardView } from "@squurl/canvas";
 import { modalOpen } from "@squurl/ui";
 import { type RefObject, useEffect, useEffectEvent } from "react";
+import { boardKey } from "../boards/keys.ts";
 import type { GridHandle } from "../grid/index.ts";
 import type { RediscoverPlace } from "../rediscover/useRediscover.ts";
 import { sortKey } from "../sort/keys.ts";
@@ -34,9 +36,14 @@ export function useShellKeys(o: {
   /** Goes to a mode as the switcher does. */
   showMode(to: Mode): void;
   newCollection(): void;
+  /** A new board: of what is selected, or empty. */
+  newBoard(): void;
+  /** The board that is open, or null. */
+  board: { view: RefObject<BoardView | null>; close(): void } | null;
   /** Goes to the library with the focus in its search field. */
   searchLibrary(): void;
   undoLatest(): void;
+  redoLatest(): void;
   /** Moves the selection to the Trash. */
   trash(): void;
 }): void {
@@ -94,8 +101,13 @@ export function useShellKeys(o: {
       e.preventDefault();
       return;
     }
+    if (meta && e.shiftKey && !e.altKey && key === "n") {
+      if (!t.closest?.("[role='menu'], [role='dialog']") && !isTextField(t)) o.newBoard();
+      e.preventDefault();
+      return;
+    }
     if (meta && !e.shiftKey && key === "f") {
-      o.searchLibrary();
+      if (!o.board) o.searchLibrary();
       e.preventDefault();
       return;
     }
@@ -105,23 +117,29 @@ export function useShellKeys(o: {
       return;
     }
     if (isTextField(t)) return;
+    if (o.board && stage.id === null) {
+      const { view: board, close } = o.board;
+      boardKey(e, { view: board.current, close, undo: o.undoLatest, redo: o.redoLatest });
+      return;
+    }
     // The stage and Rediscover are dialogs too, but the window's own: Cmd+Z still undoes there.
     if (t.closest?.("[role='menu'], [role='dialog']:not(.sq-morph, .sq-rediscover)")) {
       // Inside a menu or a popover the keys that act on saves do nothing, and are taken so the
       // menu bar's Undo, Select All and Move to Trash do not act behind it either. A key a menu's
       // row shows has already run that row (MenuContent) and arrives taken.
       const onSaves =
-        (plainMeta && key === "z") ||
+        (meta && !e.altKey && key === "z") ||
         (meta && !e.shiftKey && key === "a") ||
         (meta && (e.key === "Backspace" || e.key === "Delete"));
       if (onSaves) e.preventDefault();
       return;
     }
-    // Always taken outside text fields, so the menu's Undo never reaches WebKit's text undo for a
-    // field that no longer has focus. There is no redo command in the contract yet.
-    if (plainMeta && key === "z") {
+    // Always taken outside text fields, so the menu's Undo and Redo never reach WebKit's own for a
+    // field that no longer has focus.
+    if (meta && !e.altKey && key === "z") {
       e.preventDefault();
-      o.undoLatest();
+      if (e.shiftKey) o.redoLatest();
+      else o.undoLatest();
       return;
     }
     if (view.mode !== "library" || o.sort.session || rediscover.on) return;

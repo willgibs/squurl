@@ -8,6 +8,9 @@ import { changeWords, cleanUntrustedText, timeOfDay } from "@squurl/ui";
 import { byteWords } from "./details.ts";
 import { tagName } from "./labels.ts";
 
+/** The most things a board holds (the contract's `BOARD_NODES_MAX`; messages.test.ts compares them). */
+export const BOARD_THINGS_MOST = 5000;
+
 export const plural = (n: number, one: string, many = `${one}s`): string =>
   `${n.toLocaleString()} ${n === 1 ? one : many}`;
 
@@ -19,6 +22,25 @@ export const itemsShown = (whole: number, found: number | null = null): string =
 export function errorText(error: unknown): string {
   if (error && typeof error === "object" && "message" in error) return String(error.message);
   return String(error);
+}
+
+/** What the core's reasons for refusing a change mean to the person who made it. */
+const REFUSALS: Readonly<Record<string, string>> = {
+  changed_since: "it was changed again since",
+  depends_on_later: "something was added to it since",
+  already_undone: "it is undone already",
+  deleted_forever: "it was deleted forever",
+  needs_deleted_item: "an item in it was deleted forever",
+  needs_deleted_board: "the board was deleted forever",
+  in_trash: "the board is in the Trash",
+  board_full: `a board holds at most ${BOARD_THINGS_MOST.toLocaleString("en-US")} things`,
+};
+
+/** Why a change was refused, as the end of "Could not undo: …": the reason, or the core's words. */
+export function refusalText(error: unknown): string {
+  const e = error as { code?: string; error?: { details?: { reason?: unknown } } } | null;
+  const reason = e?.code === "CONFLICT" ? e.error?.details?.reason : undefined;
+  return (typeof reason === "string" ? REFUSALS[reason] : undefined) ?? errorText(error);
 }
 
 const REASONS: Record<AddReport["failed"][number]["reason"], [one: string, many: string]> = {
@@ -140,6 +162,8 @@ export const onlyFirst = (command: string, selected: number): string | null =>
 
 /** The line under the toolbar in the Trash (w1). The number is the contract's, never typed. */
 export const TRASH_LINE = `Items in the Trash are deleted after ${TRASH_DAYS} days.`;
+/** The same where boards wait there too. */
+export const TRASH_BOARDS_LINE = `Items and boards in the Trash are deleted after ${TRASH_DAYS} days.`;
 /** The empty Trash's line (w7). */
 export const TRASH_EMPTY_TEXT = `Items you move to the Trash wait here for ${TRASH_DAYS} days.`;
 
@@ -157,6 +181,12 @@ export function daysLeft(trashedAt: string | undefined, now: number): string | n
   if (left < DAY_MS) return "Less than a day left";
   const days = Math.ceil(left / DAY_MS);
   return days === 1 ? "1 day left" : `${days.toLocaleString()} days left`;
+}
+
+/** The mark on a place of a board whose item is in the Trash: "In the Trash, 23 days left". */
+export function boardDaysLeft(trashedAt: string | undefined, now: number): string | null {
+  const left = daysLeft(trashedAt, now);
+  return left && `In the Trash, ${left[0]?.toLowerCase()}${left.slice(1)}`;
 }
 
 /**
@@ -183,14 +213,23 @@ export function deleteForeverTitle(count: number, title?: string): string {
 export const DELETE_FOREVER_TEXT =
   "They leave your library and this Mac, and every collection they were in.";
 
-/** The Empty Trash question's body (w5), with the Trash's count. */
-export const emptyTrashText = (count: number): string =>
-  `All ${plural(count, "item")} in the Trash will be deleted forever, including any an app moved there.`;
+/** The Empty Trash question's body (w5), with what the Trash holds. */
+export function emptyTrashText(items: number, boards = 0): string {
+  const all = [
+    ...(items > 0 || boards === 0 ? [plural(items, "item")] : []),
+    ...(boards > 0 ? [plural(boards, "board")] : []),
+  ];
+  return `All ${all.join(" and ")} in the Trash will be deleted forever, including any an app moved there.`;
+}
 
 export const CANNOT_UNDO = "This cannot be undone.";
 
 /** The toast after a deletion forever (w9): it offers no Undo. */
-export const deletedForever = (count: number): string => `Deleted ${plural(count, "item")} forever`;
+export function deletedForever(items: number, boards = 0): string {
+  if (boards === 0) return `Deleted ${plural(items, "item")} forever`;
+  const both = items > 0 ? `${plural(items, "item")} and ` : "";
+  return `Deleted ${both}${plural(boards, "board")} forever`;
+}
 
 // ------------------------------------------------- an agent at work (round 12, board 1, option A)
 

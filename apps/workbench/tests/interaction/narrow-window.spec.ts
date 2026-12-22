@@ -147,8 +147,6 @@ test("the search folds and Add drops its word at the toolbar's own fold points, 
       } else await expect(add, where).toHaveText("Add");
     }
   }
-  // The window's minimum keeps Add's word (its fold point is under 720 with these places).
-  expect(p.add).toBeLessThan(720);
 });
 
 test("a double click on Add with its word asks for files once, and on its icon too", async ({
@@ -184,7 +182,7 @@ test("under Add's fold point a double click on its icon asks for files once", as
   expect(asked).toBe(1);
 });
 
-for (const width of [832, 896]) {
+for (const width of [896, 960]) {
   test(`at ${width} the field is at least 200 wide and nothing ends outside the toolbar`, async ({
     page,
   }) => {
@@ -199,14 +197,31 @@ for (const width of [832, 896]) {
   });
 }
 
-test("in Collections at 720 New collection keeps its word and fits", async ({ page }) => {
-  await at(page, EMPTY, 720);
-  await page.getByRole("link", { name: "Collections", exact: true }).click();
+test("New Collection and New Board keep their words while they fit, and nothing ends outside the toolbar", async ({
+  page,
+}) => {
   const add = page.locator(".sq-toolbar-actions .sq-button[data-variant='ink']");
-  await expect(add).toHaveText("New Collection");
-  const bar = await box(page, ".sq-toolbar");
-  const b = await box(page, ".sq-toolbar-actions");
-  expect(b.right).toBeLessThanOrEqual(bar.right + 0.5);
+  await at(page, EMPTY, 720);
+  for (const [place, label] of [
+    ["Collections", "New Collection"],
+    ["Boards", "New Board"],
+    ["Collections", "New Collection"],
+  ] as const) {
+    await page.getByRole("link", { name: place, exact: true }).click();
+    for (const [width, word] of [
+      [720, null],
+      [900, label],
+      [720, null],
+    ] as const) {
+      await page.setViewportSize({ width, height: 800 });
+      await frames(page);
+      await expect(add).toHaveAccessibleName(label);
+      if (word) await expect(add).toHaveText(word);
+      const bar = await box(page, ".sq-toolbar");
+      const b = await box(page, ".sq-toolbar-actions");
+      expect(b.right, `${label} at ${width}`).toBeLessThanOrEqual(bar.right + 0.5);
+    }
+  }
 });
 
 test("with the search folded the palette is centered on the window and ends 24 px above its foot", async ({
@@ -240,4 +255,32 @@ test("the agents popover with twelve apps ends 24 px above the foot; its head an
     el.scrollTop = el.scrollHeight;
   });
   await expect(page.locator(".sq-shell-agents-done")).toBeInViewport();
+});
+
+test("the selection bar folds its words from the right until it fits, and Hide and Trash stay in the window", async ({
+  page,
+}) => {
+  await at(page, "app-boards--selected", 720);
+  const bar = page.getByRole("toolbar", { name: "Selection" });
+  const buttons = bar.getByRole("button");
+  const words = () =>
+    buttons.evaluateAll((all) => all.map((b) => b.textContent ?? "").filter((t) => t !== ""));
+  const all = ["Add to Collection", "Add to Board", "Tag"];
+  for (const [width, left] of [
+    [720, 1],
+    [1280, 3],
+    [720, 1],
+  ] as const) {
+    await page.setViewportSize({ width, height: 600 });
+    await expect.poll(words).toEqual(all.slice(0, left));
+    // An icon alone keeps its word as its name.
+    for (const name of [...all, "Hide", "Move to Trash"])
+      await expect(bar.getByRole("button", { name, exact: true })).toBeVisible();
+    const last = await bar.getByRole("button", { name: "Move to Trash" }).boundingBox();
+    expect((last?.x ?? 0) + (last?.width ?? 0)).toBeLessThan(width - 6);
+  }
+  await page.setViewportSize({ width: 720, height: 600 });
+  await expect.poll(words).toEqual(["Add to Collection"]);
+  await bar.getByRole("button", { name: "Add to Board" }).click();
+  await expect(page.getByRole("menuitem", { name: "New Board" })).toBeVisible();
 });

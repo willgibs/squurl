@@ -80,7 +80,7 @@ for (const height of [500, 780]) {
       await atRest(menu);
       const m = await standing(menu);
       const where = `pointer at ${at.x}, ${at.y}: ${JSON.stringify(m)}`;
-      expect(m.rows, where).toBe(13);
+      expect(m.rows, where).toBe(14);
       expect(m.cut, where).toEqual([]);
       expect(m.scrolls, where).toBe(false);
       expect(m.top, where).toBeGreaterThanOrEqual(EDGE - 1);
@@ -135,7 +135,7 @@ test("Add to Collection with more collections than the window has room for stays
   await atRest(menu);
   await page.keyboard.press("End");
   const row = menu.getByRole("menuitem", { name: "Add to Collection" });
-  for (let i = 0; i < 5; i++) await page.keyboard.press("ArrowUp");
+  for (let i = 0; i < 6; i++) await page.keyboard.press("ArrowUp");
   await expect(row).toBeFocused();
   await page.keyboard.press("ArrowRight");
   await expect(submenu(page)).toBeVisible();

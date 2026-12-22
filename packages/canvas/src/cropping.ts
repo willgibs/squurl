@@ -32,6 +32,12 @@ export class Cropping {
     this.picture = picture;
   }
 
+  /** Whether part of the picture is cut away, as it is laid now. */
+  cuts(doc: BoardDoc): boolean {
+    const set = this.set.item?.crop;
+    return (set === undefined ? doc.get(this.id)?.item?.crop : set) != null;
+  }
+
   laying(): BoardOp {
     return { op: "set", id: this.id, set: this.set };
   }

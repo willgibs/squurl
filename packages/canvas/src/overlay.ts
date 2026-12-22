@@ -58,6 +58,8 @@ const HANDLES: readonly AnyHandle[] = [
 ];
 /** A side shorter than this on screen has no handle of its own. */
 const SIDE_ROOM = 44;
+/** A mark stands on a thing at least this large on screen, either way. */
+const MARK_ROOM = 96;
 /** How large a handle is to press; less on a small thing, whose middle is there to move it by. */
 const REACH = 20;
 const LEAST_REACH = 8;
@@ -355,10 +357,15 @@ export class Labels {
         this.root.append(el);
       }
       const b = boxToScreen(v, s.seen(n));
-      const room = b.w >= 52 && b.h >= 52;
+      // A small picture is left whole: it is faint already, and a mark would cover most of it.
+      const room = b.w >= MARK_ROOM && b.h >= MARK_ROOM;
       el.hidden = !room;
       if (!room) continue;
       el.style.maxWidth = `${b.w - 20}px`;
+      // Its words take this much, as its maker said: where that is most of the picture's width, or
+      // more, its icon stands alone.
+      const { needs } = el.dataset;
+      if (needs) el.toggleAttribute("data-tight", b.w * 0.7 < Number(needs));
       el.style.transform = `translate(${b.x + 10}px, ${b.y + b.h - 10}px) translateY(-100%)`;
     }
     for (const id of left) {

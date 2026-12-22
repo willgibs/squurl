@@ -5,6 +5,8 @@
 @import "./shell/inspector.css";
 @import "./shell/start.css";
 @import "./collections/collections.css";
+@import "@squurl/canvas/canvas.css";
+@import "./boards/boards.css";
 @import "./palette/palette.css";
 @import "./rediscover/rediscover.css";
 @import "./sort/sort.css";

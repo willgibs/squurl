@@ -39,6 +39,8 @@ describe("shellCommands", () => {
     add: vi.fn(),
     undo: vi.fn(),
     canUndo: () => false,
+    redo: vi.fn(),
+    canRedo: () => false,
     focusSearch: vi.fn(),
     selectAll: vi.fn(),
     openFocused: vi.fn(),
@@ -66,15 +68,17 @@ describe("shellCommands", () => {
     expect(collections).not.toContain("selection.all");
   });
 
-  it("goes to no Boards, which have no page yet", () => {
-    const all = shellCommands(actions());
-    expect(all.map((c) => c.id)).not.toContain("mode.boards");
-    expect(all.filter((c) => /boards/i.test(c.label))).toEqual([]);
-  });
-
   it("opens Rediscover, but not while it is open", () => {
     expect(available(actions())).toContain("view.rediscover");
     expect(available(actions({ inRediscover: () => true }))).not.toContain("view.rediscover");
+  });
+
+  it("while a board is open: every page can be gone to, and nothing acts on the grid behind it", () => {
+    const on = available(actions({ mode: () => null, hasFocused: () => true }));
+    for (const id of ["mode.library", "mode.collections", "mode.boards", "selection.all"])
+      expect(on).toContain(id);
+    for (const id of ["item.openFocused", "view.search", "cards.small", "cards.large"])
+      expect(on).not.toContain(id);
   });
 
   it("runs the action it names", () => {
@@ -85,6 +89,7 @@ describe("shellCommands", () => {
     expect(a.setSize).toHaveBeenCalledWith("large");
     expect(a.add).toHaveBeenCalledOnce();
     expect(a.undo).toHaveBeenCalledOnce();
+    expect(a.redo).toHaveBeenCalledOnce();
   });
 
   it("runs a command by id only while it is available, as a menu bar item asks", () => {
@@ -110,6 +115,7 @@ describe("windowCommands", () => {
     return {
       inLibrary: () => true,
       newCollection: vi.fn(),
+      newBoard: vi.fn(),
       selected: () => 2,
       inTrash: () => false,
       clearSelection: vi.fn(),
