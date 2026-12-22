@@ -28,6 +28,81 @@ import Testing
         #expect(undo.code == "CONFLICT" && undo.reason == "deleted_forever")
     }
 
+    /// A large Trash goes in parts. What others save meanwhile does not wait for the end, and when
+    /// one part cannot be made, everybody is told what went before it.
+    @Test func aLargeTrashLetsOthersInAndTellsWhatWentWhenItStops() async throws {
+        let h = try Harness()
+        let app = try await h.session()
+        let store = h.core.store
+        try await Self.fillTrash(store)
+        let (begun, begin) = AsyncStream.makeStream(of: Void.self)
+        store.onWrite { begin.yield() }
+        async let emptying = app.send("items.emptyTrash")
+        for await _ in begun { break }
+        let mine = try await app.notes(["mine"])
+        let reply = try await emptying
+        #expect(reply.code == "INTERNAL")
+
+        let left = try await app.send("items.query", ["filter": ["scope": "trash"]])
+        let gone = 3000 - (left.result["total"] as? Int ?? 0)
+        #expect(gone > 0 && gone < 3000)
+        let feed = try await app.send("sync.changes", ["limit": 10_000])
+        let entries = feed.result["changes"] as? [[String: Any]] ?? []
+        let ids = entries.compactMap { $0["key"] as? String }
+        let saved = try #require(ids.firstIndex(of: mine[0]))
+        #expect(saved > 0 && saved < ids.count - 1, "the save came in between")
+        let list = try await app.send("history.list", ["limit": 5])
+        let activities = list.result["activities"] as? [[String: Any]] ?? []
+        let deletion = activities.filter { $0["command"] as? String == "items.emptyTrash" }
+        #expect(deletion.count == 1 && deletion.first?["deleted"] as? Int == gone)
+
+        // Though the request failed.
+        let end = try #require(feed.result["cursor"] as? [String: Any])["seq"] as? Int
+        #expect(try await Self.told(h, app) == end)
+    }
+
+    /// The thirty-day rules go in parts too, and nobody asked for them.
+    @Test func theRulesTellWhatWentWhenTheyStop() async throws {
+        let h = try Harness()
+        let app = try await h.session()
+        let store = h.core.store
+        try await Self.fillTrash(store)
+        await h.core.runExpiry()
+        let left = try await app.send("items.query", ["filter": ["scope": "trash"]])
+        let total = try #require(left.result["total"] as? Int)
+        #expect(total > 0 && total < 3000)
+        let end = Int(try await store.feedCursor().seq)
+        #expect(try await Self.told(h, app) == end)
+    }
+
+    /// 3,000 notes trashed long ago, of which the newest cannot be deleted.
+    private static func fillTrash(_ store: LibraryStore) async throws {
+        try await store.pool.write { db in
+            try db.execute(
+                sql: """
+                    WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 3000)
+                    INSERT INTO items (id, kind, title, width, height, added_at, updated_at,
+                                       trashed_at, rev)
+                    SELECT printf('itm_01K7%022d', i), 'note', 'n' || i, 1, 1, 0, 0, 1, 0 FROM n;
+                    CREATE TRIGGER stuck BEFORE DELETE ON items WHEN OLD.title = 'n3000' BEGIN
+                        SELECT RAISE(ABORT, 'stuck');
+                    END
+                    """)
+        }
+    }
+
+    /// How far the feed is by the last `changes` event the app heard. Stops the core.
+    private static func told(_ h: Harness, _ app: Session) async throws -> Int? {
+        await h.core.stop()
+        var told: Int?
+        for await data in app.events {
+            let event = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+            guard event?["event"] as? String == "changes" else { continue }
+            told = (event?["cursor"] as? [String: Any])?["seq"] as? Int
+        }
+        return told
+    }
+
     @Test func theRulesRunOnceADayWhileTheLibraryIsOpen() async throws {
         let dir = try TempDir()
         let now = Mutex(Date(timeIntervalSince1970: 1_794_000_000))

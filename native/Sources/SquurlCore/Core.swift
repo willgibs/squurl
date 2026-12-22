@@ -244,6 +244,8 @@ public final class Core: Sendable {
             if outcome.deleted > 0 || outcome.deletedBoards > 0 { announcer.requestFinished(nil) }
         } catch {
             log("thirty-day rules failed: \(error)")
+            // They delete in parts, and some may have been made.
+            announcer.requestFinished(nil)
         }
     }
 

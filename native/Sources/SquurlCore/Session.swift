@@ -213,6 +213,7 @@ struct Route: Sendable {
                 let call = Call(
                     session: session, batch: envelope.batchId ?? .generate(), command: info.name)
                 let response: Data
+                var failed = false
                 // The batch of the activity a read was recorded in (a merged read keeps its own).
                 var readBatch: BatchID?
                 do {
@@ -234,6 +235,7 @@ struct Route: Sendable {
                         API.ResponseOk(id: id, result: result))
                     response = try APICoders.encoder().encode(ok)
                 } catch {
+                    failed = true
                     response = Session.encode(
                         id: id, session.core.apiError(error, command: info.name))
                 }
@@ -242,7 +244,8 @@ struct Route: Sendable {
                 // event follows a read, so `agent.activity` is how the app hears of one, even from
                 // a tool that stays connected.
                 let announced = RecordedReads.kinds.contains(session.caller.kind)
-                if !activities.isEmpty || announced {
+                // One that failed may have done part of its work, as emptying the Trash can.
+                if !activities.isEmpty || announced || failed {
                     // What the newest activity touched, for the event.
                     var touched: API.ActivityTouched?
                     if announced, readBatch == nil, let last = activities.last {

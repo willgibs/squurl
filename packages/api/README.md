@@ -676,7 +676,9 @@ rows, recognized text, vectors and palette, and its files inside the library (th
 every derived file). An id not in the trash is answered in `notInTrash` and left alone. Both need
 `destroy`, which only the app holds: no agent, CLI, extension or phone can delete, and no MCP tool
 reaches them. Each call is one activity with `deleted` (how many) and `cannotUndo:
-"deleted_forever"`; it keeps no title, address or file name. Every earlier activity that changed a
+"deleted_forever"`; it keeps no title, address or file name. A large trash goes in parts, so that
+other changes need not wait for it: until the call answers, that activity's `deleted` still grows, and
+more than one `changes` event can name it. What comes to the trash after the call stays there. Every earlier activity that changed a
 deleted item gets `cannotUndo: "needs_deleted_item"`. `history.undo` answers CONFLICT with that
 reason for either (a batch holding one changes nothing). The core itself deletes forever what has
 been in the trash for `TRASH_DAYS_BEFORE_DELETION` (30) days, as an activity of the app's client

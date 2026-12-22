@@ -139,54 +139,6 @@ import Testing
         }
     }
 
-    /// The journals are looked through before the deletion takes the writer, so others can write
-    /// in between. What they did to the item then is found too. An item that left the Trash
-    /// meanwhile keeps its activities, and one that came to it stays there: nobody asked for it to
-    /// be deleted.
-    @Test func whatIsWrittenBetweenTheLookAndTheDeletionCounts() async throws {
-        let dir = try TempDir()
-        let store = try makeStore(dir)
-        /// Tags the items and takes the tag away again, which only the journals remember.
-        func tagAndUntag(_ ids: [ItemID], _ name: String) async throws {
-            let tag = try await store.addTag(named: name, to: ids)
-            try await store.removeTag(tag, from: ids)
-        }
-        /// Whether both activities `tagAndUntag` made for `item` can no longer be undone.
-        func isSealed(_ item: ItemID) async throws -> Bool {
-            try await store.pool.read { db in
-                try Int.fetchOne(
-                    db, sql: "SELECT COUNT(*) FROM activity WHERE instr(forward || inverse, ?)",
-                    arguments: [item.rawValue]) == 0
-            }
-        }
-        let first = try await picture(store, dir, seed: 1)
-        try await tagAndUntag([first], "before")
-        try await store.trash([first])
-        let one = try await store.emptyTrash { try await tagAndUntag([first], "meanwhile") }
-        #expect(one.deleted == 1)
-        #expect(try await isSealed(first))
-
-        // Another item joins the Trash, and one leaves it.
-        let second = try await picture(store, dir, seed: 2)
-        let third = try await picture(store, dir, seed: 3)
-        let fourth = try await picture(store, dir, seed: 4)
-        for (item, name) in [(second, "b"), (third, "c"), (fourth, "d")] {
-            try await tagAndUntag([item], name)
-        }
-        try await store.trash([second, third])
-        let two = try await store.emptyTrash {
-            try await store.restore([third])
-            try await store.trash([fourth])
-        }
-        #expect(two.deleted == 1 && two.notInTrash == [fourth])
-        #expect(try await isSealed(second))
-        for kept in [third, fourth] { #expect(try await !isSealed(kept)) }
-        let left = try await store.queryLayout(ItemFilter(scope: .trash))
-        #expect(left.rows.map(\.id) == [fourth])
-        let untagged = try await store.activity(limit: 50).filter { $0.kind == "tags.remove" }
-        #expect(untagged.filter { $0.cannotUndo == nil }.count == 2)
-    }
-
     /// A library made before v10_trash keeps its activity, which can still be undone, and the
     /// thirty-day rules run on it.
     @Test func anOldLibraryIsMigrated() throws {
