@@ -61,7 +61,6 @@ test("a request shows the panel with Read chosen and focus off Allow", async ({ 
   await open(page, "request");
   await armed(page, "Claude Desktop");
   await expect(panel(page)).toContainText("Through Squurl’s built-in MCP server, on this Mac");
-  // Boards are not in 1.0, so Read names what an app can see today.
   await expect(panel(page)).toContainText("See items, collections, tags and boards");
   await expect(radio(page, "Read")).toHaveAttribute("aria-checked", "true");
   await expect(radio(page, "Read")).toBeFocused();
@@ -322,7 +321,7 @@ test("the dialog is named by its title and described by its text", async ({ page
     page.getByRole("alertdialog", { name: "Claude Desktop wants to connect" }),
   ).toBeVisible();
   await expect(panel(page)).toHaveAccessibleDescription(
-    /Everything is logged. A change can be undone unless the same thing was changed since/,
+    /Every change an agent makes is logged. It can be undone unless the same thing was changed since/,
   );
 });
 

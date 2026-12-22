@@ -397,7 +397,7 @@ public final class LibraryStore: Sendable {
             ) : (Data("[]".utf8), Data("[]".utf8))
         // Who wrote it and what it touched, as they were now (contract 0.10.0).
         let writer = try Self.writer(db, context)
-        try countOnBoards(db, tx, by: writer.kind)
+        try countOnBoards(db, tx, keeps: forward.count + inverse.count, by: writer.kind)
         var deleted: (items: Int?, boards: Int?) = (nil, nil)
         switch deletedForever {
         case .items(let count): deleted.items = count

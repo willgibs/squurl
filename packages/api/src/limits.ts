@@ -217,15 +217,15 @@ export const BOARD_PREVIEW_MAX = 60;
 /** The most things a board.changed event carries; past it, `truncated` says to read the board. */
 export const BOARD_EVENT_NODES_MAX = 500;
 /**
- * How much one agent, or the command line, may change on boards: this many things at once, and then
- * this many a day, made good evenly. Every thing it adds, changes or removes counts, an undo's too.
- * What a change did is kept ACTIVITY_KEEP_DAYS so it can be undone, about 400 bytes a thing, so a
- * program that rearranges a full board over and over would otherwise fill the disk by gigabytes an
- * hour. With this it keeps 20 MB at once and 40 MB a day, at most 1.2 GB in thirty days. Ten
- * changes to a full board still run one after another, and a board of a hundred things can be
- * rearranged five hundred times. The person in the app is never limited.
+ * How much one agent, or the command line, may change on boards, in bytes of what is kept so that
+ * the change can be undone (for ACTIVITY_KEEP_DAYS): this much at once, and then this much a day,
+ * made good evenly. An undo keeps as much as what it takes back, and counts too. A thing takes about
+ * 400 bytes and its words on top, so a program that rearranges a full board over and over would
+ * otherwise fill the disk by gigabytes an hour. With this, thirty days of one agent's changes stay
+ * near 1.2 GB. Ten changes to a full board still run one after another, and a board of a hundred
+ * things can be rearranged five hundred times. The person in the app is never limited.
  */
-export const BOARD_CHANGES_AT_ONCE = 50_000;
-export const BOARD_CHANGES_PER_DAY = 100_000;
+export const BOARD_BYTES_AT_ONCE = 20_000_000;
+export const BOARD_BYTES_PER_DAY = 40_000_000;
 /** The longest side of a board's picture, in pixels; a larger one is drawn at a smaller scale. */
 export const BOARD_PICTURE_MAX_SIDE = 8192;

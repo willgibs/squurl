@@ -31,7 +31,14 @@ import { type GivenLibrary, seedGiven, seedLibrary } from "./fixtures.ts";
 import { type Handlers, handlers } from "./handlers.ts";
 import { rng, UlidFactory } from "./ids.ts";
 import { sentence, touchedBy } from "./sentences.ts";
-import { grantable, labelFrom, MockService, revokedMessage } from "./service.ts";
+import {
+  BOARDS_NOT_ALLOWED,
+  grantable,
+  isAboutBoards,
+  labelFrom,
+  MockService,
+  revokedMessage,
+} from "./service.ts";
 import { type ActivityRow, MockError, Tables, Tx } from "./store.ts";
 import {
   DAY_MS,
@@ -146,13 +153,6 @@ const READS: Partial<Record<string, (result: never) => number>> = {
     new Set(r.changes.filter((c) => c.entity === "item").map((c) => c.key)).size,
 };
 /** The kinds of client whose reads are recorded. */
-/** The commands that change what is on a board. */
-const CHANGES_THINGS: ReadonlySet<string> = new Set([
-  "boards.create",
-  "boards.applyOps",
-  "boards.addItems",
-  "boards.arrange",
-]);
 const READ_KINDS: ReadonlySet<ClientKind> = new Set(["agent", "cli"]);
 /** A read joins a read of the same command younger than this. */
 const READ_MERGE_MS = 60_000;
@@ -560,6 +560,11 @@ export class MockLibrary {
         details: { reason: "command_not_allowed" },
       });
     }
+    if (isAboutBoards(def.name) && !this.service.mayUseBoards(client)) {
+      return fail("SCOPE_DENIED", BOARDS_NOT_ALLOWED, {
+        details: { reason: "boards_not_allowed" },
+      });
+    }
     const parsed = requestFor(def.params).safeParse(raw);
     if (!parsed.success || id === null) {
       return fail("INVALID", `${def.name}: invalid request`, {
@@ -588,6 +593,7 @@ export class MockLibrary {
     };
     const recorded = this.tables.activities.length;
     try {
+      if (def.mutates && isAboutBoards(def.name)) this.boardAllowance.check(client, this.now());
       const handler = handlers[def.name as keyof Handlers] as (c: Context, p: unknown) => unknown;
       const result = handler(ctx, parsed.data.params);
       const count = READS[def.name];
@@ -633,7 +639,6 @@ export class MockLibrary {
     summary: string | ((value: T) => string),
     body: (tx: Tx) => T,
   ): { value: T; activityId: ActivityID | null } {
-    if (CHANGES_THINGS.has(command)) this.boardAllowance.check(client, this.now());
     const tx = new Tx(this.tables, this.now());
     let value: T;
     try {
@@ -661,7 +666,7 @@ export class MockLibrary {
       at: tx.now,
       ops: tx.ops,
     };
-    this.boardAllowance.take(client, tx.ops, tx.now);
+    this.boardAllowance.take(client, tx.ops);
     this.record(activity);
     return { value, activityId: activity.id };
   }

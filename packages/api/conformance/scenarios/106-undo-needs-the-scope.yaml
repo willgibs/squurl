@@ -1,0 +1,77 @@
+name: undo-needs-the-scope
+description: >-
+  Undoing a change, or redoing one, takes the scope that making it took. So the command line, which
+  may undo what others did, cannot reach through an undo what it was not given, and history.undo's
+  own scope alone takes back nothing.
+covers: [history.undo, boards.create, items.add, tags.add]
+clients:
+  tool: { kind: cli, name: Tool, scopes: [read, add, organize] }
+  drawing: { kind: cli, name: Drawing, scopes: [read, organize, canvas] }
+steps:
+  - call: items.add
+    params: { inputs: [{ kind: note, text: one }] }
+    batch: bat_01ARZ3NDEKTSV4RRFFQ69G5FA1
+    save: { item: result.outcomes.0.id, added: result.activityId }
+  - call: boards.create
+    params: { name: Mine, itemIds: ["${item}"] }
+    save: { board: result.board.id, made: result.activityId }
+  - call: history.undo
+    as: tool
+    params: { target: { kind: activity, id: "${made}" } }
+    expect: { error: { code: SCOPE_DENIED, details: { scope: canvas } } }
+  - call: history.undo
+    as: tool
+    note: neither with force
+    params: { target: { kind: activity, id: "${made}" }, force: true }
+    expect: { error: { code: SCOPE_DENIED, details: { scope: canvas } } }
+  - call: boards.get
+    params: { id: "${board}" }
+    expect: { result: { board: { name: Mine, nodeCount: 1 } } }
+  - call: tags.add
+    batch: bat_01ARZ3NDEKTSV4RRFFQ69G5FAB
+    params: { name: green, itemIds: ["${item}"] }
+  - call: boards.update
+    batch: bat_01ARZ3NDEKTSV4RRFFQ69G5FAB
+    params: { id: "${board}", name: Renamed }
+  - call: history.undo
+    as: tool
+    note: one change of a batch it may not take back, and none is
+    params: { target: { kind: batch, id: bat_01ARZ3NDEKTSV4RRFFQ69G5FAB } }
+    expect: { error: { code: SCOPE_DENIED, details: { scope: canvas } } }
+  - call: items.get
+    params: { ids: ["${item}"] }
+    expect: { result: { items: [{ tags: [{ name: green }] }] } }
+  - call: history.undo
+    params: { target: { kind: batch, id: bat_01ARZ3NDEKTSV4RRFFQ69G5FAB } }
+  - call: history.undo
+    params: { target: { kind: activity, id: "${made}" } }
+    save: { unmade: result.activityIds.0 }
+  - call: history.undo
+    as: tool
+    note: a redo is the change again
+    params: { target: { kind: activity, id: "${unmade}" } }
+    expect: { error: { code: SCOPE_DENIED, details: { scope: canvas } } }
+  - call: history.undo
+    as: drawing
+    params: { target: { kind: activity, id: "${unmade}" } }
+    save: { remade: result.activityIds.0 }
+  - call: boards.get
+    params: { id: "${board}" }
+    expect: { result: { board: { name: Mine } } }
+  - call: history.undo
+    as: tool
+    note: and the undo of a redo is the undo again
+    params: { target: { kind: activity, id: "${remade}" } }
+    expect: { error: { code: SCOPE_DENIED, details: { scope: canvas } } }
+  - call: history.undo
+    as: drawing
+    note: this one may change boards and not add
+    params: { target: { kind: activity, id: "${added}" } }
+    expect: { error: { code: SCOPE_DENIED, details: { scope: add } } }
+  - call: history.undo
+    as: drawing
+    params: { target: { kind: activity, id: "${remade}" } }
+  - call: history.undo
+    as: tool
+    note: what it may do itself it may take back, whoever did it
+    params: { target: { kind: activity, id: "${added}" } }

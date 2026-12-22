@@ -1,15 +1,16 @@
-import type { ClientID } from "@squurl/api/types";
+import type { ClientID, Scope } from "@squurl/api/types";
 import { type CoreClient, createCoreClient, inProcessTransport } from "@squurl/core-client";
 import { MockLibrary } from "@squurl/core-mock";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   AgentWatch,
+  boardsOf,
   ClientsStore,
   isAgentClient,
   levelOf,
+  scopesFor,
   setupText,
   WORKING_MS,
-  withoutBoards,
 } from "./index.ts";
 
 const tick = () => new Promise((r) => setTimeout(r, 0));
@@ -43,7 +44,7 @@ function setup(options: { agentAccess?: boolean } = {}) {
   };
   const store = new ClientsStore(client, { workingMs: 50 });
   /** An agent app paired at the given level, connected or not. */
-  const pair = (name: string, scopes: ("read" | "add" | "organize")[] = ["read"]) =>
+  const pair = (name: string, scopes: Scope[] = ["read"]) =>
     lib.connect({ kind: "agent", name, scopes });
   return {
     lib,
@@ -171,28 +172,37 @@ describe("ClientsStore", () => {
     expect(list.clients[0]?.scopes).toEqual(["read", "add", "organize", "canvas"]);
   });
 
-  it("gives boards to an app set to Organize before only when its level is picked again", async () => {
-    const t = setup();
-    const before = t.pair("Claude Desktop", ["read", "add", "organize"]);
-    await started(t);
-    const id = t.store.getSnapshot().clients[0]?.id as ClientID;
-    const scopes = () => t.store.getSnapshot().clients[0]?.scopes ?? [];
-    expect([levelOf(scopes()), withoutBoards(scopes())]).toEqual(["organize", true]);
-    const make = () => before.handle({ v: 1, id: "r", command: "boards.create", params: {} });
-    expect(await make()).toMatchObject({
-      error: { code: "SCOPE_DENIED", details: { scope: "canvas" } },
-    });
-    // Nothing else that is done to it widens what it may do.
-    await t.store.rename(id, "Mine");
-    await t.store.setPaused(id, true);
-    await t.store.setPaused(id, false);
-    expect(withoutBoards(scopes())).toBe(true);
-    await t.store.setLevel(id, "organize");
-    expect([levelOf(scopes()), withoutBoards(scopes())]).toEqual(["organize", false]);
-    expect(await make()).toMatchObject({ status: "ok" });
-    await t.store.setLevel(id, "add");
-    expect(withoutBoards(scopes())).toBe(false);
-    expect(await make()).toMatchObject({ error: { code: "SCOPE_DENIED" } });
+  it("gives boards to an app paired before them only when its level is picked again", async () => {
+    for (const level of ["read", "add", "organize"] as const) {
+      const t = setup();
+      const before = t.pair("Claude Desktop", scopesFor(level));
+      for (const row of t.lib.service.records.values()) row.consent = 1;
+      await started(t);
+      const id = t.store.getSnapshot().clients[0]?.id as ClientID;
+      const boards = () => t.store.getSnapshot().clients.map(boardsOf)[0];
+      const call = (command: string) => before.handle({ v: 1, id: "r", command, params: {} });
+      const refused = {
+        error: { code: "SCOPE_DENIED", details: { reason: "boards_not_allowed" } },
+      };
+      expect(boards()).toBe("none");
+      expect(await call("boards.list")).toMatchObject(refused);
+      expect(await call("boards.create")).toMatchObject(refused);
+      expect(await call("tags.list")).toMatchObject({ status: "ok" });
+      // Nothing else that is done to it widens what it may do.
+      await t.store.rename(id, "Mine");
+      await t.store.setPaused(id, true);
+      await t.store.setPaused(id, false);
+      expect(boards()).toBe("none");
+      expect(await call("boards.list")).toMatchObject(refused);
+      await t.store.setLevel(id, level);
+      expect(boards()).toBe(level === "organize" ? "change" : "read");
+      expect(await call("boards.list")).toMatchObject({ status: "ok" });
+      expect(await call("boards.create")).toMatchObject(
+        level === "organize"
+          ? { status: "ok" }
+          : { error: { code: "SCOPE_DENIED", details: { scope: "canvas" } } },
+      );
+    }
   });
 
   it("renames an app only once the service agrees, once for a double press (board R13-2 A)", async () => {

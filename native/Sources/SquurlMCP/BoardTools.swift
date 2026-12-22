@@ -186,13 +186,23 @@ enum BoardTools {
         scope: .canvas
     ) { context, args in
         let action = try check(args)
-        let board = args["id"] ?? .null
-        switch action {
-        case "create":
+        guard let id = args.string("id") else {
             let result = try await context.call(
                 "boards.create",
                 .object(args.pick(["name", "itemIds", "collectionId", "layout"])))
             return await done("Created the board", result, context)
+        }
+        // An agent sends several calls at once. They are done one after another, in the order they
+        // came, so that each sees what the one before it put there.
+        return try await context.turns.take(id) {
+            try await edit(action, .string(id), args, context)
+        }
+    }
+
+    private static func edit(
+        _ action: String, _ board: JSON, _ args: Arguments, _ context: Context
+    ) async throws -> ToolOutput {
+        switch action {
         case "rename":
             let result = try await context.call(
                 "boards.update", .object(args.pick(["id", "name"])))
@@ -208,19 +218,27 @@ enum BoardTools {
             let result = try await context.call("boards.arrange", .object(params))
             return await done("Arranged the board", result, context)
         case "write":
-            let ops = try await write(args["words"]?.array ?? [], on: board, context)
-            return await done(
-                "Wrote on the board", try await apply(ops, to: board, context), context)
+            let entries = args["words"]?.array ?? []
+            try checkWords(entries)
+            // Words that are only changed need no place, so nothing is read for them.
+            let result =
+                entries.allSatisfy { $0["nodeId"] != nil }
+                ? try await apply(write(entries, among: BoardPlaces(nodes: [])), to: board, context)
+                : try await place(on: board, context) { try write(entries, among: $0) }
+            return await done("Wrote on the board", result, context)
         case "color":
-            let ops = try await color(args, on: board, context)
-            return await done(
-                "Put colors on the board", try await apply(ops, to: board, context), context)
+            let result = try await place(on: board, context) { try color(args, among: $0) }
+            return await done("Put colors on the board", result, context)
         case "move":
-            let ops = try await move(args, on: board, context)
-            guard !ops.isEmpty else {
-                return await done("", ["board": try await read(board, context).board], context)
+            var before: BoardPlaces?
+            let result = try await place(on: board, context) { places in
+                // Where they were when they were first looked at: whoever moves one meanwhile has
+                // the last word, and this move is refused.
+                let first = before ?? places
+                before = first
+                return try move(args, among: places, from: first)
             }
-            return await done("Moved them", try await apply(ops, to: board, context), context)
+            return await done("Moved them", result, context)
         case "remove":
             let ops = args.strings("nodeIds").map { id -> JSON in
                 ["op": "remove", "id": .string(id)]
@@ -283,17 +301,44 @@ enum BoardTools {
 
     // MARK: Operations, with the places worked out
 
-    private static func apply(_ ops: [JSON], to board: JSON, _ context: Context) async throws
-        -> JSON
-    {
-        try await context.call("boards.applyOps", ["id": board, "ops": .array(ops)])
+    private static func apply(
+        _ ops: [JSON], to board: JSON, expectedRev: JSON? = nil, _ context: Context
+    ) async throws -> JSON {
+        var params: [String: JSON] = ["id": board, "ops": .array(ops)]
+        params["expectedRev"] = expectedRev
+        return try await context.call("boards.applyOps", .object(params))
     }
 
-    private static func read(_ board: JSON, _ context: Context) async throws -> (
-        board: JSON, places: BoardPlaces
-    ) {
-        let result = try await context.call("boards.get", ["id": board])
-        return (result["board"] ?? .null, BoardPlaces(nodes: result["nodes"]?.array ?? []))
+    /// How often a place is worked out again because someone else changed the board meanwhile.
+    static let tries = 8
+
+    /// Reads the board, works out operations from what is there, and does them only if nothing has
+    /// changed since; otherwise it reads again. So nothing lands on what the person, or another
+    /// agent, put there in between.
+    private static func place(
+        on board: JSON, _ context: Context, _ plan: (BoardPlaces) throws -> [JSON]
+    ) async throws -> JSON {
+        for _ in 0..<tries {
+            let found = try await context.call("boards.get", ["id": board])
+            let ops = try plan(BoardPlaces(nodes: found["nodes"]?.array ?? []))
+            guard !ops.isEmpty else { return ["board": found["board"] ?? .null] }
+            do {
+                return try await apply(
+                    ops, to: board, expectedRev: found["board"]?["rev"], context)
+            } catch let error as ToolError
+                where error.details?["reason"]?.string == "stale_rev"
+            {
+                continue
+            }
+        }
+        throw ToolError.boardBusy
+    }
+
+    /// Refuses a place past the edge of what a board can hold, naming what was sent.
+    private static func checkRoom(_ boxes: [BoardPlaces.Box], _ what: String, path: String) throws {
+        let edge = API.Limits.boardCoordMax
+        guard boxes.contains(where: { abs($0.x) > edge || abs($0.y) > edge }) else { return }
+        throw ToolError.noRoom(what, path: path)
     }
 
     private static func side(_ args: Arguments) -> BoardPlaces.Side {
@@ -311,9 +356,7 @@ enum BoardTools {
         return thing
     }
 
-    private static func write(_ entries: [JSON], on board: JSON, _ context: Context) async throws
-        -> [JSON]
-    {
+    private static func checkWords(_ entries: [JSON]) throws {
         for (index, entry) in entries.enumerated() {
             let path = "$.words[\(index)]"
             if entry["nodeId"] == nil {
@@ -330,11 +373,10 @@ enum BoardTools {
                 throw ToolError.invalid("name what to change", path: path)
             }
         }
-        // Words that are only changed need no place, so nothing is read for them.
-        var places = BoardPlaces(nodes: [])
-        if entries.contains(where: { $0["nodeId"] == nil }) {
-            places = try await read(board, context).places
-        }
+    }
+
+    private static func write(_ entries: [JSON], among found: BoardPlaces) throws -> [JSON] {
+        var places = found
         var ops: [JSON] = []
         for (index, entry) in entries.enumerated() {
             let args = Arguments(json: entry)
@@ -357,16 +399,14 @@ enum BoardTools {
             if along != .left { w = room }
             h = max(h, 1)
             let (box, frame) = places.place(w: w, h: h, side, of: anchor, along: along)
+            try checkRoom([box], "words[\(index)]", path: "$.words[\(index)]")
             places.add(box, frame: frame)
             ops.append(add(box, frame, "text", text))
         }
         return ops
     }
 
-    private static func color(_ args: Arguments, on board: JSON, _ context: Context) async throws
-        -> [JSON]
-    {
-        let places = try await read(board, context).places
+    private static func color(_ args: Arguments, among places: BoardPlaces) throws -> [JSON] {
         let anchor = try anchor(args, places, "of")
         let side = side(args)
         let colors = args["colors"]?.array ?? []
@@ -380,11 +420,11 @@ enum BoardTools {
         }
         let (row, frame) = places.place(
             w: count * (w + gap) - gap, h: 102, side, of: anchor)
-        return colors.enumerated().map { index, color in
-            let x = row.x + Double(index) * (w + gap)
-            return add(
-                BoardPlaces.Box(x: x, y: row.y, w: w, h: row.h), frame, "color", ["color": color])
+        let boxes = colors.indices.map {
+            BoardPlaces.Box(x: row.x + Double($0) * (w + gap), y: row.y, w: w, h: row.h)
         }
+        try checkRoom(boxes, "these colors", path: "$.colors")
+        return zip(colors, boxes).map { add($1, frame, "color", ["color": $0]) }
     }
 
     private static func add(
@@ -398,10 +438,9 @@ enum BoardTools {
         return ["op": "add", "node": .object(node)]
     }
 
-    private static func move(_ args: Arguments, on board: JSON, _ context: Context) async throws
-        -> [JSON]
-    {
-        let places = try await read(board, context).places
+    private static func move(
+        _ args: Arguments, among places: BoardPlaces, from first: BoardPlaces
+    ) throws -> [JSON] {
         let named = Set(args.strings("nodeIds"))
         let here = Set(places.things.map(\.id))
         guard named.isSubset(of: here) else {
@@ -426,6 +465,10 @@ enum BoardTools {
             w: block.w, h: block.h, side(args), of: anchor,
             mayJoinFrame: !moving.contains(where: \.isFrame))
         let (dx, dy) = (box.x - block.x, box.y - block.y)
+        try checkRoom(
+            moving.map {
+                BoardPlaces.Box(x: $0.box.x + dx, y: $0.box.y + dy, w: $0.box.w, h: $0.box.h)
+            }, "these things", path: "$.nodeIds")
         return moving.map { thing in
             var set: [String: JSON] = [
                 "x": .double(thing.box.x + dx), "y": .double(thing.box.y + dy),
@@ -433,10 +476,10 @@ enum BoardTools {
             if !thing.isFrame, thing.frame.map(ids.contains) != true, thing.frame != frame {
                 set["frameId"] = frame.map(JSON.string) ?? .null
             }
-            // Refused when someone moved it since the board was read, never over their move.
+            let was = first.thing(thing.id)?.box ?? thing.box
             return [
                 "op": "set", "id": .string(thing.id), "set": .object(set),
-                "expect": ["x": .double(thing.box.x), "y": .double(thing.box.y)],
+                "expect": ["x": .double(was.x), "y": .double(was.y)],
             ]
         }
     }

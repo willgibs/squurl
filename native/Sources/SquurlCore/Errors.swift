@@ -31,6 +31,11 @@ struct CoreError: Error {
         return CoreError(.scopeDenied, message, details: details.isEmpty ? nil : details)
     }
 
+    /// The client was allowed before the words the person agreed to named boards.
+    static let boardsNotAllowed = scopeDenied(
+        "this client may not see or change boards until the person allows it in Squurl Settings › Agents",
+        reason: "boards_not_allowed")
+
     static func invalid(_ message: String, issues: [API.ValidationIssue]) -> CoreError {
         let trimmed = issues.prefix(100).map {
             API.ValidationIssue(
@@ -117,7 +122,7 @@ extension Core {
         case .boardAllowanceSpent(let ms):
             return CoreError(
                 .rateLimited,
-                "this client has changed as many things on boards as it may for now; wait \(ms) ms",
+                "this client has changed as much on boards as it may for now; wait \(ms) ms",
                 details: [
                     "reason": .string("board_changes"), "retryAfterMs": .number(Double(ms)),
                 ], retryable: true

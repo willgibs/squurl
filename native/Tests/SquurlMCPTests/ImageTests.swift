@@ -119,7 +119,7 @@ import Testing
         let picture = entry("itm_a", try file("a.png", makeImage()))
         let context = Context(
             link: harness([:]).1, session: FakeLink.session(root: root.path),
-            configuration: MCPConfiguration(), ids: RequestIDs())
+            configuration: MCPConfiguration(), ids: RequestIDs(), turns: Turns())
         let call = Task {
             while !Task.isCancelled { await Task.yield() }
             return await ImageTools.showAll(

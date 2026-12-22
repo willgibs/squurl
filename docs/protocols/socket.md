@@ -120,7 +120,7 @@ Both flows end in the same state: an `active` record in `clients.json` and a tok
 ```json
 {"version":1,"agentAccess":true,"agentsPaused":false,"declined":["sketchy-tool"],
  "clients":[{"id":"cli_01JD3S...","label":"cursor","name":"Cursor","kind":"agent","scopes":["read","add","organize"],
-   "state":"active","setup":"cursor","tokenSha256":"9f86d0...","createdAt":"2026-11-13T09:30:00.000Z","lastSeenAt":"2026-11-13T10:02:11.120Z"}]}
+   "state":"active","setup":"cursor","tokenSha256":"9f86d0...","consent":2,"createdAt":"2026-11-13T09:30:00.000Z","lastSeenAt":"2026-11-13T10:02:11.120Z"}]}
 ```
 
 A record's `state` is `active` or `revoked`; revoked records stay so old activity keeps its name. `setup` is `claude-desktop`, `claude-code`, `cursor`, `vscode`, `manual`, `prompt`, `extension` or `iphone`. `iphone` and watch-folder records have no token file: those sources never use the socket. The open library's `clients` table gets a copy of `id`, `name` and `kind` the first time a client writes.
@@ -172,9 +172,11 @@ The extension and the iPhone are set up only in Settings, never by prompt. The e
 | `phone` | add | add | In process, from the spool only. |
 | `app` | all | all | The interface over the bridge; watch folders in process with add only. |
 
-The app offers three levels: Read is `read`, Add is `read` and `add`, Organize is `read`, `add`, `organize` and `canvas`. Organize did not include `canvas` before boards did, and a record keeps the scopes it was given: an app set to Organize before that changes no board until the person picks its level again (Settings › Agents shows it as Organize without boards, and its menu has Allow Boards). Reading boards is part of `read` for every app.
+The app offers three levels: Read is `read`, Add is `read` and `add`, Organize is `read`, `add`, `organize` and `canvas`. Read sees boards, and Organize changes them.
 
-**Host-only session options.** The app-level service opens each core session with two options that no client can set over the wire: `allowedCommands` (a list; any other command gets SCOPE_DENIED with `details.reason: "command_not_allowed"`) and `fileRoots` (folders a `file` input must lie in, after resolving symbolic links, as a regular file). Extension sessions get `allowedCommands` = `library.info`, `collections.list`, `tags.list`, `items.add`, `sync.upsert`, so a process using the extension's token directly gets the same limits. `fileRoots` is used only by the Inbox importer (`inbox-spool.md`).
+**What the person agreed to.** The words a level is chosen from say what it covers, and what was agreed to never grows by itself. Each `agent` and `cli` record keeps the version of the words it was chosen from as `consent`, a number: 1 (also when absent) named items, collections and tags, 2 names boards too. It is set when a level is chosen (`clients.create`, `clients.answerPairing`, `clients.update` with `scopes`) and by nothing else, and no client can send it. `clients.list` shows what follows from it as `boards: true`. A client below 2 has no boards at all, whatever its scopes: every `boards.*` command, and an undo of one, is SCOPE_DENIED with `details.reason: "boards_not_allowed"`, `history.list` leaves out names of boards and `sync.changes` leaves boards out. Settings › Agents shows it as "Read without boards" (or Add, or Organize), and its menu has Allow Boards, which chooses the same level again. A level that comes to cover something new later gets the next number.
+
+**Host-only session options.** The app-level service opens each core session with three options that no client can set over the wire: `boards` (false for a client whose person has not agreed to boards, above), `allowedCommands` (a list; any other command gets SCOPE_DENIED with `details.reason: "command_not_allowed"`) and `fileRoots` (folders a `file` input must lie in, after resolving symbolic links, as a regular file). Extension sessions get `allowedCommands` = `library.info`, `collections.list`, `tags.list`, `items.add`, `sync.upsert`, so a process using the extension's token directly gets the same limits. `fileRoots` is used only by the Inbox importer (`inbox-spool.md`).
 
 ## In a session
 

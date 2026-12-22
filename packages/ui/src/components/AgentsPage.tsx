@@ -33,10 +33,11 @@ export interface AgentAppView {
   kind: string;
   level: PairingLevel;
   /**
-   * Set to Organize before that level included boards: the row says so, and its menu offers Allow
-   * Boards, which picks Organize again.
+   * What it may do with boards, when that is not what its level gives: an app paired before the
+   * levels named boards has none. The row says so, and its menu offers Allow Boards, which picks
+   * the same level again.
    */
-  withoutBoards?: boolean | undefined;
+  boards?: "none" | "read" | "change" | undefined;
   state: "active" | "revoked";
   /** connected: it has a session open. working: it ran a command in the last few seconds. */
   presence: "idle" | "connected" | "working";
@@ -151,6 +152,21 @@ const LEVELS: readonly { value: PairingLevel; label: string }[] = [
 ];
 
 const levelName = (l: PairingLevel) => LEVELS.find((x) => x.value === l)?.label ?? "Read";
+
+const BOARDS_RANK = { none: 0, read: 1, change: 2 } as const;
+const boardsIn = (l: PairingLevel) => (l === "organize" ? "change" : "read");
+
+/** Whether it may do less with boards than its level gives. */
+const lacksBoards = (app: AgentAppView) =>
+  app.boards !== undefined && BOARDS_RANK[app.boards] < BOARDS_RANK[boardsIn(app.level)];
+
+/** Its level, and what it may do with boards where that is not what the level gives. */
+function accessName(app: AgentAppView): string {
+  const name = levelName(app.level);
+  if (app.boards === undefined || app.boards === boardsIn(app.level)) return name;
+  if (app.boards === "none") return `${name} without boards`;
+  return app.boards === "read" ? `${name}, only sees boards` : `${name}, and changes boards`;
+}
 
 /** A name another program chose, ready to show: cleaned and capped, or a plain stand-in. */
 function shownName(name: string): string {
@@ -849,17 +865,19 @@ export function appSubLine(
           ? "Pausing…"
           : "Resuming…"
         : change.kind === "level"
-          ? `Changing to ${levelName(change.level)}…`
+          ? change.level === app.level
+            ? "Allowing boards…"
+            : `Changing to ${levelName(change.level)}…`
           : "Removing…";
   }
   if (app.paused === true) {
     return everyPaused
       ? "Paused by you · stays paused after Resume All"
-      : `Paused by you · ${levelName(app.level)} when resumed`;
+      : `Paused by you · ${accessName(app)} when resumed`;
   }
   if (everyPaused) return "Paused";
   const when = used ? `${paired ? "used" : "last used"} ${used}` : "not used yet";
-  const level = app.withoutBoards ? `${levelName(app.level)} without boards` : levelName(app.level);
+  const level = accessName(app);
   return paired ? `${level} · paired ${paired} · ${when}` : `${level} · ${when}`;
 }
 
@@ -970,12 +988,12 @@ function AppRow({
               <MenuSeparator />
             </>
           ) : null}
-          {app.withoutBoards && !own ? (
+          {lacksBoards(app) && !own ? (
             <>
               <MenuItem
                 disabled={busy}
                 onClick={() => {
-                  if (!busy) onLevelChange(app.id, "organize");
+                  if (!busy) onLevelChange(app.id, app.level);
                 }}
               >
                 Allow Boards

@@ -31,7 +31,24 @@ interface RecordRow {
   createdAt: number;
   lastSeenAt?: number;
   paused: boolean;
+  /**
+   * Which words of the levels the person agreed to (`ConsentWords` in the Swift service): 2 names
+   * boards, 1 did not. Stories and tests set 1 for an app allowed before.
+   */
+  consent: number;
 }
+
+/** The version of the words that named boards, and the one the interface shows now. */
+const BOARDS_CONSENT = 2;
+
+/** What a client the person allowed before boards is told of them. */
+export const BOARDS_NOT_ALLOWED =
+  "this client may not see or change boards until the person allows it in Squurl Settings › Agents";
+
+export const isAboutBoards = (command: string) => command.startsWith("boards.");
+
+/** The person chooses a level (Read, Add or Organize) for these kinds. */
+const hasLevel = (kind: ClientKind) => kind === "agent" || kind === "cli";
 
 /** The helper path the mock fills into setup text; the app fills in the bundled helper's. */
 export const MOCK_HELPER_PATH = "/Applications/Squurl.app/Contents/Helpers/squurl";
@@ -264,6 +281,7 @@ export class MockService {
       setup,
       createdAt: this.lib.now(),
       paused: false,
+      consent: BOARDS_CONSENT,
     };
     this.records.set(row.id, row);
     // Agent access is never turned on as a side effect (not by a connection, a pairing or a
@@ -342,9 +360,10 @@ export class MockService {
   }
 
   view(row: RecordRow): ClientRecord {
-    const { createdAt, lastSeenAt, ...rest } = row;
+    const { createdAt, lastSeenAt, consent, ...rest } = row;
     return {
       ...rest,
+      ...(hasLevel(row.kind) && consent >= BOARDS_CONSENT ? { boards: true } : {}),
       scopes: [...row.scopes],
       createdAt: this.lib.iso(createdAt),
       ...(lastSeenAt !== undefined ? { lastSeenAt: this.lib.iso(lastSeenAt) } : {}),
@@ -362,6 +381,12 @@ export class MockService {
     return [...this.records.values()].some(
       (r) => r.id !== except && r.state === "active" && comparableName(r.name) === wanted,
     );
+  }
+
+  /** Whether the person has agreed to boards for this client. Only a chosen level can lack them. */
+  mayUseBoards(client: { id: ClientID; kind: ClientKind }): boolean {
+    const row = this.records.get(client.id);
+    return !hasLevel(client.kind) || !row || row.consent >= BOARDS_CONSENT;
   }
 
   sessionCount(id: ClientID): number {
@@ -606,7 +631,10 @@ export class MockService {
         throw new MockError("CONFLICT", `${row.name} is revoked`, { reason: "revoked" });
       }
       if (p.name !== undefined) row.name = p.name;
-      if (p.scopes !== undefined) row.scopes = grantable(row.kind, p.scopes);
+      if (p.scopes !== undefined) {
+        row.scopes = grantable(row.kind, p.scopes);
+        row.consent = BOARDS_CONSENT;
+      }
       return { client: this.view(row) };
     },
 

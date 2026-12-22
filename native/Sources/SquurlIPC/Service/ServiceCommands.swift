@@ -265,7 +265,8 @@ extension ClientService {
             // Another active client's name reads the same (contract 0.16.0).
             nameShared: s.registry.flatMap {
                 Self.nameInUse(record.name, in: $0, except: record.id) ? true : nil
-            })
+            },
+            boards: Grants.hasLevel(record.kind) && record.boards ? true : nil)
     }
 
     func list(for caller: ClientIdentity) throws -> API.ClientsListResult {
@@ -340,7 +341,8 @@ extension ClientService {
         let record = StoredClient(
             id: .generate(at: at), label: label, name: name, kind: kind,
             scopes: Grants.limit(scopes, to: kind), state: .active, setup: setup,
-            tokenSha256: token?.sha256Hex, createdAt: at)
+            tokenSha256: token?.sha256Hex, createdAt: at,
+            consent: Grants.hasLevel(kind) ? ConsentWords.current : nil)
         var next = registry
         next.clients.append(record)
         if let token { try files.writeToken(token, label: label) }
@@ -369,7 +371,9 @@ extension ClientService {
             }
             if let name = p.name { registry.clients[i].name = name }
             if let scopes = p.scopes {
-                registry.clients[i].scopes = Grants.limit(scopes, to: registry.clients[i].kind)
+                let kind = registry.clients[i].kind
+                registry.clients[i].scopes = Grants.limit(scopes, to: kind)
+                if Grants.hasLevel(kind) { registry.clients[i].consent = ConsentWords.current }
             }
             let record = registry.clients[i]
             if registry != s.registry {

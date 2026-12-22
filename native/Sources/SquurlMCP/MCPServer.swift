@@ -20,6 +20,7 @@ public final class MCPServer: Sendable {
     private let state: Mutex<State>
     private let writeLock = Mutex(())
     private let ids = RequestIDs()
+    private let turns = Turns()
 
     private struct State {
         /// The negotiated legacy version, once `initialize` has been answered.
@@ -418,7 +419,8 @@ public final class MCPServer: Sendable {
             guard session.scopes.contains(scope) else {
                 throw ToolError.scopeDenied(scope.rawValue)
             }
-            return Context(link: link, session: session, configuration: configuration, ids: ids)
+            return Context(
+                link: link, session: session, configuration: configuration, ids: ids, turns: turns)
         }
     }
 

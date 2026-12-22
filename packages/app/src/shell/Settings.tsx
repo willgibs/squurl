@@ -19,6 +19,7 @@ import {
   type ActivityStore,
   type BrowsersSnapshot,
   BrowsersStore,
+  boardsOf,
   type ClientsSnapshot,
   type FoldersSnapshot,
   FoldersStore,
@@ -28,7 +29,6 @@ import {
   type PairingStore,
   setupText,
   undoRefusal,
-  withoutBoards,
 } from "@squurl/data";
 import {
   AboutPage,
@@ -247,7 +247,7 @@ function view(c: ClientRecord, snap: ClientsSnapshot | null): AgentAppView {
     name: c.name,
     kind: c.kind,
     level: levelOf(c.scopes),
-    withoutBoards: withoutBoards(c.scopes),
+    boards: boardsOf(c),
     state: c.state,
     paused: c.paused === true,
     pairedAt: c.createdAt,

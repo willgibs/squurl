@@ -1,4 +1,5 @@
 // Every version 0 command against the in-memory tables.
+import { commandsByName } from "@squurl/api";
 import type { CommandName, ParamsOf, ResultOf } from "@squurl/api/commands";
 import { BOARD_NODES_MAX, SIMILAR_LIMIT_DEFAULT } from "@squurl/api/limits";
 import type {
@@ -27,6 +28,7 @@ import type {
   UpsertOutcome,
 } from "@squurl/api/types";
 import { paletteDistance } from "./analysis.ts";
+import { touchesBoards } from "./board-allowance.ts";
 import {
   type BoardChange,
   type BoardNodeRow,
@@ -46,6 +48,7 @@ import type { Context, MockLibrary } from "./library.ts";
 import { extOf, kindOfExt, mimeOfExt, probeData } from "./media.ts";
 import { layoutSize, textAmount } from "./noteText.ts";
 import { prefixUnits, sentence, touchedBy, touchedItemIds } from "./sentences.ts";
+import { BOARDS_NOT_ALLOWED, isAboutBoards } from "./service.ts";
 import {
   type ActivityRow,
   applyInverse,
@@ -777,6 +780,43 @@ function creatorOf(lib: MockLibrary, entity: Entity, key: string): ActivityRow |
   return undefined;
 }
 
+/**
+ * The command whose work undoing this activity takes back or, for an undo of an undo, does again.
+ * Undefined when that activity is no longer kept: such an undo is refused as missing.
+ */
+function commandUndone(lib: MockLibrary, activity: ActivityRow): string | undefined {
+  let at: ActivityRow | undefined = activity;
+  while (at?.command === "history.undo") {
+    const { undoes }: ActivityRow = at;
+    at = lib.tables.activities.find((a) => a.id === undoes);
+  }
+  return at?.command;
+}
+
+/**
+ * Refuses an undo, or a redo, of what this client could not have done itself: undoing takes the
+ * scope of the command it takes back.
+ */
+function mayUndo(ctx: Context, command: string | undefined): void {
+  if (command && isAboutBoards(command) && !ctx.lib.service.mayUseBoards(ctx.client)) {
+    throw new MockError("SCOPE_DENIED", BOARDS_NOT_ALLOWED, { reason: "boards_not_allowed" });
+  }
+  const scope = command && commandsByName.get(command)?.scope;
+  if (scope && !ctx.client.scopes.includes(scope)) {
+    throw new MockError("SCOPE_DENIED", `undoing ${command} needs the ${scope} scope`, { scope });
+  }
+}
+
+/** For a client that may not see boards: that something happened to one stays, not its name. */
+function namingNoBoard(a: ActivityRow): ActivityRow {
+  const about = [a.command, a.undoesCommand].some((c) => c && isAboutBoards(c));
+  if (!about && !a.touched?.boardIds) return a;
+  const { summary: _s, undoesSummary: _u, touched, ...rest } = a;
+  if (!touched) return rest;
+  const { boardIds: _b, ...others } = touched;
+  return { ...rest, touched: others };
+}
+
 function historyUndo(ctx: Context, p: ParamsOf<"history.undo">): ResultOf<"history.undo"> {
   const lib = ctx.lib;
   const activities = lib.tables.activities;
@@ -826,6 +866,7 @@ function historyUndo(ctx: Context, p: ParamsOf<"history.undo">): ResultOf<"histo
       });
     }
   }
+  for (const a of targets) if (!a.read) mayUndo(ctx, commandUndone(lib, a));
   if (targets.length === 0 || targets.some((a) => a.read)) {
     throw new MockError("CONFLICT", "a read changed nothing, so there is nothing to undo", {
       reason: "nothing_to_undo",
@@ -935,9 +976,9 @@ function historyUndo(ctx: Context, p: ParamsOf<"history.undo">): ResultOf<"histo
   if (tx.ops.length > 0) {
     try {
       lib.assertBatchOwner(ctx.client, ctx.batchId);
-      if (tx.ops.some((op) => op.entity === "board_node")) {
+      if (touchesBoards(tx.ops)) {
         lib.boardAllowance.check(ctx.client, tx.now);
-        lib.boardAllowance.take(ctx.client, tx.ops, tx.now);
+        lib.boardAllowance.take(ctx.client, tx.ops);
       }
     } catch (error) {
       tx.rollback();
@@ -995,9 +1036,13 @@ function syncChanges(ctx: Context, p: ParamsOf<"sync.changes">): ResultOf<"sync.
   const window = feed.filter((c) => c.seq > from).slice(0, limit);
   // Left out, every entity is included (as in the Swift core).
   const wanted = p.entities ? new Set<ChangeEntity>(p.entities) : undefined;
+  const boards = lib.service.mayUseBoards(ctx.client);
   const changes = window
     .filter(
-      (c) => (!wanted || wanted.has(c.entity)) && !(p.excludeOwn && c.clientId === ctx.client.id),
+      (c) =>
+        (!wanted || wanted.has(c.entity)) &&
+        (boards || (c.entity !== "board" && c.entity !== "board_node")) &&
+        !(p.excludeOwn && c.clientId === ctx.client.id),
     )
     .map((c) => ({ ...c, at: iso(c.at) }));
   const last = window.at(-1)?.seq ?? from;
@@ -1560,8 +1605,10 @@ export const handlers: Handlers = {
         },
       };
     };
+    const boards = ctx.lib.service.mayUseBoards(ctx.client);
+    const shown = rows.slice(0, limit).map((a) => (boards ? a : namingNoBoard(a)));
     return {
-      activities: rows.slice(0, limit).map((a) => ({
+      activities: shown.map((a) => ({
         id: a.id,
         batchId: a.batchId,
         clientId: a.clientId,

@@ -36,7 +36,9 @@ struct ToolError: Error, Sendable {
         static let boardsDenied =
             "Squurl has not allowed this agent to change boards. The user can change this in Squurl Settings › Agents."
         static let boardsSpent =
-            "This agent has changed as many things on boards as Squurl lets it for now. Tell the user; wait before changing more."
+            "This agent has changed as much on boards as Squurl lets it for now. Tell the user; wait before changing more."
+        static let boardsNotAllowed =
+            "The user has not allowed this agent to use boards. They can: Squurl Settings › Agents, Allow Boards in this agent’s menu."
         static let invalid = "Squurl refused the arguments; see the issues."
         static let notApplied = "Squurl could not apply that; see the reason."
         static let cursorExpired = "The search moved on; run it again without a cursor."
@@ -99,6 +101,22 @@ struct ToolError: Error, Sendable {
                 issues.map { ["path": .string($0.path), "message": .string($0.message)] }))
     }
 
+    /// Others kept changing the board while places on it were worked out.
+    static let boardBusy = ToolError(
+        sentence: Sentence.notApplied, code: "CONFLICT",
+        message: "Others are changing this board just now, so nothing was done. Try again shortly.",
+        retryable: true, details: ["reason": "stale_rev"])
+
+    /// `what` of the arguments would lie past the edge of the board.
+    static func noRoom(_ what: String, path: String) -> ToolError {
+        let message =
+            "The board ends before there is room for \(what) on that side. Choose another side, or put it beside something else."
+        return ToolError(
+            sentence: Sentence.notApplied, code: "CONFLICT", message: message,
+            details: ["reason": "board_full"],
+            issues: [["path": .string(path), "message": .string(message)]])
+    }
+
     static func notFound(_ message: String) -> ToolError {
         ToolError(sentence: Sentence.notApplied, code: "NOT_FOUND", message: message)
     }
@@ -114,8 +132,10 @@ struct ToolError: Error, Sendable {
             case "APP_NOT_RUNNING": Sentence.appNotRunning
             case "ACCESS_DENIED": reason == "paused" ? Sentence.paused : Sentence.notAllowed
             case "SCOPE_DENIED":
-                error["details"]?["scope"]?.string == API.Scope.canvas.rawValue
-                    ? Sentence.boardsDenied : Sentence.scopeDenied
+                reason == "boards_not_allowed"
+                    ? Sentence.boardsNotAllowed
+                    : error["details"]?["scope"]?.string == API.Scope.canvas.rawValue
+                        ? Sentence.boardsDenied : Sentence.scopeDenied
             case "INVALID": Sentence.invalid
             case "NOT_FOUND", "CONFLICT": Sentence.notApplied
             case "CURSOR_EXPIRED": Sentence.cursorExpired

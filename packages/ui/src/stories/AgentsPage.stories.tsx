@@ -137,10 +137,10 @@ export const RowMenu: Story = {
   args: { apps: round8, requests: [], initialOpen: { menu: "c3" } },
 };
 
-/** Set to Organize before that level included boards: the row says so, and its menu allows them. */
+/** Paired before the levels named boards: each row says so, and its menu allows them. */
 export const WithoutBoards: Story = {
   args: {
-    apps: round8.map((a) => (a.id === "c1" ? { ...a, withoutBoards: true } : a)),
+    apps: round8.map((a) => ({ ...a, boards: "none" as const })),
     requests: [],
     initialOpen: { menu: "c1" },
   },

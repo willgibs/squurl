@@ -16,6 +16,27 @@ struct StoredClient: Codable, Hashable, Sendable {
     var lastSeenAt: Date?
     /// Paused alone (`clients.setPaused`); nil when not, so older files read unchanged.
     var paused: Bool?
+    /// Which words of the levels the person agreed to when they last chose this client's
+    /// (`ConsentWords`); nil in a file from before the number was kept.
+    var consent: Int?
+
+    /// Whether it may see boards at all. What a person agreed to never grows by itself: a client
+    /// whose level was chosen before the words named boards has none until it is chosen again.
+    /// Only agents and command-line tools are given a level.
+    var boards: Bool {
+        !Grants.hasLevel(kind) || (consent ?? ConsentWords.first) >= ConsentWords.boards
+    }
+}
+
+/// The versions of the words a level is chosen from (the pairing panel and Settings › Agents). A
+/// level that comes to cover something its words did not name gets a new version, and a client that
+/// agreed to an older one does without it until its level is chosen again.
+enum ConsentWords {
+    /// Items, collections and tags.
+    static let first = 1
+    /// Boards too: Read sees them, Organize arranges them.
+    static let boards = 2
+    static let current = boards
 }
 
 /// The whole registry: the app-wide clients, the agent switches and the declined labels.

@@ -5,16 +5,18 @@ import Synchronization
 
 /// How much each agent may change on boards (packages/api/README.md, "How much one agent may
 /// change"). What a change did is kept for thirty days so that it can be undone, so a program that
-/// rearranges a full board over and over would fill the disk. The person in the app is not counted.
+/// rearranges a full board over and over would fill the disk. What counts is the size of what is
+/// kept, so nothing else has to be stored: after the library is opened, what a client has left is
+/// worked out from its own activity. The person in the app is not counted.
 final class BoardAllowance: Sendable {
     private struct Left {
         /// Below 0 after a change that took more than there was.
-        var things: Double
+        var bytes: Double
         var at: Date
     }
 
-    static let most = Double(API.Limits.boardChangesAtOnce)
-    static let perSecond = Double(API.Limits.boardChangesPerDay) / 86_400
+    static let most = Double(API.Limits.boardBytesAtOnce)
+    static let perSecond = Double(API.Limits.boardBytesPerDay) / 86_400
 
     private let left = Mutex([ClientID: Left]())
 
@@ -24,58 +26,75 @@ final class BoardAllowance: Sendable {
 
     /// Refuses a client that has nothing left. One that has anything left may make its whole change:
     /// no change is ever done in part, and none is too large to be made at all.
-    func check(_ client: ClientID, at now: Date) throws {
-        let things = left.withLock { Self.things($0[client], at: now) }
-        guard things < 1 else { return }
-        throw StoreError.boardAllowanceSpent(
-            retryAfterMs: Int(((1 - things) / Self.perSecond * 1000).rounded(.up)))
-    }
-
-    /// Takes what a committed change changed.
-    func take(_ count: Int, from client: ClientID, at now: Date) {
-        left.withLock { left in
-            left[client] = Left(things: Self.things(left[client], at: now) - Double(count), at: now)
+    func check(_ client: ClientID, at now: Date, _ db: Database) throws {
+        let kept =
+            left.withLock({ $0[client] }) == nil ? try Self.fromActivity(db, client, at: now) : nil
+        let bytes = left.withLock { left in
+            // Another write may have come first, and has counted itself since.
+            var mine = left[client] ?? kept ?? Left(bytes: Self.most, at: now)
+            // Time that went backwards (a clock that was ahead, and was put right) makes nothing
+            // good, and time goes on from here.
+            let seconds = max(now.timeIntervalSince(mine.at), 0)
+            mine = Left(bytes: min(Self.most, mine.bytes + seconds * Self.perSecond), at: now)
+            left[client] = mine
+            return mine.bytes
         }
+        guard bytes < 1 else { return }
+        throw StoreError.boardAllowanceSpent(
+            retryAfterMs: Int(((1 - bytes) / Self.perSecond * 1000).rounded(.up)))
     }
 
-    private static func things(_ left: Left?, at now: Date) -> Double {
-        guard let left else { return most }
-        // A clock set back makes nothing good, and takes nothing.
-        let seconds = max(now.timeIntervalSince(left.at), 0)
-        return min(most, left.things + seconds * perSecond)
+    /// Takes what a committed change left in the activity record. `check` came before it.
+    func take(_ bytes: Int, from client: ClientID) {
+        left.withLock { $0[client]?.bytes -= Double(bytes) }
+    }
+
+    /// What is left after everything the client did to boards that is still kept, newest first: what
+    /// it had at any change is at most the whole, so the scarcest of them all decides. A change
+    /// whose time lies ahead was made by a clock since put right: it counts as made now, or when
+    /// the client's next change was. `octet_length` reads a row's first bytes, not the journal; an
+    /// undo says only in `touched` whether it was about a board.
+    private static func fromActivity(_ db: Database, _ client: ClientID, at now: Date) throws
+        -> Left
+    {
+        var at = now
+        var kept = 0.0
+        var bytes = most
+        let rows = try Row.fetchCursor(
+            db,
+            sql: """
+                SELECT at, octet_length(forward) + octet_length(inverse) AS bytes FROM activity
+                WHERE client_id = ? AND (kind LIKE 'boards.%'
+                    OR (kind = 'history.undo' AND instr(touched, '"boardIds"')))
+                ORDER BY rowid DESC
+                """, arguments: [client.rawValue])
+        while let row = try rows.next() {
+            at = min(at, Date(millis: row["at"]))
+            kept += row["bytes"]
+            bytes = min(bytes, most - kept + now.timeIntervalSince(at) * perSecond)
+        }
+        return Left(bytes: bytes, at: now)
     }
 }
 
 extension LibraryStore {
-    /// Refuses a change to what is on a board before anything is worked out for it.
-    func checkBoardAllowance(_ context: MutationContext?) throws {
-        guard let context, BoardAllowance.counts(context.clientKind?.rawValue) else { return }
-        try boardAllowance.check(context.client, at: clock())
+    /// Refuses a client that has nothing left before its command looks at anything.
+    public func checkBoardAllowance(_ context: MutationContext) async throws {
+        guard BoardAllowance.counts(context.clientKind?.rawValue) else { return }
+        let now = clock()
+        try await pool.read { [boardAllowance] db in
+            try boardAllowance.check(context.client, at: now, db)
+        }
     }
 
-    /// Counts what a write changed on boards against the client that made it, once it is committed.
-    /// Every write comes here, an undo's too, so none gets round the check.
-    func countOnBoards(_ db: Database, _ tx: WriteTx, by kind: String?) throws {
-        guard BoardAllowance.counts(kind) else { return }
-        let changed = tx.forward.count { $0.isOfThing }
-        guard changed > 0 else { return }
-        let now = clock()
-        try boardAllowance.check(tx.client, at: now)
+    /// Counts what a change to a board leaves in the activity record against the client that made
+    /// it, once it is committed. Every write comes here, an undo's too, so none gets round the check.
+    func countOnBoards(_ db: Database, _ tx: WriteTx, keeps bytes: Int, by kind: String?) throws {
+        guard BoardAllowance.counts(kind), !tx.boards.ids.isEmpty else { return }
+        try boardAllowance.check(tx.client, at: clock(), db)
         let client = tx.client
         db.afterNextTransaction(
-            onCommit: { [boardAllowance] _ in boardAllowance.take(changed, from: client, at: now) },
+            onCommit: { [boardAllowance] _ in boardAllowance.take(bytes, from: client) },
             onRollback: { _ in })
-    }
-}
-
-extension RowOp {
-    /// Whether it adds, changes or removes a thing on a board.
-    fileprivate var isOfThing: Bool {
-        switch self {
-        case .insert(let table, _), .update(let table, _, _, _), .delete(let table, _),
-            .link(let table, _, _, _):
-            table == "board_nodes"
-        case .updates: true
-        }
     }
 }

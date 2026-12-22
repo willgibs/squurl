@@ -36,10 +36,6 @@ describe("a paired app's sub line", () => {
   it("is as built when the name is not shared, and while paused or changing", () => {
     expect(sub(app())).toBe("Organize · last used 9:40 PM");
     expect(sub(app({ nameShared: false, lastUsedAt: undefined }))).toBe("Organize · not used yet");
-    expect(sub(app({ withoutBoards: true }))).toBe("Organize without boards · last used 9:40 PM");
-    expect(sub(app({ withoutBoards: true, nameShared: true }))).toBe(
-      "Organize without boards · paired Nov 12 · used 9:40 PM",
-    );
     expect(sub(app({ nameShared: true }), true)).toBe("Paused");
     expect(sub(app({ nameShared: true, paused: true }))).toBe(
       "Paused by you · Organize when resumed",
@@ -51,6 +47,28 @@ describe("a paired app's sub line", () => {
     expect(sub(app({ nameShared: true, change: { kind: "rename", name: "Mine" } }))).toBe(
       "Organize · paired Nov 12 · used 9:40 PM",
     );
+  });
+});
+
+describe("what an app may do with boards", () => {
+  const sub = (a: AgentAppView, all = false) =>
+    appSubLine(a, all, NOW, "UTC", "en-US").replace(" · last used 9:40 PM", "");
+
+  it("is said only where it is not what the level gives", () => {
+    for (const level of ["read", "add"] as const) {
+      expect(sub(app({ level, boards: "read" }))).not.toContain("boards");
+    }
+    expect(sub(app({ boards: "change" }))).toBe("Organize");
+    expect(sub(app({ level: "read", boards: "none" }))).toBe("Read without boards");
+    expect(sub(app({ level: "add", boards: "none" }))).toBe("Add without boards");
+    expect(sub(app({ boards: "none" }))).toBe("Organize without boards");
+    expect(sub(app({ boards: "read" }))).toBe("Organize, only sees boards");
+    expect(sub(app({ level: "read", boards: "change" }))).toBe("Read, and changes boards");
+    expect(sub(app({ boards: "none", paused: true }))).toBe(
+      "Paused by you · Organize without boards when resumed",
+    );
+    const change = { kind: "level", level: "organize" } as const;
+    expect(sub(app({ boards: "none", change }))).toBe("Allowing boards…");
   });
 });
 

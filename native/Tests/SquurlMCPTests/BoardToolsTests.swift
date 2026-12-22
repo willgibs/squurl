@@ -1,5 +1,6 @@
 import Foundation
 import SquurlModels
+import Synchronization
 import Testing
 
 @testable import SquurlMCP
@@ -396,6 +397,143 @@ import Testing
         #expect(refused.summary == ToolError.Sentence.boardsSpent)
         #expect(refused.structured["error"]?["details"]?["retryAfterMs"] == 4_000_000)
         #expect(link.commands == ["boards.arrange"], "never sent twice")
+    }
+
+    @Test func anAgentFromBeforeBoardsHearsWhereToAllowThem() async {
+        let link = FakeLink(state: .connected(FakeLink.session(scopes: [.read]))) { _, _ in
+            [
+                "$error": [
+                    "code": "SCOPE_DENIED", "message": "no",
+                    "details": ["reason": "boards_not_allowed"],
+                ]
+            ]
+        }
+        let agent = Harness(link: { _ in link })
+        let refused = await agent.call("list_boards")
+        #expect(refused.isError && refused.summary == ToolError.Sentence.boardsNotAllowed)
+        #expect(refused.summary.contains("Allow Boards"))
+    }
+
+    private static func swatch(_ x: Double, _ y: Double) -> API.BoardNode {
+        API.BoardNode(
+            id: .generate(), x: x, y: y, w: 300, h: 300, z: 0,
+            color: API.BoardNodeColor(color: "#808080"))
+    }
+
+    /// The person put something in the place after it was worked out: the words find another.
+    @Test func aPlaceTakenMeanwhileIsWorkedOutAgain() async throws {
+        let fixture = try CoreFixture()
+        let (agent, link) = try await fixture.harness(scopes: Self.organize)
+        let made = await Self.edit(
+            agent, ["action": "create", "itemIds": .array(try await Self.notes(agent, 1))])
+        let id = try #require(made.structured["board"]?["id"])
+        let note = Self.box(try #require(made.structured["nodes"]?.array?.first))
+        for action: JSON in [
+            ["action": "write", "id": id, "words": [["text": "Mine"]]],
+            ["action": "color", "id": id, "colors": ["#102030"], "side": "right"],
+        ] {
+            let sent = Mutex(0)
+            let racing = RacingLink(link) { command in
+                guard command == "boards.applyOps" else { return }
+                let first = sent.withLock { sent in
+                    sent += 1
+                    return sent == 1
+                }
+                guard first else { return }
+                _ = try? await fixture.core.store.editBoard(
+                    BoardID(id.string!)!, command: "boards.applyOps"
+                ) { draft in
+                    draft.add(Self.swatch(note.x, note.bottom + 20))
+                    draft.add(Self.swatch(note.right + 20, note.y))
+                }
+            }
+            let count = await Self.changes(agent).count
+            let done = await Self.edit(Harness(link: { _ in racing }), action)
+            #expect(!done.isError, "\(done.structured)")
+            #expect(sent.withLock { $0 } == 2)
+            #expect(await Self.changes(agent).count == count + 1)
+            let all = await agent.call("get_board", ["id": id]).structured["nodes"]?.array ?? []
+            let mine = Self.box(try #require(done.structured["nodes"]?.array?.first))
+            #expect(all.map(Self.box).count { $0.overlaps(mine) } == 1, "\(mine) among \(all)")
+        }
+    }
+
+    @Test func aBoardThatNeverRestsIsToldAsSuch() async throws {
+        let fixture = try CoreFixture()
+        let (agent, link) = try await fixture.harness(scopes: Self.organize)
+        let made = await Self.edit(agent, ["action": "create"])
+        let id = try #require(made.structured["board"]?["id"])
+        let sent = Mutex(0)
+        let racing = RacingLink(link) { command in
+            guard command == "boards.applyOps" else { return }
+            let n = sent.withLock { sent in
+                sent += 1
+                return sent
+            }
+            _ = try? await fixture.core.store.editBoard(
+                BoardID(id.string!)!, command: "boards.applyOps"
+            ) { draft in draft.add(Self.swatch(Double(n) * 400, 0)) }
+        }
+        let refused = await Self.edit(
+            Harness(link: { _ in racing }),
+            ["action": "write", "id": id, "words": [["text": "Never"]]])
+        #expect(refused.structured["error"]?["details"]?["reason"] == "stale_rev")
+        #expect(refused.structured["error"]?["retryable"] == true)
+        #expect(sent.withLock { $0 } == BoardTools.tries)
+        let words = await agent.call("get_board", ["id": id]).structured["nodes"]?.array?
+            .filter { $0["text"] != nil }
+        #expect(words?.isEmpty == true)
+    }
+
+    /// Calls one agent sends together: each sees what the one before it put there, in order.
+    @Test func callsSentTogetherTakeTurns() async throws {
+        let fixture = try CoreFixture()
+        let (agent, _) = try await fixture.harness(scopes: Self.organize)
+        let made = await Self.edit(agent, ["action": "create"])
+        let id = try #require(made.structured["board"]?["id"])
+        await withTaskGroup(of: Void.self) { group in
+            for n in 0..<20 {
+                group.addTask {
+                    let call: JSON =
+                        n % 2 == 0
+                        ? ["action": "write", "id": id, "words": [["text": .string("Words \(n)")]]]
+                        : ["action": "color", "id": id, "colors": ["#102030", "#405060"]]
+                    let done = await Self.edit(agent, call)
+                    #expect(!done.isError, "\(done.structured)")
+                }
+            }
+        }
+        let all = await agent.call("get_board", ["id": id]).structured["nodes"]?.array ?? []
+        let boxes = all.map(Self.box)
+        #expect(boxes.count == 30)
+        for a in boxes.indices {
+            #expect(!boxes[(a + 1)...].contains { $0.overlaps(boxes[a]) }, "\(boxes)")
+        }
+    }
+
+    @Test func wordsPastTheEdgeSayWhichHadNoRoom() async throws {
+        let fixture = try CoreFixture()
+        let (agent, _) = try await fixture.harness(scopes: Self.organize)
+        let made = await Self.edit(agent, ["action": "create"])
+        let id = try #require(made.structured["board"]?["id"])
+        _ = try await fixture.core.store.editBoard(
+            BoardID(id.string!)!, command: "boards.applyOps"
+        ) { draft in draft.add(Self.swatch(0, API.Limits.boardCoordMax - 400)) }
+        let refused = await Self.edit(
+            agent,
+            [
+                "action": "write", "id": id,
+                "words": [["text": "fits"], ["text": "does not"], ["text": "nor this"]],
+            ])
+        let error = try #require(refused.structured["error"])
+        #expect(error["details"]?["reason"] == "board_full", "\(error)")
+        let path = error["issues"]?.array?.first?["path"]?.string ?? ""
+        #expect(path.hasPrefix("$.words["), "\(path)")
+        #expect(error["message"]?.string?.contains("words[") == true)
+        #expect(await agent.call("get_board", ["id": id]).structured["nodes"]?.array?.count == 1)
+        let colors = await Self.edit(
+            agent, ["action": "color", "id": id, "colors": ["#102030"], "side": "above"])
+        #expect(!colors.isError, "\(colors.structured)")
     }
 
     /// The person moved a thing after the board was read: their move stays.

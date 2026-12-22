@@ -123,7 +123,9 @@ not exactly that level's collections), `node_exists`, `board_full`, `in_trash` a
 `registry_unavailable`, `already_watched` and `newer_settings`),
 SCOPE_DENIED (`details.reason`: `not_own_activity`, `not_own_batch` (a `batchId` another client
 already wrote in; a batch belongs to the client that first wrote in it), `force_not_allowed`,
-`command_not_allowed`, or none for a missing scope), CURSOR_EXPIRED, LIBRARY_LOCKED (retryable; `details.reason: "busy"`
+`command_not_allowed`, `boards_not_allowed` (the person allowed this client before the levels named
+boards, and has not chosen its level since), or none for a missing scope, which `details.scope`
+names), CURSOR_EXPIRED, LIBRARY_LOCKED (retryable; `details.reason: "busy"`
 when a socket session has 64 requests unanswered), APP_NOT_RUNNING (raised by transports,
 retryable), RATE_LIMITED (retryable; `details.retryAfterMs`: the app-level service allows each
 agent or command-line client record a burst of 120 requests, refilled at 10 a second, shared by
@@ -647,7 +649,10 @@ on an item whose add is undone); `force` removes those too, in the same undoable
 Clients other than the app and the CLI (agents, the extension, a phone) may undo only their own
 activities, and a batch only when every activity in it is theirs; otherwise SCOPE_DENIED with
 `details.reason: "not_own_activity"`, and nothing changes. They cannot use `force` (SCOPE_DENIED,
-`"force_not_allowed"`). A read cannot be undone: naming one answers CONFLICT `nothing_to_undo`
+`"force_not_allowed"`). Whoever may undo whose, an undo takes the scope of the command it takes back,
+and a redo the scope of the one it does again: without it the undo is SCOPE_DENIED with
+`details.scope`, and a batch is undone whole or not at all. So an undo is no way to change what a
+client may not change itself. A read cannot be undone: naming one answers CONFLICT `nothing_to_undo`
 and changes nothing; undoing a batch skips its reads, and a batch with nothing left to undo but
 reads answers the same CONFLICT. To find a client's last change, list with `changes: true`, which
 leaves reads out (the command line's `undo --last` and MCP's `last_batch` do so). `history.list`
@@ -862,15 +867,17 @@ second time. An item gets its picture's shape again (its crop's, when it has one
 keeps its box's.
 
 **How much one agent may change.** What a change did is kept for thirty days, so that it can be
-undone: about 400 bytes for each thing, 2 MB for a gesture on a full board. So a client of kind
-`agent` or `cli` changes at most `BOARD_CHANGES_AT_ONCE` (50,000) things on boards, and
-`BOARD_CHANGES_PER_DAY` (100,000) a day are made good, evenly. Every thing it adds, changes or
-removes counts, those of its undos too. A change runs whole while anything is left, and what it took
-beyond that is made good first. After that its next change to what is on a board, or an undo of one,
-is RATE_LIMITED with `details.reason: "board_changes"` and `details.retryAfterMs`, retryable, and
-changes nothing; reading, naming, the Trash and everything outside boards go on. The person in the
-app is never limited, so they can always undo what an agent did. The count is the client's own, kept
-while the library is open.
+undone: about 400 bytes for each thing and its words on top, 2 MB for a gesture on a full board. So
+the changes a client of kind `agent` or `cli` makes to boards may keep `BOARD_BYTES_AT_ONCE` (20 MB),
+and `BOARD_BYTES_PER_DAY` (40 MB) a day are made good, evenly: near 1.2 GB in thirty days at most.
+Everything that changes a board counts by what it keeps, a new name, the Trash and its undos too. A
+change runs whole while anything is left, and what it took beyond that is made good first. After that
+each command that changes a board is RATE_LIMITED before it looks at anything, with `details.reason:
+"board_changes"` and `details.retryAfterMs`, retryable, and so is an undo that would change one.
+Reading and everything outside boards go on. The person in the app is never limited, so they can
+always undo what an agent did. The count is the client's own. Nothing is stored for it: when the
+library is opened, it is worked out from the activity that is kept. The mock counts its own journal,
+which is not the same to the byte.
 
 **A board's picture.** `boards.picture` draws the board, or one frame, as a PNG with some room
 around it. The core asks the host to draw, since only the app has the interface's code; no side is

@@ -520,8 +520,8 @@ export class SwiftEmitter {
       boardTextMax: number;
       boardPreviewMax: number;
       boardEventNodesMax: number;
-      boardChangesAtOnce: number;
-      boardChangesPerDay: number;
+      boardBytesAtOnce: number;
+      boardBytesPerDay: number;
       boardPictureMaxSide: number;
     },
     apiVersion: string,
@@ -575,10 +575,10 @@ export class SwiftEmitter {
       `    public static let boardPreviewMax = ${limits.boardPreviewMax}`,
       "    /// The most things a board.changed event carries (BOARD_EVENT_NODES_MAX).",
       `    public static let boardEventNodesMax = ${limits.boardEventNodesMax}`,
-      "    /// The most things one agent changes on boards at once (BOARD_CHANGES_AT_ONCE).",
-      `    public static let boardChangesAtOnce = ${limits.boardChangesAtOnce}`,
-      "    /// How many of those a day makes good, evenly (BOARD_CHANGES_PER_DAY).",
-      `    public static let boardChangesPerDay = ${limits.boardChangesPerDay}`,
+      "    /// The most things one agent changes on boards at once (BOARD_BYTES_AT_ONCE).",
+      `    public static let boardBytesAtOnce = ${limits.boardBytesAtOnce}`,
+      "    /// How many of those a day makes good, evenly (BOARD_BYTES_PER_DAY).",
+      `    public static let boardBytesPerDay = ${limits.boardBytesPerDay}`,
       "    /// The longest side of a board's picture, in pixels (BOARD_PICTURE_MAX_SIDE).",
       `    public static let boardPictureMaxSide = ${limits.boardPictureMaxSide}`,
       "}",

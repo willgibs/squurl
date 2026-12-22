@@ -53,6 +53,9 @@ public enum Grants {
 
     /// Pause covers these kinds.
     static func pausable(_ kind: API.ClientKind) -> Bool { kind == .agent || kind == .cli }
+
+    /// The person chooses a level (Read, Add or Organize) for these kinds.
+    static func hasLevel(_ kind: API.ClientKind) -> Bool { kind == .agent || kind == .cli }
 }
 
 /// Label and name rules shared with the contract.

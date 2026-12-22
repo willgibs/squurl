@@ -13,6 +13,9 @@ struct AgentBoardsBinaryTests {
     static let boardsRefused =
         "Squurl has not allowed this agent to change boards. The user can change this in Squurl Settings › Agents."
 
+    static let notAllowed =
+        "The user has not allowed this agent to use boards. They can: Squurl Settings › Agents, Allow Boards in this agent’s menu."
+
     @Test func aBoardOfEverythingGreenBiggestFirstWithANoteWhy() async throws {
         let rig = try await ServiceRig()
         defer { rig.stop() }
@@ -96,30 +99,43 @@ struct AgentBoardsBinaryTests {
         #expect(await agent.process.finish() == 0)
     }
 
-    /// Read reads boards and changes none; Organize as it was before boards changes none either,
-    /// until the person picks the level again, which a connected agent has at once.
+    /// An app from before the levels named boards sees and changes none, and hears where the person
+    /// can allow it. Once the level is chosen again a connected agent has what the level gives, at
+    /// once: Read sees boards, Organize changes them.
     @Test func onlyThePersonGivesBoards() async throws {
-        let rig = try await ServiceRig()
+        let rig = try await ServiceRig(prepare: BeforeBoards.write)
         defer { rig.stop() }
-        try await rig.turnAgentsOn()
         let made = try await rig.app("boards.create", ["name": "Mine"])
         let board = try #require((made["board"] as? [String: Any])?["id"] as? String)
-        let agent = try CollectionAgent(rig, "before")
+        let clients = try await rig.app("clients.list")["clients"] as? [[String: Any]] ?? []
+        let agent = try CollectionAgent(rig, "organizer")
         defer { agent.stop() }
-        let (listed, client) = try await rig.pair(
-            label: "before", kind: "agent", scopes: ["read", "add", "organize"]
-        ) {
-            try await agent.call("list_boards")
-        }
-        #expect((listed.structured["boards"] as? [Any])?.count == 1)
-        let id = try #require(client["id"] as? String)
+        let id = try #require(
+            clients.first { $0["label"] as? String == "organizer" }?["id"] as? String)
         let rename: [String: Any] = ["action": "rename", "id": board, "name": "Not mine"]
         func name() async throws -> String? {
             let now = try await rig.app("boards.get", ["id": board])
             return (now["board"] as? [String: Any])?["name"] as? String
         }
 
-        for scopes in [["read", "add", "organize"], ["read", "add"], ["read"]] {
+        #expect(try await !agent.call("list_collections").isError)
+        for (tool, arguments) in [
+            ("list_boards", [:]), ("get_board", ["id": board]),
+        ] as [(String, [String: Any])] {
+            let refused = try await agent.call(tool, arguments)
+            #expect(refused.error?["code"] as? String == "SCOPE_DENIED", "\(tool)")
+            #expect(refused.sentence == Self.notAllowed)
+        }
+        #expect(try await agent.call("edit_board", rename).isError)
+        let activity = try await agent.call("list_activity")
+        #expect(!activity.isError && !"\(activity.structured)".contains("Mine"))
+        // The command line of the same time, which may undo what others did.
+        let making = try #require(made["activityId"] as? String)
+        let undo = try await rig.run(["undo", making])
+        #expect(undo.code != 0 && undo.err.contains("Settings › Agents"), "\(undo)")
+        #expect(try await name() == "Mine")
+
+        for scopes in [["read", "add"], ["read"]] {
             _ = try await rig.app("clients.update", ["id": id, "scopes": scopes])
             let refused = try await agent.call("edit_board", rename)
             #expect(refused.error?["code"] as? String == "SCOPE_DENIED", "\(scopes)")
@@ -136,6 +152,56 @@ struct AgentBoardsBinaryTests {
         _ = try await rig.app("clients.setPaused", ["id": id, "paused": true])
         let paused = try await agent.call("edit_board", rename)
         #expect(paused.sentence == "The user has paused agent access in Squurl.")
+    }
+
+    /// Two agents that send several calls at once, while the person adds things: every call is done,
+    /// and nothing lies on anything else.
+    @Test func whatIsWrittenAtTheSameTimeFindsItsOwnPlace() async throws {
+        let rig = try await ServiceRig()
+        defer { rig.stop() }
+        try await rig.turnAgentsOn()
+        let made = try await rig.app("boards.create", ["name": "Shared"])
+        let board = try #require((made["board"] as? [String: Any])?["id"] as? String)
+        let added = try await rig.app(
+            "items.add", ["inputs": (0..<6).map { ["kind": "note", "text": "note \($0)"] }])
+        let items = (added["outcomes"] as? [[String: Any]] ?? []).compactMap { $0["id"] as? String }
+        var agents: [CollectionAgent] = []
+        defer { agents.forEach { $0.stop() } }
+        for label in ["one", "two"] {
+            _ = try await rig.app(
+                "clients.create",
+                [
+                    "kind": "agent", "label": label, "name": label, "scopes": Self.organize,
+                    "setup": "manual",
+                ])
+            let agent = try CollectionAgent(rig, label)
+            agents.append(agent)
+            #expect(try await !agent.call("list_boards").isError)
+        }
+        let each = 8
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            for (who, agent) in agents.enumerated() {
+                for n in 0..<each {
+                    group.addTask {
+                        let call: [String: Any] =
+                            n % 2 == 0
+                            ? ["action": "write", "words": [["text": "\(who) says \(n)"]]]
+                            : ["action": "color", "colors": ["#2e8b57", "#b22222"]]
+                        let result = try await agent.call(
+                            "edit_board", call.merging(["id": board]) { $1 })
+                        #expect(!result.isError, "\(result.structured)")
+                    }
+                }
+            }
+            for item in items {
+                _ = try await rig.app("boards.addItems", ["id": board, "itemIds": [item]])
+            }
+            try await group.waitForAll()
+        }
+        let seen = try await rig.app("boards.get", ["id": board])
+        let nodes = seen["nodes"] as? [[String: Any]] ?? []
+        #expect(nodes.count == agents.count * (each / 2 + each / 2 * 2) + items.count)
+        #expect(!Self.overlap(nodes), "\(nodes)")
     }
 
     /// Revoked while its call is on the way: that change is there whole or not at all (one the core

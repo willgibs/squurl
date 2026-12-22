@@ -40,10 +40,10 @@ extension API {
         public static let boardPreviewMax = 60
         /// The most things a board.changed event carries (BOARD_EVENT_NODES_MAX).
         public static let boardEventNodesMax = 500
-        /// The most things one agent changes on boards at once (BOARD_CHANGES_AT_ONCE).
-        public static let boardChangesAtOnce = 50000
-        /// How many of those a day makes good, evenly (BOARD_CHANGES_PER_DAY).
-        public static let boardChangesPerDay = 100000
+        /// The most things one agent changes on boards at once (BOARD_BYTES_AT_ONCE).
+        public static let boardBytesAtOnce = 20000000
+        /// How many of those a day makes good, evenly (BOARD_BYTES_PER_DAY).
+        public static let boardBytesPerDay = 40000000
         /// The longest side of a board's picture, in pixels (BOARD_PICTURE_MAX_SIDE).
         public static let boardPictureMaxSide = 8192
     }
