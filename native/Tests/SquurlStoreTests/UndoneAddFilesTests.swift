@@ -102,6 +102,51 @@ import Testing
         #expect(there(undone) == false)
     }
 
+    /// Its place on a board neither keeps the files nor goes with them, and what was done to the
+    /// place since brings back neither.
+    @Test func aPlaceOnABoardOutlivesTheFiles() async throws {
+        let dir = try TempDir()
+        let clock = TestClock()
+        let store = try makeStore(dir, clock: clock)
+        let saved = try await save(store, dir, seed: 1)
+        let node = API.BoardNode(
+            id: NodeID(unchecked: "nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4A"), x: 5, y: 6, w: 70, h: 80, z: 1,
+            item: API.BoardNodeItem(itemId: saved.id))
+        let (board, _, _) = try await store.createBoard { draft in
+            draft.add(node)
+            return ("Wall", ())
+        }
+        func place() async throws -> API.BoardNode? {
+            try await store.board(board.id)?.nodes.first
+        }
+        let undo = try #require(try await store.undo(saved.add))
+        #expect(try await place()?.item == API.BoardNodeItem())
+        clock.advance(29 * day)
+        try store.expire()
+        try await store.undo(undo)
+        #expect(try await place() == node && there(saved) == true)
+
+        try await store.undo(saved.add)
+        let removal = try await store.editBoard(board.id, command: "boards.applyOps") {
+            $0.remove(node.id)
+        }
+        try await store.undo(try #require(removal.activity))
+        clock.advance(31 * day)
+        _ = try await store.editBoard(board.id, command: "boards.applyOps") { draft in
+            var moved = draft.thing(node.id)!
+            moved.x = 50
+            draft.put(moved)
+        }
+        try store.expire()
+        #expect(there(saved) == false)
+        var empty = node
+        (empty.x, empty.item) = (50, API.BoardNodeItem())
+        #expect(try await place() == empty)
+        let move = try #require(try await store.activity(limit: 1).first)
+        try await store.undo(move.id)
+        #expect(try await place()?.x == 5 && there(saved) == false)
+    }
+
     // MARK: What stays
 
     @Test func aRedoneAddKeepsItsFilesForGood() async throws {

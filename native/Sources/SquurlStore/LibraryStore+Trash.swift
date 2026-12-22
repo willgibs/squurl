@@ -186,7 +186,8 @@ extension LibraryStore {
     /// library. Undoing an add keeps its files for a redo, and these activities are what a redo
     /// needs. Only what they name is ever queued: a file without a row can belong to a save made
     /// after a backup that was restored, so there is no sweep for such files. A journal that
-    /// cannot be read names nothing.
+    /// cannot be read names nothing, and one that names no item (a move on a large board) is long
+    /// and passed over.
     static func undoneAdds(_ db: Database, before cutoff: Int64) throws -> [UndoneAdd] {
         var found: [String: UndoneAdd] = [:]
         let rows = try Row.fetchCursor(
@@ -194,6 +195,7 @@ extension LibraryStore {
             sql: """
                 SELECT at, forward, inverse FROM activity
                 WHERE at < ? AND (undoes IS NOT NULL OR undone_by IS NOT NULL)
+                    AND (instr(forward, 'itm_') OR instr(inverse, 'itm_'))
                 """, arguments: [cutoff])
         while let row = try rows.next() {
             let at: Int64 = row["at"]
