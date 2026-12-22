@@ -1915,6 +1915,12 @@
   font-variant-numeric: tabular-nums;
 }
 /* Under the second fold point Add is its icon alone: an ink circle the button's height. */
+/* The card's menu with every row it can have is whole in the smallest window (500 high). */
+@media (max-height: 520px) {
+  .sq-item-menu .sq-menu-separator {
+    margin-block: 4px;
+  }
+}
 .sq-button.sq-shell-add-icon {
   width: var(--sq-control-md);
   padding: 0;

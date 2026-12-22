@@ -14,7 +14,7 @@ import {
 /** What the person is asked: to delete some items forever, or to empty the Trash. */
 export type TrashAsk =
   | { kind: "delete"; ids: readonly ItemID[]; title?: string }
-  | { kind: "empty"; count: number };
+  | { kind: "empty"; count: number; boards: number };
 
 /** A held Return repeats keydown, and every repeat would press the button again. */
 export function onlyFirstReturn(e: KeyboardEvent): void {
@@ -88,7 +88,9 @@ export function TrashQuestion({
             ? "Empty the Trash?"
             : deleteForeverTitle(shown?.ids.length ?? 0, shown?.title)
         }
-        description={shown?.kind === "empty" ? emptyTrashText(shown.count) : DELETE_FOREVER_TEXT}
+        description={
+          shown?.kind === "empty" ? emptyTrashText(shown.count, shown.boards) : DELETE_FOREVER_TEXT
+        }
         finalFocus={() => focusAfter(answered.current)}
         actions={
           <>

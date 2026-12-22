@@ -4,10 +4,11 @@ import type { Item, ItemID, RGB24 } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
 import type { SettingsPage } from "@squurl/ui";
 import type { CardSize } from "./shell/views.ts";
-/** What an image is for: a mark the size of an icon (a collection's), a card in the grid, the
+/** What an image is for: a mark the size of an icon (a collection's), a card in the grid, a picture
+ * on a board seen from near (about 1,500 px at most: a board may show a hundred of them), the
  * focused view, or what plays there (a video's or an animated picture's file, served so the web
  * view can seek it by byte ranges). */
-export type MediaUse = "mark" | "card" | "focus" | "play";
+export type MediaUse = "mark" | "card" | "board" | "focus" | "play";
 
 /** A menu bar item as the page describes it (`shell.setMenuItems`): menuBar.ts makes these. */
 export interface MenuItemState {
@@ -67,7 +68,7 @@ export interface LicensePackage {
 }
 
 /** What the page drew first (`HostServices.firstFrame`). */
-export type FirstScreen = "library" | "welcome" | "error" | "collections";
+export type FirstScreen = "library" | "welcome" | "error" | "collections" | "boards";
 
 export interface HostServices {
   /**

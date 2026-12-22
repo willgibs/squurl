@@ -1,6 +1,6 @@
 // Deleting forever, from the Trash: the question first, then a toast with no Undo. Nothing leaves
 // the grid until the core has deleted it; then it leaves at once, before the grid's next read.
-import type { Item, ItemID } from "@squurl/api/types";
+import type { Board, Item, ItemID } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
 import { deleteForever, emptyTrash, type ItemQuery, PartialChangeError } from "@squurl/data";
 import { type ReactElement, type RefObject, useCallback, useRef, useState } from "react";
@@ -26,10 +26,12 @@ export function useTrash(o: {
   toast: Toast;
   /** How many saves the Trash holds. */
   count: number;
+  /** The boards in it: Empty Trash takes them too. */
+  boards: readonly Board[];
   /** Where the focus goes once the Trash is empty: its grid has nothing left to show it on. */
   focusWhenEmpty(): HTMLElement | null | undefined;
 }): TrashActions {
-  const { client, items, grid, selection, toast, count } = o;
+  const { client, items, grid, selection, toast, count, boards } = o;
   const [ask, setAsk] = useState<TrashAsk | null>(null);
   const opener = useRef<HTMLElement | null>(null);
   const emptied = useRef(false);
@@ -43,7 +45,10 @@ export function useTrash(o: {
       if (a.kind === "empty") {
         const deleted = await emptyTrash(client);
         leave(items?.rows().map((r) => r[0]) ?? []);
-        toast(deletedForever(deleted));
+        // `items.emptyTrash` leaves the boards.
+        const ids = boards.map((b) => b.id);
+        const gone = ids.length ? (await client.call("boards.deleteForever", { ids })).deleted : 0;
+        toast(deletedForever(deleted, gone));
       } else {
         const r = await deleteForever(client, a.ids);
         leave(r.deletedIds);
@@ -76,7 +81,7 @@ export function useTrash(o: {
     askDelete,
     askEmpty: (from) => {
       opener.current = from;
-      setAsk({ kind: "empty", count });
+      setAsk({ kind: "empty", count, boards: boards.length });
     },
     question: (
       <TrashQuestion

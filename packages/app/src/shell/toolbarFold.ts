@@ -11,14 +11,16 @@ export interface ToolbarParts {
   places: number;
   /** The gap between the toolbar's columns. */
   gap: number;
-  /** The actions capsule as it is with Add's word. */
+  /** The actions capsule as it is with Add's word, or New Collection's or New Board's. */
   actions: number;
+  /** There is a search between the two: only in the Library. */
+  searches: boolean;
 }
 
 export interface ToolbarFold {
   /** The search is a button, opened across the toolbar on demand. */
   search: boolean;
-  /** Add is its icon alone. */
+  /** Add, New Collection or New Board is its icon alone. */
   add: boolean;
 }
 
@@ -27,8 +29,10 @@ export const SEARCH_LEAST = 200;
 /** The folded search: a 40 px button. */
 export const SEARCH_BUTTON = 40;
 
-export function toolbarFold({ bar, places, gap, actions }: ToolbarParts): ToolbarFold {
+export function toolbarFold(p: ToolbarParts): ToolbarFold {
+  const { bar, places, gap, actions, searches } = p;
   const before = places + 2 * gap + actions;
+  if (!searches) return { search: false, add: bar < before };
   return { search: bar < before + SEARCH_LEAST, add: bar < before + SEARCH_BUTTON };
 }
 

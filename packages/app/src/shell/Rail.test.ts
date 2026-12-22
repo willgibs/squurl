@@ -1,4 +1,4 @@
-import type { Collection, CollectionID } from "@squurl/api/types";
+import type { Board, BoardID, Collection, CollectionID } from "@squurl/api/types";
 import { describe, expect, it } from "vitest";
 import { dropLabel, railDrop, readingFolds } from "./Rail.tsx";
 
@@ -29,6 +29,14 @@ describe("dragging onto the rail (board R11-5)", () => {
     expect(railDrop("collection:col_gone", list)).toBeNull();
     expect(railDrop("all", list)).toBeNull();
     expect(railDrop(undefined, list)).toBeNull();
+  });
+
+  it("puts what is dropped on a board onto it, and takes nothing for one that went meanwhile", () => {
+    const wall = { id: "brd_wall" as BoardID, name: "Poster\u202e wall" } as Board;
+    const drop = railDrop("board:brd_wall", [], [wall]);
+    expect(drop).toEqual({ kind: "board", id: wall.id, name: "Poster wall" });
+    expect(drop && dropLabel(drop, 5)).toBe("Add 5 items to Poster wall");
+    expect(railDrop("board:brd_gone", [], [wall])).toBeNull();
   });
 
   it("names the collection as the toast will, cleaned", () => {

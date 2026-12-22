@@ -142,9 +142,15 @@ export function removeTag(
   });
 }
 
-/** Undoes activities, newest first. */
-export async function undo(client: CoreClient, activityIds: readonly ActivityID[]): Promise<void> {
+/** Undoes activities, newest first. Undoing what it answers, the undos' own activities, is the redo. */
+export async function undo(
+  client: CoreClient,
+  activityIds: readonly ActivityID[],
+): Promise<ActivityID[]> {
+  const undos: ActivityID[] = [];
   for (const id of [...activityIds].reverse()) {
-    await client.call("history.undo", { target: { kind: "activity", id } });
+    const r = await client.call("history.undo", { target: { kind: "activity", id } });
+    undos.push(...r.activityIds);
   }
+  return undos;
 }

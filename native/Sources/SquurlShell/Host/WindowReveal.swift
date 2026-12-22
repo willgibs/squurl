@@ -49,7 +49,9 @@ public enum WindowReveal {
     public static let limit: Duration = .seconds(2)
 
     /// The screens a page names in `shell.firstFrame`.
-    static let screens: Set<String> = ["library", "welcome", "error", "collections"]
+    static let screens: Set<String> = [
+        "library", "welcome", "error", "collections", "boards",
+    ]
 
     struct Payload: Decodable { var screen: String }
 

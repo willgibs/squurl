@@ -33,6 +33,8 @@ describe("the table", () => {
       "rail.hidden",
       "focus.inspector",
       "library.order",
+      "boards.order",
+      "boards.lookedAt",
       "collections.order",
       "notes.imageTextSeen",
       "search.recent",
@@ -42,6 +44,9 @@ describe("the table", () => {
       "inbox.arrivalsSeen",
       "rediscover.day",
     ]);
+    // Where the person looked on a board: an entry that is no place is dropped, the others stay.
+    const looked = '[["brd_1",10,-20,0.5],["brd_2",0,0,0],["brd_3",1,2],7]';
+    expect(readPreference(PREFERENCES.boardsLookedAt, looked)).toEqual([["brd_1", 10, -20, 0.5]]);
     // The Inspector: null while the view's width decides, whatever a newer build may write.
     expect(PREFERENCES.inspector.fallback).toBeNull();
     expect(readPreference(PREFERENCES.inspector, '"hidden"')).toBe("hidden");

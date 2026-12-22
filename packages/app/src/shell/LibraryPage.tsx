@@ -3,7 +3,14 @@ import type { CoreClient } from "@squurl/core-client";
 import { batchOf, type LibrarySnapshot, likeEnd, unreadColor } from "@squurl/data";
 import { AgentMark, Button, Icon } from "@squurl/ui";
 import { FileQuestion } from "lucide-react";
-import { type ReactElement, type RefObject, useCallback, useLayoutEffect, useState } from "react";
+import {
+  type ReactElement,
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useLayoutEffect,
+  useState,
+} from "react";
 import { fullName } from "../collections/names.ts";
 import { type GridHandle, MasonryGrid } from "../grid/index.ts";
 import { SORT_LABEL } from "../sort/words.ts";
@@ -16,7 +23,14 @@ import { GAP, PAD } from "./gridRoom.ts";
 import { LikeEndLine } from "./LikeEnd.tsx";
 import { itemLabel } from "./labels.ts";
 import type { MediaOf } from "./media.ts";
-import { daysLeft, errorText, missingLabel, TRASH_LINE, trashedByLine } from "./messages.ts";
+import {
+  daysLeft,
+  errorText,
+  missingLabel,
+  TRASH_BOARDS_LINE,
+  TRASH_LINE,
+  trashedByLine,
+} from "./messages.ts";
 import {
   EmptyState,
   ErrorState,
@@ -27,6 +41,7 @@ import {
   ViewLine,
 } from "./States.tsx";
 import { onlyFirstReturn } from "./Trash.tsx";
+import { TrashHead } from "./TrashHead.tsx";
 import type { DragOut } from "./useDragOut.ts";
 import type { LibraryRows } from "./useLibraryRows.ts";
 import type { LibraryView } from "./useLibraryView.ts";
@@ -138,6 +153,8 @@ export interface LibraryPageProps {
   problem: Omit<ErrorStateProps, "message"> & { error: unknown };
   /** How many saves the Trash holds. */
   trashCount: number;
+  /** The boards there, which stand over its items in one row; null when there are none. */
+  trashedBoards: ReactNode | null;
   onEmptyTrash(from: HTMLElement): void;
   onLoaded(): void;
   onOpen(id: ItemID): void;
@@ -181,24 +198,39 @@ export function LibraryPage(p: LibraryPageProps): ReactElement {
     if (rec) files.files()?.failed([rec]);
   };
 
-  const line = inTrash ? TRASH_LINE : viewLine(view);
+  const { trashedBoards } = p;
+  const withBoards = inTrash && trashedBoards !== null;
+  const line = withBoards ? TRASH_BOARDS_LINE : inTrash ? TRASH_LINE : viewLine(view);
   // The Trash's line shows once its items have loaded, never in the empty Trash; Empty Trash… is
   // there whenever the Trash holds anything (also while searching or showing some kinds).
   const lineShown =
-    !inTrash || (status.state === "ready" && !error && (status.total > 0 || narrowed(at)));
+    !inTrash ||
+    (status.state === "ready" && !error && (status.total > 0 || withBoards || narrowed(at)));
   // The end of a "More Like This" grid, with how many pictures are still to be read, if any.
   const reading = p.snap?.reading ? p.snap.reading.total - p.snap.reading.done : null;
   const likeLine =
     at.like && likeAnswer && status.state === "ready" && !error
       ? likeEnd(likeAnswer.asked, likeAnswer.got, likeAnswer.state, reading)
       : null;
-  // A collection's name, and the line under it, take the room they measure.
+  // A collection's name, and the line under it, take the room they measure; so do the boards in
+  // the Trash.
   const [headRoom, setHeadRoom] = useState(HEAD_ROOM);
   const options = {
     ...(line ? LINED_GRID_OPTIONS : GRID_OPTIONS),
-    ...(collection ? { paddingTop: headRoom } : {}),
+    ...(collection || withBoards ? { paddingTop: headRoom } : {}),
     ...(p.pageRetryMs === undefined ? {} : { pageRetryMs: p.pageRetryMs }),
   };
+
+  const emptyTrash = (
+    <Button
+      variant="neutral"
+      size="sm"
+      onKeyDown={onlyFirstReturn}
+      onClick={(e) => p.onEmptyTrash(e.currentTarget)}
+    >
+      Empty Trash…
+    </Button>
+  );
 
   return (
     <>
@@ -232,6 +264,10 @@ export function LibraryPage(p: LibraryPageProps): ReactElement {
             />
           ) : null}
         </CollectionHead>
+      ) : line && lineShown && withBoards ? (
+        <TrashHead area={area} onRoom={setHeadRoom} line={line} action={emptyTrash}>
+          {trashedBoards}
+        </TrashHead>
       ) : line && lineShown ? (
         <ViewLine
           key={view}
@@ -239,14 +275,7 @@ export function LibraryPage(p: LibraryPageProps): ReactElement {
           area={area}
           action={
             inTrash && p.trashCount > 0 ? (
-              <Button
-                variant="neutral"
-                size="sm"
-                onKeyDown={onlyFirstReturn}
-                onClick={(e) => p.onEmptyTrash(e.currentTarget)}
-              >
-                Empty Trash…
-              </Button>
+              emptyTrash
             ) : view === "inbox" && status.total > 0 && !narrowed(at) ? (
               <Button
                 variant="neutral"
@@ -262,7 +291,7 @@ export function LibraryPage(p: LibraryPageProps): ReactElement {
       ) : null}
       <MasonryGrid<ItemID, Item>
         // A new grid for each form of what stands over it, and for each swap of the samples.
-        key={`${collection ? "headed" : line ? "lined" : "plain"}:${p.generation}`}
+        key={`${collection || withBoards ? "headed" : line ? "lined" : "plain"}:${p.generation}`}
         ref={grid}
         className="sq-shell-grid"
         source={rows.source}
@@ -300,7 +329,7 @@ export function LibraryPage(p: LibraryPageProps): ReactElement {
         <ErrorState {...remedies} message={errorText(error)} />
       ) : waitingForRows(status) ? (
         <LoadingState />
-      ) : status.state !== "loading" && status.total === 0 ? (
+      ) : status.state !== "loading" && status.total === 0 && !withBoards ? (
         <Nothing
           view={at}
           rows={rows}

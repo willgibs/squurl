@@ -12,15 +12,18 @@ const schemes: Scheme[] = ["light", "dark"];
 const shot = { animations: "disabled" } as const;
 
 /**
- * The focused view's controls recede two seconds after the last pointer or key (FocusStage's
- * IDLE_MS), so a picture taken late on a loaded machine would lack them. While one is open a lone
- * Shift keeps coming, which wakes them and does nothing else. A story about the controls at rest
- * is tagged `snap-controls-receded`.
+ * The controls of the focused view and of an open board recede two seconds after the last pointer
+ * or key (FocusStage's IDLE_MS, the board's STILL_MS), so a picture taken late on a loaded machine
+ * would lack them. While they are there a lone Shift keeps coming, which wakes them and does
+ * nothing else; a board's come after the page itself, so they are looked for each time. A story
+ * about the controls at rest is tagged `snap-controls-receded`.
  */
 async function keepControls(page: Page): Promise<void> {
   await page.evaluate(() => {
-    if (!document.querySelector(".sq-focus-controls")) return;
-    const wake = () => window.dispatchEvent(new KeyboardEvent("keydown", { key: "Shift" }));
+    const wake = () => {
+      if (!document.querySelector(".sq-focus-controls, .sq-board-controls")) return;
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Shift" }));
+    };
     wake();
     setInterval(wake, 500);
   });

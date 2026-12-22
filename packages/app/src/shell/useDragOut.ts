@@ -1,4 +1,4 @@
-import type { Collection, Item, ItemID } from "@squurl/api/types";
+import type { Board, BoardID, Collection, Item, ItemID } from "@squurl/api/types";
 import { modalOpen } from "@squurl/ui";
 import { type RefObject, useCallback, useEffect, useRef } from "react";
 import { DRAG_OUT_MAX, dragOutSaves } from "../grid/drop.ts";
@@ -30,19 +30,22 @@ export interface DragOut {
 }
 
 /**
- * Dragging saves from the grid: onto the rail (a collection, Hidden or Trash), where the drop is
+ * Dragging saves from the grid: onto the rail (a collection, a board, Hidden or Trash), where the drop is
  * the built action with its toast, or out of the window through the host.
  */
 export function useDragOut(o: {
   grid: RefObject<GridHandle<ItemID, Item> | null>;
   selection: GridSelection;
   collections: readonly Collection[];
+  boards: readonly Board[];
+  addToBoard(id: BoardID, ids: ItemID[]): void;
   dragOut: HostServices["dragOut"];
   isMissing(id: ItemID): boolean;
   act: Act;
   toast: Toast;
 }): DragOut {
   const { grid, selection, dragOut, isMissing, act, toast } = o;
+  const addToBoard = useEvent(o.addToBoard);
   const { idsIn, records: recordsOf } = selection;
   const stack = useRef<DragStackHandle>(null);
   const out = useRef(false);
@@ -55,7 +58,7 @@ export function useDragOut(o: {
   }, []);
   // The collections as they are when the drag passes over them, not as it started.
   const dropOn = useEvent((el: HTMLElement | null) =>
-    el ? railDrop(el.dataset.drop, o.collections) : null,
+    el ? railDrop(el.dataset.drop, o.collections, o.boards) : null,
   );
 
   const onStart = useCallback<DragOut["onStart"]>(
@@ -97,7 +100,10 @@ export function useDragOut(o: {
           stack.current?.end();
           const d = dropOn(target);
           // A consent panel that appeared mid-drag owns the window: the drop does nothing.
-          if (d && !modalOpen()) void act(d, idsIn(info.selection));
+          if (!d || modalOpen()) return;
+          const ids = idsIn(info.selection);
+          if (d.kind === "board") addToBoard(d.id, ids);
+          else void act(d, ids);
         },
         cancel: () => stack.current?.end(),
         out() {
@@ -134,7 +140,7 @@ export function useDragOut(o: {
         },
       });
     },
-    [grid, dropOn, act, idsIn, dragOut, toast, recordsOf, isMissing],
+    [grid, dropOn, act, addToBoard, idsIn, dragOut, toast, recordsOf, isMissing],
   );
   const isOut = useCallback(() => out.current, []);
   return { onStart, stack, isOut };

@@ -31,7 +31,7 @@ export {
 export * from "./geometry.ts";
 export * from "./model.ts";
 export { applied, type BoardOp, frontZ, MIN_SIDE, setOp } from "./ops.ts";
-export { BoardPicture, type BoardPictureOptions } from "./picture.ts";
+export { BoardPicture, type BoardPictureOptions, pictureViewport } from "./picture.ts";
 export * from "./snap.ts";
 export type { Tool } from "./stage.ts";
 export { FACES, SIZES } from "./text.ts";

@@ -1,7 +1,7 @@
 // Where the window is and what it asks the library for: the mode, the library's view, the search
 // and the order. Everything that moves the window calls `go`; what the core answers is
 // useLibraryRows.ts.
-import type { ItemID, ItemSort, RGB24 } from "@squurl/api/types";
+import type { BoardID, ItemID, ItemSort, RGB24 } from "@squurl/api/types";
 import {
   colorOf,
   LIKE_FIRST,
@@ -45,6 +45,8 @@ export interface Destination {
   /** A view is the library's: naming one goes to the library. */
   view?: ViewId;
   search?: ViewSearch;
+  /** A board over whatever else shows. Going anywhere without naming one closes the one that is. */
+  board?: BoardID | null;
   /** Done once the items there have loaded. */
   reveal?: Reveal;
 }
@@ -53,8 +55,13 @@ export interface LibraryView {
   mode: Mode;
   /** The library's view, kept while another mode shows. */
   view: ViewId;
+  /** The board that is open over the page, or null. */
+  board: BoardID | null;
   go(to: Destination): void;
-  /** Goes up with each `go`: what lies over the page (Rediscover) makes way. */
+  /**
+   * Goes up with each `go`: what lies over the page (Rediscover) makes way. Not when a board
+   * closes, which shows the page it was over.
+   */
   visits: number;
   /** What the last `go` left to do on arrival; taken once. */
   takeReveal(): Reveal | null;
@@ -77,7 +84,7 @@ export interface LibraryView {
 }
 
 export function useLibraryView(o: {
-  initial: { mode?: Mode; view?: ViewId; search: ViewSearch };
+  initial: { mode?: Mode; view?: ViewId; board?: BoardID; search: ViewSearch };
   snap: LibrarySnapshot | null;
   /** False for the samples: their recent searches and colors are never stored. */
   keepRecents: boolean;
@@ -86,9 +93,11 @@ export function useLibraryView(o: {
 }): LibraryView {
   const [mode, setMode] = useState<Mode>(o.initial.mode ?? "library");
   const [view, setView] = useState<ViewId>(o.initial.view ?? "all");
+  const [board, setBoard] = useState<BoardID | null>(o.initial.board ?? null);
   const showView = useCallback((v: ViewId) => {
     setView(v);
     setMode("library");
+    setBoard(null);
   }, []);
   const search = useSearchConditions({
     initial: o.initial.search,
@@ -108,11 +117,13 @@ export function useLibraryView(o: {
   const [visits, setVisits] = useState(0);
   const go = useCallback(
     (to: Destination) => {
-      setVisits((n) => n + 1);
+      const closes = to.board === null && Object.keys(to).length === 1;
+      if (!closes) setVisits((n) => n + 1);
       if (to.reveal) waiting.current = to.reveal;
       if (to.view) showView(to.view);
       if (to.mode) setMode(to.mode);
       if (to.search) setSearch(to.search);
+      setBoard(to.board ?? null);
     },
     [showView, setSearch],
   );
@@ -172,6 +183,7 @@ export function useLibraryView(o: {
   return {
     mode,
     view,
+    board,
     go,
     visits,
     takeReveal,

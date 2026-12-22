@@ -6,6 +6,7 @@ import {
   center,
   clamp,
   clearArea,
+  containsBox,
   edgePull,
   fitBox,
   type Insets,
@@ -62,6 +63,9 @@ export class Camera {
   get zoomSoon(): number {
     return this.#journey?.to.zoom ?? this.#at.zoom;
   }
+  get fitted(): boolean {
+    return this.#fitted;
+  }
   get moving(): boolean {
     return this.#rest !== undefined || this.#journey !== null;
   }
@@ -117,7 +121,11 @@ export class Camera {
 
   /** Brings a thing into the clear part of the view, going no further than it must. */
   reveal(thing: Box): void {
-    const area = inflate(clearArea(this.size, this.insets), -REVEAL_PAD);
+    const clear = clearArea(this.size, this.insets);
+    // Fitted, it is in view already, or will be: at the edges with less room than is asked for
+    // here, which is no reason to give up showing everything.
+    if (this.#fitted && containsBox(inflate(clear, 0.5), boxToScreen(this.#fit(), thing))) return;
+    const area = inflate(clear, -REVEAL_PAD);
     const b = boxToScreen(this.#at, thing);
     const by = (at: number, len: number, start: number, room: number) =>
       len > room ? start + (room - len) / 2 - at : clamp(at, start, start + room - len) - at;

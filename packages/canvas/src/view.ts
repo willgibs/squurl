@@ -104,6 +104,8 @@ export interface BoardViewState {
   /** The thing whose words, or the frame whose title, is being typed. */
   editing: NodeID | null;
   cropping: NodeID | null;
+  /** The picture being cropped does not show whole: `uncrop` has something to do. */
+  cropped: boolean;
   /** A hand is on the board: something is dragged, drawn, chosen or carried in. */
   busy: boolean;
   /** How the words being typed look, those chosen, or the next ones. */
@@ -127,6 +129,11 @@ export interface BoardViewOptions {
   insets?: Insets;
   /** Where to look first; `fit` shows everything. */
   viewport?: Viewport | "fit";
+  /**
+   * Whether new words, arrows, frames and colors can be made here: their keys, and a double click
+   * on the bare board. Default true. What is there already can be worked on either way.
+   */
+  tools?: boolean;
   /** The color the color tool puts down first. */
   color?: string;
   /** Return on an item, or a double click. */
@@ -172,9 +179,10 @@ const HELP =
   "Tab moves through the things on the board and chooses each; Space keeps one chosen while you go on. " +
   "Arrow keys move what is chosen, with Shift further, with Option they resize it. " +
   "Return opens an item or edits words, Shift Return crops a picture. Delete removes from the board. " +
-  "Command D copies, Command left and right bracket change the order. " +
-  "T, L, F and C are the tools for text, an arrow, a frame and a color, V goes back. " +
-  "With nothing chosen the arrow keys move the view. Shift 1 shows everything.";
+  "Command D copies, Command left and right bracket change the order. ";
+const HELP_TOOLS =
+  "T, L, F and C are the tools for text, an arrow, a frame and a color, V goes back. ";
+const HELP_VIEW = "With nothing chosen the arrow keys move the view. Shift 1 shows everything.";
 
 type Press = {
   pointer: number;
@@ -247,6 +255,7 @@ export class BoardView {
   #pinch: { zoom: number; at: Point } | null = null;
   #state: BoardViewState;
   #closed = false;
+  #hidden: NodeID | null = null;
 
   constructor(host: HTMLElement, opts: BoardViewOptions) {
     this.#opts = opts;
@@ -274,7 +283,7 @@ export class BoardView {
     root.setAttribute("aria-describedby", `${this.#uid}-help`);
     const help = div("sq-board__sr");
     help.id = `${this.#uid}-help`;
-    help.textContent = HELP;
+    help.textContent = HELP + (opts.tools === false ? "" : HELP_TOOLS) + HELP_VIEW;
     this.#live.setAttribute("aria-live", "polite");
     this.#dots.setAttribute("aria-hidden", "true");
     this.#behind = new Behind(opts.draw);
@@ -382,9 +391,69 @@ export class BoardView {
     this.#camera.look(v, animate);
   }
 
+  /** Everything is in view, and is kept so. */
+  get fitted(): boolean {
+    return this.#camera.fitted;
+  }
+
+  /** Where a thing is seen in the window now; null when it is not in view. */
+  rectOf(id: NodeID): Box | null {
+    const n = this.#engine.doc.get(id);
+    if (!n) return null;
+    const { at, size } = this.#camera;
+    const b = boxToScreen(at, this.#seen(n));
+    if (!intersects(b, { x: 0, y: 0, ...size })) return null;
+    const r = this.root.getBoundingClientRect();
+    return { ...b, x: b.x + r.left, y: b.y + r.top };
+  }
+
+  /** Leaves one thing's place empty while something else shows it (it flies to a larger view). */
+  setHidden(id: NodeID | null): void {
+    if (id === this.#hidden) return;
+    const { mounted } = this.#layer;
+    const was = this.#hidden && mounted.get(this.#hidden);
+    if (was) was.el.style.visibility = "";
+    this.#hidden = id;
+    const now = id && mounted.get(id);
+    if (now) now.el.style.visibility = "hidden";
+  }
+
+  /**
+   * Things come from where they were seen outside the board (`places`, in the window) and find
+   * their places with the app's springs. Whatever has no such place fades in where it is. Call it
+   * in the same turn that made the view, before anything of it has been drawn.
+   */
+  comeFrom(places: ReadonlyMap<NodeID, Box>): void {
+    if (prefersReducedMotion()) return;
+    const r = this.root.getBoundingClientRect();
+    const { at } = this.#camera;
+    for (const [id, m] of this.#layer.mounted) {
+      const n = this.#engine.doc.get(id);
+      if (!n) continue;
+      const box = this.#layer.boxOf(n);
+      const from = places.get(id);
+      if (!from) {
+        arrive(m.el, box, 0, false);
+        continue;
+      }
+      const p = toBoard(at, { x: from.x - r.left, y: from.y - r.top });
+      const seen = { ...p, w: from.w / at.zoom, h: from.h / at.zoom };
+      this.#layer.glides.start(id, m.el, seen, box);
+    }
+    this.#redraw("over");
+  }
+
   /** The controls moved, or a panel opened. A board that was fitted is fitted again. */
   setInsets(insets: Insets): void {
     this.#camera.refit(insets);
+  }
+  /**
+   * What `draw`, `small` or `name` says of an item changed while the board did not, as when its
+   * file goes missing: marks and names are read again.
+   */
+  refresh(): void {
+    this.#redraw("all");
+    this.#redraw("rest");
   }
   setLabel(label: string): void {
     this.root.setAttribute("aria-label", label);
@@ -964,6 +1033,7 @@ export class BoardView {
       tool: this.#tool,
       editing: this.#typing.id,
       cropping: this.#cropping?.id ?? null,
+      cropped: this.#cropping?.cuts(doc) ?? false,
       busy: this.#gesture !== null,
       words: style,
     };
@@ -1396,8 +1466,9 @@ export class BoardView {
       if (handle !== "bend" || !arrow?.arrow) return;
       const straight = new Map([[arrow.id, { arrow: { bend: 0 } }]]);
       this.#change("resize", setOps(this.#engine.doc, straight), "Straight");
-    } else if (!n || (n.frame && !title)) this.#typeAt(toBoard(this.#camera.at, at));
-    else if (n.text || n.frame) this.edit(n.id);
+    } else if (!n || (n.frame && !title)) {
+      if (this.#opts.tools !== false) this.#typeAt(toBoard(this.#camera.at, at));
+    } else if (n.text || n.frame) this.edit(n.id);
     else if (n.item?.itemId) this.#opts.open?.(n.id);
   };
 
@@ -1508,6 +1579,7 @@ export class BoardView {
         this.#saySelected();
         return true;
       case "tool":
+        if (this.#opts.tools === false) return false;
         this.setTool(action.tool);
         return true;
       case "zoom":
@@ -1645,6 +1717,7 @@ export class BoardView {
       const n = this.#compose().get(crop.id);
       const by = action.far ? NUDGE_FAR : NUDGE;
       if (n) crop.nudge(n, action.by.x * by, action.by.y * by, action.size);
+      this.#stateChanged();
       this.#redraw("all");
     } else return action?.do === "focus";
     return true;

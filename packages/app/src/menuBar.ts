@@ -20,6 +20,7 @@ const one = (title: string): MenuBarEntry => ({ titles: [title, title] });
 export const MENU_BAR: Readonly<Record<string, MenuBarEntry>> = {
   // File
   "collection.new": one("New Collection"),
+  "board.new": { titles: ["New Board", "New Board from Selection"] },
   "library.add": one("Add…"),
   "item.openFocused": one("Open"),
   "selection.reveal": one("Show in Finder"),
@@ -27,6 +28,7 @@ export const MENU_BAR: Readonly<Record<string, MenuBarEntry>> = {
   "selection.trash": one("Move to Trash"),
   // Edit
   "history.undo": one("Undo"),
+  "history.redo": one("Redo"),
   "selection.all": one("Select All"),
   "selection.none": one("Deselect All"),
   "view.search": one("Find…"),
@@ -52,6 +54,7 @@ export const MENU_BAR: Readonly<Record<string, MenuBarEntry>> = {
   // Go
   "mode.library": one("Library"),
   "mode.collections": one("Collections"),
+  "mode.boards": one("Boards"),
   "view.all": one("All"),
   "view.inbox": one("Inbox"),
   "view.rediscover": one("Rediscover"),

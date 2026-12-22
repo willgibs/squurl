@@ -210,12 +210,6 @@ test("a long or hostile name is plain text on one line, cleaned, in rows and the
   expect(await page.evaluate(() => (window as { __pwned?: number }).__pwned)).toBeUndefined();
 });
 
-test("no command goes to Boards, which have no page yet", async ({ page }) => {
-  await open(page);
-  await field(page).fill("boards");
-  await expect(palette(page).getByText("No results for “boards”")).toBeVisible();
-});
-
 test("a command does what it says", async ({ page }) => {
   await open(page);
   await page.keyboard.type("go to collections");

@@ -21,6 +21,13 @@ test("the focused view shows the large thumbnail when the original cannot be sho
   expect(macMediaUrl(item("image/HEIC"), "focus")).toBe("squurl-media://media/itm_01/original");
 });
 
+test("a picture on a board is the large thumbnail, whatever its file is", () => {
+  for (const mime of ["image/png", "image/HEIC", "image/vnd.adobe.photoshop"])
+    expect(macMediaUrl(item(mime), "board")).toBe("squurl-media://media/itm_01/thumb1536");
+  expect(macMediaUrl(item("image/svg+xml"), "board")).toBe("squurl-media://media/itm_01/original");
+  expect(macMediaUrl(item("video/mp4"), "board")).toBe("squurl-media://media/itm_01/poster");
+});
+
 test("SVG has no thumbnails, so cards and the focused view use the original", () => {
   expect(macMediaUrl(item("image/svg+xml"), "card")).toBe("squurl-media://media/itm_01/original");
   expect(macMediaUrl(item("image/svg+xml"), "focus")).toBe("squurl-media://media/itm_01/original");

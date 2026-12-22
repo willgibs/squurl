@@ -22,9 +22,12 @@ import {
   useMemo,
   useSyncExternalStore,
 } from "react";
+import { LOOKED_AT_MOST, type LookedAt } from "./boards/lookedAt.ts";
 import { APPEARANCES, type Appearance, type HostPreferences } from "./host.ts";
 import type { InspectorChoice } from "./shell/inspectorPlace.ts";
 import {
+  BOARD_SORT_IDS,
+  type BoardSort,
   CARD_SIZES,
   type CardSize,
   COLLECTION_SORT_IDS,
@@ -146,6 +149,20 @@ const seenCounts: Check<Record<string, number> | null> = (v) => {
 const itemIds: Check<ItemID[]> = (v) =>
   Array.isArray(v) && v.every((i) => id(i) !== undefined) ? (v as ItemID[]) : undefined;
 
+const lookedAt: Check<readonly LookedAt[]> = (v) =>
+  Array.isArray(v)
+    ? v
+        .filter(
+          (x): x is [string, number, number, number] =>
+            Array.isArray(x) &&
+            id(x[0]) !== undefined &&
+            x.length === 4 &&
+            x.slice(1).every((n) => Number.isFinite(n)) &&
+            x[3] > 0,
+        )
+        .slice(0, LOOKED_AT_MOST)
+    : undefined;
+
 /** Every preference the interface keeps. A lane that needs another adds its entry here. */
 export const PREFERENCES = {
   /** The card size, as the View menu and the command palette offer it. */
@@ -167,6 +184,10 @@ export const PREFERENCES = {
   /** The library's order, one choice for every view (the View menu): the contract's `ItemSort`. */
   order: entry<ItemSort>("library.order", oneOf(ORDERS), "newest"),
   /** The order of the Collections page's shelves, one choice in its View menu. */
+  /** The Boards page's order (its View menu). */
+  boardOrder: entry<BoardSort>("boards.order", oneOf(BOARD_SORT_IDS), "edited"),
+  /** Where the person was looking on the boards opened last (boards/lookedAt.ts). */
+  boardsLookedAt: entry<readonly LookedAt[]>("boards.lookedAt", lookedAt, []),
   collectionOrder: entry<CollectionSort>("collections.order", oneOf(COLLECTION_SORT_IDS), "custom"),
   /** The line said once over a picture's text (round 12, board 2): true once it was closed. */
   imageTextSeen: entry<boolean>("notes.imageTextSeen", bool, false),

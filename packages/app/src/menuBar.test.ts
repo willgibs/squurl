@@ -49,6 +49,8 @@ function registered(): Set<string> {
     add: none,
     undo: none,
     canUndo: no,
+    redo: none,
+    canRedo: no,
     focusSearch: none,
     selectAll: none,
     openFocused: none,
@@ -59,6 +61,7 @@ function registered(): Set<string> {
   const window = windowCommands({
     inLibrary: () => true,
     newCollection: none,
+    newBoard: none,
     selected: () => 0,
     inTrash: no,
     clearSelection: none,
@@ -107,7 +110,7 @@ it("checks the View menu's choices as the window's View menu does", () => {
     "mode.library",
     "view.all",
   ]);
-  expect(Object.keys(checks)).toHaveLength(4 + 8 + 3 + 2 + 5);
+  expect(Object.keys(checks)).toHaveLength(4 + 8 + 3 + 3 + 5);
   expect(viewChecks("alike", [], "small", "library", "all")).toMatchObject({
     "order.alike": { checked: true },
     "kinds.all": { checked: true },

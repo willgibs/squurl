@@ -7,13 +7,14 @@ export type FixedView = "all" | "inbox" | "hidden" | "trash";
 export type ViewId = FixedView | `collection:${CollectionID}` | `tag:${TagID}`;
 /**
  * The window's modes, in the switcher's order, which is also the order of their keys (Cmd+1,
- * Cmd+2). The switcher, the keys and the palette's "Go to" commands are all made from this list; a
+ * Cmd+2, Cmd+3). The switcher, the keys and the palette's "Go to" commands are all made from this list; a
  * new mode also needs its page in Shell.tsx, its icon in builtins.ts and its row in the Mac's Go
  * menu (menuBar.ts).
  */
 export const MODES = [
   { id: "library", label: "Library" },
   { id: "collections", label: "Collections" },
+  { id: "boards", label: "Boards" },
 ] as const;
 export type Mode = (typeof MODES)[number]["id"];
 
@@ -90,6 +91,14 @@ export const KINDS: readonly { id: ItemKind; label: string; word: string }[] = [
   { id: "file", label: "Files", word: "files" },
 ];
 const kind = (id: ItemKind) => KINDS.find((k) => k.id === id) ?? { id, label: id, word: id };
+
+/** The orders of the Boards page. */
+export const BOARD_SORT_IDS = ["edited", "name"] as const;
+export type BoardSort = (typeof BOARD_SORT_IDS)[number];
+export const BOARD_SORT_LABELS: Record<BoardSort, string> = {
+  edited: "Last Edited",
+  name: "Name",
+};
 
 export const collectionView = (id: CollectionID): ViewId => `collection:${id}`;
 

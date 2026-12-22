@@ -32,6 +32,7 @@ export function CollectionMenu({
   onRename,
   onColor,
   onResetCover,
+  onNewBoard,
   onMove,
   all,
   onNest,
@@ -46,6 +47,8 @@ export function CollectionMenu({
   onRename(): void;
   onColor(): void;
   onResetCover(): void;
+  /** A board of everything in it; absent for an empty one. */
+  onNewBoard: (() => void) | undefined;
   onMove(delta: number): void;
   /** Every collection, for Move into. */
   all: readonly Collection[];
@@ -58,7 +61,7 @@ export function CollectionMenu({
   // another cannot take one), without this one, its own parent checked. Dimmed for a parent.
   const holdsOthers = all.some((x) => x.parentId === c.id);
   const into = all.filter((x) => x.id !== c.id && !x.parentId);
-  // Rename and Colour move focus on themselves; everything else gives it back to the shelf.
+  // Rename, Colour and a new board move focus on themselves; everything else gives it back to the shelf.
   const keep = useRef(false);
   return (
     <MenuContent
@@ -86,6 +89,16 @@ export function CollectionMenu({
         Color…
       </MenuItem>
       {c.coverItemId ? <MenuItem onClick={onResetCover}>Remove Cover</MenuItem> : null}
+      {onNewBoard ? (
+        <MenuItem
+          onClick={() => {
+            keep.current = true;
+            onNewBoard();
+          }}
+        >
+          New Board from Collection
+        </MenuItem>
+      ) : null}
       {canMove ? (
         <>
           <MenuSeparator />

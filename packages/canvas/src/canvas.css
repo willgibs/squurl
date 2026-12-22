@@ -296,6 +296,10 @@
   opacity: 1;
 }
 
+.sq-picture[data-instant] {
+  transition: none;
+}
+
 .sq-node__face[data-trashed] .sq-picture[data-loaded] {
   opacity: 0.4;
 }

@@ -21,6 +21,7 @@
   },
   "dependencies": {
     "@squurl/api": "workspace:*",
+    "@squurl/canvas": "workspace:*",
     "@squurl/core-client": "workspace:*",
     "@squurl/data": "workspace:*",
     "@squurl/tokens": "workspace:*",

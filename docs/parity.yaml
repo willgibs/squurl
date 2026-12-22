@@ -319,9 +319,18 @@ features:
       - packages/app/src/palette/registry.test.ts
       - packages/data/src/palette.test.ts
       - apps/workbench/tests/interaction/search-palette.spec.ts
+  - id: boards.app
+    area: boards
+    does: "Boards is a page of covers. A board is made from a selection, from a collection or empty, and more items are added to it later. It opens over the whole window, where its things are moved, sized, cropped, ordered and removed, with Undo and Redo. A board goes to the Trash and comes back. The app has no controls yet for words, colors, arrows and frames, for a library beside the board, or for a picture of it."
+    tests:
+      - apps/workbench/tests/interaction/boards.spec.ts
+      - packages/app/src/boards/boards.test.ts
+      - packages/app/src/shell/useUndoLog.test.ts
+      - packages/data/src/boards.test.ts
+      - native/App/scripts/smoke.sh
   - id: boards.contract
     area: boards
-    does: "Not in the app yet, and coming in 1.0: a board holds items, words, colors, arrows and frames, and lays them out in even rows, columns or a grid. The API, the Mac's core and the mock core have it."
+    does: "A board holds items, words, colors, arrows and frames, and lays them out in even rows, columns or a grid. The API, the Mac's core and the mock core have it."
     tests:
       - apps/workbench/tests/interaction/canvas.spec.ts
       - packages/canvas/src/carry.test.ts

@@ -1,4 +1,4 @@
-import type { Collection, CollectionID } from "@squurl/api/types";
+import type { Board, BoardID, Collection, CollectionID } from "@squurl/api/types";
 import type { CollectionMark, ReadingProgress } from "@squurl/data";
 import {
   Icon,
@@ -13,6 +13,7 @@ import {
 import {
   Check,
   Delete,
+  Ellipsis,
   EyeOff,
   GalleryVerticalEnd,
   Inbox,
@@ -21,6 +22,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { memo, type ReactElement, type RefObject, useLayoutEffect, useRef, useState } from "react";
+import { BoardMark } from "../boards/BoardMark.tsx";
 import { CollectionPicture } from "../collections/CollectionPicture.tsx";
 import { displayName, fullName } from "../collections/names.ts";
 import { collectionDot, plural } from "./messages.ts";
@@ -71,6 +73,11 @@ export interface RailProps {
   marks?: ReadonlyMap<CollectionID, CollectionMark>;
   /** While a save is being sorted: the collections and the Trash are where it goes. */
   sort?: RailSort | null;
+  /** The boards, the one changed last first. */
+  boards: readonly Board[];
+  onBoard(id: BoardID): void;
+  /** To the Boards page, where there are more than the rail lists. */
+  onAllBoards(): void;
 }
 
 /** The rail as the place things go: a row adds the save on the stage, and the first nine have keys. */
@@ -87,16 +94,26 @@ export interface RailSort {
 /** How many rows have a key: 1 to 9, by the rail's own order. */
 export const RAIL_KEYS = 9;
 
+/** Boards the rail lists; one more than these needs no row of its own to stand for it. */
+const BOARDS_MOST = 7;
+
 /** What a drop on a rail row does (board R11-5): add to a collection, hide, or move to Trash. */
-export type RailDrop = Extract<BarAction, { kind: "collection" | "hide" | "trash" }>;
+export type RailDrop =
+  | Extract<BarAction, { kind: "collection" | "hide" | "trash" }>
+  | { kind: "board"; id: BoardID; name: string };
 
 /** The drop a row's `data-drop` stands for; null for a collection that is gone. */
 export function railDrop(
   mark: string | undefined,
   collections: readonly Collection[],
+  boards: readonly Board[] = [],
 ): RailDrop | null {
   if (mark === "hidden") return { kind: "hide" };
   if (mark === "trash") return { kind: "trash" };
+  if (mark?.startsWith("board:")) {
+    const b = boards.find((x) => x.id === mark.slice(6));
+    return b ? { kind: "board", id: b.id, name: displayName(b) } : null;
+  }
   const id = mark ? collectionOf(mark as ViewId) : null;
   const c = id ? collections.find((x) => x.id === id) : undefined;
   return c ? { kind: "collection", id: c.id, name: displayName(c) } : null;
@@ -107,6 +124,7 @@ export function dropLabel(drop: RailDrop, count: number): string {
   const n = plural(count, "item");
   switch (drop.kind) {
     case "collection":
+    case "board":
       return `Add ${n} to ${drop.name}`;
     case "hide":
       return `Hide ${n}`;
@@ -209,7 +227,9 @@ export const Rail = memo(function Rail(props: RailProps): ReactElement {
   const listRef = useRef<HTMLDivElement>(null);
   const footRef = useRef<HTMLDivElement>(null);
   const folded = useFoldedReading(listRef, footRef, Boolean(props.reading));
-  useFootEdge(listRef, footRef, props.collections.length);
+  const { boards } = props;
+  const listed = boards.length > BOARDS_MOST + 1 ? boards.slice(0, BOARDS_MOST) : boards;
+  useFootEdge(listRef, footRef, props.collections.length + listed.length);
   const { sort } = props;
   const row = (v: { id: FixedView; label: string }) =>
     v.id === "trash" && sort ? (
@@ -328,6 +348,34 @@ export const Rail = memo(function Rail(props: RailProps): ReactElement {
                     </RailLink>
                   );
                 })}
+              </RailNav>
+            </>
+          ) : null}
+          {boards.length > 0 ? (
+            <>
+              <RailSection title="Boards" />
+              <RailNav label="Boards">
+                {listed.map((b) => (
+                  <RailLink
+                    key={b.id}
+                    href={`#board:${b.id}`}
+                    icon={<BoardMark board={b} />}
+                    onNavigate={() => props.onBoard(b.id)}
+                    // Saves dragged here are put on it.
+                    data-drop={`board:${b.id}`}
+                  >
+                    {fullName(b)}
+                  </RailLink>
+                ))}
+                {listed.length < boards.length ? (
+                  <RailLink
+                    href="#boards"
+                    icon={<Icon icon={Ellipsis} />}
+                    onNavigate={props.onAllBoards}
+                  >
+                    All Boards
+                  </RailLink>
+                ) : null}
               </RailNav>
             </>
           ) : null}

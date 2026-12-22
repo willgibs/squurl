@@ -1,0 +1,416 @@
+/*
+ * Boards: the page of covers, and an open board under the focused view's floating glass. What is
+ * on a board is drawn by @squurl/canvas. Values come from the tokens.
+ */
+
+/* ------------------------------------------------------------ the page */
+
+.sq-boards {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  box-sizing: border-box;
+  padding: 76px var(--sq-grid-gutter) var(--sq-space-8);
+}
+.sq-boards-none .sq-shell-state-text {
+  text-wrap: balance;
+}
+/* Three covers across the usual window beside the rail, one across the smallest. */
+.sq-boards-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  gap: var(--sq-space-6) var(--sq-space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sq-board-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.sq-board-link {
+  position: relative;
+  display: block;
+  border-radius: var(--sq-radius-cover);
+  outline: none;
+  -webkit-user-drag: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.sq-board-link::after {
+  content: "";
+  position: absolute;
+  inset: var(--sq-selection-ring-offset);
+  border-radius: calc(var(--sq-radius-cover) + 4px);
+  box-shadow: var(--sq-focus-ring);
+  opacity: 0;
+  pointer-events: none;
+}
+.sq-board-link:focus-visible::after {
+  opacity: 1;
+}
+.sq-board-cover {
+  position: relative;
+  display: block;
+  aspect-ratio: 3 / 2;
+  overflow: hidden;
+  border-radius: var(--sq-radius-cover);
+  background: var(--sq-surface-raised);
+  box-shadow: var(--sq-card-shadow);
+  transition: box-shadow var(--sq-dur-hover-out) var(--sq-ease-standard);
+}
+.sq-board-link:hover .sq-board-cover {
+  box-shadow: var(--sq-card-shadow-hover);
+  transition-duration: var(--sq-dur-hover-in);
+}
+/* An empty board is its own dots, as it is when it is open. */
+.sq-board-cover[data-blank] {
+  background-image: radial-gradient(
+    circle at 1px 1px,
+    var(--sq-board-grid-dot) 1px,
+    transparent 1.25px
+  );
+  background-size: 16px 16px;
+  background-position: center;
+}
+.sq-board-cover > .sq-board {
+  position: absolute;
+  inset: 0;
+  background: none;
+}
+/* A frame is a step from the cover it lies on, which is the raised surface already. */
+.sq-board-cover .sq-node--frame {
+  background: var(--sq-ground);
+}
+/* The board is open, or on its way back: its place waits for it. */
+.sq-board-card[data-away] .sq-board-cover > .sq-board {
+  visibility: hidden;
+}
+.sq-board-card-actions {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  border-radius: var(--sq-radius-capsule);
+  opacity: 0;
+  transition: opacity var(--sq-dur-hover-out) var(--sq-ease-standard);
+}
+.sq-board-card:is(:hover, :focus-within) .sq-board-card-actions {
+  opacity: 1;
+  transition-duration: var(--sq-dur-hover-in);
+}
+.sq-board-card-meta {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sq-space-3);
+  padding: 0 2px;
+  font: var(--sq-type-ui);
+  cursor: default;
+}
+.sq-board-card-name {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: var(--sq-weight-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sq-board-card-when {
+  flex: none;
+  font-variant-numeric: var(--sq-numeric);
+  color: var(--sq-text-secondary);
+}
+.sq-board-card .sq-collection-field {
+  width: calc(100% + 12px);
+  height: 26px;
+  margin: -5px -6px;
+  padding: 0 8px;
+  font: var(--sq-type-ui);
+  font-weight: var(--sq-weight-semibold);
+}
+
+/* A board's mark, 18 px: a corner of it on the ground of a cover. */
+.sq-board-mark {
+  background: var(--sq-surface-raised);
+}
+.sq-board-mark > * {
+  position: absolute;
+  border-radius: 1.5px;
+  background: var(--sq-fill-control);
+  object-fit: cover;
+}
+.sq-menu-item > .sq-board-mark {
+  margin: 0 -1px;
+}
+
+/* ------------------------------------------------------- an open board */
+
+.sq-board-page {
+  position: absolute;
+  inset: 0;
+  z-index: calc(var(--sq-layer-modal) - 1);
+}
+.sq-board-page[data-leaving] {
+  pointer-events: none;
+}
+.sq-board-ground {
+  position: absolute;
+  inset: 0;
+  background: var(--sq-ground);
+  animation: sq-fade-in var(--sq-dur-image-fade) var(--sq-ease-standard);
+}
+.sq-board-host {
+  position: absolute;
+  inset: 0;
+}
+/* The page's own ground lies under it, so that the ground can come and go without the things. */
+.sq-board-host > .sq-board {
+  background: none;
+}
+.sq-board-page:not([data-tabbed]) .sq-board-host > .sq-board:focus-visible {
+  box-shadow: none;
+}
+/* The window moves by its top left corner, as in the library with the rail hidden. */
+.sq-board-drag {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 84px;
+  height: calc(2 * var(--sq-toolbar-top) + var(--sq-control-lg));
+}
+.sq-shell:not([data-window-controls]) .sq-board-drag {
+  width: 12px;
+}
+/* The board's dots leave room for the words. */
+.sq-board-empty::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  width: 640px;
+  height: 260px;
+  background: radial-gradient(closest-side, var(--sq-ground) 62%, transparent);
+}
+.sq-board-empty {
+  isolation: isolate;
+  animation: sq-fade-in var(--sq-dur-image-fade) var(--sq-ease-standard) 80ms both;
+}
+
+@keyframes sq-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+/* One set of controls at a time: the window's own are gone before the board's can be read, and the
+   board's before the window's show again through the ground. */
+.sq-shell[data-board-open] > :is(.sq-shell-rail, .sq-shell-toolbar-wrap, .sq-shell-selection) {
+  opacity: 0;
+  transition: opacity var(--sq-dur-select) var(--sq-ease-standard);
+}
+.sq-board-controls {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  animation: sq-fade-in var(--sq-dur-image-fade) var(--sq-ease-standard) var(--sq-dur-select) both;
+}
+.sq-board-page[data-leaving] .sq-board-controls {
+  animation: sq-fade-out var(--sq-dur-hover-out) var(--sq-ease-standard) both;
+}
+.sq-board-controls > * {
+  transition: opacity var(--sq-dur-image-fade) var(--sq-ease-standard);
+}
+.sq-board-controls[data-idle] > * {
+  opacity: 0;
+}
+.sq-board-capsule {
+  position: absolute;
+  top: 12px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  box-sizing: border-box;
+  height: var(--sq-control-lg);
+  padding: 0 4px;
+  pointer-events: auto;
+}
+.sq-board-name {
+  left: 12px;
+  max-width: calc(100% - 200px);
+}
+.sq-shell[data-window-controls] .sq-board-name {
+  left: var(--sq-window-controls-end);
+  max-width: calc(100% - 272px);
+}
+.sq-board-name-button,
+.sq-board-percent {
+  display: flex;
+  align-items: center;
+  height: var(--sq-control-md);
+  border-radius: var(--sq-radius-capsule);
+  font: var(--sq-type-ui);
+  color: var(--sq-text-on-glass);
+  outline: none;
+}
+.sq-board-name-button {
+  gap: 4px;
+  min-width: 0;
+  padding: 0 10px 0 8px;
+  font-weight: var(--sq-weight-semibold);
+}
+.sq-board-name-button > .sq-icon {
+  flex: none;
+}
+.sq-board-name-words {
+  overflow: hidden;
+  max-width: 360px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sq-board-percent {
+  justify-content: center;
+  min-width: 48px;
+  font-weight: var(--sq-weight-medium);
+  font-variant-numeric: tabular-nums;
+}
+.sq-board-name-button:is(:hover, [data-popup-open]),
+.sq-board-percent:is(:hover, [data-popup-open]) {
+  background: var(--sq-fill-control-on-glass);
+}
+.sq-board-name-button:focus-visible,
+.sq-board-percent:focus-visible {
+  box-shadow: var(--sq-focus-ring);
+}
+.sq-board-name .sq-collection-field {
+  width: 220px;
+  height: 30px;
+  margin: 0 2px 0 0;
+  border-radius: var(--sq-radius-capsule);
+  background: var(--sq-fill-control-on-glass);
+  font: var(--sq-type-ui);
+  font-weight: var(--sq-weight-semibold);
+  color: var(--sq-text-on-glass);
+}
+.sq-board-zoom {
+  right: 12px;
+}
+
+/* The bar for what is chosen, as the library's selection bar rises and falls. */
+.sq-board-bar {
+  position: absolute;
+  right: 12px;
+  bottom: 24px;
+  left: 12px;
+  display: flex;
+  justify-content: center;
+}
+.sq-board-bar-actions {
+  box-sizing: border-box;
+  height: var(--sq-control-xl);
+  padding: 0 6px;
+  pointer-events: auto;
+  opacity: 0;
+  transform: translateY(var(--sq-rise-bar));
+  transition:
+    transform var(--sq-dur-bar-out) var(--sq-ease-travel),
+    opacity var(--sq-dur-bar-out) var(--sq-ease-travel);
+}
+.sq-board-bar[data-open] > .sq-board-bar-actions {
+  opacity: 1;
+  transform: none;
+  transition-duration: var(--sq-dur-bar-in);
+}
+.sq-board-bar:not([data-open]) > .sq-board-bar-actions {
+  pointer-events: none;
+}
+.sq-board-bar .sq-button {
+  height: 36px;
+  border-radius: 18px;
+}
+.sq-board-count {
+  padding: 0 6px 0 12px;
+  font-weight: var(--sq-weight-semibold);
+  font-variant-numeric: var(--sq-numeric);
+  white-space: nowrap;
+}
+
+/* ------------------------------------------------- items on a board */
+
+/* A card without a picture: the grid's plain card, at the board's size. */
+.sq-node__face[data-words] {
+  background: var(--sq-plain-card-fill);
+  box-shadow: inset var(--sq-plain-card-edge);
+}
+.sq-node__face[data-words] > .sq-grid-words {
+  display: flex;
+  flex-direction: column;
+}
+.sq-node__face[data-words][data-trashed] > .sq-grid-words {
+  opacity: 0.4;
+}
+.sq-board-chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  box-sizing: border-box;
+  height: 28px;
+  padding: 0 10px 0 7px;
+  border-radius: 14px;
+  font: var(--sq-type-caption);
+  color: var(--sq-text-on-glass);
+  white-space: nowrap;
+}
+.sq-board-chip[data-tight] > span {
+  display: none;
+}
+.sq-board-chip:is([data-tight], [data-kind="missing"]) {
+  padding: 0 7px;
+}
+
+/* ------------------------------------------------- boards in the Trash */
+
+.sq-trash-head {
+  right: 0;
+}
+.sq-trash-head > .sq-shell-view-line {
+  margin: -10px var(--sq-grid-gutter) 0 2px;
+}
+.sq-trashed-boards {
+  display: flex;
+  gap: var(--sq-space-4);
+  margin: 8px 0 0 -2px;
+  padding: 0 var(--sq-grid-gutter) 4px 0;
+  overflow-x: auto;
+  list-style: none;
+  pointer-events: auto;
+  scrollbar-width: none;
+}
+.sq-trashed-board {
+  position: relative;
+  flex: none;
+  width: 200px;
+  font: var(--sq-type-ui);
+}
+.sq-trashed-board-button {
+  display: block;
+  width: 100%;
+  border-radius: var(--sq-radius-cover);
+  text-align: start;
+}
+.sq-trashed-board-button:focus-visible {
+  outline: none;
+  box-shadow: var(--sq-focus-ring);
+}
+.sq-trashed-board-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin-top: 8px;
+  padding: 0 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sq-board-controls > * {
+    transition: none;
+  }
+}

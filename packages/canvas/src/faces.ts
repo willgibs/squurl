@@ -28,7 +28,8 @@ export interface ItemFace {
   remove(): void;
   /**
    * A small mark at the place's bottom left that keeps its size at any zoom, such as "In the
-   * Trash, 23 days left". Read after every `update`. The view positions it.
+   * Trash, 23 days left". Read after every `update`. The view positions it. With the width its
+   * words need as `data-needs`, it has `data-tight` where the place is narrower.
    */
   readonly mark?: HTMLElement | null;
 }
@@ -42,6 +43,8 @@ export interface PictureOptions {
   /** The item's file cannot be found: its picture is drawn faded and gray. */
   missing?(item: BoardItem): boolean;
   mark?(item: BoardItem): HTMLElement | null;
+  /** The first picture at `src` did not load, so only the item's color shows. */
+  failed?(item: BoardItem, src: string): void;
 }
 
 const hex = (color: number) => `#${color.toString(16).padStart(6, "0")}`;
@@ -78,15 +81,28 @@ export function pictures(opts: PictureOptions): DrawItem {
         img = next;
         el.append(next);
       }
-      next.addEventListener("load", () => {
+      const loaded = () => {
         if (gone || src !== wanted) return;
         next.dataset.loaded = "";
         if (img === next) return;
         placeCrop(next, latest.crop);
         img?.replaceWith(next);
         img = next;
-      });
+      };
       next.src = src;
+      // One the page has shown already is here at once, with nothing to fade in from.
+      if (next.complete && next.naturalWidth > 0) {
+        next.decoding = "sync";
+        next.dataset.instant = "";
+        loaded();
+      } else {
+        next.addEventListener("load", loaded);
+        next.addEventListener("error", () => {
+          // Without a sharper picture, the one that shows stays.
+          if (gone || src !== wanted || img !== next || !latest.item) return;
+          opts.failed?.(latest.item, src);
+        });
+      }
     };
 
     const update = (p: ItemPlace) => {

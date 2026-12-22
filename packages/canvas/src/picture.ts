@@ -22,6 +22,16 @@ export interface BoardPictureOptions {
 }
 
 const NOTHING = new Set<never>();
+const ROOM: Insets = { top: 16, right: 16, bottom: 16, left: 16 };
+
+/** How a picture of these things is looked at: all of them in view, never larger than life. */
+export function pictureViewport(
+  nodes: Iterable<BoardNode>,
+  size: Size,
+  insets: Insets = ROOM,
+): Viewport {
+  return fitBox(union([...nodes].map(drawnBox)) ?? { x: 0, y: 0, w: 1, h: 1 }, size, insets);
+}
 
 export class BoardPicture {
   readonly root = div("sq-board sq-board--still");
@@ -58,9 +68,8 @@ export class BoardPicture {
 
   #draw(): void {
     const doc = this.#doc;
-    const all = union([...doc.nodes.values()].map(drawnBox)) ?? { x: 0, y: 0, w: 1, h: 1 };
-    const insets = this.#opts.insets ?? { top: 16, right: 16, bottom: 16, left: 16 };
-    const viewport = this.#opts.viewport ?? fitBox(all, this.#size, insets);
+    const viewport =
+      this.#opts.viewport ?? pictureViewport(doc.nodes.values(), this.#size, this.#opts.insets);
     const { x, y, zoom } = viewport;
     this.#layer.world.style.transform = `translate(${x}px, ${y}px) scale(${zoom})`;
     const scene = { doc, viewport, size: this.#size, selection: NOTHING, lift: null };
