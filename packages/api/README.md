@@ -702,6 +702,7 @@ older than a removed row gets CURSOR_EXPIRED: resync from scratch.
 | `cannotUndo` | CONFLICT, `reason: "deleted_forever"`, `"needs_deleted_item"` or `"needs_deleted_board"` |
 | `boardInTrash` | CONFLICT, `reason: "in_trash"` |
 | `boardFull` | CONFLICT, `reason: "board_full"` |
+| `boardAllowanceSpent` | RATE_LIMITED, `reason: "board_changes"`, retryable |
 | `cursorExpired` | CURSOR_EXPIRED |
 | `libraryLocked`, `closed` | LIBRARY_LOCKED, retryable |
 | `newerFormat`, `notALibrary`, `integrityCheckFailed`, `alreadyExists`, `unknownTable` | INTERNAL (open-time problems the app shows itself) |

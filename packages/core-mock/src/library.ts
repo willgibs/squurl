@@ -25,6 +25,7 @@ import type {
 } from "@squurl/api/types";
 import type { CoreHandler } from "@squurl/core-client";
 import { MockAnalysis } from "./analysis.ts";
+import { BoardAllowance } from "./board-allowance.ts";
 import { type BoardChange, boardChanges, boardEvent, deleteBoardRows } from "./board-rows.ts";
 import { type GivenLibrary, seedGiven, seedLibrary } from "./fixtures.ts";
 import { type Handlers, handlers } from "./handlers.ts";
@@ -145,6 +146,13 @@ const READS: Partial<Record<string, (result: never) => number>> = {
     new Set(r.changes.filter((c) => c.entity === "item").map((c) => c.key)).size,
 };
 /** The kinds of client whose reads are recorded. */
+/** The commands that change what is on a board. */
+const CHANGES_THINGS: ReadonlySet<string> = new Set([
+  "boards.create",
+  "boards.applyOps",
+  "boards.addItems",
+  "boards.arrange",
+]);
 const READ_KINDS: ReadonlySet<ClientKind> = new Set(["agent", "cli"]);
 /** A read joins a read of the same command younger than this. */
 const READ_MERGE_MS = 60_000;
@@ -196,6 +204,8 @@ export class MockLibrary {
   readonly analysis: MockAnalysis;
   /** The app-level service: client registry, pairing and the Inbox. */
   readonly service: MockService;
+  /** How much each agent may still change on boards. */
+  readonly boardAllowance = new BoardAllowance();
   /** Where the library package would be; only `items.media` paths use it. */
   readonly root: string;
   readonly id: LibraryID;
@@ -607,6 +617,7 @@ export class MockLibrary {
     } catch (error) {
       if (error instanceof MockError) {
         return fail(error.code, error.message, {
+          ...(error.code === "RATE_LIMITED" ? { retryable: true } : {}),
           ...(error.details ? { details: error.details } : {}),
           ...(error.issues ? { issues: error.issues } : {}),
         });
@@ -622,6 +633,7 @@ export class MockLibrary {
     summary: string | ((value: T) => string),
     body: (tx: Tx) => T,
   ): { value: T; activityId: ActivityID | null } {
+    if (CHANGES_THINGS.has(command)) this.boardAllowance.check(client, this.now());
     const tx = new Tx(this.tables, this.now());
     let value: T;
     try {
@@ -649,6 +661,7 @@ export class MockLibrary {
       at: tx.now,
       ops: tx.ops,
     };
+    this.boardAllowance.take(client, tx.ops, tx.now);
     this.record(activity);
     return { value, activityId: activity.id };
   }

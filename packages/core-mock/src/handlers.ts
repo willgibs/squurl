@@ -935,6 +935,10 @@ function historyUndo(ctx: Context, p: ParamsOf<"history.undo">): ResultOf<"histo
   if (tx.ops.length > 0) {
     try {
       lib.assertBatchOwner(ctx.client, ctx.batchId);
+      if (tx.ops.some((op) => op.entity === "board_node")) {
+        lib.boardAllowance.check(ctx.client, tx.now);
+        lib.boardAllowance.take(ctx.client, tx.ops, tx.now);
+      }
     } catch (error) {
       tx.rollback();
       throw error;

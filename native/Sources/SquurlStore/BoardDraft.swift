@@ -289,6 +289,7 @@ extension LibraryStore {
         context: MutationContext? = nil,
         _ body: @escaping @Sendable (inout BoardDraft) throws -> (name: String, T)
     ) async throws -> (change: BoardChange, activity: ActivityID, result: T) {
+        try checkBoardAllowance(context)
         let now = clock()
         let id = BoardID.generate(at: now)
         let done = try await changeBoard("boards.create", context, now: now) { tx in
@@ -343,6 +344,7 @@ extension LibraryStore {
         context: MutationContext? = nil,
         _ body: @escaping @Sendable (inout BoardDraft) throws -> T
     ) async throws -> (change: BoardChange, activity: ActivityID?, result: T) {
+        try checkBoardAllowance(context)
         let now = clock()
         let done = try await changeBoard(command, context, now: now) { tx -> (T, API.Board) in
             let row = try Self.editable(tx, id)

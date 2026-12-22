@@ -114,6 +114,14 @@ extension Core {
             return conflict(
                 "board_full", "a board holds at most \(most) things",
                 ["limit": .number(Double(most))])
+        case .boardAllowanceSpent(let ms):
+            return CoreError(
+                .rateLimited,
+                "this client has changed as many things on boards as it may for now; wait \(ms) ms",
+                details: [
+                    "reason": .string("board_changes"), "retryAfterMs": .number(Double(ms)),
+                ], retryable: true
+            ).error
         case .staleRevision(let rev):
             return conflict(
                 "stale_rev", "the record is at revision \(rev)", ["rev": .number(Double(rev))])

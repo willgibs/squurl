@@ -1,0 +1,121 @@
+name: board-changes-limit
+description: >-
+  An agent changes at most 50,000 things on boards at once, its undos counted, and a day makes good
+  100,000. A change runs whole while anything is left. What it is refused changes nothing, and
+  everything else goes on; the person is never limited.
+covers: [boards.create, boards.applyOps, boards.get, boards.update, tags.add, history.undo]
+clients:
+  agent: { kind: agent, scopes: [read, organize, canvas] }
+steps:
+  - call: items.add
+    params: { inputs: [{ kind: note, text: one }] }
+    save: { item: result.outcomes.0.id }
+  - call: boards.create
+    as: agent
+    params: { name: Large }
+    save: { board: result.board.id }
+  - call: boards.applyOps
+    as: agent
+    note: 4,999 things, so that ten changes leave ten of the 50,000 and the eleventh still runs
+    params:
+      id: "${board}"
+      ops:
+        $repeat: 4999
+        each: { op: add, node: { x: "${i}", y: 0, w: 10, h: 10, color: { color: "#808080" } } }
+    expect: { result: { board: { nodeCount: 4999 } } }
+    save: { a: result.activityId }
+  - call: history.undo
+    as: agent
+    params: { target: { kind: activity, id: "${a}" } }
+    save: { b: result.activityIds.0 }
+  - call: history.undo
+    as: agent
+    params: { target: { kind: activity, id: "${b}" } }
+    save: { c: result.activityIds.0 }
+  - call: history.undo
+    as: agent
+    params: { target: { kind: activity, id: "${c}" } }
+    save: { d: result.activityIds.0 }
+  - call: history.undo
+    as: agent
+    params: { target: { kind: activity, id: "${d}" } }
+    save: { e: result.activityIds.0 }
+  - call: history.undo
+    as: agent
+    params: { target: { kind: activity, id: "${e}" } }
+    save: { f: result.activityIds.0 }
+  - call: history.undo
+    as: agent
+    params: { target: { kind: activity, id: "${f}" } }
+    save: { g: result.activityIds.0 }
+  - call: history.undo
+    as: agent
+    params: { target: { kind: activity, id: "${g}" } }
+    save: { h: result.activityIds.0 }
+  - call: history.undo
+    as: agent
+    params: { target: { kind: activity, id: "${h}" } }
+    save: { i: result.activityIds.0 }
+  - call: history.undo
+    as: agent
+    params: { target: { kind: activity, id: "${i}" } }
+    save: { j: result.activityIds.0 }
+  - call: history.undo
+    as: agent
+    params: { target: { kind: activity, id: "${j}" } }
+    save: { k: result.activityIds.0 }
+  - call: boards.get
+    as: agent
+    note: eleven changes, so it is as the first left it
+    params: { id: "${board}" }
+    expect: { result: { board: { nodeCount: 4999 } } }
+    save: { rev: result.board.rev, node: result.nodes.0.id }
+  - call: history.undo
+    as: agent
+    params: { target: { kind: activity, id: "${k}" } }
+    expect:
+      {
+        error:
+          {
+            code: RATE_LIMITED,
+            retryable: true,
+            details: { reason: board_changes, retryAfterMs: { $gte: 1000000 } },
+          },
+      }
+  - call: boards.applyOps
+    as: agent
+    params: { id: "${board}", ops: [{ op: remove, id: "${node}" }] }
+    expect: { error: { code: RATE_LIMITED, details: { reason: board_changes } } }
+  - call: boards.create
+    as: agent
+    params: { name: Another }
+    expect: { error: { code: RATE_LIMITED, details: { reason: board_changes } } }
+  - call: boards.get
+    as: agent
+    note: refused is unchanged, and it can still read
+    params: { id: "${board}" }
+    expect: { result: { board: { nodeCount: 4999, rev: "${rev}" } } }
+  - call: boards.update
+    as: agent
+    params: { id: "${board}", name: Very large }
+    expect: { result: { board: { name: Very large } } }
+  - call: tags.add
+    as: agent
+    params: { name: green, itemIds: ["${item}"] }
+    save: { tagged: result.activityId }
+  - call: history.undo
+    as: agent
+    note: an undo that touches no board is not counted
+    params: { target: { kind: activity, id: "${tagged}" } }
+  - call: history.undo
+    note: the person takes back what the agent did, limited or not
+    params: { target: { kind: activity, id: "${k}" } }
+  - call: boards.get
+    params: { id: "${board}" }
+    expect: { result: { board: { nodeCount: 0 } } }
+  - advanceDays: 1
+  - call: boards.addItems
+    as: agent
+    note: a day later it may again
+    params: { id: "${board}", itemIds: ["${item}"] }
+    expect: { result: { board: { nodeCount: 1 } } }
