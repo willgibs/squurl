@@ -718,7 +718,8 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
       ) : null}
       <SearchField
         label="Search this view"
-        placeholder={p.scope === null ? "Search by text" : `Search ${p.scope}`}
+        // Beside its chip the collection is named already.
+        placeholder={p.scope === null || chipsShown ? "Search by text" : `Search ${p.scope}`}
         shortcut="⌘F"
         value={p.search}
         onValueChange={p.onSearch}
