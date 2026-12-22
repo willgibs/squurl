@@ -4,6 +4,8 @@ import SquurlBench
 // The bench's helper (native/App/scripts/bench.sh runs it; never shipped in the app):
 //   squurl-bench art <folder> <count>              the first <count> pictures as JPEG files
 //   squurl-bench fill <library> <count>            fill a library to <count> items (BenchWriter)
+//   squurl-bench boards <folder>                   times the core with boards of 5,000 things and
+//                                                  with 200 boards, on a library it makes there
 //   squurl-bench report <mode> <lines> <json>      the table, the JSON, and the exit code
 //   squurl-bench memory <app pid> <launched>       with `lsappinfo list` on stdin: the footprint
 //                                                  in MB of the app and its WebKit processes,
@@ -37,6 +39,17 @@ case ("fill", 3):
     try? FileManager.default.removeItem(at: scratch)
     let seconds = (ContinuousClock.now - started) / .seconds(1)
     print("added \(added) items in \(String(format: "%.1f", seconds)) s")
+case ("boards", 2):
+    let folder = URL(fileURLWithPath: arguments[1], isDirectory: true)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    for line in try await BenchBoards.run(in: folder) {
+        let name = line.name.padding(toLength: 40, withPad: " ", startingAt: 0)
+        let times = String(format: "%8.1f ms %8.1f ms", line.middle, line.slowest)
+        let sizes = String(
+            format: "%8.0f kB in %8.0f kB out", Double(line.request) / 1000,
+            Double(line.response) / 1000)
+        print(line.response > 0 ? "\(name) \(times) \(sizes)" : "\(name) \(times)")
+    }
 case ("report", 4):
     guard let mode = BenchReport.Mode(rawValue: arguments[1]) else { fail("unknown mode") }
     let text = try String(contentsOfFile: arguments[2], encoding: .utf8)
@@ -73,7 +86,7 @@ case ("memory", 3):
     print("\(String(format: "%.1f", total))\t\(parts.joined(separator: ", "))")
 default:
     fail(
-        "usage: squurl-bench art <folder> <count> | fill <library> <count> | report <mode> <lines> <json> | memory <app pid> <launched>"
+        "usage: squurl-bench art <folder> <count> | fill <library> <count> | boards <folder> | report <mode> <lines> <json> | memory <app pid> <launched>"
     )
 }
 
