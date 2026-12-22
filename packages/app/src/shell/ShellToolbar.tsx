@@ -79,23 +79,23 @@ export interface ShellToolbarProps {
   onKinds(kinds: readonly ItemKind[]): void;
   /** The chip's remove button: every kind again. */
   onClearKinds(): void;
-  /** Absent, there is no Add: the Trash files nothing (looks pass, fault 7). */
+  /** Absent, there is no Add: the Trash files nothing. */
   onAdd?: (() => void) | undefined;
-  /** In the Collections mode the one primary action is New collection (board C1 · Collections). */
-  onNewCollection?: (() => void) | undefined;
+  /** The one primary action of a mode that makes its own things (New Collection), in Add's place. */
+  create?: { label: string; run(): void } | undefined;
   /** Search and the View menu apply to the library only. */
   libraryControls: boolean;
   /**
    * The tag the library is narrowed to (already cleaned for display), or null. It is shown as a
-   * removable token in the search field (recipes §6, §8, §14), so the narrowing is never hidden.
+   * removable token in the search field, so the narrowing is never hidden.
    */
   tag: string | null;
   onClearTag(): void;
-  /** Agent apps: connected, working or paused, and what they just did (round 12, board 1). */
+  /** Agent apps: connected, working or paused, and what they just did. */
   agents: AgentsAtWork;
   /** "Open Agents Page": Settings, on Agents. */
   onOpenAgentsPage(): void;
-  /** The search's conditions as chips, its list and its recent searches (round 11, board 3). */
+  /** The search's conditions as chips, its list and its recent searches. */
   conditions: SearchConditions;
   /** No library is open: the places, search, View and Add take no click and no focus. */
   closed?: boolean | undefined;
@@ -113,11 +113,11 @@ function Shut({ closed, children }: { closed: boolean; children: ReactNode }): R
 }
 
 /**
- * Round 15, option C: the fold points, measured from the toolbar's own width as lane AE1's rule
- * 4d does. A hidden probe in the actions capsule finds the toolbar and the capsule; the folds
- * matter only in Library. Add's width with its word is remembered from when it last showed it, so
- * the measure is the same folded or not; where there is no Add (the Trash) the capsule is measured
- * as it is.
+ * Whether the search and Add fold, measured from the toolbar's own width, not the window's: the
+ * rail takes some of that. A hidden probe in the actions capsule finds the toolbar and the capsule;
+ * the folds matter only in Library. Add's width with its word is remembered from when it last
+ * showed it, so the measure is the same folded or not; where there is no Add (the Trash) the
+ * capsule is measured as it is.
  */
 function useToolbarFold(on: boolean): [Ref<HTMLSpanElement>, Ref<HTMLButtonElement>, ToolbarFold] {
   const probe = useRef<HTMLSpanElement>(null);
@@ -153,7 +153,7 @@ function useToolbarFold(on: boolean): [Ref<HTMLSpanElement>, Ref<HTMLButtonEleme
 
 export const ShellToolbar = memo(function ShellToolbar(p: ShellToolbarProps): ReactElement {
   const closed = p.closed === true;
-  const [probeRef, addRef, fold] = useToolbarFold(!p.onNewCollection);
+  const [probeRef, addRef, fold] = useToolbarFold(!p.create);
   const folded = fold.search && p.libraryControls;
   // Add with its word or as its icon: the second click of a double click must not ask for files
   // again (a click whose `detail` is above 1 is ignored).
@@ -285,18 +285,14 @@ export const ShellToolbar = memo(function ShellToolbar(p: ShellToolbarProps): Re
               </Menu>
             ) : null}
           </Shut>
-          {p.onNewCollection || p.onAdd ? (
+          {p.create || p.onAdd ? (
             <Shut closed={closed}>
-              {p.onNewCollection ? (
-                <Button
-                  variant="ink"
-                  icon={<Icon icon={Plus} size={14} />}
-                  onClick={p.onNewCollection}
-                >
-                  New Collection
+              {p.create ? (
+                <Button variant="ink" icon={<Icon icon={Plus} size={14} />} onClick={p.create.run}>
+                  {p.create.label}
                 </Button>
               ) : fold.add ? (
-                // Round 15: under the second fold point, Add is its icon alone.
+                // Under the second fold point, Add is its icon alone.
                 <Tooltip content="Add">
                   <Button
                     ref={addRef}
@@ -333,11 +329,11 @@ const SEARCH_LEAST = 200;
 const NAME_LEAST = 48;
 
 /**
- * The actions capsule with the agents button (round 12, board 1, option A): idle as built; an ink dot
- * while an app is connected (w4); the pause mark while agents are paused (w5). While an app
- * works the agents button leaves the capsule for the agent capsule beside it (w1, w3), and the search
- * capsule gives up the width. A click on the agents button, or on the agent capsule's words, opens the
- * popover (w6), placed under the end of the toolbar so it stays put as the capsule comes and goes.
+ * The actions capsule with the agents button: plain while idle; an ink dot while an app is
+ * connected; the pause mark while agents are paused. While an app works the button leaves the
+ * capsule for the agent capsule beside it, and the search capsule gives up the width. A click on
+ * the button, or on the agent capsule's words, opens the popover, placed under the end of the
+ * toolbar so it stays put as the capsule comes and goes.
  */
 function AgentsEnd({
   agents: a,
@@ -523,7 +519,7 @@ function AgentsEnd({
         <ToolbarActions>
           {children[0]}
           {shown && !folded ? null : a.state === "idle" ? (
-            // Nothing connected: the plain button, unchanged; it opens nothing (decision 1).
+            // Nothing connected: the plain button, which opens nothing.
             <Tooltip content={tip}>
               <IconButton id={AGENTS} ref={agentsButton} label="Agents: none working">
                 <AgentMark />

@@ -29,6 +29,8 @@ export function samplesHost(host: HostServices, session: SampleSession): HostSer
 export interface SampleRun {
   /** The open samples; null while the person's own library shows. */
   session: SampleSession | null;
+  /** Whether they show, as of the call: for what goes on across a swap. */
+  isOpen(): boolean;
   /** The samples can open here (the Mac app with the real core). */
   offered: boolean;
   open(): void;
@@ -98,7 +100,8 @@ export function useSampleLibrary(host: HostServices, failed: (title: string) => 
     for (const swapped of listeners.current) swapped(false);
     setSession(null);
   }, []);
-  return { session, offered: !!make, open, leave, onSwap };
+  const isOpen = useCallback(() => current.current !== null, []);
+  return { session, isOpen, offered: !!make, open, leave, onSwap };
 }
 
 /**

@@ -1,0 +1,344 @@
+import type { Collection, Item, ItemID } from "@squurl/api/types";
+import type { CoreClient } from "@squurl/core-client";
+import { batchOf, type LibrarySnapshot, likeEnd, unreadColor } from "@squurl/data";
+import { AgentMark, Button, Icon } from "@squurl/ui";
+import { FileQuestion } from "lucide-react";
+import { type ReactElement, type RefObject, useCallback, useLayoutEffect, useState } from "react";
+import { fullName } from "../collections/names.ts";
+import { type GridHandle, MasonryGrid } from "../grid/index.ts";
+import { CollectionHead, HEAD_ROOM } from "./CollectionHead.tsx";
+import { CollectionLineContent, type CollectionLineView } from "./CollectionMark.tsx";
+import { cardWordsOf, plainHeight } from "./cardWords.tsx";
+import { type GridStatus, waitingForRows } from "./firstFrame.ts";
+import { whichEmpty } from "./firstLaunch.ts";
+import { LikeEndLine } from "./LikeEnd.tsx";
+import { itemLabel } from "./labels.ts";
+import type { MediaOf } from "./media.ts";
+import { daysLeft, errorText, missingLabel, TRASH_LINE, trashedByLine } from "./messages.ts";
+import {
+  EmptyState,
+  ErrorState,
+  type ErrorStateProps,
+  LoadingState,
+  NoKindResults,
+  NoResults,
+  type StartWays,
+  ViewLine,
+} from "./States.tsx";
+import { onlyFirstReturn } from "./Trash.tsx";
+import type { DragOut } from "./useDragOut.ts";
+import type { LibraryRows } from "./useLibraryRows.ts";
+import type { LibraryView } from "./useLibraryView.ts";
+import type { FileCheck } from "./useMissingFiles.ts";
+import { usePictureCaptions } from "./usePictureCaptions.tsx";
+import { NO_SEARCH } from "./useSearchConditions.tsx";
+import type { GridSelection } from "./useSelection.ts";
+import {
+  type CardSize,
+  collectionOf,
+  collectionView,
+  columnsFor,
+  type FixedView,
+  type Mode,
+  noKindsTitle,
+  placeName,
+  tagOf,
+  viewLine,
+} from "./views.ts";
+
+const GAP = 16; // --sq-grid-gutter
+const PAD = 16;
+// The grid's top inset clears the floating toolbar (12 + 40 + 12).
+const PAD_TOP = 64;
+const GRID_OPTIONS = { gap: GAP, padding: PAD, paddingTop: PAD_TOP };
+// A view's line under the toolbar: its 40 px box and an 8 px gap above the cards.
+const LINED_GRID_OPTIONS = { ...GRID_OPTIONS, paddingTop: PAD_TOP + 48 };
+
+/** The missing glyph in a missing file's mark. */
+const MISSING_MARK = <Icon icon={FileQuestion} size={14} />;
+/** A trashed card's hover caption: its days left, after a clock. */
+const trashCaption = (item: Item): string | null => daysLeft(item.trashedAt, Date.now());
+/** Over the days, the agent that moved it there, after the agents' icon. */
+const trashedByOf = (item: Item): string | null => trashedByLine(item.trashedBy);
+const AGENT = <AgentMark size={12} />;
+const CLOCK = (
+  <svg
+    width="14"
+    height="14"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <circle cx="12" cy="12" r="8.5" />
+    <path d="M12 7.5V12l3 2" />
+  </svg>
+);
+
+/** The search or the View menu's kinds leave some of the view out. */
+export function narrowed({ search }: LibraryView): boolean {
+  return !!search.text || search.kinds.length > 0 || search.chips.length > 0;
+}
+
+/** The library is empty and nothing is searched: its page is the start, with its ways in. */
+export function isStart(view: LibraryView, { state, total }: GridStatus): boolean {
+  return (
+    view.mode === "library" &&
+    view.view === "all" &&
+    state !== "loading" &&
+    total === 0 &&
+    !narrowed(view)
+  );
+}
+
+/** The columns that fit the page at a card size; measured again when the page does. */
+export function useColumns(
+  area: RefObject<HTMLElement | null>,
+  size: CardSize,
+  mode: Mode,
+): number {
+  const [columns, setColumns] = useState(4);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: measured again as the mode changes.
+  useLayoutEffect(() => {
+    const el = area.current;
+    if (!el) return;
+    const update = () => setColumns(columnsFor(el.clientWidth - PAD * 2, size, GAP));
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [area, size, mode]);
+  return columns;
+}
+
+export interface LibraryPageProps {
+  client: CoreClient;
+  snap: LibrarySnapshot | null;
+  view: LibraryView;
+  rows: LibraryRows;
+  grid: RefObject<GridHandle<ItemID, Item> | null>;
+  /** The page's own element, which the lines over the grid find it by. */
+  area: RefObject<HTMLElement | null>;
+  /** A new number is a new grid, at its top. */
+  generation: number;
+  columns: number;
+  size: CardSize;
+  pageRetryMs: number | undefined;
+  mediaOf: MediaOf;
+  files: FileCheck;
+  selection: GridSelection;
+  /** The collection that shows, or null; and all of them, for those inside it. */
+  collection: Collection | null;
+  collections: readonly Collection[];
+  /** What an agent just did in the collection that shows, or null. */
+  agentLine: CollectionLineView | null;
+  /** The error that shows in place of the grid's saves, and what can be done about it. */
+  problem: Omit<ErrorStateProps, "message"> & { error: unknown };
+  /** How many saves the Trash holds. */
+  trashCount: number;
+  onEmptyTrash(from: HTMLElement): void;
+  onLoaded(): void;
+  onOpen(id: ItemID): void;
+  onDragStart: DragOut["onStart"];
+  /** Moves the focus to the grid as what held it goes. */
+  focusGrid(): void;
+  start: StartWays;
+}
+
+/** The library's page: the view's line, its grid, and what shows where there is nothing to draw. */
+export function LibraryPage(p: LibraryPageProps): ReactElement {
+  const { view: at, rows, grid, area, size, mediaOf, files, collection, agentLine } = p;
+  const { view, search } = at;
+  const { status, likeAnswer } = rows;
+  const { error, ...remedies } = p.problem;
+  const inTrash = view === "trash";
+  const words = at.query?.filter.text ?? "";
+  const notes = usePictureCaptions(p.client, words);
+
+  // The card size goes with the address: a host may serve Large a larger file (the samples).
+  const imageOf = useCallback((r: Item) => mediaOf(r, "card", size), [mediaOf, size]);
+  const { missing } = files;
+  const isMissing = useCallback((id: ItemID) => missing.has(id), [missing]);
+  const labelOf = useCallback(
+    (r: Item, id: ItemID) => (missing.has(id) ? missingLabel(itemLabel(r)) : itemLabel(r)),
+    [missing],
+  );
+  // A save without a picture shows its own words, laid out for the card size.
+  const wordsOf = useCallback(
+    (r: Item) => cardWordsOf(r, size, missing.has(r.id)),
+    [size, missing],
+  );
+  // A card's picture failed: its file may have gone since it was asked about. The card shows its
+  // mark as soon as the core says so, with no check of every file at launch.
+  const onImageFailed = (id: ItemID) => {
+    const rec = grid.current?.controller.records?.get(id);
+    if (rec) files.files()?.failed([rec]);
+  };
+
+  const line = inTrash ? TRASH_LINE : viewLine(view);
+  // The Trash's line shows once its items have loaded, never in the empty Trash; Empty Trash… is
+  // there whenever the Trash holds anything (also while searching or showing some kinds).
+  const lineShown =
+    !inTrash || (status.state === "ready" && !error && (status.total > 0 || narrowed(at)));
+  // The end of a "More Like This" grid, with how many pictures are still to be read, if any.
+  const reading = p.snap?.reading ? p.snap.reading.total - p.snap.reading.done : null;
+  const likeLine =
+    at.like && likeAnswer && status.state === "ready" && !error
+      ? likeEnd(likeAnswer.asked, likeAnswer.got, likeAnswer.state, reading)
+      : null;
+  // A collection's name, and the line under it, take the room they measure.
+  const [headRoom, setHeadRoom] = useState(HEAD_ROOM);
+  const options = {
+    ...(line ? LINED_GRID_OPTIONS : GRID_OPTIONS),
+    ...(collection ? { paddingTop: headRoom } : {}),
+    ...(p.pageRetryMs === undefined ? {} : { pageRetryMs: p.pageRetryMs }),
+  };
+
+  return (
+    <>
+      {/* Before the grid, so a screen reader meets the line before the cards it describes. */}
+      {collection ? (
+        <CollectionHead
+          key={collection.id}
+          c={collection}
+          collections={p.collections}
+          total={status.state === "ready" && !error ? status.total : null}
+          narrowed={narrowed(at)}
+          markOf={search.props.markOf}
+          onOpen={(c) => {
+            at.go({ view: collectionView(c.id) });
+            // The link pressed goes with the page it was on.
+            requestAnimationFrame(() => grid.current?.focus());
+          }}
+          area={area}
+          onRoom={setHeadRoom}
+        >
+          {agentLine ? (
+            <CollectionLineContent
+              line={agentLine}
+              only={
+                agentLine.batch !== undefined && batchOf(search.chips) === agentLine.batch.batchId
+              }
+              onShowOnly={(batch) => {
+                // The button goes with the chip: focus goes to the grid, as after Undo.
+                if (document.activeElement?.closest(".sq-shell-view-line")) p.focusGrid();
+                search.add(batch);
+              }}
+            />
+          ) : null}
+        </CollectionHead>
+      ) : line && lineShown ? (
+        <ViewLine
+          key={view}
+          text={line}
+          area={area}
+          action={
+            inTrash && p.trashCount > 0 ? (
+              <Button
+                variant="neutral"
+                size="sm"
+                onKeyDown={onlyFirstReturn}
+                onClick={(e) => p.onEmptyTrash(e.currentTarget)}
+              >
+                Empty Trash…
+              </Button>
+            ) : undefined
+          }
+        />
+      ) : null}
+      <MasonryGrid<ItemID, Item>
+        // A new grid for each form of what stands over it, and for each swap of the samples.
+        key={`${collection ? "headed" : line ? "lined" : "plain"}:${p.generation}`}
+        ref={grid}
+        className="sq-shell-grid"
+        source={rows.source}
+        columns={p.columns}
+        options={options}
+        imageOf={imageOf}
+        labelOf={labelOf}
+        wordsOf={wordsOf}
+        onImageFailed={onImageFailed}
+        missingOf={missing.size > 0 ? isMissing : undefined}
+        missingIcon={MISSING_MARK}
+        // A text search may show a picture-text chip at rest on a missing picture's plain card.
+        plainHeight={plainHeight(size, inTrash || words !== "")}
+        {...(inTrash
+          ? {
+              captionOf: trashCaption,
+              captionIcon: CLOCK,
+              captionLeadOf: trashedByOf,
+              captionLeadIcon: AGENT,
+            }
+          : {})}
+        noteOf={notes.noteOf}
+        onVisibleIds={notes.onVisibleIds}
+        aria-label={collectionOf(view) ? "Collection" : "Library"}
+        onProgress={rows.onProgress}
+        onLoaded={p.onLoaded}
+        onError={rows.onError}
+        onSelectionChange={p.selection.onChange}
+        onOpen={p.onOpen}
+        // Dragging is offered in every view but the Trash (an item is restored first).
+        {...(inTrash ? {} : { onItemDragStart: p.onDragStart })}
+      />
+      {likeLine ? <LikeEndLine end={likeLine} area={area} onMore={at.setLikeLimit} /> : null}
+      {error ? (
+        <ErrorState {...remedies} message={errorText(error)} />
+      ) : waitingForRows(status) ? (
+        <LoadingState />
+      ) : status.state !== "loading" && status.total === 0 ? (
+        <Nothing view={at} rows={rows} grid={grid} collection={collection} start={p.start} />
+      ) : null}
+    </>
+  );
+}
+
+/** What shows in place of the cards where the view holds none, with the way out of a search. */
+function Nothing({
+  view: at,
+  rows,
+  grid,
+  collection,
+  start,
+}: Pick<LibraryPageProps, "view" | "rows" | "grid" | "collection" | "start">): ReactElement | null {
+  const { view, search, go } = at;
+  const { text, kinds, chips } = search;
+  // The picture is still being read: no rows yet is not "No results". The line at the end stands
+  // alone, and the rows are asked again once it has been read.
+  if (at.like && rows.likeAnswer?.state === "pending") return null;
+  // The change, then the focus on the grid that replaces the button.
+  const thenGrid = (change: () => void) => () => {
+    change();
+    requestAnimationFrame(() => grid.current?.focus());
+  };
+  const allKinds = thenGrid(() => search.setKinds([]));
+  switch (whichEmpty({ searching: !!text || chips.length > 0, kinds: kinds.length > 0 })) {
+    case "no-results":
+      return (
+        <NoResults
+          text={text}
+          unreadColor={unreadColor(text, search.props.catalog)}
+          // The kinds keep their own way out.
+          onClear={() => go({ search: { ...NO_SEARCH, kinds } })}
+          onShowAllKinds={kinds.length > 0 ? allKinds : undefined}
+        />
+      );
+    case "no-kinds":
+      return (
+        <NoKindResults
+          title={noKindsTitle(kinds, placeName(view, fullName(collection ?? { name: "" })))}
+          onShowAll={allKinds}
+          onSearchLibrary={
+            view === "all" || tagOf(view) ? undefined : thenGrid(() => go({ view: "all" }))
+          }
+        />
+      );
+    case "empty": {
+      const kind = collectionOf(view) ? "collection" : tagOf(view) ? "tag" : (view as FixedView);
+      return <EmptyState view={kind} ways={kind === "all" ? start : undefined} />;
+    }
+  }
+}

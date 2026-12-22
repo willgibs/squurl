@@ -1,0 +1,141 @@
+// The window's keys. Two listeners: one that takes a key before the grid sees it (the stage, Quick
+// Look), and one for what nothing else took. A page over the window has its keys asked for in the
+// first, as the stage has.
+import type { Item, ItemID } from "@squurl/api/types";
+import { modalOpen } from "@squurl/ui";
+import { type RefObject, useEffect, useEffectEvent } from "react";
+import type { GridHandle } from "../grid/index.ts";
+import { isMeta, isTextField, take } from "./keys.ts";
+import { stageKey } from "./stageKeys.ts";
+import type { FileCommands } from "./useFileCommands.ts";
+import type { InspectorPlacing } from "./useInspectorPlace.ts";
+import type { LibraryView } from "./useLibraryView.ts";
+import type { GridSelection } from "./useSelection.ts";
+import type { Stage } from "./useStage.ts";
+import { MODES } from "./views.ts";
+
+export function useShellKeys(o: {
+  view: LibraryView;
+  stage: Stage;
+  inspector: InspectorPlacing;
+  /** Whether the focused control was reached by keyboard (useInputKind.ts). */
+  focusByKey: RefObject<boolean>;
+  grid: RefObject<GridHandle<ItemID, Item> | null>;
+  selection: GridSelection;
+  fileCommands: FileCommands;
+  /** No library is open: only what is over the window has keys. */
+  closed: boolean;
+  newCollection(): void;
+  /** Goes to the library with the focus in its search field. */
+  searchLibrary(): void;
+  undoLatest(): void;
+  /** Moves the selection to the Trash. */
+  trash(): void;
+}): void {
+  const { view, stage, grid, selection, fileCommands } = o;
+
+  const onCapture = useEffectEvent((e: KeyboardEvent) => {
+    if (modalOpen()) return;
+    if (stage.id !== null) {
+      stageKey(e, { stage, inspector: o.inspector, focusByKey: o.focusByKey });
+      return;
+    }
+    // Space in the grid is Quick Look where the host has it; Return still opens the save.
+    const inGrid = (e.target as HTMLElement).closest?.(".sq-grid");
+    if (e.key === " " && inGrid && fileCommands.toggleQuickLook) {
+      take(e);
+      fileCommands.toggleQuickLook();
+    }
+  });
+
+  const onKey = useEffectEvent((e: KeyboardEvent) => {
+    if (e.defaultPrevented || modalOpen() || o.closed) return;
+    // Control and Command together are the Mac's own keys (⌃⌘F is full screen), or the rail's.
+    if (e.metaKey && e.ctrlKey) return;
+    const t = e.target as HTMLElement;
+    const key = e.key.toLowerCase();
+    const meta = isMeta(e);
+    const plainMeta = meta && !e.shiftKey && !e.altKey;
+    if (plainMeta && ["1", "2", "3"].includes(e.key)) {
+      // While the stage is open these keys are its own (zoom), never the modes behind.
+      const mode = MODES[Number(e.key) - 1];
+      if (stage.id === null && mode) view.go({ mode: mode.id });
+      e.preventDefault();
+      return;
+    }
+    if (plainMeta && key === "n") {
+      // Not from inside a dialog or a menu: the new card would open behind it.
+      if (!t.closest?.("[role='menu'], [role='dialog']")) o.newCollection();
+      e.preventDefault();
+      return;
+    }
+    if (meta && !e.shiftKey && key === "f") {
+      o.searchLibrary();
+      e.preventDefault();
+      return;
+    }
+    if (isTextField(t)) return;
+    // The stage is a dialog too, but the window's own: Cmd+Z still undoes there.
+    if (t.closest?.("[role='menu'], [role='dialog']:not(.sq-morph)")) {
+      // Inside a menu or a popover the keys that act on saves do nothing, and are taken so the
+      // menu bar's Undo, Select All and Move to Trash do not act behind it either. A key a menu's
+      // row shows has already run that row (MenuContent) and arrives taken.
+      const onSaves =
+        (plainMeta && key === "z") ||
+        (meta && !e.shiftKey && key === "a") ||
+        (meta && (e.key === "Backspace" || e.key === "Delete"));
+      if (onSaves) e.preventDefault();
+      return;
+    }
+    // Always taken outside text fields, so the menu's Undo never reaches WebKit's text undo for a
+    // field that no longer has focus. There is no redo command in the contract yet.
+    if (plainMeta && key === "z") {
+      e.preventDefault();
+      o.undoLatest();
+      return;
+    }
+    if (view.mode !== "library") return;
+    const some = selection.count > 0;
+    if (meta && !e.shiftKey && key === "a") {
+      grid.current?.controller.selectAll();
+      e.preventDefault();
+    } else if (
+      plainMeta &&
+      key === "c" &&
+      fileCommands.copy &&
+      some &&
+      stage.id === null &&
+      (document.getSelection()?.toString() ?? "") === ""
+    ) {
+      // Taken, so the menu bar's Copy is not sent too. A selection with no file copies nothing and
+      // says nothing.
+      e.preventDefault();
+      fileCommands.copy();
+    } else if ((e.key === "Backspace" || e.key === "Delete") && some && view.view !== "trash") {
+      o.trash();
+      e.preventDefault();
+    } else if (e.key === "Escape" && some) {
+      selection.clear();
+      e.preventDefault();
+    } else if (
+      !meta &&
+      ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.key) &&
+      !t.closest?.("[role='toolbar'], nav")
+    ) {
+      // Arrows from outside the grid start in the grid.
+      grid.current?.focus();
+      if (grid.current?.controller.key(e)) e.preventDefault();
+    }
+  });
+
+  useEffect(() => {
+    const capture = (e: KeyboardEvent) => onCapture(e);
+    const bubble = (e: KeyboardEvent) => onKey(e);
+    window.addEventListener("keydown", capture, { capture: true });
+    window.addEventListener("keydown", bubble);
+    return () => {
+      window.removeEventListener("keydown", capture, { capture: true });
+      window.removeEventListener("keydown", bubble);
+    };
+  }, []);
+}

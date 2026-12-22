@@ -1,7 +1,6 @@
-// The grid's empty, loading, no-results and error states, the placeholder screens, and a view's
-// line under the toolbar.
-// DERIVED: the states before board R11-2 are not drawn; they use the quietest form the system
-// allows (title type, secondary text, a neutral button), centred in the grid area.
+// The grid's empty, loading, no-results and error states, and a view's line under the toolbar. They
+// use the quietest form the system allows (title type, secondary text, a neutral button), centered
+// in the grid area.
 import { AgentMark, BrandMark, Button, Dialog, DialogClose, DialogContent, Icon } from "@squurl/ui";
 import { Globe, Image as ImageIcon } from "lucide-react";
 import {
@@ -46,23 +45,23 @@ const EMPTY: Record<FixedView | "collection" | "tag", { title: string; text: str
     title: "Nothing is hidden",
     text: "Hidden items stay out of the library until you unhide them.",
   },
-  // Board R11-1 w7: the built title; the line says how long items wait.
+  // The line says how long items wait.
   trash: { title: "The Trash is empty", text: TRASH_EMPTY_TEXT },
   collection: {
     title: "This collection is empty",
     text: "Select items and choose Add to Collection.",
   },
-  // DERIVED: a tag view (from the command palette) whose items have all gone.
+  // A tag view (from the command palette) whose items have all gone.
   tag: { title: "Nothing has this tag", text: "Items you tag show here." },
 };
 
-/** The empty library's three ways in (board R14-2 w1). */
+/** The empty library's three ways in. */
 export interface StartWays {
   /** Settings on Browser. */
   onBrowser(): void;
   /** Settings on Agents. */
   onAgents(): void;
-  /** Opens the sample library; absent where it cannot open (decision 2). */
+  /** Opens the sample library; absent where it cannot open. */
   onSamples?: (() => void) | undefined;
 }
 
@@ -71,7 +70,7 @@ export function EmptyState({
   ways,
 }: {
   view: FixedView | "collection" | "tag";
-  /** All's start (round 14, R14-2 A): given, All shows it in place of its built empty state. */
+  /** All's start: given, All shows it in place of its plain empty state. */
   ways?: StartWays | undefined;
 }): ReactElement {
   if (view === "all" && ways) return <StartLibrary {...ways} />;
@@ -84,8 +83,8 @@ export function EmptyState({
 }
 
 /**
- * Board R14-2 w1: the empty library's quiet start, Squurl's mark, the line and the ways in.
- * The buttons stack, each 200 wide, when their row does not fit the grid area (round 15).
+ * The empty library's quiet start: Squurl's mark, the line and the ways in. The buttons stack, each
+ * 200 wide, when their row does not fit the grid area.
  */
 function StartLibrary({ onBrowser, onAgents, onSamples }: StartWays): ReactElement {
   const row = useRef<HTMLDivElement>(null);
@@ -173,7 +172,7 @@ export function NoResults({
   /** The words end in a `color:` that is no color (`unreadColor`): the line says what works. */
   unreadColor?: string | null | undefined;
   onClear(): void;
-  /** Kinds are chosen too: a second way out (board R11-2, as chosen). */
+  /** Kinds are chosen too: a second way out. */
   onShowAllKinds?: (() => void) | undefined;
 }): ReactElement {
   const clear = (
@@ -183,7 +182,7 @@ export function NoResults({
   );
   return (
     <Message
-      // Chips and no words: the built title without its quoted words (round 11, board 3).
+      // Chips and no words: there are none to quote.
       title={text ? `No results for “${text}”` : "No results"}
       role="status"
       action={
@@ -205,8 +204,8 @@ export function NoResults({
 }
 
 /**
- * Board R11-2, w7: nothing of the chosen kinds in this view, and both ways out. In All there is
- * no whole library to look in, so neither that button nor the line that offers it.
+ * Nothing of the chosen kinds in this view, and both ways out. In All there is no whole library to
+ * look in, so neither that button nor the line that offers it.
  */
 export function NoKindResults({
   title,
@@ -240,10 +239,10 @@ export function NoKindResults({
 }
 
 /**
- * The line under the toolbar that says what a view holds (board R11-2, w3), with an action at its
- * right when the view has one (the Trash's Empty Trash…, board R11-1 w1). It sits in the grid's
- * top inset and moves with the grid's scroll, so the cards never run under its words; focus on
- * its action scrolls the grid back to the top, so the action is never focused out of sight.
+ * The line under the toolbar that says what a view holds, with an action at its right when the view
+ * has one (the Trash's Empty Trash…). It sits in the grid's top inset and moves with the grid's
+ * scroll, so the cards never run under its words; focus on its action scrolls the grid back to the
+ * top, so the action is never focused out of sight.
  */
 export function ViewLine({
   text,
@@ -275,22 +274,24 @@ export interface OfferedCopy {
 const copyLoss = (when: string) =>
   `Items added and changes made after ${when} will not be in the library. Their files stay in the library’s folder, and the damaged library is kept.`;
 
-export function ErrorState({
-  message,
-  onRetry,
-  retrying = false,
-  onReveal,
-  copy,
-}: {
+export interface ErrorStateProps {
   message: string;
   onRetry(): void;
   /** "Try Again" is starting the app again: busy, and it asks nothing more. */
   retrying?: boolean | undefined;
   /** "Show in Finder": the library's place (a library that did not open, when something is there). */
   onReveal?: (() => void) | undefined;
-  /** Only when the database is damaged and a copy passes the check (lane SN1). */
+  /** Only when the database is damaged and a copy passes the check. */
   copy?: OfferedCopy | undefined;
-}): ReactElement {
+}
+
+export function ErrorState({
+  message,
+  onRetry,
+  retrying = false,
+  onReveal,
+  copy,
+}: ErrorStateProps): ReactElement {
   const [asking, setAsking] = useState(false);
   const retry = (
     <Button
