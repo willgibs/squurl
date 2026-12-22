@@ -204,7 +204,8 @@ for (const [story, what] of [
       await expect.poll(count).toBe(i + 1);
       await page.keyboard.press("Escape");
       await page.mouse.up();
-      await page.waitForTimeout(350);
+      // It glides back; the next one starts from rest.
+      await page.waitForTimeout(900);
     }
     await read("first pointer move to moved picture");
     await page.keyboard.down("Control");

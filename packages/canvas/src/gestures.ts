@@ -37,31 +37,29 @@ import { count, type Gesture, type Input, SNAP_PX, type Stage, step } from "./st
 
 /** Eases out the last few px a stop adds, so a thing is drawn to it rather than jumps. */
 class Magnet {
-  #x = 0;
-  #y = 0;
+  readonly #still: boolean;
+  /** The correction the stop asked for last. */
+  #to: Point = { x: 0, y: 0 };
+  /** What is left of the way there. */
   #rest: Point = { x: 0, y: 0 };
   #at = 0;
-  readonly still: boolean;
   constructor(still: boolean) {
-    this.still = still;
+    this.#still = still;
   }
-  /** How far from the stop the thing is drawn now, given the correction the stop asks for. */
-  toward(dx: number, dy: number): Point {
-    if (this.still) return { x: 0, y: 0 };
+
+  /** How far from the stop the thing is drawn now; nothing at all once that is under `least`. */
+  toward(to: Point, least: number): Point {
     const now = performance.now();
-    const keep = Math.exp(-Math.min(64, now - this.#at) / 22);
+    const keep = this.#still ? 0 : Math.exp(-Math.min(64, now - this.#at) / 22);
+    const x = (this.#rest.x + this.#to.x - to.x) * keep;
+    const y = (this.#rest.y + this.#to.y - to.y) * keep;
+    this.#rest = Math.hypot(x, y) < least ? { x: 0, y: 0 } : { x, y };
+    this.#to = to;
     this.#at = now;
-    this.#rest = {
-      x: (this.#rest.x + this.#x - dx) * keep,
-      y: (this.#rest.y + this.#y - dy) * keep,
-    };
-    this.#x = dx;
-    this.#y = dy;
     return this.#rest;
   }
-  /** Still on its way, within `px` of the board. */
-  moving(px: number): boolean {
-    return Math.abs(this.#rest.x) > px || Math.abs(this.#rest.y) > px;
+  get moving(): boolean {
+    return this.#rest.x !== 0 || this.#rest.y !== 0;
   }
 }
 
@@ -150,7 +148,7 @@ export class MoveGesture implements Gesture {
       snap = this.#snapper.snap(place, SNAP_PX / v.zoom, axes);
     }
     this.#d = { x: dx + snap.dx, y: dy + snap.dy };
-    const rest = this.#magnet.toward(snap.dx, snap.dy);
+    const rest = this.#magnet.toward({ x: snap.dx, y: snap.dy }, 0.2 / v.zoom);
     const frames = new Set(this.#roots.filter((id) => doc.get(id)?.frame));
     const box = { ...place, x: place.x + snap.dx, y: place.y + snap.dy };
     const into = frames.size === this.#roots.length ? undefined : frameUnder(doc, box, frames);
@@ -165,7 +163,7 @@ export class MoveGesture implements Gesture {
   }
 
   get settling(): boolean {
-    return this.#magnet.moving(0.2 / this.#stage.viewport.zoom);
+    return this.#magnet.moving;
   }
 
   commit(): void {
