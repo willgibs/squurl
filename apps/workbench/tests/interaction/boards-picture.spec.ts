@@ -1,0 +1,218 @@
+import { expect, type Page, test } from "@playwright/test";
+import type { BoardID } from "@squurl/api/types";
+import { openStory } from "../helpers/story.ts";
+
+// A board's picture on its way out of the app: the panel shows the picture that comes out, and what
+// it asks of the host. The host here draws nothing (Boards.stories.tsx); the Mac app's own drawing is
+// held by the smoke check and the shell's tests.
+
+const board = (page: Page) => page.locator(".sq-board-page:not([data-leaving])");
+const surface = (page: Page) => board(page).locator(".sq-board-host").getByRole("listbox");
+const button = (page: Page) => board(page).getByRole("button", { name: "Export Picture" });
+const panel = (page: Page) => page.locator(".sq-board-export");
+const picture = (page: Page) => panel(page).locator(".sq-board-export-picture");
+const facts = (page: Page) => panel(page).locator(".sq-board-export-facts");
+const choose = (page: Page, name: string) =>
+  panel(page).getByRole("button", { name, exact: true }).click();
+const asked = (page: Page, what?: string) =>
+  page.evaluate(
+    (what) => (window.__boards?.pictures ?? []).filter((p) => !what || p.what === what),
+    what,
+  );
+const toast = (page: Page) => page.locator(".sq-toast");
+
+async function open(page: Page, story: string): Promise<void> {
+  await openStory(page, `app-boards--${story}`);
+  await expect(surface(page)).toBeFocused();
+  await expect(surface(page)).not.toHaveAttribute("data-moving");
+  await button(page).click();
+  await expect(panel(page)).toBeVisible();
+}
+
+test.beforeEach(({ page }) => page.setViewportSize({ width: 1280, height: 800 }));
+
+test("each choice is seen in the picture, and is what is asked for", async ({ page }) => {
+  await open(page, "open-heap");
+  await expect(facts(page)).toHaveText("PNG, 4,918 × 2,593");
+  const page0 = picture(page).locator(".sq-still");
+  await expect(page0).toHaveAttribute("data-scheme", "light");
+  await expect(page0).toHaveAttribute("data-ground", "board");
+  // Everything on the board is in it, in its own shape.
+  const box = await picture(page).boundingBox();
+  expect((box?.width ?? 0) / (box?.height ?? 1)).toBeCloseTo(4918 / 2593, 1);
+  const things = await surface(page).evaluate((el) => el.getAttribute("aria-label"));
+  expect(things).not.toBeNull();
+  await expect(picture(page).locator(".sq-node")).toHaveCount(23);
+
+  await choose(page, "Dark");
+  await expect(page0).toHaveAttribute("data-scheme", "dark");
+  await choose(page, "3×");
+  await expect(facts(page)).toHaveText("PNG, 7,377 × 3,889");
+  await choose(page, "Cover");
+  await expect(page0).toHaveAttribute("data-ground", "frame");
+  await expect(picture(page).locator(".sq-node")).toHaveCount(5);
+  await expect(facts(page)).toHaveText("PNG, 1,560 × 1,920");
+  await choose(page, "Copy");
+  await expect(panel(page).getByRole("button", { name: "Copied" })).toBeVisible();
+  const [copied] = await asked(page, "copy");
+  expect(copied?.picture).toMatchObject({
+    frameId: "nod_00000000000000000000000001",
+    scale: 3,
+    background: "dark",
+    name: "Cover",
+  });
+  // The panel remembers it while the board is open.
+  await page.keyboard.press("Escape");
+  await expect(panel(page)).toHaveCount(0);
+  await expect(surface(page)).toBeFocused();
+  await button(page).click();
+  await expect(facts(page)).toHaveText("PNG, 1,560 × 1,920");
+  // Whoever closed it needs no picture any more.
+  expect((await asked(page, "ready")).at(-1)?.picture).toBeNull();
+});
+
+test("a frame that is chosen is what the panel begins with", async ({ page }) => {
+  await openStory(page, "app-boards--open-heap");
+  await expect(surface(page)).toBeFocused();
+  await expect(surface(page)).not.toHaveAttribute("data-moving");
+  const title = board(page).locator(".sq-board-host .sq-board__title", { hasText: "Cover" });
+  await title.click();
+  await button(page).click();
+  await expect(panel(page).getByRole("button", { name: "Cover" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+});
+
+test("saving closes the panel, and a save given up leaves it open", async ({ page }) => {
+  await open(page, "open-heap");
+  await page.evaluate(() => {
+    if (window.__boards) window.__boards.drawing = Promise.resolve(false);
+  });
+  await choose(page, "Save…");
+  await expect.poll(async () => (await asked(page, "save")).length).toBe(1);
+  await expect(facts(page)).toHaveText(/^PNG/);
+  await expect(panel(page)).toBeVisible();
+  await page.evaluate(() => {
+    if (window.__boards) delete window.__boards.drawing;
+  });
+  await choose(page, "Save…");
+  await expect(panel(page)).toHaveCount(0);
+  await expect(toast(page)).toContainText("Saved the picture");
+});
+
+test("while it is made the panel says so and asks for nothing twice; what went wrong is said", async ({
+  page,
+}) => {
+  await open(page, "open-heap");
+  await page.evaluate(() => {
+    if (!window.__boards) return;
+    window.__boards.drawing = new Promise((_, fail) => {
+      (window as unknown as { fail(e: Error): void }).fail = fail;
+    });
+  });
+  await choose(page, "Copy");
+  await expect(facts(page)).toHaveText("Making the picture…");
+  await choose(page, "Copy");
+  await choose(page, "Save…");
+  await page.evaluate(() =>
+    (window as unknown as { fail(e: Error): void }).fail(new Error("the board took too long")),
+  );
+  await expect(facts(page)).toHaveText(/^PNG/);
+  await expect(toast(page)).toContainText("Could not copy the picture: the board took too long");
+  expect((await asked(page)).filter((a) => a.what === "copy" || a.what === "save")).toHaveLength(1);
+});
+
+test("the picture is made ahead under the pointer, once for each board as it is", async ({
+  page,
+}) => {
+  await open(page, "open-heap");
+  const box = await picture(page).boundingBox();
+  if (!box) throw new Error("no picture");
+  await page.mouse.move(box.x + 40, box.y + 40);
+  await expect.poll(async () => (await asked(page, "ready")).length).toBe(1);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 42, box.y + 40);
+  expect(await asked(page, "dragOut")).toHaveLength(0);
+  await page.mouse.move(box.x + 60, box.y + 52, { steps: 3 });
+  await expect.poll(async () => (await asked(page, "dragOut")).length).toBe(1);
+  await page.mouse.up();
+  const [ready, dragged] = [await asked(page, "ready"), await asked(page, "dragOut")];
+  expect(dragged[0]?.picture).toEqual(ready[0]?.picture);
+
+  // Someone else moves a thing: the picture that was made is of another board.
+  const height = await facts(page).innerText();
+  await page.evaluate(async () => {
+    const m = window.__boards;
+    if (!m) return;
+    const { boards } = await m.client.call("boards.list", {});
+    const id = boards.find((b) => b.name === "A")?.id as BoardID;
+    await m.agent.call("boards.applyOps", {
+      id,
+      ops: [{ op: "add", node: { x: 0, y: 1500, w: 60, h: 60, color: { color: "#407396" } } }],
+    });
+  });
+  await expect(facts(page)).not.toHaveText(height);
+  await expect(picture(page).locator(".sq-node")).toHaveCount(24);
+  await expect.poll(async () => (await asked(page, "ready")).length).toBe(2);
+  expect((await asked(page, "ready"))[1]?.picture?.version).not.toBe(ready[0]?.picture?.version);
+});
+
+test("a missing file is said once, and only where it is in the picture", async ({ page }) => {
+  await open(page, "open-lost");
+  await expect(facts(page)).toContainText("1 file is missing");
+});
+
+test("many frames are chosen from a menu, those without a title by a number", async ({ page }) => {
+  await open(page, "open-frames");
+  const of = panel(page).getByRole("button", { name: "Picture of Whole Board" });
+  await of.click();
+  const menu = page.getByRole("menu", { name: "Picture of" });
+  await expect(menu.getByRole("menuitemradio")).toHaveCount(7);
+  await expect(menu.getByRole("menuitemradio", { name: "Whole Board" })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+  await menu.getByRole("menuitemradio", { name: "Frame 5" }).click();
+  await expect(panel(page)).toBeVisible();
+  await expect(panel(page).getByRole("button", { name: "Picture of Frame 5" })).toBeVisible();
+  await choose(page, "Copy");
+  expect((await asked(page, "copy"))[0]?.picture?.name).toBe("A Frame 5");
+});
+
+test("a very wide board and a very tall one keep the panel's shape", async ({ page }) => {
+  for (const story of ["open-wide", "open-tall"]) {
+    await open(page, story);
+    const [shown, all] = [await picture(page).boundingBox(), await panel(page).boundingBox()];
+    expect(shown?.width ?? 0).toBeLessThanOrEqual(320);
+    expect(shown?.height ?? 0).toBeLessThanOrEqual(240);
+    expect((all?.y ?? 0) + (all?.height ?? 0)).toBeLessThan(800);
+    // Past the longest side there is nothing larger to ask for.
+    await expect(panel(page).getByRole("button", { name: "3×" })).toBeDisabled();
+  }
+});
+
+test("the panel is worked with the keyboard alone", async ({ page }) => {
+  await openStory(page, "app-boards--open-heap");
+  await expect(surface(page)).toBeFocused();
+  await button(page).focus();
+  await page.keyboard.press("Enter");
+  await expect(panel(page)).toBeVisible();
+  const dark = panel(page).getByRole("button", { name: "Dark" });
+  await dark.focus();
+  await page.keyboard.press("Enter");
+  await expect(dark).toHaveAttribute("aria-pressed", "true");
+  const copy = panel(page).getByRole("button", { name: "Copy" });
+  await copy.focus();
+  await page.keyboard.press("Enter");
+  await expect.poll(async () => (await asked(page, "copy")).length).toBe(1);
+  await page.keyboard.press("Escape");
+  await expect(panel(page)).toHaveCount(0);
+  await expect(board(page)).toBeVisible();
+});
+
+test("where nothing can be handed out there is no button for it", async ({ page }) => {
+  await openStory(page, "app-boards--open");
+  await expect(surface(page)).toBeFocused();
+  await expect(button(page)).toHaveCount(0);
+});

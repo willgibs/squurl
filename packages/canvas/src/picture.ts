@@ -4,6 +4,7 @@
  */
 
 import type { DrawItem } from "./faces.ts";
+import { FAR, FarLayer } from "./far.ts";
 import { fitBox, type Insets, type Size, union, type Viewport } from "./geometry.ts";
 import { BoardDoc, type BoardItem, type BoardNode } from "./model.ts";
 import { drawnBox, NodeLayer } from "./nodes.ts";
@@ -21,7 +22,16 @@ export interface BoardPictureOptions {
   viewport?: Viewport;
   /** Pixels in the picture for one of the page's px, where it becomes one (`still`). */
   density?: number;
+  /**
+   * For a picture of many things that is shown small: they are drawn on one canvas, as a board seen
+   * from far is (far.ts), from the addresses of their smallest pictures. `shown` is the size it is
+   * seen at, for one of its own.
+   */
+  far?: { small(item: BoardItem): string | null; shown: number };
 }
+
+/** The most texts of a picture shown small: past it only the largest, the rest being mere lines. */
+const WORDS_MOST = 200;
 
 const NOTHING = new Set<never>();
 const ROOM: Insets = { top: 16, right: 16, bottom: 16, left: 16 };
@@ -40,6 +50,9 @@ export class BoardPicture {
   readonly #layer: NodeLayer;
   readonly #labels = new Labels();
   readonly #opts: BoardPictureOptions;
+  readonly #far: FarLayer | null;
+  /** All that is in the picture, and what of it is elements. */
+  #all = new BoardDoc();
   #doc = new BoardDoc();
   #size: Size;
 
@@ -58,12 +71,18 @@ export class BoardPicture {
       measured: () => {},
       density: opts.density,
     });
-    this.root.append(this.#layer.world, this.#labels.root);
+    this.#far = opts.far ? new FarLayer(opts.far.small, () => this.#drawFar()) : null;
+    this.root.append(
+      ...(this.#far ? [this.#far.canvas] : []),
+      this.#layer.world,
+      this.#labels.root,
+    );
     host.append(this.root);
   }
 
   show(nodes: Iterable<BoardNode>, items: Iterable<BoardItem>): void {
-    this.#doc = BoardDoc.of(nodes, items);
+    this.#all = BoardDoc.of(nodes, items);
+    this.#doc = this.#isFar ? largestWords(this.#all) : this.#all;
     this.#draw();
   }
   resize(size: Size): void {
@@ -71,10 +90,39 @@ export class BoardPicture {
     this.#draw();
   }
 
+  /** Colors are read from the page's tokens: again once the picture stands on another ground. */
+  refresh(): void {
+    this.#far?.refresh();
+    this.#drawFar();
+  }
+
+  get #isFar(): boolean {
+    return this.#far !== null && this.#all.nodes.size > FAR;
+  }
+
+  get #viewport(): Viewport {
+    const { viewport, insets } = this.#opts;
+    return viewport ?? pictureViewport(this.#all.nodes.values(), this.#size, insets);
+  }
+
+  #drawFar(): void {
+    if (!this.#far || !this.#opts.far || !this.#isFar) return;
+    const { shown } = this.#opts.far;
+    const { x, y, zoom } = this.#viewport;
+    this.#far.draw({
+      doc: this.#all,
+      viewport: { x: x * shown, y: y * shown, zoom: zoom * shown },
+      size: { w: this.#size.w * shown, h: this.#size.h * shown },
+      seen: (n) => n,
+      still: true,
+      rings: null,
+    });
+  }
+
   #draw(): void {
+    this.#drawFar();
     const doc = this.#doc;
-    const viewport =
-      this.#opts.viewport ?? pictureViewport(doc.nodes.values(), this.#size, this.#opts.insets);
+    const viewport = this.#viewport;
     const { x, y, zoom } = viewport;
     this.#layer.world.style.transform = `translate(${x}px, ${y}px) scale(${zoom})`;
     const scene = { doc, viewport, size: this.#size, selection: NOTHING, lift: null };
@@ -111,7 +159,14 @@ export class BoardPicture {
   }
 
   destroy(): void {
+    this.#far?.hide();
     this.#layer.destroy();
     this.root.remove();
   }
+}
+
+function largestWords(doc: BoardDoc): BoardDoc {
+  const words = [...doc.nodes.values()].filter((n) => n.text);
+  if (words.length > WORDS_MOST) words.sort((a, b) => b.w * b.h - a.w * a.h);
+  return BoardDoc.of(words.slice(0, WORDS_MOST));
 }

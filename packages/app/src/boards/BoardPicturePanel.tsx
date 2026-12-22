@@ -9,7 +9,6 @@ import {
   Icon,
   Menu,
   MenuContent,
-  MenuItem,
   MenuTrigger,
   PopoverContent,
   SegmentedControl,
@@ -31,6 +30,7 @@ import type { BoardPictureOut, BoardPictureWanted } from "../host.ts";
 import { useEvent } from "../shell/hooks.ts";
 import { errorText } from "../shell/messages.ts";
 import type { Toast } from "../shell/useUndoLog.ts";
+import { Choice } from "./BarParts.tsx";
 import type { BoardDrawing } from "./draw.tsx";
 import { itemsAtRest, setGround } from "./still.ts";
 import { type FrameChoice, frameChoices, pictureSizes } from "./stillChoices.ts";
@@ -38,6 +38,8 @@ import { missingInPicture, pictureSize } from "./words.ts";
 
 /** The most room the small picture takes. */
 const ROOM = { w: 320, h: 240 };
+/** Its place is never lower than this (boards.css). */
+const LEAST = 96;
 /** A pointer resting here this long wants something: the file is drawn ahead of it. */
 const NEAR_MS = 150;
 const DRAG_PX = 4;
@@ -280,13 +282,13 @@ function FramePicker(p: {
         }
       />
       <MenuContent align="end" label="Picture of" className="sq-board-export-frames">
-        <MenuItem checked={value === null} onClick={() => onPick(null)}>
+        <Choice on={value === null} onClick={() => onPick(null)}>
           Whole Board
-        </MenuItem>
+        </Choice>
         {frames.map((f) => (
-          <MenuItem key={f.id} checked={f.id === value?.id} onClick={() => onPick(f)}>
+          <Choice key={f.id} on={f.id === value?.id} onClick={() => onPick(f)}>
             {f.title}
-          </MenuItem>
+          </Choice>
         ))}
       </MenuContent>
     </Menu>
@@ -310,9 +312,7 @@ function SmallPicture(p: {
   const w = still.width / still.density;
   const h = still.height / still.density;
   const shrink = Math.min(1, ROOM.w / w, ROOM.h / h);
-  useLayoutEffect(() => {
-    if (page.current) setGround(page.current, background, frame);
-  }, [background, frame]);
+  const drawn = useRef<BoardPicture | null>(null);
   useLayoutEffect(() => {
     const el = page.current;
     if (!el) return;
@@ -323,10 +323,16 @@ function SmallPicture(p: {
       // Files good for what is seen of them here, not for what the file is drawn from.
       density: shrink * (window.devicePixelRatio || 1),
       words: true,
+      far: { small: drawing.small, shown: shrink },
     });
+    drawn.current = picture;
     picture.show(still.nodes, items);
     return () => picture.destroy();
   }, [still, items, drawing, shrink]);
+  useLayoutEffect(() => {
+    if (page.current) setGround(page.current, background, frame);
+    drawn.current?.refresh();
+  }, [background, frame]);
 
   const press = useRef<{ x: number; y: number } | null>(null);
   const letGo = () => {
@@ -346,7 +352,7 @@ function SmallPicture(p: {
         aria-label={p.label}
         className="sq-board-export-picture"
         data-bare={background === "none" || undefined}
-        data-frame={frame || undefined}
+        data-page={frame || w * shrink < ROOM.w || h * shrink < LEAST || undefined}
         data-held={p.held || undefined}
         style={{ width: w * shrink, height: h * shrink }}
         onPointerEnter={() => p.onNear(true)}

@@ -101,28 +101,19 @@ import Testing
         #expect(files(h.core).isEmpty)
     }
 
-    /// The core has stopped and its store is still open, as between the two in `LibraryHost.close`.
-    @Test func nothingIsLeftWhenABoardIsAskedForAsTheLibraryCloses() async throws {
+    /// The core has stopped and its store is still open, as between the two in `LibraryHost.close`:
+    /// no picture is begun, since nobody would take it away.
+    @Test func noBoardIsDrawnOnceTheLibraryCloses() async throws {
         let h = try Harness()
-        let artist = SlowArtist()
+        let artist = BoardPictureTests.Artist()
         h.core.draws(with: artist)
         try await h.core.start()
         let app = try await h.session()
         let agent = try await h.session(.agent, scopes: [.read])
         let id = try await board(app)
         await h.core.stop()
-        let request = Data(
-            #"{"v":1,"id":"p","command":"boards.picture","params":{"id":"\#(id)"}}"#.utf8)
-        let asked = Task { await agent.handle(request) }
-        var begun = artist.begun.stream.makeAsyncIterator()
-        _ = try #require(await begun.next())
-        try await h.core.store.close()
-        artist.go.continuation.yield()
-        let reply = Reply(
-            json: try JSONSerialization.jsonObject(with: await asked.value) as? [String: Any] ?? [:]
-        )
-        #expect(!reply.ok, "\(reply.json)")
-        #expect(files(h.core).isEmpty, "left after the library closed: \(files(h.core))")
+        #expect(try await !agent.send("boards.picture", ["id": id]).ok)
+        #expect(artist.asked.withLock { $0.isEmpty } && files(h.core).isEmpty)
     }
 
     /// A read that cannot be recorded is refused, never answered; its picture is no one's then.

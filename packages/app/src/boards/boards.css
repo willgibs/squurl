@@ -341,8 +341,8 @@
   touch-action: none;
   transition: opacity var(--sq-dur-select) var(--sq-ease-standard);
 }
-/* A page is seen to its corners. */
-.sq-board-export-picture[data-frame] {
+/* A frame alone is a page and is seen to its corners, and so is what does not fill its place. */
+.sq-board-export-picture[data-page] {
   border-radius: 2px;
 }
 .sq-board-export-picture[data-held] {
@@ -350,9 +350,15 @@
 }
 /* Nothing behind it: the squares that say so, light in both appearances as the ink on them is. */
 .sq-board-export-picture[data-bare] {
+  --sq-square: var(--sq-ref-grey-100);
   background:
-    repeating-conic-gradient(var(--sq-ref-grey-100) 0 25%, var(--sq-ref-white) 0 50%) 0 0 / 16px
-    16px;
+    conic-gradient(
+      var(--sq-square) 25%,
+      var(--sq-ref-white) 0 50%,
+      var(--sq-square) 0 75%,
+      var(--sq-ref-white) 0
+    )
+    0 0 / 16px 16px;
 }
 .sq-board-export-picture > .sq-still {
   transform-origin: 0 0;

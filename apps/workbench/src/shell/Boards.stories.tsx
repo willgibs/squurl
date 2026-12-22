@@ -213,6 +213,8 @@ function BoardsStory({
         ? {
             intake: { drop: carried, paste: carried, choose: async () => ({ paths: [] }) },
             boardPicture: standInPicture,
+            // Which files are missing is asked only where files can be shown.
+            ...(lost > 0 ? { reveal: async () => {} } : {}),
           }
         : {}),
     };
@@ -284,6 +286,7 @@ export const OpenNearlyFull: Story = {
   args: {
     open: "Poster wall",
     initial: page,
+    mac: true,
     prepare: async (client, boards) => {
       const id = boards.find((b) => b.name === "Poster wall")?.id as BoardID;
       const { nodes } = await client.call("boards.get", { id });
