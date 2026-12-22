@@ -122,7 +122,7 @@ final class BoardPictureFiles: Sendable {
             guard !Task.isCancelled else { return }
             self?.remove(file)
         }
-        let old = there.withLock { there in
+        let old = there.withLock { there -> [(file: URL, end: Task<Void, Never>)] in
             there.append((file, end))
             let over = there.prefix(max(0, there.count - Self.most))
             there.removeFirst(over.count)
@@ -139,7 +139,7 @@ final class BoardPictureFiles: Sendable {
     }
 
     func remove(_ file: URL) {
-        let end = there.withLock { there in
+        let end = there.withLock { there -> Task<Void, Never>? in
             there.firstIndex { $0.file == file }.map { there.remove(at: $0).end }
         }
         end?.cancel()
@@ -149,10 +149,11 @@ final class BoardPictureFiles: Sendable {
     /// Everything goes: when the library opens (what a crash left) and when it closes.
     func removeAll(closing: Bool) {
         closed.withLock { $0 = closing }
-        for (_, end) in there.withLock({ there in
+        let all = there.withLock { there -> [(file: URL, end: Task<Void, Never>)] in
             defer { there = [] }
             return there
-        }) { end.cancel() }
+        }
+        for one in all { one.end.cancel() }
         package.removeTemporary("pictures")
     }
 
@@ -225,7 +226,7 @@ extension Core {
     private static func letters(_ nodes: [API.BoardNode], _ records: [ItemRecord]) -> Int {
         let notes = Dictionary(
             records.map { ($0.id, min(4000, $0.note?.utf16.count ?? 0)) }, uniquingKeysWith: max)
-        return nodes.reduce(0) { sum, node in
+        return nodes.reduce(0) { sum, node -> Int in
             if let text = node.text { return sum + text.text.utf16.count }
             guard let id = node.item?.itemId, let note = notes[id] else { return sum }
             return sum + min(note, Int(node.w * node.h / 100))
