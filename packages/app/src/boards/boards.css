@@ -297,7 +297,10 @@
 }
 .sq-board-zoom {
   right: 100px;
-  transition: right var(--sq-dur-image-fade) var(--sq-ease-standard);
+  /* Its own list takes the place of the one above, so the fade is in it too. */
+  transition:
+    opacity var(--sq-dur-image-fade) var(--sq-ease-standard),
+    right var(--sq-dur-image-fade) var(--sq-ease-standard);
 }
 .sq-board-add {
   right: 12px;

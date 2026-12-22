@@ -65,6 +65,33 @@ test("one call is played under the agent's hand while the capsule says who arran
   await expect(capsule(page)).toHaveCount(0, { timeout: 15_000 });
 });
 
+test("the controls leave together, and only the capsule stays", async ({ page }) => {
+  await open(page);
+  await page.mouse.move(640, 500);
+  await arrange(page, "grid");
+  await expect(capsule(page)).toBeVisible();
+  // From the first frame in which one of them fades to the last.
+  const seen = await controls(page).evaluate(async (el) => {
+    const of = (s: string) => {
+      const c = el.querySelector(s);
+      return c ? Number(getComputedStyle(c).opacity) : -1;
+    };
+    const frames: number[][] = [];
+    const end = performance.now() + 8000;
+    while (performance.now() < end) {
+      await new Promise((r) => requestAnimationFrame(r));
+      const now = [".sq-board-name", ".sq-board-zoom", ".sq-board-add"].map(of);
+      if (now.some((o) => o < 1)) frames.push(now);
+      if (now.every((o) => o === 0)) break;
+    }
+    return frames;
+  });
+  expect(seen.length).toBeGreaterThan(2);
+  expect(seen.at(-1)).toEqual([0, 0, 0]);
+  for (const f of seen) expect(Math.max(...f) - Math.min(...f)).toBeLessThan(0.05);
+  await expect(board(page).locator(".sq-board-agents")).toHaveCSS("opacity", "1");
+});
+
 test("the capsule opens what the agent just did, and one Undo there takes the call back", async ({
   page,
 }) => {
