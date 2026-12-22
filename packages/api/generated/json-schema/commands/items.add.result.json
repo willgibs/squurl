@@ -16,6 +16,9 @@
           "minimum": 0,
           "type": "integer"
         },
+        "picture": {
+          "$ref": "#/$defs/AddPicture"
+        },
         "status": {
           "const": "added",
           "type": "string"
@@ -40,6 +43,9 @@
           "maximum": 9007199254740991,
           "minimum": 0,
           "type": "integer"
+        },
+        "picture": {
+          "$ref": "#/$defs/AddPicture"
         },
         "status": {
           "const": "duplicate",
@@ -93,6 +99,17 @@
           "$ref": "#/$defs/AddFailed"
         }
       ]
+    },
+    "AddPicture": {
+      "description": "What became of the picture sent with a link. added: the link carries it. kept: the link already had one, which stays. unreadable: the bytes are not a picture a link can carry. failed: it could not be written (a full disk). not_allowed: the link was there already, and this client may add items and not change them. In every case but added the link is saved, or stays, as it is without this picture.",
+      "enum": [
+        "added",
+        "kept",
+        "unreadable",
+        "failed",
+        "not_allowed"
+      ],
+      "type": "string"
     },
     "ApiError": {
       "properties": {

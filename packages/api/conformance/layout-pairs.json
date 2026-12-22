@@ -1,5 +1,5 @@
 {
-  "about": "Where the core puts things on a board (packages/api/README.md, Boards; the steps are packages/api/src/board-layout.ts). Every number is exact: both cores work in doubles with + - * / sqrt and floor, in the same order, and keep a hundredth of a pixel. Boxes are [x, y, w, h]; pictures are [width, height] as items.query gives them, null for a thing without one (its box is its shape). sizes: [picture width, height, the w and h a new item gets]. new: boards.create and boards.addItems; bounds is what is on the board, held what is in the frame. again: boards.arrange; reads is the order the things are laid out in, stays is what is not laid out and must not be covered, beside are words in front that only touch, colors are those tidied with the pictures, in the order they are read, strip is where they go, and boxes stands in the order of now. lying: how words lie on the things under them, the topmost last: the place of the one they go with, across several, or beside. carried: where words go with the thing they lie on, [x, y]. Both cores' unit tests read this list.",
+  "about": "Where the core puts things on a board (packages/api/README.md, Boards; the steps are packages/api/src/board-layout.ts). Every number is exact: both cores work in doubles with + - * / sqrt and floor, in the same order, and keep a hundredth of a pixel. Boxes are [x, y, w, h]; pictures are [width, height] as items.query gives them, null for a thing without one (its box is its shape). sizes: [picture width, height, the w and h a new item gets]. pages: the same for a link that carries a picture of its page, whose card has a foot. new: boards.create and boards.addItems; bounds is what is on the board, held what is in the frame. again: boards.arrange; reads is the order the things are laid out in, stays is what is not laid out and must not be covered, beside are words in front that only touch, colors are those tidied with the pictures, in the order they are read, strip is where they go, and boxes stands in the order of now. lying: how words lie on the things under them, the topmost last: the place of the one they go with, across several, or beside. carried: where words go with the thing they lie on, [x, y]. Both cores' unit tests read this list.",
   "sizes": [
     [1400, 980, 414.04, 289.83],
     [939, 1400, 283.7, 422.98],
@@ -7,6 +7,13 @@
     [800, 480, 447.21, 268.33],
     [1200, 24000, 77.46, 1549.19],
     [1, 1, 346.41, 346.41]
+  ],
+  "pages": [
+    [2048, 1280, 400.09, 299.94],
+    [2048, 752, 507.77, 236.33],
+    [1003, 2048, 290.53, 413.04],
+    [1, 1, 322.37, 372.25],
+    [4096, 200, 512.21, 234.28]
   ],
   "new": [
     {

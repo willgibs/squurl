@@ -1,9 +1,14 @@
 import { z } from "zod";
 import { ApiError } from "./envelope.ts";
 import { ClientStamp } from "./history.ts";
-import { IMAGE_TEXT_MAX, SIMILAR_LIMIT_MAX } from "./limits.ts";
+import { IMAGE_TEXT_MAX, LINK_PICTURE_MAX_BASE64, SIMILAR_LIMIT_MAX } from "./limits.ts";
 
-export { COLOR_MATCH_DISTANCE, COLOR_MATCH_MIN_SHARE } from "./limits.ts";
+export {
+  COLOR_MATCH_DISTANCE,
+  COLOR_MATCH_MIN_SHARE,
+  LINK_PICTURE_MAX_BASE64,
+  LINK_PICTURE_MAX_SIDE,
+} from "./limits.ts";
 
 import {
   ActivityID,
@@ -68,7 +73,9 @@ export const Item = named(
     /**
      * The address the item itself is: present on every item of kind url or post, absent on the
      * other kinds. Set from the url input's `url` whatever its sourceUrl says; items.update never
-     * changes it. Duplicates of a link go by this address.
+     * changes it. Duplicates of a link go by this address. A link can carry a picture of its page
+     * (contract 1.1.0): mime, byteSize, width, height, color and what analysis reads are then the
+     * picture's. Without one it is 0 by 0 and has none of them.
      */
     url: HttpUrl.optional(),
     /** Where the item was found. A link added without one keeps its own address here too. */
@@ -197,12 +204,29 @@ export const ItemFilter = named(
     /** Strictly before: an item added at exactly this time is left out. */
     addedBefore: Timestamp.optional(),
     /**
+     * true: only items with a still picture of their own, which are the ones that carry
+     * `analysis` (an image, a GIF, a video, a link or a post with a picture). false: only the
+     * others. (Contract 1.1.0.)
+     */
+    picture: z.boolean().optional(),
+    /**
      * Only items whose picture has this color: one of its main colors, covering at least a
      * twentieth of the picture, is close to it. How close is fixed and cannot be set.
      */
     color: RGB24.optional(),
   }),
 );
+
+/**
+ * What stands beside a page of layout rows, since a row itself never grows: which of its links
+ * carry a picture.
+ */
+const pagesBesideRows = z
+  .array(z.int().nonnegative())
+  .optional()
+  .describe(
+    "Which rows are links (kinds url and post) that carry a picture of their page: their positions in rows, ascending. Their width and height are the picture's. Absent when no row is one.",
+  );
 
 /** Default and largest page of layout rows. See packages/api/README.md for the measurement. */
 export const LAYOUT_PAGE_DEFAULT = 2000;
@@ -243,6 +267,7 @@ export const ItemsQueryResult = named(
       .describe(
         "How much text each note in rows holds, as Item.textAmount says it: one number per row, in the same order, 0 for a row that is not a note. Absent when no row is a note.",
       ),
+    pages: pagesBesideRows,
     /** Pass back to get the next page; null on the last page. */
     cursor: Cursor.nullable(),
   }),
@@ -279,6 +304,27 @@ export const UrlExpect = named("UrlExpect", z.enum(["link", "media"]), {
   description:
     "What a url input is. link: store a link, fetch nothing. media: download it during items.add and store the bytes as a data input would be stored.",
 });
+
+export const LinkPictureInput = named(
+  "LinkPictureInput",
+  z.object({
+    /**
+     * The picture's bytes: a still PNG, JPEG or WebP, at most LINK_PICTURE_MAX_SIDE px on a side.
+     * What they are is read from the bytes alone, so no type is sent.
+     */
+    base64: z.base64().max(LINK_PICTURE_MAX_BASE64),
+  }),
+  { description: "A picture of the page a link points at." },
+);
+
+export const AddPicture = named(
+  "AddPicture",
+  z.enum(["added", "kept", "unreadable", "failed", "not_allowed"]),
+  {
+    description:
+      "What became of the picture sent with a link. added: the link carries it. kept: the link already had one, which stays. unreadable: the bytes are not a picture a link can carry. failed: it could not be written (a full disk). not_allowed: the link was there already, and this client may add items and not change them. In every case but added the link is saved, or stays, as it is without this picture.",
+  },
+);
 
 export const AddInput = named(
   "AddInput",
@@ -320,6 +366,15 @@ export const AddInput = named(
          * a record whose input asks for media fails with INVALID.
          */
         expect: UrlExpect.optional(),
+        /**
+         * A picture of the page, for the link to carry (contract 1.1.0). Never the reason a link is
+         * not saved: the outcome's `picture` says what became of it. A link that is there already
+         * and has none gets it, also in the trash or hidden, where it stays; an agent or a command
+         * line client needs the organize scope for that as well. With expect media the input fails
+         * with INVALID. sync.upsert takes it for a link it creates, and for
+         * no other.
+         */
+        picture: LinkPictureInput.optional(),
         ...addDetails,
       }),
     ),
@@ -361,7 +416,13 @@ export const AddOutcome = named(
   z.discriminatedUnion("status", [
     named(
       "AddAdded",
-      z.object({ status: z.literal("added"), index: z.int().nonnegative(), id: ItemID }),
+      z.object({
+        status: z.literal("added"),
+        index: z.int().nonnegative(),
+        id: ItemID,
+        /** Present when the input carried a picture. */
+        picture: AddPicture.optional(),
+      }),
     ),
     named(
       "AddDuplicate",
@@ -374,6 +435,8 @@ export const AddOutcome = named(
         trashed: z.boolean(),
         /** The existing item is hidden. */
         hidden: z.boolean(),
+        /** Present when the input carried a picture; added when the link had none until now. */
+        picture: AddPicture.optional(),
       }),
     ),
     named(
@@ -388,7 +451,10 @@ export const ItemsAddResult = named(
   "ItemsAddResult",
   z.object({
     outcomes: z.array(AddOutcome),
-    /** Undoes every item added by this call; null when nothing was added. */
+    /**
+     * Undoes every item added by this call, and every picture it gave to a link that was there;
+     * null when it did neither.
+     */
     activityId: ActivityID.nullable(),
   }),
 );
@@ -408,6 +474,11 @@ export const ItemsUpdateParams = named(
     sourceTitle: z.string().max(500).nullable().optional(),
     author: z.string().max(200).nullable().optional(),
     capturedAt: Timestamp.nullable().optional(),
+    /**
+     * null takes away the picture a link carries, and what was read from it (contract 1.1.0). It
+     * cannot be set here. Nothing on any other item, whose picture is the item itself.
+     */
+    picture: z.null().optional(),
   }),
   {
     description:
@@ -642,6 +713,7 @@ export const ItemsSimilarResult = named(
      * what is close enough is the caller's.
      */
     distances: z.array(z.number().min(0).max(2)).max(SIMILAR_LIMIT_MAX),
+    pages: pagesBesideRows,
     state: SimilarState,
   }),
 );

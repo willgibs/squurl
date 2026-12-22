@@ -48,6 +48,7 @@ export interface AddAdded {
   status: "added";
   index: number;
   id: ItemID;
+  picture?: AddPicture | undefined;
 }
 
 export interface AddDataInput {
@@ -69,6 +70,7 @@ export interface AddDuplicate {
   id: ItemID;
   trashed: boolean;
   hidden: boolean;
+  picture?: AddPicture | undefined;
 }
 
 export interface AddFailed {
@@ -104,10 +106,15 @@ export interface AddNoteInput {
 /** One per input, in input order (index is the input's position). */
 export type AddOutcome = AddAdded | AddDuplicate | AddFailed;
 
+/** What became of the picture sent with a link. added: the link carries it. kept: the link already had one, which stays. unreadable: the bytes are not a picture a link can carry. failed: it could not be written (a full disk). not_allowed: the link was there already, and this client may add items and not change them. In every case but added the link is saved, or stays, as it is without this picture. */
+export type AddPicture = "added" | "kept" | "unreadable" | "failed" | "not_allowed";
+export const AddPictureValues = ["added", "kept", "unreadable", "failed", "not_allowed"] as const;
+
 export interface AddUrlInput {
   kind: "url";
   url: HttpUrl;
   expect?: UrlExpect | undefined;
+  picture?: LinkPictureInput | undefined;
   title?: string | undefined;
   note?: string | undefined;
   sourceUrl?: HttpUrl | undefined;
@@ -1006,6 +1013,7 @@ export interface ItemFilter {
   untagged?: boolean | undefined;
   addedAfter?: Timestamp | undefined;
   addedBefore?: Timestamp | undefined;
+  picture?: boolean | undefined;
   color?: RGB24 | undefined;
 }
 
@@ -1117,6 +1125,7 @@ export interface ItemsQueryResult {
   total: number;
   rows: LayoutRow[];
   textAmounts?: number[] | undefined;
+  pages?: number[] | undefined;
   cursor: Cursor | null;
 }
 
@@ -1129,6 +1138,7 @@ export interface ItemsSimilarParams {
 export interface ItemsSimilarResult {
   rows: LayoutRow[];
   distances: number[];
+  pages?: number[] | undefined;
   state: SimilarState;
 }
 
@@ -1149,6 +1159,7 @@ export interface ItemsUpdateParams {
   sourceTitle?: string | null | undefined;
   author?: string | null | undefined;
   capturedAt?: Timestamp | null | undefined;
+  picture?: null | undefined;
 }
 
 export interface ItemsUpdateResult {
@@ -1217,6 +1228,11 @@ export type LibraryStorageParams = Record<string, never>;
 export interface LibraryStorageResult {
   displayPath: string;
   bytes?: number | undefined;
+}
+
+/** A picture of the page a link points at. */
+export interface LinkPictureInput {
+  base64: string;
 }
 
 /** One of an item's texts: source is the source's title and address, url a link's own address, tag the names of its tags, imageText the text read from its picture, label what its picture shows. */

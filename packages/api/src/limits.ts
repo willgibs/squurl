@@ -234,3 +234,8 @@ export const BOARD_BYTES_AT_ONCE = 20_000_000;
 export const BOARD_BYTES_PER_DAY = 40_000_000;
 /** The longest side of a board's picture, in pixels; a larger one is drawn at a smaller scale. */
 export const BOARD_PICTURE_MAX_SIDE = 8192;
+
+/** The longest base64 of a picture sent with a link: about 2 MB of bytes. */
+export const LINK_PICTURE_MAX_BASE64 = 2_800_000;
+/** The longest side of one, in pixels. */
+export const LINK_PICTURE_MAX_SIDE = 4096;

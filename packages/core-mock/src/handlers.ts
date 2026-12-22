@@ -7,6 +7,7 @@ import type {
   ActivityID,
   AddInput,
   AddOutcome,
+  AddPicture,
   ApiError,
   ChangeEntity,
   Collection,
@@ -28,7 +29,7 @@ import type {
   TagOrigin,
   UpsertOutcome,
 } from "@squurl/api/types";
-import { paletteDistance } from "./analysis.ts";
+import { isRead, paletteDistance } from "./analysis.ts";
 import { touchesBoards } from "./board-allowance.ts";
 import {
   type BoardChange,
@@ -45,7 +46,7 @@ import { colorMatch, libraryColors } from "./color.ts";
 import { fakeFetch } from "./fetch.ts";
 import { base64Bytes, contentHash, textBytes } from "./ids.ts";
 import type { Context, MockLibrary } from "./library.ts";
-import { extOf, kindOfExt, mimeOfExt, probeData } from "./media.ts";
+import { extOf, isPage, kindOfExt, mimeOfExt, probeData, probeLinkPicture } from "./media.ts";
 import { layoutSize, textAmount } from "./noteText.ts";
 import { prefixUnits, sentence, touchedBy, touchedItemIds } from "./sentences.ts";
 import { BOARDS_NOT_ALLOWED, isAboutBoards } from "./service.ts";
@@ -75,6 +76,12 @@ const clean = (s: string | null | undefined): string | undefined => {
 };
 
 // Views ----------------------------------------------------------------------
+
+/** What an answer's rows say beside them about the links that carry a picture. */
+function pagesOf(rows: readonly ItemRow[]): { pages?: number[] } {
+  const pages = rows.flatMap((row, i) => (isPage(row) ? [i] : []));
+  return pages.length > 0 ? { pages } : {};
+}
 
 /** An item's layout row. */
 function layoutRow(row: ItemRow): LayoutRow {
@@ -218,6 +225,7 @@ function matches(
     if (!lib.tables.item_tag.has(`${row.id}/${t}`)) return false;
   }
   if (f.kinds && !f.kinds.includes(row.kind)) return false;
+  if (f.picture !== undefined && isRead(row) !== f.picture) return false;
   if (f.untagged && lib.tables.item_tag.countForItem(row.id) > 0) return false;
   if (f.addedAfter && !(row.addedAt > Date.parse(f.addedAfter))) return false;
   if (f.addedBefore && !(row.addedAt < Date.parse(f.addedBefore))) return false;
@@ -316,11 +324,26 @@ function itemsQuery(ctx: Context, p: ParamsOf<"items.query">): ResultOf<"items.q
     ...(page.some(({ row }) => row.kind === "note")
       ? { textAmounts: page.map(({ row }) => textAmount(row) ?? 0) }
       : {}),
+    ...pagesOf(page.map(({ row }) => row)),
     cursor: more && last ? `${lib.epoch}.${queryId}.${last.key[0].join("~")}.${last.key[1]}` : null,
   };
 }
 
 // items.add and sync.upsert ----------------------------------------------------
+
+/** The bytes of the picture sent with a link. */
+function pictureBytes(input: AddInput): Uint8Array | undefined {
+  return input.kind === "url" && input.picture ? base64Bytes(input.picture.base64) : undefined;
+}
+
+/** What a link's row says of the picture sent with it; undefined for bytes it cannot carry. */
+function pictureFacts(
+  input: AddInput,
+): Pick<ItemRow, "mime" | "width" | "height" | "byteSize"> | undefined {
+  const bytes = pictureBytes(input);
+  const probed = bytes && probeLinkPicture(bytes);
+  return probed && { ...probed, byteSize: bytes.length };
+}
 
 /** The new item a valid input describes, without id and times. */
 function describe(input: AddInput): Omit<ItemRow, "id" | "addedAt" | "updatedAt" | "rev"> {
@@ -370,6 +393,7 @@ function describe(input: AddInput): Omit<ItemRow, "id" | "addedAt" | "updatedAt"
         // No picture, so no natural size, as the real core answers (lane LS1): a short plain card.
         width: 0,
         height: 0,
+        ...pictureFacts(input),
         ...details,
       };
     case "data": {
@@ -405,6 +429,9 @@ function checkInput(ctx: Context, input: AddInput): void {
       `a ${ctx.client.kind} client cannot add by file path; send the bytes as a data input`,
     );
   }
+  if (input.kind === "url" && input.picture && input.expect === "media") {
+    throw new MockError("INVALID", "a picture is for a link: leave it out with expect media");
+  }
 }
 
 /**
@@ -415,7 +442,7 @@ function fetched(ctx: Context, input: AddInput): AddInput {
   if (input.kind !== "url" || input.expect !== "media") return input;
   const result = fakeFetch(input.url, ctx.client.kind !== "app");
   if (!result.ok) throw new FetchFailed(result.error);
-  const { kind: _kind, url, expect: _expect, ...details } = input;
+  const { kind: _kind, url, expect: _expect, picture: _picture, ...details } = input;
   const segment = result.finalUrl.pathname.split("/").pop() ?? "";
   let fileName: string | undefined;
   try {
@@ -523,8 +550,26 @@ function insertItem(ctx: Context, tx: Tx, input: AddInput): ItemRow {
     updatedAt: tx.now,
     rev: 0,
   });
-  ctx.lib.analysis.begin(row, input.kind === "data" ? base64Bytes(input.base64) : undefined);
+  const bytes = input.kind === "data" ? base64Bytes(input.base64) : pictureBytes(input);
+  ctx.lib.analysis.begin(row, bytes);
   return row;
+}
+
+/** Whether this client may change an item that is there with what it adds. */
+function mayGivePicture({ client }: Context): boolean {
+  return (client.kind !== "agent" && client.kind !== "cli") || client.scopes.includes("organize");
+}
+
+/** Gives a link that is there the picture that came with it, and says what became of it. */
+function givePicture(ctx: Context, tx: Tx, row: ItemRow, input: AddInput): AddPicture | undefined {
+  const bytes = pictureBytes(input);
+  if (!bytes) return undefined;
+  if (isPage(row)) return "kept";
+  if (!mayGivePicture(ctx)) return "not_allowed";
+  const facts = pictureFacts(input);
+  if (!facts) return "unreadable";
+  ctx.lib.analysis.begin(tx.put("item", row.id, { ...row, ...facts, updatedAt: tx.now }), bytes);
+  return "added";
 }
 
 function itemsAdd(ctx: Context, p: ParamsOf<"items.add">): ResultOf<"items.add"> {
@@ -532,12 +577,16 @@ function itemsAdd(ctx: Context, p: ParamsOf<"items.add">): ResultOf<"items.add">
   if (p.collectionId)
     mustGet(lib.tables.collection.get(p.collectionId), "collection", p.collectionId);
   const added: ItemID[] = [];
+  const pictured: ItemID[] = [];
   const back: ItemID[] = [];
   // Downloads happen before the write, as in the real core.
   const prepared = p.inputs.map((input) => prepareInput(ctx, input));
   const collection = p.collectionId ? lib.tables.collection.get(p.collectionId) : undefined;
   const { value: outcomes, activityId } = ctx.write(
-    () => sentence.added(added.length, collection?.name),
+    () =>
+      pictured.length > 0
+        ? sentence.addedPictures(added.length, pictured.length, collection?.name)
+        : sentence.added(added.length, collection?.name),
     (tx) =>
       prepared.map((input, index): AddOutcome => {
         if (!("kind" in input)) return { status: "failed", index, error: input };
@@ -555,19 +604,23 @@ function itemsAdd(ctx: Context, p: ParamsOf<"items.add">): ResultOf<"items.add">
             delete existing.originalGone;
             back.push(existing.id);
           }
+          const picture = givePicture(ctx, tx, existing, input);
+          if (picture === "added") pictured.push(existing.id);
           return {
             status: "duplicate",
             index,
             id: existing.id,
             trashed: existing.trashedAt !== undefined,
             hidden: existing.hiddenAt !== undefined,
+            ...(picture ? { picture } : {}),
           };
         }
         const row = insertItem(ctx, tx, input);
         if (p.collectionId) addToCollection(lib, tx, p.collectionId, row.id);
         for (const name of p.tags ?? []) tagItem(ctx, tx, row.id, ensureTag(ctx, tx, name).row.id);
         added.push(row.id);
-        return { status: "added", index, id: row.id };
+        const picture = pictureBytes(input) && (isPage(row) ? "added" : "unreadable");
+        return { status: "added", index, id: row.id, ...(picture ? { picture } : {}) };
       }),
   );
   if (activityId) {
@@ -581,7 +634,7 @@ function itemsAdd(ctx: Context, p: ParamsOf<"items.add">): ResultOf<"items.add">
       done: added.length,
       total: added.length,
     });
-    announceMedia(lib, added);
+    announceMedia(lib, [...added, ...pictured]);
   }
   if (back.length) lib.mediaReady(back, ["original"]);
   return { outcomes, activityId };
@@ -595,9 +648,10 @@ const LONG_EDGE: Record<Exclude<MediaVariant, "original">, number> = {
   large: 1536,
 };
 
-/** A save kept as a file (not a link or a note), whose original the library holds. */
+/** A save kept as a file, or a link that carries a picture: what the library holds a file of. */
 function hasOriginal(row: ItemRow | undefined): row is ItemRow {
-  return row !== undefined && row.kind !== "url" && row.kind !== "post" && row.kind !== "note";
+  if (row === undefined || row.kind === "note") return false;
+  return isPage(row) || (row.kind !== "url" && row.kind !== "post");
 }
 
 /** A save the real core's ingest makes previews for: a picture, a video's frame, a PDF's page. */
@@ -1281,6 +1335,7 @@ export const handlers: Handlers = {
     return {
       rows: nearest.map(({ row }): LayoutRow => layoutRow(row)),
       distances: nearest.map((n) => n.distance),
+      ...pagesOf(nearest.map((n) => n.row)),
       state: pending ? "pending" : "ready",
     };
   },
@@ -1289,22 +1344,32 @@ export const handlers: Handlers = {
     const lib = ctx.lib;
     const row = mustGet(lib.tables.item.get(p.id), "item", p.id);
     checkRev(row.rev, p.expectedRev);
-    const { activityId } = ctx.write(sentence.edited(), (tx) => {
-      const next: ItemRow = { ...row };
-      for (const k of ["title", "note", "sourceUrl", "sourceTitle", "author"] as const) {
-        const v = p[k];
-        if (v === undefined) continue;
-        const c = clean(v);
-        if (c === undefined) delete next[k];
-        else next[k] = c;
-      }
-      if (p.capturedAt === null) delete next.capturedAt;
-      else if (p.capturedAt !== undefined) next.capturedAt = Date.parse(p.capturedAt);
-      const { updatedAt: _a, rev: _b, ...before } = row;
-      const { updatedAt: _c, rev: _d, ...after } = next;
-      if (JSON.stringify(before) !== JSON.stringify(after))
-        tx.put("item", row.id, { ...next, updatedAt: tx.now });
-    });
+    const bare = p.picture === null && isPage(row);
+    const only = Object.keys(p).every((k) => k === "id" || k === "expectedRev" || k === "picture");
+    const { activityId } = ctx.write(
+      bare && only ? sentence.removedPicture() : sentence.edited(),
+      (tx) => {
+        const next: ItemRow = { ...row };
+        if (bare) {
+          for (const k of ["mime", "byteSize", "color"] as const) delete next[k];
+          next.width = 0;
+          next.height = 0;
+        }
+        for (const k of ["title", "note", "sourceUrl", "sourceTitle", "author"] as const) {
+          const v = p[k];
+          if (v === undefined) continue;
+          const c = clean(v);
+          if (c === undefined) delete next[k];
+          else next[k] = c;
+        }
+        if (p.capturedAt === null) delete next.capturedAt;
+        else if (p.capturedAt !== undefined) next.capturedAt = Date.parse(p.capturedAt);
+        const { updatedAt: _a, rev: _b, ...before } = row;
+        const { updatedAt: _c, rev: _d, ...after } = next;
+        if (JSON.stringify(before) !== JSON.stringify(after))
+          tx.put("item", row.id, { ...next, updatedAt: tx.now });
+      },
+    );
     return { item: itemView(lib, lib.tables.item.get(p.id) as ItemRow), activityId };
   },
 

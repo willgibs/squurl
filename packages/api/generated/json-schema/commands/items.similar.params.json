@@ -40,6 +40,9 @@
           "maxItems": 7,
           "type": "array"
         },
+        "picture": {
+          "type": "boolean"
+        },
         "scope": {
           "$ref": "#/$defs/ItemScope"
         },

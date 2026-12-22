@@ -1,0 +1,230 @@
+name: link picture
+description: >-
+  A link carries a picture of its page: sent with it, given by a second save of the same address,
+  taken away, and each of the last two undone. A picture is never the reason a link is not saved.
+# The Swift core takes the field with the change that stores it.
+mockOnly: true
+covers:
+  [items.add, items.update, items.query, items.get, items.media, history.undo, boards.addItems]
+clients:
+  adder: { kind: agent, scopes: [read, add] }
+  organizer: { kind: agent, scopes: [read, add, organize] }
+  extension: { kind: extension, scopes: [read, add] }
+steps:
+  - call: items.add
+    as: extension
+    params:
+      inputs:
+        - kind: url
+          url: https://page.example/
+          title: A page
+          picture:
+            {
+              base64: iVBORw0KGgoAAAANSUhEUgAAABAAAAAKCAIAAAAy3EnLAAAAGUlEQVR42mN4FKBBEmIYkRp+fX1GEhqEGgCVpzcQinPtkwAAAABJRU5ErkJggg==,
+            }
+    expect: { result: { outcomes: [{ status: added, index: 0, picture: added }] } }
+    save: { page: result.outcomes.0.id }
+  - await: media.ready
+    within: 120000
+    expect: { event: { itemIds: { $contains: "${page}" }, variants: { $contains: large } } }
+  - call: items.get
+    note: it is still a link, and its size and type are its picture's
+    params: { ids: ["${page}"] }
+    expect:
+      result:
+        items:
+          - kind: url
+            url: https://page.example/
+            title: A page
+            mime: image/png
+            byteSize: { $gte: 1 }
+            width: 16
+            height: 10
+            analysis: { $any: true }
+            fileName: { $absent: true }
+  - call: items.media
+    params: { ids: ["${page}"], variant: original }
+    expect:
+      result: { media: [{ id: "${page}", mime: image/png, width: 16, height: 10 }], missing: [] }
+  - call: items.media
+    params: { ids: ["${page}"], variant: large }
+    expect: { result: { media: [{ id: "${page}", width: 16, height: 10 }], pending: [] } }
+  - call: items.add
+    note: another link, without one, stays as links were
+    params: { inputs: [{ kind: url, url: "https://bare.example/" }] }
+    expect: { result: { outcomes: [{ status: added, picture: { $absent: true } }] } }
+    save: { bare: result.outcomes.0.id }
+  - call: items.query
+    params: { sort: oldest }
+    expect:
+      {
+        result:
+          {
+            total: 2,
+            rows: [["${page}", 16, 10, { $any: true }], ["${bare}", 0, 0, null]],
+            pages: [0],
+          },
+      }
+  - call: items.query
+    params: { sort: oldest, filter: { picture: true } }
+    expect: { result: { total: 1, rows: [["${page}", 16, 10, { $any: true }]], pages: [0] } }
+  - call: items.query
+    params: { sort: oldest, filter: { picture: false } }
+    expect: { result: { total: 1, rows: [["${bare}", 0, 0, null]], pages: { $absent: true } } }
+
+  - call: items.add
+    note: the same address again keeps the picture it has
+    as: extension
+    params:
+      inputs:
+        - kind: url
+          url: https://page.example/
+          picture:
+            {
+              base64: iVBORw0KGgoAAAANSUhEUgAAABAAAAAKCAIAAAAy3EnLAAAAGUlEQVR42mOQs1lAEmIYkRp+fX1GEhqEGgDgSBMQdkpVVgAAAABJRU5ErkJggg==,
+            }
+    expect:
+      result:
+        outcomes: [{ status: duplicate, id: "${page}", picture: kept }]
+        activityId: null
+  - call: items.add
+    note: an app that may add and not organize changes nothing that is there
+    as: adder
+    params:
+      inputs:
+        - kind: url
+          url: https://bare.example/
+          picture:
+            {
+              base64: iVBORw0KGgoAAAANSUhEUgAAABAAAAAKCAIAAAAy3EnLAAAAGUlEQVR42mN4FKBBEmIYkRp+fX1GEhqEGgCVpzcQinPtkwAAAABJRU5ErkJggg==,
+            }
+        - kind: url
+          url: https://by-an-agent.example/
+          picture:
+            {
+              base64: iVBORw0KGgoAAAANSUhEUgAAABAAAAAKCAIAAAAy3EnLAAAAGUlEQVR42mN4FKBBEmIYkRp+fX1GEhqEGgCVpzcQinPtkwAAAABJRU5ErkJggg==,
+            }
+    expect:
+      result:
+        outcomes:
+          - { status: duplicate, id: "${bare}", picture: not_allowed }
+          - { status: added, picture: added }
+  - call: items.trash
+    params: { ids: ["${bare}"] }
+  - call: items.add
+    note: the second save gives it one, and it stays where it is
+    as: extension
+    params:
+      inputs:
+        - kind: url
+          url: https://bare.example/
+          picture:
+            {
+              base64: iVBORw0KGgoAAAANSUhEUgAAABAAAAAKCAIAAAAy3EnLAAAAGUlEQVR42mN4FKBBEmIYkRp+fX1GEhqEGgCVpzcQinPtkwAAAABJRU5ErkJggg==,
+            }
+    expect:
+      result:
+        outcomes: [{ status: duplicate, id: "${bare}", trashed: true, picture: added }]
+        activityId: { $any: true }
+    save: { given: result.activityId }
+  - call: history.list
+    params: { limit: 1 }
+    expect:
+      result: { activities: [{ id: "${given}", summary: Added a picture to 1 link }] }
+  - call: items.get
+    params: { ids: ["${bare}"] }
+    expect: { result: { items: [{ width: 16, height: 10, trashedAt: { $any: true } }] } }
+  - call: history.undo
+    params: { target: { kind: activity, id: "${given}" } }
+    save: { taken: result.activityIds.0 }
+  - call: items.get
+    params: { ids: ["${bare}"] }
+    expect:
+      result:
+        items:
+          - {
+              kind: url,
+              width: 0,
+              height: 0,
+              mime: { $absent: true },
+              byteSize: { $absent: true },
+              analysis: { $absent: true },
+              trashedAt: { $any: true },
+            }
+  - call: history.undo
+    note: and undoing that brings it back
+    params: { target: { kind: activity, id: "${taken}" } }
+  - call: items.get
+    params: { ids: ["${bare}"] }
+    expect: { result: { items: [{ width: 16, height: 10, mime: image/png }] } }
+
+  - call: items.update
+    note: taking one away is one change, and only null is taken
+    as: organizer
+    params: { id: "${page}", picture: null }
+    expect:
+      result:
+        item:
+          {
+            kind: url,
+            title: A page,
+            url: https://page.example/,
+            width: 0,
+            height: 0,
+            mime: { $absent: true },
+            color: { $absent: true },
+            palette: { $absent: true },
+            analysis: { $absent: true },
+          }
+        activityId: { $any: true }
+    save: { removed: result.activityId }
+  - call: history.list
+    params: { limit: 1 }
+    expect:
+      result: { activities: [{ id: "${removed}", summary: Removed the picture from 1 link }] }
+  - call: items.media
+    params: { ids: ["${page}"], variant: thumbnail }
+    expect: { result: { media: [], missing: ["${page}"] } }
+  - call: items.media
+    params: { ids: ["${page}"], variant: original }
+    expect: { result: { media: [], missing: ["${page}"] } }
+  - call: items.update
+    params: { id: "${page}", picture: null }
+    expect: { result: { activityId: null } }
+  - call: items.update
+    params: { id: "${page}", picture: { base64: AAAA } }
+    expect: { error: { code: INVALID } }
+  - call: history.undo
+    params: { target: { kind: activity, id: "${removed}" } }
+  - call: items.get
+    params: { ids: ["${page}"] }
+    expect: { result: { items: [{ width: 16, height: 10, mime: image/png }] } }
+
+  - call: items.add
+    note: bytes that are no still picture of the three kinds, and a picture where no link is meant
+    params:
+      inputs:
+        - { kind: url, url: "https://text.example/", picture: { base64: bm90IGEgcGljdHVyZQ== } }
+        - kind: url
+          url: https://moving.example/
+          picture: { base64: R0lGODlhAQABAIAAAP8AAP///yH5BAAAAAAALAAAAAABAAEAAAICRAEAOw== }
+        - {
+            kind: url,
+            url: "https://media.example/a.png",
+            expect: media,
+            picture: { base64: AAAA },
+          }
+    expect:
+      result:
+        outcomes:
+          - { status: added, picture: unreadable }
+          - { status: added, picture: unreadable }
+          - { status: failed, error: { code: INVALID } }
+
+  - call: boards.create
+    params: { name: Pages }
+    save: { board: result.board.id }
+  - call: boards.addItems
+    note: its card on a board has room for the foot
+    params: { id: "${board}", itemIds: ["${page}"] }
+    expect: { result: { nodes: [{ w: 400, h: 299.87 }] } }

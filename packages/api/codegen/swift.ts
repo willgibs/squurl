@@ -158,6 +158,8 @@ export class SwiftEmitter {
         return `[String: ${this.type(t.values)}]`;
       case "nullable":
         return `${this.type(t.inner)}?`;
+      case "nothing":
+        return "Never";
     }
   }
 
@@ -217,6 +219,7 @@ export class SwiftEmitter {
       case "int":
       case "number":
         return num(t);
+      case "nothing":
       case "bool":
         return [];
       case "const":
@@ -524,6 +527,7 @@ export class SwiftEmitter {
       boardBytesAtOnce: number;
       boardBytesPerDay: number;
       boardPictureMaxSide: number;
+      linkPictureMaxSide: number;
     },
     apiVersion: string,
   ): string {
@@ -584,6 +588,8 @@ export class SwiftEmitter {
       `    public static let boardBytesPerDay = ${limits.boardBytesPerDay}`,
       "    /// The longest side of a board's picture, in pixels (BOARD_PICTURE_MAX_SIDE).",
       `    public static let boardPictureMaxSide = ${limits.boardPictureMaxSide}`,
+      "    /// The longest side of a picture a link carries, in pixels (LINK_PICTURE_MAX_SIDE).",
+      `    public static let linkPictureMaxSide = ${limits.linkPictureMaxSide}`,
       "}",
       "",
       "/// The command table. Routing, scope checks and the MCP shim derive from it.",

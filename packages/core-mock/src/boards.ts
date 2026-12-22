@@ -7,6 +7,7 @@ import {
   BOARD_WORDS_MAX,
 } from "@squurl/api";
 import {
+  arriving,
   BOARD_GAP_DEFAULT,
   BOARD_TITLE_ROOM,
   boundsOf,
@@ -17,6 +18,7 @@ import {
   type LayoutThing,
   lying,
   newItem,
+  newPage,
   type Placed,
   placeAgain,
   placeNew,
@@ -48,6 +50,7 @@ import {
   touch,
 } from "./board-rows.ts";
 import type { Context, MockLibrary } from "./library.ts";
+import { isPage } from "./media.ts";
 import { layoutSize } from "./noteText.ts";
 import { sentence } from "./sentences.ts";
 import { MockError, type RowOp, type Tx } from "./store.ts";
@@ -83,13 +86,17 @@ function named(name: string): string {
 
 function shapeOf(lib: MockLibrary, itemId: ItemID, crop: BoardCrop | undefined): LayoutThing {
   const row = lib.tables.item.get(itemId);
-  const { width, height } = row ? layoutSize(row) : { width: 0, height: 0 };
-  return crop ? newItem(width * crop.w, height * crop.h) : newItem(width, height);
+  if (!row) return newItem(0, 0);
+  const { width, height } = layoutSize(row);
+  // A page's card is never cropped: it shows the page from its top, over its foot.
+  if (!crop || isPage(row)) return arriving(row.kind, width, height);
+  return newItem(width * crop.w, height * crop.h);
 }
 
 /** What boards.arrange lays out: an item in its picture's shape, else the box's own. */
 function thingOf(lib: MockLibrary, n: BoardNodeRow): LayoutThing {
   const row = n.itemId ? lib.tables.item.get(n.itemId) : undefined;
+  if (row && isPage(row)) return { ...newPage(row.width, row.height), area: n.w * n.h };
   const { width, height } = row ? layoutSize(row) : { width: 0, height: 0 };
   const crop = n.item?.crop;
   const ratio =

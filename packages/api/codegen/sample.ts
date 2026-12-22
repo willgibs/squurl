@@ -90,7 +90,9 @@ export class Sampler {
       case "ref":
         return this.named(t.name, bind, depth);
       case "nullable":
-        return this.chance(0.3) ? null : this.type(t.inner, bind, depth);
+        return t.inner.k === "nothing" || this.chance(0.3) ? null : this.type(t.inner, bind, depth);
+      case "nothing":
+        return null;
       case "const":
         return t.value;
       case "bool":

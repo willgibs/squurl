@@ -145,6 +145,9 @@ enum ContractSchemas {
                 "maxLength": 20000,
                 "type": "string"
               },
+              "picture": {
+                "$ref": "#/$defs/LinkPictureInput"
+              },
               "sourceTitle": {
                 "maxLength": 500,
                 "type": "string"
@@ -306,6 +309,20 @@ enum ContractSchemas {
               "nearest_color"
             ],
             "type": "string"
+          },
+          "LinkPictureInput": {
+            "description": "A picture of the page a link points at.",
+            "properties": {
+              "base64": {
+                "contentEncoding": "base64",
+                "format": "base64",
+                "maxLength": 2800000,
+                "pattern": "^$|^(?:[0-9a-zA-Z+/]{4})*(?:(?:[0-9a-zA-Z+/]{2}==)|(?:[0-9a-zA-Z+/]{3}=))?$",
+                "type": "string"
+              }
+            },
+            "required": ["base64"],
+            "type": "object"
           },
           "MediaVariant": {
             "description": "thumbnail: long edge at most 256 px. large: long edge at most 1536 px. Neither is made larger than the picture. original: the stored file. Video and documents get a still image for thumbnail and large. The Mac core stores thumbnail and large as HEIC (PNG or JPEG where it cannot write HEIC), so read mime. An agent's view_image is sent thumbnail and large as JPEG at those sizes.",

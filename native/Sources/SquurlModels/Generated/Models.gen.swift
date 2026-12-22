@@ -224,10 +224,32 @@ extension API {
     public struct AddAdded: APIPayload {
         public var index: Int
         public var id: ItemID
+        public var picture: AddPicture?
 
-        public init(index: Int, id: ItemID) {
+        public init(index: Int, id: ItemID, picture: AddPicture? = nil) {
             self.index = index
             self.id = id
+            self.picture = picture
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case index
+            case id
+            case picture
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.index = try c.decode(Int.self, forKey: .index)
+            self.id = try c.decode(ItemID.self, forKey: .id)
+            self.picture = try c.decodeAbsentOrValue(AddPicture.self, forKey: .picture)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(index, forKey: .index)
+            try c.encode(id, forKey: .id)
+            try c.encodeIfPresent(picture, forKey: .picture)
         }
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
@@ -327,12 +349,40 @@ extension API {
         public var id: ItemID
         public var trashed: Bool
         public var hidden: Bool
+        public var picture: AddPicture?
 
-        public init(index: Int, id: ItemID, trashed: Bool, hidden: Bool) {
+        public init(index: Int, id: ItemID, trashed: Bool, hidden: Bool, picture: AddPicture? = nil) {
             self.index = index
             self.id = id
             self.trashed = trashed
             self.hidden = hidden
+            self.picture = picture
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case index
+            case id
+            case trashed
+            case hidden
+            case picture
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.index = try c.decode(Int.self, forKey: .index)
+            self.id = try c.decode(ItemID.self, forKey: .id)
+            self.trashed = try c.decode(Bool.self, forKey: .trashed)
+            self.hidden = try c.decode(Bool.self, forKey: .hidden)
+            self.picture = try c.decodeAbsentOrValue(AddPicture.self, forKey: .picture)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(index, forKey: .index)
+            try c.encode(id, forKey: .id)
+            try c.encode(trashed, forKey: .trashed)
+            try c.encode(hidden, forKey: .hidden)
+            try c.encodeIfPresent(picture, forKey: .picture)
         }
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
@@ -606,10 +656,20 @@ extension API {
         }
     }
 
+    /// What became of the picture sent with a link. added: the link carries it. kept: the link already had one, which stays. unreadable: the bytes are not a picture a link can carry. failed: it could not be written (a full disk). not_allowed: the link was there already, and this client may add items and not change them. In every case but added the link is saved, or stays, as it is without this picture.
+    public enum AddPicture: String, Codable, Hashable, Sendable, CaseIterable {
+        case added = "added"
+        case kept = "kept"
+        case unreadable = "unreadable"
+        case failed = "failed"
+        case notAllowed = "not_allowed"
+    }
+
     /// A case of `AddInput` (kind = "url").
     public struct AddUrlInput: APIPayload {
         public var url: HttpUrl
         public var expect: UrlExpect?
+        public var picture: LinkPictureInput?
         public var title: String?
         public var note: String?
         public var sourceUrl: HttpUrl?
@@ -617,9 +677,10 @@ extension API {
         public var author: String?
         public var capturedAt: Date?
 
-        public init(url: HttpUrl, expect: UrlExpect? = nil, title: String? = nil, note: String? = nil, sourceUrl: HttpUrl? = nil, sourceTitle: String? = nil, author: String? = nil, capturedAt: Date? = nil) {
+        public init(url: HttpUrl, expect: UrlExpect? = nil, picture: LinkPictureInput? = nil, title: String? = nil, note: String? = nil, sourceUrl: HttpUrl? = nil, sourceTitle: String? = nil, author: String? = nil, capturedAt: Date? = nil) {
             self.url = url
             self.expect = expect
+            self.picture = picture
             self.title = title
             self.note = note
             self.sourceUrl = sourceUrl
@@ -631,6 +692,7 @@ extension API {
         private enum CodingKeys: String, CodingKey {
             case url
             case expect
+            case picture
             case title
             case note
             case sourceUrl
@@ -643,6 +705,7 @@ extension API {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             self.url = try c.decode(HttpUrl.self, forKey: .url)
             self.expect = try c.decodeAbsentOrValue(UrlExpect.self, forKey: .expect)
+            self.picture = try c.decodeAbsentOrValue(LinkPictureInput.self, forKey: .picture)
             self.title = try c.decodeAbsentOrValue(String.self, forKey: .title)
             self.note = try c.decodeAbsentOrValue(String.self, forKey: .note)
             self.sourceUrl = try c.decodeAbsentOrValue(HttpUrl.self, forKey: .sourceUrl)
@@ -655,6 +718,7 @@ extension API {
             var c = encoder.container(keyedBy: CodingKeys.self)
             try c.encode(url, forKey: .url)
             try c.encodeIfPresent(expect, forKey: .expect)
+            try c.encodeIfPresent(picture, forKey: .picture)
             try c.encodeIfPresent(title, forKey: .title)
             try c.encodeIfPresent(note, forKey: .note)
             try c.encodeIfPresent(sourceUrl, forKey: .sourceUrl)
@@ -665,6 +729,9 @@ extension API {
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
             APICheck.string(self.url, at: path + ".url", max: 4096, pattern: APIPatterns.p0, into: &issues)
+            if let v = self.picture {
+                v.validate(at: path + ".picture", into: &issues)
+            }
             if let v = self.title {
                 APICheck.string(v, at: path + ".title", max: 500, into: &issues)
             }
@@ -4870,9 +4937,10 @@ extension API {
         public var untagged: Bool?
         public var addedAfter: Date?
         public var addedBefore: Date?
+        public var picture: Bool?
         public var color: RGB24?
 
-        public init(scope: ItemScope? = nil, collectionIds: [CollectionID]? = nil, tagIds: [TagID]? = nil, batchId: BatchID? = nil, kinds: [ItemKind]? = nil, text: String? = nil, untagged: Bool? = nil, addedAfter: Date? = nil, addedBefore: Date? = nil, color: RGB24? = nil) {
+        public init(scope: ItemScope? = nil, collectionIds: [CollectionID]? = nil, tagIds: [TagID]? = nil, batchId: BatchID? = nil, kinds: [ItemKind]? = nil, text: String? = nil, untagged: Bool? = nil, addedAfter: Date? = nil, addedBefore: Date? = nil, picture: Bool? = nil, color: RGB24? = nil) {
             self.scope = scope
             self.collectionIds = collectionIds
             self.tagIds = tagIds
@@ -4882,6 +4950,7 @@ extension API {
             self.untagged = untagged
             self.addedAfter = addedAfter
             self.addedBefore = addedBefore
+            self.picture = picture
             self.color = color
         }
 
@@ -4895,6 +4964,7 @@ extension API {
             case untagged
             case addedAfter
             case addedBefore
+            case picture
             case color
         }
 
@@ -4909,6 +4979,7 @@ extension API {
             self.untagged = try c.decodeAbsentOrValue(Bool.self, forKey: .untagged)
             self.addedAfter = try c.decodeAbsentOrValue(Date.self, forKey: .addedAfter)
             self.addedBefore = try c.decodeAbsentOrValue(Date.self, forKey: .addedBefore)
+            self.picture = try c.decodeAbsentOrValue(Bool.self, forKey: .picture)
             self.color = try c.decodeAbsentOrValue(RGB24.self, forKey: .color)
         }
 
@@ -4923,6 +4994,7 @@ extension API {
             try c.encodeIfPresent(untagged, forKey: .untagged)
             try c.encodeIfPresent(addedAfter, forKey: .addedAfter)
             try c.encodeIfPresent(addedBefore, forKey: .addedBefore)
+            try c.encodeIfPresent(picture, forKey: .picture)
             try c.encodeIfPresent(color, forKey: .color)
         }
 
@@ -5402,12 +5474,14 @@ extension API {
         public var total: Int
         public var rows: [LayoutRow]
         public var textAmounts: [Int]?
+        public var pages: [Int]?
         public var cursor: Cursor?
 
-        public init(total: Int, rows: [LayoutRow], textAmounts: [Int]? = nil, cursor: Cursor?) {
+        public init(total: Int, rows: [LayoutRow], textAmounts: [Int]? = nil, pages: [Int]? = nil, cursor: Cursor?) {
             self.total = total
             self.rows = rows
             self.textAmounts = textAmounts
+            self.pages = pages
             self.cursor = cursor
         }
 
@@ -5415,6 +5489,7 @@ extension API {
             case total
             case rows
             case textAmounts
+            case pages
             case cursor
         }
 
@@ -5423,6 +5498,7 @@ extension API {
             self.total = try c.decode(Int.self, forKey: .total)
             self.rows = try c.decode([LayoutRow].self, forKey: .rows)
             self.textAmounts = try c.decodeAbsentOrValue([Int].self, forKey: .textAmounts)
+            self.pages = try c.decodeAbsentOrValue([Int].self, forKey: .pages)
             self.cursor = try c.decode(Cursor?.self, forKey: .cursor)
         }
 
@@ -5431,6 +5507,7 @@ extension API {
             try c.encode(total, forKey: .total)
             try c.encode(rows, forKey: .rows)
             try c.encodeIfPresent(textAmounts, forKey: .textAmounts)
+            try c.encodeIfPresent(pages, forKey: .pages)
             try c.encode(cursor, forKey: .cursor)
         }
 
@@ -5442,6 +5519,11 @@ extension API {
             if let v = self.textAmounts {
                 for (i0, e0) in v.enumerated() {
                     APICheck.number(Double(e0), at: path + ".textAmounts" + "[\(i0)]", min: 0, max: 9007199254740991, into: &issues)
+                }
+            }
+            if let v = self.pages {
+                for (i0, e0) in v.enumerated() {
+                    APICheck.number(Double(e0), at: path + ".pages" + "[\(i0)]", min: 0, max: 9007199254740991, into: &issues)
                 }
             }
             if let n0 = self.cursor {
@@ -5494,12 +5576,37 @@ extension API {
     public struct ItemsSimilarResult: APIPayload {
         public var rows: [LayoutRow]
         public var distances: [Double]
+        public var pages: [Int]?
         public var state: SimilarState
 
-        public init(rows: [LayoutRow], distances: [Double], state: SimilarState) {
+        public init(rows: [LayoutRow], distances: [Double], pages: [Int]? = nil, state: SimilarState) {
             self.rows = rows
             self.distances = distances
+            self.pages = pages
             self.state = state
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case rows
+            case distances
+            case pages
+            case state
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.rows = try c.decode([LayoutRow].self, forKey: .rows)
+            self.distances = try c.decode([Double].self, forKey: .distances)
+            self.pages = try c.decodeAbsentOrValue([Int].self, forKey: .pages)
+            self.state = try c.decode(SimilarState.self, forKey: .state)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(rows, forKey: .rows)
+            try c.encode(distances, forKey: .distances)
+            try c.encodeIfPresent(pages, forKey: .pages)
+            try c.encode(state, forKey: .state)
         }
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
@@ -5510,6 +5617,11 @@ extension API {
             APICheck.count(self.distances.count, at: path + ".distances", max: 200, into: &issues)
             for (i0, e0) in self.distances.enumerated() {
                 APICheck.number(Double(e0), at: path + ".distances" + "[\(i0)]", min: 0, max: 2, into: &issues)
+            }
+            if let v = self.pages {
+                for (i0, e0) in v.enumerated() {
+                    APICheck.number(Double(e0), at: path + ".pages" + "[\(i0)]", min: 0, max: 9007199254740991, into: &issues)
+                }
             }
         }
     }
@@ -5565,8 +5677,9 @@ extension API {
         public var sourceTitle: Patch<String>
         public var author: Patch<String>
         public var capturedAt: Patch<Date>
+        public var picture: Patch<Never>
 
-        public init(id: ItemID, expectedRev: Int? = nil, title: Patch<String> = .keep, note: Patch<String> = .keep, sourceUrl: Patch<HttpUrl> = .keep, sourceTitle: Patch<String> = .keep, author: Patch<String> = .keep, capturedAt: Patch<Date> = .keep) {
+        public init(id: ItemID, expectedRev: Int? = nil, title: Patch<String> = .keep, note: Patch<String> = .keep, sourceUrl: Patch<HttpUrl> = .keep, sourceTitle: Patch<String> = .keep, author: Patch<String> = .keep, capturedAt: Patch<Date> = .keep, picture: Patch<Never> = .keep) {
             self.id = id
             self.expectedRev = expectedRev
             self.title = title
@@ -5575,6 +5688,7 @@ extension API {
             self.sourceTitle = sourceTitle
             self.author = author
             self.capturedAt = capturedAt
+            self.picture = picture
         }
 
         private enum CodingKeys: String, CodingKey {
@@ -5586,6 +5700,7 @@ extension API {
             case sourceTitle
             case author
             case capturedAt
+            case picture
         }
 
         public init(from decoder: any Decoder) throws {
@@ -5598,6 +5713,7 @@ extension API {
             self.sourceTitle = try c.decodePatch(String.self, forKey: .sourceTitle)
             self.author = try c.decodePatch(String.self, forKey: .author)
             self.capturedAt = try c.decodePatch(Date.self, forKey: .capturedAt)
+            self.picture = try c.decodePatch(Never.self, forKey: .picture)
         }
 
         public func encode(to encoder: any Encoder) throws {
@@ -5610,6 +5726,7 @@ extension API {
             try c.encodePatch(sourceTitle, forKey: .sourceTitle)
             try c.encodePatch(author, forKey: .author)
             try c.encodePatch(capturedAt, forKey: .capturedAt)
+            try c.encodePatch(picture, forKey: .picture)
         }
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
@@ -5910,6 +6027,19 @@ extension API {
             if let v = self.bytes {
                 APICheck.number(Double(v), at: path + ".bytes", min: 0, max: 9007199254740991, into: &issues)
             }
+        }
+    }
+
+    /// A picture of the page a link points at.
+    public struct LinkPictureInput: APIPayload {
+        public var base64: String
+
+        public init(base64: String) {
+            self.base64 = base64
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.string(self.base64, at: path + ".base64", max: 2800000, format: .base64, into: &issues)
         }
     }
 

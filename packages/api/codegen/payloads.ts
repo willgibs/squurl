@@ -206,6 +206,9 @@ export function rejects(seed: number): { type: string; json: string }[] {
       if (p.name === skip) continue;
       const base = sampler.named(objectDef) as Record<string, unknown>;
       if (p.optional && p.type.k !== "nullable") push(type, { ...base, [p.name]: null });
+      if (p.type.k === "nullable" && p.type.inner.k === "nothing") {
+        push(type, { ...base, [p.name]: true });
+      }
       if (!p.optional) {
         const { [p.name]: _gone, ...rest } = base;
         push(type, rest);

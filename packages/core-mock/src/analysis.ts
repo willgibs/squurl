@@ -8,6 +8,7 @@ import { IMAGE_TEXT_MAX } from "@squurl/api/limits";
 import type { AnalysisState, ImageText, ItemID, ItemKind, PaletteEntry } from "@squurl/api/types";
 import type { GivenReading } from "./fixtures.ts";
 import { contentHash, textBytes } from "./ids.ts";
+import { isPage } from "./media.ts";
 import type { ItemRow, Tables } from "./store.ts";
 
 /** The tEXt keyword the mock reads a picture's text from. */
@@ -20,8 +21,13 @@ export const MOCK_LABELS_KEYWORD = "Squurl labels";
 const LABELS_MAX = 12;
 const LABEL_MAX = 64;
 
-/** Kinds with a still picture of their own in the mock (it makes no link previews). */
+/** Kinds with a still picture of their own; a link has one when it carries its page's (`isPage`). */
 const PICTURE_KINDS: ReadonlySet<ItemKind> = new Set(["image", "gif", "video"]);
+
+/** Whether an item has a picture to read. */
+export function isRead(row: ItemRow): boolean {
+  return isPage(row) || (PICTURE_KINDS.has(row.kind) && row.ingest !== "no_preview");
+}
 
 interface Reading {
   state: AnalysisState;
@@ -266,7 +272,7 @@ export class MockAnalysis {
       return;
     }
     const pictures = [...this.tables.item.values()]
-      .filter((row) => PICTURE_KINDS.has(row.kind) && row.ingest !== "no_preview")
+      .filter(isRead)
       .sort((a, b) => b.addedAt - a.addedAt);
     let images = 0;
     for (const row of pictures) {
@@ -277,10 +283,19 @@ export class MockAnalysis {
     }
   }
 
+  /**
+   * An item's reading. One made of a picture that a link no longer carries counts for nothing; it
+   * is kept, for an undo that brings the picture back.
+   */
+  private of(id: ItemID): Reading | undefined {
+    const row = this.tables.item.get(id);
+    return row && isRead(row) ? this.readings.get(id) : undefined;
+  }
+
   /** A new item: pending when it has a picture (failed when the mock could not measure it). */
   begin(row: ItemRow, bytes?: Uint8Array): void {
     // As the real core: a video it cannot read but keeps by its name has no picture to read.
-    if (!PICTURE_KINDS.has(row.kind) || row.ingest === "no_preview") return;
+    if (!isRead(row)) return;
     const text = bytes ? pngText(bytes) : "";
     const state = row.width > 0 && row.height > 0 ? "pending" : "failed";
     const pixels = bytes ? pngPixels(bytes) : "";
@@ -307,7 +322,7 @@ export class MockAnalysis {
 
   pendingCount(): number {
     let n = 0;
-    for (const [id, r] of this.readings) if (r.state === "pending" && this.tables.item.has(id)) n++;
+    for (const id of this.readings.keys()) if (this.of(id)?.state === "pending") n++;
     return n;
   }
 
@@ -318,7 +333,7 @@ export class MockAnalysis {
     imageTextLength?: number;
     labels?: string[];
   } {
-    const reading = this.readings.get(row.id);
+    const reading = this.of(row.id);
     if (!reading) return {};
     if (reading.state !== "done") return { analysis: reading.state };
     return {
@@ -345,19 +360,19 @@ export class MockAnalysis {
 
   /** What a search reads as the picture's labels, once the reading is done. */
   searchLabels(id: ItemID): string[] {
-    const reading = this.readings.get(id);
+    const reading = this.of(id);
     return reading?.state === "done" ? reading.labels : [];
   }
 
   /** The text a search reads, once the reading is done. */
   searchText(id: ItemID): string | undefined {
-    const reading = this.readings.get(id);
+    const reading = this.of(id);
     return reading?.state === "done" && reading.text ? reading.text : undefined;
   }
 
   /** One id's answer for items.imageText. */
   answer(id: ItemID): ImageText | "pending" | "none" {
-    const reading = this.readings.get(id);
+    const reading = this.of(id);
     if (reading?.state === "pending") return "pending";
     if (reading?.state !== "done" || !reading.text) return "none";
     return { id, text: reading.text, truncated: reading.truncated, languages: reading.languages };
