@@ -816,9 +816,12 @@ place can still be undone.
 collection's, else "Untitled". A name loses the white space at its ends, as a collection's does, and
 one with nothing left is INVALID. `boards.list` answers the boards that are not in the Trash, or with
 `trashed` those that are, by `updatedAt` and then id, the latest first. For the app each has a
-`preview`: its `BOARD_PREVIEW_MAX` (60) largest things by area (of equal ones the
-further back), in paint order, words cut at 500 characters (code points),
-so that a cover is drawn by the code that draws the board; no other client gets previews.
+`preview`, so that a cover is drawn by the code that draws the board; no other client gets one. It
+holds everything on a board of up to `BOARD_PREVIEW_MAX` (60) things. Of a larger board it holds one
+unbroken part: the 60 that fit in the smallest opening of 3 to 2 from the top left corner of its
+`bounds`, which are the first by `max((x + w - bounds.x) / 3, (y + h - bounds.y) / 2)` and then by
+id. They come in paint order, words cut at 500 characters (code points). A frame too large for the
+opening is not among them, though what it holds may be, `frameId` and all.
 `boards.trash` and `boards.restore` need `canvas`; a board in the Trash has `trashedBy` as an item
 has. `boards.deleteForever` needs `destroy`, and the core deletes what has been in the Trash for
 `TRASH_DAYS_BEFORE_DELETION` days (`trash.expire`, in an activity apart from the items'); both carry

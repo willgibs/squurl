@@ -36,7 +36,7 @@ extension API {
         public static let boardCoordMax: Double = 1000000
         /// The most code points in one text on a board (BOARD_TEXT_MAX).
         public static let boardTextMax = 10000
-        /// The most things a board's preview holds, the largest ones (BOARD_PREVIEW_MAX).
+        /// The most things a board's preview holds (BOARD_PREVIEW_MAX).
         public static let boardPreviewMax = 60
         /// The most things a board.changed event carries (BOARD_EVENT_NODES_MAX).
         public static let boardEventNodesMax = 500

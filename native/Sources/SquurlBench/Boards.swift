@@ -171,6 +171,20 @@ public enum BenchBoards {
             Line(
                 name: "delete an item forever after all that", middle: deletions[1],
                 slowest: deletions[2], request: 0, response: 0))
+
+        // Every thing on a board is read to choose what its cover shows.
+        for index in 0..<7 {
+            let full = try await board(app, "Full \(index)", [items[index]])
+            let ops = (1..<5000).map { place -> [String: Any] in
+                let node: [String: Any] = [
+                    "x": place % 80 * 210, "y": place / 80 * 160, "w": 200,
+                    "h": 100 + place * 7 % 50, "item": ["itemId": items[(place + index) % 4000]],
+                ]
+                return ["op": "add", "node": node]
+            }
+            _ = try await send(app, "boards.applyOps", ["id": full, "ops": ops])
+        }
+        try await time("list 208 boards, eight of them full", "boards.list") { _ in [:] }
         return lines
     }
 

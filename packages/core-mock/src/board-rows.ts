@@ -1,7 +1,7 @@
 // Boards' rows in the mock: what is read from them, what a change did to them, and the rules that
 // follow from a row going (packages/api/README.md, "Boards"). The commands are in boards.ts.
 import { BOARD_EVENT_NODES_MAX, BOARD_PREVIEW_MAX } from "@squurl/api";
-import { boundsOf } from "@squurl/api/board-layout";
+import { boundsOf, type LayoutBox } from "@squurl/api/board-layout";
 import type {
   ActivityID,
   Board,
@@ -77,25 +77,34 @@ export function itemsOf(lib: MockLibrary, nodes: readonly BoardNode[]): BoardIte
   });
 }
 
+/**
+ * What a board's cover shows, in paint order: everything or, past BOARD_PREVIEW_MAX, what fits in
+ * the smallest opening of 3 to 2 from the top left corner of the board's bounds.
+ */
+function coverOf(nodes: BoardNodeRow[], bounds: LayoutBox | undefined): BoardNodeRow[] {
+  if (!bounds || nodes.length <= BOARD_PREVIEW_MAX) return nodes;
+  const reach = (n: BoardNodeRow) =>
+    Math.max((n.x + n.w - bounds.x) / 3, (n.y + n.h - bounds.y) / 2);
+  const shown = new Set(
+    nodes
+      .slice()
+      .sort((a, b) => reach(a) - reach(b) || (a.id < b.id ? -1 : 1))
+      .slice(0, BOARD_PREVIEW_MAX),
+  );
+  return nodes.filter((n) => shown.has(n));
+}
+
 export function boardView(lib: MockLibrary, row: BoardRow, preview = false): Board {
   const nodes = nodesOf(lib, row.id);
   const bounds = boundsOf(nodes);
   const { stamp: _s, createdAt, updatedAt, trashedAt, trashedBy, ...rest } = row;
-  const largest = new Set(
-    nodes
-      .slice()
-      .sort((a, b) => b.w * b.h - a.w * a.h)
-      .slice(0, BOARD_PREVIEW_MAX)
-      .map((n) => n.id),
-  );
   return {
     ...rest,
     nodeCount: nodes.length,
     ...(bounds ? { bounds } : {}),
     ...(preview
       ? {
-          preview: nodes
-            .filter((n) => largest.has(n.id))
+          preview: coverOf(nodes, bounds)
             .map(nodeView)
             .map((n) =>
               n.text

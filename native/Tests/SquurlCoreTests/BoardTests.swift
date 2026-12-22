@@ -99,7 +99,7 @@ import Testing
 
     /// A board's cover is read without the long texts it does not show; those it shows are whole up
     /// to where they are cut.
-    @Test func aCoverShowsTheWordsOfItsLargestTexts() async throws {
+    @Test func aCoverShowsTheWordsOfTheTextsInItsCorner() async throws {
         let h = try Harness()
         let app = try await h.session()
         let board = try await make(app).board
@@ -113,7 +113,7 @@ import Testing
             text($0, "\($0) " + String(repeating: "é", count: 3000), side: 90)
         }
         try await app.send(
-            "boards.applyOps", ["id": board, "ops": long + [text(65, "short", side: 200)]])
+            "boards.applyOps", ["id": board, "ops": long + [text(0, "short", side: 20)]])
         let listed = try await app.send("boards.list")
         let first = try #require((listed.result["boards"] as? [[String: Any]])?.first)
         let words = (first["preview"] as? [[String: Any]] ?? []).compactMap {
