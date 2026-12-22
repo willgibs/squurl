@@ -1335,7 +1335,7 @@
 }
 .sq-focus-overview {
   position: absolute;
-  left: 24px;
+  left: calc(var(--sq-stage-left) + 24px);
   bottom: 24px;
   padding: 6px;
   border-radius: var(--sq-radius-cover);
@@ -1615,6 +1615,10 @@
   content: "";
   flex: none;
   height: 64px;
+}
+/* What stands at the foot (a way's own bar) keeps the page's end clear of it. */
+.sq-focus-page-scroll::after {
+  height: max(64px, var(--sq-stage-foot, 0px));
 }
 /* A note is read, not looked at (LF2): it starts in the stage's top third, long or short, and a
  * long one scrolls on from there. */

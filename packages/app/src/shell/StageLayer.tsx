@@ -155,20 +155,28 @@ export function StageLayer(p: StageLayerProps): ReactElement {
 
   // The item's size as stated: 0 by 0 when unknown, which the zoom model sizes itself (the grid's
   // natural size would make it a 1 px file).
+  const { frame: framed, stated } = stage;
   const statedSize = useCallback(
     (of: ItemID): Size => {
       const rows = grid.current?.controller.rows;
       const row = rows?.rows[rows.indexOf(of)];
-      return row ? { w: row[1], h: row[2] } : { w: 0, h: 0 };
+      return row ? { w: row[1], h: row[2] } : (stated(of) ?? { w: 0, h: 0 });
     },
-    [grid],
+    [grid, stated],
   );
   // The flight keeps the options it was first given, so all of these must read what is so now.
   const { openingRoom } = p;
   const flight = useMemo<MorphOptions>(
     () => ({
-      targetRect: (_natural, view, of) =>
-        openingRect(statedSize(of as ItemID), { ...view, inspector: openingRoom() }),
+      targetRect: (_natural, view, of) => {
+        const frame = framed();
+        return openingRect(statedSize(of as ItemID), {
+          ...view,
+          left: frame?.left,
+          margin: frame?.margin,
+          inspector: frame ? (frame.right ?? 0) : openingRoom(),
+        });
+      },
       // The card is hidden while its image flies, and a hidden card cannot take the focus.
       onSettled: (open) => {
         if (open || !takeReturn()) return;
@@ -177,17 +185,20 @@ export function StageLayer(p: StageLayerProps): ReactElement {
         if (!a || a === document.body || a.closest(".sq-morph")) grid.current?.focus();
       },
     }),
-    [statedSize, openingRoom, takeReturn, grid],
+    [statedSize, framed, openingRoom, takeReturn, grid],
   );
+  const { way } = stage;
+  const frame = way.frame?.();
 
   return (
     <FocusMorphLayer<ItemID>
       ref={morph}
-      host={() => grid.current?.morphHost() ?? null}
+      host={stage.cards}
       options={flight}
-      label={item ? itemLabel(item) : "Item"}
+      label={item ? (way.label ?? itemLabel)(item) : "Item"}
       open={id !== null}
-      onDismiss={close}
+      beside={!!frame?.left}
+      onDismiss={frame ? undefined : close}
     >
       {id && FocusStage ? (
         <FocusStage
@@ -195,13 +206,14 @@ export function StageLayer(p: StageLayerProps): ReactElement {
           itemKey={id}
           natural={statedSize(id)}
           overviewSrc={item ? mediaOf(item, "card") : undefined}
-          {...stage.way.place(id)}
-          inspector={p.room}
+          place={way.place?.(id)}
+          frame={frame}
+          inspector={frame ? (frame.right ?? 0) : p.room}
           inspectorSwitch={p.inspector}
           item={item}
           picture={() => morph.current}
           onStep={stage.step}
-          onDismiss={close}
+          onDismiss={frame ? undefined : close}
           player={
             item && !missing
               ? playerOf(item, mediaOf(item, "play"), { openFile, defaultApp })

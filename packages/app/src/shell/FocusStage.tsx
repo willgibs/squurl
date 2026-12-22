@@ -16,6 +16,7 @@ import {
 } from "@squurl/ui";
 import { ChevronLeft, ChevronRight, FileQuestion, Minus, Plus } from "lucide-react";
 import {
+  type CSSProperties,
   type ReactElement,
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
@@ -35,13 +36,15 @@ import type { FocusPage } from "./focusPage.ts";
 import { glideFrom, type Places, placesOn } from "./glide.ts";
 import { BESIDE_FROM } from "./inspectorPlace.ts";
 import type { Player } from "./player.ts";
+import type { Frame } from "./useStage.ts";
 import {
   clampView,
+  fitArea,
   fitScale,
   fitView,
+  footMargin,
   MARGIN,
   MARGIN_SIDE,
-  MARGIN_TOP,
   movable,
   moveBy,
   moveByOverview,
@@ -93,9 +96,13 @@ export interface FocusStageProps {
   natural: Size;
   /** A small picture of the whole item for the overview (the card's image). */
   overviewSrc?: string | undefined;
-  /** The item's place in the view behind, from 0, and how many there are. */
-  index: number;
-  count: number;
+  /** The item's place among those stepped through, from 0, and how many there are, for the
+   * counter; without it there is neither the counter nor an arrow at the stage's edges. */
+  place?: { index: number; count: number } | undefined;
+  /** What stands around the picture in place of the focused view's own: then there is no zoom
+   * capsule (its keys stay), no line under the picture and no corner, and a click on the ground is
+   * no way out. */
+  frame?: Frame | undefined;
   /** The width the Inspector takes at the window's right, its insets included; 0 while hidden. */
   inspector: number;
   /** The Inspector's button, beside Close in the corner. */
@@ -104,8 +111,8 @@ export interface FocusStageProps {
   item: Item | null;
   picture: () => StagePicture | null;
   onStep(dir: 1 | -1): void;
-  /** Close, and a click on the ground beside the picture. */
-  onDismiss(): void;
+  /** Close, and a click on the ground beside the picture; absent, neither is there. */
+  onDismiss?: (() => void) | undefined;
   /** A video or an animated picture: what plays over the poster, and from where. */
   player?: Player | undefined;
   /** The save's file is missing (lane MF1): one panel over the stage says so, and there is no
@@ -142,9 +149,15 @@ const inside = (p: Point, r: Rect) =>
 const count = (n: number) => n.toLocaleString("en-US");
 
 export function FocusStage(props: FocusStageProps): ReactElement {
-  const { natural: n, inspector } = props;
+  const { natural: n, inspector, frame } = props;
   const [win, setWin] = useState(windowSize);
-  const s: Stage = { w: win.w, h: win.h, inspector };
+  const s: Stage = {
+    w: win.w,
+    h: win.h,
+    inspector,
+    left: frame?.left,
+    margin: frame?.margin,
+  };
   // Null: where the item opens. Kept as given; clamped to the window as it is when read.
   const [held, setHeld] = useState<View | null>(null);
   const opening = openingView(n, s);
@@ -177,20 +190,23 @@ export function FocusStage(props: FocusStageProps): ReactElement {
   // The window or the item's size changed (a size that arrives late): the picture follows the
   // view as it is now, not where the morph placed it at open.
   const surface = useRef<HTMLDivElement>(null);
-  const placedFor = useRef({ key: props.itemKey, w: n.w, h: n.h, sw: s.w, sh: s.h, si: inspector });
-  // Read while rendering, before the new layout: where things were when the Inspector came or went.
+  // The room between what stands at the sides: the Inspector, or a way's own (the rail).
+  const area = fitArea(s);
+  const sides = `${area.x} ${area.w}`;
+  const size = `${n.w} ${n.h} ${s.w} ${s.h} ${area.h}`;
+  const placedFor = useRef({ key: props.itemKey, sides, size, sw: s.w });
+  // Read while rendering, before the new layout: where things were when what stands there came or
+  // went.
   const before = useRef<Places | null>(null);
-  if (placedFor.current.si !== inspector && placedFor.current.sw === s.w)
+  if (placedFor.current.sides !== sides && placedFor.current.sw === s.w)
     before.current ??= placesOn(surface.current?.closest<HTMLElement>(".sq-morph"));
   useLayoutEffect(() => {
     const was = placedFor.current;
-    placedFor.current = { key: props.itemKey, w: n.w, h: n.h, sw: s.w, sh: s.h, si: inspector };
+    placedFor.current = { key: props.itemKey, sides, size, sw: s.w };
     const from = before.current;
     before.current = null;
     if (was.key !== props.itemKey) return;
-    // The Inspector's room is the picture's while it is hidden.
-    if (was.w === n.w && was.h === n.h && was.sw === s.w && was.sh === s.h && was.si === inspector)
-      return;
+    if (was.sides === sides && was.size === size) return;
     // Its room alone changed: it glides, and what stands with it. A window being resized does not.
     props.picture()?.setView(placed(held, n, s), from !== null);
     if (from) glideFrom(from);
@@ -316,6 +332,13 @@ export function FocusStage(props: FocusStageProps): ReactElement {
     };
   }, [wake]);
 
+  // What a way draws around the save can recede with these controls: the layer says when.
+  useLayoutEffect(() => {
+    const layer = surface.current?.closest(".sq-morph");
+    layer?.toggleAttribute("data-idle", idle);
+    return () => layer?.removeAttribute("data-idle");
+  }, [idle]);
+
   // ------------------------------------------------- wheel, pinch and gestures
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: reads the latest state by ref.
@@ -426,7 +449,7 @@ export function FocusStage(props: FocusStageProps): ReactElement {
     const L = latest.current;
     // Beside a page it is all ground: the picture's place holds nothing.
     if (L.props.page || !inside({ x: e.clientX, y: e.clientY }, viewRect(L.v, L.n)))
-      L.props.onDismiss();
+      L.props.onDismiss?.();
   };
   // Double-click toggles Fit and 100% at that point.
   const onDoubleClick = (e: ReactMouseEvent) => {
@@ -495,7 +518,7 @@ export function FocusStage(props: FocusStageProps): ReactElement {
         }
         if (!movable(L.v, L.n, L.s)) return false;
         // One view's height: the stage below the controls, less the margin at its foot.
-        const page = L.s.h - MARGIN_TOP - MARGIN;
+        const page = fitArea(L.s).h;
         const moves: Record<string, [number, number]> = {
           ArrowLeft: [KEY_STEP, 0],
           ArrowRight: [-KEY_STEP, 0],
@@ -520,8 +543,9 @@ export function FocusStage(props: FocusStageProps): ReactElement {
   const capsule = useRef<HTMLDivElement>(null);
   const over = overflows(v, n, s);
   const at = placed(held, n, s);
-  const first = props.index <= 0;
-  const last = props.index >= props.count - 1;
+  const { place } = props;
+  const first = !place || place.index <= 0;
+  const last = !place || place.index >= place.count - 1;
   const hold = {
     onPointerEnter: () => {
       hovering.current = true;
@@ -532,7 +556,7 @@ export function FocusStage(props: FocusStageProps): ReactElement {
     },
   };
   // A zoomed picture passes under the Inspector: its glass comes (inspector.css).
-  const under = inspector > 0 && over && at.x + at.w > stage.w + 0.5;
+  const under = inspector > 0 && over && at.x + at.w > stage.x + stage.w + 0.5;
   useLayoutEffect(() => {
     const layer = surface.current?.closest<HTMLElement>(".sq-morph");
     layer?.toggleAttribute("data-under", under);
@@ -541,7 +565,7 @@ export function FocusStage(props: FocusStageProps): ReactElement {
   // Only what can zoom has the zoom capsule (looks pass, fault 1): a missing file and a save
   // drawn as a page have none, not a greyed one. The other capsules are placed on their own, so
   // the counter and the corner keep their places.
-  const zooms = props.missing === undefined && props.page === undefined;
+  const zooms = !frame && props.missing === undefined && props.page === undefined;
   const seg = (on: boolean) => ({
     className: "sq-unbutton sq-focus-seg",
     "aria-pressed": on,
@@ -646,6 +670,7 @@ export function FocusStage(props: FocusStageProps): ReactElement {
     frameDrag.current = null;
   };
 
+  const foot = footMargin(s);
   return (
     <>
       {props.player ? (
@@ -658,9 +683,11 @@ export function FocusStage(props: FocusStageProps): ReactElement {
           base={openingRect(n, s)}
           at={at}
           room={{
-            left: over ? 24 + o.w + 12 : 0,
-            right: stage.w,
-            bottom: stage.h,
+            start: stage.x,
+            left: over ? stage.x + 24 + o.w + 12 : 0,
+            right: stage.x + stage.w,
+            // Clear of what stands at the foot, when the picture runs under it.
+            bottom: foot > MARGIN ? stage.h - foot : stage.h,
           }}
           pixels={pixels}
           busy={() => props.picture()?.busy ?? false}
@@ -696,13 +723,13 @@ export function FocusStage(props: FocusStageProps): ReactElement {
           ref={pageScroll}
           className="sq-focus-page-scroll"
           data-kind={props.page.page.kind}
-          style={{ width: stage.w }}
+          style={{ left: stage.x, width: stage.w, "--sq-stage-foot": `${foot}px` } as CSSProperties}
           onPointerDown={(e) => {
             pressedPage.current = !!(e.target as Element).closest(".sq-focus-page");
           }}
           onClick={(e) => {
             if (pressedPage.current || (e.target as Element).closest(".sq-focus-page")) return;
-            props.onDismiss();
+            props.onDismiss?.();
           }}
         >
           {props.page.page.kind === "note" ? (
@@ -721,38 +748,41 @@ export function FocusStage(props: FocusStageProps): ReactElement {
         }}
         className="sq-focus-controls"
         data-idle={idle || undefined}
-        style={{ width: stage.w }}
+        // From the window's edge, so what is placed by where the picture is needs no correction.
+        style={{ width: stage.x + stage.w, "--sq-stage-left": `${stage.x}px` } as CSSProperties}
       >
-        <Glass
-          className="sq-focus-capsule sq-focus-counter"
-          role="group"
-          aria-label="Items"
-          {...hold}
-        >
-          <Tooltip content="Previous" keys={["K"]}>
-            <IconButton
-              label="Previous"
-              tone="on-glass"
-              aria-disabled={first || undefined}
-              onClick={() => !first && props.onStep(-1)}
-            >
-              <Icon icon={ChevronLeft} />
-            </IconButton>
-          </Tooltip>
-          <span className="sq-focus-count">
-            {count(props.index + 1)} of {count(props.count)}
-          </span>
-          <Tooltip content="Next" keys={["J"]}>
-            <IconButton
-              label="Next"
-              tone="on-glass"
-              aria-disabled={last || undefined}
-              onClick={() => !last && props.onStep(1)}
-            >
-              <Icon icon={ChevronRight} />
-            </IconButton>
-          </Tooltip>
-        </Glass>
+        {place ? (
+          <Glass
+            className="sq-focus-capsule sq-focus-counter"
+            role="group"
+            aria-label="Items"
+            {...hold}
+          >
+            <Tooltip content="Previous" keys={["K"]}>
+              <IconButton
+                label="Previous"
+                tone="on-glass"
+                aria-disabled={first || undefined}
+                onClick={() => !first && props.onStep(-1)}
+              >
+                <Icon icon={ChevronLeft} />
+              </IconButton>
+            </Tooltip>
+            <span className="sq-focus-count">
+              {count(place.index + 1)} of {count(place.count)}
+            </span>
+            <Tooltip content="Next" keys={["J"]}>
+              <IconButton
+                label="Next"
+                tone="on-glass"
+                aria-disabled={last || undefined}
+                onClick={() => !last && props.onStep(1)}
+              >
+                <Icon icon={ChevronRight} />
+              </IconButton>
+            </Tooltip>
+          </Glass>
+        ) : null}
         {zooms ? (
           <Glass
             ref={capsule as Ref<HTMLElement>}
@@ -859,7 +889,7 @@ export function FocusStage(props: FocusStageProps): ReactElement {
           <div
             className="sq-focus-failed sq-focus-card"
             data-missing=""
-            style={{ left: stage.w / 2, maxWidth: stage.w - 24 }}
+            style={{ left: stage.x + stage.w / 2, maxWidth: stage.w - 24 }}
           >
             <div className="sq-focus-failed-said" role="status">
               <Icon icon={FileQuestion} size={24} />
@@ -875,7 +905,9 @@ export function FocusStage(props: FocusStageProps): ReactElement {
           </div>
         ) : null}
       </div>
-      <FocusCorner inspector={props.inspectorSwitch} onClose={props.onDismiss} hold={hold} />
+      {frame || !props.onDismiss ? null : (
+        <FocusCorner inspector={props.inspectorSwitch} onClose={props.onDismiss} hold={hold} />
+      )}
     </>
   );
 }

@@ -36,8 +36,9 @@ export interface FocusPlayerProps {
   /** Where the picture rests, and where it is drawn now (zoomed or moved). */
   base: Rect;
   at: Rect;
-  /** The part of the stage the controls may use: left and right edges and the bottom. */
-  room: { left: number; right: number; bottom: number };
+  /** The part of the stage the controls may use: left and right edges and the bottom; `start` is
+   * where the stage itself begins. */
+  room: { start: number; left: number; right: number; bottom: number };
   pixels: boolean;
   /** The morph is still flying: the media shows once it has landed. */
   busy(): boolean;
@@ -350,7 +351,7 @@ export function FocusPlayer(props: FocusPlayerProps): ReactElement | null {
     ) : (
       <Glass
         className="sq-focus-capsule sq-focus-video"
-        style={capsulePlace(left, right, bottom, room.right)}
+        style={capsulePlace(left, right, bottom, room)}
         role="group"
         aria-label="Playback"
         {...props.hold}
@@ -376,7 +377,7 @@ export function FocusPlayer(props: FocusPlayerProps): ReactElement | null {
       shape="float"
       className="sq-focus-failed"
       // Centered in the room, which ends at the Inspector's left edge while it is over the picture.
-      style={{ left: room.right / 2, maxWidth: room.right - 24 }}
+      style={{ left: (room.start + room.right) / 2, maxWidth: room.right - room.start - 24 }}
     >
       <div className="sq-focus-failed-said" role="status">
         <Icon icon={FileVideo} size={24} />
@@ -401,14 +402,19 @@ export function FocusPlayer(props: FocusPlayerProps): ReactElement | null {
   );
 }
 
-function capsulePlace(left: number, right: number, bottom: number, end: number) {
+function capsulePlace(
+  left: number,
+  right: number,
+  bottom: number,
+  room: { start: number; right: number },
+) {
   let x = left + 12;
   let w = right - left - 24;
   if (w < MIN_CAPSULE) {
     x -= (MIN_CAPSULE - w) / 2;
     w = MIN_CAPSULE;
     // Widened, it still ends 12 px inside the room (before the Inspector when it is over).
-    x = Math.max(12, Math.min(x, end - 12 - w));
+    x = Math.max(room.start + 12, Math.min(x, room.right - 12 - w));
   }
   return { left: Math.round(x), top: Math.round(bottom - 40), width: Math.round(w) };
 }

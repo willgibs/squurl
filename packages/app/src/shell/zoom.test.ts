@@ -195,3 +195,29 @@ describe("the overview", () => {
     expect(moveByOverview(v, 999, 999, POSTER, S)).toEqual({ k: 1, x: -728, y: -1298 });
   });
 });
+
+describe("room for what stands around the picture", () => {
+  // The rail's 204 px at the left, 16 px at the sides, 88 px under the picture for a bar.
+  const R: Stage = { w: 1200, h: 780, inspector: 0, left: 204, margin: { side: 16, foot: 88 } };
+
+  it("fits the picture between the rail, the edge and the bar, and centers it there", () => {
+    expect(openingRect({ w: 3400, h: 2624 }, R)).toEqual({ x: 295, y: 64, w: 814, h: 628 });
+    expect(openingRect({ w: 6000, h: 1000 }, R)).toEqual({ x: 220, y: 298, w: 964, h: 161 });
+  });
+
+  it("moves a zoomed picture until its edge is that far inside, under the bar never", () => {
+    const far = moveBy(
+      zoomAbout(fitView(POSTER, R), 1, { x: 0, y: 0 }, POSTER, R),
+      -1e6,
+      -1e6,
+      POSTER,
+      R,
+    );
+    expect(movable(far, POSTER, R)).toBe(true);
+    expect(round(far)).toEqual({ k: 1, x: 1200 - 16 - 1600, y: 780 - 88 - 2000 });
+  });
+
+  it("is the focused view's own when a way says nothing", () => {
+    expect(openingRect(POSTER, { ...S, left: 0, margin: {} })).toEqual(openingRect(POSTER, S));
+  });
+});
