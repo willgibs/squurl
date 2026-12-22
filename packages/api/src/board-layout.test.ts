@@ -7,15 +7,18 @@ import { describe, expect, test } from "vitest";
 import {
   type BoardLayoutName,
   boundsOf,
+  carried,
   hundredth,
   type LayoutBox,
   type LayoutThing,
   layoutBoxes,
+  lying,
   newItem,
   placeAgain,
   placeNew,
   readingOrder,
   sizeOf,
+  type WordsEdge,
 } from "./board-layout.ts";
 
 type Four = [number, number, number, number];
@@ -38,10 +41,20 @@ interface AgainCase extends Case {
   order: "place" | "given";
   now: Four[];
   reads: number[];
+  stays?: Four[];
+  beside?: Four[];
+  colors?: Four[];
+  strip?: Four[];
 }
 const list = JSON.parse(
   readFileSync(new URL("../conformance/layout-pairs.json", import.meta.url), "utf8"),
-) as { sizes: Four[]; new: NewCase[]; again: AgainCase[] };
+) as {
+  sizes: Four[];
+  new: NewCase[];
+  again: AgainCase[];
+  lying: { name: string; words: Four; under: Four[]; lies: number | "across" | "beside" }[];
+  carried: { words: Four; from: Four; to: Four; edge?: WordsEdge; at: [number, number] }[];
+};
 
 const box = ([x, y, w, h]: Four): LayoutBox => ({ x, y, w, h });
 const four = (b: LayoutBox): Four => [b.x, b.y, b.w, b.h];
@@ -97,10 +110,19 @@ describe("things are arranged as the shared list says", () => {
       order.map((i) => now[i] as LayoutBox),
       c.gap,
       maybe(c.frame),
+      c.stays?.map(box),
+      c.colors?.map(box),
+      c.beside?.map(box),
     );
+    expect(placed.strip?.map(four)).toEqual(c.strip);
     expect(placed.boxes.map(four)).toEqual(order.map((i) => c.boxes[i]));
+    for (const s of c.stays ?? [])
+      for (const b of placed.boxes) expect(apart(b, box(s))).toBe(true);
     expect(placed.frameHeight).toBe(c.frameHeight);
-    promises(c.layout, things, placed.boxes, c.gap);
+    for (const b of placed.boxes) expect(Math.min(b.w, b.h)).toBeGreaterThanOrEqual(1);
+    // What is made 1 wide has neither its own shape nor the whole of the gap beside it.
+    const isThread = things.some(({ ratio }) => Math.max(ratio, 1 / ratio) > 100);
+    if (!isThread) promises(c.layout, things, placed.boxes, c.gap);
     if (c.name.includes("nothing moves")) expect(c.boxes).toEqual(c.now);
   });
 });
@@ -129,6 +151,93 @@ test("the promises hold for a thousand boards of any shape, and a second time ch
       inFrame ? { w, h: (boundsOf(first) as LayoutBox).h } : undefined,
     );
     expect(again, `${layout} ${things.length} gap ${gap} ${inFrame ? w : "free"}`).toEqual(first);
+  }
+});
+
+test.each(list.lying.map((c) => [c.name, c] as const))("words lie: %s", (_, c) => {
+  expect(lying(box(c.words), c.under.map(box))).toBe(c.lies);
+});
+
+test("words go with what they lie on as the shared list says", () => {
+  for (const c of list.carried) {
+    const { x, y, w, h } = carried(box(c.words), box(c.from), box(c.to), c.edge);
+    expect([x, y, w, h]).toEqual([...c.at, c.words[2], c.words[3]]);
+  }
+});
+
+test("a thousand boards with things that stay: none is covered, and a second time changes nothing", () => {
+  let seed = 23;
+  const random = () => {
+    seed = (seed * 16807) % 2147483647;
+    return seed / 2147483647;
+  };
+  const some = (from: number, to: number) => hundredth(from + random() * (to - from));
+  for (let n = 0; n < 1000; n++) {
+    const layout = (["rows", "columns", "grid"] as const)[n % 3] as BoardLayoutName;
+    const gap = [0, 8, 16, 40][Math.floor(random() * 4)] as number;
+    const now = Array.from({ length: 1 + Math.floor(random() * 30) }, () => ({
+      x: some(0, 1500),
+      y: some(0, 1000),
+      w: some(80, 400),
+      h: some(80, 400),
+    }));
+    const stays = Array.from({ length: 1 + Math.floor(random() * 12) }, () => ({
+      x: some(0, 2000),
+      y: some(-200, 1500),
+      w: some(0, 300),
+      h: some(0, 120),
+    }));
+    const frame = random() < 0.4 ? { x: -20, y: -20, w: 2100, h: 1500 } : undefined;
+    const palette = Array.from({ length: Math.floor(random() * 9) }, () => ({
+      x: some(0, 1500),
+      y: some(0, 1000),
+      w: some(20, 200),
+      h: some(20, 200),
+    }));
+    /** The pictures first, then the colors, each at the place it has in the list. */
+    const arrange = (all: readonly LayoutBox[]) => {
+      const [boxes, colors] = [all.slice(0, now.length), all.slice(now.length)];
+      const read = readingOrder("rows", colors);
+      const order = readingOrder(layout, boxes);
+      const placed = placeAgain(
+        layout,
+        order.map((i) => {
+          const b = now[i] as LayoutBox;
+          const at = boxes[i] as LayoutBox;
+          return { ratio: b.w / b.h, area: at.w * at.h };
+        }),
+        order.map((i) => boxes[i] as LayoutBox),
+        gap,
+        frame,
+        stays,
+        read.map((i) => colors[i] as LayoutBox),
+      );
+      const out: LayoutBox[] = [];
+      for (const [k, i] of order.entries()) out[i] = placed.boxes[k] as LayoutBox;
+      for (const [k, i] of read.entries()) {
+        out[now.length + i] = placed.strip?.[k] as LayoutBox;
+      }
+      return out;
+    };
+    const first = arrange([...now, ...palette]);
+    const [pictures, colors] = [first.slice(0, now.length), first.slice(now.length)];
+    const block = boundsOf(pictures) as LayoutBox;
+    for (const [i, c] of colors.entries()) {
+      // As large as it was, and under the pictures.
+      expect([c.w, c.h]).toEqual([palette[i]?.w, palette[i]?.h]);
+      expect(c.y).toBeGreaterThanOrEqual(bottom(block) + gap - NEAR);
+      for (const other of colors.slice(i + 1)) expect(apart(c, other)).toBe(true);
+    }
+    for (const b of first) {
+      for (const s of stays) expect(apart(b, s), `${n} ${layout}`).toBe(true);
+      if (frame) expect(b.y).toBeGreaterThanOrEqual(frame.y + gap - NEAR);
+    }
+    const again = arrange(first);
+    for (const [i, b] of again.entries()) {
+      for (const k of ["x", "y", "w", "h"] as const) {
+        expect(Math.abs(b[k] - (first[i] as LayoutBox)[k]), `${n} ${layout}`).toBeLessThan(0.05);
+      }
+    }
   }
 });
 

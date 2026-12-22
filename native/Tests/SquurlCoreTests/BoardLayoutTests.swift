@@ -11,6 +11,35 @@ import Testing
         var sizes: [[Double]]
         var new: [New]
         var again: [Again]
+        var lying: [Lying]
+        var carried: [Carried]
+    }
+    struct Lying: Decodable {
+        var name: String
+        var words: [Double]
+        var under: [[Double]]
+        /// The place of the thing they go with, or a word.
+        var lies: BoardLayout.Lying
+
+        enum CodingKeys: CodingKey { case name, words, under, lies }
+        init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            name = try c.decode(String.self, forKey: .name)
+            words = try c.decode([Double].self, forKey: .words)
+            under = try c.decode([[Double]].self, forKey: .under)
+            if let index = try? c.decode(Int.self, forKey: .lies) {
+                lies = .on(index)
+            } else {
+                lies = try c.decode(String.self, forKey: .lies) == "across" ? .across : .beside
+            }
+        }
+    }
+    struct Carried: Decodable {
+        var words: [Double]
+        var from: [Double]
+        var to: [Double]
+        var edge: String?
+        var at: [Double]
     }
     struct New: Decodable {
         var name: String
@@ -32,6 +61,10 @@ import Testing
         var frame: [Double]?
         var pictures: [[Double]?]
         var now: [[Double]]
+        var stays: [[Double]]?
+        var beside: [[Double]]?
+        var colors: [[Double]]?
+        var strip: [[Double]]?
         var reads: [Int]
         var boxes: [[Double]]
         var frameHeight: Double?
@@ -79,6 +112,20 @@ import Testing
         #expect(placed.frameHeight == pair.frameHeight, "\(pair.name)")
     }
 
+    @Test func wordsLieAndGoAsTheListSays() {
+        #expect(Self.pairs.lying.count >= 8 && Self.pairs.carried.count >= 3)
+        for pair in Self.pairs.lying {
+            let lies = BoardLayout.lying(Self.box(pair.words), on: pair.under.map(Self.box))
+            #expect(lies == pair.lies, "\(pair.name)")
+        }
+        for pair in Self.pairs.carried {
+            let box = BoardLayout.carried(
+                Self.box(pair.words), from: Self.box(pair.from), to: Self.box(pair.to),
+                edge: pair.edge.flatMap(BoardLayout.Edge.init) ?? .left)
+            #expect(box == Self.box(pair.at + pair.words.suffix(2)))
+        }
+    }
+
     @Test(arguments: pairs.again.indices)
     func thingsAreArrangedAsTheListSays(_ index: Int) throws {
         let pair = Self.pairs.again[index]
@@ -93,8 +140,10 @@ import Testing
         }
         let placed = BoardLayout.placeAgain(
             layout, things, now: order.map { now[$0] }, gap: pair.gap,
-            frame: pair.frame.map(Self.box))
+            frame: pair.frame.map(Self.box), stays: (pair.stays ?? []).map(Self.box),
+            colors: (pair.colors ?? []).map(Self.box), beside: (pair.beside ?? []).map(Self.box))
         #expect(placed.boxes == order.map { Self.box(pair.boxes[$0]) }, "\(pair.name)")
+        #expect(placed.strip == (pair.strip ?? []).map(Self.box), "\(pair.name)")
         #expect(placed.frameHeight == pair.frameHeight, "\(pair.name)")
     }
 }

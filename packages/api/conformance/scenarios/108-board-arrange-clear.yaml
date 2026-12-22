@@ -1,0 +1,195 @@
+name: board-arrange-clear
+description: >-
+  What boards.arrange lays out never covers the words, arrows and frames that stay: beside one it is
+  narrower, else it moves to the nearest clear place. Words in front of a thing stay on it.
+covers: [boards.create, boards.applyOps, boards.arrange]
+steps:
+  - call: boards.create
+    params: { name: Beside }
+    save: { board: result.board.id }
+  - call: boards.applyOps
+    note: two colors, words to their right, and an untitled frame just below
+    params:
+      id: "${board}"
+      ops:
+        - { op: add, node: { x: 0, y: 0, w: 100, h: 100, color: { color: "#111111" } } }
+        - { op: add, node: { x: 40, y: 0, w: 100, h: 100, color: { color: "#222222" } } }
+        - { op: add, node: { x: 150, y: 20, w: 100, h: 20, text: { text: a note } } }
+        - { op: add, node: { x: 0, y: 104, w: 90, h: 90, z: -1, frame: {} } }
+    save:
+      {
+        one: result.nodes.0.id,
+        two: result.nodes.1.id,
+        note: result.nodes.2.id,
+        frame: result.nodes.3.id,
+      }
+  - call: boards.arrange
+    note: the corner stays, and the row ends a gap before the words
+    params: { id: "${board}", layout: rows }
+    expect:
+      result:
+        nodes:
+          [{ id: "${one}", x: 0, y: 0, w: 59, h: 59 }, { id: "${two}", x: 75, y: 0, w: 59, h: 59 }]
+    save: { rev: result.board.rev }
+  - call: boards.arrange
+    note: asked again it changes nothing
+    params: { id: "${board}", layout: rows }
+    expect: { result: { activityId: null, nodes: [], board: { rev: "${rev}" } } }
+  - call: boards.applyOps
+    note: the words lie on the first color now, in front of it
+    params:
+      id: "${board}"
+      ops:
+        - { op: set, id: "${note}", set: { x: 10, y: 10, w: 20, h: 10 } }
+        - { op: set, id: "${one}", set: { w: 100, h: 100 } }
+        - { op: set, id: "${two}", set: { x: 40, w: 100, h: 100 } }
+  - call: boards.arrange
+    params: { id: "${board}", layout: rows }
+    expect: { result: { nodes: [{ id: "${two}", x: 116, y: 0, w: 100, h: 100 }] } }
+  - call: boards.applyOps
+    note: words behind a thing are covered, so everything moves off them
+    params: { id: "${board}", ops: [{ op: set, id: "${note}", set: { z: -5 } }] }
+  - call: boards.applyOps
+    params: { id: "${board}", ops: [{ op: remove, id: "${frame}" }] }
+  - call: boards.arrange
+    params: { id: "${board}", layout: rows }
+    expect:
+      result:
+        nodes: [{ id: "${one}", x: 0, y: 36, w: 100 }, { id: "${two}", x: 116, y: 36, w: 100 }]
+  - call: boards.applyOps
+    note: a frame with a title, which is written above it
+    params:
+      id: "${board}"
+      ops:
+        - { op: remove, id: "${note}" }
+        - { op: add, node: { x: 0, y: 146, w: 300, h: 90, z: -1, frame: { title: Named } } }
+  - call: boards.arrange
+    params: { id: "${board}", layout: rows }
+    expect: { result: { nodes: [{ id: "${one}", x: 0, y: -4 }, { id: "${two}", x: 116, y: -4 }] } }
+  - call: items.add
+    params: { inputs: [{ kind: note, text: a picture's place }] }
+    save: { item: result.outcomes.0.id }
+  - call: boards.create
+    params: { name: Palette, itemIds: ["${item}"] }
+    save: { palette: result.board.id, picture: result.nodes.0.id }
+  - call: boards.applyOps
+    params:
+      id: "${palette}"
+      ops:
+        - { op: add, node: { x: -200, y: 100, w: 50, h: 50, color: { color: "#111111" } } }
+        - { op: add, node: { x: -200, y: 10, w: 50, h: 60, color: { color: "#222222" } } }
+    save: { lower: result.nodes.0.id, upper: result.nodes.1.id }
+  - call: boards.arrange
+    note: colors beside a picture stay as small as they are, in a strip under it
+    params: { id: "${palette}", layout: grid }
+    expect:
+      result:
+        nodes:
+          - { id: "${upper}", x: 0, y: 316, w: 50, h: 60 }
+          - { id: "${lower}", x: 66, y: 316, w: 50, h: 50 }
+  - call: boards.create
+    params: { name: Captions }
+    save: { captions: result.board.id }
+  - call: boards.applyOps
+    note: >-
+      two colors, the second put there after the words on the first; words across both; and words
+      that only touch the first
+    params:
+      id: "${captions}"
+      ops:
+        - { op: add, node: { x: 500, y: 0, w: 400, h: 300, z: 1, color: { color: "#111111" } } }
+        - { op: add, node: { x: 0, y: 310, w: 400, h: 300, z: 3, color: { color: "#222222" } } }
+        - { op: add, node: { x: 600, y: 200, w: 200, h: 40, z: 2, text: { text: on the first } } }
+        - { op: add, node: { x: 890, y: 100, w: 100, h: 20, z: 9, text: { text: beside it } } }
+    save:
+      {
+        first: result.nodes.0.id,
+        second: result.nodes.1.id,
+        caption: result.nodes.2.id,
+        beside: result.nodes.3.id,
+      }
+  - call: boards.arrange
+    note: the caption goes with its color, its middle at the same share of it, and is in the answer
+    params: { id: "${captions}", layout: rows }
+    expect:
+      result:
+        nodes:
+          - { id: "${first}", x: 0, y: 0, w: 400, h: 300 }
+          - { id: "${second}", x: 416, y: 0, w: 400, h: 300 }
+          - { id: "${caption}", x: 100, y: 200, w: 200, h: 40, z: 2 }
+    save: { tidied: result.activityId }
+  - call: boards.arrange
+    params: { id: "${captions}", layout: rows }
+    expect: { result: { activityId: null, nodes: [] } }
+  - call: history.undo
+    note: one undo takes the words back too
+    params: { target: { kind: activity, id: "${tidied}" } }
+  - call: boards.get
+    params: { id: "${captions}" }
+    expect: { result: { nodes: { $contains: { id: "${caption}", x: 600, y: 200 } } } }
+  - call: boards.applyOps
+    note: words across both now, in front of the first and behind the second
+    params:
+      id: "${captions}"
+      ops:
+        - { op: set, id: "${second}", set: { x: 500, y: 310 } }
+        - { op: set, id: "${caption}", set: { x: 600, y: 250, w: 200, h: 120 } }
+        - { op: remove, id: "${beside}" }
+  - call: boards.arrange
+    note: what is not chosen is not covered, and nothing comes to lie over the words
+    params: { id: "${captions}", nodeIds: ["${first}"], layout: rows }
+    expect: { result: { activityId: null, nodes: [] } }
+  - call: boards.create
+    params: { name: Too wide }
+    save: { wide: result.board.id }
+  - call: boards.applyOps
+    note: a caption 250 wide, 18 inside the left edge of a color that comes out 240.5 wide
+    params:
+      id: "${wide}"
+      ops:
+        - { op: add, node: { x: 0, y: 0, w: 300, h: 300, z: 1, color: { color: "#111111" } } }
+        - { op: add, node: { x: 10, y: 320, w: 160, h: 160, z: 1, color: { color: "#222222" } } }
+        - { op: add, node: { x: 18, y: 200, w: 250, h: 40, z: 5, text: { text: keep this } } }
+        - {
+            op: add,
+            node: { x: 32, y: 40, w: 250, h: 40, z: 6, text: { text: that, align: right } },
+          }
+    save: { left: result.nodes.2.id, right: result.nodes.3.id }
+  - call: boards.arrange
+    note: each keeps the edge its words are aligned to on the color, as far inside as it was
+    params: { id: "${wide}", layout: rows }
+    expect:
+      result:
+        nodes:
+          - { x: 0, y: 0, w: 240.5, h: 240.5 }
+          - { x: 256.5, y: 0, w: 240.5, h: 240.5 }
+          - { id: "${left}", x: 18, y: 156.37, w: 250, h: 40 }
+          - { id: "${right}", x: -27.5, y: 28.1, w: 250, h: 40 }
+  - call: boards.create
+    params: { name: Cover }
+    save: { cover: result.board.id }
+  - call: boards.applyOps
+    params:
+      id: "${cover}"
+      ops: [{ op: add, node: { x: 0, y: 0, w: 432, h: 600, frame: { title: Cover } } }]
+    save: { frame: result.nodes.0.id }
+  - call: boards.applyOps
+    params:
+      id: "${cover}"
+      ops:
+        - op: add
+          node: { x: 30, y: 40, w: 192, h: 192, frameId: "${frame}", color: { color: "#111111" } }
+        - op: add
+          node: { x: 230, y: 60, w: 192, h: 192, frameId: "${frame}", color: { color: "#222222" } }
+    save: { one: result.nodes.0.id, two: result.nodes.1.id }
+  - call: boards.arrange
+    note: in a frame the top is as wide as the sides, when the things began near it
+    params: { id: "${cover}", nodeIds: ["${one}", "${two}"], layout: rows }
+    expect:
+      result:
+        nodes:
+          - { id: "${one}", x: 16, y: 16, w: 192, h: 192 }
+          - { id: "${two}", x: 224, y: 16, w: 192, h: 192 }
+  - call: boards.arrange
+    params: { id: "${cover}", nodeIds: ["${one}", "${two}"], layout: rows }
+    expect: { result: { activityId: null, nodes: [] } }

@@ -8,10 +8,14 @@ import {
 } from "@squurl/api";
 import {
   BOARD_GAP_DEFAULT,
+  BOARD_TITLE_ROOM,
   boundsOf,
+  carried,
+  covers,
   hundredth,
   type LayoutBox,
   type LayoutThing,
+  lying,
   newItem,
   type Placed,
   placeAgain,
@@ -419,6 +423,47 @@ const boxOf = ({ x, y, w, h }: LayoutBox): LayoutBox => ({ x, y, w, h });
 
 // Commands ------------------------------------------------------------------
 
+/** What stands around things that are laid out, on the board itself or in the frame they are in. */
+interface Around {
+  /** Not to be covered: everything that is not laid out, a frame's title too. */
+  stays: LayoutBox[];
+  /** Words in front of the things that only touch them: not to be covered either. */
+  beside: LayoutBox[];
+  /** What lies in front of the things and stays there: words with the thing they go with. */
+  over: { node: BoardNodeRow; on?: number }[];
+}
+
+/** `things` in the order they are laid out in. */
+function around(all: readonly BoardNodeRow[], things: readonly BoardNodeRow[]): Around {
+  const out: Around = { stays: [], beside: [], over: [] };
+  const laid = new Map(things.map((n, at) => [n.id, at]));
+  const beside = all.filter((n) => n.frameId === things[0]?.frameId);
+  const painted = beside.filter((n) => n.item || n.color).sort(byPaint);
+  for (const node of beside) {
+    if (laid.has(node.id)) continue;
+    const box = boxOf(node);
+    const under =
+      node.text || node.arrow
+        ? painted.filter((n) => byPaint(n, node) < 0 && covers(box, [boxOf(n)]))
+        : [];
+    const mine = under.filter((n) => laid.has(n.id));
+    if (mine.length > 0 && node.arrow) out.over.push({ node });
+    else if (mine.length > 0 && node.text) {
+      // What they are the caption of may be one that stays: then they stay as it does.
+      const how = lying(box, under.map(boxOf));
+      const on = typeof how === "number" ? laid.get((under[how] as BoardNodeRow).id) : undefined;
+      if (on !== undefined) out.over.push({ node, on });
+      else if (typeof how !== "number" && lying(box, mine.map(boxOf)) === "across") {
+        out.over.push({ node });
+      } else out.beside.push(box);
+    } else {
+      const title = node.frame?.title ? BOARD_TITLE_ROOM : 0;
+      out.stays.push({ ...box, y: box.y - title, h: box.h + title });
+    }
+  }
+  return out;
+}
+
 type BoardCommand = Extract<CommandName, `boards.${string}`>;
 
 function changed(
@@ -664,9 +709,21 @@ export const boardHandlers: {
       );
     }
     const loose = picked.filter((n) => n.item || n.color);
-    const order =
-      p.order === "given" ? loose.map((_, i) => i) : readingOrder(p.layout, loose.map(boxOf));
-    const rows = order.map((i) => loose[i] as BoardNodeRow);
+    const read = (some: BoardNodeRow[], layout: typeof p.layout) =>
+      p.order === "given"
+        ? some
+        : readingOrder(layout, some.map(boxOf)).map((i) => some[i] as BoardNodeRow);
+    const pictures = loose.filter((n) => n.item);
+    const mixed = pictures.length > 0 && pictures.length < loose.length;
+    const rows = read(mixed ? pictures : loose, p.layout);
+    const colors = mixed
+      ? read(
+          loose.filter((n) => !n.item),
+          "rows",
+        )
+      : [];
+    const things = [...rows, ...colors];
+    const { stays, beside, over } = around(all, things);
     const frameId = rows[0]?.frameId;
     const frame = frameId && all.find((n) => n.id === frameId);
     const placed = placeAgain(
@@ -675,12 +732,35 @@ export const boardHandlers: {
       rows.map(boxOf),
       p.gap ?? BOARD_GAP_DEFAULT,
       frame ? boxOf(frame) : undefined,
+      stays,
+      colors.map(boxOf),
+      beside,
     );
-    onBoard(reached(placed));
+    const boxes = [...placed.boxes, ...(placed.strip ?? [])];
+    // The words on a thing go with it, and nothing comes to lie in front of what was in front.
+    let top = topOf(lib, p.id, frameId);
+    const inFrontOf = over.map(({ node, on }): BoardNodeRow => {
+      const box =
+        on === undefined
+          ? boxOf(node)
+          : carried(
+              boxOf(node),
+              boxOf(things[on] as BoardNodeRow),
+              boxes[on] as LayoutBox,
+              node.text?.align,
+            );
+      const under = things.some(
+        (n, i) => byPaint(node, n) < 0 && covers(box, [boxes[i] as LayoutBox]),
+      );
+      if (under) top = inFront(top);
+      return { ...node, ...box, ...(under ? { z: top } : {}) };
+    });
+    onBoard(reached({ ...placed, boxes: [...boxes, ...inFrontOf.map(boxOf)] }));
     return changed(ctx, p.id, sentence.arrangedBoard, (tx) => {
-      rows.forEach((n, i) => {
-        tx.put("board_node", n.id, { ...n, ...(placed.boxes[i] as LayoutBox) });
+      things.forEach((n, i) => {
+        tx.put("board_node", n.id, { ...n, ...(boxes[i] as LayoutBox) });
       });
+      for (const n of inFrontOf) tx.put("board_node", n.id, n);
       if (rows.length > 0) growFrame(tx, frameId, placed.frameHeight);
     });
   },

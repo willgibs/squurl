@@ -4,6 +4,8 @@ import SquurlStore
 
 /// The boards commands (packages/api/README.md, "Boards"). Each change is worked out on a draft
 /// inside the store's write, so two clients never plan on what the other has just changed.
+/// `boards.arrange` can take a second on a full board: it is worked out beside the write, which it
+/// only reaches if nothing changed meanwhile (`moveOnBoard`).
 enum BoardHandlers {
     // MARK: Reading
 
@@ -131,7 +133,12 @@ enum BoardHandlers {
     static func arrange(_ call: Call, _ params: API.BoardsArrangeParams) async throws
         -> API.BoardChangeResult
     {
-        try await edit(call, params.id) { draft in try arrange(params, &draft) }.result
+        let (change, activity) = try await onBoard(params.id) {
+            try await call.store.moveOnBoard(
+                params.id, command: call.command, context: call.context
+            ) { draft in try arrange(params, &draft) }
+        }
+        return try answer(call, change, activity)
     }
 
     /// Changes what is on a board, and answers with it.
@@ -144,13 +151,17 @@ enum BoardHandlers {
                 id, command: call.command, expectedRev: expectedRev.map(Int64.init),
                 context: call.context, body)
         }
+        return (try answer(call, change, activity), value)
+    }
+
+    private static func answer(_ call: Call, _ change: BoardChange, _ activity: ActivityID?) throws
+        -> API.BoardChangeResult
+    {
         call.wrote(activity)
         guard let board = change.board else { throw CoreError(.internal, "the board is gone") }
-        return (
-            API.BoardChangeResult(
-                board: board, previousRev: Int(change.previousRev), nodes: change.nodes,
-                removedIds: change.removed, items: change.items, activityId: activity), value
-        )
+        return API.BoardChangeResult(
+            board: board, previousRev: Int(change.previousRev), nodes: change.nodes,
+            removedIds: change.removed, items: change.items, activityId: activity)
     }
 
     /// Names the board when it is the board that is missing.
@@ -208,7 +219,10 @@ enum BoardHandlers {
         return missing
     }
 
+    /// The things as `boards.arrange` puts them: those laid out, the words that go with them, and
+    /// the frame, which may have to grow.
     private static func arrange(_ params: API.BoardsArrangeParams, _ draft: inout BoardDraft) throws
+        -> [API.BoardNode]
     {
         var picked: [API.BoardNode] = []
         if let ids = params.nodeIds {
@@ -229,30 +243,133 @@ enum BoardHandlers {
                 "$.params.nodeIds", "all on the board itself, or in one frame", "boards.arrange")
         }
         let loose = picked.filter { $0.item != nil || $0.color != nil }
-        guard let first = loose.first else { return }
+        guard let first = loose.first else { return [] }
         let layout = BoardLayout.Name(params.layout)
-        let order =
+        func read(_ some: [API.BoardNode], _ layout: BoardLayout.Name) -> [API.BoardNode] {
             params.order == .given
-            ? Array(loose.indices)
-            : BoardLayout.readingOrder(layout, loose.map(BoardLayout.Box.init))
-        let things = order.map { loose[$0] }
+                ? some
+                : BoardLayout.readingOrder(layout, some.map(BoardLayout.Box.init)).map { some[$0] }
+        }
+        let pictures = loose.filter { $0.item != nil }
+        let isMixed = !pictures.isEmpty && pictures.count < loose.count
+        let things = read(isMixed ? pictures : loose, layout)
+        let colors = isMixed ? read(loose.filter { $0.item == nil }, .rows) : []
         let items = try draft.items(things.compactMap { $0.item?.itemId })
         let frame = first.frameId.flatMap { draft.thing($0) }
+        let laid = things + colors
+        let around = around(laid, on: &draft)
+        var top = draft.top(in: first.frameId)
         let placed = BoardLayout.placeAgain(
             layout,
             things.map { BoardLayout.Thing($0, item: $0.item?.itemId.flatMap { items[$0] }) },
             now: things.map(BoardLayout.Box.init), gap: params.gap ?? BoardLayout.gap,
-            frame: frame.map(BoardLayout.Box.init))
+            frame: frame.map(BoardLayout.Box.init),
+            stays: around.stays, colors: colors.map(BoardLayout.Box.init), beside: around.beside)
         try check(placed)
-        for (var thing, box) in zip(things, placed.boxes) {
-            (thing.x, thing.y, thing.w, thing.h) = (box.x, box.y, box.w, box.h)
-            draft.put(thing)
+        let boxes = placed.boxes + placed.strip
+        var out = laid
+        for (i, box) in boxes.enumerated() {
+            (out[i].x, out[i].y, out[i].w, out[i].h) = (box.x, box.y, box.w, box.h)
         }
-        grow(frame, to: placed.frameHeight, on: &draft)
+        // The words on a thing go with it, and nothing comes to lie in front of what was in front.
+        let painted = zip(laid, boxes).enumerated().map {
+            Painted(index: $0, z: $1.0.z, id: $1.0.id, box: $1.1)
+        }
+        for (var node, on) in around.over {
+            var box = BoardLayout.Box(node)
+            if let on {
+                box = BoardLayout.carried(
+                    box, from: BoardLayout.Box(laid[on]), to: boxes[on],
+                    edge: node.text.flatMap { .init(rawValue: $0.align.rawValue) } ?? .left)
+            }
+            (node.x, node.y) = (box.x, box.y)
+            if painted.contains(where: { BoardLayout.covers(box, $0.box) && !$0.isBehind(node) }) {
+                top = BoardOps.inFront(of: top)
+                node.z = top ?? node.z
+            }
+            try BoardOps.checkFits([node.x, node.y])
+            out.append(node)
+        }
+        if var frame, let height = placed.frameHeight, height != frame.h {
+            frame.h = height
+            out.append(frame)
+        }
+        return out
+    }
+
+    /// What stands around things that are laid out, on the board itself or in the frame they are in.
+    private struct Around {
+        /// Not to be covered: everything that is not laid out, a frame's title too.
+        var stays: [BoardLayout.Box] = []
+        /// Words in front of the things that only touch them: not to be covered either.
+        var beside: [BoardLayout.Box] = []
+        /// What lies in front of the things and stays there, back to front: words with the thing
+        /// they go with, as its place among those laid out.
+        var over: [(node: API.BoardNode, on: Int?)] = []
+    }
+
+    /// An item or a color, without what is on it: each thing beside those laid out is compared with
+    /// all of them, and copying whole nodes for that takes seconds on a full board.
+    private struct Painted {
+        /// Its place among those laid out, if it is one.
+        var index: Int?
+        var z: Double
+        var id: NodeID
+        var box: BoardLayout.Box
+
+        func isBehind(_ node: API.BoardNode) -> Bool {
+            z != node.z ? z < node.z : id < node.id
+        }
+    }
+
+    /// `things` in the order they are laid out in.
+    private static func around(_ things: [API.BoardNode], on draft: inout BoardDraft) -> Around {
+        var out = Around()
+        guard let first = things.first else { return out }
+        let laid = Dictionary(
+            zip(things.map(\.id), things.indices), uniquingKeysWith: { first, _ in first })
+        let nodes = draft.boxes.paintOrder().filter { $0.frameId == first.frameId }
+            .compactMap { draft.thing($0.id) }
+        let painted = nodes.filter { $0.item != nil || $0.color != nil }.map {
+            Painted(index: laid[$0.id], z: $0.z, id: $0.id, box: BoardLayout.Box($0))
+        }
+        for node in nodes where laid[node.id] == nil {
+            let box = BoardLayout.Box(node)
+            let under =
+                node.text != nil || node.arrow != nil
+                ? painted.filter { BoardLayout.covers(box, $0.box) && $0.isBehind(node) } : []
+            let mine = under.filter { $0.index != nil }
+            if mine.isEmpty {
+                let titled = node.frame.map { !$0.title.isEmpty } ?? false
+                let title = titled ? BoardLayout.titleRoom : 0
+                out.stays.append(
+                    BoardLayout.Box(x: box.x, y: box.y - title, w: box.w, h: box.h + title))
+            } else if node.arrow != nil {
+                out.over.append((node, nil))
+            } else {
+                switch BoardLayout.lying(box, on: under.map(\.box)) {
+                case .on(let at):
+                    // What they are the caption of may be one that stays: then they stay as it does.
+                    if let index = under[at].index {
+                        out.over.append((node, index))
+                    } else {
+                        out.beside.append(box)
+                    }
+                case .across, .beside:
+                    if BoardLayout.lying(box, on: mine.map(\.box)) == .across {
+                        out.over.append((node, nil))
+                    } else {
+                        out.beside.append(box)
+                    }
+                }
+            }
+        }
+        return out
     }
 
     private static func check(_ placed: BoardLayout.Placed) throws {
-        try BoardOps.checkFits(placed.boxes.flatMap { [$0.x, $0.y, $0.w, $0.h] })
+        try BoardOps.checkFits(
+            (placed.boxes + placed.strip).flatMap { [$0.x, $0.y, $0.w, $0.h] })
         try BoardOps.checkFits([placed.frameHeight ?? 0])
     }
 

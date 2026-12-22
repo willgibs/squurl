@@ -33,6 +33,23 @@ export const BOARD_LAYOUT_RATIO = 1.6;
 const EVENNESS = 12;
 /** No row is lower than this, nor a cell narrower, unless the width leaves no choice. */
 const LEAST = 8;
+/** The least part of its width a layout is narrowed to, to keep off what stays. */
+const NARROWEST = 0.6;
+/**
+ * A gain smaller than this is none. Equal shapes make exact ties, and a thing without a picture
+ * takes its shape from its rounded box: without this a second time could break a tie the other way.
+ */
+const GAIN = 0.002;
+/** The room above a frame in which its title is written. */
+export const BOARD_TITLE_ROOM = 34;
+/** A block this many gaps below the top edge of its frame, or fewer, begins at the edge. */
+const NEAR_TOP = 3;
+/** Two edges this near are one: each is rounded to a hundredth. */
+const SLIGHT = 0.02;
+/** Two layouts whose edges are all this near are one: a hundredth more width adds up over rows. */
+const ALIKE = 0.5;
+/** Beside a shape longer than the first, that hundredth is worth more, by as much as it is longer. */
+const LONG = [25, 200] as const;
 
 /** Every coordinate and side on a board is kept to a hundredth of a pixel, halves up. */
 export function hundredth(v: number): number {
@@ -47,7 +64,7 @@ export function newItem(width: number, height: number): LayoutThing {
 /** The width and height of a thing standing alone. */
 export function sizeOf({ ratio, area }: LayoutThing): { w: number; h: number } {
   const w = Math.sqrt(area * ratio);
-  return { w: hundredth(w), h: hundredth(w / ratio) };
+  return { w: side(w), h: side(w / ratio) };
 }
 
 /** How far `v` is from 1, the same for twice as much and half as much; 0 at 1. */
@@ -124,7 +141,7 @@ function rows(
     for (let count = Math.max(1, ideal - 1); count <= Math.min(n, ideal + 2); count++) {
       const tried = breaks(sums, count);
       const cost = score(sums, tried, outline);
-      if (cost < best) {
+      if (cost < best - GAIN) {
         best = cost;
         ends = tried;
       }
@@ -191,7 +208,8 @@ function length(
       : "fill" in fit
         ? fit.fill
         : (fit.stack - gap * (ends.length - 1) + q) / p;
-  return Math.max(line, Math.ceil(least));
+  // Shapes added up can come out a hair over the whole number they make.
+  return Math.max(line, Math.ceil(least - SLIGHT));
 }
 
 /** How high rows of one length stand together, gaps included. */
@@ -218,7 +236,7 @@ function breaks(sums: number[], count: number): number[] {
     end++;
     while (
       end < n - (count - k) &&
-      Math.abs(at(end + 1) - mean * k) < Math.abs(at(end) - mean * k)
+      Math.abs(at(end + 1) - mean * k) < Math.abs(at(end) - mean * k) - GAIN * mean
     ) {
       end++;
     }
@@ -234,10 +252,10 @@ function breaks(sums: number[], count: number): number[] {
         off((at(end) - at(from)) / mean) + off((at(to) - at(end)) / mean);
       const end = ends[k] as number;
       const now = cost(end);
-      if (end - 1 > from && cost(end - 1) < now) {
+      if (end - 1 > from && cost(end - 1) < now - GAIN) {
         ends[k] = end - 1;
         moved = true;
-      } else if (end + 1 < to && cost(end + 1) < now) {
+      } else if (end + 1 < to && cost(end + 1) < now - GAIN) {
         ends[k] = end + 1;
         moved = true;
       }
@@ -339,7 +357,12 @@ function grid(
 function box(left: number, top: number, right: number, bottom: number): LayoutBox {
   const x = hundredth(left);
   const y = hundredth(top);
-  return { x, y, w: hundredth(right - x), h: hundredth(bottom - y) };
+  return { x, y, w: side(right - x), h: side(bottom - y) };
+}
+
+/** A side to a hundredth, and never under 1: a picture as thin as a thread can still be seen. */
+function side(v: number): number {
+  return Math.max(hundredth(v), 1);
 }
 
 /**
@@ -401,6 +424,8 @@ export function boundsOf(boxes: readonly LayoutBox[]): LayoutBox | undefined {
 
 export interface Placed {
   boxes: LayoutBox[];
+  /** Where the colors go that stand in a strip under the pictures (boards.arrange). */
+  strip?: LayoutBox[];
   /** The frame's height once it holds them: it grows down when they need it and never shrinks. */
   frameHeight?: number;
 }
@@ -434,7 +459,18 @@ export function placeNew(
 /**
  * boards.arrange. `now` are the things' boxes as they are, `things` their shapes and the areas of
  * those boxes, both in the order they are to be laid out. They stay where their top left corner is,
- * or fill the width of the `frame` they are in.
+ * or fill the width of the `frame` they are in. `stays` are the boxes of what is not laid out and
+ * must not be covered. If the layout would cover one, it is narrower and ends a gap before what is
+ * beside it; if NARROWEST is not narrow enough, it moves as a whole to the nearest clear place, a
+ * gap from everything (in a frame straight down, for the frame can grow).
+ *
+ * `colors` are the boxes of the colors tidied together with pictures, in the order they are read. A
+ * palette is small on purpose: they keep their size and stand in a strip under the pictures, from
+ * the left edge, wrapped where the pictures end. The strip is part of what must cover nothing.
+ *
+ * `beside` are words in front of what is laid out that only touch it (`lying`): not covered either.
+ * But they do not count against things that stand laid out already, since words can come to reach
+ * past what carries them, and a second time must change nothing.
  */
 export function placeAgain(
   layout: BoardLayoutName,
@@ -442,13 +478,293 @@ export function placeAgain(
   now: readonly LayoutBox[],
   gap: number,
   frame?: LayoutBox,
+  stays: readonly LayoutBox[] = [],
+  colors: readonly LayoutBox[] = [],
+  beside: readonly LayoutBox[] = [],
 ): Placed {
   const bounds = boundsOf(now);
   if (!bounds) return { boxes: [] };
-  if (!frame) return { boxes: moved(layoutBoxes(layout, things, gap), bounds) };
-  const start = { x: frame.x + gap, y: Math.max(bounds.y, frame.y + gap) };
-  const w = Math.max(frame.w - gap * 2, 1);
-  return inFrame(moved(layoutBoxes(layout, things, gap, { w, h: bounds.h }), start), frame, gap);
+  const clear = [...stays, ...beside];
+  const corner = frame ? { x: frame.x + gap, y: topIn(frame, bounds.y, gap, clear) } : bounds;
+  const n = things.length;
+  // The pictures' boxes, then the colors'.
+  const laid = (inside?: { w: number; h: number }): LayoutBox[] => {
+    // The first cells of a grid can have room around their pictures. The picture furthest up and,
+    // but for a frame's equal cells, the one furthest left are where such a one was before.
+    const boxes = layoutBoxes(layout, things, gap, inside);
+    const { x, y } = boundsOf(boxes) as LayoutBox;
+    const pictures = moved(boxes, { x: corner.x - (frame ? 0 : x), y: corner.y - y });
+    return [...pictures, ...strip(colors, pictures, gap, frame)];
+  };
+  const done = (boxes: LayoutBox[]): Placed => ({
+    ...(frame ? inFrame(boxes, frame, gap) : {}),
+    boxes: boxes.slice(0, n),
+    ...(colors.length > 0 ? { strip: boxes.slice(n) } : {}),
+  });
+
+  const wide = laid(frame && { w: Math.max(frame.w - gap * 2, 1), h: bounds.h });
+  const widths = [...new Set(clear.map((s) => hundredth(s.x - gap - corner.x)))].sort(
+    (a, b) => b - a,
+  );
+  // Laid out already: it changes nothing. Beside something that stays it may be narrower than it
+  // would be, and then ends a gap before it; a grid ends there with its cells, not its pictures.
+  const all = [...now, ...colors];
+  if (!all.some((b) => covers(b, stays))) {
+    const longest = Math.max(LONG[0], ...things.map(({ ratio }) => Math.max(ratio, 1 / ratio)));
+    const near = (ALIKE * Math.min(longest, LONG[1])) / LONG[0];
+    if (alike(wide, all, near)) return done(all);
+    // In a frame, whether few things fill its width can hang on how they were rounded: rows are
+    // whole pixels long, which is worth a few hundredths of the area of a low one.
+    const less = things.map(({ ratio, area }) => ({ ratio, area: area * 0.9 }));
+    if (frame && !fills(less, gap, frame.w - gap * 2) && alike(laid(), all, near)) return done(all);
+    const most = layout === "grid" ? bounds.w / NARROWEST : bounds.w + near;
+    for (const w of widths) {
+      if (w > most || w < bounds.w - near) continue;
+      if (alike(laid({ w, h: bounds.h }), all, near)) return done(all);
+    }
+  }
+  const block = boundsOf(wide) as LayoutBox;
+  if (!covers(block, clear)) return done(wide);
+
+  // The height that keeps the area the pictures take, with the gaps between them.
+  const free = boundsOf(layoutBoxes(layout, things, gap)) as LayoutBox;
+  const most = (boundsOf(wide.slice(0, n)) as LayoutBox).w;
+  for (const w of widths) {
+    if (w >= most) continue;
+    if (w < most * NARROWEST) break;
+    const h = (free.w * free.h) / w;
+    // Not clear at half its height: not worth laying out.
+    if (covers({ ...corner, w, h: h / 2 }, clear)) continue;
+    const boxes = laid({ w, h });
+    // Too narrow for the smallest a picture may be, with the gaps: it does not end where it should.
+    if ((boundsOf(boxes.slice(0, n)) as LayoutBox).w > w + SLIGHT) continue;
+    if (!covers(boundsOf(boxes) as LayoutBox, clear)) return done(boxes);
+  }
+  const to = clearCorner(block, clear, gap, frame !== undefined);
+  return done(moved(wide, { x: to.x - block.x, y: to.y - block.y }));
+}
+
+/**
+ * The colors in rows under the pictures, as large as they are. One wider than the pictures has a
+ * row of its own; in a frame none is wider than the frame's inside.
+ */
+function strip(
+  colors: readonly LayoutBox[],
+  pictures: readonly LayoutBox[],
+  gap: number,
+  frame: LayoutBox | undefined,
+): LayoutBox[] {
+  const above = boundsOf(pictures) as LayoutBox;
+  const left = frame ? frame.x + gap : above.x;
+  const right = above.x + above.w;
+  const most = frame ? Math.max(frame.w - gap * 2, 1) : Number.POSITIVE_INFINITY;
+  const out: LayoutBox[] = [];
+  let x = left;
+  let y = above.y + above.h + gap;
+  let high = 0;
+  for (const color of colors) {
+    const w = Math.min(color.w, most);
+    const h = w < color.w ? side((color.h * w) / color.w) : color.h;
+    if (x > left && x + w > right + SLIGHT) {
+      x = left;
+      y += high + gap;
+      high = 0;
+    }
+    out.push({ x: hundredth(x), y: hundredth(y), w, h });
+    x += w + gap;
+    high = Math.max(high, h);
+  }
+  return out;
+}
+
+/**
+ * How words lie on the things under them, `under`, the topmost last: the index of the topmost that
+ * has half of their box or more, so that they are its caption and go with it; "across" when the
+ * things together have half, as under a title over a collage, which stays where it is, in front;
+ * "beside" when they have less, and the words are to be kept clear of.
+ */
+export function lying(words: LayoutBox, under: readonly LayoutBox[]): number | "across" | "beside" {
+  const half = (words.w * words.h) / 2;
+  const top = under.findLastIndex((b) => shared(words, [b]) >= half);
+  if (top !== -1) return top;
+  return shared(words, under) >= half ? "across" : "beside";
+}
+
+/** How much of a box the others have together, what several have counted once. */
+function shared(box: LayoutBox, others: readonly LayoutBox[]): number {
+  const parts = others
+    .map((o) => ({
+      left: Math.max(o.x, box.x),
+      right: Math.min(o.x + o.w, box.x + box.w),
+      top: Math.max(o.y, box.y),
+      bottom: Math.min(o.y + o.h, box.y + box.h),
+    }))
+    .filter((p) => p.left < p.right && p.top < p.bottom)
+    .sort((a, b) => a.top - b.top);
+  const edges = [...new Set(parts.flatMap((p) => [p.left, p.right]))].sort((a, b) => a - b);
+  let area = 0;
+  // Upright strips between neighboring edges: in each a part is there from side to side or not.
+  for (let i = 1; i < edges.length; i++) {
+    const [left, right] = [edges[i - 1] as number, edges[i] as number];
+    let high = 0;
+    let end = box.y;
+    for (const p of parts) {
+      if (p.left > left || p.right < right || p.bottom <= end) continue;
+      high += p.bottom - Math.max(p.top, end);
+      end = p.bottom;
+    }
+    area += high * (right - left);
+  }
+  return area;
+}
+
+/** The edge of their box that words are set along. */
+export type WordsEdge = "left" | "center" | "right";
+
+/**
+ * Words that go with a thing: their middle keeps its place on it, and their size stays. Words that
+ * were wholly on it are kept on it where they fit. A box too wide for it keeps the edge its words
+ * are set along (centered words their middle) as far inside as it was, and one too tall its top; but
+ * no further than leaves half of the box on it. On a thing that stays as it is, so do they.
+ */
+export function carried(
+  words: LayoutBox,
+  from: LayoutBox,
+  to: LayoutBox,
+  edge: WordsEdge = "left",
+): LayoutBox {
+  if (from.x === to.x && from.y === to.y && from.w === to.w && from.h === to.h) return words;
+  const { w, h } = words;
+  const whole =
+    words.x >= from.x - SLIGHT &&
+    words.y >= from.y - SLIGHT &&
+    words.x + w <= from.x + from.w + SLIGHT &&
+    words.y + h <= from.y + from.h + SLIGHT;
+  const byEdge = w > to.w && edge !== "center";
+  let x = to.x + ((words.x + w / 2 - from.x) * to.w) / from.w - w / 2;
+  let y = to.y + ((words.y + h / 2 - from.y) * to.h) / from.h - h / 2;
+  if (whole && w <= to.w) x = Math.max(to.x, Math.min(x, to.x + to.w - w));
+  if (whole && h <= to.h) y = Math.max(to.y, Math.min(y, to.y + to.h - h));
+  if (h > to.h) {
+    const across = byEdge ? to.w : Math.min(x + w, to.x + to.w) - Math.max(x, to.x);
+    y = to.y + inset(words.y - from.y, to.h, h, across / w);
+  }
+  if (byEdge) {
+    const down = (Math.min(y + h, to.y + to.h) - Math.max(y, to.y)) / h;
+    x =
+      edge === "left"
+        ? to.x + inset(words.x - from.x, to.w, w, down)
+        : to.x + to.w - w - inset(from.x + from.w - words.x - w, to.w, w, down);
+  }
+  return { ...words, x: hundredth(x), y: hundredth(y) };
+}
+
+/**
+ * How far inside a side `room` long an edge of words `long` stays that was `was` inside: with
+ * `other`, the share of them on the thing the other way, half of their box is still on it.
+ */
+function inset(was: number, room: number, long: number, other: number): number {
+  const most = other > 0 ? room - long / (2 * other) - SLIGHT : 0;
+  return Math.max(0, Math.min(was, most));
+}
+
+/** Whether a box lies on any of the others. */
+export function covers(b: LayoutBox, others: readonly LayoutBox[]): boolean {
+  return others.some(
+    (o) =>
+      b.x + b.w > o.x + SLIGHT &&
+      o.x + o.w > b.x + SLIGHT &&
+      b.y + b.h > o.y + SLIGHT &&
+      o.y + o.h > b.y + SLIGHT,
+  );
+}
+
+/**
+ * Where a block that began at `y` begins in a frame: never less than a gap below its top edge, and
+ * exactly that when it began near it with nothing above, so that the top is as wide as the sides.
+ */
+function topIn(frame: LayoutBox, y: number, gap: number, clear: readonly LayoutBox[]): number {
+  const least = frame.y + gap;
+  const above = { x: frame.x, y: frame.y, w: frame.w, h: y - frame.y };
+  return above.h <= gap * NEAR_TOP && !covers(above, clear) ? least : Math.max(y, least);
+}
+
+/** Whether every place and long side is as near as `near`, and every short side as `ALIKE`. */
+function alike(a: readonly LayoutBox[], b: readonly LayoutBox[], near: number): boolean {
+  return a.every((box, i) => {
+    const other = b[i] as LayoutBox;
+    return (
+      Math.abs(box.x - other.x) <= near &&
+      Math.abs(box.y - other.y) <= near &&
+      Math.abs(Math.max(box.w, box.h) - Math.max(other.w, other.h)) <= near &&
+      Math.abs(Math.min(box.w, box.h) - Math.min(other.w, other.h)) <= ALIKE
+    );
+  });
+}
+
+/** Where a corner cannot be, above and below, on one upright line. */
+interface Wall {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}
+
+/**
+ * The place nearest to where a block is at which it is `gap` away from everything that stays, as
+ * its top left corner. A place as near as can be touches what keeps it from being nearer, so only
+ * the upright lines that do are looked at, the nearest first. With `down`, straight down.
+ */
+function clearCorner(
+  block: LayoutBox,
+  stays: readonly LayoutBox[],
+  gap: number,
+  down: boolean,
+): { x: number; y: number } {
+  const walls = stays
+    .map(
+      (s): Wall => ({
+        left: s.x - gap - block.w,
+        right: s.x + s.w + gap,
+        top: s.y - gap - block.h,
+        bottom: s.y + s.h + gap,
+      }),
+    )
+    .sort((a, b) => a.top - b.top);
+  const lines = down ? [] : walls.flatMap(({ left, right }) => [left, right]);
+  lines.sort((a, b) => Math.abs(a - block.x) - Math.abs(b - block.x) || a - b);
+  let best = { x: block.x, y: block.y };
+  let least = Number.POSITIVE_INFINITY;
+  for (const x of [block.x, ...lines]) {
+    const across = (x - block.x) * (x - block.x);
+    if (across >= least) break;
+    const y = clearOf(walls, x, block.y, down);
+    const far = across + (y - block.y) * (y - block.y);
+    if (far < least) {
+      least = far;
+      best = { x, y };
+    }
+  }
+  return best;
+}
+
+/** The height nearest to `y` that is free on the line `x`. `walls` come the topmost first. */
+function clearOf(walls: readonly Wall[], x: number, y: number, down: boolean): number {
+  // Walls that overlap are one: from `top` to `bottom`.
+  let top = y;
+  let bottom = y;
+  for (const wall of walls) {
+    if (x <= wall.left || x >= wall.right) continue;
+    if (wall.top < bottom && top < bottom) {
+      bottom = Math.max(bottom, wall.bottom);
+      continue;
+    }
+    if (top < y && y < bottom) break;
+    top = wall.top;
+    bottom = wall.bottom;
+  }
+  if (y <= top || y >= bottom) return y;
+  return !down && y - top < bottom - y ? top : bottom;
 }
 
 function moved(boxes: LayoutBox[], to: { x: number; y: number }): LayoutBox[] {

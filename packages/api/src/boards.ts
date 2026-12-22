@@ -540,7 +540,8 @@ export const BoardsArrangeParams = named(
   z.object({
     id: BoardID,
     /**
-     * What to arrange: items and colors; words, arrows and frames among them stay where they are.
+     * What to arrange: items and colors. Words, arrows and frames among them stay where they are,
+     * but words that lie on a thing go with it. Whatever is not arranged is not covered.
      * All on the board itself or all in one frame. Left out: everything on the board itself.
      */
     nodeIds: z.array(NodeID).min(1).max(BOARD_NODES_MAX).optional(),

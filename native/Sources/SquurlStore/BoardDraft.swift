@@ -128,7 +128,8 @@ public struct BoardDraft {
         if let top = tops[node.frameId] { tops[node.frameId] = max(top, node.z) }
     }
 
-    /// Changes a thing that `thing` gave, of the kind it was.
+    /// Changes a thing, of the kind it was. What it is changes only in one that `thing` gave: of any
+    /// other only the box, the order and the frame are written.
     public mutating func put(_ node: API.BoardNode) {
         guard let at = index[node.id], entries[at].isThere else { return }
         let was = entries[at].thing
@@ -372,6 +373,52 @@ extension LibraryStore {
             id: id, board: board, rev: Int64(board.rev), previousRev: Int64(board.rev), nodes: [],
             removed: [], items: [])
         return (same, nil, done.result.0)
+    }
+
+    /// Moves things on a board to places that take long to work out, without holding up whoever
+    /// writes meanwhile. `places` looks at a draft and answers with the things as they are to be: it
+    /// changes nothing, and only their boxes and order are written. They are written if the board is
+    /// still as `places` saw it. When it is not, they are worked out again, and the third time while
+    /// nobody else can write: but only if it took less than `patience` before, since everyone waits
+    /// for it then. Otherwise nothing changes, and it is refused as made on an old revision.
+    public func moveOnBoard(
+        _ id: BoardID, command: String, context: MutationContext? = nil,
+        patience: Duration = .milliseconds(250),
+        _ places: @escaping @Sendable (inout BoardDraft) throws -> [API.BoardNode]
+    ) async throws -> (change: BoardChange, activity: ActivityID?) {
+        let now = clock()
+        var longest = Duration.zero
+        var seen: Int64 = 0
+        for _ in 0..<2 {
+            let (rev, things, took) = try await pool.read {
+                db -> (Int64, [API.BoardNode], Duration) in
+                let row = try Row.fetchOne(
+                    db, sql: "SELECT rev, trashed_at FROM boards WHERE id = ?",
+                    arguments: [id.rawValue])
+                guard let row else { throw StoreError.notFound(id.rawValue) }
+                guard (row["trashed_at"] as Int64?) == nil else {
+                    throw StoreError.boardInTrash(id.rawValue)
+                }
+                var draft = try BoardDraft(db, id, now: now)
+                let start = ContinuousClock.now
+                let things = try places(&draft)
+                return (row["rev"], things, ContinuousClock.now - start)
+            }
+            longest = max(longest, took)
+            do {
+                let done = try await editBoard(
+                    id, command: command, expectedRev: rev, context: context
+                ) { draft in
+                    for thing in things { draft.put(thing) }
+                }
+                return (done.change, done.activity)
+            } catch StoreError.staleRevision(let rev) { seen = rev }
+        }
+        guard longest < patience else { throw StoreError.staleRevision(seen) }
+        let done = try await editBoard(id, command: command, context: context) { draft in
+            for thing in try places(&draft) { draft.put(thing) }
+        }
+        return (done.change, done.activity)
     }
 
     /// The board's row, when it may be changed.
