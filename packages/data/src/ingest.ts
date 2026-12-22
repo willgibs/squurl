@@ -13,6 +13,8 @@ export interface IngestFile {
 }
 
 export interface AddReport {
+  /** What each became, in the order they were given; null for one that was not saved. */
+  ids: (ItemID | null)[];
   added: ItemID[];
   duplicates: { id: ItemID; name: string; trashed: boolean; hidden: boolean }[];
   /**
@@ -42,6 +44,14 @@ export interface AddOptions {
   /** The address the files came from (a picture dragged out of a browser). */
   source?: IngestLink | null | undefined;
 }
+
+const newReport = (given: number): AddReport => ({
+  ids: Array.from({ length: given }, () => null),
+  added: [],
+  duplicates: [],
+  failed: [],
+  activityIds: [],
+});
 
 const EXT_MIME: Record<string, string> = {
   png: "image/png",
@@ -98,28 +108,30 @@ export async function addPaths(
   paths: readonly string[],
   options: AddOptions = {},
 ): Promise<AddReport> {
-  const report: AddReport = { added: [], duplicates: [], failed: [], activityIds: [] };
-  const media: string[] = [];
-  for (const path of paths) {
-    if (mediaType({ name: baseName(path), type: "" })) media.push(path);
+  const report = newReport(paths.length);
+  const media: { path: string; at: number }[] = [];
+  for (const [at, path] of paths.entries()) {
+    if (mediaType({ name: baseName(path), type: "" })) media.push({ path, at });
     else report.failed.push({ name: baseName(path), reason: "unsupported" });
   }
   for (const group of chunk(media, LIMITS.addInputs)) {
     try {
       const res = await client.call("items.add", {
-        inputs: group.map((path) => ({ kind: "file" as const, path, ...sourceOf(options) })),
+        inputs: group.map(({ path }) => ({ kind: "file" as const, path, ...sourceOf(options) })),
         ...into(options),
       });
       if (res.activityId) report.activityIds.push(res.activityId);
       for (const o of res.outcomes) {
-        const name = baseName(group[o.index] ?? "");
+        const given = group[o.index];
+        const name = baseName(given?.path ?? "");
+        if (given && o.status !== "failed") report.ids[given.at] = o.id;
         if (o.status === "added") report.added.push(o.id);
         else if (o.status === "duplicate") {
           report.duplicates.push({ id: o.id, name, trashed: o.trashed, hidden: o.hidden });
         } else report.failed.push({ name, reason: "refused", message: o.error.message });
       }
     } catch (error) {
-      for (const path of group) {
+      for (const { path } of group) {
         report.failed.push({ name: baseName(path), reason: "refused", message: messageOf(error) });
       }
     }
@@ -133,8 +145,8 @@ export async function addFiles(
   files: readonly IngestFile[],
   options: AddFilesOptions = {},
 ): Promise<AddReport> {
-  const report: AddReport = { added: [], duplicates: [], failed: [], activityIds: [] };
-  let batch: { input: AddDataInput; file: IngestFile }[] = [];
+  const report = newReport(files.length);
+  let batch: { input: AddDataInput; file: IngestFile; at: number }[] = [];
   let bytes = OVERHEAD;
 
   const send = async () => {
@@ -149,7 +161,9 @@ export async function addFiles(
       });
       if (res.activityId) report.activityIds.push(res.activityId);
       for (const o of res.outcomes) {
-        const name = sent[o.index]?.file.name ?? "";
+        const given = sent[o.index];
+        const name = given?.file.name ?? "";
+        if (given && o.status !== "failed") report.ids[given.at] = o.id;
         if (o.status === "added") report.added.push(o.id);
         else if (o.status === "duplicate") {
           report.duplicates.push({ id: o.id, name, trashed: o.trashed, hidden: o.hidden });
@@ -162,7 +176,7 @@ export async function addFiles(
     }
   };
 
-  for (const file of files) {
+  for (const [at, file] of files.entries()) {
     const mime = mediaType(file);
     if (!mime) {
       report.failed.push({ name: file.name, reason: "unsupported" });
@@ -189,7 +203,7 @@ export async function addFiles(
     };
     const size = base64.length + PER_INPUT + (input.fileName?.length ?? 0) * 3;
     if (batch.length >= LIMITS.addInputs || bytes + size > LIMITS.requestBytes) await send();
-    batch.push({ input, file });
+    batch.push({ input, file, at });
     bytes += size;
     options.onInput?.(input, file);
   }
@@ -206,11 +220,11 @@ export async function addLinks(
   links: readonly IngestLink[],
   options: Pick<AddOptions, "collectionId"> = {},
 ): Promise<AddReport> {
-  const report: AddReport = { added: [], duplicates: [], failed: [], activityIds: [] };
-  for (const group of chunk(links, LIMITS.addInputs)) {
+  const report = newReport(links.length);
+  for (const group of chunk([...links.entries()], LIMITS.addInputs)) {
     const name = (l: IngestLink | undefined) => l?.title || l?.url || "";
     try {
-      const inputs: AddInput[] = group.map((l) => ({
+      const inputs: AddInput[] = group.map(([, l]) => ({
         kind: "url",
         url: l.url,
         ...(l.title ? { title: l.title } : {}),
@@ -218,14 +232,16 @@ export async function addLinks(
       const res = await client.call("items.add", { inputs, ...into(options) });
       if (res.activityId) report.activityIds.push(res.activityId);
       for (const o of res.outcomes) {
-        const n = name(group[o.index]);
+        const [at, link] = group[o.index] ?? [];
+        const n = name(link);
+        if (at !== undefined && o.status !== "failed") report.ids[at] = o.id;
         if (o.status === "added") report.added.push(o.id);
         else if (o.status === "duplicate") {
           report.duplicates.push({ id: o.id, name: n, trashed: o.trashed, hidden: o.hidden });
         } else report.failed.push({ name: n, reason: "refused", message: o.error.message });
       }
     } catch (error) {
-      for (const l of group) {
+      for (const [, l] of group) {
         report.failed.push({ name: name(l), reason: "refused", message: messageOf(error) });
       }
     }
@@ -268,6 +284,7 @@ async function fileDuplicates(
 /** Two reports as one (a drop that carried files and links). */
 export function joinReports(a: AddReport, b: AddReport): AddReport {
   return {
+    ids: [...a.ids, ...b.ids],
     added: [...a.added, ...b.added],
     duplicates: [...a.duplicates, ...b.duplicates],
     failed: [...a.failed, ...b.failed],

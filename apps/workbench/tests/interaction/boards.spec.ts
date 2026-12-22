@@ -10,7 +10,8 @@ const cards = (page: Page) => page_(page).getByRole("listitem");
 const card = (page: Page, name: string) =>
   page_(page).getByRole("link", { name: new RegExp(`^${name},`) });
 const board = (page: Page) => page.locator(".sq-board-page:not([data-leaving])");
-const surface = (page: Page) => board(page).getByRole("listbox");
+/** The board itself, not the library that may stand beside it. */
+const surface = (page: Page) => board(page).locator(".sq-board-host").getByRole("listbox");
 const bar = (page: Page) => board(page).locator(".sq-board-bar[data-open]");
 const nameButton = (page: Page) => board(page).locator(".sq-board-name-button");
 const toast = (page: Page, words: string | RegExp) => page.getByText(words, { exact: true });
@@ -175,7 +176,7 @@ test("⇧⌘N makes an empty board where nothing is selected, and Escape keeps i
   await expect(board(page).getByRole("textbox", { name: "Board name" })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(nameButton(page)).toHaveText("Untitled");
-  await expect(board(page).getByRole("heading", { name: "Nothing on this board" })).toBeVisible();
+  await expect(board(page).getByRole("heading", { name: "Drag something here" })).toBeVisible();
   await expect(surface(page)).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(cards(page)).toHaveCount(1);

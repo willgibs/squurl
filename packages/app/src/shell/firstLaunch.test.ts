@@ -74,6 +74,7 @@ describe("adding while the samples are open", () => {
     expect(addedToYourLibrary(1)).toBe("Added 1 item to your library");
     expect(addedToYourLibrary(3)).toBe("Added 3 items to your library");
     const report = (added: string[]) => ({
+      ids: [],
       added: added as ItemID[],
       duplicates: [],
       failed: [],

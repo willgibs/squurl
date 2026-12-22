@@ -107,7 +107,7 @@ export function useShellKeys(o: {
       return;
     }
     if (meta && !e.shiftKey && key === "f") {
-      if (!o.board) o.searchLibrary();
+      o.searchLibrary();
       e.preventDefault();
       return;
     }

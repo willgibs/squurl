@@ -29,6 +29,7 @@ export {
   pictures,
 } from "./faces.ts";
 export * from "./geometry.ts";
+export type { Kept } from "./keep.ts";
 export * from "./model.ts";
 export { applied, type BoardOp, frontZ, MIN_SIDE, setOp } from "./ops.ts";
 export { BoardPicture, type BoardPictureOptions, pictureViewport } from "./picture.ts";

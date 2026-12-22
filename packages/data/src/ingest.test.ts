@@ -33,7 +33,7 @@ function fakeCore() {
             };
           }
           if (text.includes("bad")) {
-            return { index, status: "error", error: { code: "INVALID", message: "no" } };
+            return { index, status: "failed", error: { code: "INVALID", message: "no" } };
           }
           return { index, status: "added", id: `itm_${n}_${index}` };
         }),
@@ -94,6 +94,41 @@ describe("adding into a collection", () => {
       sourceUrl: "https://example.com/p",
       sourceTitle: "A page",
     });
+  });
+});
+
+describe("what each became", () => {
+  const png = (name: string, type = "image/png"): IngestFile => ({
+    name,
+    type,
+    size: 3,
+    arrayBuffer: async () => new Uint8Array([1, 2, 3]).buffer,
+  });
+
+  it("answers in the order the files were given, null for one that was not saved", async () => {
+    const paths = ["/a/notes.txt", "/a/one.png", "/a/bad.png", "/a/dup.png"];
+    const byPath = await addPaths(fakeCore().client, paths);
+    expect(byPath.ids).toEqual([null, "itm_1_0", null, "itm_dup1_2"]);
+    const names = ["one.png", "notes.txt", "dup.png"];
+    const files = names.map((n) => png(n, n.endsWith("txt") ? "text/plain" : undefined));
+    const read = await addFiles(fakeCore().client, files);
+    expect(read.ids).toEqual(["itm_1_0", null, "itm_dup1_1"]);
+  });
+
+  it("does so over several calls, and for addresses", async () => {
+    const links = Array.from({ length: 201 }, (_, i) => ({ url: `https://example.com/${i}` }));
+    links[1] = { url: "https://example.com/bad" };
+    const { ids } = await addLinks(fakeCore().client, links);
+    expect(ids).toHaveLength(201);
+    expect([ids[0], ids[1], ids[2], ids[200]]).toEqual(["itm_1_0", null, "itm_1_2", "itm_2_0"]);
+  });
+
+  it("has nothing for a call the core did not answer", async () => {
+    const client = {
+      subscribe: () => () => {},
+      call: async () => Promise.reject(new Error("busy")),
+    } as unknown as CoreClient;
+    expect((await addPaths(client, ["/a/one.png"])).ids).toEqual([null]);
   });
 });
 

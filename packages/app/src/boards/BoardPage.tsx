@@ -10,23 +10,37 @@ import { BOARD_COVER_MOST } from "@squurl/data";
 import { duration, prefersReducedMotion } from "@squurl/tokens";
 import { Button } from "@squurl/ui";
 import {
+  type CSSProperties,
   type ReactElement,
   type RefObject,
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
 } from "react";
 import { fullName } from "../collections/names.ts";
+import { BOARD_THINGS_MOST } from "../shell/messages.ts";
+import type { BoardIntake } from "../shell/useIntake.tsx";
+import type { Toast } from "../shell/useUndoLog.ts";
 import { type BoardAct, BoardControls } from "./BoardControls.tsx";
+import { type BesideLibrary, BoardLibrary, type BoardPanel } from "./BoardLibrary.tsx";
 import { BoardMenu, type MenuPoint } from "./BoardMenu.tsx";
 import type { BoardDrawing } from "./draw.tsx";
-import { BOARD_INSETS, COVER_INSETS } from "./insets.ts";
+import {
+  BOARD_INSETS,
+  besidePanel,
+  COVER_INSETS,
+  PANEL_BESIDE_FROM,
+  PANEL_GAP,
+  panelWidth,
+} from "./insets.ts";
 import type { BoardSession } from "./session.ts";
+import { useBoardIntake } from "./useBoardIntake.ts";
 import type { OpenBoard } from "./useBoards.ts";
-import { EMPTY_BOARD_TEXT, EMPTY_BOARD_TITLE } from "./words.ts";
+import { EMPTY_BOARD_TEXT, EMPTY_BOARD_TITLE, tooManyFor } from "./words.ts";
 
 export interface BoardPageProps {
   open: OpenBoard;
@@ -44,8 +58,14 @@ export interface BoardPageProps {
   onChosen(some: boolean): void;
   /** Opens an item in the focused view, stepping through the others on the board. */
   onOpenItem(node: NodeID, view: BoardView): void;
-  /** To the library, from an empty board. */
-  onLibrary(): void;
+  /** The library that opens beside the board, and how the window's keys reach it. */
+  library: BesideLibrary;
+  panel: RefObject<BoardPanel | null>;
+  /** Puts items beside what is on the board; answers with their places on it. */
+  onAdd(ids: readonly ItemID[]): Promise<readonly NodeID[]>;
+  /** Where the window's intake hands what comes from outside. */
+  intake: RefObject<BoardIntake | null>;
+  toast: Toast;
   /** The view while the board is open, for the window's keys. */
   view: RefObject<BoardView | null>;
   /** Where the person was looking when it was open last; null to show everything. */
@@ -100,6 +120,54 @@ export function BoardPage(p: BoardPageProps): ReactElement {
     () => engine.doc,
   );
 
+  // An empty board opens with the library beside it: there is nothing else to do with it.
+  const [library, setLibrary] = useState(() => engine.doc.nodes.size === 0);
+  const [carrying, setCarrying] = useState(false);
+  const windowWidth = useWindowWidth();
+  const beside = windowWidth >= PANEL_BESIDE_FROM;
+  const panel = panelWidth(windowWidth);
+  const insets = useMemo(() => (library ? besidePanel(panel) : BOARD_INSETS), [library, panel]);
+  const firstInsets = useRef(insets);
+  useEffect(() => view?.setInsets(insets), [view, insets]);
+  const onBoard = useMemo(
+    () => new Set([...doc.nodes.values()].flatMap((n) => n.item?.itemId ?? [])),
+    [doc],
+  );
+  const free = BOARD_THINGS_MOST - doc.nodes.size;
+  const closeLibrary = () => {
+    setLibrary(false);
+    view?.root.focus({ preventScroll: true });
+  };
+  const addBeside = async (ids: readonly ItemID[]) => {
+    if (ids.length > left) {
+      p.toast(tooManyFor(left));
+      return;
+    }
+    const nodes = await p.onAdd(ids);
+    const first = nodes[0];
+    if (!first || !view) return;
+    await until(engine, () => engine.doc.get(first) !== undefined);
+    // Chosen and in sight, while the keys stay where they are for the next one.
+    engine.select(nodes);
+    view.reveal(nodes);
+  };
+  /** What was let go over the panel's place would be under it once the panel is back. */
+  const landed = (nodes: Iterable<NodeID>, at: { clientX: number } | null) => {
+    if (library && at && at.clientX > windowWidth - panel - PANEL_GAP) view?.reveal(nodes);
+  };
+  const { keeping } = useBoardIntake({
+    intake: p.intake,
+    on: !leaving && !covered,
+    view,
+    session,
+    client: p.library.client,
+    room: free,
+    toast: p.toast,
+    onCarrying: setCarrying,
+    onLanded: landed,
+  });
+  const left = free - keeping;
+
   const { onChosen } = p;
   const chosen = useSyncExternalStore(
     (fn) => engine.subscribe(fn),
@@ -123,7 +191,7 @@ export function BoardPage(p: BoardPageProps): ReactElement {
       draw: drawing.draw,
       small: drawing.small,
       name: drawing.name,
-      insets: BOARD_INSETS,
+      insets: firstInsets.current,
       viewport: cover ? onCover(cover, s) : (kept ?? "fit"),
       tools: false,
       open: (id) => latest.current.onOpenItem(id, v),
@@ -257,7 +325,7 @@ export function BoardPage(p: BoardPageProps): ReactElement {
   // with Tab. Taking the focus back after a control or a menu shows none.
   const [tabbed, setTabbed] = useState(false);
 
-  const empty = doc.nodes.size === 0;
+  const empty = doc.nodes.size === 0 && keeping === 0 && !carrying;
   return (
     <section
       ref={root}
@@ -265,6 +333,12 @@ export function BoardPage(p: BoardPageProps): ReactElement {
       aria-label={`Board ${fullName(board)}`}
       data-leaving={leaving || undefined}
       data-tabbed={tabbed || undefined}
+      data-library={(library && !leaving) || undefined}
+      data-beside={beside || undefined}
+      style={{ "--sq-board-panel": `${panel}px` } as CSSProperties}
+      data-carrying={carrying || undefined}
+      // Where what is dragged out of the panel can go; the board itself says where on it.
+      data-drop="open-board"
       onKeyDownCapture={(e) => setTabbed(e.key === "Tab")}
       onPointerDownCapture={() => setTabbed(false)}
       inert={leaving || covered}
@@ -276,9 +350,11 @@ export function BoardPage(p: BoardPageProps): ReactElement {
         <div className="sq-shell-state sq-board-empty">
           <h2 className="sq-shell-state-title">{EMPTY_BOARD_TITLE}</h2>
           <p className="sq-shell-state-text">{EMPTY_BOARD_TEXT}</p>
-          <Button variant="neutral" size="sm" onClick={p.onLibrary}>
-            Go to Library
-          </Button>
+          {library ? null : (
+            <Button variant="neutral" size="sm" onClick={() => p.panel.current?.search()}>
+              Open Library
+            </Button>
+          )}
         </div>
       ) : null}
       {view ? (
@@ -295,6 +371,26 @@ export function BoardPage(p: BoardPageProps): ReactElement {
           }}
           onTrash={p.onTrash}
           act={act}
+          library={library}
+          onLibrary={() => p.panel.current?.search()}
+        />
+      ) : null}
+      {view ? (
+        <BoardLibrary
+          library={p.library}
+          view={view}
+          open={library && !leaving}
+          beside={beside}
+          onBoard={onBoard}
+          room={left}
+          onStart={(ids) => void session.records.want(ids)}
+          onAdd={(ids) => void addBeside(ids)}
+          onTooMany={() => p.toast(tooManyFor(left))}
+          onLanded={landed}
+          onCarrying={setCarrying}
+          onClose={closeLibrary}
+          panel={p.panel}
+          onSearch={() => setLibrary(true)}
         />
       ) : null}
       {view && !leaving ? (
@@ -302,4 +398,29 @@ export function BoardPage(p: BoardPageProps): ReactElement {
       ) : null}
     </section>
   );
+}
+
+/** The window's own width, kept as it changes. */
+function useWindowWidth(): number {
+  return useSyncExternalStore(
+    (fn) => {
+      window.addEventListener("resize", fn);
+      return () => window.removeEventListener("resize", fn);
+    },
+    () => window.innerWidth,
+  );
+}
+
+/** Once `there` holds for the board, or after a second. */
+function until(engine: BoardSession["engine"], there: () => boolean): Promise<void> {
+  if (there()) return Promise.resolve();
+  return new Promise((done) => {
+    const end = () => {
+      clearTimeout(late);
+      off();
+      done();
+    };
+    const late = setTimeout(end, 1000);
+    const off = engine.subscribe(() => there() && end());
+  });
 }

@@ -93,6 +93,21 @@ export class Typing {
   edit(n: BoardNode): void {
     this.#start(n, false);
   }
+  /** Words that come whole, around a point, in a box as wide as they run. */
+  paste(at: Point, style: WordsStyle, text: string): void {
+    this.begin(at, style);
+    const t = this.#now;
+    if (!t) return;
+    t.editor.el.textContent = text;
+    this.#typed();
+    const { offsetHeight: h } = t.editor.el.parentElement as HTMLElement;
+    t.node = {
+      ...t.node,
+      x: Math.round(at.x - t.node.w / 2),
+      y: Math.round(at.y - h / 2),
+    };
+    this.end(true);
+  }
 
   #start(node: BoardNode, isNew: boolean): void {
     const { layer, labels } = this.#host;

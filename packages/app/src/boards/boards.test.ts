@@ -56,6 +56,27 @@ describe("when a board was changed last", () => {
   ])("%s", (said, expected) => expect(said).toBe(expected));
 });
 
+describe("what is said of what comes from outside", () => {
+  it("is only what cannot be seen on the board", () => {
+    const none = { saved: false, restored: 0, failures: [] };
+    expect(w.savedOnBoard(none)).toBeNull();
+    expect(w.savedOnBoard({ ...none, saved: true })).toEqual({ title: "Saved to your library" });
+    expect(w.savedOnBoard({ ...none, restored: 2 })).toEqual({ title: "Restored 2 items" });
+    const failures = ["Could not add notes.txt: not an image or video"];
+    expect(w.savedOnBoard({ ...none, failures })).toEqual({ title: failures[0] });
+    expect(w.savedOnBoard({ saved: true, restored: 1, failures })).toEqual({
+      title: "Saved to your library",
+      description: ["Restored 1 item", ...failures],
+    });
+  });
+
+  it("names how many more a board takes", () => {
+    expect(w.tooManyFor(3)).toBe("Only 3 more things fit on this board");
+    expect(w.tooManyFor(1)).toBe("Only 1 more thing fits on this board");
+    expect(w.tooManyFor(0)).toBe("A board holds at most 5,000 things, and this one is full");
+  });
+});
+
 describe("the words", () => {
   const named = board({ id: "brd_a", name: "Posters" });
   it("count what a change took, and name the board", () => {

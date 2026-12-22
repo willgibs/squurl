@@ -27,6 +27,17 @@ export function newBoxes(things: readonly Carried[]): Box[] {
   return layoutBoxes("rows", shapes, BOARD_GAP_DEFAULT);
 }
 
+/** The same, together around a point. */
+export function boxesAround(things: readonly Carried[], at: Point): Box[] {
+  const boxes = newBoxes(things);
+  const o = center(union(boxes) ?? { x: 0, y: 0, w: 0, h: 0 });
+  return boxes.map((b) => ({
+    ...b,
+    x: Math.round(b.x + at.x - o.x),
+    y: Math.round(b.y + at.y - o.y),
+  }));
+}
+
 /** How near, in screen px, a thing brought along a row or a column takes its place in it. */
 const SLOT_PX = 34;
 /** It may take on a neighbor's width or height, but not when that would change its size this much. */

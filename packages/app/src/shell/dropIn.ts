@@ -89,8 +89,12 @@ export function dropWords(into: DropInto, count: number): string {
 export function withMissing(files: AddReport | null, missing = 0): AddReport | null {
   if (missing <= 0) return files;
   const lost = Array.from({ length: missing }, () => ({ name: "", reason: "unreadable" as const }));
-  const report = files ?? { added: [], duplicates: [], failed: [], activityIds: [] };
-  return { ...report, failed: [...report.failed, ...lost] };
+  const report = files ?? { ids: [], added: [], duplicates: [], failed: [], activityIds: [] };
+  return {
+    ...report,
+    ids: [...report.ids, ...lost.map(() => null)],
+    failed: [...report.failed, ...lost],
+  };
 }
 
 /** The one toast of a paste or drop: its title, the lines under it, and its Undo or Show. */

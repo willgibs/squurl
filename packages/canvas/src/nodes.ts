@@ -69,6 +69,8 @@ export interface NodeScene {
   raised: Has;
   /** In the hand: moved, or brought in from outside. */
   held: Has;
+  /** Places for what is being saved. */
+  kept: Has;
   /**
    * Set while the board is drawn from far (far.ts): whether a thing looks right there. Then only
    * words are elements, and what is pinned.
@@ -288,7 +290,7 @@ export class NodeLayer {
       for (const path of el.querySelectorAll("path")) path.setAttribute("d", d);
     }
     const held = n.frameId && doc.get(n.frameId)?.frame?.title.trim();
-    const own = nameOf(n, item && this.#opts.name?.(item));
+    const own = scene.kept.has(n.id) ? "Being saved" : nameOf(n, item && this.#opts.name?.(item));
     const name = held ? `${own}, in ${held}` : own;
     if (el.getAttribute("aria-label") !== name) el.setAttribute("aria-label", name);
   }
@@ -310,7 +312,9 @@ export class NodeLayer {
     el.setAttribute("aria-roledescription", kindWord(n));
     el.setAttribute("aria-selected", "false");
     const inner = div(n.text ? "sq-node__words" : "sq-node__face");
-    if (look === "empty") inner.append(emptyMark());
+    if (scene.kept.has(n.id)) el.dataset.kept = "";
+    // A place that waits for something says nothing of what was there.
+    else if (look === "empty" && !scene.held.has(n.id)) inner.append(emptyMark());
     if (look === "unknown") inner.textContent = "From a newer Squurl";
     if (n.arrow) {
       const lines = svg("svg", "sq-node__lines");

@@ -42,6 +42,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import type { BoardPanel } from "../boards/BoardLibrary.tsx";
 import { BoardMarksContext } from "../boards/BoardMark.tsx";
 import { BoardsView } from "../boards/BoardsView.tsx";
 import { useFocusBack } from "../boards/focusBack.ts";
@@ -102,7 +103,7 @@ import { useDragOut } from "./useDragOut.ts";
 import { useFileCommands } from "./useFileCommands.ts";
 import { useInputKind } from "./useInputKind.ts";
 import { useInspectorPlace } from "./useInspectorPlace.ts";
-import { IntakeLayer, useIntake } from "./useIntake.tsx";
+import { type BoardIntake, IntakeLayer, useIntake } from "./useIntake.tsx";
 import { useItemActions } from "./useItemActions.ts";
 import { useLibraryFailure } from "./useLibraryFailure.ts";
 import { useLibraryRows } from "./useLibraryRows.ts";
@@ -623,6 +624,7 @@ export function Shell({
     act,
     toast,
   });
+  const boardIntake = useRef<BoardIntake | null>(null);
   const intake = useIntake({
     real,
     host: host.intake,
@@ -633,8 +635,8 @@ export function Shell({
       mode === "library" && openCollection
         ? { id: openCollection.id, name: displayName(openCollection) }
         : null,
-    // What is dropped or pasted goes to the library, which a board covers: nothing would show it.
-    closed: closed || at.board !== null,
+    closed,
+    board: at.board ? boardIntake : null,
     ownDrag: dragOut.isOut,
     toast,
     toasts,
@@ -780,6 +782,11 @@ export function Shell({
 
   const closeBoard = useCallback(() => go({ board: null }), [go]);
   const searchLibrary = () => {
+    // On a board the search is the library's beside it.
+    if (openBoard.current) {
+      boardPanel.current?.search();
+      return;
+    }
     leaveSort();
     go({ mode: "library" });
     focusSearch();
@@ -946,6 +953,21 @@ export function Shell({
   const boardLeft = useCallback(
     () => shownBoard && letBoardGo(shownBoard),
     [shownBoard, letBoardGo],
+  );
+  const boardPanel = useRef<BoardPanel | null>(null);
+  const besideBoard = useMemo(
+    () => ({
+      client,
+      store,
+      libraryId: snap?.info?.id,
+      keepRecents: !samples.session,
+      tags: snap?.tags ?? [],
+      collections,
+      mediaOf,
+      files,
+      clock: searchClock,
+    }),
+    [client, store, snap, samples.session, collections, mediaOf, files, searchClock],
   );
   const [boardChosen, setBoardChosen] = useState(false);
   const openOnBoard = (node: NodeID, view: BoardView) => {
@@ -1166,7 +1188,11 @@ export function Shell({
             onRestoreItems={boards.restoreItems}
             onChosen={setBoardChosen}
             onOpenItem={openOnBoard}
-            onLibrary={() => go({ mode: "library" })}
+            library={besideBoard}
+            panel={boardPanel}
+            onAdd={boards.addHere}
+            intake={boardIntake}
+            toast={toast}
             lookAgain={(size) => (shownBoard ? lookAgain(lookedAt, shownBoard.id, size) : null)}
             onLeftAt={(v, size) =>
               shownBoard && setLookedAt(leftAt(lookedAt, shownBoard.id, v, size))
@@ -1263,6 +1289,7 @@ export function Shell({
             canSearch: () => !start.whole,
             selectAll: () => {
               const board = boardView.current;
+              if (boardPanel.current?.selectAll()) return;
               if (board) board.engine.select(board.engine.doc.paint);
               else grid.current?.controller.selectAll();
             },

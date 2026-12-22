@@ -75,9 +75,16 @@ describe("shellCommands", () => {
 
   it("while a board is open: every page can be gone to, and nothing acts on the grid behind it", () => {
     const on = available(actions({ mode: () => null, hasFocused: () => true }));
-    for (const id of ["mode.library", "mode.collections", "mode.boards", "selection.all"])
+    // Search is the library's beside the board.
+    for (const id of [
+      "mode.library",
+      "mode.collections",
+      "mode.boards",
+      "selection.all",
+      "view.search",
+    ])
       expect(on).toContain(id);
-    for (const id of ["item.openFocused", "view.search", "cards.small", "cards.large"])
+    for (const id of ["item.openFocused", "cards.small", "cards.large"])
       expect(on).not.toContain(id);
   });
 

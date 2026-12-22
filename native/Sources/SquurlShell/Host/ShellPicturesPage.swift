@@ -344,6 +344,7 @@ extension ShellPictures {
           ids.boardGone = await board("Loose ends", [some[0], trash[0], forever, ids.removed, ids.note,
             ids.link, ids.linkBare, ids.pdf, ids.file].filter(Boolean));
           ids.board = await board("Spring poster", some.slice(1, 8));
+          ids.boardEmpty = (await P.rpc("boards.create", { name: "Ideas" })).board.id;
           if (forever) {
             await P.rpc("items.trash", { ids: [forever] });
             await P.rpc("items.deleteForever", { ids: [forever] });
@@ -429,6 +430,22 @@ extension ShellPictures {
             wake();
             \(more)
             """)
+    }
+
+    /// The library beside the board that is open, then `more`.
+    private static func library(_ more: String = "") -> String {
+        """
+        P.cmd("view.search");
+        const cards = () => P.all(".sq-board-library .sq-grid-card");
+        if (!(await P.until(() => cards().length > 2, 5000))) {
+          const panel = document.querySelector(".sq-board-library");
+          return P.done(false, !panel ? "no library in the page"
+            : `the library beside the board is ${panel.dataset.open ? "open" : "shut"} with ${cards().length} cards`);
+        }
+        await P.settle();
+        \(more)
+        return P.done();
+        """
     }
 
     /// What a second launch draws of the library the first one left: it was closed in between.
@@ -615,6 +632,17 @@ extension ShellPictures {
               return P.done(false, "Select All chose nothing on the board");
             return P.done();
             """),
+        "board-library": board("board", library()),
+        "board-library-added": board(
+            "board",
+            library(
+                """
+                P.press(cards()[2]);
+                P.key("Enter", cards()[2]);
+                if (!(await P.until(() => P.all(".sq-board-bar[data-open]").length, 5000)))
+                  return P.done(false, "Return put nothing on the board");
+                """)),
+        "board-empty": board("boardEmpty"),
         "board-gone": board("boardGone"),
         "board-long-name": board("boardLong"),
         "board-many": board("boardMany"),

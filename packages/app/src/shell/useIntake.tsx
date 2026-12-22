@@ -1,6 +1,6 @@
 // Saves that come in by hand: a drop from outside the window, a paste, Add, and files opened with
 // the app. Whatever the way, `add` sends them to the person's own library and says so once.
-import type { Collection } from "@squurl/api/types";
+import type { Collection, CollectionID } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
 import {
   type AddReport,
@@ -42,7 +42,7 @@ import type { Revealer } from "./useReveal.ts";
 import type { Toast, Toasts } from "./useUndoLog.ts";
 
 /** What comes in: files the page read, or the host's own answer, and addresses the page read. */
-interface Incoming {
+export interface Incoming {
   files?: readonly IngestFile[];
   /** Asks the host, which names files by path; with none, the event's `files` are read. */
   native?: (() => Promise<HostFiles>) | undefined;
@@ -50,6 +50,41 @@ interface Incoming {
   into?: DropInto | null;
   /** Used when the host gave nothing. */
   links?: readonly IngestLink[];
+}
+
+/** What was saved of it: files, else addresses. */
+export interface Saved {
+  files: AddReport | null;
+  links: AddReport | null;
+}
+
+/**
+ * What an open board takes from outside the window (boards/intake.ts). It keeps the places; the
+ * saving is the window's, so a file comes into the library the same way wherever it is dropped.
+ */
+export interface BoardIntake {
+  /** A drag is over the window: each thing shows as a place under the pointer. */
+  over(count: number, at: BoardPoint): void;
+  /** It has left the window. */
+  out(): void;
+  /**
+   * Saves what came and puts it on the board, where it was dropped or, pasted, in the middle.
+   * `save` asks `fits` how many there may be before it saves any.
+   */
+  take(o: {
+    files: readonly IngestFile[];
+    count: number;
+    at: BoardPoint | null;
+    save(fits: (count: number) => boolean): Promise<Saved | null>;
+  }): Promise<void>;
+  /** Puts pasted words on the board. */
+  write(text: string): void;
+}
+
+export interface BoardPoint {
+  clientX: number;
+  clientY: number;
+  metaKey: boolean;
 }
 
 /** A drag from outside, over the window. */
@@ -83,6 +118,11 @@ export function useIntake(o: {
   open: DropInto | null;
   /** No library is open, or a drag of our own is on its way back: nothing is taken. */
   closed: boolean;
+  /**
+   * The board that is open takes what comes, or null with none open. While the samples show, a
+   * board is not the person's, and what comes goes to their own library as from any other page.
+   */
+  board: RefObject<BoardIntake | null> | null;
   ownDrag(): boolean;
   toast: Toast;
   toasts: Toasts;
@@ -97,16 +137,24 @@ export function useIntake(o: {
   const label = useRef<HTMLDivElement | null>(null);
   const input = useRef<HTMLInputElement>(null);
 
-  const add = useCallback(
-    async ({ files: dropped = [], native, into = null, links: pageLinks = [] }: Incoming) => {
+  /** Saves what came in. Null when nothing was: it was refused by `fits`, or failed and was said. */
+  const save = useCallback(
+    async (
+      { files: dropped = [], native, links: pageLinks = [] }: Incoming,
+      collectionId?: CollectionID,
+      fits: (count: number) => boolean = () => true,
+    ): Promise<Saved | null> => {
       let fromFiles: AddReport | null = null;
       let fromLinks: AddReport | null = null;
-      // A sample collection is not the person's: nothing is added to one.
-      const target = samplesOpen() ? null : into;
-      const collectionId = target?.id;
       const before = files?.mark() ?? 0;
       try {
         const named = native ? await native() : null;
+        const links = named?.links ?? (named ? [] : pageLinks);
+        const count = named ? named.paths.length || links.length : dropped.length || links.length;
+        if (!fits(count)) {
+          named?.done?.();
+          return null;
+        }
         if (named && named.paths.length > 0) {
           try {
             fromFiles = await addPaths(real, named.paths, { collectionId, source: named.source });
@@ -116,13 +164,12 @@ export function useIntake(o: {
         } else if (dropped.length > 0) {
           fromFiles = await addFiles(real, dropped, { collectionId });
         }
-        const links = named ? (named.links ?? []) : fromFiles ? [] : pageLinks;
         if (links.length > 0 && !fromFiles)
           fromLinks = await addLinks(real, links, { collectionId });
         fromFiles = withMissing(fromFiles, named?.missing);
       } catch (e) {
         toast(`Could not add: ${errorText(e)}`);
-        return;
+        return null;
       }
       // Adding the same file as a save whose file is missing puts it back: such a duplicate is asked
       // about again, and one found since the add began is said as found, not as a duplicate.
@@ -133,9 +180,20 @@ export function useIntake(o: {
         const duplicates = fromFiles.duplicates.filter((d) => !files.foundSince(d.id, before));
         fromFiles = { ...fromFiles, duplicates };
       }
+      return { files: fromFiles, links: fromLinks };
+    },
+    [real, files, toast],
+  );
+
+  const add = useCallback(
+    async ({ into = null, ...incoming }: Incoming) => {
+      // A sample collection is not the person's: nothing is added to one.
+      const target = samplesOpen() ? null : into;
+      const saved = await save(incoming, target?.id);
+      if (!saved) return;
       // Said for what shows as the add ends: the samples may have opened or gone since.
       const yours = samplesOpen();
-      const said = addedToasts(fromFiles, fromLinks, yours ? null : target, yours);
+      const said = addedToasts(saved.files, saved.links, yours ? null : target, yours);
       if (said?.show) {
         const ids = said.show;
         offerShow(toasts, said.title, said.description, () =>
@@ -144,10 +202,16 @@ export function useIntake(o: {
       } else if (said)
         toast(said.title, said.activityIds, { on: real, description: said.description });
     },
-    [real, samplesOpen, files, toast, toasts, showOwn],
+    [real, samplesOpen, save, toast, toasts, showOwn],
   );
 
-  const blocked = () => modalOpen() || o.closed || o.ownDrag();
+  /** The open board, which takes what comes; undefined while something else does. */
+  const onBoard = () => (o.board && !samplesOpen() ? o.board : undefined);
+  const blocked = () => {
+    const board = onBoard();
+    // An item stands open over the board, or it is on its way in or out.
+    return modalOpen() || o.closed || o.ownDrag() || (board !== undefined && !board.current);
+  };
   const targetOf = (target: EventTarget | null) =>
     samplesOpen() ? dropTarget(target, [], null) : dropTarget(target, o.collections, o.open);
   const lit = useRef<HTMLElement | null>(null);
@@ -173,6 +237,11 @@ export function useIntake(o: {
     e.preventDefault();
     if (e.dataTransfer) e.dataTransfer.dropEffect = blocked() ? "none" : "copy";
     if (blocked()) return;
+    const board = onBoard()?.current;
+    if (board) {
+      board.over(draggedFiles(e.dataTransfer?.items) || 1, pointOf(e));
+      return;
+    }
     const { el, into } = targetOf(e.target);
     light(el);
     const words = el && into ? dropWords(into, draggedFiles(e.dataTransfer?.items)) : null;
@@ -185,34 +254,55 @@ export function useIntake(o: {
   const onLeave = useEffectEvent((e: DragEvent) => {
     if (!carriesSaves(e.dataTransfer)) return;
     depth.current = Math.max(0, depth.current - 1);
-    if (depth.current === 0) end();
+    if (depth.current > 0) return;
+    onBoard()?.current?.out();
+    end();
   });
   const onDrop = useEffectEvent((e: DragEvent) => {
     if (!carriesSaves(e.dataTransfer)) return;
     e.preventDefault();
     end();
     if (blocked()) return;
-    void add({
-      files: [...(e.dataTransfer?.files ?? [])],
-      native: host?.drop,
-      into: targetOf(e.target).into,
-      links: droppedLinks(e.dataTransfer),
-    });
+    const files = [...(e.dataTransfer?.files ?? [])];
+    const links = droppedLinks(e.dataTransfer);
+    const board = onBoard()?.current;
+    if (board) toBoard(board, { files, native: host?.drop, links }, pointOf(e));
+    else void add({ files, native: host?.drop, into: targetOf(e.target).into, links });
   });
+  const toBoard = (board: BoardIntake, incoming: Incoming, at: BoardPoint | null) => {
+    const { files = [], links = [] } = incoming;
+    void board.take({
+      files,
+      count: files.length || links.length || 1,
+      at,
+      save: (fits) => save(incoming, undefined, fits),
+    });
+  };
   const onPaste = useEffectEvent((e: ClipboardEvent) => {
     // A paste into a text field belongs to the field, even when the clipboard also has files
     // (Finder puts the file and its name there); elsewhere files come first, then one address.
     if (isTextField(e.target) || modalOpen() || o.closed) return;
+    const board = onBoard();
+    if (board && !board.current) return;
+    const take = (incoming: Incoming) => {
+      e.preventDefault();
+      if (board?.current) toBoard(board.current, incoming, null);
+      else void add(incoming);
+    };
     const pasted = [...(e.clipboardData?.files ?? [])];
     if (pasted.length > 0) {
-      e.preventDefault();
-      void add({ files: pasted, native: host?.paste });
+      take({ files: pasted, native: host?.paste });
       return;
     }
     const url = pastedAddress(e.clipboardData);
-    if (!url) return;
+    if (url) {
+      take({ links: [{ url }] });
+      return;
+    }
+    const words = e.clipboardData?.getData("text/plain").trim();
+    if (!board?.current || !words) return;
     e.preventDefault();
-    void add({ links: [{ url }] });
+    board.current.write(words);
   });
   useEffect(() => {
     const listeners = {
@@ -258,6 +348,12 @@ export function useIntake(o: {
 
   return { choose, dragging, label, point, input, addChosen };
 }
+
+const pointOf = ({ clientX, clientY, metaKey }: DragEvent): BoardPoint => ({
+  clientX,
+  clientY,
+  metaKey,
+});
 
 /** A toast whose Show acts once (a double click goes there once), after which it goes. */
 function offerShow(

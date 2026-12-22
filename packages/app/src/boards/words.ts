@@ -9,8 +9,12 @@ export const NO_BOARDS_TITLE = "No boards yet";
 export const NO_BOARDS_TEXT =
   "Arrange items together on a board. Start with an empty one, or select items and choose Add to Board.";
 
-export const EMPTY_BOARD_TITLE = "Nothing on this board";
-export const EMPTY_BOARD_TEXT = "Select items in the library, then choose Add to Board.";
+export const EMPTY_BOARD_TITLE = "Drag something here";
+export const EMPTY_BOARD_TEXT = "From your library, Finder or your browser.";
+
+/** In the panel beside a board, when the library holds nothing yet. */
+export const EMPTY_LIBRARY_TITLE = "Your library is empty";
+export const EMPTY_LIBRARY_TEXT = "What you drop on the board is saved here.";
 
 export const createdBoard = (count: number): string =>
   count === 0 ? "Created a board" : `Added ${plural(count, "item")} to a new board`;
@@ -28,6 +32,31 @@ export const deletedBoard = (board: Named): string => `Deleted ${displayName(boa
 
 /** Said before the core is asked: it refuses the whole of what does not fit. */
 export const TOO_MANY = `A board holds at most ${BOARD_THINGS_MOST.toLocaleString("en-US")} things`;
+
+/** The same of a board that holds some already, with how many more it takes. */
+export const tooManyFor = (room: number): string =>
+  room <= 0
+    ? `${TOO_MANY}, and this one is full`
+    : `Only ${plural(room, "more thing")} ${room === 1 ? "fits" : "fit"} on this board`;
+
+/**
+ * What is said once something from outside is on a board. It has landed under the person's eyes, so
+ * only the rest is said: that it is in the library now, that it came out of the Trash, or that some
+ * of it could not be saved. Null when there is nothing they cannot see.
+ */
+export function savedOnBoard(o: {
+  saved: boolean;
+  restored: number;
+  failures: readonly string[];
+}): { title: string; description?: string[] } | null {
+  const [title, ...rest] = [
+    ...(o.saved ? ["Saved to your library"] : []),
+    ...(o.restored > 0 ? [`Restored ${plural(o.restored, "item")}`] : []),
+    ...o.failures,
+  ];
+  if (title === undefined) return null;
+  return { title, ...(rest.length > 0 ? { description: rest } : {}) };
+}
 
 /** What a cover's accessible name says after the board's own. */
 export const thingsOn = (board: Pick<Board, "nodeCount">): string =>
