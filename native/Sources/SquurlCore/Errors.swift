@@ -118,7 +118,7 @@ extension Core {
         case .boardFull(let most):
             return conflict(
                 "board_full", "a board holds at most \(most) things",
-                ["limit": .number(Double(most))])
+                ["of": .string("things"), "limit": .number(Double(most))])
         case .boardAllowanceSpent(let ms):
             return CoreError(
                 .rateLimited,
@@ -127,6 +127,10 @@ extension Core {
                     "reason": .string("board_changes"), "retryAfterMs": .number(Double(ms)),
                 ], retryable: true
             ).error
+        case .boardFullOfWords(let most):
+            return conflict(
+                "board_full", "the texts of a board hold at most \(most) characters together",
+                ["of": .string("words"), "limit": .number(Double(most))])
         case .staleRevision(let rev):
             return conflict(
                 "stale_rev", "the record is at revision \(rev)", ["rev": .number(Double(rev))])

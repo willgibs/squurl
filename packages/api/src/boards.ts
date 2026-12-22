@@ -31,6 +31,7 @@ export {
   BOARD_PICTURE_MAX_SIDE,
   BOARD_PREVIEW_MAX,
   BOARD_TEXT_MAX,
+  BOARD_WORDS_MAX,
 } from "./limits.ts";
 
 const BoardName = z.string().min(1).max(200);

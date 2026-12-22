@@ -708,7 +708,7 @@ older than a removed row gets CURSOR_EXPIRED: resync from scratch.
 | `undoConflict` | CONFLICT, `reason: "changed_since"` or `"depends_on_later"` |
 | `cannotUndo` | CONFLICT, `reason: "deleted_forever"`, `"needs_deleted_item"` or `"needs_deleted_board"` |
 | `boardInTrash` | CONFLICT, `reason: "in_trash"` |
-| `boardFull` | CONFLICT, `reason: "board_full"` |
+| `boardFull`, `boardFullOfWords` | CONFLICT, `reason: "board_full"` |
 | `boardAllowanceSpent` | RATE_LIMITED, `reason: "board_changes"`, retryable |
 | `cursorExpired` | CURSOR_EXPIRED |
 | `libraryLocked`, `closed` | LIBRARY_LOCKED, retryable |
@@ -769,9 +769,18 @@ under 1, a crop past its picture, a frame added into a frame, a `set` that names
 its turn a `set` of another kind than the thing's own, a side of it under 1, or a `frameId` that is
 not a frame or is given to one. Since unknown keys are ignored, a kind or a field this core does not
 know leaves an `add` without a kind or a `set` without a field, and is refused rather than half done.
-CONFLICT `board_full` is one more thing than fits, or a place or a size the core works out itself (a
-frame's new height too) that would lie past `BOARD_COORD_MAX`; `details.limit` says which. A board in the Trash can be read,
-not changed: CONFLICT `in_trash`.
+CONFLICT `board_full` says that something does not fit, `details.of` what, and `details.limit` how
+much of it a board holds:
+
+| `details.of` | What does not fit |
+|---|---|
+| `things` | one more thing than `BOARD_NODES_MAX` |
+| `words` | words that would leave more than `BOARD_WORDS_MAX` (1,000,000) characters in all the texts of the board together, counted as code points once the whole command is done, so room made in the same command counts and no `details.op` is given. Titles of frames are not counted |
+| `place` | a place or a size the core works out itself (a frame's new height too) that would lie past `BOARD_COORD_MAX` |
+
+A change that adds no words is never refused for the words there are: a board that has more, from
+another version, opens and can be worked on, and its words can be made fewer. A board in the Trash
+can be read, not changed: CONFLICT `in_trash`.
 
 **What a change answers.** Every command that changes things answers `board`, `previousRev`,
 `nodes` (each thing added or changed, whole, once, in the order it was first touched; what a removed
@@ -800,8 +809,8 @@ as often as wanted, also of a batch: undo it in a batch of its own and undo that
 something there); undoing an added frame leaves what it holds on the board. Naming a new board
 belongs in the batch of its `boards.create`, or the creation alone is `changed_since`. An undo
 reaches a board in the Trash, as it reaches an item there. One that would leave more on a board than
-it holds is `board_full`, and one that would put something on a board that is gone is
-`changed_since`.
+it holds, of things or of words, is `board_full` and can be done once there is room again; one that
+would put something on a board that is gone is `changed_since`.
 
 **Undo and what is gone.** An item that goes empties its places, and a frame that goes lets go of what
 it held. That is nobody's edit of the place or the thing: it never makes an undo `changed_since`, nor

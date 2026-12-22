@@ -1,7 +1,7 @@
 // Every version 0 command against the in-memory tables.
 import { commandsByName } from "@squurl/api";
 import type { CommandName, ParamsOf, ResultOf } from "@squurl/api/commands";
-import { BOARD_NODES_MAX, SIMILAR_LIMIT_DEFAULT } from "@squurl/api/limits";
+import { SIMILAR_LIMIT_DEFAULT } from "@squurl/api/limits";
 import { firstMatch, queryWords, snippet, textMatches } from "@squurl/api/text-search";
 import type {
   ActivityID,
@@ -32,7 +32,6 @@ import { paletteDistance } from "./analysis.ts";
 import { touchesBoards } from "./board-allowance.ts";
 import {
   type BoardChange,
-  type BoardNodeRow,
   boardChanges,
   emptyPlaces,
   isUpkeep,
@@ -41,7 +40,7 @@ import {
   settleBoards,
   settlePlaces,
 } from "./board-rows.ts";
-import { boardHandlers } from "./boards.ts";
+import { boardHandlers, checkRoom } from "./boards.ts";
 import { colorMatch, libraryColors } from "./color.ts";
 import { fakeFetch } from "./fetch.ts";
 import { base64Bytes, contentHash, textBytes } from "./ids.ts";
@@ -967,19 +966,11 @@ function historyUndo(ctx: Context, p: ParamsOf<"history.undo">): ResultOf<"histo
     const boards = boardChanges(lib, tx.ops.slice(from));
     ranges.push({ target, from, to: tx.ops.length, boards });
   }
-  const full = tx.ops.some((op) => {
-    if (op.entity !== "board_node" || op.before || !op.after) return false;
-    const { boardId } = op.after as BoardNodeRow;
-    let count = 0;
-    for (const n of lib.tables.board_node.values()) if (n.boardId === boardId) count++;
-    return count > BOARD_NODES_MAX;
-  });
-  if (full) {
+  try {
+    checkRoom(lib, tx.ops);
+  } catch (error) {
     tx.rollback();
-    throw new MockError("CONFLICT", `a board holds at most ${BOARD_NODES_MAX} things`, {
-      reason: "board_full",
-      limit: BOARD_NODES_MAX,
-    });
+    throw error;
   }
   if (tx.ops.length > 0) {
     try {

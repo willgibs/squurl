@@ -39,6 +39,9 @@ public enum StoreError: Error, Hashable, Sendable {
     case boardFull(Int)
     /// This agent has changed as many things on boards as it may for now; nothing was changed.
     case boardAllowanceSpent(retryAfterMs: Int)
+    /// A change would leave more characters in the texts of a board than they hold together (the
+    /// most is attached).
+    case boardFullOfWords(Int)
     /// Invalid input, such as an empty name.
     case invalid(String)
     /// The batch already holds another client's activities; nothing was written.

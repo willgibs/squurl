@@ -1,0 +1,100 @@
+name: board-words
+description: >-
+  The texts of a board hold 1,000,000 characters together. More is refused and changes nothing;
+  whatever adds no words still works, and an undo refused for want of room can be done later.
+covers: [boards.create, boards.applyOps, boards.get, history.undo]
+steps:
+  - call: boards.create
+    params: { name: Every Word }
+    save: { board: result.board.id }
+  - call: boards.applyOps
+    note: exactly as many as fit, and the words of a frame are not among them
+    params:
+      id: "${board}"
+      ops:
+        $repeat: 100
+        each:
+          {
+            op: add,
+            node:
+              {
+                x: "${i}",
+                y: 0,
+                w: 10,
+                h: 10,
+                text: { text: { $long: 10000, of: "every word " } },
+              },
+          }
+    expect: { result: { board: { nodeCount: 100 } } }
+    save: { first: result.nodes.0.id, second: result.nodes.1.id, third: result.nodes.2.id }
+  - call: boards.applyOps
+    params:
+      id: "${board}"
+      ops: [{ op: add, node: { x: 0, y: 0, w: 900, h: 900, z: -1, frame: { title: Not counted } } }]
+    expect: { result: { board: { nodeCount: 101 } } }
+    save: { rev: result.board.rev }
+  - call: boards.applyOps
+    note: one character more; what else the command did is not done either
+    params:
+      id: "${board}"
+      ops:
+        - { op: set, id: "${first}", set: { x: 77 } }
+        - { op: add, node: { x: 0, y: 0, w: 10, h: 10, text: { text: a } } }
+    expect:
+      error:
+        code: CONFLICT
+        details: { reason: board_full, of: words, limit: 1000000, op: { $absent: true } }
+  - call: boards.get
+    params: { id: "${board}" }
+    expect: { result: { board: { nodeCount: 101, rev: "${rev}" } } }
+  - call: boards.applyOps
+    note: characters are counted and not the bytes they take, so other words as long are fine
+    params:
+      id: "${board}"
+      ops:
+        [
+          {
+            op: set,
+            id: "${first}",
+            set: { text: { text: { $long: 10000, of: "\U0001F3A8\u8272\u00E9\n" } } },
+          },
+        ]
+    expect: { result: { board: { nodeCount: 101 } } }
+  - call: boards.applyOps
+    note: what adds no words works on a full board
+    params:
+      id: "${board}"
+      ops:
+        - { op: set, id: "${second}", set: { x: 5, text: { bold: true } } }
+        - { op: add, node: { x: 0, y: 0, w: 10, h: 10, color: { color: "#808080" } } }
+    expect: { result: { board: { nodeCount: 102 } } }
+  - call: boards.applyOps
+    note: room made in the same command counts, also when it is made last
+    params:
+      id: "${board}"
+      ops:
+        - { op: add, node: { x: 0, y: 0, w: 10, h: 10, text: { text: { $long: 10000 } } } }
+        - { op: remove, id: "${third}" }
+    expect: { result: { board: { nodeCount: 102 } } }
+  - call: boards.applyOps
+    params: { id: "${board}", ops: [{ op: remove, id: "${second}" }] }
+    save: { removal: result.activityId }
+  - call: boards.applyOps
+    params:
+      id: "${board}"
+      ops: [{ op: add, node: { x: 0, y: 0, w: 10, h: 10, text: { text: in its place } } }]
+    save: { place: result.nodes.0.id }
+  - call: history.undo
+    note: the words taken off no longer fit
+    params: { target: { kind: activity, id: "${removal}" } }
+    expect:
+      error: { code: CONFLICT, details: { reason: board_full, of: words, limit: 1000000 } }
+  - call: boards.applyOps
+    params: { id: "${board}", ops: [{ op: remove, id: "${place}" }] }
+  - call: history.undo
+    note: with room again, the same undo works
+    params: { target: { kind: activity, id: "${removal}" } }
+    expect: { result: { undone: ["${removal}"] } }
+  - call: boards.get
+    params: { id: "${board}" }
+    expect: { result: { board: { nodeCount: 102 }, nodes: { $contains: { id: "${second}" } } } }

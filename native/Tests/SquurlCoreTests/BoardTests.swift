@@ -125,6 +125,80 @@ import Testing
         #expect(words.first?.hasPrefix("0 éé") == true && words[58].hasPrefix("58 éé"))
     }
 
+    /// Another version may hold more words. Whatever adds none works on such a board, its words can
+    /// be made fewer, and an undo that would add some waits until there is room.
+    @Test func aBoardOverItsWordsCanStillBeWorkedOn() async throws {
+        let h = try Harness()
+        let app = try await h.session()
+        let board = try await make(app).board
+        func text(_ id: String, _ words: String) -> [String: Any] {
+            let node: [String: Any] = [
+                "id": id, "x": 0, "y": 0, "w": 10, "h": 10, "text": ["text": words],
+            ]
+            return ["op": "add", "node": node]
+        }
+        func edit(_ op: [String: Any]) async throws -> Reply {
+            try await app.send("boards.applyOps", ["id": board, "ops": [op]])
+        }
+        func set(_ id: String, _ set: [String: Any]) async throws -> Reply {
+            try await edit(["op": "set", "id": id, "set": set])
+        }
+        let (long, short) = (Self.id("A"), Self.id("B"))
+        try await app.send(
+            "boards.applyOps", ["id": board, "ops": [text(long, "a"), text(short, "two")]])
+        try await h.core.store.pool.write { db in
+            try db.execute(
+                sql: """
+                    UPDATE board_nodes SET data = json_set(data, '$.text', ?) WHERE id = ?
+                    """,
+                arguments: [String(repeating: "é", count: API.Limits.boardWordsMax + 1), long])
+        }
+
+        #expect(try await nodes(app, board).count == 2)
+        #expect(try await set(long, ["x": 9]).ok)
+        #expect(try await set(long, ["text": ["bold": true]]).ok)
+        #expect(try await edit(Self.color()).ok)
+        #expect(try await set(short, ["text": ["text": "too"]]).ok)
+        let fewer = try await set(short, ["text": ["text": "a"]])
+        #expect(fewer.ok, "\(fewer.json)")
+
+        let more = try await set(short, ["text": ["text": "ab"]])
+        #expect(more.reason == "board_full", "\(more.json)")
+        #expect(try await edit(text(Self.id("C"), "c")).reason == "board_full")
+        let shortening = try #require(fewer.result["activityId"] as? String)
+        #expect(try await undo(app, shortening).reason == "board_full")
+        #expect(try await edit(["op": "remove", "id": long]).ok)
+        let undone = try await undo(app, shortening)
+        #expect(undone.ok, "\(undone.json)")
+    }
+
+    /// The same for things: a move on a board that holds too many can be taken back.
+    @Test func aMoveOnABoardOverItsThingsCanBeUndone() async throws {
+        let h = try Harness()
+        let app = try await h.session()
+        let board = try await make(app).board
+        try await app.send("boards.applyOps", ["id": board, "ops": [Self.color(Self.id("A"))]])
+        try await h.core.store.pool.write { db in
+            try db.execute(
+                sql: """
+                    WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?)
+                    INSERT INTO board_nodes
+                        (id, board_id, kind, x, y, w, h, z, data, rev, created_at, updated_at)
+                    SELECT 'nod_' || printf('%026d', i), board_id, kind, x, y, w, h, z, data, rev,
+                        created_at, updated_at
+                    FROM board_nodes, n WHERE board_nodes.id = ?
+                    """, arguments: [API.Limits.boardNodesMax, Self.id("A")])
+        }
+        let moved = try await app.send(
+            "boards.applyOps",
+            ["id": board, "ops": [["op": "set", "id": Self.id("A"), "set": ["x": 5]]]])
+        #expect(moved.ok, "\(moved.json)")
+        let undone = try await undo(app, try #require(moved.result["activityId"] as? String))
+        #expect(undone.ok, "\(undone.json)")
+        let more = try await app.send("boards.applyOps", ["id": board, "ops": [Self.color()]])
+        #expect(more.reason == "board_full")
+    }
+
     /// A page of the log is read after every change, and one gesture on a large board writes more
     /// than a megabyte of journal.
     @Test func theActivityLogNeverReadsAJournal() {

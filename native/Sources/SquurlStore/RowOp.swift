@@ -272,7 +272,9 @@ struct WriteTx {
             checkExpectations
             ? renewed(try withoutGoneFrame(table, values, in: values), in: [:]) : values
         if table == "board_nodes" {
-            try noteThing(key, on: values["board_id"], existed: false, edited: true)
+            try noteThing(
+                key, on: values["board_id"], existed: false, edited: true,
+                grown: BoardGrowth(things: 1, words: BoardThing.words(in: values)))
         }
         var row = values
         row["rev"] = .int(try recordChange(table: table, key: key, op: "upsert"))
@@ -319,7 +321,14 @@ struct WriteTx {
         let changed = values.filter { !Self.same(before[$0.key] ?? .null, $0.value) }
         guard !changed.isEmpty else { return }
         if table == "board_nodes" {
-            try noteThing(key, on: before["board_id"], existed: true, edited: true)
+            var words = 0
+            if let data = changed["data"] {
+                words = BoardThing.words(in: ["kind": before["kind"] ?? .null, "data": data])
+                words -= BoardThing.words(in: before)
+            }
+            try noteThing(
+                key, on: before["board_id"], existed: true, edited: true,
+                grown: BoardGrowth(words: words))
         }
         var row = changed
         row["rev"] = .int(try recordChange(table: table, key: key, op: "upsert"))
@@ -425,7 +434,9 @@ struct WriteTx {
             }
         }
         if table == "board_nodes" {
-            try noteThing(key, on: before["board_id"], existed: true, edited: true)
+            try noteThing(
+                key, on: before["board_id"], existed: true, edited: true,
+                grown: BoardGrowth(things: -1, words: -BoardThing.words(in: before)))
         }
         _ = try recordChange(table: table, key: key, op: "delete")
         if table == "boards" {
@@ -545,7 +556,8 @@ struct WriteTx {
     // MARK: Boards
 
     private mutating func noteThing(
-        _ key: SQLRow, on board: SQLValue?, existed: Bool, edited: Bool
+        _ key: SQLRow, on board: SQLValue?, existed: Bool, edited: Bool,
+        grown: BoardGrowth = BoardGrowth()
     ) throws {
         guard case .text(let board)? = board, case .text(let id)? = key["id"] else { return }
         if boards[board] == nil {
@@ -555,6 +567,7 @@ struct WriteTx {
         }
         boards.note(board, previousRev: 0) { track in
             track.edited = track.edited || edited
+            track.grown += grown
             track.touch(id, existed: existed)
         }
     }
@@ -593,6 +606,18 @@ struct WriteTx {
     }
 }
 
+/// How many things, and how many characters in its texts, a board has more than it had; below
+/// zero, fewer.
+struct BoardGrowth {
+    var things = 0
+    var words = 0
+
+    static func += (lhs: inout BoardGrowth, rhs: BoardGrowth) {
+        lhs.things += rhs.things
+        lhs.words += rhs.words
+    }
+}
+
 /// What one write did to each board it touched, in the order it touched them.
 struct BoardTracks {
     struct Track {
@@ -604,6 +629,8 @@ struct BoardTracks {
         /// A client changed its name or something on it.
         var edited = false
         var isGone = false
+        /// How much more is on the board than before.
+        var grown = BoardGrowth()
         /// The things touched, each once, the first touched first.
         private(set) var things: [String] = []
         /// Those of them that were there before.

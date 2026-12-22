@@ -28,12 +28,18 @@ steps:
     save: { board: result.board.id }
   - call: boards.applyOps
     as: agent
-    note: 500 texts of 10,000 characters are 5 MB, and a little for each thing
+    note: >-
+      a board as full of words as it can be, each character four bytes: 4 MB, and a little for each
+      thing
     params:
       id: "${board}"
       ops:
-        $repeat: 500
-        each: { op: add, node: { x: 0, y: 0, w: 10, h: 10, text: { text: { $long: 10000 } } } }
+        $repeat: 100
+        each:
+          {
+            op: add,
+            node: { x: 0, y: 0, w: 10, h: 10, text: { text: { $long: 10000, of: "\U0001F3A8" } } },
+          }
     save: { a: result.activityId }
   - call: history.undo
     as: agent
@@ -46,16 +52,20 @@ steps:
     save: { c: result.activityIds.0 }
   - call: history.undo
     as: agent
-    note: the fourth takes a little more than what is left, and still runs whole
     params: { target: { kind: activity, id: "${c}" } }
     save: { d: result.activityIds.0 }
+  - call: history.undo
+    as: agent
+    note: the fifth takes a little more than what is left, and still runs whole
+    params: { target: { kind: activity, id: "${d}" } }
+    save: { e: result.activityIds.0 }
   - call: boards.list
     as: agent
-    expect: { result: { boards: [{ id: "${board}", nodeCount: 0 }] } }
+    expect: { result: { boards: [{ id: "${board}", nodeCount: 100 }] } }
     save: { rev: result.boards.0.rev }
   - call: history.undo
     as: agent
-    params: { target: { kind: activity, id: "${d}" } }
+    params: { target: { kind: activity, id: "${e}" } }
     expect:
       {
         error:
@@ -111,12 +121,12 @@ steps:
     params: { target: { kind: activity, id: "${tagged}" } }
   - call: history.undo
     note: the person takes back what the agent did, limited or not
-    params: { target: { kind: activity, id: "${d}" } }
+    params: { target: { kind: activity, id: "${e}" } }
   - call: boards.list
-    expect: { result: { boards: [{ id: "${board}", nodeCount: 500 }] } }
+    expect: { result: { boards: [{ id: "${board}", nodeCount: 0 }] } }
   - advanceDays: 1
   - call: boards.addItems
     as: agent
     note: a day later it may again
     params: { id: "${board}", itemIds: ["${item}"] }
-    expect: { result: { board: { nodeCount: 501 } } }
+    expect: { result: { board: { nodeCount: 1 } } }
