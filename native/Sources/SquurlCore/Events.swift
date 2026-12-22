@@ -102,7 +102,10 @@ final class Announcer: Sendable {
                 return
             }
             guard let last = page.activities.last else { return }
-            for activity in page.activities { core.broadcastChanges(activity) }
+            for activity in page.activities {
+                core.broadcastChanges(activity)
+                if activity.tables.contains("boards") { await core.broadcastBoards(activity) }
+            }
             position.withLock { $0 = last.cursor }
             if page.activities.count < 100 { return }
         }
@@ -128,6 +131,27 @@ extension Core {
                     entities: entities, itemIds: Array(activity.itemIDs.prefix(1000)),
                     truncated: activity.itemIDs.count > 1000, clientId: activity.client,
                     activityId: activity.activity)))
+    }
+
+    /// One `board.changed` for each board an activity changed, as the board stood right after it.
+    func broadcastBoards(_ activity: FeedActivity) async {
+        var changes = store.takeBoardChanges(of: activity.activity)
+        if changes == nil {
+            do { changes = try await store.boardsTouched(by: activity.activity) } catch {
+                log("reading boards for events failed: \(error)")
+            }
+        }
+        for change in changes ?? [] {
+            broadcast(
+                .boardChanged(
+                    API.BoardChangedEvent(
+                        at: Date(), boardId: change.id, board: change.board, rev: Int(change.rev),
+                        previousRev: Int(change.previousRev), clientId: activity.client,
+                        activityId: activity.activity, nodes: change.nodes,
+                        removedIds: change.removed, items: change.items,
+                        truncated: change.truncated)),
+                toAppOnly: true)
+        }
     }
 
     func broadcastAgentActivity(_ call: Announcer.AgentCall) {

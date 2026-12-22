@@ -306,7 +306,7 @@ features:
       - apps/workbench/tests/interaction/search-palette.spec.ts
   - id: boards.contract
     area: boards
-    does: "Not in the app yet, and coming in 1.0: a board holds items, words, colors, arrows and frames, and lays them out in even rows, columns or a grid. The API and the mock core have it."
+    does: "Not in the app yet, and coming in 1.0: a board holds items, words, colors, arrows and frames, and lays them out in even rows, columns or a grid. The API, the Mac's core and the mock core have it."
     tests:
       - apps/workbench/tests/interaction/canvas.spec.ts
       - packages/canvas/src/carry.test.ts
@@ -335,6 +335,8 @@ features:
       - packages/api/conformance/scenarios/97-board-undo-and-what-is-gone.yaml
       - packages/api/conformance/scenarios/98-board-cores-agree.yaml
       - packages/api/conformance/scenarios/99-board-links.yaml
+      - native/Tests/SquurlCoreTests/BoardTests.swift
+      - native/Tests/SquurlStoreTests/BoardMigrationTests.swift
       - packages/core-mock/src/sample/boards.test.ts
       - packages/canvas/src/geometry.test.ts
   - id: reading.pictures
