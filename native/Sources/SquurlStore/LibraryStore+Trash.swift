@@ -122,8 +122,9 @@ extension LibraryStore {
             refusedRemovals: pass.refused)
     }
 
-    /// Removes activity older than `cutoff` (and nothing younger) and the feed's
-    /// deletion markers recorded by removed deletions. Returns how many activities went.
+    /// Removes activity older than `cutoff` (and nothing younger), the feed's deletion markers
+    /// recorded by removed deletions and its entries for what removed activities did on boards.
+    /// Returns how many activities went.
     static func pruneActivity(_ db: Database, before cutoff: Int64) throws -> Int {
         // The markers first: once the deletion's activity is gone they cannot be told apart.
         let floor = try Int64.fetchOne(
@@ -132,12 +133,32 @@ extension LibraryStore {
                 SELECT MAX(c.seq) FROM changes c JOIN activity a ON a.id = c.activity_id
                 WHERE a.cannot_undo = 'deleted_forever' AND a.at < ? AND c.op = 'delete'
                 """, arguments: [cutoff])
-        if let floor {
+        if floor != nil {
             try db.execute(
                 sql: """
                     DELETE FROM changes WHERE op = 'delete' AND activity_id IN
                         (SELECT id FROM activity WHERE cannot_undo = 'deleted_forever' AND at < ?)
                     """, arguments: [cutoff])
+        }
+        // One gesture writes an entry for each thing it moves, up to 5,000, so kept forever they
+        // would come to outweigh the library itself. The last edit of a thing or a board that is
+        // still there stays: a new reader of the feed learns of it from that, and an undo who
+        // made it.
+        let onBoards = """
+            entity IN ('boards', 'board_nodes')
+            AND activity_id IN (SELECT id FROM activity WHERE at < ?)
+            AND NOT EXISTS (
+                SELECT 1 FROM board_nodes n WHERE n.id = changes.entity_id AND n.rev = changes.seq)
+            AND NOT EXISTS (
+                SELECT 1 FROM boards b WHERE b.id = changes.entity_id AND b.rev = changes.seq)
+            """
+        let boardFloor = try Int64.fetchOne(
+            db, sql: "SELECT MAX(seq) FROM changes WHERE \(onBoards)", arguments: [cutoff])
+        if boardFloor != nil {
+            try db.execute(sql: "DELETE FROM changes WHERE \(onBoards)", arguments: [cutoff])
+        }
+        // A cursor from before any of them has missed something, and starts again.
+        if let floor = [floor, boardFloor].compactMap(\.self).max() {
             try db.execute(
                 sql: """
                     INSERT INTO settings (key, value, rev) VALUES ('feed.floor', ?, 0)
@@ -259,8 +280,8 @@ extension LibraryStore {
             db, sql: "SELECT EXISTS (SELECT 1 FROM items WHERE id = ?)", arguments: [id]) ?? true
     }
 
-    /// The newest deletion marker removed from the change feed (0 if none): a cursor before it
-    /// has missed a deletion.
+    /// The newest entry removed from the change feed (0 if none): a cursor before it has missed
+    /// one.
     static func feedFloor(_ db: Database) throws -> Int64 {
         try String.fetchOne(db, sql: "SELECT value FROM settings WHERE key = 'feed.floor'")
             .flatMap { Int64($0) } ?? 0
