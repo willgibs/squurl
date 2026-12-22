@@ -2,8 +2,7 @@
 // marked, with what stands around it, cut to one line of the card. A screen reader hears
 // "Text in the picture: “…”" with the whole snippet. The snippet is text from outside.
 
-// The search's own rule for words, and nothing of the mock core besides (no transport).
-import { matchRanges, queryWords } from "@squurl/core-mock/text-search";
+import { matchRanges, queryWords } from "@squurl/api/text-search";
 import { cleanUntrustedText } from "@squurl/ui";
 
 /** A run of the caption; `found` for what the search matched. */

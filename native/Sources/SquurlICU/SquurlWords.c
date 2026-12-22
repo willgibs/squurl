@@ -1,7 +1,7 @@
 // The words of a text, as text search reads them (packages/api/README.md, "Text search"): the
 // one rule the search index, `items.matches` and the query builder share, registered with SQLite
-// as the FTS5 tokenizer `squurl`. The mock core writes the same rule out in
-// packages/core-mock/src/text-search.ts; conformance/text-pairs.json holds the two equal.
+// as the FTS5 tokenizer `squurl`. The same rule is written out for the mock core in
+// packages/api/src/text-search.ts; conformance/text-pairs.json holds the two equal.
 //
 // A text is read in two passes. The first reads each character as what it stands for: a
 // character of the Halfwidth and Fullwidth Forms block as its compatibility form (NFKC, with the

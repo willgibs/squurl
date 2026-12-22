@@ -10,6 +10,7 @@
     "./limits": "./src/limits.ts",
     "./board-layout": "./src/board-layout.ts",
     "./invisible": "./src/invisible.ts",
+    "./text-search": "./src/text-search.ts",
     "./conformance": "./conformance/index.ts"
   },
   "scripts": {

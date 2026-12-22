@@ -24,7 +24,6 @@
     "@squurl/api": "workspace:*",
     "@squurl/canvas": "workspace:*",
     "@squurl/core-client": "workspace:*",
-    "@squurl/core-mock": "workspace:*",
     "@squurl/data": "workspace:*",
     "@squurl/tokens": "workspace:*",
     "@squurl/ui": "workspace:*",

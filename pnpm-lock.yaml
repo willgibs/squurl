@@ -217,9 +217,6 @@ importers:
       '@squurl/core-client':
         specifier: workspace:*
         version: link:../core-client
-      '@squurl/core-mock':
-        specifier: workspace:*
-        version: link:../core-mock
       '@squurl/data':
         specifier: workspace:*
         version: link:../data

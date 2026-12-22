@@ -114,7 +114,7 @@ import Testing
     }
 
     /// Cuts next to an emoji, a mark, a surrogate pair, a direction control or a control
-    /// character keep whole code points, as the mock's do (`text-search.test.ts`, same table).
+    /// character keep whole code points, as the mock's do (packages/api's `text-search.test.ts`, same table).
     @Test func snippetsNextToSpecialCharacters() async throws {
         let h = try Harness()
         let app = try await h.session()
@@ -142,7 +142,7 @@ import Testing
 
     /// A word written in parts is highlighted whole: the marks FTS5 places through the `squurl`
     /// tokenizer, asked as `textMatches` asks it, cover every code point of the word in the
-    /// stored text (the mock's `text-search.test.ts`, same table).
+    /// stored text (packages/api's `text-search.test.ts`, same table).
     @Test func partsAreHighlightedWhole() throws {
         let queue = try DatabaseQueue(configuration: .searchWords)
         try queue.write { db in

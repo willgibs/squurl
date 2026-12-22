@@ -303,7 +303,7 @@ cores' unit tests) is the reference; what a word is:
   Script_Extensions include Hiragana or Katakana, such as `ー`, is a word like them. Korean
   syllables are read as their jamo.)
 - The Swift core gets this rule from its own tokenizer, built on the system's ICU; the mock
-  writes it out (`packages/core-mock/src/text-search.ts`). Checked over every code point
+  writes it out (`packages/api/src/text-search.ts`). Checked over every code point
   assigned in Unicode 16.0, between two Latin letters, between two Han characters and before a
   mark, the two cores agree on all of them.
 
