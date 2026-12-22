@@ -6,8 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./sample": "./src/sample/client.ts",
-    "./sample-library": "./src/sample/library.json",
-    "./sample-boards": "./src/sample/boards.ts"
+    "./sample-library": "./src/sample/library.json"
   },
   "dependencies": {
     "@squurl/api": "workspace:*",

@@ -530,7 +530,7 @@ const picture = (page: Page) => page.locator(".sq-morph-image");
 const cardPictures = (page: Page) =>
   page.locator(".sq-grid-card > img").evaluateAll((els) => els.map((e) => e.getAttribute("src")));
 
-/** The museum samples (lane SL2) at a card size, opened from the empty start. */
+/** The museum samples at a card size, opened from the empty start. */
 async function museum(page: Page, size = "medium"): Promise<void> {
   await page.goto(
     `/iframe.html?id=${story("samples-museum")}&viewMode=story&args=size:${size}&globals=scheme:light`,

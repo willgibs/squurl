@@ -29,6 +29,8 @@ export interface GivenBoard {
     layout: BoardLayoutName;
     at: { x: number; y: number };
     pictures: string[];
+    /** The pictures this many times the size boards.addItems gives them. Default 1. */
+    scale?: number;
     /** The title of a frame around the block. */
     frame?: string;
   }[];
@@ -78,7 +80,10 @@ export function seedBoards(
       });
       const { boxes } = placeNew(
         block.layout,
-        shown.map((p) => newItem(p.width, p.height)),
+        shown.map((p) => {
+          const { ratio, area } = newItem(p.width, p.height);
+          return { ratio, area: area * (block.scale ?? 1) ** 2 };
+        }),
         BOARD_GAP_DEFAULT,
         { at: block.at },
       );

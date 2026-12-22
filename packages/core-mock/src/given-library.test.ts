@@ -17,7 +17,7 @@ const LIBRARY: GivenLibrary = {
       age: 3 * DAY,
       width: 1400,
       height: 1000,
-      sourceUrl: "https://museum.example/tile",
+      sourceUrl: "https://example.com/tile",
       sourceTitle: "A museum",
       author: "Unknown Tiler",
       collections: ["Tilework"],
@@ -69,7 +69,7 @@ test("a given library keeps its ages, collections, nesting, tags, palettes and t
   const byTitle = new Map([...t.item.values()].map((row) => [row.title, row]));
   for (const item of LIBRARY.items) expect(byTitle.get(item.title)?.addedAt).toBe(NOW - item.age);
   const tile = byTitle.get("A tile");
-  expect(tile?.sourceUrl).toBe("https://museum.example/tile");
+  expect(tile?.sourceUrl).toBe("https://example.com/tile");
   expect(tile?.sourceTitle).toBe("A museum");
   expect(tile?.author).toBe("Unknown Tiler");
 

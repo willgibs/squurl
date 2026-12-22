@@ -5,13 +5,13 @@ import react from "@vitejs/plugin-react";
 import { build, type Connect, defineConfig, type Plugin, type UserConfig } from "vite";
 import { noticesModules } from "../../scripts/notices-modules-plugin.mjs";
 
-/** The site's museum pictures, the one copy in git; the sample library's list names them. */
+/** The sample library's pictures, the one copy in git, which the site serves from the same place. */
 const SAMPLES = new URL("../site/src/static/samples/", import.meta.url);
 const SIZES = ["grid", "full"] as const;
 const PICTURE = /^\/(grid|full)\/([a-z0-9-]+\.webp)(?:\?.*)?$/;
 
 /**
- * The sample library's museum pictures: served at `/samples/<size>/<file>.webp` in development
+ * The sample library's pictures: served at `/samples/<size>/<file>.webp` in development
  * and emitted as `samples/<size>/<file>.webp` in a build, so they reach the app's resources by
  * its copy of `dist` and load from the page's own origin.
  */

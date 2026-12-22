@@ -8,9 +8,9 @@
 //   node --experimental-transform-types packages/data/scripts/choosing.ts [options]
 //
 //     --core <squurl>       the debug build above, by default
-//     --pictures <folder>   <id>.webp (or .jpg, .png); the sample library's by default
+//     --pictures <folder>   <id>.webp (or .jpg, .png); the workbench's museum pictures by default
 //     --manifest <file>     { "pictures": [{ "id", "theme", "title"? }] }: the theme is the collection
-//                           a picture belongs in; brand/samples/manifest.json by default
+//                           a picture belongs in; the museum's by default
 //     --sweep               also the settings around the ones in use
 //     --keep <folder>       keeps the library there, and uses it the next time: reading the pictures
 //                           takes minutes, the rest does not
@@ -51,8 +51,8 @@ const ROOT = fileURLToPath(new URL("../../..", import.meta.url));
 const { values: args } = parseArgs({
   options: {
     core: { type: "string", default: join(ROOT, "native/.build/debug/squurl") },
-    pictures: { type: "string", default: join(ROOT, "apps/site/src/static/samples/full") },
-    manifest: { type: "string", default: join(ROOT, "brand/samples/manifest.json") },
+    pictures: { type: "string", default: join(ROOT, "apps/workbench/museum/full") },
+    manifest: { type: "string", default: join(ROOT, "apps/workbench/museum/manifest.json") },
     sweep: { type: "boolean", default: false },
     keep: { type: "string" },
     cost: { type: "string" },

@@ -3,7 +3,7 @@
 // those run before the build and would read whatever an older commit left in dist.
 import { readdirSync, readFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
-import museum from "@squurl/core-mock/sample-library" with { type: "json" };
+import samples from "@squurl/core-mock/sample-library" with { type: "json" };
 
 // The first frame's chunk was 241 KB when the parts it does not draw left it (perf(ui): the first
 // chunk loads only what the first frame needs); the budget keeps about 40 KB of room above that.
@@ -20,8 +20,10 @@ function chunk(prefix: string): string | null {
   return null;
 }
 
-const longest = museum.items.map((i) => i.title).sort((a, b) => b.length - a.length)[0] as string;
-const titles = [longest, "Long Sampler"];
+const titles = samples.items
+  .map((i) => i.title)
+  .sort((a, b) => b.length - a.length)
+  .slice(0, 5);
 
 /** The chunks a chunk imports statically, by file name: what loads with it. */
 const imported = (text: string) =>
@@ -48,7 +50,7 @@ if (index !== null) {
     if (index.includes(title)) problems.push(`the index chunk holds the sample title "${title}"`);
 }
 const worker = chunk("mock-worker-");
-if (worker !== null && !worker.includes("Long Sampler"))
+if (worker !== null && !titles.every((title) => worker.includes(title)))
   problems.push("the worker's chunk does not hold the sample library's list");
 
 for (const problem of problems) console.error(`mac-ui bundle: ${problem}`);

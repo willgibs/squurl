@@ -8,8 +8,7 @@
     "build": "vite build",
     "serve": "node scripts/serve.ts dist",
     "test:e2e": "bash scripts/e2e.sh",
-    "measure": "node scripts/measure.ts",
-    "samples": "node scripts/samples.ts"
+    "measure": "node scripts/measure.ts"
   },
   "dependencies": {
     "@squurl/app": "workspace:*",

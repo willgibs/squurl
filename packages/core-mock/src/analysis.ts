@@ -40,6 +40,8 @@ interface Reading {
   pixels?: string;
   /** A palette given with the item (MockOptions.library), in place of the rule's. */
   palette?: PaletteEntry[];
+  /** Its distance to other items, measured by the Swift core and given with the library. */
+  apart?: ReadonlyMap<ItemID, number>;
 }
 
 /** A reading of `text` in `languages`, cut once to the contract's limit. */
@@ -102,7 +104,8 @@ export function mockPalette(color: number): PaletteEntry[] {
 /**
  * The mock's stand-in for how far apart two pictures look (items.similar): the distance between
  * the share-weighted mean colors of their palettes, scaled so black to white is 2, to four
- * decimal places. Equal palettes give 0. The Swift core compares the pictures' vectors instead.
+ * decimal places. Equal palettes give 0. The Swift core compares the pictures' vectors instead;
+ * the sample library brings those distances with it (`GivenLibrary.apart`).
  */
 export function paletteDistance(a: PaletteEntry[], b: PaletteEntry[]): number {
   const mean = (palette: PaletteEntry[]): number[] => {
@@ -249,14 +252,15 @@ export class MockAnalysis {
 
   /**
    * Seeded items are read already; the newest sample images in the library carry the texts. A
-   * library given whole (`given`) carries its own palettes and texts instead.
+   * library given whole (`given`) carries its own readings instead.
    */
   seed(given?: Map<ItemID, GivenReading>): void {
     if (given) {
-      for (const [id, { palette, text }] of given) {
+      for (const [id, { palette, text, languages, labels, apart }] of given) {
         this.readings.set(id, {
-          ...reading("done", text, [], []),
+          ...reading("done", text, languages, labels),
           ...(palette ? { palette } : {}),
+          ...(apart ? { apart } : {}),
         });
       }
       return;
@@ -332,6 +336,11 @@ export class MockAnalysis {
       imageTextLength: reading.length,
       labels: [...reading.labels],
     };
+  }
+
+  /** How far apart two pictures look, where the library came with that; else undefined. */
+  measuredDistance(a: ItemID, b: ItemID): number | undefined {
+    return this.readings.get(a)?.apart?.get(b);
   }
 
   /** What a search reads as the picture's labels, once the reading is done. */

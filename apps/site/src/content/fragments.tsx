@@ -12,6 +12,7 @@ import {
   type Art,
   COLLECTION_COVERS,
   type Cover as CoverIds,
+  FIND_COLOR,
   FIND_RESULTS,
   gridPicture,
 } from "./samples.ts";
@@ -205,17 +206,18 @@ export function FindFragment(): ReactElement {
     <div className="find">
       <div
         className="search-field"
-        aria-label="A search for images in Vermilion added this month, with the word poster"
+        aria-label={`A search for images in ${FIND_COLOR.name} added this year`}
         role="img"
       >
         <SearchGlyph />
         <span className="color-token chip">Images</span>
         <span className="color-token">
-          <span className="color-dot" />
-          Vermilion
+          <svg className="color-dot" viewBox="0 0 14 14" aria-hidden="true">
+            <circle cx="7" cy="7" r="7" fill={FIND_COLOR.color} />
+          </svg>
+          {FIND_COLOR.name}
         </span>
-        <span className="color-token chip">Added this month</span>
-        <span className="search-text">poster</span>
+        <span className="color-token chip">Added this year</span>
       </div>
       <div className="results">
         {FIND_RESULTS.map((art) => (

@@ -1,15 +1,15 @@
 // Rediscover: a few old saves a day, one at a time and large, each like the one before it, and the
-// day's saves together at the end. On the museum samples, with their pictures and their palettes
-// (the mock compares pictures by palette), added over the last two years of a pinned day.
+// day's saves together at the end. On the museum pictures, with their palettes and their palettes
+// (the mock compares these by palette), added over the last two years of a pinned day.
 import type { ItemKind } from "@squurl/api/types";
 import { App, type HostServices } from "@squurl/app";
-import { memoryPreferences, museumPicture } from "@squurl/app/sample";
+import { memoryPreferences, samplePicture } from "@squurl/app/sample";
 import "@squurl/app/styles.css";
 import { type CoreClient, createCoreClient, inProcessTransport } from "@squurl/core-client";
 import { MockLibrary } from "@squurl/core-mock";
-import museum from "@squurl/core-mock/sample-library";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type ReactElement, useEffect, useState } from "react";
+import museum from "../../museum/library.json";
 import { withFakeHost } from "./fakeHost.ts";
 import dusk from "./media/dusk.mp4";
 
@@ -103,7 +103,7 @@ function make(s: Setup) {
     const file = item.sourceUrl && FILES.get(item.sourceUrl);
     if (!file) return undefined;
     const age = NOW - Date.parse(item.addedAt);
-    return picture && age > 30 * DAY ? picture : museumPicture(file, use, size);
+    return picture && age > 30 * DAY ? picture : samplePicture(file, use, size);
   };
   return { library, client, mediaUrl };
 }

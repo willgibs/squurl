@@ -1,6 +1,6 @@
-/** The sample library's museum pictures as items of a board (brand/PROVENANCE.md has them all). */
+/** The workbench's museum pictures as items of a board (brand/PROVENANCE.md has them all). */
 
-import manifest from "../../../../brand/samples/manifest.json";
+import manifest from "../../../../apps/workbench/museum/manifest.json";
 import type { BoardItem, ItemID } from "../model.ts";
 
 interface Sample {

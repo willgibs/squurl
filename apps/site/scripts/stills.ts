@@ -12,13 +12,15 @@
 // docs/pictures/: a picture open with its Inspector, and a search for a blue.
 //
 // Playwright's Chromium takes the picture and encodes the WebP (canvas, quality 0.78): no other
-// tool is needed. The pictures are our own app drawing the public-domain museum works of the
-// sample library (brand/samples/manifest.json); brand/PROVENANCE.md has a line for each.
+// tool is needed. The pictures are our own app drawing the sample library, whose pictures are ours
+// too (brand/PROVENANCE.md). `just samples` makes them all again for a new set.
 import { spawn } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium, type Page } from "@playwright/test";
+import samples from "@squurl/core-mock/sample-library" with { type: "json" };
+import { PICKS } from "../../../brand/samples/picks.ts";
 
 const site = fileURLToPath(new URL("../", import.meta.url));
 const out = join(site, "src/static/still");
@@ -121,7 +123,12 @@ async function readme(page: Page, encoder: Page): Promise<void> {
     console.log(`wrote docs/pictures/${name}`);
   };
   await library(page, "light");
-  await page.getByRole("option", { name: "Amaryllis" }).dblclick();
+  // The one picks.ts names; the first in the grid when the set has it no more.
+  const open = samples.items.find((i) => i.file === PICKS.readme.open) ?? samples.items.at(-1);
+  await page
+    .getByRole("option", { name: open?.title ?? "" })
+    .first()
+    .dblclick();
   await page.waitForTimeout(1500);
   // The controls fade once the pointer has rested, and the picture is alone with its Inspector.
   await page.mouse.move(8, 8);
@@ -131,11 +138,12 @@ async function readme(page: Page, encoder: Page): Promise<void> {
   await library(page, "light");
   await page.keyboard.press("Meta+f");
   await page.waitForTimeout(500);
-  await page.keyboard.type("color:2f6c9c", { delay: 40 });
+  const color = PICKS.readme.color.slice(1).toLowerCase();
+  await page.keyboard.type(`color:${color}`, { delay: 40 });
   // The list under the field offers the color; Enter takes it, and it becomes a chip.
   await page.waitForTimeout(700);
   await page.keyboard.press("Enter");
-  await page.getByText("Color 2F6C9C").first().waitFor();
+  await page.getByText(`Color ${color.toUpperCase()}`).first().waitFor();
   // Leave the field, so its ring goes.
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await page.waitForTimeout(1000);

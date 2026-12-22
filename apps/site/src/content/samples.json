@@ -1,0 +1,10 @@
+{
+  "covers": [
+    ["space-01", "space-06", "space-05"],
+    ["pack-23", "pack-20", "pack-22"],
+    ["line-21", "mat-23", "flora-01"]
+  ],
+  "search": { "name": "Cobalt", "color": "#2440c8" },
+  "phone": [["space-04", "type-10", "pack-20"], ["flora-02", "ui-22", "prod-01"]],
+  "results": ["print-06", "type-10", "illus-21", "mat-21"]
+}

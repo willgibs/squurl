@@ -897,7 +897,8 @@ test("budgets: own script and first-paint CSS, no inline script or style", async
 });
 
 // Screenshot baselines of the home page (macOS only, like the app's snapshots). The live demo is
-// blocked so the still stays; the still itself is masked (scripts/stills.ts makes it).
+// blocked so the still stays; the still itself is masked (scripts/stills.ts makes it), and flat
+// tones stand in for the sample pictures, so a new set of those changes no baseline.
 for (const width of [1440, 1024, 768, 390]) {
   for (const scheme of ["light", "dark"] as const) {
     test(`home page at ${width}, ${scheme}`, async ({ browser, browserName }) => {
@@ -909,6 +910,12 @@ for (const width of [1440, 1024, 768, 390]) {
       });
       const page = await context.newPage();
       await page.route(/\/demo(\?|$)/, (r) => r.abort());
+      await page.route("**/samples/grid/*", (r) =>
+        r.fulfill({
+          contentType: "image/svg+xml",
+          body: `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="800"><rect width="640" height="800" fill="#b5afa6"/></svg>`,
+        }),
+      );
       await page.goto("/");
       await page.evaluate((s) => {
         document.documentElement.dataset.scheme = s;

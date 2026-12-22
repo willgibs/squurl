@@ -1,4 +1,4 @@
-// Host services for the sample library (the mock core): the museum works' pictures or procedural
+// Host services for the sample library (the mock core): the samples' own pictures or procedural
 // art for generated items, and the bytes of anything added in this session shown from memory.
 // Takes any CoreClient; it never creates a transport, so the host app decides where the mock runs.
 import type { AddDataInput, Item, ItemID } from "@squurl/api/types";
@@ -19,19 +19,19 @@ export interface SampleHostOptions {
   /** Show no art at all (colour placeholders only): deterministic screenshots. */
   noArt?: boolean;
   /**
-   * The museum samples: the picture file of a work, undefined for any other item. No art is shown
-   * then: a save that is no museum work shows its own bytes, or its colour.
+   * The samples with pictures: the file of one, undefined for any other item. No art is shown
+   * then: a save that is no sample shows its own bytes, or its colour.
    */
   pictureOf?(item: Item): string | undefined;
 }
 
 /**
- * A museum work's picture for a use, one of the site's files, which both products serve beside
- * their page: the grid file (480 px wide) for a card at Small and Medium, the full one (1,400 px)
- * for a card at Large, which is 380 points and so 760 pixels on Retina, and for the focused view.
- * A mark takes the grid file, the smallest there is.
+ * A sample's picture for a use, one of the site's files, which both products serve beside their
+ * page: the grid file (640 px wide) for a card at Small and Medium, whose widest are about 330
+ * points; the full one for a card at Large and for the focused view (scripts/new-samples.ts makes
+ * both). A mark takes the grid file, the smallest there is.
  */
-export function museumPicture(file: string, use: MediaUse, size?: CardSize): string {
+export function samplePicture(file: string, use: MediaUse, size?: CardSize): string {
   const full = use !== "mark" && (use !== "card" || size === "large");
   return `./samples/${full ? "full" : "grid"}/${file}.webp`;
 }
@@ -81,7 +81,7 @@ export function sampleHost(
       if (own) return own;
       if (options.pictureOf) {
         const file = options.pictureOf(item);
-        return file === undefined ? undefined : museumPicture(file, use, size);
+        return file === undefined ? undefined : samplePicture(file, use, size);
       }
       if (options.noArt) return undefined;
       return `${base}/${hash(item.id) % POOL}.png`;

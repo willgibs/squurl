@@ -29,6 +29,18 @@ gen:
 icons:
     node scripts/icons.ts
 
+# Put a new sample set in the app and on the site: `just samples <folder>` (brand/samples/README.md says what it holds). With no folder, arrange the set we have again after a change to brand/samples/picks.ts.
+[no-exit-message]
+samples folder="":
+    @[ -z "{{ folder }}" ] || [ -x native/.build/debug/squurl ] || just resolve-native
+    [ -z "{{ folder }}" ] || swift build --disable-keychain --package-path native --product squurl
+    pnpm exec playwright install chromium
+    [ -z "{{ folder }}" ] || (cd "{{ invocation_directory() }}" && node "{{ justfile_directory() }}/scripts/new-samples.ts" "{{ folder }}")
+    node scripts/samples.ts
+    pnpm --filter @squurl/site build
+    node apps/site/scripts/stills.ts hero
+    node apps/site/scripts/stills.ts readme
+
 # Build the interface bundle, the Swift package and Squurl.app.
 build: build-ui build-native
     @scripts/built-tree.sh mark release

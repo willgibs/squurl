@@ -21,7 +21,7 @@ describe("About's Credits", () => {
     expect(licenses).toBeGreaterThan(0);
     expect(samples).toBeGreaterThan(licenses);
     expect(site).toBeGreaterThan(samples);
-    expect(page).toContain("Public-domain works from three museums.");
+    expect(page).toContain("Original pictures, with invented brands in them.");
     // No link and no button: the row only says where the pictures come from.
     const row = page.slice(page.lastIndexOf("<div", samples - 60), page.indexOf("<a", samples));
     expect(row).not.toMatch(/<(a|button)\b/);
