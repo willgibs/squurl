@@ -257,7 +257,7 @@ test("the card menu offers Restore, Delete Forever…, Open and Copy link addres
   await expect(page.getByRole("dialog", { name })).toBeVisible();
 });
 
-test("Open in the card menu shows the item in the focused view, which offers no Trash action", async ({
+test("Open in the card menu shows the item, whose Inspector says how long it stays and restores it", async ({
   page,
 }) => {
   await open(page, "card-menu");
@@ -266,10 +266,15 @@ test("Open in the card menu shows the item in the focused view, which offers no 
   await expect(view).toBeVisible();
   const inspector = page.getByRole("complementary", { name: "Inspector" });
   await expect(inspector.getByRole("textbox", { name: "Title" })).toBeVisible();
-  for (const name of [/restore/i, /delete/i, /trash/i]) {
+  // The way back is offered; what cannot be undone never is.
+  for (const name of [/delete/i, /trash/i])
     await expect(view.getByRole("button", { name })).toHaveCount(0);
-    await expect(inspector.getByRole("button", { name })).toHaveCount(0);
-  }
+  await expect(inspector).toContainText(/In the Trash, \d+ days left/);
+  const before = (await grid(page)).rows;
+  await inspector.getByRole("button", { name: "Restore" }).dblclick();
+  await expect(view).toHaveCount(0);
+  await expect(page.locator(".sq-toast", { hasText: "Restored 1 item" })).toBeVisible();
+  await expect.poll(async () => (await grid(page)).rows.length).toBe(before.length - 1);
 });
 
 test("items the thirty-day rule deletes leave without a toast", async ({ page }) => {

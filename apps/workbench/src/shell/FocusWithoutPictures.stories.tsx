@@ -1,5 +1,5 @@
-// A save without a picture opens as what it is (lane KC2, R10-4): a note as a page, a link with
-// no picture as a raised card, a file with no preview as a panel. The stand-in host does what the
+// A save without a picture opens as what it is (lane KC2, R10-4), set as type on the ground: a
+// note's words, a link's address, a file's type and name. The stand-in host does what the
 // real core does: no address for a note or a link, one that fails to load for a file and for a
 // video with no frame. The newest saves are rewritten to these cases. Every picture is drawn here
 // in code (SVG); no image file is used.
@@ -27,8 +27,8 @@ export type PageCase =
 
 interface Setup {
   open: PageCase | null;
-  /** Under 832: the Inspector brought over the stage by its button. */
-  over?: boolean;
+  /** Under 832: the Inspector shown by its button. */
+  toggle?: boolean;
   /** A browser's host: no Open in, no Show in Finder. */
   browser?: boolean;
   /** The opened save's original is missing (MF1's panel wins). */
@@ -272,8 +272,10 @@ async function drive(setup: Setup, ids: Record<PageCase, ItemID>): Promise<void>
   c.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
   await until(() => document.querySelector(".sq-focus-controls"));
   await animationsDone();
-  if (setup.over) {
-    (await until(() => document.querySelector<HTMLElement>(".sq-focus-inspector-button"))).click();
+  if (setup.toggle) {
+    (
+      await until(() => document.querySelector<HTMLElement>(".sq-focus-corner [aria-controls]"))
+    ).click();
     await frame();
     await animationsDone();
   }
@@ -281,7 +283,7 @@ async function drive(setup: Setup, ids: Record<PageCase, ItemID>): Promise<void>
   if ((setup.open === "file" || setup.open === "fileLong") && !setup.browser && !setup.missing) {
     // The app's name arrives once `defaultApp` answers.
     await until(() =>
-      document.querySelector(".sq-focus-file .sq-button")?.textContent?.match(/^Open in (?!def)/),
+      document.querySelector(".sq-focus-page .sq-button")?.textContent?.match(/^Open in (?!def)/),
     );
   }
   await frame();
@@ -323,35 +325,35 @@ export default {
 } satisfies Meta<typeof FocusPagesStory>;
 type Story = StoryObj<typeof FocusPagesStory>;
 
-/** A note set as a page: its title, then its own paragraphs, from the top of the stage. */
+/** A note's own paragraphs, large, from the top of the stage; its title is in the label. */
 export const Note: Story = {};
-/** A note with a title and no text: the title stands alone. */
+/** A note with a title and no text: the stage waits for its words. */
 export const NoteTitleOnly: Story = { args: { open: "noteTitleOnly" } };
 /** A note with text and no title: the text starts at the top. */
 export const NoteTextOnly: Story = { args: { open: "noteTextOnly" } };
-/** A note with neither: its label stands as the title. */
+/** A note with neither. */
 export const NoteEmpty: Story = { args: { open: "noteEmpty" } };
 /** A note of 20,000 characters, at its top: it scrolls inside the stage. */
 export const NoteLongest: Story = { args: { open: "noteLongest" } };
-/** A link with no picture: the site, the title, the address and Open link. */
+/** A link with no picture: its address large, and Open Link; its title is in the label. */
 export const Link: Story = { args: { open: "link" } };
-/** A link saved by its address alone: the address stands as the title, once. */
+/** A link saved by its address alone: the address is all it says, once. */
 export const LinkNoTitle: Story = { args: { open: "linkBare" } };
 /** A post with no picture opens as a link does. */
 export const Post: Story = { args: { open: "post" } };
-/** A file with no preview: its name, kind and size, Open in and Show in Finder. */
+/** A file with no preview: its type and name, Open in and Show in Finder. */
 export const File: Story = { args: { open: "file" } };
-/** A file named with 255 characters, 0 bytes: the name wraps whole in the panel. */
+/** A file named with 255 characters, 0 bytes: the name wraps whole. */
 export const FileLongName: Story = { args: { open: "fileLong" } };
-/** In a browser, which cannot open a file: the panel has no buttons. */
+/** In a browser, which cannot open a file: there are no buttons. */
 export const FileInBrowser: Story = { args: { open: "file", browser: true } };
-/** A file whose original is missing: MF1's panel, not the file's. */
+/** A file whose original is missing: MF1's panel, not the file's page. */
 export const MissingFile: Story = { args: { open: "file", missing: true } };
-/** The window at its smallest (720 by 500), the Inspector aside: the page fits the room. */
+/** The window at its smallest (720 by 500), the Inspector hidden: the note fits the room. */
 export const Narrow: Story = { tags: ["snap-width-720", "snap-height-500"] };
-/** Under 832 the Inspector brought over the stage: the file's panel centered left of it. */
-export const InspectorOver: Story = {
-  args: { open: "file", over: true },
+/** Under 832 with the Inspector shown: a file beside it. */
+export const InspectorNarrow: Story = {
+  args: { open: "file", toggle: true },
   tags: ["snap-width-720"],
 };
 /** A video with no frame keeps FV1's panel (for the interaction test). */

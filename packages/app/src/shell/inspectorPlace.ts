@@ -1,32 +1,39 @@
 /**
- * Round 15, option B: where the Inspector is in the focused view, decided from the focused view's
- * own width (the layer the view fills), never from the window's. While the stage left of the
- * Inspector would be at least 440 wide (a view of 832 and wider) the Inspector sits beside the
- * picture, as built. Narrower, it is aside and the picture takes the view; a button brings it
- * over the right of the picture, which does not move.
+ * The Inspector in the focused view is a label set on the bare ground beside the picture. It is
+ * there while the view has room for both (832 and wider) and gives the picture its room when it is
+ * not; Command-I and the button at the top right overrule that at any width. Decided from the
+ * focused view's own width (the layer it fills), never from the window's.
  */
-export type InspectorPlace = "beside" | "aside" | "over";
 
-/** The Inspector's room at the view's right: --sq-inspector-width plus its 12 px insets. */
-export const INSPECTOR = 368 + 24;
-/** How far in from the view's right the Inspector's left edge is: its width and its right inset. */
-export const INSPECTOR_EDGE = 368 + 12;
-/** The least stage beside the Inspector (round 15: a number in the interface, no token). */
-export const STAGE_LEAST = 440;
+/** Stored when the person overruled the width: null while the width decides. */
+export type InspectorChoice = "shown" | "hidden" | null;
 
-/** Beside from a view of 832; under it the Inspector is aside unless it has been brought over. */
-export function inspectorPlace(viewWidth: number, broughtOver: boolean): InspectorPlace {
-  if (viewWidth - INSPECTOR >= STAGE_LEAST) return "beside";
-  return broughtOver ? "over" : "aside";
+/** The label's column (`--sq-inspector-width`), and its inset from the view's right edge. */
+export const LABEL = 264;
+export const LABEL_INSET = 24;
+/**
+ * The room it takes at the view's right: the column, its inset, and the 16 that, with the
+ * picture's own 24 (zoom.ts MARGIN_SIDE), stand between the two.
+ */
+export const INSPECTOR = LABEL + LABEL_INSET + 16;
+/** From this width of the view the label is there on its own. */
+export const BESIDE_FROM = 832;
+
+export function inspectorShown(viewWidth: number, choice: InspectorChoice): boolean {
+  return choice ? choice === "shown" : viewWidth >= BESIDE_FROM;
 }
 
-/** The width the picture leaves for the Inspector: none unless it is beside. */
-export function pictureRoom(place: InspectorPlace): number {
-  return place === "beside" ? INSPECTOR : 0;
+/** The width the picture leaves for the label. */
+export function pictureRoom(shown: boolean): number {
+  return shown ? INSPECTOR : 0;
 }
 
-/** Where the room of what stays with the picture (the video's controls, the panel of a video that
- * cannot be played) ends: at the stage's right, or at the Inspector's left edge while it is over. */
-export function roomRight(stageWidth: number, place: InspectorPlace): number {
-  return place === "over" ? Math.max(1, stageWidth - INSPECTOR_EDGE) : stageWidth;
+/**
+ * The choice after a press of Command-I. Pressed back to what the width does by itself, nothing is
+ * remembered: a label hidden and shown again in a wide window still steps aside in a narrow one.
+ */
+export function toggledChoice(viewWidth: number, choice: InspectorChoice): InspectorChoice {
+  const next = !inspectorShown(viewWidth, choice);
+  if (next === inspectorShown(viewWidth, null)) return null;
+  return next ? "shown" : "hidden";
 }

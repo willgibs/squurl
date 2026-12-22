@@ -111,9 +111,9 @@ describe("itemName, the one display name (lane IN1)", () => {
       const card = cardText(item);
       expect(card && oneLine(card)).toBe(itemName(item));
       const page = pageText(item);
-      expect(page?.kind === "link" ? page.title : page?.kind === "file" ? page.name : "").toBe(
-        itemName(item),
-      );
+      expect(
+        page?.kind === "link" ? page.parts.join("/") : page?.kind === "file" ? page.name : "",
+      ).toBe(itemName(item));
     }
   });
 

@@ -1,4 +1,4 @@
-// The words of the Inspector's Details section (round 10): Kind, Size, Length, Added and File.
+// The words of the facts at the Inspector's foot: kind, size, length, when it was added, its file.
 // The type and the file name are untrusted text: cleaned and capped like any name.
 import type { Item } from "@squurl/api/types";
 import { cleanName } from "./labels.ts";
@@ -69,17 +69,17 @@ const PIXELS: ReadonlySet<Item["kind"]> = new Set(["image", "gif", "video"]);
 const NO_FILE: ReadonlySet<Item["kind"]> = new Set(["url", "post", "note"]);
 
 /**
- * "1600 × 2000 · 2.1 MB": the pixel size when the item has its own, then the file's size when
- * known. Empty for a link, a post or a note (board R10-3 draws no size for a link), so the row is
- * left out rather than filled with a size that is not the item's.
+ * What the item is, each fact on its own: "Image", "PNG", "1600 × 2000", "0:12", "2.1 MB", so a
+ * line of them breaks between two facts and never inside one. A link, a post and a note have
+ * neither pixels nor bytes of their own, and what is not the item's is left out.
  */
-export function sizeWords(item: Pick<Item, "kind" | "width" | "height" | "byteSize">): string {
-  if (NO_FILE.has(item.kind)) return "";
-  const parts: string[] = [];
+export function factWords(item: Item): string[] {
+  const facts = kindWords(item).split(" · ");
   if (PIXELS.has(item.kind) && item.width > 0 && item.height > 0)
-    parts.push(`${item.width} × ${item.height}`);
-  if (item.byteSize !== undefined) parts.push(byteWords(item.byteSize));
-  return parts.join(" · ");
+    facts.push(`${item.width} × ${item.height}`);
+  if (hasLength(item)) facts.push(lengthWords(item.duration ?? 0));
+  if (!NO_FILE.has(item.kind) && item.byteSize !== undefined) facts.push(byteWords(item.byteSize));
+  return facts;
 }
 
 /** A length in seconds as a clock: "0:12", "4:05", "1:02:03". */
@@ -102,6 +102,15 @@ const added = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyl
 export function addedWords(at: string): string {
   const d = new Date(at);
   return Number.isNaN(d.getTime()) ? "" : added.format(d);
+}
+
+const day = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
+const time = new Intl.DateTimeFormat(undefined, { timeStyle: "short" });
+
+/** "Added Oct 2, 2026 at 4:44 PM", the same day and time as a line; empty when unreadable. */
+export function addedLine(at: string): string {
+  const d = new Date(at);
+  return Number.isNaN(d.getTime()) ? "" : `Added ${day.format(d)} at ${time.format(d)}`;
 }
 
 /** The file's name, cleaned, whole up to the schema's 255 characters. */

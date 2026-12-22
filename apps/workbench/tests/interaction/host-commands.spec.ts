@@ -55,7 +55,7 @@ async function holdReturn(page: Page, control: Locator): Promise<void> {
 test("the address and the found-on site ask the host, once per press", async ({ page }) => {
   await openStory(page, "app-link-address--found-on-a-page");
   const panel = inspector(page);
-  const address = panel.getByRole("link", {
+  const address = page.locator(".sq-focus-page").getByRole("link", {
     name: "studio.example.com/work/harbour-festival-posters",
   });
   await address.click();
@@ -109,12 +109,10 @@ test("Show in Finder sits under the file name and asks the host once per press",
   const panel = inspector(page);
   const reveal = panel.getByRole("button", { name: "Show in Finder" });
   const id = await page.evaluate(() => window.__inspectorMock?.id);
-  // In the File row, below the name.
-  const file = panel.locator(".sq-shell-details dd").filter({
-    has: page.getByRole("button", { name: "Show in Finder" }),
-  });
-  await expect(file).toContainText("Show in Finder");
-  expect(await file.evaluate((dd) => dd.previousElementSibling?.textContent)).toBe("File");
+  // The last of the facts, below the name.
+  const facts = panel.locator(".sq-shell-details > p");
+  await expect(facts.last()).toHaveText("Show in Finder");
+  await expect(facts.nth(-2)).toHaveText("harbor-poster-final.png");
 
   await mock(page, { hold: "reveal" });
   await reveal.dblclick();
@@ -134,7 +132,9 @@ test("no Show in Finder where the host cannot show files", async ({ page }) => {
     window.__useFakeHost = false;
   });
   await openStory(page, "app-inspector--image");
-  await expect(inspector(page).locator(".sq-shell-details")).toContainText("File");
+  await expect(inspector(page).locator(".sq-shell-details")).toContainText(
+    "harbor-poster-final.png",
+  );
   await expect(inspector(page).getByRole("button", { name: "Show in Finder" })).toHaveCount(0);
 });
 

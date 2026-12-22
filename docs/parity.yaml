@@ -172,7 +172,7 @@ features:
       - packages/app/src/grid/source.test.ts
   - id: view.focused
     area: view
-    does: "Open an item large: zoom and pan, step with J and K or the arrows, and play, seek and mute a video."
+    does: "Open an item large: zoom and pan, step with J and K or the arrows, play, seek and mute a video, and hide or show the Inspector beside it."
     tests:
       - apps/workbench/tests/interaction/grid.spec.ts
       - apps/workbench/tests/interaction/shell.spec.ts
@@ -180,7 +180,7 @@ features:
       - apps/workbench/tests/interaction/focus-without-pictures.spec.ts
       - apps/mac-ui/src/media.test.ts
       - apps/workbench/tests/interaction/focus-closer.spec.ts
-      - apps/workbench/tests/interaction/focus-narrow.spec.ts
+      - apps/workbench/tests/interaction/focus-inspector.spec.ts
       - apps/workbench/tests/interaction/focus-video.spec.ts
   - id: view.quick-look
     area: view
@@ -192,7 +192,7 @@ features:
       - apps/mac-ui/src/hosts.test.ts
   - id: view.inspector
     area: view
-    does: "The Inspector shows and edits an item: title, source, tags, collections, note, palette, the text in the picture, similar pictures and the file's details."
+    does: "The Inspector shows and edits an item: title, source, tags, collections, note, palette, the text in the picture, similar pictures and the file's details. An item in the Trash can be restored from it."
     tests:
       - apps/workbench/tests/interaction/shell.spec.ts
       - apps/workbench/tests/interaction/more-like-this.spec.ts

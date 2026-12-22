@@ -1,4 +1,4 @@
-// A link's own address (round 9, option A): the Inspector's Link section, its tooltip and the
+// A link's own address (round 9, option A): where it is shown, its tooltip and the
 // item menu's link actions, each on a library of its own items (never the shared sample one,
 // whose grid baselines would all move).
 import type { AddInput } from "@squurl/api/types";
@@ -109,10 +109,12 @@ async function drive(show: Show): Promise<void> {
   }
   c.focus();
   c.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
-  const inspector = await until(() => document.querySelector(".sq-shell-inspector"));
+  await until(() => document.querySelector(".sq-shell-inspector"));
   if (show === "tooltip") {
     // As the pointer would: the tooltip opens after its hover delay, with no focus ring.
-    const link = await until(() => inspector.querySelector<HTMLElement>(".sq-shell-link"));
+    const link = await until(() =>
+      document.querySelector<HTMLElement>(".sq-focus-page-address, .sq-inspector-source a"),
+    );
     const r = link.getBoundingClientRect();
     const at = { bubbles: true, clientX: r.left + 40, clientY: r.top + 8 };
     for (const type of ["pointerover", "pointerenter", "mouseover", "mouseenter"]) {
@@ -178,7 +180,7 @@ export const LongAddress: Story = { args: { item: "long", show: "tooltip" } };
 export const MenuFoundOnAPage: Story = { args: { item: "found", show: "menu" } };
 /** The item menu on a link saved on its own: no "Open Page It Was Found On". */
 export const MenuSavedOnItsOwn: Story = { args: { item: "own", show: "menu" } };
-/** An image keeps today's Source section. */
+/** An image: the page it came from. */
 export const ImageSource: Story = { args: { item: "image", show: "inspector" } };
 /** For the interaction tests: a hostile address and its tooltip. */
 export const OddAddress: Story = { args: { item: "odd", show: "tooltip" }, tags: ["no-snap"] };

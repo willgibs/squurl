@@ -1,0 +1,690 @@
+/*
+ * The focused view's Inspector: a label on the bare ground beside the picture. Space separates its
+ * parts, never a rule or a card. Its colors are the ground's; over a zoomed picture the overlay
+ * glass comes under it, on which the same colors keep their contrast (packages/tokens tests).
+ */
+
+.sq-shell-inspector {
+  /* The label's inset from the view's right, and the room its focus rings have at the left. */
+  --sq-label-inset: 24px;
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: calc(var(--sq-label-width) + 2 * var(--sq-label-inset));
+  color: var(--sq-text-primary);
+  /* Above its first line the view's own controls stand. */
+  pointer-events: none;
+  transition: opacity var(--sq-dur-hover-in) var(--sq-ease-standard);
+}
+/* Hidden: out of sight, out of reach and out of the accessibility tree, but still laid out, so its
+   fields keep the height of their text, and what is typed in them, for when it is back. */
+.sq-shell-inspector[data-hidden] {
+  visibility: hidden;
+  opacity: 0;
+  transition:
+    opacity var(--sq-dur-hover-in) var(--sq-ease-standard),
+    visibility 0s linear var(--sq-dur-hover-in);
+}
+/* The glass: 16 px around the text, under the controls' capsules. The text does not move for it. */
+.sq-inspector-glass {
+  position: absolute;
+  top: 58px;
+  right: 8px;
+  bottom: 8px;
+  left: 8px;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity var(--sq-dur-crossfade) var(--sq-ease-standard),
+    visibility 0s linear var(--sq-dur-crossfade);
+}
+.sq-morph[data-under] .sq-inspector-glass {
+  opacity: 1;
+  visibility: inherit;
+  pointer-events: auto;
+  transition:
+    opacity var(--sq-dur-crossfade) var(--sq-ease-standard),
+    visibility 0s;
+}
+/* One scroll for the whole label; nothing scrolls inside a part. */
+.sq-shell-inspector-body {
+  position: absolute;
+  top: 52px;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  padding: 22px var(--sq-label-inset) 46px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  pointer-events: auto;
+}
+/* Text that goes on past an edge fades there: on the bare ground a cut would read as a fault. */
+.sq-shell-inspector-body[data-fades] {
+  --sq-fade: linear-gradient(
+    transparent,
+    #000 var(--sq-fade-above),
+    #000 calc(100% - var(--sq-fade-below)),
+    transparent
+  );
+  -webkit-mask-image: var(--sq-fade);
+  mask-image: var(--sq-fade);
+}
+.sq-shell-inspector-body > * {
+  flex: none;
+}
+/* With no title to show the label starts with what comes next, at the same height. */
+.sq-shell-inspector-body
+  > :is(.sq-shell-chips, .sq-inspector-offers, .sq-inspector-source):first-child {
+  margin-top: 0;
+}
+/* The label sets itself beside the arriving picture, a line at a time. */
+.sq-shell-inspector[data-setting] .sq-shell-inspector-body > * {
+  animation: sq-label-line var(--sq-dur-hover-in) var(--sq-ease-standard) 120ms backwards;
+}
+.sq-shell-inspector[data-setting] .sq-shell-inspector-body > :nth-child(2) {
+  animation-delay: 155ms;
+}
+.sq-shell-inspector[data-setting] .sq-shell-inspector-body > :nth-child(3) {
+  animation-delay: 190ms;
+}
+.sq-shell-inspector[data-setting] .sq-shell-inspector-body > :nth-child(n + 4) {
+  animation-delay: 225ms;
+}
+@keyframes sq-label-line {
+  from {
+    opacity: 0;
+    transform: translateY(var(--sq-rise-line));
+  }
+}
+
+/* ------------------------------------------------------------- title, source */
+
+.sq-shell-inspector-title {
+  display: block;
+  box-sizing: border-box;
+  width: calc(100% + 12px);
+  /* The field reaches past the text, so the text sits on the label's own edge. */
+  margin: -4px -6px;
+  padding: 4px 6px;
+  resize: none;
+  /* A title too long for a third of the window scrolls in its field: the rest stays near. */
+  max-height: 33vh;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+  border: 0;
+  border-radius: var(--sq-radius-key);
+  background: transparent;
+  color: inherit;
+  font: var(--sq-type-label-title);
+  letter-spacing: var(--sq-type-title-tracking);
+  outline: none;
+  caret-color: var(--sq-accent);
+}
+.sq-shell-inspector-title::placeholder {
+  color: var(--sq-text-secondary);
+}
+/* The name its card goes by reads as the title; editing, it dims: what is typed is the title. */
+.sq-shell-inspector-title[data-named]:not(:focus)::placeholder {
+  color: inherit;
+}
+.sq-shell-inspector-title:hover,
+.sq-shell-inspector-note:hover {
+  background: var(--sq-fill-control);
+}
+.sq-shell-inspector-title:focus,
+.sq-shell-inspector-note:focus {
+  background: var(--sq-surface-raised);
+  box-shadow: var(--sq-focus-ring);
+}
+.sq-inspector-source {
+  margin-top: 5px;
+  font: var(--sq-type-body);
+  color: var(--sq-text-secondary);
+}
+.sq-inspector-source > p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.sq-inspector-source .sq-icon {
+  margin: 0 0 -2px 3px;
+}
+.sq-shell-link {
+  font: inherit;
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--sq-line-outline);
+  text-underline-offset: 3px;
+  overflow-wrap: anywhere;
+}
+.sq-shell-link:hover {
+  color: var(--sq-text-primary);
+}
+.sq-shell-link:focus-visible {
+  outline: none;
+  border-radius: 4px;
+  box-shadow: var(--sq-focus-ring);
+}
+/* A whole address in a tooltip: 320 px wide, as round 9 draws it; a found-on page's tooltip is
+   as wide as its text, up to the same. Both open below the whole source. */
+.sq-tooltip:has(> .sq-shell-address-tip) {
+  box-sizing: border-box;
+  width: 320px;
+}
+.sq-tooltip:has(> .sq-shell-address-tip),
+.sq-tooltip:has(> .sq-shell-site-tip) {
+  max-width: 320px;
+  max-height: var(--available-height, 100vh);
+  overflow: hidden;
+  padding: 6px 10px;
+  overflow-wrap: anywhere;
+}
+
+/* ---------------------------------------------------- collections, tags, note */
+
+.sq-shell-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 20px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.sq-shell-chips > li {
+  display: flex;
+  min-width: 0;
+  max-width: 100%;
+}
+/* A name longer than the row is cut with an ellipsis: a chip never reaches past the label. */
+.sq-shell-chip {
+  position: relative;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  height: 26px;
+  border-radius: 13px;
+}
+.sq-shell-chip[data-removable] {
+  padding-right: 10px;
+}
+/* A collection's picture sits in the chip's round end. */
+.sq-shell-chip-collection {
+  padding-left: 4px;
+}
+.sq-inspector-mark {
+  border-radius: 9px;
+}
+.sq-shell-chip-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* The × lies over the chip's end, whose text fades under it: the chip keeps its width, so no row
+   of chips breaks anew under the pointer. It stays reachable by Tab. */
+.sq-shell-chip .sq-tag-remove {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  opacity: 0;
+}
+.sq-shell-chip:hover,
+.sq-shell-chip:focus-within {
+  background: var(--sq-button-neutral-hover);
+}
+.sq-shell-chip:hover .sq-tag-remove,
+.sq-shell-chip:focus-within .sq-tag-remove {
+  opacity: 1;
+}
+.sq-shell-chip:hover .sq-shell-chip-text,
+.sq-shell-chip:focus-within .sq-shell-chip-text {
+  -webkit-mask-image: linear-gradient(to left, transparent 12px, #000 26px);
+  mask-image: linear-gradient(to left, transparent 12px, #000 26px);
+}
+/* A tag an agent added (round 12, board 2): the agents' icon before its name. */
+.sq-shell-chip .sq-agent-mark {
+  flex: none;
+  margin-left: -3px;
+}
+.sq-inspector-fold {
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 13px;
+  font: var(--sq-type-caption);
+  font-variant-numeric: tabular-nums;
+  color: var(--sq-text-secondary);
+}
+.sq-inspector-fold:hover {
+  background: var(--sq-fill-control);
+  color: var(--sq-text-primary);
+}
+.sq-inspector-note {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 10px;
+}
+.sq-inspector-note-box {
+  width: 100%;
+}
+.sq-inspector-note-box[data-folded] {
+  max-height: 200px;
+  /* The field's own reach past its text stays inside. */
+  margin: -6px -8px 0;
+  padding: 6px 8px 0;
+  overflow: hidden;
+}
+/* A text that goes on fades out over its last lines, the note and the picture's alike. */
+.sq-inspector-note-box[data-folded],
+.sq-shell-image-text[data-fades] {
+  -webkit-mask-image: linear-gradient(#000 calc(100% - 48px), transparent);
+  mask-image: linear-gradient(#000 calc(100% - 48px), transparent);
+}
+.sq-shell-inspector-note {
+  display: block;
+  box-sizing: border-box;
+  width: calc(100% + 16px);
+  margin: -6px -8px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--sq-radius-row);
+  background: transparent;
+  color: inherit;
+  font: var(--sq-type-body);
+  resize: none;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  outline: none;
+  caret-color: var(--sq-accent);
+}
+.sq-shell-inspector-note::placeholder {
+  color: var(--sq-text-secondary);
+}
+/* What can be added: one quiet row, and the field it turns into in the same place. */
+.sq-inspector-offers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 16px;
+  min-height: 28px;
+  margin-top: 8px;
+}
+.sq-inspector-offer {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  /* The plus is drawn inside its own box: its stroke stands on the label's edge. */
+  margin-left: -2px;
+  font: var(--sq-type-ui);
+  color: var(--sq-text-secondary);
+}
+.sq-inspector-offer:hover {
+  color: var(--sq-text-primary);
+}
+.sq-inspector-offer:focus-visible,
+.sq-inspector-fold:focus-visible {
+  outline: none;
+  border-radius: var(--sq-radius-key);
+  box-shadow: var(--sq-focus-ring);
+}
+.sq-inspector-adding {
+  position: relative;
+  width: 100%;
+}
+.sq-inspector-field {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  box-sizing: border-box;
+  height: 28px;
+  padding: 0 9px;
+  border-radius: var(--sq-radius-row);
+  background: var(--sq-surface-raised);
+  box-shadow: var(--sq-focus-ring);
+  color: var(--sq-text-secondary);
+}
+.sq-inspector-field > input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--sq-text-primary);
+  font: var(--sq-type-ui);
+  outline: none;
+  caret-color: var(--sq-accent);
+}
+.sq-inspector-field > input::placeholder {
+  color: var(--sq-text-secondary);
+}
+/* The list a field opens: the menu recipe, over what is under it. */
+.sq-shell-picklist {
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 1;
+  min-width: 0;
+  max-height: 320px;
+  scroll-margin-bottom: 24px;
+  /* Inside the fading scroller its blur sees nothing, so what is under it is covered instead; and
+     its shadow keeps within the label's inset, where the scroller would cut it. */
+  background:
+    linear-gradient(var(--sq-glass-overlay-tint), var(--sq-glass-overlay-tint)), var(--sq-ground);
+  box-shadow: var(--sq-glass-edge), var(--sq-glass-lift);
+}
+.sq-shell-picklist b {
+  font-weight: var(--sq-weight-semibold);
+}
+
+/* ------------------------------------------------------------------- palette */
+
+.sq-inspector-palette {
+  position: relative;
+  margin-top: 18px;
+}
+.sq-inspector-note + .sq-inspector-palette {
+  margin-top: 24px;
+}
+.sq-inspector-strip {
+  display: flex;
+  height: 28px;
+  border-radius: var(--sq-radius-row);
+  box-shadow: 0 0 0 0.5px var(--sq-line-divider);
+}
+.sq-inspector-strip[data-waiting] {
+  background: var(--sq-fill-control);
+  box-shadow: none;
+}
+.sq-inspector-strip > button {
+  flex: 1 1 0;
+  min-width: 0;
+  cursor: default;
+}
+.sq-inspector-strip > button:first-child {
+  border-radius: var(--sq-radius-row) 0 0 var(--sq-radius-row);
+}
+.sq-inspector-strip > button:last-child {
+  border-radius: 0 var(--sq-radius-row) var(--sq-radius-row) 0;
+}
+.sq-inspector-strip > button:only-child {
+  border-radius: var(--sq-radius-row);
+}
+/* On any color the ring holds: the ground between the two. */
+.sq-inspector-strip > button:focus-visible {
+  z-index: 1;
+  outline: none;
+  border-radius: var(--sq-radius-mosaic);
+  box-shadow:
+    0 0 0 1.5px var(--sq-ground),
+    0 0 0 3px var(--sq-accent);
+}
+.sq-inspector-hex {
+  /* Half the value's width, so it stays between the label's edges at either end of the strip. */
+  --sq-hex-half: 28px;
+  position: absolute;
+  top: 33px;
+  left: clamp(var(--sq-hex-half), var(--sq-strip-at), 100% - var(--sq-hex-half));
+  transform: translateX(-50%);
+  font: var(--sq-type-caption);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--sq-text-secondary);
+  pointer-events: none;
+}
+.sq-inspector-hex[data-copied] {
+  --sq-hex-half: 51px;
+  color: var(--sq-text-primary);
+}
+
+/* ------------------------------------------- More Like This, Text in Picture */
+
+.sq-shell-similar {
+  margin-top: 32px;
+}
+.sq-shell-similar[data-unseen] {
+  visibility: hidden;
+}
+.sq-shell-similar > h3,
+.sq-shell-section-head > h3 {
+  margin: 0;
+  font: var(--sq-type-ui);
+  font-weight: var(--sq-weight-medium);
+}
+.sq-shell-similar > h3 > button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  font: inherit;
+}
+.sq-shell-similar > h3 .sq-icon {
+  color: var(--sq-text-secondary);
+}
+.sq-shell-similar > h3 > button:hover .sq-icon {
+  color: var(--sq-text-primary);
+}
+.sq-shell-similar > h3 > button:focus-visible {
+  outline: none;
+  border-radius: 4px;
+  box-shadow: var(--sq-focus-ring);
+}
+.sq-shell-similar-row {
+  display: flex;
+  gap: 6px;
+  /* A thumbnail's height while the answer is on its way (similarRow.ts gives the line's own). */
+  height: 66px;
+  margin-top: 10px;
+}
+.sq-inspector-near {
+  position: relative;
+  flex: none;
+  border-radius: var(--sq-radius-key);
+  overflow: hidden;
+}
+.sq-inspector-near > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
+  animation: sq-label-fade var(--sq-dur-crossfade) var(--sq-ease-standard);
+}
+@keyframes sq-label-fade {
+  from {
+    opacity: 0;
+  }
+}
+/* A hairline inside the edge, for a pale picture on a pale ground; the ring over any picture. */
+.sq-inspector-near::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 0.5px var(--sq-line-divider);
+}
+.sq-inspector-near:hover::after {
+  box-shadow: inset 0 0 0 1px var(--sq-text-primary);
+}
+.sq-inspector-near:focus-visible {
+  outline: none;
+  overflow: visible;
+  box-shadow:
+    0 0 0 1.5px var(--sq-ground),
+    0 0 0 3px var(--sq-accent);
+}
+.sq-inspector-near:focus-visible > img {
+  border-radius: inherit;
+}
+
+/* The text as read, in the note's type. */
+.sq-inspector-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 28px;
+}
+.sq-shell-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sq-space-2);
+  width: 100%;
+}
+.sq-shell-image-text {
+  width: 100%;
+  margin: 0;
+  font: var(--sq-type-body);
+  color: var(--sq-text-secondary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+  /* Each line takes its own direction, apart from the interface's. */
+  unicode-bidi: plaintext;
+}
+.sq-shell-image-text[data-stopped] {
+  /* Five lines (imageText.ts STOP_LINES). */
+  max-height: 100px;
+  overflow: hidden;
+}
+.sq-shell-text-muted {
+  margin: 0;
+  font: var(--sq-type-caption);
+  color: var(--sq-text-secondary);
+}
+/* Copy, "Show All · n words" and "Show Less": quiet words, like the offers. */
+.sq-shell-text-action {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sq-space-1);
+  font: var(--sq-type-caption);
+  color: var(--sq-text-secondary);
+}
+.sq-shell-text-action:hover {
+  color: var(--sq-text-primary);
+}
+/* The line said once under the first text shown. */
+.sq-shell-once {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font: var(--sq-type-caption);
+  color: var(--sq-text-secondary);
+}
+.sq-shell-once > p {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  text-wrap: pretty;
+}
+.sq-shell-once-close {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  margin-top: -2px;
+  border-radius: var(--sq-radius-capsule);
+  color: var(--sq-icon-default);
+}
+.sq-shell-once-close:hover {
+  background: var(--sq-fill-control);
+}
+.sq-shell-text-action:focus-visible,
+.sq-shell-once-close:focus-visible {
+  outline: none;
+  border-radius: 4px;
+  box-shadow: var(--sq-focus-ring);
+}
+.sq-shell-once-close:focus-visible {
+  border-radius: var(--sq-radius-capsule);
+}
+
+/* --------------------------------------------------------------------- facts */
+
+/* At the label's foot, level with the picture's; after the rest where the rest is long. */
+.sq-shell-details {
+  margin-top: auto;
+  padding-top: 32px;
+  font: 400 12px / 18px var(--sq-font-ui);
+  font-variant-numeric: tabular-nums;
+  color: var(--sq-text-secondary);
+}
+.sq-shell-details > p {
+  margin: 0;
+}
+.sq-shell-details > p > span {
+  display: inline-block;
+  white-space: pre;
+}
+.sq-shell-details .sq-shell-link {
+  color: var(--sq-text-primary);
+}
+.sq-inspector-file {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ------------------------------------------------- the line under a picture */
+
+/* What is left of the label while it is hidden: the name and where it came from, on one line. */
+.sq-focus-caption {
+  position: absolute;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  box-sizing: border-box;
+  margin: 0;
+  font: var(--sq-type-body);
+  white-space: nowrap;
+  color: var(--sq-text-secondary);
+  animation: sq-label-fade var(--sq-dur-crossfade) var(--sq-ease-standard) 120ms backwards;
+}
+.sq-focus-caption[data-centered] {
+  justify-content: center;
+}
+.sq-focus-caption > b {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: var(--sq-weight-semibold);
+  color: var(--sq-text-primary);
+}
+.sq-focus-caption-source {
+  flex: none;
+  max-width: 50%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sq-inspector-near > img {
+    animation: none;
+  }
+}
+/* Increase Contrast: the quiet words are as dark as the title, and what tells one shape from
+   another is a line that can be seen. */
+@media (prefers-contrast: more) {
+  .sq-shell-inspector,
+  .sq-focus-caption {
+    --sq-text-secondary: var(--sq-text-primary);
+    --sq-line-divider: var(--sq-text-primary);
+    --sq-line-outline: var(--sq-text-primary);
+  }
+  .sq-shell-chip,
+  .sq-inspector-field {
+    outline: 1px solid var(--sq-text-primary);
+    outline-offset: -1px;
+  }
+}

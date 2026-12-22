@@ -2,17 +2,23 @@ import { expect, type Page, test } from "@playwright/test";
 import { tabKey } from "../helpers/keys.ts";
 import { openStory } from "../helpers/story.ts";
 
-// The Inspector, complete (round 10) in WebKit and Chromium: tags and collections edited in
-// place, the note, the wrapping title and the one scroll. Every edit shows once the core has it
-// and is undone with Cmd+Z like the same edit made elsewhere.
+// The Inspector's label in WebKit and Chromium: tags and collections edited in place, the note, the
+// wrapping title, the one scroll and what folds. Every edit shows once the core has it and is
+// undone with Cmd+Z like the same edit made elsewhere.
 
 const panel = (page: Page) => page.getByRole("complementary", { name: "Inspector" });
-const chips = (page: Page, section: string) =>
+/** The one row of chips holds both: the collections first, then the tags. */
+const chipTexts = (page: Page, kind: "Tags" | "Collections") =>
   panel(page)
-    .locator("section")
-    .filter({ has: page.getByRole("heading", { name: section }) });
-const chipTexts = (page: Page, section: string) =>
-  chips(page, section).locator(".sq-tag").allInnerTexts();
+    .locator(
+      `.sq-shell-chip${kind === "Tags" ? ":not(.sq-shell-chip-collection)" : ".sq-shell-chip-collection"}`,
+    )
+    .allInnerTexts();
+/** The label has set itself, line by line, beside the opened picture: its places are final. */
+const labelSet = (page: Page) =>
+  expect(page.locator(".sq-shell-inspector[data-setting]")).toHaveCount(0);
+/** Leaves a field as a press on the label's own ground does. */
+const leave = (page: Page) => panel(page).getByRole("region", { name: "Details" }).click();
 const stored = (page: Page) =>
   page.evaluate(() => {
     const hooks = window.__inspectorMock;
@@ -31,7 +37,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 test("a tag is added by typing, by picking, and made new; Cmd+Z undoes", async ({ page }) => {
-  const tags = chips(page, "Tags");
+  const tags = panel(page);
   await tags.getByRole("button", { name: "Add a tag" }).click();
   const field = tags.getByRole("combobox", { name: "Add a tag" });
   await expect(field).toBeFocused();
@@ -80,7 +86,7 @@ test("a tag is added by typing, by picking, and made new; Cmd+Z undoes", async (
 });
 
 test("a tag is removed by its ×, once on a double click; Cmd+Z puts it back", async ({ page }) => {
-  const tags = chips(page, "Tags");
+  const tags = panel(page);
   const remove = tags.getByRole("button", { name: "Remove the tag type" });
   // The × shows on keyboard focus (and on hover), and a double click sends one command.
   await remove.focus();
@@ -102,7 +108,7 @@ test("a tag is removed by its ×, once on a double click; Cmd+Z puts it back", a
 });
 
 test("Backspace in an empty tag field removes the last tag only", async ({ page }) => {
-  const tags = chips(page, "Tags");
+  const tags = panel(page);
   await tags.getByRole("button", { name: "Add a tag" }).click();
   const field = tags.getByRole("combobox", { name: "Add a tag" });
   await field.press("Backspace");
@@ -113,8 +119,10 @@ test("Backspace in an empty tag field removes the last tag only", async ({ page 
   await expect.poll(() => chipTexts(page, "Tags")).toEqual(["blue", "poster", "type"]);
 });
 
-test("focus goes to the next chip, else the one before, else the + button", async ({ page }) => {
-  const tags = chips(page, "Tags");
+test("focus goes to the next chip, else the one before, else the offer of a tag", async ({
+  page,
+}) => {
+  const tags = panel(page);
   const button = (name: string) => tags.getByRole("button", { name });
   // The middle chip by keyboard: the next one takes focus.
   await button("Remove the tag poster").focus();
@@ -125,16 +133,21 @@ test("focus goes to the next chip, else the one before, else the + button", asyn
   await button("Remove the tag type").click();
   await expect.poll(() => chipTexts(page, "Tags")).toEqual(["blue"]);
   await expect(button("Remove the tag blue")).toBeFocused();
-  // The only chip: the + button.
+  // The last tag: the collection before it, and with no chip left the offer of a tag.
   await page.keyboard.press("Enter");
   await expect.poll(() => chipTexts(page, "Tags")).toEqual([]);
+  await expect(button("Remove from Swiss")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(button("Remove from Posters")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect.poll(() => chipTexts(page, "Collections")).toEqual([]);
   await expect(button("Add a tag")).toBeFocused();
 });
 
 test("a collection is added and taken out from the list, and by ×; Cmd+Z undoes", async ({
   page,
 }) => {
-  const cols = chips(page, "Collections");
+  const cols = panel(page);
   const add = cols.getByRole("button", { name: "Add to a Collection" });
   await add.click();
   const find = page.getByRole("combobox", { name: "Find a collection" });
@@ -162,8 +175,25 @@ test("a collection is added and taken out from the list, and by ×; Cmd+Z undoes
   await expect.poll(() => chipTexts(page, "Collections")).not.toContain("Interiors");
 });
 
+test("a collection stands with its picture's mark, in its chip and in the list", async ({
+  page,
+}) => {
+  // The story's host serves no pictures: the color of the item both hold stands in for it.
+  const blue = "rgb(46, 63, 168)";
+  const marks = panel(page).locator(".sq-shell-chip-collection .sq-picture-mark");
+  await expect(marks).toHaveCount(2);
+  for (const mark of await marks.all()) await expect(mark).toHaveCSS("background-color", blue);
+  await panel(page).getByRole("button", { name: "Add to a Collection" }).click();
+  const list = page.getByRole("listbox", { name: "Collections" });
+  const mark = (name: string) => list.getByRole("option", { name }).locator(".sq-picture-mark");
+  await expect(mark("Posters")).toHaveCSS("background-color", blue);
+  // One that holds nothing has a plain tile.
+  await expect(mark("Motion")).toHaveCount(1);
+  await expect(mark("Motion")).not.toHaveAttribute("style");
+});
+
 test("New collection… names one for the item", async ({ page }) => {
-  await chips(page, "Collections").getByRole("button", { name: "Add to a Collection" }).click();
+  await panel(page).getByRole("button", { name: "Add to a Collection" }).click();
   await page.getByRole("option", { name: "New Collection…" }).click();
   const name = page.getByRole("dialog").getByRole("textbox");
   await name.fill("Harbor");
@@ -198,7 +228,7 @@ test("a note is written, saved, canceled, refused and undone", async ({ page }) 
   });
   await note.click();
   await note.pressSequentially(" Kept.");
-  await panel(page).getByRole("heading", { name: "Details" }).click();
+  await leave(page);
   await expect(page.locator(".sq-toast", { hasText: "Could not save the note" })).toBeVisible();
   await expect(note).toHaveValue(/Kept\./);
   expect((await stored(page)).note).not.toContain("Kept.");
@@ -207,7 +237,7 @@ test("a note is written, saved, canceled, refused and undone", async ({ page }) 
     if (window.__inspectorMock) window.__inspectorMock.refuse = null;
   });
   await note.click();
-  await panel(page).getByRole("heading", { name: "Details" }).click();
+  await leave(page);
   await expect.poll(async () => (await stored(page)).note).toContain("Kept.");
   await undo(page);
   await expect.poll(async () => (await stored(page)).note).not.toContain("Kept.");
@@ -226,7 +256,7 @@ const mock = (page: Page, set: { refuse?: string | null; hold?: string | null; r
 test("a tag shows only once the core has it; a refused edit keeps the old value and says so", async ({
   page,
 }) => {
-  const tags = chips(page, "Tags");
+  const tags = panel(page);
   await tags.getByRole("button", { name: "Add a tag" }).click();
   const field = tags.getByRole("combobox", { name: "Add a tag" });
   // A slow core: nothing is shown until it answers.
@@ -261,13 +291,14 @@ test("a tag shows only once the core has it; a refused edit keeps the old value 
 test("a slow save keeps the text; another item never takes a draft", async ({ page }) => {
   const note = panel(page).getByRole("textbox", { name: "Note" });
   const title = panel(page).getByRole("textbox", { name: "Title" });
-  const details = panel(page).getByRole("heading", { name: "Details" });
   // A slow save: the text stays while it is on its way, even when the record changes meanwhile.
   await mock(page, { hold: "items.update" });
   await note.click();
-  await note.press("ControlOrMeta+End");
+  await note.evaluate((el: HTMLTextAreaElement) =>
+    el.setSelectionRange(el.value.length, el.value.length),
+  );
   await note.pressSequentially(" Slow.");
-  await details.click();
+  await leave(page);
   await page.evaluate(async () => {
     const hooks = window.__inspectorMock;
     if (!hooks?.id) return;
@@ -283,15 +314,19 @@ test("a slow save keeps the text; another item never takes a draft", async ({ pa
   // A refused save keeps its text in the field, but never on the next item.
   await mock(page, { refuse: "items.update" });
   await note.click();
-  await note.press("ControlOrMeta+End");
+  await note.evaluate((el: HTMLTextAreaElement) =>
+    el.setSelectionRange(el.value.length, el.value.length),
+  );
   await note.pressSequentially(" Unsaved.");
-  await details.click();
+  await leave(page);
   await expect(page.locator(".sq-toast", { hasText: "Could not save the note" })).toBeVisible();
   await expect(note).toHaveValue(/Unsaved\.$/);
   await mock(page, { refuse: null });
   await page.keyboard.press("j");
-  await expect(title).not.toHaveValue("Harbor Festival poster");
-  // The next item is a note: its words are its page's field, not the Inspector's (lane IN1).
+  // The next item is a note with no title: its words are its page's field, not the Inspector's
+  // (lane IN1), which offers it a title in place of one.
+  await expect(panel(page).getByRole("button", { name: "Add a Title" })).toBeVisible();
+  await expect(title).toHaveCount(0);
   await expect(page.getByRole("textbox", { name: "Note" })).not.toHaveValue(/Unsaved/);
 });
 
@@ -333,7 +368,7 @@ test("text being written survives a change made elsewhere", async ({ page }) => 
   await title.press("Escape");
   await expect(title).toHaveValue("Renamed elsewhere");
   await title.click();
-  await panel(page).getByRole("heading", { name: "Details" }).click();
+  await leave(page);
   expect((await stored(page)).title).toBe("Renamed elsewhere");
 });
 
@@ -356,11 +391,10 @@ test("the title by the rename rule: leaving saves a change, Escape puts back, em
   page,
 }) => {
   const title = panel(page).getByRole("textbox", { name: "Title" });
-  const details = panel(page).getByRole("heading", { name: "Details" });
   await title.click();
   await title.press("ControlOrMeta+a");
   await title.pressSequentially("Harbor poster");
-  await details.click();
+  await leave(page);
   await expect(title).not.toBeFocused();
   await expect.poll(async () => (await stored(page)).title).toBe("Harbor poster");
   // Escape puts back the stored title and leaves the field.
@@ -387,30 +421,41 @@ test("the title stops at 500, and leaving it untouched keeps the stored title", 
   page,
 }) => {
   const title = panel(page).getByRole("textbox", { name: "Title" });
-  const details = panel(page).getByRole("heading", { name: "Details" });
   const before = (await stored(page)).title;
   await title.click();
-  await details.click();
+  await leave(page);
   await expect(title).not.toBeFocused();
   expect((await stored(page)).title).toBe(before);
   await title.click();
   await title.fill("t".repeat(600));
   await expect(title).toHaveValue("t".repeat(500));
-  await details.click();
+  await leave(page);
   await expect.poll(async () => (await stored(page)).title).toBe("t".repeat(500));
 });
 
-test("the panel scrolls as one, the title row stays and takes a hairline", async ({ page }) => {
-  await page.setViewportSize({ width: 1200, height: 520 });
-  const head = panel(page).locator(".sq-shell-inspector-head");
+test("the label scrolls as one, Close stays, and it fades only where there is more", async ({
+  page,
+}) => {
   const body = panel(page).locator(".sq-shell-inspector-body");
-  await expect(head).toHaveCSS("border-bottom-color", "rgba(0, 0, 0, 0)");
-  const top = await head.boundingBox();
+  const fades = () =>
+    body.evaluate((el) => [
+      el.style.getPropertyValue("--sq-fade-above"),
+      el.style.getPropertyValue("--sq-fade-below"),
+    ]);
+  // Room for all of it: nothing fades, and no card or rule is drawn.
+  await expect.poll(fades).toEqual(["0px", "0px"]);
+  await expect(body).not.toHaveAttribute("data-fades");
+  await expect(panel(page)).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await expect(panel(page).locator(".sq-inspector-glass")).toBeHidden();
+  await page.setViewportSize({ width: 1200, height: 380 });
+  const close = page.getByRole("button", { name: "Close" });
+  const at = await close.boundingBox();
+  await expect.poll(async () => (await fades())[0]).toBe("0px");
+  await expect.poll(async () => Number.parseFloat((await fades())[1] ?? "")).toBeGreaterThan(0);
   await body.hover();
-  await page.mouse.wheel(0, 300);
-  await expect.poll(() => body.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
-  await expect(head).not.toHaveCSS("border-bottom-color", "rgba(0, 0, 0, 0)");
-  expect((await head.boundingBox())?.y).toBe(top?.y);
+  await page.mouse.wheel(0, 900);
+  await expect.poll(fades).toEqual(["28px", "0px"]);
+  expect(await close.boundingBox()).toEqual(at);
   // Nothing inside a section scrolls.
   const inner = await panel(page)
     .locator("section *")
@@ -426,40 +471,115 @@ test("the panel scrolls as one, the title row stays and takes a hairline", async
   expect(inner).toBe(0);
 });
 
-test("a long note, sixty tags and ten collections in a 600 px window: nothing is cut off", async ({
+test("a long note and sixty tags fold; opened, every one is there and the facts are last", async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 1280, height: 600 });
+  await page.setViewportSize({ width: 1280, height: 800 });
   await openStory(page, "app-inspector--long-values");
-  await expect(panel(page)).toBeVisible();
-  // Six more collections from elsewhere: ten in all.
-  await page.evaluate(async () => {
-    const hooks = window.__inspectorMock;
-    if (!hooks?.id) return;
-    for (let i = 1; i <= 6; i++) {
-      const c = await hooks.other.call("collections.create", { name: `Board ${i}` });
-      await hooks.other.call("collections.addItems", { id: c.collection.id, itemIds: [hooks.id] });
-    }
-  });
-  await expect.poll(async () => (await chipTexts(page, "Collections")).length).toBe(10);
-  expect((await chipTexts(page, "Tags")).length).toBeGreaterThanOrEqual(20);
-  const head = panel(page).locator(".sq-shell-inspector-head");
   const body = panel(page).locator(".sq-shell-inspector-body");
+  const facts = panel(page).getByRole("region", { name: "Details" });
+  // Folded, the whole label is on screen at once.
+  await body.evaluate((el) => el.scrollTo(0, 0));
+  await expect(facts).toBeInViewport({ ratio: 1 });
+  expect(await chipTexts(page, "Tags")).toHaveLength(10);
+  const more = panel(page).getByRole("button", { name: "Show All 60 Tags" });
+  await expect(more).toHaveText("50 More");
+  await more.focus();
+  await page.keyboard.press("Enter");
+  expect(await chipTexts(page, "Tags")).toHaveLength(60);
+  // The same button, still focused, folds them again.
+  const fewer = panel(page).getByRole("button", { name: "Show Fewer Tags" });
+  await expect(fewer).toBeFocused();
+  await fewer.click();
+  expect(await chipTexts(page, "Tags")).toHaveLength(10);
+  // The note opens to its whole text when it is edited, or when asked.
+  const note = panel(page).getByRole("textbox", { name: "Note" });
+  const box = panel(page).locator(".sq-inspector-note-box");
+  await expect(box).toHaveAttribute("data-folded", "true");
+  // Ten lines of the body type, and the field's own 6 px over the first. As laid out: WebKit's
+  // boundingBox subtracts two positions, which at a part of a pixel comes to 205.99997.
+  expect(await box.evaluate((el: HTMLElement) => el.offsetHeight)).toBe(206);
+  await note.focus();
+  await expect(box).not.toHaveAttribute("data-folded");
+  expect((await box.boundingBox())?.height ?? 0).toBeGreaterThan(5000);
+  await note.press("Escape");
+  await panel(page).getByRole("button", { name: "Show Less" }).click();
+  await expect(box).toHaveAttribute("data-folded", "true");
+  // A tag added while they are folded shows where it lands.
+  await panel(page).getByRole("button", { name: "Add a tag" }).click();
+  await panel(page).getByRole("combobox", { name: "Add a tag" }).fill("zebra");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => chipTexts(page, "Tags")).toContain("zebra");
+  // Scrolled to its end, the last fact shows whole, clear of the window's foot.
   await body.evaluate((el) => el.scrollTo(0, el.scrollHeight));
-  await expect(head).not.toHaveCSS("border-bottom-color", "rgba(0, 0, 0, 0)");
-  // The panel fits the window, and the last row of Details shows whole inside the scroll.
-  const fit = await panel(page).evaluate((aside) => {
-    const b = aside.querySelector(".sq-shell-inspector-body")?.getBoundingClientRect();
-    const last = [...aside.querySelectorAll("dd")].at(-1)?.getBoundingClientRect();
-    const a = aside.getBoundingClientRect();
-    return {
-      inWindow: a.bottom <= window.innerHeight,
-      lastShown: !!b && !!last && last.top >= b.top && last.bottom <= b.bottom + 0.5,
-    };
-  });
-  expect(fit).toEqual({ inWindow: true, lastShown: true });
-  // Every chip is in the scroll: none hidden behind "+N more".
-  await expect(panel(page).getByText(/\+\d+ more/)).toHaveCount(0);
+  await expect(facts).toBeInViewport({ ratio: 1 });
+});
+
+test("the offers turn into a field in their own place, and nothing else moves", async ({
+  page,
+}) => {
+  const palette = panel(page).getByRole("region", { name: "Palette" });
+  const row = panel(page).locator(".sq-inspector-offers");
+  await labelSet(page);
+  const before = [await row.boundingBox(), await palette.boundingBox()];
+  for (const [offer, field] of [
+    ["Add a tag", "Add a tag"],
+    ["Add to a Collection", "Find a collection"],
+  ] as const) {
+    await panel(page).getByRole("button", { name: offer }).click();
+    await expect(panel(page).getByRole("combobox", { name: field })).toBeFocused();
+    expect([await row.boundingBox(), await palette.boundingBox()]).toEqual(before);
+    // Escape gives the row back, with focus on the offer that was pressed.
+    await page.keyboard.press("Escape");
+    await expect(panel(page).getByRole("button", { name: offer })).toBeFocused();
+    expect([await row.boundingBox(), await palette.boundingBox()]).toEqual(before);
+  }
+  await expect(page.locator(".sq-morph[data-open]")).toBeAttached();
+});
+
+test("a chip keeps its width under the pointer, its × over the end of its name", async ({
+  page,
+}) => {
+  await labelSet(page);
+  const chip = panel(page).locator(".sq-shell-chip", { hasText: /^poster$/ });
+  const before = await chip.boundingBox();
+  await chip.hover();
+  const remove = panel(page).getByRole("button", { name: "Remove the tag poster" });
+  await expect(remove).toHaveCSS("opacity", "1");
+  expect(await chip.boundingBox()).toEqual(before);
+});
+
+test("a first note is offered, written in its place, and an empty one leaves nothing behind", async ({
+  page,
+}) => {
+  await openStory(page, "app-inspector--edit-bare");
+  const offer = panel(page).getByRole("button", { name: "Add a note" });
+  const note = panel(page).getByRole("textbox", { name: "Note" });
+  await expect(note).toHaveCount(0);
+  await labelSet(page);
+  const row = panel(page).locator(".sq-inspector-offers");
+  const at = await row.boundingBox();
+  await offer.click();
+  await expect(note).toBeFocused();
+  // Under the row that offered it, which stays where it was.
+  expect(await row.boundingBox()).toEqual(at);
+  expect((await note.boundingBox())?.y ?? 0).toBeGreaterThan((at?.y ?? 0) + 20);
+  await expect(offer).toHaveCount(0);
+  await note.pressSequentially("Not this");
+  await page.keyboard.press("Escape");
+  await expect(note).toHaveCount(0);
+  await expect(offer).toBeFocused();
+  await page.keyboard.press("Enter");
+  await note.pressSequentially("The red of the hill");
+  await note.press("ControlOrMeta+Enter");
+  await expect.poll(async () => (await stored(page)).note).toBe("The red of the hill");
+  await expect(note).toHaveValue("The red of the hill");
+  // Emptied again, it goes and is offered again.
+  await note.fill("");
+  await leave(page);
+  await expect.poll(async () => (await stored(page)).note ?? null).toBeNull();
+  await expect(note).toHaveCount(0);
+  await expect(offer).toBeVisible();
 });
 
 test("every control has a name, and Tab reaches them in reading order", async ({
@@ -487,15 +607,14 @@ test("every control has a name, and Tab reaches them in reading order", async ({
   }
   expect(names).toEqual([
     "Title",
-    "Close",
     "Notes on poster type",
+    "Remove from Posters",
+    "Remove from Swiss",
     "Remove the tag blue",
     "Remove the tag poster",
     "Remove the tag type",
-    "Add a tag",
-    "Remove from Posters",
-    "Remove from Swiss",
     "Add to a Collection",
+    "Add a Tag",
     "Note",
     "#2E3FA8",
     "#F05A28",
@@ -513,7 +632,6 @@ for (const story of ["hostile", "hostile-file"]) {
     await expect(panel(page)).toBeVisible();
     const report = await panel(page).evaluate((aside) => {
       const body = aside.querySelector<HTMLElement>(".sq-shell-inspector-body");
-      const head = aside.querySelector<HTMLElement>(".sq-shell-inspector-head");
       // Control, invisible and direction characters: none may reach the screen.
       const badCode = (c: number) =>
         c < 0x20 ||
@@ -524,19 +642,19 @@ for (const story of ["hostile", "hostile-file"]) {
       const bad = { test: (t: string) => [...t].some((ch) => badCode(ch.codePointAt(0) ?? 0)) };
       const shown = [
         ...aside.querySelectorAll<HTMLElement>(
-          ".sq-tag, dd, .sq-shell-link, .sq-shell-inspector-text",
+          ".sq-tag, .sq-shell-details p, .sq-inspector-source",
         ),
       ].map((el) => el.textContent ?? "");
       const box = aside.getBoundingClientRect();
       return {
-        injected: aside.querySelectorAll("b, img, script, iframe").length,
+        injected: aside.querySelectorAll("b, img:not(.sq-inspector-near img), script, iframe")
+          .length,
         scriptLinks: [...aside.querySelectorAll("a")].filter((a) => !/^https?:/.test(a.href))
           .length,
         dirty: shown.filter((t) => bad.test(t)),
         wideBody: body ? body.scrollWidth - body.clientWidth : -1,
-        wideHead: head ? head.scrollWidth - head.clientWidth : -1,
         bodyHeight: body?.clientHeight ?? 0,
-        outside: [...aside.querySelectorAll<HTMLElement>("section, dl, .sq-tag")]
+        outside: [...aside.querySelectorAll<HTMLElement>("section, .sq-shell-details p, .sq-tag")]
           .filter((el) => el.getBoundingClientRect().right > box.right + 0.5)
           .map((el) => `${el.className}: ${(el.textContent ?? "").slice(0, 40)}`),
       };
@@ -546,7 +664,6 @@ for (const story of ["hostile", "hostile-file"]) {
       scriptLinks: 0,
       dirty: [],
       wideBody: 0,
-      wideHead: 0,
       bodyHeight: expect.any(Number),
       outside: [],
     });

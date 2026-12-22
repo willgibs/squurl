@@ -358,10 +358,13 @@ export class FocusMorph<Id> {
 
   /**
    * Shows the open image at `r` (zoomed or moved) rather than where it rests; null rests it. A
-   * transform only, no layout. An opening flight still running ends where it is.
+   * transform only, no layout. An opening flight still running ends where it is. `glide` takes it
+   * there from where it is with the flight's own spring (its room changed), at once under reduced
+   * motion.
    */
-  setView(r: Rect | null): void {
+  setView(r: Rect | null, glide = false): void {
     if (!this.open_ || this.id === null) return;
+    const from = glide && !this.still && !this.reduced() ? this.currentRect() : null;
     if (this.flight) {
       const settling = this.busy_;
       this.flight.anim.cancel();
@@ -373,6 +376,7 @@ export class FocusMorph<Id> {
     }
     this.view = r;
     this.el.image.style.transform = r ? transformFor(r, this.base) : "";
+    if (from) this.fly(from, r ?? this.base);
   }
 
   /** Where the open image rests: its opening place. */

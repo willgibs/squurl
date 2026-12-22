@@ -95,12 +95,12 @@ test("a missing video shows this panel, never the one for a video that cannot be
   await expect(page.locator(".sq-focus-media-layer video")).toHaveCount(0);
 });
 
-test("the Inspector's File row says the file is missing, and its Show in Finder says why", async ({
+test("the Inspector says the file is missing after its name, and its Show in Finder says why", async ({
   page,
 }) => {
   await openStory(page, "app-missing-file--inspector-details");
-  const row = page.locator(".sq-shell-details > div", { hasText: "File" });
-  await expect(row.locator("dd")).toContainText(/ · missing/);
+  const row = page.locator(".sq-shell-details");
+  await expect(row.locator(".sq-inspector-file")).toContainText(/ · missing$/);
   await row.getByRole("button", { name: "Show in Finder" }).click();
   await expect(toast(page, ONE)).toBeVisible();
   expect(await calls(page, "reveal")).toEqual([]);

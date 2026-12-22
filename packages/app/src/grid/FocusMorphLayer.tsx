@@ -24,8 +24,8 @@ export interface FocusMorphHandle<Id> {
   readonly busy: boolean;
   /** Moves keyboard focus into the layer (a modal dialog when `label` is set). */
   focus(): void;
-  /** Shows the open image at `r` (zoomed or moved); null returns it to where it rests. */
-  setView(r: Rect | null): void;
+  /** Shows the open image at `r` (zoomed or moved), gliding there if asked; null rests it. */
+  setView(r: Rect | null, glide?: boolean): void;
   /** The open image element, for the stage's own attributes. */
   readonly image: HTMLImageElement | null;
 }
@@ -153,7 +153,7 @@ export function FocusMorphLayer<Id>(props: FocusMorphLayerProps<Id>): ReactEleme
       focus: () => root.current?.focus({ preventScroll: true }),
       go: (id, src, fallback, still) => get()?.go(id, src, fallback, still),
       standStill: () => morph.current?.standStill(),
-      setView: (r) => morph.current?.setView(r),
+      setView: (r, glide) => morph.current?.setView(r, glide),
       get image() {
         return image.current;
       },

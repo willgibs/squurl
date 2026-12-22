@@ -1,4 +1,4 @@
-// The list the Inspector's tag field and collections button open (round 10): a combobox's
+// The list the Inspector's tag and collection fields open (round 10): a combobox's
 // listbox in the menu's overlay recipe (§14). Focus stays in the field; arrows move the
 // highlight, Return takes it, a pointer takes a row without taking focus from the field.
 import { type KeyboardEvent, type ReactElement, type ReactNode, useId, useState } from "react";
@@ -70,26 +70,16 @@ export function PickListBox({
   options,
   label,
   top,
-  head,
-  className,
 }: {
   list: PickList;
   options: readonly PickOption[];
   label: string;
   /** Where the list starts, from the top of the element it is placed in. */
   top: number;
-  /** Above the rows (the find field of the collections list). */
-  head?: ReactNode;
-  className?: string;
 }): ReactElement {
   const at = Math.min(list.active, options.length - 1);
   return (
-    <div
-      className={`sq-glass sq-menu sq-shell-picklist ${className ?? ""}`}
-      data-material="overlay"
-      style={{ top }}
-    >
-      {head}
+    <div className="sq-glass sq-menu sq-shell-picklist" data-material="overlay" style={{ top }}>
       {options.length > 0 ? (
         <div role="listbox" id={`${list.id}-list`} aria-label={label}>
           {options.map((o, i) => (

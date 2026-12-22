@@ -51,7 +51,14 @@ test("a note opens as a page: its title and text in the accessibility tree, zoom
 }) => {
   await openStory(page, story("note"));
   const sheet = page.locator(".sq-focus-page[data-kind='note']");
+  // Its title is the label's while the label shows, and the page's own once it does not.
+  const title = page.getByRole("complementary", { name: "Inspector" }).getByLabel("Title");
+  await expect(title).toHaveValue("Kerning notes");
+  await expect(sheet.getByRole("heading")).toHaveCount(0);
+  await page.keyboard.press("Meta+i");
   await expect(sheet.getByRole("heading", { name: "Kerning notes" })).toBeVisible();
+  await page.keyboard.press("Meta+i");
+  await expect(sheet.getByRole("heading")).toHaveCount(0);
   await expect(sheet.getByRole("textbox", { name: "Note" })).toHaveValue(
     /The pair r and n reads as m/,
   );
@@ -71,7 +78,7 @@ async function placeOf(page: Page, selector: string) {
   };
 }
 
-test("a note reads as a sheet from the stage's top third; a link sits where a picture at Fit does", async ({
+test("a note reads from the stage's top third; a link sits where a picture at Fit does", async ({
   page,
 }) => {
   // Lane LF2: a note set as reading text starts in the top third, long or short, and scrolls on
@@ -83,25 +90,35 @@ test("a note reads as a sheet from the stage's top third; a link sits where a pi
   expect(note.dx).toBeLessThanOrEqual(1);
   expect(note.box.y - room.y).toBeGreaterThanOrEqual(64);
   expect(note.box.y - room.y).toBeLessThan(room.height / 3);
-  // Reading type, at most about 36em to a line; a step down in a narrow window.
+  // Set large on the bare ground, no card; reading type once it is long, a step down when narrow.
+  await expect(page.locator(".sq-focus-page")).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
   const text = page.locator(".sq-focus-page-text");
   const type = () =>
     text.evaluate((el) => `${getComputedStyle(el).fontSize}/${getComputedStyle(el).lineHeight}`);
-  expect(await type()).toBe("20px/30px");
-  expect((await text.boundingBox())?.width).toBeLessThanOrEqual(720);
+  expect(await type()).toBe("22px/34px");
+  expect((await text.boundingBox())?.width).toBeLessThanOrEqual(560);
   await openStory(page, story("link-no-title"));
   const link = await placeOf(page, ".sq-focus-page[data-kind='link']");
   expect(link.dx).toBeLessThanOrEqual(1);
   expect(link.dy).toBeLessThanOrEqual(1);
-  // A link with no preview titles itself in the note's title type.
-  const title = page.locator(".sq-focus-page[data-kind='link'] .sq-focus-page-title");
-  expect(await title.evaluate((el) => getComputedStyle(el).fontSize)).toBe("24px");
+  // A link with no preview is its address, as large as its length lets it be.
+  const size = () =>
+    page.locator(".sq-focus-page-display").evaluate((el) => getComputedStyle(el).fontSize);
+  expect(await size()).toBe("44px");
+  await openStory(page, story("link"));
+  expect(await size()).toBe("34px");
   // Taller than the room: from the same top as a short note, its first line first.
   await openStory(page, story("note-longest"));
   const longest = await page.locator(".sq-focus-page[data-kind='note']").boundingBox();
   expect(longest?.y).toBe(note.box.y);
+  expect(await type()).toBe("17px/28px");
   await page.setViewportSize({ width: 720, height: 800 });
-  await expect.poll(type).toBe("17px/26px");
+  await page.keyboard.press("Meta+i");
+  await expect.poll(type).toBe("16px/26px");
+  // Its lines break anew in the narrower room, and the field grows with them: none is cut.
+  await expect
+    .poll(() => text.evaluate((el) => Math.abs(el.scrollHeight - el.clientHeight)))
+    .toBeLessThanOrEqual(1);
 });
 
 /** The words selected in the note's field. */
@@ -147,10 +164,10 @@ test("a selection let go beside the page keeps the view open; a click there clos
   await expect(dialog(page)).toHaveCount(0);
 });
 
-test("a click beside a file's panel closes the view", async ({ page }) => {
+test("a click beside a file closes the view", async ({ page }) => {
   await openStory(page, story("file"));
-  const panel = await page.locator(".sq-focus-file").boundingBox();
-  if (!panel) throw new Error("no panel");
+  const panel = await page.locator(".sq-focus-page").boundingBox();
+  if (!panel) throw new Error("no file");
   await page.mouse.click(panel.x + panel.width / 2, panel.y - 40);
   await expect(dialog(page)).toHaveCount(0);
 });
@@ -210,7 +227,7 @@ test("a long note scrolls by wheel and keys; ← still steps, Escape closes at o
   await expect(counter(page)).toHaveText("5 of 39");
   await page.keyboard.press("ArrowLeft");
   await expect(counter(page)).toHaveText("4 of 39");
-  await expect(page.locator(".sq-focus-page-title")).toHaveText(/^Note/);
+  await expect(page.getByRole("textbox", { name: "Note" })).toHaveValue("");
   // A note with neither title nor text fits: Escape closes at once (there is no Fit to return to).
   await page.keyboard.press("Escape");
   await expect(dialog(page)).toHaveCount(0);
@@ -223,12 +240,12 @@ test("a short note's ↓ steps by grid row, as a picture at Fit does", async ({ 
   await expect(counter(page)).not.toHaveText("1 of 39");
 });
 
-test("a link opens as a card whose Open link asks the host once", async ({ page }) => {
+test("a link opens as its address, whose Open Link asks the host once", async ({ page }) => {
   await useFakeHost(page);
   await openStory(page, story("link"));
   const card = page.locator(".sq-focus-page[data-kind='link']");
-  await expect(card.getByRole("heading")).toHaveText("Type specimens from the foundry archive");
-  await expect(card).toContainText("example.com");
+  const title = page.getByRole("complementary", { name: "Inspector" }).getByLabel("Title");
+  await expect(title).toHaveValue("Type specimens from the foundry archive");
   await expect(card.locator(".sq-focus-page-address")).toHaveText(
     "example.com/specimens/archive/2026/poster-type",
   );
@@ -241,20 +258,41 @@ test("a link opens as a card whose Open link asks the host once", async ({ page 
     ]);
 });
 
-test("an untitled link shows its address once, as its title", async ({ page }) => {
+test("an untitled link shows its address once, and offers a title", async ({ page }) => {
   await openStory(page, story("link-no-title"));
   const card = page.locator(".sq-focus-page[data-kind='link']");
-  await expect(card.getByRole("heading")).toHaveText("example.org/type-specimens");
-  await expect(card.locator(".sq-focus-page-address")).toHaveCount(0);
+  await expect(card.locator(".sq-focus-page-address")).toHaveText("example.org/type-specimens");
+  const inspector = page.getByRole("complementary", { name: "Inspector" });
+  await expect(inspector).not.toContainText("example.org");
+  const title = inspector.getByRole("textbox", { name: "Title" });
+  await expect(title).toHaveCount(0);
+  // Asked for and left empty, it goes, and focus is back on the offer; written, it stays.
+  const offer = inspector.getByRole("button", { name: "Add a Title" });
+  await offer.click();
+  await expect(title).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(title).toHaveCount(0);
+  await expect(offer).toBeFocused();
+  await page.keyboard.press("Enter");
+  await title.pressSequentially("Specimens");
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".sq-toast", { hasText: "Renamed" })).toBeVisible();
+  await expect(title).toHaveValue("Specimens");
+  await expect(offer).toHaveCount(0);
 });
 
-test("a file opens as a panel whose buttons reach the host with its id", async ({ page }) => {
+test("a file opens as its type and name, whose buttons reach the host with its id", async ({
+  page,
+}) => {
   await useFakeHost(page);
   await openStory(page, story("file"));
-  const panel = page.locator(".sq-focus-file");
+  const panel = page.locator(".sq-focus-page[data-kind='file']");
   await expect(panel).toContainText("moodboard-assets.zip");
-  await expect(panel).toContainText("File · ZIP · 2.1 MB");
-  await expect(panel).not.toHaveAttribute("role", "status");
+  // Its facts are the label's, which does not name it again.
+  const inspector = page.getByRole("complementary", { name: "Inspector" });
+  await expect(inspector).toContainText("File · ZIP · 2.1 MB");
+  await expect(inspector).not.toContainText("moodboard-assets.zip");
+  await expect(inspector.getByRole("button", { name: "Show in Finder" })).toHaveCount(0);
   await expectZoomOff(page);
   const id = await idOf(page, "file");
   await panel.getByRole("button", { name: "Open in Preview" }).click();
@@ -278,16 +316,16 @@ test("the file's first button says default app until the host names the app", as
   });
   await openStory(page, story("closed"));
   await openCase(page, "file");
-  const first = page.locator(".sq-focus-file .sq-button").first();
+  const first = page.locator(".sq-focus-page .sq-button").first();
   await expect(first).toHaveText("Open in Default App");
   await page.evaluate(() => window.__hostMock?.release());
   await expect(first).toHaveText("Open in Preview");
 });
 
-test("in a browser the file's panel has no buttons", async ({ page }) => {
+test("in a browser a file has no buttons", async ({ page }) => {
   await openStory(page, story("file-in-browser"));
-  await expect(page.locator(".sq-focus-file")).toContainText("moodboard-assets.zip");
-  await expect(page.locator(".sq-focus-file .sq-button")).toHaveCount(0);
+  await expect(page.locator(".sq-focus-page")).toContainText("moodboard-assets.zip");
+  await expect(page.locator(".sq-focus-page .sq-button")).toHaveCount(0);
 });
 
 test("a missing file shows MF1's panel and no page; a frameless video FV1's", async ({ page }) => {
@@ -296,10 +334,10 @@ test("a missing file shows MF1's panel and no page; a frameless video FV1's", as
   await expect(
     page.locator(".sq-focus-failed").getByRole("button", { name: "Move to Trash" }),
   ).toBeVisible();
-  await expect(page.locator(".sq-focus-file, .sq-focus-page")).toHaveCount(0);
+  await expect(page.locator(".sq-focus-page")).toHaveCount(0);
   await openStory(page, story("video-no-frame"));
   await expect(page.locator(".sq-focus-failed")).toContainText("cannot be played");
-  await expect(page.locator(".sq-focus-file, .sq-focus-page")).toHaveCount(0);
+  await expect(page.locator(".sq-focus-page")).toHaveCount(0);
 });
 
 test("reduced motion: the page shows at once", async ({ page }) => {
@@ -311,7 +349,7 @@ test("reduced motion: the page shows at once", async ({ page }) => {
   await expect(page.locator(".sq-focus-page")).toBeVisible();
 });
 
-test("the window at its smallest: the page fits the room, the panel clears the button", async ({
+test("the window at its smallest: the page fits the room and clears the controls", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 720, height: 500 });
@@ -319,21 +357,21 @@ test("the window at its smallest: the page fits the room, the panel clears the b
   await openStory(page, story("closed"));
   await openCase(page, "note");
   const { box, dx } = await placeOf(page, ".sq-focus-page");
-  // The sheet takes the 720 px room less 24 at each side, from 14 % of the room's height down.
-  expect(box.width).toBe(672);
+  expect(box.width).toBe(560);
   expect(dx).toBeLessThanOrEqual(1);
-  expect(box.y).toBe(70);
+  // From 19 % of the room's height down.
+  expect(box.y).toBe(95);
   await page.keyboard.press("Escape");
   await expect(dialog(page)).toHaveCount(0);
   await openCase(page, "file");
-  const panel = await page.locator(".sq-focus-file").boundingBox();
-  const button = await page.locator(".sq-focus-inspector-button").boundingBox();
+  const panel = await page.locator(".sq-focus-page").boundingBox();
+  const button = await page.locator(".sq-focus-corner").boundingBox();
   if (!panel || !button) throw new Error("no panel");
   expect(panel.y).toBeGreaterThan(button.y + button.height);
   expect(panel.x + panel.width).toBeLessThanOrEqual(720);
 });
 
-test("a link opened while its picture loads becomes its card once the picture fails for good", async ({
+test("a link opened while its picture loads becomes its page once the picture fails for good", async ({
   page,
 }) => {
   let refuse = () => {};

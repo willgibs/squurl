@@ -70,7 +70,7 @@ const LONG_TAGS = [
   ...Array.from({ length: 38 }, (_, i) => `study ${i + 1}`),
 ];
 
-type Kind = "image" | "link" | "video" | "long" | "plain" | "hostile" | "hostileFile";
+type Kind = "image" | "bare" | "link" | "video" | "long" | "plain" | "hostile" | "hostileFile";
 
 // Hostile text for the tests (no pictures): direction overrides and isolates, invisible and
 // control characters, look-alikes, markup, 5,000 characters and addresses that do not parse.
@@ -89,8 +89,6 @@ type Show = "inspector" | "tags" | "collections" | "note" | "swatch" | "swatchMe
 interface Setup {
   item: Kind;
   show: Show;
-  /** Scroll the panel this far once it shows (the long values). */
-  scroll?: number;
   /** A host that can show the file in Finder (the Mac app), faked. */
   host?: boolean;
   /** The picture's palette, largest share first, in place of the mock's own rule (board 3's). */
@@ -170,6 +168,7 @@ const image = (extra: Partial<AddInput> = {}): AddInput =>
 
 const MAIN: Record<Kind, AddInput> = {
   image: image(),
+  bare: image({ note: undefined } as Partial<AddInput>),
   video: image({ title: "Harbor Festival trailer" }),
   plain: image({ sourceUrl: undefined, sourceTitle: undefined } as Partial<AddInput>),
   long: image({
@@ -194,6 +193,7 @@ const MAIN: Record<Kind, AddInput> = {
 /** The file each item is, as an import would give it (the 2 px sample stands in for it). */
 const FILE: Record<Kind, Record<string, unknown>> = {
   image: { width: 1600, height: 2000, byteSize: 2_100_000, fileName: "harbor-poster-final.png" },
+  bare: { width: 1600, height: 2000, byteSize: 2_100_000, fileName: "harbor-poster-final.png" },
   plain: { width: 1600, height: 2000, byteSize: 2_100_000, fileName: "harbor-poster-final.png" },
   long: {
     width: 1600,
@@ -254,7 +254,7 @@ function type(field: HTMLInputElement | HTMLTextAreaElement, text: string): void
   field.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
-async function drive({ show, scroll, text, pending }: Setup): Promise<void> {
+async function drive({ show, text, pending }: Setup): Promise<void> {
   await until(settled);
   const c = await until(card);
   await until(() => window.__squurlShell?.grid?.controller.record(0));
@@ -264,7 +264,7 @@ async function drive({ show, scroll, text, pending }: Setup): Promise<void> {
   await until(() => panel.querySelector(".sq-shell-details"));
   if (text && !pending) await until(() => panel.querySelector(".sq-shell-image-text"));
   if (show === "tags") {
-    panel.querySelector<HTMLElement>("[aria-label='Add a tag']")?.click();
+    panel.querySelector<HTMLElement>("[aria-label='Add a Tag']")?.click();
     const field = await until(() => panel.querySelector<HTMLInputElement>("input[role=combobox]"));
     field.focus();
     type(field, "pos");
@@ -290,11 +290,15 @@ async function drive({ show, scroll, text, pending }: Setup): Promise<void> {
     more.click();
   } else if (show === "swatch") {
     // Focused as by keyboard: nothing in the story has used the pointer.
-    const swatch = await until(() => panel.querySelector<HTMLElement>(".sq-shell-palette button"));
+    const swatch = await until(() =>
+      panel.querySelector<HTMLElement>(".sq-inspector-strip button"),
+    );
     swatch.focus();
   } else if (show === "swatchMenu") {
     // A swatch's menu, as by a right-click: Copy and "Show Items of This Color" (round 14).
-    const swatch = await until(() => panel.querySelector<HTMLElement>(".sq-shell-palette button"));
+    const swatch = await until(() =>
+      panel.querySelector<HTMLElement>(".sq-inspector-strip button"),
+    );
     // The panel has finished coming in, so the menu opens at the same place every time.
     await Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {})));
     await new Promise((r) => requestAnimationFrame(r));
@@ -311,10 +315,6 @@ async function drive({ show, scroll, text, pending }: Setup): Promise<void> {
     // The menu's opening transition ends before the picture is taken.
     await new Promise((r) => requestAnimationFrame(r));
     await Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {})));
-  }
-  if (scroll) {
-    const body = panel.querySelector<HTMLElement>(".sq-shell-inspector-body");
-    if (body) body.scrollTop = scroll;
   }
 }
 
@@ -349,7 +349,9 @@ async function seed(client: CoreClient, kind: Kind, setup: Setup): Promise<ItemI
     ? LONG_TAGS
     : hostile
       ? HOSTILE_TAGS
-      : ["poster", "type", "blue"]) {
+      : kind === "bare"
+        ? []
+        : ["poster", "type", "blue"]) {
     await client.call("tags.add", { name, itemIds: [id] });
   }
   // The collections round 10 draws, with its colors (the sample library has none without items).
@@ -366,8 +368,7 @@ async function seed(client: CoreClient, kind: Kind, setup: Setup): Promise<ItemI
     made[name] = (await client.call("collections.create", { name, color })).collection.id;
   }
   const into = [
-    "Posters",
-    "Swiss",
+    ...(kind === "bare" ? [] : ["Posters", "Swiss"]),
     ...(kind === "long" ? ["Typography", "Spring identity: references"] : []),
     ...(hostile ? [HOSTILE_COLLECTION] : []),
   ].map((n) => made[n]);
@@ -495,29 +496,31 @@ export default {
 } satisfies Meta<typeof InspectorStory>;
 type Story = StoryObj<typeof InspectorStory>;
 
-/** An image: Source, Tags, Collections, Note, Palette, Details (round 10, order A). */
+/** An image: its title, source, chips, note, what can be added, its colors and its facts. */
 export const Image: Story = { args: { item: "image", show: "inspector", palette: BOARD } };
+/** A save with nothing filed yet: no chips and no note, only the offers of them. */
+export const NothingFiled: Story = { args: { item: "bare", show: "inspector", palette: BOARD } };
 /** A palette of six colors, the most a palette holds. */
 export const PaletteSix: Story = { args: { item: "image", show: "inspector", palette: SIX } };
 /** A palette of one color (a plain white picture). */
 export const PaletteOne: Story = {
   args: { item: "image", show: "inspector", palette: [0xffffff] },
 };
-/** A picture not read yet: blank swatches and tiles hold Palette's and Similar's places. */
+/** A picture not read yet: a blank strip holds its colors' place. */
 export const PalettePending: Story = { args: { item: "image", show: "inspector", pending: true } };
-/** A swatch's menu: Copy, then "Show Items of This Color" (round 14). */
+/** A color's menu: Copy, then "Show Items of This Color" (round 14). */
 export const PaletteMenu: Story = {
   args: { item: "image", show: "swatchMenu", palette: BOARD },
 };
-/** A swatch focused by keyboard. */
+/** A color focused by keyboard: its value under the strip. */
 export const PaletteFocused: Story = {
   args: { item: "image", show: "swatch", palette: BOARD },
 };
-/** A link: the Link section first. */
+/** A link with no picture: its address is on the stage, the page it was found on in the label. */
 export const Link: Story = { args: { item: "link", show: "inspector" } };
 /** In the Mac app: "Show in Finder" under the file name (round 10). */
 export const ShowInFinder: Story = { args: { item: "image", show: "inspector", host: true } };
-/** A video: Details gives its Length. */
+/** A video: the facts give its length. */
 export const Video: Story = { args: { item: "video", show: "inspector" } };
 /** The tag field open, its list matching what was typed. */
 export const TagField: Story = { args: { item: "image", show: "tags" } };
@@ -525,10 +528,15 @@ export const TagField: Story = { args: { item: "image", show: "tags" } };
 export const CollectionsList: Story = { args: { item: "image", show: "collections" } };
 /** A note being written: the field grows with its text. */
 export const NoteWriting: Story = { args: { item: "image", show: "note" } };
-/** Long values: a wrapping title, 60 tags, a 20,000-character note, a 255-character file name. */
-export const LongValues: Story = { args: { item: "long", show: "inspector", scroll: 150 } };
-/** No source link: no Source section; Details names the file. */
+/** Long values, folded: 60 tags, a 20,000-character note, a 255-character file name. */
+export const LongValues: Story = { args: { item: "long", show: "inspector" } };
+/** No source link: no line for one. */
 export const NoSourceLink: Story = { args: { item: "plain", show: "inspector" } };
+/** For the interaction tests: a save with nothing filed yet. */
+export const EditBare: Story = {
+  args: { item: "bare", show: "inspector", palette: BOARD },
+  tags: ["no-snap"],
+};
 /** For the interaction tests: an image, nothing opened. */
 export const Edit: Story = {
   args: { item: "image", show: "inspector", palette: BOARD },

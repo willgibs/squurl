@@ -178,10 +178,11 @@ test("editing follows every text field: a field in Settings, a new collection's 
   await choose(page, "mode.library");
   await cards(page).first().click();
   await page.keyboard.press("Enter");
-  const note = page.getByRole("complementary", { name: "Inspector" }).getByRole("textbox", {
-    name: "Note",
-  });
-  await note.focus();
+  // It has none yet: the offer opens the field, which leaves with nothing in it.
+  const inspector = page.getByRole("complementary", { name: "Inspector" });
+  await inspector.getByRole("button", { name: "Add a Note" }).click();
+  const note = inspector.getByRole("textbox", { name: "Note" });
+  await expect(note).toBeFocused();
   await expect.poll(() => editing(page)).toBe(true);
   await note.evaluate((el) => (el as HTMLElement).blur());
   await expect.poll(() => editing(page)).toBe(false);

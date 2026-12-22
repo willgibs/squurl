@@ -2,5 +2,6 @@
 @import "@squurl/ui/styles.css";
 @import "./grid/grid.css";
 @import "./shell/shell.css";
+@import "./shell/inspector.css";
 @import "./collections/collections.css";
 @import "./palette/palette.css";

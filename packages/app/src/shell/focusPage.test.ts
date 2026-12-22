@@ -67,8 +67,8 @@ describe("pageOf: a note's lines", () => {
   });
 });
 
-describe("pageOf: a link's card", () => {
-  it("gives the site, its letter, the title and the short address", () => {
+describe("pageOf: a link's address", () => {
+  it("gives the short address in its parts, the site first, and its own title", () => {
     const p = pageOf(
       item("url", { title: "Specimens", url: "https://www.example.com/type/specimens?x=1" }),
       true,
@@ -76,35 +76,36 @@ describe("pageOf: a link's card", () => {
     expect(p).toEqual({
       kind: "link",
       url: "https://www.example.com/type/specimens?x=1",
-      site: "example.com",
-      letter: "E",
+      parts: ["example.com", "type", "specimens"],
       title: "Specimens",
-      address: "example.com/type/specimens",
     });
   });
-  it("stands the address as the title once when there is no title", () => {
+  it("has no title when the link has none: the address is all it says", () => {
     const p = pageOf(item("url", { url: "https://example.org/type?ref=feed" }), true);
-    expect(p?.kind === "link" && [p.title, p.address]).toEqual(["example.org/type", null]);
+    expect(p?.kind === "link" && [p.title, p.parts]).toEqual(["", ["example.org", "type"]]);
   });
   it("has no address to open for a record without a url", () => {
     const p = pageOf(item("url", { title: "Old link" }), true);
-    expect(p?.kind === "link" && [p.title, p.url, p.site, p.address]).toEqual([
-      "Old link",
-      null,
-      "",
-      null,
-    ]);
+    expect(p?.kind === "link" && [p.title, p.url, p.parts]).toEqual(["Old link", null, []]);
+    // With no title either, it still says what it is.
+    const bare = pageOf(item("url"), true);
+    expect(bare?.kind === "link" && bare.title).toMatch(/^Link/);
   });
 });
 
-describe("pageOf: a file's panel", () => {
+describe("pageOf: a file's type and name", () => {
   it("keeps a 255-character name whole, with the kind and the size", () => {
     const fileName = `${"n".repeat(251)}.zip`;
     const p = pageOf(
       item("file", { fileName, mime: "application/zip", byteSize: 2_100_000 }),
       true,
     );
-    expect(p).toEqual({ kind: "file", name: fileName, facts: "File · ZIP · 2.1 MB" });
+    expect(p).toEqual({
+      kind: "file",
+      name: fileName,
+      type: "ZIP",
+      facts: "File · ZIP · 2.1 MB",
+    });
   });
   it("says 0 bytes, and leaves out a size it does not know", () => {
     const zero = pageOf(

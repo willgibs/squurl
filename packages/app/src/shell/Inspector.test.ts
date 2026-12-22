@@ -2,7 +2,7 @@ import type { Collection, Item } from "@squurl/api/types";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { Inspector } from "./Inspector.tsx";
+import { Inspector, type InspectorProps } from "./Inspector.tsx";
 import { tagName } from "./labels.ts";
 
 // A name an agent or an import chose: a bidi override, a zero-width space and far too long.
@@ -22,7 +22,7 @@ const item = {
 } as unknown as Item;
 const collections = [{ id: "col_01", name: HOSTILE }] as unknown as Collection[];
 
-const render = (it: Item = item) =>
+const render = (it: Item = item, extra: Partial<InspectorProps> = {}) =>
   renderToStaticMarkup(
     createElement(Inspector, {
       item: it,
@@ -37,7 +37,8 @@ const render = (it: Item = item) =>
         removeFromCollection: async () => {},
         newCollection: () => {},
       },
-      onClose: () => {},
+      shown: true,
+      ...extra,
     }),
   );
 
@@ -74,8 +75,7 @@ describe("tag names", () => {
 describe("the source", () => {
   it("is left out when the item has no source link", () => {
     const html = render({ ...item, fileName: "poster.png" } as Item);
-    expect(html).not.toContain("Source");
-    expect(html).not.toContain("Added in Squurl");
+    expect(html).not.toContain("sq-inspector-source");
   });
 
   it("shows a source title only cleaned, and the host when nothing is left", () => {
@@ -87,21 +87,30 @@ describe("the source", () => {
       ">example.com</a>",
     );
   });
+
+  it("does not repeat the page's title where that already stands as the picture's name", () => {
+    const from = { sourceUrl: "https://example.com/a", sourceTitle: "Notes on type" };
+    const untitled = render({ ...item, ...from } as Item);
+    expect(untitled).toContain('placeholder="Notes on type"');
+    expect(untitled).toContain(">example.com</a>");
+    const titled = render({ ...item, ...from, title: "Harbor poster" } as Item);
+    expect(titled).toContain(">Notes on type</a>");
+  });
 });
 
 describe("a link's address", () => {
   const url = "https://studio.example.com/work/harbour-festival-posters";
   const link = { ...item, kind: "url", url, sourceUrl: url } as Item;
 
-  it("is shown once under Link when the link was saved on its own", () => {
+  it("is shown once when the link was saved on its own", () => {
     const html = render(link);
-    expect(html).toContain("<h3>Link</h3>");
-    expect(html).not.toContain("Source");
     expect(html).not.toContain("Found on");
     const text = html.replace(/<[^>]+>/g, "|");
-    expect(text.split("studio.example.com|/|work|/|harbour-festival-posters").length).toBe(2);
+    expect(text.split("studio.example.com|/||work|/||harbour-festival-posters").length).toBe(2);
     // left to right, the site and each segment isolated
-    expect(html).toMatch(/dir="ltr"[^>]*><bdi>studio\.example\.com<\/bdi>\/<bdi>work<\/bdi>/);
+    expect(html).toMatch(
+      /dir="ltr"[^>]*><bdi>studio\.example\.com<\/bdi>\/<wbr\/><bdi>work<\/bdi>/,
+    );
     expect(html).toContain(`href="${url}"`);
   });
 
@@ -118,10 +127,17 @@ describe("a link's address", () => {
     expect(html).not.toMatch(/[\u202E\u200B]/u);
   });
 
-  it("falls back to Source for a link with no address of its own", () => {
+  it("falls back to the page it came from for a link with no address of its own", () => {
     const html = render({ ...link, url: undefined } as Item);
-    expect(html).toContain("<h3>Source</h3>");
-    expect(html).not.toContain("<h3>Link</h3>");
+    expect(html).toContain(">studio.example.com</a>");
+  });
+
+  it("is left to the stage where a link without a picture shows it large", () => {
+    expect(render(link, { page: "link" })).not.toContain("studio.example.com");
+    const found = { ...link, sourceUrl: "https://journal.example.org/notes" } as Item;
+    const html = render(found, { page: "link" });
+    expect(html).not.toContain("studio.example.com");
+    expect(html).toContain("Found on");
   });
 });
 
@@ -161,7 +177,6 @@ describe("the Inspector names each kind as its card does (lane IN1)", () => {
       height: 600,
     } as Item);
     expect(note).not.toContain("800 × 600");
-    expect(note).not.toContain("<dt>Size</dt>");
     const pdf = render({
       ...plain,
       kind: "file",
@@ -175,10 +190,61 @@ describe("the Inspector names each kind as its card does (lane IN1)", () => {
     expect(pdf).toContain("594 bytes");
   });
 
-  it("shows a note's words once: on its page, not again under Note", () => {
+  it("shows a note's words once: on its page, not again as a note", () => {
     const note = render({ ...plain, kind: "note", note: "Warmer red for the poster" } as Item);
     expect(note).not.toContain("Warmer red for the poster</textarea>");
-    expect(note).not.toContain('id="sq-inspector-note"');
-    expect(render(plain)).toContain('id="sq-inspector-note"');
+    expect(note).not.toContain('aria-label="Add a Note"');
+    expect(render(plain)).toContain('aria-label="Add a Note"');
+  });
+});
+
+describe("nothing is shown for what is empty", () => {
+  const plain = { ...item, tags: [], collectionIds: [] } as unknown as Item;
+
+  it("a new save has its name, what can be added, and its facts", () => {
+    const html = render(plain);
+    for (const part of ["sq-shell-chips", "sq-inspector-note", "sq-inspector-palette", "<h3"])
+      expect(html).not.toContain(part);
+    expect(html).toContain("sq-inspector-offers");
+    expect(html).toContain("Image");
+  });
+
+  it("a page's own name is not repeated: a title is offered instead", () => {
+    const html = render({ ...plain, kind: "note", note: "Warmer red" } as Item, { page: "note" });
+    expect(html).not.toContain('aria-label="Title"');
+    expect(html).toContain('aria-label="Add a Title"');
+    const titled = { ...plain, kind: "note", note: "Warmer red", title: "Spring" } as Item;
+    expect(render(titled, { page: "note" })).toContain('aria-label="Title"');
+  });
+
+  it("a file's name is a fact only while it is not already the title or on the stage", () => {
+    const file = { ...plain, fileName: "harbor-final.png" } as Item;
+    expect(render({ ...file, title: "Harbor" } as Item)).toContain("harbor-final.png</bdi>");
+    expect(render(file)).not.toContain("harbor-final.png</bdi>");
+    expect(render({ ...file, title: "Harbor" } as Item, { page: "file" })).not.toContain(
+      "harbor-final.png</bdi>",
+    );
+    // A missing one is always said.
+    expect(render(file, { fileMissing: true })).toContain("harbor-final.png · missing");
+  });
+
+  it("many tags fold to ten and the count of the rest", () => {
+    const tags = (n: number) =>
+      Array.from({ length: n }, (_, i) => ({ id: `t${i}`, name: `study ${i + 1}` }));
+    const thirty = render({ ...plain, tags: tags(30) } as unknown as Item);
+    expect(thirty).toContain("study 10<");
+    expect(thirty).not.toContain("study 11<");
+    expect(thirty).toContain(">20 More<");
+    expect(thirty).toContain('aria-label="Show All 30 Tags"');
+    expect(render({ ...plain, tags: tags(12) } as unknown as Item)).not.toContain("More<");
+  });
+
+  it("the way out of the Trash shows only in it", () => {
+    const onRestore = async () => {};
+    expect(render(plain, { onRestore })).not.toContain("Restore");
+    const trashedAt = new Date(Date.now() - 86_400_000).toISOString();
+    const html = render({ ...plain, trashedAt } as Item, { onRestore });
+    expect(html).toContain("In the Trash, 29 days left");
+    expect(html).toContain("Restore");
   });
 });

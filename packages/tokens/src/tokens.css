@@ -67,6 +67,8 @@
   --sq-type-palette-input: 400 17px / 24px var(--sq-font-ui);
   --sq-type-title: 600 20px / 24px var(--sq-font-ui);
   --sq-type-title-tracking: -0.2px;
+  --sq-type-label-title:
+    600 17px / 22px var(--sq-font-ui); /* DERIVED: the title on the focused view's label */
   --sq-type-display: 600 28px / 32px var(--sq-font-ui); /* first run only */
   --sq-type-display-tracking: -0.4px;
   --sq-type-key: 500 11px / 16px var(--sq-font-ui); /* key caps (recipes §2) */
@@ -101,6 +103,7 @@
   --sq-search-width: 420px;
   --sq-palette-width: 640px;
   --sq-inspector-width: 368px;
+  --sq-label-width: 264px; /* DERIVED: the Inspector as a label beside the picture */
   --sq-dialog-width: 420px; /* dialog (recipes §14) */
 
   /* Stacking, bottom to top (structural, not visual). The shell is `position: fixed`, its own
@@ -159,6 +162,7 @@
   --sq-lift-hover: -2px;
   --sq-rise-bar: 12px;
   --sq-shift-panel: 16px; /* inspector and sheet slide in from the right (recipes §6) */
+  --sq-rise-line: 6px; /* DERIVED: a line of the focused view's label as it is set */
   --sq-scale-palette-from: 0.98;
   --sq-scale-tick-from: 0.8;
 }
@@ -431,6 +435,7 @@
   --sq-lift-hover: 0px;
   --sq-rise-bar: 0px;
   --sq-shift-panel: 0px;
+  --sq-rise-line: 0px;
   --sq-scale-palette-from: 1;
   --sq-scale-tick-from: 1;
 }
@@ -451,6 +456,7 @@
     --sq-lift-hover: 0px;
     --sq-rise-bar: 0px;
     --sq-shift-panel: 0px;
+    --sq-rise-line: 0px;
     --sq-scale-palette-from: 1;
     --sq-scale-tick-from: 1;
   }

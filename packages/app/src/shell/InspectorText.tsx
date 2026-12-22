@@ -1,5 +1,5 @@
 // The Inspector's "Text in Picture" (round 12, board 2): the text Squurl read in a picture, as
-// recognized, line breaks kept, stopping after five lines with "Show All · n words". Copy puts all
+// recognized, line breaks kept, fading out after five lines, with "Show All · n words". Copy puts all
 // of it on the clipboard. The section appears only once some text has been found (looks pass 2,
 // fault 7): while a picture is being read, with no text, or when reading failed, there is no
 // section, so no line shows and then goes. The text comes from outside: it is shown as text only
@@ -80,9 +80,9 @@ function TextSection({ value, shown }: { value: ImageTextValue; shown: string })
   };
 
   return (
-    <section className="sq-sheet-section">
+    <section className="sq-inspector-text" aria-labelledby={`${textId}-head`}>
       <div className="sq-shell-section-head">
-        <h3>Text in Picture</h3>
+        <h3 id={`${textId}-head`}>Text in Picture</h3>
         <button
           ref={copyButton}
           type="button"
@@ -97,6 +97,31 @@ function TextSection({ value, shown }: { value: ImageTextValue; shown: string })
           Copy
         </button>
       </div>
+      <p
+        ref={text}
+        id={textId}
+        className="sq-shell-image-text"
+        dir="auto"
+        data-stopped={open ? undefined : ""}
+        data-fades={(stops && !open) || undefined}
+      >
+        {shown}
+      </p>
+      {stops ? (
+        <button
+          type="button"
+          className="sq-unbutton sq-shell-text-action"
+          aria-expanded={open}
+          aria-controls={textId}
+          onClick={(e) => {
+            if (e.detail <= 1) setOpen((o) => !o);
+          }}
+          onKeyDown={heldReturn}
+        >
+          {open ? "Show Less" : showAllLabel(words)}
+        </button>
+      ) : null}
+      {languages ? <p className="sq-shell-text-muted">{languages}</p> : null}
       {seen ? null : (
         <div className="sq-shell-once">
           <p>
@@ -119,30 +144,6 @@ function TextSection({ value, shown }: { value: ImageTextValue; shown: string })
           </Tooltip>
         </div>
       )}
-      <p
-        ref={text}
-        id={textId}
-        className="sq-shell-image-text"
-        dir="auto"
-        data-stopped={open ? undefined : ""}
-      >
-        {shown}
-      </p>
-      {stops ? (
-        <button
-          type="button"
-          className="sq-unbutton sq-shell-text-action"
-          aria-expanded={open}
-          aria-controls={textId}
-          onClick={(e) => {
-            if (e.detail <= 1) setOpen((o) => !o);
-          }}
-          onKeyDown={heldReturn}
-        >
-          {open ? "Show Less" : showAllLabel(words)}
-        </button>
-      ) : null}
-      {languages ? <p className="sq-shell-text-muted">{languages}</p> : null}
     </section>
   );
 }

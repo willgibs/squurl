@@ -189,8 +189,8 @@ interface Setup {
   hover?: number;
   /** The item has no still frame: its color stands in. */
   noFrame?: boolean;
-  /** Under 832: the Inspector brought over the picture by its button (round 15, B). */
-  over?: boolean;
+  /** Under 832: the Inspector shown by its button. */
+  toggle?: boolean;
 }
 
 const realPlay = HTMLMediaElement.prototype.play;
@@ -208,8 +208,10 @@ async function drive(setup: Setup): Promise<void> {
   c.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
   await until(() => document.querySelector(".sq-focus-controls"));
   await animationsDone();
-  if (setup.over) {
-    (await until(() => document.querySelector<HTMLElement>(".sq-focus-inspector-button"))).click();
+  if (setup.toggle) {
+    (
+      await until(() => document.querySelector<HTMLElement>(".sq-focus-corner [aria-controls]"))
+    ).click();
     await frame();
     await animationsDone();
   }
@@ -393,25 +395,25 @@ export const CannotPlay: Story = { args: { item: "A damaged reel", show: "failed
 export const CannotPlayNoFrame: Story = {
   args: { item: "A damaged reel", show: "failed", noFrame: true },
 };
-/** The same in the window at its smallest, the Inspector aside: the panel centered on the view. */
+/** The same in the window at its smallest, the Inspector hidden: the panel centered on the view. */
 export const CannotPlaySmall: Story = {
   args: { item: "A damaged reel", show: "failed" },
   tags: ["snap-width-720", "snap-height-500"],
 };
-/** Under 832 the Inspector brought over the picture: the video's capsule ends at its left edge. */
-export const InspectorOver: Story = {
-  args: { item: "Dusk over the bay", show: "playing", over: true },
+/** Under 832 with the Inspector shown: the video beside it, its capsule inside the video. */
+export const InspectorNarrow: Story = {
+  args: { item: "Dusk over the bay", show: "playing", toggle: true },
   tags: ["snap-width-720"],
 };
 
-export const InspectorOver831: Story = {
-  args: { item: "Dusk over the bay", show: "playing", over: true },
+export const InspectorNarrow831: Story = {
+  args: { item: "Dusk over the bay", show: "playing", toggle: true },
   tags: ["snap-width-831"],
 };
 
-/** The panel of a video that cannot be played, centered left of the brought-over Inspector. */
-export const CannotPlayInspectorOver: Story = {
-  args: { item: "A damaged reel", show: "failed", over: true },
+/** The panel of a video that cannot be played, centered beside the Inspector. */
+export const CannotPlayInspectorNarrow: Story = {
+  args: { item: "A damaged reel", show: "failed", toggle: true },
   tags: ["snap-width-720"],
 };
 /** For interaction tests: a video whose bytes fail, open. */

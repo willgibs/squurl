@@ -74,8 +74,9 @@ test("Copy puts all of the text on the clipboard and says so; a double click cop
   page,
 }) => {
   await openStory(page, "app-inspector--edit-text");
-  // Seven lines, stopped at five: Copy still takes them all, line breaks kept.
+  // Seven lines, fading out at five: Copy still takes them all, line breaks kept.
   await expect(text(page)).toHaveAttribute("data-stopped", "");
+  await expect(text(page)).toHaveAttribute("data-fades", "true");
   await copyButton(page).click();
   await expect.poll(() => copied(page)).toEqual([SEVEN]);
   await expect(toast(page, "Copied the text")).toBeVisible();
@@ -147,10 +148,10 @@ test("a line that wraps past five lines is stopped too", async ({ page }) => {
   expect((await text(page).boundingBox())?.height ?? 0).toBeCloseTo(100, 0);
 });
 
-test("the section arrives with analysis.ready, after Note and before Palette", async ({ page }) => {
+test("the section arrives with analysis.ready, after the pictures like it", async ({ page }) => {
   await openStory(page, "app-inspector--edit-text-pending");
   // No line while the picture is read (looks pass 2, fault 7): the section comes with its text.
-  await expect(panel(page).getByRole("heading", { name: "Details" })).toBeVisible();
+  await expect(panel(page).getByRole("region", { name: "Details" })).toBeVisible();
   await expect(section(page)).toHaveCount(0);
   // Nothing is asked while the picture is being read; once, when it has been.
   expect(await reads(page)).toBe(0);
@@ -160,9 +161,15 @@ test("the section arrives with analysis.ready, after Note and before Palette", a
   await page.waitForTimeout(300);
   expect(await reads(page)).toBe(1);
   await expect(panel(page).getByText("Reading the text in this picture…")).toHaveCount(0);
-  await expect
-    .poll(async () => (await panel(page).getByRole("heading").allInnerTexts()).slice(-4))
-    .toEqual(["Note", "Text in Picture", "Palette", "Details"]);
+  // Last but the facts, so it moves nothing above it.
+  const order = await panel(page)
+    .locator(".sq-shell-inspector-body > *")
+    .evaluateAll((els) => els.map((el) => el.className));
+  expect(order.slice(-3)).toEqual([
+    "sq-inspector-palette",
+    "sq-inspector-text",
+    "sq-shell-details",
+  ]);
 });
 
 test("the line said once, closed, stays closed on another item and is stored", async ({ page }) => {

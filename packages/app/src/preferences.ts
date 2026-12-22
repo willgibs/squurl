@@ -15,6 +15,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { APPEARANCES, type Appearance, type HostPreferences } from "./host.ts";
+import type { InspectorChoice } from "./shell/inspectorPlace.ts";
 import { CARD_SIZES, type CardSize, ORDERS } from "./shell/views.ts";
 
 /**
@@ -137,6 +138,15 @@ export const PREFERENCES = {
    * newer build wrote shows the rail and is kept until the person toggles.
    */
   railHidden: entry<boolean>("rail.hidden", bool, false),
+  /**
+   * The focused view's Inspector shown or hidden by hand (⌘I); null while the view's width decides
+   * (shell/inspectorPlace.ts).
+   */
+  inspector: entry<InspectorChoice>(
+    "focus.inspector",
+    (v) => (v === null ? null : oneOf(["shown", "hidden"])(v)),
+    null,
+  ),
   /** The library's order, one choice for every view (the View menu): the contract's `ItemSort`. */
   order: entry<ItemSort>("library.order", oneOf(ORDERS), "newest"),
   /** The line said once over a picture's text (round 12, board 2): true once it was closed. */

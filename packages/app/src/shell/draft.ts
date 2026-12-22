@@ -89,9 +89,10 @@ export function useDraft(
   return { text, set: setText, begin, commit, cancel };
 }
 
-/** A text area that grows with its text, one line at least (the title, the note). */
+/** A text area that grows with its text, one line at least, at whatever width it has. */
 export function useGrow(text: string): (el: HTMLTextAreaElement | null) => void {
   const node = useRef<HTMLTextAreaElement | null>(null);
+  const watch = useRef<ResizeObserver | null>(null);
   const fit = useCallback((el: HTMLTextAreaElement | null) => {
     if (!el) return;
     el.style.height = "auto";
@@ -103,6 +104,16 @@ export function useGrow(text: string): (el: HTMLTextAreaElement | null) => void 
     (el: HTMLTextAreaElement | null) => {
       node.current = el;
       fit(el);
+      watch.current?.disconnect();
+      if (!el || typeof ResizeObserver === "undefined") return;
+      // Its lines break anew as its width changes (the window, the Inspector hidden or shown).
+      let width = el.clientWidth;
+      watch.current = new ResizeObserver(() => {
+        if (el.clientWidth === width) return;
+        width = el.clientWidth;
+        fit(el);
+      });
+      watch.current.observe(el);
     },
     [fit],
   );
