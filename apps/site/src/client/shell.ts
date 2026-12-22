@@ -6,7 +6,7 @@
 //   the window); the pointer leaving, focus leaving, or Escape with nothing open hands it back.
 // - On a phone, a narrow window or a touch screen it never does, so neither the demo page nor the
 //   app bundle is requested; "Send This Page to Your Mac" opens the share sheet.
-// - It marks the chapters whose heading may pin (handoff 6).
+// - It marks the chapters whose heading may pin (docs/design/site.md §6).
 
 import { DEMO_ROOM_QUERY, PHONE_QUERY, READY, RELEASE } from "./protocol.ts";
 

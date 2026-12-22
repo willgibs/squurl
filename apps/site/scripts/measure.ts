@@ -1,7 +1,7 @@
 // Measures the built home page in Chromium: Largest Contentful Paint, Cumulative Layout Shift
 // (through the swap from still to live demo) and gzipped script sizes, unthrottled and with 4x CPU
 // throttling on a fast-4G network profile. Prints the load average beside every number, since the
-// machine is shared. Budget (docs/plan.md section 7): LCP 1.5 s or less.
+// machine is shared. Budget (docs/performance.md): LCP 1.5 s or less.
 //
 //   node scripts/measure.ts [dist] [--runs 3]
 import { readdirSync, readFileSync } from "node:fs";

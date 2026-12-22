@@ -2,7 +2,7 @@
 
 /**
  * Whether the pages follow the system appearance ("system") or are always light ("light").
- * The owner approved the light page; the dark one is an option (docs/design/handoff/site.md).
+ * The page is light; the dark one is built and is an option.
  * Switching is this one line: the build then omits `data-scheme`, declares both color schemes and
  * offers the dark still. The tests cover both values.
  */

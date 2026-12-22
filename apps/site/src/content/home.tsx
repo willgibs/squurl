@@ -1,6 +1,4 @@
-// The home page, round 7's layout as approved (docs/design/handoff/site.md). Every word is design
-// round 19's (R19-1, 8 December): the five chapters as built, their words and fragments saying what
-// 1.0 is.
+// The home page (docs/design/site.md): five chapters, their words and fragments saying what 1.0 is.
 import type { ReactElement, ReactNode } from "react";
 import { CHROME_EXTENSION_HREF, Layout } from "./chrome.tsx";
 import {

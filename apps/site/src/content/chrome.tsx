@@ -1,4 +1,4 @@
-// The nav, footer and frame every content page shares (round 7, handoff sections 1 to 4).
+// The nav, footer and frame every content page shares (docs/design/site.md §1 to §4).
 import type { ReactElement, ReactNode } from "react";
 import { CHROME_STORE_URL, MAKER } from "../site.config.ts";
 import { MenuGlyph, Wordmark } from "./icons.tsx";

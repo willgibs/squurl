@@ -95,11 +95,11 @@ https://squurl.com/privacy
 
 True because: apps/site/src/privacy.html.
 
-## Hand checks for Will, not proven by a script
+## By hand, before the listing goes live
 
-1. The developer account at the Chrome Web Store Developer Dashboard, with its one-time registration fee (his alone).
+1. The developer account at the Chrome Web Store Developer Dashboard, with its one-time registration fee.
 2. The first upload of `squurl-0.9.0-chrome.zip` as a draft, not submitted.
-3. The Item ID from the dashboard (the Package tab shows it) sent to Fable, who starts the lane that writes it into the places of the README section.
+3. The Item ID from the dashboard (the Package tab shows it) written into the places apps/extension/README.md lists under “When the store has given the id”.
 4. The Store listing fields pasted from `apps/extension/store/listing.md`.
 5. The three screenshots and the small tile from `apps/extension/.output/store/`.
 6. The Privacy practices fields from listing.md.

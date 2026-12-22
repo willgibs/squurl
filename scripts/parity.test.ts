@@ -1,4 +1,4 @@
-// `just parity` fails when a done row names a test path that is not in the repository.
+// `just parity` fails when a feature names a test path that is not in the repository.
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -8,37 +8,40 @@ import { afterAll, describe, expect, it } from "vitest";
 const dir = mkdtempSync(join(tmpdir(), "parity-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
-function run(rows: string): ReturnType<typeof spawnSync> {
+function run(features: string): ReturnType<typeof spawnSync> {
   const file = join(dir, `${Math.random().toString(36).slice(2)}.yaml`);
-  writeFileSync(file, `rows:\n${rows}`);
+  writeFileSync(file, `features:\n${features}`);
   return spawnSync("node", ["scripts/parity.mjs", file], { encoding: "utf8" });
 }
 
-const row = (id: string, status: string, test: string): string =>
-  `  - id: ${id}\n    area: a\n    status: ${status}\n    reference: r\n    tests:\n      - ${test}\n`;
+const feature = (id: string, test: string): string =>
+  `  - id: ${id}\n    area: a\n    does: b\n    tests:\n      - ${test}\n`;
 
 describe("parity", () => {
-  it("passes when every done row's tests exist, a file or a folder", () => {
-    const r = run(row("one", "done", "scripts/parity.mjs") + row("two", "done", "scripts/notices"));
+  it("passes when every feature's tests exist, a file or a folder", () => {
+    const r = run(feature("one", "scripts/parity.mjs") + feature("two", "scripts/notices"));
     expect(r.stderr).toBe("");
     expect(r.status).toBe(0);
   });
 
-  it("fails with one line naming the row and the missing path", () => {
-    const r = run(
-      row("one", "done", "scripts/parity.mjs") + row("two", "done", "scripts/nope.test.ts"),
-    );
+  it("fails with one line naming the feature and the missing path", () => {
+    const r = run(feature("one", "scripts/parity.mjs") + feature("two", "scripts/nope.test.ts"));
     expect(r.status).toBe(1);
     expect(r.stderr).toContain("  two: no such test: scripts/nope.test.ts\n");
     expect(r.stderr).not.toContain("one:");
   });
 
-  it("does not check rows that are not done", () => {
-    const r = run(row("one", "in-progress", "scripts/nope.test.ts"));
-    expect(r.status).toBe(0);
+  it("refuses a feature with no tests, and a field it does not know", () => {
+    const r = run(
+      "  - id: one\n    area: a\n    does: b\n    tests: []\n" +
+        "  - id: two\n    area: a\n    does: b\n    status: later\n    tests:\n      - justfile\n",
+    );
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain("  one: has no tests\n");
+    expect(r.stderr).toContain('  two: unknown field "status"\n');
   });
 
-  it("passes on the repository's own rows", () => {
+  it("the repository's own docs/parity.yaml names no missing path", () => {
     expect(() => execFileSync("node", ["scripts/parity.mjs"], { encoding: "utf8" })).not.toThrow();
   });
 });

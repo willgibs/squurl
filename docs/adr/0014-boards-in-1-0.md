@@ -28,7 +28,7 @@ A board's data is the most expensive part to change later: it is saved in librar
 
 ## Consequences
 
-- `docs/parity.yaml` counts 36 rows for 1.0 instead of 32, and 10 wait.
+- `docs/parity.yaml` says of Boards only what is built. What waits is the list above.
 - The store has had `boards` and `board_nodes` since its first version, but as they stand they delete a place with its item, and what a frame holds with the frame. A migration changes both before anything is written there.
 - The frozen copy of the contract is of 1.0.0, so no test holds these shapes yet. They may still be corrected until the first release, which has to freeze them.
 - `not-yet.json` in the conformance suite says which core does not answer a command yet. Its scenarios wait, and the run fails once the core answers and the list still says otherwise.

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# `just bench [report|window|compare]`: measures the plan's budgets (docs/plan.md section 7) on
+# `just bench [report|window|compare]`: measures the budgets (docs/performance.md) on
 # a library it generates in a temporary folder, prints a table and writes bench/latest.json.
 # See README.md beside this script. It fixes nothing it measures.
 #   (none)   no window: size, launch to the grid laid out, searches, memory, first JavaScript,

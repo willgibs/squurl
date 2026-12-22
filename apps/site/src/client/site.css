@@ -1,7 +1,7 @@
 /*
- * squurl.com, content pages: round 7 as approved (docs/design/handoff/site.md). The app's tokens
+ * squurl.com, content pages (docs/design/site.md). The app's tokens
  * first, then the site's own roles on top. System font only; no web fonts are downloaded.
- * Breakpoints: >= 1200 full, 1024-1199, 768-1023 stacked, < 768 phone (handoff 1). Keep 767/768
+ * Breakpoints: >= 1200 full, 1024-1199, 768-1023 stacked, < 768 phone (site.md §1). Keep 767/768
  * in step with PHONE_QUERY in protocol.ts.
  */
 @import "@squurl/tokens/tokens.css";
@@ -117,7 +117,7 @@ summary:focus-visible {
   flex-shrink: 0;
 }
 
-/* ---- Controls (handoff 4) ---- */
+/* ---- Controls (site.md §4) ---- */
 
 .button-primary,
 .button-secondary,
@@ -298,7 +298,7 @@ summary:focus-visible {
   background: var(--sq-fill-control);
 }
 
-/* ---- Hero (handoff 1, 2, 5) ---- */
+/* ---- Hero (site.md §1, §2, §5) ---- */
 
 .hero-text {
   display: flex;
@@ -486,7 +486,7 @@ summary:focus-visible {
     visibility 0s var(--sq-dur-crossfade);
 }
 
-/* ---- Chapters (handoff 1, 6) ---- */
+/* ---- Chapters (site.md §1, §6) ---- */
 
 .chapters {
   display: flex;
@@ -548,7 +548,7 @@ summary:focus-visible {
   text-wrap: pretty;
 }
 
-/* ---- Fragments (handoff 3) ---- */
+/* ---- Fragments (site.md §3) ---- */
 
 .fragment-grid {
   display: grid;
@@ -769,7 +769,7 @@ summary:focus-visible {
   gap: 16px;
 }
 
-/* Ember appears here only as the find field's focus state, as drawn (handoff 8). */
+/* Ember appears here only as the find field's focus state, (site.md §8). */
 .search-field {
   display: flex;
   align-items: center;
@@ -860,8 +860,8 @@ summary:focus-visible {
   align-items: start;
 }
 
-/* STAND-IN threshold: side by side only where the 524 px plate leaves the points room (the
- * handoff draws 1440 only). */
+/* STAND-IN threshold: side by side only where the 524 px plate leaves the points
+ * room. */
 @container (min-width: 820px) {
   .agents {
     grid-template-columns: minmax(0, 1fr) 524px;
@@ -1065,7 +1065,7 @@ summary:focus-visible {
   text-wrap: balance;
 }
 
-/* ---- Closing block and footer (handoff 3) ---- */
+/* ---- Closing block and footer (site.md §3) ---- */
 
 .close {
   margin-top: var(--rhythm);
@@ -1304,7 +1304,7 @@ summary:focus-visible {
     font: 600 15px / 20px var(--sq-font-ui);
   }
 
-  /* Panel grids become one column (handoff 1); the result cards keep their four. */
+  /* Panel grids become one column (site.md §1); the result cards keep their four. */
   .fragment-grid,
   .ways,
   .privacy-panels {

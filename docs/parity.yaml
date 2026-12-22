@@ -1,17 +1,11 @@
-# Parity checklist, derived from Appendix A of docs/plan.md.
-# A row is only "done" when it lists tests. scripts/parity.mjs enforces that.
-# status: planned | in-progress | done | later (later: not in 1.0, outside the count)
-rows:
-  - id: capture.drag-drop
+# What Squurl does, and the tests that hold it. `just parity` fails when a feature has no test or a
+# listed test is not in the repository. `by_hand` is the part no script proves: a person checks it
+# before a release.
+features:
+  - id: capture.drop
     area: capture
-    title: "Drop picture and video files, a link, or a picture dragged out of a browser onto the window to add them; drop files onto a collection to add and file them."
-    reference: "Drag-drop of files, zips, browser images and URLs onto the window, collection cards, a drop dock and canvases"
-    after_1_0:
-      - "zip archives"
-      - "a drop dock"
-    lane: ui
-    status: done
-    note: "Done by tests down to the system's edge (round 17, R17-2 a): DropContentTests read a private pasteboard in the shell's order (files, promised files, picture data with its address, addresses alone); the interaction tests drop files, links and files on a collection's row, card and open grid. Receiving a browser's promised files needs a real drag: a hand check for Will, NOT PROVEN BY A SCRIPT."
+    does: "Drop files, a link or a picture from a browser onto the window to add them. Drop files onto a collection to file them there too."
+    by_hand: "A browser's promised files, in a real drag."
     tests:
       - native/Tests/SquurlShellTests/FileIntakeTests.swift
       - native/Tests/SquurlShellTests/DropContentTests.swift
@@ -22,30 +16,17 @@ rows:
       - apps/workbench/tests/interaction/capture-by-hand.spec.ts
   - id: capture.paste
     area: capture
-    title: "Paste a picture, a picture file or a web address anywhere outside a text field to add it."
-    reference: "Paste image; clipboard-link prompt on window focus with an Open Graph preview"
-    after_1_0:
-      - "a prompt for a link found on the clipboard when the window comes forward"
-      - "a preview of the page behind a link"
-    lane: ui
-    status: done
-    note: 'A pasted picture, a file or one web address (round 17, R17-2 b: saved as a link, "Added a link") is tested. The real pasteboard from a browser is a hand check for Will, NOT PROVEN BY A SCRIPT.'
+    does: "Paste a picture, a picture file or a web address to add it, anywhere but a text field."
     tests:
       - native/Tests/SquurlShellTests/FileIntakeTests.swift
       - apps/mac-ui/src/hosts.test.ts
       - packages/app/src/shell/dropIn.test.ts
       - apps/workbench/tests/interaction/shell.spec.ts
       - apps/workbench/tests/interaction/capture-by-hand.spec.ts
-  - id: capture.save-url
+  - id: capture.link
     area: capture
-    title: "Save a web address from the window, the browser extension, an agent or the command line: it is kept as a link with its address and the page it was found on, and opens in the browser. The extension can also keep a picture of the visible page."
-    reference: "Save URL: load the page hidden, screenshot it, store kind=url; opening later shows a live web view"
-    after_1_0:
-      - "loading a page out of sight and keeping its picture"
-      - "a live page inside the app"
-    lane: core
-    status: done
-    note: "From the window by pasting or dropping an address (capture-by-hand.spec.ts), from the extension's menu and panel, through an agent's add and with squurl add; its address and found-on page are read back (link-address.spec.ts, the real-host run), and Open link asks the host once. The extension's picture of the visible page is taken and read back in real Chromium (real-host.e2e.ts). The default browser coming forward is a hand check, NOT PROVEN BY A SCRIPT."
+    does: "Save a web address from the window, the extension, an agent or the command line. It keeps its address and the page it was found on, and opens in the default browser."
+    by_hand: "The default browser comes forward."
     tests:
       - native/Tests/SquurlStoreTests/BusStoreTests.swift
       - packages/api/conformance/scenarios/13-sync-upsert.yaml
@@ -59,31 +40,31 @@ rows:
       - apps/extension/src/extension.test.ts
       - apps/extension/src/panel.test.ts
       - apps/extension/e2e/real-host.e2e.ts
-  - id: capture.screen-capture
+  - id: capture.mac
     area: capture
-    title: "Screen capture of an area, window or full screen via a global hotkey and menu-bar item; optional drop folder"
-    lane: shell
-    status: later
-    tests: []
-  - id: capture.system-entry
-    area: capture
-    title: "Drop files on the Dock icon, open them with Squurl from Finder, or send them from another app's Services menu."
-    reference: "Dock-icon drops, file associations, a macOS Services item"
-    lane: shell
-    status: done
-    note: "Done by tests down to the system's edge: the Info.plist test checks the document types and the Add to Squurl service, OpenedFilesTests the Services provider and held paths, and smoke-debug.sh sends an open-documents event. A real Dock drop, Open With and the Services menu are hand checks for Will, NOT PROVEN BY A SCRIPT."
+    does: "Drop files on the Dock icon, open them with Squurl from Finder, or send them from another app's Services menu."
+    by_hand: "A real drop on the Dock icon, Open With and the Services menu."
     tests:
       - native/Tests/SquurlShellTests/OpenedFilesTests.swift
       - packages/app/src/shell/opened.test.ts
       - apps/mac-ui/src/hosts.test.ts
       - native/App/scripts/smoke-debug.sh
+  - id: capture.folders
+    area: capture
+    does: "Squurl adds what appears in the folders it is told to watch, and what an iPhone's shortcut leaves in iCloud Drive."
+    by_hand: "The shortcut on a real iPhone."
+    tests:
+      - packages/api/conformance/scenarios/72-watched-folders.yaml
+      - packages/api/conformance/scenarios/73-watched-folders-limit.yaml
+      - packages/api/conformance/scenarios/74-watched-folders-restore.yaml
+      - packages/api/conformance/scenarios/75-iphone-folder.yaml
+      - native/Tests/SquurlCoreTests/FolderWatcherTests.swift
+      - native/Tests/SquurlIPCTests/Service/WatchedFolderTests.swift
+      - packages/data/src/folders.test.ts
+      - apps/workbench/tests/interaction/settings-capture.spec.ts
   - id: capture.duplicates
     area: capture
-    title: "The same file is never added twice: the window says it is already in your library, in the Trash or hidden."
-    reference: "SHA-256 duplicate detection with an 'already in your library' toast"
-    lane: core
-    status: done
-    note: "The core says duplicate, trashed or hidden (scenario 03), and the window's words for one duplicate in the library, in the Trash and hidden are tested (shell.spec.ts, duplicates.spec.ts). Several in one place are counted there; a mix of places is one line of numbers (“Already in Squurl: 2 in your library, 1 in the Trash”), and one drop makes one toast with the duplicates' line under the added line (dropIn.test.ts; two in the Trash, a mix of places and an add beside a duplicate in duplicates.spec.ts)."
+    does: "The same file is never added twice. The window says whether it is in the library, in the Trash or hidden."
     tests:
       - native/Tests/SquurlStoreTests/BusStoreTests.swift
       - packages/api/conformance/scenarios/03-duplicate-add.yaml
@@ -92,14 +73,8 @@ rows:
       - packages/app/src/shell/dropIn.test.ts
   - id: capture.media
     area: capture
-    title: "Every picture gets thumbnails, and every video macOS can read a poster; videos play in the focused view, and a video that cannot be played says so."
-    reference: "Optional image optimization; thumbnails; videos with posters and hover-play"
-    after_1_0:
-      - "optional image optimization"
-      - "videos that play in the grid under the pointer"
-    lane: core
-    status: done
-    note: "Thumbnails, posters and playing a video in the focused view are tested. A video that cannot be played (damaged bytes, or a type the web view refuses) keeps its still frame and says so in one panel with Open in <app> (lane FV1, focus-video.spec.ts and messages.test.ts). Opening a real .avi or .mkv in the built app is a hand check for Will, NOT PROVEN BY A SCRIPT."
+    does: "Pictures get thumbnails, and videos macOS can read get a poster. A video that cannot be played says so."
+    by_hand: "A real .avi or .mkv file."
     tests:
       - native/Tests/SquurlIngestTests/PipelineTests.swift
       - native/Tests/SquurlIngestTests/ProbeTests.swift
@@ -110,32 +85,16 @@ rows:
       - apps/workbench/tests/interaction/focus-video.spec.ts
       - packages/app/src/shell/messages.test.ts
       - apps/workbench/tests/interaction/cards-without-pictures.spec.ts
-  - id: capture.text-tweets
+  - id: capture.samples
     area: capture
-    title: "Text-only tweets stored with metadata and rendered as live cards"
-    lane: core
-    status: later
-    tests: []
-  - id: capture.starter-pack
-    area: capture
-    title: 'An empty library offers "Try the sample library": the samples open in the window, nothing done there is kept, and Leave returns to the person''s own library.'
-    reference: "Starter pack on first run, with keep or start fresh"
-    after_1_0:
-      - "keeping the samples as the start of a library"
-    lane: ui
-    status: done
-    note: "Round 14, R14-2 (lane FL1): an empty All says “Start your library” with three ways in; Try swaps the window to a fresh in-window sample core while the person's library stays open underneath, adds always go to the person's library, and Leave throws the samples away. Tested against a stand-in host and the Mac host's offer; the built app's worker and a real drag are hand checks for Will, NOT PROVEN BY A SCRIPT."
+    does: "An empty library offers a sample one. Nothing done there is kept, and Leave returns to the person's own library."
     tests:
       - apps/workbench/tests/interaction/first-launch.spec.ts
       - packages/app/src/shell/firstLaunch.test.ts
       - apps/mac-ui/src/hosts.test.ts
   - id: organize.collections
     area: organize
-    title: "Collections: create, rename, delete, reorder, color, cover, and one level of nesting made by hand or by an agent; a save can be in many."
-    reference: "Collections: create, rename, delete, reorder, color, cover image, one level of nesting; a save can be in many"
-    lane: core
-    status: done
-    note: "Create, rename, delete, reorder, color, choosing a cover (collections.spec.ts Use as cover; collections.test.ts) and a save in many collections are tested. Nesting by hand is Move into and Top level in a collection's menu, each with Undo (card-menu.spec.ts); an agent's is scenario 08 and collections-review.spec.ts, and the rail shows it one step in (rail-nested.spec.ts)."
+    does: "Create, rename, delete, reorder and color collections, choose a cover, and put one inside another. An item can be in many."
     tests:
       - native/Tests/SquurlStoreTests/BusStoreTests.swift
       - packages/api/conformance/scenarios/08-collections.yaml
@@ -145,22 +104,9 @@ rows:
       - native/Tests/SquurlStoreTests/ReorderTests.swift
       - apps/workbench/tests/interaction/card-menu.spec.ts
       - apps/workbench/tests/interaction/rail-nested.spec.ts
-  - id: organize.featured-crate
-    area: organize
-    title: "Featured collection cards with fanned stacks; crate browse mode; drop dock while dragging; fly-to-collection animation"
-    lane: ui
-    status: later
-    tests: []
   - id: organize.tags
     area: organize
-    title: "Tags: suggestions as you type, tagging a whole selection at once, and a Tags page in Settings to rename and delete them."
-    reference: "Tags: fuzzy autocomplete, merge suggestions for near-duplicates, bulk tagging, a manager"
-    after_1_0:
-      - "matching that forgives typing mistakes"
-      - "suggestions to merge tags that look alike"
-    lane: core
-    status: done
-    note: "Suggestions as you type in the Inspector and the selection bar (inspector.spec.ts, tagPicking.test.ts, selection-tag.spec.ts), a whole selection at once, and the Tags page: every tag with its count, rename and delete with Undo (settings-tags.spec.ts)."
+    does: "Tag one item or a whole selection, with suggestions while typing. Rename and delete tags in Settings."
     tests:
       - native/Tests/SquurlStoreTests/BusStoreTests.swift
       - packages/api/conformance/scenarios/09-tags.yaml
@@ -169,19 +115,9 @@ rows:
       - apps/workbench/tests/interaction/inspector.spec.ts
       - apps/workbench/tests/interaction/settings-tags.spec.ts
       - packages/app/src/shell/tagPicking.test.ts
-  - id: organize.smart-views
+  - id: organize.views
     area: organize
-    title: "Views: All, Inbox (what is in no collection), Hidden and Trash; filter by kind; order by newest or oldest; three card sizes."
-    reference: "Smart views (All, Saved, Unsorted, Hidden, Trash, On this day), filters by type and source, sort, card-size slider"
-    after_1_0:
-      - "Saved (from the Sources extension)"
-      - "On this day"
-      - "a filter by source"
-      - "a slider for the card size"
-      - "order by most viewed"
-    lane: ui
-    status: done
-    note: "All, Inbox, Hidden, Trash, the kind filter, newest and oldest first, and three card sizes are tested (views.spec.ts, trash.spec.ts, dragging.spec.ts for Hidden, preferences.spec.ts). The Order holds Newest first and Oldest first; a stored Most viewed reads as Newest first (views.spec.ts, preferences.test.ts)."
+    does: "All, Inbox, Hidden and Trash. Filter by kind, order by newest or oldest, and choose one of three card sizes."
     tests:
       - packages/api/conformance/scenarios/16-query-filters.yaml
       - packages/api/conformance/scenarios/07-trash-hide.yaml
@@ -190,14 +126,9 @@ rows:
       - apps/workbench/tests/interaction/trash.spec.ts
       - apps/workbench/tests/interaction/dragging.spec.ts
       - apps/workbench/tests/interaction/preferences.spec.ts
-  - id: organize.hide-trash
+  - id: organize.trash
     area: organize
-    title: "Hide from the library; the Trash with Restore, Delete Forever and Empty Trash, and deletion after thirty days."
-    reference: "Hide from library; trash with restore, delete forever, empty, and auto-empty after N days"
-    after_1_0:
-      - "a setting for the number of days"
-    lane: core
-    status: done
+    does: "Hide items, or move them to the Trash: restore them, delete them forever, or let them go after 30 days."
     tests:
       - packages/api/conformance/scenarios/07-trash-hide.yaml
       - packages/api/conformance/scenarios/44-delete-forever.yaml
@@ -215,12 +146,9 @@ rows:
       - apps/workbench/tests/interaction/trash.spec.ts
       - packages/app/src/shell/messages.test.ts
       - packages/data/src/index.test.ts
-  - id: organize.multi-select
+  - id: organize.selection
     area: organize
-    title: "Select many (Cmd-click, Shift-click, a lasso, Select All) and act on them at once; every change but deleting forever can be undone, newest first."
-    reference: "Multi-select (Cmd-click, lasso, select all) with bulk actions; an undo stack"
-    lane: ui
-    status: done
+    does: "Select many with the mouse, the keyboard or a lasso, and act on all of them at once. A change can be undone."
     tests:
       - apps/workbench/tests/interaction/grid.spec.ts
       - packages/app/src/grid/selection.test.ts
@@ -228,55 +156,10 @@ rows:
       - native/Tests/SquurlStoreTests/HistoryTests.swift
       - packages/api/conformance/scenarios/10-undo.yaml
       - packages/api/conformance/scenarios/11-undo-batch.yaml
-      - packages/api/conformance/scenarios/50-activity-who.yaml
-      - packages/api/conformance/scenarios/51-activity-touched.yaml
-      - packages/api/conformance/scenarios/52-activity-sentences.yaml
-      - packages/api/conformance/scenarios/53-activity-no-title.yaml
-      - packages/api/conformance/scenarios/55-activity-who-stays.yaml
-      - packages/api/conformance/scenarios/56-activity-counts-and-names.yaml
-      - native/Tests/SquurlStoreTests/ActivityRecordTests.swift
-      - native/Tests/SquurlCoreTests/ActivityRecordCoreTests.swift
-      - packages/api/conformance/scenarios/60-activity-reads.yaml
-      - packages/api/conformance/scenarios/61-activity-reads-merge.yaml
-      - packages/api/conformance/scenarios/62-activity-reads-no-undo.yaml
-      - packages/api/conformance/scenarios/66-activity-changes-only.yaml
-      - packages/api/conformance/scenarios/68-undone-by.yaml
-      - packages/core-mock/src/reads.test.ts
-      - packages/core-mock/src/sentences.test.ts
-      - native/Tests/SquurlStoreTests/ActivityReadTests.swift
-      - native/Tests/SquurlStoreTests/ActivitySentenceTests.swift
-      - native/Tests/SquurlLinkTests/MCPBinaryTests.swift
-      - native/Tests/SquurlLinkTests/CLIBinaryTests.swift
-  - id: organize.triage
-    area: organize
-    title: "Keyboard triage mode for unsorted items (press 1, 2, 3 to file)"
-    lane: ui
-    status: later
-    tests: []
-  - id: organize.rediscover
-    area: organize
-    title: "Rediscover (Forage): shuffled swipe deck (trash, keep, file) with a recap"
-    lane: ui
-    status: later
-    tests: []
-  - id: organize.libraries
-    area: organize
-    title: "Multiple libraries with a switcher"
-    lane: core
-    status: later
-    tests: []
   - id: view.grid
     area: view
-    title: "A masonry grid that stays smooth at 50,000 saves, with each card in its own color until its picture loads, keyboard focus, selection and a lasso."
-    reference: "Masonry grid: skeletons after a grace period, hover video, source badges, carousel peek, toolbar that rolls away on scroll"
-    after_1_0:
-      - "videos that play under the pointer"
-      - "badges for where a save came from"
-      - "a peek at a save that holds several pictures"
-      - "a toolbar that rolls away on scroll"
-    lane: ui
-    status: done
-    note: "Layout at 50,000, windowing, keyboard focus, selection and the lasso are tested; a card shows its record's color while its picture is held, then the picture over it (held-thumbs.spec.ts). A save without a picture (a note, a link, a file, a video with no frame) shows its own words on the card's ground (cards-without-pictures.spec.ts). The frames themselves at 50,000 are measured by hand with just bench window, NOT PROVEN BY A SCRIPT."
+    does: "A masonry grid laid out for 50,000 items. Each card has its picture's color until the picture loads."
+    by_hand: "Smooth scrolling, with just bench window."
     tests:
       - apps/workbench/tests/interaction/grid.spec.ts
       - apps/workbench/tests/interaction/held-thumbs.spec.ts
@@ -289,14 +172,7 @@ rows:
       - packages/app/src/grid/source.test.ts
   - id: view.focused
     area: view
-    title: "The focused view: a card opens into the whole window; zoom and pan; J and K or the arrows to step; play, seek and mute for video; in a narrow window the Inspector steps aside."
-    reference: "Focused view: card-to-fullscreen morph, zoom, J/K navigation, video seek, eyedropper with a loupe, image strip"
-    after_1_0:
-      - "a color picker with a loupe"
-      - "a strip of neighboring pictures"
-    lane: ui
-    status: done
-    note: "The morph, zoom and pan (focus-closer.spec.ts), J and K and the arrows, and video play, seek and mute (focus-video.spec.ts) are tested. Under 832 the picture has the window and a button or Cmd+I brings the Inspector over it (focus-narrow.spec.ts). A save whose file is missing says so (missing-file.spec.ts); a note opens as a page, a link as a card with Open link, and a file as a panel with Open in and Show in Finder (focus-without-pictures.spec.ts)."
+    does: "Open an item large: zoom and pan, step with J and K or the arrows, and play, seek and mute a video."
     tests:
       - apps/workbench/tests/interaction/grid.spec.ts
       - apps/workbench/tests/interaction/shell.spec.ts
@@ -308,25 +184,15 @@ rows:
       - apps/workbench/tests/interaction/focus-video.spec.ts
   - id: view.quick-look
     area: view
-    title: "Space on a selection opens the Mac's Quick Look, and Space again closes it."
-    reference: "Quick Look on spacebar"
-    lane: shell
-    status: done
-    note: "Space on a selection reaches the host once with the ids and the focused one's place, a second Space closes it, and a change of view closes it (quick-look.spec.ts, with the fake host: the system's panel never opens); the Mac host's messages are tested in hosts.test.ts, a reload clearing the items in NativeCommandTests. The panel itself is a hand check."
+    does: "Space opens the Mac's Quick Look on the selection, and closes it."
+    by_hand: "The Quick Look panel itself."
     tests:
       - native/Tests/SquurlShellTests/NativeCommandTests.swift
       - apps/workbench/tests/interaction/quick-look.spec.ts
       - apps/mac-ui/src/hosts.test.ts
-  - id: view.detail-panel
+  - id: view.inspector
     area: view
-    title: "The Inspector: title, date added, source, palette, tags, collections, a note, the text in the picture, the file's facts and similar saves."
-    reference: "Detail panel: title, dates, source link, palette swatches, tags, collections, boards, notes, file info, similar saves, 3D-tilt thumbnail"
-    after_1_0:
-      - "the boards a save is on"
-      - "a thumbnail that tilts"
-    lane: ui
-    status: done
-    note: "Title, date, source, palette, tags, collections, note, picture text and file facts are tested. Similar (round 14, R14-1 A): the four nearest pictures in the library after Palette, each opening in the focused view, and More like this at the title's right; left out for a save with no picture or no rows."
+    does: "The Inspector shows and edits an item: title, source, tags, collections, note, palette, the text in the picture, similar pictures and the file's details."
     tests:
       - apps/workbench/tests/interaction/shell.spec.ts
       - apps/workbench/tests/interaction/more-like-this.spec.ts
@@ -336,15 +202,10 @@ rows:
       - apps/workbench/tests/interaction/link-address.spec.ts
       - apps/workbench/tests/interaction/host-commands.spec.ts
       - packages/app/src/shell/details.test.ts
-  - id: view.find-similar
+  - id: view.similar
     area: view
-    title: "More like this: the saves whose pictures look most like one, found on this Mac, for a person in the window and for agents and the command line; it says so while pictures are still being read."
-    reference: "Find similar by embedding, falling back to palette distance"
-    after_1_0:
-      - "falling back to the palette when a picture has not been read"
-    lane: intelligence
-    status: done
-    note: "items.similar answers on both cores, for agents as find_similar and on the command line as squurl similar, and says when pictures are still being read (SimilarToolTests, CLITests). In the window (round 14, R14-1 A): More like this in the card's menu and the Inspector gives a search with a Like chip, the 50 nearest first, Show 50 more up to 200, Most alike in the View menu's Order, every other chip narrowing it, and the line while pictures are still being read. Whether the first ten look alike on a real library is a hand check for Will, NOT PROVEN BY A SCRIPT."
+    does: "More Like This finds the pictures that look most like one, for a person, an agent and the command line."
+    by_hand: "Whether the first ten look alike in a real library."
     tests:
       - apps/workbench/tests/interaction/more-like-this.spec.ts
       - packages/data/src/similar.test.ts
@@ -356,15 +217,10 @@ rows:
       - native/Tests/SquurlIntelligenceTests/VectorMeasureTests.swift
       - native/Tests/SquurlMCPTests/SimilarToolTests.swift
       - native/Tests/SquurlLinkTests/CLITests.swift
-  - id: view.context-menu
+  - id: view.menu
     area: view
-    title: "A card's menu: open, Quick Look, copy the picture, copy its link, share, show in Finder, open in the Mac's default app, more like this, collections, cover, rename, hide, move to the Trash; in the Trash, restore and delete forever."
-    reference: "Context menu: copy, download, rename, collections, cover, hide, delete, restore, share sheet, open in Preview, reveal in Finder"
-    after_1_0:
-      - "save a copy elsewhere"
-    lane: shell
-    status: done
-    note: "Round 17, R17-3 A: Open, Quick Look, Copy (the original; one picture with its image data), Copy link address, Share…, Show in Finder (several in one window), Open in <the default app>, Add to collection as a submenu with checks, Remove from, Use as cover, Rename…, Hide or Unhide and Move to Trash, for one picture or video, one link, post or note, and several; in the Trash, Open, Restore and Delete Forever. Cmd+C copies the selection's files. More like this, in its own group after Open and Quick Look, for one save with a picture (lane ML1). Pasting into another app, the share picker, Finder and the default app opening are hand checks for Will, NOT PROVEN BY A SCRIPT."
+    does: "A card's menu opens, copies, shares, files, hides and deletes one item or many, and shows it in Finder."
+    by_hand: "Pasting into another app, the share picker and Finder."
     tests:
       - apps/workbench/tests/interaction/card-menu.spec.ts
       - apps/workbench/tests/interaction/collections.spec.ts
@@ -376,62 +232,16 @@ rows:
       - native/Tests/SquurlShellTests/FileCommandTests.swift
   - id: view.drag-out
     area: view
-    title: "Drag saves out of the window into Finder or another app: pictures and files as their originals, links as addresses, notes as text."
-    reference: "Drag out of the app as a native file"
-    lane: shell
-    status: done
-    note: "Handed to the system 24 px past the window's edge (lane DO1). No script begins a drag session: the drop in Finder, a design tool and a browser, a return over the window, Escape and the look of the hand-off are a hand check for Will."
+    does: "Drag items out to Finder or another app: files as their originals, links as addresses, notes as text."
+    by_hand: "The drop itself, in Finder and in another app."
     tests:
       - apps/workbench/tests/interaction/drag-out.spec.ts
       - packages/app/src/grid/drop.test.ts
       - native/Tests/SquurlShellTests/DragOutTests.swift
       - native/Tests/SquurlShellTests/DragPictureTests.swift
-  - id: search.view-chips
+  - id: search.words
     area: search
-    title: "Search with conditions as chips: tags, a collection, kinds, when a save was added (a preset or chosen dates), untagged, a color; recent searches; the view filters in place."
-    reference: "Search with filter chips (tag, collection, color, author, date presets, untagged only) and recent searches, filtering in place"
-    after_1_0:
-      - "a condition for an author"
-    lane: ui
-    status: done
-    note: "Tag, collection, kind, preset and chosen dates, untagged, a color (CO1: the Color chip and its popover, color-chip.spec.ts), recent searches and filtering in place are tested."
-    tests:
-      - apps/workbench/tests/interaction/shell.spec.ts
-      - apps/workbench/tests/interaction/color-chip.spec.ts
-      - apps/workbench/tests/interaction/palette.spec.ts
-      - packages/api/conformance/scenarios/57-filter-conditions.yaml
-      - packages/api/conformance/scenarios/70-filter-batch.yaml
-      - packages/core-mock/src/filter-batch.test.ts
-      - native/Tests/SquurlCoreTests/FilterBatchCoreTests.swift
-      - native/Tests/SquurlMCPTests/SearchConditionsTests.swift
-      - native/Tests/SquurlLinkTests/CLISearchConditionsTests.swift
-      - apps/workbench/tests/interaction/search-chips.spec.ts
-      - apps/workbench/tests/interaction/search-dates.spec.ts
-      - packages/data/src/conditions.test.ts
-  - id: search.syntax
-    area: search
-    title: "Typed forms become the same chips: tag:, in:, kind:, added:, untagged and color:."
-    reference: "Query syntax: tag:, from:@handle, collection:, color:, is:untagged, is:hidden, before:, after:"
-    after_1_0:
-      - "from:@handle"
-      - "is:hidden"
-      - "before: and after:"
-    lane: core
-    status: done
-    note: "tag:, in:, kind:, added:, untagged and color: (six hex digits, CO1) turn into chips (conditions.test.ts, search-chips.spec.ts, color-chip.spec.ts)."
-    tests:
-      - packages/data/src/conditions.test.ts
-      - apps/workbench/tests/interaction/search-chips.spec.ts
-      - apps/workbench/tests/interaction/color-chip.spec.ts
-  - id: search.full-text
-    area: search
-    title: "Words find saves by title, note, source, file name, tags, the text in the picture and what the picture shows, in every script; a card found only by the text in its picture quotes it, and an agent is told why each save matched."
-    reference: "Full-text search over title, on-image text and tweet text"
-    after_1_0:
-      - "the text of tweets"
-    lane: core
-    status: done
-    note: "All seven are found by both cores, with the fields that matched told to every client (scenarios 39, 43, 58, 59, 71), and in every script (SearchScriptsTests, text-search.test.ts). In the window only a match in the picture's text alone has a caption (search-palette.spec.ts, matches.test.ts); a card found only by what its picture shows does not say so."
+    does: "Words find items by title, note, source, file name, tags, the text in a picture and what it shows, in every script."
     tests:
       - packages/api/conformance/scenarios/16-query-filters.yaml
       - packages/api/conformance/scenarios/39-text-search.yaml
@@ -452,13 +262,32 @@ rows:
       - native/Tests/SquurlStoreTests/SearchScriptsTests.swift
       - apps/workbench/tests/interaction/search-palette.spec.ts
       - packages/data/src/matches.test.ts
+  - id: search.conditions
+    area: search
+    does: "Narrow a search by tag, collection, kind, date, color or no tags. Each condition is a chip, and recent searches are kept."
+    tests:
+      - apps/workbench/tests/interaction/shell.spec.ts
+      - apps/workbench/tests/interaction/color-chip.spec.ts
+      - apps/workbench/tests/interaction/palette.spec.ts
+      - packages/api/conformance/scenarios/57-filter-conditions.yaml
+      - packages/api/conformance/scenarios/70-filter-batch.yaml
+      - packages/core-mock/src/filter-batch.test.ts
+      - native/Tests/SquurlCoreTests/FilterBatchCoreTests.swift
+      - native/Tests/SquurlMCPTests/SearchConditionsTests.swift
+      - native/Tests/SquurlLinkTests/CLISearchConditionsTests.swift
+      - apps/workbench/tests/interaction/search-chips.spec.ts
+      - apps/workbench/tests/interaction/search-dates.spec.ts
+      - packages/data/src/conditions.test.ts
+  - id: search.typed
+    area: search
+    does: "Typed forms become the same chips: tag:, in:, kind:, added:, untagged and color:."
+    tests:
+      - packages/data/src/conditions.test.ts
+      - apps/workbench/tests/interaction/search-chips.spec.ts
+      - apps/workbench/tests/interaction/color-chip.spec.ts
   - id: search.color
     area: search
-    title: "Pick a color and find the saves that hold it, the closest match first."
-    reference: "Color search by Delta-E in LAB against stored palettes"
-    lane: core
-    status: done
-    note: "Palettes are stored in Lab (ColourTests). ItemFilter.color, the order nearest_color and library.colors in the contract, the mock and agents (scenarios 76 to 78, color.test.ts, ColorToolsTests); the window's Color chip, its popover and Closest color (CO1, color-chip.spec.ts)."
+    does: "Pick a color and find the pictures that hold it, the closest first."
     tests:
       - native/Tests/SquurlIngestTests/ColourTests.swift
       - packages/api/conformance/scenarios/76-color-condition.yaml
@@ -467,87 +296,46 @@ rows:
       - packages/core-mock/src/color.test.ts
       - native/Tests/SquurlMCPTests/ColorToolsTests.swift
       - apps/workbench/tests/interaction/color-chip.spec.ts
-  - id: search.semantic
+  - id: search.palette
     area: search
-    title: "Semantic search by embeddings"
-    lane: intelligence
-    status: later
-    tests: []
-  - id: search.command-palette
-    area: search
-    title: "The command palette (Cmd+K) finds saves, collections, tags and commands, and takes the same conditions as the search."
-    reference: "Command palette (Cmd+K) over saves, collections, tags, boards and commands"
-    after_1_0:
-      - "boards"
-    lane: ui
-    status: done
-    note: "Saves, collections, tags, commands and the same conditions (chips carried over, typed forms, the caption) are tested."
+    does: "The palette (Command-K) finds items, collections, tags and commands."
     tests:
       - apps/workbench/tests/interaction/palette.spec.ts
       - packages/app/src/palette/registry.test.ts
       - packages/data/src/palette.test.ts
       - apps/workbench/tests/interaction/search-palette.spec.ts
-  - id: boards.list
+  - id: boards.contract
     area: boards
-    title: "Boards: a sorted list with covers drawn from the boards themselves; a new board from a selection, a collection or nothing; the Trash keeps one for 30 days (Cmd+3, Shift+Cmd+N)."
-    reference: "Boards list with canvas previews and sorting"
-    lane: canvas
-    status: planned
-    note: "In 1.0 since docs/adr/0014-boards-in-1-0.md. The contract is there; the cores and the interface are not."
-    tests: []
-  - id: boards.tools
-    area: boards
-    title: "On a board: any item, words in three faces and four sizes, a color, an arrow and a named frame; the library opens beside it, and what is dropped or pasted on it is saved to the library first."
-    reference: "Tools: select, text (sans, serif, mono), sticky notes, frames, shapes, lines, arrows, elbow arrows, image library drawer"
-    after_1_0:
-      - "shapes"
-      - "elbow arrows, and arrows that follow what they point at"
-      - "a pencil"
-      - "a board's own background"
-    lane: canvas
-    status: planned
-    note: "No sticky notes: words sit on the board itself."
+    does: "Not in the app yet, and coming in 1.0: a board holds items, words, colors, arrows and frames, and lays them out in even rows, columns or a grid. The API and the mock core have it."
     tests:
-      - apps/workbench/tests/interaction/canvas.spec.ts
-      - packages/canvas/src/edit.test.ts
-      - packages/canvas/src/ops.test.ts
-      - packages/canvas/src/history.test.ts
-  - id: boards.arrange
-    area: boards
-    title: "Edges, centers and equal gaps snap; Tidy Up lays out even rows, columns or a grid; align, order, crop and duplicate."
-    reference: "Align, distribute, group, z-order, lock, snap lines"
-    after_1_0:
-      - "groups"
-      - "locks"
-      - "rotation"
-    lane: canvas
-    status: planned
-    tests:
-      - packages/canvas/src/edit.test.ts
       - packages/api/src/board-layout.test.ts
-  - id: boards.export
-    area: boards
-    title: "A board or one of its frames leaves as a PNG, 1 to 3 times its size, light, dark or without a background: saved, copied or dragged out."
-    reference: "PNG export; animated GIF moodboard export"
-    after_1_0:
-      - "a moving picture"
-      - "PDF"
-    lane: canvas
-    status: planned
-    tests: []
-  - id: ai.per-save
-    area: ai
-    title: "Each save is read on this Mac, with nothing sent anywhere: its text, its colors, what it shows and what it looks like; a note at the rail's foot while the library is being read."
-    reference: "Per-save title, description and on-image text; embeddings; auto-tag; image prompt; reindex with progress (on-device)"
-    after_1_0:
-      - "titles and descriptions written by a model"
-      - "tags the app adds by itself"
-      - "image prompts"
-      - "reading a library again on demand"
-      - "the list of what a picture shows, in the window (it is searched, not shown)"
-    lane: intelligence
-    status: done
-    note: "Text, colors, a vector and labels (what a picture shows) are read on this Mac and tested; OnThisMacTests holds that the module that reads pictures names nothing that reaches the network. Pictures read before labels were kept get theirs once, in the background (AnalysisQueueTests). The note at the rail's foot: reading.spec.ts."
+      - packages/api/conformance/scenarios/81-boards-create-list-get.yaml
+      - packages/api/conformance/scenarios/82-board-ops.yaml
+      - packages/api/conformance/scenarios/83-board-op-refusals.yaml
+      - packages/api/conformance/scenarios/84-board-order-and-frames.yaml
+      - packages/api/conformance/scenarios/85-board-two-clients.yaml
+      - packages/api/conformance/scenarios/86-board-undo.yaml
+      - packages/api/conformance/scenarios/87-board-undo-create.yaml
+      - packages/api/conformance/scenarios/88-board-trashed-item.yaml
+      - packages/api/conformance/scenarios/89-board-item-deleted-forever.yaml
+      - packages/api/conformance/scenarios/90-board-trash.yaml
+      - packages/api/conformance/scenarios/91-board-limits.yaml
+      - packages/api/conformance/scenarios/92-board-scopes.yaml
+      - packages/api/conformance/scenarios/93-board-layouts.yaml
+      - packages/api/conformance/scenarios/94-board-changed.yaml
+      - packages/api/conformance/scenarios/95-board-activity.yaml
+      - packages/api/conformance/scenarios/96-board-picture.yaml
+      - packages/api/conformance/scenarios/97-board-undo-and-what-is-gone.yaml
+      - packages/api/conformance/scenarios/98-board-cores-agree.yaml
+      - packages/api/conformance/scenarios/99-board-links.yaml
+      - packages/core-mock/src/sample/boards.test.ts
+      - packages/canvas/src/edit.test.ts
+      - packages/canvas/src/geometry.test.ts
+      - packages/canvas/src/history.test.ts
+      - apps/workbench/tests/interaction/canvas.spec.ts
+  - id: reading.pictures
+    area: reading
+    does: "Squurl reads each picture on this Mac: its text, its colors, what it shows and what it looks like."
     tests:
       - packages/api/conformance/scenarios/41-picture-analysis.yaml
       - packages/api/conformance/scenarios/42-image-text-cut.yaml
@@ -567,24 +355,68 @@ rows:
       - apps/workbench/tests/interaction/reading.spec.ts
       - native/Tests/SquurlIntelligenceTests/OnThisMacTests.swift
       - native/Tests/SquurlIngestTests/ColourTests.swift
-  - id: ai.variations
-    area: ai
-    title: "Generate variations (advertised but not shipped by the reference; agents supply it through MCP)"
-    lane: intelligence
-    status: later
-    tests: []
-  - id: system.settings
-    area: system
-    title: "Settings: General (appearance, the library's place and size, what is kept for how long, updates), Capture (folders Squurl watches, the iPhone), Browser, Tags, Agents, Activity and About."
-    reference: "Settings: appearance, libraries, tags, capture shortcut and drop folder, sync toggles, update channel, storage, data, about"
-    after_1_0:
-      - "several libraries"
-      - "a capture shortcut"
-      - "switches for the Sources extension"
-      - "export and wipe"
-    lane: ui
-    status: done
-    note: "Every page the sentence names exists and is tested, one spec file each (About in settings-about.spec.ts, Agents in settings.spec.ts and agents-narrow.spec.ts, Activity in activity.spec.ts); what is kept for 30 days is settings-kept.spec.ts. The watched folders and the iPhone's folder run in both cores (scenarios 72 to 75, FolderWatcherTests)."
+  - id: agents.permission
+    area: agents
+    does: "Agents are off until turned on. Each app asks once, and a person chooses Read, Add or Organize, and can pause or remove it."
+    tests:
+      - apps/workbench/tests/interaction/pairing.spec.ts
+      - apps/workbench/tests/interaction/settings.spec.ts
+      - packages/data/src/pairing.test.ts
+      - packages/api/conformance/scenarios/22-clients.yaml
+      - packages/api/conformance/scenarios/30-pairing-events.yaml
+      - packages/api/conformance/scenarios/31-clients-pause-remove-reset.yaml
+      - packages/api/conformance/scenarios/34-revoked-label.yaml
+      - native/Tests/SquurlIPCTests/Service/PairingTests.swift
+      - native/Tests/SquurlIPCTests/Service/IdentityTests.swift
+      - native/Tests/SquurlIPCTests/Service/JoinTests.swift
+  - id: agents.mcp
+    area: agents
+    does: "An agent app searches, looks, adds and organizes through the built-in MCP server."
+    by_hand: "A real agent app, set up from Settings."
+    tests:
+      - native/Tests/SquurlMCPTests/EndToEndTests.swift
+      - native/Tests/SquurlMCPTests/FrozenToolsTests.swift
+      - native/Tests/SquurlLinkTests/MCPBinaryTests.swift
+      - native/Tests/SquurlLinkTests/AgentCollectionsBinaryTests.swift
+  - id: agents.activity
+    area: agents
+    does: "Activity lists what agents and the command line searched, looked at and changed, for 30 days. One change or a whole session can be undone."
+    tests:
+      - apps/workbench/tests/interaction/activity.spec.ts
+      - apps/workbench/tests/interaction/activity-reads.spec.ts
+      - apps/workbench/tests/interaction/agents-at-work.spec.ts
+      - packages/data/src/activity.test.ts
+      - packages/api/conformance/scenarios/11-undo-batch.yaml
+      - packages/api/conformance/scenarios/50-activity-who.yaml
+      - packages/api/conformance/scenarios/51-activity-touched.yaml
+      - packages/api/conformance/scenarios/52-activity-sentences.yaml
+      - packages/api/conformance/scenarios/53-activity-no-title.yaml
+      - packages/api/conformance/scenarios/55-activity-who-stays.yaml
+      - packages/api/conformance/scenarios/56-activity-counts-and-names.yaml
+      - native/Tests/SquurlStoreTests/ActivityRecordTests.swift
+      - native/Tests/SquurlCoreTests/ActivityRecordCoreTests.swift
+      - packages/api/conformance/scenarios/60-activity-reads.yaml
+      - packages/api/conformance/scenarios/61-activity-reads-merge.yaml
+      - packages/api/conformance/scenarios/62-activity-reads-no-undo.yaml
+      - packages/api/conformance/scenarios/66-activity-changes-only.yaml
+      - packages/api/conformance/scenarios/68-undone-by.yaml
+      - packages/core-mock/src/reads.test.ts
+      - packages/core-mock/src/sentences.test.ts
+      - native/Tests/SquurlStoreTests/ActivityReadTests.swift
+      - native/Tests/SquurlStoreTests/ActivitySentenceTests.swift
+      - native/Tests/SquurlLinkTests/MCPBinaryTests.swift
+      - native/Tests/SquurlLinkTests/CLIBinaryTests.swift
+  - id: cli.squurl
+    area: command line
+    does: "squurl searches, adds, tags and undoes from Terminal and scripts, once a person allows it."
+    tests:
+      - native/Tests/SquurlLinkTests/CLITests.swift
+      - native/Tests/SquurlLinkTests/CLIBinaryTests.swift
+      - native/Tests/SquurlLinkTests/CLIEndToEndTests.swift
+      - native/Tests/SquurlLinkTests/FrozenCommandLineTests.swift
+  - id: app.settings
+    area: app
+    does: "Settings has General, Capture, Browser, Tags, Agents, Activity and About."
     tests:
       - apps/workbench/tests/interaction/settings.spec.ts
       - packages/api/conformance/scenarios/63-app-info.yaml
@@ -606,15 +438,9 @@ rows:
       - packages/api/conformance/scenarios/72-watched-folders.yaml
       - packages/api/conformance/scenarios/75-iphone-folder.yaml
       - native/Tests/SquurlCoreTests/FolderWatcherTests.swift
-  - id: system.snapshots
-    area: system
-    title: "Squurl copies the library's index every day (seven daily and four weekly copies are kept), checks the library for damage, and offers the newest copy when the library cannot be opened."
-    reference: "Daily snapshots; zip export; integrity check on launch"
-    after_1_0:
-      - "exporting the library as a zip"
-    lane: core
-    status: done
-    note: "Daily copies with seven daily and four weekly kept, and the integrity check, are tested (SnapshotTests, HardeningTests); only a whole, checked copy counts and a restore cut short leaves one library whole (CopySafetyTests); the copy is taken in the background once the library is open and while the app runs (DailySnapshotCoreTests, LibraryCopiesTests), and a library that cannot be opened is offered the newest good copy (LibraryCopiesTests, library-copy.spec.ts)."
+  - id: app.copies
+    area: app
+    does: "Squurl copies the library's database once a day, checks it for damage, and offers the newest good copy when it cannot be opened."
     tests:
       - native/Tests/SquurlStoreTests/SnapshotTests.swift
       - native/Tests/SquurlStoreTests/CopySafetyTests.swift
@@ -622,16 +448,10 @@ rows:
       - native/Tests/SquurlShellTests/LibraryCopiesTests.swift
       - native/Tests/SquurlCoreTests/DailySnapshotCoreTests.swift
       - apps/workbench/tests/interaction/library-copy.spec.ts
-  - id: system.chrome
-    area: system
-    title: "One running copy that remembers its window; a first launch that offers the sample library; a toast with Undo; What's new; updates checked once a day; an app icon and a complete menu bar."
-    reference: "Native toast window with undo; sounds; What's New; onboarding; window-state restore; logs; single instance; auto-update"
-    after_1_0:
-      - "sounds"
-      - "a toast in a window of its own"
-    lane: shell
-    status: done
-    note: "One running copy and window restore (SingleInstanceTests, WindowPlacementTests); the first launch and its samples (first-launch.spec.ts); the toast with Undo; What's new in About and after an update, and the update's note and switch (updates.spec.ts); the daily check, its install on quit and one whole update on 127.0.0.1 (UpdatesTests, just update-test); the icon in both built apps (just smoke); and every menu item with its key (MainMenuTests, menu-bar.spec.ts). An update from a published feed has never happened: nothing is released yet."
+  - id: app.window
+    area: app
+    does: "One copy runs and remembers its window. It has a complete menu bar, says what is new, and updates itself."
+    by_hand: "An update from the published feed."
     tests:
       - apps/workbench/tests/interaction/shell.spec.ts
       - native/Tests/SquurlShellTests/SingleInstanceTests.swift
@@ -643,18 +463,9 @@ rows:
       - apps/workbench/tests/interaction/first-launch.spec.ts
       - apps/workbench/tests/interaction/updates.spec.ts
       - apps/workbench/tests/interaction/menu-bar.spec.ts
-  - id: keyboard.shortcuts
-    area: keyboard
-    title: "The keyboard: Cmd+K, Cmd+F, Cmd+1 and Cmd+2, Cmd+N, Cmd+comma, Cmd+V, Cmd+A, Delete, J and K, Escape and Space."
-    reference: "Keyboard map: Cmd+K, Cmd+F, Cmd+1/2/3, Cmd+N, Cmd+Shift+N, Cmd+Shift+S, Cmd+Shift+R, Cmd+, Cmd+V, Cmd+A, Delete, J/K, Esc, Space, canvas tool keys"
-    after_1_0:
-      - "Cmd+Shift+N (a new library)"
-      - "Cmd+Shift+S (capture)"
-      - "Cmd+Shift+R (Rediscover)"
-      - "the canvas tool keys"
-    lane: ui
-    status: done
-    note: "Cmd+K, Cmd+F, Cmd+1 and 2, Cmd+N, Cmd+comma, Cmd+V, Cmd+A, Delete, J and K, Escape and Space are tested (Space in quick-look.spec.ts)."
+  - id: app.keyboard
+    area: app
+    does: "Everything common has a key: Command-K, F, N, V, A, 1, 2 and comma, Delete, J, K, Escape and Space."
     tests:
       - apps/workbench/tests/interaction/shell.spec.ts
       - apps/workbench/tests/interaction/palette.spec.ts
@@ -664,10 +475,7 @@ rows:
       - apps/workbench/tests/interaction/quick-look.spec.ts
   - id: extension.save
     area: extension
-    title: "Right-click to save any image, link or page, keeping where it came from and the page's title."
-    reference: "Right-click Save on any image, keeping the source URL and page title"
-    lane: extension
-    status: done
+    does: "Right-click a picture, a link or a page in Chrome to save it, with the page it came from."
     tests:
       - apps/extension/src/extension.test.ts
       - apps/extension/e2e/native-host.e2e.ts
@@ -681,38 +489,16 @@ rows:
       - native/Tests/SquurlIPCTests/Service/BrowserSwitchTests.swift
   - id: extension.panel
     area: extension
-    title: "The toolbar button's panel: save this page, keep a picture of the visible page, show the last save in Squurl, open Squurl, the connection's state and how many saves wait."
-    reference: "Injected shadow-DOM panel: capture visible page, capture area, save URL, open the app, connection status"
-    after_1_0:
-      - "a panel inside the page"
-      - "capturing an area"
-    lane: extension
-    status: done
-    note: "The panel's Save this page, Keep the visible page, Show in Squurl, Open Squurl, the connection's state and the count of saves waiting are tested (panel.test.ts, popup.test.ts, the popup and real-host end-to-end runs, ShowOpenTests)."
+    does: "The toolbar button's panel saves the page or a picture of what it shows, and shows the last thing saved in Squurl."
     tests:
       - apps/extension/src/popup.test.ts
       - apps/extension/src/panel.test.ts
       - apps/extension/e2e/popup.e2e.ts
       - apps/extension/e2e/real-host.e2e.ts
       - native/Tests/SquurlNativeHostTests/ShowOpenTests.swift
-  - id: extension.x-sync
-    area: extension
-    title: "X bookmark sync (optional sources extension, opt-in and visible)"
-    lane: extension
-    status: later
-    tests: []
-  - id: extension.instagram-cosmos
-    area: extension
-    title: "Instagram saved-post and Cosmos sync (optional sources extension)"
-    lane: extension
-    status: later
-    tests: []
   - id: extension.bridge
     area: extension
-    title: "The browser talks to Squurl through a native host on this Mac, and a save made while the app is closed waits in the Inbox until it opens."
-    reference: "Bridge: Chrome native messaging to the native host, spooling to the Inbox when the app is closed"
-    lane: core
-    status: done
+    does: "Chrome reaches Squurl through a native host on this Mac. What is saved while Squurl is closed waits until it opens."
     tests:
       - apps/extension/e2e/native-host.e2e.ts
       - apps/extension/e2e/real-host.e2e.ts

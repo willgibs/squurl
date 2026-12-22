@@ -4,7 +4,7 @@
 
 ## `just bench`
 
-Measures the budgets of docs/plan.md section 7 in the Release app, on a library it generates in
+Measures the budgets of `docs/performance.md` in the Release app, on a library it generates in
 a temporary folder, and writes the table to the terminal and to `bench/latest.json` (not
 committed: the numbers depend on the Mac and its load). It fixes nothing; a missed budget is a
 finding. It is not part of `just verify`, and it runs under `scripts/slot`.
@@ -44,7 +44,7 @@ finding. It is not part of `just verify`, and it runs under `scripts/slot`.
 - `just bench clicks`: how fast the interface answers the common actions (open, step through
   and close the focused view, a card's menu, the palette and a word typed in it, a collection,
   the Inspector, a shift-click selection, Settings), against the budgets in
-  `apps/workbench/tests/bench/judge.ts` (the plan's table). It builds the workbench and runs
+  `apps/workbench/tests/bench/judge.ts` (the budgets of `docs/performance.md`). It builds the workbench and runs
   `tests/bench/clicks.spec.ts` in Playwright's headless WebKit, on the story App/Bench: the mock
   core with 10,000 items, colour placeholders, a 1280 by 800 page (800 by 800 for the Inspector,
   which comes over the picture only under 832). Each time runs from the input event's own
@@ -61,5 +61,3 @@ by us), filled by `squurl-bench fill`, which adds each picture through the real 
 for its thumbnails and writes its analysis row directly, because Vision on 50,000 pictures takes
 hours. The searches come from a command-line client made as Settings makes one, paced under the
 command line's rate limit so that no request waits for it.
-
-Comparing one run with an earlier one (the plan's "a regression over 10% fails") comes after 1.0.

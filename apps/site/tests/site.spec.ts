@@ -394,7 +394,7 @@ for (const [width, margin, columns] of [
   [1100, 48, 2],
   [800, 40, 1],
 ] as const) {
-  test(`at ${width} the window and chapters follow the handoff`, async ({ browser }) => {
+  test(`at ${width} the window and chapters follow docs/design/site.md`, async ({ browser }) => {
     const context = await browser.newContext({ viewport: { width, height: 900 } });
     const page = await context.newPage();
     await page.goto("/");

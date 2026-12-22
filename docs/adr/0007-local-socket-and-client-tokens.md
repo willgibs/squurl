@@ -20,5 +20,5 @@ The CLI, the MCP shim and the Chrome native host all need to reach the running a
 
 - Revoke deletes one file and closes sessions; nothing in third-party configs needs rewriting.
 - Switching library drops socket sessions; pairings survive.
-- Proposed for 0.2, answered by the app-level service: `clients.*`, a `client.presence` event and an ACCESS_DENIED code. The core lane adds `allowedCommands` and `fileRoots` now.
+- The app-level service answers `clients.*`, sends `client.presence` and refuses with ACCESS_DENIED.
 - Details: `docs/protocols/socket.md`.

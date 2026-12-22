@@ -41,7 +41,7 @@ Source: developer.chrome.com/docs/extensions/develop/concepts/native-messaging, 
 | Brave | `brave` | `~/Library/Application Support/BraveSoftware/Brave-Browser/NativeMessagingHosts/` | `Brave Browser` | assumed |
 | Arc | `arc` | `~/Library/Application Support/Arc/User Data/NativeMessagingHosts/` | `Arc` | assumed |
 
-The assumed folders, and every program name, are to be verified by the extension lane on a real installation of each browser; no test yet runs a listed browser as the host's parent. Whenever the app rewrites the manifests it closes the `extension` sessions with `bye` reason `origins_changed`, so each reconnects and is checked against the new list. The app writes manifests by temporary file and `rename`, so a planted symbolic link is replaced rather than written through.
+The assumed folders, and every program name, have not been checked on a real installation of each browser; no test runs a listed browser as the host's parent. Whenever the app rewrites the manifests it closes the `extension` sessions with `bye` reason `origins_changed`, so each reconnects and is checked against the new list. The app writes manifests by temporary file and `rename`, so a planted symbolic link is replaced rather than written through.
 
 ## Allowed origins (settled 2026-11-26)
 
@@ -107,7 +107,7 @@ Host to extension: Core API response envelopes, unchanged, and host messages:
 - `queued` replaces a response when a capture went to the spool. Its `id` is the request's id, and it always carries `entry`, the spool entry's id (settled 2026-11-26; the extension refuses a `queued` without one).
 - The host forwards no core events; the extension polls `status` when its panel opens.
 
-### Show and open (settled 2026-12-08, design round 17)
+### Show and open
 
 The popup's "Show in Squurl" and "Open Squurl", each sent only on the person's click.
 
@@ -174,7 +174,7 @@ The same request with Squurl closed writes `Inbox/new/01JD3T6W2K8M4N6P8Q0R2S4T6V
 {"host":"queued","id":"x-42","entry":"01JD3T6W2K8M4N6P8Q0R2S4T6V"}
 ```
 
-## For the extension lane
+## Rules for the extension
 
 A web page is the hostile party here: it can script the DOM the user captures, craft URLs and titles, and message content scripts.
 

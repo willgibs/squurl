@@ -29,7 +29,7 @@ export const FIND_RESULTS: readonly Art[] = [
   { id: "met-919442", h: 180 },
 ];
 
-/** The phone's still (handoff 5): two columns of three cards, the right one raised 36 px. */
+/** The phone's still (docs/design/site.md §5): two columns of three cards, the right one raised 36 px. */
 export const PHONE_CARDS: readonly [readonly Art[], readonly Art[]] = [
   [
     { id: "aic-130521", h: 160 },

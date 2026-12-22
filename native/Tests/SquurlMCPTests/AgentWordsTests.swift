@@ -5,7 +5,7 @@ import Testing
 
 /// The words a fresh agent reads (server instructions, tool descriptions with every argument's
 /// description, prompts) are enough to build a collection for another project and to read it
-/// (docs/agents/collections-for-other-projects.md), and name nothing that is not listed.
+/// (docs/guides/collections-for-other-projects.md), and name nothing that is not listed.
 @Suite struct AgentWordsTests {
     static func descriptions(_ schema: JSON) -> [String] {
         if let object = schema.object {

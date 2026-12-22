@@ -56,5 +56,5 @@ export default {
 } satisfies Meta<typeof BenchStory>;
 type Story = StoryObj<typeof BenchStory>;
 
-/** 10,000 items, the size of the plan's launch budget. */
+/** 10,000 items, the size of the launch budget (docs/performance.md). */
 export const Library: Story = { args: { items: 10_000 } };

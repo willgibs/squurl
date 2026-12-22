@@ -19,7 +19,7 @@ museum works of `library.json`, which `pnpm --filter @squurl/site samples` write
   opened, and the next request (Try Again) starts another.
 - Agent access is off, as in a new library, and no agent is connected.
 
-## Boards (contract 1.1.0)
+## Boards
 
 `src/boards.ts` is the commands, `src/board-rows.ts` what a row change means for a board; the
 layout is the contract's own (`@squurl/api/board-layout`).
@@ -31,10 +31,10 @@ layout is the contract's own (`@squurl/api/board-layout`).
   `library.json`: change it when the pictures change. They are seeded as rows, so the activity list
   starts empty.
 
-## Picture analysis (contract 0.7.0)
+## Picture analysis
 
-`src/analysis.ts` stands in for the reading the Swift core does on pixels (lane BE2). It looks at
-no pixels.
+`src/analysis.ts` stands in for the reading the Swift core does on pixels. It looks at no
+pixels.
 
 - **Which items.** Images, GIFs and videos (the mock makes no link previews). Seeded ones are
   `done`; a new one is `pending` (or `failed` when the mock could not measure it) and becomes
