@@ -825,8 +825,8 @@ meanwhile. So:
   own coordinates.
 - An undo that would bring back a place, when the item's add has been undone since, is
   `changed_since`: redo the add first, and the place comes back with its picture.
-- Undoing an item's add when another client put it on a board, or was the last to change its place, is
-  `depends_on_later`. With `force` the place is emptied.
+- Undoing an item's add when another client was the last to change a place of it (putting it there
+  counts) is `depends_on_later`. With `force` the place is emptied.
 - Deleting a board forever does not seal the undo or the redo of an item's add that only emptied or
   filled places on it.
 
