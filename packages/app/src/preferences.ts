@@ -3,7 +3,15 @@
 // Nothing in the interface reads or writes a preference any other way.
 
 import { type ItemID, ItemKindValues, type ItemSort, type RGB24 } from "@squurl/api/types";
-import { DATE_RANGES, isDay, RECENT_COLORS_MAX, RECENT_MAX, type Search } from "@squurl/data";
+import {
+  DATE_RANGES,
+  isDay,
+  RECENT_COLORS_MAX,
+  RECENT_MAX,
+  type RediscoverKept,
+  readKept,
+  type Search,
+} from "@squurl/data";
 import {
   createContext,
   createElement,
@@ -187,6 +195,11 @@ export const PREFERENCES = {
    * Squurl was closed is said once; null before the first look. Per library: `perLibrary`.
    */
   arrivalsSeen: entry<Record<string, number> | null>("inbox.arrivalsSeen", seenCounts, null),
+  /**
+   * Rediscover's set for the day, how far the person has come in it, and what they met lately. A
+   * part that cannot be read is dropped and the rest kept. Per library: `perLibrary`.
+   */
+  rediscover: entry<RediscoverKept>("rediscover.day", readKept, readKept(null)),
 } as const;
 
 /** The stored appearance as the host keeps it at the start (boot's call, before the first render). */

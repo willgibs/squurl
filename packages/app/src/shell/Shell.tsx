@@ -5,6 +5,7 @@
 //   useLibraryRows    what the core answers to that, and the changes that reach it
 //   useReveal         showing saves where they are, going there first when they are elsewhere
 //   useStage          the save shown large, and the verbs that open, step and close it
+//   useRediscover     a few old saves a day, over whatever was there
 //   useUndoLog        every toast, and the session's changes behind Undo
 //   useSelection, useItemActions, useTrash, useFileCommands    what is selected, what is done to it
 //   useIntake, useDragOut    saves coming in from outside, and dragged from the grid
@@ -46,6 +47,7 @@ import { appearanceCommands, windowCommands } from "../palette/builtins.ts";
 import { ShellPalette } from "../palette/index.tsx";
 import { paletteCommands, usePaletteCommands } from "../palette/registry.ts";
 import { PREFERENCES, usePreference } from "../preferences.ts";
+import { useRediscover } from "../rediscover/useRediscover.ts";
 import { useSort } from "../sort/useSort.ts";
 import { type AgentsAtWorkOptions, useAgentsAtWork } from "./AgentsPopover.tsx";
 import { useAnnouncer } from "./Announcer.tsx";
@@ -63,7 +65,7 @@ import { useMedia } from "./media.ts";
 import { AT_ONCE, errorText, foundWords } from "./messages.ts";
 import { useAppPlace } from "./PlaceNote.tsx";
 import { usePairingStore } from "./pairingStore.ts";
-import { pairingPromptPart, SHELL_PARTS, sortPart } from "./parts.ts";
+import { pairingPromptPart, rediscoverPart, SHELL_PARTS, sortPart } from "./parts.ts";
 import { Rail } from "./Rail.tsx";
 import { RailToggle } from "./RailToggle.tsx";
 import { useReadingNote } from "./ReadingNote.tsx";
@@ -273,12 +275,25 @@ export function Shell({
     async (action: BarAction) => void (await act(action, selectedIds())),
     [act, selectedIds],
   );
+  const rediscover = useRediscover({
+    store,
+    libraryId: snap?.info?.id,
+    keep: !samples.session,
+    stage,
+    mediaOf,
+    act,
+    inspector,
+    visits: at.visits,
+    focusGrid,
+    clock: searchClock,
+  });
+  const RediscoverPart = usePart(rediscoverPart);
   const fileCommands = useFileCommands({
     host,
     grid,
     selection,
     files,
-    inGrid: mode === "library" && stage.id === null,
+    inGrid: mode === "library" && stage.id === null && !rediscover.on,
     place: `${mode} ${view}`,
     notice,
   });
@@ -313,12 +328,13 @@ export function Shell({
     notice,
     announce,
     focusGrid,
+    makeWay: rediscover.leave,
   });
   if (sorting !== (sort.session !== null)) setSorting(sort.session !== null);
   useWholeWindow({
     shell,
-    open: stage.id !== null && !sorting,
-    besideRail: sorting,
+    open: (stage.id !== null && !sorting) || rediscover.whole,
+    besideRail: sorting || (rediscover.on && !rediscover.whole),
     railHidden: rail.hidden,
     setWindowButtons: host.setWindowButtons,
   });
@@ -364,7 +380,15 @@ export function Shell({
     },
     [shown, close, showColor],
   );
-  const { open } = stage;
+  // From an old save the window goes to the whole library first: what it was on would narrow it.
+  const moreLikeOld = useCallback(
+    (id: ItemID) => {
+      go({ view: "all", search: NO_SEARCH });
+      moreLike(id);
+    },
+    [go, moreLike],
+  );
+  const { open, show } = stage;
   const { records } = selection;
   const { showOnce: showInspectorOnce } = inspector;
   const menuActions = useMemo<ItemMenuActions>(
@@ -385,7 +409,7 @@ export function Shell({
   // ---------------------------------------------- saves shown, added and dragged
 
   // Sort stands over the Inbox and ends as anything else is shown: another view by itself, and by
-  // these where the view stays the Inbox.
+  // these where the view stays the Inbox. Rediscover lies over any view, and ends the same way.
   const { leave: leaveSort } = sort;
   const showRow = useCallback(
     (to: ViewId) => {
@@ -394,13 +418,18 @@ export function Shell({
     },
     [leaveSort, showView],
   );
-  const { show } = stage;
+  const { on: inRediscover, open: beginRediscover, leave: leaveRediscover } = rediscover;
+  const openRediscover = useCallback(() => {
+    leaveSort();
+    beginRediscover();
+  }, [leaveSort, beginRediscover]);
   const showSave = useCallback(
     (id: ItemID, known?: Item) => {
       leaveSort();
+      leaveRediscover();
       show(id, known);
     },
-    [leaveSort, show],
+    [leaveSort, leaveRediscover, show],
   );
   const reveal = useReveal({ view: at, grid, samples, open: showSave });
   const { openSave, onLoaded, showOwn: showOwnNow } = reveal;
@@ -614,6 +643,7 @@ export function Shell({
   useShellKeys({
     view: at,
     stage,
+    rediscover,
     sort,
     collections,
     inspector,
@@ -630,8 +660,18 @@ export function Shell({
   });
   const [appearance, chooseAppearance] = useAppearance(host.setAppearance);
   usePaletteCommands(appearanceCommands(() => appearance, chooseAppearance));
-  // Sort has the Inspector away until it is asked for, and forgets that as it closes.
-  const label = sort.session ? sort.inspector : inspector;
+  // Sort has the Inspector away until it is asked for, and forgets that as it closes. While a day of
+  // Rediscover goes on, it is there only as the label it brings.
+  const day = rediscover.on && rediscover.steps;
+  const label = sort.session
+    ? sort.inspector
+    : day
+      ? {
+          ...inspector,
+          shown: inspector.shown && rediscover.labelled,
+          toggle: rediscover.toggleLabel,
+        }
+      : inspector;
   const inspectorState = stage.id === null ? "none" : label.shown ? "shown" : "hidden";
   const { sole } = fileCommands;
   const { reveal: revealFiles, openFile } = fileCommands.menu;
@@ -639,7 +679,8 @@ export function Shell({
     windowCommands({
       inLibrary: () => mode === "library",
       newCollection: startCreate,
-      selected: () => selection.count,
+      // Rediscover lies over the grid: what is selected under it is out of sight.
+      selected: () => (rediscover.on ? 0 : selection.count),
       inTrash: () => view === "trash",
       clearSelection: selection.clear,
       trash: trashSelection,
@@ -671,7 +712,13 @@ export function Shell({
   );
   useMenuBar(setMenuItems, () => {
     const turns: Record<string, MenuItemTurn> = {
-      ...viewChecks(at.order, kinds, size, mode, view),
+      ...viewChecks(
+        at.order,
+        kinds,
+        size,
+        rediscover.on ? "library" : mode,
+        rediscover.on ? "rediscover" : view,
+      ),
       "rail.toggle": { on: rail.hidden },
       "focus.inspector": { on: inspectorState === "shown" },
       "selection.openFile": { title: openInTitle(sole?.app) },
@@ -733,6 +780,11 @@ export function Shell({
     };
   }, []);
 
+  const railRediscover = useMemo(
+    () => ({ on: inRediscover, open: openRediscover }),
+    [inRediscover, openRediscover],
+  );
+
   const pages: Record<Mode, () => ReactElement> = {
     library: () => (
       <LibraryPage
@@ -765,6 +817,7 @@ export function Shell({
           onAgents: () => openSettings("agents"),
           onSamples: samples.offered && !samples.session ? samples.open : undefined,
         }}
+        onRediscover={openRediscover}
       />
     ),
     collections: () =>
@@ -813,6 +866,7 @@ export function Shell({
             onHide={rail.onToggle}
             view={mode !== "library" ? ("none" as ViewId) : tagId ? "all" : view}
             onView={showRow}
+            rediscover={railRediscover}
             collections={collections}
             inboxCount={sort.view?.left ?? snap?.inboxCount ?? null}
             sort={sort.rail}
@@ -869,7 +923,7 @@ export function Shell({
             onClear={selection.clear}
             onDeleteForever={trash.askDelete}
             onFocusLeaving={focusGrid}
-            blocked={stage.id !== null || sorting}
+            blocked={stage.id !== null || sorting || rediscover.on}
           />
         ) : null}
         {inTrash ? (
@@ -900,6 +954,14 @@ export function Shell({
           onClose={() => setNewFor([])}
         />
         <DragStack ref={dragOut.stack} />
+        {rediscover.on && RediscoverPart ? (
+          <RediscoverPart.RediscoverPage
+            place={rediscover}
+            covered={stage.id}
+            mediaOf={mediaOf}
+            isMissing={files.isMissing}
+          />
+        ) : null}
         <StageLayer
           stage={stage}
           grid={grid}
@@ -908,33 +970,47 @@ export function Shell({
           files={files}
           room={pictureRoom(inspector.shown)}
           openingRoom={inspector.room}
-          inspector={inspector}
+          inspector={label}
           openFile={openFile}
           defaultApp={fileCommands.menu.defaultApp}
           onReveal={fileCommands.reveal}
           onNote={saveEdits.onNote}
-          onTrash={() => (sort.session ? sort.session.trash() : void actOnShown({ kind: "trash" }))}
+          onTrash={() => {
+            // In Sort and in Rediscover it goes on; else the stage closes.
+            if (sort.session) sort.session.trash();
+            else if (day) void rediscover.trash();
+            else void actOnShown({ kind: "trash" });
+          }}
           announce={announce}
         >
-          {(page) => (
-            <FocusInspector
-              {...saveEdits}
-              client={client}
-              // A similar one is opened in the focused view, not in Sort.
-              stage={sorting ? { ...stage, show: showSave } : stage}
-              inspector={label}
-              page={page}
-              collections={collections}
-              tags={snap?.tags ?? []}
-              imageTexts={store?.imageTexts}
-              mediaOf={mediaOf}
-              fileMissing={stage.id !== null && files.missing.has(stage.id)}
-              onReveal={fileCommands.reveal}
-              onRestore={() => actOnShown({ kind: "restore" })}
-              onMoreLike={moreLike}
-              onShowColor={itemsOfColor}
-            />
-          )}
+          {(page) =>
+            rediscover.steps && !rediscover.labelled && RediscoverPart ? (
+              <RediscoverPart.RediscoverAround
+                place={rediscover}
+                mediaOf={mediaOf}
+                paged={page !== undefined}
+                onMoreLike={moreLikeOld}
+              />
+            ) : (
+              <FocusInspector
+                {...saveEdits}
+                client={client}
+                // A similar one is opened in the focused view, not in Sort or among the day's saves.
+                stage={sorting || day ? { ...stage, show: showSave } : stage}
+                inspector={label}
+                page={page}
+                collections={collections}
+                tags={snap?.tags ?? []}
+                imageTexts={store?.imageTexts}
+                mediaOf={mediaOf}
+                fileMissing={stage.id !== null && files.missing.has(stage.id)}
+                onReveal={fileCommands.reveal}
+                onRestore={() => actOnShown({ kind: "restore" })}
+                onMoreLike={moreLike}
+                onShowColor={itemsOfColor}
+              />
+            )
+          }
         </StageLayer>
         {sort.session && sort.view && SortPage ? (
           <SortPage
@@ -944,6 +1020,7 @@ export function Shell({
             collections={collections}
             mediaOf={mediaOf}
             right={pictureRoom(label.shown)}
+            onRediscover={openRediscover}
           />
         ) : null}
         <IntakeLayer intake={intake} starting={starting} />
@@ -963,6 +1040,8 @@ export function Shell({
             mode: () => mode,
             setMode: showMode,
             showView,
+            rediscover: openRediscover,
+            inRediscover: () => rediscover.on,
             setSize,
             add: intake.choose,
             undo: undo.undoLatest,

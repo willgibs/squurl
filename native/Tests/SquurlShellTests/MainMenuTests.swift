@@ -84,6 +84,7 @@ import Testing
                 "Library · pageCommand: · mode.library",
                 "Collections · pageCommand: · ⌘2 · mode.collections", "-",
                 "All · pageCommand: · view.all", "Inbox · pageCommand: · view.inbox",
+                "Rediscover · pageCommand: · ⇧⌘R · view.rediscover",
                 "Hidden · pageCommand: · view.hidden", "Trash · pageCommand: · view.trash", "-",
                 "Sort Into Collections · pageCommand: · ⇧⌘I · inbox.sort",
             ])

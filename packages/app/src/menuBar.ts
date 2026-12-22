@@ -54,6 +54,7 @@ export const MENU_BAR: Readonly<Record<string, MenuBarEntry>> = {
   "mode.collections": one("Collections"),
   "view.all": one("All"),
   "view.inbox": one("Inbox"),
+  "view.rediscover": one("Rediscover"),
   "view.hidden": one("Hidden"),
   "view.trash": one("Trash"),
   "inbox.sort": one("Sort Into Collections"),
@@ -91,8 +92,8 @@ export interface MenuItemTurn {
 
 /**
  * View's checks, as the window's View menu checks them: the order, the kinds, the card size. And
- * Go's: the page that shows, and the place (All, Inbox, Hidden, Trash) when one shows in the
- * Library; in a collection, a tag or Collections no place is checked.
+ * Go's: the page that shows, and the place (All, Inbox, Rediscover, Hidden, Trash) when one shows
+ * in the Library; in a collection, a tag or Collections no place is checked.
  */
 export function viewChecks(
   order: string,

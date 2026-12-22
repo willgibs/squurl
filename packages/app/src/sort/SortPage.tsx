@@ -28,6 +28,8 @@ export interface SortPageProps {
   client: CoreClient;
   collections: SortWindow["collections"];
   mediaOf: MediaOf;
+  /** Leaves Sort for a few old saves: what an Inbox that is empty offers. */
+  onRediscover(): void;
   /** What the Inspector takes at the right while it shows: the bar stays under the save. */
   right: number;
 }
@@ -110,7 +112,7 @@ export function SortPage(p: SortPageProps): ReactElement {
 }
 
 /** The Inbox has run out: empty, or down to what was passed over, shown together. */
-function End({ session, view, client, mediaOf }: SortPageProps): ReactElement {
+function End({ session, view, client, mediaOf, onRediscover }: SortPageProps): ReactElement {
   const box = useRef<HTMLDivElement>(null);
   // The stage had the focus, and has gone.
   useEffect(() => {
@@ -122,7 +124,7 @@ function End({ session, view, client, mediaOf }: SortPageProps): ReactElement {
   return (
     <div ref={box} className="sq-sort-end" tabIndex={-1}>
       {passed.length === 0 ? (
-        <EmptyState view="inbox" />
+        <EmptyState view="inbox" onRediscover={onRediscover} />
       ) : (
         <div className="sq-shell-state" role="status">
           <Passed ids={passed} client={client} mediaOf={mediaOf} />

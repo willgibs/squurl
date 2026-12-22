@@ -40,6 +40,7 @@ describe("the table", () => {
       "window.appearance",
       "inbox.sortLater",
       "inbox.arrivalsSeen",
+      "rediscover.day",
     ]);
     // The Inspector: null while the view's width decides, whatever a newer build may write.
     expect(PREFERENCES.inspector.fallback).toBeNull();
@@ -52,6 +53,12 @@ describe("the table", () => {
     expect(PREFERENCES.arrivalsSeen.fallback).toBeNull();
     expect(readPreference(PREFERENCES.arrivalsSeen, '{"wf_1":3}')).toEqual({ wf_1: 3 });
     expect(readPreference(PREFERENCES.arrivalsSeen, '{"wf_1":"3"}')).toBeNull();
+    // Rediscover's day: a part that cannot be read goes, the rest stays (rediscoverKept.ts).
+    expect(readPreference(PREFERENCES.rediscover, '{"day":"2026-11-13","of":7,"set":3}')).toEqual({
+      ...PREFERENCES.rediscover.fallback,
+      day: "2026-11-13",
+      of: 7,
+    });
     // Decision 5: the key is `search.recent:` and the library's id from library.info, unchanged.
     const key = perLibrary(PREFERENCES.recentSearches, "lib_01JD7Z0000000000000000000A").key;
     expect(key).toBe("search.recent:lib_01JD7Z0000000000000000000A");

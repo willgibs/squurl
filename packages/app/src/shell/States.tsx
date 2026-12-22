@@ -2,7 +2,7 @@
 // use the quietest form the system allows (title type, secondary text, a neutral button), centered
 // in the grid area.
 import { AgentMark, BrandMark, Button, Dialog, DialogClose, DialogContent, Icon } from "@squurl/ui";
-import { Globe, Image as ImageIcon } from "lucide-react";
+import { GalleryVerticalEnd, Globe, Image as ImageIcon } from "lucide-react";
 import {
   type ReactElement,
   type ReactNode,
@@ -68,15 +68,33 @@ export interface StartWays {
 export function EmptyState({
   view,
   ways,
+  onRediscover,
 }: {
   view: FixedView | "collection" | "tag";
+  /** The Inbox, emptied: a few old saves to look at, where the library has any. */
+  onRediscover?: (() => void) | undefined;
   /** All's start: given, All shows it in place of its plain empty state. */
   ways?: StartWays | undefined;
 }): ReactElement {
   if (view === "all" && ways) return <StartLibrary {...ways} />;
   const m = EMPTY[view];
   return (
-    <Message title={m.title} role="status">
+    <Message
+      title={m.title}
+      role="status"
+      action={
+        view === "inbox" && onRediscover ? (
+          <Button
+            variant="neutral"
+            size="sm"
+            icon={<Icon icon={GalleryVerticalEnd} size={14} />}
+            onClick={onRediscover}
+          >
+            Rediscover
+          </Button>
+        ) : undefined
+      }
+    >
       {m.text}
     </Message>
   );

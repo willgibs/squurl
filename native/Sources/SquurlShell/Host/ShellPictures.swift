@@ -107,6 +107,10 @@ public enum ShellPictures {
             }
             begin("waiting for ingest")
             if !(await ingestIdle()) { walk.missing.append("seeding: ingest never went idle") }
+            if let days = ids["days"] as? [String: Double] {
+                try age(days, in: library)
+                try await walk.reload()
+            }
             _ = try await walk.page("await window.__pics.settle(); return '{}';")
             await walk.everywhere(states)
         } catch {

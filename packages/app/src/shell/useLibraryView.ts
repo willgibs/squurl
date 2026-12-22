@@ -54,6 +54,8 @@ export interface LibraryView {
   /** The library's view, kept while another mode shows. */
   view: ViewId;
   go(to: Destination): void;
+  /** Goes up with each `go`: what lies over the page (Rediscover) makes way. */
+  visits: number;
   /** What the last `go` left to do on arrival; taken once. */
   takeReveal(): Reveal | null;
   search: SearchState;
@@ -103,8 +105,10 @@ export function useLibraryView(o: {
   // Not state: it is taken by the grid's own report that a view has loaded, and draws nothing.
   const waiting = useRef<Reveal | null>(null);
   const setSearch = search.set;
+  const [visits, setVisits] = useState(0);
   const go = useCallback(
     (to: Destination) => {
+      setVisits((n) => n + 1);
       if (to.reveal) waiting.current = to.reveal;
       if (to.view) showView(to.view);
       if (to.mode) setMode(to.mode);
@@ -169,6 +173,7 @@ export function useLibraryView(o: {
     mode,
     view,
     go,
+    visits,
     takeReveal,
     search,
     order: like ? (like.sort ?? "alike") : sent,

@@ -53,6 +53,8 @@ function registered(): Set<string> {
     selectAll: none,
     openFocused: none,
     hasFocused: no,
+    rediscover: () => {},
+    inRediscover: () => false,
   });
   const window = windowCommands({
     inLibrary: () => true,
@@ -105,7 +107,7 @@ it("checks the View menu's choices as the window's View menu does", () => {
     "mode.library",
     "view.all",
   ]);
-  expect(Object.keys(checks)).toHaveLength(4 + 8 + 3 + 2 + 4);
+  expect(Object.keys(checks)).toHaveLength(4 + 8 + 3 + 2 + 5);
   expect(viewChecks("alike", [], "small", "library", "all")).toMatchObject({
     "order.alike": { checked: true },
     "kinds.all": { checked: true },
@@ -126,6 +128,7 @@ it("checks in Go the page that shows and the Library's place, and no place elsew
     );
   expect(go("library", "all")).toEqual(["mode.library", "view.all"]);
   expect(go("library", "trash")).toEqual(["mode.library", "view.trash"]);
+  expect(go("library", "rediscover")).toEqual(["mode.library", "view.rediscover"]);
   expect(go("library", "collection:c1")).toEqual(["mode.library"]);
   expect(go("library", "tag:t1")).toEqual(["mode.library"]);
   expect(go("collections", "all")).toEqual(["mode.collections"]);

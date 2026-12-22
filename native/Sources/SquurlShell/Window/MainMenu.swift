@@ -286,8 +286,9 @@ public enum MainMenu {
     static let goItems: [[PageItem]] = [
         [page("mode.library", "Library"), page("mode.collections", "Collections", "2")],
         [
-            page("view.all", "All"), page("view.inbox", "Inbox"), page("view.hidden", "Hidden"),
-            page("view.trash", "Trash"),
+            page("view.all", "All"), page("view.inbox", "Inbox"),
+            page("view.rediscover", "Rediscover", "r", [.shift, .command]),
+            page("view.hidden", "Hidden"), page("view.trash", "Trash"),
         ],
         [page("inbox.sort", "Sort Into Collections", "i", [.shift, .command])],
     ]

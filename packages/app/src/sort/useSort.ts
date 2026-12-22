@@ -44,6 +44,8 @@ export function useSort(
     closed: boolean;
     /** Puts the focus back in the grid once Sort has gone. */
     focusGrid(): void;
+    /** Closes what lies over the library (Rediscover), before Sort opens. */
+    makeWay(): void;
   },
 ): Sort {
   const { library, view, closed } = o;
@@ -61,6 +63,7 @@ export function useSort(
     if (closed || !library) return;
     void sortPart.load().then(({ SortSession }) => {
       if (held.current) return;
+      now.current.makeWay();
       go({ view: "inbox", search: NO_SEARCH });
       let last: readonly ItemID[] = now.current.later;
       const win = (): SortWindow => ({

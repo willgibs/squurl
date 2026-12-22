@@ -11,6 +11,8 @@ export const pairingPromptPart = lazyPart(() =>
 /** The focused view, with its player and its pages; and the inspector beside it. */
 export const focusStagePart = lazyPart(() => import("./FocusStage.tsx").then((m) => m.FocusStage));
 export const inspectorPart = lazyPart(() => import("./Inspector.tsx").then((m) => m.Inspector));
+/** Rediscover: its rule, its page, and what stands around a save there. */
+export const rediscoverPart = lazyPart(() => import("../rediscover/part.ts"));
 
 /** Sorting the Inbox: its session and its page. */
 export const sortPart = lazyPart(() => import("../sort/index.ts"));
@@ -20,5 +22,6 @@ export const SHELL_PARTS = [
   pairingPromptPart,
   focusStagePart,
   inspectorPart,
+  rediscoverPart,
   sortPart,
 ] as const;

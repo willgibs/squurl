@@ -43,6 +43,8 @@ describe("shellCommands", () => {
     selectAll: vi.fn(),
     openFocused: vi.fn(),
     hasFocused: () => false,
+    rediscover: () => {},
+    inRediscover: () => false,
     ...over,
   });
   const available = (a: ShellCommandActions) =>
@@ -64,10 +66,15 @@ describe("shellCommands", () => {
     expect(collections).not.toContain("selection.all");
   });
 
-  it("goes to no Boards and shows no Rediscover: neither is in 1.0", () => {
+  it("goes to no Boards, which have no page yet", () => {
     const all = shellCommands(actions());
     expect(all.map((c) => c.id)).not.toContain("mode.boards");
-    expect(all.filter((c) => /boards|rediscover/i.test(c.label))).toEqual([]);
+    expect(all.filter((c) => /boards/i.test(c.label))).toEqual([]);
+  });
+
+  it("opens Rediscover, but not while it is open", () => {
+    expect(available(actions())).toContain("view.rediscover");
+    expect(available(actions({ inRediscover: () => true }))).not.toContain("view.rediscover");
   });
 
   it("runs the action it names", () => {

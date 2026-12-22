@@ -10,7 +10,16 @@ import {
   RailSection,
   SidebarRail,
 } from "@squurl/ui";
-import { Check, Delete, EyeOff, Inbox, LayoutGrid, type LucideIcon, Trash2 } from "lucide-react";
+import {
+  Check,
+  Delete,
+  EyeOff,
+  GalleryVerticalEnd,
+  Inbox,
+  LayoutGrid,
+  type LucideIcon,
+  Trash2,
+} from "lucide-react";
 import { memo, type ReactElement, type RefObject, useLayoutEffect, useRef, useState } from "react";
 import { CollectionPicture } from "../collections/CollectionPicture.tsx";
 import { displayName, fullName } from "../collections/names.ts";
@@ -43,6 +52,8 @@ export interface RailProps {
   onHide?(): void;
   view: ViewId;
   onView(view: ViewId): void;
+  /** Rediscover, which lies over the views: whether it is open, and what opens it. */
+  rediscover: { on: boolean; open(): void };
   collections: readonly Collection[];
   inboxCount: number | null;
   sample: boolean;
@@ -194,7 +205,7 @@ export function useFootEdge(
 }
 
 export const Rail = memo(function Rail(props: RailProps): ReactElement {
-  const { view, onView } = props;
+  const { view, onView, rediscover } = props;
   const listRef = useRef<HTMLDivElement>(null);
   const footRef = useRef<HTMLDivElement>(null);
   const folded = useFoldedReading(listRef, footRef, Boolean(props.reading));
@@ -222,7 +233,7 @@ export const Rail = memo(function Rail(props: RailProps): ReactElement {
         key={v.id}
         href={`#${v.id}`}
         icon={<Icon icon={ICONS[v.id]} />}
-        current={view === v.id}
+        current={view === v.id && !rediscover.on}
         onNavigate={() => onView(v.id)}
         // Saves dragged here are hidden or moved to the Trash; from Hidden, Hidden takes nothing.
         data-drop={v.id === "trash" || (v.id === "hidden" && view !== "hidden") ? v.id : undefined}
@@ -243,7 +254,17 @@ export const Rail = memo(function Rail(props: RailProps): ReactElement {
       <RailNav label="Library views">
         {/* Board R11-2: the list scrolls when collections are many; the two bins stay at the foot. */}
         <div className="sq-shell-rail-list" data-drop-scroll="" ref={listRef}>
-          <div className="sq-shell-rail-views">{FIXED_VIEWS.map(row)}</div>
+          <div className="sq-shell-rail-views">
+            {FIXED_VIEWS.map(row)}
+            <RailLink
+              href="#rediscover"
+              icon={<Icon icon={GalleryVerticalEnd} />}
+              current={rediscover.on}
+              onNavigate={rediscover.open}
+            >
+              Rediscover
+            </RailLink>
+          </div>
           {props.collections.length > 0 ? (
             <>
               <RailSection title={sort ? "Add to" : "Collections"} />
@@ -298,7 +319,7 @@ export const Rail = memo(function Rail(props: RailProps): ReactElement {
                       key={c.id}
                       href={`#${id}`}
                       icon={icon}
-                      current={view === id}
+                      current={view === id && !rediscover.on}
                       depth={c.parentId ? 1 : 0}
                       onNavigate={() => onView(id)}
                       data-drop={id}

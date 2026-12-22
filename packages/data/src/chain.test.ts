@@ -11,6 +11,7 @@ import {
   follow,
   type LineFacts,
   lineOf,
+  namedLine,
   oldOn,
   oldUntil,
   sameDateBefore,
@@ -154,6 +155,19 @@ describe("the line", () => {
       "From June 2025, like a video added yesterday",
     );
     expect(line({ why, start: null })).toBe("From June 2025");
+  });
+
+  it("gives the new picture's name apart, for a place too tight for all of it", () => {
+    const why = { by: "new", to: id("x") } as const;
+    const start = { name: "The Girls on the Bridge", kind: "image", added: "2026-12-21" } as const;
+    const named = namedLine(facts({ why, start }), clock);
+    expect(named).toEqual({
+      before: "From June 2025, like ",
+      name: "The Girls on the Bridge",
+      after: ", added today",
+      without: "From June 2025, like a picture added today",
+    });
+    expect(namedLine(facts({ why: look, followed: { place: "last" } }), clock)).toBeNull();
   });
 
   it("says this date years ago only on that date", () => {
