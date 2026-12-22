@@ -1,0 +1,95 @@
+name: undone-along-a-chain
+description: >-
+  Undo, redo, undo and on: each step puts every activity before it back where it stood, so the
+  first one reads as undone by the first undo whenever its work is taken back, and as live
+  whenever it is in force again. One activity at a time, then whole batches.
+covers: [history.undo, history.list]
+steps:
+  - call: items.add
+    params: { inputs: [{ kind: note, text: there and back }] }
+    save: { item: result.outcomes.0.id }
+  - call: items.trash
+    params: { ids: ["${item}"] }
+    save: { trash: result.activityId }
+  - call: history.undo
+    params: { target: { kind: activity, id: "${trash}" } }
+    save: { undo: result.activityIds.0 }
+  - call: history.undo
+    note: redo
+    params: { target: { kind: activity, id: "${undo}" } }
+    save: { redo: result.activityIds.0 }
+  - call: history.undo
+    note: undo again, by undoing the redo
+    params: { target: { kind: activity, id: "${redo}" } }
+    save: { again: result.activityIds.0 }
+  - call: history.list
+    params: { limit: 4 }
+    expect:
+      result:
+        activities:
+          - { id: "${again}", undoneBy: { $absent: true } }
+          - { id: "${redo}", undoneBy: "${again}" }
+          - { id: "${undo}", undoneBy: { $absent: true } }
+          - { id: "${trash}", undoneBy: "${undo}", undoneAt: { $type: string } }
+  - call: history.undo
+    note: the first is undone, and says so
+    params: { target: { kind: activity, id: "${trash}" } }
+    expect: { error: { code: CONFLICT, details: { reason: already_undone } } }
+  - call: history.undo
+    note: redo again, one link further
+    params: { target: { kind: activity, id: "${again}" } }
+    save: { onceMore: result.activityIds.0 }
+  - call: history.list
+    params: { limit: 5 }
+    expect:
+      result:
+        activities:
+          - { id: "${onceMore}", undoneBy: { $absent: true } }
+          - { id: "${again}", undoneBy: "${onceMore}" }
+          - { id: "${redo}", undoneBy: { $absent: true } }
+          - { id: "${undo}", undoneBy: "${redo}" }
+          - { id: "${trash}", undoneBy: { $absent: true } }
+  - call: items.add
+    batch: bat_01JD3R5V8Q2W6Y9Z0A1B2C3D6A
+    params: { inputs: [{ kind: note, text: the first of a batch }] }
+    save: { one: result.activityId }
+  - call: items.add
+    batch: bat_01JD3R5V8Q2W6Y9Z0A1B2C3D6A
+    params: { inputs: [{ kind: note, text: the second of a batch }] }
+    save: { two: result.activityId }
+  - call: history.undo
+    params: { target: { kind: batch, id: bat_01JD3R5V8Q2W6Y9Z0A1B2C3D6A } }
+    expect: { result: { undone: ["${two}", "${one}"] } }
+  - call: history.list
+    params: { limit: 1 }
+    save: { undoBatch: result.activities.0.batchId }
+  - call: history.undo
+    note: redo the batch
+    params: { target: { kind: batch, id: "${undoBatch}" } }
+    expect: { result: { activityIds: { $len: 2 } } }
+  - call: history.list
+    params: { limit: 1 }
+    save: { redoBatch: result.activities.0.batchId }
+  - call: history.undo
+    note: and undo it again
+    params: { target: { kind: batch, id: "${redoBatch}" } }
+    expect: { result: { activityIds: { $len: 2 } } }
+  - call: history.list
+    params: { limit: 8 }
+    expect:
+      result:
+        activities:
+          - { undoneBy: { $absent: true } }
+          - { undoneBy: { $absent: true } }
+          - { undoneBy: { $type: string } }
+          - { undoneBy: { $type: string } }
+          - { undoneBy: { $absent: true } }
+          - { undoneBy: { $absent: true } }
+          - { id: "${two}", undoneBy: { $type: string } }
+          - { id: "${one}", undoneBy: { $type: string } }
+  - call: history.undo
+    note: nothing in the first batch is left to take back
+    params: { target: { kind: batch, id: bat_01JD3R5V8Q2W6Y9Z0A1B2C3D6A } }
+    expect: { error: { code: NOT_FOUND } }
+  - call: items.query
+    expect: { result: { total: 0 } }
