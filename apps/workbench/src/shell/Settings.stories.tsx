@@ -32,7 +32,7 @@ interface App {
   name: string;
   label: string;
   kind?: "agent" | "cli";
-  scopes?: ("read" | "add" | "organize")[];
+  scopes?: ("read" | "add" | "organize" | "canvas")[];
   /** Keep a session open. */
   connected?: boolean;
   /** It ran a command just now. */
