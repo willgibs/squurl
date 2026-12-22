@@ -191,6 +191,16 @@ public enum ShellSmoke {
         _ = await settle { actions.pageStates["mode.library"]?.checked == true }
     }
 
+    /// Where the time to the first screen went (`FirstScreenTimes`), once the page has drawn it.
+    private static func steps(_ host: ShellHost) async -> String? {
+        guard let times = host.times,
+            let read = try? await host.webView?.evaluateJavaScript(FirstScreenTimes.readPage),
+            let page = try? JSONDecoder().decode(
+                FirstScreenTimes.Page.self, from: Data("\(read)".utf8))
+        else { return nil }
+        return times.line(page)
+    }
+
     /// Said as it starts, on the error output: the report comes only at the end, and a run that is
     /// ended from outside would say nothing of where it was.
     nonisolated public static func begin(_ name: String) {
@@ -206,6 +216,7 @@ public enum ShellSmoke {
         let fake = SmokeHostEffects()
         host.hostEffects = fake
         host.revealLimitTime = .seconds(revealSeconds)
+        host.times = FirstScreenTimes()
         watchUnseen()
         return fake
     }
@@ -328,8 +339,14 @@ public enum ShellSmoke {
         begin("waiting for the window to appear")
         let shown = await host.waitForReveal()
         // Held to the limit from the page's own start. Before that WebKit starts a process for it,
-        // which nothing here can hurry: 1.0 to 1.7 s of the launch on a virtual Mac with three
-        // cores, where the page then draws its first screen in 0.6 to 0.9 s.
+        // which nothing here can hurry: 1.1 to 2.2 s of the launch on GitHub's virtual Macs.
+        //
+        // On those the rest takes 0.9 to 2.1 s on a cold launch, and one frame in it often stands
+        // still for 0.5 to 0.8 s: the first that paints much, on the loading screen or on the first
+        // one. The next launch may take 10 ms for it, as a Mac with graphics of its own does. A
+        // sample of the page's process had its main thread in Core Animation's first flush to
+        // Metal, waiting for the virtual graphics. Painting something small earlier did not
+        // shorten it.
         let own = (try? await webView.evaluateJavaScript("performance.now()")) as? Double
         let limit = WindowReveal.limit / .milliseconds(1)
         check(
@@ -338,7 +355,8 @@ public enum ShellSmoke {
                 && own.map { $0 <= limit } == true,
             shown.line + (shown.wasHidden ? "" : "; it was never transparent before")
                 + "; the page's own part "
-                + (own.map { "\(Int($0)) ms, at most \(Int(limit))" } ?? "unknown"))
+                + (own.map { "\(Int($0)) ms, at most \(Int(limit))" } ?? "unknown")
+                + "; " + (await steps(host) ?? "its steps unknown"))
 
         let fixtures: Fixtures
         do { fixtures = try makeFixtures() } catch {

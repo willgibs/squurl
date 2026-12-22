@@ -65,6 +65,11 @@ export function useFirstFrame(
   useEffect(() => {
     if (!screen || told.current) return;
     told.current = true;
-    frame(() => frame(() => tell(screen)));
+    // Smoke's report reads both marks (FirstScreenTimes.swift): when it was here, and its frame.
+    performance.mark("first-screen");
+    frame(() => {
+      performance.mark("first-screen-frame");
+      frame(() => tell(screen));
+    });
   }, [screen, tell, frame]);
 }

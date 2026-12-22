@@ -29,6 +29,8 @@ public final class ShellBridge: NSObject, WKScriptMessageHandlerWithReply {
     /// `busy` straight away rather than queued, so a runaway page cannot pile up work.
     public static let maxInFlight = 256
     private var inFlight = 0
+    /// Only in the smoke run.
+    var times: FirstScreenTimes?
 
     public init(
         commandHandler: @escaping BridgeCommandHandler,
@@ -99,6 +101,8 @@ public final class ShellBridge: NSObject, WKScriptMessageHandlerWithReply {
         defer { inFlight -= 1 }
         do {
             let request = try BridgeRequest.decode(body)
+            let answered = times?.request(request.command, request.payload)
+            defer { answered?() }
             return (try await answer(request), nil)
         } catch {
             return (nil, BridgeError.from(error).json)
