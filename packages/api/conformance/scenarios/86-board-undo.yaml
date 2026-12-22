@@ -1,7 +1,8 @@
 name: board-undo
 description: >-
   Every change to a board is one undo, an undo of the undo is the redo, and the pair can go back and
-  forth. An undo takes back its own fields only, and is refused when one of them was changed since.
+  forth. An undo takes back its own fields only, and is refused when one of them was changed since;
+  one that would take a thing away is refused when anything about it was.
 covers: [boards.create, boards.applyOps, boards.get, boards.update, history.undo]
 clients:
   agent: { kind: agent, scopes: [read, organize, canvas] }
@@ -110,3 +111,100 @@ steps:
     as: agent
     params: { target: { kind: activity, id: "${front}" } }
     expect: { result: { undone: ["${front}"] } }
+  - call: boards.applyOps
+    params:
+      id: "${board}"
+      ops:
+        - {
+            op: add,
+            node: { id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4F, x: 0, y: 600, w: 300, h: 300, frame: {} },
+          }
+  - call: boards.applyOps
+    note: a picture in no frame and without a crop
+    params:
+      id: "${board}"
+      ops:
+        - {
+            op: add,
+            node: { id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4G, x: 0, y: 600, item: { itemId: "${b}" } },
+          }
+    save: { put: result.activityId }
+  - call: boards.applyOps
+    as: agent
+    params:
+      id: "${board}"
+      ops:
+        - {
+            op: set,
+            id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4G,
+            set: { item: { crop: { x: 0, y: 0, w: 1, h: 0.5 } } },
+          }
+    save: { crop: result.activityId }
+  - call: history.undo
+    note: the crop is the agent's work, and it would go with the picture
+    params: { target: { kind: activity, id: "${put}" } }
+    expect: { error: { code: CONFLICT, details: { reason: changed_since } } }
+  - call: history.undo
+    as: agent
+    params: { target: { kind: activity, id: "${crop}" } }
+  - call: boards.applyOps
+    as: agent
+    params:
+      id: "${board}"
+      ops:
+        - {
+            op: set,
+            id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4G,
+            set: { frameId: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4F },
+          }
+    save: { framed: result.activityId }
+  - call: history.undo
+    note: and so is putting it in a frame
+    params: { target: { kind: activity, id: "${put}" } }
+    expect: { error: { code: CONFLICT, details: { reason: changed_since } } }
+  - call: history.undo
+    as: agent
+    params: { target: { kind: activity, id: "${framed}" } }
+  - call: boards.applyOps
+    params: { id: "${board}", ops: [{ op: remove, id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4G }] }
+    save: { taken: result.activityId }
+  - call: history.undo
+    params: { target: { kind: activity, id: "${taken}" } }
+    save: { back: result.activityIds.0 }
+  - call: boards.applyOps
+    as: agent
+    params:
+      id: "${board}"
+      ops:
+        - {
+            op: set,
+            id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4G,
+            set:
+              {
+                frameId: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4F,
+                item: { crop: { x: 0, y: 0, w: 1, h: 0.5 } },
+              },
+          }
+    save: { both: result.activityId }
+  - call: history.undo
+    note: the same for a picture that an undo put back
+    params: { target: { kind: activity, id: "${back}" } }
+    expect: { error: { code: CONFLICT, details: { reason: changed_since } } }
+  - call: boards.get
+    params: { id: "${board}" }
+    expect:
+      result:
+        nodes:
+          $contains:
+            {
+              id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4G,
+              frameId: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4F,
+              item: { crop: { h: 0.5 } },
+            }
+  - call: history.undo
+    as: agent
+    params: { target: { kind: activity, id: "${both}" } }
+  - call: history.undo
+    note: once the agent has taken its work back there is nothing to lose
+    params: { target: { kind: activity, id: "${back}" } }
+    expect: { result: { undone: ["${back}"] } }

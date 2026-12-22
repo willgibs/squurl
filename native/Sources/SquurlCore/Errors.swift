@@ -94,7 +94,9 @@ extension Core {
         case .cannotUndo(let id, let reason):
             let message =
                 switch reason {
-                case "deleted_forever": "\(id) deleted items forever; it cannot be undone"
+                case "deleted_forever": "\(id) deleted something forever; it cannot be undone"
+                case "needs_deleted_board":
+                    "\(id) changed a board that has since been deleted forever"
                 case "nothing_to_undo":
                     "\(id) is a read; it changed nothing, so there is nothing to undo"
                 default: "\(id) changed an item that has since been deleted forever"
@@ -105,6 +107,13 @@ extension Core {
         case .undoDependsOnLater(let what):
             return conflict(
                 "depends_on_later", "another client added to what the undo removes: \(what)")
+        case .boardInTrash(let id):
+            return conflict(
+                "in_trash", "board \(id) is in the Trash; restore it first", ["id": .string(id)])
+        case .boardFull(let most):
+            return conflict(
+                "board_full", "a board holds at most \(most) things",
+                ["limit": .number(Double(most))])
         case .staleRevision(let rev):
             return conflict(
                 "stale_rev", "the record is at revision \(rev)", ["rev": .number(Double(rev))])

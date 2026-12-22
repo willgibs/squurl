@@ -24,14 +24,14 @@ extension LibraryStore {
         let context = context ?? MutationContext(client: appClientID)
         let now = clock()
         do {
-            return try await pool.write { db in
+            return try await pool.write { [self] db in
                 var context = context
                 var tx = WriteTx(
                     db: db, activityID: .generate(at: now), client: context.client,
                     now: now.millis)
                 let result = try body(&tx)
                 if context.summary == nil, let summary { context.summary = summary(result) }
-                try Self.recordActivity(db, tx: tx, kind: kind, context: context, undoes: nil)
+                try record(db, &tx, kind: kind, context: context)
                 return (result, tx.isEmpty ? nil : tx.activityID)
             }
         } catch let error as DatabaseError {

@@ -18,6 +18,8 @@ public struct DeletionOutcome: Hashable, Sendable {
 public struct ExpiryOutcome: Hashable, Sendable {
     /// Items deleted forever after their time in the trash.
     public var deleted: Int
+    /// Boards deleted forever after theirs.
+    public var deletedBoards = 0
     /// Activities removed from the log.
     public var activitiesRemoved: Int
     /// Files still waiting to be removed after this pass.
@@ -95,6 +97,15 @@ extension LibraryStore {
             return (ids, [], [])
         }
         let deleted = try pool.write(body).deleted
+        // In an activity of their own: each says what it deleted.
+        let boards = boardDeletion(kind: "trash.expire", MutationContext(client: appClientID)) {
+            db in
+            let ids = try String.fetchAll(
+                db, sql: "SELECT id FROM boards WHERE trashed_at <= ? ORDER BY id",
+                arguments: [trashCutoff])
+            return (ids, [], [])
+        }
+        let deletedBoards = try pool.write(boards).deleted
         let activityCutoff = now - Int64(Self.activityKeepDays) * Self.dayMillis
         // With the activities go the files of the undone adds only they could bring back.
         let undone = neededByNoCopy(
@@ -106,12 +117,14 @@ extension LibraryStore {
         }
         let pass = removalPass()
         return ExpiryOutcome(
-            deleted: deleted, activitiesRemoved: removed, pendingRemovals: pass.pending,
+            deleted: deleted, deletedBoards: deletedBoards, activitiesRemoved: removed,
+            pendingRemovals: pass.pending,
             refusedRemovals: pass.refused)
     }
 
-    /// Removes activity older than `cutoff` (and nothing younger) and the feed's
-    /// deletion markers recorded by removed deletions. Returns how many activities went.
+    /// Removes activity older than `cutoff` (and nothing younger), the feed's deletion markers
+    /// recorded by removed deletions and its entries for what removed activities did on boards.
+    /// Returns how many activities went.
     static func pruneActivity(_ db: Database, before cutoff: Int64) throws -> Int {
         // The markers first: once the deletion's activity is gone they cannot be told apart.
         let floor = try Int64.fetchOne(
@@ -120,12 +133,32 @@ extension LibraryStore {
                 SELECT MAX(c.seq) FROM changes c JOIN activity a ON a.id = c.activity_id
                 WHERE a.cannot_undo = 'deleted_forever' AND a.at < ? AND c.op = 'delete'
                 """, arguments: [cutoff])
-        if let floor {
+        if floor != nil {
             try db.execute(
                 sql: """
                     DELETE FROM changes WHERE op = 'delete' AND activity_id IN
                         (SELECT id FROM activity WHERE cannot_undo = 'deleted_forever' AND at < ?)
                     """, arguments: [cutoff])
+        }
+        // One gesture writes an entry for each thing it moves, up to 5,000, so kept forever they
+        // would come to outweigh the library itself. The last edit of a thing or a board that is
+        // still there stays: a new reader of the feed learns of it from that, and an undo who
+        // made it.
+        let onBoards = """
+            entity IN ('boards', 'board_nodes')
+            AND activity_id IN (SELECT id FROM activity WHERE at < ?)
+            AND NOT EXISTS (
+                SELECT 1 FROM board_nodes n WHERE n.id = changes.entity_id AND n.rev = changes.seq)
+            AND NOT EXISTS (
+                SELECT 1 FROM boards b WHERE b.id = changes.entity_id AND b.rev = changes.seq)
+            """
+        let boardFloor = try Int64.fetchOne(
+            db, sql: "SELECT MAX(seq) FROM changes WHERE \(onBoards)", arguments: [cutoff])
+        if boardFloor != nil {
+            try db.execute(sql: "DELETE FROM changes WHERE \(onBoards)", arguments: [cutoff])
+        }
+        // A cursor from before any of them has missed something, and starts again.
+        if let floor = [floor, boardFloor].compactMap(\.self).max() {
             try db.execute(
                 sql: """
                     INSERT INTO settings (key, value, rev) VALUES ('feed.floor', ?, 0)
@@ -153,7 +186,8 @@ extension LibraryStore {
     /// library. Undoing an add keeps its files for a redo, and these activities are what a redo
     /// needs. Only what they name is ever queued: a file without a row can belong to a save made
     /// after a backup that was restored, so there is no sweep for such files. A journal that
-    /// cannot be read names nothing.
+    /// cannot be read names nothing, and one that names no item (a move on a large board) is long
+    /// and passed over.
     static func undoneAdds(_ db: Database, before cutoff: Int64) throws -> [UndoneAdd] {
         var found: [String: UndoneAdd] = [:]
         let rows = try Row.fetchCursor(
@@ -161,6 +195,7 @@ extension LibraryStore {
             sql: """
                 SELECT at, forward, inverse FROM activity
                 WHERE at < ? AND (undoes IS NOT NULL OR undone_by IS NOT NULL)
+                    AND (instr(forward, 'itm_') OR instr(inverse, 'itm_'))
                 """, arguments: [cutoff])
         while let row = try rows.next() {
             let at: Int64 = row["at"]
@@ -247,8 +282,8 @@ extension LibraryStore {
             db, sql: "SELECT EXISTS (SELECT 1 FROM items WHERE id = ?)", arguments: [id]) ?? true
     }
 
-    /// The newest deletion marker removed from the change feed (0 if none): a cursor before it
-    /// has missed a deletion.
+    /// The newest entry removed from the change feed (0 if none): a cursor before it has missed
+    /// one.
     static func feedFloor(_ db: Database) throws -> Int64 {
         try String.fetchOne(db, sql: "SELECT value FROM settings WHERE key = 'feed.floor'")
             .flatMap { Int64($0) } ?? 0
@@ -263,7 +298,7 @@ extension LibraryStore {
     ) -> @Sendable (Database) throws -> DeletionOutcome {
         let context = context ?? MutationContext(client: appClientID)
         let now = clock()
-        return { db in
+        return { [self] db in
             let (ids, notInTrash, missing) = try choose(db)
             var tx = WriteTx(
                 db: db, activityID: .generate(at: now), client: context.client, now: now.millis)
@@ -279,8 +314,7 @@ extension LibraryStore {
             }
             try Self.markEarlierActivity(db, deletion: tx.activityID)
             tx.summary = ActivitySentence.deleted(kind, ids.count)
-            try Self.recordActivity(
-                db, tx: tx, kind: kind, context: context, undoes: nil, deletedForever: ids.count)
+            try record(db, &tx, kind: kind, context: context, deletedForever: .items(ids.count))
             return DeletionOutcome(
                 deleted: ids.count, notInTrash: notInTrash, missing: missing,
                 activity: tx.activityID)
@@ -291,7 +325,13 @@ extension LibraryStore {
     /// it is marked, and its journal (which may hold the item's title, address or file name)
     /// is emptied. The removed rows' earlier entries leave the change feed; the deletion's own
     /// entries stay as the markers.
-    static func markEarlierActivity(_ db: Database, deletion: ActivityID) throws {
+    ///
+    /// For a deleted board (`needs_deleted_board`) an activity that touched an item too is left as
+    /// it is: it undid or redid that item's add, which only emptied or filled places on the board,
+    /// and the item is still the library's.
+    static func markEarlierActivity(
+        _ db: Database, deletion: ActivityID, reason: String = "needs_deleted_item"
+    ) throws {
         guard
             let first = try Int64.fetchOne(
                 db, sql: "SELECT MIN(seq) FROM changes WHERE activity_id = ?",
@@ -311,23 +351,30 @@ extension LibraryStore {
                 """, arguments: [deletion.rawValue])
         try db.execute(
             sql: """
-                UPDATE activity SET cannot_undo = 'needs_deleted_item', forward = '[]',
+                UPDATE activity SET cannot_undo = ?1, forward = '[]',
                     inverse = '[]', summary = NULL, undoes_summary = NULL
                 WHERE cannot_undo IS NULL AND id IN (
                     SELECT c.activity_id FROM changes c
                     JOIN deleted_rows d ON d.entity = c.entity AND d.entity_id = c.entity_id
-                    WHERE c.seq < ?)
-                """, arguments: [first])
+                    WHERE c.seq < ?2)
+                AND (?1 != 'needs_deleted_board' OR NOT EXISTS (
+                    SELECT 1 FROM changes i WHERE i.activity_id = activity.id AND i.entity = 'items'))
+                """, arguments: [reason, first])
         // A tag or membership the item lost before the deletion is not among its rows, but the
         // activities that added and removed it still name the item: one pass over the journals.
         let items = Set(
             try String.fetchAll(
                 db, sql: "SELECT entity_id FROM deleted_rows WHERE entity = 'items'"))
         var naming: [String] = []
+        // Moving things on a large board writes long journals that name no item: SQLite passes
+        // over those.
         let rows = try Row.fetchCursor(
             db,
-            sql: "SELECT id, forward || inverse AS journal FROM activity WHERE cannot_undo IS NULL")
-        while let row = try rows.next() {
+            sql: """
+                SELECT id, forward || inverse AS journal FROM activity
+                WHERE cannot_undo IS NULL AND (instr(forward, 'itm_') OR instr(inverse, 'itm_'))
+                """)
+        while !items.isEmpty, let row = try rows.next() {
             if Self.namesAny(of: items, row["journal"] as String? ?? "") {
                 naming.append(row["id"])
             }
@@ -350,13 +397,20 @@ extension LibraryStore {
     /// Whether `journal` holds one of `ids` (item ids: `itm_` and 26 characters).
     static func namesAny(of ids: Set<String>, _ journal: String) -> Bool {
         guard !ids.isEmpty else { return false }
-        var rest = journal[...]
-        while let found = rest.range(of: "itm_") {
-            let end = rest.index(found.lowerBound, offsetBy: 30, limitedBy: rest.endIndex)
-            if let end, ids.contains(String(rest[found.lowerBound..<end])) { return true }
-            rest = rest[found.upperBound...]
+        // Byte by byte: a journal can be megabytes long, and every one kept is looked through.
+        var journal = journal
+        return journal.withUTF8 { bytes in
+            var rest = UnsafeRawBufferPointer(bytes)
+            while let start = rest.baseAddress, let found = memmem(start, rest.count, "itm_", 4) {
+                rest = UnsafeRawBufferPointer(rebasing: rest[(UnsafeRawPointer(found) - start)...])
+                if rest.count >= 30, ids.contains(String(decoding: rest.prefix(30), as: UTF8.self))
+                {
+                    return true
+                }
+                rest = UnsafeRawBufferPointer(rebasing: rest.dropFirst(4))
+            }
+            return false
         }
-        return false
     }
 
     /// Where ingest keeps an item's derived files (SquurlIngest's `DerivedLayout`).

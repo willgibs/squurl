@@ -106,12 +106,17 @@ extension LibraryStore {
                 if let batch {
                     try Row.fetchAll(
                         db,
-                        sql: "SELECT * FROM activity WHERE batch_id = ? ORDER BY id DESC LIMIT ?",
+                        sql: """
+                            SELECT \(Self.activityColumns) FROM activity WHERE batch_id = ?
+                            ORDER BY id DESC LIMIT ?
+                            """,
                         arguments: [batch.rawValue, limit])
                 } else {
                     try Row.fetchAll(
-                        db, sql: "SELECT * FROM activity ORDER BY id DESC LIMIT ?",
-                        arguments: [limit])
+                        db,
+                        sql: """
+                            SELECT \(Self.activityColumns) FROM activity ORDER BY id DESC LIMIT ?
+                            """, arguments: [limit])
                 }
             return rows.map(Self.activityRecord)
         }
@@ -127,12 +132,21 @@ extension LibraryStore {
         return try await pool.read { db in
             let marks = Array(repeating: "?", count: ids.count).joined(separator: ", ")
             let rows = try Row.fetchAll(
-                db, sql: "SELECT * FROM activity WHERE id IN (\(marks))",
+                db,
+                sql: "SELECT \(Self.activityColumns) FROM activity WHERE id IN (\(marks))",
                 arguments: StatementArguments(Array(ids)))
             return Dictionary(
                 rows.map(Self.activityRecord).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         }
     }
+
+    /// What `activityRecord` reads. Never the journals: one gesture on a large board can write
+    /// more than a megabyte of them, and a page of the log is read after every change.
+    static let activityColumns = """
+        id, batch_id, client_id, client_kind, client_name, kind, summary, touched, at, undoes, \
+        undoes_command, undoes_summary, undone_by, deleted, deleted_boards, cannot_undo, \
+        read_calls, read_items
+        """
 
     static func activityRecord(_ row: Row) -> ActivityRecord {
         ActivityRecord(
@@ -145,7 +159,8 @@ extension LibraryStore {
             undoesCommand: row["undoes_command"],
             undoesSummary: (row["undoes_summary"] as String?).map(ActivitySentence.listed),
             undoneBy: (row["undone_by"] as String?).map(ActivityID.init(unchecked:)),
-            deleted: row["deleted"], cannotUndo: row["cannot_undo"],
+            deleted: row["deleted"], deletedBoards: row["deleted_boards"],
+            cannotUndo: row["cannot_undo"],
             read: (row["read_calls"] as Int?).map {
                 API.ActivityRead(calls: $0, items: row["read_items"] ?? 0)
             })
@@ -238,7 +253,7 @@ extension LibraryStore {
         let now = clock()
         let package = self.package
         do {
-            return try await pool.write { db in
+            return try await pool.write { [self] db in
                 var created: [UndoStep] = []
                 for row in try targets(db) {
                     let target = ActivityID(unchecked: row["id"])
@@ -253,10 +268,12 @@ extension LibraryStore {
                         throw StoreError.notFound(missing)
                     }
                     let forward = try JSONDecoder().decode(
-                        [RowOp].self, from: Data((row["forward"] as String).utf8))
+                        [RowOp].self, from: Data((row["forward"] as String).utf8)
+                    ).unpacked()
                     try Self.checkInsertedRowsUnchanged(db, forward: forward)
                     let inverse = try JSONDecoder().decode(
-                        [RowOp].self, from: Data((row["inverse"] as String).utf8))
+                        [RowOp].self, from: Data((row["inverse"] as String).utf8)
+                    ).unpacked()
                     var tx = WriteTx(
                         db: db, activityID: .generate(at: now), client: context.client,
                         now: now.millis)
@@ -266,6 +283,7 @@ extension LibraryStore {
                         try tx.apply(Self.withDigestOfItsFile(op, db, package))
                     }
                     guard !tx.isEmpty else { continue }
+                    try Self.checkRoom(db, on: tx.boards)
                     try Self.requeueRestoredItems(db, inverse: inverse)
                     // Marked through the write path, so the flip is in the feed and in this
                     // undo's inverse: undoing the undo (a redo) clears it again, and the
@@ -274,8 +292,8 @@ extension LibraryStore {
                         "activity", key: ["id": .text(target.rawValue)],
                         set: ["undone_by": .text(tx.activityID.rawValue)])
                     tx.summary = ActivitySentence.undid(row["summary"])
-                    try Self.recordActivity(
-                        db, tx: tx, kind: "history.undo", context: context, undoes: target)
+                    try self.record(
+                        db, &tx, kind: "history.undo", context: context, undoes: target)
                     // What it reversed, copied now so it stays after that activity is removed
                     // (contract 0.16.0).
                     try db.execute(
@@ -318,9 +336,16 @@ extension LibraryStore {
         }
         for op in forward {
             switch op {
-            case .insert(let table, let row):
+            case .insert(let table, var row):
                 var key = SQLRow()
                 for column in try Schema.keyColumns(table) { key[column] = row[column] ?? .null }
+                // A thing's row is recorded without what it had none of. A frame or a crop it was
+                // given since is an edit all the same.
+                if table == "board_nodes" {
+                    for column in ["parent_id", "item_id", "data"] where row[column] == nil {
+                        row[column] = .null
+                    }
+                }
                 expected[id(table, key)] = (table, key, row)
             case .update(let table, let key, let values, _):
                 if var entry = expected[id(table, key)] {
@@ -329,6 +354,7 @@ extension LibraryStore {
                 }
             case .delete(let table, let key):
                 expected[id(table, key)] = nil
+            case .link, .updates: break  // Only in an inverse, and only as stored.
             }
         }
         let volatile: Set<String> = [
@@ -344,19 +370,19 @@ extension LibraryStore {
                 .joined(separator: " AND ")
             guard
                 let current = try Row.fetchOne(
-                    db, sql: "SELECT * FROM \(table.quotedDatabaseIdentifier) WHERE \(clause)",
+                    db.cachedStatement(
+                        sql: "SELECT * FROM \(table.quotedDatabaseIdentifier) WHERE \(clause)"),
                     arguments: StatementArguments(columns.map { key[$0]!.databaseValue }))
             else { continue }
             let ingestOwned = table == "items" ? ingestOwnedItemColumns : []
+            var now = SQLRow()
+            for (column, value) in current { now[column] = SQLValue(value) }
             for (column, value) in row
             where !volatile.contains(column) && !ingestOwned.contains(column) {
-                let now = SQLValue(current[column] as DatabaseValue? ?? .null)
-                let same: Bool =
-                    switch (now, value) {
-                    case (.int(let a), .real(let b)), (.real(let b), .int(let a)): Double(a) == b
-                    default: now == value
-                    }
-                if !same { throw StoreError.undoConflict("\(table).\(column) changed since") }
+                if WriteTx.same(now[column] ?? .null, value) { continue }
+                // A place that emptied, or a thing whose frame went, was not edited.
+                if try WriteTx.wasCleared(db, table, column, of: now, from: value) { continue }
+                throw StoreError.undoConflict("\(table).\(column) changed since")
             }
         }
     }

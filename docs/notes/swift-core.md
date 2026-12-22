@@ -5,6 +5,7 @@
 - Undo replays row snapshots taken when journaled: a column added by a later migration is missing from rows put back from an older journal, so derive it at read time.
 - Apple's SQLite keeps `-wal` and `-shm` after a clean close. A damage test must delete them too, and a read-only check of a library uses `file:…?immutable=1`.
 - An FTS5 table cannot add a column: drop and rebuild it in a migration, recreating its triggers.
+- Apple's SQLite does not rewrite a table's reference to itself when the table is renamed: a table built again under a temporary name must name itself by its final name in `REFERENCES`.
 - GRDB's async `read` commits what its block wrote even when the block throws (temp tables included): empty scratch tables in a `defer`.
 
 ## Text, paths and JSON
@@ -38,4 +39,4 @@
 - `squurl rpc` is in debug builds only. For timings of single commands: `swift build -c release --package-path native --scratch-path <folder> -Xswiftc -DDEBUG --product squurl`. A library of 50,000 in seconds instead of an hour: `squurl-bench fill` a few thousand, then multiply the rows with SQL; drop the `item_*` triggers first and make them again after, because plain SQLite lacks the `squurl` tokenizer.
 - An `AsyncStream` whose stream value is released answers every `yield` with `.terminated`, never `.dropped`: a test of `bufferingNewest` drops keeps the stream alive (`withExtendedLifetime`).
 - A test that loops `for await` on a session's events hangs forever when the event never comes; race it against a sleep in a task group (`PutBackCoreTests.restoredEvent`).
-- The December fixture's ledger ends at v13, so a migration inserted after it passes `aLibraryAnEarlierBuildWroteOpensWhole`; only a change inside the ledger fails it.
+- The newest fixture's ledger ends at v16, so a migration inserted after it passes `aLibraryAnEarlierBuildWroteOpensWhole`; only a change inside a ledger fails it.

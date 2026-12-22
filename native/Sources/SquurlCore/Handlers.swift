@@ -40,6 +40,16 @@ enum Routes {
             Route.make(C.ItemsMatches.self, Handlers.itemsMatches),
             Route.make(C.ItemsSimilar.self, Handlers.itemsSimilar),
             Route.make(C.TagsDelete.self, Handlers.tagsDelete),
+            Route.make(C.BoardsList.self, BoardHandlers.list),
+            Route.make(C.BoardsGet.self, BoardHandlers.get),
+            Route.make(C.BoardsCreate.self, BoardHandlers.create),
+            Route.make(C.BoardsUpdate.self, BoardHandlers.update),
+            Route.make(C.BoardsTrash.self, BoardHandlers.trash),
+            Route.make(C.BoardsRestore.self, BoardHandlers.restore),
+            Route.make(C.BoardsDeleteForever.self, BoardHandlers.deleteForever),
+            Route.make(C.BoardsApplyOps.self, BoardHandlers.applyOps),
+            Route.make(C.BoardsAddItems.self, BoardHandlers.addItems),
+            Route.make(C.BoardsArrange.self, BoardHandlers.arrange),
             Route.make(C.HistoryList.self, Handlers.historyList),
             Route.make(C.HistoryUndo.self, Handlers.historyUndo),
             Route.make(C.SyncChanges.self, Handlers.syncChanges),
@@ -51,11 +61,10 @@ enum Routes {
     /// (contract 0.4.0). The same names stand under `swift` in packages/api/conformance/not-yet.json,
     /// which keeps their scenarios waiting: a name leaves both when its route arrives, and the
     /// conformance run fails until it has.
-    static let notYet: Set<String> = [
-        "boards.list", "boards.get", "boards.create", "boards.update", "boards.trash",
-        "boards.restore", "boards.deleteForever", "boards.applyOps", "boards.addItems",
-        "boards.arrange", "boards.picture",
-    ]
+    ///
+    /// `boards.picture` waits for the host: the app draws it, since only the app has the
+    /// interface's code.
+    static let notYet: Set<String> = ["boards.picture"]
 }
 
 enum Handlers {
@@ -599,7 +608,7 @@ enum Handlers {
                             clientId: $0.clientID, clientName: name($0),
                             clientKind: $0.clientKind.flatMap(API.ClientKind.init(rawValue:)))
                     },
-                    deleted: a.deleted,
+                    deleted: a.deleted, deletedBoards: a.deletedBoards,
                     cannotUndo: a.cannotUndo.flatMap(API.ActivityCannotUndo.init(rawValue:)))
             }, hasMore: page.hasMore)
     }

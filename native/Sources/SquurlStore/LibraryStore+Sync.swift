@@ -195,7 +195,7 @@ extension LibraryStore {
         if changesOnly { parts.append("read_calls IS NULL") }
         let clause = parts.isEmpty ? "" : "WHERE " + parts.joined(separator: " AND ")
         arguments += [limit + 1]
-        let sql = "SELECT * FROM activity \(clause) ORDER BY id DESC LIMIT ?"
+        let sql = "SELECT \(Self.activityColumns) FROM activity \(clause) ORDER BY id DESC LIMIT ?"
         let final = arguments
         return try await pool.read { db in
             let rows = try Row.fetchAll(db, sql: sql, arguments: final)
@@ -209,7 +209,8 @@ extension LibraryStore {
     public func activityRecord(_ id: ActivityID) async throws -> ActivityRecord? {
         try await pool.read { db in
             try Row.fetchOne(
-                db, sql: "SELECT * FROM activity WHERE id = ?", arguments: [id.rawValue]
+                db, sql: "SELECT \(Self.activityColumns) FROM activity WHERE id = ?",
+                arguments: [id.rawValue]
             )
             .map(Self.activityRecord)
         }
@@ -219,7 +220,8 @@ extension LibraryStore {
     public func activityRecords(inBatch batch: BatchID) async throws -> [ActivityRecord] {
         try await pool.read { db in
             try Row.fetchAll(
-                db, sql: "SELECT * FROM activity WHERE batch_id = ? ORDER BY id",
+                db,
+                sql: "SELECT \(Self.activityColumns) FROM activity WHERE batch_id = ? ORDER BY id",
                 arguments: [batch.rawValue]
             ).map(Self.activityRecord)
         }

@@ -32,7 +32,12 @@ public final class Core: Sendable {
     let originals = OriginalsWatcher()
     /// Services stopped first by `stop()` (the Inbox importer).
     let services = CoreServices()
-    private let subscribers = Mutex<[UUID: AsyncStream<Data>.Continuation]>([:])
+    private let subscribers = Mutex<[UUID: Subscriber]>([:])
+    private struct Subscriber {
+        var events: AsyncStream<Data>.Continuation
+        /// The app's own sessions alone hear what is on a board (`board.changed`).
+        var isApp: Bool
+    }
     /// Each session's note of a dropped event (its stream is bounded).
     private let eventDrops = Mutex<[UUID: EventDrops]>([:])
     /// How many events a session's stream keeps for a consumer that has not taken them. Lowered
@@ -233,7 +238,7 @@ public final class Core: Sendable {
         do {
             let outcome = try store.expire()
             logRefusedRemovals(outcome.refusedRemovals)
-            if outcome.deleted > 0 { announcer.requestFinished(nil) }
+            if outcome.deleted > 0 || outcome.deletedBoards > 0 { announcer.requestFinished(nil) }
         } catch {
             log("thirty-day rules failed: \(error)")
         }
@@ -328,7 +333,7 @@ public final class Core: Sendable {
             defer { subscribers.removeAll() }
             return Array(subscribers.values)
         }
-        for continuation in all { continuation.finish() }
+        for subscriber in all { subscriber.events.finish() }
     }
 
     /// Ingest progress (metadata, derived files, colours) for the shell. On the wire it is
@@ -387,14 +392,16 @@ public final class Core: Sendable {
             of: Data.self, bufferingPolicy: .bufferingNewest(sessionEventBuffer.withLock { $0 }))
         let token = UUID()
         eventDrops.withLock { $0[token] = EventDrops() }
-        subscribers.withLock { $0[token] = continuation }
+        subscribers.withLock {
+            $0[token] = Subscriber(events: continuation, isApp: kind == .app)
+        }
         return Session(
             core: self, caller: caller, options: options, events: stream, token: token)
     }
 
     func unsubscribe(_ token: UUID) {
-        let continuation = subscribers.withLock { $0.removeValue(forKey: token) }
-        continuation?.finish()
+        let subscriber = subscribers.withLock { $0.removeValue(forKey: token) }
+        subscriber?.events.finish()
         eventDrops.withLock { _ = $0.removeValue(forKey: token) }
     }
 
@@ -403,12 +410,12 @@ public final class Core: Sendable {
         eventDrops.withLock { $0[token] }?.take() ?? false
     }
 
-    /// Sends an event envelope to every open session.
-    func broadcast(_ event: API.Event) {
-        guard let data = try? APICoders.encoder().encode(event) else { return }
-        let all = subscribers.withLock { Array($0) }
+    /// Sends an event envelope to every open session, or to the app's alone.
+    func broadcast(_ event: API.Event, toAppOnly: Bool = false) {
+        let all = subscribers.withLock { $0.filter { $0.value.isApp || !toAppOnly } }
+        guard !all.isEmpty, let data = try? APICoders.encoder().encode(event) else { return }
         let drops = eventDrops.withLock { $0 }
-        for (token, continuation) in all { drops[token]?.note(continuation.yield(data)) }
+        for (token, subscriber) in all { drops[token]?.note(subscriber.events.yield(data)) }
     }
 }
 
