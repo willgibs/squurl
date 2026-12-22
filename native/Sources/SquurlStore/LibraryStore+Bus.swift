@@ -434,34 +434,69 @@ extension LibraryStore {
         }
     }
 
-    /// Activities committed after feed position `seq`, oldest first (at most `limit`), each
+    /// What was committed after feed position `seq`, oldest first, each activity (at most `limit`)
     /// with what it changed and the feed position right after it; system writes have no feed
-    /// rows and never appear. For `changes` events in commit order.
+    /// rows and never appear. For `changes` events in commit order: a deletion that others wrote in
+    /// between is there once for each stretch it wrote without them.
     public func feedActivities(after seq: Int64, limit: Int = 100) async throws -> (
         epoch: String, activities: [FeedActivity]
     ) {
         try await pool.read { db in
             let epoch = try Self.feedEpoch(db)
-            let rows = try Row.fetchAll(
-                db, sql: Self.feedActivitiesSQL, arguments: [seq, max(1, limit)])
-            let activities = try rows.map { row in
-                let id = ActivityID(unchecked: row["activity_id"])
-                let changes = try Self.changes(db, of: [id])
-                return FeedActivity(
-                    activity: id, client: ClientID(unchecked: row["client_id"]),
-                    tables: changes.tables, itemIDs: changes.itemIDs,
-                    cursor: FeedCursor(epoch: epoch, seq: row["last"]))
+            var activities: [FeedActivity] = []
+            var changes = FeedChanges()
+            func end(at last: Int64) {
+                guard !activities.isEmpty else { return }
+                activities[activities.count - 1].tables = changes.tables
+                activities[activities.count - 1].itemIDs = changes.itemIDs
+                activities[activities.count - 1].cursor = FeedCursor(epoch: epoch, seq: last)
+                changes = FeedChanges()
             }
+            var last = seq
+            let rows = try Row.fetchCursor(db, sql: Self.feedTailSQL, arguments: [seq])
+            while let row = try rows.next() {
+                let id = ActivityID(unchecked: row["activity_id"])
+                if activities.last?.activity != id {
+                    end(at: last)
+                    if activities.count == max(1, limit) { return (epoch, activities) }
+                    activities.append(
+                        FeedActivity(
+                            activity: id, client: ClientID(unchecked: row["client_id"]),
+                            tables: [], itemIDs: [], cursor: FeedCursor(epoch: epoch, seq: seq)))
+                }
+                try changes.add(db, table: row["entity"], key: row["entity_id"])
+                last = row["seq"]
+            }
+            end(at: last)
             return (epoch, activities)
         }
     }
 
-    /// `+activity_id` keeps SQLite from grouping through the `changes_activity` index, which
-    /// scans the whole feed; this way it reads only the rows past `seq` by rowid.
-    static let feedActivitiesSQL = """
-        SELECT activity_id, client_id, MAX(seq) AS last FROM changes
-        WHERE seq > ? GROUP BY +activity_id ORDER BY last LIMIT ?
+    static let feedTailSQL = """
+        SELECT seq, activity_id, client_id, entity, entity_id FROM changes WHERE seq > ?
+        ORDER BY seq
         """
+
+    /// The tables and items that some of the feed's entries name, each once.
+    private struct FeedChanges {
+        var tables = Set<String>()
+        var itemIDs: [ItemID] = []
+        private var seen = Set<String>()
+
+        mutating func add(_ db: Database, table: String, key: String) throws {
+            tables.insert(table)
+            for part in key.split(separator: "/") where part.hasPrefix("itm_") {
+                add(String(part))
+            }
+            if table == "external_refs", let target = try LibraryStore.externalRefItem(db, key) {
+                add(target)
+            }
+        }
+
+        private mutating func add(_ item: String) {
+            if seen.insert(item).inserted { itemIDs.append(ItemID(unchecked: item)) }
+        }
+    }
 
     /// What the given activities changed: tables, items touched and the feed position right
     /// after the last of them.
@@ -491,9 +526,7 @@ extension LibraryStore {
     }
 
     static func changes(_ db: Database, of activities: [ActivityID]) throws -> ActivityChanges {
-        var tables = Set<String>()
-        var items: [ItemID] = []
-        var seen = Set<String>()
+        var changes = FeedChanges()
         var last: Int64 = 0
         for activity in activities {
             for row in try Row.fetchAll(
@@ -505,24 +538,13 @@ extension LibraryStore {
                 arguments: [activity.rawValue])
             {
                 last = max(last, row["seq"])
-                let table: String = row["entity"]
-                let key: String = row["entity_id"]
-                tables.insert(table)
-                for part in key.split(separator: "/") where part.hasPrefix("itm_") {
-                    if seen.insert(String(part)).inserted {
-                        items.append(ItemID(unchecked: String(part)))
-                    }
-                }
-                if table == "external_refs", let target = try externalRefItem(db, key),
-                    seen.insert(target).inserted
-                {
-                    items.append(ItemID(unchecked: target))
-                }
+                try changes.add(db, table: row["entity"], key: row["entity_id"])
             }
         }
         // The position right after these activities, not the end of the feed: a client that
         // resumes from it must not skip what other clients committed later.
         let cursor = FeedCursor(epoch: try Self.feedEpoch(db), seq: last)
-        return ActivityChanges(tables: tables, itemIDs: items, cursor: cursor)
+        return ActivityChanges(
+            tables: changes.tables, itemIDs: changes.itemIDs, cursor: cursor)
     }
 }

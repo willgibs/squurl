@@ -60,11 +60,11 @@ import Testing
         let id = "itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4E"
         let other = "itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4F"
         for journal in [id, "[\"\(other)\",\"\(id)\"]", "itm_\(id)", "é\u{301}\(id)…"] {
-            #expect(LibraryStore.namesAny(of: [id], journal), "\(journal)")
+            #expect(Journals.namesAny(of: [id], journal), "\(journal)")
         }
         for journal in ["", "itm_", other, String(id.dropLast()), "itm_itm_"] {
-            #expect(!LibraryStore.namesAny(of: [id], journal), "\(journal)")
+            #expect(!Journals.namesAny(of: [id], journal), "\(journal)")
         }
-        #expect(!LibraryStore.namesAny(of: [], id))
+        #expect(!Journals.namesAny(of: [], id))
     }
 }

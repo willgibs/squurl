@@ -45,7 +45,7 @@ extension LibraryStore {
     {
         let wanted = ids.map(\.rawValue)
         return try await delete(kind: "items.deleteForever", context) { db in
-            var trashed: [String] = []
+            var trashed: [Deletion.Trashed] = []
             var notInTrash: [ItemID] = []
             var missing: [ItemID] = []
             var seen = Set<String>()
@@ -53,8 +53,8 @@ extension LibraryStore {
                 let state = try Row.fetchOne(
                     db, sql: "SELECT trashed_at FROM items WHERE id = ?", arguments: [id])
                 if let state {
-                    if (state["trashed_at"] as Int64?) != nil {
-                        trashed.append(id)
+                    if let since = state["trashed_at"] as Int64? {
+                        trashed.append(Deletion.Trashed(id: id, since: since))
                     } else {
                         notInTrash.append(ItemID(unchecked: id))
                     }
@@ -66,28 +66,36 @@ extension LibraryStore {
         }
     }
 
-    /// Deletes forever everything in the trash, in one activity.
+    /// Deletes forever everything that is in the trash now, in one activity.
     public func emptyTrash(context: MutationContext? = nil) async throws -> DeletionOutcome {
         try await delete(kind: "items.emptyTrash", context) { db in
-            // `+id`: found among the trashed ones and sorted, not by walking every item in order.
-            let ids = try String.fetchAll(
-                db, sql: "SELECT id FROM items WHERE trashed_at IS NOT NULL ORDER BY +id")
-            return (ids, [], [])
+            (try Self.trashed(db, before: .max), [], [])
         }
     }
 
-    /// Deletes what `choose` picks, then its files. The long looks, through every journal and at
-    /// every item's file, are made while others may write, and the files go on the file queue.
-    private func delete(kind: String, _ context: MutationContext?, _ choose: @escaping Choice)
-        async throws -> DeletionOutcome
-    {
-        let named = try await pool.read { db in try Self.naming(db, choose(db).items) }
-        let body = deletion(kind: kind, context, choose)
-        var outcome = try await pool.write { db in try body(db, named) }
-        if outcome.activity != nil {
-            outcome.refusedRemovals = try await Self.fileWork { self.removalPass().refused }
+    /// The items trashed at or before `date`, oldest id first.
+    static func trashed(_ db: Database, before date: Int64) throws -> [Deletion.Trashed] {
+        // `+id`: found among the trashed ones and sorted, not by walking every item in order.
+        try Row.fetchAll(
+            db, sql: "SELECT id, trashed_at FROM items WHERE trashed_at <= ? ORDER BY +id",
+            arguments: [date]
+        ).map { Deletion.Trashed(id: $0["id"], since: $0["trashed_at"]) }
+    }
+
+    /// Deletes what `choose` picks, part by part, then its files. On the file queue: a large
+    /// Trash takes a while, and Swift's cooperative pool has only one thread per core.
+    private func delete(
+        kind: String, _ context: MutationContext?, _ choose: @escaping Deletion.Choice
+    ) async throws -> DeletionOutcome {
+        try await Self.fileWork {
+            var deletion = try Deletion(self, kind: kind, context: context, choose)
+            let parts = Result { while !deletion.isDone { try deletion.deletePart() } }
+            var outcome = deletion.outcome
+            // Also after a part that could not be made: those before it are gone.
+            if outcome.activity != nil { outcome.refusedRemovals = self.removalPass().refused }
+            try parts.get()
+            return outcome
         }
-        return outcome
     }
 
     /// `expire()` on the file queue: it reads journals and removes files, and Swift's cooperative
@@ -105,15 +113,11 @@ extension LibraryStore {
     public func expire() throws -> ExpiryOutcome {
         let now = clock().millis
         let trashCutoff = now - Int64(Self.trashDays) * Self.dayMillis
-        let choose: Choice = { db in
-            let ids = try String.fetchAll(
-                db, sql: "SELECT id FROM items WHERE trashed_at <= ? ORDER BY +id",
-                arguments: [trashCutoff])
-            return (ids, [], [])
-        }
-        let named = try pool.read { db in try Self.naming(db, choose(db).items) }
-        let body = deletion(kind: "trash.expire", MutationContext(client: appClientID), choose)
-        let deleted = try pool.write { db in try body(db, named) }.deleted
+        var deletion = try Deletion(
+            self, kind: "trash.expire", context: MutationContext(client: appClientID)
+        ) { db in (try Self.trashed(db, before: trashCutoff), [], []) }
+        while !deletion.isDone { try deletion.deletePart() }
+        let deleted = deletion.outcome.deleted
         // In an activity of their own: each says what it deleted.
         let boards = boardDeletion(kind: "trash.expire", MutationContext(client: appClientID)) {
             db in
@@ -282,7 +286,7 @@ extension LibraryStore {
     }
 
     /// Queues an item's own files: its derived folder and its original.
-    private static func queueFiles(
+    static func queueFiles(
         _ db: Database, ofItem id: String, originalPath: String?, since now: Int64
     ) throws {
         var paths = [derivedFolder(of: id)]
@@ -306,88 +310,6 @@ extension LibraryStore {
             .flatMap { Int64($0) } ?? 0
     }
 
-    /// Picks the trashed ids to delete, and names the ids it leaves alone.
-    typealias Choice =
-        @Sendable (Database) throws -> (
-            items: [String], notInTrash: [ItemID], missing: [ItemID]
-        )
-
-    /// One deletion's transaction. Rows go in this transaction, with their files' paths
-    /// remembered in `pending_removals`; the caller removes the files once it has committed, and
-    /// has looked through the journals before (`naming`). Only what was there to delete at that
-    /// look goes: an item that came to the Trash since came after the deletion was asked for. It
-    /// stays, and is reported as not in the Trash.
-    func deletion(kind: String, _ context: MutationContext?, _ choose: @escaping Choice)
-        -> @Sendable (Database, Naming) throws -> DeletionOutcome
-    {
-        let context = context ?? MutationContext(client: appClientID)
-        let now = clock()
-        return { [self] db, named in
-            var (ids, notInTrash, missing) = try choose(db)
-            notInTrash += ids.filter { !named.items.contains($0) }.map(ItemID.init(unchecked:))
-            ids.removeAll { !named.items.contains($0) }
-            var tx = WriteTx(
-                db: db, activityID: .generate(at: now), client: context.client, now: now.millis)
-            for id in ids {
-                let path = try String.fetchOne(
-                    db, sql: "SELECT original_path FROM items WHERE id = ?", arguments: [id])
-                try tx.delete("items", key: ["id": .text(id)])
-                try Self.queueFiles(db, ofItem: id, originalPath: path, since: now.millis)
-            }
-            guard !tx.isEmpty else {
-                return DeletionOutcome(
-                    deleted: 0, notInTrash: notInTrash, missing: missing, activity: nil)
-            }
-            try Self.markEarlierActivity(db, deletion: tx.activityID, named)
-            tx.summary = ActivitySentence.deleted(kind, ids.count)
-            try record(db, &tx, kind: kind, context: context, deletedForever: .items(ids.count))
-            return DeletionOutcome(
-                deleted: ids.count, notInTrash: notInTrash, missing: missing,
-                activity: tx.activityID)
-        }
-    }
-
-    /// The activities whose journals name one of some items, as a look before their deletion found
-    /// them. A journal is not changed once it is written, so while it holds the writer the deletion
-    /// of these items, or of some of them, has only these and what was written since to read.
-    struct Naming: Sendable {
-        /// The items looked for.
-        var items: Set<String> = []
-        /// Those whose journals name one of them.
-        var activities: [String] = []
-        /// The feed's newest entry then: an activity past it was not looked at.
-        var seq: Int64 = 0
-    }
-
-    /// Looks through every journal that can still be undone for `items`: a tag or a membership an
-    /// item lost, or a cover it was, is named nowhere else.
-    static func naming(_ db: Database, _ items: [String]) throws -> Naming {
-        guard !items.isEmpty else { return Naming() }
-        var naming = Naming(items: Set(items))
-        naming.seq = try Int64.fetchOne(db, sql: "SELECT MAX(seq) FROM changes") ?? 0
-        // Moving things on a large board writes long journals that name no item: SQLite passes
-        // over those.
-        naming.activities = try activities(
-            db, naming: naming.items,
-            sql: """
-                SELECT id, forward || inverse AS journal FROM activity
-                WHERE cannot_undo IS NULL AND (instr(forward, 'itm_') OR instr(inverse, 'itm_'))
-                """)
-        return naming
-    }
-
-    /// Of the activities `sql` gives (`id` and `journal`), those that name one of `items`.
-    private static func activities(
-        _ db: Database, naming items: Set<String>, sql: String, _ arguments: StatementArguments = []
-    ) throws -> [String] {
-        var found: [String] = []
-        let rows = try Row.fetchCursor(db, sql: sql, arguments: arguments)
-        while let row = try rows.next() {
-            if namesAny(of: items, row["journal"] as String? ?? "") { found.append(row["id"]) }
-        }
-        return found
-    }
-
     /// Every earlier activity that changed a row this deletion removed can no longer be undone:
     /// it is marked, and its journal (which may hold the item's title, address or file name)
     /// is emptied. The removed rows' earlier entries leave the change feed; the deletion's own
@@ -397,15 +319,17 @@ extension LibraryStore {
     /// it is: it undid or redid that item's add, which only emptied or filled places on the board,
     /// and the item is still the library's.
     ///
-    /// Every item deleted must be one of `named.items`.
+    /// What the deletion did up to the feed's entry `seq` has been seen to before. `naming` are the
+    /// activities whose journals name one of the items it deleted since: a tag or membership the
+    /// item lost earlier is not among its rows, but what added and removed it still names it.
     static func markEarlierActivity(
-        _ db: Database, deletion: ActivityID, _ named: Naming = Naming(),
+        _ db: Database, deletion: ActivityID, after seq: Int64 = 0, naming: [String] = [],
         reason: String = "needs_deleted_item"
     ) throws {
         guard
             let first = try Int64.fetchOne(
-                db, sql: "SELECT MIN(seq) FROM changes WHERE activity_id = ?",
-                arguments: [deletion.rawValue])
+                db, sql: "SELECT MIN(seq) FROM changes WHERE activity_id = ? AND seq > ?",
+                arguments: [deletion.rawValue, seq])
         else { return }
         try db.execute(
             sql: """
@@ -417,8 +341,9 @@ extension LibraryStore {
         try db.execute(
             sql: """
                 INSERT OR IGNORE INTO deleted_rows
-                SELECT entity, entity_id FROM changes WHERE activity_id = ? AND op = 'delete'
-                """, arguments: [deletion.rawValue])
+                SELECT entity, entity_id FROM changes
+                WHERE activity_id = ? AND seq >= ? AND op = 'delete'
+                """, arguments: [deletion.rawValue, first])
         try db.execute(
             sql: """
                 UPDATE activity SET cannot_undo = ?1, forward = '[]',
@@ -430,27 +355,6 @@ extension LibraryStore {
                 AND (?1 != 'needs_deleted_board' OR NOT EXISTS (
                     SELECT 1 FROM changes i WHERE i.activity_id = activity.id AND i.entity = 'items'))
                 """, arguments: [reason, first])
-        // A tag or membership the item lost before the deletion is not among its rows, but the
-        // activities that added and removed it still name the item.
-        let items = Set(
-            try String.fetchAll(
-                db, sql: "SELECT entity_id FROM deleted_rows WHERE entity = 'items'"))
-        // An item the look named may have left the Trash since, so its journals are read again.
-        let naming =
-            items.isEmpty
-            ? []
-            : try activities(
-                db, naming: items,
-                sql: """
-                    SELECT id, forward || inverse AS journal FROM activity
-                    WHERE cannot_undo IS NULL AND id IN (
-                        SELECT value FROM json_each(?)
-                        UNION SELECT activity_id FROM changes WHERE seq > ? AND seq < ?)
-                    """,
-                [
-                    String(decoding: try JSONEncoder().encode(named.activities), as: UTF8.self),
-                    named.seq, first,
-                ])
         for id in naming {
             try db.execute(
                 sql: """
@@ -465,25 +369,6 @@ extension LibraryStore {
                     (SELECT entity, entity_id FROM deleted_rows)
                 """, arguments: [first])
         try db.execute(sql: "DELETE FROM deleted_rows")
-    }
-
-    /// Whether `journal` holds one of `ids` (item ids: `itm_` and 26 characters).
-    static func namesAny(of ids: Set<String>, _ journal: String) -> Bool {
-        guard !ids.isEmpty else { return false }
-        // Byte by byte: a journal can be megabytes long, and every one kept is looked through.
-        var journal = journal
-        return journal.withUTF8 { bytes in
-            var rest = UnsafeRawBufferPointer(bytes)
-            while let start = rest.baseAddress, let found = memmem(start, rest.count, "itm_", 4) {
-                rest = UnsafeRawBufferPointer(rebasing: rest[(UnsafeRawPointer(found) - start)...])
-                if rest.count >= 30, ids.contains(String(decoding: rest.prefix(30), as: UTF8.self))
-                {
-                    return true
-                }
-                rest = UnsafeRawBufferPointer(rebasing: rest.dropFirst(4))
-            }
-            return false
-        }
     }
 
     /// Where ingest keeps an item's derived files (SquurlIngest's `DerivedLayout`).
@@ -614,15 +499,22 @@ extension LibraryStore {
                 case .waits: break
                 }
             }
-            let pending = try pool.write { db in
-                for bytes in done {
-                    // The value as it is stored, text or not.
-                    try db.execute(
-                        sql:
-                            "DELETE FROM pending_removals WHERE path = CAST(?1 AS TEXT) OR path = ?1",
-                        arguments: [bytes])
+            // A few at a time, so that nobody else's write waits for all of them.
+            for start in stride(from: 0, to: done.count, by: 1000) {
+                let some = done[start..<min(start + 1000, done.count)]
+                try pool.write { db in
+                    for bytes in some {
+                        // The value as it is stored, text or not.
+                        try db.execute(
+                            sql: """
+                                DELETE FROM pending_removals
+                                WHERE path = CAST(?1 AS TEXT) OR path = ?1
+                                """, arguments: [bytes])
+                    }
                 }
-                return try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM pending_removals") ?? 0
+            }
+            let pending = try pool.read { db in
+                try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM pending_removals") ?? 0
             }
             return (pending, refused)
         } catch {

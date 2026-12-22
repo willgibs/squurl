@@ -419,15 +419,41 @@ public final class LibraryStore: Sendable {
                 writer.kind, writer.name,
                 try Self.encodeTouched(Self.touched(tx.forward, boards: tx.boards.ids)),
             ])
+        try leaveBoardNews(db, &tx)
+    }
+
+    /// Ends a further part of a deletion: what it did is added to the activity `record` stored for
+    /// the first one, which then says of all of them together that `deleted` items went.
+    func recordMore(
+        _ db: Database, _ tx: inout WriteTx, context: MutationContext, deleted: Int
+    ) throws {
+        try tx.settleBoards()
+        var touched = Self.touched(tx.forward, boards: tx.boards.ids)
+        let before = try String.fetchOne(
+            db, sql: "SELECT touched FROM activity WHERE id = ?",
+            arguments: [tx.activityID.rawValue])
+        if let before = Self.decodeTouched(before) { touched = Self.touched(before, and: touched) }
+        try db.execute(
+            sql: "UPDATE activity SET deleted = ?, summary = ?, touched = ?, rev = ? WHERE id = ?",
+            arguments: [
+                deleted, context.summary ?? tx.summary, try Self.encodeTouched(touched),
+                tx.lastSeq, tx.activityID.rawValue,
+            ])
+        try leaveBoardNews(db, &tx)
+    }
+
+    /// What became of each board a write changed, for the core to announce.
+    private func leaveBoardNews(_ db: Database, _ tx: inout WriteTx) throws {
         guard !tx.boards.all.isEmpty else { return }
         // Read here, so that what is announced is this change and not a later one.
         tx.boardChanges = try tx.boards.all.map {
             try Self.boardChange(db, $0, whole: tx.answersWithBoards)
         }
         let activity = tx.activityID
-        boardNews.add(activity, tx.boardChanges.map(\.announced))
+        boardNews.add(activity, tx.boardChanges.map(\.announced), at: tx.lastSeq)
         db.afterNextTransaction(
-            onCommit: { _ in }, onRollback: { [boardNews] _ in boardNews.forget(activity) })
+            onCommit: { [boardNews] _ in boardNews.confirm(activity) },
+            onRollback: { [boardNews] _ in boardNews.forgetLast(activity) })
     }
 
     static func translate(_ error: DatabaseError) -> Error {

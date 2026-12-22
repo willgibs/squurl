@@ -59,8 +59,8 @@ import Testing
         let store = try makeStore(dir)
         let plan = try await store.pool.read { db in
             try Row.fetchAll(
-                db, sql: "EXPLAIN QUERY PLAN " + LibraryStore.feedActivitiesSQL,
-                arguments: [0, 100]
+                db, sql: "EXPLAIN QUERY PLAN " + LibraryStore.feedTailSQL,
+                arguments: [0]
             ).map { $0["detail"] as String }
         }
         #expect(

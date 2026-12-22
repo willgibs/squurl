@@ -135,7 +135,7 @@ extension Core {
 
     /// One `board.changed` for each board an activity changed, as the board stood right after it.
     func broadcastBoards(_ activity: FeedActivity) async {
-        var changes = store.takeBoardChanges(of: activity.activity)
+        var changes = store.takeBoardChanges(of: activity.activity, upTo: activity.cursor.seq)
         if changes == nil {
             do { changes = try await store.boardsTouched(by: activity.activity) } catch {
                 log("reading boards for events failed: \(error)")

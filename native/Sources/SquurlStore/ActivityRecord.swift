@@ -206,6 +206,25 @@ extension LibraryStore {
         if case .text(let name)? = row?["name"] { name } else { "" }
     }
 
+    /// What two parts of one activity touched, no item being in both.
+    static func touched(_ one: API.ActivityTouched, and other: API.ActivityTouched)
+        -> API.ActivityTouched
+    {
+        var cut = one.truncated || other.truncated
+        // An id among the first of both together is among the first of the one that has it.
+        func first<ID: Hashable & Comparable>(_ ids: [ID], _ more: [ID]) -> [ID] {
+            let all = Set(ids).union(more)
+            cut = cut || all.count > touchedLimit
+            return Array(all.sorted().prefix(touchedLimit))
+        }
+        let boards = first(one.boardIds ?? [], other.boardIds ?? [])
+        let collections = first(one.collectionIds, other.collectionIds)
+        let tags = first(one.tagIds, other.tagIds)
+        return API.ActivityTouched(
+            items: one.items + other.items, collectionIds: collections, tagIds: tags,
+            boardIds: boards.isEmpty ? nil : boards, truncated: cut)
+    }
+
     /// `touched` as stored: the contract's object as JSON text.
     static func encodeTouched(_ touched: API.ActivityTouched) throws -> String {
         let encoder = JSONEncoder()

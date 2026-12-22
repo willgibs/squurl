@@ -288,8 +288,9 @@ extension LibraryStore {
 
     /// What an activity did to each board it touched, once: for the core to announce it. Nil when
     /// it touched none, or is no longer remembered.
-    public func takeBoardChanges(of activity: ActivityID) -> [BoardChange]? {
-        boardNews.take(activity)
+    public func takeBoardChanges(of activity: ActivityID, upTo seq: Int64 = .max) -> [BoardChange]?
+    {
+        boardNews.take(activity, upTo: seq)
     }
 
     /// The same for an activity no longer remembered: each board as it is now, and `truncated`.

@@ -139,30 +139,80 @@ public struct BoardChange: Sendable {
 /// nothing can pile up; an activity that is no longer here is announced as `truncated`, and the app
 /// reads the board again.
 final class BoardNews: Sendable {
+    /// What an activity did. A deletion adds to it with each of its parts, and the last one may
+    /// not be committed yet: it is kept apart, with the feed's position after it.
+    private struct News {
+        var committed: [BoardChange] = []
+        var last: (seq: Int64, changes: [BoardChange], isCommitted: Bool)?
+
+        /// One change for each board. A board that two parts changed is read again.
+        mutating func settle() {
+            for var change in last?.changes ?? [] {
+                if let earlier = committed.firstIndex(where: { $0.id == change.id }) {
+                    change.previousRev = committed.remove(at: earlier).previousRev
+                    (change.nodes, change.removed, change.items) = ([], [], [])
+                    change.truncated = true
+                }
+                committed.append(change)
+            }
+            last = nil
+        }
+    }
+
     private struct State {
         var order: [ActivityID] = []
-        var changes: [ActivityID: [BoardChange]] = [:]
+        var news: [ActivityID: News] = [:]
+
+        mutating func remove(_ activity: ActivityID) {
+            order.removeAll { $0 == activity }
+            news[activity] = nil
+        }
     }
     private let state = Mutex(State())
     static let kept = 256
 
     /// Called before the commit, so that whoever sees the activity in the feed finds this too.
-    func add(_ activity: ActivityID, _ changes: [BoardChange]) {
+    /// `seq` is where the feed will be after it. What the activity added before is committed by
+    /// now, since there is one writer.
+    func add(_ activity: ActivityID, _ changes: [BoardChange], at seq: Int64) {
         state.withLock { state in
+            var news = state.news[activity] ?? News()
+            news.settle()
+            news.last = (seq, changes, false)
+            state.remove(activity)
             state.order.append(activity)
-            state.changes[activity] = changes
-            if state.order.count > Self.kept {
-                state.changes[state.order.removeFirst()] = nil
-            }
+            state.news[activity] = news
+            if state.order.count > Self.kept { state.remove(state.order[0]) }
         }
     }
 
-    func forget(_ activity: ActivityID) { _ = take(activity) }
+    /// What was added last is committed.
+    func confirm(_ activity: ActivityID) {
+        state.withLock { $0.news[activity]?.last?.isCommitted = true }
+    }
 
-    func take(_ activity: ActivityID) -> [BoardChange]? {
+    /// Forgets what was added last: it was not committed.
+    func forgetLast(_ activity: ActivityID) {
         state.withLock { state in
-            state.order.removeAll { $0 == activity }
-            return state.changes.removeValue(forKey: activity)
+            state.news[activity]?.last = nil
+            if state.news[activity]?.committed.isEmpty == true { state.remove(activity) }
+        }
+    }
+
+    /// What `activity` did, once, for whoever has read the feed up to `seq`; nil when nothing is
+    /// known of it. What was added last is held back until it is committed. The feed says so a
+    /// moment before `confirm` does; and it can end before that addition did, when a write after
+    /// it took its last entries away, but then `confirm` came first.
+    func take(_ activity: ActivityID, upTo seq: Int64) -> [BoardChange]? {
+        state.withLock { state in
+            guard var news = state.news[activity] else { return nil }
+            if let last = news.last, last.seq > seq, !last.isCommitted {
+                state.news[activity]?.committed = []
+                return news.committed
+            }
+            news.settle()
+            state.remove(activity)
+            return news.committed
         }
     }
 }
