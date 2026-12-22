@@ -15,6 +15,7 @@ export {
   MockFolders,
   type WatchedFolderFixture,
 } from "./folders.ts";
+export type { GivenBoard } from "./given-boards.ts";
 export {
   EXTENSION_COMMANDS,
   type MockClient,

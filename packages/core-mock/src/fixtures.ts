@@ -1,5 +1,6 @@
 // Seeded fixtures: a believable library built from a seed, the same on every run.
 import type { CollectionID, ItemID, ItemKind, PaletteEntry, TagID } from "@squurl/api/types";
+import { type GivenBoard, type GivenPicture, seedBoards } from "./given-boards.ts";
 import { rng, type UlidFactory } from "./ids.ts";
 import type { ItemRow, Tables } from "./store.ts";
 
@@ -205,6 +206,8 @@ function keptAsFiles(tables: Tables, links: ItemID[]): void {
 
 /** One item of a library given whole (MockOptions.library): a picture with its own data. */
 export interface GivenItem {
+  /** Its picture file's name, which is how a given board names it. */
+  file?: string;
   title: string;
   /** Who made it, as its source names them. */
   author?: string;
@@ -228,6 +231,7 @@ export interface GivenItem {
 export interface GivenLibrary {
   collections: { name: string; parent?: string }[];
   items: GivenItem[];
+  boards?: readonly GivenBoard[];
 }
 
 /** What the picture analysis starts from for a given item. */
@@ -264,10 +268,12 @@ export function seedGiven(
   const tags = new Map<string, TagID>();
   const readings = new Map<ItemID, GivenReading>();
   const counts = new Map<CollectionID, number>();
+  const pictures = new Map<string, GivenPicture>();
   const items = [...library.items].sort((a, b) => b.age - a.age);
   items.forEach((item, i) => {
     const at = now - item.age;
     const id = ids.make("itm", at) as ItemID;
+    if (item.file) pictures.set(item.file, { id, width: item.width, height: item.height });
     tables.item.set(id, {
       id,
       kind: "image",
@@ -314,5 +320,6 @@ export function seedGiven(
     }
     readings.set(id, { ...(item.palette ? { palette: item.palette } : {}), text: item.text ?? "" });
   });
+  seedBoards(tables, ids, library.boards ?? [], pictures, now);
   return readings;
 }
