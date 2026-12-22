@@ -47,7 +47,7 @@ test("the committed generated files match the schemas", () => {
 });
 
 test("deleting forever needs destroy, which no agent can hold, and no MCP tool reaches it", () => {
-  for (const name of ["items.deleteForever", "items.emptyTrash"] as const) {
+  for (const name of ["items.deleteForever", "items.emptyTrash", "boards.deleteForever"] as const) {
     expect(commandTable[name].scope).toBe("destroy");
     expect(commandTable[name].mcp).toBe(false);
   }
