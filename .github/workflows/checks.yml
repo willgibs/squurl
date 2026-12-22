@@ -135,6 +135,25 @@ jobs:
             pnpm exec playwright install webkit chromium
           fi
 
+      # Building everything from nothing is most of what smoke takes: 690 s, against 324 s from a cache.
+      # Main's own runs keep one a day; the release check never reads it. The builders compare times, and
+      # a checkout gives every file a new one, so each file's time is made from its contents: the same
+      # contents are taken as built, and any other contents never are.
+      - name: Name the build cache
+        id: cache
+        if: matrix.job.name == 'swift' || matrix.job.name == 'smoke'
+        run: |
+          echo "for=native-${{ matrix.job.name }}-$(xcodebuild -version | tail -1 | tr -cd '[:alnum:]')" >> "$GITHUB_OUTPUT"
+          echo "day=$(date -u +%F)" >> "$GITHUB_OUTPUT"
+          git ls-files -s -z native | perl -0ne '/^\S+ (\w{8})\w* \d\t(.*)\0/s and do { my $t = 1000000000 + hex($1) % 500000000; utime $t, $t, $2 }'
+          defaults write com.apple.dt.XCBuild IgnoreFileSystemDeviceInodeChanges -bool YES
+      - uses: actions/cache/restore@v4
+        if: steps.cache.outputs.for && inputs.checks != 'all'
+        with:
+          path: native/.build
+          key: ${{ steps.cache.outputs.for }}-${{ steps.cache.outputs.day }}
+          restore-keys: ${{ steps.cache.outputs.for }}-
+
       # Each check is one step, and runs also when the one before it in the same job failed. Its limit is
       # about twice a good run. These Macs are virtual, where the app writes its previews as JPEG and PNG:
       # that they are HEIC on a real one is a test only a real Mac can pass (PipelineTests).
@@ -174,6 +193,12 @@ jobs:
         if: ${{ !cancelled() && steps.ready.outcome == 'success' && contains(matrix.job.checks, 'test-scripts') }}
         timeout-minutes: 5
         run: just test-scripts
+
+      - uses: actions/cache/save@v4
+        if: steps.cache.outputs.for && github.event_name == 'push'
+        with:
+          path: native/.build
+          key: ${{ steps.cache.outputs.for }}-${{ steps.cache.outputs.day }}
 
       - uses: actions/upload-artifact@v4
         if: failure()
