@@ -108,28 +108,42 @@ public enum JSONGuard {
         return n
     }
 
-    /// The top-level `id` of a request, for the answer to one that no parser is asked to read (its
+    /// The id of a message, as JSON-RPC allows it: a string, or an integer.
+    public enum MessageID: Hashable, Sendable {
+        case text(String)
+        case integer(Int)
+    }
+
+    /// The top-level `id` of a request when it is a string: the Core API's ids. `topLevelMessageID`
+    /// says when it counts.
+    public static func topLevelID(_ bytes: some ContiguousBytes) -> String? {
+        guard case .text(let id)? = topLevelMessageID(bytes) else { return nil }
+        return id
+    }
+
+    /// The top-level `id` of a message, for the answer to one that no parser is asked to read (its
     /// size, its depth) or that none can (half of a surrogate pair, bytes that are not UTF-8, a
     /// number past every range, a message cut short). A caller waits for its id and takes no other
     /// answer, so the refusal must carry it whenever it is certain.
     ///
     /// The bytes come from someone whose request is broken, so nothing is guessed. The id counts
-    /// only when it is a string of 1 to 64 characters, a member of the outermost object, and the only
-    /// `id` there. Nil in every other case: a second `id` (of any type), a bracket, comma, colon or
-    /// quote out of place anywhere, or anything after the object, since past such a point what looks
-    /// like a member of the request may be text from inside it. A message that merely stops is read
-    /// up to where it stops. What strings and numbers hold is not judged, only where they end.
+    /// only when it is a member of the outermost object, the only `id` there, and either a string of
+    /// 1 to 64 characters or an integer written plainly that a `Double` holds exactly. Nil in every
+    /// other case: a second `id` (of any type), a bracket, comma, colon or quote out of place
+    /// anywhere, or anything after the object, since past such a point what looks like a member of
+    /// the message may be text from inside it. A message that merely stops is read up to where it
+    /// stops. What strings and numbers hold is not judged, only where they end.
     ///
     /// One pass and no recursion, over at most the bytes a request may have (what is past them is
     /// not read, as if the message stopped there); the open brackets are kept one byte each.
-    public static func topLevelID(_ bytes: some ContiguousBytes) -> String? {
+    public static func topLevelMessageID(_ bytes: some ContiguousBytes) -> MessageID? {
         bytes.withUnsafeBytes { raw in
             guard let base = raw.baseAddress else { return nil }
-            return topLevelID(base, min(raw.count, API.Limits.maxRequestBytes))
+            return topLevelMessageID(base, min(raw.count, API.Limits.maxRequestBytes))
         }
     }
 
-    private static func topLevelID(_ base: UnsafeRawPointer, _ n: Int) -> String? {
+    private static func topLevelMessageID(_ base: UnsafeRawPointer, _ n: Int) -> MessageID? {
         /// What may come next, besides the end of the bytes.
         enum Next { case key, colon, value, comma }
         func byte(_ i: Int) -> UInt8 { base.load(fromByteOffset: i, as: UInt8.self) }
@@ -144,7 +158,7 @@ public enum JSONGuard {
         /// Whether the outermost member being read is named `id`, how many were, and the text of one.
         var isID = false
         var ids = 0
-        var id: Range<Int>?
+        var id: (content: Range<Int>, isText: Bool)?
 
         // Foundation's parsers pass over a UTF-8 byte-order mark.
         var i = n >= 3 && byte(0) == 0xEF && byte(1) == 0xBB && byte(2) == 0xBF ? 3 : 0
@@ -164,7 +178,7 @@ public enum JSONGuard {
                     }
                     next = .colon
                 case .value where !open.isEmpty:
-                    if open.count == 1, isID { id = content }
+                    if open.count == 1, isID { id = (content, true) }
                     next = .comma
                 default: return nil
                 }
@@ -197,17 +211,33 @@ public enum JSONGuard {
             default:
                 // A number or a word, whatever it says.
                 guard next == .value, !open.isEmpty, isWord(b) else { return nil }
+                let start = i
                 while i < n, isWord(byte(i)) { i += 1 }
+                // A number the message stops in may have had more digits.
+                guard i < n else { break scan }
+                if open.count == 1, isID { id = (start..<i, false) }
                 next = .comma
             }
         }
-        guard ids == 1, let id, let found = decoded(text(id)) else { return nil }
-        return (1...64).contains(found.unicodeScalars.count) ? found : nil
+        guard ids == 1, let id else { return nil }
+        guard id.isText else { return integer(text(id.content)).map(MessageID.integer) }
+        guard let found = decoded(text(id.content)), (1...64).contains(found.unicodeScalars.count)
+        else { return nil }
+        return .text(found)
     }
 
     private static func isWord(_ b: UInt8) -> Bool {
         (0x30...0x39).contains(b) || (0x41...0x5A).contains(b) || (0x61...0x7A).contains(b)
             || b == 0x2B || b == 0x2D || b == 0x2E
+    }
+
+    /// An integer that is written back digit for digit; any other spelling of a number is none.
+    private static func integer(_ word: UnsafeRawBufferPointer) -> Int? {
+        guard word.count <= 17 else { return nil }
+        let text = String(decoding: word, as: UTF8.self)
+        guard let value = Int(text), String(value) == text, abs(value) < 9_000_000_000_000_000
+        else { return nil }
+        return value
     }
 
     /// Whether a member name is `id`, also when it is written with escapes (at most 12 bytes).

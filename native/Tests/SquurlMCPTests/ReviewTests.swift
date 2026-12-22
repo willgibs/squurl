@@ -95,12 +95,49 @@ import Testing
                 + String(repeating: "}", count: depth)
                 + "}}",
         ]
-        for line in lines {
+        // A parse error still, under the message's own id when that stands at the top level: a
+        // client gives an error with a null id to no call, so the agent would wait for this one.
+        for (index, line) in lines.enumerated() {
+            let out = await h.send(line)
+            #expect(out.count == 1 && out.first?["error"]?["code"] == -32700)
+            #expect(out.first?["id"] == .int(index + 1))
+        }
+        // Null when it does not: an id further in, two of them, or none.
+        for line in [
+            #"{"jsonrpc":"2.0","method":"tools/list","params":{"id":1,"x":"# + nest + "}}",
+            #"{"jsonrpc":"2.0","id":1,"method":"tools/list","params":"# + nest + #","id":2}"#,
+            #"{"jsonrpc":"2.0","method":"tools/list","params":"# + nest + "}", nest,
+        ] {
             let out = await h.send(line)
             #expect(out.count == 1 && out.first?["error"]?["code"] == -32700)
             #expect(out.first?["id"] == .null)
         }
         // The server still answers afterwards.
+        #expect(await h.request("tools/list")["result"]?["tools"] != nil)
+    }
+
+    /// The deepest message there can be: brackets up to the longest line the helper reads.
+    @Test func theDeepestMessageOfAllIsAParseErrorWithItsID() async {
+        let h = harness()
+        let limit = MCPConfiguration(label: "test", serverVersion: "1").maxLineBytes
+        for (open, id) in [("[", JSON.int(1)), (#"{"a":"#, .string("deep"))] {
+            let written = id == .int(1) ? "1" : #""deep""#
+            var line = Data(
+                #"{"jsonrpc":"2.0","id":\#(written),"method":"tools/list","params":"#.utf8)
+            // Doubled, not appended one by one: there are millions of them.
+            var brackets = Data(open.utf8)
+            while line.count + brackets.count * 2 <= limit { brackets.append(brackets) }
+            line.append(brackets)
+            while brackets.count > open.utf8.count {
+                brackets = brackets.prefix(brackets.count / 2)
+                if line.count + brackets.count <= limit { line.append(brackets) }
+            }
+            #expect(limit - line.count < open.utf8.count)
+            h.server.receive(line)
+            let out = h.take().map { JSON.parse($0) ?? ["unparsable": .string($0)] }
+            #expect(out.count == 1 && out.first?["error"]?["code"] == -32700)
+            #expect(out.first?["id"] == id)
+        }
         #expect(await h.request("tools/list")["result"]?["tools"] != nil)
     }
 
