@@ -31,19 +31,28 @@ enum SQLValue: Codable, Hashable, Sendable {
     }
 
     init(from decoder: any Decoder) throws {
+        // Each guess that is wrong builds an error, and a journal can hold tens of thousands of
+        // values: every number reads as a double, and nearly everything else is text.
         let container = try decoder.singleValueContainer()
         if container.decodeNil() {
             self = .null
-        } else if let int = try? container.decode(Int64.self) {
-            self = .int(int)
         } else if let double = try? container.decode(Double.self) {
-            self = .real(double)
-        } else if let wrapped = try? container.decode([String: String].self),
-            let base64 = wrapped["blob"], let data = Data(base64Encoded: base64)
-        {
-            self = .blob(data)
+            if let int = Int64(exactly: double), abs(double) < 9_007_199_254_740_992 {
+                self = .int(int)
+            } else if let int = try? container.decode(Int64.self) {
+                self = .int(int)
+            } else {
+                self = .real(double)
+            }
+        } else if let text = try? container.decode(String.self) {
+            self = .text(text)
         } else {
-            self = .text(try container.decode(String.self))
+            let wrapped = try container.decode([String: String].self)
+            guard let data = wrapped["blob"].flatMap({ Data(base64Encoded: $0) }) else {
+                throw DecodingError.dataCorruptedError(
+                    in: container, debugDescription: "not a SQLite value")
+            }
+            self = .blob(data)
         }
     }
 
@@ -73,6 +82,62 @@ enum RowOp: Codable, Hashable, Sendable {
     case update(table: String, key: SQLRow, set: SQLRow, expect: SQLRow)
     /// Delete a row. Expects it to exist.
     case delete(table: String, key: SQLRow)
+    /// Point a row at something again, whose removal had cleared the reference (`Schema.links`).
+    /// Only ever in an inverse. Passed over when the row has gone since, or points at something
+    /// else: what others did meanwhile is no reason to refuse bringing the thing itself back. It has
+    /// no inverse of its own, since removing the thing again clears every reference there is.
+    case link(table: String, key: SQLRow, column: String, to: SQLValue)
+    /// Many `update`s in a row of the same columns of `board_nodes`, only as a journal stores them
+    /// (`packed`, `unpacked`): each is a thing's id, the values to set and, in an inverse, the
+    /// values to expect, all in the order of `columns`.
+    case updates(columns: [String], things: [[SQLValue]])
+}
+
+extension [RowOp] {
+    /// The operations as a journal stores them. A gesture on a large board moves thousands of
+    /// things at once, every activity is kept for thirty days and each copy of the library holds
+    /// them all, so runs of moves are stored in two fifths of the room they would take as they are.
+    /// What `forward` expected is not stored: only an inverse is ever applied.
+    func packed(expecting: Bool) -> [RowOp] {
+        var out: [RowOp] = []
+        var columns: [String] = []
+        var things: [[SQLValue]] = []
+        func flush() {
+            if !things.isEmpty { out.append(.updates(columns: columns, things: things)) }
+            things = []
+        }
+        for op in self {
+            guard case .update("board_nodes", let key, let set, let expect) = op,
+                let id = key["id"], key.count == 1, Set(expect.keys) == Set(set.keys)
+            else {
+                flush()
+                out.append(op)
+                continue
+            }
+            let names = set.keys.sorted()
+            if names != columns { flush() }
+            columns = names
+            things.append(
+                [id] + names.map { set[$0] ?? .null }
+                    + (expecting ? names.map { expect[$0] ?? .null } : []))
+        }
+        flush()
+        return out
+    }
+
+    /// The operations a journal stores, one by one again and in the same order.
+    func unpacked() -> [RowOp] {
+        flatMap { op -> [RowOp] in
+            guard case .updates(let columns, let things) = op else { return [op] }
+            return things.compactMap { thing in
+                guard let id = thing.first, thing.count > columns.count else { return nil }
+                let set = SQLRow(uniqueKeysWithValues: zip(columns, thing.dropFirst()))
+                let expect = SQLRow(
+                    uniqueKeysWithValues: zip(columns, thing.dropFirst(1 + columns.count)))
+                return .update(table: "board_nodes", key: ["id": id], set: set, expect: expect)
+            }
+        }
+    }
 }
 
 /// The facade's single write path. Every helper writes the change-feed row, stamps `rev` and
@@ -90,6 +155,13 @@ struct WriteTx {
     private(set) var forward: [RowOp] = []
     private(set) var inverse: [RowOp] = []
     private(set) var lastSeq: Int64 = 0
+    /// What this did to each board, for the board's own bookkeeping (`settleBoards`), the
+    /// activity's `touched` and the `board.changed` events.
+    private(set) var boards = BoardTracks()
+    /// What became of each of those boards, read once the write was recorded.
+    var boardChanges: [BoardChange] = []
+    /// The command answers with everything it changed on a board, however much that is.
+    var answersWithBoards = false
     /// The activity's sentence (`ActivitySentence`), set by the body that makes the change.
     var summary: String?
 
@@ -121,12 +193,12 @@ struct WriteTx {
         guard let undoGuard, case .int(let rev) = row["rev"] ?? .null, rev > 0 else { return }
         guard
             let writer = try Row.fetchOne(
-                db,
-                sql: """
-                    SELECT c.client_id, a.batch_id FROM changes c
-                    LEFT JOIN activity a ON a.id = c.activity_id
-                    WHERE c.seq = ?
-                    """, arguments: [rev])
+                db.cachedStatement(
+                    sql: """
+                        SELECT c.client_id, a.batch_id FROM changes c
+                        LEFT JOIN activity a ON a.id = c.activity_id
+                        WHERE c.seq = ?
+                        """), arguments: [rev])
         else { return }
         let client: String = writer["client_id"]
         let batch: String? = writer["batch_id"]
@@ -138,12 +210,12 @@ struct WriteTx {
 
     private mutating func recordChange(table: String, key: SQLRow, op: String) throws -> Int64 {
         let entityID = try entityID(table, key: key)
-        try db.execute(
+        try db.cachedStatement(
             sql: """
                 INSERT INTO changes (entity, entity_id, op, client_id, activity_id, at)
                 VALUES (?, ?, ?, ?, ?, ?)
-                """,
-            arguments: [table, entityID, op, client.rawValue, activityID.rawValue, now])
+                """
+        ).execute(arguments: [table, entityID, op, client.rawValue, activityID.rawValue, now])
         lastSeq = db.lastInsertedRowID
         return lastSeq
     }
@@ -158,14 +230,28 @@ struct WriteTx {
 
     func fetchRow(_ table: String, key: SQLRow) throws -> SQLRow? {
         let (clause, arguments) = whereClause(key)
-        guard
-            let row = try Row.fetchOne(
-                db, sql: "SELECT * FROM \(table.quotedDatabaseIdentifier) WHERE \(clause)",
-                arguments: arguments)
-        else { return nil }
-        var result = SQLRow()
-        for (column, value) in row { result[column] = SQLValue(value) }
-        return result
+        return try fetchRows(
+            "SELECT * FROM \(table.quotedDatabaseIdentifier) WHERE \(clause)", arguments
+        ).first
+    }
+
+    /// Whole rows, through a statement the connection keeps: one command can write thousands.
+    private func fetchRows(_ sql: String, _ arguments: StatementArguments) throws -> [SQLRow] {
+        try Row.fetchAll(db.cachedStatement(sql: sql), arguments: arguments).map { row in
+            var result = SQLRow(minimumCapacity: row.count)
+            for (column, value) in row { result[column] = SQLValue(value) }
+            return result
+        }
+    }
+
+    private func children(of value: SQLValue, in table: String, by column: String) throws
+        -> [SQLRow]
+    {
+        // What a frame holds goes before the frame, so that nothing has to be let out of it first.
+        let order = table == "board_nodes" ? " ORDER BY parent_id IS NULL, z, id" : ""
+        return try fetchRows(
+            "SELECT * FROM \(table.quotedDatabaseIdentifier) WHERE \(column) = ?\(order)",
+            [value.databaseValue])
     }
 
     private func key(of table: String, row: SQLRow) throws -> SQLRow {
@@ -180,20 +266,36 @@ struct WriteTx {
         if checkExpectations, try fetchRow(table, key: key) != nil {
             throw StoreError.undoConflict("\(table) row already exists")
         }
+        let values = checkExpectations ? try withoutGoneFrame(table, values, in: values) : values
+        if table == "board_nodes" {
+            try noteThing(key, on: values["board_id"], existed: false, edited: true)
+        }
         var row = values
         row["rev"] = .int(try recordChange(table: table, key: key, op: "upsert"))
         let columns = row.keys.sorted()
         let names = columns.map(\.quotedDatabaseIdentifier).joined(separator: ", ")
         let marks = Array(repeating: "?", count: columns.count).joined(separator: ", ")
         do {
-            try db.execute(
-                sql: "INSERT INTO \(table.quotedDatabaseIdentifier) (\(names)) VALUES (\(marks))",
-                arguments: StatementArguments(columns.map { row[$0]!.databaseValue }))
-        } catch let error as DatabaseError
-            where checkExpectations && error.extendedResultCode == .SQLITE_CONSTRAINT_UNIQUE
-        {
+            try db.cachedStatement(
+                sql: "INSERT INTO \(table.quotedDatabaseIdentifier) (\(names)) VALUES (\(marks))"
+            ).execute(arguments: StatementArguments(columns.map { row[$0]!.databaseValue }))
+        } catch let error as DatabaseError where checkExpectations {
+            switch error.extendedResultCode {
             // A newer row took a unique value (such as the same file added again).
-            throw StoreError.undoConflict("\(table) row clashes with a newer row")
+            case .SQLITE_CONSTRAINT_UNIQUE:
+                throw StoreError.undoConflict("\(table) row clashes with a newer row")
+            // What the row belongs to has gone since (its item's add was undone, its board too).
+            case .SQLITE_CONSTRAINT_FOREIGNKEY:
+                throw StoreError.undoConflict("\(table) row names something that is gone")
+            default: throw error
+            }
+        }
+        if table == "boards" {
+            // Bringing a board back is a change a client made to it; making one is its first.
+            boards.note(try entityID(table, key: key), previousRev: 0) {
+                $0.edited = $0.edited || checkExpectations
+                $0.rev = lastSeq
+            }
         }
         forward.append(.insert(table: table, row: values))
         inverse.append(.delete(table: table, key: key))
@@ -207,24 +309,44 @@ struct WriteTx {
             throw checkExpectations
                 ? StoreError.undoConflict("\(table) row is gone") : StoreError.notFound(table)
         }
+        var values = values
         if checkExpectations {
             for (column, value) in expect where !Self.same(before[column] ?? .null, value) {
+                if try Self.wasCleared(db, table, column, of: before, from: value) { continue }
                 throw StoreError.undoConflict("\(table).\(column) changed since")
             }
+            values = try withoutGoneFrame(table, values, in: before)
         }
         let changed = values.filter { !Self.same(before[$0.key] ?? .null, $0.value) }
         guard !changed.isEmpty else { return }
+        if table == "board_nodes" {
+            try noteThing(key, on: before["board_id"], existed: true, edited: true)
+        }
         var row = changed
         row["rev"] = .int(try recordChange(table: table, key: key, op: "upsert"))
+        // When a thing was last changed is stamped with `rev`, and kept out of the journal as it is.
+        if table == "board_nodes" { row["updated_at"] = .int(now) }
+        if table == "boards" {
+            boards.note(try entityID(table, key: key), previousRev: Self.int(before["rev"])) {
+                $0.edited = $0.edited || changed["name"] != nil
+                $0.rev = lastSeq
+            }
+        }
         let columns = row.keys.sorted()
         let assignments = columns.map { "\($0.quotedDatabaseIdentifier) = ?" }
             .joined(separator: ", ")
         let (clause, keyArguments) = whereClause(key)
         var arguments = StatementArguments(columns.map { row[$0]!.databaseValue })
         arguments += keyArguments
-        try db.execute(
-            sql: "UPDATE \(table.quotedDatabaseIdentifier) SET \(assignments) WHERE \(clause)",
-            arguments: arguments)
+        do {
+            try db.cachedStatement(
+                sql: "UPDATE \(table.quotedDatabaseIdentifier) SET \(assignments) WHERE \(clause)"
+            ).execute(arguments: arguments)
+        } catch let error as DatabaseError
+            where checkExpectations && error.extendedResultCode == .SQLITE_CONSTRAINT_FOREIGNKEY
+        {
+            throw StoreError.undoConflict("\(table) row names something that is gone")
+        }
         var previous = SQLRow()
         for column in changed.keys { previous[column] = before[column] ?? .null }
         // Bookkeeping columns change with every edit, so they never block an undo.
@@ -251,51 +373,60 @@ struct WriteTx {
         }
         for (childTable, column, parentColumn) in Schema.nullified(by: table) {
             guard let parentValue = before[parentColumn] else { continue }
-            let children = try Row.fetchAll(
-                db,
-                sql: "SELECT * FROM \(childTable.quotedDatabaseIdentifier) WHERE \(column) = ?",
-                arguments: [parentValue.databaseValue])
-            for child in children {
-                var childRow = SQLRow()
-                for (name, value) in child { childRow[name] = SQLValue(value) }
-                try checkDependent(childTable, childRow)
+            for child in try children(of: parentValue, in: childTable, by: column) {
+                try checkDependent(childTable, child)
                 try update(
-                    childTable, key: try self.key(of: childTable, row: childRow),
+                    childTable, key: try self.key(of: childTable, row: child),
                     set: [column: .null])
+            }
+        }
+        for (childTable, column) in Schema.links(to: table) {
+            guard let id = before["id"] else { continue }
+            for child in try children(of: id, in: childTable, by: column) {
+                // An item someone else put on a board leaves a hole there; what is let out of a
+                // frame loses nothing.
+                if table == "items" { try checkDependent(childTable, child) }
+                try setLink(childTable, child, column, to: .null)
+                inverse.append(
+                    .link(
+                        table: childTable, key: try self.key(of: childTable, row: child),
+                        column: column, to: id))
             }
         }
         for (childTable, column, parentColumn) in Schema.dependents(of: table) {
             guard let parentValue = before[parentColumn] else { continue }
-            let children = try Row.fetchAll(
-                db,
-                sql: "SELECT * FROM \(childTable.quotedDatabaseIdentifier) WHERE \(column) = ?",
-                arguments: [parentValue.databaseValue])
-            for child in children {
-                var childRow = SQLRow()
-                for (name, value) in child { childRow[name] = SQLValue(value) }
-                try checkDependent(childTable, childRow)
-                try delete(childTable, key: try self.key(of: childTable, row: childRow))
+            for child in try children(of: parentValue, in: childTable, by: column) {
+                try checkDependent(childTable, child)
+                try delete(childTable, key: try self.key(of: childTable, row: child))
             }
         }
         // External references point at rows by entity and id, with no foreign key.
         if table != "external_refs" {
-            let references = try Row.fetchAll(
-                db, sql: "SELECT * FROM external_refs WHERE entity = ? AND entity_id = ?",
-                arguments: [table, try entityID(table, key: key)])
+            let references = try fetchRows(
+                "SELECT * FROM external_refs WHERE entity = ? AND entity_id = ?",
+                [table, try entityID(table, key: key)])
             for reference in references {
-                var referenceRow = SQLRow()
-                for (name, value) in reference { referenceRow[name] = SQLValue(value) }
-                try checkDependent("external_refs", referenceRow)
-                try delete(
-                    "external_refs", key: try self.key(of: "external_refs", row: referenceRow))
+                try checkDependent("external_refs", reference)
+                try delete("external_refs", key: try self.key(of: "external_refs", row: reference))
             }
         }
+        if table == "board_nodes" {
+            try noteThing(key, on: before["board_id"], existed: true, edited: true)
+        }
         _ = try recordChange(table: table, key: key, op: "delete")
+        if table == "boards" {
+            boards.note(try entityID(table, key: key), previousRev: Self.int(before["rev"])) {
+                $0.isGone = true
+                $0.rev = lastSeq
+            }
+        }
         let (clause, arguments) = whereClause(key)
-        try db.execute(
-            sql: "DELETE FROM \(table.quotedDatabaseIdentifier) WHERE \(clause)",
-            arguments: arguments)
-        var restorable = before
+        try db.cachedStatement(
+            sql: "DELETE FROM \(table.quotedDatabaseIdentifier) WHERE \(clause)"
+        ).execute(arguments: arguments)
+        // A column that is NULL and has no default comes back so without being named, and a board
+        // can lose thousands of things at once.
+        var restorable = table == "board_nodes" ? before.filter { $0.value != .null } : before
         restorable["rev"] = nil
         // `rid` is a rowid alias that SQLite may hand to a later insert; a restored row takes a
         // fresh one (the full-text triggers follow it).
@@ -311,14 +442,177 @@ struct WriteTx {
         case .update(let table, let key, let values, let expect):
             try update(table, key: key, set: values, expect: expect)
         case .delete(let table, let key): try delete(table, key: key)
+        case .link(let table, let key, let column, let target):
+            guard let row = try fetchRow(table, key: key), (row[column] ?? .null) == .null,
+                try Self.exists(db, table, column, target, in: row)
+            else { return }
+            try setLink(table, row, column, to: target)
+        case .updates: for one in [op].unpacked().reversed() { try apply(one) }
         }
     }
 
-    private static func same(_ lhs: SQLValue, _ rhs: SQLValue) -> Bool {
+    // MARK: Links (`Schema.links`)
+
+    /// Clears a reference or puts it back. The row's `rev` stays: this is nobody's edit of it.
+    private mutating func setLink(
+        _ table: String, _ row: SQLRow, _ column: String, to value: SQLValue
+    ) throws {
+        let key = try key(of: table, row: row)
+        try noteThing(key, on: row["board_id"], existed: true, edited: false)
+        _ = try recordChange(table: table, key: key, op: "upsert")
+        let (clause, keyArguments) = whereClause(key)
+        try db.cachedStatement(
+            sql: "UPDATE \(table.quotedDatabaseIdentifier) SET \(column) = ? WHERE \(clause)"
+        ).execute(arguments: [value.databaseValue] + keyArguments)
+        forward.append(
+            .update(
+                table: table, key: key, set: [column: value],
+                expect: [column: row[column] ?? .null]))
+    }
+
+    /// Whether what a link names is there: an item, or a frame on the row's own board.
+    private static func exists(
+        _ db: Database, _ table: String, _ column: String, _ target: SQLValue, in row: SQLRow
+    ) throws -> Bool {
+        if column == "item_id" {
+            return try Bool.fetchOne(
+                db.cachedStatement(sql: "SELECT EXISTS (SELECT 1 FROM items WHERE id = ?)"),
+                arguments: [target.databaseValue]) ?? false
+        }
+        let frame = """
+            SELECT EXISTS (
+                SELECT 1 FROM board_nodes WHERE id = ? AND board_id = ? AND kind = 'frame')
+            """
+        return try Bool.fetchOne(
+            db.cachedStatement(sql: frame),
+            arguments: [target.databaseValue, (row["board_id"] ?? .null).databaseValue]) ?? false
+    }
+
+    /// Whether `row` no longer has `value` in `column` only because what it named went. No command
+    /// empties a place, so an empty one always was; a thing can also be taken out of a frame, and
+    /// then the frame is still there.
+    static func wasCleared(
+        _ db: Database, _ table: String, _ column: String, of row: SQLRow, from value: SQLValue
+    ) throws -> Bool {
+        guard table == "board_nodes", value != .null, (row[column] ?? .null) == .null else {
+            return false
+        }
+        switch column {
+        case "item_id": return true
+        case "parent_id": return try !exists(db, table, column, value, in: row)
+        default: return false
+        }
+    }
+
+    /// `values` without a frame that has gone since: an undo that would put a thing back into it
+    /// leaves the thing on the board itself, where the frame's removal would have left it.
+    private func withoutGoneFrame(_ table: String, _ values: SQLRow, in row: SQLRow) throws
+        -> SQLRow
+    {
+        guard table == "board_nodes", let frame = values["parent_id"], frame != .null,
+            try !Self.exists(db, table, "parent_id", frame, in: row)
+        else { return values }
+        var values = values
+        values["parent_id"] = .null
+        return values
+    }
+
+    // MARK: Boards
+
+    private mutating func noteThing(
+        _ key: SQLRow, on board: SQLValue?, existed: Bool, edited: Bool
+    ) throws {
+        guard case .text(let board)? = board, case .text(let id)? = key["id"] else { return }
+        if boards[board] == nil {
+            let rev = try Int64.fetchOne(
+                db.cachedStatement(sql: "SELECT rev FROM boards WHERE id = ?"), arguments: [board])
+            boards.note(board, previousRev: rev ?? 0) { _ in }
+        }
+        boards.note(board, previousRev: 0) { track in
+            track.edited = track.edited || edited
+            track.touch(id, existed: existed)
+        }
+    }
+
+    /// Says a thing on a board is about to change, so that a command's answer lists things in the
+    /// order the command named them, whatever order their rows are written in.
+    mutating func expectThing(_ id: String, on board: String, existed: Bool) throws {
+        try noteThing(["id": .text(id)], on: .text(board), existed: existed, edited: false)
+    }
+
+    /// Marks every board something changed on: its `rev` rises, and its `updated_at` moves when a
+    /// client changed its name or anything on it (not when the core emptied a place, nor for the
+    /// trash). Once per board, after everything else. It is in the change feed and never in the
+    /// journal, so a board's bookkeeping cannot stand in the way of an undo, and the undo does its
+    /// own.
+    mutating func settleBoards() throws {
+        for track in boards.all where !track.isGone && (track.edited || !track.things.isEmpty) {
+            let seq = try recordChange(table: "boards", key: ["id": .text(track.id)], op: "upsert")
+            try db.cachedStatement(
+                sql: "UPDATE boards SET rev = ?, updated_at = coalesce(?, updated_at) WHERE id = ?"
+            ).execute(arguments: [seq, track.edited ? now : nil, track.id])
+            boards.note(track.id, previousRev: 0) { $0.rev = seq }
+        }
+    }
+
+    private static func int(_ value: SQLValue?) -> Int64 {
+        if case .int(let int)? = value { int } else { 0 }
+    }
+
+    static func same(_ lhs: SQLValue, _ rhs: SQLValue) -> Bool {
         switch (lhs, rhs) {
         case (.int(let int), .real(let real)), (.real(let real), .int(let int)):
             Double(int) == real
         default: lhs == rhs
         }
+    }
+}
+
+/// What one write did to each board it touched, in the order it touched them.
+struct BoardTracks {
+    struct Track {
+        let id: String
+        /// The board's `rev` before; 0 for a board this made.
+        let previousRev: Int64
+        /// The board's `rev` after, once settled; for a board that went, the feed's position then.
+        var rev: Int64 = 0
+        /// A client changed its name or something on it.
+        var edited = false
+        var isGone = false
+        /// The things touched, each once, the first touched first.
+        private(set) var things: [String] = []
+        /// Those of them that were there before.
+        private(set) var existed: Set<String> = []
+        private var seen: Set<String> = []
+
+        init(id: String, previousRev: Int64) {
+            self.id = id
+            self.previousRev = previousRev
+        }
+
+        mutating func touch(_ thing: String, existed before: Bool) {
+            guard seen.insert(thing).inserted else { return }
+            things.append(thing)
+            if before { existed.insert(thing) }
+        }
+    }
+
+    private(set) var all: [Track] = []
+    private var index: [String: Int] = [:]
+
+    var ids: [String] { all.map(\.id) }
+    subscript(id: String) -> Track? { index[id].map { all[$0] } }
+
+    /// Changes a board's track, made with `previousRev` when there is none yet.
+    mutating func note(_ id: String, previousRev: Int64, _ change: (inout Track) -> Void) {
+        let at: Int
+        if let known = index[id] {
+            at = known
+        } else {
+            at = all.count
+            index[id] = at
+            all.append(Track(id: id, previousRev: previousRev))
+        }
+        change(&all[at])
     }
 }

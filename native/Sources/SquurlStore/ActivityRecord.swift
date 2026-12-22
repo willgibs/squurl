@@ -80,6 +80,22 @@ enum ActivitySentence {
     }
     static func editedTag(_ tag: String) -> String { "Edited tag \(name(tag))" }
     static func deletedTag(_ tag: String) -> String { "Deleted tag \(name(tag))" }
+    static func createdBoard(_ board: String, with n: Int) -> String {
+        "Created board \(name(board))" + (n > 0 ? " with \(items(n))" : "")
+    }
+    static func renamedBoard(_ from: String, to: String) -> String {
+        "Renamed board \(name(from)) to \(name(to))"
+    }
+    static func editedBoard(_ board: String) -> String { "Edited board \(name(board))" }
+    static func arrangedBoard(_ board: String) -> String { "Arranged board \(name(board))" }
+    static func added(_ n: Int, toBoard board: String) -> String {
+        "Added \(items(n)) to board \(name(board))"
+    }
+    /// Boards moved to the trash or brought back: by name when it is one.
+    static func boardState(_ trashed: Bool, _ boards: [String]) -> String {
+        let what = boards.count == 1 ? "board \(name(boards[0]))" : "\(boards.count) boards"
+        return trashed ? "Moved \(what) to Trash" : "Restored \(what)"
+    }
     /// An undo: none when the undone activity has no sentence (one written before 0.10.0).
     static func undid(_ undone: String?) -> String? {
         undone.map { cutUnits("Undid: \($0)", summaryLimit) }
@@ -96,6 +112,8 @@ enum ActivitySentence {
         case "items.get": return "Read \(items(read.items))"
         case "items.media": return "Looked at \(pictures)"
         case "items.imageText": return "Read the text in \(pictures)"
+        case "boards.get":
+            return read.calls == 1 ? "Read a board" : "Read boards \(read.calls) times"
         default: return "Checked what matched in \(items(read.items))"
         }
     }
@@ -111,6 +129,12 @@ enum ActivitySentence {
             return "Deleted \(items(n)) forever"
         }
     }
+    static func deletedBoards(_ command: String, _ n: Int) -> String {
+        let boards = "\(n) board\(n == 1 ? "" : "s")"
+        guard command == "trash.expire" else { return "Deleted \(boards) forever" }
+        let days = API.Limits.trashDaysBeforeDeletion
+        return "Deleted \(boards) that \(n == 1 ? "was" : "were") in the Trash for \(days) days"
+    }
 }
 
 extension LibraryStore {
@@ -119,8 +143,9 @@ extension LibraryStore {
 
     /// What a change's row operations touched: items through their own rows, their tags and
     /// their memberships; collections through their rows and memberships; tags through their rows
-    /// and their items. Ids are sorted and cut at 20.
-    static func touched(_ ops: [RowOp]) -> API.ActivityTouched {
+    /// and their items; `boards` are the boards it changed or changed anything on. Ids are sorted
+    /// and cut at 20.
+    static func touched(_ ops: [RowOp], boards: [String] = []) -> API.ActivityTouched {
         var items = Set<String>()
         var collections = Set<String>()
         var tags = Set<String>()
@@ -130,6 +155,8 @@ extension LibraryStore {
                 case .insert(let table, let row): (table, row)
                 case .update(let table, let key, _, _): (table, key)
                 case .delete(let table, let key): (table, key)
+                case .link(let table, let key, _, _): (table, key)
+                case .updates: ("board_nodes", [:])
                 }
             func id(_ column: String) -> String? {
                 if case .text(let id)? = key[column] { id } else { nil }
@@ -152,7 +179,9 @@ extension LibraryStore {
             collectionIds: collections.sorted().prefix(touchedLimit).map(
                 CollectionID.init(unchecked:)),
             tagIds: tags.sorted().prefix(touchedLimit).map(TagID.init(unchecked:)),
-            truncated: collections.count > touchedLimit || tags.count > touchedLimit)
+            boardIds: boards.isEmpty
+                ? nil : boards.sorted().prefix(touchedLimit).map(BoardID.init(unchecked:)),
+            truncated: [collections.count, tags.count, boards.count].contains { $0 > touchedLimit })
     }
 
     /// Who wrote an activity, as it was then: the session's kind and name when the context

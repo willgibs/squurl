@@ -113,6 +113,27 @@ import Testing
         #expect(try await store.queryLayout(ItemFilter(text: "b")).total == 1)
     }
 
+    /// What an undo would put back may belong to something that has gone since: a conflict, as any
+    /// other change since is, and never a failure of the database.
+    @Test func undoingIntoWhatIsGoneIsAConflict() async throws {
+        let dir = try TempDir()
+        let store = try makeStore(dir)
+        let item = try await store.addItem(fromFile: try dir.png("a.png")).itemID
+        let add = try #require(try await store.activity().first)
+        let collection = try await store.createCollection(named: "Refs")
+        try await store.addItems([item], to: collection)
+        try await store.removeItems([item], from: collection)
+        let removal = try #require(try await store.activity().first)
+        let away = try #require(try await store.undo(add.id))
+        await #expect(
+            throws: StoreError.undoConflict("collection_items row names something that is gone")
+        ) { try await store.undo(removal.id) }
+        // With the item back, so is its place in the collection.
+        try await store.undo(away)
+        try await store.undo(removal.id)
+        #expect(try await store.items([item]).first?.collectionIDs == [collection])
+    }
+
     @Test func undoesAWholeAgentBatch() async throws {
         let dir = try TempDir()
         let store = try makeStore(dir)
