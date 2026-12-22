@@ -530,7 +530,7 @@ body:has(.sq-board-page[data-library][data-beside]) .sq-toast-viewport {
 .sq-board-agents {
   position: absolute;
   top: 12px;
-  right: 236px;
+  right: 232px;
   height: var(--sq-control-lg);
   pointer-events: auto;
 }

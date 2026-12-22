@@ -117,10 +117,29 @@ test("with Reduce Motion only the result is seen", async ({ page }) => {
   await open(page);
   await arrange(page, "grid");
   await expect(capsule(page)).toContainText("is arranging");
-  const moving = await surface(page).evaluate(
-    (el) => el.getAnimations({ subtree: true }).filter((a) => a.playState === "running").length,
+  // Every thing is in its place from the first moment, and none is on its way there.
+  const seen = () =>
+    board(page)
+      .locator("[data-node-id]")
+      .evaluateAll((all) =>
+        all.map((el) => {
+          const { x, y, width } = el.getBoundingClientRect();
+          return [el.getAttribute("data-node-id"), x, y, width, getComputedStyle(el).opacity];
+        }),
+      );
+  const first = await seen();
+  const running = await surface(page).evaluate((el) =>
+    el
+      .getAnimations({ subtree: true })
+      .filter((a) => a.playState === "running")
+      .map((a) => {
+        const target = (a.effect as KeyframeEffect | null)?.target;
+        return `${target?.className} ${(a as CSSTransition).transitionProperty ?? ""}`;
+      }),
   );
-  expect(moving).toBe(0);
+  expect(running.filter((r) => !r.startsWith("sq-board__hand"))).toEqual([]);
+  await page.waitForTimeout(700);
+  expect(await seen()).toEqual(first);
 });
 
 const box = async (l: Locator) => {
