@@ -79,9 +79,9 @@ import Testing
         let stray = "originals/2026/05/not-an-item.txt"
         let h = try Harness(log: record)
         try await Self.queue(h.core.store, stray)
-        h.core.runExpiry()
+        await h.core.runExpiry()
         #expect(lines.withLock { $0 } == [Self.line])
-        h.core.runExpiry()
+        await h.core.runExpiry()
         #expect(lines.withLock { $0 }.count == 1, "the path was forgotten, so nothing is said")
 
         let app = try await h.session()

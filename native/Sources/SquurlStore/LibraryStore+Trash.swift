@@ -44,7 +44,7 @@ extension LibraryStore {
         -> DeletionOutcome
     {
         let wanted = ids.map(\.rawValue)
-        let body = deletion(kind: "items.deleteForever", context) { db in
+        return try await delete(kind: "items.deleteForever", context) { db in
             var trashed: [String] = []
             var notInTrash: [ItemID] = []
             var missing: [ItemID] = []
@@ -64,21 +64,36 @@ extension LibraryStore {
             }
             return (trashed, notInTrash, missing)
         }
-        var outcome = try await pool.write(body)
-        if outcome.activity != nil { outcome.refusedRemovals = removalPass().refused }
-        return outcome
     }
 
     /// Deletes forever everything in the trash, in one activity.
     public func emptyTrash(context: MutationContext? = nil) async throws -> DeletionOutcome {
-        let body = deletion(kind: "items.emptyTrash", context) { db in
+        try await delete(kind: "items.emptyTrash", context) { db in
+            // `+id`: found among the trashed ones and sorted, not by walking every item in order.
             let ids = try String.fetchAll(
-                db, sql: "SELECT id FROM items WHERE trashed_at IS NOT NULL ORDER BY id")
+                db, sql: "SELECT id FROM items WHERE trashed_at IS NOT NULL ORDER BY +id")
             return (ids, [], [])
         }
-        var outcome = try await pool.write(body)
-        if outcome.activity != nil { outcome.refusedRemovals = removalPass().refused }
+    }
+
+    /// Deletes what `choose` picks, then its files. The long looks, through every journal and at
+    /// every item's file, are made while others may write, and the files go on the file queue.
+    private func delete(kind: String, _ context: MutationContext?, _ choose: @escaping Choice)
+        async throws -> DeletionOutcome
+    {
+        let named = try await pool.read { db in try Self.naming(db, choose(db).items) }
+        let body = deletion(kind: kind, context, choose)
+        var outcome = try await pool.write { db in try body(db, named) }
+        if outcome.activity != nil {
+            outcome.refusedRemovals = try await Self.fileWork { self.removalPass().refused }
+        }
         return outcome
+    }
+
+    /// `expire()` on the file queue: it reads journals and removes files, and Swift's cooperative
+    /// pool has only one thread per core.
+    public func runThirtyDayRules() async throws -> ExpiryOutcome {
+        try await Self.fileWork { try self.expire() }
     }
 
     /// Runs the thirty-day rules: deletes forever what has been in the trash that long (as the
@@ -90,13 +105,15 @@ extension LibraryStore {
     public func expire() throws -> ExpiryOutcome {
         let now = clock().millis
         let trashCutoff = now - Int64(Self.trashDays) * Self.dayMillis
-        let body = deletion(kind: "trash.expire", MutationContext(client: appClientID)) { db in
+        let choose: Choice = { db in
             let ids = try String.fetchAll(
-                db, sql: "SELECT id FROM items WHERE trashed_at <= ? ORDER BY id",
+                db, sql: "SELECT id FROM items WHERE trashed_at <= ? ORDER BY +id",
                 arguments: [trashCutoff])
             return (ids, [], [])
         }
-        let deleted = try pool.write(body).deleted
+        let named = try pool.read { db in try Self.naming(db, choose(db).items) }
+        let body = deletion(kind: "trash.expire", MutationContext(client: appClientID), choose)
+        let deleted = try pool.write { db in try body(db, named) }.deleted
         // In an activity of their own: each says what it deleted.
         let boards = boardDeletion(kind: "trash.expire", MutationContext(client: appClientID)) {
             db in
@@ -130,7 +147,7 @@ extension LibraryStore {
         let floor = try Int64.fetchOne(
             db,
             sql: """
-                SELECT MAX(c.seq) FROM changes c JOIN activity a ON a.id = c.activity_id
+                SELECT MAX(c.seq) FROM activity a CROSS JOIN changes c ON c.activity_id = a.id
                 WHERE a.cannot_undo = 'deleted_forever' AND a.at < ? AND c.op = 'delete'
                 """, arguments: [cutoff])
         if floor != nil {
@@ -289,17 +306,26 @@ extension LibraryStore {
             .flatMap { Int64($0) } ?? 0
     }
 
-    /// One deletion's transaction: `choose` picks the trashed ids to delete (and the ids it
-    /// leaves alone). Rows go in this transaction, with their files' paths remembered in
-    /// `pending_removals`; the caller removes the files once it has committed.
-    private func deletion(
-        kind: String, _ context: MutationContext?,
-        _ choose: @escaping @Sendable (Database) throws -> ([String], [ItemID], [ItemID])
-    ) -> @Sendable (Database) throws -> DeletionOutcome {
+    /// Picks the trashed ids to delete, and names the ids it leaves alone.
+    typealias Choice =
+        @Sendable (Database) throws -> (
+            items: [String], notInTrash: [ItemID], missing: [ItemID]
+        )
+
+    /// One deletion's transaction. Rows go in this transaction, with their files' paths
+    /// remembered in `pending_removals`; the caller removes the files once it has committed, and
+    /// has looked through the journals before (`naming`). Only what was there to delete at that
+    /// look goes: an item that came to the Trash since came after the deletion was asked for. It
+    /// stays, and is reported as not in the Trash.
+    func deletion(kind: String, _ context: MutationContext?, _ choose: @escaping Choice)
+        -> @Sendable (Database, Naming) throws -> DeletionOutcome
+    {
         let context = context ?? MutationContext(client: appClientID)
         let now = clock()
-        return { [self] db in
-            let (ids, notInTrash, missing) = try choose(db)
+        return { [self] db, named in
+            var (ids, notInTrash, missing) = try choose(db)
+            notInTrash += ids.filter { !named.items.contains($0) }.map(ItemID.init(unchecked:))
+            ids.removeAll { !named.items.contains($0) }
             var tx = WriteTx(
                 db: db, activityID: .generate(at: now), client: context.client, now: now.millis)
             for id in ids {
@@ -312,13 +338,54 @@ extension LibraryStore {
                 return DeletionOutcome(
                     deleted: 0, notInTrash: notInTrash, missing: missing, activity: nil)
             }
-            try Self.markEarlierActivity(db, deletion: tx.activityID)
+            try Self.markEarlierActivity(db, deletion: tx.activityID, named)
             tx.summary = ActivitySentence.deleted(kind, ids.count)
             try record(db, &tx, kind: kind, context: context, deletedForever: .items(ids.count))
             return DeletionOutcome(
                 deleted: ids.count, notInTrash: notInTrash, missing: missing,
                 activity: tx.activityID)
         }
+    }
+
+    /// The activities whose journals name one of some items, as a look before their deletion found
+    /// them. A journal is not changed once it is written, so while it holds the writer the deletion
+    /// of these items, or of some of them, has only these and what was written since to read.
+    struct Naming: Sendable {
+        /// The items looked for.
+        var items: Set<String> = []
+        /// Those whose journals name one of them.
+        var activities: [String] = []
+        /// The feed's newest entry then: an activity past it was not looked at.
+        var seq: Int64 = 0
+    }
+
+    /// Looks through every journal that can still be undone for `items`: a tag or a membership an
+    /// item lost, or a cover it was, is named nowhere else.
+    static func naming(_ db: Database, _ items: [String]) throws -> Naming {
+        guard !items.isEmpty else { return Naming() }
+        var naming = Naming(items: Set(items))
+        naming.seq = try Int64.fetchOne(db, sql: "SELECT MAX(seq) FROM changes") ?? 0
+        // Moving things on a large board writes long journals that name no item: SQLite passes
+        // over those.
+        naming.activities = try activities(
+            db, naming: naming.items,
+            sql: """
+                SELECT id, forward || inverse AS journal FROM activity
+                WHERE cannot_undo IS NULL AND (instr(forward, 'itm_') OR instr(inverse, 'itm_'))
+                """)
+        return naming
+    }
+
+    /// Of the activities `sql` gives (`id` and `journal`), those that name one of `items`.
+    private static func activities(
+        _ db: Database, naming items: Set<String>, sql: String, _ arguments: StatementArguments = []
+    ) throws -> [String] {
+        var found: [String] = []
+        let rows = try Row.fetchCursor(db, sql: sql, arguments: arguments)
+        while let row = try rows.next() {
+            if namesAny(of: items, row["journal"] as String? ?? "") { found.append(row["id"]) }
+        }
+        return found
     }
 
     /// Every earlier activity that changed a row this deletion removed can no longer be undone:
@@ -329,8 +396,11 @@ extension LibraryStore {
     /// For a deleted board (`needs_deleted_board`) an activity that touched an item too is left as
     /// it is: it undid or redid that item's add, which only emptied or filled places on the board,
     /// and the item is still the library's.
+    ///
+    /// Every item deleted must be one of `named.items`.
     static func markEarlierActivity(
-        _ db: Database, deletion: ActivityID, reason: String = "needs_deleted_item"
+        _ db: Database, deletion: ActivityID, _ named: Naming = Naming(),
+        reason: String = "needs_deleted_item"
     ) throws {
         guard
             let first = try Int64.fetchOne(
@@ -354,36 +424,39 @@ extension LibraryStore {
                 UPDATE activity SET cannot_undo = ?1, forward = '[]',
                     inverse = '[]', summary = NULL, undoes_summary = NULL
                 WHERE cannot_undo IS NULL AND id IN (
-                    SELECT c.activity_id FROM changes c
-                    JOIN deleted_rows d ON d.entity = c.entity AND d.entity_id = c.entity_id
+                    SELECT c.activity_id FROM deleted_rows d CROSS JOIN changes c
+                    ON c.entity = d.entity AND c.entity_id = d.entity_id
                     WHERE c.seq < ?2)
                 AND (?1 != 'needs_deleted_board' OR NOT EXISTS (
                     SELECT 1 FROM changes i WHERE i.activity_id = activity.id AND i.entity = 'items'))
                 """, arguments: [reason, first])
         // A tag or membership the item lost before the deletion is not among its rows, but the
-        // activities that added and removed it still name the item: one pass over the journals.
+        // activities that added and removed it still name the item.
         let items = Set(
             try String.fetchAll(
                 db, sql: "SELECT entity_id FROM deleted_rows WHERE entity = 'items'"))
-        var naming: [String] = []
-        // Moving things on a large board writes long journals that name no item: SQLite passes
-        // over those.
-        let rows = try Row.fetchCursor(
-            db,
-            sql: """
-                SELECT id, forward || inverse AS journal FROM activity
-                WHERE cannot_undo IS NULL AND (instr(forward, 'itm_') OR instr(inverse, 'itm_'))
-                """)
-        while !items.isEmpty, let row = try rows.next() {
-            if Self.namesAny(of: items, row["journal"] as String? ?? "") {
-                naming.append(row["id"])
-            }
-        }
+        // An item the look named may have left the Trash since, so its journals are read again.
+        let naming =
+            items.isEmpty
+            ? []
+            : try activities(
+                db, naming: items,
+                sql: """
+                    SELECT id, forward || inverse AS journal FROM activity
+                    WHERE cannot_undo IS NULL AND id IN (
+                        SELECT value FROM json_each(?)
+                        UNION SELECT activity_id FROM changes WHERE seq > ? AND seq < ?)
+                    """,
+                [
+                    String(decoding: try JSONEncoder().encode(named.activities), as: UTF8.self),
+                    named.seq, first,
+                ])
         for id in naming {
             try db.execute(
                 sql: """
                     UPDATE activity SET cannot_undo = 'needs_deleted_item', forward = '[]',
-                        inverse = '[]', summary = NULL, undoes_summary = NULL WHERE id = ?
+                        inverse = '[]', summary = NULL, undoes_summary = NULL
+                    WHERE id = ? AND cannot_undo IS NULL
                     """, arguments: [id])
         }
         try db.execute(

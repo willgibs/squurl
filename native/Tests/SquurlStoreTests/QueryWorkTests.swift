@@ -16,7 +16,8 @@ import Testing
 /// the same as the first page of the library, which stops at its last row.
 @Suite struct QueryWorkTests {
     /// Something the store does, and the statements in it whose work may grow with the library,
-    /// each named by a piece of its SQL, with the reason.
+    /// each named by a piece of its SQL, with the reason. A statement run while holding the writer,
+    /// which every save waits for, may not.
     struct Work: Sendable {
         var name: String
         var grows: [String: String] = [:]
@@ -132,7 +133,6 @@ import Testing
         Work(
             "deleting an item forever",
             grows: [
-                "UPDATE activity SET cannot_undo = ?1": "looks through the whole change feed",
                 "AS journal FROM activity": "only the journals say where an item was named",
                 "SELECT original_path FROM items": "no item may name the file that goes",
             ]
@@ -142,13 +142,15 @@ import Testing
             let outcome = try await $0.deleteForever([id])
             #expect(outcome.deleted == 1)
         },
-        Work(
-            "the thirty-day rules with nothing to do",
-            grows: [
-                "SELECT id FROM items WHERE trashed_at <= ?": "looks at every item",
-                "SELECT MAX(c.seq) FROM changes c": "looks through the whole change feed",
-            ]
-        ) {
+        Work("emptying a Trash with nothing in it") {
+            let store = $0
+            try await store.pool.write { db in
+                try db.execute(sql: "UPDATE items SET trashed_at = NULL WHERE trashed_at > 0")
+            }
+            let outcome = try await store.emptyTrash()
+            #expect(outcome.deleted == 0)
+        },
+        Work("the thirty-day rules with nothing to do") {
             let store = $0
             try await LibraryStore.fileWork { _ = try store.expire() }
         },
@@ -162,18 +164,23 @@ import Testing
             let few = try await small.steps(of: work)
             let many = try await large.steps(of: work)
             var reasons = work.grows
-            for (sql, steps) in many.sorted(by: { $0.value > $1.value }) {
+            for (statement, steps) in many.sorted(by: { $0.value > $1.value }) {
+                let sql = statement.sql
                 // Five times the pictures: work that grows with them takes about five times the
                 // steps, and work that does not a few more at most (one level more of a tree).
-                guard steps > (few[sql] ?? 0) * 2 + 200 else { continue }
-                if let named = work.grows.keys.first(where: { sql.contains($0) }) {
+                let before = few[statement] ?? 0
+                guard steps > before * 2 + 200 else { continue }
+                if !statement.holdsWriter,
+                    let named = work.grows.keys.first(where: { sql.contains($0) })
+                {
                     reasons[named] = nil
                     continue
                 }
                 let plan = try await large.plan(of: sql)
                 Issue.record(
                     """
-                    \(work.name): \(few[sql] ?? 0) steps with 1,000 pictures, \(steps) with 5,000
+                    \(work.name): \(before) steps with 1,000 pictures, \(steps) with 5,000\
+                    \(statement.holdsWriter ? ", while holding the writer" : "")
                     \(sql)
                     \(plan)
                     """)
@@ -250,7 +257,7 @@ private final class Library: Sendable {
     }
 
     /// The steps each statement of `work` took.
-    func steps(of work: QueryWorkTests.Work) async throws -> [String: Int] {
+    func steps(of work: QueryWorkTests.Work) async throws -> [StepMeter.Statement: Int] {
         _ = meter.take()
         try await work.run(store)
         return meter.take()
@@ -270,10 +277,16 @@ private final class Library: Sendable {
 /// Counts the steps SQLite takes for each statement on the connections it watches. A write inside
 /// a trigger counts for the statement that set it off.
 private final class StepMeter: Sendable {
-    private let steps = Mutex<[String: Int]>([:])
+    struct Statement: Hashable {
+        var sql: String
+        /// Run on the one connection that writes, and not on one of those that only read.
+        var holdsWriter: Bool
+    }
 
-    /// The steps since the last take, by SQL.
-    func take() -> [String: Int] {
+    private let steps = Mutex<[Statement: Int]>([:])
+
+    /// The steps since the last take.
+    func take() -> [Statement: Int] {
         steps.withLock { steps in
             defer { steps = [:] }
             return steps
@@ -289,8 +302,11 @@ private final class StepMeter: Sendable {
                     let sql = sqlite3_sql(statement)
                 else { return 0 }
                 let taken = Int(sqlite3_stmt_status(statement, SQLITE_STMTSTATUS_VM_STEP, 1))
+                let asked = Statement(
+                    sql: String(cString: sql),
+                    holdsWriter: sqlite3_db_readonly(sqlite3_db_handle(statement), "main") == 0)
                 Unmanaged<StepMeter>.fromOpaque(meter).takeUnretainedValue()
-                    .steps.withLock { $0[String(cString: sql), default: 0] += taken }
+                    .steps.withLock { $0[asked, default: 0] += taken }
                 return 0
             }, Unmanaged.passUnretained(self).toOpaque())
     }

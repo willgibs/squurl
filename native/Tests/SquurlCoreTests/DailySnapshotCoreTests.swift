@@ -36,25 +36,25 @@ import Testing
         var daily: [Snapshot] { (try? store.snapshots().filter { $0.reason == .daily }) ?? [] }
     }
 
-    @Test func theFirstIsTakenAtTheFirstHourlyCheckThenOnceADay() throws {
+    @Test func theFirstIsTakenAtTheFirstHourlyCheckThenOnceADay() async throws {
         let o = try Open()
-        o.core.expireIfDue()
+        await o.core.expireIfDue()
         #expect(o.daily.isEmpty)  // not an hour yet
         o.clock.advance(3_600)
-        o.core.expireIfDue()
+        await o.core.expireIfDue()
         #expect(o.daily.count == 1)
         // Hourly checks for the rest of the day take nothing.
         for _ in 0..<23 {
             o.clock.advance(3_599)
-            o.core.expireIfDue()
+            await o.core.expireIfDue()
             o.clock.advance(1)
-            o.core.expireIfDue()
+            await o.core.expireIfDue()
         }
         #expect(o.daily.count == 1)
         o.clock.advance(3_600)
-        o.core.expireIfDue()
+        await o.core.expireIfDue()
         #expect(o.daily.count == 2)
-        try o.store.close()
+        try await o.store.close()
     }
 
     @Test func aBurstOfWritesPutsItOffForAtMostSixHours() async throws {
