@@ -200,6 +200,39 @@ import Testing
         #expect(errorOf(answer).code == "ACCESS_DENIED" && errorOf(answer).reason == "revoked")
     }
 
+    /// A tool that makes two calls can be revoked between them: the second says so, whether or not
+    /// another call has tried to connect again meanwhile.
+    @Test(arguments: ["revoked", "agents_off"]) func aCallAfterTheGoodbyeSaysWhy(_ reason: String)
+        async throws
+    {
+        let app = try FakeApp { peer, index in
+            if index > 0 {
+                _ = peer.read()
+                peer.write(#"{"control":"refused","reason":"\#(reason)","message":"No."}"#)
+                return
+            }
+            peer.welcome()
+            _ = peer.read()
+            peer.write(#"{"status":"ok","id":"r1","result":{}}"#)
+            peer.write(#"{"control":"bye","reason":"\#(reason)","message":"No."}"#)
+        }
+        defer { app.stop() }
+        let link = link(app)
+        _ = await link.connect()
+        #expect(object(await link.send(request("r1")))["status"] as? String == "ok")
+        for call in ["r2", "r3"] {
+            // The goodbye may still be on its way when the answer is here.
+            var answer = await link.send(request(call))
+            for _ in 0..<100 where errorOf(answer).code != "ACCESS_DENIED" {
+                try await Task.sleep(for: .milliseconds(10))
+                answer = await link.send(request(call))
+            }
+            #expect(errorOf(answer).code == "ACCESS_DENIED" && errorOf(answer).reason == reason)
+            #expect(errorOf(answer).retryable != true)
+            #expect(await link.connect() == .refused(reason: reason, message: "No."))
+        }
+    }
+
     @Test func eventsReachEverySubscriber() async throws {
         let app = try FakeApp { peer, _ in
             peer.welcome()

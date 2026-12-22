@@ -65,6 +65,9 @@ public final class SocketCoreLink: CoreLink {
 
     private struct State {
         var connection: Connection?
+        /// Why the last connection ended, until there is a new one: a call that comes after says so
+        /// (the person revoked this client, say), not that Squurl is closed.
+        var ending: SocketClientError?
         var connecting: Task<LinkState, Never>?
         var subscribers: [Int: AsyncStream<Data>.Continuation] = [:]
         var nextSubscriber = 0
@@ -121,6 +124,7 @@ public final class SocketCoreLink: CoreLink {
             if let connection = state.connection, !connection.client.isClosed {
                 return .now(.connected(connection.session.withLock { $0 }))
             }
+            state.ending = state.connection?.client.ending ?? state.ending
             state.connection = nil
             if let connecting = state.connecting { return .wait(connecting) }
             let task = Task { await self.open(pair: nil) }
@@ -144,8 +148,12 @@ public final class SocketCoreLink: CoreLink {
 
     public func send(_ envelope: Data) async -> Data {
         let id = Self.requestID(envelope)
-        guard let connection = state.withLock({ $0.connection }), !connection.client.isClosed
-        else {
+        let (open, ending) = state.withLock { ($0.connection, $0.ending) }
+        guard let connection = open, !connection.client.isClosed else {
+            if let ended = open?.client.ending ?? ending, ended.code == .accessDenied {
+                return Self.errorEnvelope(
+                    id: id, code: ended.code, message: ended.description, reason: ended.reason)
+            }
             return Self.errorEnvelope(
                 id: id, code: .appNotRunning, message: "Squurl is not open.", retryable: true)
         }
@@ -251,7 +259,7 @@ public final class SocketCoreLink: CoreLink {
                 batchID: welcome.client.batchID.map(BatchID.init(unchecked:)),
                 paused: welcome.client.state == .paused))
         early.attach(connection)
-        state.withLock { $0.connection = connection }
+        state.withLock { ($0.connection, $0.ending) = (connection, nil) }
         forwardEvents(of: client)
         return .connected(connection.session.withLock { $0 })
     }
@@ -278,7 +286,9 @@ public final class SocketCoreLink: CoreLink {
 
     private func forget(_ connection: Connection) {
         state.withLock { state in
-            if state.connection === connection { state.connection = nil }
+            if state.connection === connection {
+                (state.connection, state.ending) = (nil, connection.client.ending)
+            }
         }
     }
 

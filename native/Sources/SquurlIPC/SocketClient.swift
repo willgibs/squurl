@@ -247,6 +247,9 @@ public final class SocketClient: Sendable {
     /// True once the connection has ended; every later request fails at once.
     public var isClosed: Bool { state.withLock { $0.closed != nil } }
 
+    /// Why the connection ended, once it has.
+    public var ending: SocketClientError? { state.withLock { $0.closed } }
+
     /// Stops waiting for request `id`: sends `cancel` and fails the waiting call with
     /// `.cancelled`. Nothing happens when no request with that id is waiting.
     public func cancel(id: String) { cancel(id) }
