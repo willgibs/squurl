@@ -219,9 +219,9 @@ export const BOARD_EVENT_NODES_MAX = 500;
 /**
  * How much one agent, or the command line, may change on boards: this many things at once, and then
  * this many a day, made good evenly. Every thing it adds, changes or removes counts, an undo's too.
- * What a change did is kept ACTIVITY_KEEP_DAYS so it can be undone, about 320 bytes a thing, so a
+ * What a change did is kept ACTIVITY_KEEP_DAYS so it can be undone, about 400 bytes a thing, so a
  * program that rearranges a full board over and over would otherwise fill the disk by gigabytes an
- * hour. With this it keeps 16 MB at once and 32 MB a day, at most about 1 GB in thirty days. Ten
+ * hour. With this it keeps 20 MB at once and 40 MB a day, at most 1.2 GB in thirty days. Ten
  * changes to a full board still run one after another, and a board of a hundred things can be
  * rearranged five hundred times. The person in the app is never limited.
  */

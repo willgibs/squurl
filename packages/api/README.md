@@ -862,7 +862,7 @@ second time. An item gets its picture's shape again (its crop's, when it has one
 keeps its box's.
 
 **How much one agent may change.** What a change did is kept for thirty days, so that it can be
-undone: about 320 bytes for each thing, 1.6 MB for a gesture on a full board. So a client of kind
+undone: about 400 bytes for each thing, 2 MB for a gesture on a full board. So a client of kind
 `agent` or `cli` changes at most `BOARD_CHANGES_AT_ONCE` (50,000) things on boards, and
 `BOARD_CHANGES_PER_DAY` (100,000) a day are made good, evenly. Every thing it adds, changes or
 removes counts, those of its undos too. A change runs whole while anything is left, and what it took
