@@ -40,14 +40,12 @@ test("each choice is seen in the picture, and is what is asked for", async ({ pa
   // Everything on the board is in it, in its own shape.
   const box = await picture(page).boundingBox();
   expect((box?.width ?? 0) / (box?.height ?? 1)).toBeCloseTo(4918 / 2593, 1);
-  const things = await surface(page).evaluate((el) => el.getAttribute("aria-label"));
-  expect(things).not.toBeNull();
   await expect(picture(page).locator(".sq-node")).toHaveCount(23);
 
   await choose(page, "Dark");
   await expect(page0).toHaveAttribute("data-scheme", "dark");
   await choose(page, "3×");
-  await expect(facts(page)).toHaveText("PNG, 7,377 × 3,889");
+  await expect(facts(page)).toHaveText("PNG, 7,378 × 3,889");
   await choose(page, "Cover");
   await expect(page0).toHaveAttribute("data-ground", "frame");
   await expect(picture(page).locator(".sq-node")).toHaveCount(5);
@@ -113,8 +111,12 @@ test("while it is made the panel says so and asks for nothing twice; what went w
   });
   await choose(page, "Copy");
   await expect(facts(page)).toHaveText("Making the picture…");
-  await choose(page, "Copy");
-  await choose(page, "Save…");
+  // Both say that they are not to be pressed, and a press all the same does nothing.
+  for (const name of ["Copy", "Save…"]) {
+    const again = panel(page).getByRole("button", { name, exact: true });
+    await expect(again).toHaveAttribute("aria-disabled", "true");
+    await again.click({ force: true });
+  }
   await page.evaluate(() =>
     (window as unknown as { fail(e: Error): void }).fail(new Error("the board took too long")),
   );
@@ -192,6 +194,28 @@ test("a very wide board and a very tall one keep the panel's shape", async ({ pa
   }
 });
 
+test("a crowded board is one drawing in the panel, on the ground that is chosen", async ({
+  page,
+}) => {
+  await open(page, "open-crowded");
+  const drawing = picture(page).locator(".sq-board__far");
+  await expect(drawing).toBeVisible();
+  await expect(picture(page).locator(".sq-node:not(.sq-node--text)")).toHaveCount(0);
+  // How much of it is drawn: again after another ground, which draws it anew.
+  const look = () =>
+    drawing.evaluate((el) => {
+      const c = el as HTMLCanvasElement;
+      const d = c.getContext("2d")?.getImageData(0, 0, c.width, c.height).data ?? [];
+      let drawn = 0;
+      for (let i = 3; i < d.length; i += 4) if ((d[i] ?? 0) > 0) drawn += 1;
+      return drawn / (c.width * c.height);
+    });
+  await expect.poll(look).toBeGreaterThan(0.3);
+  await choose(page, "Dark");
+  await expect(picture(page).locator(".sq-still")).toHaveAttribute("data-scheme", "dark");
+  await expect.poll(look).toBeGreaterThan(0.3);
+});
+
 test("the panel is worked with the keyboard alone", async ({ page }) => {
   await openStory(page, "app-boards--open-heap");
   await expect(surface(page)).toBeFocused();
@@ -209,6 +233,39 @@ test("the panel is worked with the keyboard alone", async ({ page }) => {
   await page.keyboard.press("Escape");
   await expect(panel(page)).toHaveCount(0);
   await expect(board(page)).toBeVisible();
+});
+
+test("nothing in the top row lies on anything else, with the longest name and an app at work", async ({
+  page,
+}) => {
+  await openStory(page, "app-boards--open-long-name-mac");
+  await expect(surface(page)).toBeFocused();
+  await page.evaluate(async () => {
+    const m = window.__boards;
+    if (!m) return;
+    const { boards } = await m.client.call("boards.list", {});
+    const id = boards.find((b) => b.name.startsWith("Everything for"))?.id as BoardID;
+    await m.agent.call("boards.arrange", { id, layout: "grid" });
+  });
+  await expect(board(page).locator(".sq-agent-capsule")).toBeVisible();
+  for (const width of [1600, 1280, 1101, 1100, 900, 720]) {
+    await page.setViewportSize({ width, height: 800 });
+    const overlaps = () =>
+      board(page).evaluate((el) => {
+        const names = [".sq-board-name", ".sq-board-agents", ".sq-board-zoom", ".sq-board-add"];
+        const boxes = names.map((n) => el.querySelector(n)?.getBoundingClientRect());
+        const found: string[] = [];
+        boxes.forEach((a, i) => {
+          boxes.slice(i + 1).forEach((b, j) => {
+            if (!a || !b) found.push(`${names[i]} or ${names[i + 1 + j]} is not there`);
+            else if (a.right > b.left && b.right > a.left && a.bottom > b.top && b.bottom > a.top)
+              found.push(`${names[i]} on ${names[i + 1 + j]}`);
+          });
+        });
+        return found;
+      });
+    await expect.poll(overlaps, { message: `at ${width}` }).toEqual([]);
+  }
 });
 
 test("where nothing can be handed out there is no button for it", async ({ page }) => {

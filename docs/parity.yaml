@@ -322,11 +322,14 @@ features:
       - apps/workbench/tests/interaction/search-palette.spec.ts
   - id: boards.app
     area: boards
-    does: "Boards is a page of covers. A board is made from a selection, from a collection or empty, and more items are added to it later. It opens over the whole window, where its things are moved, sized, cropped, ordered and removed, with Undo and Redo. Words, arrows, frames and colors are made on it with one bar at its foot, a picture's own colors are put under it, and what lies about is tidied into rows, columns or a grid, or aligned. The library opens beside it. A board goes to the Trash and comes back. The app has no control yet for a picture of a board."
+    does: "Boards is a page of covers. A board is made from a selection, from a collection or empty, and more items are added to it later. It opens over the whole window, where its things are moved, sized, cropped, ordered and removed, with Undo and Redo. Words, arrows, frames and colors are made on it with one bar at its foot, a picture's own colors are put under it, and what lies about is tidied into rows, columns or a grid, or aligned. The library opens beside it. A board goes to the Trash and comes back. The board or one of its frames is exported as a picture: at three sizes, on light, on dark or on nothing, saved, copied or dragged out."
     tests:
       - apps/workbench/tests/interaction/boards.spec.ts
       - apps/workbench/tests/interaction/boards-tools.spec.ts
       - apps/workbench/tests/interaction/boards-library.spec.ts
+      - apps/workbench/tests/interaction/boards-picture.spec.ts
+      - native/Tests/SquurlShellTests/BoardPictureCommandTests.swift
+      - native/Tests/SquurlShellTests/BoardPainterTests.swift
       - packages/app/src/boards/boards.test.ts
       - packages/app/src/shell/useUndoLog.test.ts
       - packages/data/src/boards.test.ts

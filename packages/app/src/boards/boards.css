@@ -242,11 +242,12 @@
 }
 .sq-board-name {
   left: 12px;
-  max-width: calc(100% - 200px);
+  /* Clear of the zoom, which stands before Add. */
+  max-width: calc(100% - 248px - var(--sq-board-share, 0px));
 }
 .sq-shell[data-window-controls] .sq-board-name {
   left: var(--sq-window-controls-end);
-  max-width: calc(100% - 272px);
+  max-width: calc(100% - 236px - var(--sq-window-controls-end) - var(--sq-board-share, 0px));
 }
 .sq-board-name-button,
 .sq-board-percent {
@@ -348,17 +349,12 @@
 .sq-board-export-picture[data-held] {
   opacity: 0.5;
 }
-/* Nothing behind it: the squares that say so, light in both appearances as the ink on them is. */
+/* Nothing behind it: the squares that say so, light in both appearances as the ink on them is.
+   White under them too, or the panel shows through where two squares meet. */
 .sq-board-export-picture[data-bare] {
-  --sq-square: var(--sq-ref-grey-100);
   background:
-    conic-gradient(
-      var(--sq-square) 25%,
-      var(--sq-ref-white) 0 50%,
-      var(--sq-square) 0 75%,
-      var(--sq-ref-white) 0
-    )
-    0 0 / 16px 16px;
+    repeating-conic-gradient(var(--sq-ref-grey-100) 0 25%, transparent 0 50%) 0 0 / 16px 16px;
+  background-color: var(--sq-ref-white);
 }
 .sq-board-export-picture > .sq-still {
   transform-origin: 0 0;
@@ -397,8 +393,11 @@
   min-width: 0;
   margin: 0;
   font: var(--sq-type-caption);
-  font-variant-numeric: tabular-nums;
   color: var(--sq-text-secondary);
+}
+/* The numbers change with every choice, and the word before them stays where it is. */
+.sq-board-export-facts > :first-child {
+  font-variant-numeric: tabular-nums;
 }
 
 /* What floats over the board keeps to the part the panel leaves. */
@@ -755,7 +754,7 @@ body:has(.sq-board-page[data-library][data-beside]) .sq-toast-viewport {
 .sq-board-agents {
   position: absolute;
   top: 12px;
-  right: 232px;
+  right: calc(232px + var(--sq-board-share, 0px));
   height: var(--sq-control-lg);
   pointer-events: auto;
 }
@@ -763,7 +762,7 @@ body:has(.sq-board-page[data-library][data-beside]) .sq-toast-viewport {
   opacity: 1;
 }
 /* No room beside the board's name: it stands under the row. */
-@media (max-width: 1060px) {
+@media (max-width: 1100px) {
   .sq-board-agents {
     top: 60px;
     right: 12px;

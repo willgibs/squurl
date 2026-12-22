@@ -213,6 +213,7 @@ function BoardsStory({
         ? {
             intake: { drop: carried, paste: carried, choose: async () => ({ paths: [] }) },
             boardPicture: standInPicture,
+            windowControls: true,
             // Which files are missing is asked only where files can be shown.
             ...(lost > 0 ? { reveal: async () => {} } : {}),
           }
@@ -280,6 +281,10 @@ export const OpenMac: Story = { args: { open: "Poster wall", initial: page, mac:
 /** One whose name is as long as a name may be. */
 export const OpenLongName: Story = {
   args: { boards: "names", open: LONG, initial: page },
+};
+/** The same in the Mac's window, which has more in the same row. */
+export const OpenLongNameMac: Story = {
+  args: { boards: "names", open: LONG, initial: page, mac: true },
 };
 /** One that takes only three more things. */
 export const OpenNearlyFull: Story = {

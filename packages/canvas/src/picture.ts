@@ -115,6 +115,7 @@ export class BoardPicture {
       size: { w: this.#size.w * shown, h: this.#size.h * shown },
       seen: (n) => n,
       still: true,
+      fine: true,
       rings: null,
     });
   }

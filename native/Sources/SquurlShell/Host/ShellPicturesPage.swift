@@ -473,6 +473,15 @@ extension ShellPictures {
             """)
     }
 
+    /// The panel that hands a picture of the open board out, with every picture in it there.
+    private static let export = """
+        document.querySelector('[aria-label="Export Picture"]')?.click();
+        const small = () => document.querySelector(".sq-board-export-picture");
+        if (!(await P.until(small, 3000))) return P.done(false, "the panel did not open");
+        const there = () => P.all(".sq-board-export-picture img").every((i) => i.complete);
+        return P.done(await P.until(there, 5000), "a picture in the small one did not load");
+        """
+
     /// The library beside the board that is open, then `more`.
     private static func library(_ more: String = "") -> String {
         """
@@ -694,6 +703,8 @@ extension ShellPictures {
             window.__picsTidied = await P.until(() => places() !== was, 5000);
             return P.done(window.__picsTidied, "Control-T moved nothing");
             """),
+        "board-worked-export": worked(export),
+        "board-gone-export": board("boardGone", export),
         "board-library": board("board", library()),
         "board-library-added": board(
             "board",

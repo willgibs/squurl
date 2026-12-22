@@ -352,7 +352,7 @@ function SmallPicture(p: {
         aria-label={p.label}
         className="sq-board-export-picture"
         data-bare={background === "none" || undefined}
-        data-page={frame || w * shrink < ROOM.w || h * shrink < LEAST || undefined}
+        data-page={frame || w * shrink < ROOM.w - 1 || h * shrink < LEAST || undefined}
         data-held={p.held || undefined}
         style={{ width: w * shrink, height: h * shrink }}
         onPointerEnter={() => p.onNear(true)}
