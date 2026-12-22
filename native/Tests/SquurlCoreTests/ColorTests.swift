@@ -224,7 +224,7 @@ import Testing
     }
 
     @Test func theLibrarysColors() async throws {
-        #expect(Routes.notYet.isEmpty && Routes.table["library.colors"] != nil)
+        #expect(Routes.table["library.colors"] != nil)
         let h = try Harness()
         let app = try await h.session()
         let empty = try await app.send("library.colors")

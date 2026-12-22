@@ -6,6 +6,9 @@ export {
   interpolate,
   loadScenarios,
   match,
+  type NotYet,
+  notYet,
+  notYetAnswered,
   requiredLayer,
   runAll,
   runScenario,
@@ -16,5 +19,6 @@ export {
   type Session,
   type Step,
   scenarioLayer,
+  waitsFor,
 } from "./runner.ts";
 export { loadTextPairs, type TextPairTable, textPairSteps } from "./text-pairs.ts";

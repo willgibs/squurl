@@ -176,3 +176,19 @@ export const TRASH_DAYS_BEFORE_DELETION = 30;
  * are removed when the library opens and once a day while it is open.
  */
 export const ACTIVITY_KEEP_DAYS = 30;
+
+/**
+ * The most things one board holds, and the most operations one boards.applyOps takes: the same,
+ * so any gesture on a whole board is one command and one undo.
+ */
+export const BOARD_NODES_MAX = 5000;
+/** The furthest a coordinate or a side goes on a board, in its own pixels, either way from 0. */
+export const BOARD_COORD_MAX = 1_000_000;
+/** The most characters (code points) in one text on a board. */
+export const BOARD_TEXT_MAX = 10_000;
+/** The most things a board's preview holds: the largest ones. */
+export const BOARD_PREVIEW_MAX = 60;
+/** The most things a board.changed event carries; past it, `truncated` says to read the board. */
+export const BOARD_EVENT_NODES_MAX = 500;
+/** The longest side of a board's picture, in pixels; a larger one is drawn at a smaller scale. */
+export const BOARD_PICTURE_MAX_SIDE = 8192;

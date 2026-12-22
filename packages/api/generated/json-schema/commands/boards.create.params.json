@@ -1,0 +1,50 @@
+{
+  "$defs": {
+    "BoardLayout": {
+      "description": "Every picture whole and in order. rows: rows of equal height within, all filling one width. columns: the same turned, all columns ending level. grid: equal cells, each picture in the middle of its own.",
+      "enum": [
+        "rows",
+        "columns",
+        "grid"
+      ],
+      "type": "string"
+    },
+    "CollectionID": {
+      "description": "A collection: \"col_\" and a 26-character ULID.",
+      "pattern": "^col_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "col"
+    },
+    "ItemID": {
+      "description": "A saved item: \"itm_\" and a 26-character ULID.",
+      "pattern": "^itm_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "itm"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Make a board, empty or laid out from items or a collection.",
+  "properties": {
+    "collectionId": {
+      "$ref": "#/$defs/CollectionID"
+    },
+    "itemIds": {
+      "items": {
+        "$ref": "#/$defs/ItemID"
+      },
+      "maxItems": 5000,
+      "minItems": 1,
+      "type": "array"
+    },
+    "layout": {
+      "$ref": "#/$defs/BoardLayout"
+    },
+    "name": {
+      "maxLength": 200,
+      "minLength": 1,
+      "type": "string"
+    }
+  },
+  "title": "boards.create",
+  "type": "object"
+}

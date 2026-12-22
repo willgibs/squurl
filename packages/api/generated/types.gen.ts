@@ -19,11 +19,12 @@ export interface Activity {
   undoneAt?: Timestamp | undefined;
   undoneByClient?: ClientStamp | undefined;
   deleted?: number | undefined;
+  deletedBoards?: number | undefined;
   cannotUndo?: ActivityCannotUndo | undefined;
 }
 
-export type ActivityCannotUndo = "deleted_forever" | "needs_deleted_item";
-export const ActivityCannotUndoValues = ["deleted_forever", "needs_deleted_item"] as const;
+export type ActivityCannotUndo = "deleted_forever" | "needs_deleted_item" | "needs_deleted_board";
+export const ActivityCannotUndoValues = ["deleted_forever", "needs_deleted_item", "needs_deleted_board"] as const;
 
 /** One entry in the activity log: "act_" and a 26-character ULID. */
 export type ActivityID = string & z.$brand<"ActivityID">;
@@ -34,11 +35,12 @@ export interface ActivityRead {
   items: number;
 }
 
-/** What a change touched, as ids: a client resolves the names it shows. Trashing or hiding an item does not touch the collections it is in. */
+/** What a change touched, as ids: a client resolves the names it shows. Trashing or hiding an item does not touch the collections or boards it is in, and putting an item on a board does not touch the item. */
 export interface ActivityTouched {
   items: number;
   collectionIds: CollectionID[];
   tagIds: TagID[];
+  boardIds?: BoardID[] | undefined;
   truncated: boolean;
 }
 
@@ -160,6 +162,365 @@ export interface AppInfoResult {
 
 /** A group of activities that undo together: "bat_" and a 26-character ULID. */
 export type BatchID = string & z.$brand<"BatchID">;
+
+export interface Board {
+  id: BoardID;
+  name: string;
+  nodeCount: number;
+  bounds?: BoardBox | undefined;
+  preview?: BoardNode[] | undefined;
+  createdAt: Timestamp;
+  updatedAt: Timestamp;
+  trashedAt?: Timestamp | undefined;
+  trashedBy?: ClientStamp | undefined;
+  rev: number;
+}
+
+/** place: as they are read where they are now, row by row (column by column for columns). given: the order of nodeIds. */
+export type BoardArrangeOrder = "place" | "given";
+export const BoardArrangeOrderValues = ["place", "given"] as const;
+
+export interface BoardArrowInput {
+  start: BoardCorner;
+  bend?: number | undefined;
+}
+
+export interface BoardArrowPatch {
+  start?: BoardCorner | undefined;
+  bend?: number | undefined;
+}
+
+/** The scheme the picture is drawn in. none: light, with nothing behind the things. */
+export type BoardBackground = "light" | "dark" | "none";
+export const BoardBackgroundValues = ["light", "dark", "none"] as const;
+
+/** A box on a board, in the board's own pixels; y grows downward. */
+export interface BoardBox {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export interface BoardChangeResult {
+  board: Board;
+  previousRev: number;
+  nodes: BoardNode[];
+  removedIds: NodeID[];
+  items: BoardItem[];
+  activityId: ActivityID | null;
+}
+
+export interface BoardChangedEvent {
+  event: "board.changed";
+  at: Timestamp;
+  boardId: BoardID;
+  board?: Board | undefined;
+  rev: number;
+  previousRev: number;
+  clientId: ClientID;
+  activityId: ActivityID;
+  nodes: BoardNode[];
+  removedIds: NodeID[];
+  items: BoardItem[];
+  truncated: boolean;
+}
+
+export interface BoardColorPatch {
+  color?: HexColor | undefined;
+}
+
+export type BoardCorner = "top_left" | "top_right" | "bottom_left" | "bottom_right";
+export const BoardCornerValues = ["top_left", "top_right", "bottom_left", "bottom_right"] as const;
+
+/** The part of a picture that shows, as fractions of the whole picture from its top left; x + w and y + h are at most 1. */
+export interface BoardCrop {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** The Mac's own typefaces: the system font, New York, SF Mono. */
+export type BoardFace = "sans" | "serif" | "mono";
+export const BoardFaceValues = ["sans", "serif", "mono"] as const;
+
+export interface BoardFrameInput {
+  title?: string | undefined;
+}
+
+export interface BoardFramePatch {
+  title?: string | undefined;
+}
+
+/** A board: "brd_" and a 26-character ULID. */
+export type BoardID = string & z.$brand<"BoardID">;
+
+export interface BoardIDsParams {
+  ids: BoardID[];
+}
+
+/** What is needed to draw an item's place before its record is read. */
+export interface BoardItem {
+  id: ItemID;
+  kind: ItemKind;
+  width: number;
+  height: number;
+  color?: RGB24 | undefined;
+  trashedAt?: Timestamp | undefined;
+}
+
+export interface BoardItemInput {
+  itemId: ItemID;
+  crop?: BoardCrop | undefined;
+}
+
+export interface BoardItemPatch {
+  crop?: BoardCrop | null | undefined;
+}
+
+/** Every picture whole and in order. rows: rows of equal height within, all filling one width. columns: the same turned, all columns ending level. grid: equal cells, each picture in the middle of its own. */
+export type BoardLayout = "rows" | "columns" | "grid";
+export const BoardLayoutValues = ["rows", "columns", "grid"] as const;
+
+/** A thing on a board: a box, and exactly one of item, text, color, arrow or frame. With none of them it is of a kind this client does not know: keep its place, let it be moved, ordered and removed, and never copy it. */
+export interface BoardNode {
+  id: NodeID;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  z: number;
+  frameId?: NodeID | undefined;
+  item?: BoardNodeItem | undefined;
+  text?: BoardNodeText | undefined;
+  color?: BoardNodeColor | undefined;
+  arrow?: BoardNodeArrow | undefined;
+  frame?: BoardNodeFrame | undefined;
+}
+
+/** An arrow across its box, from one corner to the opposite one. */
+export interface BoardNodeArrow {
+  start: BoardCorner;
+  bend: number;
+}
+
+export interface BoardNodeColor {
+  color: HexColor;
+}
+
+/** A named area. What it holds names it in frameId; a frame is never in a frame. */
+export interface BoardNodeFrame {
+  title: string;
+}
+
+/** A new thing: a box, and exactly one of item, text, color, arrow or frame. */
+export interface BoardNodeInput {
+  id?: NodeID | undefined;
+  x: number;
+  y: number;
+  w?: number | undefined;
+  h?: number | undefined;
+  z?: number | undefined;
+  frameId?: NodeID | undefined;
+  item?: BoardItemInput | undefined;
+  text?: BoardTextInput | undefined;
+  color?: BoardNodeColor | undefined;
+  arrow?: BoardArrowInput | undefined;
+  frame?: BoardFrameInput | undefined;
+}
+
+/** An item's place on a board. It fills its box; when the shapes differ the picture is cut evenly, never stretched. */
+export interface BoardNodeItem {
+  itemId?: ItemID | undefined;
+  crop?: BoardCrop | undefined;
+}
+
+/** Some fields of a thing. In set: a missing key keeps the value, null clears it, a value sets it. In expect: a missing key is not compared, null expects no value, a value expects that value. Only the kind the thing already has may be named. */
+export interface BoardNodePatch {
+  x?: number | undefined;
+  y?: number | undefined;
+  w?: number | undefined;
+  h?: number | undefined;
+  z?: number | undefined;
+  frameId?: NodeID | null | undefined;
+  item?: BoardItemPatch | undefined;
+  text?: BoardTextPatch | undefined;
+  color?: BoardColorPatch | undefined;
+  arrow?: BoardArrowPatch | undefined;
+  frame?: BoardFramePatch | undefined;
+}
+
+/** Words on the board itself. Lines wrap at the box's width. */
+export interface BoardNodeText {
+  text: string;
+  face: BoardFace;
+  size: BoardTextSize;
+  bold: boolean;
+  align: BoardTextAlign;
+  muted: boolean;
+  color?: HexColor | undefined;
+}
+
+/** One change to a board. Moving a frame does not move what it holds: name those too. Removing a thing never touches the library. */
+export type BoardOp = BoardOpAdd | BoardOpSet | BoardOpRemove;
+
+export interface BoardOpAdd {
+  op: "add";
+  node: BoardNodeInput;
+}
+
+export interface BoardOpRemove {
+  op: "remove";
+  id: NodeID;
+}
+
+export interface BoardOpSet {
+  op: "set";
+  id: NodeID;
+  set: BoardNodePatch;
+  expect?: BoardNodePatch | undefined;
+}
+
+export interface BoardPoint {
+  x: number;
+  y: number;
+}
+
+export type BoardTextAlign = "left" | "center" | "right";
+export const BoardTextAlignValues = ["left", "center", "right"] as const;
+
+export interface BoardTextInput {
+  text: string;
+  face?: BoardFace | undefined;
+  size?: BoardTextSize | undefined;
+  bold?: boolean | undefined;
+  align?: BoardTextAlign | undefined;
+  muted?: boolean | undefined;
+  color?: HexColor | undefined;
+}
+
+export interface BoardTextPatch {
+  text?: string | undefined;
+  face?: BoardFace | undefined;
+  size?: BoardTextSize | undefined;
+  bold?: boolean | undefined;
+  align?: BoardTextAlign | undefined;
+  muted?: boolean | undefined;
+  color?: HexColor | null | undefined;
+}
+
+/** Type size on its line height, in the board's pixels: s 16 on 23, m 24 on 33, l 44 on 50, xl 96 on 100. */
+export type BoardTextSize = "s" | "m" | "l" | "xl";
+export const BoardTextSizeValues = ["s", "m", "l", "xl"] as const;
+
+export interface BoardsAddItemsParams {
+  id: BoardID;
+  itemIds: ItemID[];
+  at?: BoardPoint | undefined;
+  frameId?: NodeID | undefined;
+  layout?: BoardLayout | undefined;
+  gap?: number | undefined;
+}
+
+export interface BoardsAddItemsResult {
+  board: Board;
+  previousRev: number;
+  nodes: BoardNode[];
+  removedIds: NodeID[];
+  items: BoardItem[];
+  activityId: ActivityID | null;
+  missing: ItemID[];
+}
+
+/** All or nothing, as one activity (one undo). NOT_FOUND, CONFLICT and INVALID name the op that failed in details.op (from 0) and the id in details.id. */
+export interface BoardsApplyOpsParams {
+  id: BoardID;
+  ops: BoardOp[];
+}
+
+export interface BoardsArrangeParams {
+  id: BoardID;
+  nodeIds?: NodeID[] | undefined;
+  layout: BoardLayout;
+  order?: BoardArrangeOrder | undefined;
+  gap?: number | undefined;
+}
+
+export interface BoardsCreateParams {
+  name?: string | undefined;
+  itemIds?: ItemID[] | undefined;
+  collectionId?: CollectionID | undefined;
+  layout?: BoardLayout | undefined;
+}
+
+export interface BoardsCreateResult {
+  board: Board;
+  nodes: BoardNode[];
+  items: BoardItem[];
+  missing: ItemID[];
+  activityId: ActivityID;
+}
+
+export interface BoardsDeleteForeverResult {
+  deleted: number;
+  notInTrash: BoardID[];
+  missing: BoardID[];
+  activityId: ActivityID | null;
+}
+
+export interface BoardsGetParams {
+  id: BoardID;
+}
+
+export interface BoardsGetResult {
+  board: Board;
+  nodes: BoardNode[];
+  items: BoardItem[];
+}
+
+export interface BoardsListParams {
+  itemIds?: ItemID[] | undefined;
+  trashed?: boolean | undefined;
+}
+
+export interface BoardsListResult {
+  boards: Board[];
+  items: BoardItem[];
+}
+
+export interface BoardsPictureParams {
+  id: BoardID;
+  frameId?: NodeID | undefined;
+  scale?: number | undefined;
+  maxSide?: number | undefined;
+  background?: BoardBackground | undefined;
+}
+
+export interface BoardsPictureResult {
+  width: number;
+  height: number;
+  scale: number;
+  bytes: number;
+  path?: string | undefined;
+}
+
+export interface BoardsStateResult {
+  changed: number;
+  unchanged: BoardID[];
+  missing: BoardID[];
+  activityId: ActivityID | null;
+}
+
+export interface BoardsUpdateParams {
+  id: BoardID;
+  name?: string | undefined;
+}
+
+export interface BoardsUpdateResult {
+  board: Board;
+  activityId: ActivityID | null;
+}
 
 /** A browser the extension runs in: Google Chrome, Google Chrome Beta, Google Chrome Canary, Chromium, Microsoft Edge, Brave or Arc, in that order. */
 export type BrowserId = "chrome" | "chrome-beta" | "chrome-canary" | "chromium" | "edge" | "brave" | "arc";
@@ -451,8 +812,8 @@ export type Cursor = string;
 export type ErrorCode = "INVALID" | "UNKNOWN_COMMAND" | "NOT_FOUND" | "CONFLICT" | "SCOPE_DENIED" | "CURSOR_EXPIRED" | "LIBRARY_LOCKED" | "APP_NOT_RUNNING" | "INTERNAL" | "ACCESS_DENIED" | "FETCH_FAILED" | "RATE_LIMITED";
 export const ErrorCodeValues = ["INVALID", "UNKNOWN_COMMAND", "NOT_FOUND", "CONFLICT", "SCOPE_DENIED", "CURSOR_EXPIRED", "LIBRARY_LOCKED", "APP_NOT_RUNNING", "INTERNAL", "ACCESS_DENIED", "FETCH_FAILED", "RATE_LIMITED"] as const;
 
-/** changes: the change feed moved. job.progress: background work advanced. agent.activity: an agent or a command-line tool ran a command. media.ready: derived media for items became available. analysis.ready: items' palette, picture text and labels were read. client.presence: a client other than the app connected or disconnected (the interface only). client.pairingRequested and client.pairingResolved: a pairing request arrived or left pending (the interface only, never agents). inbox.arrived: a watched folder or the iPhone's folder finished a batch of arrivals (the interface only, never agents; no replay: what arrived while the window was closed is read from inbox.folders' added). Events are hints: a client must stay correct if it misses one. */
-export type Event = ChangesEvent | JobProgressEvent | AgentActivityEvent | MediaReadyEvent | AnalysisReadyEvent | ClientPresenceEvent | ClientPairingRequestedEvent | ClientPairingResolvedEvent | InboxArrivedEvent;
+/** changes: the change feed moved. job.progress: background work advanced. agent.activity: an agent or a command-line tool ran a command. board.changed: a board or something on it changed (the interface only, never agents: it carries what is on the board); apply it when previousRev is the rev you hold, ignore it when rev is not above it, else call boards.get. media.ready: derived media for items became available. analysis.ready: items' palette, picture text and labels were read. client.presence: a client other than the app connected or disconnected (the interface only). client.pairingRequested and client.pairingResolved: a pairing request arrived or left pending (the interface only, never agents). inbox.arrived: a watched folder or the iPhone's folder finished a batch of arrivals (the interface only, never agents; no replay: what arrived while the window was closed is read from inbox.folders' added). Events are hints: a client must stay correct if it misses one. */
+export type Event = ChangesEvent | JobProgressEvent | AgentActivityEvent | BoardChangedEvent | MediaReadyEvent | AnalysisReadyEvent | ClientPresenceEvent | ClientPairingRequestedEvent | ClientPairingResolvedEvent | InboxArrivedEvent;
 
 /** Why no browser can be turned on or off: transient_place, the app runs from a place that will vanish. */
 export type ExtensionBlocked = "transient_place";
@@ -879,6 +1240,9 @@ export interface MediaReadyEvent {
 /** thumbnail: long edge at most 256 px. large: long edge at most 1536 px. Neither is made larger than the picture. original: the stored file. Video and documents get a still image for thumbnail and large. The Mac core stores thumbnail and large as HEIC (PNG or JPEG where it cannot write HEIC), so read mime. An agent's view_image is sent thumbnail and large as JPEG at those sizes. */
 export type MediaVariant = "thumbnail" | "large" | "original";
 export const MediaVariantValues = ["thumbnail", "large", "original"] as const;
+
+/** A thing on a board: "nod_" and a 26-character ULID. */
+export type NodeID = string & z.$brand<"NodeID">;
 
 /** How a pairing request left pending. approved and denied: the app answered it. expired: nobody answered in time. cancelled: the asking program disconnected first. */
 export type PairingOutcome = "approved" | "denied" | "expired" | "cancelled";

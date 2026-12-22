@@ -193,6 +193,51 @@ export function requiredLayer(s: Scenario): ScenarioLayer {
   return service ? "service" : "core";
 }
 
+// Commands a core does not answer yet ------------------------------------------------
+
+/** The two cores that play the scenarios. */
+export type NotYet = "mock" | "swift";
+
+/**
+ * The commands of the contract that one core does not answer yet (not-yet.json), so the contract
+ * can land first. A scenario that needs one waits on that core. The list cannot outlive its reason:
+ * `notYetAnswered` finds a command on it that the core does answer, and the run fails.
+ */
+export function notYet(core: NotYet): readonly string[] {
+  const file = fileURLToPath(new URL("./not-yet.json", import.meta.url));
+  const names = (JSON.parse(readFileSync(file, "utf8")) as Record<NotYet, string[]>)[core];
+  for (const name of names) {
+    if (!commandsByName.has(name)) throw new Error(`not-yet.json: ${name} is not in the contract`);
+  }
+  return names;
+}
+
+/** The commands a scenario needs that are on `list`: what it calls and what it covers. */
+export function waitsFor(s: Scenario, list: readonly string[]): string[] {
+  const needs = new Set([...s.steps.map((step) => step.call), ...(s.covers ?? [])]);
+  return list.filter((name) => needs.has(name));
+}
+
+/**
+ * Asks the core for every command on `list`: the ones it answers with anything but
+ * UNKNOWN_COMMAND, which are ready to come off the list.
+ */
+export async function notYetAnswered(list: readonly string[], adapter: Adapter): Promise<string[]> {
+  if (list.length === 0) return [];
+  const session = await adapter.open({ app: { kind: "app" } });
+  const answered: string[] = [];
+  try {
+    for (const [i, command] of list.entries()) {
+      const request = { v: 1, id: `n${i}`, command, params: {} } as RequestEnvelope;
+      const reply = await session.send("app", request);
+      if (reply.status === "ok" || reply.error.code !== "UNKNOWN_COMMAND") answered.push(command);
+    }
+  } finally {
+    await session.close();
+  }
+  return answered;
+}
+
 // Values --------------------------------------------------------------------------
 
 type Vars = Record<string, unknown>;

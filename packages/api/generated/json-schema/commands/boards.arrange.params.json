@@ -1,0 +1,65 @@
+{
+  "$defs": {
+    "BoardArrangeOrder": {
+      "description": "place: as they are read where they are now, row by row (column by column for columns). given: the order of nodeIds.",
+      "enum": [
+        "place",
+        "given"
+      ],
+      "type": "string"
+    },
+    "BoardID": {
+      "description": "A board: \"brd_\" and a 26-character ULID.",
+      "pattern": "^brd_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "brd"
+    },
+    "BoardLayout": {
+      "description": "Every picture whole and in order. rows: rows of equal height within, all filling one width. columns: the same turned, all columns ending level. grid: equal cells, each picture in the middle of its own.",
+      "enum": [
+        "rows",
+        "columns",
+        "grid"
+      ],
+      "type": "string"
+    },
+    "NodeID": {
+      "description": "A thing on a board: \"nod_\" and a 26-character ULID.",
+      "pattern": "^nod_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "nod"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Lay out items and colors that are on a board in even rows, columns or a grid, every picture whole. The core works out the places.",
+  "properties": {
+    "gap": {
+      "maximum": 400,
+      "minimum": 0,
+      "type": "number"
+    },
+    "id": {
+      "$ref": "#/$defs/BoardID"
+    },
+    "layout": {
+      "$ref": "#/$defs/BoardLayout"
+    },
+    "nodeIds": {
+      "items": {
+        "$ref": "#/$defs/NodeID"
+      },
+      "maxItems": 5000,
+      "minItems": 1,
+      "type": "array"
+    },
+    "order": {
+      "$ref": "#/$defs/BoardArrangeOrder"
+    }
+  },
+  "required": [
+    "id",
+    "layout"
+  ],
+  "title": "boards.arrange",
+  "type": "object"
+}

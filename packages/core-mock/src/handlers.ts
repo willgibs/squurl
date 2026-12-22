@@ -48,7 +48,27 @@ import {
 import { firstMatch, queryWords, snippet, textMatches } from "./text-search.ts";
 import { deleteItemRows, sealDeletion, sortIds, trashedIds } from "./trash.ts";
 
-type Handlers = { [K in CommandName]: (ctx: Context, params: ParamsOf<K>) => ResultOf<K> };
+/**
+ * Commands of the contract the mock does not answer yet: UNKNOWN_COMMAND. The same names stand under
+ * `mock` in packages/api/conformance/not-yet.json, which keeps their scenarios waiting; a name
+ * leaves both when its handler arrives (the types and the conformance test see to it).
+ */
+type NotYet =
+  | "boards.list"
+  | "boards.get"
+  | "boards.create"
+  | "boards.update"
+  | "boards.trash"
+  | "boards.restore"
+  | "boards.deleteForever"
+  | "boards.applyOps"
+  | "boards.addItems"
+  | "boards.arrange"
+  | "boards.picture";
+
+export type Handlers = {
+  [K in Exclude<CommandName, NotYet>]: (ctx: Context, params: ParamsOf<K>) => ResultOf<K>;
+};
 
 const DEFAULT_PAGE = 2000;
 const iso = (ms: number): string => new Date(ms).toISOString();

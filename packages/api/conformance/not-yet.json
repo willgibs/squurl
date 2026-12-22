@@ -1,0 +1,28 @@
+{
+  "mock": [
+    "boards.list",
+    "boards.get",
+    "boards.create",
+    "boards.update",
+    "boards.trash",
+    "boards.restore",
+    "boards.deleteForever",
+    "boards.applyOps",
+    "boards.addItems",
+    "boards.arrange",
+    "boards.picture"
+  ],
+  "swift": [
+    "boards.list",
+    "boards.get",
+    "boards.create",
+    "boards.update",
+    "boards.trash",
+    "boards.restore",
+    "boards.deleteForever",
+    "boards.applyOps",
+    "boards.addItems",
+    "boards.arrange",
+    "boards.picture"
+  ]
+}

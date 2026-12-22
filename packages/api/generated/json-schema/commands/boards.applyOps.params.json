@@ -1,0 +1,458 @@
+{
+  "$defs": {
+    "BoardArrowInput": {
+      "properties": {
+        "bend": {
+          "maximum": 1,
+          "minimum": -1,
+          "type": "number"
+        },
+        "start": {
+          "$ref": "#/$defs/BoardCorner"
+        }
+      },
+      "required": [
+        "start"
+      ],
+      "type": "object"
+    },
+    "BoardArrowPatch": {
+      "properties": {
+        "bend": {
+          "maximum": 1,
+          "minimum": -1,
+          "type": "number"
+        },
+        "start": {
+          "$ref": "#/$defs/BoardCorner"
+        }
+      },
+      "type": "object"
+    },
+    "BoardColorPatch": {
+      "properties": {
+        "color": {
+          "$ref": "#/$defs/HexColor"
+        }
+      },
+      "type": "object"
+    },
+    "BoardCorner": {
+      "enum": [
+        "top_left",
+        "top_right",
+        "bottom_left",
+        "bottom_right"
+      ],
+      "type": "string"
+    },
+    "BoardCrop": {
+      "description": "The part of a picture that shows, as fractions of the whole picture from its top left; x + w and y + h are at most 1.",
+      "properties": {
+        "h": {
+          "maximum": 1,
+          "minimum": 0.001,
+          "type": "number"
+        },
+        "w": {
+          "maximum": 1,
+          "minimum": 0.001,
+          "type": "number"
+        },
+        "x": {
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number"
+        },
+        "y": {
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "w",
+        "h"
+      ],
+      "type": "object"
+    },
+    "BoardFace": {
+      "description": "The Mac's own typefaces: the system font, New York, SF Mono.",
+      "enum": [
+        "sans",
+        "serif",
+        "mono"
+      ],
+      "type": "string"
+    },
+    "BoardFrameInput": {
+      "properties": {
+        "title": {
+          "maxLength": 200,
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "BoardFramePatch": {
+      "properties": {
+        "title": {
+          "maxLength": 200,
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "BoardID": {
+      "description": "A board: \"brd_\" and a 26-character ULID.",
+      "pattern": "^brd_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "brd"
+    },
+    "BoardItemInput": {
+      "properties": {
+        "crop": {
+          "$ref": "#/$defs/BoardCrop"
+        },
+        "itemId": {
+          "$ref": "#/$defs/ItemID"
+        }
+      },
+      "required": [
+        "itemId"
+      ],
+      "type": "object"
+    },
+    "BoardItemPatch": {
+      "properties": {
+        "crop": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BoardCrop"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "BoardNodeColor": {
+      "properties": {
+        "color": {
+          "$ref": "#/$defs/HexColor"
+        }
+      },
+      "required": [
+        "color"
+      ],
+      "type": "object"
+    },
+    "BoardNodeInput": {
+      "description": "A new thing: a box, and exactly one of item, text, color, arrow or frame.",
+      "properties": {
+        "arrow": {
+          "$ref": "#/$defs/BoardArrowInput"
+        },
+        "color": {
+          "$ref": "#/$defs/BoardNodeColor"
+        },
+        "frame": {
+          "$ref": "#/$defs/BoardFrameInput"
+        },
+        "frameId": {
+          "$ref": "#/$defs/NodeID"
+        },
+        "h": {
+          "maximum": 1000000,
+          "minimum": 0,
+          "type": "number"
+        },
+        "id": {
+          "$ref": "#/$defs/NodeID"
+        },
+        "item": {
+          "$ref": "#/$defs/BoardItemInput"
+        },
+        "text": {
+          "$ref": "#/$defs/BoardTextInput"
+        },
+        "w": {
+          "maximum": 1000000,
+          "minimum": 0,
+          "type": "number"
+        },
+        "x": {
+          "maximum": 1000000,
+          "minimum": -1000000,
+          "type": "number"
+        },
+        "y": {
+          "maximum": 1000000,
+          "minimum": -1000000,
+          "type": "number"
+        },
+        "z": {
+          "maximum": 1000000,
+          "minimum": -1000000,
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y"
+      ],
+      "type": "object"
+    },
+    "BoardNodePatch": {
+      "description": "Some fields of a thing. In set: a missing key keeps the value, null clears it, a value sets it. In expect: a missing key is not compared, null expects no value, a value expects that value. Only the kind the thing already has may be named.",
+      "properties": {
+        "arrow": {
+          "$ref": "#/$defs/BoardArrowPatch"
+        },
+        "color": {
+          "$ref": "#/$defs/BoardColorPatch"
+        },
+        "frame": {
+          "$ref": "#/$defs/BoardFramePatch"
+        },
+        "frameId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NodeID"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "h": {
+          "maximum": 1000000,
+          "minimum": 0,
+          "type": "number"
+        },
+        "item": {
+          "$ref": "#/$defs/BoardItemPatch"
+        },
+        "text": {
+          "$ref": "#/$defs/BoardTextPatch"
+        },
+        "w": {
+          "maximum": 1000000,
+          "minimum": 0,
+          "type": "number"
+        },
+        "x": {
+          "maximum": 1000000,
+          "minimum": -1000000,
+          "type": "number"
+        },
+        "y": {
+          "maximum": 1000000,
+          "minimum": -1000000,
+          "type": "number"
+        },
+        "z": {
+          "maximum": 1000000,
+          "minimum": -1000000,
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "BoardOp": {
+      "description": "One change to a board. Moving a frame does not move what it holds: name those too. Removing a thing never touches the library.",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/BoardOpAdd"
+        },
+        {
+          "$ref": "#/$defs/BoardOpSet"
+        },
+        {
+          "$ref": "#/$defs/BoardOpRemove"
+        }
+      ]
+    },
+    "BoardOpAdd": {
+      "properties": {
+        "node": {
+          "$ref": "#/$defs/BoardNodeInput"
+        },
+        "op": {
+          "const": "add",
+          "type": "string"
+        }
+      },
+      "required": [
+        "op",
+        "node"
+      ],
+      "type": "object"
+    },
+    "BoardOpRemove": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/NodeID"
+        },
+        "op": {
+          "const": "remove",
+          "type": "string"
+        }
+      },
+      "required": [
+        "op",
+        "id"
+      ],
+      "type": "object"
+    },
+    "BoardOpSet": {
+      "properties": {
+        "expect": {
+          "$ref": "#/$defs/BoardNodePatch"
+        },
+        "id": {
+          "$ref": "#/$defs/NodeID"
+        },
+        "op": {
+          "const": "set",
+          "type": "string"
+        },
+        "set": {
+          "$ref": "#/$defs/BoardNodePatch"
+        }
+      },
+      "required": [
+        "op",
+        "id",
+        "set"
+      ],
+      "type": "object"
+    },
+    "BoardTextAlign": {
+      "enum": [
+        "left",
+        "center",
+        "right"
+      ],
+      "type": "string"
+    },
+    "BoardTextInput": {
+      "properties": {
+        "align": {
+          "$ref": "#/$defs/BoardTextAlign"
+        },
+        "bold": {
+          "type": "boolean"
+        },
+        "color": {
+          "$ref": "#/$defs/HexColor"
+        },
+        "face": {
+          "$ref": "#/$defs/BoardFace"
+        },
+        "muted": {
+          "type": "boolean"
+        },
+        "size": {
+          "$ref": "#/$defs/BoardTextSize"
+        },
+        "text": {
+          "maxLength": 10000,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "type": "object"
+    },
+    "BoardTextPatch": {
+      "properties": {
+        "align": {
+          "$ref": "#/$defs/BoardTextAlign"
+        },
+        "bold": {
+          "type": "boolean"
+        },
+        "color": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HexColor"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "face": {
+          "$ref": "#/$defs/BoardFace"
+        },
+        "muted": {
+          "type": "boolean"
+        },
+        "size": {
+          "$ref": "#/$defs/BoardTextSize"
+        },
+        "text": {
+          "maxLength": 10000,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "BoardTextSize": {
+      "description": "Type size on its line height, in the board's pixels: s 16 on 23, m 24 on 33, l 44 on 50, xl 96 on 100.",
+      "enum": [
+        "s",
+        "m",
+        "l",
+        "xl"
+      ],
+      "type": "string"
+    },
+    "HexColor": {
+      "description": "Lowercase #rrggbb.",
+      "pattern": "^#[0-9a-f]{6}$",
+      "type": "string"
+    },
+    "ItemID": {
+      "description": "A saved item: \"itm_\" and a 26-character ULID.",
+      "pattern": "^itm_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "itm"
+    },
+    "NodeID": {
+      "description": "A thing on a board: \"nod_\" and a 26-character ULID.",
+      "pattern": "^nod_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "nod"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Add, change and remove things on a board: all of it or nothing, as one undo. Removing a thing never touches the library. All or nothing, as one activity (one undo). NOT_FOUND, CONFLICT and INVALID name the op that failed in details.op (from 0) and the id in details.id.",
+  "properties": {
+    "id": {
+      "$ref": "#/$defs/BoardID"
+    },
+    "ops": {
+      "items": {
+        "$ref": "#/$defs/BoardOp"
+      },
+      "maxItems": 5000,
+      "minItems": 1,
+      "type": "array"
+    }
+  },
+  "required": [
+    "id",
+    "ops"
+  ],
+  "title": "boards.applyOps",
+  "type": "object"
+}

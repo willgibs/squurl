@@ -1,0 +1,85 @@
+{
+  "$defs": {
+    "BoardID": {
+      "description": "A board: \"brd_\" and a 26-character ULID.",
+      "pattern": "^brd_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "brd"
+    },
+    "BoardLayout": {
+      "description": "Every picture whole and in order. rows: rows of equal height within, all filling one width. columns: the same turned, all columns ending level. grid: equal cells, each picture in the middle of its own.",
+      "enum": [
+        "rows",
+        "columns",
+        "grid"
+      ],
+      "type": "string"
+    },
+    "BoardPoint": {
+      "properties": {
+        "x": {
+          "maximum": 1000000,
+          "minimum": -1000000,
+          "type": "number"
+        },
+        "y": {
+          "maximum": 1000000,
+          "minimum": -1000000,
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y"
+      ],
+      "type": "object"
+    },
+    "ItemID": {
+      "description": "A saved item: \"itm_\" and a 26-character ULID.",
+      "pattern": "^itm_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "itm"
+    },
+    "NodeID": {
+      "description": "A thing on a board: \"nod_\" and a 26-character ULID.",
+      "pattern": "^nod_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "nod"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Put items on a board as one tidy block, beside what is there or inside a frame. The core works out the places.",
+  "properties": {
+    "at": {
+      "$ref": "#/$defs/BoardPoint"
+    },
+    "frameId": {
+      "$ref": "#/$defs/NodeID"
+    },
+    "gap": {
+      "maximum": 400,
+      "minimum": 0,
+      "type": "number"
+    },
+    "id": {
+      "$ref": "#/$defs/BoardID"
+    },
+    "itemIds": {
+      "items": {
+        "$ref": "#/$defs/ItemID"
+      },
+      "maxItems": 5000,
+      "minItems": 1,
+      "type": "array"
+    },
+    "layout": {
+      "$ref": "#/$defs/BoardLayout"
+    }
+  },
+  "required": [
+    "id",
+    "itemIds"
+  ],
+  "title": "boards.addItems",
+  "type": "object"
+}

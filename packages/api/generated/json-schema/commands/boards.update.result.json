@@ -1,0 +1,400 @@
+{
+  "$defs": {
+    "ActivityID": {
+      "description": "One entry in the activity log: \"act_\" and a 26-character ULID.",
+      "pattern": "^act_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "act"
+    },
+    "Board": {
+      "properties": {
+        "bounds": {
+          "$ref": "#/$defs/BoardBox"
+        },
+        "createdAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "id": {
+          "$ref": "#/$defs/BoardID"
+        },
+        "name": {
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        },
+        "nodeCount": {
+          "maximum": 5000,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "preview": {
+          "items": {
+            "$ref": "#/$defs/BoardNode"
+          },
+          "maxItems": 60,
+          "type": "array"
+        },
+        "rev": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "trashedAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "trashedBy": {
+          "$ref": "#/$defs/ClientStamp"
+        },
+        "updatedAt": {
+          "$ref": "#/$defs/Timestamp"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "nodeCount",
+        "createdAt",
+        "updatedAt",
+        "rev"
+      ],
+      "type": "object"
+    },
+    "BoardBox": {
+      "description": "A box on a board, in the board's own pixels; y grows downward.",
+      "properties": {
+        "h": {
+          "maximum": 1000000,
+          "minimum": 0,
+          "type": "number"
+        },
+        "w": {
+          "maximum": 1000000,
+          "minimum": 0,
+          "type": "number"
+        },
+        "x": {
+          "maximum": 1000000,
+          "minimum": -1000000,
+          "type": "number"
+        },
+        "y": {
+          "maximum": 1000000,
+          "minimum": -1000000,
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "w",
+        "h"
+      ],
+      "type": "object"
+    },
+    "BoardCorner": {
+      "enum": [
+        "top_left",
+        "top_right",
+        "bottom_left",
+        "bottom_right"
+      ],
+      "type": "string"
+    },
+    "BoardCrop": {
+      "description": "The part of a picture that shows, as fractions of the whole picture from its top left; x + w and y + h are at most 1.",
+      "properties": {
+        "h": {
+          "maximum": 1,
+          "minimum": 0.001,
+          "type": "number"
+        },
+        "w": {
+          "maximum": 1,
+          "minimum": 0.001,
+          "type": "number"
+        },
+        "x": {
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number"
+        },
+        "y": {
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "w",
+        "h"
+      ],
+      "type": "object"
+    },
+    "BoardFace": {
+      "description": "The Mac's own typefaces: the system font, New York, SF Mono.",
+      "enum": [
+        "sans",
+        "serif",
+        "mono"
+      ],
+      "type": "string"
+    },
+    "BoardID": {
+      "description": "A board: \"brd_\" and a 26-character ULID.",
+      "pattern": "^brd_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "brd"
+    },
+    "BoardNode": {
+      "description": "A thing on a board: a box, and exactly one of item, text, color, arrow or frame. With none of them it is of a kind this client does not know: keep its place, let it be moved, ordered and removed, and never copy it.",
+      "properties": {
+        "arrow": {
+          "$ref": "#/$defs/BoardNodeArrow"
+        },
+        "color": {
+          "$ref": "#/$defs/BoardNodeColor"
+        },
+        "frame": {
+          "$ref": "#/$defs/BoardNodeFrame"
+        },
+        "frameId": {
+          "$ref": "#/$defs/NodeID"
+        },
+        "h": {
+          "maximum": 1000000,
+          "minimum": 0,
+          "type": "number"
+        },
+        "id": {
+          "$ref": "#/$defs/NodeID"
+        },
+        "item": {
+          "$ref": "#/$defs/BoardNodeItem"
+        },
+        "text": {
+          "$ref": "#/$defs/BoardNodeText"
+        },
+        "w": {
+          "maximum": 1000000,
+          "minimum": 0,
+          "type": "number"
+        },
+        "x": {
+          "maximum": 1000000,
+          "minimum": -1000000,
+          "type": "number"
+        },
+        "y": {
+          "maximum": 1000000,
+          "minimum": -1000000,
+          "type": "number"
+        },
+        "z": {
+          "maximum": 1000000,
+          "minimum": -1000000,
+          "type": "number"
+        }
+      },
+      "required": [
+        "id",
+        "x",
+        "y",
+        "w",
+        "h",
+        "z"
+      ],
+      "type": "object"
+    },
+    "BoardNodeArrow": {
+      "description": "An arrow across its box, from one corner to the opposite one.",
+      "properties": {
+        "bend": {
+          "maximum": 1,
+          "minimum": -1,
+          "type": "number"
+        },
+        "start": {
+          "$ref": "#/$defs/BoardCorner"
+        }
+      },
+      "required": [
+        "start",
+        "bend"
+      ],
+      "type": "object"
+    },
+    "BoardNodeColor": {
+      "properties": {
+        "color": {
+          "$ref": "#/$defs/HexColor"
+        }
+      },
+      "required": [
+        "color"
+      ],
+      "type": "object"
+    },
+    "BoardNodeFrame": {
+      "description": "A named area. What it holds names it in frameId; a frame is never in a frame.",
+      "properties": {
+        "title": {
+          "maxLength": 200,
+          "type": "string"
+        }
+      },
+      "required": [
+        "title"
+      ],
+      "type": "object"
+    },
+    "BoardNodeItem": {
+      "description": "An item's place on a board. It fills its box; when the shapes differ the picture is cut evenly, never stretched.",
+      "properties": {
+        "crop": {
+          "$ref": "#/$defs/BoardCrop"
+        },
+        "itemId": {
+          "$ref": "#/$defs/ItemID"
+        }
+      },
+      "type": "object"
+    },
+    "BoardNodeText": {
+      "description": "Words on the board itself. Lines wrap at the box's width.",
+      "properties": {
+        "align": {
+          "$ref": "#/$defs/BoardTextAlign"
+        },
+        "bold": {
+          "type": "boolean"
+        },
+        "color": {
+          "$ref": "#/$defs/HexColor"
+        },
+        "face": {
+          "$ref": "#/$defs/BoardFace"
+        },
+        "muted": {
+          "type": "boolean"
+        },
+        "size": {
+          "$ref": "#/$defs/BoardTextSize"
+        },
+        "text": {
+          "maxLength": 10000,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "text",
+        "face",
+        "size",
+        "bold",
+        "align",
+        "muted"
+      ],
+      "type": "object"
+    },
+    "BoardTextAlign": {
+      "enum": [
+        "left",
+        "center",
+        "right"
+      ],
+      "type": "string"
+    },
+    "BoardTextSize": {
+      "description": "Type size on its line height, in the board's pixels: s 16 on 23, m 24 on 33, l 44 on 50, xl 96 on 100.",
+      "enum": [
+        "s",
+        "m",
+        "l",
+        "xl"
+      ],
+      "type": "string"
+    },
+    "ClientID": {
+      "description": "A client of the core: \"cli_\" and a 26-character ULID.",
+      "pattern": "^cli_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "cli"
+    },
+    "ClientKind": {
+      "description": "app: the Squurl window. agent: an agent app over MCP. extension: the browser extension. cli: the command line. phone: a capture source that only adds, the iPhone or a folder Squurl watches; its record's setup (iphone or watch_folder) says which.",
+      "enum": [
+        "app",
+        "agent",
+        "extension",
+        "cli",
+        "phone"
+      ],
+      "type": "string"
+    },
+    "ClientStamp": {
+      "description": "Who did it: the client's id and the name it had when the act was written.",
+      "properties": {
+        "clientId": {
+          "$ref": "#/$defs/ClientID"
+        },
+        "clientKind": {
+          "$ref": "#/$defs/ClientKind"
+        },
+        "clientName": {
+          "maxLength": 120,
+          "type": "string"
+        }
+      },
+      "required": [
+        "clientId"
+      ],
+      "type": "object"
+    },
+    "HexColor": {
+      "description": "Lowercase #rrggbb.",
+      "pattern": "^#[0-9a-f]{6}$",
+      "type": "string"
+    },
+    "ItemID": {
+      "description": "A saved item: \"itm_\" and a 26-character ULID.",
+      "pattern": "^itm_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "itm"
+    },
+    "NodeID": {
+      "description": "A thing on a board: \"nod_\" and a 26-character ULID.",
+      "pattern": "^nod_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "nod"
+    },
+    "Timestamp": {
+      "description": "UTC timestamp, exactly yyyy-MM-ddTHH:mm:ss.SSSZ.",
+      "format": "date-time",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$",
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "activityId": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ActivityID"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "board": {
+      "$ref": "#/$defs/Board"
+    }
+  },
+  "required": [
+    "board",
+    "activityId"
+  ],
+  "type": "object"
+}

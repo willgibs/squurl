@@ -9,7 +9,7 @@ import {
   requestTooLarge,
   requestValueTooLarge,
 } from "@squurl/api";
-import type { CommandName, ResultOf } from "@squurl/api/commands";
+import type { ResultOf } from "@squurl/api/commands";
 import type {
   ActivityID,
   BatchID,
@@ -25,7 +25,7 @@ import type {
 import type { CoreHandler } from "@squurl/core-client";
 import { MockAnalysis } from "./analysis.ts";
 import { type GivenLibrary, seedGiven, seedLibrary } from "./fixtures.ts";
-import { handlers } from "./handlers.ts";
+import { type Handlers, handlers } from "./handlers.ts";
 import { rng, UlidFactory } from "./ids.ts";
 import { sentence, touchedBy } from "./sentences.ts";
 import { grantable, labelFrom, MockService, revokedMessage } from "./service.ts";
@@ -150,6 +150,7 @@ const APP_ONLY_EVENTS: ReadonlySet<Event["event"]> = new Set([
   "client.pairingRequested",
   "client.pairingResolved",
   "inbox.arrived",
+  "board.changed",
 ]);
 
 /** The commands the app-level service lets the extension's sessions call (native-host.md). */
@@ -512,7 +513,10 @@ export class MockLibrary {
     }
     const command = (raw as { command?: unknown } | null)?.command;
     const def = typeof command === "string" ? commandsByName.get(command) : undefined;
-    if (!def) return fail("UNKNOWN_COMMAND", `unknown command ${String(command)}`);
+    // A command of the contract this core does not answer yet is as unknown as one that is not in it.
+    if (!def || !Object.hasOwn(handlers, def.name)) {
+      return fail("UNKNOWN_COMMAND", `unknown command ${String(command)}`);
+    }
     if (client.allowedCommands && !client.allowedCommands.includes(def.name)) {
       return fail("SCOPE_DENIED", `this session may not call ${def.name}`, {
         details: { reason: "command_not_allowed" },
@@ -546,7 +550,7 @@ export class MockLibrary {
     };
     const recorded = this.tables.activities.length;
     try {
-      const handler = handlers[def.name as CommandName] as (c: Context, p: unknown) => unknown;
+      const handler = handlers[def.name as keyof Handlers] as (c: Context, p: unknown) => unknown;
       const result = handler(ctx, parsed.data.params);
       const count = READS[def.name];
       // A read by an agent or the command line is recorded before it is answered, or refused.

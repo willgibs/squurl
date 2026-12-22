@@ -57,6 +57,7 @@ const EVENTS = {
   changes: true,
   "job.progress": true,
   "agent.activity": true,
+  "board.changed": true,
   "media.ready": true,
   "analysis.ready": true,
   "client.presence": true,

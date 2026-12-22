@@ -12,9 +12,12 @@ import { stdioAdapter } from "./adapters/stdio.ts";
 import {
   type Adapter,
   loadScenarios,
+  notYet,
+  notYetAnswered,
   runScenario,
   type Scenario,
   scenarioLayer,
+  waitsFor,
 } from "./runner.ts";
 
 const at = process.argv.indexOf("--stdio");
@@ -24,14 +27,36 @@ if (!command) {
   process.exit(2);
 }
 const filter = process.argv[at + 2] ?? "";
-const matching = loadScenarios().filter((s) => s.name.includes(filter));
+const named = loadScenarios().filter((s) => s.name.includes(filter));
+// Commands this core does not answer yet: a scenario that needs one waits (not-yet.json).
+const missing = notYet("swift");
+const waiting = named.filter((s) => waitsFor(s, missing).length > 0);
+const matching = named.filter((s) => !waiting.includes(s));
 // mockOnly: neither the Swift core nor its service answers it yet, so it is skipped on both.
 const selected = matching.filter((s) => scenarioLayer(s) === "core" && !s.mockOnly);
 const skipped = matching.filter((s) => scenarioLayer(s) !== "core");
 // A run that plays nothing must not pass (a moved folder or a filter that matches nothing).
-if (matching.length === 0) {
+if (named.length === 0) {
   console.error(`no scenario matches ${JSON.stringify(filter)}`);
   process.exit(1);
+}
+for (const s of waiting) {
+  console.log(
+    `wait  ${s.name} (the Swift core does not answer ${waitsFor(s, missing).join(", ")})`,
+  );
+}
+if (matching.length === 0) {
+  console.error(`every scenario that matches ${JSON.stringify(filter)} waits: nothing was played`);
+}
+/** Fails for each command on the list that this core does answer: its scenarios must play. */
+async function outgrown(adapter: Adapter): Promise<number> {
+  const answered = await notYetAnswered(missing, adapter);
+  for (const command of answered) {
+    console.log(
+      `FAIL  ${adapter.name}  ${command} is answered now: take it off "swift" in packages/api/conformance/not-yet.json`,
+    );
+  }
+  return answered.length;
 }
 async function play(scenarios: Scenario[], adapter: Adapter): Promise<number> {
   let failed = 0;
@@ -48,6 +73,7 @@ async function play(scenarios: Scenario[], adapter: Adapter): Promise<number> {
   return failed;
 }
 
+let outgrew = await outgrown(stdioAdapter({ command }));
 const stdioFailed = await play(selected, stdioAdapter({ command }));
 for (const scenario of skipped) {
   console.log(`skip  stdio  ${scenario.name} (needs the ${scenarioLayer(scenario)} layer)`);
@@ -60,6 +86,7 @@ console.log(
   `stdio: ${selected.length - stdioFailed} of ${selected.length} core scenarios passed; ${skipped.length} service scenarios and ${coreMockOnly.length} mock-only skipped`,
 );
 const onSocket = matching.filter((s) => !s.mockOnly);
+outgrew += await outgrown(socketAdapter({ command }));
 const socketFailed = await play(onSocket, socketAdapter({ command }));
 for (const scenario of matching.filter((s) => s.mockOnly)) {
   console.log(
@@ -69,5 +96,7 @@ for (const scenario of matching.filter((s) => s.mockOnly)) {
 console.log(
   `socket: ${onSocket.length - socketFailed} of ${onSocket.length} scenarios passed; ${matching.length - onSocket.length} mock-only skipped`,
 );
-const failed = stdioFailed + socketFailed;
-process.exit(failed ? 1 : 0);
+if (waiting.length > 0) console.log(`${waiting.length} scenarios wait (not-yet.json)`);
+const failed = stdioFailed + socketFailed + outgrew;
+// Nothing played is no pass, also when everything asked for waits.
+process.exit(failed || matching.length === 0 ? 1 : 0);

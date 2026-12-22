@@ -1,0 +1,53 @@
+{
+  "$defs": {
+    "ActivityID": {
+      "description": "One entry in the activity log: \"act_\" and a 26-character ULID.",
+      "pattern": "^act_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "act"
+    },
+    "BoardID": {
+      "description": "A board: \"brd_\" and a 26-character ULID.",
+      "pattern": "^brd_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "brd"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "activityId": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ActivityID"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "deleted": {
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "missing": {
+      "items": {
+        "$ref": "#/$defs/BoardID"
+      },
+      "type": "array"
+    },
+    "notInTrash": {
+      "items": {
+        "$ref": "#/$defs/BoardID"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "deleted",
+    "notInTrash",
+    "missing",
+    "activityId"
+  ],
+  "type": "object"
+}

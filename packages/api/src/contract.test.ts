@@ -143,7 +143,7 @@ test("the layer of the 0.1 commands is the core; the service holds clients, inbo
   const ofService = (n: string) =>
     ["clients.", "inbox.", "app.", "extension."].some((noun) => n.startsWith(noun));
   expect(service.every((n) => ofService(n) || n === "library.storage")).toBe(true);
-  expect(commands.filter((c) => c.layer === "core")).toHaveLength(33);
+  expect(commands.filter((c) => c.layer === "core")).toHaveLength(44);
 });
 
 describe("the generated JSON Schema agrees with Zod", () => {

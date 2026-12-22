@@ -29,6 +29,8 @@ function prefixedId<const Name extends string>(
 export const ItemID = prefixedId("ItemID", "itm", "A saved item");
 export const CollectionID = prefixedId("CollectionID", "col", "A collection");
 export const TagID = prefixedId("TagID", "tag", "A tag");
+export const BoardID = prefixedId("BoardID", "brd", "A board");
+export const NodeID = prefixedId("NodeID", "nod", "A thing on a board");
 export const ClientID = prefixedId("ClientID", "cli", "A client of the core");
 export const ActivityID = prefixedId("ActivityID", "act", "One entry in the activity log");
 export const BatchID = prefixedId("BatchID", "bat", "A group of activities that undo together");

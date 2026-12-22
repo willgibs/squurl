@@ -248,6 +248,94 @@ export const commandTable = {
     mcp: true,
     layer: "core",
   },
+  "boards.list": {
+    name: "boards.list",
+    summary: "List the boards, the one changed last first, or the ones in the Trash; optionally only those that hold any of the given items.",
+    scope: "read",
+    mutates: false,
+    mcp: false,
+    layer: "core",
+  },
+  "boards.get": {
+    name: "boards.get",
+    summary: "Read one board: everything on it in paint order, and what each item on it needs to be drawn.",
+    scope: "read",
+    mutates: false,
+    mcp: false,
+    layer: "core",
+  },
+  "boards.create": {
+    name: "boards.create",
+    summary: "Make a board, empty or laid out from items or a collection.",
+    scope: "canvas",
+    mutates: true,
+    mcp: false,
+    layer: "core",
+  },
+  "boards.update": {
+    name: "boards.update",
+    summary: "Rename a board.",
+    scope: "canvas",
+    mutates: true,
+    mcp: false,
+    layer: "core",
+  },
+  "boards.trash": {
+    name: "boards.trash",
+    summary: "Move boards to the Trash. Undoable. The items on them stay in the library. A board left in the Trash for 30 days is deleted forever by Squurl.",
+    scope: "canvas",
+    mutates: true,
+    mcp: false,
+    layer: "core",
+  },
+  "boards.restore": {
+    name: "boards.restore",
+    summary: "Bring boards back from the Trash.",
+    scope: "canvas",
+    mutates: true,
+    mcp: false,
+    layer: "core",
+  },
+  "boards.deleteForever": {
+    name: "boards.deleteForever",
+    summary: "Delete boards in the Trash forever. Ids not in the Trash are left alone, and no item is deleted. Cannot be undone.",
+    scope: "destroy",
+    mutates: true,
+    mcp: false,
+    layer: "core",
+  },
+  "boards.applyOps": {
+    name: "boards.applyOps",
+    summary: "Add, change and remove things on a board: all of it or nothing, as one undo. Removing a thing never touches the library.",
+    scope: "canvas",
+    mutates: true,
+    mcp: false,
+    layer: "core",
+  },
+  "boards.addItems": {
+    name: "boards.addItems",
+    summary: "Put items on a board as one tidy block, beside what is there or inside a frame. The core works out the places.",
+    scope: "canvas",
+    mutates: true,
+    mcp: false,
+    layer: "core",
+  },
+  "boards.arrange": {
+    name: "boards.arrange",
+    summary: "Lay out items and colors that are on a board in even rows, columns or a grid, every picture whole. The core works out the places.",
+    scope: "canvas",
+    mutates: true,
+    mcp: false,
+    layer: "core",
+  },
+  "boards.picture": {
+    name: "boards.picture",
+    summary: "Draw a board, or one frame of it, as a PNG. Agent and cli sessions also get a local file path to read.",
+    scope: "read",
+    mutates: false,
+    mcp: false,
+    layer: "core",
+  },
   "history.list": {
     name: "history.list",
     summary: "List recent activity, newest first, optionally for one batch or client.",
@@ -491,6 +579,17 @@ export interface CommandMap {
   "tags.rename": { params: T.TagsRenameParams; result: T.TagsRenameResult };
   "tags.update": { params: T.TagsUpdateParams; result: T.TagsUpdateResult };
   "tags.delete": { params: T.TagsDeleteParams; result: T.TagsDeleteResult };
+  "boards.list": { params: T.BoardsListParams; result: T.BoardsListResult };
+  "boards.get": { params: T.BoardsGetParams; result: T.BoardsGetResult };
+  "boards.create": { params: T.BoardsCreateParams; result: T.BoardsCreateResult };
+  "boards.update": { params: T.BoardsUpdateParams; result: T.BoardsUpdateResult };
+  "boards.trash": { params: T.BoardIDsParams; result: T.BoardsStateResult };
+  "boards.restore": { params: T.BoardIDsParams; result: T.BoardsStateResult };
+  "boards.deleteForever": { params: T.BoardIDsParams; result: T.BoardsDeleteForeverResult };
+  "boards.applyOps": { params: T.BoardsApplyOpsParams; result: T.BoardChangeResult };
+  "boards.addItems": { params: T.BoardsAddItemsParams; result: T.BoardsAddItemsResult };
+  "boards.arrange": { params: T.BoardsArrangeParams; result: T.BoardChangeResult };
+  "boards.picture": { params: T.BoardsPictureParams; result: T.BoardsPictureResult };
   "history.list": { params: T.HistoryListParams; result: T.HistoryListResult };
   "history.undo": { params: T.HistoryUndoParams; result: T.HistoryUndoResult };
   "sync.changes": { params: T.SyncChangesParams; result: T.SyncChangesResult };

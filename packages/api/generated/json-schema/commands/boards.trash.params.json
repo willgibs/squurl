@@ -1,0 +1,27 @@
+{
+  "$defs": {
+    "BoardID": {
+      "description": "A board: \"brd_\" and a 26-character ULID.",
+      "pattern": "^brd_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "brd"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Move boards to the Trash. Undoable. The items on them stay in the library. A board left in the Trash for 30 days is deleted forever by Squurl.",
+  "properties": {
+    "ids": {
+      "items": {
+        "$ref": "#/$defs/BoardID"
+      },
+      "maxItems": 5000,
+      "minItems": 1,
+      "type": "array"
+    }
+  },
+  "required": [
+    "ids"
+  ],
+  "title": "boards.trash",
+  "type": "object"
+}

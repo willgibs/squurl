@@ -515,6 +515,12 @@ export class SwiftEmitter {
       colorMatchMinShare: number;
       colorMatchDistance: number;
       libraryColorsMax: number;
+      boardNodesMax: number;
+      boardCoordMax: number;
+      boardTextMax: number;
+      boardPreviewMax: number;
+      boardEventNodesMax: number;
+      boardPictureMaxSide: number;
     },
     apiVersion: string,
   ): string {
@@ -557,6 +563,18 @@ export class SwiftEmitter {
       `    public static let colorMatchDistance: Double = ${limits.colorMatchDistance}`,
       "    /// The most colors library.colors returns (LIBRARY_COLORS_MAX).",
       `    public static let libraryColorsMax = ${limits.libraryColorsMax}`,
+      "    /// The most things on one board, and the most operations in one boards.applyOps (BOARD_NODES_MAX).",
+      `    public static let boardNodesMax = ${limits.boardNodesMax}`,
+      "    /// The furthest a coordinate or a side goes on a board, either way from 0 (BOARD_COORD_MAX).",
+      `    public static let boardCoordMax: Double = ${limits.boardCoordMax}`,
+      "    /// The most code points in one text on a board (BOARD_TEXT_MAX).",
+      `    public static let boardTextMax = ${limits.boardTextMax}`,
+      "    /// The most things a board's preview holds, the largest ones (BOARD_PREVIEW_MAX).",
+      `    public static let boardPreviewMax = ${limits.boardPreviewMax}`,
+      "    /// The most things a board.changed event carries (BOARD_EVENT_NODES_MAX).",
+      `    public static let boardEventNodesMax = ${limits.boardEventNodesMax}`,
+      "    /// The longest side of a board's picture, in pixels (BOARD_PICTURE_MAX_SIDE).",
+      `    public static let boardPictureMaxSide = ${limits.boardPictureMaxSide}`,
       "}",
       "",
       "/// The command table. Routing, scope checks and the MCP shim derive from it.",

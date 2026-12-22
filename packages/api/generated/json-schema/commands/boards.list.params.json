@@ -1,0 +1,27 @@
+{
+  "$defs": {
+    "ItemID": {
+      "description": "A saved item: \"itm_\" and a 26-character ULID.",
+      "pattern": "^itm_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "itm"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "List the boards, the one changed last first, or the ones in the Trash; optionally only those that hold any of the given items.",
+  "properties": {
+    "itemIds": {
+      "items": {
+        "$ref": "#/$defs/ItemID"
+      },
+      "maxItems": 500,
+      "minItems": 1,
+      "type": "array"
+    },
+    "trashed": {
+      "type": "boolean"
+    }
+  },
+  "title": "boards.list",
+  "type": "object"
+}

@@ -1,16 +1,20 @@
 // Push events from the core to connected clients. They carry positions and ids, not records:
 // clients refetch what they show.
 import { z } from "zod";
+import { Board, BoardItem, BoardNode } from "./boards.ts";
 import { PairingOutcome, PairingRequest, PairingRequestID } from "./clients.ts";
 import { ActivityTouched } from "./history.ts";
 import { WatchedFolderKind } from "./inbox.ts";
 import { MediaVariant } from "./items.ts";
+import { BOARD_EVENT_NODES_MAX } from "./limits.ts";
 import {
   ActivityID,
   BatchID,
+  BoardID,
   ClientID,
   ClientKind,
   ItemID,
+  NodeID,
   Timestamp,
   WatchedFolderID,
 } from "./primitives.ts";
@@ -69,6 +73,31 @@ export const Event = named(
         batchId: BatchID.optional(),
         /** Set when the command changed the library: what the activity `activityId` touched. */
         touched: ActivityTouched.optional(),
+      }),
+    ),
+    named(
+      "BoardChangedEvent",
+      z.object({
+        event: z.literal("board.changed"),
+        at: Timestamp,
+        boardId: BoardID,
+        /**
+         * The board as it is now, without a preview. Absent once it is gone: deleted forever, or
+         * its creation undone.
+         */
+        board: Board.optional(),
+        /** The board's rev after this change and before it. */
+        rev: z.int().nonnegative(),
+        previousRev: z.int().nonnegative(),
+        clientId: ClientID,
+        activityId: ActivityID,
+        /** Everything added or changed, whole and as it is now, in the order it was first touched. */
+        nodes: z.array(BoardNode).max(BOARD_EVENT_NODES_MAX),
+        removedIds: z.array(NodeID).max(BOARD_EVENT_NODES_MAX),
+        /** Every item the nodes show, once each. */
+        items: z.array(BoardItem).max(BOARD_EVENT_NODES_MAX),
+        /** True when more changed than fits: nodes, removedIds and items are then empty. */
+        truncated: z.boolean(),
       }),
     ),
     named(
@@ -155,6 +184,6 @@ export const Event = named(
   ]),
   {
     description:
-      "changes: the change feed moved. job.progress: background work advanced. agent.activity: an agent or a command-line tool ran a command. media.ready: derived media for items became available. analysis.ready: items' palette, picture text and labels were read. client.presence: a client other than the app connected or disconnected (the interface only). client.pairingRequested and client.pairingResolved: a pairing request arrived or left pending (the interface only, never agents). inbox.arrived: a watched folder or the iPhone's folder finished a batch of arrivals (the interface only, never agents; no replay: what arrived while the window was closed is read from inbox.folders' added). Events are hints: a client must stay correct if it misses one.",
+      "changes: the change feed moved. job.progress: background work advanced. agent.activity: an agent or a command-line tool ran a command. board.changed: a board or something on it changed (the interface only, never agents: it carries what is on the board); apply it when previousRev is the rev you hold, ignore it when rev is not above it, else call boards.get. media.ready: derived media for items became available. analysis.ready: items' palette, picture text and labels were read. client.presence: a client other than the app connected or disconnected (the interface only). client.pairingRequested and client.pairingResolved: a pairing request arrived or left pending (the interface only, never agents). inbox.arrived: a watched folder or the iPhone's folder finished a batch of arrivals (the interface only, never agents; no replay: what arrived while the window was closed is read from inbox.folders' added). Events are hints: a client must stay correct if it misses one.",
   },
 );
