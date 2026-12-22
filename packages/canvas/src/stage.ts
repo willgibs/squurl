@@ -101,11 +101,13 @@ export function div(className: string): HTMLDivElement {
 }
 
 const SVG = "http://www.w3.org/2000/svg";
+/** A drawing, which says nothing: what it stands for has a name of its own. */
 export function svg<K extends keyof SVGElementTagNameMap>(
   name: K,
   className?: string,
 ): SVGElementTagNameMap[K] {
   const el = document.createElementNS(SVG, name);
   if (className) el.classList.add(className);
+  if (name === "svg") el.setAttribute("aria-hidden", "true");
   return el;
 }
