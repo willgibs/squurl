@@ -377,6 +377,7 @@ function changed(
   let ops: readonly RowOp[] = [];
   const { activityId } = ctx.write(say(row.name), (tx) => {
     body(tx);
+    tx.dropUnchanged("board_node");
     if (tx.ops.length > 0) touch(tx, id);
     ops = tx.ops;
   });

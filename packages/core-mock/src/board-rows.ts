@@ -17,7 +17,7 @@ import type {
 } from "@squurl/api/types";
 import type { MockLibrary } from "./library.ts";
 import { layoutSize } from "./noteSize.ts";
-import type { RowOp, Tx } from "./store.ts";
+import { type ActivityRow, changedFields, type RowOp, type Tables, type Tx } from "./store.ts";
 
 export interface BoardRow {
   id: BoardID;
@@ -122,19 +122,16 @@ export function touch(tx: Tx, id: BoardID, edited = true): void {
   });
 }
 
-/**
- * What a set of row operations did to one board. The records are as they are now; `rev` is the one
- * these operations left, so that the activities of one batch undo still follow one another.
- */
+/** What a set of row operations did to one board, read while the rows are as they left them. */
 export function changeOf(lib: MockLibrary, ops: readonly RowOp[], id: BoardID) {
   const touched = new Set<NodeID>();
   const gone = new Set<NodeID>();
   let previousRev: number | undefined;
-  let rev: number | undefined;
+  let rev = 0;
   for (const op of ops) {
     if (op.entity === "board" && op.key === id) {
       previousRev ??= op.before?.rev ?? 0;
-      rev = op.after?.rev ?? op.seq;
+      rev = op.seq;
     }
     const row = (op.after ?? op.before) as BoardNodeRow | undefined;
     if (op.entity !== "board_node" || row?.boardId !== id) continue;
@@ -155,7 +152,7 @@ export function changeOf(lib: MockLibrary, ops: readonly RowOp[], id: BoardID) {
   const row = lib.tables.board.get(id);
   return {
     ...(row ? { board: boardView(lib, row) } : {}),
-    rev: rev ?? row?.rev ?? 0,
+    rev: row?.rev ?? rev,
     previousRev: previousRev ?? row?.rev ?? 0,
     nodes,
     removedIds: [...gone].filter((n) => existed.has(n)),
@@ -163,13 +160,13 @@ export function changeOf(lib: MockLibrary, ops: readonly RowOp[], id: BoardID) {
   };
 }
 
-/** One board.changed per board an activity touched. */
-export function boardEvents(
-  lib: MockLibrary,
-  ops: readonly RowOp[],
-  who: { clientId: ClientID; activityId: ActivityID },
-  at: string,
-): Event[] {
+export type BoardChange = ReturnType<typeof changeOf> & { boardId: BoardID };
+
+/**
+ * What each board an activity touched has to be told. Read it before anything else is written, so
+ * that each activity of a batch undo says what was so right after it.
+ */
+export function boardChanges(lib: MockLibrary, ops: readonly RowOp[]): BoardChange[] {
   const ids = new Set(
     ops.flatMap((op) => {
       const row = (op.after ?? op.before) as BoardNodeRow | undefined;
@@ -177,24 +174,29 @@ export function boardEvents(
       return op.entity === "board_node" && row ? [row.boardId] : [];
     }),
   );
-  return [...ids].map((boardId): Event => {
-    const c = changeOf(lib, ops, boardId);
-    const truncated =
-      c.nodes.length > BOARD_EVENT_NODES_MAX || c.removedIds.length > BOARD_EVENT_NODES_MAX;
-    return {
-      event: "board.changed",
-      at,
-      boardId,
-      ...(c.board ? { board: { ...c.board, rev: c.rev } } : {}),
-      rev: c.rev,
-      previousRev: c.previousRev,
-      ...who,
-      nodes: truncated ? [] : c.nodes,
-      removedIds: truncated ? [] : c.removedIds,
-      items: truncated ? [] : c.items,
-      truncated,
-    };
-  });
+  return [...ids].map((boardId) => ({ boardId, ...changeOf(lib, ops, boardId) }));
+}
+
+export function boardEvent(
+  c: BoardChange,
+  who: { clientId: ClientID; activityId: ActivityID },
+  at: string,
+): Event {
+  const truncated =
+    c.nodes.length > BOARD_EVENT_NODES_MAX || c.removedIds.length > BOARD_EVENT_NODES_MAX;
+  return {
+    event: "board.changed",
+    at,
+    boardId: c.boardId,
+    ...(c.board ? { board: c.board } : {}),
+    rev: c.rev,
+    previousRev: c.previousRev,
+    ...who,
+    nodes: truncated ? [] : c.nodes,
+    removedIds: truncated ? [] : c.removedIds,
+    items: truncated ? [] : c.items,
+    truncated,
+  };
 }
 
 /** Empties an item's places on boards before its record goes: the box stays, nameless. */
@@ -206,6 +208,73 @@ export function emptyPlaces(lib: MockLibrary, tx: Tx, itemId: ItemID): void {
   }
 }
 
+// Links ---------------------------------------------------------------------
+// A place's itemId and a thing's frameId are cleared when what they name goes. That is nobody's
+// edit: it does not count as another client's work, block an undo, or seal an activity.
+
+type Journal = Pick<ActivityRow, "command" | "ops">;
+
+/** The fields an update to a board's row changed, bookkeeping aside. */
+function edited(op: RowOp): string[] {
+  if (!op.before || !op.after) return [];
+  return changedFields(op.before, op.after).filter((k) => k !== "updatedAt" && k !== "stamp");
+}
+
+/** A frameId cleared because this activity removed the frame. */
+export function isRelease(op: RowOp, activity: Journal): boolean {
+  if (op.entity !== "board_node" || !op.before || !op.after) return false;
+  const [was, is] = [op.before, op.after] as unknown as BoardNodeRow[];
+  return (
+    was?.frameId !== undefined &&
+    is?.frameId === undefined &&
+    activity.ops.some((o) => o.entity === "board_node" && o.key === was.frameId && !o.after)
+  );
+}
+
+/**
+ * An update that only keeps a board in step: a link emptied or filled again, or the mark that the
+ * board changed.
+ */
+export function isUpkeep(op: RowOp, activity: Journal): boolean {
+  if ((op.entity !== "board" && op.entity !== "board_node") || !op.before || !op.after) {
+    return false;
+  }
+  const fields = edited(op);
+  if (op.entity === "board") return fields.length === 0;
+  if (fields.length !== 1) return false;
+  if (fields[0] === "itemId") return true;
+  if (fields[0] !== "frameId") return false;
+  if (isRelease(op, activity)) return true;
+  // An undo that brought a frame back and put what it held in it again.
+  const frameId = (op.after as BoardNodeRow).frameId;
+  return (
+    activity.command === "history.undo" &&
+    activity.ops.some((o) => o.entity === "board_node" && o.key === frameId && !o.before)
+  );
+}
+
+/**
+ * Whether undo may pass over this field: a link that is empty now because what the activity left
+ * it naming has gone since.
+ */
+export function linkGone(
+  tables: Tables,
+  op: RowOp,
+  activity: Journal,
+  current: object,
+  field: string,
+): boolean {
+  if (op.entity !== "board_node") return false;
+  const wrote = (op.after as BoardNodeRow | undefined) ?? undefined;
+  const now = current as BoardNodeRow;
+  if (field === "itemId") {
+    return now.itemId === undefined && !!wrote?.itemId && !tables.item.has(wrote.itemId);
+  }
+  if (field !== "frameId") return false;
+  if (isRelease(op, activity)) return true;
+  return now.frameId === undefined && !!wrote?.frameId && !tables.board_node.has(wrote.frameId);
+}
+
 /** The things that show an item. */
 export function placesOf(lib: MockLibrary, itemId: string): string[] {
   return [...lib.tables.board_node.values()].filter((n) => n.itemId === itemId).map((n) => n.id);
@@ -213,12 +282,14 @@ export function placesOf(lib: MockLibrary, itemId: string): string[] {
 
 /**
  * After an undo wrote these rows: a thing put back into a frame that is gone stands on the board
- * itself, and one that names an item whose record is gone cannot come back (false).
+ * itself; one that names an item whose record is gone, or whose board is gone, cannot come back
+ * (false).
  */
 export function settlePlaces(tx: Tx, ops: readonly RowOp[]): boolean {
   for (const op of ops) {
     const n = op.entity === "board_node" ? tx.get("board_node", op.key) : undefined;
     if (!n) continue;
+    if (!tx.get("board", n.boardId)) return false;
     if (n.itemId !== undefined && !tx.get("item", n.itemId)) return false;
     if (n.frameId && !tx.get("board_node", n.frameId)?.frame) {
       const { frameId: _gone, ...rest } = n;

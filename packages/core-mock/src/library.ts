@@ -24,7 +24,7 @@ import type {
 } from "@squurl/api/types";
 import type { CoreHandler } from "@squurl/core-client";
 import { MockAnalysis } from "./analysis.ts";
-import { boardEvents, deleteBoardRows } from "./board-rows.ts";
+import { type BoardChange, boardChanges, boardEvent, deleteBoardRows } from "./board-rows.ts";
 import { type GivenLibrary, seedGiven, seedLibrary } from "./fixtures.ts";
 import { type Handlers, handlers } from "./handlers.ts";
 import { rng, UlidFactory } from "./ids.ts";
@@ -704,7 +704,7 @@ export class MockLibrary {
   }
 
   /** Appends an activity and its feed rows, then tells listeners. */
-  record(activity: ActivityRow): void {
+  record(activity: ActivityRow, boards: BoardChange[] = boardChanges(this, activity.ops)): void {
     this.tables.activities.push(activity);
     const itemIds = new Set<ItemID>();
     const entities = new Set<string>();
@@ -738,9 +738,7 @@ export class MockLibrary {
       activityId: activity.id,
     });
     const who = { clientId: activity.clientId, activityId: activity.id };
-    for (const event of boardEvents(this, activity.ops, who, this.iso(activity.at))) {
-      this.emit(event);
-    }
+    for (const change of boards) this.emit(boardEvent(change, who, this.iso(activity.at)));
   }
 
   iso(ms: number): string {

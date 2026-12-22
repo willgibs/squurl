@@ -4,7 +4,7 @@
 // longer be undone.
 import { ACTIVITY_KEEP_DAYS, TRASH_DAYS_BEFORE_DELETION } from "@squurl/api";
 import type { ActivityID, ItemID } from "@squurl/api/types";
-import { emptyPlaces, settleBoards } from "./board-rows.ts";
+import { emptyPlaces, isUpkeep, settleBoards } from "./board-rows.ts";
 import type { MockLibrary } from "./library.ts";
 import type { Entity, Tx } from "./store.ts";
 
@@ -75,7 +75,12 @@ export function sealDeletion(
   activity.cannotUndo = "deleted_forever";
   for (const a of t.activities) {
     if (a === activity || a.cannotUndo) continue;
-    if (a.ops.some((op) => gone.has(`${op.entity}/${op.key}`)) || names(a)) {
+    // Undoing or redoing an item's add only empties or fills places, so a board deleted forever
+    // leaves that one as it was.
+    const needs = a.ops.some(
+      (op) => gone.has(`${op.entity}/${op.key}`) && !(what === "boards" && isUpkeep(op, a)),
+    );
+    if (needs || names(a)) {
       a.ops = [];
       a.cannotUndo = what === "boards" ? "needs_deleted_board" : "needs_deleted_item";
       delete a.summary;

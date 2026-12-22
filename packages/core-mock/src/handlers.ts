@@ -1,6 +1,6 @@
 // Every version 0 command against the in-memory tables.
 import type { CommandName, ParamsOf, ResultOf } from "@squurl/api/commands";
-import { SIMILAR_LIMIT_DEFAULT } from "@squurl/api/limits";
+import { BOARD_NODES_MAX, SIMILAR_LIMIT_DEFAULT } from "@squurl/api/limits";
 import type {
   ActivityID,
   AddInput,
@@ -27,7 +27,17 @@ import type {
   UpsertOutcome,
 } from "@squurl/api/types";
 import { paletteDistance } from "./analysis.ts";
-import { emptyPlaces, placesOf, releaseHeld, settleBoards, settlePlaces } from "./board-rows.ts";
+import {
+  type BoardChange,
+  type BoardNodeRow,
+  boardChanges,
+  emptyPlaces,
+  isUpkeep,
+  placesOf,
+  releaseHeld,
+  settleBoards,
+  settlePlaces,
+} from "./board-rows.ts";
 import { boardHandlers } from "./boards.ts";
 import { colorMatch, libraryColors } from "./color.ts";
 import { fakeFetch } from "./fetch.ts";
@@ -755,7 +765,8 @@ function creatorOf(lib: MockLibrary, entity: Entity, key: string): ActivityRow |
   const acts = lib.tables.activities;
   for (let i = acts.length - 1; i >= 0; i--) {
     const a = acts[i] as ActivityRow;
-    if (a.ops.some((op) => op.entity === entity && op.key === key && op.after)) return a;
+    if (a.ops.some((op) => op.entity === entity && op.key === key && op.after && !isUpkeep(op, a)))
+      return a;
   }
   return undefined;
 }
@@ -837,7 +848,7 @@ function historyUndo(ctx: Context, p: ParamsOf<"history.undo">): ResultOf<"histo
     }
   }
   const tx = new Tx(lib.tables, lib.now());
-  const ranges: { target: ActivityRow; from: number; to: number }[] = [];
+  const ranges: { target: ActivityRow; from: number; to: number; boards: BoardChange[] }[] = [];
   for (const target of targets) {
     const conflicts = undoConflicts(lib.tables, target);
     if (conflicts.length > 0) {
@@ -892,7 +903,22 @@ function historyUndo(ctx: Context, p: ParamsOf<"history.undo">): ResultOf<"histo
       });
     }
     settleBoards(tx, tx.ops.slice(undoing));
-    ranges.push({ target, from, to: tx.ops.length });
+    const boards = boardChanges(lib, tx.ops.slice(from));
+    ranges.push({ target, from, to: tx.ops.length, boards });
+  }
+  const full = tx.ops.some((op) => {
+    if (op.entity !== "board_node" || op.before || !op.after) return false;
+    const { boardId } = op.after as BoardNodeRow;
+    let count = 0;
+    for (const n of lib.tables.board_node.values()) if (n.boardId === boardId) count++;
+    return count > BOARD_NODES_MAX;
+  });
+  if (full) {
+    tx.rollback();
+    throw new MockError("CONFLICT", `a board holds at most ${BOARD_NODES_MAX} things`, {
+      reason: "board_full",
+      limit: BOARD_NODES_MAX,
+    });
   }
   if (tx.ops.length > 0) {
     try {
@@ -904,7 +930,7 @@ function historyUndo(ctx: Context, p: ParamsOf<"history.undo">): ResultOf<"histo
   }
   const undone: ActivityID[] = [];
   const created: ActivityID[] = [];
-  for (const { target, from, to } of ranges) {
+  for (const { target, from, to, boards } of ranges) {
     if (from === to) continue;
     const ops = tx.ops.slice(from, to);
     const summary = sentence.undid(target.summary);
@@ -923,7 +949,7 @@ function historyUndo(ctx: Context, p: ParamsOf<"history.undo">): ResultOf<"histo
       undoesCommand: target.command,
       ...(target.summary === undefined ? {} : { undoesSummary: target.summary }),
     };
-    lib.record(activity);
+    lib.record(activity, boards);
     target.undoneBy = activity.id;
     // Undoing an undo is a redo: the original counts as live again.
     if (target.undoes) {
