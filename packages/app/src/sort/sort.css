@@ -1,0 +1,318 @@
+/*
+ * Sort: what stands around the save while the Inbox is sorted. The stage (shell.css) shows the save
+ * between the rail, the line at the top and the bar; this page's ground is under the stage, its
+ * controls over it, and the rail over both, as its rows are where the save goes.
+ */
+
+.sq-shell {
+  /* Where the page starts: beside the rail, or after the hidden rail's toggle. */
+  --sq-sort-left: calc(var(--sq-grid-left) + 12px);
+}
+.sq-shell[data-rail-hidden] {
+  --sq-sort-left: 136px;
+}
+
+/* No layer of its own: the stage stands between its ground and its controls. */
+.sq-sort {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.sq-sort-ground {
+  position: absolute;
+  inset: 0;
+  z-index: calc(var(--sq-layer-modal) - 1);
+  background: var(--sq-ground);
+  animation: sq-fade-in var(--sq-dur-image-fade) var(--sq-ease-standard);
+}
+.sq-shell[data-sort] > :is(.sq-shell-rail, .sq-shell-rail-hidden) {
+  z-index: calc(var(--sq-layer-modal) + 2);
+}
+/* The strip that drags the window stays under the page's own controls. */
+.sq-shell[data-sort] > .sq-shell-rail-hidden {
+  position: relative;
+}
+/* Between saves nothing of the last one stays: it has flown, or was passed over. */
+.sq-shell[data-sort="none"]
+  .sq-morph
+  :is(.sq-morph-image, .sq-focus-media-layer, .sq-focus-page-scroll, .sq-focus-controls) {
+  visibility: hidden;
+}
+
+/* ------------------------------------------------------------- the top */
+
+.sq-sort-top {
+  position: absolute;
+  top: var(--sq-toolbar-top);
+  left: var(--sq-sort-left);
+  right: 28px;
+  z-index: calc(var(--sq-layer-modal) + 1);
+  display: grid;
+  /* What was done last stands in the middle of the stage; it gives way before the buttons do. */
+  grid-template-columns: minmax(max-content, 1fr) minmax(0, max-content) minmax(max-content, 1fr);
+  align-items: center;
+  gap: var(--sq-space-3);
+  height: var(--sq-control-lg);
+  pointer-events: none;
+  animation: sq-fade-in var(--sq-dur-image-fade) var(--sq-ease-standard);
+}
+.sq-sort-top :is(.sq-glass, .sq-button) {
+  pointer-events: auto;
+}
+.sq-sort-count {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  justify-self: start;
+  box-sizing: border-box;
+  height: var(--sq-control-lg);
+  padding: 0 4px;
+  border-radius: var(--sq-radius-capsule);
+}
+.sq-sort-left {
+  min-width: 44px;
+  padding: 0 6px;
+  font: var(--sq-type-caption);
+  font-variant-numeric: var(--sq-numeric);
+  text-align: center;
+  white-space: nowrap;
+  color: var(--sq-text-on-glass);
+}
+.sq-sort-last {
+  grid-column: 2;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  font: var(--sq-type-ui);
+  white-space: nowrap;
+  color: var(--sq-text-secondary);
+}
+.sq-sort-last-words {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sq-sort-last .sq-button {
+  gap: var(--sq-space-2);
+}
+.sq-sort-last .sq-kbd {
+  background: var(--sq-fill-control);
+  color: var(--sq-text-secondary);
+}
+.sq-sort-top > .sq-button {
+  grid-column: 3;
+  justify-self: end;
+}
+
+/* ------------------------------------------------------------- the bar */
+
+.sq-sort-bar {
+  position: absolute;
+  bottom: var(--sq-space-6);
+  left: calc(var(--sq-grid-left) - var(--sq-grid-gutter));
+  right: var(--sq-sort-right);
+  z-index: calc(var(--sq-layer-modal) + 1);
+  display: flex;
+  justify-content: center;
+  container-type: inline-size;
+  padding: 0 var(--sq-grid-gutter);
+  pointer-events: none;
+  animation: sq-fade-in var(--sq-dur-image-fade) var(--sq-ease-standard);
+}
+.sq-sort-bar-glass {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  height: 48px;
+  padding: 0 6px;
+  border-radius: var(--sq-radius-capsule);
+  pointer-events: auto;
+}
+.sq-sort-bar .sq-button {
+  gap: var(--sq-space-2);
+  height: 36px;
+}
+.sq-sort-field > .sq-icon {
+  flex: none;
+}
+.sq-sort-bar .sq-kbd > .sq-icon {
+  stroke-width: 2.5;
+}
+/* The narrowest window with the Inspector beside the save. */
+@container (max-width: 210px) {
+  .sq-sort-wide {
+    display: none;
+  }
+}
+/* On ink the cap is a step of the ink's own text, in both schemes. */
+.sq-sort-bar .sq-button[data-variant="ink"] .sq-kbd {
+  background: color-mix(in srgb, currentColor 12%, transparent);
+  color: inherit;
+}
+.sq-sort-offer {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.sq-sort-offer > :first-child {
+  margin-left: -4px;
+}
+.sq-sort-offer-name {
+  min-width: 0;
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sq-sort-said {
+  padding: 0 10px 0 14px;
+  font: var(--sq-type-ui);
+  white-space: nowrap;
+  color: var(--sq-text-on-glass);
+}
+.sq-sort-field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  box-sizing: border-box;
+  width: 280px;
+  min-width: 0;
+  height: 36px;
+  padding: 0 14px 0 12px;
+  border-radius: var(--sq-radius-capsule);
+  background: var(--sq-surface-raised);
+  color: var(--sq-text-secondary);
+}
+.sq-sort-field:focus-within {
+  box-shadow: var(--sq-focus-ring);
+}
+.sq-sort-field > input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: var(--sq-type-ui);
+  color: var(--sq-text-primary);
+  outline: none;
+  caret-color: var(--sq-accent);
+}
+.sq-sort-field > input::placeholder {
+  color: var(--sq-text-tertiary);
+}
+/* The list and its field are one thing, so they cast one shadow: it is their box's, and falls on
+   neither of them. */
+.sq-sort-pair {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sq-space-2);
+  pointer-events: auto;
+}
+.sq-sort-pair::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: var(--sq-radius-group) var(--sq-radius-group) 24px 24px;
+  box-shadow: var(--sq-glass-lift);
+}
+.sq-sort-pair > .sq-glass {
+  box-shadow: var(--sq-glass-specular), var(--sq-glass-edge);
+}
+/* As wide as its field, and cut where a row shows there are more. */
+.sq-shell-picklist.sq-sort-list {
+  position: relative;
+  left: auto;
+  width: 280px;
+  max-height: min(252px, calc(100vh - 160px));
+}
+
+/* ------------------------------------------------------------- the ends */
+
+.sq-sort-end,
+.sq-sort > .sq-shell-loading {
+  position: absolute;
+  inset: 0 0 0 calc(var(--sq-grid-left) - var(--sq-grid-gutter));
+  z-index: calc(var(--sq-layer-modal) + 1);
+  outline: none;
+  pointer-events: none;
+  animation: sq-fade-in var(--sq-dur-image-fade) var(--sq-ease-standard);
+}
+.sq-sort-passed {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sq-space-3);
+  width: 100%;
+  margin-bottom: var(--sq-space-6);
+}
+.sq-sort-row {
+  display: flex;
+  justify-content: center;
+  gap: var(--sq-space-3);
+}
+.sq-sort-more {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--sq-radius-card);
+  background: var(--sq-fill-control);
+  font: var(--sq-type-ui);
+  font-variant-numeric: var(--sq-numeric);
+  color: var(--sq-text-secondary);
+}
+.sq-sort-card {
+  flex: none;
+  text-align: start;
+  overflow: hidden;
+  border-radius: var(--sq-radius-card);
+  box-shadow: var(--sq-card-shadow);
+}
+.sq-sort-card[data-plain] {
+  position: relative;
+  background: var(--sq-plain-card-fill);
+  box-shadow: var(--sq-plain-card-edge);
+}
+.sq-sort-card > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* ------------------------------------------------------------ in flight */
+
+.sq-sort-flight {
+  position: fixed;
+  z-index: calc(var(--sq-layer-modal) + 3);
+  overflow: hidden;
+  border-radius: var(--sq-radius-card);
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+.sq-sort-flight > :is(img, canvas) {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.sq-sort-flight .sq-focus-page-scroll {
+  animation: none;
+  overflow: visible;
+}
+.sq-sort-flight .sq-focus-page-scroll::before,
+.sq-sort-flight .sq-focus-page-scroll::after {
+  content: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sq-sort-ground,
+  .sq-sort-top,
+  .sq-sort-bar,
+  .sq-sort-end {
+    animation-duration: var(--sq-dur-reduced);
+  }
+}

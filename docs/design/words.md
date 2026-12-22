@@ -31,6 +31,7 @@ How Squurl writes: the app, its menus and alerts, the command line, what agents 
 | thing | What stands on a board: an item, words, a color, an arrow or a frame | object, element; node is the API's word |
 | frame | A named area of a board | artboard, section |
 | Tidy Up | Lays things out in even rows, columns or a grid | arrange, as a command; clean up |
+| Sort Into Collections | Going through the Inbox one item at a time | sort, alone: beside the grid that is an order |
 | tag | A word on an item | label (labels are what analysis saw) |
 | Hidden; Hide, Unhide | Out of sight, still in the library | show, for putting back |
 | the Trash | Deleted after 30 days. No article in a command or its report: "Move to Trash", "Moved 3 items to Trash" | trash |

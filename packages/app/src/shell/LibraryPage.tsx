@@ -6,6 +6,7 @@ import { FileQuestion } from "lucide-react";
 import { type ReactElement, type RefObject, useCallback, useLayoutEffect, useState } from "react";
 import { fullName } from "../collections/names.ts";
 import { type GridHandle, MasonryGrid } from "../grid/index.ts";
+import { SORT_LABEL } from "../sort/words.ts";
 import { CollectionHead, HEAD_ROOM } from "./CollectionHead.tsx";
 import { CollectionLineContent, type CollectionLineView } from "./CollectionMark.tsx";
 import { cardWordsOf, noteHeightOf, plainHeight } from "./cardWords.tsx";
@@ -146,6 +147,8 @@ export interface LibraryPageProps {
   /** Moves the focus to the grid as what held it goes. */
   focusGrid(): void;
   start: StartWays;
+  /** Sorts the Inbox, one save at a time. */
+  onSort(): void;
 }
 
 /** The library's page: the view's line, its grid, and what shows where there is nothing to draw. */
@@ -245,6 +248,15 @@ export function LibraryPage(p: LibraryPageProps): ReactElement {
                 onClick={(e) => p.onEmptyTrash(e.currentTarget)}
               >
                 Empty Trash…
+              </Button>
+            ) : view === "inbox" && status.total > 0 && !narrowed(at) ? (
+              <Button
+                variant="neutral"
+                size="sm"
+                onKeyDown={onlyFirstReturn}
+                onClick={(e) => e.detail <= 1 && p.onSort()}
+              >
+                {SORT_LABEL}
               </Button>
             ) : undefined
           }

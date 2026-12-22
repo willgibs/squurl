@@ -84,7 +84,8 @@ import Testing
                 "Library · pageCommand: · mode.library",
                 "Collections · pageCommand: · ⌘2 · mode.collections", "-",
                 "All · pageCommand: · view.all", "Inbox · pageCommand: · view.inbox",
-                "Hidden · pageCommand: · view.hidden", "Trash · pageCommand: · view.trash",
+                "Hidden · pageCommand: · view.hidden", "Trash · pageCommand: · view.trash", "-",
+                "Sort Into Collections · pageCommand: · ⇧⌘I · inbox.sort",
             ])
         #expect(
             rows(menu.items[5].submenu) == [

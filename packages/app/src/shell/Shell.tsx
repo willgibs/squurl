@@ -46,6 +46,7 @@ import { appearanceCommands, windowCommands } from "../palette/builtins.ts";
 import { ShellPalette } from "../palette/index.tsx";
 import { paletteCommands, usePaletteCommands } from "../palette/registry.ts";
 import { PREFERENCES, usePreference } from "../preferences.ts";
+import { useSort } from "../sort/useSort.ts";
 import { type AgentsAtWorkOptions, useAgentsAtWork } from "./AgentsPopover.tsx";
 import { useAnnouncer } from "./Announcer.tsx";
 import { useAppearance } from "./appearance.ts";
@@ -62,7 +63,7 @@ import { useMedia } from "./media.ts";
 import { AT_ONCE, errorText, foundWords } from "./messages.ts";
 import { useAppPlace } from "./PlaceNote.tsx";
 import { usePairingStore } from "./pairingStore.ts";
-import { pairingPromptPart, SHELL_PARTS } from "./parts.ts";
+import { pairingPromptPart, SHELL_PARTS, sortPart } from "./parts.ts";
 import { Rail } from "./Rail.tsx";
 import { RailToggle } from "./RailToggle.tsx";
 import { useReadingNote } from "./ReadingNote.tsx";
@@ -292,11 +293,32 @@ export function Shell({
   const [newFor, setNewFor] = useState<ItemID[]>([]);
   const newCollectionForSelection = useCallback(() => setNewFor(selectedIds()), [selectedIds]);
 
+  // The rail is the place things go while the Inbox is sorted, so Sort needs it and it needs Sort.
+  const [sorting, setSorting] = useState(false);
   const place = useAppPlace(real);
-  const rail = useRail(shell, { temporary: !!place, closed });
+  const rail = useRail(shell, { temporary: !!place, needed: sorting, closed });
+  const sort = useSort({
+    client,
+    library: store,
+    libraryId: snap?.info?.id,
+    collections,
+    stage,
+    undo,
+    view: at,
+    cards: () => grid.current?.morphHost() ?? null,
+    mediaOf,
+    inspector,
+    railHidden: rail.hidden,
+    closed,
+    notice,
+    announce,
+    focusGrid,
+  });
+  if (sorting !== (sort.session !== null)) setSorting(sort.session !== null);
   useWholeWindow({
     shell,
-    open: stage.id !== null,
+    open: stage.id !== null && !sorting,
+    besideRail: sorting,
     railHidden: rail.hidden,
     setWindowButtons: host.setWindowButtons,
   });
@@ -362,7 +384,33 @@ export function Shell({
 
   // ---------------------------------------------- saves shown, added and dragged
 
-  const { openSave, showOwn, onLoaded } = useReveal({ view: at, grid, samples, open: stage.show });
+  // Sort stands over the Inbox and ends as anything else is shown: another view by itself, and by
+  // these where the view stays the Inbox.
+  const { leave: leaveSort } = sort;
+  const showRow = useCallback(
+    (to: ViewId) => {
+      if (to === "inbox") leaveSort();
+      showView(to);
+    },
+    [leaveSort, showView],
+  );
+  const { show } = stage;
+  const showSave = useCallback(
+    (id: ItemID, known?: Item) => {
+      leaveSort();
+      show(id, known);
+    },
+    [leaveSort, show],
+  );
+  const reveal = useReveal({ view: at, grid, samples, open: showSave });
+  const { openSave, onLoaded, showOwn: showOwnNow } = reveal;
+  const showOwn = useCallback<typeof showOwnNow>(
+    (...where) => {
+      leaveSort();
+      showOwnNow(...where);
+    },
+    [leaveSort, showOwnNow],
+  );
   const initialSelect = useRef(initial?.select ?? 0);
   const onGridLoaded = () => {
     onLoaded();
@@ -448,6 +496,7 @@ export function Shell({
   // One pairing store for the panel and for Settings, whose "Review Request" brings the panel up.
   const pairing = usePairingStore(real);
   const PairingPrompt = usePart(pairingPromptPart);
+  const SortPage = usePart(sortPart)?.SortPage;
   // The agents button, the collection marks and Settings act on the person's own library. An undo
   // made there is a change too, on the same log; they show its result themselves, with no toast.
   const { record } = undo;
@@ -557,6 +606,7 @@ export function Shell({
   // ------------------------------------------------------- keys and commands
 
   const searchLibrary = () => {
+    leaveSort();
     go({ mode: "library" });
     focusSearch();
   };
@@ -564,6 +614,8 @@ export function Shell({
   useShellKeys({
     view: at,
     stage,
+    sort,
+    collections,
     inspector,
     focusByKey: useInputKind(shell),
     grid,
@@ -578,7 +630,9 @@ export function Shell({
   });
   const [appearance, chooseAppearance] = useAppearance(host.setAppearance);
   usePaletteCommands(appearanceCommands(() => appearance, chooseAppearance));
-  const inspectorState = stage.id === null ? "none" : inspector.shown ? "shown" : "hidden";
+  // Sort has the Inspector away until it is asked for, and forgets that as it closes.
+  const label = sort.session ? sort.inspector : inspector;
+  const inspectorState = stage.id === null ? "none" : label.shown ? "shown" : "hidden";
   const { sole } = fileCommands;
   const { reveal: revealFiles, openFile } = fileCommands.menu;
   usePaletteCommands(
@@ -599,7 +653,7 @@ export function Shell({
         app: sole?.app ?? null,
       },
       inspector: inspectorState,
-      toggleInspector: inspector.toggle,
+      toggleInspector: label.toggle,
       order: () => at.order,
       alike: () => at.alike,
       closest: () => at.closest,
@@ -705,6 +759,7 @@ export function Shell({
         onOpen={open}
         onDragStart={dragOut.onStart}
         focusGrid={focusGridAsItGoes}
+        onSort={sort.open}
         start={{
           onBrowser: () => openSettings("browser"),
           onAgents: () => openSettings("agents"),
@@ -732,13 +787,17 @@ export function Shell({
   };
 
   const page = (
-    <ToastProvider toastManager={toasts} aboveSelectionBar={selection.count > 0}>
+    <ToastProvider toastManager={toasts} aboveSelectionBar={selection.count > 0 || sorting}>
       <div
         ref={shell}
         className="sq-shell"
         data-settling={settled ? undefined : ""}
         data-window-controls={host.windowControls ? "" : undefined}
         data-rail-hidden={rail.hidden ? "" : undefined}
+        // The save that the keys act on is on the stage; or it is not yet, or no more.
+        data-sort={
+          sort.view ? (sort.view.current?.id === stage.id && stage.id ? "save" : "none") : undefined
+        }
       >
         <main ref={area} className="sq-shell-grid-area">
           {pages[mode]()}
@@ -753,9 +812,10 @@ export function Shell({
           <Rail
             onHide={rail.onToggle}
             view={mode !== "library" ? ("none" as ViewId) : tagId ? "all" : view}
-            onView={showView}
+            onView={showRow}
             collections={collections}
-            inboxCount={snap?.inboxCount ?? null}
+            inboxCount={sort.view?.left ?? snap?.inboxCount ?? null}
+            sort={sort.rail}
             sample={host.sample === true}
             reading={snap?.reading ?? null}
             temporaryPlace={!!place}
@@ -809,7 +869,7 @@ export function Shell({
             onClear={selection.clear}
             onDeleteForever={trash.askDelete}
             onFocusLeaving={focusGrid}
-            blocked={stage.id !== null}
+            blocked={stage.id !== null || sorting}
           />
         ) : null}
         {inTrash ? (
@@ -853,15 +913,16 @@ export function Shell({
           defaultApp={fileCommands.menu.defaultApp}
           onReveal={fileCommands.reveal}
           onNote={saveEdits.onNote}
-          onTrash={() => void actOnShown({ kind: "trash" })}
+          onTrash={() => (sort.session ? sort.session.trash() : void actOnShown({ kind: "trash" }))}
           announce={announce}
         >
           {(page) => (
             <FocusInspector
               {...saveEdits}
               client={client}
-              stage={stage}
-              inspector={inspector}
+              // A similar one is opened in the focused view, not in Sort.
+              stage={sorting ? { ...stage, show: showSave } : stage}
+              inspector={label}
               page={page}
               collections={collections}
               tags={snap?.tags ?? []}
@@ -875,6 +936,16 @@ export function Shell({
             />
           )}
         </StageLayer>
+        {sort.session && sort.view && SortPage ? (
+          <SortPage
+            session={sort.session}
+            view={sort.view}
+            client={client}
+            collections={collections}
+            mediaOf={mediaOf}
+            right={pictureRoom(label.shown)}
+          />
+        ) : null}
         <IntakeLayer intake={intake} starting={starting} />
         <ShellPalette
           client={client}
@@ -897,7 +968,8 @@ export function Shell({
             canUndo: undo.canUndo,
             focusSearch: searchLibrary,
             selectAll: () => grid.current?.controller.selectAll(),
-            hasFocused: () => !shown() && (grid.current?.controller.focusIdx ?? -1) >= 0,
+            hasFocused: () =>
+              !shown() && !sorting && (grid.current?.controller.focusIdx ?? -1) >= 0,
             openFocused: () => {
               const ctl = grid.current?.controller;
               if (ctl && ctl.focusIdx >= 0) open(ctl.rows.idAt(ctl.focusIdx));

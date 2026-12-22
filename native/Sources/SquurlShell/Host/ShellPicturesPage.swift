@@ -258,6 +258,8 @@ extension ShellPictures {
           const idOf = new Map([...rest.map((x, i) => [x, restIds[i]]), ...lead.map((x, i) => [x, leadIds[i]])]);
           const pictures = s.samples.map((x) => idOf.get(x));
           ids.picture = pictures.find(Boolean);
+          // Where each picture belongs, for the states that sort the Inbox.
+          ids.homes = s.samples.map((x, i) => [pictures[i], x.collections[0] ?? null]);
 
           const tags = {};
           s.samples.forEach((x, i) => { for (const t of x.tags) (tags[t] ??= []).push(pictures[i]); });
@@ -315,6 +317,49 @@ extension ShellPictures {
             P.setValue(input, \(words));
             await P.settle(3000);
             P.key("Enter", input);
+            return P.done();
+            """)
+    }
+
+    /// Sort, at a save for which `found` holds, passing over those before it; then `after`. The first
+    /// of these states files two in three of the pictures that belong in a collection the seed does
+    /// not make, and waits until every picture is read, so that what is offered is the core's own
+    /// answer.
+    private static func sort(until found: String = "true", then after: String = "") -> String {
+        body(
+            """
+            if (!window.__picsSortable) {
+              window.__picsSortable = true;
+              const homes = {};
+              for (const [id, home] of I.homes) if (id && home && !I.collections.includes(home)) (homes[home] ??= []).push(id);
+              for (const [name, list] of Object.entries(homes)) {
+                const made = await P.rpc("collections.create", { name });
+                const itemIds = list.filter((_, i) => i % 3 > 0);
+                if (itemIds.length) await P.rpc("collections.addItems", { id: made.collection.id, itemIds });
+              }
+              const all = I.homes.map(([id]) => id).filter(Boolean);
+              for (const end = Date.now() + 120000; Date.now() < end;) {
+                const read = await P.rpc("items.get", { ids: all });
+                if (!read.items.some((i) => i.analysis === "pending")) break;
+                await new Promise((r) => setTimeout(r, 500));
+              }
+            }
+            // The thousands of another round (sort-thousands) are not what these states are about.
+            const notes = window.__picsThousands ?? [];
+            window.__picsThousands = null;
+            for (let n = 0; n < notes.length; n += 500) await P.rpc("items.trash", { ids: notes.slice(n, n + 500) });
+            const at = () => document.querySelector(".sq-shell")?.dataset.sort;
+            P.cmd("inbox.sort");
+            if (!(await P.until(() => at() === "save"))) return P.done(false, "Sort did not open");
+            await P.settle(3000);
+            const bar = () => P.all(".sq-sort-bar")[0];
+            for (let i = 0; i < 80 && at() === "save" && !(\(found)); i++) {
+              P.key("ArrowRight");
+              await P.until(() => at() !== "save" || bar(), 2000);
+              await P.settle(1200);
+            }
+            if (!(\(found))) return P.done(false, "no save in the Inbox is one for this state");
+            \(after)
             return P.done();
             """)
     }
@@ -443,5 +488,75 @@ extension ShellPictures {
             link.click();
             return P.done(await P.until(() => P.named("*", "Move Squurl to Applications"), 4000), "the Browser page showed no Move Squurl to Applications row");
             """),
+        // Last, as these make collections and fill the Inbox.
+        "sort-offer": sort(until: #"P.all(".sq-sort-offer").length"#),
+        "sort-filed": sort(
+            until: #"P.all(".sq-sort-offer").length"#,
+            then: #"P.key("Enter"); await P.settle(2000);"#),
+        // The nearest filed pictures do not agree: no offer, and the list says where they are.
+        "sort-declined": sort(
+            until: #"!P.all(".sq-sort-offer").length"#,
+            then: #"P.key("c"); await P.until(() => P.all(".sq-sort-list").length, 2000);"#),
+        "sort-two": sort(
+            then: #"""
+                for (const n of ["1", "2"]) {
+                  document.body.dispatchEvent(new KeyboardEvent("keydown",
+                    { key: n, code: `Digit${n}`, shiftKey: true, bubbles: true, cancelable: true }));
+                  await P.settle(1500);
+                }
+                """#),
+        "sort-inspector": sort(
+            then: #"""
+                P.cmd("focus.inspector");
+                await P.until(() => P.all(".sq-shell-inspector").length, 4000);
+                """#),
+        "sort-note": sort(until: #"P.all(".sq-focus-page[data-kind=note]").length"#),
+        "sort-link": sort(until: #"P.all(".sq-focus-page[data-kind=link]").length"#),
+        "sort-file": sort(until: #"P.all(".sq-focus-page[data-kind=file]").length"#),
+        "sort-passed": sort(until: #"P.all(".sq-sort-end").length"#),
+        // An Inbox of thousands: notes behind the pictures, which come first. The note says how long
+        // after a key the next picture was drawn.
+        "sort-thousands": body(
+            #"""
+            if (!window.__picsThousands) {
+              window.__picsThousands = [];
+              const round = (window.__picsRounds = (window.__picsRounds ?? 0) + 1);
+              // The states before this one passed over every picture that waited, and those come
+              // last. So others come back to the Inbox, and the last round's are filed again.
+              const { collections } = await P.rpc("collections.list", {});
+              for (const { id, name } of collections) {
+                const own = I.homes.filter(([item, home]) => item && home === name).map(([item]) => item);
+                const set = (n) => own.filter((_, i) => i % 3 === 1 + (n % 2));
+                if (set(round).length) await P.rpc("collections.removeItems", { id, itemIds: set(round) });
+                if (set(round + 1).length) await P.rpc("collections.addItems", { id, itemIds: set(round + 1) });
+              }
+              // Words of their own each round: the core knows a note it has, in the Trash too.
+              for (let n = 0; n < 3000; n += 100) {
+                const added = await P.rpc("items.add", { inputs: Array.from({ length: 100 }, (_, i) =>
+                  ({ kind: "note", text: `Sheet ${n + i + 1} of set ${round}: a note from the print room.` })) });
+                window.__picsThousands.push(...added.outcomes.map((o) => o.id).filter(Boolean));
+              }
+            }
+            P.cmd("inbox.sort");
+            const at = () => document.querySelector(".sq-shell")?.dataset.sort;
+            if (!(await P.until(() => at() === "save"))) return P.done(false, "Sort did not open");
+            await P.settle(3000);
+            const row = document.querySelector('.sq-shell-rail [aria-current="page"]')?.textContent ?? "";
+            const shown = Number(row.replace(/\D/g, ""));
+            if (shown < 3000) return P.done(false, `the Inbox holds ${shown}, not thousands`);
+            const took = [];
+            for (let i = 0; i < 8; i++) {
+              const image = document.querySelector(".sq-morph-image");
+              const before = image.getAttribute("src");
+              const t0 = performance.now();
+              P.key("ArrowRight");
+              await P.until(() => at() === "save" && image.getAttribute("src") !== before && image.complete, 5000);
+              took.push(Math.round(performance.now() - t0));
+              await P.settle(1500);
+            }
+            const r = await P.done();
+            r.note = `the next picture, in ms after each of eight keys (looked for every 50 ms): ${took.join(", ")}`;
+            return r;
+            """#),
     ]
 }

@@ -1,7 +1,16 @@
 import type { Collection, CollectionID } from "@squurl/api/types";
 import type { CollectionMark, ReadingProgress } from "@squurl/data";
-import { Icon, RailHeader, RailLink, RailNav, RailSection, SidebarRail } from "@squurl/ui";
-import { EyeOff, Inbox, LayoutGrid, type LucideIcon, Trash2 } from "lucide-react";
+import {
+  Icon,
+  Kbd,
+  RailButton,
+  RailHeader,
+  RailLink,
+  RailNav,
+  RailSection,
+  SidebarRail,
+} from "@squurl/ui";
+import { Check, Delete, EyeOff, Inbox, LayoutGrid, type LucideIcon, Trash2 } from "lucide-react";
 import { memo, type ReactElement, type RefObject, useLayoutEffect, useRef, useState } from "react";
 import { CollectionPicture } from "../collections/CollectionPicture.tsx";
 import { displayName, fullName } from "../collections/names.ts";
@@ -49,7 +58,23 @@ export interface RailProps {
   onLeaveSamples?: (() => void) | undefined;
   /** Collections an agent app changed (round 12, board 1, w7 and w8): a dot on their rows. */
   marks?: ReadonlyMap<CollectionID, CollectionMark>;
+  /** While a save is being sorted: the collections and the Trash are where it goes. */
+  sort?: RailSort | null;
 }
+
+/** The rail as the place things go: a row adds the save on the stage, and the first nine have keys. */
+export interface RailSort {
+  /** The collections the save is in: ticked. */
+  has: readonly CollectionID[];
+  /** The collection Return adds to. */
+  offer: CollectionID | null;
+  /** Adds the save there and goes on, or with `stay` (Shift) keeps it on the stage. */
+  onAdd(id: CollectionID, stay: boolean): void;
+  onTrash(): void;
+}
+
+/** How many rows have a key: 1 to 9, by the rail's own order. */
+export const RAIL_KEYS = 9;
 
 /** What a drop on a rail row does (board R11-5): add to a collection, hide, or move to Trash. */
 export type RailDrop = Extract<BarAction, { kind: "collection" | "hide" | "trash" }>;
@@ -80,7 +105,7 @@ export function dropLabel(drop: RailDrop, count: number): string {
 }
 
 /** Parents first, each followed by the collections inside it (one level of nesting). */
-function ordered(collections: readonly Collection[]): Collection[] {
+export function railOrder(collections: readonly Collection[]): Collection[] {
   const top = collections.filter((c) => !c.parentId);
   const out: Collection[] = [];
   for (const parent of top) {
@@ -174,22 +199,40 @@ export const Rail = memo(function Rail(props: RailProps): ReactElement {
   const footRef = useRef<HTMLDivElement>(null);
   const folded = useFoldedReading(listRef, footRef, Boolean(props.reading));
   useFootEdge(listRef, footRef, props.collections.length);
-  const row = (v: { id: FixedView; label: string }) => (
-    <RailLink
-      key={v.id}
-      href={`#${v.id}`}
-      icon={<Icon icon={ICONS[v.id]} />}
-      current={view === v.id}
-      onNavigate={() => onView(v.id)}
-      // Saves dragged here are hidden or moved to the Trash; from Hidden, Hidden takes nothing.
-      data-drop={v.id === "trash" || (v.id === "hidden" && view !== "hidden") ? v.id : undefined}
-      {...(v.id === "inbox" && props.inboxCount !== null && props.inboxCount > 0
-        ? { count: props.inboxCount }
-        : {})}
-    >
-      {v.label}
-    </RailLink>
-  );
+  const { sort } = props;
+  const row = (v: { id: FixedView; label: string }) =>
+    v.id === "trash" && sort ? (
+      <RailButton
+        key={v.id}
+        icon={<Icon icon={ICONS.trash} />}
+        trail={
+          <Kbd variant="key" aria-hidden="true">
+            <Icon icon={Delete} size={12} />
+          </Kbd>
+        }
+        aria-label="Move to Trash"
+        aria-keyshortcuts="Backspace"
+        data-drop="trash"
+        onClick={(e) => e.detail <= 1 && sort.onTrash()}
+      >
+        {v.label}
+      </RailButton>
+    ) : (
+      <RailLink
+        key={v.id}
+        href={`#${v.id}`}
+        icon={<Icon icon={ICONS[v.id]} />}
+        current={view === v.id}
+        onNavigate={() => onView(v.id)}
+        // Saves dragged here are hidden or moved to the Trash; from Hidden, Hidden takes nothing.
+        data-drop={v.id === "trash" || (v.id === "hidden" && view !== "hidden") ? v.id : undefined}
+        {...(v.id === "inbox" && props.inboxCount !== null && props.inboxCount > 0
+          ? { count: props.inboxCount }
+          : {})}
+      >
+        {v.label}
+      </RailLink>
+    );
   return (
     <SidebarRail className="sq-shell-rail">
       {/* The window's own controls sit here in the Mac app; the strip drags the window. */}
@@ -203,34 +246,64 @@ export const Rail = memo(function Rail(props: RailProps): ReactElement {
           <div className="sq-shell-rail-views">{FIXED_VIEWS.map(row)}</div>
           {props.collections.length > 0 ? (
             <>
-              <RailSection title="Collections" />
-              <RailNav label="Collections">
-                {ordered(props.collections).map((c) => {
+              <RailSection title={sort ? "Add to" : "Collections"} />
+              <RailNav label={sort ? "Add to" : "Collections"}>
+                {railOrder(props.collections).map((c, i) => {
                   const id = collectionView(c.id);
                   const mark = props.marks?.get(c.id);
+                  const name = mark ? (
+                    <>
+                      <span className="sq-shell-rail-name">{fullName(c)}</span>
+                      <span
+                        className="sq-shell-rail-dot"
+                        role="img"
+                        aria-label={collectionDot(mark.clientName, mark.working)}
+                        data-working={mark.working ? "" : undefined}
+                      />
+                    </>
+                  ) : (
+                    fullName(c)
+                  );
+                  const icon = <CollectionPicture id={c.id} />;
+                  if (sort) {
+                    const inIt = sort.has.includes(c.id);
+                    return (
+                      <RailButton
+                        key={c.id}
+                        icon={icon}
+                        depth={c.parentId ? 1 : 0}
+                        offered={sort.offer === c.id}
+                        aria-pressed={inIt}
+                        aria-keyshortcuts={i < RAIL_KEYS ? String(i + 1) : undefined}
+                        data-drop={id}
+                        // The second click of a double click would add the next save there.
+                        onClick={(e) => e.detail <= 1 && sort.onAdd(c.id, e.shiftKey)}
+                        trail={
+                          <>
+                            {inIt ? <Icon icon={Check} size={14} /> : null}
+                            {i < RAIL_KEYS ? (
+                              <Kbd variant="key" aria-hidden="true">
+                                {i + 1}
+                              </Kbd>
+                            ) : null}
+                          </>
+                        }
+                      >
+                        {name}
+                      </RailButton>
+                    );
+                  }
                   return (
                     <RailLink
                       key={c.id}
                       href={`#${id}`}
-                      icon={<CollectionPicture id={c.id} />}
+                      icon={icon}
                       current={view === id}
                       depth={c.parentId ? 1 : 0}
                       onNavigate={() => onView(id)}
                       data-drop={id}
                     >
-                      {mark ? (
-                        <>
-                          <span className="sq-shell-rail-name">{fullName(c)}</span>
-                          <span
-                            className="sq-shell-rail-dot"
-                            role="img"
-                            aria-label={collectionDot(mark.clientName, mark.working)}
-                            data-working={mark.working ? "" : undefined}
-                          />
-                        </>
-                      ) : (
-                        fullName(c)
-                      )}
+                      {name}
                     </RailLink>
                   );
                 })}

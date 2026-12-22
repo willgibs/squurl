@@ -70,8 +70,10 @@ function registered(): Set<string> {
     kinds: () => [],
     setKinds: none,
   });
-  // The rail's toggle (Shell.tsx) and the palette itself (palette/index.tsx) register their own.
-  return new Set([...shell, ...window].map((c) => c.id).concat("rail.toggle", "palette.open"));
+  // The rail's toggle (useRail.ts), Sort (useSort.ts) and the palette (palette/index.tsx) register
+  // their own.
+  const own = ["rail.toggle", "inbox.sort", "palette.open"];
+  return new Set([...shell, ...window].map((c) => c.id).concat(own));
 }
 
 it("names a registered command for every item, and the shell's menu has exactly these items", () => {

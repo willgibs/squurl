@@ -12,9 +12,13 @@ export const pairingPromptPart = lazyPart(() =>
 export const focusStagePart = lazyPart(() => import("./FocusStage.tsx").then((m) => m.FocusStage));
 export const inspectorPart = lazyPart(() => import("./Inspector.tsx").then((m) => m.Inspector));
 
+/** Sorting the Inbox: its session and its page. */
+export const sortPart = lazyPart(() => import("../sort/index.ts"));
+
 export const SHELL_PARTS = [
   settingsPart,
   pairingPromptPart,
   focusStagePart,
   inspectorPart,
+  sortPart,
 ] as const;

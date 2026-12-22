@@ -38,6 +38,7 @@ describe("the table", () => {
       "search.recent",
       "search.recentColors",
       "window.appearance",
+      "inbox.sortLater",
       "inbox.arrivalsSeen",
     ]);
     // The Inspector: null while the view's width decides, whatever a newer build may write.
@@ -45,6 +46,8 @@ describe("the table", () => {
     expect(readPreference(PREFERENCES.inspector, '"hidden"')).toBe("hidden");
     expect(readPreference(PREFERENCES.inspector, "null")).toBeNull();
     expect(readPreference(PREFERENCES.inspector, '"docked"')).toBeNull();
+    expect(readPreference(PREFERENCES.sortLater, '["itm_1","itm_2"]')).toEqual(["itm_1", "itm_2"]);
+    expect(readPreference(PREFERENCES.sortLater, '["itm_1",2]')).toEqual([]);
     // Round 17, R17-2 d: each folder's count at the last look, per library; null before it.
     expect(PREFERENCES.arrivalsSeen.fallback).toBeNull();
     expect(readPreference(PREFERENCES.arrivalsSeen, '{"wf_1":3}')).toEqual({ wf_1: 3 });
