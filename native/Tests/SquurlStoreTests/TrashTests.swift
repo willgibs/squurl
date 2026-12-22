@@ -252,6 +252,69 @@ import Testing
         #expect(try await store.changes(tables: ["items"]).changes.isEmpty)
     }
 
+    /// A gesture writes an entry for each thing it moves. They go with the activity, but for the
+    /// last edit of whatever is still on a board.
+    @Test func whatWasDoneOnABoardLeavesTheFeedWithItsActivity() async throws {
+        let dir = try TempDir()
+        let clock = TestClock()
+        let store = try makeStore(dir, clock: clock)
+        let item = try await picture(store, dir, seed: 1)
+        let start = try await store.feedCursor()
+        let ids = "ABC".map { NodeID(unchecked: "nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4\($0)") }
+        let (made, _, _) = try await store.createBoard { draft in
+            for id in ids {
+                draft.add(
+                    API.BoardNode(
+                        id: id, x: 0, y: 0, w: 9, h: 9, z: 1,
+                        color: API.BoardNodeColor(color: "#112233")))
+            }
+            return ("Wall", ())
+        }
+        func move(_ ids: [NodeID], to x: Double) async throws {
+            _ = try await store.editBoard(made.id, command: "boards.applyOps") { draft in
+                for id in ids {
+                    var node = draft.thing(id)!
+                    node.x = x
+                    draft.put(node)
+                }
+            }
+        }
+        for x in 1...20 { try await move(ids, to: Double(x)) }
+        _ = try await store.editBoard(made.id, command: "boards.applyOps") { $0.remove(ids[2]) }
+        let before = try await store.feedCursor()
+        clock.advance(20 * day)
+        try await move([ids[0]], to: 50)
+        let tables: Set<String> = ["boards", "board_nodes"]
+        #expect(try await store.changes(after: start, tables: tables).changes.count > 80)
+        clock.advance(11 * day)
+        try store.expire()
+
+        // What a reader that starts now is told of: each thing there is, and nothing that went.
+        let left = try await store.changes(tables: tables).changes
+        #expect(
+            left.map(\.entityID).sorted()
+                == [ids[0].rawValue, ids[1].rawValue, made.id.rawValue].sorted())
+        #expect(left.allSatisfy { $0.op == .upsert })
+        // One that had read as far as the gestures reads on; one from before them starts again.
+        let since = try await store.changes(after: before, tables: tables).changes
+        #expect(since.map(\.entityID) == [ids[0].rawValue, made.id.rawValue])
+        await #expect(throws: StoreError.cursorExpired) {
+            _ = try await store.changes(after: start)
+        }
+        // Nothing else leaves the feed, and who made the last edit is still known to an undo.
+        #expect(
+            try await store.changes(tables: ["items"]).changes.map(\.entityID) == [item.rawValue])
+        let revs = try await store.pool.read { db in
+            try Int.fetchOne(
+                db,
+                sql: """
+                    SELECT COUNT(*) FROM board_nodes n JOIN changes c
+                    ON c.seq = n.rev AND c.entity_id = n.id
+                    """)
+        }
+        #expect(revs == 2)
+    }
+
     @Test func theRulesRunWhenTheLibraryOpens() async throws {
         let dir = try TempDir()
         let clock = TestClock()

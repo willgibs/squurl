@@ -667,8 +667,9 @@ NOT_FOUND to `history.undo`, and so is an undo (or an undo of an undo) that name
 an undone add stay in the library folder for a redo, and are removed with the last activity that
 names the item. In the change feed a deletion is `op: "delete"` on
 entity `item` (and on its tags and memberships); the item's earlier rows leave the feed then, and
-the marker itself after `ACTIVITY_KEEP_DAYS`. A cursor older than a removed marker gets
-CURSOR_EXPIRED: resync from scratch.
+the marker itself after `ACTIVITY_KEEP_DAYS`. What an activity did to boards and what is on them
+leaves the feed with that activity, but for the last change of whatever is still there. A cursor
+older than a removed row gets CURSOR_EXPIRED: resync from scratch.
 
 **Store errors to API codes** (for the core's command handler):
 
