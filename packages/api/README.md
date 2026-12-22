@@ -187,6 +187,14 @@ reader that forgets the guard cannot overflow its stack. The mock counts on the 
 its size, without `details.reason` (the mock measures a value too deep to encode with
 `requestValueTooLarge`); scenario 29 pins this.
 
+**Unreadable requests.** A request that cannot be read as a JSON object fails with INVALID and one
+issue at `$`, and none of it runs. That includes a text, or a member name, holding half of a
+surrogate pair (`"\ud83d"` with nothing after it, as when a text is cut inside an emoji): JSON can
+carry one, but it is no Unicode text. The Swift core's parser refuses the whole request for it,
+wherever it stands, and the mock does the same (`requestUnreadable`); scenario 100 pins it. The
+refusal carries the request's id whenever that is certain (`docs/protocols/socket.md`, "Unreadable
+lines"), because a caller waits for its id and would take a refusal under `id: null` for no answer.
+
 **Patches.** In update commands a missing key keeps the value, `null` clears it, and a value sets
 it (JSON Merge Patch semantics). In Zod that is `.nullable().optional()`; TypeScript sees
 `T | null | undefined`; Swift gets `API.Patch<T>` (`.keep`, `.clear`, `.set(value)`, plus

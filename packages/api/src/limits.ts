@@ -51,6 +51,32 @@ export function requestTooDeep(request: unknown): ApiError | null {
   };
 }
 
+/** Half of a surrogate pair: with the `u` flag a whole pair is one code point, and no match. */
+const HALF_PAIR = /\p{Surrogate}/u;
+
+/**
+ * The INVALID error for a request holding a text, or a member name, with half of a surrogate pair
+ * (an emoji cut in two), or null. JSON can carry one as an escape, but it is no Unicode text, and a
+ * core whose strings are Unicode cannot read the request at all. Iterative, as `nestedDeeperThan`.
+ */
+export function requestUnreadable(request: unknown): ApiError | null {
+  const stack: unknown[] = [request];
+  while (stack.length > 0) {
+    const v = stack.pop();
+    if (typeof v === "string" && HALF_PAIR.test(v)) {
+      return {
+        code: "INVALID",
+        message: "the request cannot be read as a JSON object",
+        issues: [{ path: "$", message: "expected an object" }],
+      };
+    }
+    if (v === null || typeof v !== "object") continue;
+    if (!Array.isArray(v)) for (const key of Object.keys(v)) stack.push(key);
+    for (const child of Object.values(v)) stack.push(child);
+  }
+  return null;
+}
+
 /**
  * A `url` input with `expect: "media"` is downloaded during `items.add`. These bound one
  * download (packages/api/README.md, "Fetching a url input"):

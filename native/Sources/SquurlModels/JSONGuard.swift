@@ -108,97 +108,121 @@ public enum JSONGuard {
         return n
     }
 
-    /// The top-level `id` of a request, found without parsing it: one pass over the bytes,
-    /// nesting kept as a counter, only the id string itself decoded. Nil when the bytes are not an
-    /// object, have no string id before a problem, or the id is not 1 to 64 characters. For an
-    /// answer to a request refused for its size or depth, which must still carry its id.
+    /// The top-level `id` of a request, for the answer to one that no parser is asked to read (its
+    /// size, its depth) or that none can (half of a surrogate pair, bytes that are not UTF-8, a
+    /// number past every range, a message cut short). A caller waits for its id and takes no other
+    /// answer, so the refusal must carry it whenever it is certain.
+    ///
+    /// The bytes come from someone whose request is broken, so nothing is guessed. The id counts
+    /// only when it is a string of 1 to 64 characters, a member of the outermost object, and the only
+    /// `id` there. Nil in every other case: a second `id` (of any type), a bracket, comma, colon or
+    /// quote out of place anywhere, or anything after the object, since past such a point what looks
+    /// like a member of the request may be text from inside it. A message that merely stops is read
+    /// up to where it stops. What strings and numbers hold is not judged, only where they end.
+    ///
+    /// One pass and no recursion, over at most the bytes a request may have (what is past them is
+    /// not read, as if the message stopped there); the open brackets are kept one byte each.
     public static func topLevelID(_ bytes: some ContiguousBytes) -> String? {
-        bytes.withUnsafeBytes { raw -> String? in
-            let bytes = raw.bindMemory(to: UInt8.self)
-            var i = 0
-            let n = bytes.count
-            func skipSpace() {
-                while i < n,
-                    bytes[i] == 0x20 || bytes[i] == 0x0A || bytes[i] == 0x0D || bytes[i] == 0x09
-                {
-                    i += 1
-                }
-            }
-            /// Moves past a string starting at `i` (a quote); returns its raw byte range.
-            func skipString() -> Range<Int>? {
-                guard i < n, bytes[i] == 0x22 else { return nil }
-                let start = i + 1
-                i += 1
-                while i < n {
-                    switch bytes[i] {
-                    case 0x5C: i += 2
-                    case 0x22:
-                        i += 1
-                        return start..<(i - 1)
-                    default: i += 1
+        bytes.withUnsafeBytes { raw in
+            guard let base = raw.baseAddress else { return nil }
+            return topLevelID(base, min(raw.count, API.Limits.maxRequestBytes))
+        }
+    }
+
+    private static func topLevelID(_ base: UnsafeRawPointer, _ n: Int) -> String? {
+        /// What may come next, besides the end of the bytes.
+        enum Next { case key, colon, value, comma }
+        func byte(_ i: Int) -> UInt8 { base.load(fromByteOffset: i, as: UInt8.self) }
+        func isSpace(_ b: UInt8) -> Bool { b == 0x20 || b == 0x0A || b == 0x0D || b == 0x09 }
+        func text(_ range: Range<Int>) -> UnsafeRawBufferPointer {
+            UnsafeRawBufferPointer(start: base + range.lowerBound, count: range.count)
+        }
+
+        var next = Next.value
+        /// The closing bracket each open one waits for, outermost first.
+        var open: [UInt8] = []
+        /// Whether the outermost member being read is named `id`, how many were, and the text of one.
+        var isID = false
+        var ids = 0
+        var id: Range<Int>?
+
+        // Foundation's parsers pass over a UTF-8 byte-order mark.
+        var i = n >= 3 && byte(0) == 0xEF && byte(1) == 0xBB && byte(2) == 0xBF ? 3 : 0
+        scan: while i < n {
+            let b = byte(i)
+            switch b {
+            case _ where isSpace(b): i += 1
+            case 0x22:
+                let end = closingQuote(base, n, contentStart: i + 1)
+                guard end < n else { break scan }
+                let content = (i + 1)..<end
+                switch next {
+                case .key:
+                    if open.count == 1 {
+                        isID = isNamedID(text(content))
+                        if isID { ids += 1 }
                     }
+                    next = .colon
+                case .value where !open.isEmpty:
+                    if open.count == 1, isID { id = content }
+                    next = .comma
+                default: return nil
                 }
-                return nil
-            }
-            /// Moves past any value, tracking nesting and strings.
-            func skipValue() -> Bool {
-                guard i < n else { return false }
-                switch bytes[i] {
-                case 0x22: return skipString() != nil
-                case 0x7B, 0x5B:
-                    var depth = 0
-                    while i < n {
-                        switch bytes[i] {
-                        case 0x22: if skipString() == nil { return false }
-                        case 0x7B, 0x5B:
-                            depth += 1
-                            i += 1
-                        case 0x7D, 0x5D:
-                            depth -= 1
-                            i += 1
-                            if depth == 0 { return true }
-                        default: i += 1
-                        }
-                    }
-                    return false
-                default:
-                    // A number, true, false or null: up to the next separator or space.
-                    scalar: while i < n {
-                        switch bytes[i] {
-                        case 0x2C, 0x7D, 0x5D, 0x20, 0x0A, 0x0D, 0x09: break scalar
-                        default: i += 1
-                        }
-                    }
-                    return true
-                }
-            }
-            skipSpace()
-            guard i < n, bytes[i] == 0x7B else { return nil }
-            i += 1
-            while true {
-                skipSpace()
-                guard let key = skipString() else { return nil }
-                skipSpace()
-                guard i < n, bytes[i] == 0x3A else { return nil }
+                i = end + 1
+            case 0x7B, 0x5B:
+                guard next == .value, b == 0x7B || !open.isEmpty else { return nil }
+                open.append(b == 0x7B ? 0x7D : 0x5D)
+                next = b == 0x7B ? .key : .value
                 i += 1
-                skipSpace()
-                let isID = bytes[key].elementsEqual("id".utf8)
-                if isID, i < n, bytes[i] == 0x22 {
-                    guard let value = skipString(), value.count <= 64 * 12 else { return nil }
-                    // Decode just this string (escapes included) with the real parser.
-                    let fragment = Data(bytes[(value.lowerBound - 1)...value.upperBound])
-                    guard
-                        let id = try? JSONSerialization.jsonObject(
-                            with: fragment, options: [.fragmentsAllowed]) as? String,
-                        (1...64).contains(id.unicodeScalars.count)
-                    else { return nil }
-                    return id
+            case 0x7D, 0x5D:
+                // `.key` and `.value` also stand after a comma: Foundation takes a trailing one.
+                guard open.last == b, next == .comma || next == (b == 0x7D ? .key : .value) else {
+                    return nil
                 }
-                guard skipValue() else { return nil }
-                skipSpace()
-                guard i < n, bytes[i] == 0x2C else { return nil }
+                open.removeLast()
+                next = .comma
                 i += 1
+                if open.isEmpty {
+                    guard text(i..<n).allSatisfy(isSpace) else { return nil }
+                    break scan
+                }
+            case 0x2C:
+                guard next == .comma, let closer = open.last else { return nil }
+                next = closer == 0x7D ? .key : .value
+                i += 1
+            case 0x3A:
+                guard next == .colon else { return nil }
+                next = .value
+                i += 1
+            default:
+                // A number or a word, whatever it says.
+                guard next == .value, !open.isEmpty, isWord(b) else { return nil }
+                while i < n, isWord(byte(i)) { i += 1 }
+                next = .comma
             }
         }
+        guard ids == 1, let id, let found = decoded(text(id)) else { return nil }
+        return (1...64).contains(found.unicodeScalars.count) ? found : nil
+    }
+
+    private static func isWord(_ b: UInt8) -> Bool {
+        (0x30...0x39).contains(b) || (0x41...0x5A).contains(b) || (0x61...0x7A).contains(b)
+            || b == 0x2B || b == 0x2D || b == 0x2E
+    }
+
+    /// Whether a member name is `id`, also when it is written with escapes (at most 12 bytes).
+    private static func isNamedID(_ name: UnsafeRawBufferPointer) -> Bool {
+        if name.elementsEqual("id".utf8) { return true }
+        guard name.count <= 12, name.contains(0x5C), let name = decoded(name) else { return false }
+        return name.utf8.elementsEqual("id".utf8)
+    }
+
+    /// The contents of a short string, read by the real parser (escapes included). Nil for one that
+    /// it refuses, that is longer than 64 characters can be, or that holds a raw control character:
+    /// a zero byte would have the parser take it for UTF-16.
+    private static func decoded(_ content: UnsafeRawBufferPointer) -> String? {
+        guard content.count <= 64 * 12, content.allSatisfy({ $0 >= 0x20 }) else { return nil }
+        return try? JSONSerialization.jsonObject(
+            with: Data([0x22] + content + [0x22]), options: [.fragmentsAllowed]) as? String
     }
 }

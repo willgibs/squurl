@@ -51,6 +51,38 @@ import Testing
         #expect(reply.id is NSNull)
     }
 
+    @Test(arguments: [
+        #"{"v":1,"id":"x-1","command":"items.add","params":{"x":"\ud83d"}}"#,
+        #"{"v":1,"id":"x-1","command":"items.add","params":{"x":"cut"#,
+    ])
+    func aMessageThatCannotBeReadIsRefusedUnderItsId(_ text: String) async {
+        let place = Place()
+        defer { place.remove() }
+        let host = place.host()
+        let reply = failure(await host.handle(Data(text.utf8)))
+        #expect(reply.code == "INVALID")
+        #expect(reply.id as? String == "x-1")
+        // The id was given back with the answer.
+        #expect(failure(await host.handle(Data(text.utf8))).id as? String == "x-1")
+    }
+
+    /// Two messages with one id: the refusal of the second must not pass for the first's answer.
+    @Test func aRefusalNeverNamesAMessageThatIsStillWaiting() async {
+        let place = Place()
+        defer { place.remove() }
+        let host = place.host()
+        let waiting = host.take(add("x-1", [["kind": "url", "url": "https://e.com/"]]))
+        let deep = String(repeating: "[", count: 70)
+        for text in [
+            #"{"id":"x-1","x":"\ud83d"}"#, #"{"id":"x-1","x":"cut"#, #"{"id":"x-1","x":\#(deep)"#,
+        ] {
+            #expect(failure(await host.handle(Data(text.utf8))).id is NSNull)
+        }
+        host.finish(waiting)
+        #expect(
+            failure(await host.handle(Data(#"{"id":"x-1","x":"cut"#.utf8))).id as? String == "x-1")
+    }
+
     @Test func answersOverOneMegabyteAreReplaced() {
         let big = Data(repeating: 0x20, count: Framing.maxOutboundBytes + 1)
         let reply = failure(Reply.capped(big, id: "x-1"))

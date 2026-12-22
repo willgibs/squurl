@@ -8,9 +8,11 @@ import SquurlModels
 enum RequestDecoding {
     /// The id and command of a request, read before its params are known.
     struct Header {
-        /// Nil when the request has no usable id (1 to 64 characters).
+        /// Nil when the request has no usable id (1 to 64 characters). For bytes that cannot be
+        /// parsed it is the one `JSONGuard.topLevelID` is certain of, so the refusal finds its caller.
         var id: String?
         var command: String?
+        /// False for bytes that are no JSON object, or that the parser refuses.
         var isObject: Bool
     }
 
@@ -20,7 +22,7 @@ enum RequestDecoding {
         guard
             let object = try? JSONSerialization.jsonObject(with: data, options: [])
                 as? [String: Any]
-        else { return Header(id: nil, command: nil, isObject: false) }
+        else { return Header(id: JSONGuard.topLevelID(data), command: nil, isObject: false) }
         let id = (object["id"] as? String).flatMap {
             (1...64).contains($0.unicodeScalars.count) ? $0 : nil
         }
