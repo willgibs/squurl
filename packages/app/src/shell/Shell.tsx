@@ -278,7 +278,7 @@ export function Shell({
     grid,
     columns,
     size,
-    note: place === undefined ? null : place !== null,
+    note: !!place,
     drawn: partsHere,
     ways: {
       onBrowser: () => openSettings("browser"),
