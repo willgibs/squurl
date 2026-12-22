@@ -139,6 +139,48 @@ describe("RecordCache invalidation", () => {
     await Promise.resolve();
     expect(cache.get(1)).toEqual({ id: 1, v: 2 });
   });
+
+  it("keeps a changed record until the new one is here, and forgets one that is gone", async () => {
+    let version: number | null = 1;
+    const answers: (() => void)[] = [];
+    const source: GridSource<number, { v: number }> = {
+      page: async () => ({ total: 0, rows: [], nextCursor: null }),
+      records: (ids) => {
+        const v = version;
+        const found = new Map(v === null ? [] : ids.map((id) => [id, { v }] as const));
+        return new Promise((resolve) => answers.push(() => resolve(found)));
+      },
+    };
+    const frames: (() => void)[] = [];
+    const cache = new RecordCache(
+      source,
+      () => {},
+      (fn) => {
+        frames.push(fn);
+        return () => {};
+      },
+    );
+    const answer = async () => {
+      frames.shift()?.();
+      answers.shift()?.();
+      await Promise.resolve();
+      await Promise.resolve();
+    };
+    cache.request([1]);
+    await answer();
+    for (const [next, was] of [
+      [2, 1],
+      [null, 2],
+    ] as const) {
+      version = next;
+      cache.invalidate([1]);
+      cache.request([1]);
+      expect(cache.get(1)).toEqual({ v: was });
+      await answer();
+    }
+    expect(cache.get(1)).toBeUndefined();
+    expect(cache.batches).toBe(3);
+  });
 });
 
 it("invalidating everything refetches what is wanted and drops answers in flight", async () => {

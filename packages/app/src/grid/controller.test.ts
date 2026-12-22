@@ -51,6 +51,104 @@ function manualSource(total: number) {
 }
 
 describe("GridController", () => {
+  it("a change of colors alone keeps the layout and says the rows are drawn", async () => {
+    const ctl = new GridController<number, { id: number }>({ columns: 2, padding: 0, gap: 10 });
+    ctl.setViewport(210, 400);
+    const a = manualSource(3);
+    ctl.setSource(a.source);
+    await a.deliver(rowsFor(0, 3), null);
+    const layout = ctl.layout;
+    const loaded = vi.fn();
+    ctl.callbacks = { onLoaded: loaded };
+    const read = rowsFor(0, 3).map(([id, w, h]): LayoutRow<number> => [id, w, h, 0x123456]);
+    expect(ctl.replaceRows(read)).toBe(true);
+    expect(ctl.layout).toBe(layout);
+    expect(ctl.rows.colorAt(1)).toBe(0x123456);
+    expect(loaded).toHaveBeenCalledTimes(1);
+    // A size that came with it is a new layout.
+    expect(ctl.replaceRows([[0, 100, 50, 0], ...read.slice(1)])).toBe(true);
+    expect(ctl.layout).not.toBe(layout);
+  });
+
+  /** A grid on a scroller at 100, 50 in the window, its two cards' elements recording their moves. */
+  async function drawnGrid(reducedMotion = false) {
+    const ctl = new GridController<number, { id: number }>({
+      columns: 2,
+      padding: 0,
+      gap: 10,
+      reducedMotion,
+    });
+    const scroller = Object.assign(new EventTarget(), {
+      getBoundingClientRect: () => ({ left: 100, top: 50 }),
+      contains: () => false,
+      ...{ clientLeft: 0, clientTop: 0, clientWidth: 210, clientHeight: 400, offsetWidth: 225 },
+      ...{ scrollTop: 0, style: {} as Record<string, string>, dataset: {} as DOMStringMap },
+    });
+    ctl.attach(scroller as unknown as HTMLElement, { style: {} } as HTMLElement);
+    ctl.measure();
+    const a = manualSource(2);
+    ctl.setSource(a.source);
+    await a.deliver(rowsFor(0, 2), null);
+    const moves: { frames: Keyframe[]; timing: KeyframeAnimationOptions; cancel: () => void }[] =
+      [];
+    for (const i of [0, 1]) {
+      ctl.register(i, {
+        animate: (frames: Keyframe[], timing: KeyframeAnimationOptions) => {
+          const move = { frames, timing, cancel: vi.fn(), currentTime: 0 };
+          moves.push(move);
+          return { ...move, finished: new Promise(() => {}) };
+        },
+      } as unknown as HTMLElement);
+    }
+    ctl.subscribe(() => ctl.afterCommit());
+    return { ctl, scroller, moves };
+  }
+
+  it("cards come in from places in the window, and are at once in their own when it is cut short", async () => {
+    const { ctl, scroller, moves } = await drawnGrid();
+    const spring = { stiffness: 200, damping: 28 };
+    ctl.enter(new Map([[0, { x: 300, y: 250, w: 200, h: 200 }]]), { spring, delay: 400 });
+    // The card named travels from there, twice its size; the other fades in where it is.
+    const [travel, fade] = moves;
+    expect(travel?.frames[0]?.transform).toBe("translate(200px, 200px) scale(2, 2)");
+    expect(travel?.timing).toMatchObject({ delay: 400, fill: "backwards" });
+    expect(fade?.frames).toEqual([{ opacity: 0 }, { opacity: 1 }]);
+    // It waits where it started, and nothing cuts it at the grid's edge; the scroll bar's room stays.
+    expect(ctl.visualRect(0)).toEqual({ x: 200, y: 200, w: 200, h: 200 });
+    expect(scroller.dataset.entering).toBe("");
+    expect(scroller.style.marginInlineEnd).toBe("15px");
+    ctl.endEntrance();
+    expect(ctl.visualRect(0)).toEqual({ x: 0, y: 0, w: 100, h: 100 });
+    expect(moves.every((m) => vi.mocked(m.cancel).mock.calls.length === 1)).toBe(true);
+    expect(scroller.dataset.entering).toBeUndefined();
+    ctl.dispose();
+  });
+
+  it("another row ends the entrance; a change of colors does not", async () => {
+    const { ctl, scroller } = await drawnGrid();
+    const spring = { stiffness: 200, damping: 28 };
+    ctl.enter(new Map([[0, { x: 300, y: 250, w: 200, h: 200 }]]), { spring, delay: 400 });
+    ctl.replaceRows(rowsFor(0, 2).map(([id, w, h]): LayoutRow<number> => [id, w, h, 0x123456]));
+    expect(ctl.visualRect(0).x).toBe(200);
+    ctl.replaceRows(rowsFor(0, 3));
+    expect(ctl.visualRect(0).x).toBe(0);
+    expect(scroller.dataset.entering).toBeUndefined();
+    ctl.dispose();
+  });
+
+  it("with reduced motion every card fades in where it is", async () => {
+    const { ctl, moves } = await drawnGrid(true);
+    ctl.enter(new Map([[0, { x: 300, y: 250, w: 200, h: 200 }]]), {
+      spring: { stiffness: 200, damping: 28 },
+    });
+    expect(moves.map((m) => m.frames)).toEqual([
+      [{ opacity: 0 }, { opacity: 1 }],
+      [{ opacity: 0 }, { opacity: 1 }],
+    ]);
+    expect(moves[0]?.timing.duration).toBe(120);
+    ctl.dispose();
+  });
+
   it("lays an unsized item and, once named, a missing file out plain (lane CD1)", async () => {
     const ctl = new GridController<number, { id: number }>({ columns: 2, padding: 0, gap: 10 });
     ctl.setViewport(210, 400);
