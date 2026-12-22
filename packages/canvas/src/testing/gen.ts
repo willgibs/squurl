@@ -1,10 +1,7 @@
-/**
- * Seeded generators for documents and ops, for property tests and the performance story. No
- * dependency: a small PRNG (mulberry32) keeps every case reproducible from its seed.
- */
+/** Seeded boards and changes for tests and the large stories (mulberry32, no dependency). */
 
-import { type BoardDoc, type CanvasNode, type NodeId, nodeOf } from "../model.ts";
-import type { Op } from "../ops.ts";
+import type { BoardNodeInput, BoardOp } from "@squurl/api/types";
+import type { BoardDoc, BoardItem, BoardNode, ItemID, NodeID } from "../model.ts";
 
 export type Rng = () => number;
 
@@ -19,125 +16,75 @@ export function rng(seed: number): Rng {
   };
 }
 
-export function int(r: Rng, min: number, max: number): number {
-  return min + Math.floor(r() * (max - min + 1));
-}
+export const int = (r: Rng, min: number, max: number): number =>
+  min + Math.floor(r() * (max - min + 1));
+export const pick = <T>(r: Rng, xs: readonly T[]): T => xs[int(r, 0, xs.length - 1)] as T;
 
-export function pick<T>(r: Rng, list: readonly T[]): T {
-  return list[Math.floor(r() * list.length)] as T;
-}
+export const nid = (s: string) => s as NodeID;
+export const iid = (s: string) => s as ItemID;
 
-/** A coordinate that is sometimes fractional, sometimes negative, never NaN. */
-function coord(r: Rng): number {
-  const v = int(r, -2000, 2000);
-  return r() < 0.3 ? v + Math.round(r() * 1000) / 1000 : v;
-}
+export const item = (id: string, width = 400, height = 300): BoardItem => ({
+  id: iid(id),
+  kind: "image",
+  width,
+  height,
+});
 
-function size(r: Rng): number {
-  return int(r, 8, 600) + (r() < 0.3 ? 0.5 : 0);
-}
+type Loose = Partial<Omit<BoardNode, "id" | "frameId">> & { frameId?: string };
 
-let counter = 0;
-export function freshId(r: Rng): NodeId {
-  counter += 1;
-  return `n${Math.floor(r() * 1e9).toString(36)}${counter}`;
-}
-
-export function randomNode(r: Rng, kind?: CanvasNode["kind"], parent: NodeId | null = null) {
-  const k = kind ?? pick(r, ["image", "image", "text", "frame"] as const);
-  const base = {
-    id: freshId(r),
-    x: coord(r),
-    y: coord(r),
-    w: size(r),
-    h: size(r),
-    rotation: 0,
-    parent: k === "frame" ? null : parent,
-  };
-  if (k === "image") {
-    return {
-      ...base,
-      kind: "image",
-      itemId: `item-${int(r, 1, 9999)}`,
-      naturalWidth: int(r, 1, 4000),
-      naturalHeight: int(r, 1, 4000),
-    } satisfies CanvasNode;
-  }
-  if (k === "text") {
-    return {
-      ...base,
-      kind: "text",
-      text: pick(r, ["", "Note", "Modules, not motifs", "émoji 🐿️ text", "a\nb"]),
-      style: pick(r, ["title", "body"] as const),
-    } satisfies CanvasNode;
-  }
+/** A thing with whatever is not said left at something plain. */
+export function thing(id: string, over: Loose = {}): BoardNode {
+  const { frameId, ...rest } = over;
+  const plain = !rest.item && !rest.text && !rest.color && !rest.arrow && !rest.frame;
   return {
-    ...base,
-    kind: "frame",
-    title: pick(r, ["", "Frame", "Spring identity · v1"]),
-  } satisfies CanvasNode;
+    id: nid(id),
+    x: 0,
+    y: 0,
+    w: 100,
+    h: 100,
+    z: 1,
+    ...(plain ? { color: { color: "#336699" } } : {}),
+    ...rest,
+    ...(frameId ? { frameId: nid(frameId) } : {}),
+  };
 }
 
-export function randomDoc(r: Rng, count = int(r, 0, 14)): BoardDoc {
-  const nodes: Record<NodeId, CanvasNode> = {};
-  const order: NodeId[] = [];
-  const frames: NodeId[] = [];
-  for (let i = 0; i < count; i++) {
-    const parent = frames.length > 0 && r() < 0.4 ? pick(r, frames) : null;
-    const n = randomNode(r, undefined, parent);
-    nodes[n.id] = n;
-    order.splice(int(r, 0, order.length), 0, n.id);
-    if (n.kind === "frame") frames.push(n.id);
-  }
-  return { version: 1, nodes, order };
-}
+export const adding = (n: BoardNode): BoardOp => ({ op: "add", node: n as BoardNodeInput });
 
-/**
- * An op for `doc`: usually valid, sometimes deliberately not (a missing id, a wrong `from`, a
- * frame that still has children), so callers can check refusals too.
- */
-export function randomOp(r: Rng, doc: BoardDoc): Op {
-  const ids = doc.order;
-  const frames = ids.filter((id) => nodeOf(doc, id)?.kind === "frame");
-  const any = (): NodeId => (ids.length > 0 && r() < 0.95 ? pick(r, ids) : "missing");
-  const node = (id: NodeId) => nodeOf(doc, id);
-  switch (int(r, 0, 6)) {
-    case 0: {
-      const parent = frames.length > 0 && r() < 0.4 ? pick(r, frames) : null;
-      const op: Op = { op: "add", node: randomNode(r, undefined, parent) };
-      if (r() < 0.6) op.index = int(r, 0, ids.length + (r() < 0.05 ? 1 : 0));
-      return op;
-    }
-    case 1: {
-      const id = any();
-      return r() < 0.3 ? { op: "remove", id, index: ids.indexOf(id) } : { op: "remove", id };
-    }
-    case 2: {
-      const id = any();
-      const n = node(id);
-      const op: Op = { op: "move", id, to: { x: coord(r), y: coord(r) } };
-      if (n && r() < 0.3) op.from = r() < 0.9 ? { x: n.x, y: n.y } : { x: n.x + 1, y: n.y };
-      return op;
-    }
-    case 3: {
-      const id = any();
-      return { op: "resize", id, to: { x: coord(r), y: coord(r), w: size(r), h: size(r) } };
-    }
-    case 4: {
-      const id = any();
-      return { op: "reorder", id, to: int(r, 0, Math.max(0, ids.length - 1)) };
-    }
-    case 5: {
-      const id = any();
-      const n = node(id);
-      const op: Op = { op: "edit", id, to: pick(r, ["", "x", "Changed title", "🐿️"]) };
-      if (n?.kind === "text" && r() < 0.3) op.from = n.text;
-      return op;
-    }
-    default: {
-      const id = any();
-      const to = frames.length > 0 && r() < 0.7 ? pick(r, frames) : null;
-      return { op: "parent", id, to };
+export const words = (text: string): NonNullable<BoardNode["text"]> => ({
+  text,
+  face: "sans",
+  size: "m",
+  bold: false,
+  align: "left",
+  muted: false,
+});
+
+/** A change a client could make to the board as it knows it. */
+export function randomOps(r: Rng, doc: BoardDoc, newID: () => NodeID): BoardOp[] {
+  const ids = [...doc.nodes.keys()];
+  const frames = ids.filter((id) => doc.nodes.get(id)?.frame);
+  const out: BoardOp[] = [];
+  for (let i = int(r, 1, 3); i > 0; i--) {
+    const roll = r();
+    const id = ids.length > 0 ? pick(r, ids) : undefined;
+    const box = {
+      x: int(r, -500, 500),
+      y: int(r, -500, 500),
+      w: int(r, 8, 300),
+      h: int(r, 8, 300),
+    };
+    if (!id || roll < 0.2) {
+      const kind = r() < 0.3 ? { frame: { title: "F" } } : { color: { color: "#102030" } };
+      out.push({ op: "add", node: { id: newID(), ...box, ...kind } });
+    } else if (roll < 0.3) out.push({ op: "remove", id });
+    else if (roll < 0.6) out.push({ op: "set", id, set: { x: box.x, y: box.y } });
+    else if (roll < 0.75) out.push({ op: "set", id, set: { w: box.w, h: box.h } });
+    else if (roll < 0.85) out.push({ op: "set", id, set: { z: r() * 10 } });
+    else if (!doc.nodes.get(id)?.frame) {
+      const frameId = frames.length > 0 && r() < 0.7 ? pick(r, frames) : null;
+      out.push({ op: "set", id, set: { frameId } });
     }
   }
+  return out;
 }
