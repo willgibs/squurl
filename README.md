@@ -3,8 +3,8 @@
 A free Mac app for collecting design inspiration. Save pictures, videos, links and notes, and find them again by word, by color or by what they look like. The library stays on your Mac, and your AI agent can work in it if you let it.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="apps/site/src/static/still/hero-dark-2x.webp">
-  <img alt="The library: a grid of saved pictures under a floating search field, with collections at the side" src="apps/site/src/static/still/hero-light-2x.webp">
+  <source media="(prefers-color-scheme: dark)" srcset="apps/site/src/static/still/mac-dark-2x.webp">
+  <img alt="The library: a grid of saved pictures under a floating search field, with collections at the side" src="apps/site/src/static/still/mac-light-2x.webp">
 </picture>
 
 Squurl is not released yet. [squurl.com](https://squurl.com) runs this interface live, in the browser, on a sample library.

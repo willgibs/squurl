@@ -35,17 +35,20 @@ function webpSize(bytes: Buffer): [number, number] {
 }
 
 describe("the set in the product", () => {
-  test("each picture has its two files, of the sizes the app draws, and no others are there", () => {
+  test("each picture has its files, of the sizes the app and the site draw, and no others are there", () => {
     let total = 0;
-    for (const size of ["grid", "full"] as const) {
+    for (const size of ["small", "grid", "full"] as const) {
       const files = readdirSync(`${PICTURES}${size}`);
       expect(files.sort()).toEqual(pictures.map((p) => `${p.id}.webp`).sort());
       for (const p of pictures) {
         const bytes = readFileSync(`${PICTURES}${size}/${p.id}.webp`);
-        total += bytes.length;
+        // The Mac app takes no small ones.
+        if (size !== "small") total += bytes.length;
         const [w, h] = webpSize(bytes);
-        expect(bytes.length, p.id).toBeLessThan(size === "grid" ? 200_000 : 800_000);
-        if (size === "grid") expect(w, p.id).toBe(640);
+        expect(bytes.length, p.id).toBeLessThan(
+          { small: 60_000, grid: 200_000, full: 800_000 }[size],
+        );
+        if (size !== "full") expect(w, p.id).toBe(size === "grid" ? 640 : 320);
         else expect([w, h], p.id).toEqual([p.width, p.height]);
         // What a picture's maker or its tools wrote into the file does not ship.
         const parts = webpParts(bytes);
@@ -124,7 +127,7 @@ describe("another set", () => {
         blocks: [{ layout: "rows", at: { x: 0, y: 0 }, pictures: ["a", "gone", "b"] }],
       },
     ],
-    home: { covers: [["a", "gone", "b"]], search: { name: "Cobalt", color: "#2440c8" }, phone: [] },
+    home: { ...PICKS.home, beside: ["a", "gone", "b"] },
     readme: { open: "gone", color: "#2440c8" },
   };
   const { order, library, home, notes } = arrange(five, picks);
@@ -137,8 +140,8 @@ describe("another set", () => {
   test("a name it does not have is passed over, and said", () => {
     expect(notes).toContain("picks.ts names pictures the set does not have: gone");
     expect(library.boards?.map((b) => b.name)).toEqual(["Kept"]);
-    expect(home.covers).toEqual([["a", "c", "b"]]);
-    expect(home.results).toHaveLength(4);
+    // The newest is on that board already: the next one stands in.
+    expect(home.beside).toEqual(["a", "e", "b"]);
   });
 
   test("collections go by category, the Inbox keeps its own, and thin ones are said", () => {

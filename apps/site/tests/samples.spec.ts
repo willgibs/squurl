@@ -1,27 +1,36 @@
-// The sample library in the live demo, and its pictures in the home's fragments. What the files
+// The sample library in the live demo, and its pictures on the home page. What the files
 // hold is checked against their record in scripts/samples.test.ts.
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, type Page, test } from "@playwright/test";
 import samples from "@squurl/core-mock/sample-library" with { type: "json" };
-import { COLLECTION_COVERS, FIND_RESULTS, PHONE_CARDS } from "../src/content/samples.ts";
 
 const STATIC = fileURLToPath(new URL("../src/static/", import.meta.url));
 
-test("the home's fragments name only pictures of the sample library", () => {
+test("every picture the home page names is one of the sample library, and is there", async ({
+  request,
+}) => {
+  const html = await (await request.get("/")).text();
   const ids = new Set(samples.items.map((item) => item.file));
-  const named = [
-    ...COLLECTION_COVERS.flat(),
-    ...[...FIND_RESULTS, ...PHONE_CARDS.flat()].map((a) => a.id),
-  ];
-  for (const id of named) expect(ids.has(id), id).toBe(true);
+  const named = new Set(
+    [...html.matchAll(/\/samples\/(?:small|grid)\/([\w-]+)\.webp/g)].map((m) => m[0]),
+  );
+  // What the search answers with, which the script shows.
+  const answers = html.match(/data-answers="([^"]+)"/)?.[1]?.replaceAll("&quot;", '"') ?? "";
+  for (const [, id] of answers.matchAll(/"([a-z]+-\d+)"/g)) named.add(`/samples/small/${id}.webp`);
+  expect(named.size).toBeGreaterThan(30);
+  for (const path of named) {
+    expect(ids, path).toContain(path.replace(/^.*\/|\.webp$/g, ""));
+    const res = await request.get(path);
+    expect(res.headers()["content-type"], path).toBe("image/webp");
+  }
 });
 
-test("the home says where the demo's pictures come from", async ({ page }) => {
+test("the home says where its pictures come from", async ({ page }) => {
   await page.goto("/");
-  await expect(page.locator("#live-hint")).toContainText(
-    "The pictures are original, and the brands in them are invented.",
+  await expect(page.locator("footer")).toContainText(
+    "The pictures are a sample library made for Squurl. The brands in them are invented.",
   );
 });
 
@@ -42,6 +51,16 @@ test("the demo shows the sample pictures and says where each is from", async ({ 
   const source = page.locator("aside[aria-label='Inspector'] a.sq-shell-link");
   await expect(source).toHaveAttribute("href", item?.sourceUrl ?? "");
   await expect(source).toHaveText("Squurl sample library");
+});
+
+test("the demo opens with small cards when it is asked to", async ({ page }) => {
+  const wide = async (address: string) => {
+    await page.goto(address);
+    const card = page.locator("[role='option']").first();
+    await expect(card).toBeVisible();
+    return (await card.boundingBox())?.width ?? 0;
+  };
+  expect(await wide("/demo?cards=small")).toBeLessThan(await wide("/demo"));
 });
 
 /** The demo's worker, wherever the build put it. */

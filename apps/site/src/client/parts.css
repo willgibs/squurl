@@ -1,0 +1,5 @@
+/*
+ * The styles of the parts of the app a page shows. The build keeps of them only the rules those
+ * parts use, and adds what the drawn parts said in style attributes (build/page-styles.ts).
+ */
+@import "@squurl/app/styles.css";

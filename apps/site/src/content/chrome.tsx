@@ -1,93 +1,62 @@
-// The nav, footer and frame every content page shares (docs/design/site.md §1 to §4).
+// The bar, the footer and the frame every content page shares (docs/design/site.md §1 and §4).
 import type { ReactElement, ReactNode } from "react";
-import { CHROME_STORE_URL, MAKER } from "../site.config.ts";
-import { MenuGlyph, Wordmark } from "./icons.tsx";
+import { CHROME_STORE_URL } from "../site.config.ts";
+import { Wordmark } from "./icons.tsx";
 
-/** Nav links. `wide` ones show from 1200 px; the rest from 1024; below that, the menu holds all. */
-const LINKS = [
-  { href: "/#features", label: "Features", wide: false },
-  { href: "/agents", label: "Agents", wide: true },
-  { href: "/privacy", label: "Privacy", wide: false },
-] as const;
-
-/** Where "Add to Chrome" and every "Chrome extension" link lead: the store, once it is listed. */
+/** Where "Add to Chrome" leads: the store, once the extension is listed there. */
 export const CHROME_EXTENSION_HREF = CHROME_STORE_URL ?? "/download#chrome";
 
-function Header(): ReactElement {
+/** The name and the ways on: in the page's own bar, and in the small one that follows. */
+export function Ways({ home, label }: { home: string; label: string }): ReactElement {
   return (
-    <header className="site-header">
-      <div className="bar">
-        <a className="logo" href="/" aria-label="Squurl">
-          <Wordmark height={22} />
+    <>
+      <a className="name" href={home} aria-label="Squurl">
+        <Wordmark height={19} />
+      </a>
+      <nav className="ways" aria-label={label}>
+        <a href={home === "/" ? "/#find" : "#find"}>Features</a>
+        <a href="/guides">Guides</a>
+        <a className="ink small-ink for-mac" href="/download">
+          Download
         </a>
-        <nav className="nav" aria-label="Site">
-          {LINKS.map((l) => (
-            <a key={l.label} className={l.wide ? "nav-link nav-wide" : "nav-link"} href={l.href}>
-              {l.label}
-            </a>
-          ))}
-          <a className="nav-download" href="/download">
-            Download
-          </a>
-        </nav>
-        {/* Below 1024: a disclosure, so the menu works without script. STAND-IN: the open menu's
-            look is not drawn; it is a plain panel on the tokens. */}
-        <details className="menu">
-          <summary className="menu-button" aria-label="Menu">
-            <MenuGlyph />
-          </summary>
-          <nav className="menu-panel" aria-label="Menu">
-            {LINKS.map((l) => (
-              <a key={l.label} className="menu-link" href={l.href}>
-                {l.label}
-              </a>
-            ))}
-            <a className="menu-link" href="/download">
-              Download
-            </a>
-          </nav>
-        </details>
-      </div>
-    </header>
+      </nav>
+    </>
   );
 }
 
-function Footer(): ReactElement {
-  return (
-    <footer className="site-footer">
-      <div className="footer-inner">
-        <p className="footer-id">
-          <a className="footer-logo" href="/" aria-label="Squurl">
-            <Wordmark height={17} />
-          </a>
-          <span className="small">A free Mac app for design references.</span>
-        </p>
-        <nav className="footer-nav" aria-label="Footer">
-          <a href="/download">Download</a>
-          <a href="/changes">What’s New</a>
-          <a href="/guides">Guides</a>
-          <a href={CHROME_EXTENSION_HREF}>Chrome extension</a>
-          <a href="/iphone">iPhone</a>
-          <a href="/agents">Agents</a>
-          <a href="/privacy">Privacy</a>
-          {/* ◆ STAND-IN credit: MAKER in site.config.ts, for the owner to confirm. It stays for
-              the owner’s launch checklist (LC1). */}
-          <span>Made by {MAKER}</span>
-        </nav>
-      </div>
-    </footer>
-  );
-}
-
-export function Layout({ children }: { children: ReactNode }): ReactElement {
+export function Layout({
+  children,
+  home = "/",
+  note,
+}: {
+  children: ReactNode;
+  /** Where the name leads: on the home page to its top. */
+  home?: string;
+  /** What the foot of this page says beside its links. */
+  note?: string;
+}): ReactElement {
   return (
     <>
       <a className="skip" href="#main">
         Skip to content
       </a>
-      <Header />
+      <header className="bar" id="top">
+        <Ways home={home} label="Site" />
+      </header>
       <main id="main">{children}</main>
-      <Footer />
+      <footer className="foot">
+        <a className="name" href={home} aria-label="Squurl, to the top">
+          <Wordmark height={16} />
+        </a>
+        <nav className="ways" aria-label="Footer">
+          <a href="/download">Download</a>
+          <a href="/changes">What’s New</a>
+          <a href="/guides">Guides</a>
+          <a href="/agents">Agents</a>
+          <a href="/privacy">Privacy</a>
+        </nav>
+        {note ? <p>{note}</p> : null}
+      </footer>
     </>
   );
 }

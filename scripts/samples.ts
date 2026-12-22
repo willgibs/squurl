@@ -2,7 +2,7 @@
 // it (brand/samples/manifest.json and picks.ts), and says what in them does not fit together:
 //
 //   packages/core-mock/src/sample/library.json   the Mac app's sample library and the site's demo
-//   apps/site/src/content/samples.json           the pictures the site's home page shows
+//   apps/site/src/content/samples.json           what the site's home page looks for in it
 //   brand/PROVENANCE.md                          its samples block, one line for each picture
 //
 // `just samples` runs it, after scripts/new-samples.ts when it is given a new set. A test fails
@@ -12,7 +12,6 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { PICKS, type Picks } from "../brand/samples/picks.ts";
 import type { PaletteEntry } from "../packages/api/generated/types.gen.ts";
-import { colorMatch } from "../packages/core-mock/src/color.ts";
 import type { GivenItem, GivenLibrary } from "../packages/core-mock/src/fixtures.ts";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
@@ -57,8 +56,6 @@ const SPAN = 88 * DAY;
 export const APART = 8;
 /** A collection with fewer looks unfinished. */
 export const LEAST_IN_COLLECTION = 6;
-/** The home page's row of what a color finds. */
-export const RESULTS = 4;
 const TAGS_MOST = 4;
 
 /** Control and invisible characters (direction overrides, zero widths); `text` may break lines. */
@@ -108,15 +105,12 @@ function distances(pictures: readonly Sample[]): (a: string, b: string) => numbe
   };
 }
 
-/** What the site's home page reads (apps/site/src/content/samples.ts). */
-export type Home = Picks["home"] & { results: string[] };
-
 /** The set arranged: everything a new set does not have is left out, and said in `notes`. */
 export interface Arranged {
   /** Newest first. */
   order: string[];
   library: GivenLibrary;
-  home: Home;
+  home: Picks["home"];
   /** What a person should look at: names the set does not have, thin collections, neighbors. */
   notes: string[];
 }
@@ -157,7 +151,7 @@ export function arrange(pictures: readonly Sample[], picks: Picks = PICKS): Arra
     ...picks.inbox,
     ...Object.keys(picks.fix),
     ...picks.boards.flatMap((b) => b.blocks.flatMap((block) => block.pictures)),
-    ...[...picks.home.covers, ...picks.home.phone].flat(),
+    ...picks.home.beside,
     picks.readme.open,
   ]);
   const gone = [...named].filter((id) => !here(id));
@@ -233,19 +227,6 @@ export function arrange(pictures: readonly Sample[], picks: Picks = PICKS): Arra
     }))
     .filter((b) => b.blocks.flatMap((block) => block.pictures).length > 2);
 
-  const { name, color } = picks.home.search;
-  const picked = Number.parseInt(color.slice(1), 16);
-  const results = order
-    .map((id) => ({ id, match: colorMatch(byID.get(id)?.palette, picked) }))
-    .filter(({ match }) => match !== undefined)
-    .sort((a, b) => (a.match?.distance ?? 0) - (b.match?.distance ?? 0))
-    .slice(0, RESULTS)
-    .map(({ id }) => id);
-  if (results.length < RESULTS)
-    notes.push(
-      `the home page's color, ${name}, finds ${results.length} pictures, under ${RESULTS}`,
-    );
-
   const apart = distances(pictures);
   const files = items.map((item) => item.file as string);
   return {
@@ -259,18 +240,16 @@ export function arrange(pictures: readonly Sample[], picks: Picks = PICKS): Arra
       boards,
       apart: files.map((a, i) => files.slice(0, i).map((b) => apart(a, b))),
     },
-    home: { ...homeOf(picks.home, order), results },
+    home: homeOf(picks.home, order),
     notes,
   };
 }
 
-/** The home page's pictures, those the set does not have replaced by the next ones not shown. */
+/** The home page's pictures, those the set does not have replaced by the newest not shown there. */
 function homeOf(home: Picks["home"], order: readonly string[]): Picks["home"] {
-  const shown = new Set([...home.covers, ...home.phone].flat());
-  const spare = order.filter((id) => !shown.has(id));
-  const fill = (ids: readonly string[]) =>
-    ids.map((id) => (order.includes(id) ? id : (spare.shift() ?? (order[0] as string))));
-  return { ...home, covers: home.covers.map(fill), phone: home.phone.map(fill) };
+  const spare = order.slice(1).filter((id) => !home.beside.includes(id));
+  const beside = home.beside.map((id) => (order.includes(id) ? id : (spare.shift() as string)));
+  return { ...home, beside };
 }
 
 /** One line for each picture, in the form of PROVENANCE.md's others, then what made them. */
@@ -278,7 +257,7 @@ export function provenanceLines({ pictures, tools }: Manifest, picks: Picks = PI
   return [
     ...pictures.map((p) => {
       const title = picks.fix[p.id]?.title ?? p.title;
-      return `- \`${PICTURES}/grid/${p.id}.webp\`, \`${PICTURES}/full/${p.id}.webp\`: "${title}" (${p.category}). ${p.made}`;
+      return `- \`${PICTURES}/small/${p.id}.webp\`, \`${PICTURES}/grid/${p.id}.webp\`, \`${PICTURES}/full/${p.id}.webp\`: "${title}" (${p.category}). ${p.made}`;
     }),
     ...tools.map((line) => `- ${line}`),
   ];

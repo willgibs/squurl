@@ -1,4 +1,4 @@
-// The three guides (/agents, /iphone, /privacy; round 19, R19-3 A), against the built site and,
+// The three guides (/agents, /iphone, /privacy) and their list, against the built site and,
 // for the Shortcut, the fixture build (playwright.config.ts).
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -37,7 +37,7 @@ const GUIDES = {
 } as const;
 
 const headings = (page: Page) =>
-  page.locator("main h1, main h2").evaluateAll((hs) => hs.map((h) => h.textContent));
+  page.locator("main :is(h1, h2):not(.part *)").evaluateAll((hs) => hs.map((h) => h.textContent));
 
 for (const [route, [title, ...sections]] of Object.entries(GUIDES)) {
   test(`${route} reads with JavaScript off: its title, then every section in order`, async ({
@@ -74,9 +74,12 @@ test("/agents: the steps, the requests with their scopes, and every fragment's w
   await expect(main.locator(".guide-mini li")).toHaveText(
     ["Claude Desktop", "Claude Code", "Cursor", "VS Code"].map((n) => `${n[0]}${n}Copy Setup`),
   );
-  await expect(main.locator(".consent-plate")).toContainText(
-    "See items, collections, tags and boards",
-  );
+  // The app's own request, with its own words: the three levels a person chooses from.
+  await expect(main.locator(".consent-plate .sq-pairing-level")).toHaveText([
+    /^Read/,
+    /^Add/,
+    /^Organize/,
+  ]);
   await expect(main.locator(".guide-row-tall")).toHaveText(
     "Allow agentsOff disconnects every app at once",
   );
@@ -88,6 +91,27 @@ test("/agents: the steps, the requests with their scopes, and every fragment's w
   await expect(page.getByText("Squurl also has a command line,")).toHaveText(
     "Squurl also has a command line, squurl, for Terminal and scripts: search, add, tag, find similar, find by color and undo. It pairs like any other app, and its changes appear in Activity too.",
   );
+});
+
+test("what lies on a guide's plate lies on it whole, at every width", async ({ page }) => {
+  for (const width of [320, 390, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const route of ["/agents", "/iphone", "/privacy"]) {
+      await page.goto(route);
+      const cut = await page.locator(".guide-frag").evaluateAll((plates) =>
+        plates.flatMap((plate) => {
+          const { left, right } = plate.getBoundingClientRect();
+          return [...plate.querySelectorAll(".sq-pairing, .sq-pairing *, li, .code-line, button")]
+            .filter((e) => {
+              const box = e.getBoundingClientRect();
+              return box.width > 1 && (box.left < left + 12 || box.right > right - 12);
+            })
+            .map((e) => e.className || e.tagName);
+        }),
+      );
+      expect(cut, `${route} at ${width}`).toEqual([]);
+    }
+  }
 });
 
 test("/agents: Copy copies the command line once and reads Copied for 2 seconds", async ({
@@ -190,25 +214,34 @@ test("/privacy: the Chrome extension sees a page only when it is used", async ({
   );
 });
 
-for (const width of [1440, 390]) {
-  test(`at ${width}, a guide's last section sits as far above the footer as the home's`, async ({
-    browser,
-  }) => {
-    const context = await browser.newContext({ viewport: { width, height: 900 } });
+test("on a page shorter than its window the footer stands at the window's foot", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 1100 });
+  for (const route of ["/changes", "/guides", "/no-such-page"]) {
+    await page.goto(route);
+    const foot = await page.locator("footer").evaluate((e) => e.getBoundingClientRect().bottom);
+    expect(foot, route).toBeCloseTo(1100, 0);
+    expect(await page.evaluate(() => document.documentElement.scrollHeight), route).toBe(1100);
+  }
+});
+
+for (const [width, space] of [
+  [1440, 96],
+  [390, 64],
+] as const) {
+  test(`at ${width}, every short page ends the same way above the footer`, async ({ browser }) => {
+    // A window shorter than any of them.
+    const context = await browser.newContext({ viewport: { width, height: 400 } });
     const page = await context.newPage();
-    const space = (end: string) =>
-      page.evaluate((sel) => {
-        const last = document.querySelector(sel) as HTMLElement;
-        const pad = Number.parseFloat(getComputedStyle(last).paddingBottom);
-        const footer = document.querySelector(".site-footer")?.getBoundingClientRect().top ?? 0;
-        return footer - (last.getBoundingClientRect().bottom - pad);
-      }, end);
-    await page.goto("/");
-    const home = await space(".close-inner");
-    expect(home).toBe(width > 767 ? 120 : 72);
-    for (const route of ["/agents", "/iphone", "/privacy"]) {
+    for (const route of ["/agents", "/iphone", "/privacy", "/guides", "/download", "/changes"]) {
       await page.goto(route);
-      expect(await space(".guide > .guide-sec:last-child"), route).toBe(home);
+      const left = await page.evaluate(() => {
+        const last = document.querySelector("main > .doc")?.lastElementChild as HTMLElement;
+        const foot = document.querySelector("footer") as HTMLElement;
+        return foot.getBoundingClientRect().top - last.getBoundingClientRect().bottom;
+      });
+      expect(Math.round(left), route).toBe(space);
     }
     await context.close();
   });
@@ -230,7 +263,10 @@ test("/privacy: what this site promises holds: no cookie, no other origin, only 
     const scripts = await page
       .locator("script")
       .evaluateAll((s) => s.map((e) => e.getAttribute("src")));
-    for (const src of scripts) expect(src, route).toMatch(/^\/assets\/shell-[\w-]+\.js$/);
+    for (const src of scripts)
+      expect(src, route).toMatch(
+        route === "/" ? /^\/assets\/(shell|index)-[\w-]+\.js$/ : /^\/assets\/shell-[\w-]+\.js$/,
+      );
   }
   expect(await context.cookies()).toEqual([]);
   const origin = new URL(baseURL ?? "").origin;
@@ -238,17 +274,21 @@ test("/privacy: what this site promises holds: no cookie, no other origin, only 
   await context.close();
 });
 
-// New baselines (macOS Chromium only, as the home's).
+// Baselines (macOS Chromium only, as the home's).
 for (const [name, url, width, scheme] of [
   ["agents-1440-light", "/agents", 1440, "light"],
   ["agents-1440-dark", "/agents", 1440, "dark"],
   ["agents-390-light", "/agents", 390, "light"],
   ["agents-390-dark", "/agents", 390, "dark"],
   ["iphone-1440-light", "/iphone", 1440, "light"],
+  ["iphone-1440-dark", "/iphone", 1440, "dark"],
   ["iphone-390-light", "/iphone", 390, "light"],
   ["iphone-shortcut-1440-light", `${FIXTURE}/iphone`, 1440, "light"],
   ["privacy-1440-light", "/privacy", 1440, "light"],
+  ["privacy-1440-dark", "/privacy", 1440, "dark"],
   ["privacy-390-light", "/privacy", 390, "light"],
+  ["guides-1440-light", "/guides", 1440, "light"],
+  ["guides-1440-dark", "/guides", 1440, "dark"],
 ] as const) {
   test(`guide picture of ${name}`, async ({ browser, browserName }) => {
     test.skip(process.platform !== "darwin" || browserName !== "chromium", "macOS Chromium only");
@@ -259,9 +299,6 @@ for (const [name, url, width, scheme] of [
     });
     const page = await context.newPage();
     await page.goto(url);
-    await page.evaluate((s) => {
-      document.documentElement.dataset.scheme = s;
-    }, scheme);
     await expect(page).toHaveScreenshot(`${name}.png`, {
       fullPage: true,
     });
@@ -307,13 +344,9 @@ test("/guides answers without JavaScript, lists the three guides in order and en
   await context.close();
 });
 
-test("the two sentences write the shortcut in lowercase", async ({ page }) => {
+test("the shortcut is written in lowercase", async ({ page }) => {
   await page.goto("/privacy");
   await expect(page.locator("main")).toContainText(
     "Items from the shortcut travel through your own iCloud Drive, from your iPhone to your Mac.",
-  );
-  await page.goto("/");
-  await expect(page.locator("main")).toContainText(
-    "Share a picture or link to the Squurl shortcut. It arrives in your Inbox through your iCloud Drive.",
   );
 });

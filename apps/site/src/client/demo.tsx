@@ -5,7 +5,7 @@
 import "@squurl/app/styles.css";
 import "./demo.css";
 import { App } from "@squurl/app";
-import { sampleHost } from "@squurl/app/sample";
+import { memoryPreferences, sampleHost } from "@squurl/app/sample";
 import { openSampleCore } from "@squurl/core-mock/sample";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
@@ -34,11 +34,6 @@ function announceWhenSettled(): void {
   };
   requestAnimationFrame(check);
 }
-
-// The framing page fixes the appearance when the site does (site.config.ts); otherwise the app
-// follows the system, as the tokens do with no data-scheme.
-const scheme = new URLSearchParams(location.search).get("scheme");
-if (scheme === "light" || scheme === "dark") document.documentElement.dataset.scheme = scheme;
 
 /** What the app may have open. First, word for word, `MODAL_SELECTOR.surface` from `modalOpen` in
  * @squurl/ui (packages/ui/src/modal.ts: the pairing panel, Settings, the palette, the focused
@@ -77,6 +72,10 @@ if (!root) throw new Error("missing #root");
 
 const samples = openSampleCore();
 const { client, host } = sampleHost(samples.client, { pictureOf: samples.pictureOf });
+
+/** The size its cards start at, for a window smaller than a Mac's: `/demo?cards=small`. */
+const cards = new URLSearchParams(location.search).get("cards");
+if (cards) host.preferences = memoryPreferences({ "grid.cardSize": JSON.stringify(cards) });
 
 createRoot(root).render(
   <StrictMode>

@@ -7,7 +7,7 @@ import { formatSize, type Release } from "../build/release.ts";
 import { CHROME_STORE_URL } from "../site.config.ts";
 import { Layout } from "./chrome.tsx";
 import { FirstOpenSteps } from "./first-open.tsx";
-import { DownloadButton, SendButton } from "./home.tsx";
+import { DownloadButton, NEEDS, SendButton } from "./home.tsx";
 
 /** The saved picture of the steps, made by scripts/stills.ts. */
 export const STEPS_PICTURE = "/first-open/opening-squurl-the-first-time.png";
@@ -19,12 +19,8 @@ function Get({ release }: { release: Release | null }): ReactElement {
   }
   return (
     <div className="doc-row">
-      <span className="for-mac">
-        <DownloadButton href={release.url} />
-      </span>
-      <span className="for-touch">
-        <SendButton />
-      </span>
+      <DownloadButton href={release.url} />
+      <SendButton />
       <p className="small">
         Squurl {release.version} · {formatSize(release.size)} disk image ·{" "}
         <a className="doc-link" href="/changes">
@@ -69,7 +65,7 @@ export function Download({ release }: { release: Release | null }): ReactElement
       <article className="doc doc-download">
         <div className="doc-head doc-head-download">
           <h1 className="doc-h1">Download Squurl</h1>
-          <p className="doc-lede">Free, for macOS 26 or later. Your library stays on your Mac.</p>
+          <p className="doc-lede">{NEEDS} Your library stays on your Mac.</p>
           <Get release={release} />
         </div>
         <section className="doc-block" aria-labelledby="first-open">
@@ -104,7 +100,7 @@ export function Download({ release }: { release: Release | null }): ReactElement
           </p>
           {CHROME_STORE_URL ? (
             <div className="doc-row">
-              <a className="button-secondary" href={CHROME_STORE_URL}>
+              <a className="plain" href={CHROME_STORE_URL}>
                 Add to Chrome
               </a>
               <p className="small">Free · needs Squurl on this Mac</p>

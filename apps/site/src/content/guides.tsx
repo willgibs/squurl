@@ -4,7 +4,6 @@
 import type { ReactElement, ReactNode } from "react";
 import { SHORTCUT_URL } from "../site.config.ts";
 import { Layout } from "./chrome.tsx";
-import { PairingPlate } from "./fragments.tsx";
 import { qrMatrix, qrPath } from "./qr.ts";
 
 /** The one list of guides: each guide below and the page at /guides read it. */
@@ -199,6 +198,19 @@ function ActivitySession(): ReactElement {
   );
 }
 
+function PairingPlate({ html }: { html: string }): ReactElement {
+  return (
+    <div
+      className="consent-plate"
+      role="img"
+      aria-label="Squurl’s question when an app asks to connect"
+    >
+      {/* biome-ignore lint/security/noDangerouslySetInnerHtml: the app's own markup, drawn in the build */}
+      <div inert dangerouslySetInnerHTML={{ __html: html }} />
+    </div>
+  );
+}
+
 const CLI_LINE = "squurl search poster --json";
 const CLI_COLOR_LINE = "squurl search --color 1f6feb";
 
@@ -215,7 +227,8 @@ const ASKS = [
   ["“Tag everything in my Inbox that has hand-drawn lettering as lettering.”", "Needs Organize"],
 ] as const;
 
-export function Agents(): ReactElement {
+/** `pairing` is the app's own request, as it was drawn (build/parts). */
+export function Agents({ pairing }: { pairing: string }): ReactElement {
   return (
     <Guide eyebrow="Agents" guide="agents">
       <Section id="connect" title="Connect an app" fragment={<AppList />}>
@@ -227,18 +240,23 @@ export function Agents(): ReactElement {
           ]}
         />
       </Section>
-      <Section id="ask" title="Things to ask">
+      <Section
+        id="ask"
+        title="Things to ask"
+        fragment={
+          <ul className="guide-asks">
+            {ASKS.map(([ask, scope]) => (
+              <li key={ask} className="guide-ask">
+                {ask}
+                <span>{scope}</span>
+              </li>
+            ))}
+          </ul>
+        }
+      >
         <p className="doc-p">Ask in your own words, in the app you already use.</p>
-        <ul className="guide-asks">
-          {ASKS.map(([ask, scope]) => (
-            <li key={ask} className="guide-ask">
-              {ask}
-              <span>{scope}</span>
-            </li>
-          ))}
-        </ul>
       </Section>
-      <Section id="can" title="What an agent can do" fragment={<PairingPlate />}>
+      <Section id="can" title="What an agent can do" fragment={<PairingPlate html={pairing} />}>
         <p className="doc-p">When an app first connects, you choose how far it goes.</p>
         <List
           items={[
@@ -267,15 +285,15 @@ export function Agents(): ReactElement {
       </Section>
       <Section id="undo" title="Undo what it did" fragment={<ActivitySession />}>
         <p className="doc-p">
-          Settings, then Activity, lists everything agents did, newest first, kept on this Mac for
-          30 days. Undo one change or a whole session, unless the same thing was changed since.
+          Settings, then Activity, lists every change agents made, newest first, kept on this Mac
+          for 30 days. Undo one change or a whole session, unless the same thing was changed since.
         </p>
       </Section>
       <Section
         id="cli"
         title="The command line"
         fragment={
-          <div className="guide-frag">
+          <div className="guide-lines">
             {[CLI_LINE, CLI_COLOR_LINE].map((line) => (
               <div key={line} className="code-line">
                 <code>{line}</code>
@@ -361,7 +379,7 @@ function AddShortcut({ url }: { url: string }): ReactElement {
         <p className="doc-p">Point your iPhone’s camera here to add the shortcut.</p>
       </div>
       <div className="guide-phone">
-        <a className="button-primary send" href={url}>
+        <a className="ink" href={url}>
           Add the Shortcut
         </a>
         <p className="small">Opens the Shortcuts app.</p>

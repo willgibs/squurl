@@ -1,0 +1,1399 @@
+/*
+ * The home page (docs/design/site.md §5 and §6). Everything lines up with one frame, and the app's
+ * parts are shown at their own size. The widths at which something changes are 1199, 1159, 959, 767
+ * and 399, at the end of each section or, for what they share, of the file.
+ */
+@import "./base.css";
+
+main > section + section {
+  margin-top: 92px;
+  padding-top: 88px;
+  border-top: 1px solid var(--line);
+}
+
+.panel,
+.plate,
+.pane {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--panel);
+}
+
+/* The hairline that ends every ground, over whatever lies on it. */
+.panel::after,
+.plate::after,
+.pane::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 0.5px var(--edge);
+  pointer-events: none;
+}
+
+/* Under what lies there, and out of its way. */
+.under {
+  position: absolute;
+  inset: 0;
+}
+
+.ground {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.sub {
+  margin-top: 20px;
+}
+
+.sub + .text {
+  margin-top: 4px;
+}
+
+/* ---- The bar that follows once the first screen has gone ---- */
+
+.follow {
+  position: fixed;
+  z-index: 20;
+  top: 12px;
+  left: 50%;
+  width: min(760px, var(--frame));
+  height: 48px;
+  padding: 0 6px 0 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-radius: 24px;
+  background: var(--bar);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  backdrop-filter: blur(24px) saturate(180%);
+  box-shadow: var(--bar-edge);
+  transform: translate(-50%, -100px);
+  transition: transform 380ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.follow[data-on] {
+  transform: translate(-50%, 0);
+}
+
+/* ---- The first screen ---- */
+
+.hero {
+  padding-top: 142px;
+  text-align: center;
+}
+
+.hero .lede {
+  margin-top: 18px;
+}
+
+.acts {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 28px;
+}
+
+.stage {
+  position: relative;
+  margin-top: 56px;
+  padding: 56px clamp(40px, 4.6vw, 66px);
+  border-radius: var(--panel);
+  overflow: hidden;
+  text-align: left;
+}
+
+.stage .ground {
+  object-position: 50% 0;
+}
+
+/* Under the window, unlike the others: on a phone the window runs out over it. */
+.stage::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 0.5px var(--edge);
+}
+
+.window {
+  position: relative;
+  z-index: 1;
+  height: 700px;
+  border-radius: 16px;
+  overflow: hidden;
+  background: var(--sq-ground);
+  isolation: isolate;
+  box-shadow:
+    0 0 0 0.5px rgba(0, 0, 0, 0.2),
+    0 36px 72px -24px rgba(10, 14, 40, 0.38),
+    0 10px 24px -10px rgba(10, 14, 40, 0.2);
+}
+
+.window::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 0.5px var(--rim);
+  pointer-events: none;
+}
+
+.window:has(.take:focus-visible)::after {
+  box-shadow: inset 0 0 0 2px var(--sq-accent);
+}
+
+.take:focus-visible {
+  outline: none;
+}
+
+.still {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 0 0;
+}
+
+.window iframe {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border: 0;
+  transform-origin: 0 0;
+  opacity: 0;
+  transition: opacity 240ms linear;
+}
+
+.window[data-live] iframe {
+  opacity: 1;
+}
+
+/* A web page has no window controls: these stand where the app leaves room for a Mac's. */
+.lights {
+  position: absolute;
+  z-index: 1;
+  left: 24px;
+  top: 28px;
+  display: flex;
+  gap: 8px;
+  pointer-events: none;
+  zoom: var(--zoom, 1);
+}
+
+.lights i {
+  width: 12px;
+  height: 12px;
+  border-radius: 6px;
+  background: var(--sq-ref-traffic-close);
+  box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.14);
+}
+
+.lights i:nth-child(2) {
+  background: var(--sq-ref-traffic-min);
+}
+
+.lights i:nth-child(3) {
+  background: var(--sq-ref-traffic-zoom);
+}
+
+.take {
+  position: absolute;
+  z-index: 3;
+  inset: 0;
+  width: 100%;
+  cursor: default;
+}
+
+.window[data-yours] .take {
+  display: none;
+}
+
+.hand {
+  position: absolute;
+  z-index: 2;
+  left: 0;
+  top: 0;
+  width: 19px;
+  height: 24px;
+  opacity: 0;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.3));
+  transition: opacity 200ms;
+  pointer-events: none;
+}
+
+.window[data-playing] .hand {
+  opacity: 1;
+}
+
+.hero .note {
+  margin-top: 18px;
+}
+
+/* ---- Finding ---- */
+
+.find .panel {
+  --side: clamp(48px, 48px + (100vw - 1200px) * 0.184, 92px);
+  height: 480px;
+  margin-top: 36px;
+}
+
+/* Satin in the color looked for: its light and dark over that color, and its shine on top. */
+.satin {
+  position: absolute;
+  inset: 0;
+  isolation: isolate;
+  background-color: var(--tint);
+  transition: background-color 700ms linear;
+}
+
+.silk,
+.glow {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.silk {
+  mix-blend-mode: luminosity;
+}
+
+.asks {
+  position: absolute;
+  left: var(--side);
+  top: 108px;
+  width: 420px;
+  transition: transform 560ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+/* The tallest card ends level with the sheet. */
+.panel[data-way="like"] .asks {
+  transform: translateY(-26px);
+}
+
+.ask {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  justify-items: start;
+}
+
+.ask > .holds,
+.field {
+  width: 100%;
+}
+
+.card {
+  width: 304px;
+  border-radius: 14px;
+  background: var(--glass-card);
+  -webkit-backdrop-filter: blur(30px) saturate(170%);
+  backdrop-filter: blur(30px) saturate(170%);
+  box-shadow:
+    var(--glass-edge),
+    0 18px 40px -16px rgba(0, 20, 14, 0.34),
+    0 3px 8px -3px rgba(0, 20, 14, 0.12);
+}
+
+.shot {
+  position: relative;
+  width: 324px;
+  overflow: hidden;
+}
+
+.shot > img {
+  width: 100%;
+  height: auto;
+}
+
+.shot figcaption {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 10px;
+}
+
+.label {
+  padding: 16px;
+}
+
+.sheet {
+  position: absolute;
+  right: var(--side);
+  top: 44px;
+  bottom: 44px;
+  width: 520px;
+  border-radius: 16px;
+  overflow: hidden;
+  background: var(--glass);
+  -webkit-backdrop-filter: blur(30px) saturate(170%);
+  backdrop-filter: blur(30px) saturate(170%);
+  box-shadow:
+    var(--glass-edge),
+    0 28px 56px -22px rgba(0, 30, 20, 0.42),
+    0 6px 16px -8px rgba(0, 30, 20, 0.18);
+}
+
+.sheet-head {
+  display: flex;
+  justify-content: space-between;
+  padding: 14px 16px 0;
+  color: var(--faint);
+  font: 400 13px / 20px var(--sq-font-ui);
+}
+
+#count {
+  color: var(--ink);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.sheet-grid {
+  position: absolute;
+  inset: 46px 16px 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: start;
+  gap: 10px;
+}
+
+.sheet-column {
+  display: grid;
+  gap: 10px;
+}
+
+.sheet-grid figure {
+  border-radius: 9px;
+  overflow: hidden;
+  box-shadow: var(--sq-card-shadow);
+}
+
+.sheet-grid img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* From here on the script gives each picture its place, so that one that stays glides to it. */
+.sheet-grid[data-placed] {
+  display: block;
+}
+
+.sheet-grid[data-placed] figure {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transition:
+    transform 560ms cubic-bezier(0.32, 0.72, 0, 1),
+    opacity 260ms;
+}
+
+.sheet-grid[data-placed] figure[data-out] {
+  opacity: 0;
+  transition-duration: 560ms, 160ms;
+}
+
+.three {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 24px;
+  margin-top: 24px;
+}
+
+.three button {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding-top: 16px;
+  cursor: default;
+}
+
+.three i {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--track);
+  overflow: hidden;
+}
+
+.three i::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--ink);
+  transform: scaleX(0);
+  transform-origin: 0 50%;
+}
+
+.three button[aria-pressed="true"] i::after {
+  transform: scaleX(1);
+}
+
+/* While the three take turns, the line says how much of this one is left. */
+[data-running] .three button[aria-pressed="true"] i::after {
+  animation: fill var(--turn) linear both;
+}
+
+@keyframes fill {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+.three button[aria-pressed="false"]:hover i {
+  background: var(--faint);
+}
+
+.three b {
+  display: block;
+  font: 600 16px / 24px var(--sq-font-ui);
+}
+
+.three span {
+  display: block;
+  color: var(--soft);
+}
+
+/* ---- Four steps: one picture of dunes, seen through four windows ---- */
+
+.four {
+  --w: calc((var(--frame) - 48px) / 4);
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 36px;
+}
+
+.four .text {
+  max-width: 17.5em;
+}
+
+.pane {
+  height: 332px;
+  border-radius: 16px;
+  isolation: isolate;
+}
+
+.dunes {
+  position: absolute;
+  top: 0;
+  left: calc(var(--at) * (var(--w) + 16px) * -1);
+  width: var(--frame);
+  max-width: none;
+  height: 100%;
+}
+
+.pane .under {
+  z-index: -2;
+}
+
+/* A veil on the sand, under everything else. */
+.pane::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--veil);
+}
+
+.web {
+  position: absolute;
+  left: 24px;
+  top: 24px;
+  width: 168px;
+  border-radius: 4px;
+  overflow: hidden;
+  box-shadow:
+    0 0 0 0.5px rgba(0, 0, 0, 0.14),
+    0 14px 30px -14px rgba(60, 20, 0, 0.4);
+}
+
+.web img,
+.one img {
+  width: 100%;
+  height: auto;
+}
+
+/* Chrome's own menu, as a Mac draws it. */
+.menu {
+  position: absolute;
+  right: 20px;
+  bottom: 24px;
+  width: 214px;
+  padding: 5px;
+  border-radius: 10px;
+  background: var(--menu);
+  -webkit-backdrop-filter: blur(30px) saturate(180%);
+  backdrop-filter: blur(30px) saturate(180%);
+  box-shadow: var(--menu-edge);
+  font: 400 13px / 18px var(--sq-font-ui);
+}
+
+.menu li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 3px 10px;
+  border-radius: 6px;
+}
+
+.menu .rule {
+  height: 1px;
+  margin: 5px 10px;
+  padding: 0;
+  border-radius: 0;
+  background: var(--track);
+}
+
+.menu .on {
+  background: #0a6cff;
+  color: #ffffff;
+}
+
+.sorting {
+  position: absolute;
+  inset: 0;
+}
+
+.count,
+.offer {
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: grid;
+  justify-items: center;
+}
+
+.count {
+  top: 20px;
+}
+
+.offer {
+  bottom: 20px;
+}
+
+.one {
+  position: absolute;
+  left: 50%;
+  top: 76px;
+  translate: -50% 0;
+  width: 138px;
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow:
+    var(--sq-card-shadow),
+    0 18px 36px -16px rgba(60, 20, 0, 0.45);
+}
+
+/* The next one waits behind the first. */
+.sorting.next .one,
+.sorting.next .count,
+.sorting.next .offer {
+  opacity: 0;
+}
+
+.shelves {
+  position: absolute;
+  left: 24px;
+  top: 28px;
+  right: 0;
+  bottom: 0;
+  padding: 14px 0 0 16px;
+  border-radius: 14px 0 0;
+  background: var(--sq-ground);
+  box-shadow:
+    var(--sheet-edge),
+    0 18px 40px -14px rgba(60, 20, 0, 0.4);
+  overflow: hidden;
+}
+
+.shelves p {
+  display: flex;
+  gap: 7px;
+  margin-bottom: 8px;
+  color: var(--faint);
+  font: 400 13px / 18px var(--sq-font-ui);
+  font-variant-numeric: tabular-nums;
+}
+
+.shelves b {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.shelf {
+  display: flex;
+  gap: 8px;
+  height: 88px;
+  margin-bottom: 16px;
+}
+
+.shelf img {
+  flex: none;
+  width: auto;
+  height: 88px;
+  border-radius: 8px;
+  box-shadow: var(--sq-card-shadow);
+}
+
+/* Four pictures that fill a rectangle at any width: the left column is 1.2308 times the right, so
+ * that a 5 by 6 over a 4 by 3 there is as tall as two of 5 by 6 here. */
+.board {
+  position: absolute;
+  left: 24px;
+  right: 24px;
+  top: 50%;
+  translate: 0 -50%;
+  display: grid;
+  grid-template-columns: 1.2308fr 1fr;
+  gap: 8px;
+  padding: 14px;
+  border-radius: 14px;
+  background: var(--sq-ground);
+  box-shadow:
+    var(--sheet-edge),
+    0 18px 40px -14px rgba(60, 20, 0, 0.4);
+}
+
+.board > div {
+  display: grid;
+  gap: 8px;
+}
+
+.board img {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 5 / 6;
+  border-radius: 8px;
+  box-shadow: var(--sq-board-object-shadow);
+  object-fit: cover;
+}
+
+.board .wide {
+  aspect-ratio: 4 / 3;
+}
+
+.placed {
+  position: relative;
+}
+
+.placed::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 1.5px solid var(--sq-accent);
+}
+
+.placed .grip {
+  position: absolute;
+  z-index: 1;
+  width: 8px;
+  height: 8px;
+  border: 1.5px solid var(--sq-accent);
+  border-radius: 2px;
+  background: #ffffff;
+}
+
+.placed .grip:nth-of-type(1) {
+  left: -3.5px;
+  top: -3.5px;
+}
+
+.placed .grip:nth-of-type(2) {
+  right: -3.5px;
+  top: -3.5px;
+}
+
+.placed .grip:nth-of-type(3) {
+  left: -3.5px;
+  bottom: -3.5px;
+}
+
+.placed .grip:nth-of-type(4) {
+  right: -3.5px;
+  bottom: -3.5px;
+}
+
+.tip {
+  position: absolute;
+  width: 17px;
+  height: 21px;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.3));
+  transition: opacity 200ms;
+}
+
+.save .tip {
+  right: 38px;
+  bottom: 50px;
+}
+
+/* ---- A board: the panel is the app's own window, with nothing around it ---- */
+
+.top {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  align-items: last baseline;
+}
+
+.top .text {
+  max-width: 33em;
+  margin-top: -16px;
+}
+
+#table {
+  height: 480px;
+  margin-top: 36px;
+  background: var(--sq-ground);
+}
+
+#table .part {
+  position: absolute;
+  inset: 0;
+  isolation: isolate;
+}
+
+.kept .tip,
+#table .tip {
+  left: 0;
+  top: 0;
+  opacity: 0;
+}
+
+#table .tip {
+  z-index: 3;
+}
+
+/* ---- Agents: two plates, each with one of the app's own parts ---- */
+
+.pairs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 36px;
+}
+
+.pairs .text {
+  max-width: 34em;
+}
+
+.plate {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  place-items: center;
+  height: 520px;
+}
+
+.plate > div {
+  position: relative;
+  max-width: calc(100% - 32px);
+}
+
+/* The list lies on the ground of Settings, which it is part of. */
+.list {
+  width: 520px;
+  padding: 18px 20px 20px;
+  border-radius: 16px;
+  background: var(--sq-ground);
+  box-shadow:
+    var(--sheet-edge),
+    0 24px 60px -20px rgba(20, 20, 30, 0.34),
+    0 6px 16px -8px rgba(20, 20, 30, 0.16);
+}
+
+/* ---- Yours: words alone, in three columns with a hairline between them ---- */
+
+.columns {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-top: 32px;
+}
+
+.columns > div {
+  padding: 2px 40px 4px;
+  border-left: 1px solid var(--line);
+}
+
+.columns > div:first-child {
+  padding-left: 0;
+  border-left: 0;
+}
+
+.columns > div:last-child {
+  padding-right: 0;
+}
+
+.columns .sub {
+  margin: 0;
+}
+
+.columns .text {
+  margin-top: 6px;
+}
+
+/* ---- Questions: a narrow column on the page's middle line ---- */
+
+.asked {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+.answers {
+  margin-top: -12px;
+}
+
+.answers details {
+  border-bottom: 1px solid var(--line);
+}
+
+.answers details:last-child {
+  border-bottom: 0;
+}
+
+.answers summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 17px 0;
+  font: 600 16px / 24px var(--sq-font-ui);
+  letter-spacing: -0.005em;
+  list-style: none;
+  cursor: default;
+}
+
+.answers summary::-webkit-details-marker {
+  display: none;
+}
+
+/* A plus, whose upright goes when the answer is open. */
+.answers summary::after {
+  content: "";
+  flex: none;
+  width: 9px;
+  height: 9px;
+  margin-right: 4px;
+  background:
+    linear-gradient(var(--faint), var(--faint)) 50% 50% / 100% 1.5px no-repeat,
+    linear-gradient(var(--faint), var(--faint)) 50% 50% / 1.5px 100% no-repeat;
+  transform: scale(1.25);
+  transition: background-size 200ms;
+}
+
+.answers details[open] summary::after {
+  background-size:
+    100% 1.5px,
+    1.5px 0;
+}
+
+.answers summary:hover::after {
+  filter: brightness(0.6);
+}
+
+.answers details p {
+  max-width: 36em;
+  margin: -4px 0 20px;
+  color: var(--soft);
+  text-wrap: pretty;
+}
+
+.answers details a {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: var(--faint);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+:root {
+  interpolate-size: allow-keywords;
+}
+
+.answers details::details-content {
+  height: 0;
+  overflow: clip;
+  opacity: 0;
+  transition:
+    height 260ms cubic-bezier(0.32, 0.72, 0, 1),
+    opacity 200ms,
+    content-visibility 260ms allow-discrete;
+}
+
+.answers details[open]::details-content {
+  height: auto;
+  opacity: 1;
+}
+
+/* ---- The end ---- */
+
+.end {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+}
+
+.end .heading {
+  margin-top: 24px;
+}
+
+.end .acts {
+  margin-top: 24px;
+}
+
+.end .note {
+  margin-top: 16px;
+}
+
+/* The library's first pictures, cut by the footer's line as the window's foot cuts them in the app.
+ * The height follows a column's width, so that the line always runs through a picture. */
+.rise {
+  --w: calc((var(--frame) - 64px) / 5);
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 16px;
+  width: 100%;
+  height: calc(var(--w) * 1.2 + 84px);
+  margin-top: 72px;
+  overflow: clip;
+  pointer-events: none;
+}
+
+.rise div {
+  display: grid;
+  gap: 16px;
+  align-content: start;
+  padding-top: var(--step);
+}
+
+.rise img {
+  width: 100%;
+  height: auto;
+  border-radius: var(--sq-radius-card);
+  box-shadow: var(--sq-card-shadow);
+}
+
+/* ---- The app's parts, given a place here instead of in a window ----
+ * What the app says of a part's place and its room is said for its window. Its rules lie in a layer
+ * under these, so here they give way. */
+
+.part .sq-shell-search {
+  width: 420px;
+  max-width: 100%;
+}
+
+.part .sq-shell-colors {
+  position: static;
+  width: 100%;
+  background: none;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.part .sq-swatch-button {
+  cursor: default;
+}
+
+.part .sq-card-source {
+  position: static;
+  width: fit-content;
+  max-width: 100%;
+  opacity: 1;
+}
+
+.part .sq-shell-inspector {
+  position: static;
+  width: 100%;
+  height: auto;
+  padding: 0;
+}
+
+.part .sq-shell-inspector-body {
+  position: static;
+  height: auto;
+  padding: 0;
+  overflow: visible;
+  -webkit-mask: none;
+  mask: none;
+}
+
+.part .sq-shell-inspector-title {
+  height: 30px;
+}
+
+.part :is(.sq-inspector-glass, .sq-shell-details, .sq-inspector-offers) {
+  display: none;
+}
+
+.part .sq-shell-similar {
+  margin-bottom: 0;
+  padding-bottom: 0;
+}
+
+.part :is(.sq-sort-count, .sq-sort-bar) {
+  position: static;
+  width: max-content;
+  margin: 0;
+  padding: 0;
+  transform: none;
+  container-type: normal;
+}
+
+.part .sq-board-controls {
+  animation: none;
+}
+
+.part :is(.sq-board-ground, .sq-board-drag) {
+  display: none;
+}
+
+/* The board is drawn 1,260 wide and stands in the middle of whatever width there is. */
+.part .sq-board-host {
+  right: auto;
+  left: 50%;
+  width: 1260px;
+  margin-left: -630px;
+}
+
+.part .sq-activity {
+  margin: 0;
+}
+
+.part .sq-activity-row[data-near] {
+  background: var(--sq-fill-current);
+}
+
+.part .sq-activity-row[data-near] .sq-activity-undo {
+  opacity: 1;
+}
+
+.part .sq-pairing {
+  position: static;
+  box-sizing: border-box;
+  transform: none;
+}
+
+/* Whole, on two lines if it must. */
+.part .sq-pairing-path {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* On a phone a level's words can take three lines: they keep off the row's edges. */
+.part .sq-pairing-level {
+  box-sizing: border-box;
+  padding-block: 10px;
+}
+
+/* ---- Narrower ---- */
+
+@media (max-width: 1199px) {
+  .find .panel {
+    --side: 36px;
+  }
+
+  .asks {
+    width: min(400px, 46%);
+  }
+
+  .sheet {
+    width: min(520px, 46%);
+  }
+
+  .columns > div {
+    padding-inline: 28px;
+  }
+
+  .rise {
+    --w: calc((var(--frame) - 48px) / 4);
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .rise div:nth-child(n + 5) {
+    display: none;
+  }
+}
+
+/* Two by two, the dunes still running through. */
+@media (max-width: 1159px) {
+  .four {
+    --w: calc((var(--frame) - 16px) / 2);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 40px 16px;
+  }
+
+  .four li:nth-child(3) .dunes {
+    left: 0;
+  }
+
+  .four li:nth-child(4) .dunes {
+    left: calc((var(--w) + 16px) * -1);
+  }
+
+  .web {
+    left: calc(50% - 150px);
+  }
+
+  .menu {
+    right: calc(50% - 150px);
+  }
+
+  .save .tip {
+    right: calc(50% - 132px);
+  }
+
+  .board {
+    left: calc(50% - 128px);
+    right: calc(50% - 128px);
+  }
+}
+
+@media (max-width: 959px) {
+  .find .panel {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    gap: 24px;
+    height: auto;
+    padding: 32px 32px 0;
+  }
+
+  .asks,
+  .sheet {
+    position: relative;
+    inset: auto;
+    width: min(420px, 100%);
+  }
+
+  .asks {
+    height: 316px;
+  }
+
+  .panel[data-way="like"] .asks {
+    transform: none;
+  }
+
+  .sheet {
+    width: min(560px, 100%);
+    height: 330px;
+    border-radius: 16px 16px 0 0;
+  }
+
+  /* The board's last picture is the one in the middle, where there is no room for its row. */
+  .part .sq-board-host {
+    margin-left: -736px;
+  }
+
+  .top,
+  .asked,
+  .pairs {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .top {
+    gap: 10px;
+  }
+
+  .top .text,
+  .answers {
+    margin-top: 0;
+  }
+
+  .pairs {
+    gap: 40px;
+  }
+
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+    margin-top: 28px;
+  }
+
+  .columns > div {
+    padding: 24px 0 0;
+    border-top: 1px solid var(--line);
+    border-left: 0;
+  }
+
+  .columns > div:first-child {
+    padding-top: 0;
+    border-top: 0;
+  }
+
+  .rise {
+    --w: calc((var(--frame) - 32px) / 3);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    height: calc(var(--w) * 1.2 + 68px);
+  }
+
+  .rise div:nth-child(n + 4) {
+    display: none;
+  }
+}
+
+@media (max-width: 767px) {
+  main > section + section {
+    margin-top: 64px;
+    padding-top: 60px;
+  }
+
+  .find .panel,
+  .four,
+  #table,
+  .pairs {
+    margin-top: 32px;
+  }
+
+  .hero {
+    padding-top: 112px;
+  }
+
+  .hero .lede {
+    margin-top: 14px;
+  }
+
+  .acts {
+    flex-wrap: wrap;
+  }
+
+  /* The window runs out of its ground at the right and the foot: what is seen has its own size. */
+  .stage {
+    height: 400px;
+    margin-top: 40px;
+    padding: 28px 0 0 24px;
+  }
+
+  .window {
+    width: 520px;
+    height: 455px;
+    border-radius: 12px 0 0;
+  }
+
+  .lights {
+    display: none;
+  }
+
+  .find .panel {
+    gap: 16px;
+    padding: 20px 16px 0;
+  }
+
+  .asks,
+  .sheet {
+    height: 300px;
+  }
+
+  .sheet-grid {
+    inset: 42px 12px 0;
+  }
+
+  .sheet-head {
+    padding: 12px 12px 0;
+  }
+
+  .card {
+    width: 100%;
+  }
+
+  .three {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+  }
+
+  .four {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 32px;
+  }
+
+  /* Each window looks at a part of the sand two fifths of its width. */
+  .dunes {
+    width: 250%;
+  }
+
+  .four li:nth-child(n) .dunes {
+    left: calc(var(--at) * -50%);
+  }
+
+  .four .text,
+  .pairs .text {
+    max-width: none;
+  }
+
+  #table {
+    height: 484px;
+  }
+
+  .plate {
+    height: auto;
+    padding: 16px 0;
+  }
+
+  .list {
+    padding: 12px 12px 14px;
+  }
+
+  .rise {
+    --w: calc((var(--frame) - 12px) / 2);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    height: calc(var(--w) * 1.2 + 44px);
+    margin-top: 56px;
+  }
+
+  .rise div {
+    gap: 12px;
+    padding-top: calc(var(--step) * 0.7);
+  }
+
+  .rise div:nth-child(n + 3) {
+    display: none;
+  }
+
+  .part .sq-board-controls {
+    zoom: 0.86;
+  }
+
+  /* A finger has no pointer to rest on a row, so its Undo makes room for the words. */
+  .part .sq-activity-row:not([data-near]) .sq-activity-undo {
+    display: none;
+  }
+
+  .part .sq-activity-row {
+    padding-left: 14px;
+  }
+
+  .part .sq-activity-time {
+    min-width: 52px;
+  }
+
+  .part .sq-activity-words,
+  .part .sq-activity-who .sq-agents-sub {
+    white-space: normal;
+  }
+}
+
+@media (max-width: 400px) {
+  .part .sq-board-controls {
+    zoom: 0.8;
+  }
+}
+
+/* No room for the board's three groups of controls: how near it is seen is the least of them. */
+@media (max-width: 350px) {
+  .part .sq-board-zoom {
+    display: none;
+  }
+}

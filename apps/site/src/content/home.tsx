@@ -1,23 +1,27 @@
-// The home page (docs/design/site.md): five chapters, their words and fragments saying what 1.0 is.
-import type { ReactElement, ReactNode } from "react";
-import { CHROME_EXTENSION_HREF, Layout } from "./chrome.tsx";
-import {
-  AgentsFragment,
-  ArtCard,
-  CollectFragment,
-  FindFragment,
-  OrganizeFragment,
-  PrivacyFragment,
-} from "./fragments.tsx";
-import { AppIcon, DownloadGlyph } from "./icons.tsx";
-import { PHONE_CARDS } from "./samples.ts";
+// The home page (docs/design/site.md). Its own words are here; every part of the app in it, and
+// every picture, name and count, comes from the app and its sample library (build/parts).
+import type { CSSProperties, ReactElement, ReactNode } from "react";
+import type { Parts, Picture } from "../build/parts/parts.tsx";
+import type { Release } from "../build/release.ts";
+import { Layout, Ways } from "./chrome.tsx";
+import { AppIcon, DownloadGlyph, Pointer } from "./icons.tsx";
+import samples from "./samples.json" with { type: "json" };
 
-export const HEADLINE = "Keep every design reference in one place, on your Mac.";
+export const HEADLINE = "Keep what catches your eye.";
+/** What Squurl needs, wherever the site says it. */
+export const NEEDS = "Free, for Macs with Apple silicon and macOS 26 or later.";
+/** So many answers of one search fill the sheet beside it at any width, and no more are named. */
+const SHOWN = 14;
+
+/** Under each of the home's buttons; while there is nothing to download it says that first. */
+function Terms({ release }: { release: Release | null }): string {
+  return release ? NEEDS : `Not out yet. ${NEEDS}`;
+}
 
 /** The home's button leads to the download page; the download page's to the disk image. */
 export function DownloadButton({ href = "/download" }: { href?: string }): ReactElement {
   return (
-    <a className="button-primary" href={href}>
+    <a className="ink for-mac" href={href}>
       <DownloadGlyph />
       Download for Mac
     </a>
@@ -27,177 +31,583 @@ export function DownloadButton({ href = "/download" }: { href?: string }): React
 /** Not a Mac (a phone, or a touch screen at any width): the page offers to travel to one. */
 export function SendButton(): ReactElement {
   return (
-    <button className="button-primary send" type="button" data-share>
+    <button className="ink for-touch" type="button" data-share>
       Send This Page to Your Mac
     </button>
   );
 }
 
-function Hero(): ReactElement {
+const vars = (values: Record<`--${string}`, string>): CSSProperties => values as CSSProperties;
+
+/** A part of the app, as it was drawn. Our own components' output, at build time. */
+function Part({ html }: { html: string }): ReactElement {
+  // biome-ignore lint/security/noDangerouslySetInnerHtml: the app's own markup, drawn in the build
+  return <div className="holds" dangerouslySetInnerHTML={{ __html: html }} />;
+}
+
+/** A sample picture, small (320 px wide) or as a card has it (640 px). */
+function Saved({
+  picture: { file, ratio },
+  size = "small",
+  className,
+  style,
+}: {
+  picture: Pick<Picture, "file" | "ratio">;
+  size?: "small" | "grid";
+  className?: string;
+  style?: CSSProperties;
+}): ReactElement {
+  const width = size === "small" ? 320 : 640;
   return (
-    <section className="hero" aria-labelledby="hero-title">
-      <div className="hero-text">
-        <h1 id="hero-title" className="hero-title">
-          {HEADLINE}
-        </h1>
-        <p className="hero-lede">
-          Save images, videos and links. Find them again by word, color or likeness.
-          <span className="not-phone"> Free, private, and all on your Mac.</span>
+    <img
+      className={className}
+      style={style}
+      src={`/samples/${size}/${file}.webp`}
+      width={width}
+      height={Math.round(width * ratio)}
+      alt=""
+      loading="lazy"
+      decoding="async"
+    />
+  );
+}
+
+/** What a panel lies on, by day and by night. The page's first is fetched at once. */
+function Ground({
+  name,
+  className = "ground",
+  first = false,
+}: {
+  name: string;
+  className?: string;
+  first?: boolean;
+}): ReactElement {
+  return (
+    <picture className="under">
+      <source media="(prefers-color-scheme: dark)" srcSet={`/grounds/${name}-night.webp`} />
+      <img
+        className={className}
+        src={`/grounds/${name}.webp`}
+        alt=""
+        loading={first ? undefined : "lazy"}
+        decoding="async"
+      />
+    </picture>
+  );
+}
+
+function Hero({ release }: { release: Release | null }): ReactElement {
+  const still = (name: string) => `/still/${name}.webp 1x, /still/${name}-2x.webp 2x`;
+  return (
+    <section className="hero">
+      <h1 className="title">{HEADLINE}</h1>
+      <p className="lede">
+        Save pictures, videos and links from anywhere, and find them again by color, word or
+        likeness.
+      </p>
+      <p className="acts">
+        <DownloadButton />
+        <button className="plain for-mac scripted" type="button" id="try">
+          Try It Here
+        </button>
+        <SendButton />
+      </p>
+      <div className="stage">
+        <Ground name="pearl" first />
+        <div className="window" id="live" data-demo="/demo?cards=small">
+          <picture>
+            <source
+              media="(max-width: 767px) and (prefers-color-scheme: dark)"
+              srcSet="/still/phone-dark.webp"
+            />
+            <source media="(max-width: 767px)" srcSet="/still/phone-light.webp" />
+            <source media="(prefers-color-scheme: dark)" srcSet={still("mac-dark")} />
+            <img
+              className="still"
+              src="/still/mac-light.webp"
+              srcSet={still("mac-light")}
+              alt="Squurl with a sample library of saved pictures"
+              fetchPriority="high"
+            />
+          </picture>
+          <span className="lights" aria-hidden="true">
+            <i />
+            <i />
+            <i />
+          </span>
+          <Pointer className="hand" />
+          <button
+            className="take scripted"
+            type="button"
+            aria-label="Use the app. Press Escape inside it to leave."
+          />
+        </div>
+      </div>
+      <p className="note">
+        <Terms release={release} />
+        <span className="for-mac scripted">
+          {" "}
+          The app above is live, with a sample library in it.
+        </span>
+      </p>
+    </section>
+  );
+}
+
+const WAYS = [
+  { way: "color", name: "A color", says: "Pick one, and the closest matches come first." },
+  { way: "word", name: "A word", says: "In a title, a tag or the picture itself." },
+  { way: "like", name: "Another picture", says: "More Like This finds what looks like it." },
+] as const;
+
+/** The answers' own pictures, set as the script sets them, each under the shortest column. */
+function Answers({ files, ratios }: { files: string[]; ratios: Parts["ratios"] }): ReactElement {
+  const columns = [0, 1, 2].map(() => ({ tall: 0, files: [] as string[] }));
+  for (const file of files) {
+    const at = columns.reduce((a, b) => (b.tall < a.tall ? b : a));
+    at.files.push(file);
+    at.tall += (ratios[file] ?? 1) + 0.06;
+  }
+  return (
+    <div className="sheet-grid" id="grid">
+      {columns.map((column) => (
+        <div key={column.files[0]} className="sheet-column">
+          {column.files.map((file) => (
+            <figure key={file} data-file={file}>
+              <Saved picture={{ file, ratio: ratios[file] ?? 1 }} />
+            </figure>
+          ))}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+const items = (n: number) => `${n} items`;
+
+function Find({ parts }: { parts: Parts }): ReactElement {
+  const { found, ratios } = parts;
+  const answer = (files: string[]) => ({
+    count: items(files.length),
+    files: files.slice(0, SHOWN),
+  });
+  const answers = {
+    color: Object.fromEntries(Object.entries(found.color).map(([c, f]) => [c, answer(f)])),
+    word: answer(found.word),
+    like: answer(found.like),
+  };
+  const first = found.color[found.start] ?? [];
+  const named = new Set([
+    ...Object.values(answers.color).flatMap((a) => a.files),
+    ...answers.word.files,
+    ...answers.like.files,
+  ]);
+  return (
+    <section
+      className="find"
+      id="find"
+      data-start={found.start}
+      data-answers={JSON.stringify(answers)}
+      data-ratios={JSON.stringify(
+        Object.fromEntries([...named].map((f) => [f, Number((ratios[f] ?? 1).toFixed(4))])),
+      )}
+      data-satin={JSON.stringify(samples.satin)}
+    >
+      <h2 className="heading">Find it by whatever you remember.</h2>
+      <div className="panel" id="finder" data-way="color">
+        <div className="satin" id="satin" style={vars({ "--tint": samples.satin.color })}>
+          <Ground name="silk" className="silk" />
+          <Ground name="glow" className="glow" />
+        </div>
+        <div className="asks">
+          <div className="ask" data-ask="color">
+            <div className="field" inert>
+              <Part html={parts.search.color} />
+            </div>
+            <div className="card colors">
+              <Part html={parts.colors} />
+            </div>
+          </div>
+          <div className="ask" data-ask="word" hidden inert>
+            <Part html={parts.search.word} />
+            <figure className="card shot">
+              <Saved picture={parts.readIn} size="grid" />
+              <figcaption>
+                <Part html={parts.caption} />
+              </figcaption>
+            </figure>
+          </div>
+          <div className="ask" data-ask="like" hidden inert>
+            <Part html={parts.search.like} />
+            <div className="card label">
+              <Part html={parts.inspector} />
+            </div>
+          </div>
+        </div>
+        <div className="sheet" aria-hidden="true">
+          <p className="sheet-head">
+            <span id="count">{items(first.length)}</span>
+            <span id="order">Closest color first</span>
+          </p>
+          <Answers files={first.slice(0, SHOWN)} ratios={ratios} />
+        </div>
+      </div>
+      <p className="only-heard" role="status" id="heard" />
+      <ul className="three">
+        {WAYS.map(({ way, name, says }) => (
+          <li key={way}>
+            <button type="button" data-way={way} aria-pressed={way === "color"}>
+              <i />
+              <b>{name}</b>
+              <span>{says}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function Step(props: {
+  /** Which window on the dunes it is, of the four side by side. */
+  at: number;
+  name: string;
+  kind: string;
+  says: string;
+  children: ReactNode;
+}): ReactElement {
+  return (
+    <li>
+      <div className={`pane ${props.kind}`} style={vars({ "--at": String(props.at) })} inert>
+        <Ground name="dunes" className="dunes" />
+        {props.children}
+      </div>
+      <h3 className="sub">{props.name}</h3>
+      <p className="text">{props.says}</p>
+    </li>
+  );
+}
+
+/** Three pictures and the newest, side by side: a tall one over a wide one, and two at the right. */
+function SmallBoard({ parts }: { parts: Parts }): ReactElement {
+  const [tall = "", wide = "", high = ""] = samples.beside;
+  const lying = (file: string, className = "tall") => (
+    <Saved picture={{ file, ratio: parts.ratios[file] ?? 1 }} className={className} />
+  );
+  return (
+    <div className="board">
+      <div>
+        {lying(tall)}
+        {lying(wide, "wide")}
+      </div>
+      <div>
+        {lying(high)}
+        <figure className="placed">
+          <Saved picture={parts.newest} />
+          <i className="grip" />
+          <i className="grip" />
+          <i className="grip" />
+          <i className="grip" />
+        </figure>
+      </div>
+    </div>
+  );
+}
+
+function Steps({ parts }: { parts: Parts }): ReactElement {
+  const { newest, shelves } = parts;
+  const picture = (file: string) => ({ file, ratio: parts.ratios[file] ?? 1 });
+  return (
+    <section className="steps">
+      <h2 className="heading">Save it now. Place it later.</h2>
+      <ol className="four" id="steps">
+        <Step
+          at={0}
+          kind="save"
+          name="Save"
+          says="Right-click a picture in Chrome, or drop or paste it."
+        >
+          <figure className="web">
+            <Saved picture={newest} />
+          </figure>
+          <ul className="menu">
+            <li>Open Image in New Tab</li>
+            <li>Save Image As…</li>
+            <li>Copy Image</li>
+            <li className="rule" />
+            <li className="on">
+              <img src="/app-icon-solid.svg" width={15} height={15} alt="" loading="lazy" />
+              Save Image to Squurl
+            </li>
+            <li className="rule" />
+            <li>Inspect</li>
+          </ul>
+          <Pointer className="tip" />
+        </Step>
+        <Step
+          at={1}
+          kind="sort"
+          name="Sort"
+          says="One at a time, with a collection offered. One key files it."
+        >
+          {parts.steps.map(({ picture: shown, left, bar }, i) => (
+            <div key={shown.file} className={i === 0 ? "sorting" : "sorting next"}>
+              <div className="count">
+                <Part html={left} />
+              </div>
+              <figure className="one">
+                <Saved picture={shown} />
+              </figure>
+              <div className="offer">
+                <Part html={bar} />
+              </div>
+            </div>
+          ))}
+        </Step>
+        <Step
+          at={2}
+          kind="collect"
+          name="Collect"
+          says="Every collection is a shelf, with its pictures shown whole."
+        >
+          <div className="shelves">
+            {shelves.map(({ name, files }, i) => (
+              <div key={name}>
+                <p>
+                  <b>{name}</b>
+                  {/* The newest has just been filed on the first. */}
+                  {i === 0 ? (
+                    <>
+                      <span className="with">{files.length + 1}</span>
+                      <span className="without" hidden>
+                        {files.length}
+                      </span>
+                    </>
+                  ) : (
+                    <span>{files.length}</span>
+                  )}
+                </p>
+                <div className="shelf">
+                  {i === 0 ? <Saved picture={newest} className="new" /> : null}
+                  {files.slice(0, 4).map((file) => (
+                    <Saved key={file} picture={picture(file)} />
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        </Step>
+        <Step
+          at={3}
+          kind="arrange"
+          name="Arrange"
+          says="Put the ones that belong together side by side on a board."
+        >
+          <SmallBoard parts={parts} />
+        </Step>
+      </ol>
+    </section>
+  );
+}
+
+function Boards({ parts }: { parts: Parts }): ReactElement {
+  return (
+    <section className="boards" id="boards">
+      <div className="top">
+        <h2 className="heading">Lay it out on a board.</h2>
+        <p className="text">
+          Put any pictures from the library side by side, then move, resize, crop and layer them.
+          Guides show when an edge or a gap lines up.
         </p>
-        <div className="hero-actions">
-          <span className="for-mac">
-            <DownloadButton />
-          </span>
-          <span className="for-touch">
-            <SendButton />
-          </span>
-          <p className="small">
-            Free · Requires macOS 26 ·{" "}
-            <a className="small-link" href={CHROME_EXTENSION_HREF}>
-              Chrome extension
-            </a>
+      </div>
+      <div
+        className="panel"
+        id="table"
+        role="img"
+        aria-label={`An open board named ${samples.board}. A picture is moved between two others, and guides show that it lines up.`}
+      >
+        <div inert>
+          <Part html={parts.board} />
+          <Pointer className="tip" />
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function Agents({ parts }: { parts: Parts }): ReactElement {
+  return (
+    <section className="agents" id="agents">
+      <h2 className="heading">An agent gets only what you give it.</h2>
+      <div className="pairs">
+        <div>
+          <div
+            className="plate gate"
+            role="img"
+            aria-label="Squurl’s question when an app asks to connect: Read, Add or Organize, then Don’t Allow or Allow."
+          >
+            <Ground name="ridge" />
+            <div inert>
+              <Part html={parts.pairing} />
+            </div>
+          </div>
+          <h3 className="sub">Off until you turn it on</h3>
+          <p className="text">
+            Each app asks by name, and you choose what it may do. None can delete: at most it moves
+            items to the Trash, where they stay for 30 days.
+          </p>
+        </div>
+        <div>
+          <div
+            className="plate kept"
+            id="kept"
+            role="img"
+            aria-label="Squurl’s list of what an agent did, with an undo beside each change."
+          >
+            <Ground name="valley" />
+            <div className="list" inert>
+              <Part html={parts.activity} />
+              <Pointer className="tip" />
+            </div>
+          </div>
+          <h3 className="sub">Every change is listed</h3>
+          <p className="text">
+            Searches and reads are listed too, as counts. Undo one change, or a whole session,
+            unless the same thing was changed since.
           </p>
         </div>
       </div>
-      <div className="stage" data-stage>
-        <div className="frame">
-          {/* The window: a still of the app's first frame (site.css draws it from
-              /still/*.webp), then the live app (src/demo.html), framed by the shell on a wide
-              screen with a fine pointer. The aspect is fixed here, so the swap cannot move
-              anything. */}
-          <div className="window" data-demo="/demo">
-            <span
-              className="poster"
-              role="img"
-              aria-label="Squurl with a sample library of saved images"
-            />
+    </section>
+  );
+}
+
+const YOURS = [
+  {
+    name: "On your Mac",
+    says: "What you save goes into one library in your Pictures folder. Its search, its colors and the words read from pictures are worked out there too.",
+  },
+  {
+    name: "Free",
+    says: "There is no trial, no subscription and no advertising, and nothing that opens only when you pay.",
+  },
+  {
+    name: "No account",
+    says: "There is nothing to sign up for. By itself Squurl asks squurl.com one thing, once a day: whether there is a new version. You can turn that off.",
+  },
+] as const;
+
+function Yours(): ReactElement {
+  return (
+    <section className="yours" id="yours">
+      <h2 className="heading">It is yours, and it stays yours.</h2>
+      <div className="columns">
+        {YOURS.map(({ name, says }) => (
+          <div key={name}>
+            <h3 className="sub">{name}</h3>
+            <p className="text">{says}</p>
           </div>
-        </div>
-        <p className="live-hint" id="live-hint">
-          <span className="live-dot" aria-hidden="true" />
-          <span>
-            <strong>This is the app itself.</strong> Click into it, then scroll, click a card, open
-            one. The pictures are original, and the brands in them are invented.
-          </span>
-        </p>
+        ))}
       </div>
-      <div className="phone-still" role="img" aria-label="Saved images in a Squurl library">
-        {PHONE_CARDS.map((column, i) => (
-          <div key={column[0]?.id} className={i === 0 ? "phone-col" : "phone-col raised"}>
-            {column.map((art) => (
-              <div key={art.id} className="card">
-                <ArtCard art={art} />
-              </div>
+    </section>
+  );
+}
+
+const ASKED: readonly { asks: string; answer: ReactNode }[] = [
+  {
+    asks: "Where are my files?",
+    answer:
+      "In your Pictures folder, in one library that Squurl keeps in order. The files in it are the ones you saved, as they were. Drag them out or show them in Finder whenever you want them somewhere else.",
+  },
+  {
+    asks: "Does it send anything anywhere?",
+    answer:
+      "Not your library. Squurl makes two kinds of request: the daily question about a new version, and a picture or video saved by its address, which it fetches from there.",
+  },
+  {
+    asks: "What can an agent see and do?",
+    answer:
+      "Nothing, until you turn agents on and allow the app. After that it can read, add or organize, whichever you chose. What it reads it may send to its own service, under that service’s terms.",
+  },
+  {
+    asks: "Why does macOS stop it the first time?",
+    answer: (
+      <>
+        Squurl is free and is not registered with Apple, so macOS stops it once. Allowing it takes
+        three steps, and <a href="/download">the download page</a> shows them.
+      </>
+    ),
+  },
+  {
+    asks: "What does it need?",
+    answer:
+      "A Mac with Apple silicon and macOS 26 or later. To save with a right-click, Chrome with Squurl’s extension as well.",
+  },
+  {
+    asks: "Is it really free?",
+    answer: "Yes. It runs on your Mac alone, so there is no server to pay for.",
+  },
+];
+
+function Asked(): ReactElement {
+  return (
+    <section className="asked" id="questions">
+      <h2 className="heading">Questions</h2>
+      <div className="answers">
+        {ASKED.map(({ asks, answer }, i) => (
+          <details key={asks} name="asked" open={i === 0}>
+            <summary>{asks}</summary>
+            <p>{answer}</p>
+          </details>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function End({ parts, release }: { parts: Parts; release: Release | null }): ReactElement {
+  return (
+    <section className="end">
+      <AppIcon size={88} />
+      <h2 className="heading">Start with one picture.</h2>
+      <p className="acts">
+        <DownloadButton />
+        <SendButton />
+      </p>
+      <p className="note">
+        <Terms release={release} />
+      </p>
+      <div className="rise" id="rise" aria-hidden="true">
+        {parts.rise.map(({ step, pictures }) => (
+          <div key={pictures[0]?.file} style={vars({ "--step": `${step}px` })}>
+            {pictures.map((p) => (
+              <Saved key={p.file} picture={p} size="grid" style={{ background: p.color }} />
             ))}
           </div>
         ))}
       </div>
-      <div className="phone-send">
-        <SendButton />
-        <p className="small">
-          Squurl runs on the Mac. Share this page to it, or come back on your Mac.
-        </p>
-      </div>
     </section>
   );
 }
 
-function Chapter(props: {
-  id: string;
-  eyebrow: string;
-  title: string;
-  text: string;
-  children: ReactNode;
-}): ReactElement {
-  const { id, eyebrow, title, text, children } = props;
+export function Home({ parts, release }: { parts: Parts; release: Release | null }): ReactElement {
   return (
-    <section id={id} className="chapter" aria-labelledby={`${id}-title`}>
-      <div className="chapter-head">
-        <div className="chapter-pin">
-          <p className="eyebrow">{eyebrow}</p>
-          <h2 id={`${id}-title`} className="chapter-title">
-            {title}
-          </h2>
-        </div>
+    <>
+      <div className="follow" id="follow" inert>
+        <Ways home="#top" label="Site, while reading" />
       </div>
-      <div className="chapter-body">
-        <p className="chapter-text">{text}</p>
-        {children}
-      </div>
-    </section>
-  );
-}
-
-function Close(): ReactElement {
-  return (
-    <section id="get" className="close" aria-labelledby="get-title">
-      <div className="close-inner">
-        <AppIcon size={96} />
-        <h2 id="get-title" className="chapter-title">
-          Get Squurl
-        </h2>
-        <p className="close-lede">
-          Free, for Mac. Add the Chrome extension to save from the web in one click.
-        </p>
-        <div className="close-actions">
-          <DownloadButton />
-          <a className="button-secondary" href={CHROME_EXTENSION_HREF}>
-            Add to Chrome
-          </a>
-        </div>
-        <p className="small">Requires macOS 26</p>
-      </div>
-    </section>
-  );
-}
-
-export function Home(): ReactElement {
-  return (
-    <Layout>
-      <Hero />
-      <div id="features" className="chapters">
-        <Chapter
-          id="collect"
-          eyebrow="Collect"
-          title="Save it the moment you see it"
-          text="Drop files on the window or the Dock icon, paste with ⌘V, or right-click an image, a link or a page in Chrome. Squurl can watch a folder, like the one your screenshots go to, and a shortcut saves from your iPhone. What you save while Squurl is closed arrives when you open it."
-        >
-          <CollectFragment />
-        </Chapter>
-        <Chapter
-          id="organize"
-          eyebrow="Organize"
-          title="Sort it when you are ready"
-          text="Collections keep things in order, and one can sit inside another. Tags cross the lines between them. The Inbox holds what you have not sorted yet, and Hidden and Trash keep things out of the way, with Undo."
-        >
-          <OrganizeFragment />
-        </Chapter>
-        <Chapter
-          id="find"
-          eyebrow="Find"
-          title="Find it by what it looks like"
-          text="Search by words, including the words inside pictures. Search by color. Start from any item and ask for more like it. Narrow a search by kind, tag, collection or when it was added. All of it is worked out on your Mac."
-        >
-          <FindFragment />
-        </Chapter>
-        <Chapter
-          id="agents"
-          eyebrow="Agents"
-          title="Let your AI agent help, on your terms"
-          text="MCP is built in, so the agent you already use can search your library, add to it and organize it. It only happens if you say so."
-        >
-          <AgentsFragment />
-        </Chapter>
-        <Chapter
-          id="privacy"
-          eyebrow="Privacy"
-          title="Your library stays on your Mac"
-          text="There is nothing to sign up for and nothing to pay. Your library, its search and its color index live on your Mac. On its own, Squurl only looks for an update once a day and downloads it, and you can turn that off."
-        >
-          <PrivacyFragment />
-        </Chapter>
-      </div>
-      <Close />
-    </Layout>
+      <Layout
+        home="#top"
+        note="The pictures are a sample library made for Squurl. The brands in them are invented."
+      >
+        <Hero release={release} />
+        <Find parts={parts} />
+        <Steps parts={parts} />
+        <Boards parts={parts} />
+        <Agents parts={parts} />
+        <Yours />
+        <Asked />
+        <End parts={parts} release={release} />
+      </Layout>
+    </>
   );
 }

@@ -9,13 +9,15 @@ squurl.com: static files on Cloudflare Workers static assets. Decision: `docs/ad
 ## Layout
 
 - `src/*.html`: one tiny template per page (`index`, `privacy`, `agents`, `iphone`, `guides`, `download`, `changes`, `404`), plus `demo.html`.
-- `src/content/`: the pages as React, rendered to HTML at build time (`pages.tsx`, `home.tsx`, `chrome.tsx`, `fragments.tsx`, `icons.tsx`). Nothing here ships as script. The design is in `docs/design/site.md`.
-- `src/site.config.ts`: the appearance (always light, or follow the system) and the footer credit.
+- `src/content/`: the pages as React, rendered to HTML at build time (`pages.tsx`, `home.tsx`, `chrome.tsx`, `guides.tsx`, `icons.tsx`). Nothing here ships as script. The design is in `docs/design/site.md`.
+- `src/build/`: the prerender plugin and the `_headers` reader. `parts/` draws the app's own components, over the sample library and the mock core, for the home page and `/agents` (in a thread with a document made by linkedom); `page-styles.ts` turns their inline styles into classes and keeps only the app's rules they use.
+- `src/site.config.ts`: the addresses of the store listing and the iPhone Shortcut.
 - `release/release.json` and `release/changes.json` (at the repository's root, not here): the release facts behind `/download` (`null` until the first release) and the versions `/changes` lists, from the released one down (none before the first release). `src/build/release.ts` checks both with Zod at build time.
 - `src/static/first-open/`: the picture behind "Save these steps as a picture" on `/download`, made by `scripts/stills.ts` (`node scripts/stills.ts steps` after a build).
-- `src/static/still/`: the hero still, the app's first frame, made by `scripts/stills.ts` (Playwright's Chromium only); rerun it after a build when the app's first frame changes.
-- `src/client/`: what runs in the browser. `shell.ts` (every content page, budget 5 KB gzipped), `site.css`, and the demo page (`demo.tsx`, `demo.css`), whose library and worker are `@squurl/core-mock/sample`.
-- `src/build/`: the prerender plugin and the `_headers` reader.
+- `src/static/still/`: the stills under the live app, its first frame for a Mac and for a phone, made by `scripts/stills.ts` (Playwright's Chromium only; `node scripts/stills.ts hero` after a build); rerun it when the app's first frame changes.
+- `src/static/grounds/`: what the home page's panels lie on, made by `scripts/grounds.sh` from three pictures of the sample library's own folder.
+- `src/static/samples/`: the sample library's pictures in three sizes, made by `just samples` (`brand/samples/README.md`).
+- `src/client/`: what runs in the browser. `shell.ts` (every content page, budget 5 KB gzipped), `home/` (the home page's own script: the live app, the search and the scenes), `base.css` with `home.css` or `pages.css`, `parts.css` (the app's rules, cut down in the build), and the demo page (`demo.tsx`, `demo.css`), whose library and worker are `@squurl/core-mock/sample`. `/demo?cards=small` opens it with small cards.
 - `src/static/_headers`: response headers, copied to `dist/`.
 - `scripts/serve.ts`: local static server that imitates Cloudflare's routing and `_headers`. `scripts/measure.ts`: LCP, CLS and script sizes.
 - `tests/`: Playwright, Chromium and WebKit, against `dist/`.
@@ -31,7 +33,3 @@ Three environment variables build the site as it will be, for tests only (Playwr
 - `just site-dev`: development server (pages render on request).
 - `just site-build`: `dist/`.
 - `just site-test`: build, then the Playwright tests and the measurement script. The tests run through `scripts/e2e.sh`, which stops every server they started however the run ends, and stops a server an earlier run left.
-
-## Stand-ins
-
-What the design does not settle yet (the menu panel, the hint's wording, the footer credit) is marked `STAND-IN` in the code.
