@@ -1,5 +1,6 @@
 // How words on a board look, in the bar: while they are typed, and when texts are chosen.
 
+import type { BoardTextPatch } from "@squurl/api/types";
 import type { BoardDoc, BoardViewState } from "@squurl/canvas";
 import { FACES } from "@squurl/canvas";
 import type { ItemRecords } from "@squurl/data";
@@ -28,6 +29,12 @@ export function BarWords(p: {
   const aligned = TEXT_ALIGN_ROWS.find(([id]) => id === align);
   const bold = words.bold && !mixed.includes("bold");
   const color = is("color");
+  // Colors can be tried one after another on words that are chosen. While words are typed the
+  // choice goes with the first, as the menus do, and the typing goes on.
+  const pick = (patch: BoardTextPatch) => {
+    view.style(patch);
+    if (view.state.editing) bar.menu("words-color").onOpenChange(false);
+  };
   const inks = mixed.includes("color") || mixed.includes("muted");
   return (
     <>
@@ -161,10 +168,10 @@ export function BarWords(p: {
           doc={doc}
           records={records}
           value={color}
-          onPick={(hex) => view.style({ color: hex })}
+          onPick={(hex) => pick({ color: hex })}
           ink={{
             now: inks || color ? null : words.muted ? "gray" : "plain",
-            onPick: (ink) => view.style({ color: null, muted: ink === "gray" }),
+            onPick: (ink) => pick({ color: null, muted: ink === "gray" }),
           }}
           finalFocus={() => view.keysAt}
         />

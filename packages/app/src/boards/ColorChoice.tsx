@@ -70,6 +70,7 @@ export function ColorChoice(p: ColorChoiceProps): ReactElement {
       align="center"
       sideOffset={14}
       className="sq-board-colors"
+      data-board-keep=""
       finalFocus={p.finalFocus}
     >
       {ink ? (

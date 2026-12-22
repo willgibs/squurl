@@ -20,6 +20,8 @@ export class WordsEditor {
   readonly #host: WordsHost;
   readonly #hidden: string | null;
   #over = false;
+  /** Where the caret was, or what was selected, when the focus last left. */
+  #caret: Range | null = null;
   /** A key at the limit is spoken of once, not for as long as it is held. */
   #told = false;
 
@@ -38,6 +40,7 @@ export class WordsEditor {
     el.addEventListener("input", this.#onInput);
     el.addEventListener("keydown", this.#onKey);
     el.addEventListener("blur", this.#onBlur);
+    el.addEventListener("focus", this.#onFocus);
     el.focus({ preventScroll: true });
     this.selectAll();
   }
@@ -68,6 +71,7 @@ export class WordsEditor {
     el.removeEventListener("input", this.#onInput);
     el.removeEventListener("keydown", this.#onKey);
     el.removeEventListener("blur", this.#onBlur);
+    el.removeEventListener("focus", this.#onFocus);
     for (const name of [
       "contenteditable",
       "role",
@@ -115,8 +119,21 @@ export class WordsEditor {
     }
   };
 
+  /** Back from a menu or the colors: WebKit would put the caret before the first word. */
+  #onFocus = (): void => {
+    const [caret, s] = [this.#caret, window.getSelection()];
+    this.#caret = null;
+    if (!caret || !s || !this.el.contains(caret.startContainer)) return;
+    s.removeAllRanges();
+    s.addRange(caret);
+  };
+
   #onBlur = (e: FocusEvent): void => {
     if (this.#over) return;
+    const s = window.getSelection();
+    const now = s?.rangeCount ? s.getRangeAt(0) : null;
+    // A popup that took the focus may have taken the selection with it: then the last one counts.
+    if (now && this.el.contains(now.startContainer)) this.#caret = now.cloneRange();
     // The board's own controls (the type bar) act on the words without ending them.
     const to = e.relatedTarget as Element | null;
     if (to?.closest?.("[data-board-keep]") || pressedKeep) return;

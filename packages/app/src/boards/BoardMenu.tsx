@@ -48,6 +48,7 @@ export function BoardMenu(p: {
         <MenuContent
           anchor={{ getBoundingClientRect: () => new DOMRect(at.x, at.y, 0, 0) }}
           label={selection.size > 0 ? "Selection" : "Board"}
+          data-board-keep=""
           finalFocus={() => {
             const gone = away.current;
             away.current = false;

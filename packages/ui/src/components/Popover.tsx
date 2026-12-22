@@ -29,6 +29,8 @@ export interface PopoverContentProps {
   anchor?: ComponentProps<typeof BasePopover.Positioner>["anchor"];
   /** Where focus goes when the popover closes; by default its trigger. */
   finalFocus?: ComponentProps<typeof BasePopover.Popup>["finalFocus"];
+  /** Marks for whoever looks for the popover in the page, on its popup. */
+  [mark: `data-${string}`]: string | undefined;
 }
 
 /**
@@ -44,6 +46,7 @@ export function PopoverContent({
   className,
   anchor,
   finalFocus,
+  ...marks
 }: PopoverContentProps): ReactElement {
   const layer = usePopupLayerClass();
   return (
@@ -56,6 +59,7 @@ export function PopoverContent({
         {...(anchor ? { anchor } : {})}
       >
         <BasePopover.Popup
+          {...marks}
           className={cx("sq-glass sq-popover", className)}
           data-material="overlay"
           {...(finalFocus !== undefined ? { finalFocus } : {})}

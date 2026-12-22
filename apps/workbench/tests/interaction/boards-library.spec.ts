@@ -487,7 +487,7 @@ test("more than the board can hold is refused whole, with the number that fits, 
   expect(await nodes(page)).toHaveLength(before.length);
 });
 
-test("pasted, a picture lands in the middle of what is seen, an address as its link and words as words", async ({
+test("pasted, a picture lands in a free place in view, an address as its link and words as words", async ({
   page,
 }) => {
   await open(page, "open");
@@ -495,8 +495,11 @@ test("pasted, a picture lands in the middle of what is seen, an address as its l
   await bring(page, { pictures: [BLUE] }, "paste");
   await expect.poll(async () => (await nodes(page)).length).toBe(before.length + 1);
   const picture = (await nodes(page)).at(-1) as BoardNode;
-  const box = await board(page).locator(`[data-node-id="${picture.id}"]`).boundingBox();
-  expect((box?.x ?? 0) + (box?.width ?? 0) / 2).toBeCloseTo(640, -1);
+  for (const n of before) expect(overlap(picture, n)).toBe(false);
+  await still(page);
+  await expect(board(page).locator(`[data-node-id="${picture.id}"]`)).toBeInViewport({
+    ratio: 0.99,
+  });
   expect(picture.w / picture.h).toBeCloseTo(0.5, 2);
   await forget(page);
   await bring(page, { text: "https://example.com/type" }, "paste");
@@ -510,7 +513,10 @@ test("pasted, a picture lands in the middle of what is seen, an address as its l
   await forget(page);
   await bring(page, { text: "  Quiet type,\nloud color  " }, "paste");
   await expect.poll(async () => (await nodes(page)).length).toBe(before.length + 3);
-  expect((await nodes(page)).at(-1)?.text?.text).toBe("Quiet type,\nloud color");
+  const all = await nodes(page);
+  const text = all.at(-1) as BoardNode;
+  expect(text.text?.text).toBe("Quiet type,\nloud color");
+  for (const n of all.slice(0, -1)) expect(overlap(text, n)).toBe(false);
   expect(await sent(page)).toEqual(["boards.applyOps"]);
   // In the panel's search a paste is the field's own.
   await openPanel(page);

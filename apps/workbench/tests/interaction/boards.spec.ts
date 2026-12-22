@@ -12,7 +12,7 @@ const card = (page: Page, name: string) =>
 const board = (page: Page) => page.locator(".sq-board-page:not([data-leaving])");
 /** The board itself, not the library that may stand beside it. */
 const surface = (page: Page) => board(page).locator(".sq-board-host").getByRole("listbox");
-const bar = (page: Page) => board(page).locator(".sq-board-bar[data-open]");
+const bar = (page: Page) => board(page).locator(".sq-board-bar");
 const nameButton = (page: Page) => board(page).locator(".sq-board-name-button");
 const toast = (page: Page, words: string | RegExp) => page.getByText(words, { exact: true });
 
@@ -302,7 +302,7 @@ test("the bar acts on what is chosen: order, crop, remove, which leaves the libr
   const { nodes } = await inCore(page, "Poster wall");
   const pictures = nodes.filter((n) => n.item);
   const [a, b] = pictures.map((n) => n.id) as [NodeID, NodeID];
-  await expect(bar(page)).toHaveCount(0);
+  await expect(bar(page).getByRole("toolbar", { name: "Tools" })).toBeVisible();
   const pa = await middle(page, a);
   await page.mouse.click(pa.x, pa.y);
   await expect(bar(page)).toContainText("1 selected");

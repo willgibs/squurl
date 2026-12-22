@@ -42,6 +42,8 @@ export interface MenuContentProps {
   finalFocus?: ComponentProps<typeof BaseMenu.Popup>["finalFocus"];
   /** The menu's accessible name, when it has no trigger to take one from. */
   label?: string;
+  /** Marks for whoever looks for the menu in the page, on its popup. */
+  [mark: `data-${string}`]: string | undefined;
 }
 
 /** The keys an event may carry for each key a row can show (its `shortcut`, after modifiers). */
@@ -119,6 +121,7 @@ export function MenuContent({
   anchor,
   finalFocus,
   label,
+  ...marks
 }: MenuContentProps): ReactElement {
   const layer = usePopupLayerClass();
   // On the window, ahead of the page's own keys, from the moment the menu shows: focus moves into
@@ -143,6 +146,7 @@ export function MenuContent({
         {...(anchor ? { anchor, sticky: true } : {})}
       >
         <BaseMenu.Popup
+          {...marks}
           ref={shownKeys}
           className={cx("sq-glass sq-menu", className)}
           data-material="overlay"

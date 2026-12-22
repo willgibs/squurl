@@ -93,6 +93,7 @@ export function BarMenu(p: {
         {...ABOVE}
         align={p.align ?? "center"}
         label={label}
+        data-board-keep=""
         finalFocus={() => bar.view.keysAt}
       >
         {p.children}
