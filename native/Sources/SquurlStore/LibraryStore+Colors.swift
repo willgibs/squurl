@@ -117,11 +117,12 @@ extension LibraryStore {
     /// Every item `filter` admits (its color aside) with a done analysis and its palette: one
     /// statement, the other conditions in SQL, `item_colors` read in item and index order.
     static func paletteItems(_ db: Database, _ filter: ItemFilter) throws -> [PaletteItem] {
-        let (clause, arguments) = whereClause(for: filter)
+        let matching = try matching(db, filter)
         let sql = """
             SELECT i.id, i.width, i.height, i.placeholder, i.added_at, i.view_count, c.hex, c.weight
-            FROM (SELECT id, \(Self.layoutSize), placeholder, added_at, view_count FROM items
-                  WHERE \(clause) AND EXISTS (
+            FROM (SELECT id, \(Self.layoutSize), placeholder, added_at, view_count
+                  FROM \(matching.source)
+                  WHERE \(matching.clause) AND EXISTS (
                       SELECT 1 FROM item_analysis a
                       WHERE a.item_id = items.id AND a.state = 'done')) i
             JOIN item_colors c ON c.item_id = i.id
@@ -130,7 +131,7 @@ extension LibraryStore {
         // Stepped with SQLite's own calls: the hex is read where SQLite holds it, no String
         // per color.
         let statement = try db.makeStatement(sql: sql)
-        try statement.setArguments(arguments)
+        try statement.setArguments(matching.arguments)
         let handle = statement.sqliteStatement
         defer { sqlite3_reset(handle) }
         var items: [PaletteItem] = []

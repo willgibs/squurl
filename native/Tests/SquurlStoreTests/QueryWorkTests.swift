@@ -46,28 +46,22 @@ import Testing
         Work("the unsorted ones", grows: total) {
             _ = try await $0.queryLayout(ItemFilter(scope: .unsorted))
         },
-        Work(
-            "a small collection's items",
-            grows: total.merging(["AS page_rid": "walks the library for its members"]) { a, _ in a }
-        ) {
+        Work("a small collection's items") {
             let page = try await $0.queryLayout(ItemFilter(collections: [Library.small]))
             #expect(page.total == Library.few)
         },
-        Work("a large collection's first page", grows: total) {
-            let page = try await $0.queryLayout(ItemFilter(collections: [Library.large]))
-            #expect(page.total > 400)
-        },
         Work(
-            "a rare tag's items",
-            grows: total.merging(["AS page_rid": "walks the library for its items"]) { a, _ in a }
+            "a large collection's first page",
+            grows: ["AS part CROSS JOIN items": "a total counts every match"]
         ) {
+            let page = try await $0.queryLayout(ItemFilter(collections: [Library.large]))
+            #expect(page.total > LibraryStore.smallPart)
+        },
+        Work("a rare tag's items") {
             let page = try await $0.queryLayout(ItemFilter(tags: [Library.tag]))
             #expect(page.total == Library.few)
         },
-        Work(
-            "the Trash, and the hidden ones",
-            grows: ["AS page_rid": "walks the library for the few that are there"]
-        ) {
+        Work("the Trash, and the hidden ones") {
             let trashed = try await $0.queryLayout(ItemFilter(scope: .trash))
             let hidden = try await $0.queryLayout(ItemFilter(scope: .hidden))
             #expect(trashed.total == Library.few && hidden.total == Library.few)
@@ -158,15 +152,15 @@ import Testing
 
     /// One pass over the small library and one over the large, statement by statement.
     @Test func whatIsAskedOftenCostsTheSameInALargeLibrary() async throws {
-        let small = try await Library(pictures: 1_000)
-        let large = try await Library(pictures: 5_000)
+        let small = try await Library(pictures: 4_000)
+        let large = try await Library(pictures: 12_000)
         for work in Self.works {
             let few = try await small.steps(of: work)
             let many = try await large.steps(of: work)
             var reasons = work.grows
             for (statement, steps) in many.sorted(by: { $0.value > $1.value }) {
                 let sql = statement.sql
-                // Five times the pictures: work that grows with them takes about five times the
+                // Three times the pictures: work that grows with them takes about three times the
                 // steps, and work that does not a few more at most (one level more of a tree).
                 let before = few[statement] ?? 0
                 guard steps > before * 2 + 200 else { continue }
@@ -179,7 +173,7 @@ import Testing
                 let plan = try await large.plan(of: sql)
                 Issue.record(
                     """
-                    \(work.name): \(before) steps with 1,000 pictures, \(steps) with 5,000\
+                    \(work.name): \(before) steps with 4,000 pictures, \(steps) with 12,000\
                     \(statement.holdsWriter ? ", while holding the writer" : "")
                     \(sql)
                     \(plan)
@@ -247,7 +241,7 @@ private final class Library: Sendable {
                     VALUES (:small, 'Small', 0, 0, 0), (:large, 'Large', 0, 0, 0);
                     INSERT INTO collection_items (collection_id, item_id, added_at, rev)
                     SELECT :small, item, at, 0 FROM n WHERE i <= :few
-                    UNION ALL SELECT :large, item, at, 0 FROM n WHERE i % 2 = 0;
+                    UNION ALL SELECT :large, item, at, 0 FROM n WHERE i % 5 > 0;
                     INSERT INTO tags (id, name, created_at, rev) VALUES (:tag, 'rare', 0, 0);
                     INSERT INTO item_tags (item_id, tag_id, origin, added_at, rev)
                     SELECT item, :tag, 'user', at, 0 FROM n WHERE i <= :few;

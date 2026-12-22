@@ -61,24 +61,21 @@ extension LibraryStore {
         distance: @escaping @Sendable (UnsafeRawBufferPointer) -> Float?
     ) async throws -> SimilarRows {
         let limit = max(1, min(limit, 200))
-        let (clause, arguments) = Self.whereClause(for: filter)
-        let walk = """
-            SELECT items.rid, e.vector, items.id FROM items
-            JOIN embeddings e ON e.item_id = items.id AND e.model_id = ?
-            WHERE \(clause) AND items.id <> ?
-            """
-        let unread = """
-            SELECT EXISTS (
-                SELECT 1 FROM items WHERE \(clause) AND items.id <> ? AND \(Self.analysable)
-                  AND NOT EXISTS (SELECT 1 FROM item_analysis a WHERE a.item_id = items.id))
-            """
-        var walkArguments: StatementArguments = [method]
-        walkArguments += arguments
-        walkArguments += [id.rawValue]
-        var unreadArguments = arguments
-        unreadArguments += [id.rawValue]
-        let (walkValues, unreadValues) = (walkArguments, unreadArguments)
         return try await pool.read { db in
+            let matching = try Self.matching(db, filter)
+            let walk = """
+                SELECT items.rid, e.vector, items.id FROM \(matching.source)
+                JOIN embeddings e ON e.item_id = items.id
+                WHERE \(matching.clause) AND items.id <> ? AND e.model_id = ?
+                """
+            let unread = """
+                SELECT EXISTS (
+                    SELECT 1 FROM \(matching.source)
+                    WHERE \(matching.clause) AND items.id <> ? AND \(Self.analysable)
+                      AND NOT EXISTS (SELECT 1 FROM item_analysis a WHERE a.item_id = items.id))
+                """
+            let walkValues = matching.arguments + [id.rawValue, method]
+            let unreadValues = matching.arguments + [id.rawValue]
             let only = try Self.colorMatchingIDs(db, filter)
             let nearest = try Self.walk(db, walk, walkValues, limit: limit, only: only, distance)
             var layout: [Int64: LayoutRow] = [:]
