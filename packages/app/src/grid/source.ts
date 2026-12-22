@@ -77,6 +77,14 @@ export class RecordCache<Id, R> {
     return this.cache.get(id);
   }
 
+  /**
+   * The record, unless it changed in the core and has not been read again since. A card off screen
+   * is not read again until it shows, so what acts on a save asks here; what draws it asks `get`.
+   */
+  current(id: Id): R | undefined {
+    return this.old.has(id) ? undefined : this.cache.get(id);
+  }
+
   get size(): number {
     return this.cache.size;
   }
