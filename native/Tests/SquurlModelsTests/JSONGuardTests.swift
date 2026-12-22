@@ -104,6 +104,115 @@ private final class Box<T>: @unchecked Sendable {
         #expect(JSONGuard.topLevelID(Data(first.utf8)) == "probe-2")
     }
 
+    /// What no parser reads, but whose id is certain.
+    @Test(arguments: [
+        #"{"v":1,"id":"r-1","params":{"text":"\ud83d"}}"#,
+        #"{"\ud83d":"\q","x":"\ude00\ud83d","id":"r-1"}"#,
+        #"{"x":1e999,"y":NaN,"z":-,"id":"r-1"}"#,
+        #"{"i\u0064":"r\u002d1","x":"\ud83d"}"#,
+        // Cut short, wherever it stops.
+        #"{"v":1,"id":"r-1""#,
+        #"{"v":1,"id":"r-1","params":{"inputs":[{"kind":"no"#,
+        #"{"v":1,"id":"r-1","params":{"id":"inner""#,
+        "\u{FEFF}{\"id\":\"r-1\",\"x\":\"\\ud83d\"}",
+        "{\"id\":\"r-1\",\"x\":\"tab\t and zero \0\"}",
+    ])
+    func findsACertainIDInWhatCannotBeRead(text: String) {
+        #expect(JSONGuard.topLevelID(Data(text.utf8)) == "r-1")
+    }
+
+    @Test func findsTheIDBesideBytesThatAreNotUTF8() {
+        for bad: [UInt8] in [[0xFF], [0xED, 0xA0, 0xBD], [0xF0, 0x9F, 0x98]] {
+            let data = Data(#"{"id":"r-1","x":""#.utf8) + Data(bad) + Data(#""}"#.utf8)
+            #expect(JSONGuard.topLevelID(data) == "r-1")
+        }
+    }
+
+    /// Everything here is refused under no id: each names an id in a place, or a way, that leaves
+    /// room for doubt about whose it is.
+    @Test(arguments: [
+        // Not a member of the outermost object.
+        #"{"params":{"id":"inner","x":"\ud83d"}}"#,
+        #"{"params":{"id":"inner""#,
+        #"[{"id":"inner"}]"#,
+        #""id":"bare""#,
+        #"{"text":"\"id\":\"quoted\"","x":"\ud83d"}"#,
+        // Twice, in any spelling and of any type.
+        #"{"id":"a","id":"b"}"#,
+        #"{"id":"a","id":"a"}"#,
+        #"{"id":7,"id":"b"}"#,
+        #"{"id":"a","params":{},"i\u0064":null}"#,
+        #"{"id":"a","id":{"id":"b""#,
+        // Not a string of 1 to 64 characters.
+        #"{"id":7}"#, #"{"id":null}"#, #"{"id":["a"]}"#, #"{"id":{"id":"a"}}"#, #"{"id":""}"#,
+        #"{"id":"\ud83d"}"#, #"{"id":"cut sho"#, "{\"id\":\"a\0b\"}", "{\"id\":\"a\tb\"}",
+        // Text that got out of its string moves an inner id outwards, or adds one.
+        #"{"params":{"text":"say "},"id":"evil","x":" ok"},"id":"own"}"#,
+        #"{"params":{"text":"say "hi", "id":"evil"}}"#,
+        #"{"id":"own","params":{"text":"say "hi""}}"#,
+        // Brackets that do not match, so the depth cannot be trusted.
+        #"{"params":{"a":[}],"id":"inner"}"#,
+        #"{"params":[{"a":1]},"id":"x"}"#,
+        #"{"params":{}},"id":"x"}"#,
+        #"{"params":],"id":"x"}"#,
+        // Commas and colons out of place.
+        #"{"id" "a"}"#, #"{"id":"a" "b"}"#, #"{,"id":"a"}"#, #"{"x":,"id":"a"}"#,
+        #"{"x":1:2,"id":"a"}"#, #"{"x","id":"a"}"#, #"{id:"a"}"#, #"{"x":1 2,"id":"a"}"#,
+        // More than one message on the line.
+        #"{"id":"a"}{"id":"b"}"#, #"{"id":"a"}x"#, #"{"id":"a"},"#, #"{"id":"a"}}"#,
+        "", " ", "null", "{", "{}", #""id""#,
+    ])
+    func givesNoIDWhenThereIsDoubt(text: String) {
+        #expect(JSONGuard.topLevelID(Data(text.utf8)) == nil)
+    }
+
+    /// UTF-16 whose bytes would read as an id if they were taken for UTF-8, and the reverse: the
+    /// scan reads bytes, so another encoding never has one.
+    @Test(arguments: [String.Encoding.utf16LittleEndian, .utf16BigEndian, .utf16])
+    func givesNoIDInAnotherEncoding(encoding: String.Encoding) throws {
+        let data = try #require(#"{"id":"r-1","x":"\ud83d"}"#.data(using: encoding))
+        #expect(JSONGuard.topLevelID(data) == nil)
+        #expect(JSONGuard.topLevelID(Data(#"{"id":""#.utf8) + data + Data(#""}"#.utf8)) == nil)
+    }
+
+    /// Nothing past the size of a request is read: an id there is not found, one before it is.
+    @Test func looksNoFurtherThanARequestMayReach() {
+        let pad = Data(repeating: 0x61, count: API.Limits.maxRequestBytes)
+        let after = Data(#"{"x":""#.utf8) + pad + Data(#"","id":"late"}"#.utf8)
+        #expect(JSONGuard.topLevelID(after) == nil)
+        let before = Data(#"{"id":"early","x":""#.utf8) + pad + Data(#""}"#.utf8)
+        #expect(JSONGuard.topLevelID(before) == "early")
+    }
+
+    /// The scan never names an id that a parser would not: over every request here that a parser
+    /// does read, cut at every byte and with every byte replaced, it says that id or none.
+    @Test func neverNamesAnotherIDThanTheParserWould() throws {
+        let whole =
+            #"{"v":1,"x":[{"id":"in\"ner"},"id",[]],"id":"own","p":{"id":"deep","t":"a\\"},"n":-1}"#
+        let bytes = Array(whole.utf8)
+        #expect(JSONGuard.topLevelID(Data(bytes)) == "own")
+        for i in bytes.indices {
+            let cut = JSONGuard.topLevelID(Data(bytes[..<i]))
+            #expect(cut == nil || cut == "own", "cut at \(i)")
+            for with in Array("\"\\{}[]:,x ".utf8) {
+                var changed = bytes
+                changed[i] = with
+                let data = Data(changed)
+                let scanned = JSONGuard.topLevelID(data)
+                if let read = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] {
+                    #expect(
+                        scanned == nil || scanned == read["id"] as? String,
+                        "\(String(decoding: changed, as: UTF8.self))")
+                } else if let scanned {
+                    // Unreadable: only an id written in the place where the request has its own.
+                    #expect(
+                        !["in\"ner", "deep"].contains(scanned),
+                        "\(String(decoding: changed, as: UTF8.self))")
+                }
+            }
+        }
+    }
+
     @Test(arguments: [false, true])
     func freeJSONDecodesToTheLimit(objects: Bool) throws {
         // Counted from the outermost free-JSON value, wherever it sits.

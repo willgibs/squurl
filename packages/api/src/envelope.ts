@@ -14,6 +14,7 @@ export {
   nestedDeeperThan,
   requestTooDeep,
   requestTooLarge,
+  requestUnreadable,
   requestValueTooLarge,
   TRASH_DAYS_BEFORE_DELETION,
   URL_FETCH_MAX_BYTES,

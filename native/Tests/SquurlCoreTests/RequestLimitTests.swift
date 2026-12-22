@@ -52,6 +52,28 @@ private func request(_ depth: Int, objects: Bool, inParams: Bool) -> Data {
         withExtendedLifetime(h) {}
     }
 
+    /// The core answered these at once, but under no id, so a caller waiting for its own (the
+    /// command line, an agent, a test) waited until it gave up.
+    @Test(arguments: [
+        #""text":"half \ud83d""#, #""text":"\ude00 half""#, #""\ud83d":1"#, #""x":1e999"#,
+        #""x":"\q""#, #""text":"cut sho"#,
+    ])
+    func aRequestThatCannotBeReadIsInvalidWithItsID(params: String) async throws {
+        let h = try Harness()
+        let app = try await h.session(.cli, scopes: [.read])
+        let cut = params.hasSuffix("cut sho")
+        let text =
+            #"{"v":1,"id":"probe-1","command":"library.info","params":{"# + params
+            + (cut ? "" : "}}")
+        let reply = try await app.raw(Data(text.utf8))
+        #expect(reply.code == "INVALID")
+        #expect(reply.id as? String == "probe-1")
+        #expect(reply.issues.count == 1 && reply.issues.first?["path"] as? String == "$")
+        // Nothing of the request but its id comes back.
+        #expect(!String(describing: reply.error).contains("half"))
+        withExtendedLifetime(h) {}
+    }
+
     /// Foundation parses UTF-16 and UTF-32 too. There U+2200 is the bytes 00 22, which a byte
     /// count took for a quote, hiding every bracket after it: 600 objects ended the process.
     @Test(arguments: [String.Encoding.utf16LittleEndian, .utf16BigEndian, .utf32LittleEndian])

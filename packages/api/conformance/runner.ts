@@ -281,6 +281,11 @@ export function interpolate(value: unknown, vars: Vars): unknown {
       for (let i = 0; i < Number(o.$nest); i++) nested = o.objects ? { a: nested } : [nested];
       return nested;
     }
+    if ("$json" in o) {
+      // { $json: text }: what the JSON text says, for what YAML cannot write (half of a
+      // surrogate pair).
+      return JSON.parse(String(o.$json));
+    }
     return Object.fromEntries(Object.entries(o).map(([k, v]) => [k, interpolate(v, vars)]));
   }
   return value;
