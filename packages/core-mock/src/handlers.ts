@@ -836,7 +836,6 @@ function historyUndo(ctx: Context, p: ParamsOf<"history.undo">): ResultOf<"histo
     if (target.undoneBy) {
       throw new MockError("CONFLICT", `activity ${id} is already undone`, {
         reason: "already_undone",
-        undoneBy: target.undoneBy,
       });
     }
     targets = [target];
