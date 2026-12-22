@@ -9,7 +9,8 @@ import WebKit
 /// Draws boards as pictures (`boards.picture`) with the interface's own board code, in a web view of
 /// its own that belongs to no window: nothing shows, nothing takes the focus, and it works while the
 /// main window is closed and while the displays sleep. One board at a time, a person's before a
-/// program's; the web view goes when its board is drawn.
+/// program's; the web view goes when its board is drawn. One that was given up may finish beside the
+/// next, so there are never more than two.
 ///
 /// The page has no bridge. It is handed the board and can reach the interface's own files and the
 /// library's media, nothing else (`apps/mac-ui/src/picture.ts`).
@@ -19,8 +20,8 @@ public final class BoardPainter: BoardArtist {
     /// and a person sees that it is being made and can close the panel.
     nonisolated public static let limit: Duration = .seconds(30)
     nonisolated public static let personLimit: Duration = .seconds(120)
-    /// How many of a program's may wait for their turn. With the limit it bounds how long the last
-    /// one waits, below the time after which its program stops listening (`SocketCoreLink`).
+    /// How many of a program's may wait for their turn. More would mostly wait in vain: a program
+    /// stops listening after two minutes (`SocketCoreLink`), and its board is given up then.
     nonisolated static let mostWaiting = 2
     /// The page's address (`apps/mac-ui/src/main.tsx`).
     nonisolated static let fragment = "board-picture"
@@ -33,11 +34,16 @@ public final class BoardPainter: BoardArtist {
     /// app's own thread. A slow one in a test.
     var write: @Sendable (CGImage, URL) -> Bool = Easel.write
     private var drawing = false
-    /// The board that is being drawn, or that is given up and not at rest yet.
+    /// The board that is being drawn.
     private(set) var easel: Easel?
-    /// Kept for good, since closing them could end the app. There are none unless a page's process
-    /// could not be ended and it never came back.
-    private var neverAnswered: [Easel] = []
+    /// Boards that were given up and still finish: one may, beside the board being drawn. While there
+    /// are two no other begins.
+    private(set) var leaving: [Easel] = []
+    nonisolated static let mostLeaving = 1
+    /// How long a board waits for one of two that are leaving; then it is refused, and so is every
+    /// other until one of them is done.
+    var patience: Duration = .seconds(60)
+    private var stuck = false
     private var waiting: [Waiting] = []
 
     private struct Waiting {
@@ -82,7 +88,8 @@ public final class BoardPainter: BoardArtist {
     // MARK: Turns
 
     private func takeTurn(person: Bool) async throws {
-        guard drawing else {
+        if stuck { throw BoardArtistError.busy }
+        guard drawing || leaving.count > Self.mostLeaving else {
             drawing = true
             return
         }
@@ -107,28 +114,46 @@ public final class BoardPainter: BoardArtist {
         waiting.remove(at: place).turn.resume(throwing: CancellationError())
     }
 
-    /// Its turn is over once nothing of it runs any more. For one that was given up the page's
-    /// process is ended, and the web view kept until WebKit has answered whatever it was asked: one
-    /// that is let go of before takes the whole app down when its process ends. Compressing cannot be
-    /// stopped, and what it wrote goes after it.
+    /// The board's turn is over: it is drawn, or given up. WebKit has no public call that ends a page
+    /// at its work, and a web view that is let go of while WebKit owes it an answer takes the app down
+    /// when its process ends. So one that was given up is kept until all is answered, however long
+    /// that takes, and the next board begins beside it. The end of its process is an answer too. A
+    /// file that is still being compressed cannot be stopped either, and goes after.
     private func leave(_ easel: Easel, _ file: URL) {
-        guard easel.isBusy else {
+        self.easel = nil
+        drawing = false
+        if easel.isBusy {
+            leaving.append(easel)
+            if leaving.count > Self.mostLeaving { losePatience(with: leaving) }
+            Task {
+                await easel.rest()
+                easel.close()
+                try? FileManager.default.removeItem(at: file)
+                leaving.removeAll { $0 === easel }
+                stuck = false
+                next()
+            }
+        } else {
             easel.close()
-            self.easel = nil
-            return passTurn()
         }
-        easel.endPage()
-        Task {
-            if await easel.rest() { easel.close() } else { neverAnswered.append(easel) }
-            self.easel = nil
-            try? FileManager.default.removeItem(at: file)
-            passTurn()
+        next()
+    }
+
+    private func losePatience(with these: [Easel]) {
+        Task { [patience] in
+            try await Task.sleep(for: patience)
+            guard leaving.elementsEqual(these, by: ===) else { return }
+            stuck = true
+            let line = waiting
+            waiting = []
+            for each in line { each.turn.resume(throwing: BoardArtistError.busy) }
         }
     }
 
-    /// The next one's turn; `drawing` stays true from one to the next.
-    private func passTurn() {
-        if waiting.isEmpty { drawing = false } else { waiting.removeFirst().turn.resume() }
+    private func next() {
+        guard !drawing, leaving.count <= Self.mostLeaving, !waiting.isEmpty else { return }
+        drawing = true
+        waiting.removeFirst().turn.resume()
     }
 }
 
@@ -248,37 +273,16 @@ final class Easel: NSObject, WKNavigationDelegate {
     /// Something of this picture still runs.
     var isBusy: Bool { owed > 0 || writing != nil }
 
-    /// Ends the page for good, whatever it is at: WebKit then answers all it was asked with an error.
-    /// A page that is only closed goes on for a minute, and no call of WebKit's own ends one. The
-    /// process is this page's alone, since its data store is.
-    func endPage() {
-        guard owed > 0, webView.responds(to: NSSelectorFromString(Self.process)),
-            let pid = (webView.value(forKey: Self.process) as? NSNumber)?.int32Value, pid > 0
-        else { return }
-        kill(pid, SIGKILL)
-    }
-    private static let process = "_webProcessIdentifier"
-
-    /// Waits until nothing runs. False when WebKit has not answered after `restLimit`.
-    func rest() async -> Bool {
+    /// Waits until nothing runs and WebKit has answered everything.
+    func rest() async {
         _ = await writing?.value
-        guard owed > 0 else { return true }
-        let clock = Task {
-            try await Task.sleep(for: Self.restLimit)
-            tellRest()
-        }
+        guard owed > 0 else { return }
         await withCheckedContinuation { atRest.append($0) }
-        clock.cancel()
-        return owed == 0
     }
-    private static let restLimit: Duration = .seconds(60)
 
     private func answered() {
         owed -= 1
-        if owed == 0 { tellRest() }
-    }
-
-    private func tellRest() {
+        guard owed == 0 else { return }
         for waiting in atRest { waiting.resume() }
         atRest = []
     }

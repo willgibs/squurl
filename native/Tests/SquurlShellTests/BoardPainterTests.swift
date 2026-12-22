@@ -132,30 +132,31 @@ import WebKit
     }
 
     /// Compressing a large picture takes seconds. The app goes on meanwhile, whoever gave the picture
-    /// up hears so at once, and the next board waits until the machine has done with it.
+    /// up hears so at once, the next board is drawn, and the file goes when the machine has done with
+    /// it.
     @Test func aPictureIsWrittenBesideTheAppAndLeavesNothingWhenGivenUp() async throws {
         let page = try Page(Self.red(60, 40, density: 1))
         defer { page.remove() }
         let painter = page.painter(limit: .seconds(2))
         let go = Mutex(false)
         let onMain = Mutex<[Bool]>([])
+        let first = page.file
         painter.write = { image, file in
             onMain.withLock { $0.append(Thread.isMainThread) }
-            while !go.withLock({ $0 }) { Thread.sleep(forTimeInterval: 0.005) }
+            while file == first, !go.withLock({ $0 }) { Thread.sleep(forTimeInterval: 0.005) }
             return Easel.write(image, to: file)
         }
         await #expect(throws: BoardArtistError.tookTooLong) {
-            try await painter.draw(sheet(), to: page.file, person: false)
+            try await painter.draw(sheet(), to: first, person: false)
         }
         let second = page.folder.appending(path: "second.png")
-        let next = Task { try await painter.draw(sheet(), to: second, person: false) }
-        try await Task.sleep(for: .milliseconds(100))
-        #expect(onMain.withLock { $0 } == [false])
-        go.withLock { $0 = true }
-        #expect(try await next.value.width == 60)
+        #expect(try await painter.draw(sheet(), to: second, person: false).width == 60)
+        #expect(painter.leaving.count == 1)
         #expect(onMain.withLock { $0 } == [false, false])
+        go.withLock { $0 = true }
+        while !painter.leaving.isEmpty { try await Task.sleep(for: .milliseconds(5)) }
         #expect(FileManager.default.fileExists(atPath: second.path))
-        #expect(!FileManager.default.fileExists(atPath: page.file.path))
+        #expect(!FileManager.default.fileExists(atPath: first.path))
     }
 
     @Test func aPageThatFailsSaysWhy() async throws {
