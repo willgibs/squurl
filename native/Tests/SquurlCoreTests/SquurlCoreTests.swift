@@ -555,8 +555,8 @@ import Testing
         let app = try await h.session()
         let id = ItemID(unchecked: "itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4E")
         // Gathered, but the worker never went idle (it was stopped mid-queue).
-        #expect(h.core.mediaAnnouncer.note(.metadata(id)) == nil)
-        #expect(h.core.mediaAnnouncer.note(.variant(id, .thumb256)) == nil)
+        h.core.mediaAnnouncer.note(.metadata(id))
+        h.core.mediaAnnouncer.note(.variant(id, .thumb256))
         await h.core.stop()
         var sent: [[String: Any]] = []
         for await data in app.events {
@@ -570,18 +570,42 @@ import Testing
     }
 
     @Test func idleAndPauseSendWhatGatheredAndNothingIsSentEmpty() {
-        let announcer = MediaAnnouncer()
-        #expect(announcer.note(.idle) == nil)
+        let sent = Sent<API.MediaReadyEvent>()
+        let announcer = MediaAnnouncer(time: .seconds(3600)) { sent.add($0) }
+        announcer.note(.idle)
+        #expect(sent.take().isEmpty)
         let a = ItemID(unchecked: "itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4E")
         let b = ItemID(unchecked: "itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4F")
-        _ = announcer.note(.variant(a, .thumb256))
-        _ = announcer.note(.appearance(a))
-        _ = announcer.note(.variant(b, .thumb768))
-        let first = announcer.note(.idle)
-        #expect(first?.itemIds == [a, b] && first?.variants == [.thumbnail])
-        _ = announcer.note(.variant(b, .thumb1536))
-        #expect(announcer.note(.paused(.lowPower))?.variants == [.large])
-        #expect(announcer.flush() == nil)
+        announcer.note(.variant(a, .thumb256))
+        announcer.note(.appearance(a))
+        announcer.note(.variant(b, .thumb768))
+        announcer.note(.idle)
+        let first = sent.take()
+        #expect(first.map(\.itemIds) == [[a, b]] && first.map(\.variants) == [[.thumbnail]])
+        announcer.note(.variant(b, .thumb1536))
+        announcer.note(.paused(.lowPower))
+        #expect(sent.take().map(\.variants) == [[.large]])
+        announcer.flush()
+        #expect(sent.take().isEmpty)
+    }
+
+    /// A picture's previews are announced though ingest says nothing more: the next picture may
+    /// take as long as a decode may.
+    @Test func whatGatheredIsSentWithoutWaitingForTheNext() async throws {
+        let sent = Sent<API.MediaReadyEvent>()
+        let announcer = MediaAnnouncer { sent.add($0) }
+        let id = ItemID(unchecked: "itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4E")
+        for variant in [MediaVariant.thumb256, .thumb1536] {
+            announcer.note(.variant(id, variant))
+            let end = ContinuousClock.now + .seconds(60)
+            var events: [API.MediaReadyEvent] = []
+            while events.isEmpty, ContinuousClock.now < end {
+                try await Task.sleep(for: .milliseconds(10))
+                events = sent.take()
+            }
+            #expect(events.map(\.itemIds) == [[id]])
+            #expect(events.first?.variants == [variant == .thumb256 ? .thumbnail : .large])
+        }
     }
 }
 

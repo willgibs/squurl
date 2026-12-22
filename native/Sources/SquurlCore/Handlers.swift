@@ -336,9 +336,7 @@ enum Handlers {
             if state != .ready || thumbnail == nil { stale.append(id) }
         }
         await call.core.queueIngest(stale)
-        if let ready = call.core.mediaAnnouncer.restored(restored) {
-            call.core.announcer.mediaReady(ready)
-        }
+        call.core.mediaAnnouncer.restored(restored)
     }
 
     /// A downloaded url input as the data input it is stored as: the bytes, the type they

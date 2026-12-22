@@ -147,13 +147,18 @@ import Testing
     }
 
     @Test func restoredIsSentAtOnceWithWhatGathered() {
-        let announcer = MediaAnnouncer()
+        let sent = Sent<API.MediaReadyEvent>()
+        let announcer = MediaAnnouncer(time: .seconds(3600)) { sent.add($0) }
         let a = ItemID(unchecked: "itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4E")
         let b = ItemID(unchecked: "itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4F")
-        #expect(announcer.restored([]) == nil)
-        _ = announcer.note(.variant(a, .thumb256))
-        let sent = announcer.restored([b])
-        #expect(sent?.itemIds == [a, b] && sent?.variants == [.thumbnail, .original])
-        #expect(announcer.flush() == nil)
+        announcer.restored([])
+        #expect(sent.take().isEmpty)
+        announcer.note(.variant(a, .thumb256))
+        announcer.restored([b])
+        let events = sent.take()
+        #expect(events.map(\.itemIds) == [[a, b]])
+        #expect(events.map(\.variants) == [[.thumbnail, .original]])
+        announcer.flush()
+        #expect(sent.take().isEmpty)
     }
 }

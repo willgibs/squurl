@@ -110,6 +110,20 @@ struct StubAnalyzer: PictureAnalyzing {
     }
 }
 
+/// Keeps what an announcer sent.
+final class Sent<Event: Sendable>: Sendable {
+    private let events = Mutex<[Event]>([])
+    func add(_ event: Event) { events.withLock { $0.append(event) } }
+
+    /// What was sent since the last take.
+    func take() -> [Event] {
+        events.withLock { events in
+            defer { events = [] }
+            return events
+        }
+    }
+}
+
 /// Counts what something does unasked.
 final class Doings: Sendable {
     private let done = Mutex(0)

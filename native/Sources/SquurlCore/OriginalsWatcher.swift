@@ -153,12 +153,10 @@ extension Core {
         }
         // Well under the event's 1000, with room for ingest's own ids gathered alongside.
         for start in stride(from: 0, to: left.count, by: 500) {
-            let chunk = Array(left[start..<min(start + 500, left.count)])
-            for event in mediaAnnouncer.left(chunk) { announcer.mediaReady(event) }
+            mediaAnnouncer.left(Array(left[start..<min(start + 500, left.count)]))
         }
         for start in stride(from: 0, to: back.count, by: 500) {
-            let chunk = Array(back[start..<min(start + 500, back.count)])
-            if let event = mediaAnnouncer.restored(chunk) { announcer.mediaReady(event) }
+            mediaAnnouncer.restored(Array(back[start..<min(start + 500, back.count)]))
         }
         await remakePreviews(ofReplaced: replaced)
     }
