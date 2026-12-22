@@ -527,6 +527,73 @@ describe("replaceRows", () => {
     expect(ctl.scrollTop).toBeGreaterThan(1000);
   });
 
+  /** The cards on screen, by index. */
+  const inView = (ctl: GridController<number, { id: number }>) =>
+    ctl.visible.filter((i) => {
+      const y = (ctl.layout.rects[i * 4 + 1] as number) - ctl.viewTop;
+      return y + (ctl.layout.rects[i * 4 + 3] as number) > 0 && y < ctl.viewportH;
+    });
+
+  /** Cards of many shapes in four columns, scrolled to `top`; `first` is the first in view. */
+  async function shapedGrid(top: number) {
+    const heights = [120, 71, 120, 120, 75, 100, 133, 67, 120, 100, 71, 120, 75];
+    const rows = Array.from(
+      { length: 48 },
+      (_, i): LayoutRow<number> => [i, 100, heights[(i * 5) % heights.length] as number, 0],
+    );
+    const ctl = new GridController<number, { id: number }>({ columns: 4, padding: 0, gap: 0 });
+    ctl.setViewport(1000, 700);
+    const a = manualSource(rows.length);
+    ctl.setSource(a.source);
+    await a.deliver(rows, null);
+    ctl.handleScroll(top);
+    const first = ctl.rows.idAt(Math.min(...inView(ctl)));
+    /** Another client saves something, once for each shape. */
+    const arrive = (...shapes: number[]) => {
+      for (const h of shapes) {
+        rows.unshift([1000 + rows.length, 100, h, 0]);
+        ctl.replaceRows(rows);
+      }
+    };
+    return { ctl, first, arrive };
+  }
+  const ARRIVALS = [75, 33, 75, 129, 75, 133, 113, 38, 22];
+
+  it("a run of new saves moves the card first in view nowhere, from any place", async () => {
+    for (let top = 200; top <= 1400; top += 50) {
+      const { ctl, first, arrive } = await shapedGrid(top);
+      const before = yOf(ctl, first);
+      arrive(...ARRIVALS);
+      expect(Math.abs(yOf(ctl, first) - before), `from ${top}`).toBeLessThan(1);
+    }
+  });
+
+  it("scrolled between new saves, it holds the card first in view then", async () => {
+    const { ctl, first, arrive } = await shapedGrid(600);
+    arrive(...ARRIVALS);
+    ctl.handleScroll(ctl.scrollTop + 400);
+    const next = ctl.rows.idAt(Math.min(...inView(ctl)));
+    expect(next).not.toBe(first);
+    const before = yOf(ctl, next);
+    arrive(...ARRIVALS);
+    expect(Math.abs(yOf(ctl, next) - before)).toBeLessThan(1);
+  });
+
+  it("a card size change between new saves holds what is first in view then", async () => {
+    const { ctl, arrive } = await shapedGrid(600);
+    arrive(...ARRIVALS);
+    for (const columns of [3, 5, 4]) {
+      const first = ctl.rows.idAt(Math.min(...inView(ctl)));
+      const before = yOf(ctl, first);
+      ctl.setColumns(columns);
+      expect(Math.abs(yOf(ctl, first) - before), `${columns} columns`).toBeLessThan(1);
+    }
+    const first = ctl.rows.idAt(Math.min(...inView(ctl)));
+    const before = yOf(ctl, first);
+    arrive(...ARRIVALS);
+    expect(Math.abs(yOf(ctl, first) - before)).toBeLessThan(1);
+  });
+
   it("lays an unsized item out at 4 by 3, then again at its own", async () => {
     const ctl = new GridController<number, { id: number }>({ columns: 2, padding: 0, gap: 0 });
     ctl.setViewport(200, 300);
