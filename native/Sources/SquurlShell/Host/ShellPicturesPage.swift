@@ -345,6 +345,33 @@ extension ShellPictures {
             ids.link, ids.linkBare, ids.pdf, ids.file].filter(Boolean));
           ids.board = await board("Spring poster", some.slice(1, 8));
           ids.boardEmpty = (await P.rpc("boards.create", { name: "Ideas" })).board.id;
+          // One a person has worked on: a title, words with an arrow to a frame, a caption on a
+          // picture, a picture's own colors, and pictures that lie as they were let go.
+          const { board: worked } = await P.rpc("boards.create", { name: "Autumn list" });
+          ids.boardWorked = worked.id;
+          const at = (x, y, w, rest) => ({ op: "add", node: { x, y, w, ...rest } });
+          const { nodes } = await P.rpc("boards.applyOps", { id: worked.id, ops: [
+            at(1420, 40, 620, { h: 700, frame: { title: "Cover" } }),
+            ...some.slice(8, 16).map((itemId, i) =>
+              at([0, 210, 480, 760, 60, 330, 640, 860][i], [30, 0, 60, 20, 380, 440, 350, 420][i], 300, { item: { itemId } })),
+            at(0, -150, 700, { h: 100, text: { text: "Autumn list", size: "xl", face: "serif" } }),
+            at(228, 296, 250, { h: 46, text: { text: "Keep this green", size: "m", color: "#000000" } }),
+            at(1210, 760, 300, { h: 46, text: { text: "These two for the cover, in one color.", size: "s" } }),
+            at(1300, 600, 110, { h: 130, arrow: { start: "bottom_left", bend: -0.15 } }),
+          ] });
+          const frameId = nodes[0].id;
+          // The core reads a picture's colors after it is saved, in its own time.
+          let picture;
+          for (const end = Date.now() + 30000; !picture?.palette?.length && Date.now() < end;) {
+            [picture] = (await P.rpc("items.get", { ids: [some[8]] })).items;
+            await P.settle(250);
+          }
+          if (!picture?.palette?.length) findings.push("no colors were read from a sample picture");
+          await P.rpc("boards.applyOps", { id: worked.id, ops: [
+            ...some.slice(16, 18).map((itemId, i) => at(1450 + i * 290, 80 + i * 40, 270, { item: { itemId }, frameId })),
+            ...(picture?.palette ?? []).slice(0, 5).map((c, i) =>
+              at(i * 84, 860, 74, { h: 102, color: { color: `#${c.color.toString(16).padStart(6, "0")}` } })),
+          ] });
           if (forever) {
             await P.rpc("items.trash", { ids: [forever] });
             await P.rpc("items.deleteForever", { ids: [forever] });
@@ -428,6 +455,20 @@ extension ShellPictures {
             // The controls recede after 2 s without a move: one brings them back.
             const wake = () => window.dispatchEvent(new PointerEvent("pointermove", { bubbles: true }));
             wake();
+            \(more)
+            """)
+    }
+
+    /// The board a person has worked on, as it was before Tidy Up was drawn, then `more`.
+    private static func worked(_ more: String) -> String {
+        board(
+            "boardWorked",
+            """
+            if (window.__picsTidied) {
+              window.__picsTidied = false;
+              P.cmd("history.undo");
+              await P.settle();
+            }
             \(more)
             """)
     }
@@ -620,7 +661,7 @@ extension ShellPictures {
             "board",
             """
             P.key("Tab", board);
-            if (!(await P.until(() => P.all(".sq-board-bar[data-open]").length, 3000)))
+            if (!(await P.until(() => P.all(".sq-board-bar-inside[data-face=chosen]").length, 3000)))
               return P.done(false, "Tab chose nothing on the board");
             return P.done();
             """),
@@ -628,9 +669,30 @@ extension ShellPictures {
             "board",
             """
             P.cmd("selection.all");
-            if (!(await P.until(() => P.all(".sq-board-bar[data-open]").length, 3000)))
+            if (!(await P.until(() => P.all(".sq-board-bar-inside[data-face=chosen]").length, 3000)))
               return P.done(false, "Select All chose nothing on the board");
             return P.done();
+            """),
+        "board-worked": worked("return P.done();"),
+        "board-worked-title": worked(
+            """
+            P.key("Tab", board);
+            return P.done(await P.until(() => P.all(".sq-board-bar-inside[data-face=words]").length, 3000),
+              "Tab did not choose the title");
+            """),
+        "board-worked-colors": worked(
+            """
+            P.key("c", board);
+            return P.done(await P.until(() => P.all(".sq-board-colors").length, 3000), "C drew no colors");
+            """),
+        "board-worked-tidied": worked(
+            """
+            const places = () => P.all(".sq-node").map((n) => n.style.transform).join();
+            const was = places();
+            board.dispatchEvent(new KeyboardEvent("keydown",
+              { key: "t", code: "KeyT", ctrlKey: true, bubbles: true, cancelable: true }));
+            window.__picsTidied = await P.until(() => places() !== was, 5000);
+            return P.done(window.__picsTidied, "Control-T moved nothing");
             """),
         "board-library": board("board", library()),
         "board-library-added": board(
@@ -639,7 +701,7 @@ extension ShellPictures {
                 """
                 P.press(cards()[2]);
                 P.key("Enter", cards()[2]);
-                if (!(await P.until(() => P.all(".sq-board-bar[data-open]").length, 5000)))
+                if (!(await P.until(() => P.all(".sq-board-bar-inside[data-face=chosen]").length, 5000)))
                   return P.done(false, "Return put nothing on the board");
                 """)),
         "board-empty": board("boardEmpty"),

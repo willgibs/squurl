@@ -4,8 +4,8 @@
 // view traveling from the cover's to the whole; a board just made from a selection has its pictures
 // fly from their cards. It leaves the way it came: back onto its cover where that is in sight, or
 // it fades. Under Reduce Motion it fades both ways.
-import type { ItemID, NodeID } from "@squurl/api/types";
-import { BoardView, pictureViewport, type Size, type Viewport } from "@squurl/canvas";
+import type { BoardLayout, BoardNode, ItemID, NodeID } from "@squurl/api/types";
+import { BoardView, pictureViewport, type Size, sameBox, type Viewport } from "@squurl/canvas";
 import { BOARD_COVER_MOST } from "@squurl/data";
 import { duration, prefersReducedMotion } from "@squurl/tokens";
 import { Button } from "@squurl/ui";
@@ -28,6 +28,8 @@ import type { Toast } from "../shell/useUndoLog.ts";
 import { type BoardAct, BoardControls } from "./BoardControls.tsx";
 import { type BesideLibrary, BoardLibrary, type BoardPanel } from "./BoardLibrary.tsx";
 import { BoardMenu, type MenuPoint } from "./BoardMenu.tsx";
+import { tidyGroups } from "./chosen.ts";
+import { hexOf } from "./colors.ts";
 import type { BoardDrawing } from "./draw.tsx";
 import {
   BOARD_INSETS,
@@ -40,7 +42,7 @@ import {
 import type { BoardSession } from "./session.ts";
 import { useBoardIntake } from "./useBoardIntake.ts";
 import type { OpenBoard } from "./useBoards.ts";
-import { EMPTY_BOARD_TEXT, EMPTY_BOARD_TITLE, tooManyFor } from "./words.ts";
+import { EMPTY_BOARD_TEXT, EMPTY_BOARD_TITLE, textTooLong, tooManyFor } from "./words.ts";
 
 export interface BoardPageProps {
   open: OpenBoard;
@@ -61,6 +63,8 @@ export interface BoardPageProps {
   /** The library that opens beside the board, and how the window's keys reach it. */
   library: BesideLibrary;
   panel: RefObject<BoardPanel | null>;
+  /** Lays out groups of things on the board, each where it stands, as one change to undo. */
+  onTidy(groups: readonly NodeID[][], layout: BoardLayout): Promise<readonly BoardNode[]>;
   /** Puts items beside what is on the board; answers with their places on it. */
   onAdd(ids: readonly ItemID[]): Promise<readonly NodeID[]>;
   /** Where the window's intake hands what comes from outside. */
@@ -70,6 +74,8 @@ export interface BoardPageProps {
   toast: Toast;
   /** The view while the board is open, for the window's keys. */
   view: RefObject<BoardView | null>;
+  /** Tidies up what is chosen, or the board, for the window's keys. */
+  tidyKey: RefObject<(() => void) | null>;
   /** Where the person was looking when it was open last; null to show everything. */
   lookAgain(size: Size): Viewport | null;
   /** Where they were looking as it closes; null for everything. */
@@ -113,6 +119,8 @@ export function BoardPage(p: BoardPageProps): ReactElement {
   const host = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<BoardView | null>(null);
   const [menu, setMenu] = useState<MenuPoint | null>(null);
+  /** Which of the controls' own menus is open. */
+  const [barMenu, setBarMenu] = useState<string | null>(null);
   const latest = useRef(p);
   latest.current = p;
 
@@ -193,11 +201,12 @@ export function BoardPage(p: BoardPageProps): ReactElement {
       draw: drawing.draw,
       small: drawing.small,
       name: drawing.name,
+      help: "Control T tidies up what is chosen, or everything. ",
       insets: firstInsets.current,
       viewport: cover ? onCover(cover, s) : (kept ?? "fit"),
-      tools: false,
       open: (id) => latest.current.onOpenItem(id, v),
       menu: (at) => setMenu({ x: at.clientX, y: at.clientY }),
+      tooLong: (length, room) => latest.current.toast(textTooLong(length, room)),
     });
     setView(v);
     latest.current.view.current = v;
@@ -302,6 +311,22 @@ export function BoardPage(p: BoardPageProps): ReactElement {
         case "crop":
           view.startCrop();
           return;
+        case "colors": {
+          const item = first && doc.get(first)?.item?.itemId;
+          const palette = item ? session.records.get(item)?.palette : undefined;
+          if (first && palette)
+            view.addColors(
+              palette.map((c) => hexOf(c.color)),
+              first,
+            );
+          return;
+        }
+        case "rename":
+          if (first) view.edit(first);
+          return;
+        case "frame":
+          view.frameSelection();
+          return;
         case "remove":
           view.remove();
           view.root.focus({ preventScroll: true });
@@ -320,8 +345,30 @@ export function BoardPage(p: BoardPageProps): ReactElement {
           view.order(what);
       }
     },
+    [view, session],
+  );
+  const tidy = useCallback(
+    async (layout: BoardLayout) => {
+      if (!view) return;
+      const groups = tidyGroups(view.engine.doc, chosenOrAll(view));
+      const moved = await latest.current.onTidy(groups, layout);
+      const last = moved.at(-1);
+      if (!last) return;
+      // Seen where they stand now: they may take more room than the heap did.
+      await until(view.engine, () => sameBox(view.engine.doc.get(last.id) ?? last, last));
+      view.reveal(moved.map((n) => n.id));
+    },
     [view],
   );
+
+  const { tidyKey } = p;
+  useEffect(() => {
+    if (leaving || covered) return;
+    tidyKey.current = () => tidy("rows");
+    return () => {
+      tidyKey.current = null;
+    };
+  }, [tidyKey, tidy, leaving, covered]);
 
   // The board is the whole window, so a ring around it says something only to one who came to it
   // with Tab. Taking the focus back after a control or a menu shows none.
@@ -373,6 +420,10 @@ export function BoardPage(p: BoardPageProps): ReactElement {
           }}
           onTrash={p.onTrash}
           act={act}
+          onTidy={tidy}
+          records={session.records}
+          open={barMenu}
+          onOpen={setBarMenu}
           library={library}
           onLibrary={() => p.panel.current?.search()}
           agents={p.agents?.(() => view.root) ?? null}
@@ -397,11 +448,23 @@ export function BoardPage(p: BoardPageProps): ReactElement {
         />
       ) : null}
       {view && !leaving ? (
-        <BoardMenu view={view} at={menu} onClose={() => setMenu(null)} act={act} />
+        <BoardMenu
+          view={view}
+          records={session.records}
+          at={menu}
+          onClose={() => setMenu(null)}
+          act={act}
+          onTidy={tidy}
+          onOpen={setBarMenu}
+        />
       ) : null}
     </section>
   );
 }
+
+/** What is chosen, or nothing named for the whole board. */
+const chosenOrAll = ({ engine }: BoardView): ReadonlySet<NodeID> | undefined =>
+  engine.selection.size > 0 ? engine.selection : undefined;
 
 /** The window's own width, kept as it changes. */
 function useWindowWidth(): number {

@@ -9,11 +9,12 @@
  *   app's springs, and an agent's work is played under its cursor.
  */
 
+import { BOARD_GAP_DEFAULT } from "@squurl/api/board-layout";
 import type { BoardNodeText, BoardTextPatch } from "@squurl/api/types";
 import { prefersReducedMotion } from "@squurl/tokens";
 import { arrowOf, boxOfArrow, distanceTo } from "./arrow.ts";
 import { Camera, sameView } from "./camera.ts";
-import { boxesAround, type Carried, CarryGesture, type Landing } from "./carry.ts";
+import { type Carried, CarryGesture, type Landing, newBoxes } from "./carry.ts";
 import { Behind, Cropping, pictureUnder } from "./cropping.ts";
 import {
   type AlignEdge,
@@ -38,6 +39,7 @@ import {
 import { type BoardEngine, type CommandKind, type EngineChange, GATHER_MS } from "./engine.ts";
 import type { DrawItem } from "./faces.ts";
 import { FAR, FarLayer, NEAR } from "./far.ts";
+import { freePlace, TITLE_ROOM, takenOn } from "./free.ts";
 import {
   boxToScreen,
   center,
@@ -94,6 +96,7 @@ import {
   type Stage,
   type Tool,
 } from "./stage.ts";
+import { SIZES } from "./text.ts";
 import { inFrame, Typing, type TypingHost } from "./typing.ts";
 
 export type WordsStyle = Omit<BoardNodeText, "text">;
@@ -109,8 +112,12 @@ export interface BoardViewState {
   cropped: boolean;
   /** A hand is on the board: something is dragged, drawn, chosen or carried in. */
   busy: boolean;
-  /** How the words being typed look, those chosen, or the next ones. */
+  /** How the words being typed look, those chosen (the first of several), or the next ones. */
   words: WordsStyle;
+  /** In what several texts that are chosen differ. */
+  mixed: readonly (keyof WordsStyle)[];
+  /** The color the color tool puts down, or the one the only thing chosen has. */
+  color: string;
 }
 
 export interface BoardViewOptions {
@@ -135,12 +142,19 @@ export interface BoardViewOptions {
    * on the bare board. Default true. What is there already can be worked on either way.
    */
   tools?: boolean;
+  /** What the host's own keys do, for a screen reader: sentences, with a space after the last. */
+  help?: string;
   /** The color the color tool puts down first. */
   color?: string;
   /** Return on an item, or a double click. */
   open?(id: NodeID): void;
   /** The secondary click, or Shift F10: what was under it is chosen by now. */
   menu?(at: { clientX: number; clientY: number }): void;
+  /**
+   * A text would have been `length` characters long, and one holds `room`: what a text can, or what
+   * is left of what all on the board can together. Nothing was put down.
+   */
+  tooLong?(length: number, room: number): void;
   /** Most things put in the page in one frame. */
   budget?: number;
   /** After each frame drawn, how long the board's own work in it took. */
@@ -160,8 +174,6 @@ const COPY_OFFSET = 16;
 const DOTS = 24;
 const DOTS_LEAST = 14;
 const ZOOMS = [0.05, 0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4, 6, 8];
-/** Room above a frame for its title, in the board's px. */
-const TITLE_ROOM = 34;
 /** With more rings than this on a board seen from far, the far drawing has them. */
 const MOST_RINGS = 60;
 /** How far from an arrow's line, in screen px, a press still takes it. */
@@ -169,18 +181,19 @@ const ARROW_REACH = 7;
 /** How many things near a gesture can be lined up with, the nearest ones. */
 const MOST_TARGETS = 160;
 export const NEW_FRAME = { w: 420, h: 300 };
+const NEW_ARROW = { w: 120, h: 60 };
 const TOOL_WORDS: Record<Tool, string> = {
   select: "Select",
-  text: "Text. Return puts it in the middle",
-  arrow: "Arrow. Return puts one in the middle",
-  frame: "Frame. Return puts one around what is chosen, or in the middle",
-  color: "Color. Return puts it in the middle",
+  text: "Text. Return puts it near the middle",
+  arrow: "Arrow. Return puts one near the middle",
+  frame: "Frame. Return puts one around what is chosen, or near the middle",
+  color: "Color. Return puts it near the middle",
 };
 const HELP =
   "Tab moves through the things on the board and chooses each; Space keeps one chosen while you go on. " +
   "Arrow keys move what is chosen, with Shift further, with Option they resize it. " +
   "Return opens an item or edits words, Shift Return crops a picture. Delete removes from the board. " +
-  "Command D copies, Command left and right bracket change the order. ";
+  "Command D copies, Command left and right bracket change the order, Command B makes words bold. ";
 const HELP_TOOLS =
   "T, L, F and C are the tools for text, an arrow, a frame and a color, V goes back. ";
 const HELP_VIEW = "With nothing chosen the arrow keys move the view. Shift 1 shows everything.";
@@ -292,7 +305,8 @@ export class BoardView {
     root.setAttribute("aria-describedby", `${this.#uid}-help`);
     const help = div("sq-board__sr");
     help.id = `${this.#uid}-help`;
-    help.textContent = HELP + (opts.tools === false ? "" : HELP_TOOLS) + HELP_VIEW;
+    help.textContent =
+      HELP + (opts.tools === false ? "" : HELP_TOOLS) + (opts.help ?? "") + HELP_VIEW;
     this.#live.setAttribute("aria-live", "polite");
     this.#dots.setAttribute("aria-hidden", "true");
     this.#behind = new Behind(opts.draw);
@@ -461,10 +475,29 @@ export class BoardView {
     const all = union(boxes);
     if (all) this.#camera.reveal(all);
   }
-  /** Puts words on the board as they come, in the middle of what is seen. */
+  /** What has the keys while the board is worked on: the words being typed, else the board. */
+  get keysAt(): HTMLElement {
+    return this.#typing.el ?? this.root;
+  }
+  /** Puts words on the board as they come, in the free place nearest the middle of what is seen. */
   write(text: string): void {
     this.#finish();
+    const was = this.#engine.selection;
     this.#typing.paste(this.#camera.middle, this.#style, text);
+    if (this.#engine.selection !== was) this.reveal(this.#engine.selection);
+  }
+  /** The free place nearest to a point for something of this size. */
+  #free(size: { w: number; h: number }, at: Point = this.#camera.middle): Box {
+    const taken = takenOn(this.#compose(), (n) => this.#layer.boxOf(n));
+    return freePlace(taken, size, at, BOARD_GAP_DEFAULT);
+  }
+  /** Where things that come without a place of their own go: together, near the middle. */
+  #landing(things: readonly Carried[], at?: Point): Landing {
+    const boxes = newBoxes(things);
+    const all = union(boxes) ?? { x: 0, y: 0, w: 1, h: 1 };
+    const place = this.#free(all, at);
+    const [dx, dy] = [place.x - all.x, place.y - all.y];
+    return { boxes: boxes.map((b) => ({ ...b, x: b.x + dx, y: b.y + dy })) };
   }
   /** The controls moved, or a panel opened. A board that was fitted is fitted again. */
   setInsets(insets: Insets): void {
@@ -577,40 +610,59 @@ export class BoardView {
     if (this.#change("frame", ops, "Added a frame", [id])) this.edit(id);
   }
 
-  /** Colors as swatches in a row under a thing (a picture's own colors), or in the middle. */
+  /**
+   * Colors as swatches in a row: under a thing (a picture's own colors) where there is room, else in
+   * the free place nearest to that; without one, near the middle.
+   */
   addColors(colors: readonly string[], near?: NodeID): void {
     const by = near && this.#engine.doc.get(near);
-    const at = by ? this.#layer.boxOf(by) : this.#camera.middle;
-    const swatches = swatchBoxes(colors.length, at);
+    const under = by && this.#layer.boxOf(by);
+    const row = swatchBoxes(colors.length, under || { x: 0, y: 0 });
+    const all = union(row);
+    if (!all) return;
+    const place = this.#free(all, under ? center(all) : undefined);
     const ids = colors.map(() => this.#engine.newID());
     const ops = colors.map((color, i): BoardOp => {
-      const node = { id: ids[i] as NodeID, ...(swatches[i] as Box), color: { color } };
+      const b = row[i] as Box;
+      const box = { ...b, x: b.x + place.x - all.x, y: b.y + place.y - all.y };
+      const node = { id: ids[i] as NodeID, ...box, color: { color } };
       return { op: "add", node: inFrame(this.#engine.doc, node) };
     });
     const say = colors.length === 1 ? "Added a color" : `Added ${colors.length} colors`;
-    this.#change("color", ops, say, ids);
+    if (!this.#change("color", ops, say, ids)) return;
+    this.#focused = ids[0] ?? this.#focused;
+    this.reveal(ids);
+  }
+  /** Puts one color down near the middle, and the color tool with it. */
+  putColor(color: string): void {
+    this.#color = color;
+    this.setTool("select");
+    this.addColors([color]);
   }
 
-  /** Puts saved items on the board, where `carry` was dropped or in the middle, and chooses them. */
+  /** Puts saved items on the board, where `carry` was dropped or in a free place, and chooses them. */
   place(items: readonly BoardItem[], landing?: Landing | null): NodeID[] {
     const at = union(landing?.boxes ?? []);
-    const boxes =
+    const { boxes } =
       landing?.boxes.length === items.length
-        ? landing.boxes
-        : boxesAround(items, at ? center(at) : this.#camera.middle);
+        ? landing
+        : this.#landing(items, at ? center(at) : undefined);
     return this.#add(
       items.map((item, i) => ({ id: this.#engine.newID(), box: boxes[i] as Box, item })),
     );
   }
 
   /**
-   * Keeps a place for each of some things that are being saved, where `carry` was dropped or in the
-   * middle. Only this view shows them, and nothing can be done with them until they are filled.
+   * Keeps a place for each of some things that are being saved, where `carry` was dropped or else
+   * in the free place nearest the middle, which is brought into view. Only this view shows them,
+   * and nothing can be done with them until they are filled.
    */
   keep(things: readonly Carried[], landing: Landing | null = null): Kept {
-    const { middle } = this.#camera;
-    const places = new Places(things, () => this.#engine.newID(), landing, middle);
+    const { boxes } = landing ?? this.#landing(things);
+    const places = new Places(things, () => this.#engine.newID(), boxes);
     this.#kept.add(places);
+    const all = landing ? null : union(boxes);
+    if (all) this.#camera.reveal(all);
     this.#redraw("all");
     const leave = (): boolean => {
       if (!this.#kept.delete(places)) return false;
@@ -816,7 +868,15 @@ export class BoardView {
         this.#render(performance.now());
       },
       change: (kind, ops, say, select) => this.#change(kind, ops, say, select),
-      bold: () => this.style({ bold: !this.#state.words.bold }),
+      free: (size, at) => this.#free(size, at),
+      tooLong: (length, room) => this.#opts.tooLong?.(length, room),
+      grown: (n) => {
+        const b = this.#layer.boxOf(n);
+        const room = clearArea(this.#camera.size, this.#camera.insets);
+        const { zoom } = this.#camera.at;
+        if (b.w * zoom < room.w - 32 && b.h * zoom < room.h - 32) this.#camera.reveal(b);
+      },
+      bold: () => this.#bold(),
       ended: (id, refocus) => {
         this.#focused = [...this.#engine.selection][0] ?? id;
         if (refocus) this.root.focus({ preventScroll: true });
@@ -1114,17 +1174,20 @@ export class BoardView {
   #stateChanged(): void {
     const next = this.#readState();
     const now = this.#state;
+    // The same objects while they say the same, for controls that draw only what changed.
+    if (sameStyle(next.words, now.words)) next.words = now.words;
+    if (next.mixed.join() === now.mixed.join()) next.mixed = now.mixed;
     const keys = Object.keys(next) as (keyof BoardViewState)[];
-    if (keys.every((k) => (k === "words" ? sameStyle(next.words, now.words) : next[k] === now[k])))
-      return;
+    if (keys.every((k) => next[k] === now[k])) return;
     this.#state = next;
     for (const fn of [...this.#listeners]) fn();
   }
   #readState(): BoardViewState {
-    const { selection, doc } = this.#engine;
-    const id = this.#typing.id ?? (selection.size === 1 ? [...selection][0] : undefined);
-    const text = (this.#typing.node ?? (id && doc.get(id)))?.text;
-    const { text: _, ...style } = text ?? { ...this.#style, text: "" };
+    const { doc } = this.#engine;
+    const typed = this.#typing.node?.text;
+    const chosen = typed ? [] : this.#chosen();
+    const texts = typed ? [typed] : chosen.flatMap((n) => n.text ?? []);
+    const { text: _, ...style } = texts[0] ?? { ...this.#style, text: "" };
     return {
       zoom: this.#camera.at.zoom,
       tool: this.#tool,
@@ -1133,7 +1196,14 @@ export class BoardView {
       cropped: this.#cropping?.cuts(doc) ?? false,
       busy: this.#gesture !== null,
       words: style,
+      mixed: STYLE_KEYS.filter((k) => texts.some((t) => t[k] !== style[k])),
+      color: (chosen.length === 1 && chosen[0]?.color?.color) || this.#color,
     };
+  }
+  /** Bold, or no longer: all of it, unless all of it is. */
+  #bold(): void {
+    const { words, mixed } = this.#state;
+    this.style({ bold: mixed.includes("bold") || !words.bold });
   }
 
   // --- the board changed ---
@@ -1713,7 +1783,10 @@ export class BoardView {
         return true;
     }
     if (selection.size === 0) return false;
-    if (action.do === "remove") this.remove();
+    if (action.do === "bold") {
+      if (!this.#chosen().some((n) => n.text)) return false;
+      this.#bold();
+    } else if (action.do === "remove") this.remove();
     else if (action.do === "duplicate") this.duplicate();
     else if (action.do === "order") this.order(action.step);
     return true;
@@ -1734,25 +1807,26 @@ export class BoardView {
     const tool = this.#tool;
     if (tool !== "select") {
       this.setTool("select");
-      const c = this.#camera.middle;
       const { doc } = this.#engine;
       const id = this.#engine.newID();
-      if (tool === "text") this.#typeAt(c);
-      else if (tool === "frame" && this.#engine.selection.size > 0) this.frameSelection();
+      if (tool === "text") {
+        const { font, line } = SIZES[this.#style.size];
+        const at = this.#free({ w: font * 8, h: line });
+        this.#camera.reveal(at);
+        this.#typeAt({ x: at.x, y: at.y + line / 2 });
+      } else if (tool === "frame" && this.#engine.selection.size > 0) this.frameSelection();
       else if (tool === "frame") {
-        const { w, h } = NEW_FRAME;
-        const box = { x: Math.round(c.x - w / 2), y: Math.round(c.y - h / 2), w, h };
+        const box = this.#free(NEW_FRAME);
+        this.#camera.reveal(box);
         if (this.#change("frame", drawnFrameOps(doc, id, box), "Added a frame", [id]))
           this.edit(id);
       } else if (tool === "color") this.addColors([this.#color]);
       else {
-        const [from, to] = [
-          { x: Math.round(c.x - 60), y: Math.round(c.y + 30) },
-          { x: Math.round(c.x + 60), y: Math.round(c.y - 30) },
-        ];
-        const { box, start } = boxOfArrow(from, to);
+        const { x, y, w, h } = this.#free(NEW_ARROW);
+        const { box, start } = boxOfArrow({ x, y: y + h }, { x: x + w, y });
         const node = inFrame(this.#engine.doc, { id, ...box, arrow: { start, bend: -NEW_BEND } });
         this.#change("add", [{ op: "add", node }], "Added an arrow", [id]);
+        this.reveal([id]);
       }
       this.#focused = [...this.#engine.selection][0] ?? this.#focused;
       return true;
@@ -1888,7 +1962,5 @@ export class BoardView {
 
 const NONE: Has = new Set<NodeID>();
 const NONE_CARRIED: ReadonlySet<NodeID> = new Set();
-function sameStyle(a: WordsStyle, b: WordsStyle): boolean {
-  const keys = ["face", "size", "bold", "align", "muted", "color"] as const;
-  return keys.every((k) => a[k] === b[k]);
-}
+const STYLE_KEYS = ["face", "size", "bold", "align", "muted", "color"] as const;
+const sameStyle = (a: WordsStyle, b: WordsStyle) => STYLE_KEYS.every((k) => a[k] === b[k]);

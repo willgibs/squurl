@@ -3,7 +3,9 @@
  * of five kinds. A `BoardDoc` is a snapshot that is never changed; ops.ts makes the next one.
  */
 
+import { BOARD_TEXT_MAX, BOARD_WORDS_MAX } from "@squurl/api/limits";
 import type { BoardItem, BoardNode, ItemID, NodeID } from "@squurl/api/types";
+import { colorName } from "./colors.ts";
 
 export type { BoardItem, BoardNode, ItemID, NodeID };
 
@@ -157,7 +159,7 @@ export function nameOf(n: BoardNode, itemName?: string): string {
     case "text":
       return n.text?.text.trim().slice(0, 120) || "Text";
     case "color":
-      return (n.color?.color ?? "").toUpperCase();
+      return colorName(n.color?.color ?? "");
     case "arrow":
       return "Arrow";
     case "frame":
@@ -165,4 +167,19 @@ export function nameOf(n: BoardNode, itemName?: string): string {
     default:
       return "Made with a newer version of Squurl";
   }
+}
+
+/**
+ * How many characters a text on this board may have: what one holds, or what is left of what all
+ * hold together. `except` is the text they are for. Below 0 on a board with more words than fit.
+ */
+export function wordsRoom(doc: BoardDoc, except?: NodeID): number {
+  const count = (long: (words: string) => number) => {
+    let all = 0;
+    for (const n of doc.nodes.values()) if (n.text && n.id !== except) all += long(n.text.text);
+    return Math.min(BOARD_TEXT_MAX, BOARD_WORDS_MAX - all);
+  };
+  // A string is at least as long as its characters are many, and knows it without being read.
+  const least = count((words) => words.length);
+  return least === BOARD_TEXT_MAX ? least : count((words) => [...words].length);
 }

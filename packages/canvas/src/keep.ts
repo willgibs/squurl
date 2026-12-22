@@ -1,9 +1,9 @@
 /** Places on a board for things on their way to it: files that are being saved. */
 
 import { newItem } from "@squurl/api/board-layout";
-import { boxesAround, type Carried, type Landing } from "./carry.ts";
+import { boxesAround, type Carried } from "./carry.ts";
 import { center, union } from "./geometry.ts";
-import type { BoardItem, Box, ItemID, NodeID, Point } from "./model.ts";
+import type { BoardItem, Box, ItemID, NodeID } from "./model.ts";
 import type { BoardOp } from "./ops.ts";
 
 export interface Kept {
@@ -25,16 +25,11 @@ export class Places {
 
   readonly #newID: () => NodeID;
 
-  constructor(
-    things: readonly Carried[],
-    newID: () => NodeID,
-    landing: Landing | null,
-    middle: Point,
-  ) {
+  /** `boxes`: a place for each of the things, in their order. */
+  constructor(things: readonly Carried[], newID: () => NodeID, boxes: readonly Box[]) {
     this.#newID = newID;
     this.ids = things.map(() => newID());
-    this.#boxes =
-      landing?.boxes.length === things.length ? landing.boxes : boxesAround(things, middle);
+    this.#boxes = boxes;
   }
 
   /** As they are drawn. An item without an id is a place, which nothing can send. */

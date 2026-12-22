@@ -150,6 +150,8 @@
 .sq-board-page {
   position: absolute;
   inset: 0;
+  /* Never scrolled: the closed library waits past its right edge. */
+  overflow: clip;
   z-index: calc(var(--sq-layer-modal) - 1);
 }
 .sq-board-page[data-leaving] {
@@ -397,7 +399,8 @@ body:has(.sq-board-page[data-library][data-beside]) .sq-toast-viewport {
   right: 392px;
 }
 
-/* The bar for what is chosen, as the library's selection bar rises and falls. */
+/* The one bar at the foot: tools, what can be done with what is chosen, or how words look. The
+   glass stays while what it holds changes, and widens or narrows about its middle. */
 .sq-board-bar {
   position: absolute;
   right: 12px;
@@ -407,43 +410,169 @@ body:has(.sq-board-page[data-library][data-beside]) .sq-toast-viewport {
   justify-content: center;
 }
 .sq-board-bar-actions {
+  position: relative;
   box-sizing: border-box;
   height: var(--sq-control-xl);
   padding: 0 6px;
   pointer-events: auto;
-  opacity: 0;
-  transform: translateY(var(--sq-rise-bar));
-  transition:
-    transform var(--sq-dur-bar-out) var(--sq-ease-travel),
-    opacity var(--sq-dur-bar-out) var(--sq-ease-travel);
 }
-.sq-board-bar[data-open] > .sq-board-bar-actions {
-  opacity: 1;
-  transform: none;
-  transition-duration: var(--sq-dur-bar-in);
+.sq-board-bar-inside {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  box-sizing: border-box;
+  height: 100%;
 }
-.sq-board-bar:not([data-open]) > .sq-board-bar-actions {
+/* While the glass is on its way, the count keeps to its left end and Remove to its right. */
+.sq-board-bar-inside[data-face="chosen"],
+.sq-board-bar-inside[data-face="words"] {
+  justify-content: space-between;
+}
+.sq-board-bar-part {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  height: 100%;
+}
+/* On its way the glass may be narrower than what it holds: the middle gives way, never the ends. */
+.sq-board-bar-inside[data-morphing] {
+  overflow: clip;
+}
+.sq-board-bar-inside[data-morphing] > [data-middle] {
+  flex: 0 1 auto;
+  justify-content: center;
+  min-width: 0;
+  overflow: clip;
+}
+/* What has just gone, where it stood, and never outside the glass. */
+.sq-board-bar-ghosts {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  overflow: clip;
   pointer-events: none;
+}
+.sq-board-bar-ghosts > .sq-board-bar-part {
+  position: absolute;
+  top: 0;
 }
 .sq-board-bar .sq-button {
   height: 36px;
   border-radius: 18px;
 }
-.sq-board-bar {
-  container-type: inline-size;
+.sq-board-bar :is(.sq-button, .sq-icon-button)[data-popup-open],
+.sq-board-bar .sq-icon-button[aria-pressed="true"] {
+  background: var(--sq-fill-control-on-glass);
 }
-/* Beside the panel in a small window there is room for the number alone. */
-@container (max-width: 400px) {
-  .sq-board-count > span {
-    position: absolute;
-    clip-path: inset(50%);
-  }
+.sq-board-bar .sq-icon-button[aria-pressed="true"] {
+  color: var(--sq-text-primary);
+}
+.sq-board-tool {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 18px;
+  font: var(--sq-type-ui);
+  font-weight: var(--sq-weight-medium);
+  color: var(--sq-icon-default);
+  outline: none;
+  transition: background-color var(--sq-dur-hover-out) var(--sq-ease-standard);
+}
+.sq-board-tool:hover {
+  background: var(--sq-fill-control-on-glass);
+  transition-duration: var(--sq-dur-hover-in);
+}
+.sq-board-tool[aria-pressed="true"] {
+  background: var(--sq-fill-segment-on);
+  box-shadow: var(--sq-segment-on-shadow);
+  color: var(--sq-text-primary);
+}
+.sq-board-tool:focus-visible {
+  box-shadow: var(--sq-focus-ring);
+}
+.sq-board-sizes {
+  display: flex;
+}
+.sq-board-sizes > .sq-board-tool {
+  width: 34px;
+  height: 34px;
+}
+.sq-board-sizes[data-tight] > .sq-board-tool {
+  width: 32px;
+}
+.sq-board-bar .sq-board-face {
+  gap: 4px;
+  padding: 0 8px 0 12px;
+}
+.sq-board-bar .sq-board-face[data-tight] {
+  padding: 0 6px 0 10px;
+}
+.sq-board-face > span {
+  font-size: 14px;
+}
+.sq-board-face-mark {
+  width: 20px;
+  font-size: 15px;
+}
+.sq-board-dot {
+  width: 16px;
+  height: 16px;
+  border-radius: 8px;
+  box-shadow: inset 0 0 0 0.5px var(--sq-line-outline);
+}
+.sq-board-dot[data-none] {
+  background: var(--sq-fill-control);
+}
+/* The choice of a color: eight swatches in a row, then the field for one that is not among them. */
+.sq-board-colors {
+  width: auto;
+  gap: 14px;
+}
+.sq-board-swatches > .sq-popover-title {
+  margin: 0 0 6px;
+}
+.sq-board-swatch-rows {
+  display: grid;
+  grid-template-columns: repeat(8, 28px);
+  gap: 4px;
+  margin: 0 -2px;
+}
+.sq-board-hex {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.sq-board-hex > .sq-board-dot {
+  width: 24px;
+  height: 24px;
+  border-radius: 12px;
+}
+.sq-board-hex > .sq-shell-input {
+  flex: 1;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+.sq-board-hex-wrong {
+  flex-basis: 100%;
+  margin: 0;
+  font: var(--sq-type-caption);
+  color: var(--sq-text-secondary);
 }
 .sq-board-count {
   padding: 0 6px 0 12px;
   font-weight: var(--sq-weight-semibold);
   font-variant-numeric: var(--sq-numeric);
   white-space: nowrap;
+}
+.sq-board-count > [data-folded] {
+  position: absolute;
+  clip-path: inset(50%);
 }
 
 /* ------------------------------------------------- items on a board */

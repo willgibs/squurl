@@ -33,13 +33,26 @@ const REFUSALS: Readonly<Record<string, string>> = {
   needs_deleted_item: "an item in it was deleted forever",
   needs_deleted_board: "the board was deleted forever",
   in_trash: "the board is in the Trash",
-  board_full: `a board holds at most ${BOARD_THINGS_MOST.toLocaleString("en-US")} things`,
+  stale_rev: "it is being changed somewhere else. Try again",
 };
+
+/** What does not fit on a board, by the core's `details.of`. */
+function fullWords(of: unknown, limit: unknown): string {
+  const most = (typeof limit === "number" ? limit : BOARD_THINGS_MOST).toLocaleString("en-US");
+  if (of === "words")
+    return `the texts on a board hold at most ${most} characters together, so some words have to go first`;
+  if (of === "place") return "a board ends there";
+  return `a board holds at most ${most} things`;
+}
 
 /** Why a change was refused, as the end of "Could not undo: …": the reason, or the core's words. */
 export function refusalText(error: unknown): string {
-  const e = error as { code?: string; error?: { details?: { reason?: unknown } } } | null;
-  const reason = e?.code === "CONFLICT" ? e.error?.details?.reason : undefined;
+  const e = error as {
+    code?: string;
+    error?: { details?: { reason?: unknown; of?: unknown; limit?: unknown } };
+  } | null;
+  const { reason, of, limit } = (e?.code === "CONFLICT" && e.error?.details) || {};
+  if (reason === "board_full") return fullWords(of, limit);
   return (typeof reason === "string" ? REFUSALS[reason] : undefined) ?? errorText(error);
 }
 

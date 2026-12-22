@@ -4,10 +4,11 @@
  * hand.
  */
 
+import { BOARD_TEXT_MAX } from "@squurl/api/limits";
 import type { BoardTextPatch } from "@squurl/api/types";
 import { frameUnder, setOps } from "./edit.ts";
 import type { BoardEngine, CommandKind } from "./engine.ts";
-import { BoardDoc, type BoardNode, type NodeID, type Point } from "./model.ts";
+import { BoardDoc, type BoardNode, type NodeID, type Point, wordsRoom } from "./model.ts";
 import type { NodeLayer } from "./nodes.ts";
 import { applied, type BoardNodeInput, type BoardOp } from "./ops.ts";
 import type { Labels } from "./overlay.ts";
@@ -23,8 +24,14 @@ export interface TypingHost {
   /** Draws at once: the words need their element, or have a new size. */
   render(): void;
   change(kind: CommandKind, ops: readonly BoardOp[], say: string, select?: NodeID[]): boolean;
+  /** The words take more room than before: as long as they fit, all of them stay in view. */
+  grown(n: BoardNode): void;
+  /** The free place nearest to a point for the middle of something of this size. */
+  free(size: { w: number; h: number }, at: Point): Point;
   /** Command B. */
   bold(): void;
+  /** Words that would make a text `length` long are too many, and none of them were taken. */
+  tooLong(length: number, room: number): void;
   /** The typing ended, `refocus` when the board is to have the keyboard again. */
   ended(id: NodeID, refocus: boolean): void;
 }
@@ -65,6 +72,10 @@ export class Typing {
   get node(): BoardNode | null {
     return this.#now?.node ?? null;
   }
+  /** Where the words are typed. */
+  get el(): HTMLElement | null {
+    return this.#now?.editor.el ?? null;
+  }
   has(target: Node): boolean {
     return this.#now?.editor.el.contains(target) ?? false;
   }
@@ -93,19 +104,22 @@ export class Typing {
   edit(n: BoardNode): void {
     this.#start(n, false);
   }
-  /** Words that come whole, around a point, in a box as wide as they run. */
+  /** Words that come whole, in a box as wide as they run, in the free place nearest to a point. */
   paste(at: Point, style: WordsStyle, text: string): void {
+    const { length } = [...text];
+    const room = wordsRoom(this.#host.engine.doc);
+    if (length > room) {
+      this.#host.tooLong(length, room);
+      return;
+    }
     this.begin(at, style);
     const t = this.#now;
     if (!t) return;
     t.editor.el.textContent = text;
     this.#typed();
     const { offsetHeight: h } = t.editor.el.parentElement as HTMLElement;
-    t.node = {
-      ...t.node,
-      x: Math.round(at.x - t.node.w / 2),
-      y: Math.round(at.y - h / 2),
-    };
+    const { x, y } = this.#host.free({ w: t.node.w, h }, at);
+    t.node = { ...t.node, x, y };
     this.end(true);
   }
 
@@ -133,10 +147,19 @@ export class Typing {
       label: kind === "text" ? "Text" : "Frame title",
       lines: kind === "text",
       typed: () => this.#typed(),
+      // Changing words for fewer is always possible, whatever the board holds.
+      fits: (length) => length <= Math.max(this.#room(), [...session.before].length),
+      tooLong: (length) => this.#host.tooLong(length, this.#room()),
       done: (keep, refocus) => this.end(keep, refocus),
       ...(kind === "text" ? { bold: () => this.#host.bold() } : {}),
     });
     this.#typed();
+  }
+
+  #room(): number {
+    return this.#now?.kind === "text"
+      ? wordsRoom(this.#host.engine.doc, this.#now.id)
+      : BOARD_TEXT_MAX;
   }
 
   /** How wide the words run by themselves, in the board's px, up to a line's usual length. */
@@ -160,6 +183,7 @@ export class Typing {
       if (w !== t.node.w) t.node = { ...t.node, w, x: t.node.x + (t.node.w - w) * share };
     }
     this.#host.render();
+    if (t?.node.text && t.editor.read() !== t.before) this.#host.grown(t.node);
   }
 
   /** The style of what is typed; false when the board has it and is to be told. */
@@ -226,8 +250,18 @@ export class Typing {
         this.#host.change("remove", [{ op: "remove", id: t.id }], "Removed the text", []);
         return;
       }
+      const now = engine.doc.get(t.id)?.text;
+      if (now && text !== t.before && now.text !== t.before && now.text !== text) {
+        this.#part(t, text, h);
+        return;
+      }
       const set = { ...(text === t.before ? {} : { x, w, h }), text: { text } };
-      this.#host.change("words", setOps(engine.doc, new Map([[t.id, set]])), "Saved");
+      const ops = setOps(engine.doc, new Map([[t.id, set]])).map(
+        // Refused, not written over, when another's words are there by the time it arrives.
+        (op): BoardOp =>
+          op.op === "set" && op.set.text ? { ...op, expect: { text: { text: t.before } } } : op,
+      );
+      this.#host.change("words", ops, "Saved");
       return;
     }
     // Someone removed it while nothing new was typed: it is gone.
@@ -237,5 +271,19 @@ export class Typing {
     const style = t.node.text as NonNullable<BoardNode["text"]>;
     const node = inFrame(engine.doc, { id, x, y, w, h, text: { ...style, text } });
     this.#host.change("words", [{ op: "add", node }], "Added text", [id]);
+  }
+
+  /** Another's words stay where they are, and these stand under them as a text of their own. */
+  #part(t: Session, text: string, h: number): void {
+    const { engine } = this.#host;
+    const there = engine.doc.get(t.id) as BoardNode;
+    const { w } = t.node;
+    const under = { x: there.x + w / 2, y: there.y + there.h + h / 2 };
+    const { x, y } = this.#host.free({ w, h }, under);
+    const id = engine.newID();
+    const style = t.node.text as NonNullable<BoardNode["text"]>;
+    const node = inFrame(engine.doc, { id, x, y, w, h, text: { ...style, text } });
+    this.#host.change("words", [{ op: "add", node }], "Added text", [id]);
+    engine.parted();
   }
 }

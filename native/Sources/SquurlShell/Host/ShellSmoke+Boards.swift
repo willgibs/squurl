@@ -24,6 +24,10 @@ extension ShellSmoke {
         check(
             "a gesture on a board is one change in the core; Undo takes it back and Redo does it again",
             board["steps"] as? String == "moved, back, moved", text("steps") + note)
+        check(
+            "a picture’s own colors go under it from the bar, Tidy Up brings a stray one back, and"
+                + " each is one Undo",
+            board["made"] as? String == "colors, tidied, astray, gone", text("made") + note)
         try await checkBoardDrop(host, check)
     }
 
@@ -199,6 +203,32 @@ extension ShellSmoke {
             menu("history.redo");
             steps.push(moved !== was && await until(async () => (await x()) === moved, "the redo") ? "moved" : "not done again");
             out.steps = steps.join(", ");
+
+            // The bar has the picture's colors once its analysis has read them.
+            const made = [];
+            const things = async () => (await rpc("boards.get", { id: board.id })).nodes;
+            const colors = () => [...document.querySelectorAll(".sq-board-bar button")]
+              .find((b) => (b.getAttribute("aria-label") ?? b.textContent).trim() === "Colors");
+            await until(() => colors() && !colors().disabled, "the picture's colors");
+            colors()?.click();
+            const taken = async () => (await things()).filter((n) => n.color);
+            made.push(await until(async () => (await taken()).length > 2, "the colors on the board") ? "colors" : "none");
+            // Taken far away past the page, so that only Tidy Up can bring it back.
+            const [stray] = await taken();
+            const strayX = async () => (await things()).find((n) => n.id === stray?.id)?.x;
+            const put = (x) => rpc("boards.applyOps", { id: board.id, ops: [{ op: "set", id: stray.id, set: { x } }] });
+            if (stray) await put(4000);
+            const press = (k, more) => open()?.dispatchEvent(
+              new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true, ...more }));
+            press("Escape");
+            press("t", { code: "KeyT", ctrlKey: true });
+            made.push(await until(async () => (await strayX()) < 2000, "Tidy Up") ? "tidied" : "not tidied");
+            menu("history.undo");
+            made.push(await until(async () => (await strayX()) === 4000, "the undo of Tidy Up") ? "astray" : "not back");
+            if (stray) await put(stray.x);
+            menu("history.undo");
+            made.push(await until(async () => (await taken()).length === 0, "the undo of the colors") ? "gone" : "not gone");
+            out.made = made.join(", ");
 
             menu("mode.library");
             await until(() => !document.querySelector(".sq-board-page"), "the board closed");

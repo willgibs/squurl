@@ -433,6 +433,7 @@ export function Shell({
     [boardList.items, boardDrawing, boardRecords],
   );
   const boardView = useRef<BoardView | null>(null);
+  const tidyBoard = useRef<(() => void) | null>(null);
   const [lookedAt, setLookedAt] = usePreference(PREFERENCES.boardsLookedAt);
   const [boardOrder, setBoardOrder] = usePreference(PREFERENCES.boardOrder);
   const boardsView = useMemo(
@@ -808,7 +809,7 @@ export function Shell({
     showMode,
     newCollection: startCreate,
     newBoard,
-    board: at.board ? { view: boardView, close: closeBoard } : null,
+    board: at.board ? { view: boardView, tidy: tidyBoard, close: closeBoard } : null,
     searchLibrary,
     undoLatest: undoNow,
     redoLatest: redoNow,
@@ -1181,6 +1182,7 @@ export function Shell({
             drawing={boards.drawing}
             covered={stage.id !== null}
             view={boardView}
+            tidyKey={tidyBoard}
             onClose={closeBoard}
             onLeft={boardLeft}
             onRename={(name) => shownBoard && boards.rename(shownBoard.board, name)}
@@ -1192,6 +1194,7 @@ export function Shell({
             library={besideBoard}
             panel={boardPanel}
             onAdd={boards.addHere}
+            onTidy={boards.tidyHere}
             intake={boardIntake}
             agents={(back) => (
               <BoardAgents agents={agents} onOpenAgentsPage={openAgentsPage} back={back} />

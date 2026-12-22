@@ -110,6 +110,42 @@ describe("a gesture", () => {
   });
 });
 
+describe("words that two change at once", () => {
+  const typed: BoardOp = {
+    op: "set",
+    id: nid("a"),
+    set: { text: { text: "mine" } },
+    expect: { text: { text: "before" } },
+  };
+  it("are both on the board: the other's in their place, those typed here under them", async () => {
+    const core = new MemoryBoard([thing("a", { y: 100, h: 40, text: words("before") })]);
+    const parted = vi.fn();
+    const refused = vi.fn();
+    const { engine, calls, deliver } = page(core, { parted, refused });
+    core.applyOps([{ op: "set", id: nid("a"), set: { text: { text: "theirs" } } }], "agent");
+    engine.change("words", [typed]);
+    calls[0]?.answer();
+    await tick();
+    calls[1]?.answer();
+    await tick();
+    deliver();
+    expect(core.doc.get(nid("a"))?.text?.text).toBe("theirs");
+    expect(core.doc.get(nid("mine"))).toMatchObject({ y: 156, text: { text: "mine" } });
+    expect([...engine.doc.nodes.values()]).toEqual([...core.doc.nodes.values()]);
+    expect(parted).toHaveBeenCalledOnce();
+    expect(refused).not.toHaveBeenCalled();
+  });
+  it("are simply written when nobody else has touched them", async () => {
+    const core = new MemoryBoard([thing("a", { text: words("before") })]);
+    const { engine, calls } = page(core);
+    engine.change("words", [typed]);
+    calls[0]?.answer();
+    await tick();
+    expect(engine.doc.get(nid("a"))?.text?.text).toBe("mine");
+    expect(calls).toHaveLength(1);
+  });
+});
+
 describe("changes from elsewhere", () => {
   it("come in under a gesture on its way: other fields are kept, the same one waits", async () => {
     const core = new MemoryBoard([thing("a")]);

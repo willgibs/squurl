@@ -10,6 +10,8 @@ import type {
   Board,
   BoardChangedEvent,
   BoardID,
+  BoardLayout,
+  BoardNode,
   BoardsGetResult,
   ClientID,
   CollectionID,
@@ -51,6 +53,7 @@ import {
   goneBoard,
   renamedBoard,
   restoredBoard,
+  TEXT_PARTED,
   TOO_MANY,
   trashedBoard,
   trashedByOther,
@@ -94,6 +97,11 @@ export interface Boards {
   add(board: Board, ids: readonly ItemID[]): void;
   /** The same for the board that is open, where they are seen to arrive: nothing is said. */
   addHere(ids: readonly ItemID[]): Promise<readonly NodeID[]>;
+  /**
+   * Lays out groups of things on the open board, each in its own place, as one change to undo.
+   * Answers with what is somewhere else now.
+   */
+  tidyHere(groups: readonly NodeID[][], layout: BoardLayout): Promise<readonly BoardNode[]>;
   rename(board: Board, name: string): void;
   trash(board: Board): void;
   restore(board: Board): void;
@@ -211,6 +219,7 @@ export function useBoards(o: {
       records,
       done: (board: BoardID, ids: readonly ActivityID[]) => undo.recordOnBoard(board, ids),
       refused: (error) => toast(`Could not change the board: ${refusalText(error)}`),
+      parted: () => toast(TEXT_PARTED),
       agentName: (id) => agents.current.get(id),
       left: (why, event) => leftBy(why, event),
     }),
@@ -366,6 +375,26 @@ export function useBoards(o: {
     }
   });
 
+  const tidyHere = useEvent(async (groups: readonly NodeID[][], layout: BoardLayout) => {
+    const now = shown.current?.session;
+    if (!now || groups.length === 0) return [];
+    const done: ActivityID[] = [];
+    const moved: BoardNode[] = [];
+    try {
+      // What a hand did just now is on the board before the core looks where things are.
+      await now.engine.settled();
+      for (const nodeIds of groups) {
+        const r = await client.call("boards.arrange", { id: now.id, nodeIds, layout });
+        if (r.activityId) done.push(r.activityId);
+        moved.push(...r.nodes);
+      }
+    } catch (e) {
+      toast(`Could not tidy up: ${refusalText(e)}`);
+    }
+    if (done.length > 0) undo.recordOnBoard(now.id, done);
+    return moved;
+  });
+
   const rename = useEvent((board: Board, typed: string) => {
     const name = typedName(typed);
     if (!name || name === board.name) return;
@@ -439,6 +468,7 @@ export function useBoards(o: {
       create,
       add,
       addHere,
+      tidyHere,
       rename,
       trash: (board: Board) => setTrashed(board, true),
       restore: (board: Board) => setTrashed(board, false),
@@ -456,6 +486,7 @@ export function useBoards(o: {
       create,
       add,
       addHere,
+      tidyHere,
       rename,
       setTrashed,
       deleteForever,

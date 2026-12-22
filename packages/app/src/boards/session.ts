@@ -25,6 +25,8 @@ export interface BoardSessionOptions {
   done(board: BoardID, activityIds: readonly ActivityID[]): void;
   /** The core refused a gesture, which has been taken back on screen. */
   refused(error: unknown): void;
+  /** Words typed here and changed by someone else at once are both kept, as two texts. */
+  parted(): void;
   /** The board has gone, or went to the Trash by another hand than this window's. */
   left(why: "gone" | "trashed", event: BoardChangedEvent | null): void;
   /** The name of the agent app that made a change; undefined for anyone else. */
@@ -92,6 +94,7 @@ export class BoardSession {
       read: () => client.call("boards.get", { id: this.id }),
       newID: newNodeID,
       refused: (_command, error) => o.refused(error),
+      parted: () => o.parted(),
       gone: () => this.#left("gone", this.#last?.board ? null : this.#last),
     });
     this.#offs.push(

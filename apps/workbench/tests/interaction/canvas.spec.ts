@@ -97,7 +97,7 @@ test.describe("A board", () => {
       "aria-roledescription",
       "text",
     );
-    await expect(page.getByRole("option", { name: "#1B3C6E" })).toBeVisible();
+    await expect(page.getByRole("option", { name: "Dark blue, 1B3C6E" })).toBeVisible();
     await expect(page.getByRole("option", { name: "Empty place" })).toBeVisible();
     await expect(page.getByRole("option", { name: "newer version" })).toBeVisible();
     await expect(page.getByRole("option", { name: "Note, in Cover" })).toBeVisible();
@@ -381,7 +381,7 @@ test.describe("A board", () => {
     await page.keyboard.press("Backspace");
     expect(await chosen(page)).toEqual([]);
 
-    // Each tool puts its thing in the middle with Return.
+    // Each tool puts its thing in the free place nearest the middle with Return.
     for (const [key, kind] of [
       ["l", "arrow"],
       ["c", "color"],
@@ -395,19 +395,18 @@ test.describe("A board", () => {
       expect(await thing(page, id)).toHaveProperty(kind);
       await page.keyboard.press("Alt+ArrowRight");
     }
-    await page.keyboard.press("t");
-    await page.keyboard.press("Enter");
-    await page.keyboard.type("Middle");
-    await page.keyboard.press("Escape");
-    const [id] = (await chosen(page)) as [string];
-    expect((await thing(page, id)).text?.text).toBe("Middle");
-
     // Order, there and back.
     const before = await paint(page);
     await page.keyboard.press("Meta+[");
     expect(await paint(page)).not.toEqual(before);
     await page.keyboard.press("Meta+]");
     expect(await paint(page)).toEqual(before);
+    await page.keyboard.press("t");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("Middle");
+    await page.keyboard.press("Escape");
+    const [id] = (await chosen(page)) as [string];
+    expect((await thing(page, id)).text?.text).toBe("Middle");
     // With nothing chosen the arrows move the view, and Tab past the last leaves the board.
     await page.keyboard.press("Escape");
     const v = await viewport(page);

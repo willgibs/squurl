@@ -153,10 +153,13 @@ const reachable = (c: Change, board: BoardID | null): boolean =>
 
 /**
  * The core will not undo this change however often it is asked (something changed since, or its
- * record is gone). Kept on the log, it would stand before every earlier change.
+ * record is gone). Kept on the log, it would stand before every earlier change. A full board is no
+ * such reason: there can be room on it again.
  */
 const refusedForGood = (e: unknown) =>
-  e instanceof CoreError && (e.code === "CONFLICT" || e.code === "NOT_FOUND");
+  e instanceof CoreError &&
+  (e.code === "CONFLICT" || e.code === "NOT_FOUND") &&
+  e.error.details?.reason !== "board_full";
 
 export class UndoSession {
   /** Oldest first. Each change is undone once, from its toast or from the keyboard. */

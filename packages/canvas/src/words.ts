@@ -7,6 +7,10 @@ export interface WordsHost {
   /** Return starts a new line; otherwise it ends the typing. */
   lines: boolean;
   typed(): void;
+  /** Whether there is room for `length` characters in it. */
+  fits(length: number): boolean;
+  /** What was pasted, dropped or typed would have made it `length` long. None of it was taken. */
+  tooLong(length: number): void;
   /** `keep` is false for Escape in a title, which puts the old one back. */
   done(keep: boolean, refocus: boolean): void;
   /** Command B. */
@@ -18,6 +22,10 @@ export class WordsEditor {
   readonly #host: WordsHost;
   readonly #hidden: string | null;
   #over = false;
+  /** Where the caret was, or what was selected, when the focus last left. */
+  #caret: Range | null = null;
+  /** A key at the limit is spoken of once, not for as long as it is held. */
+  #told = false;
 
   constructor(el: HTMLElement, host: WordsHost) {
     this.el = el;
@@ -30,9 +38,11 @@ export class WordsEditor {
     el.removeAttribute("aria-hidden");
     el.setAttribute("aria-label", host.label);
     if (host.lines) el.setAttribute("aria-multiline", "true");
+    el.addEventListener("beforeinput", this.#onBefore);
     el.addEventListener("input", this.#onInput);
     el.addEventListener("keydown", this.#onKey);
     el.addEventListener("blur", this.#onBlur);
+    el.addEventListener("focus", this.#onFocus);
     el.focus({ preventScroll: true });
     this.selectAll();
   }
@@ -59,9 +69,11 @@ export class WordsEditor {
   end(): void {
     this.#over = true;
     const { el } = this;
+    el.removeEventListener("beforeinput", this.#onBefore);
     el.removeEventListener("input", this.#onInput);
     el.removeEventListener("keydown", this.#onKey);
     el.removeEventListener("blur", this.#onBlur);
+    el.removeEventListener("focus", this.#onFocus);
     for (const name of [
       "contenteditable",
       "role",
@@ -75,6 +87,19 @@ export class WordsEditor {
     if (el.contains(window.getSelection()?.anchorNode ?? null))
       window.getSelection()?.removeAllRanges();
   }
+
+  /** Refuses more than there is room for before any of it is in the text, rather than losing its end. */
+  #onBefore = (e: InputEvent): void => {
+    if (e.isComposing || !e.inputType.startsWith("insert")) return;
+    const coming = e.data ?? e.dataTransfer?.getData("text/plain") ?? "";
+    const goes = window.getSelection()?.toString() ?? "";
+    const length = [...this.#text()].length - [...goes].length + [...coming].length;
+    if (coming === "" || this.#host.fits(length)) return;
+    e.preventDefault();
+    if (e.inputType === "insertText" && this.#told) return;
+    this.#told = true;
+    this.#host.tooLong(length);
+  };
 
   #onInput = (): void => this.#host.typed();
 
@@ -96,8 +121,21 @@ export class WordsEditor {
     }
   };
 
+  /** Back from a menu or the colors: WebKit would put the caret before the first word. */
+  #onFocus = (): void => {
+    const [caret, s] = [this.#caret, window.getSelection()];
+    this.#caret = null;
+    if (!caret || !s || !this.el.contains(caret.startContainer)) return;
+    s.removeAllRanges();
+    s.addRange(caret);
+  };
+
   #onBlur = (e: FocusEvent): void => {
     if (this.#over) return;
+    const s = window.getSelection();
+    const now = s?.rangeCount ? s.getRangeAt(0) : null;
+    // A popup that took the focus may have taken the selection with it: then the last one counts.
+    if (now && this.el.contains(now.startContainer)) this.#caret = now.cloneRange();
     // The board's own controls (the type bar) act on the words without ending them.
     const to = e.relatedTarget as Element | null;
     if (to?.closest?.("[data-board-keep]") || pressedKeep) return;

@@ -3,7 +3,15 @@
 // kept, so a test can say what was sent and read what is on the board afterwards.
 import type { ResultOf } from "@squurl/api/commands";
 import { BOARD_NODES_MAX } from "@squurl/api/limits";
-import type { AddInput, Board, BoardID, ItemID } from "@squurl/api/types";
+import type {
+  AddInput,
+  Board,
+  BoardID,
+  BoardOp,
+  BoardTextInput,
+  ItemID,
+  NodeID,
+} from "@squurl/api/types";
 import { App, type HostFiles, type HostServices, type InitialState } from "@squurl/app";
 import "@squurl/app/styles.css";
 import { samplePicture } from "@squurl/app/sample";
@@ -246,6 +254,155 @@ export const OpenNearlyFull: Story = {
         })),
       });
     },
+  },
+};
+/** Lays things on the board "A", which is empty but for them. */
+const onEmpty =
+  (ops: (ids: readonly ItemID[]) => BoardOp[]) =>
+  async (client: CoreClient, boards: readonly Board[]): Promise<void> => {
+    const id = boards.find((b) => b.name === "A")?.id as BoardID;
+    const { nodes } = await client.call("boards.get", { id });
+    const { rows } = await client.call("items.query", { filter: {}, sort: "newest", limit: 500 });
+    const gone = nodes.map((n) => ({ op: "remove" as const, id: n.id }));
+    await client.call("boards.applyOps", { id, ops: [...gone, ...ops(rows.map((r) => r[0]))] });
+  };
+/** The same numbers each time, from 0 to 1. */
+function dice(seed: number): () => number {
+  let at = seed;
+  return () => {
+    at = (at * 16807) % 2147483647;
+    return at / 2147483647;
+  };
+}
+const frameID = (n: number) => `nod_${String(n).padStart(26, "0")}` as NodeID;
+
+/** As a person leaves it: pictures dropped over each other, words, an arrow, a frame half full. */
+export const OpenHeap: Story = {
+  args: {
+    boards: "names",
+    open: "A",
+    initial: page,
+    prepare: onEmpty((ids) => {
+      const roll = dice(11);
+      const cover = frameID(1);
+      return [
+        ...ids.slice(0, 14).map((itemId) => ({
+          op: "add" as const,
+          node: {
+            x: Math.round(roll() * 1300),
+            y: Math.round(roll() * 700),
+            w: Math.round(180 + roll() * 260),
+            item: { itemId },
+          },
+        })),
+        {
+          op: "add",
+          node: { id: cover, x: 1800, y: 40, w: 520, h: 640, frame: { title: "Cover" } },
+        },
+        ...ids.slice(14, 19).map((itemId) => ({
+          op: "add" as const,
+          node: {
+            x: Math.round(1820 + roll() * 260),
+            y: Math.round(60 + roll() * 380),
+            w: 200,
+            item: { itemId },
+            frameId: cover,
+          },
+        })),
+        {
+          op: "add",
+          node: {
+            x: 0,
+            y: -150,
+            w: 700,
+            h: 100,
+            text: { text: "Autumn", size: "xl", face: "serif" },
+          },
+        },
+        {
+          op: "add",
+          node: {
+            x: 1500,
+            y: 820,
+            w: 280,
+            h: 46,
+            text: { text: "This wave for the endpapers, one color, no outline.", size: "s" },
+          },
+        },
+        {
+          op: "add",
+          node: { x: 1640, y: 690, w: 150, h: 110, arrow: { start: "bottom_left", bend: -0.15 } },
+        },
+      ];
+    }),
+  },
+};
+/** Several hundred things, as an agent or a long year leaves them. */
+export const OpenCrowded: Story = {
+  args: {
+    boards: "names",
+    open: "A",
+    initial: page,
+    prepare: onEmpty((ids) => {
+      const roll = dice(23);
+      return Array.from({ length: 480 }, (_, i) => {
+        const [x, y] = [Math.round(roll() * 5200), Math.round(roll() * 3400)];
+        if (i % 9 === 4)
+          return {
+            op: "add",
+            node: {
+              x,
+              y,
+              w: 260,
+              h: 69,
+              text: { text: `Note ${i}: keep this one near`, size: "m" },
+            },
+          };
+        if (i % 9 === 7)
+          return {
+            op: "add",
+            node: {
+              x,
+              y,
+              w: 74,
+              h: 102,
+              color: { color: `#${(i * 34567).toString(16).padStart(6, "0").slice(-6)}` },
+            },
+          };
+        const itemId = ids[i % ids.length] as ItemID;
+        return { op: "add", node: { x, y, w: Math.round(160 + roll() * 220), item: { itemId } } };
+      });
+    }),
+  },
+};
+/** Words as people really write them: long, unbroken, in other scripts, and on pictures. */
+export const OpenWords: Story = {
+  args: {
+    boards: "names",
+    open: "A",
+    initial: page,
+    prepare: onEmpty((ids) => {
+      const at = (x: number, y: number, w: number, h: number, text: BoardTextInput) => ({
+        op: "add" as const,
+        node: { x, y, w, h, text },
+      });
+      return [
+        ...ids.slice(0, 4).map((itemId, i) => ({
+          op: "add" as const,
+          node: { x: i * 340, y: 0, w: 320, item: { itemId } },
+        })),
+        at(20, 20, 280, 66, { text: "On a picture, in white", color: "#ffffff" }),
+        at(360, 20, 280, 66, { text: "On a picture, as it comes" }),
+        at(0, 620, 280, 300, { text: `${LONG}. ${LONG}.`, size: "s" }),
+        at(340, 620, 360, 99, { text: LONG.replaceAll(" ", "") }),
+        at(760, 620, 520, 100, { text: "أفكار للألوان والخطوط", size: "l", align: "right" }),
+        at(760, 760, 520, 50, { text: "青と金の屏風", size: "l", face: "serif" }),
+        at(760, 860, 360, 33, {
+          text: "\u{1F469}\u{1F3FD}\u200D\u{1F3A8} e\u0301te\u0301 \uFB01n",
+          face: "mono",
+        }),
+      ];
+    }),
   },
 };
 /** A board made with nothing on it, in a library with nothing in it: in the picture matrix too. */

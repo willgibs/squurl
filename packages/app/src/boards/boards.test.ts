@@ -5,7 +5,9 @@ import { describe, expect, it } from "vitest";
 import { BOARD_THINGS_MOST } from "../shell/messages.ts";
 import { markShapes } from "./BoardMark.tsx";
 import { sortedBoards } from "./BoardsView.tsx";
-import { chosenOn } from "./chosen.ts";
+import { faceOf } from "./bar.ts";
+import { chosenOn, tidyGroups } from "./chosen.ts";
+import { colorChoices, typedHex } from "./colors.ts";
 import { newNodeID } from "./ids.ts";
 import { LOOKED_AT_MOST, type LookedAt, leftAt, lookAgain } from "./lookedAt.ts";
 import * as w from "./words.ts";
@@ -74,6 +76,12 @@ describe("what is said of what comes from outside", () => {
     expect(w.tooManyFor(3)).toBe("Only 3 more things fit on this board");
     expect(w.tooManyFor(1)).toBe("Only 1 more thing fits on this board");
     expect(w.tooManyFor(0)).toBe("A board holds at most 5,000 things, and this one is full");
+    expect(w.textTooLong(14_230, 10_000)).toBe(
+      "A text on a board holds at most 10,000 characters, and this would be 14,230",
+    );
+    const all = "The texts on a board hold at most 1,000,000 characters together";
+    expect(w.textTooLong(900, 400)).toBe(`${all}, and there is room for 400 more`);
+    expect(w.textTooLong(900, -3)).toBe(`${all}, and this board is full`);
   });
 });
 
@@ -181,5 +189,121 @@ describe("what can be done with what is chosen", () => {
     ["a note", on("words"), { count: 1, trashed: 0, opens: true, crops: false }],
     ["one deleted forever", on("gone"), { count: 1, trashed: 0, opens: false, crops: false }],
     ["several", on("live", "trashed"), { count: 2, trashed: 1, opens: false, crops: false }],
-  ])("%s", (_, got, expected) => expect(got).toEqual(expected));
+  ])("%s", (_, got, expected) => expect(got).toMatchObject(expected));
+});
+
+describe("several things on a board with a frame", () => {
+  const at = (id: string, what: object, frame?: string): BoardNode =>
+    ({
+      id: `nod_${id}`,
+      x: 0,
+      y: 0,
+      w: 10,
+      h: 10,
+      z: 1,
+      ...what,
+      ...(frame ? { frameId: `nod_${frame}` } : {}),
+    }) as unknown as BoardNode;
+  const pic = { item: { itemId: "itm_1" } };
+  const color = { color: { color: "#336699" } };
+  const text = { text: { text: "Words", face: "sans", size: "m" } };
+  const doc = BoardDoc.of([
+    at("a", pic),
+    at("b", color),
+    at("t", text),
+    at("u", text),
+    at("arrow", { arrow: { start: "top_left", bend: 0 } }),
+    at("f", { frame: { title: "Cover" } }),
+    at("in1", pic, "f"),
+    at("in2", pic, "f"),
+    at("g", { frame: { title: "" } }),
+    at("alone", pic, "g"),
+    at("later", {}),
+  ]);
+  const ids = (...names: string[]) => new Set(names.map((n) => `nod_${n}` as NodeID));
+  const groups = (chosen?: Set<NodeID>) =>
+    tidyGroups(doc, chosen).map((g) => g.map((id) => id.slice(4)).sort());
+
+  it("are tidied each in their own place, and a frame stands for what it holds", () => {
+    expect(groups(ids("a", "b", "in1", "in2"))).toEqual([
+      ["a", "b"],
+      ["in1", "in2"],
+    ]);
+    expect(groups(ids("f"))).toEqual([["in1", "in2"]]);
+    expect(groups(ids("f", "in1", "a", "b"))).toEqual([
+      ["in1", "in2"],
+      ["a", "b"],
+    ]);
+  });
+  it("leave words, arrows and what a later version made where they are", () => {
+    expect(groups(ids("t", "u", "arrow", "later"))).toEqual([]);
+    expect(groups(ids("a", "t", "later"))).toEqual([]);
+  });
+  it("are everything on the board when nothing is chosen", () => {
+    expect(groups()).toEqual([
+      ["a", "b"],
+      ["in1", "in2"],
+    ]);
+  });
+  it("are lined up only where there is something to line up with", () => {
+    expect(chosenOn(doc, ids("a", "b"))).toMatchObject({ aligns: true, spaces: false });
+    expect(chosenOn(doc, ids("a", "b", "t"))).toMatchObject({ aligns: true, spaces: true });
+    // What a chosen frame holds goes with it.
+    expect(chosenOn(doc, ids("f", "in1", "in2"))).toMatchObject({ aligns: false, frames: true });
+    expect(chosenOn(doc, ids("f", "g"))).toMatchObject({ aligns: true, frames: false });
+    expect(chosenOn(doc, ids("t", "u"))).toMatchObject({ words: true, tidies: false });
+    expect(chosenOn(doc, ids("later"))).toMatchObject({ only: "unknown", words: false });
+  });
+
+  const state = { tool: "select", editing: null, cropping: null } as const;
+  it.each([
+    ["nothing chosen", state, ids(), "tools"],
+    ["a picture", state, ids("a"), "chosen"],
+    ["texts alone", state, ids("t", "u"), "words"],
+    ["a text and a picture", state, ids("t", "a"), "chosen"],
+    ["a tool in hand, whatever is chosen", { ...state, tool: "arrow" as const }, ids("a"), "tools"],
+    ["new words", { ...state, editing: "nod_new" as NodeID }, ids(), "words"],
+    ["a frame's title", { ...state, editing: "nod_f" as NodeID }, ids("f"), "chosen"],
+    ["a crop", { ...state, cropping: "nod_a" as NodeID }, ids("a"), "crop"],
+  ])("the bar for %s", (_, now, chosen, face) => expect(faceOf(now, doc, chosen)).toBe(face));
+});
+
+describe("the colors a board offers", () => {
+  const palettes: Record<string, { color: number; share: number }[]> = {
+    itm_a: [
+      { color: 0x1b3c6e, share: 600 },
+      { color: 0xd7d3c0, share: 300 },
+      { color: 0xc8562f, share: 100 },
+    ],
+    // Nearly the first picture's blue: one choice, not two.
+    itm_b: [{ color: 0x1c3d6f, share: 900 }],
+  };
+  const itemOf = (id: string) => ({ palette: palettes[id] ?? [] }) as never;
+  const color = (hex: string, y: number) =>
+    ({ ...node(hex, 0, y, 10), item: undefined, color: { color: hex } }) as unknown as BoardNode;
+
+  it("are those it has, then those of its pictures, each once", () => {
+    const doc = BoardDoc.of([
+      node("a", 0, 0, 100),
+      node("b", 200, 0, 100),
+      color("#C8562F", 300),
+      color("#c8562f", 320),
+    ]);
+    expect(colorChoices(doc, itemOf)).toEqual({
+      onBoard: ["#c8562f"],
+      // The pale one is nearly gray, so it stands after those with a hue.
+      ofPictures: ["#1c3d6f", "#d7d3c0"],
+      first: [],
+    });
+  });
+  it("are a few to begin with on a board that has none", () => {
+    const { onBoard, ofPictures, first } = colorChoices(BoardDoc.of([]), itemOf);
+    expect([onBoard, ofPictures]).toEqual([[], []]);
+    expect(first.length).toBeGreaterThan(5);
+  });
+  it("can be typed as people write them", () => {
+    expect(typedHex(" 1B3C6E ")).toBe("#1b3c6e");
+    expect(typedHex("#fa0")).toBe("#ffaa00");
+    for (const no of ["", "blue", "#12345", "12345678"]) expect(typedHex(no)).toBeNull();
+  });
 });

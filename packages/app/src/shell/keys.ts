@@ -1,7 +1,8 @@
 /** Command, or Control where a keyboard has none. */
 export const isMeta = (e: KeyboardEvent) => e.metaKey || e.ctrlKey;
 
-const TEXT_FIELD = "input, textarea, [contenteditable='true'], [contenteditable='']";
+const TEXT_FIELD =
+  "input, textarea, [contenteditable='true'], [contenteditable=''], [contenteditable='plaintext-only']";
 
 /** The event's target takes typing (a field), so keys and pastes belong to it. */
 export function isTextField(target: EventTarget | null): boolean {
