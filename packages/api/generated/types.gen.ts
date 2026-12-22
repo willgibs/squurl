@@ -970,6 +970,7 @@ export interface Item {
   sourceUrl?: HttpUrl | undefined;
   sourceTitle?: string | undefined;
   author?: string | undefined;
+  textAmount?: number | undefined;
   fileName?: string | undefined;
   mime?: string | undefined;
   byteSize?: number | undefined;
@@ -1113,6 +1114,7 @@ export interface ItemsQueryParams {
 export interface ItemsQueryResult {
   total: number;
   rows: LayoutRow[];
+  textAmounts?: number[] | undefined;
   cursor: Cursor | null;
 }
 
