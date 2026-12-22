@@ -764,18 +764,16 @@ export class GridController<Id, R> {
     return { x: l.x, y: y0, w: l.w, h: Math.max(0, y1 - y0) };
   }
 
+  /** Its own place, in layout coordinates. */
+  private placeOf(idx: number): Rect {
+    const [x, y, w, h] = this.layout.rects.slice(idx * 4, idx * 4 + 4) as unknown as number[];
+    return { x: x as number, y: y as number, w: w as number, h: h as number };
+  }
+
   /** Current visual rect in layout coordinates, following any relayout in flight. */
   visualRect(idx: number): Rect {
     const f = this.flights.get(idx);
-    const r = idx * 4;
-    const rs = this.layout.rects;
-    const base: Rect = {
-      x: rs[r] as number,
-      y: rs[r + 1] as number,
-      w: rs[r + 2] as number,
-      h: rs[r + 3] as number,
-    };
-    if (!f) return base;
+    if (!f) return this.placeOf(idx);
     const t = typeof f.anim.currentTime === "number" ? f.anim.currentTime : 0;
     const p = f.ease.at(t - f.delay);
     return {
@@ -901,7 +899,8 @@ export class GridController<Id, R> {
 
   scrollToIndex(idx: number, align: "nearest" | "center" = "nearest"): void {
     if (idx < 0 || idx >= this.layout.count) return;
-    const r = this.visualRect(idx);
+    // A card still coming in may be far below its place: what matters is where it will be.
+    const r = this.enteringTimer ? this.placeOf(idx) : this.visualRect(idx);
     this.scrollToRange(r.y, r.h, align);
   }
 

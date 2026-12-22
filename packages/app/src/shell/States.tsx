@@ -1,18 +1,16 @@
 // The grid's empty, loading, no-results and error states, and a view's line under the toolbar. They
 // use the quietest form the system allows (title type, secondary text, a neutral button), centered
 // in the grid area.
-import { AgentMark, BrandMark, Button, Dialog, DialogClose, DialogContent, Icon } from "@squurl/ui";
-import { GalleryVerticalEnd, Globe, Image as ImageIcon } from "lucide-react";
+import { Button, Dialog, DialogClose, DialogContent, Icon } from "@squurl/ui";
+import { GalleryVerticalEnd } from "lucide-react";
 import {
   type ReactElement,
   type ReactNode,
   type RefObject,
   useEffect,
-  useLayoutEffect,
   useRef,
   useState,
 } from "react";
-import { buttonsStack, START_GAP, START_TEXT, START_TITLE, TRY_SAMPLES } from "./firstLaunch.ts";
 import { useGridScroll } from "./headScroll.ts";
 import { TRASH_EMPTY_TEXT, unreadColorText } from "./messages.ts";
 import { onlyFirstReturn } from "./Trash.tsx";
@@ -38,8 +36,10 @@ function Message({
   );
 }
 
-const EMPTY: Record<FixedView | "collection" | "tag", { title: string; text: string }> = {
-  all: { title: "Your library is empty", text: "Drop pictures here, paste one, or choose Add." },
+/** The views that say they are empty here; an empty All shows the start (Start.tsx). */
+type EmptyKind = Exclude<FixedView, "all"> | "collection" | "tag";
+
+const EMPTY: Record<EmptyKind, { title: string; text: string }> = {
   inbox: { title: "The Inbox is empty", text: "Items that are in no collection show here." },
   hidden: {
     title: "Nothing is hidden",
@@ -55,28 +55,14 @@ const EMPTY: Record<FixedView | "collection" | "tag", { title: string; text: str
   tag: { title: "Nothing has this tag", text: "Items you tag show here." },
 };
 
-/** The empty library's three ways in. */
-export interface StartWays {
-  /** Settings on Browser. */
-  onBrowser(): void;
-  /** Settings on Agents. */
-  onAgents(): void;
-  /** Opens the sample library; absent where it cannot open. */
-  onSamples?: (() => void) | undefined;
-}
-
 export function EmptyState({
   view,
-  ways,
   onRediscover,
 }: {
-  view: FixedView | "collection" | "tag";
+  view: EmptyKind;
   /** The Inbox, emptied: a few old saves to look at, where the library has any. */
   onRediscover?: (() => void) | undefined;
-  /** All's start: given, All shows it in place of its plain empty state. */
-  ways?: StartWays | undefined;
 }): ReactElement {
-  if (view === "all" && ways) return <StartLibrary {...ways} />;
   const m = EMPTY[view];
   return (
     <Message
@@ -98,86 +84,6 @@ export function EmptyState({
       {m.text}
     </Message>
   );
-}
-
-/**
- * The empty library's quiet start: Squurl's mark, the line and the ways in. The buttons stack, each
- * 200 wide, when their row does not fit the grid area.
- */
-function StartLibrary({ onBrowser, onAgents, onSamples }: StartWays): ReactElement {
-  const row = useRef<HTMLDivElement>(null);
-  const stacked = useStacked(row);
-  return (
-    <div className="sq-shell-state sq-shell-start" role="status">
-      <span className="sq-shell-start-mark">
-        <BrandMark height={36} />
-      </span>
-      <h2 className="sq-shell-state-title">{START_TITLE}</h2>
-      <p className="sq-shell-state-text">{START_TEXT}</p>
-      <div
-        ref={row}
-        className="sq-shell-state-actions sq-shell-start-ways"
-        data-stacked={stacked ? "" : undefined}
-      >
-        <Button
-          className="sq-shell-start-way"
-          variant="neutral"
-          size="sm"
-          icon={<Icon icon={Globe} size={14} />}
-          onClick={onBrowser}
-        >
-          Save from Your Browser
-        </Button>
-        <Button
-          className="sq-shell-start-way"
-          variant="neutral"
-          size="sm"
-          icon={<AgentMark size={14} />}
-          onClick={onAgents}
-        >
-          Connect an Agent App
-        </Button>
-        {onSamples ? (
-          <Button
-            className="sq-shell-start-way"
-            variant="neutral"
-            size="sm"
-            icon={<Icon icon={ImageIcon} size={14} />}
-            onClick={onSamples}
-          >
-            {TRY_SAMPLES}
-          </Button>
-        ) : null}
-      </div>
-    </div>
-  );
-}
-
-/** Whether the row stacks: its buttons' own widths (read in the row) against the room it has. */
-function useStacked(row: RefObject<HTMLDivElement | null>): boolean {
-  const [stacked, setStacked] = useState(false);
-  useLayoutEffect(() => {
-    const el = row.current;
-    const box = el?.parentElement;
-    if (!el || !box) return;
-    let widths: number[] = [];
-    const judge = () => {
-      if (!el.hasAttribute("data-stacked") || widths.length !== el.children.length) {
-        widths = Array.from(el.children, (c) => (c as HTMLElement).offsetWidth);
-      }
-      const style = getComputedStyle(box);
-      const room =
-        box.clientWidth -
-        Number.parseFloat(style.paddingLeft) -
-        Number.parseFloat(style.paddingRight);
-      setStacked(buttonsStack(widths, START_GAP, room));
-    };
-    judge();
-    const watch = new ResizeObserver(judge);
-    watch.observe(box);
-    return () => watch.disconnect();
-  }, [row]);
-  return stacked;
 }
 
 export function NoResults({

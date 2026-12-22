@@ -12,6 +12,7 @@ import { CollectionLineContent, type CollectionLineView } from "./CollectionMark
 import { cardWordsOf, noteHeightOf, plainHeight } from "./cardWords.tsx";
 import { type GridStatus, waitingForRows } from "./firstFrame.ts";
 import { whichEmpty } from "./firstLaunch.ts";
+import { GAP, PAD } from "./gridRoom.ts";
 import { LikeEndLine } from "./LikeEnd.tsx";
 import { itemLabel } from "./labels.ts";
 import type { MediaOf } from "./media.ts";
@@ -23,7 +24,6 @@ import {
   LoadingState,
   NoKindResults,
   NoResults,
-  type StartWays,
   ViewLine,
 } from "./States.tsx";
 import { onlyFirstReturn } from "./Trash.tsx";
@@ -47,8 +47,6 @@ import {
   viewLine,
 } from "./views.ts";
 
-const GAP = 16; // --sq-grid-gutter
-const PAD = 16;
 // The grid's top inset clears the floating toolbar (12 + 40 + 12).
 const PAD_TOP = 64;
 const GRID_OPTIONS = { gap: GAP, padding: PAD, paddingTop: PAD_TOP };
@@ -84,7 +82,7 @@ export function narrowed({ search }: LibraryView): boolean {
   return !!search.text || search.kinds.length > 0 || search.chips.length > 0;
 }
 
-/** The library is empty and nothing is searched: its page is the start, with its ways in. */
+/** The library is empty and nothing is searched: the start shows (useStart.tsx). */
 export function isStart(view: LibraryView, { state, total }: GridStatus): boolean {
   return (
     view.mode === "library" &&
@@ -146,7 +144,6 @@ export interface LibraryPageProps {
   onDragStart: DragOut["onStart"];
   /** Moves the focus to the grid as what held it goes. */
   focusGrid(): void;
-  start: StartWays;
   /** Sorts the Inbox, one save at a time. */
   onSort(): void;
   onRediscover(): void;
@@ -309,7 +306,6 @@ export function LibraryPage(p: LibraryPageProps): ReactElement {
           rows={rows}
           grid={grid}
           collection={collection}
-          start={p.start}
           onRediscover={p.snap?.info?.itemCount ? p.onRediscover : undefined}
         />
       ) : null}
@@ -323,9 +319,8 @@ function Nothing({
   rows,
   grid,
   collection,
-  start,
   onRediscover,
-}: Pick<LibraryPageProps, "view" | "rows" | "grid" | "collection" | "start"> & {
+}: Pick<LibraryPageProps, "view" | "rows" | "grid" | "collection"> & {
   /** Absent where the library holds nothing. */
   onRediscover: (() => void) | undefined;
 }): ReactElement | null {
@@ -363,13 +358,8 @@ function Nothing({
       );
     case "empty": {
       const kind = collectionOf(view) ? "collection" : tagOf(view) ? "tag" : (view as FixedView);
-      return (
-        <EmptyState
-          view={kind}
-          ways={kind === "all" ? start : undefined}
-          onRediscover={onRediscover}
-        />
-      );
+      // An empty library shows the start (useStart.tsx), over this page.
+      return kind === "all" ? null : <EmptyState view={kind} onRediscover={onRediscover} />;
     }
   }
 }

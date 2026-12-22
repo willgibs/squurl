@@ -36,6 +36,14 @@ export interface SampleRun {
   open(): void;
   leave(): void;
   /**
+   * Starts a core before anyone asks for it, so its first pictures can stand on the start and `open`
+   * shows them at once; the same one until it is opened or let go. Null where none starts: `open`
+   * then tries again, and says so when it fails.
+   */
+  prepare(): Promise<SampleSession | null>;
+  /** Ends a prepared core nobody opened. */
+  letGo(): void;
+  /**
    * Calls `listener` in the same update as each swap (true as the samples show, false as they
    * go), so what belongs to one library starts again with the client; returns the unsubscribe.
    */
@@ -50,6 +58,8 @@ export function useSampleLibrary(host: HostServices, failed: (title: string) => 
   const make = host.sampleLibrary;
   const [session, setSession] = useState<SampleSession | null>(null);
   const current = useRef<SampleSession | null>(null);
+  /** Started ahead: its core has answered, or is about to. */
+  const prepared = useRef<{ session: SampleSession; answered: Promise<unknown> } | null>(null);
   const opening = useRef(false);
   const alive = useRef(true);
   const listeners = useRef(new Set<(open: boolean) => void>());
@@ -64,34 +74,58 @@ export function useSampleLibrary(host: HostServices, failed: (title: string) => 
       alive.current = false;
       current.current?.close();
       current.current = null;
+      prepared.current?.session.close();
+      prepared.current = null;
     };
   }, []);
+  /** The prepared core, or one started now. Throws when the host refuses to make one. */
+  const start = useCallback(() => {
+    if (prepared.current || !make) return prepared.current;
+    const session = make();
+    prepared.current = { session, answered: session.client.call("library.info") };
+    return prepared.current;
+  }, [make]);
+  const letGo = useCallback(() => {
+    // One being opened is no longer only prepared.
+    if (opening.current) return;
+    prepared.current?.session.close();
+    prepared.current = null;
+  }, []);
+  const prepare = useCallback(async () => {
+    let mine: typeof prepared.current = null;
+    try {
+      mine = start();
+      await mine?.answered;
+      return mine?.session ?? null;
+    } catch {
+      if (prepared.current === mine) letGo();
+      return null;
+    }
+  }, [start, letGo]);
   const open = useCallback(() => {
     if (!make || current.current || opening.current) return;
     opening.current = true;
-    let started: SampleSession;
-    try {
-      started = make();
-    } catch {
+    const refused = () => {
       opening.current = false;
-      failed(SAMPLE_FAILED);
-      return;
+      letGo();
+      if (alive.current) failed(SAMPLE_FAILED);
+    };
+    let started: ReturnType<typeof start>;
+    try {
+      started = start();
+    } catch {
+      return refused();
     }
-    started.client.call("library.info").then(
-      () => {
-        opening.current = false;
-        if (!alive.current) return started.close();
-        current.current = started;
-        for (const swapped of listeners.current) swapped(true);
-        setSession(started);
-      },
-      () => {
-        opening.current = false;
-        started.close();
-        if (alive.current) failed(SAMPLE_FAILED);
-      },
-    );
-  }, [make, failed]);
+    started?.answered.then(() => {
+      opening.current = false;
+      // Let go meanwhile, or the window has closed.
+      if (!alive.current || prepared.current !== started) return started.session.close();
+      prepared.current = null;
+      current.current = started.session;
+      for (const swapped of listeners.current) swapped(true);
+      setSession(started.session);
+    }, refused);
+  }, [make, failed, start, letGo]);
   const leave = useCallback(() => {
     const s = current.current;
     if (!s) return;
@@ -101,7 +135,7 @@ export function useSampleLibrary(host: HostServices, failed: (title: string) => 
     setSession(null);
   }, []);
   const isOpen = useCallback(() => current.current !== null, []);
-  return { session, isOpen, offered: !!make, open, leave, onSwap };
+  return { session, isOpen, offered: !!make, open, leave, prepare, letGo, onSwap };
 }
 
 /**

@@ -87,10 +87,11 @@ features:
       - apps/workbench/tests/interaction/cards-without-pictures.spec.ts
   - id: capture.samples
     area: capture
-    does: "An empty library offers a sample one. Nothing done there is kept, and Leave returns to the person's own library."
+    does: "An empty library opens on the first pictures of a sample one, a press away. Nothing done there is kept, and Leave returns to the person's own library."
     tests:
       - apps/workbench/tests/interaction/first-launch.spec.ts
       - packages/app/src/shell/firstLaunch.test.ts
+      - packages/app/src/shell/startLayout.test.ts
       - apps/mac-ui/src/hosts.test.ts
   - id: organize.collections
     area: organize

@@ -271,3 +271,17 @@ test("Move to Trash chosen twice at once acts once: one save moved, one change t
   await choose(page, "history.undo");
   await expect.poll(() => item(page, "history.undo")).toBe("Undo:false");
 });
+
+test("over an empty library's start there is no sidebar to show and nothing to find", async ({
+  page,
+}) => {
+  await openStory(page, "app-rail-hidden--hidden-empty");
+  await expect.poll(() => item(page, "library.add")).toBe("Add…:true");
+  expect(await item(page, "rail.toggle")).toBe("Show Sidebar:false");
+  expect(await item(page, "view.search")).toBe("Find…:false");
+  expect(await item(page, "view.all")).toBe("All:true:checked");
+  // A place that shows its own page brings the window's controls, and their items.
+  await choose(page, "view.trash");
+  await expect.poll(() => item(page, "view.search")).toBe("Find…:true");
+  expect(await item(page, "rail.toggle")).toBe("Show Sidebar:true");
+});

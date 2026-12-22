@@ -13,6 +13,8 @@ museum works of `library.json`, which `pnpm --filter @squurl/site samples` write
 - **Its clock is the real one** (`clock: "live"`), and the list says how old each work is, not a
   date, so the samples are always from the last ninety days. Everywhere else the clock starts on
   13 November 2026 and moves 1 ms per read, so that a test repeats.
+- **The newest works are the first launch.** An empty library in the Mac app shows them at its foot
+  (`packages/app/src/shell/useStart.tsx`), in the order the grid has: the least `age` first.
 - **The list stays in the worker's chunk.** The page gets the pictures' file names from the worker;
   `apps/mac-ui/check-bundle.ts` and the site's `samples.spec.ts` hold that.
 - **A worker that does not load** refuses what waits, so the window says the library could not be

@@ -15,12 +15,13 @@ import { PREFERENCES, usePreference } from "../preferences.ts";
  * The rail, hidden or shown by its toggle, ⌃⌘S or the palette, and remembered. While the app runs
  * from a `temporary` place the rail shows whatever is remembered (its note says how to move the
  * app); the toggle still hides it for the session, and nothing is stored. The same while it is
- * `needed`: saves are being sorted onto it. While no library is open
- * (`closed`) its views take no click and no focus; the CSS draws them so.
+ * `needed`: saves are being sorted onto it. While no library is open (`closed`) its views take no
+ * click and no focus; the CSS draws them so. While the start stands in its place (`away`) there is
+ * none to hide or show.
  */
 export function useRail(
   shell: RefObject<HTMLElement | null>,
-  { temporary, needed, closed }: { temporary: boolean; needed: boolean; closed: boolean },
+  { temporary, needed, closed, away }: Record<"temporary" | "needed" | "closed" | "away", boolean>,
 ): { hidden: boolean; onToggle(): void } {
   const [stored, store] = usePreference(PREFERENCES.railHidden);
   const [session, setSession] = useState<boolean | null>(null);
@@ -56,6 +57,7 @@ export function useRail(
       keywords: ["rail"],
       shortcut: ["⌃", "⌘", "S"],
       icon: PanelLeft,
+      available: () => !away,
       run: toggle,
       order: 45,
     },
@@ -67,7 +69,7 @@ export function useRail(
     if (e.code !== "KeyS" && e.key.toLowerCase() !== "s") return;
     if (modalOpen()) return;
     e.preventDefault();
-    if (!e.repeat) toggle();
+    if (!e.repeat && !away) toggle();
   });
   useEffect(() => {
     const listener = (e: KeyboardEvent) => onKey(e);

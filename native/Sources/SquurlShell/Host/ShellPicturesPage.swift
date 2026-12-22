@@ -1,6 +1,8 @@
 // The page half of `ShellPictures`: helpers installed once, the seeding, and each state's body.
 // Every body runs after `home()` and returns `{ ok, settled }` or `{ ok: false, reason }`.
 
+import Foundation
+
 extension ShellPictures {
     /// `window.__pics`: the bridge, the menu bar's commands and the shell's events delivered as
     /// the shell delivers them, DOM lookups, and `settle`, which waits for the page to stop
@@ -274,6 +276,8 @@ extension ShellPictures {
           const total = () => P.grid()?.total ?? 0;
           const restCount = restIds.filter(Boolean).length + wordIds.length;
           await P.until(() => total() >= restCount, 10000);
+          // The first saves come in over the start; the grid scrolls once they have.
+          await P.until(() => !document.querySelector(".sq-shell-start"));
           // New saves arrive at the top (lane GS1). With the grid scrolled down, what is in view
           // stays where it was and they wait above; once back at its top, the next ones show.
           const kept = await P.keeps("new saves arriving", async () => {
@@ -329,7 +333,48 @@ extension ShellPictures {
         return JSON.stringify({ removedSource: s.removed, findings, days });
         """#
 
-    static let emptyLaunch = "return JSON.stringify(await window.__pics.done());"
+    /// The start again, whatever the state before it did: the samples left, a first save deleted.
+    private static let startAgain = #"""
+        const start = () => all(".sq-shell-start").length > 0 && !document.querySelector("[data-start-gone]");
+        const all = P.all;
+        const leave = P.named(".sq-shell-sample-note button", "Leave");
+        if (leave) leave.click();
+        const { rows } = await P.rpc("items.query", { filter: { scope: "library" }, limit: 100 });
+        if (rows.length) {
+          const ids = rows.map((r) => r[0]);
+          await P.rpc("items.trash", { ids });
+          await P.rpc("items.deleteForever", { ids });
+        }
+        if (!(await P.until(start))) return P.done(false, "the start did not come back");
+        await P.until(() => document.querySelector(".sq-shell-start-band[data-up]"));
+        """#
+
+    /// The states before anything is added: the start, the samples opened from it, and a first save
+    /// (`picture`, a file's path) come from another client, as the extension or an agent adds it.
+    static func firstLaunch(picture: String) -> KeyValuePairs<String, String> {
+        let path =
+            (try? JSONEncoder().encode(picture)).map { String(decoding: $0, as: UTF8.self) }
+            ?? "null"
+        return [
+            "empty-first-launch": body("\(startAgain) return P.done();"),
+            "first-launch-samples": body(
+                """
+                \(startAgain)
+                P.named("button", "Try the Sample Library").click();
+                if (!(await P.until(() => all(".sq-shell-sample-note").length))) return P.done(false, "the samples did not open");
+                return P.done();
+                """),
+            "first-launch-first-save": body(
+                """
+                \(startAgain)
+                await P.rpc("items.add", { inputs: [{ kind: "file", path: \(path) }] });
+                if (!(await P.until(() => all(".sq-grid-card").length === 1))) return P.done(false, "the first save did not show");
+                return P.done();
+                """),
+        ]
+    }
+    /// Nothing in the library, for the seeding.
+    static let empty = body("\(startAgain) return P.done();")
 
     private static func body(_ code: String) -> String {
         "const P = window.__pics; const I = window.__picsIds; return JSON.stringify(await (async () => { \(code) })());"

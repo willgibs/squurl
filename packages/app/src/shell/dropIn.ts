@@ -154,7 +154,10 @@ export function addedToasts(
  */
 export function placeDropLabel(el: HTMLElement | null, x: number, y: number): void {
   if (!el) return;
-  const rail = document.querySelector(".sq-shell-rail")?.getBoundingClientRect();
+  // The start stands in the rail's place while it covers the window.
+  const rail = document
+    .querySelector(".sq-shell:not([data-start='whole']) > .sq-shell-rail")
+    ?.getBoundingClientRect();
   const words = el.firstElementChild as HTMLElement | null;
   const width = words?.offsetWidth ?? 0;
   const margin = 8;

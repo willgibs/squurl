@@ -54,6 +54,8 @@ export interface ShellCommandActions {
   undo(): void;
   canUndo(): boolean;
   focusSearch(): void;
+  /** False while the start stands in the search's place. Absent: always. */
+  canSearch?(): boolean;
   selectAll(): void;
   /** Rediscover: a few old saves a day, one at a time; `inRediscover` while it is open. */
   rediscover(): void;
@@ -124,6 +126,7 @@ export function shellCommands(a: ShellCommandActions): PaletteCommand[] {
       keywords: ["find", "filter"],
       shortcut: ["⌘", "F"],
       icon: Search,
+      available: () => a.canSearch?.() ?? true,
       run: a.focusSearch,
       order: 40,
     },

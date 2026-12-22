@@ -89,6 +89,11 @@ export interface ShellToolbarProps {
   /** On the Collections page, what its own View menu chooses. */
   collectionsView?: CollectionsViewChoices | undefined;
   /**
+   * The start shows: the capsule holds Add alone, with the agents button once an app is connected.
+   * The places and the search keep their room, hidden (start.css).
+   */
+  addOnly?: boolean | undefined;
+  /**
    * The tag the library is narrowed to (already cleaned for display), or null. It is shown as a
    * removable token in the search field, so the narrowing is never hidden.
    */
@@ -197,10 +202,14 @@ export const ShellToolbar = memo(function ShellToolbar(p: ShellToolbarProps): Re
         ) : null
       }
       end={
-        <AgentsEnd agents={p.agents} onOpenAgentsPage={p.onOpenAgentsPage}>
+        <AgentsEnd
+          agents={p.agents}
+          onOpenAgentsPage={p.onOpenAgentsPage}
+          addOnly={p.addOnly === true}
+        >
           <Shut closed={closed}>
             <span ref={probeRef} hidden />
-            {p.libraryControls ? (
+            {p.libraryControls && !p.addOnly ? (
               <Menu>
                 <MenuTrigger render={<IconButton label="View" />}>
                   <Icon icon={LayoutGrid} />
@@ -343,10 +352,12 @@ const NAME_LEAST = 48;
 function AgentsEnd({
   agents: a,
   onOpenAgentsPage,
+  addOnly,
   children,
 }: {
   agents: AgentsAtWork;
   onOpenAgentsPage: () => void;
+  addOnly: boolean;
   /** The View menu (or nothing), then the one ink button. */
   children: [ReactNode, ReactNode];
 }): ReactElement {
@@ -460,6 +471,8 @@ function AgentsEnd({
     return () => watch.disconnect();
   }, [shown, measure]);
   const folded = shown && fit.folded;
+  // The agents button is in the capsule, not standing beside it as the agent capsule.
+  const agentsIn = (!shown || folded) && !(addOnly && a.state === "idle");
   const paused = a.state === "paused";
   // Folded, the agents button says what the capsule would.
   const tip =
@@ -523,7 +536,7 @@ function AgentsEnd({
         ) : null}
         <ToolbarActions>
           {children[0]}
-          {shown && !folded ? null : a.state === "idle" ? (
+          {!agentsIn ? null : a.state === "idle" ? (
             // Nothing connected: the plain button, which opens nothing.
             <Tooltip content={tip}>
               <IconButton id={AGENTS} ref={agentsButton} label="Agents: none working">
@@ -552,7 +565,7 @@ function AgentsEnd({
           {/* No primary action (the Trash has no Add): no divider before it either. */}
           {children[1] ? (
             <>
-              <Divider />
+              {addOnly && !agentsIn ? null : <Divider />}
               {children[1]}
             </>
           ) : null}
