@@ -66,6 +66,7 @@ export { Icon } from "./components/util.tsx";
 export { type ReleaseNotesView, WhatsNewPage } from "./components/WhatsNewPage.tsx";
 export { lastUsed, timeOfDay } from "./components/when.ts";
 export {
+  RailButton,
   RailHeader,
   RailLink,
   RailNav,

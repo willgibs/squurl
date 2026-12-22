@@ -170,4 +170,32 @@
   .sq-rail-row > .sq-picture-mark {
     margin: 0 -1px;
   }
+  /* A row that acts where it is (Sort): its keys at the right, and the one Return would take. */
+  .sq-unbutton.sq-rail-row {
+    padding: 0 8px;
+    font: var(--sq-type-ui);
+    color: var(--sq-icon-default);
+    text-align: start;
+  }
+  /* In the names' own weight: a heavier one would cut a long name as the offer comes to it. */
+  .sq-rail-row[data-offered] {
+    background: var(--sq-fill-control);
+    color: var(--sq-text-primary);
+  }
+  .sq-rail-trail {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 4px;
+    margin-left: auto;
+    color: var(--sq-text-primary);
+  }
+  .sq-rail-trail > .sq-kbd {
+    background: var(--sq-fill-control);
+    color: var(--sq-text-on-glass-muted);
+  }
+  .sq-rail-row[data-offered] .sq-kbd {
+    background: var(--sq-fill-current);
+    color: var(--sq-text-primary);
+  }
 }

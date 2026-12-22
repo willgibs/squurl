@@ -1,4 +1,10 @@
-import type { CSSProperties, MouseEvent, ReactElement, ReactNode } from "react";
+import type {
+  ButtonHTMLAttributes,
+  CSSProperties,
+  MouseEvent,
+  ReactElement,
+  ReactNode,
+} from "react";
 import { Glass } from "../components/Glass.tsx";
 import { cx } from "../components/util.tsx";
 
@@ -111,7 +117,44 @@ export function RailLink({
     >
       {icon}
       <span className="sq-rail-label">{children}</span>
-      {count === undefined ? null : <span className="sq-rail-count">{count}</span>}
+      {count === undefined ? null : (
+        <span className="sq-rail-count">{count.toLocaleString("en-US")}</span>
+      )}
     </a>
+  );
+}
+
+/**
+ * A row that acts on the spot rather than going somewhere: a real button, drawn as the links are.
+ * `trail` stands where a count would.
+ */
+export function RailButton({
+  icon,
+  children,
+  trail,
+  depth = 0,
+  offered = false,
+  ...rest
+}: {
+  icon?: ReactNode;
+  children: ReactNode;
+  trail?: ReactNode;
+  depth?: number;
+  /** The row Return would take. */
+  offered?: boolean;
+  "data-drop"?: string | undefined;
+} & ButtonHTMLAttributes<HTMLButtonElement>): ReactElement {
+  return (
+    <button
+      type="button"
+      {...rest}
+      className="sq-unbutton sq-rail-row"
+      data-depth={depth > 0 ? depth : undefined}
+      data-offered={offered ? "" : undefined}
+    >
+      {icon}
+      <span className="sq-rail-label">{children}</span>
+      {trail ? <span className="sq-rail-trail">{trail}</span> : null}
+    </button>
   );
 }
