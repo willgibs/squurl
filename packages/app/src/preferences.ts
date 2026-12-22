@@ -2,7 +2,7 @@
 // (HostServices.preferences): one table of every preference the interface knows, and one hook.
 // Nothing in the interface reads or writes a preference any other way.
 
-import { ItemKindValues, type ItemSort, type RGB24 } from "@squurl/api/types";
+import { type ItemID, ItemKindValues, type ItemSort, type RGB24 } from "@squurl/api/types";
 import { DATE_RANGES, isDay, RECENT_COLORS_MAX, RECENT_MAX, type Search } from "@squurl/data";
 import {
   createContext,
@@ -135,6 +135,9 @@ const seenCounts: Check<Record<string, number> | null> = (v) => {
     : undefined;
 };
 
+const itemIds: Check<ItemID[]> = (v) =>
+  Array.isArray(v) && v.every((i) => id(i) !== undefined) ? (v as ItemID[]) : undefined;
+
 /** Every preference the interface keeps. A lane that needs another adds its entry here. */
 export const PREFERENCES = {
   /** The card size, as the View menu and the command palette offer it. */
@@ -174,6 +177,11 @@ export const PREFERENCES = {
    * newer build wrote shows "System" and is kept until the person chooses again.
    */
   appearance: entry<Appearance>("window.appearance", oneOf(APPEARANCES), "system"),
+  /**
+   * What was passed over the last time the Inbox was sorted, to come last the next time. Per
+   * library: `perLibrary`.
+   */
+  sortLater: entry<ItemID[]>("inbox.sortLater", itemIds, []),
   /**
    * Each watched folder's `added` at the last look (round 17, R17-2 d), so what arrived while
    * Squurl was closed is said once; null before the first look. Per library: `perLibrary`.

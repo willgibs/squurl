@@ -1,10 +1,12 @@
 // The window's keys. Two listeners: one that takes a key before the grid sees it (the stage, Quick
 // Look), and one for what nothing else took. A page over the window has its keys asked for in the
 // first, as the stage has.
-import type { Item, ItemID } from "@squurl/api/types";
+import type { Collection, Item, ItemID } from "@squurl/api/types";
 import { modalOpen } from "@squurl/ui";
 import { type RefObject, useEffect, useEffectEvent } from "react";
 import type { GridHandle } from "../grid/index.ts";
+import { sortKey } from "../sort/keys.ts";
+import type { Sort } from "../sort/useSort.ts";
 import { isMeta, isTextField, take } from "./keys.ts";
 import { stageKey } from "./stageKeys.ts";
 import type { FileCommands } from "./useFileCommands.ts";
@@ -17,6 +19,8 @@ import { MODES, type Mode } from "./views.ts";
 export function useShellKeys(o: {
   view: LibraryView;
   stage: Stage;
+  sort: Sort;
+  collections: readonly Collection[];
   inspector: InspectorPlacing;
   /** Whether the focused control was reached by keyboard (useInputKind.ts). */
   focusByKey: RefObject<boolean>;
@@ -38,6 +42,17 @@ export function useShellKeys(o: {
 
   const onCapture = useEffectEvent((e: KeyboardEvent) => {
     if (modalOpen()) return;
+    const { session } = o.sort;
+    if (session) {
+      sortKey(e, {
+        session,
+        collections: o.collections,
+        stage,
+        inspector: o.sort.inspector,
+        focusByKey: o.focusByKey,
+      });
+      return;
+    }
     if (stage.id !== null) {
       stageKey(e, { stage, inspector: o.inspector, focusByKey: o.focusByKey });
       return;
@@ -67,7 +82,9 @@ export function useShellKeys(o: {
     }
     if (plainMeta && key === "n") {
       // Not from inside a dialog or a menu: the new card would open behind it.
-      if (!t.closest?.("[role='menu'], [role='dialog']")) o.newCollection();
+      // While a save is sorted it is a new collection for that save.
+      if (o.sort.session) o.sort.session.choose("name");
+      else if (!t.closest?.("[role='menu'], [role='dialog']")) o.newCollection();
       e.preventDefault();
       return;
     }
@@ -96,7 +113,7 @@ export function useShellKeys(o: {
       o.undoLatest();
       return;
     }
-    if (view.mode !== "library") return;
+    if (view.mode !== "library" || o.sort.session) return;
     const some = selection.count > 0;
     if (meta && !e.shiftKey && key === "a") {
       grid.current?.controller.selectAll();

@@ -14,20 +14,28 @@ import { PREFERENCES, usePreference } from "../preferences.ts";
 /**
  * The rail, hidden or shown by its toggle, ⌃⌘S or the palette, and remembered. While the app runs
  * from a `temporary` place the rail shows whatever is remembered (its note says how to move the
- * app); the toggle still hides it for the session, and nothing is stored. While no library is open
+ * app); the toggle still hides it for the session, and nothing is stored. The same while it is
+ * `needed`: saves are being sorted onto it. While no library is open
  * (`closed`) its views take no click and no focus; the CSS draws them so.
  */
 export function useRail(
   shell: RefObject<HTMLElement | null>,
-  { temporary, closed }: { temporary: boolean; closed: boolean },
+  { temporary, needed, closed }: { temporary: boolean; needed: boolean; closed: boolean },
 ): { hidden: boolean; onToggle(): void } {
   const [stored, store] = usePreference(PREFERENCES.railHidden);
   const [session, setSession] = useState<boolean | null>(null);
-  const hidden = session ?? (temporary ? false : stored);
+  // Hidden while it was needed, it is hidden for that only.
+  const [neededWas, setNeededWas] = useState(needed);
+  if (neededWas !== needed) {
+    setNeededWas(needed);
+    if (!temporary) setSession(null);
+  }
+  const shows = temporary || needed;
+  const hidden = session ?? (shows ? false : stored);
   const toggle = useCallback(() => {
-    if (temporary) setSession(!hidden);
+    if (shows) setSession(!hidden);
     else store(!hidden);
-  }, [temporary, hidden, store]);
+  }, [shows, hidden, store]);
   // A toggle that was clicked is gone once the rail turns: the other one takes the focus.
   const onToggle = useCallback(() => {
     toggle();

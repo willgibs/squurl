@@ -281,14 +281,15 @@ public enum MainMenu {
         page("library.sample", "Sample Library", symbol: "photo.on.rectangle")
     ]
 
-    /// Go: the window's two screens (Library has no key: "1" is the focused view's), then the
-    /// rail's places in the rail's order.
+    /// Go: the window's two screens (Library has no key: "1" is the focused view's), the rail's
+    /// places in the rail's order, then sorting the Inbox.
     static let goItems: [[PageItem]] = [
         [page("mode.library", "Library"), page("mode.collections", "Collections", "2")],
         [
             page("view.all", "All"), page("view.inbox", "Inbox"), page("view.hidden", "Hidden"),
             page("view.trash", "Trash"),
         ],
+        [page("inbox.sort", "Sort Into Collections", "i", [.shift, .command])],
     ]
 
     static var allPageItems: [PageItem] {
