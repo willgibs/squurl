@@ -1,0 +1,49 @@
+# @squurl/canvas
+
+A board: a free canvas of items, words, colors, arrows and frames. No framework, no transport. It speaks the contract's Boards commands (`packages/api/README.md`, "Boards") and is drawn and worked on in the page. Its stories are `Canvas/Board` in the workbench.
+
+## Putting one on a page
+
+```ts
+import { BoardEngine, BoardView, pictures } from "@squurl/canvas";
+import "@squurl/canvas/canvas.css"; // after the tokens
+
+const engine = new BoardEngine(await client.call("boards.get", { id }), {
+  send: ({ ops }) => client.call("boards.applyOps", { id, ops }),
+  read: () => client.call("boards.get", { id }),
+  newID: () => ulid("nod"),
+  refused: (command, error) => { /* say so; it is already taken back */ },
+  gone: () => { /* the board was deleted forever */ },
+});
+client.subscribe((e) => {
+  if (e.event === "board.changed" && e.boardId === id) engine.receive(e, agentNameOf(e.clientId));
+});
+client.onReconnect(() => engine.reconnected());
+
+const view = new BoardView(host, { engine, label: board.name, draw, insets, viewport: "fit" });
+```
+
+When it closes: `view.destroy()`, then `engine.close()`, which still sends what was being gathered.
+
+## What is whose
+
+- **Undo is the core's.** The board leaves Command Z alone. `await engine.settled()` first, so that everything done so far has been answered, then `history.undo` with the activity that `send` was answered with. What comes back arrives as `board.changed` and finds its place by itself.
+- **One gesture is one command.** Commands go one at a time, in order. Arrow keys are gathered until they have been still for 600 ms. A gesture shows at once and stays shown until a board that holds it has arrived.
+- **`receive` takes every `board.changed`,** the app's own among them, in any order. Pass a name as `by` only for an agent: its changes are then played one after another under its cursor.
+- **Changes to items are not changes to the board.** When an item goes to the Trash, comes back or is measured, call `engine.updateItems` with its `BoardItem`.
+- **`boards.arrange` and `boards.addItems` are the host's to call,** after `engine.settled()`. Their event does the rest.
+- **How an item is drawn is the host's** (`DrawItem`): it gets an element, the item, its crop, its box and about how many pixels it covers, and is told when any of that changes. `pictures()` draws plain pictures. A `mark` keeps its size on screen, such as the days left in the Trash.
+- **The controls are the host's.** `view.state` with `view.subscribe` says the zoom, the tool, what is being typed or cropped and how the words look (it fits `useSyncExternalStore`); `engine.selection` with `engine.subscribe` says what is chosen. Put `data-board-keep` on controls that act on words while they are typed, so that pressing one does not end the typing.
+- **`insets`** is the room the floating controls take. A board that was fitted fits again when `setInsets` changes it.
+
+## Bringing things in
+
+While a drag is over the board call `view.carry(things, event)` for every move, with the same array; `view.cancelCarry()` when it leaves. `view.dropCarried()` puts saved items on the board and answers where they landed. For files not saved yet, carry their sizes (or 0 by 0), save them, then `view.place(items, landing)`.
+
+## Drawing only
+
+`BoardPicture` draws a board without any way to work on it: a cover from `Board.preview`, or a whole board for its picture (`words: true` adds frame titles and the hex on colors).
+
+## Inside
+
+`model.ts` and `ops.ts` are the document; `engine.ts` its life with the core; `edit.ts` what a hand means, as operations; `snap.ts`, `crop.ts`, `arrow.ts` and `geometry.ts` pure sums. `view.ts` ties together `nodes.ts` (the things as DOM), `overlay.ts` (what is drawn over them), `gestures.ts` and `carry.ts` (what a pressed pointer does), `words.ts` (typing), `glide.ts` and `hand.ts` (motion). Measure with `CANVAS_PERF=1` (`apps/workbench/tests/interaction/canvas-perf.spec.ts`).

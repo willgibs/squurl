@@ -308,8 +308,11 @@ features:
     area: boards
     does: "Not in the app yet, and coming in 1.0: a board holds items, words, colors, arrows and frames, and lays them out in even rows, columns or a grid. The API and the mock core have it."
     tests:
+      - apps/workbench/tests/interaction/canvas.spec.ts
+      - packages/canvas/src/carry.test.ts
       - packages/canvas/src/edit.test.ts
       - packages/canvas/src/engine.test.ts
+      - packages/canvas/src/keys.test.ts
       - packages/canvas/src/ops.test.ts
       - packages/canvas/src/snap.test.ts
       - packages/api/src/board-layout.test.ts

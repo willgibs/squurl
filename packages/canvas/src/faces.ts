@@ -1,0 +1,125 @@
+/** How an item is drawn in its place. The host decides; `pictures` is a plain way to do it. */
+
+import type { BoardCrop } from "@squurl/api/types";
+import type { BoardItem, ItemID, NodeID } from "./model.ts";
+
+/** An item's place, for whoever draws in it. The element fills the place's box by itself. */
+export interface ItemPlace {
+  id: NodeID;
+  itemId: ItemID;
+  /** What came with the board; absent for a moment while an item just placed is not known yet. */
+  item: BoardItem | undefined;
+  /** The part that shows, when it is not the whole picture. */
+  crop: BoardCrop | undefined;
+  /** The box, in the board's px. Text in a card is set at this size and zooms with the board. */
+  w: number;
+  h: number;
+  /**
+   * How many device pixels the longer side of the whole picture covers now, stepped so that it
+   * changes seldom and only once the view is still: ask for a picture about that large.
+   */
+  pixels: number;
+}
+
+export interface ItemFace {
+  /** The place changed: its item, crop, box or the pixels it covers. */
+  update(place: ItemPlace): void;
+  /** It left the board or the view; let go of everything. */
+  remove(): void;
+  /**
+   * A small mark at the place's bottom left that keeps its size at any zoom, such as "In the
+   * Trash, 23 days left". Read after every `update`. The view positions it.
+   */
+  readonly mark?: HTMLElement | null;
+}
+
+/** Draws an item into `el`, which is clipped to the place's rounded box. */
+export type DrawItem = (el: HTMLElement, place: ItemPlace) => ItemFace;
+
+export interface PictureOptions {
+  /** The address of a picture about `pixels` on its longer side, or null when there is none. */
+  src(item: BoardItem, pixels: number): string | null;
+  /** The item's file cannot be found: its picture is drawn faded and gray. */
+  missing?(item: BoardItem): boolean;
+  mark?(item: BoardItem): HTMLElement | null;
+}
+
+const hex = (color: number) => `#${color.toString(16).padStart(6, "0")}`;
+
+function placeCrop(img: HTMLImageElement, crop: BoardCrop | undefined): void {
+  const s = img.style;
+  s.width = crop ? `${100 / crop.w}%` : "";
+  s.height = crop ? `${100 / crop.h}%` : "";
+  s.left = crop ? `${(-100 * crop.x) / crop.w}%` : "";
+  s.top = crop ? `${(-100 * crop.y) / crop.h}%` : "";
+}
+
+/** Draws items as their pictures: cropped, with their color until they load, faded when gone. */
+export function pictures(opts: PictureOptions): DrawItem {
+  return (el, first) => {
+    let latest = first;
+    let img: HTMLImageElement | null = null;
+    let wanted: string | null = null;
+    let known: BoardItem | undefined;
+    let mark: HTMLElement | null = null;
+    let gone = false;
+
+    const load = (src: string) => {
+      const next = document.createElement("img");
+      next.className = "sq-picture";
+      next.alt = "";
+      next.draggable = false;
+      next.decoding = "async";
+      placeCrop(next, latest.crop);
+      const old = img;
+      // Its color shows until the first one is there, which then fades in. A sharper one takes the
+      // place of the one that shows, with no empty moment between.
+      if (!old) {
+        img = next;
+        el.append(next);
+      }
+      next.addEventListener("load", () => {
+        if (gone || src !== wanted) return;
+        next.dataset.loaded = "";
+        if (img === next) return;
+        placeCrop(next, latest.crop);
+        img?.replaceWith(next);
+        img = next;
+      });
+      next.src = src;
+    };
+
+    const update = (p: ItemPlace) => {
+      latest = p;
+      const { item, crop } = p;
+      if (item !== known) {
+        known = item;
+        const color = item?.color === undefined ? "" : hex(item.color);
+        el.style.setProperty("--sq-place-color", color || null);
+        el.toggleAttribute("data-trashed", item?.trashedAt !== undefined);
+        el.toggleAttribute("data-missing", item !== undefined && (opts.missing?.(item) ?? false));
+        mark = item ? (opts.mark?.(item) ?? null) : null;
+      }
+      const src = item ? opts.src(item, p.pixels) : null;
+      if (img) placeCrop(img, crop);
+      if (src === wanted) return;
+      wanted = src;
+      if (src) load(src);
+      else {
+        img?.remove();
+        img = null;
+      }
+    };
+    update(first);
+    return {
+      update,
+      remove() {
+        gone = true;
+        img?.removeAttribute("src");
+      },
+      get mark() {
+        return mark;
+      },
+    };
+  };
+}

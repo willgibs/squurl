@@ -1,0 +1,1707 @@
+/**
+ * A board on screen, and everything a hand or the keyboard does to it. No framework.
+ *
+ * - The things are DOM in one world layer, moved and scaled by CSS transforms; what is drawn over
+ *   them (rings, handles, guides, titles) keeps its size in a layer of its own.
+ * - Input is gathered into one animation frame. A gesture shows what it would do without touching
+ *   the board; it lands as one command when it ends, or not at all.
+ * - The document is the engine's. What changes there by any other hand finds its place with the
+ *   app's springs, and an agent's work is played under its cursor.
+ */
+
+import type { BoardNodeText, BoardTextPatch } from "@squurl/api/types";
+import { prefersReducedMotion } from "@squurl/tokens";
+import { arrowOf, boxOfArrow, distanceTo } from "./arrow.ts";
+import { Camera } from "./camera.ts";
+import { type Carried, CarryGesture, type Landing, newBoxes } from "./carry.ts";
+import { Behind, Cropping, pictureUnder } from "./cropping.ts";
+import {
+  type AlignEdge,
+  alignOps,
+  boxOps,
+  chosen,
+  copyOps,
+  distributeOps,
+  drawnFrameOps,
+  frameOps,
+  keepsShape,
+  moveAll,
+  NEW_COLOR,
+  type OrderStep,
+  orderOps,
+  removeOps,
+  setOps,
+  sizeOps,
+  styleOps,
+  swatchBoxes,
+} from "./edit.ts";
+import { type BoardEngine, type CommandKind, type EngineChange, GATHER_MS } from "./engine.ts";
+import type { DrawItem } from "./faces.ts";
+import { FAR, FarLayer, NEAR } from "./far.ts";
+import {
+  boxToScreen,
+  center,
+  clamp,
+  clampZoom,
+  clearArea,
+  containsPoint,
+  fitBox,
+  type Handle,
+  type Insets,
+  inflate,
+  intersects,
+  MIN_ZOOM,
+  panBy,
+  sameBox,
+  toBoard,
+  union,
+  type Viewport,
+  visible,
+  zoomTo,
+} from "./geometry.ts";
+import {
+  ArrowGesture,
+  CropGesture,
+  DrawBoxGesture,
+  MarqueeGesture,
+  MoveGesture,
+  NEW_BEND,
+  ResizeGesture,
+} from "./gestures.ts";
+import { arrive, leave } from "./glide.ts";
+import { AgentHand } from "./hand.ts";
+import { type KeyAction, keyAction } from "./keys.ts";
+import {
+  type BoardDoc,
+  type BoardItem,
+  type BoardNode,
+  type Box,
+  type NodeID,
+  type Point,
+  readingOrder,
+} from "./model.ts";
+import { type Has, NodeLayer, type NodeScene } from "./nodes.ts";
+import { applied, type BoardNodePatch, type BoardOp } from "./ops.ts";
+import { type AnyHandle, type ArrowHandle, Labels, Overlay } from "./overlay.ts";
+import { Snapper, type SnapTarget } from "./snap.ts";
+import {
+  count,
+  div,
+  type Gesture,
+  type Input,
+  type Showing,
+  type Stage,
+  type Tool,
+} from "./stage.ts";
+import { inFrame, Typing, type TypingHost } from "./typing.ts";
+
+export type WordsStyle = Omit<BoardNodeText, "text">;
+
+/** What the controls around a board show. A new object whenever any of it changes. */
+export interface BoardViewState {
+  zoom: number;
+  tool: Tool;
+  /** The thing whose words, or the frame whose title, is being typed. */
+  editing: NodeID | null;
+  cropping: NodeID | null;
+  /** A hand is on the board: something is dragged, drawn, chosen or carried in. */
+  busy: boolean;
+  /** How the words being typed look, those chosen, or the next ones. */
+  words: WordsStyle;
+}
+
+export interface BoardViewOptions {
+  engine: BoardEngine;
+  /** The board's name: what a screen reader calls it. */
+  label: string;
+  /** Draws an item in its place. */
+  draw: DrawItem;
+  /**
+   * The address of the smallest picture of an item, for a board seen from far: past about a
+   * hundred things in view the board draws pictures itself. Without it they show as their color.
+   */
+  small?(item: BoardItem): string | null;
+  /** An item's name, for a screen reader. */
+  name?(item: BoardItem): string | undefined;
+  /** What floats over the board's edges, which Fit and the keyboard keep clear of. */
+  insets?: Insets;
+  /** Where to look first; `fit` shows everything. */
+  viewport?: Viewport | "fit";
+  /** The color the color tool puts down first. */
+  color?: string;
+  /** Return on an item, or a double click. */
+  open?(id: NodeID): void;
+  /** The secondary click, or Shift F10: what was under it is chosen by now. */
+  menu?(at: { clientX: number; clientY: number }): void;
+  /** Most things put in the page in one frame. */
+  budget?: number;
+  /** After each frame drawn, how long the board's own work in it took. */
+  onFrame?(ms: number): void;
+}
+
+const NO_INSETS: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
+/** How far a press travels, in screen px, before it is a drag. */
+const DRAG_PX = 3;
+const NUDGE = 1;
+const NUDGE_FAR = 10;
+const PAN = 48;
+const PAN_FAR = 240;
+/** A copy lands this far down and right. */
+const COPY_OFFSET = 16;
+/** The dots stand this far apart, twice as far while they would be closer than DOTS_LEAST. */
+const DOTS = 24;
+const DOTS_LEAST = 14;
+const ZOOMS = [0.05, 0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4, 6, 8];
+/** Room above a frame for its title, in the board's px. */
+const TITLE_ROOM = 34;
+/** With more rings than this on a board seen from far, the far drawing has them. */
+const MOST_RINGS = 60;
+/** How far from an arrow's line, in screen px, a press still takes it. */
+const ARROW_REACH = 7;
+/** How many things near a gesture can be lined up with, the nearest ones. */
+const MOST_TARGETS = 160;
+export const NEW_FRAME = { w: 420, h: 300 };
+const TOOL_WORDS: Record<Tool, string> = {
+  select: "Select",
+  text: "Text. Return puts it in the middle",
+  arrow: "Arrow. Return puts one in the middle",
+  frame: "Frame. Return puts one around what is chosen, or in the middle",
+  color: "Color. Return puts it in the middle",
+};
+const HELP =
+  "Tab moves through the things on the board and chooses each; Space keeps one chosen while you go on. " +
+  "Arrow keys move what is chosen, with Shift further, with Option they resize it. " +
+  "Return opens an item or edits words, Shift Return crops a picture. Delete removes from the board. " +
+  "Command D copies, Command left and right bracket change the order. " +
+  "T, L, F and C are the tools for text, an arrow, a frame and a color, V goes back. " +
+  "With nothing chosen the arrow keys move the view. Shift 1 shows everything.";
+
+type Press = {
+  pointer: number;
+  at: Point;
+  shift: boolean;
+  alt: boolean;
+  drag(): Gesture | null;
+  click?(): void;
+};
+
+export class BoardView {
+  readonly root: HTMLDivElement;
+  readonly #engine: BoardEngine;
+  readonly #opts: BoardViewOptions;
+  readonly #dots = div("sq-board__dots");
+  readonly #far: FarLayer;
+  readonly #layer: NodeLayer;
+  readonly #behind: Behind;
+  readonly #labels = new Labels();
+  readonly #overlay = new Overlay();
+  readonly #hand = new AgentHand();
+  readonly #live = div("sq-board__sr");
+  readonly #uid = `sq-board-${Math.random().toString(36).slice(2, 8)}`;
+  readonly #stage: Stage;
+  readonly #resize: ResizeObserver;
+  readonly #scheme: MutationObserver;
+  readonly #dark = window.matchMedia("(prefers-color-scheme: dark)");
+  readonly #off: () => void;
+  readonly #listeners = new Set<() => void>();
+
+  readonly #camera: Camera;
+  readonly #typing: Typing;
+
+  // What is drawn: the engine's board, with what a gesture, typing or cropping lays over it.
+  #shown: BoardDoc;
+  #base: BoardDoc | null = null;
+  #laid: readonly BoardOp[] = [];
+  #showing: Showing = {};
+  #reading: readonly NodeID[] = [];
+  #places: ReadonlyMap<NodeID, number> = new Map();
+  #readOf: BoardDoc | null = null;
+
+  /** The board is drawn from far (far.ts), or was until this moment and elements take over. */
+  #isFar = false;
+  #underUntil = 0;
+
+  #raf = 0;
+  #lastFrame = 0;
+  #dirty = { view: true, all: true, over: true, rest: true, waiting: false };
+  #touched = new Set<NodeID>();
+  #glideNext = false;
+
+  #press: Press | null = null;
+  #gesture: Gesture | null = null;
+  #pointer: number | null = null;
+  #input: Input | null = null;
+  #moved = false;
+
+  #tool: Tool = "select";
+  #color: string;
+  #style: WordsStyle = { face: "sans", size: "m", bold: false, align: "left", muted: false };
+  #cropping: Cropping | null = null;
+  #focused: NodeID | null = null;
+  #byKeys = false;
+  #space = { down: false, used: false };
+  /** Space was pressed: what is chosen was put together by hand, and Tab leaves it be. */
+  #pinned = false;
+  #nudged: { x: number; y: number; timer: ReturnType<typeof setTimeout> | undefined } | null = null;
+  #pinch: { zoom: number; at: Point } | null = null;
+  #state: BoardViewState;
+  #closed = false;
+
+  constructor(host: HTMLElement, opts: BoardViewOptions) {
+    this.#opts = opts;
+    this.#engine = opts.engine;
+    this.#camera = new Camera(opts.insets ?? NO_INSETS, {
+      bounds: () => this.#bounds(),
+      moved: () => {
+        this.root.dataset.moving = "";
+        this.#redraw("view");
+      },
+      rested: () => {
+        delete this.root.dataset.moving;
+        this.#redraw("rest");
+      },
+    });
+    this.#color = opts.color ?? "#407396";
+    this.#shown = opts.engine.doc;
+    const root = div("sq-board");
+    this.root = root;
+    root.tabIndex = 0;
+    root.setAttribute("role", "listbox");
+    root.setAttribute("aria-multiselectable", "true");
+    root.setAttribute("aria-roledescription", "board");
+    root.setAttribute("aria-label", opts.label);
+    root.setAttribute("aria-describedby", `${this.#uid}-help`);
+    const help = div("sq-board__sr");
+    help.id = `${this.#uid}-help`;
+    help.textContent = HELP;
+    this.#live.setAttribute("aria-live", "polite");
+    this.#dots.setAttribute("aria-hidden", "true");
+    this.#behind = new Behind(opts.draw);
+
+    root.toggleAttribute("data-flattens", !CSS.supports("font", "-apple-system-body"));
+    this.#far = new FarLayer(
+      (item) => opts.small?.(item) ?? null,
+      () => {
+        // An element that waited for its picture there may go.
+        this.#dirty.waiting ||= this.#isFar;
+        this.#redraw("over");
+      },
+    );
+    this.#layer = new NodeLayer({
+      uid: this.#uid,
+      draw: opts.draw,
+      name: opts.name && ((item) => opts.name?.(item)),
+      budget: opts.budget ?? 60,
+      measured: () => this.#redraw("over"),
+    });
+    this.#layer.world.append(this.#behind.root);
+    root.append(
+      this.#dots,
+      this.#far.canvas,
+      this.#layer.world,
+      this.#labels.root,
+      this.#overlay.root,
+    );
+    root.append(this.#hand.root, help, this.#live);
+    host.append(root);
+    this.#typing = new Typing(this.#makeTypingHost());
+    this.#stage = this.#makeStage();
+    this.#state = this.#readState();
+
+    root.addEventListener("pointerdown", this.#onDown);
+    root.addEventListener("pointermove", this.#onMove);
+    root.addEventListener("pointerup", this.#onUp);
+    root.addEventListener("pointerleave", () => this.#overlay.hover(null));
+    root.addEventListener("pointercancel", this.#onLost);
+    root.addEventListener("lostpointercapture", this.#onLost);
+    root.addEventListener("dblclick", this.#onDouble);
+    root.addEventListener("contextmenu", this.#onMenu);
+    root.addEventListener("wheel", this.#onWheel, { passive: false });
+    root.addEventListener("gesturestart", this.#onPinch as EventListener);
+    root.addEventListener("gesturechange", this.#onPinch as EventListener);
+    root.addEventListener("gestureend", this.#onPinch as EventListener);
+    root.addEventListener("keydown", this.#onKeyDown);
+    root.addEventListener("keyup", this.#onKeyUp);
+    root.addEventListener("focus", this.#onFocus);
+    root.addEventListener("blur", this.#onFocus);
+    window.addEventListener("blur", this.#onWindowBlur);
+
+    this.#scheme = new MutationObserver(this.#onScheme);
+    this.#scheme.observe(document.documentElement, { attributeFilter: ["data-scheme"] });
+    this.#dark.addEventListener("change", this.#onScheme);
+    this.#off = opts.engine.subscribe(this.#onChange);
+    this.#resize = new ResizeObserver(([entry]) => {
+      const { width: w, height: h } = entry?.contentRect ?? { width: 0, height: 0 };
+      this.#camera.resize({ w, h });
+    });
+    this.#resize.observe(root);
+    const box = root.getBoundingClientRect();
+    this.#camera.resize({ w: box.width, h: box.height });
+    if (opts.viewport === "fit") this.#camera.fit(false);
+    else if (opts.viewport) this.#camera.look(opts.viewport, false);
+    delete root.dataset.moving;
+    this.#render(performance.now());
+  }
+
+  destroy(): void {
+    this.#typing.end(true, false);
+    this.#closed = true;
+    cancelAnimationFrame(this.#raf);
+    this.#camera.destroy();
+    clearTimeout(this.#nudged?.timer);
+    this.#off();
+    this.#resize.disconnect();
+    this.#scheme.disconnect();
+    this.#dark.removeEventListener("change", this.#onScheme);
+    this.#far.hide();
+    this.#behind.clear();
+    this.#layer.destroy();
+    this.#listeners.clear();
+    window.removeEventListener("blur", this.#onWindowBlur);
+    this.root.remove();
+  }
+
+  // --- for the controls around the board ---
+
+  get engine(): BoardEngine {
+    return this.#engine;
+  }
+  get state(): BoardViewState {
+    return this.#state;
+  }
+  subscribe = (fn: () => void): (() => void) => {
+    this.#listeners.add(fn);
+    return () => this.#listeners.delete(fn);
+  };
+
+  get viewport(): Viewport {
+    return { ...this.#camera.at };
+  }
+  setViewport(v: Viewport, animate = false): void {
+    this.#camera.look(v, animate);
+  }
+
+  /** The controls moved, or a panel opened. A board that was fitted is fitted again. */
+  setInsets(insets: Insets): void {
+    this.#camera.refit(insets);
+  }
+  setLabel(label: string): void {
+    this.root.setAttribute("aria-label", label);
+  }
+
+  /** Shows everything, at most at 100%. */
+  fit(animate = true): void {
+    this.#camera.fit(animate);
+  }
+  /** Shows what is chosen, larger than life when it is small. */
+  fitSelection(animate = true): void {
+    const area = union(this.#chosen().map((n) => this.#layer.boxOf(n)));
+    const { size, insets } = this.#camera;
+    if (area) this.#camera.look(fitBox(inflate(area, 24), size, insets, 2), animate);
+  }
+  zoom(to: number, animate = true): void {
+    const { at, size, insets } = this.#camera;
+    this.#camera.look(zoomTo(at, center(clearArea(size, insets)), to), animate);
+  }
+  /** The next step in (1) or out (-1). */
+  zoomStep(dir: 1 | -1): void {
+    const z = this.#camera.zoomSoon;
+    const next = dir === 1 ? ZOOMS.find((s) => s > z * 1.02) : ZOOMS.findLast((s) => s < z / 1.02);
+    const to = clampZoom(next ?? (dir === 1 ? z : MIN_ZOOM));
+    this.zoom(to);
+    this.#say(`${Math.round(to * 100)}%`);
+  }
+
+  setTool(tool: Tool): void {
+    if (tool === this.#tool) return;
+    this.#finish();
+    this.#tool = tool;
+    this.root.dataset.tool = tool;
+    // Its button was pressed: Return and Escape are the board's from here.
+    this.root.focus({ preventScroll: true });
+    this.#say(TOOL_WORDS[tool]);
+    this.#stateChanged();
+  }
+  /** The color the color tool puts down; what is chosen and is a color takes it at once. */
+  setColor(color: string): void {
+    this.#color = color;
+    const sets = new Map<NodeID, BoardNodePatch>();
+    for (const n of this.#chosen()) if (n.color) sets.set(n.id, { color: { color } });
+    this.#change("color", setOps(this.#engine.doc, sets), "Changed the color");
+  }
+
+  /** The style of the words being typed, those chosen, and the next ones. */
+  style(patch: BoardTextPatch): void {
+    const { color, text: _, ...rest } = patch;
+    this.#style = { ...this.#style, ...rest } as WordsStyle;
+    if (color === null) delete this.#style.color;
+    else if (color !== undefined) this.#style.color = color;
+    const { id } = this.#typing;
+    // Words that are not on the board yet keep their style with them.
+    if (!id || !this.#typing.restyle(patch)) {
+      const ids = id ? [id] : this.#engine.selection;
+      this.#change("style", styleOps(this.#engine.doc, ids, patch), "Changed the style");
+    }
+    this.#typing.restyled();
+    this.#stateChanged();
+  }
+
+  remove(): void {
+    const ops = removeOps(this.#engine.doc, this.#engine.selection);
+    this.#change("remove", ops, `Removed ${count(ops.length)} from the board`, []);
+  }
+  duplicate(): void {
+    const { doc, selection } = this.#engine;
+    const copy = copyOps(doc, selection, () => this.#engine.newID(), COPY_OFFSET, COPY_OFFSET);
+    if (!this.#change("duplicate", copy.ops, `Copied ${count(copy.ids.length)}`, copy.ids)) return;
+    this.#focused = copy.ids[0] ?? this.#focused;
+  }
+  order(step: OrderStep): void {
+    const words = {
+      forward: "Forward",
+      backward: "Backward",
+      front: "In front",
+      back: "At the back",
+    };
+    this.#change("order", orderOps(this.#engine.doc, this.#engine.selection, step), words[step]);
+  }
+  align(edge: AlignEdge): void {
+    this.#glideNext = true;
+    this.#change("align", alignOps(this.#engine.doc, this.#engine.selection, edge), "Aligned");
+  }
+  distribute(axis: "x" | "y"): void {
+    this.#glideNext = true;
+    this.#change(
+      "align",
+      distributeOps(this.#engine.doc, this.#engine.selection, axis),
+      "Spaced evenly",
+    );
+  }
+  /** A frame around what is chosen, its title ready to type. */
+  frameSelection(): void {
+    const id = this.#engine.newID();
+    const ops = frameOps(this.#engine.doc, this.#engine.selection, id);
+    if (this.#change("frame", ops, "Added a frame", [id])) this.edit(id);
+  }
+
+  /** Colors as swatches in a row under a thing (a picture's own colors), or in the middle. */
+  addColors(colors: readonly string[], near?: NodeID): void {
+    const by = near && this.#engine.doc.get(near);
+    const at = by ? this.#layer.boxOf(by) : this.#camera.middle;
+    const swatches = swatchBoxes(colors.length, at);
+    const ids = colors.map(() => this.#engine.newID());
+    const ops = colors.map((color, i): BoardOp => {
+      const node = { id: ids[i] as NodeID, ...(swatches[i] as Box), color: { color } };
+      return { op: "add", node: inFrame(this.#engine.doc, node) };
+    });
+    const say = colors.length === 1 ? "Added a color" : `Added ${colors.length} colors`;
+    this.#change("color", ops, say, ids);
+  }
+
+  /** Puts saved items on the board, where `carry` was dropped or in the middle, and chooses them. */
+  place(items: readonly BoardItem[], landing?: Landing | null): NodeID[] {
+    this.#engine.introduce(items);
+    let boxes = landing?.boxes.length === items.length ? landing.boxes : newBoxes(items);
+    if (boxes !== landing?.boxes) {
+      const own = union(boxes) ?? { x: 0, y: 0, w: 0, h: 0 };
+      const at = union(landing?.boxes ?? []) ?? { ...this.#camera.middle, w: 0, h: 0 };
+      const [c, o] = [center(at), center(own)];
+      boxes = boxes.map((b) => ({
+        ...b,
+        x: Math.round(b.x + c.x - o.x),
+        y: Math.round(b.y + c.y - o.y),
+      }));
+    }
+    const ids = items.map(() => this.#engine.newID());
+    const ops = items.map((item, i): BoardOp => {
+      const node = { id: ids[i] as NodeID, ...(boxes[i] as Box), item: { itemId: item.id } };
+      return { op: "add", node: inFrame(this.#engine.doc, node) };
+    });
+    this.#change(
+      "add",
+      ops,
+      `Added ${items.length === 1 ? "1 item" : `${items.length} items`}`,
+      ids,
+    );
+    return ids;
+  }
+
+  /**
+   * Things held over the board by a drag that began elsewhere. Call it for every move, with the
+   * same list; `grip` is where in them the hand is, from 0 to 1. Nothing is on the board yet.
+   */
+  carry(
+    things: readonly Carried[],
+    at: { clientX: number; clientY: number; metaKey?: boolean },
+    grip: Point = { x: 0.5, y: 0.5 },
+  ): void {
+    const g = this.#gesture;
+    if (!(g instanceof CarryGesture) || g.things !== things) {
+      this.#cancel();
+      this.#gesture = new CarryGesture(
+        this.#stage,
+        things,
+        (b) => this.#targets(new Set(), b),
+        grip,
+      );
+      this.#pointer = null;
+      // It came over an edge: the board waits until the hand has been inside before it scrolls.
+      this.#camera.edgeArmed = false;
+      this.#stateChanged();
+    }
+    this.#take({ at: this.#local(at), shift: false, alt: false, free: at.metaKey ?? false });
+  }
+  /**
+   * Lets go of what is carried. Saved items are on the board now; for anything else the landing
+   * says where `place` should put it once it is saved.
+   */
+  dropCarried(): Landing | null {
+    const g = this.#gesture;
+    if (!(g instanceof CarryGesture)) return null;
+    this.#runGesture();
+    const { landing } = g;
+    this.#gesture = null;
+    this.#stopShowing();
+    g.commit();
+    this.root.focus({ preventScroll: true });
+    return landing;
+  }
+  cancelCarry(): void {
+    if (this.#gesture instanceof CarryGesture) this.#cancel();
+  }
+
+  /** Types into a text or a frame's title. */
+  edit(id: NodeID): void {
+    this.#finish();
+    const n = this.#engine.doc.get(id);
+    if (!n?.text && !n?.frame) return;
+    this.#engine.select([id]);
+    this.#focused = id;
+    if (n.text) this.#camera.reveal(n);
+    this.#typing.edit(n);
+  }
+  /** Ends typing or cropping, keeping what was done. */
+  finish(): void {
+    this.#finish();
+  }
+
+  /** Crop mode: the picture moves under its box, the edges and corners cut it. */
+  startCrop(id: NodeID | undefined = [...this.#engine.selection][0]): void {
+    this.#finish();
+    const n = id && this.#engine.doc.get(id);
+    const picture = n && pictureUnder(this.#engine.doc, n);
+    if (!n || !picture) return;
+    this.#engine.select([n.id]);
+    this.#focused = n.id;
+    this.root.focus({ preventScroll: true });
+    this.#cropping = new Cropping(n.id, picture);
+    this.#say(
+      "Cropping. Arrow keys move the picture, with Option they move its edges. Return is done",
+    );
+    this.#redraw("all");
+    this.#stateChanged();
+  }
+  /** Shows the whole picture again, at the size it has. */
+  uncrop(): void {
+    const id = this.#cropping?.id ?? [...this.#engine.selection][0];
+    const n = id && this.#engine.doc.get(id);
+    const whole = this.#cropping?.picture ?? (n && pictureUnder(this.#engine.doc, n));
+    if (!n || !whole) return;
+    this.#cropping = null;
+    const sets = new Map([[n.id, { ...whole, item: { crop: null } }]]);
+    this.#glideNext = true;
+    this.#change("crop", setOps(this.#engine.doc, sets), "The whole picture shows");
+    this.#redraw("all");
+    this.#stateChanged();
+  }
+
+  /** How many things are in the page now. */
+  get mounted(): number {
+    return this.#layer.mounted.size;
+  }
+
+  // --- what is drawn ---
+
+  #onScheme = (): void => {
+    this.#far.refresh();
+    this.#redraw("over");
+  };
+
+  /** Chooses between elements and the far drawing by how many things are in view. */
+  #chooseFar(now: number): void {
+    const view = visible(this.#camera.at, this.#camera.size);
+    let count = 0;
+    for (const n of this.#engine.doc.nodes.values()) if (intersects(n, view)) count += 1;
+    const still = this.root.dataset.moving === undefined;
+    if (this.#isFar ? count >= NEAR || !still : count <= FAR) return;
+    this.#isFar = !this.#isFar;
+    // Its pictures stay under the elements until those have theirs.
+    if (!this.#isFar) this.#underUntil = now + 1500;
+    this.#dirty.all = true;
+  }
+
+  #drawFar(scene: NodeScene, now: number): void {
+    const under = !this.#isFar && now < this.#underUntil;
+    if (under && !this.#dirty.waiting && !this.#layer.loading)
+      this.#underUntil = Math.min(this.#underUntil, now + 300);
+    this.root.toggleAttribute("data-far", this.#isFar);
+    this.root.toggleAttribute("data-under", under);
+    if (!this.#isFar && !under) {
+      this.#underUntil = 0;
+      this.#far.hide();
+      return;
+    }
+    const { doc, viewport, size, selection } = scene;
+    const rings = this.#isFar && selection.size > MOST_RINGS ? selection : null;
+    this.#far.draw({ doc, viewport, size, seen: this.#seen, rings });
+    if (under) this.#wake();
+  }
+
+  #makeStage(): Stage {
+    const view = this;
+    return {
+      get engine() {
+        return view.#engine;
+      },
+      get doc() {
+        return view.#compose();
+      },
+      get viewport() {
+        return view.#camera.at;
+      },
+      get size() {
+        return view.#camera.size;
+      },
+      get insets() {
+        return view.#camera.insets;
+      },
+      newID: () => view.#engine.newID(),
+      boxOf: (n) => view.#layer.boxOf(n),
+      seen: (n) => view.#seen(n),
+      snapper: (except, around) => new Snapper(view.#targets(except, around)),
+      show: (what) => view.#show(what),
+      change: (kind, ops, say, select) => view.#change(kind, ops, say, select),
+      say: (text) => view.#say(text),
+    };
+  }
+
+  #makeTypingHost(): TypingHost {
+    const view = this;
+    return {
+      engine: this.#engine,
+      layer: this.#layer,
+      labels: this.#labels,
+      get zoom() {
+        return view.#camera.at.zoom;
+      },
+      render: () => {
+        this.#dirty.all = true;
+        this.#dirty.over = true;
+        this.#render(performance.now());
+      },
+      change: (kind, ops, say, select) => this.#change(kind, ops, say, select),
+      bold: () => this.style({ bold: !this.#state.words.bold }),
+      ended: (id, refocus) => {
+        this.#focused = [...this.#engine.selection][0] ?? id;
+        if (refocus) this.root.focus({ preventScroll: true });
+        this.#redraw("all");
+        this.#stateChanged();
+      },
+    };
+  }
+
+  /** Everything laid over the engine's board now. */
+  #laying(): BoardOp[] {
+    const out = this.#typing.laying(this.#engine.doc);
+    if (this.#cropping) out.push(this.#cropping.laying());
+    return this.#showing.ops ? [...out, ...this.#showing.ops] : out;
+  }
+
+  /** The board as it is drawn. Notes what differs from what was drawn before. */
+  #compose(): BoardDoc {
+    const ops = this.#laying();
+    const same = this.#base === this.#engine.doc;
+    if (same && ops.length === 0 && this.#laid.length === 0) return this.#shown;
+    const before = this.#shown;
+    const next = applied(this.#engine.doc, ops);
+    if (!same || next.paint !== before.paint) this.#dirty.all = true;
+    else {
+      for (const op of [...this.#laid, ...ops]) {
+        const id = op.op === "add" ? op.node.id : op.id;
+        if (id) this.#touched.add(id);
+      }
+    }
+    this.#base = this.#engine.doc;
+    this.#laid = ops;
+    this.#shown = next;
+    return next;
+  }
+
+  #show(what: Showing): void {
+    const before = this.#showing;
+    this.#showing = what;
+    const lifts = new Set([before.lift?.from, what.lift?.from]);
+    if (before.lift?.from !== what.lift?.from) {
+      // In the hand from here on, wherever it was going.
+      for (const id of what.lift?.from.keys() ?? []) this.#layer.glides.drop(id);
+    }
+    // Seen from far, nothing that moves is an element.
+    if (!this.#isFar || lifts.size > 1) {
+      for (const from of lifts) for (const id of from?.keys() ?? []) this.#touched.add(id);
+    }
+    if (before.raise !== what.raise) this.#dirty.all = true;
+    this.#redraw("over");
+  }
+  #stopShowing(): void {
+    this.#show({});
+    delete this.root.dataset.moves;
+    this.#stateChanged();
+  }
+
+  /** What a gesture near `around` can line things up with. */
+  #targets(except: ReadonlySet<NodeID>, around: Box): SnapTarget[] {
+    const view = inflate(visible(this.#camera.at, this.#camera.size), 40 / this.#camera.at.zoom);
+    const c = center(around);
+    const near: { t: SnapTarget; d: number }[] = [];
+    for (const n of this.#engine.doc.nodes.values()) {
+      if (n.arrow || except.has(n.id)) continue;
+      const b = this.#layer.boxOf(n);
+      // Too small to see, or out of sight: nothing a hand could mean to line up with.
+      if (Math.max(b.w, b.h) * this.#camera.at.zoom < 8 || !intersects(b, view)) continue;
+      const m = center(b);
+      near.push({ t: { ...b, frame: n.frame !== undefined }, d: Math.hypot(m.x - c.x, m.y - c.y) });
+    }
+    if (near.length > MOST_TARGETS) near.sort((p, q) => p.d - q.d).length = MOST_TARGETS;
+    return near.map(({ t }) => t);
+  }
+
+  #redraw(what: "view" | "all" | "over" | "rest"): void {
+    this.#dirty[what] = true;
+    this.#dirty.over = true;
+    this.#wake();
+  }
+  #wake(): void {
+    if (!this.#raf && !this.#closed) this.#raf = requestAnimationFrame(this.#frame);
+  }
+
+  #frame = (now: number): void => {
+    this.#raf = 0;
+    const t0 = this.#opts.onFrame ? performance.now() : 0;
+    const dt = Math.min(50, now - this.#lastFrame);
+    this.#lastFrame = now;
+    this.#camera.travel(now);
+    // A drag held near the edge scrolls the board under what it holds.
+    const g = this.#gesture;
+    const held = g && (g.moves || g instanceof MarqueeGesture) ? this.#input?.at : null;
+    if (this.#camera.pull(held ?? null, now, dt)) this.#moved = true;
+    if (this.#gesture && (this.#moved || this.#gesture.settling)) this.#runGesture();
+    this.#render(now);
+    if (this.#gesture?.settling) this.#wake();
+    this.#opts.onFrame?.(performance.now() - t0);
+  };
+
+  #scene(): NodeScene {
+    const doc = this.#compose();
+    const { selection } = this.#engine;
+    const pinned = new Set<NodeID>();
+    for (const id of [this.#focused, this.#typing.id, this.#cropping?.id]) if (id) pinned.add(id);
+    const lift = this.#showing.lift ?? null;
+    let held: Has = lift?.from ?? NONE;
+    if (this.#gesture instanceof CarryGesture) {
+      const carried = new Set<NodeID>();
+      held = carried;
+      for (const op of this.#laid) if (op.op === "add" && op.node.id) carried.add(op.node.id);
+    }
+    const behind = this.#showing.behind ?? this.#cropping;
+    // What is dropped lands on top, and a picture being cropped stands before its own whole.
+    const raised = behind ? new Set([behind.id]) : this.#showing.raise ? held : NONE;
+    if (behind) pinned.add(behind.id);
+    return {
+      under: this.#underUntil > 0,
+      far: this.#isFar ? (n) => this.#far.has(n, doc) : null,
+      doc,
+      viewport: this.#camera.at,
+      size: this.#camera.size,
+      selection,
+      lift,
+      pinned,
+      reading: this.#places,
+      raised,
+      held,
+    };
+  }
+
+  #render(now: number): void {
+    const d = this.#dirty;
+    this.#read();
+    if (d.view || d.all || d.rest) this.#chooseFar(now);
+    const scene = this.#scene();
+    if (d.view) this.#placeWorld();
+    if (d.view || d.all || d.waiting || d.rest) {
+      d.waiting = this.#layer.cull(scene, d.all, d.rest);
+    }
+    if (!d.all) {
+      let missing = false;
+      for (const id of this.#touched) {
+        const m = this.#layer.mounted.get(id);
+        const n = scene.doc.get(id);
+        if (m && n) this.#layer.update(n, m, scene);
+        else if (m || (n && !this.#isFar)) missing = true;
+      }
+      if (missing) d.waiting = this.#layer.cull(scene, false, false) || d.waiting;
+    }
+    this.#touched.clear();
+    this.#behind.show(this.#showing.behind ?? this.#cropping, scene.doc, scene.viewport.zoom);
+    this.#drawFar(scene, now);
+    const gliding = this.#layer.glides.active;
+    if (d.over || d.view || d.all || gliding || this.#hand.active) this.#drawOver(scene, now);
+    d.view = false;
+    d.all = false;
+    d.over = false;
+    d.rest = false;
+    const { root } = this;
+    const m = this.#focused && this.#layer.mounted.get(this.#focused);
+    if (m) root.setAttribute("aria-activedescendant", m.el.id);
+    else root.removeAttribute("aria-activedescendant");
+    root.toggleAttribute("data-empty", scene.doc.nodes.size === 0);
+    root.toggleAttribute("data-mounting", d.waiting || this.#far.loading);
+    root.dataset.mounted = String(this.#layer.mounted.size);
+    root.dataset.selected = String(this.#engine.selection.size);
+    if (d.waiting || gliding || this.#hand.active) this.#wake();
+  }
+
+  /** The order things are read in, worked out again only when places have changed. */
+  #read(): void {
+    const { doc } = this.#engine;
+    if (this.#readOf === doc) return;
+    this.#readOf = doc;
+    this.#reading = readingOrder(doc);
+    this.#places = new Map(this.#reading.map((id, i) => [id, i + 1]));
+  }
+
+  #placeWorld(): void {
+    const v = this.#camera.at;
+    this.#layer.world.style.transform = `translate(${v.x}px, ${v.y}px) scale(${v.zoom})`;
+    let cell = DOTS * v.zoom;
+    while (cell < DOTS_LEAST) cell *= 2;
+    const mod = (a: number) => ((a % cell) + cell) % cell;
+    const s = this.#dots.style;
+    s.backgroundSize = `${cell}px ${cell}px`;
+    s.width = `${this.#camera.size.w + cell * 2}px`;
+    s.height = `${this.#camera.size.h + cell * 2}px`;
+    s.transform = `translate(${mod(v.x) - cell}px, ${mod(v.y) - cell}px)`;
+    this.#stateChanged();
+  }
+
+  /** Where a thing is seen now: carried, on its way, or simply where it is. */
+  #seen = (n: BoardNode): Box => {
+    const b = this.#layer.boxOf(n);
+    const { lift } = this.#showing;
+    const from = lift?.from.get(n.id);
+    if (lift && from) return { ...b, x: from.x + lift.dx, y: from.y + lift.dy };
+    return this.#layer.glides.active ? this.#layer.glides.seen(n.id, b) : b;
+  };
+
+  #drawOver(scene: NodeScene, now: number): void {
+    const showing = this.#showing;
+    const still = prefersReducedMotion();
+    const seenByID = (id: NodeID) => {
+      const n = scene.doc.get(id);
+      return n ? this.#seen(n) : null;
+    };
+    this.#hand.draw(now, this.#camera.at, seenByID, still);
+    const g = this.#gesture;
+    const shaping =
+      g instanceof ResizeGesture || g instanceof CropGesture || g instanceof DrawBoxGesture;
+    const focusShown = this.#byKeys && document.activeElement === this.root;
+    const over = {
+      doc: scene.doc,
+      viewport: this.#camera.at,
+      size: this.#camera.size,
+      selection:
+        g instanceof MoveGesture && showing.ops
+          ? new Set(showing.lift?.from.keys())
+          : g instanceof DrawBoxGesture
+            ? new Set([g.id])
+            : this.#engine.selection,
+      seen: this.#seen,
+      focused: focusShown && this.#tool === "select" ? this.#focused : null,
+      editing: this.#typing.id,
+      cropping: this.#cropping?.id ?? null,
+      gesture:
+        !g || g instanceof ArrowGesture ? "none" : shaping ? "shape" : g.moves ? "move" : "other",
+      guides: showing.guides ?? null,
+      marquee: showing.marquee ?? null,
+      into: showing.into ?? null,
+      held: this.#hand.held,
+      ringless: this.#isFar && this.#engine.selection.size > MOST_RINGS,
+    } as const;
+    this.#overlay.draw(over);
+    const marks: [NodeID, HTMLElement][] = [];
+    for (const [id, m] of this.#layer.mounted) if (m.face?.mark) marks.push([id, m.face.mark]);
+    this.#labels.draw(over, marks);
+  }
+
+  #stateChanged(): void {
+    const next = this.#readState();
+    const now = this.#state;
+    const keys = Object.keys(next) as (keyof BoardViewState)[];
+    if (keys.every((k) => (k === "words" ? sameStyle(next.words, now.words) : next[k] === now[k])))
+      return;
+    this.#state = next;
+    for (const fn of [...this.#listeners]) fn();
+  }
+  #readState(): BoardViewState {
+    const { selection, doc } = this.#engine;
+    const id = this.#typing.id ?? (selection.size === 1 ? [...selection][0] : undefined);
+    const text = (this.#typing.node ?? (id && doc.get(id)))?.text;
+    const { text: _, ...style } = text ?? { ...this.#style, text: "" };
+    return {
+      zoom: this.#camera.at.zoom,
+      tool: this.#tool,
+      editing: this.#typing.id,
+      cropping: this.#cropping?.id ?? null,
+      busy: this.#gesture !== null,
+      words: style,
+    };
+  }
+
+  // --- the board changed ---
+
+  #onChange = (e: EngineChange): void => {
+    const { doc } = this.#engine;
+    if (e.selection) this.#dirty.all = true;
+    if (e.from !== doc) {
+      // While the reading order is still the one from before.
+      if (this.#focused && !doc.nodes.has(this.#focused))
+        this.#focused = this.#neighbor(this.#focused);
+      // Where things are seen at this moment, before anything is written.
+      if (e.origin === "elsewhere" || this.#glideNext) this.#animate(e);
+      const crop = this.#cropping;
+      if (crop && !doc.nodes.has(crop.id)) {
+        this.#cropping = null;
+        this.#stopShowing();
+      }
+      this.#typing.boardChanged(doc);
+    }
+    this.#glideNext = false;
+    this.#stateChanged();
+    this.#redraw("all");
+  };
+
+  /** Lets what someone else changed (or a tidy command moved) find its place, or plays it. */
+  #animate(e: EngineChange): void {
+    const { doc } = this.#engine;
+    const reduced = prefersReducedMotion();
+    const { glides, mounted } = this.#layer;
+    const view = visible(this.#camera.at, this.#camera.size);
+    const moved: { n: BoardNode; from: Box }[] = [];
+    const added: BoardNode[] = [];
+    for (const n of doc.nodes.values()) {
+      const was = e.from.get(n.id);
+      if (was === n) continue;
+      if (!was) {
+        if (intersects(n, view)) added.push(n);
+        continue;
+      }
+      const from = this.#seen(was);
+      // What a hand holds stays in it.
+      const mine = this.#showing.lift?.from.has(n.id) || this.#typing.id === n.id;
+      if (mine || (!intersects(from, view) && !intersects(n, view))) continue;
+      const to = this.#layer.boxOf(n);
+      const far = Math.max(
+        Math.abs(from.x - to.x),
+        Math.abs(from.y - to.y),
+        Math.abs(from.w - to.w),
+      );
+      if (!sameBox(from, to) && far * this.#camera.at.zoom > 0.5) moved.push({ n, from });
+      else if (e.by !== undefined) moved.push({ n, from: to });
+    }
+    let gone = 0;
+    for (const [id, m] of mounted) {
+      if (doc.nodes.has(id) || !e.from.nodes.has(id) || this.#typing.id === id) continue;
+      gone += 1;
+      if (gone <= 60) leave(m.el);
+    }
+    const turns = new Map<NodeID, number>();
+    if (e.by !== undefined) {
+      this.#read();
+      const place = (id: NodeID) => this.#places.get(id) ?? 0;
+      const ids = [...moved.map((m) => m.n.id), ...added.map((n) => n.id)].sort(
+        (a, b) => place(a) - place(b),
+      );
+      const delays = this.#hand.take(e.by, ids, performance.now());
+      for (const [i, id] of ids.entries()) turns.set(id, reduced ? 0 : (delays[i] as number));
+      const n = ids.length + gone;
+      if (n > 0) this.#say(`${e.by} changed ${count(n)}`);
+    }
+    // Written now, so that each animation starts from an element that already is in its new place.
+    this.#dirty.all = true;
+    this.#render(performance.now());
+    if (!reduced) {
+      for (const { n, from } of moved) {
+        const el = mounted.get(n.id)?.el;
+        if (el || this.#isFar) glides.start(n.id, el, from, this.#layer.boxOf(n), turns.get(n.id));
+      }
+    }
+    for (const n of added) {
+      const m = mounted.get(n.id);
+      if (m) arrive(m.el, n, turns.get(n.id) ?? 0, reduced);
+    }
+  }
+
+  /** The thing after `id` in reading order that is still there, else the one before. */
+  #neighbor(id: NodeID): NodeID | null {
+    const { doc } = this.#engine;
+    const at = this.#reading.indexOf(id);
+    if (at === -1) return null;
+    const there = (i: NodeID) => doc.nodes.has(i);
+    return (
+      this.#reading.slice(at + 1).find(there) ?? this.#reading.slice(0, at).findLast(there) ?? null
+    );
+  }
+
+  /** One gesture's change. False when it changes nothing. */
+  #change(
+    kind: CommandKind,
+    ops: readonly BoardOp[],
+    say?: string,
+    select?: Iterable<NodeID>,
+    gather = false,
+  ): boolean {
+    const done = this.#engine.change(kind, ops, { ...(select ? { select } : {}), gather });
+    this.#glideNext = false;
+    if (done && say) this.#say(say);
+    return done;
+  }
+
+  #chosen(): BoardNode[] {
+    const { doc, selection } = this.#engine;
+    return chosen(doc, selection).map((id) => doc.get(id) as BoardNode);
+  }
+
+  #say(text: string): void {
+    this.#live.textContent = "";
+    this.#live.textContent = text;
+  }
+
+  /** The smallest box around everything, with room for frame titles. */
+  #bounds(): Box | null {
+    const boxes: Box[] = [];
+    for (const n of this.#engine.doc.nodes.values()) {
+      const b = this.#layer.boxOf(n);
+      boxes.push(n.frame?.title ? { ...b, y: b.y - TITLE_ROOM, h: b.h + TITLE_ROOM } : b);
+    }
+    return union(boxes);
+  }
+
+  // --- the pointer ---
+
+  #local(e: { clientX: number; clientY: number }): Point {
+    const r = this.root.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  }
+  #inputOf(e: PointerEvent): Input {
+    return { at: this.#local(e), shift: e.shiftKey, alt: e.altKey, free: e.metaKey || e.ctrlKey };
+  }
+
+  #onDown = (e: PointerEvent): void => {
+    const target = e.target as Element;
+    if (this.#typing.has(target)) return;
+    if (this.#press || this.#gesture) {
+      // A second pointer: give up the first gesture rather than mix the two.
+      this.#cancel();
+      return;
+    }
+    if (e.button !== 0 && e.button !== 1) return;
+    // Control click is the secondary click.
+    if (e.button === 0 && e.ctrlKey) return;
+    e.preventDefault();
+    const at = this.#local(e);
+    const pan = e.button === 1 || this.#space.down;
+    const handle = target.closest<HTMLElement>("[data-handle]")?.dataset.handle as
+      | AnyHandle
+      | undefined;
+    if (!pan && this.#cropping) {
+      const on = toBoard(this.#camera.at, at);
+      const changed = () => this.#redraw("all");
+      const drag = this.#cropping.press(this.#stage, at, on, handle as Handle | undefined, changed);
+      if (drag) {
+        this.#hold(e, at, drag);
+        return;
+      }
+    }
+    this.#finish();
+    this.root.focus({ preventScroll: true });
+    this.#byKeys = false;
+    this.#pinned = false;
+    this.root.dataset.pointer = "";
+    this.#camera.stop();
+    if (pan) {
+      this.#space.used = true;
+      this.#hold(e, at, () => this.#panGesture(at));
+    } else if (this.#tool !== "select") this.#pressWithTool(e, at);
+    else if (handle) this.#pressHandle(e, at, handle);
+    else this.#pressThing(e, at, target);
+  };
+
+  #hold(e: PointerEvent, at: Point, drag: Press["drag"], click?: Press["click"]): void {
+    this.#press = {
+      pointer: e.pointerId,
+      at,
+      shift: e.shiftKey,
+      alt: e.altKey,
+      drag,
+      ...(click ? { click } : {}),
+    };
+    try {
+      this.root.setPointerCapture(e.pointerId);
+    } catch {
+      // The pointer may already be gone (synthetic events); the gesture still works.
+    }
+    this.#redraw("over");
+  }
+
+  #pressThing(e: PointerEvent, at: Point, target: Element): void {
+    const engine = this.#engine;
+    const { n, title } = this.#under(at, target);
+    const add = e.shiftKey;
+    const marquee = () => new MarqueeGesture(this.#stage, at, add);
+    if (!n) {
+      this.#focused = null;
+      this.#hold(e, at, marquee, () => {
+        if (!add) engine.select([]);
+      });
+      return;
+    }
+    const was = engine.selection.has(n.id);
+    const click = () => {
+      if (add) {
+        const next = new Set(engine.selection);
+        if (was) next.delete(n.id);
+        else next.add(n.id);
+        engine.select(next);
+      } else engine.select([n.id]);
+      this.#say(`${count(engine.selection.size)} selected`);
+    };
+    // A frame is moved by its title, or by its body once it is chosen; until then a drag over its
+    // body chooses what is in it.
+    if (n.frame && !was && !title) {
+      this.#hold(e, at, marquee, () => {
+        this.#focused = n.id;
+        click();
+      });
+      return;
+    }
+    this.#focused = n.id;
+    if (!was && !add) engine.select([n.id]);
+    this.#hold(
+      e,
+      at,
+      () => {
+        if (!engine.selection.has(n.id)) engine.select([...engine.selection, n.id]);
+        return new MoveGesture(this.#stage, at, e.altKey, prefersReducedMotion());
+      },
+      click,
+    );
+  }
+
+  #pressHandle(e: PointerEvent, at: Point, handle: AnyHandle): void {
+    const { doc, selection } = this.#engine;
+    const n = selection.size === 1 ? doc.get([...selection][0] as NodeID) : undefined;
+    const isSide = handle.length === 1;
+    this.#hold(e, at, () => {
+      if (n?.arrow)
+        return new ArrowGesture(this.#stage, { id: n.id, handle: handle as ArrowHandle });
+      // The edges of a picture crop it; everything else has edges that move.
+      if (n && isSide && keepsShape(n, doc)) {
+        return new CropGesture(this.#stage, at, n.id, handle as Handle, (set) => {
+          this.#change("crop", boxOps(this.#engine.doc, new Map([[n.id, set]])), "Cropped");
+        });
+      }
+      return new ResizeGesture(this.#stage, at, handle as Handle);
+    });
+  }
+
+  #pressWithTool(e: PointerEvent, at: Point): void {
+    const tool = this.#tool;
+    const stage = this.#stage;
+    if (tool === "text") {
+      const { n } = this.#under(at, e.target as Element);
+      this.setTool("select");
+      if (n?.text) this.edit(n.id);
+      else this.#typeAt(toBoard(this.#camera.at, at));
+      return;
+    }
+    const start = () => {
+      if (tool === "arrow") return new ArrowGesture(stage, { start: at });
+      const frame = tool === "frame";
+      const what = { color: frame ? null : this.#color, usual: frame ? NEW_FRAME : NEW_COLOR };
+      return new DrawBoxGesture(stage, at, what, (id) => {
+        if (frame) this.edit(id);
+      });
+    };
+    this.#hold(e, at, start, () => {
+      // A press alone makes a frame or a color of the usual size; an arrow has to be drawn.
+      this.setTool("select");
+      if (tool !== "arrow") start().commit();
+    });
+  }
+
+  #panGesture(at: Point): Gesture {
+    let last = at;
+    this.root.dataset.panning = "";
+    return {
+      cursor: "grabbing",
+      moves: false,
+      update: (input) => {
+        this.#camera.move(panBy(this.#camera.at, input.at.x - last.x, input.at.y - last.y));
+        last = input.at;
+      },
+      commit: () => {},
+      cancel: () => {},
+    };
+  }
+
+  #onMove = (e: PointerEvent): void => {
+    const press = this.#press;
+    if (press?.pointer === e.pointerId) {
+      const input = this.#inputOf(e);
+      if (Math.hypot(input.at.x - press.at.x, input.at.y - press.at.y) < DRAG_PX) return;
+      this.#press = null;
+      const gesture = press.drag();
+      if (!gesture) return;
+      this.#gesture = gesture;
+      this.#pointer = e.pointerId;
+      this.#camera.edgeArmed = true;
+      if (gesture.cursor) this.root.style.cursor = gesture.cursor;
+      this.#stateChanged();
+      this.#take(input);
+    } else if (this.#gesture && this.#pointer === e.pointerId) this.#take(this.#inputOf(e));
+    else if (this.#engine.selection.size > 1) this.#overlay.hover(this.#local(e));
+  };
+
+  #take(input: Input): void {
+    this.#input = input;
+    this.#moved = true;
+    this.#wake();
+  }
+
+  #runGesture(): void {
+    this.#moved = false;
+    if (!this.#gesture || !this.#input) return;
+    if (this.#gesture.moves) this.root.dataset.moves = "";
+    this.#gesture.update(this.#input);
+  }
+
+  #onUp = (e: PointerEvent): void => {
+    if (this.#press?.pointer === e.pointerId) {
+      const { click } = this.#press;
+      this.#press = null;
+      this.#release(e.pointerId);
+      click?.();
+      this.#redraw("over");
+      return;
+    }
+    const g = this.#gesture;
+    if (!g || this.#pointer !== e.pointerId) return;
+    this.#input = this.#inputOf(e);
+    this.#runGesture();
+    this.#endGesture();
+    const drew =
+      this.#tool !== "select" && (g instanceof ArrowGesture || g instanceof DrawBoxGesture);
+    if (drew) this.setTool("select");
+    // Committed before what was shown is taken away, so that nothing shows in between.
+    g.commit();
+    this.#stopShowing();
+  };
+
+  #endGesture(): void {
+    const id = this.#pointer;
+    this.#gesture = null;
+    this.#pointer = null;
+    this.#input = null;
+    this.#moved = false;
+    this.root.style.cursor = "";
+    delete this.root.dataset.panning;
+    if (id !== null) this.#release(id);
+  }
+
+  #release(pointer: number): void {
+    if (this.root.hasPointerCapture?.(pointer)) this.root.releasePointerCapture(pointer);
+  }
+
+  #onLost = (e: PointerEvent): void => {
+    if (this.#press?.pointer === e.pointerId || this.#pointer === e.pointerId) this.#cancel();
+  };
+
+  /** Gives up a press or a gesture: what it carried goes back to where it was. */
+  #cancel(): void {
+    this.#press = null;
+    const g = this.#gesture;
+    if (!g) return;
+    const { lift } = this.#showing;
+    const seen = new Map<NodeID, Box>();
+    for (const id of lift?.from.keys() ?? []) {
+      const n = this.#shown.get(id);
+      if (n) seen.set(id, this.#seen(n));
+    }
+    this.#endGesture();
+    g.cancel();
+    this.#stopShowing();
+    this.#render(performance.now());
+    if (prefersReducedMotion()) return;
+    for (const [id, from] of seen) {
+      const n = this.#engine.doc.get(id);
+      const m = this.#layer.mounted.get(id);
+      if (n && m) this.#layer.glides.start(id, m.el, from, this.#layer.boxOf(n));
+    }
+    this.#wake();
+  }
+
+  /**
+   * What is under a point: a handle, a frame's title, or the thing in front there. By where things
+   * are, not by their elements: seen from far they have none.
+   */
+  #under(at: Point, el: Element | null): { handle?: AnyHandle; n?: BoardNode; title?: boolean } {
+    const over = el?.closest<HTMLElement>("[data-handle], [data-title]");
+    const { doc } = this.#engine;
+    if (over?.dataset.handle) return { handle: over.dataset.handle as AnyHandle };
+    const titled = over && doc.get(over.dataset.nodeId as NodeID);
+    if (titled) return { n: titled, title: true };
+    const p = toBoard(this.#camera.at, at);
+    const n = doc.paint
+      .map((id) => doc.get(id) as BoardNode)
+      .findLast((n) =>
+        n.arrow
+          ? distanceTo(arrowOf(n, n.arrow), p) * this.#camera.at.zoom <= ARROW_REACH
+          : containsPoint(this.#seen(n), p),
+      );
+    return n ? { n } : {};
+  }
+
+  #onDouble = (e: MouseEvent): void => {
+    if (this.#typing.id || this.#cropping) return;
+    const at = this.#local(e);
+    // A press captured the pointer, so the click was for the board: look what is there.
+    const { n, handle, title } = this.#under(at, document.elementFromPoint(e.clientX, e.clientY));
+    if (handle) {
+      // Straight again.
+      const [arrow] = this.#chosen();
+      if (handle !== "bend" || !arrow?.arrow) return;
+      const straight = new Map([[arrow.id, { arrow: { bend: 0 } }]]);
+      this.#change("resize", setOps(this.#engine.doc, straight), "Straight");
+    } else if (!n || (n.frame && !title)) this.#typeAt(toBoard(this.#camera.at, at));
+    else if (n.text || n.frame) this.edit(n.id);
+    else if (n.item?.itemId) this.#opts.open?.(n.id);
+  };
+
+  #onMenu = (e: MouseEvent): void => {
+    if (this.#typing.has(e.target as Node)) return;
+    e.preventDefault();
+    const { n } = this.#under(this.#local(e), e.target as Element);
+    if (n && !this.#engine.selection.has(n.id)) this.#engine.select([n.id]);
+    if (n) this.#focused = n.id;
+    this.#opts.menu?.(e);
+  };
+
+  // --- wheel and pinch ---
+
+  #onWheel = (e: WheelEvent): void => {
+    e.preventDefault();
+    const k = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? this.#camera.size.h : 1;
+    const v = this.#camera.at;
+    if (e.ctrlKey || e.metaKey) {
+      // A pinch comes as Control and a wheel where there are no gesture events.
+      if (this.#pinch) return;
+      const by = clamp(e.deltaY * k, -25, 25);
+      this.#camera.move(zoomTo(v, this.#local(e), v.zoom * Math.exp(-by * 0.01)));
+    } else {
+      const sideways = e.shiftKey && e.deltaX === 0;
+      this.#camera.move(
+        panBy(v, sideways ? -e.deltaY * k : -e.deltaX * k, sideways ? 0 : -e.deltaY * k),
+      );
+    }
+    // What is held stays under the hand while the board moves beneath it.
+    if (this.#gesture) this.#moved = true;
+  };
+
+  #onPinch = (e: Event & { scale?: number; clientX?: number; clientY?: number }): void => {
+    e.preventDefault();
+    if (e.type === "gestureend") this.#pinch = null;
+    else if (e.type === "gesturestart") {
+      const at = this.#local({ clientX: e.clientX ?? 0, clientY: e.clientY ?? 0 });
+      this.#pinch = { zoom: this.#camera.at.zoom, at };
+    } else if (this.#pinch && e.scale) {
+      this.#camera.move(zoomTo(this.#camera.at, this.#pinch.at, this.#pinch.zoom * e.scale));
+    }
+  };
+
+  // --- the keyboard ---
+
+  #onFocus = (e: FocusEvent): void => {
+    if (e.type === "blur" && !this.root.contains(document.activeElement)) {
+      // The next arrival may be by Tab, which shows where it is.
+      delete this.root.dataset.pointer;
+      this.#engine.flush();
+    }
+    this.#redraw("over");
+  };
+
+  #onWindowBlur = (): void => {
+    this.#cancel();
+    this.#space.down = false;
+    delete this.root.dataset.space;
+    this.#engine.flush();
+  };
+
+  #onKeyDown = (e: KeyboardEvent): void => {
+    const { key } = e;
+    if (this.#gesture || this.#press) {
+      if (key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        this.#cancel();
+        this.#say("Canceled");
+      } else this.#modifier(e);
+      return;
+    }
+    // A modifier alone (Control for a zoom, Shift for a click) is not work with the keyboard.
+    if (key === "Shift" || key === "Control" || key === "Alt" || key === "Meta") return;
+    if (!this.#keys(e)) return;
+    e.preventDefault();
+    e.stopPropagation();
+  };
+
+  /** Shift, Option or Command pressed or let go in the middle of a drag counts at once. */
+  #modifier(e: KeyboardEvent): void {
+    if (!this.#input || this.#gesture instanceof CarryGesture) return;
+    const { at } = this.#input;
+    this.#take({ at, shift: e.shiftKey, alt: e.altKey, free: e.metaKey || e.ctrlKey });
+  }
+
+  /** True when the key was the board's. What it is not left to the app, Command Z among it. */
+  #keys(e: KeyboardEvent): boolean {
+    const action = keyAction(e);
+    this.#byKeys = true;
+    delete this.root.dataset.pointer;
+    if (this.#cropping) return this.#cropKeys(this.#cropping, action);
+    if (!action) return false;
+    const { selection, doc } = this.#engine;
+    switch (action.do) {
+      case "focus":
+        return this.#stepFocus(action.by);
+      case "space":
+        if (!e.repeat) {
+          this.#space = { down: true, used: false };
+          this.root.dataset.space = "";
+        }
+        return true;
+      case "all":
+        this.#engine.select(doc.paint);
+        this.#pinned = true;
+        this.#say(`${count(this.#engine.selection.size)} selected`);
+        return true;
+      case "tool":
+        this.setTool(action.tool);
+        return true;
+      case "zoom":
+        this.zoomStep(action.by);
+        return true;
+      case "actual":
+        this.zoom(1);
+        this.#say("100%");
+        return true;
+      case "fit":
+        this.fit();
+        this.#say("Everything shows");
+        return true;
+      case "fitSelection":
+        this.fitSelection();
+        return true;
+      case "arrow":
+        this.#arrowKey(action.by, action.far, action.size);
+        return true;
+      case "enter":
+        return this.#enter(action.crop);
+      case "menu":
+        return this.#openMenu();
+      case "escape":
+        if (this.#tool !== "select") this.setTool("select");
+        else if (selection.size > 0) {
+          this.#pinned = false;
+          this.#engine.select([]);
+          this.#say("Nothing selected");
+        } else return false;
+        return true;
+    }
+    if (selection.size === 0) return false;
+    if (action.do === "remove") this.remove();
+    else if (action.do === "duplicate") this.duplicate();
+    else if (action.do === "order") this.order(action.step);
+    return true;
+  }
+
+  /** The menu for what has focus, at its middle. */
+  #openMenu(): boolean {
+    const n = this.#focused && this.#engine.doc.get(this.#focused);
+    const { at, size } = this.#camera;
+    const c = center(n ? boxToScreen(at, this.#layer.boxOf(n)) : { x: 0, y: 0, ...size });
+    const r = this.root.getBoundingClientRect();
+    this.#opts.menu?.({ clientX: r.left + c.x, clientY: r.top + c.y });
+    return this.#opts.menu !== undefined;
+  }
+
+  /** Return: opens or edits what has focus; with a tool, puts its thing in the middle. */
+  #enter(shift: boolean): boolean {
+    const tool = this.#tool;
+    if (tool !== "select") {
+      this.setTool("select");
+      const c = this.#camera.middle;
+      const { doc } = this.#engine;
+      const id = this.#engine.newID();
+      if (tool === "text") this.#typeAt(c);
+      else if (tool === "frame" && this.#engine.selection.size > 0) this.frameSelection();
+      else if (tool === "frame") {
+        const { w, h } = NEW_FRAME;
+        const box = { x: Math.round(c.x - w / 2), y: Math.round(c.y - h / 2), w, h };
+        if (this.#change("frame", drawnFrameOps(doc, id, box), "Added a frame", [id]))
+          this.edit(id);
+      } else if (tool === "color") this.addColors([this.#color]);
+      else {
+        const [from, to] = [
+          { x: Math.round(c.x - 60), y: Math.round(c.y + 30) },
+          { x: Math.round(c.x + 60), y: Math.round(c.y - 30) },
+        ];
+        const { box, start } = boxOfArrow(from, to);
+        const node = inFrame(this.#engine.doc, { id, ...box, arrow: { start, bend: -NEW_BEND } });
+        this.#change("add", [{ op: "add", node }], "Added an arrow", [id]);
+      }
+      this.#focused = [...this.#engine.selection][0] ?? this.#focused;
+      return true;
+    }
+    const { selection, doc } = this.#engine;
+    const id = this.#focused ?? (selection.size === 1 ? [...selection][0] : undefined);
+    const n = id && doc.get(id);
+    if (!n) return false;
+    if (shift) this.startCrop(n.id);
+    else if (n.text || n.frame) this.edit(n.id);
+    else if (n.item?.itemId && this.#opts.open) this.#opts.open(n.id);
+    else return false;
+    return true;
+  }
+
+  #arrowKey(by: Point, shift: boolean, alt: boolean): void {
+    const { doc, selection } = this.#engine;
+    if (selection.size === 0) {
+      const far = shift ? PAN_FAR : PAN;
+      this.#camera.move(panBy(this.#camera.at, -by.x * far, -by.y * far));
+      return;
+    }
+    const step = shift ? NUDGE_FAR : NUDGE;
+    const [dx, dy] = [by.x * step, by.y * step];
+    if (alt) {
+      const boxOf = (n: BoardNode) => this.#layer.boxOf(n);
+      const ops = sizeOps(doc, selection, dx, dy, boxOf);
+      this.#change("resize", ops, undefined, undefined, true);
+      const area = union(this.#chosen().map(boxOf));
+      if (area) this.#say(`${Math.round(area.w)} by ${Math.round(area.h)}`);
+      return;
+    }
+    this.#change("move", moveAll(doc, selection, dx, dy), undefined, undefined, true);
+    this.#sayMoved(dx, dy);
+    const first = this.#chosen()[0];
+    if (first) this.#camera.reveal(this.#layer.boxOf(first));
+  }
+
+  /** How far the arrow keys have moved things, said once they are still. */
+  #sayMoved(dx: number, dy: number): void {
+    const by = this.#nudged ?? { x: 0, y: 0, timer: undefined };
+    clearTimeout(by.timer);
+    const [x, y] = [by.x + dx, by.y + dy];
+    const timer = setTimeout(() => {
+      this.#nudged = null;
+      const across = x === 0 ? [] : [`${Math.abs(x)} ${x < 0 ? "left" : "right"}`];
+      const down = y === 0 ? [] : [`${Math.abs(y)} ${y < 0 ? "up" : "down"}`];
+      const said = [...across, ...down].join(", ");
+      if (said) this.#say(`Moved ${said}`);
+    }, GATHER_MS);
+    this.#nudged = { x, y, timer };
+  }
+
+  #cropKeys(crop: Cropping, action: KeyAction | null): boolean {
+    if (action?.do === "enter") this.#finish();
+    else if (action?.do === "escape") {
+      this.#cropping = null;
+      this.#say("Not cropped");
+      this.#redraw("all");
+      this.#stateChanged();
+    } else if (action?.do === "arrow") {
+      const n = this.#compose().get(crop.id);
+      const by = action.far ? NUDGE_FAR : NUDGE;
+      if (n) crop.nudge(n, action.by.x * by, action.by.y * by, action.size);
+      this.#redraw("all");
+    } else return action?.do === "focus";
+    return true;
+  }
+
+  #onKeyUp = (e: KeyboardEvent): void => {
+    if (this.#gesture) this.#modifier(e);
+    if (e.key !== " " || !this.#space.down) return;
+    const { used } = this.#space;
+    this.#space = { down: false, used: false };
+    delete this.root.dataset.space;
+    const id = this.#focused;
+    if (used || !id) return;
+    const next = new Set(this.#engine.selection);
+    // The first Space keeps what is chosen only because it has focus.
+    const only = !this.#pinned && next.size === 1 && next.has(id);
+    if (!only && next.has(id)) next.delete(id);
+    else next.add(id);
+    this.#pinned = true;
+    this.#engine.select(next);
+    this.#say(`${count(next.size)} selected`);
+  };
+
+  /** Goes to the next thing or the one before; false past the last, where focus leaves. */
+  #stepFocus(dir: 1 | -1): boolean {
+    this.#read();
+    const list = this.#reading;
+    const at = this.#focused ? list.indexOf(this.#focused) : -1;
+    const next = at === -1 ? (dir === 1 ? 0 : list.length - 1) : at + dir;
+    const id = list[next];
+    if (id === undefined) return false;
+    this.#focused = id;
+    if (!this.#pinned) this.#engine.select([id]);
+    this.#camera.reveal(this.#layer.boxOf(this.#engine.doc.get(id) as BoardNode));
+    this.#render(performance.now());
+    return true;
+  }
+
+  // --- words ---
+
+  #typeAt(at: Point): void {
+    this.#finish();
+    this.#engine.select([]);
+    this.#typing.begin(at, this.#style);
+    this.#stateChanged();
+  }
+
+  /** Ends whatever is open on the board, keeping it. */
+  #finish(): void {
+    this.#typing.end(true);
+    const crop = this.#cropping;
+    if (!crop) return;
+    this.#cropping = null;
+    const ops = boxOps(this.#engine.doc, new Map([[crop.id, crop.set]]));
+    this.#change("crop", ops, "Cropped");
+    this.#redraw("all");
+    this.#stateChanged();
+  }
+}
+
+const NONE: Has = new Set<NodeID>();
+function sameStyle(a: WordsStyle, b: WordsStyle): boolean {
+  const keys = ["face", "size", "bold", "align", "muted", "color"] as const;
+  return keys.every((k) => a[k] === b[k]);
+}

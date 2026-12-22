@@ -1,0 +1,552 @@
+/*
+ * A board. Values come from @squurl/tokens; the host loads tokens.css first. Only transform and
+ * opacity animate. What is drawn over the things is laid out in screen px, so that its lines and
+ * handles do not change with zoom.
+ */
+
+.sq-board {
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  height: 100%;
+  background: var(--sq-ground);
+  color: var(--sq-text-primary);
+  font: var(--sq-type-ui);
+  -webkit-font-smoothing: antialiased;
+  outline: none;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  contain: strict;
+  cursor: default;
+}
+
+/* Keyboard focus on the board itself, before anything on it has focus. */
+.sq-board[data-selected="0"]:focus-visible:not([aria-activedescendant], [data-pointer]) {
+  box-shadow: var(--sq-focus-ring);
+}
+
+.sq-board[data-tool="text"],
+.sq-board[data-tool="text"] * {
+  cursor: text;
+}
+
+.sq-board[data-tool="arrow"],
+.sq-board[data-tool="arrow"] *,
+.sq-board[data-tool="frame"],
+.sq-board[data-tool="frame"] *,
+.sq-board[data-tool="color"],
+.sq-board[data-tool="color"] * {
+  cursor: crosshair;
+}
+
+.sq-board[data-space],
+.sq-board[data-space] * {
+  cursor: grab;
+}
+
+.sq-board[data-panning],
+.sq-board[data-panning] * {
+  cursor: grabbing;
+}
+
+/* The dots help while something is placed, and on a board with nothing on it. At rest a board is
+   only what is on it. Two cells larger than the view, moved by transform alone. */
+.sq-board__dots {
+  position: absolute;
+  left: 0;
+  top: 0;
+  opacity: 0;
+  pointer-events: none;
+  background-image: radial-gradient(
+    circle at 1px 1px,
+    var(--sq-board-grid-dot) 1px,
+    transparent 1.25px
+  );
+  transition: opacity var(--sq-dur-image-fade) var(--sq-ease-standard);
+}
+
+.sq-board[data-moves] .sq-board__dots,
+.sq-board[data-empty] .sq-board__dots {
+  opacity: 1;
+  transition-duration: var(--sq-dur-hover-in);
+}
+
+/* ------------------------------------------------------------ things */
+
+.sq-board__world {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  transform-origin: 0 0;
+}
+
+/* Always a layer of its own: panning only moves it. WebKit draws it again at the new scale after
+   a zoom, as sharp as without one (compared to the byte); turning the layer on and off instead
+   costs a repaint at each end of every pan. */
+.sq-board__world {
+  will-change: transform;
+}
+
+/* Other engines keep the scale a layer was first drawn at: there it is flat at rest. */
+.sq-board[data-flattens]:not([data-moving]) .sq-board__world {
+  will-change: auto;
+}
+
+/* Many things from far away (far.ts), under whatever is an element. */
+.sq-board__far {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.sq-board__far[hidden] {
+  display: none;
+}
+
+.sq-board__ground {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+}
+
+.sq-node {
+  position: absolute;
+  left: 0;
+  top: 0;
+  box-sizing: border-box;
+  transform-origin: 0 0;
+}
+
+.sq-node--item,
+.sq-node--empty,
+.sq-node--unknown,
+.sq-node--color {
+  border-radius: var(--sq-radius-card);
+}
+
+.sq-node--item {
+  box-shadow: var(--sq-board-object-shadow);
+}
+
+.sq-node__face {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+}
+
+.sq-node--frame {
+  border-radius: var(--sq-radius-cover);
+  background: var(--sq-surface-raised);
+  box-shadow: var(--sq-panel-shadow);
+}
+
+/* The hex is part of the board, as large as it is there. */
+.sq-node--color .sq-node__face {
+  box-sizing: border-box;
+  display: flex;
+  align-items: flex-end;
+  padding: 8px;
+  box-shadow: inset 0 0 0 0.5px var(--sq-line-divider);
+  font: 500 11px / 14px var(--sq-font-mono);
+  letter-spacing: -0.2px;
+}
+
+/* A place whose item was deleted forever, or a kind of thing made after this version. */
+.sq-node--empty .sq-node__face,
+.sq-node--unknown .sq-node__face {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--sq-fill-control);
+  box-shadow: inset 0 0 0 1px var(--sq-line-outline);
+  color: var(--sq-text-tertiary);
+  font: var(--sq-type-ui);
+  text-align: center;
+}
+
+.sq-node__empty {
+  flex: none;
+  width: min(28px, 40%);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.sq-node__words {
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  min-height: 1lh;
+}
+
+.sq-node__words[data-editing] {
+  outline: none;
+  user-select: text;
+  -webkit-user-select: text;
+  cursor: text;
+  caret-color: var(--sq-accent);
+}
+
+.sq-node__lines {
+  display: block;
+  overflow: visible;
+  width: 1px;
+  height: 1px;
+  fill: none;
+  stroke: var(--sq-text-primary);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.sq-node__halo {
+  stroke: var(--sq-accent);
+  stroke-width: 8;
+  stroke-opacity: 0;
+}
+
+.sq-node--arrow[aria-selected="true"] .sq-node__halo {
+  stroke-opacity: 0.28;
+}
+
+/* Something in the hand stands over the rest. */
+.sq-board[data-moves] .sq-node--item[data-lifted],
+.sq-board[data-moves] .sq-node--color[data-lifted] {
+  box-shadow: var(--sq-drag-shadow);
+}
+
+/* The whole of a picture being cropped, faint around the part that stays. */
+.sq-board__behind {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+  border-radius: var(--sq-radius-card);
+  opacity: 0.32;
+}
+
+/* ------------------------------------------------------------ pictures (faces.ts) */
+
+.sq-node--item .sq-node__face,
+.sq-board__behind .sq-node__face {
+  background: var(--sq-place-color, var(--sq-fill-control));
+}
+
+/* While elements take over from it, a picture that has not loaded lets it show. */
+.sq-board[data-under] .sq-node--item .sq-node__face {
+  background: none;
+}
+
+.sq-node__face[data-trashed],
+.sq-node__face[data-missing] {
+  background: transparent;
+}
+
+.sq-picture {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity var(--sq-dur-image-fade) var(--sq-ease-standard);
+  pointer-events: none;
+  -webkit-user-drag: none;
+}
+
+.sq-picture[data-loaded] {
+  opacity: 1;
+}
+
+.sq-node__face[data-trashed] .sq-picture[data-loaded] {
+  opacity: 0.4;
+}
+
+.sq-node__face[data-missing] .sq-picture[data-loaded] {
+  opacity: 0.4;
+  filter: grayscale(1);
+}
+
+/* ------------------------------------------------------------ over the things */
+
+.sq-board__labels,
+.sq-board__overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.sq-board__title {
+  position: absolute;
+  left: 0;
+  top: 0;
+  overflow: hidden;
+  font-family: var(--sq-font-ui);
+  font-weight: var(--sq-weight-semibold);
+  line-height: 1.375;
+  color: var(--sq-text-secondary);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  pointer-events: auto;
+}
+
+.sq-board__title[data-unnamed] {
+  color: var(--sq-text-tertiary);
+}
+
+.sq-board__title[data-editing] {
+  overflow: visible;
+  min-width: 24px;
+  outline: none;
+  color: var(--sq-text-primary);
+  caret-color: var(--sq-accent);
+  text-overflow: clip;
+  user-select: text;
+  -webkit-user-select: text;
+  cursor: text;
+}
+
+.sq-board__mark {
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+
+.sq-board__mark[hidden] {
+  display: none;
+}
+
+.sq-board__lines {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  fill: none;
+}
+
+.sq-board__ring {
+  stroke: var(--sq-accent);
+  stroke-width: 1.5;
+}
+
+.sq-board__focus-halo {
+  stroke: var(--sq-accent);
+  stroke-opacity: 0.2;
+  stroke-width: 3;
+}
+
+/* What an agent has in hand. */
+.sq-board__held {
+  stroke: var(--sq-accent);
+  stroke-opacity: 0.55;
+}
+
+/* The frame that will hold what is being moved: ink, as every drop target. */
+.sq-board__into {
+  stroke: var(--sq-text-primary);
+  stroke-width: 1.5;
+}
+
+.sq-board__guide {
+  stroke: var(--sq-text-primary);
+  stroke-opacity: 0.55;
+  shape-rendering: crispEdges;
+}
+
+.sq-board__gap {
+  stroke: var(--sq-text-primary);
+  stroke-opacity: 0.55;
+  shape-rendering: crispEdges;
+}
+
+.sq-board__marquee {
+  fill: var(--sq-fill-control);
+  stroke: var(--sq-line-outline);
+  shape-rendering: crispEdges;
+}
+
+/* A handle is a point; what can be pressed is around it, what is seen in the middle of that. */
+.sq-board__handle {
+  position: absolute;
+  left: calc(var(--sq-reach) / -2);
+  top: calc(var(--sq-reach) / -2);
+  display: grid;
+  place-content: center;
+  width: var(--sq-reach);
+  height: var(--sq-reach);
+  pointer-events: auto;
+}
+
+.sq-board__handle[hidden] {
+  display: none;
+}
+
+.sq-board__handle::after {
+  content: "";
+  box-sizing: border-box;
+  width: 8px;
+  height: 8px;
+  border: 1.5px solid var(--sq-accent);
+  border-radius: 2px;
+  background: var(--sq-ref-white);
+}
+
+.sq-board__handle[data-handle="n"]::after,
+.sq-board__handle[data-handle="s"]::after {
+  width: 18px;
+  height: 5px;
+  border-radius: 2.5px;
+}
+
+.sq-board__handle[data-handle="e"]::after,
+.sq-board__handle[data-handle="w"]::after {
+  width: 5px;
+  height: 18px;
+  border-radius: 2.5px;
+}
+
+.sq-board__handle[data-handle="from"]::after,
+.sq-board__handle[data-handle="to"]::after,
+.sq-board__handle[data-handle="bend"]::after {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+}
+
+.sq-board__handle[data-handle="nw"],
+.sq-board__handle[data-handle="se"] {
+  cursor: nwse-resize;
+}
+
+.sq-board__handle[data-handle="ne"],
+.sq-board__handle[data-handle="sw"] {
+  cursor: nesw-resize;
+}
+
+.sq-board__handle[data-handle="n"],
+.sq-board__handle[data-handle="s"] {
+  cursor: ns-resize;
+}
+
+.sq-board__handle[data-handle="e"],
+.sq-board__handle[data-handle="w"] {
+  cursor: ew-resize;
+}
+
+.sq-board__handle[data-handle="from"],
+.sq-board__handle[data-handle="to"],
+.sq-board__handle[data-handle="bend"] {
+  cursor: move;
+}
+
+/* Several things have one set of handles, there when the pointer is over them: at rest the
+   corners of a box nobody drew would hang in the air. */
+.sq-board__group {
+  stroke: var(--sq-accent);
+  stroke-opacity: 0;
+  transition: stroke-opacity var(--sq-dur-hover-in) var(--sq-ease-standard);
+}
+
+.sq-board__overlay[data-several] .sq-board__handle {
+  opacity: 0;
+  transition: opacity var(--sq-dur-hover-in) var(--sq-ease-standard);
+}
+
+.sq-board__overlay[data-several][data-near] .sq-board__handle {
+  opacity: 1;
+}
+
+.sq-board__overlay[data-several][data-near] .sq-board__group {
+  stroke-opacity: 0.4;
+}
+
+.sq-board__size {
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: 20px;
+  padding: 0 var(--sq-space-2);
+  border-radius: 10px;
+  background: var(--sq-button-ink);
+  color: var(--sq-button-ink-text);
+  font: 400 11px / 20px var(--sq-font-ui);
+  font-variant-numeric: var(--sq-numeric);
+  white-space: nowrap;
+}
+
+.sq-board__size[hidden] {
+  display: none;
+}
+
+/* An agent's hand (hand.ts). */
+.sq-board__hand {
+  position: absolute;
+  left: 0;
+  top: 0;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--sq-dur-image-fade) var(--sq-ease-standard);
+}
+
+.sq-board__hand[data-shown] {
+  opacity: 1;
+  transition-duration: var(--sq-dur-hover-in);
+}
+
+.sq-board__hand svg {
+  display: block;
+  width: 20px;
+  height: 22px;
+  overflow: visible;
+  fill: var(--sq-accent);
+  stroke: var(--sq-ref-white);
+  stroke-width: 1.3;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.3));
+}
+
+.sq-board__hand-name {
+  position: absolute;
+  left: 16px;
+  top: 20px;
+  height: 22px;
+  padding: 0 var(--sq-space-2);
+  border-radius: 11px;
+  background: var(--sq-ref-grey-900);
+  color: var(--sq-ref-white);
+  box-shadow: 0 0 0 0.5px rgb(255 255 255 / 0.2);
+  font: 600 12px / 22px var(--sq-font-ui);
+  white-space: nowrap;
+}
+
+.sq-board__sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ------------------------------------------------------------ a board only to be looked at */
+
+.sq-board--still {
+  background: transparent;
+}
+
+.sq-board[data-wordless] .sq-node--color .sq-node__face {
+  font-size: 0;
+}
