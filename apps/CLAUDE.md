@@ -5,10 +5,9 @@ Deployable surfaces. Libraries live in `packages/`.
 | App                 | What it is                                                         |
 | ------------------- | ------------------------------------------------------------------ |
 | `mac-ui`            | Vite + React 19 app, builds to `dist/`, bundled into `Squurl.app`  |
-| `workbench`         | Storybook, screenshot matrix, filmstrips, interaction tests        |
+| `workbench`         | Storybook, screenshot matrix, interaction tests                    |
 | `site`              | Vite, pages prerendered to static HTML; live demo in a frame       |
 | `extension`         | WXT, Manifest V3; right-click save, capture panel                  |
-| `extension-sources` | Placeholder for an optional social-sources extension; not built    |
 
 ## Rules
 
