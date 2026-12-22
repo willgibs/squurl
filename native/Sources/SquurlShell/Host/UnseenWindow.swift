@@ -55,9 +55,11 @@ enum UnseenWindow {
         return CGPoint(x: outermost.maxX - 1, y: outermost.maxY - 1)
     }
 
-    /// Why a person could notice the app now, or nil: it is active, or a window of its own is not
-    /// clear, would take a click, or has more than its corner on a screen.
+    /// Why a person could notice the app now, or nil: it is or was in the Dock, it is active, or a
+    /// window of its own is not clear, would take a click, or has more than its corner on a screen.
     static func noticed(_ app: NSApplication = .shared) -> String? {
+        if QuietLaunch.recorded == .regular { return "the app started as one with a Dock icon" }
+        if app.activationPolicy() == .regular { return "the app has a Dock icon" }
         if app.isActive { return "the app is active" }
         for window in app.windows where window.isVisible {
             if window.alphaValue > 0 { return "a window is at alpha \(window.alphaValue)" }

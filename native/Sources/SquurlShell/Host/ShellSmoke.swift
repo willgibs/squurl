@@ -267,7 +267,8 @@ public enum ShellSmoke {
         let why = noticed ?? UnseenWindow.noticed()
         let raised = host?.window?.level == UnseenWindow.uncovered
         return (
-            "the run could not be noticed: never active, its window clear, past the screens, no mouse",
+            "the run could not be noticed: no Dock icon, never active, its window clear, past the "
+                + "screens, no mouse",
             why == nil,
             why ?? "from its start to its quit" + (raised ? "; covered, so above the menu bar" : "")
         )
@@ -291,6 +292,10 @@ public enum ShellSmoke {
 
         check(
             "frame-rate override", host.frameRateStatus.isApplied, host.frameRateStatus.rawValue)
+        let hidden = QuietLaunch.shipped.map(QuietLaunch.outOfDock)
+        check(
+            "the app people get belongs in the Dock: its Info.plist does not say otherwise",
+            hidden == [], hidden.map { $0.joined(separator: ", ") } ?? "no Info.plist")
         check("library opened", library != nil, library == nil ? "no library" : "temporary")
         let menus = NSApplication.shared.mainMenu?.items.map(\.title) ?? []
         let paste = NSApplication.shared.mainMenu?.item(withTitle: "Edit")?.submenu?.item(

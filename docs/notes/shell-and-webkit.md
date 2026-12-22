@@ -23,6 +23,7 @@
 
 ## Smoke and checks
 - A run nobody asked to see must be invisible and never active: `--smoke` and `--pictures` order a clear window in past the screens' edge (`UnseenWindow`), an `--off-screen` copy never orders one in and is `.prohibited`. An accessory app still becomes active when `showWindow` (every menu action) or an opened file asks. To check from outside: `CGWindowListCopyWindowInfo` for its windows, `SETFRONT` lines of `launchservicesd` in the system log for the front app.
+- The system records an app's kind (Dock icon or not) as AppKit starts, from the process's own copy of its Info.plist: `setActivationPolicy` alone leaves a Dock icon for a tenth of a second. `QuietLaunch` writes `LSUIElement` into that copy first. To see what was recorded: `lsappinfo listen +all wait 60`, `ApplicationType` in `kLSNotifyApplicationCreation`.
 - A check that launches the app while a person works runs the Debug app with `--off-screen`; `--smoke` uses `ServicePaths.temporary`, never the real folders. Smoke's effects go through fake `HostEffects` installed before `host.start`.
 - Distributed notifications reach every process of the user: compare support folders after `realpath`.
 - A probe under `set -euo pipefail` dies on a failing `$(...)` or a `grep -q` SIGPIPE: add `|| true`.
