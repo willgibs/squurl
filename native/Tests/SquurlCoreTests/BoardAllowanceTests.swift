@@ -131,6 +131,23 @@ import Testing
         }
     }
 
+    /// Days of work under a clock that was ahead: once it is right, no more is waited for than the
+    /// last of those days took.
+    @Test func daysUnderAWrongClockDoNotAddUp() async throws {
+        let desk = try Desk()
+        desk.clock.advance(30 * 86_400)
+        var board = ""
+        for _ in 0..<4 {
+            desk.clock.advance(86_400)
+            board = try await desk.board()
+            try await Self.spend(desk, on: board)
+        }
+        desk.clock.advance(-34 * 86_400)
+        try await desk.reopen()
+        let wait = try #require(Self.wait(try await desk.write(1, on: board)))
+        #expect(wait < 12_000_000, "\(wait)")
+    }
+
     @Test func anUndoCountsAndOneOfSomethingElseDoesNot() async throws {
         let desk = try Desk()
         let board = try await desk.board()

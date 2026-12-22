@@ -50,14 +50,15 @@ final class BoardAllowance: Sendable {
     }
 
     /// What is left after everything the client did to boards that is still kept, newest first: what
-    /// it had at any change is at most the whole, so the scarcest of them all decides. A change
-    /// whose time lies ahead was made by a clock since put right: it counts as made now, or when
-    /// the client's next change was. `octet_length` reads a row's first bytes, not the journal; an
-    /// undo says only in `touched` whether it was about a board.
+    /// it had at any change is at most the whole, so the scarcest of them all decides. Time is what
+    /// passed from each change to the next, as it is while the library is open: where a clock was put
+    /// back none passed, and a change whose time lies ahead was made now. `octet_length` reads a row's
+    /// first bytes, not the journal; an undo says only in `touched` whether it was about a board.
     private static func fromActivity(_ db: Database, _ client: ClientID, at now: Date) throws
         -> Left
     {
-        var at = now
+        var next = now
+        var seconds = 0.0
         var kept = 0.0
         var bytes = most
         let rows = try Row.fetchCursor(
@@ -69,9 +70,11 @@ final class BoardAllowance: Sendable {
                 ORDER BY rowid DESC
                 """, arguments: [client.rawValue])
         while let row = try rows.next() {
-            at = min(at, Date(millis: row["at"]))
+            let at = Date(millis: row["at"])
+            seconds += max(next.timeIntervalSince(at), 0)
+            next = at
             kept += row["bytes"]
-            bytes = min(bytes, most - kept + now.timeIntervalSince(at) * perSecond)
+            bytes = min(bytes, most - kept + seconds * perSecond)
         }
         return Left(bytes: bytes, at: now)
     }
