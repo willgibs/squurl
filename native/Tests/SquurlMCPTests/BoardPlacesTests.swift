@@ -36,6 +36,14 @@ import Testing
         #expect(first == Box(x: 0, y: 0, w: 200, h: 100))
     }
 
+    @Test func wordsInTheMiddleStandInTheMiddleOfWhatTheyGoWith() {
+        // Everything is 1232 wide.
+        for (along, x): (BoardPlaces.Along, Double) in [(.left, 0), (.center, 256), (.right, 512)] {
+            #expect(Self.rows.place(w: 720, h: 33, .below, of: nil, along: along).box.x == x)
+        }
+        #expect(Self.rows.place(w: 720, h: 33, .right, of: nil, along: .center).box.y == 0)
+    }
+
     @Test func aTakenPlaceGoesOnTheSameWay() {
         let first = Self.rows.thing("p0")
         // Under the first picture stands the fourth, so words go under that one.

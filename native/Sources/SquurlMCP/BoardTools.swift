@@ -351,10 +351,12 @@ enum BoardTools {
             var (w, h) = BoardWords.box(
                 args.string("text") ?? "", size: size, mono: args.string("face") == "mono",
                 bold: args.bool("bold") == true, room: room)
-            // Words set to the middle or the right are so within the whole width.
-            if let align = args.string("align"), align != "left" { w = room }
+            // Words set to the middle or the right are so within the whole width of a line, and that
+            // stands at the middle or the right of what they go with.
+            let along = args.string("align").flatMap(BoardPlaces.Along.init) ?? .left
+            if along != .left { w = room }
             h = max(h, 1)
-            let (box, frame) = places.place(w: w, h: h, side, of: anchor)
+            let (box, frame) = places.place(w: w, h: h, side, of: anchor, along: along)
             places.add(box, frame: frame)
             ops.append(add(box, frame, "text", text))
         }

@@ -46,6 +46,9 @@ struct BoardPlaces {
 
     enum Side: String, CaseIterable { case below, above, right, left }
 
+    /// Where along the anchor something above or below it stands.
+    enum Along: String { case left, center, right }
+
     /// Between one thing and what is put beside it.
     static let gap = 16.0
     /// Between everything on the board and what is put beside it: the core's three gaps.
@@ -72,7 +75,8 @@ struct BoardPlaces {
     /// frame it then lies in. Never on top of what is there: when a place is taken, it goes on in
     /// the same direction to the next free one. It joins the anchor's frame when it fits inside.
     func place(
-        w: Double, h: Double, _ side: Side, of anchor: Thing?, mayJoinFrame: Bool = true
+        w: Double, h: Double, _ side: Side, of anchor: Thing?, along: Along = .left,
+        mayJoinFrame: Bool = true
     ) -> (box: Box, frame: String?) {
         guard let from = anchor?.box ?? bounds else {
             return (Box(x: 0, y: 0, w: w, h: h), nil)
@@ -80,6 +84,13 @@ struct BoardPlaces {
         let gap = anchor == nil ? Self.wideGap : Self.gap
         let home = mayJoinFrame ? anchor?.frame.flatMap(thing) : nil
         var box = Box(x: from.x, y: from.y, w: w, h: h)
+        if side == .below || side == .above {
+            switch along {
+            case .left: break
+            case .center: box.x = from.x + (from.w - w) / 2
+            case .right: box.x = from.right - w
+            }
+        }
         func moved(past taken: Box, by gap: Double) {
             switch side {
             case .below: box.y = taken.bottom + gap
