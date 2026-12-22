@@ -18,6 +18,7 @@ import type {
   Item,
   ItemFilter,
   ItemID,
+  ItemKind,
 } from "@squurl/api/types";
 import {
   isPicture,
@@ -130,8 +131,12 @@ interface Card {
   given: Suggestion | null;
 }
 
+type Job = () => Promise<void>;
+
 /** Where a filed neighbour is, and for a link its site. */
 interface Fact {
+  /** It is in the Inbox. */
+  waiting: boolean;
   collectionIds: readonly CollectionID[];
   site: string | null;
 }
@@ -152,7 +157,6 @@ interface Own {
   asked: number;
 }
 
-const NO_FACT: Fact = { collectionIds: [], site: null };
 const INBOX_ENTITIES: ReadonlySet<ChangeEntity> = new Set(["item", "collection_item"]);
 
 /** "38 left", or "Inbox" above 100 and while uncounted. */
@@ -436,10 +440,8 @@ export class Sorting {
           this.touched = { all: false, ids: new Set() };
           await job();
           this.failures = 0;
-          if (this.status !== "ready" && (this.stage || this.ended)) {
-            this.status = "ready";
-            this.error = null;
-          }
+          this.error = null;
+          if (this.stage || this.ended) this.status = "ready";
           this.emit();
         }
       } catch (error) {
@@ -463,33 +465,38 @@ export class Sorting {
     this.emit();
   }
 
-  private job(): (() => Promise<void>) | null {
+  private job(): Job | null {
     if (this.stale.size > 0) return () => this.readRecords([...this.stale]);
-    if (this.stage) {
-      const need = this.needs(this.stage);
-      if (need) return need;
-    }
-    if (!this.ended && this.queue.length === 0) return () => this.findNext();
-    for (const [i, card] of this.queue.entries()) {
-      const need = this.needs(card);
-      if (need) return need;
-      // The count can wait until the next save is whole.
-      if (i === 0 && this.inboxDue) return () => this.readInbox();
-    }
+    const { stage, queue } = this;
+    const [next] = queue;
+    const more = !this.ended && queue.length < AHEAD ? () => this.findNext() : null;
+    const first = (stage && this.needs(stage)) ?? (next ? this.needs(next) : more);
+    if (first) return first;
+    // The count can wait until the next save is whole.
     if (this.inboxDue) return () => this.readInbox();
-    if (!this.ended && this.queue.length < AHEAD) return () => this.findNext();
+    if (more) return more;
+    // Asking every collection takes longest, so what comes next is known before that.
+    for (const card of [stage, ...queue]) {
+      const need = card && this.needs(card, true);
+      if (need) return need;
+    }
     return null;
   }
 
-  /** What a card still lacks before its suggestion can be said, or null. */
-  private needs(card: Card): (() => Promise<void>) | null {
+  /**
+   * What a card still lacks before its suggestion can be said, or null; with `every`, also asking
+   * each collection.
+   */
+  private needs(card: Card, every = false): Job | null {
     if (card.item === undefined) return () => this.readRecords([card.id]);
     if (card.given || card.item === null) return null;
     const { basis, item } = card;
     if (!basis) return () => this.ask(card, item);
     const answer = this.weigh(card, basis);
     if (Array.isArray(answer)) return () => this.readFacts(answer);
-    if (answer === "more" && basis.by === "look") return () => this.askCollections(card, basis);
+    if (every && answer === "more" && basis.by === "look") {
+      return () => this.askCollections(card, basis);
+    }
     return null;
   }
 
@@ -556,11 +563,12 @@ export class Sorting {
     for (const id of ids) {
       if (this.changed(id)) continue;
       const item = records.get(id);
-      const filed = item && placeOf(item) === "filed";
-      this.facts.set(
-        id,
-        filed ? { collectionIds: item.collectionIds, site: siteOf(item) } : NO_FACT,
-      );
+      const place = placeOf(item);
+      this.facts.set(id, {
+        waiting: place === "inbox",
+        collectionIds: (place === "filed" && item?.collectionIds) || [],
+        site: item ? siteOf(item) : null,
+      });
     }
   }
 
@@ -702,20 +710,26 @@ export class Sorting {
     const waiting = { scope: "unsorted" } as const;
     let skipped = this.queue.length + (this.stage ? 1 : 0);
     for (const m of this.marks.values()) if (m.as !== "gone" || m.asked) skipped++;
-    const pick = async (ids: readonly ItemID[], fits: (item: Item) => boolean) => {
-      const open = ids.filter((id) => !this.taken(id)).slice(0, RECORDS);
-      if (open.length === 0) return null;
-      const records = await recordsOf(client, open);
-      const items = open.flatMap((id) => records.get(id) ?? []);
-      return items.find((item) => placeOf(item) === "inbox" && fits(item)) ?? null;
+    /** The first few of these that may come next, in their order. */
+    const open = async (ids: readonly ItemID[]) => {
+      const free = ids.filter((id) => !this.taken(id)).slice(0, RECORDS);
+      const records = await recordsOf(client, free);
+      return free.flatMap((id) => records.get(id) ?? []).filter((i) => placeOf(i) === "inbox");
     };
-    const rows = async (filter: ItemFilter) => {
-      const limit = Math.min(5000, skipped + RECORDS);
-      const res = await client.call("items.query", { filter, sort: "newest", limit });
-      return res.rows.map((r) => r[0]);
+    const newest = async (kinds: readonly ItemKind[]) => {
+      const res = await client.call("items.query", {
+        filter: { ...waiting, kinds: [...kinds] },
+        sort: "newest",
+        limit: Math.min(5000, skipped + RECORDS),
+      });
+      return open(res.rows.map((r) => r[0]));
     };
     const item = card?.item;
     if (card && item && isPicture(item)) {
+      // In a large Inbox the nearest one stands among the pictures the offer was judged by.
+      const known = this.nearestWaiting(card);
+      const [first] = known ? await open([known]) : [];
+      if (first) return first;
       const look = await lookOf(
         client,
         card.id,
@@ -723,34 +737,41 @@ export class Sorting {
         Math.min(NEAREST, skipped + 8),
       );
       if (look.state === "ready") {
-        const near = await pick(
-          look.near.map((n) => n.id),
-          () => true,
-        );
+        const [near] = await open(look.near.map((n) => n.id));
         if (near) return near;
       }
     }
     const site = item ? siteOf(item) : null;
     if (site !== null) {
       const ids = await this.linksOf(site, waiting, Math.min(5000, skipped + RECORDS));
-      const same = await pick(ids, (i) => siteOf(i) === site);
+      const same = (await open(ids)).find((i) => siteOf(i) === site);
       if (same) return same;
     }
-    const pictures = await rows({ ...waiting, kinds: [...PICTURE_KINDS] });
+    const pictures = await newest(PICTURE_KINDS);
     // One already read, so it can come with an offer; else the newest.
-    const picture =
-      (await pick(pictures, (i) => i.analysis === "done")) ?? (await pick(pictures, () => true));
+    const picture = pictures.find((i) => i.analysis === "done") ?? pictures[0];
     if (picture) return picture;
     for (const kinds of [LINK_KINDS, ["note"], ["file"]] as const) {
-      const next = await pick(await rows({ ...waiting, kinds: [...kinds] }), () => true);
+      const [next] = await newest(kinds);
       if (next) return next;
     }
     const later = [...this.marks].filter(([, m]) => m.as === "later").map(([id]) => id);
     for (const id of later) {
       if (this.stage?.id === id || this.queue.some((c) => c.id === id)) continue;
       this.marks.delete(id);
-      const back = await pick([id], () => true);
+      const [back] = await open([id]);
       if (back) return back;
+    }
+    return null;
+  }
+
+  /** The nearest picture in no collection, when every nearer one is known; else null. */
+  private nearestWaiting({ basis }: Card): ItemID | null {
+    if (basis?.by !== "look") return null;
+    for (const { id } of basis.near) {
+      const fact = this.facts.get(id);
+      if (!fact) return null;
+      if (fact.waiting && !this.taken(id)) return id;
     }
     return null;
   }

@@ -2,7 +2,14 @@
 // what was filed near it goes in, an answer comes out. scripts/choosing.ts plays it on the sample
 // pictures with the real core's distances; the numbers below were chosen there.
 import type { CollectionID } from "@squurl/api/types";
-import { ALIKE_WITHIN } from "./alike.ts";
+
+export interface OfferRule {
+  nearest: number;
+  falloff: number;
+  share: number;
+  backing: number;
+  least: number;
+}
 
 /**
  * A picture's rule. The `nearest` filed pictures vote for the collections they are in, each by
@@ -15,7 +22,7 @@ import { ALIKE_WITHIN } from "./alike.ts";
  * of the nearest five offered as often and was right 6 times in 7; every setting near this one
  * did about as well as this one.
  */
-export const OFFER = { nearest: 8, falloff: 0.05, share: 0.75, backing: 2, least: 5 } as const;
+export const OFFER: OfferRule = { nearest: 8, falloff: 0.05, share: 0.75, backing: 2, least: 5 };
 
 /**
  * A link's rule: the collection that holds most of its site's filed links, when there are two or
@@ -23,6 +30,12 @@ export const OFFER = { nearest: 8, falloff: 0.05, share: 0.75, backing: 2, least
  */
 export const SITE_OFFER = { share: 2 / 3, backing: 2 } as const;
 
+/**
+ * The farthest a filed picture may look for its collection to stand under "Similar items are in".
+ * Looser than a line that says "like": the list holds the nearest there are, and with 0.4 the right
+ * collection was missing from it more often (small libraries: 65 times in 100 there, not 69).
+ */
+export const SIMILAR_WITHIN = 0.45;
 /** The most collections in the short list. */
 export const LIKELY_MOST = 3;
 
@@ -47,21 +60,20 @@ interface Tally {
 }
 
 /** By look: `filed` holds the nearest filed pictures, nearest first (more than `nearest` are ignored). */
-export function suggestByLook(filed: readonly FiledNear[]): Suggestion {
-  const voters = filed.slice(0, OFFER.nearest);
+export function suggestByLook(filed: readonly FiledNear[], rule: OfferRule = OFFER): Suggestion {
+  const voters = filed.slice(0, rule.nearest);
   const nearest = voters[0]?.distance;
   // Nothing filed looks like it: no offer, and "Similar items are in" would be untrue.
-  if (nearest === undefined || nearest > ALIKE_WITHIN) return NO_SUGGESTION;
+  if (nearest === undefined || nearest > SIMILAR_WITHIN) return NO_SUGGESTION;
   const tallies = new Map<CollectionID, Tally>();
   let all = 0;
   for (const v of voters) {
-    const weight = Math.exp((nearest - v.distance) / OFFER.falloff);
+    const weight = Math.exp((nearest - v.distance) / rule.falloff);
     all += weight;
     // The list says where similar pictures are; one farther than that still dilutes the vote.
-    vote(tallies, v.collectionIds, weight, v.distance <= ALIKE_WITHIN);
+    vote(tallies, v.collectionIds, weight, v.distance <= SIMILAR_WITHIN);
   }
-  const enough = voters.length >= OFFER.least;
-  return decide(tallies, all, enough ? OFFER : null);
+  return decide(tallies, all, voters.length >= rule.least ? rule : null);
 }
 
 /** By site: the collections of each filed link of the same site. */

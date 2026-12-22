@@ -1,7 +1,6 @@
 // Rediscover's rule: how many old saves a day holds, which one follows another, and the line that
 // says why each is there. Pure: candidates and dates go in. rediscover.ts asks the core for them.
 import type { CollectionID, ItemID, ItemKind } from "@squurl/api/types";
-import { ALIKE_WITHIN } from "./alike.ts";
 import {
   addDays,
   type Day,
@@ -17,6 +16,12 @@ import {
 export const OLD_DAYS = 30;
 /** A set may start from a picture added in this many days. */
 export const NEW_DAYS = 14;
+/**
+ * The farthest apart (`items.similar`'s distance) two pictures may be for a line to say "like the
+ * last one". On the sample pictures a sixth of all pairs are within it, and all but 4 of 177 have
+ * one that near; scripts/choosing.ts says it for another set.
+ */
+export const ALIKE_WITHIN = 0.4;
 /** Two pictures nearer than this are nearly the same one: they never share a set. */
 export const COPY_WITHIN = 0.13;
 /** A picture and the one before it were added at least this many days apart, when that can be. */

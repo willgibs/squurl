@@ -13,13 +13,6 @@ export const LINK_KINDS: readonly ItemKind[] = ["url", "post"];
 /** Everything Rediscover may show between pictures: at most one in a set. */
 export const WORD_KINDS: readonly ItemKind[] = ["note", "url", "post", "file"];
 
-/**
- * The farthest apart (`items.similar`'s distance) two pictures may be and still be called alike in
- * words: "like the last one", "Similar items are in". On the sample pictures a sixth of all pairs
- * are within it, and all but 4 of 177 have one that near. Run scripts/choosing.ts for another set.
- */
-export const ALIKE_WITHIN = 0.4;
-
 /** A picture and how far it looks from another: 0 the same, up to 2. */
 export interface Near {
   id: ItemID;

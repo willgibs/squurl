@@ -1,7 +1,13 @@
 import type { CollectionID } from "@squurl/api/types";
 import { describe, expect, it } from "vitest";
-import { ALIKE_WITHIN } from "./alike.ts";
-import { type FiledNear, LIKELY_MOST, OFFER, suggestByLook, suggestBySite } from "./offers.ts";
+import {
+  type FiledNear,
+  LIKELY_MOST,
+  OFFER,
+  SIMILAR_WITHIN,
+  suggestByLook,
+  suggestBySite,
+} from "./offers.ts";
 
 const [A, B, C, D] = ["col_a", "col_b", "col_c", "col_d"] as unknown as CollectionID[] as [
   CollectionID,
@@ -60,11 +66,11 @@ describe("a picture's offer", () => {
   });
 
   it("says nothing when nothing filed looks like it", () => {
-    const far = near(...Array(8).fill([ALIKE_WITHIN + 0.01, A]));
+    const far = near(...Array(8).fill([SIMILAR_WITHIN + 0.01, A]));
     expect(suggestByLook(far)).toEqual({ offer: null, likely: [] });
     expect(suggestByLook([])).toEqual({ offer: null, likely: [] });
     // A collection whose nearest is that far is not where similar pictures are.
-    const one = near([0.39, A], [0.4, A], [0.41, B], [0.42, B], [0.43, B], [0.44, B]);
+    const one = near([0.44, A], [0.45, A], [0.46, B], [0.47, B], [0.48, B], [0.49, B]);
     expect(suggestByLook(one).likely).toEqual([A]);
   });
 
