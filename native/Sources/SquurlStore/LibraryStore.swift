@@ -54,6 +54,8 @@ public final class LibraryStore: Sendable {
     let verdicts = Mutex<[String: Snapshots.Verdict]>([:])
     /// What each write did to the boards, kept until the core has announced it.
     let boardNews = BoardNews()
+    /// How much each agent may still change on boards.
+    let boardAllowance = BoardAllowance()
     /// Whether this open ran `PRAGMA quick_check` (at most daily, or after an unclean close).
     let ranIntegrityCheck: Bool
 
@@ -395,6 +397,7 @@ public final class LibraryStore: Sendable {
             ) : (Data("[]".utf8), Data("[]".utf8))
         // Who wrote it and what it touched, as they were now (contract 0.10.0).
         let writer = try Self.writer(db, context)
+        try countOnBoards(db, tx, keeps: forward.count + inverse.count, by: writer.kind)
         var deleted: (items: Int?, boards: Int?) = (nil, nil)
         switch deletedForever {
         case .items(let count): deleted.items = count

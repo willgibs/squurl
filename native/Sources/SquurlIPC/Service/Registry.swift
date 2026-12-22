@@ -16,6 +16,34 @@ struct StoredClient: Codable, Hashable, Sendable {
     var lastSeenAt: Date?
     /// Paused alone (`clients.setPaused`); nil when not, so older files read unchanged.
     var paused: Bool?
+    /// The words the person agreed to for this client (`ConsentWords`); nil in a file from before
+    /// the number was kept.
+    var consent: Int?
+
+    /// Whether it may see boards at all. What a person agreed to never grows by itself: a client
+    /// allowed before the words named boards has none until the person says so.
+    /// Only agents and command-line tools are given a level.
+    var boards: Bool {
+        !Grants.hasLevel(kind) || (consent ?? ConsentWords.first) >= ConsentWords.boards
+    }
+}
+
+/// The versions of the words a person agrees to: what the pairing request says of each level, and
+/// Organize and Allow Boards in Settings › Agents. A level that comes to cover something its words
+/// did not name gets a new version, and a client that agreed to an older one does without it.
+enum ConsentWords {
+    /// Items, collections and tags.
+    static let first = 1
+    /// Boards too: Read sees them, Organize arranges them.
+    static let boards = 2
+    static let current = boards
+
+    /// Whether a change of scopes in Settings is a yes to the newest words: Organize was chosen, or
+    /// the level it already had (Allow Boards). Less than it had, or Add where it had Read, says
+    /// nothing about boards, so what was agreed stays as it was.
+    static func agreed(from old: [API.Scope], to new: [API.Scope], _ kind: API.ClientKind) -> Bool {
+        Grants.hasLevel(kind) && (new.contains(.canvas) || Set(new) == Set(old))
+    }
 }
 
 /// The whole registry: the app-wide clients, the agent switches and the declined labels.

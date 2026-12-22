@@ -110,6 +110,17 @@ describe("motion.ts mirrors tokens.css", () => {
 // Every text pairing the primitives use, against its worst case: glass over a solid black or
 // solid white image, with no help from blur averaging.
 describe("contrast (WCAG 2.x)", () => {
+  test("an app's letter reads on its tile, and the tile stands out from what it lies on", () => {
+    for (const scheme of ["light", "dark"] as const) {
+      const t = resolveScheme(rules, scheme);
+      const tile = parseColor(t.get("--sq-app-tile") ?? "");
+      expect(contrast(parseColor("#ffffff"), tile)).toBeGreaterThanOrEqual(4.5);
+      for (const s of ["--sq-ground", "--sq-surface-raised"]) {
+        expect(contrast(tile, parseColor(t.get(s) ?? ""))).toBeGreaterThanOrEqual(2);
+      }
+    }
+  });
+
   const images = ["#000000", "#ffffff"];
   const pairs: Array<[label: string, text: string, layers: string[], min: number]> = [];
   for (const [scheme, t] of [

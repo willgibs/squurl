@@ -61,8 +61,7 @@ test("a request shows the panel with Read chosen and focus off Allow", async ({ 
   await open(page, "request");
   await armed(page, "Claude Desktop");
   await expect(panel(page)).toContainText("Through Squurl’s built-in MCP server, on this Mac");
-  // Boards are not in 1.0, so Read names what an app can see today.
-  await expect(panel(page)).toContainText("See items, collections and tags");
+  await expect(panel(page)).toContainText("See items, collections, tags and boards");
   await expect(radio(page, "Read")).toHaveAttribute("aria-checked", "true");
   await expect(radio(page, "Read")).toBeFocused();
   await expect(allow(page)).not.toBeFocused();
@@ -176,7 +175,7 @@ test("Don’t Allow declines", async ({ page }) => {
 for (const [level, scopes] of [
   ["Read", ["read"]],
   ["Add", ["read", "add"]],
-  ["Organize", ["read", "add", "organize"]],
+  ["Organize", ["read", "add", "organize", "canvas"]],
 ] as const) {
   test(`Allow at ${level}`, async ({ page }) => {
     await open(page, "request");
@@ -321,7 +320,9 @@ test("the dialog is named by its title and described by its text", async ({ page
   await expect(
     page.getByRole("alertdialog", { name: "Claude Desktop wants to connect" }),
   ).toBeVisible();
-  await expect(panel(page)).toHaveAccessibleDescription(/Everything an agent does is logged/);
+  await expect(panel(page)).toHaveAccessibleDescription(
+    /Every change an agent makes is logged. It can be undone unless the same thing was changed since/,
+  );
 });
 
 test("a panel that replaces another is armed afresh", async ({ page }) => {

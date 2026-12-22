@@ -42,7 +42,7 @@ Only `SquurlShell` and the executables use AppKit, and `just lint` checks it. Th
 
 **One writer.** `LibraryStore` is the only code that writes to the database. Each change goes through one function that records, in the same transaction, what changed (for clients that sync), who did it, and the operations that reverse it. That is why undo works the same for a person and an agent, for one change or a whole session.
 
-**The honest boundary.** Any program running as the same user can reach the socket or read the library's files, so a token identifies an agent and is not a wall around the data. What protects a person is that agents are off until turned on, each app is allowed once, what an agent searches, looks at and changes is listed, and its changes can be undone. [ADR 0005](adr/0005-agent-consent-model.md) has the reasoning and [`docs/protocols/socket.md`](protocols/socket.md) the details.
+**The honest boundary.** Any program running as the same user can reach the socket or read the library's files, so a token identifies an agent and is not a wall around the data. What protects a person is that agents are off until turned on, each app is allowed once, what an agent searches, looks at and changes is listed, and a change can be undone unless the same thing was changed since. What it moves to the Trash is deleted after 30 days. [ADR 0005](adr/0005-agent-consent-model.md) has the reasoning and [`docs/protocols/socket.md`](protocols/socket.md) the details.
 
 ## The interface
 

@@ -483,7 +483,7 @@ export const commands = [
     result: BoardsListResult,
     scope: "read",
     mutates: false,
-    mcp: false,
+    mcp: true,
     layer: "core",
   }),
   command({
@@ -494,7 +494,7 @@ export const commands = [
     result: BoardsGetResult,
     scope: "read",
     mutates: false,
-    mcp: false,
+    mcp: true,
     layer: "core",
   }),
   command({
@@ -504,7 +504,7 @@ export const commands = [
     result: BoardsCreateResult,
     scope: "canvas",
     mutates: true,
-    mcp: false,
+    mcp: true,
     layer: "core",
   }),
   command({
@@ -514,7 +514,7 @@ export const commands = [
     result: BoardsUpdateResult,
     scope: "canvas",
     mutates: true,
-    mcp: false,
+    mcp: true,
     layer: "core",
   }),
   command({
@@ -524,7 +524,7 @@ export const commands = [
     result: BoardsStateResult,
     scope: "canvas",
     mutates: true,
-    mcp: false,
+    mcp: true,
     layer: "core",
   }),
   command({
@@ -534,7 +534,7 @@ export const commands = [
     result: BoardsStateResult,
     scope: "canvas",
     mutates: true,
-    mcp: false,
+    mcp: true,
     layer: "core",
   }),
   command({
@@ -556,7 +556,7 @@ export const commands = [
     result: BoardChangeResult,
     scope: "canvas",
     mutates: true,
-    mcp: false,
+    mcp: true,
     layer: "core",
   }),
   command({
@@ -567,7 +567,7 @@ export const commands = [
     result: BoardsAddItemsResult,
     scope: "canvas",
     mutates: true,
-    mcp: false,
+    mcp: true,
     layer: "core",
   }),
   command({
@@ -578,7 +578,7 @@ export const commands = [
     result: BoardChangeResult,
     scope: "canvas",
     mutates: true,
-    mcp: false,
+    mcp: true,
     layer: "core",
   }),
   command({

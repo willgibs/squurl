@@ -62,9 +62,9 @@ export const ClientRecord = named(
      */
     nameShared: z.boolean().optional(),
     /**
-     * Agents and command-line tools: the person chose the level when its words named boards.
-     * Absent means not: the client reads and changes no board, whatever its scopes, until its
-     * level is chosen again (clients.update with scopes).
+     * Agents and command-line tools: the person agreed to words that name boards. Absent means not:
+     * the client reads and changes no board, whatever its scopes, until its level becomes Organize
+     * or is chosen again as it is (clients.update). A lower level gives nothing.
      */
     boards: z.boolean().optional(),
   }),

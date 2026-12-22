@@ -76,6 +76,17 @@ export function levelOf(scopes: readonly string[]): PairingLevel {
   return "read";
 }
 
+/**
+ * What a client may do with boards. Nothing until the person has agreed to words that name
+ * boards: consent is not widened behind anyone's back.
+ */
+export function boardsOf(
+  client: Pick<ClientRecord, "boards" | "scopes">,
+): "none" | "read" | "change" {
+  if (!client.boards) return "none";
+  return client.scopes.includes("canvas") ? "change" : "read";
+}
+
 /** Agents and command-line tools: the clients Settings → Agents is about. */
 export function isAgentClient(client: Pick<ClientRecord, "kind">): boolean {
   return client.kind === "agent" || client.kind === "cli";

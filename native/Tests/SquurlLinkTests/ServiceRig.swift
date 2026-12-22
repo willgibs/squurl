@@ -34,7 +34,8 @@ final class ServiceRig: Sendable {
     let host: LineProcess
     private let nextID = Mutex(1)
 
-    init() async throws {
+    /// `prepare` gets the support folder before the service starts.
+    init(prepare: (String) throws -> Void = { _ in }) async throws {
         guard BuiltTool.honoursSocketOverride else {
             throw Refused(description: "\(BuiltTool.releaseReason)")
         }
@@ -55,6 +56,7 @@ final class ServiceRig: Sendable {
         self.environment = environment
         do {
             try #require(socket.utf8.count < 104, "\(socket)")
+            try prepare(base + "/support")
             host = try LineProcess(
                 executable,
                 ["rpc", "--stdio", "--library", base + "/lib", "--service", base + "/support"],

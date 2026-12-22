@@ -593,7 +593,8 @@ enum Handlers {
             (a.clientName ?? names[a.clientID]).map(LibraryStore.listedClientName)
         }
         return API.HistoryListResult(
-            activities: page.activities.map { a in
+            activities: page.activities.map { activity in
+                let a = call.session.options.boards ? activity : activity.namingNoBoard
                 let undo = a.undoneBy.flatMap { undos[$0] }
                 return API.Activity(
                     id: a.id, batchId: a.batchID, clientId: a.clientID,
@@ -649,7 +650,8 @@ enum Handlers {
         }
         let steps: [UndoStep]
         do {
-            steps = try await call.store.undo(target, context: call.context, force: force)
+            steps = try await call.store.undo(
+                target, context: call.context, force: force, allows: call.mayUndo)
         } catch StoreError.notFound(let what) {
             throw CoreError(.notFound, "nothing to undo: \(what)")
         }
@@ -675,7 +677,9 @@ enum Handlers {
         -> API.SyncChangesResult
     {
         let tables = Set(
-            (params.entities ?? Array(Entities.byEntity.keys)).compactMap {
+            (params.entities ?? Array(Entities.byEntity.keys)).filter {
+                call.session.options.boards || ($0 != .board && $0 != .boardNode)
+            }.compactMap {
                 Entities.byEntity[$0]
             })
         let batch = try await call.store.changes(
@@ -745,5 +749,20 @@ enum Handlers {
             }
         }
         return API.SyncUpsertResult(outcomes: results, activityId: activity)
+    }
+}
+
+extension ActivityRecord {
+    /// For a client that may not see boards: that something happened to one stays, not its name.
+    fileprivate var namingNoBoard: ActivityRecord {
+        let commands = [kind] + [undoesCommand].compactMap(\.self)
+        guard touched?.boardIds != nil || commands.contains(where: Route.isAboutBoards) else {
+            return self
+        }
+        var out = self
+        out.summary = nil
+        out.undoesSummary = nil
+        out.touched?.boardIds = nil
+        return out
     }
 }

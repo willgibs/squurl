@@ -182,7 +182,7 @@ test("changing a permission goes through clients.update", async ({ page }) => {
   );
   await expect
     .poll(async () => (await list(page))?.clients.find((c) => c.name === "Claude Desktop")?.scopes)
-    .toEqual(["read", "add", "organize"]);
+    .toEqual(["read", "add", "organize", "canvas"]);
   // Cursor is untouched.
   expect((await list(page))?.clients.find((c) => c.name === "Cursor")?.scopes).toEqual(["read"]);
 });
@@ -244,7 +244,7 @@ test("keyboard only: a sensible order, and every action from the keys", async ({
   await page.keyboard.press("Space");
   await expect
     .poll(async () => (await list(page))?.clients.find((c) => c.name === "Claude Desktop")?.scopes)
-    .toEqual(["read", "add", "organize"]);
+    .toEqual(["read", "add", "organize", "canvas"]);
   // Revoke from the menu with Return.
   await claudeMore.focus();
   await page.keyboard.press("Enter");

@@ -243,13 +243,10 @@
     width: 32px;
     height: 32px;
     border-radius: var(--sq-radius-row);
-    background: #2b2b2e; /* the pairing panel's letter tile (§15) */
+    background: var(--sq-app-tile);
     color: #ffffff;
     font-size: 14px;
     font-weight: 600;
-  }
-  .sq-agents-tile[data-kind="cli"] {
-    background: #3a3a3c; /* the command-line tile (§15a) */
   }
   .sq-agents-levels {
     flex-shrink: 0;

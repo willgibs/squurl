@@ -137,6 +137,15 @@ export const RowMenu: Story = {
   args: { apps: round8, requests: [], initialOpen: { menu: "c3" } },
 };
 
+/** Paired before the levels named boards: each row says so, and its menu allows them. */
+export const WithoutBoards: Story = {
+  args: {
+    apps: round8.map((a) => ({ ...a, boards: "none" as const })),
+    requests: [],
+    initialOpen: { menu: "c1" },
+  },
+};
+
 /** R8-1 B with "All agents are paused": Resume all lifts only the global pause. */
 export const PausedUnderPauseAll: Story = {
   args: {

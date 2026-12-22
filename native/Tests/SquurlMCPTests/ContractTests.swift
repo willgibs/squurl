@@ -154,6 +154,21 @@ import Testing
         ("list_activity", "limit", "history.list", ["limit"]),
         ("list_activity", "before", "history.list", ["before"]),
         ("list_activity", "batchId", "history.list", ["batchId"]),
+        ("list_boards", "itemIds", "boards.list", ["itemIds"]),
+        ("list_boards", "trashed", "boards.list", ["trashed"]),
+        ("get_board", "id", "boards.get", ["id"]),
+        ("edit_board", "id", "boards.update", ["id"]),
+        ("edit_board", "name", "boards.create", ["name"]),
+        ("edit_board", "name", "boards.update", ["name"]),
+        ("edit_board", "itemIds", "boards.create", ["itemIds"]),
+        ("edit_board", "itemIds", "boards.addItems", ["itemIds"]),
+        ("edit_board", "collectionId", "boards.create", ["collectionId"]),
+        ("edit_board", "nodeIds", "boards.arrange", ["nodeIds"]),
+        ("edit_board", "layout", "boards.create", ["layout"]),
+        ("edit_board", "layout", "boards.addItems", ["layout"]),
+        ("edit_board", "layout", "boards.arrange", ["layout"]),
+        ("edit_board", "order", "boards.arrange", ["order"]),
+        ("edit_board", "frameId", "boards.addItems", ["frameId"]),
     ]
 
     @Test func toolFieldsAreTheCommandsFields() throws {
@@ -224,6 +239,8 @@ import Testing
             "sync_changes": (true, false, false, false),
             "list_activity": (true, false, false, false),
             "undo": (false, true, false, false),
+            "list_boards": (true, false, false, false), "get_board": (true, false, false, false),
+            "edit_board": (false, true, false, false),
         ]
         #expect(Set(table.keys) == Set(Catalog.tools.map(\.name)))
         for tool in Catalog.tools {
@@ -252,6 +269,8 @@ import Testing
     /// Every core command a tool uses is in the contract and open to MCP.
     @Test func commandsAreMcpCommands() {
         for name in [
+            "boards.list", "boards.get", "boards.create", "boards.update", "boards.trash",
+            "boards.restore", "boards.applyOps", "boards.addItems", "boards.arrange",
             "library.info", "library.colors", "items.query", "items.get", "items.media",
             "items.similar",
             "collections.list",

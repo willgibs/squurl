@@ -50,6 +50,28 @@ describe("a paired app's sub line", () => {
   });
 });
 
+describe("what an app may do with boards", () => {
+  const sub = (a: AgentAppView, all = false) =>
+    appSubLine(a, all, NOW, "UTC", "en-US").replace(" · last used 9:40 PM", "");
+
+  it("is said only where it is not what the level gives", () => {
+    for (const level of ["read", "add"] as const) {
+      expect(sub(app({ level, boards: "read" }))).not.toContain("boards");
+    }
+    expect(sub(app({ boards: "change" }))).toBe("Organize");
+    expect(sub(app({ level: "read", boards: "none" }))).toBe("Read without boards");
+    expect(sub(app({ level: "add", boards: "none" }))).toBe("Add without boards");
+    expect(sub(app({ boards: "none" }))).toBe("Organize without boards");
+    expect(sub(app({ boards: "read" }))).toBe("Organize, only sees boards");
+    expect(sub(app({ level: "read", boards: "change" }))).toBe("Read, and changes boards");
+    expect(sub(app({ boards: "none", paused: true }))).toBe(
+      "Paused by you · Organize without boards when resumed",
+    );
+    const change = { kind: "level", level: "organize" } as const;
+    expect(sub(app({ boards: "none", change }))).toBe("Allowing boards…");
+  });
+});
+
 describe("the line under the paired apps", () => {
   it("one line for each shared name, with how many share it", () => {
     const apps = [

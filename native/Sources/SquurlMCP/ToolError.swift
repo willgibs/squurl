@@ -1,4 +1,5 @@
 import Foundation
+import SquurlModels
 
 /// A tool execution error: a fixed sentence for the agent (written by the shim, never from
 /// library text) and the error as data (`{ code, message, retryable?, details?, issues? }`),
@@ -32,6 +33,12 @@ struct ToolError: Error, Sendable {
         static let paused = "The user has paused agent access in Squurl."
         static let scopeDenied =
             "Squurl has not given this agent permission for that. The user can change this in Squurl Settings › Agents."
+        static let boardsDenied =
+            "Squurl has not allowed this agent to change boards. The user can change this in Squurl Settings › Agents."
+        static let boardsSpent =
+            "This agent has changed as much on boards as Squurl lets it for now. Tell the user; wait before changing more."
+        static let boardsNotAllowed =
+            "The user has not allowed this agent to use boards. They can: Squurl Settings › Agents, Allow Boards in this agent’s menu."
         static let invalid = "Squurl refused the arguments; see the issues."
         static let notApplied = "Squurl could not apply that; see the reason."
         static let cursorExpired = "The search moved on; run it again without a cursor."
@@ -67,7 +74,14 @@ struct ToolError: Error, Sendable {
     }
 
     static func scopeDenied(_ scope: String) -> ToolError {
-        ToolError(
+        if scope == API.Scope.canvas.rawValue {
+            return ToolError(
+                sentence: Sentence.boardsDenied, code: "SCOPE_DENIED",
+                message:
+                    "This agent may not change boards in Squurl. The Organize level includes boards; an app set to Organize before they were part of it gets them when the user chooses Allow Boards in its menu.",
+                details: ["scope": .string(scope)])
+        }
+        return ToolError(
             sentence: Sentence.scopeDenied, code: "SCOPE_DENIED",
             message: "This agent does not have the \(scope) permission in Squurl.",
             details: ["scope": .string(scope)])
@@ -87,6 +101,24 @@ struct ToolError: Error, Sendable {
                 issues.map { ["path": .string($0.path), "message": .string($0.message)] }))
     }
 
+    /// Others kept changing the board while places on it were worked out.
+    static let boardBusy = ToolError(
+        sentence: Sentence.notApplied, code: "CONFLICT",
+        message: "Others are changing this board just now, so nothing was done. Try again shortly.",
+        retryable: true, details: ["reason": "stale_rev"])
+
+    /// `what` of the arguments would lie past the edge of the board.
+    static func noRoom(_ what: String, path: String) -> ToolError {
+        let message =
+            "The board ends before there is room for \(what) on that side. Choose another side, or put it beside something else."
+        return ToolError(
+            sentence: Sentence.notApplied, code: "CONFLICT", message: message,
+            details: [
+                "reason": "board_full", "limit": .double(API.Limits.boardCoordMax),
+            ],
+            issues: [["path": .string(path), "message": .string(message)]])
+    }
+
     static func notFound(_ message: String) -> ToolError {
         ToolError(sentence: Sentence.notApplied, code: "NOT_FOUND", message: message)
     }
@@ -101,10 +133,15 @@ struct ToolError: Error, Sendable {
             switch code {
             case "APP_NOT_RUNNING": Sentence.appNotRunning
             case "ACCESS_DENIED": reason == "paused" ? Sentence.paused : Sentence.notAllowed
-            case "SCOPE_DENIED": Sentence.scopeDenied
+            case "SCOPE_DENIED":
+                reason == "boards_not_allowed"
+                    ? Sentence.boardsNotAllowed
+                    : error["details"]?["scope"]?.string == API.Scope.canvas.rawValue
+                        ? Sentence.boardsDenied : Sentence.scopeDenied
             case "INVALID": Sentence.invalid
             case "NOT_FOUND", "CONFLICT": Sentence.notApplied
             case "CURSOR_EXPIRED": Sentence.cursorExpired
+            case "RATE_LIMITED" where reason == "board_changes": Sentence.boardsSpent
             case "LIBRARY_LOCKED", "RATE_LIMITED": Sentence.locked
             case "UNKNOWN_COMMAND": Sentence.unknownCommand
             default: Sentence.internalError

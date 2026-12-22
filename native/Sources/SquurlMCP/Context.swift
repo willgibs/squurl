@@ -48,12 +48,50 @@ public struct MCPConfiguration: Sendable {
     }
 }
 
+/// Lets one caller at a time through for each key.
+actor Turns {
+    /// Those waiting behind the one that has its turn; a key nobody is at is absent.
+    private var lines: [String: [CheckedContinuation<Void, Never>]] = [:]
+
+    nonisolated func take<T: Sendable>(
+        _ key: String, _ body: () async throws -> T
+    ) async throws -> T {
+        await begin(key)
+        do {
+            let result = try await body()
+            await end(key)
+            return result
+        } catch {
+            await end(key)
+            throw error
+        }
+    }
+
+    private func begin(_ key: String) async {
+        if lines[key] == nil {
+            lines[key] = []
+        } else {
+            await withCheckedContinuation { lines[key]?.append($0) }
+        }
+    }
+
+    private func end(_ key: String) {
+        guard let line = lines[key], !line.isEmpty else {
+            lines[key] = nil
+            return
+        }
+        lines[key]?.removeFirst().resume()
+    }
+}
+
 /// What a tool handler works with: a connected session and a way to call the core.
 struct Context: Sendable {
     let link: any CoreLink
     let session: LinkSession
     let configuration: MCPConfiguration
     let ids: RequestIDs
+    /// Whose turn it is on a board.
+    let turns: Turns
 
     /// Runs one Core API command and returns its result, or throws the mapped tool error. Read
     /// commands retry LIBRARY_LOCKED; nothing that writes is ever sent twice.

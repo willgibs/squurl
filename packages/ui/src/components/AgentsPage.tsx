@@ -32,6 +32,12 @@ export interface AgentAppView {
   /** agent (through the MCP server) or cli (a command-line tool). */
   kind: string;
   level: PairingLevel;
+  /**
+   * What it may do with boards, when that is not what its level gives: an app paired before the
+   * levels named boards has none. The row says so, and its menu offers Allow Boards, which picks
+   * the same level again.
+   */
+  boards?: "none" | "read" | "change" | undefined;
   state: "active" | "revoked";
   /** connected: it has a session open. working: it ran a command in the last few seconds. */
   presence: "idle" | "connected" | "working";
@@ -147,6 +153,21 @@ const LEVELS: readonly { value: PairingLevel; label: string }[] = [
 
 const levelName = (l: PairingLevel) => LEVELS.find((x) => x.value === l)?.label ?? "Read";
 
+const BOARDS_RANK = { none: 0, read: 1, change: 2 } as const;
+const boardsIn = (l: PairingLevel) => (l === "organize" ? "change" : "read");
+
+/** Whether it may do less with boards than its level gives. */
+const lacksBoards = (app: AgentAppView) =>
+  app.boards !== undefined && BOARDS_RANK[app.boards] < BOARDS_RANK[boardsIn(app.level)];
+
+/** Its level, and what it may do with boards where that is not what the level gives. */
+function accessName(app: AgentAppView): string {
+  const name = levelName(app.level);
+  if (app.boards === undefined || app.boards === boardsIn(app.level)) return name;
+  if (app.boards === "none") return `${name} without boards`;
+  return app.boards === "read" ? `${name}, only sees boards` : `${name}, and changes boards`;
+}
+
 /** A name another program chose, ready to show: cleaned and capped, or a plain stand-in. */
 function shownName(name: string): string {
   return cleanUntrustedText(name) || "Unnamed app";
@@ -171,7 +192,8 @@ export function AgentsPage(props: AgentsPageProps): ReactElement {
           </h1>
           <p className="sq-agents-lede">
             Apps on this Mac can work with your library through Squurl’s built-in MCP server. You
-            see every action while it happens, and you can undo it.
+            see every action while it happens. A change can be undone unless the same thing was
+            changed since, and the Trash keeps things for 30 days.
           </p>
         </div>
         {status === "ready" && props.registryUnavailable ? (
@@ -280,8 +302,8 @@ function AgentsOff({
           <span className="sq-agents-sub">Read, Add or Organize</span>
         </li>
         <li>
-          <span className="sq-agents-strong">Nothing is final</span>
-          <span className="sq-agents-sub">Undo any change it makes</span>
+          <span className="sq-agents-strong">Every change is listed</span>
+          <span className="sq-agents-sub">And most can be undone</span>
         </li>
       </ul>
       {/* aria-disabled, not disabled: a disabled button would drop keyboard focus. */}
@@ -843,19 +865,20 @@ export function appSubLine(
           ? "Pausing…"
           : "Resuming…"
         : change.kind === "level"
-          ? `Changing to ${levelName(change.level)}…`
+          ? change.level === app.level
+            ? "Allowing boards…"
+            : `Changing to ${levelName(change.level)}…`
           : "Removing…";
   }
   if (app.paused === true) {
     return everyPaused
       ? "Paused by you · stays paused after Resume All"
-      : `Paused by you · ${levelName(app.level)} when resumed`;
+      : `Paused by you · ${accessName(app)} when resumed`;
   }
   if (everyPaused) return "Paused";
   const when = used ? `${paired ? "used" : "last used"} ${used}` : "not used yet";
-  return paired
-    ? `${levelName(app.level)} · paired ${paired} · ${when}`
-    : `${levelName(app.level)} · ${when}`;
+  const level = accessName(app);
+  return paired ? `${level} · paired ${paired} · ${when}` : `${level} · ${when}`;
 }
 
 function AppRow({
@@ -938,7 +961,8 @@ function AppRow({
           options={LEVELS.map((l) => ({ value: l.value, label: l.label }))}
           value={app.level}
           onValueChange={(v) => {
-            if (!busy) onLevelChange(app.id, v as PairingLevel);
+            // The level it has, chosen again, is Allow Boards, which only the menu says.
+            if (!busy && v !== app.level) onLevelChange(app.id, v as PairingLevel);
           }}
         />
       )}
@@ -961,6 +985,19 @@ function AppRow({
                 }}
               >
                 Rename…
+              </MenuItem>
+              <MenuSeparator />
+            </>
+          ) : null}
+          {lacksBoards(app) && !own ? (
+            <>
+              <MenuItem
+                disabled={busy}
+                onClick={() => {
+                  if (!busy) onLevelChange(app.id, app.level);
+                }}
+              >
+                Allow Boards
               </MenuItem>
               <MenuSeparator />
             </>

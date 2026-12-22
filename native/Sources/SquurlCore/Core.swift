@@ -457,10 +457,16 @@ public struct SessionOptions: Sendable, Hashable {
     /// resolving symbolic links, and only regular files). Without roots, file inputs stay
     /// reserved to the app and the CLI.
     public var fileRoots: [URL]?
+    /// False for a client the person allowed before the words they agreed to named boards: it
+    /// neither reads nor changes one, whatever its scopes.
+    public var boards: Bool
 
-    public init(allowedCommands: Set<String>? = nil, fileRoots: [URL]? = nil) {
+    public init(
+        allowedCommands: Set<String>? = nil, fileRoots: [URL]? = nil, boards: Bool = true
+    ) {
         self.allowedCommands = allowedCommands
         self.fileRoots = fileRoots
+        self.boards = boards
     }
 }
 

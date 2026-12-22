@@ -42,6 +42,7 @@ export { BOARD_COVER_MOST, BOARDS_GAP_MS, type BoardsSnapshot, BoardsStore } fro
 export { type BrowsersSnapshot, BrowsersStore } from "./browsers.ts";
 export { countWord, type NamedLine } from "./chain.ts";
 export {
+  boardsOf,
   type ClientChange,
   type ClientsChanging,
   type ClientsSnapshot,

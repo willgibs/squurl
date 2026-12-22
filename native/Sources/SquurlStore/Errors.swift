@@ -37,6 +37,8 @@ public enum StoreError: Error, Hashable, Sendable {
     case boardInTrash(String)
     /// An undo would leave more things on a board than one holds (the most is attached).
     case boardFull(Int)
+    /// This agent has changed as many things on boards as it may for now; nothing was changed.
+    case boardAllowanceSpent(retryAfterMs: Int)
     /// Invalid input, such as an empty name.
     case invalid(String)
     /// The batch already holds another client's activities; nothing was written.

@@ -117,7 +117,8 @@
         func openSession(for client: ClientIdentity) async throws -> any SocketSession {
             try await core.openSession(
                 id: client.id, name: client.name, kind: client.kind, scopes: client.scopes,
-                options: SessionOptions(allowedCommands: client.allowedCommands))
+                options: SessionOptions(
+                    allowedCommands: client.allowedCommands, boards: client.boards))
         }
     }
 

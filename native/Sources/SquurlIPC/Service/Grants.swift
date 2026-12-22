@@ -18,7 +18,8 @@ public enum Grants {
     public static func defaults(for kind: API.ClientKind) -> [API.Scope] {
         switch kind {
         case .app: scopes(for: .app)
-        case .agent, .cli: [.read, .add, .organize]
+        case .agent: [.read, .add, .organize, .canvas]
+        case .cli: [.read, .add, .organize]
         case .extension: [.read, .add]
         case .phone: [.add]
         }
@@ -52,6 +53,9 @@ public enum Grants {
 
     /// Pause covers these kinds.
     static func pausable(_ kind: API.ClientKind) -> Bool { kind == .agent || kind == .cli }
+
+    /// The person chooses a level (Read, Add or Organize) for these kinds.
+    static func hasLevel(_ kind: API.ClientKind) -> Bool { kind == .agent || kind == .cli }
 }
 
 /// Label and name rules shared with the contract.

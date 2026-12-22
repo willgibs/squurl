@@ -123,12 +123,15 @@ not exactly that level's collections), `node_exists`, `board_full`, `in_trash` a
 `registry_unavailable`, `already_watched` and `newer_settings`),
 SCOPE_DENIED (`details.reason`: `not_own_activity`, `not_own_batch` (a `batchId` another client
 already wrote in; a batch belongs to the client that first wrote in it), `force_not_allowed`,
-`command_not_allowed`, or none for a missing scope), CURSOR_EXPIRED, LIBRARY_LOCKED (retryable; `details.reason: "busy"`
+`command_not_allowed`, `boards_not_allowed` (the person allowed this client before the levels named
+boards, and has not agreed to them since), or none for a missing scope, which `details.scope`
+names), CURSOR_EXPIRED, LIBRARY_LOCKED (retryable; `details.reason: "busy"`
 when a socket session has 64 requests unanswered), APP_NOT_RUNNING (raised by transports,
 retryable), RATE_LIMITED (retryable; `details.retryAfterMs`: the app-level service allows each
 agent or command-line client record a burst of 120 requests, refilled at 10 a second, shared by
 all its connections; a refused request runs and records nothing; the app itself, the extension
-and a phone are never limited), INTERNAL, and ACCESS_DENIED. ACCESS_DENIED is raised by the app-level service before
+and a phone are never limited; with `details.reason: "board_changes"` the core refuses a change to a
+board, see "How much one agent may change"), INTERNAL, and ACCESS_DENIED. ACCESS_DENIED is raised by the app-level service before
 any command runs, when the client itself may not act: `details.reason` `not_paired` (no or unknown
 token), `paused` (agents and the CLI are paused; retryable), `revoked`, `denied` (the user
 declined its pairing), `agents_off` (agent access was turned off) or `registry_unavailable` (the
@@ -646,7 +649,10 @@ on an item whose add is undone); `force` removes those too, in the same undoable
 Clients other than the app and the CLI (agents, the extension, a phone) may undo only their own
 activities, and a batch only when every activity in it is theirs; otherwise SCOPE_DENIED with
 `details.reason: "not_own_activity"`, and nothing changes. They cannot use `force` (SCOPE_DENIED,
-`"force_not_allowed"`). A read cannot be undone: naming one answers CONFLICT `nothing_to_undo`
+`"force_not_allowed"`). Whoever may undo whose, an undo takes the scope of the command it takes back,
+and a redo the scope of the one it does again: without it the undo is SCOPE_DENIED with
+`details.scope`, and a batch is undone whole or not at all. So an undo is no way to change what a
+client may not change itself. A read cannot be undone: naming one answers CONFLICT `nothing_to_undo`
 and changes nothing; undoing a batch skips its reads, and a batch with nothing left to undo but
 reads answers the same CONFLICT. To find a client's last change, list with `changes: true`, which
 leaves reads out (the command line's `undo --last` and MCP's `last_batch` do so). `history.list`
@@ -701,6 +707,7 @@ older than a removed row gets CURSOR_EXPIRED: resync from scratch.
 | `cannotUndo` | CONFLICT, `reason: "deleted_forever"`, `"needs_deleted_item"` or `"needs_deleted_board"` |
 | `boardInTrash` | CONFLICT, `reason: "in_trash"` |
 | `boardFull` | CONFLICT, `reason: "board_full"` |
+| `boardAllowanceSpent` | RATE_LIMITED, `reason: "board_changes"`, retryable |
 | `cursorExpired` | CURSOR_EXPIRED |
 | `libraryLocked`, `closed` | LIBRARY_LOCKED, retryable |
 | `newerFormat`, `notALibrary`, `integrityCheckFailed`, `alreadyExists`, `unknownTable` | INTERNAL (open-time problems the app shows itself) |
@@ -858,6 +865,19 @@ all stand on the board itself or in one frame (INVALID). It reads them where the
 (column by column for `columns`), or takes them as `given`. Asked twice, it changes nothing the
 second time. An item gets its picture's shape again (its crop's, when it has one); anything else
 keeps its box's.
+
+**How much one agent may change.** What a change did is kept for thirty days, so that it can be
+undone: about 400 bytes for each thing and its words on top, 2 MB for a gesture on a full board. So
+the changes a client of kind `agent` or `cli` makes to boards may keep `BOARD_BYTES_AT_ONCE` (20 MB),
+and `BOARD_BYTES_PER_DAY` (40 MB) a day are made good, evenly: near 1.2 GB in thirty days at most.
+Everything that changes a board counts by what it keeps, a new name, the Trash and its undos too. A
+change runs whole while anything is left, and what it took beyond that is made good first. After that
+each command that changes a board is RATE_LIMITED before it looks at anything, with `details.reason:
+"board_changes"` and `details.retryAfterMs`, retryable, and so is an undo that would change one.
+Reading and everything outside boards go on. The person in the app is never limited, so they can
+always undo what an agent did. The count is the client's own. Nothing is stored for it: when the
+library is opened, it is worked out from the activity that is kept. The mock counts its own journal,
+which is of the same order but not the same size.
 
 **A board's picture.** `boards.picture` draws the board, or one frame, as a PNG with some room
 around it. The core asks the host to draw, since only the app has the interface's code; no side is

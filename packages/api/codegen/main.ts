@@ -106,6 +106,8 @@ ${checkable.map((d) => `export type ${d.name}Ok = Assert<Same<T.${d.name}, z.inf
         boardTextMax: src.BOARD_TEXT_MAX,
         boardPreviewMax: src.BOARD_PREVIEW_MAX,
         boardEventNodesMax: src.BOARD_EVENT_NODES_MAX,
+        boardBytesAtOnce: src.BOARD_BYTES_AT_ONCE,
+        boardBytesPerDay: src.BOARD_BYTES_PER_DAY,
         boardPictureMaxSide: src.BOARD_PICTURE_MAX_SIDE,
       },
       src.API_VERSION,

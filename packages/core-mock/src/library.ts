@@ -25,12 +25,20 @@ import type {
 } from "@squurl/api/types";
 import type { CoreHandler } from "@squurl/core-client";
 import { MockAnalysis } from "./analysis.ts";
+import { BoardAllowance } from "./board-allowance.ts";
 import { type BoardChange, boardChanges, boardEvent, deleteBoardRows } from "./board-rows.ts";
 import { type GivenLibrary, seedGiven, seedLibrary } from "./fixtures.ts";
 import { type Handlers, handlers } from "./handlers.ts";
 import { rng, UlidFactory } from "./ids.ts";
 import { sentence, touchedBy } from "./sentences.ts";
-import { grantable, labelFrom, MockService, revokedMessage } from "./service.ts";
+import {
+  BOARDS_NOT_ALLOWED,
+  grantable,
+  isAboutBoards,
+  labelFrom,
+  MockService,
+  revokedMessage,
+} from "./service.ts";
 import { type ActivityRow, MockError, Tables, Tx } from "./store.ts";
 import {
   DAY_MS,
@@ -196,6 +204,8 @@ export class MockLibrary {
   readonly analysis: MockAnalysis;
   /** The app-level service: client registry, pairing and the Inbox. */
   readonly service: MockService;
+  /** How much each agent may still change on boards. */
+  readonly boardAllowance = new BoardAllowance();
   /** Where the library package would be; only `items.media` paths use it. */
   readonly root: string;
   readonly id: LibraryID;
@@ -550,6 +560,11 @@ export class MockLibrary {
         details: { reason: "command_not_allowed" },
       });
     }
+    if (isAboutBoards(def.name) && !this.service.mayUseBoards(client)) {
+      return fail("SCOPE_DENIED", BOARDS_NOT_ALLOWED, {
+        details: { reason: "boards_not_allowed" },
+      });
+    }
     const parsed = requestFor(def.params).safeParse(raw);
     if (!parsed.success || id === null) {
       return fail("INVALID", `${def.name}: invalid request`, {
@@ -578,6 +593,7 @@ export class MockLibrary {
     };
     const recorded = this.tables.activities.length;
     try {
+      if (def.mutates && isAboutBoards(def.name)) this.boardAllowance.check(client, this.now());
       const handler = handlers[def.name as keyof Handlers] as (c: Context, p: unknown) => unknown;
       const result = handler(ctx, parsed.data.params);
       const count = READS[def.name];
@@ -607,6 +623,7 @@ export class MockLibrary {
     } catch (error) {
       if (error instanceof MockError) {
         return fail(error.code, error.message, {
+          ...(error.code === "RATE_LIMITED" ? { retryable: true } : {}),
           ...(error.details ? { details: error.details } : {}),
           ...(error.issues ? { issues: error.issues } : {}),
         });
@@ -649,6 +666,7 @@ export class MockLibrary {
       at: tx.now,
       ops: tx.ops,
     };
+    this.boardAllowance.take(client, tx.ops);
     this.record(activity);
     return { value, activityId: activity.id };
   }

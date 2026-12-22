@@ -1,0 +1,119 @@
+name: board-by-an-agent
+description: >-
+  An agent lays out a board from what is in the library, in the order it chose, and leaves words
+  beside it. The person sees who did it, and takes all of it back in one step; the items stay. What
+  the agent did is one undo for each command, and it cannot take back what the person did.
+covers:
+  [
+    boards.create,
+    boards.list,
+    boards.get,
+    boards.addItems,
+    boards.arrange,
+    boards.applyOps,
+    boards.trash,
+    history.list,
+    history.undo,
+  ]
+clients:
+  agent: { kind: agent, name: Claude Desktop, scopes: [read, add, organize, canvas] }
+steps:
+  - call: collections.create
+    params: { name: Posters }
+    save: { posters: result.collection.id }
+  - call: items.add
+    params:
+      collectionId: "${posters}"
+      inputs:
+        [{ kind: note, text: small }, { kind: note, text: large }, { kind: note, text: middle }]
+    save: { small: result.outcomes.0.id, large: result.outcomes.1.id, middle: result.outcomes.2.id }
+  - call: boards.create
+    as: agent
+    note: the first named lies first
+    batch: bat_01JD3R5V8Q2W6Y9Z0A1B2C3E1A
+    params: { name: Green posters, itemIds: ["${large}", "${middle}", "${small}"] }
+    expect:
+      result:
+        board: { name: Green posters, nodeCount: 3 }
+        nodes:
+          [
+            { item: { itemId: "${large}" } },
+            { item: { itemId: "${middle}" } },
+            { item: { itemId: "${small}" } },
+          ]
+        missing: []
+    save: { board: result.board.id, first: result.nodes.0.id, made: result.activityId }
+  - call: boards.applyOps
+    as: agent
+    batch: bat_01JD3R5V8Q2W6Y9Z0A1B2C3E1A
+    params:
+      id: "${board}"
+      ops:
+        [
+          {
+            op: add,
+            node:
+              {
+                x: 0,
+                y: -80,
+                w: 720,
+                h: 33,
+                text: { text: "Everything green in Posters, biggest first" },
+              },
+          },
+        ]
+    expect: { result: { board: { nodeCount: 4 }, nodes: [{ text: { size: m } }] } }
+    save: { wrote: result.activityId }
+  - call: boards.arrange
+    as: agent
+    batch: bat_01JD3R5V8Q2W6Y9Z0A1B2C3E1A
+    params: { id: "${board}", layout: columns, order: given, nodeIds: ["${first}"] }
+  - call: history.list
+    note: the person sees each change, under the name the agent goes by
+    params: { batchId: bat_01JD3R5V8Q2W6Y9Z0A1B2C3E1A, changes: true }
+    expect:
+      result:
+        activities:
+          $contains:
+            summary: Created board Green posters with 3 items
+            clientName: Claude Desktop
+            clientKind: agent
+            touched: { boardIds: ["${board}"] }
+  - call: boards.applyOps
+    note: the person moves the first picture meanwhile
+    params: { id: "${board}", ops: [{ op: set, id: "${first}", set: { x: 900 } }] }
+    save: { moved: result.activityId }
+  - call: history.undo
+    as: agent
+    params: { target: { kind: activity, id: "${moved}" } }
+    expect: { error: { code: SCOPE_DENIED, details: { reason: not_own_activity } } }
+  - call: history.undo
+    note: a change is not taken back over the person's own
+    as: agent
+    params: { target: { kind: activity, id: "${made}" } }
+    expect: { error: { code: CONFLICT, details: { reason: changed_since } } }
+  - call: history.undo
+    as: agent
+    note: the words alone can still go
+    batch: bat_01JD3R5V8Q2W6Y9Z0A1B2C3E1B
+    params: { target: { kind: activity, id: "${wrote}" } }
+    expect: { result: { undone: ["${wrote}"] } }
+  - call: history.undo
+    note: and come back
+    as: agent
+    batch: bat_01JD3R5V8Q2W6Y9Z0A1B2C3E1C
+    params: { target: { kind: batch, id: bat_01JD3R5V8Q2W6Y9Z0A1B2C3E1B } }
+  - call: history.undo
+    params: { target: { kind: activity, id: "${moved}" } }
+  - call: history.undo
+    note: the person takes back everything the agent did, in one step
+    params: { target: { kind: batch, id: bat_01JD3R5V8Q2W6Y9Z0A1B2C3E1A } }
+  - call: boards.get
+    params: { id: "${board}" }
+    expect: { error: { code: NOT_FOUND } }
+  - call: items.query
+    params: { filter: { collectionIds: ["${posters}"] } }
+    expect: { result: { total: 3 } }
+  - call: boards.list
+    as: agent
+    expect: { result: { boards: [] } }

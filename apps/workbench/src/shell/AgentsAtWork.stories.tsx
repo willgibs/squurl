@@ -70,7 +70,7 @@ function AgentsStory({ connected = [], paused = false, drive, open, live }: Setu
     const app = (name: string) => {
       let c = conns.get(name);
       if (!c) {
-        c = library.connect({ kind: "agent", name, scopes: ["read", "add", "organize"] });
+        c = library.connect({ kind: "agent", name, scopes: ["read", "add", "organize", "canvas"] });
         conns.set(name, c);
       }
       return createCoreClient(inProcessTransport(c));

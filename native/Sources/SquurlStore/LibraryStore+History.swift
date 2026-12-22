@@ -181,19 +181,24 @@ extension LibraryStore {
     /// Undoes one activity or a batch and reports each undone activity with the activity that
     /// records its undo. Throws `undoConflict` when the records were edited since (force or
     /// not) and `undoDependsOnLater` when another client added rows on top (unless `force`).
-    public func undo(_ target: UndoTarget, context: MutationContext? = nil, force: Bool = false)
-        async throws -> [UndoStep]
-    {
+    /// `allows` is asked about each command to be undone, before anything is, and throws to refuse.
+    public func undo(
+        _ target: UndoTarget, context: MutationContext? = nil, force: Bool = false,
+        allows: @escaping @Sendable (_ command: String) throws -> Void = { _ in }
+    ) async throws -> [UndoStep] {
         switch target {
-        case .activity(let activity): try await undoOne(activity, context: context, force: force)
-        case .batch(let batch): try await undoBatch(batch, context: context, force: force)
+        case .activity(let activity):
+            try await undoOne(activity, context: context, force: force, allows: allows)
+        case .batch(let batch):
+            try await undoBatch(batch, context: context, force: force, allows: allows)
         }
     }
 
-    private func undoOne(_ activity: ActivityID, context: MutationContext?, force: Bool)
-        async throws -> [UndoStep]
-    {
-        try await undo(context: context, force: force) { db in
+    private func undoOne(
+        _ activity: ActivityID, context: MutationContext?, force: Bool,
+        allows: @escaping @Sendable (String) throws -> Void
+    ) async throws -> [UndoStep] {
+        try await undo(context: context, force: force, allows: allows) { db in
             guard
                 let row = try Row.fetchOne(
                     db, sql: "SELECT * FROM activity WHERE id = ?", arguments: [activity.rawValue])
@@ -214,13 +219,14 @@ extension LibraryStore {
     public func undo(batch: BatchID, context: MutationContext? = nil, force: Bool = false)
         async throws -> [ActivityID]
     {
-        try await undoBatch(batch, context: context, force: force).map(\.activity)
+        try await undo(.batch(batch), context: context, force: force).map(\.activity)
     }
 
-    private func undoBatch(_ batch: BatchID, context: MutationContext?, force: Bool)
-        async throws -> [UndoStep]
-    {
-        try await undo(context: context, force: force) { db in
+    private func undoBatch(
+        _ batch: BatchID, context: MutationContext?, force: Bool,
+        allows: @escaping @Sendable (String) throws -> Void
+    ) async throws -> [UndoStep] {
+        try await undo(context: context, force: force, allows: allows) { db in
             let rows = try Row.fetchAll(
                 db,
                 sql: """
@@ -247,6 +253,7 @@ extension LibraryStore {
 
     private func undo(
         context: MutationContext?, force: Bool,
+        allows: @escaping @Sendable (String) throws -> Void,
         targets: @escaping @Sendable (Database) throws -> [Row]
     ) async throws -> [UndoStep] {
         let context = context ?? MutationContext(client: appClientID)
@@ -255,7 +262,11 @@ extension LibraryStore {
         do {
             return try await pool.write { [self] db in
                 var created: [UndoStep] = []
-                for row in try targets(db) {
+                let rows = try targets(db)
+                for row in rows where row["read_calls"] as Int? == nil {
+                    if let command = try Self.commandUndone(db, row) { try allows(command) }
+                }
+                for row in rows {
                     let target = ActivityID(unchecked: row["id"])
                     if let reason = row["cannot_undo"] as String? {
                         throw StoreError.cannotUndo(activity: target.rawValue, reason: reason)
@@ -311,6 +322,20 @@ extension LibraryStore {
         } catch let error as DatabaseError {
             throw Self.translate(error)
         }
+    }
+
+    /// The command whose work undoing this activity takes back or, for an undo of an undo, does
+    /// again. Nil when that activity is no longer kept: such an undo is refused as missing.
+    private static func commandUndone(_ db: Database, _ row: Row) throws -> String? {
+        var (kind, undoes) = (row["kind"] as String, row["undoes"] as String?)
+        while kind == "history.undo" {
+            guard let id = undoes,
+                let next = try Row.fetchOne(
+                    db, sql: "SELECT kind, undoes FROM activity WHERE id = ?", arguments: [id])
+            else { return nil }
+            (kind, undoes) = (next["kind"], next["undoes"])
+        }
+        return kind
     }
 
     /// The first activity no longer kept that an undo (or an undo of an undo) names, if any.

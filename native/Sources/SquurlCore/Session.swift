@@ -142,6 +142,18 @@ final class Call: Sendable {
     var isPrivileged: Bool { caller.kind == .app || caller.kind == .cli }
     var tagOrigin: TagOrigin { caller.kind == .agent ? .agent : .user }
 
+    /// Refuses an undo, or a redo, of what this client could not have done itself: undoing takes
+    /// the scope of the command it takes back.
+    func mayUndo(_ command: String) throws {
+        if !session.options.boards, Route.isAboutBoards(command) {
+            throw CoreError.boardsNotAllowed
+        }
+        guard let scope = API.Commands.info(named: command)?.scope, !caller.scopes.contains(scope)
+        else { return }
+        throw CoreError.scopeDenied(
+            "undoing \(command) needs the \(scope.rawValue) scope", scope: scope)
+    }
+
     /// Notes an activity the command wrote, for events.
     func wrote(_ activity: ActivityID?) {
         guard let activity else { return }
@@ -155,6 +167,8 @@ final class Call: Sendable {
 struct Route: Sendable {
     let info: API.CommandInfo
     let run: @Sendable (Session, Data, String?) async -> Data
+
+    static func isAboutBoards(_ command: String) -> Bool { command.hasPrefix("boards.") }
 
     static func make<C: APICommand>(
         _: C.Type, _ body: @escaping @Sendable (Call, C.Params) async throws -> C.Result
@@ -171,6 +185,9 @@ struct Route: Sendable {
                         CoreError.scopeDenied(
                             "this client may not use \(info.name)", reason: "command_not_allowed"
                         ).error)
+                }
+                if !session.options.boards, isAboutBoards(info.name) {
+                    return Session.encode(id: id, CoreError.boardsNotAllowed.error)
                 }
                 let (decoded, found) = RequestDecoding.decode(
                     API.RequestEnvelope<C.Params>.self, from: data)
@@ -199,6 +216,9 @@ struct Route: Sendable {
                 // The batch of the activity a read was recorded in (a merged read keeps its own).
                 var readBatch: BatchID?
                 do {
+                    if info.mutates, isAboutBoards(info.name) {
+                        try await call.store.checkBoardAllowance(call.context)
+                    }
                     let result = try await body(call, envelope.params)
                     // A read by an agent or the command line is recorded before it is answered,
                     // or refused.

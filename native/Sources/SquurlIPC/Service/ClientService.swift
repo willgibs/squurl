@@ -338,13 +338,21 @@ public final class ClientService: Sendable {
         return checked ?? .failure(.accessDenied(.notPaired, Messages.notPaired(identity.name)))
     }
 
+    /// Whether the person has agreed to boards for this client.
+    func mayUseBoards(_ id: ClientID) -> Bool {
+        let boards = try? locked { s, _ in
+            s.registry.flatMap { r in r.index(of: id).map { r.clients[$0].boards } }
+        }
+        return (boards ?? nil) ?? false
+    }
+
     static func identity(_ record: StoredClient, state: ClientIdentity.State, origin: String?)
         -> ClientIdentity
     {
         ClientIdentity(
             id: record.id, label: record.label, name: record.name, kind: record.kind,
             scopes: Grants.limit(record.scopes, to: record.kind), state: state,
-            allowedCommands: Grants.allowedCommands(for: record.kind),
+            allowedCommands: Grants.allowedCommands(for: record.kind), boards: record.boards,
             origin: record.kind == .extension ? origin : nil)
     }
 

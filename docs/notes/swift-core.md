@@ -36,6 +36,8 @@
 - `agent` and `cli` clients are rate limited (burst 120, then 10 a second): a loop of more requests meets RATE_LIMITED.
 - A large buffer grown by appending costs memory for good when it happens again and again: each ends in a new block, and macOS keeps up to 64 freed ones above a few MB with all their pages (`MALLOC_LARGE (empty)` in `vmmap`; `leaks` and `heap` show nothing, and `malloc_zone_pressure_relief` does not give them back). Ask for the whole room at once (`Data.reserveRoom(forLine:adding:)`); blocks of one size are used again.
 - A pairing request whose asking connection closes is withdrawn; only the 120 s wait timing out leaves it pending.
+- Only three new pairing requests a minute are let through (`pairing_busy`): a test with more agents sets them up with `clients.create`.
+- A write the core had begun when its client was revoked still commits, while the client hears `revoked`: a test asks whether it is there whole or not at all.
 - `ContractSchemas.swift` in SquurlMCP is a hand copy of contract `$defs`; `Schema.contract(name)` gives `{}` for a missing name.
 - `swift test -c release` does not build (SquurlLinkTests needs DEBUG-only symbols); judge speed from `just bench`.
 - `squurl rpc` is in debug builds only. For timings of single commands: `swift build -c release --package-path native --scratch-path <folder> -Xswiftc -DDEBUG --product squurl`. A library of 50,000 in seconds instead of an hour: `squurl-bench fill` a few thousand, then multiply the rows with SQL; drop the `item_*` triggers first and make them again after, because plain SQLite lacks the `squurl` tokenizer.

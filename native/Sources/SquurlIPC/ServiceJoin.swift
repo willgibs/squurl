@@ -225,7 +225,9 @@ public final class ServiceJoin: SocketAuthenticator, SocketSessionProvider {
             return .refused(
                 SocketRefusal(reason: "library_mismatch", message: Self.libraryMismatch))
         }
-        let identity = Self.identity(client, hello: hello)
+        var identity = Self.identity(client, hello: hello)
+        // The wire's identity does not say it, so it is the registry's, and no when in doubt.
+        identity.boards = service.mayUseBoards(identity.id)
         let core: any SocketSession
         do { core = try await opener.openSession(for: identity) } catch {
             service.log("socket: opening a core session failed: \(error)")
@@ -388,6 +390,13 @@ final class JoinedSession: SocketSession, SocketEventHold {
     private struct Key: Hashable {
         var name: String
         var scopes: [API.Scope]
+        var boards: Bool
+
+        init(_ identity: ClientIdentity) {
+            name = identity.name
+            scopes = identity.scopes
+            boards = identity.boards
+        }
     }
 
     private struct Cores {
@@ -408,7 +417,7 @@ final class JoinedSession: SocketSession, SocketEventHold {
         self.ticket = ticket
         // The first core session carries the events for the connection's whole life.
         events = first.events
-        cores = Mutex(Cores(open: [Key(name: identity.name, scopes: identity.scopes): first]))
+        cores = Mutex(Cores(open: [Key(identity): first]))
     }
 
     /// The registry's state as each event is due, never a directive's flag: a paused client
@@ -495,7 +504,7 @@ final class JoinedSession: SocketSession, SocketEventHold {
 
     /// The core session for the client's name and scopes as the registry has them now.
     private func core(for current: ClientIdentity) async -> (any SocketSession, waited: Bool)? {
-        let key = Key(name: current.name, scopes: current.scopes)
+        let key = Key(current)
         let opener = self.opener
         let found = cores.withLock { c -> (any SocketSession)? in c.open[key] }
         if let found { return (found, false) }

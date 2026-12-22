@@ -362,7 +362,8 @@ struct LibraryOpener: CoreSessionOpener {
         return CoreSocketSession(
             try await library.core.openSession(
                 id: client.id, name: client.name, kind: client.kind, scopes: client.scopes,
-                options: SessionOptions(allowedCommands: client.allowedCommands)))
+                options: SessionOptions(
+                    allowedCommands: client.allowedCommands, boards: client.boards)))
     }
 }
 

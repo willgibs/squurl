@@ -172,6 +172,56 @@ enum ContractSchemas {
             "type": "string",
             "x-id-prefix": "bat"
           },
+          "BoardArrangeOrder": {
+            "description": "place: as they are read where they are now, row by row (column by column for columns). given: the order of nodeIds.",
+            "enum": [
+              "place",
+              "given"
+            ],
+            "type": "string"
+          },
+          "BoardFace": {
+            "description": "The Mac's own typefaces: the system font, New York, SF Mono.",
+            "enum": [
+              "sans",
+              "serif",
+              "mono"
+            ],
+            "type": "string"
+          },
+          "BoardID": {
+            "description": "A board: \"brd_\" and a 26-character ULID.",
+            "pattern": "^brd_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+            "type": "string",
+            "x-id-prefix": "brd"
+          },
+          "BoardLayout": {
+            "description": "Every picture whole and in order. rows: rows of equal height within, all filling one width. columns: the same turned, all columns ending level. grid: equal cells, each picture in the middle of its own.",
+            "enum": [
+              "rows",
+              "columns",
+              "grid"
+            ],
+            "type": "string"
+          },
+          "BoardTextAlign": {
+            "enum": [
+              "left",
+              "center",
+              "right"
+            ],
+            "type": "string"
+          },
+          "BoardTextSize": {
+            "description": "Type size on its line height, in the board's pixels: s 16 on 23, m 24 on 33, l 44 on 50, xl 96 on 100.",
+            "enum": [
+              "s",
+              "m",
+              "l",
+              "xl"
+            ],
+            "type": "string"
+          },
           "ChangeEntity": {
             "enum": [
               "item",
@@ -265,6 +315,12 @@ enum ContractSchemas {
               "original"
             ],
             "type": "string"
+          },
+          "NodeID": {
+            "description": "A thing on a board: \"nod_\" and a 26-character ULID.",
+            "pattern": "^nod_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+            "type": "string",
+            "x-id-prefix": "nod"
           },
           "RGB24": {
             "description": "A color as a 24-bit integer, 0xRRGGBB.",
