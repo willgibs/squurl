@@ -189,6 +189,9 @@ extension Core {
         }
         let shown = Set(nodes.compactMap { $0.item?.itemId })
         let records = try await store.items(Array(shown))
+        guard Self.letters(nodes, records) <= Self.mostLetters else {
+            throw notDrawn(BoardArtistError.tookTooLong)
+        }
         let locator = MediaLocator(store: store)
         var missing: [ItemID] = []
         for record in records where record.originalPath != nil {
@@ -213,6 +216,22 @@ extension Core {
 }
 
 extension Core {
+    /// With more letters than this a board is not begun: WebKit paints about a million in twenty
+    /// seconds, and goes on with one that was given up until it is done.
+    static let mostLetters = 2_000_000
+
+    /// About how many letters there are to paint. Of a note a card shows what it has room for: a letter
+    /// takes some 100 square units, and past 4,000 the card has no more of it.
+    private static func letters(_ nodes: [API.BoardNode], _ records: [ItemRecord]) -> Int {
+        let notes = Dictionary(
+            records.map { ($0.id, min(4000, $0.note?.utf16.count ?? 0)) }, uniquingKeysWith: max)
+        return nodes.reduce(0) { sum, node in
+            if let text = node.text { return sum + text.text.utf16.count }
+            guard let id = node.item?.itemId, let note = notes[id] else { return sum }
+            return sum + min(note, Int(node.w * node.h / 100))
+        }
+    }
+
     /// Does `work`, and gives it up once whoever asked for it may no longer be answered: paused or
     /// refused in the middle. Drawing takes up to half a minute, and longer in line.
     private func whileAllowed<T: Sendable>(_ work: @escaping @Sendable () async throws -> T)

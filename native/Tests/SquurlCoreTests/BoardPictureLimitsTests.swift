@@ -116,6 +116,40 @@ import Testing
         #expect(artist.asked.withLock { $0.isEmpty } && files(h.core).isEmpty)
     }
 
+    /// More words than WebKit paints in any time worth waiting for: refused before anything is drawn.
+    /// A card shows no more of a note than it has room for, so many small cards of a long one do.
+    @Test func moreWordsThanCanBePaintedAreNotBegun() async throws {
+        let h = try Harness()
+        let artist = BoardPictureTests.Artist()
+        h.core.draws(with: artist)
+        let app = try await h.session()
+        let note = try #require(
+            try await app.notes([String(repeating: "word ", count: 2000)]).first)
+        func ask(side: Double) async throws -> Reply {
+            let id = try await board(app)
+            try await app.send(
+                "boards.applyOps",
+                [
+                    "id": id,
+                    "ops": (0..<510).map { n in
+                        [
+                            "op": "add",
+                            "node": [
+                                "x": Double(n) * (side + 20), "y": 0.0, "w": side, "h": side,
+                                "item": ["itemId": note],
+                            ] as [String: Any],
+                        ]
+                    },
+                ])
+            return try await app.send("boards.picture", ["id": id])
+        }
+        #expect(try await ask(side: 200).ok)
+        #expect(artist.asked.withLock { $0.count } == 1)
+        let refused = try await ask(side: 1000)
+        #expect(refused.code == "INTERNAL" && "\(refused.error)".contains("one frame"))
+        #expect(artist.asked.withLock { $0.count } == 1 && files(h.core).isEmpty)
+    }
+
     /// A read that cannot be recorded is refused, never answered; its picture is no one's then.
     @Test func aPictureNobodyIsToldOfDoesNotStay() async throws {
         let h = try Harness()
