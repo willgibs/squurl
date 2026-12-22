@@ -1,7 +1,7 @@
 // When the Inspector is hidden or shown the picture takes or gives its room with the flight's own
 // spring (FocusMorph.setView). Everything else that stands on the stage goes with it: measured
 // where it was, laid out where it is, and drawn on its way between the two. Transforms only.
-import { SPRING_MORPH, springEasing } from "../grid/index.ts";
+import { SPRING_MORPH, springEasing } from "@squurl/tokens";
 
 /** A video over its poster takes the poster's size as well; the rest only move. */
 const MEDIA = "sq-focus-media";
