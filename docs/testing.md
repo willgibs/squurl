@@ -1,6 +1,6 @@
 # Tests
 
-What each suite proves, and when to run it. While you work, run the narrow test for what you changed. Before it lands, run the specs and stories of what you changed; the full browser suites run afterwards ([On GitHub](#on-github)).
+What each suite proves, and when to run it. While you work, run the narrow test for what you changed. Before it lands, run the specs and stories of what you changed; the whole browser suites run on `main` at night ([On GitHub](#on-github)).
 
 ## The everyday ones
 
@@ -37,7 +37,7 @@ The mock can still hide a fault in what the real core sends, so a change that de
 ## What the tests keep to
 
 - Temporary folders only. `just smoke` checks that it left the person's own Squurl and browser folders as it found them.
-- The browser suites show no window. What starts the Mac app (`just smoke`, `just update-test`, `just bench`) can show its window and take the focus. On GitHub's Macs nobody is there to see it.
+- The suites show no window and never take the focus. `just bench window` does, and only a person runs it.
 - A failing test is a fault in the code or in the test. It is never run again until it passes.
 - [`docs/parity.yaml`](parity.yaml) lists what Squurl does and the tests that hold each part. `just parity` fails when one of them is missing.
 
@@ -45,7 +45,7 @@ The mock can still hide a fault in what the real core sends, so a change that de
 
 Every pull request runs what needs no Mac: lint, types, unit tests, the interface's build, `just parity` and the secret scan. If it changes the Swift side or the contract, one of GitHub's Macs runs the Swift tests too, and if it changes native code, the bridge or what the interface asks of the core, `just smoke`. The recipes are the same on a developer's own Mac, and a pass in either place counts.
 
-The interaction tests, the pictures, the site and the extension run on `main` after a landing, over whatever landed since each last passed. Before a release, `just release-check` runs everything on one commit, and all of it must pass.
+On `main` the Swift tests and smoke run again after landings, and the interaction tests, the pictures, the site and the extension each night, over whatever landed since each last passed. Before a release, `just release-check` runs everything on one commit, and all of it must pass.
 
 `scripts/checks.ts` maps files to checks, and `just checks` prints the ones a branch needs. A check that never got a machine has not run, which is not a pass.
 
