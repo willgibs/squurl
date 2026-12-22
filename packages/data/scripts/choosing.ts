@@ -393,9 +393,7 @@ async function sortReally(
       if (current.offer) tally.offers++;
       if (current.offer?.id === home) tally.right++;
       if (current.likely.some((c) => c.id === home)) tally.listed++;
-      await sorting.settle({ collectionId: home }, (id) =>
-        addToCollection(core.client, home, [id]),
-      );
+      await sorting.settle(home, (id) => addToCollection(core.client, home, [id]));
       // A person looks for a moment.
       await new Promise((r) => setTimeout(r, 150));
     }
@@ -552,7 +550,7 @@ async function cost(core: Core): Promise<void> {
       if (!current?.settled) late++;
       const to = filed[i % filed.length] as CollectionID;
       const pressed = performance.now();
-      const done = sorting.settle({ collectionId: to }, (id) => addToCollection(client, to, [id]));
+      const done = sorting.settle(to, (id) => addToCollection(client, to, [id]));
       steps.push(performance.now() - pressed);
       await done;
       await until(

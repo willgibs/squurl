@@ -166,13 +166,10 @@ export {
   sortRows,
 } from "./similar.ts";
 export {
-  leftText,
   type NamedCollection,
   Sorting,
-  type SortingOptions,
   type SortingSave,
   type SortingSnapshot,
-  type SortingStart,
 } from "./sorting.ts";
 export { type AgentClock, markWorking, WORKING_MS } from "./working.ts";
 
