@@ -511,7 +511,8 @@ test("the home's two Chrome panels each have a name", async ({ page }) => {
 
 test("the built home names nothing 1.0 leaves out", () => {
   const html = readFileSync(fileURLToPath(new URL("../dist/index.html", import.meta.url)), "utf8");
-  for (const word of [/\bboards?\b/i, /\brediscover/i, /\bposts?\b/i, /screen[- ]?capture/i]) {
+  // Boards are in 1.0 (docs/adr/0014-boards-in-1-0.md), and the consent panel shown here names them.
+  for (const word of [/\brediscover/i, /\bposts?\b/i, /screen[- ]?capture/i]) {
     expect(html, String(word)).not.toMatch(word);
   }
   expect(html).not.toContain("Nothing leaves");
