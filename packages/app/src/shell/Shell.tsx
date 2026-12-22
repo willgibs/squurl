@@ -1,7 +1,7 @@
 // The app shell: the rail, the floating toolbar, the grid, the selection bar, the focused view
 // and every state around them, wired to the Core API through @squurl/data.
 import type { ActivityID, Collection, Item, ItemID, ItemKind, RGB24, Tag } from "@squurl/api/types";
-import { type CoreClient, CoreError } from "@squurl/core-client";
+import type { CoreClient } from "@squurl/core-client";
 import {
   type AddReport,
   addFiles,
@@ -21,7 +21,6 @@ import {
   PartialChangeError,
   removeFromCollection,
   removeTag,
-  undo,
   unreadColor,
   updateCollection,
   withOptimisticRemoval,
@@ -84,12 +83,11 @@ import { type MenuItemTurn, openInTitle, useMenuBar, viewChecks } from "../menuB
 import { appearanceCommands, windowCommands } from "../palette/builtins.ts";
 import { ShellPalette } from "../palette/index.tsx";
 import { paletteCommands, usePaletteCommands } from "../palette/registry.ts";
-import { PREFERENCES, perLibrary, usePreference } from "../preferences.ts";
+import { PREFERENCES, usePreference } from "../preferences.ts";
 import { type AgentsAtWorkOptions, useAgentsAtWork } from "./AgentsPopover.tsx";
 import { useAnnouncer } from "./Announcer.tsx";
 import { openAddress } from "./address.ts";
 import { useAppearance } from "./appearance.ts";
-import { arrivedWhileClosed, createArrivalRun, seenCounts } from "./arrivals.ts";
 import { CollectionHead, HEAD_ROOM } from "./CollectionHead.tsx";
 import { CollectionLineContent, useCollectionMarks } from "./CollectionMark.tsx";
 import { cardWordsOf, plainHeight } from "./cardWords.tsx";
@@ -121,6 +119,7 @@ import {
   AT_ONCE,
   daysLeft,
   deletedForever,
+  errorText,
   FILE_MISSING_PANEL,
   foundWords,
   missingLabel,
@@ -154,6 +153,7 @@ import {
 import { showItemView } from "./show-item.ts";
 import { onlyFirstReturn, type TrashAsk, TrashQuestion } from "./Trash.tsx";
 import { type UpdateNoteView, updatedToast, updateNote, useUpdateState } from "./updates.ts";
+import { useArrivalNotices } from "./useArrivalNotices.ts";
 import { focusViewWidth, useInspectorPlace } from "./useInspectorPlace.ts";
 import { useLibraryRows } from "./useLibraryRows.ts";
 import { useLibraryView } from "./useLibraryView.ts";
@@ -163,6 +163,7 @@ import { usePictureCaptions } from "./usePictureCaptions.tsx";
 import { useReveal } from "./useReveal.ts";
 import { samplesHost, useRealCounts, useSampleLibrary } from "./useSampleLibrary.ts";
 import { NO_SEARCH, type SearchClockOptions, viewSearch } from "./useSearchConditions.tsx";
+import { useUndoLog } from "./useUndoLog.ts";
 import {
   collectionOf,
   collectionView,
@@ -263,11 +264,6 @@ const CLOCK = (
   </svg>
 );
 
-function message(error: unknown): string {
-  if (error && typeof error === "object" && "message" in error) return String(error.message);
-  return String(error);
-}
-
 const isMeta = (e: KeyboardEvent) => e.metaKey || e.ctrlKey;
 
 const TEXT_FIELD = "input, textarea, [contenteditable='true'], [contenteditable='']";
@@ -276,30 +272,6 @@ const TEXT_FIELD = "input, textarea, [contenteditable='true'], [contenteditable=
 function isTextField(target: EventTarget | null): boolean {
   return !!(target as HTMLElement | null)?.closest?.(TEXT_FIELD);
 }
-
-/** One change this session made, undoable from its toast or with Cmd+Z. */
-interface UndoEntry {
-  /** The client the change was made on (the person's library, or the samples). */
-  client: CoreClient;
-  /** Oldest first; each leaves as it is undone, so trying again sends only the rest. */
-  activityIds: ActivityID[];
-  /** Undone, or on its way: nothing sends it again. */
-  undone: boolean;
-  /** The toast that offers it, closed once it is sent. */
-  toastId?: string;
-  /** Runs once it has been undone, from the toast or by Cmd+Z alike. */
-  onUndone?: (() => void) | undefined;
-}
-
-/**
- * The core will not undo this change however often it is asked (something changed since, or its
- * record is gone). Kept on the log, it would stand before every earlier change.
- */
-const refusedForGood = (e: unknown) =>
-  e instanceof CoreError && (e.code === "CONFLICT" || e.code === "NOT_FOUND");
-
-/** How many of this session's changes Cmd+Z can reach back through. */
-const UNDO_LIMIT = 100;
 
 function placeOf(view: ViewId): "library" | "hidden" | "trash" {
   return view === "trash" ? "trash" : view === "hidden" ? "hidden" : "library";
@@ -578,157 +550,14 @@ export function Shell({
 
   // ------------------------------------------------------------------ toasts
 
-  // Changes made in this session, oldest first, for Cmd+Z. Each is undone once, from its toast
-  // or from the keyboard, whichever comes first; undos run one after another.
-  const undoLog = useRef<UndoEntry[]>([]);
-  // The person's own log, set aside while the samples show (decision 11).
-  const realLog = useRef<UndoEntry[] | null>(null);
-  // One chain per client: an undo in the samples that never answers (they were left while it
-  // ran, and their core ended) never holds up one in the person's library.
-  const undoChains = useRef(new WeakMap<CoreClient, Promise<void>>());
-  // Pictures arriving from a watched folder or the iPhone (round 17, R17-2 c): one quiet toast
-  // per run, after any Undo toast of the person's own (counted here) has gone.
-  const undoShowing = useRef(0);
-  const showArrivals = useRef<(ids: readonly ItemID[]) => void>(() => {});
-  // Called as an arrival toast is shown: the kept counts take what it says (R17-2 d).
-  const arrivalsSaid = useRef<() => void>(() => {});
-  const arrivals = useMemo(
-    () =>
-      createArrivalRun({
-        visible: () => document.visibilityState !== "hidden",
-        waiting: () => undoShowing.current > 0,
-        show: (id, title, onShow, gone) => {
-          // Show acts once (a double click opens the Inbox once) and the toast then goes.
-          let shown = false;
-          toasts.add({
-            id,
-            title,
-            actionProps: {
-              children: "Show",
-              onClick: () => {
-                if (shown) return;
-                shown = true;
-                toasts.close(id);
-                onShow();
-              },
-            },
-            onClose: gone,
-          });
-          arrivalsSaid.current();
-        },
-        open: (ids) => showArrivals.current(ids),
-      }),
-    [toasts],
-  );
-  const runUndo = useRef<(entry: UndoEntry) => void>(() => {});
-  /** A toast whose button undoes `entry`. Arrivals wait until it has gone. */
-  const offerUndo = useCallback(
-    (entry: UndoEntry, title: string, button: string, description?: readonly string[]) => {
-      undoShowing.current++;
-      entry.toastId = toasts.add({
-        title,
-        ...(description ? { description } : {}),
-        actionProps: { children: button, onClick: () => runUndo.current(entry) },
-        onClose: () => {
-          undoShowing.current = Math.max(0, undoShowing.current - 1);
-          arrivals.flush();
-        },
-      });
-    },
-    [toasts, arrivals],
-  );
-  runUndo.current = (entry) => {
-    if (entry.undone) return;
-    entry.undone = true;
-    if (entry.toastId) toasts.close(entry.toastId);
-    const send = async () => {
-      for (let id = entry.activityIds.at(-1); id; id = entry.activityIds.at(-1)) {
-        await undo(entry.client, [id]);
-        entry.activityIds.pop();
-      }
-    };
-    const chain = undoChains.current.get(entry.client) ?? Promise.resolve();
-    undoChains.current.set(
-      entry.client,
-      chain.then(send).then(
-        () => {
-          entry.onUndone?.();
-          announce("Undone");
-        },
-        (e: unknown) => {
-          const title = `Could not undo: ${message(e)}`;
-          if (refusedForGood(e)) {
-            toasts.add({ title });
-            return;
-          }
-          // Still on the log in its own place: Cmd+Z or the toast sends it again.
-          entry.undone = false;
-          offerUndo(entry, title, "Try Again");
-        },
-      ),
-    );
-  };
-  const undoLatest = useCallback(() => {
-    const entry = undoLog.current.findLast((e) => !e.undone);
-    if (entry) runUndo.current(entry);
-  }, []);
-
-  // The client that shows now (the samples' while they are open).
-  const shownClient = useRef<CoreClient>(real);
-  shownClient.current = client;
-  /**
-   * Puts a change on its own client's log: the person's (set aside while the samples show) or the
-   * samples' while they are open. Null for a change of samples already left, which has none.
-   */
-  const record = useCallback(
-    (
-      activityIds: readonly ActivityID[],
-      on: CoreClient,
-      onUndone?: () => void,
-    ): UndoEntry | null => {
-      const log =
-        on === real
-          ? (realLog.current ?? undoLog.current)
-          : on === shownClient.current
-            ? undoLog.current
-            : null;
-      if (!log || activityIds.length === 0) return null;
-      const entry: UndoEntry = {
-        client: on,
-        activityIds: [...activityIds],
-        undone: false,
-        onUndone,
-      };
-      log.push(entry);
-      if (log.length > UNDO_LIMIT) log.splice(0, log.length - UNDO_LIMIT);
-      return entry;
-    },
-    [real],
-  );
-  const toast = useCallback(
-    (
-      title: string,
-      activityIds: readonly ActivityID[] = [],
-      on: CoreClient = client,
-      description?: readonly string[],
-      onUndone?: () => void,
-    ) => {
-      const entry = record(activityIds, on, onUndone);
-      if (entry) offerUndo(entry, title, "Undo", description);
-      else toasts.add({ title, ...(description ? { description } : {}) });
-    },
-    [toasts, offerUndo, record, client],
-  );
-  // An undo made in Settings' activity feed: the person's own change, on the same log, so Cmd+Z
-  // (once Settings is closed) takes it back. No toast: the feed itself shows the result.
-  // Settings, the agents capsule and the collection marks act on the person's library.
-  const recordUndo = useCallback(
-    (activityIds: readonly ActivityID[]) => void record(activityIds, real),
-    [record, real],
-  );
+  const undo = useUndoLog({ toasts, real, shown: client, announce });
+  const { toast } = undo;
+  // Settings, the agents capsule and the collection marks act on the person's own library. What
+  // is undone there is a change too, so Cmd+Z takes it back; they show the result themselves.
+  const recordUndo = undo.record;
   const settingsChanged = useCallback<NonNullable<SettingsProps["onChanged"]>>(
     (activityIds, said) => {
-      if (said) toast(said.title, activityIds, real, undefined, said.onUndone);
+      if (said) toast(said.title, activityIds, { on: real, onUndone: said.onUndone });
       else recordUndo(activityIds);
     },
     [toast, recordUndo, real],
@@ -945,10 +774,10 @@ export function Shell({
         if (e instanceof PartialChangeError) {
           // Part of a large selection went through: say how much, and offer to undo that part.
           const rest = plural(e.requested - e.doneIds.length, "item");
-          toast(`${done(e.doneIds.length)}. ${rest} could not be changed: ${message(e)}`, [
+          toast(`${done(e.doneIds.length)}. ${rest} could not be changed: ${errorText(e)}`, [
             ...e.done.activityIds,
           ]);
-        } else toast(`Could not change ${plural(ids.length, "item")}: ${message(e)}`);
+        } else toast(`Could not change ${plural(ids.length, "item")}: ${errorText(e)}`);
         return false;
       }
     },
@@ -1002,8 +831,8 @@ export function Shell({
         if (e instanceof PartialChangeError) {
           leave(e.doneIds);
           const rest = plural(e.requested - e.doneIds.length, "item");
-          toast(`${deletedForever(e.done.changed)}. ${rest} could not be changed: ${message(e)}`);
-        } else toast(`Could not change ${plural(n, "item")}: ${message(e)}`);
+          toast(`${deletedForever(e.done.changed)}. ${rest} could not be changed: ${errorText(e)}`);
+        } else toast(`Could not change ${plural(n, "item")}: ${errorText(e)}`);
       }
     },
     [client, query, leave, toast],
@@ -1154,7 +983,7 @@ export function Shell({
                 clear();
                 // The records could not be read and nothing left the window: say so, once.
                 const why = unread;
-                if (why && !saidUnread) toast(`Could not drag: ${message(why.error)}`);
+                if (why && !saidUnread) toast(`Could not drag: ${errorText(why.error)}`);
                 if (why) saidUnread = true;
               });
           };
@@ -1223,7 +1052,7 @@ export function Shell({
           fromLinks = await addLinks(client, links, { collectionId });
         fromFiles = withMissing(fromFiles, named?.missing);
       } catch (e) {
-        toast(`Could not add: ${message(e)}`);
+        toast(`Could not add: ${errorText(e)}`);
         return;
       }
       // A duplicate of a save held as missing is asked about again; one found again since the add
@@ -1240,7 +1069,7 @@ export function Shell({
       const yours = samplesOpen.current;
       const t = addedToasts(fromFiles, fromLinks, yours ? null : target, yours);
       if (t?.show) showToast(t.title, t.show, t.description);
-      else if (t) toast(t.title, t.activityIds, real, t.description);
+      else if (t) toast(t.title, t.activityIds, { on: real, description: t.description });
     },
     [real, fileCheck.own, toast, showToast],
   );
@@ -1699,69 +1528,19 @@ export function Shell({
     open: (id) => showFocus(id, focusShown.current ? "go" : "open"),
   });
 
-  // Arrivals: each `inbox.arrived` feeds the run; the page being seen says what waited. When a
-  // library opens, what arrived while Squurl was closed is said once (R17-2 d); the counts kept
-  // for that are written after that look and moved by each arrival.
-  const realLibraryId = useRef<string | undefined>(undefined);
-  if (!samples.session && snap?.info?.id) realLibraryId.current = snap.info.id;
-  const libraryId = realLibraryId.current;
-  const [seen, setSeen] = usePreference(
-    useMemo(() => perLibrary(PREFERENCES.arrivalsSeen, libraryId ?? "none"), [libraryId]),
-  );
-  const seenNow = useRef({ seen, setSeen });
-  seenNow.current = { seen, setSeen };
-  // Each folder's arrivals not yet said by a toast; the kept counts take them when one is shown
-  // (an arrival gathered while hidden, or waiting behind an Undo toast, is not yet seen).
-  const unsaid = useRef<Record<string, number>>({});
-  arrivalsSaid.current = () => {
-    const kept = seenNow.current.seen;
-    const add = unsaid.current;
-    unsaid.current = {};
-    if (!kept || Object.keys(add).length === 0) return;
-    const next = { ...kept };
-    for (const [id, n] of Object.entries(add)) next[id] = (next[id] ?? 0) + n;
-    seenNow.current.seen = next;
-    seenNow.current.setSeen(next);
-  };
-  useEffect(() => {
-    if (!libraryId) return;
-    let live = true;
-    const look = async () => {
-      const r = await real.call("inbox.folders", {}).catch(() => null);
-      if (!r || !live) return;
-      const n = arrivedWhileClosed(r.folders, seenNow.current.seen);
-      // The look's counts hold every arrival so far, said or not.
-      unsaid.current = {};
-      const kept = seenCounts(r.folders);
-      seenNow.current.seen = kept;
-      seenNow.current.setSeen(kept);
-      if (n) arrivals.closed(n);
-    };
-    void look();
-    const off = real.subscribe((e) => {
-      if (e.event !== "inbox.arrived") return;
-      // The event's `count` moves the folder's `added` by as much (both count a file already in
-      // the library), so the kept count moves by it once the toast says it: no read is added
-      // to Settings' own.
-      unsaid.current[e.folderId] = (unsaid.current[e.folderId] ?? 0) + e.count;
-      arrivals.arrived(e);
-    });
-    const seenAgain = () => arrivals.flush();
-    document.addEventListener("visibilitychange", seenAgain);
-    return () => {
-      live = false;
-      off();
-      document.removeEventListener("visibilitychange", seenAgain);
-    };
-  }, [real, libraryId, arrivals]);
+  useArrivalNotices({
+    real,
+    ownId: samples.session ? undefined : snap?.info?.id,
+    toasts,
+    undo,
+    onShow: (ids) => showOwn("inbox", { select: ids }),
+  });
 
   // ----------------------------------------------------------------- keyboard
 
   const state = useRef({ mode, view, selected, focusId });
   state.current = { mode, view, selected, focusId };
 
-  // Show on an arrival toast: the Inbox, with the run's items selected.
-  showArrivals.current = (ids) => showOwn("inbox", { select: ids });
   showAdded.current = (ids) => showOwn("all", { show: ids[0], select: ids });
   // Show in Squurl, from the browser extension (the window has already come forward).
   useEffect(
@@ -1777,21 +1556,9 @@ export function Shell({
       }),
     [realHost, real, showOwn],
   );
-  // The samples opened or left: All at its top, nothing focused or selected, and the log of the
-  // client that shows. The samples' own log goes with them.
+  // The samples opened or left: All at its top, nothing focused, open or selected.
   const [generation, setGeneration] = useState(0);
-  const startAgain = useEffectEvent((open: boolean) => {
-    if (open) {
-      realLog.current = undoLog.current;
-      undoLog.current = [];
-    } else {
-      for (const entry of undoLog.current) {
-        entry.undone = true;
-        if (entry.toastId) toasts.close(entry.toastId);
-      }
-      undoLog.current = realLog.current ?? [];
-      realLog.current = null;
-    }
+  const startAgain = useEffectEvent(() => {
     // Quick Look is the Mac's own panel, opened on the real host; the samples' host cannot close it.
     if (quickLook.current) {
       quickLook.current = false;
@@ -1803,7 +1570,7 @@ export function Shell({
     go({ view: "all", search: NO_SEARCH });
   });
   const { onSwap } = samples;
-  useEffect(() => onSwap((open) => startAgain(open)), [onSwap]);
+  useEffect(() => onSwap(() => startAgain()), [onSwap]);
   // A control that went with the swap (the start's Try, the palette's grid) leaves the focus in
   // the window: on the new grid, unless the rail's foot already took it.
   useEffect(() => {
@@ -1974,7 +1741,7 @@ export function Shell({
       // field that no longer has focus. There is no redo command in the contract yet.
       if (meta && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "z") {
         e.preventDefault();
-        undoLatest();
+        undo.undoLatest();
         return;
       }
       if (state.current.mode !== "library") return;
@@ -2028,7 +1795,7 @@ export function Shell({
     host,
     runAction,
     step,
-    undoLatest,
+    undo,
     startCreate,
     openQuickLook,
     copySelection,
@@ -2267,7 +2034,7 @@ export function Shell({
         takeFocusItem(r.item.id, r.item);
         toast("Renamed", r.activityId ? [r.activityId] : []);
       } catch (e) {
-        toast(`Could not rename: ${message(e)}`);
+        toast(`Could not rename: ${errorText(e)}`);
         throw e;
       }
     },
@@ -2285,7 +2052,7 @@ export function Shell({
           r.activityId ? [r.activityId] : [],
         );
       } catch (e) {
-        toast(`Could not save the note: ${message(e)}`);
+        toast(`Could not save the note: ${errorText(e)}`);
         throw e;
       }
     },
@@ -2320,7 +2087,7 @@ export function Shell({
             const r = await removeTag(client, tag.id, [focusId]);
             toast(`Removed the tag “${cleanTagName(tag)}”`, r.activityIds);
           } catch (e) {
-            toast(`Could not remove the tag “${cleanTagName(tag)}”: ${message(e)}`);
+            toast(`Could not remove the tag “${cleanTagName(tag)}”: ${errorText(e)}`);
             throw e;
           }
         }),
@@ -2412,7 +2179,7 @@ export function Shell({
   if (mode === "collections") {
     overlay = libraryError ? (
       <ErrorState
-        message={message(libraryError)}
+        message={errorText(libraryError)}
         onRetry={retry}
         retrying={relaunching}
         onReveal={showLibrary}
@@ -2431,7 +2198,7 @@ export function Shell({
   } else if (error)
     overlay = (
       <ErrorState
-        message={message(error)}
+        message={errorText(error)}
         onRetry={retry}
         {...(libraryError
           ? { retrying: relaunching, onReveal: showLibrary, copy: offeredCopy }
@@ -2848,8 +2615,8 @@ export function Shell({
             showView: onView,
             setSize,
             add: onAdd,
-            undo: undoLatest,
-            canUndo: () => undoLog.current.some((e) => !e.undone),
+            undo: undo.undoLatest,
+            canUndo: undo.canUndo,
             focusSearch: () => {
               go({ mode: "library" });
               focusSearch();
