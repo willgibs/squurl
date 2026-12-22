@@ -20,30 +20,16 @@ import Synchronization
 /// through too and are told apart by the item's row: a pending item is ingest's own, a deleted
 /// row has nothing to say, and a file older than its thumbnail is the one the previews show.
 final class OriginalsWatcher: Sendable {
-    struct Change: Sendable, Hashable {
-        /// Absolute, as FSEvents gives it (links resolved).
-        var path: String
-        var flags: FSEventStreamEventFlags
-    }
-
-    /// How long FSEvents gathers changes before it hands them over.
-    static let latency: TimeInterval = 0.5
+    typealias Change = FolderEvents.Change
 
     /// Saves this watcher found gone and has not yet seen come back.
     private let gone = Mutex<Set<ItemID>>([])
     private let running = Mutex<Running?>(nil)
-    private let queue = DispatchQueue(label: "com.squurl.core.originals", qos: .utility)
 
-    private struct Running: @unchecked Sendable {
-        let stream: FSEventStreamRef
-        let sink: Unmanaged<Sink>
+    private struct Running {
+        let events: FolderEvents
         let task: Task<Void, Never>
         let continuation: AsyncStream<[Change]>.Continuation
-    }
-
-    private final class Sink: Sendable {
-        let send: @Sendable ([Change]) -> Void
-        init(_ send: @escaping @Sendable ([Change]) -> Void) { self.send = send }
     }
 
     /// Starts watching `folder`; `handle` gets each batch, one at a time, with the folder's
@@ -52,78 +38,33 @@ final class OriginalsWatcher: Sendable {
         _ folder: URL, handle: @escaping @Sendable (_ batch: [Change], _ root: String) async -> Void
     ) {
         guard running.withLock({ $0 == nil }) else { return }
-        let root = Self.resolved(folder.path)
         let (batches, continuation) = AsyncStream.makeStream(of: [Change].self)
+        guard let events = FolderEvents(folder.path, handle: { continuation.yield($0) }) else {
+            continuation.finish()
+            return
+        }
+        let root = events.root
         let task = Task.detached(priority: .utility) {
             for await batch in batches {
                 guard !Task.isCancelled else { return }
                 await handle(batch, root)
             }
         }
-        let sink = Unmanaged.passRetained(Sink { continuation.yield($0) })
-        var context = FSEventStreamContext(
-            version: 0, info: sink.toOpaque(), retain: nil, release: nil, copyDescription: nil)
-        let flags =
-            kFSEventStreamCreateFlagUseCFTypes | kFSEventStreamCreateFlagFileEvents
-            | kFSEventStreamCreateFlagWatchRoot
-        guard
-            let stream = FSEventStreamCreate(
-                nil, Self.callback, &context, [root] as CFArray,
-                FSEventStreamEventId(kFSEventStreamEventIdSinceNow), Self.latency,
-                FSEventStreamCreateFlags(flags))
-        else {
-            sink.release()
-            continuation.finish()
-            return
-        }
-        FSEventStreamSetDispatchQueue(stream, queue)
-        guard FSEventStreamStart(stream) else {
-            FSEventStreamInvalidate(stream)
-            FSEventStreamRelease(stream)
-            sink.release()
-            continuation.finish()
-            return
-        }
-        running.withLock {
-            $0 = Running(stream: stream, sink: sink, task: task, continuation: continuation)
-        }
+        running.withLock { $0 = Running(events: events, task: task, continuation: continuation) }
     }
 
     /// Stops watching; returns once no batch is being handled. A batch in hand stops between
     /// saves.
     func stop() async {
-        guard
-            let r = running.withLock({ r -> Running? in
-                defer { r = nil }
-                return r
-            })
-        else { return }
-        FSEventStreamStop(r.stream)
-        FSEventStreamInvalidate(r.stream)
-        FSEventStreamRelease(r.stream)
-        // After any callback already on the queue.
-        queue.async { r.sink.release() }
-        r.continuation.finish()
-        r.task.cancel()
-        await r.task.value
-    }
-
-    private static let callback: FSEventStreamCallback = { _, info, count, paths, flags, _ in
-        guard let info else { return }
-        let sink = Unmanaged<Sink>.fromOpaque(info).takeUnretainedValue()
-        let names = Unmanaged<NSArray>.fromOpaque(paths).takeUnretainedValue() as? [String] ?? []
-        var changes: [Change] = []
-        for index in 0..<min(count, names.count) {
-            changes.append(Change(path: names[index], flags: flags[index]))
+        let stopped = running.withLock { running in
+            defer { running = nil }
+            return running
         }
-        if !changes.isEmpty { sink.send(changes) }
-    }
-
-    /// The path with every link resolved, as FSEvents reports it (`/private/var`, not `/var`).
-    static func resolved(_ path: String) -> String {
-        guard let real = realpath(path, nil) else { return path }
-        defer { free(real) }
-        return String(cString: real)
+        guard let stopped else { return }
+        stopped.events.stop()
+        stopped.continuation.finish()
+        stopped.task.cancel()
+        await stopped.task.value
     }
 
     // MARK: What a batch names
@@ -135,35 +76,19 @@ final class OriginalsWatcher: Sendable {
         case everything
     }
 
-    private static func has(_ flags: FSEventStreamEventFlags, _ flag: Int) -> Bool {
-        flags & FSEventStreamEventFlags(flag) != 0
-    }
-
     static func named(_ batch: [Change], root: String) -> Named {
-        let rescan = [
-            kFSEventStreamEventFlagMustScanSubDirs, kFSEventStreamEventFlagUserDropped,
-            kFSEventStreamEventFlagKernelDropped, kFSEventStreamEventFlagRootChanged,
-            kFSEventStreamEventFlagUnmount,
-        ]
-        // Names and contents; a change only to extended attributes, owner or Finder info is
-        // the same file.
-        let content = [
-            kFSEventStreamEventFlagItemCreated, kFSEventStreamEventFlagItemRemoved,
-            kFSEventStreamEventFlagItemRenamed, kFSEventStreamEventFlagItemModified,
-            kFSEventStreamEventFlagItemCloned,
-        ]
         var ids: [ItemID] = []
         var seen = Set<ItemID>()
         var folders: [String] = []
         for change in batch {
-            if rescan.contains(where: { has(change.flags, $0) }) { return .everything }
-            guard content.contains(where: { has(change.flags, $0) }) else { continue }
+            if change.losesTrack { return .everything }
+            guard change.changesContent else { continue }
             guard change.path.hasPrefix(root + "/") else {
                 // The folder itself, or a path outside it: look at everything.
                 return .everything
             }
             let relative = "originals/" + change.path.dropFirst(root.count + 1)
-            if has(change.flags, kFSEventStreamEventFlagItemIsDir) {
+            if change.has(kFSEventStreamEventFlagItemIsDir) {
                 if !folders.contains(relative) { folders.append(relative) }
             } else if let id = LibraryStore.itemID(ofOriginal: relative),
                 seen.insert(id).inserted

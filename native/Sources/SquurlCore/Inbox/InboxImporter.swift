@@ -22,8 +22,9 @@ public struct InboxClient: Sendable, Hashable {
 }
 
 /// Imports spool entries into the open library (`docs/protocols/inbox-spool.md`, "Importing").
-/// It scans at `start()`, when `new/` changes (a kqueue watch, no AppKit) and every minute,
-/// running at most `concurrency` entries at once. Each entry runs as its source's client in its
+/// It scans at `start()` and when `new/` changes (a kqueue watch, no AppKit: an entry arrives whole,
+/// renamed in), and again in a minute only while something is left to do; once a day it clears
+/// away what is too old. It runs at most `concurrency` entries at once. Each entry runs as its source's client in its
 /// own session, allowed only the entry's command and only files inside the entry's folder.
 /// `Core.stop()` stops it; an entry interrupted by a stop stays in `processing/` and runs again
 /// at the next start (adds de-duplicate by content and upserts by external id).
@@ -31,6 +32,7 @@ public final class InboxImporter: Sendable {
     public struct Configuration: Sendable {
         /// Entries imported at once.
         public var concurrency = 2
+        /// How long until the next scan while an entry is left, or `new/` cannot be watched.
         public var rescanInterval: Duration = .seconds(60)
         /// Waits before running an entry again after LIBRARY_LOCKED (the last repeats).
         public var retryDelays: [TimeInterval] = [60, 120, 300, 600]
@@ -63,7 +65,8 @@ public final class InboxImporter: Sendable {
         /// Entries for a newer Squurl, left in `new/` and reported once.
         var deferred = Set<String>()
         var loop: Task<Void, Never>?
-        var ticker: Task<Void, Never>?
+        /// The next scan, when nothing arrives before it.
+        var next: Task<Void, Never>?
         var watcher: (any DispatchSourceFileSystemObject)?
         /// The `new/` folder the watcher listens to (device, inode): when `new/` is removed and
         /// made again, the next scan moves the watch to the new folder.
@@ -104,23 +107,15 @@ public final class InboxImporter: Sendable {
         }
         guard begin else { return }
         let token = core.services.add { [weak self] in await self?.stop() }
-        let interval = configuration.rescanInterval
         let loop = Task { [weak self] in
             for await _ in stream {
                 guard let self else { return }
                 await self.scan()
             }
         }
-        let ticker = Task {
-            while !Task.isCancelled {
-                try? await Task.sleep(for: interval)
-                kick.yield()
-            }
-        }
         state.withLock { state in
             state.service = token
             state.loop = loop
-            state.ticker = ticker
         }
         rearmWatch()
         kick.yield()
@@ -129,14 +124,14 @@ public final class InboxImporter: Sendable {
     /// Stops scanning and waits for the scan in progress. Entries not yet claimed stay in
     /// `new/`; one whose command had not been sent stays in `processing/`.
     public func stop() async {
-        let (loop, ticker, watcher, kick, service) = state.withLock { state in
+        let (loop, next, watcher, kick, service) = state.withLock { state in
             state.stopped = true
-            defer { (state.loop, state.ticker, state.watcher, state.kick) = (nil, nil, nil, nil) }
-            return (state.loop, state.ticker, state.watcher, state.kick, state.service)
+            defer { (state.loop, state.next, state.watcher, state.kick) = (nil, nil, nil, nil) }
+            return (state.loop, state.next, state.watcher, state.kick, state.service)
         }
         if let service { core.services.remove(service) }
         kick?.finish()
-        ticker?.cancel()
+        next?.cancel()
         watcher?.cancel()
         await loop?.value
         // A scan started by a caller rather than the loop.
@@ -147,7 +142,7 @@ public final class InboxImporter: Sendable {
     deinit {
         state.withLock { state in
             state.kick?.finish()
-            state.ticker?.cancel()
+            state.next?.cancel()
             state.watcher?.cancel()
         }
     }
@@ -160,7 +155,7 @@ public final class InboxImporter: Sendable {
 
     /// Watches `new/` with kqueue (an entry renamed in is a write to the folder), or moves the
     /// watch when `new/` is no longer the folder being watched (it was removed and made again).
-    /// Without a watch, the rescan every `rescanInterval` still finds everything.
+    /// Without a watch, a scan every `rescanInterval` still finds everything.
     private func rearmWatch() {
         guard configuration.watch else { return }
         let path = spool.root.appending(path: "new").path
@@ -209,6 +204,40 @@ public final class InboxImporter: Sendable {
         await gate.acquire()
         defer { gate.release() }
         guard !isStopped else { return }
+        await pass()
+        let wait = untilNextScan()
+        state.withLock { state in
+            state.next?.cancel()
+            state.next = nil
+            guard let kick = state.kick, !state.stopped else { return }
+            state.next = Task {
+                try? await Task.sleep(for: wait)
+                if !Task.isCancelled { kick.yield() }
+            }
+        }
+    }
+
+    /// Failed entries and half-written ones are kept for days, and cleared away when it is time.
+    private static let housekeeping: Duration = .seconds(86_400)
+
+    /// How long until a scan is due that no arrival asks for: when an entry the library could not
+    /// take may be tried again; soon while any other is left where it was, or arrivals go unseen;
+    /// else a day.
+    private func untilNextScan() -> Duration {
+        let (retries, deferred, watching) = state.withLock {
+            ($0.retries, $0.deferred, $0.watcher != nil)
+        }
+        guard watching, let waiting = try? spool.waiting(),
+            let unfinished = try? spool.inProcessing(),
+            waiting.allSatisfy(deferred.contains), unfinished.allSatisfy({ retries[$0] != nil })
+        else { return configuration.rescanInterval }
+        guard let next = unfinished.compactMap({ retries[$0]?.next }).min() else {
+            return Self.housekeeping
+        }
+        return .seconds(max(1, next.timeIntervalSince(configuration.now())))
+    }
+
+    private func pass() async {
         do { try spool.cleanUp() } catch { log("inbox: clean-up failed: \(error)") }
         // After the clean-up, which makes `new/` again if it was removed.
         rearmWatch()
