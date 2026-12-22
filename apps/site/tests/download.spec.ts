@@ -196,18 +196,73 @@ test("released: the button, its facts, Terminal with Copy, and Add to Chrome", a
   await expect(chrome).toContainText("Free · needs Squurl on this Mac");
 });
 
-test("the home says under both its buttons that Squurl is not out, until it is", async ({
+// What the home offers follows the release: until there is one, the thing that works is to try it.
+const NEEDS = "Free, for Macs with Apple silicon and macOS 26 or later.";
+const LIVE = "The app above is live, with a sample library in it.";
+/** What a person sees to press or to read on in a part of the page, in order, and how it looks. */
+const offers = (page: Page, part: string) =>
+  page
+    .locator(`${part} :is(a, button):visible`)
+    .evaluateAll((els) => els.map((e) => [e.textContent, /\bink\b/.test(e.className)]));
+const saysUnder = async (page: Page, part: string) =>
+  // biome-ignore lint/performance/useDomNodeTextContent: what shows, without what is said elsewhere
+  (await page.locator(`${part} .note`).innerText()).replace(/\s+/g, " ").trim();
+
+test("without a release the home offers the live app, and says once that Squurl is not out", async ({
   page,
 }) => {
-  const needs = "Free, for Macs with Apple silicon and macOS 26 or later.";
-  const live = "The app above is live, with a sample library in it.";
-  const notes = main(page).locator(".hero .note, .end .note");
   await page.goto("/");
-  await expect(notes).toHaveText([`Not out yet. ${needs} ${live}`, `Not out yet. ${needs}`]);
+  expect(await offers(page, ".hero .acts")).toEqual([
+    ["Try It Here", true],
+    ["Not out yet", false],
+  ]);
+  await expect(page.getByRole("link", { name: "Not out yet" })).toHaveAttribute(
+    "href",
+    "/download",
+  );
+  expect(await saysUnder(page, ".hero")).toBe(`${NEEDS} ${LIVE}`);
+  expect(await offers(page, ".end .acts")).toEqual([["Try It Here", true]]);
+  expect(await saysUnder(page, ".end")).toBe(`Not out yet. ${NEEDS}`);
+  await expect(page.getByText("Download for Mac")).toHaveCount(0);
+  // Nor does any page's bar promise more: Download is a way on like the others.
+  for (const route of ["/", "/privacy", "/download", "/changes"]) {
+    await page.goto(route);
+    expect((await offers(page, "header nav")).at(-1), route).toEqual(["Download", false]);
+  }
+});
+
+test("on a phone, which has no such link, the first screen's small line says it", async ({
+  browser,
+}) => {
+  const { defaultBrowserType: _, ...phone } = devices["iPhone 13"];
+  for (const javaScriptEnabled of [true, false]) {
+    const context = await browser.newContext({ ...phone, javaScriptEnabled });
+    const page = await context.newPage();
+    await page.goto("/");
+    expect(await saysUnder(page, ".hero")).toBe(`Not out yet. ${NEEDS}`);
+    await expect(page.getByRole("link", { name: "Not out yet" })).toHaveCount(0);
+    await page.goto(`${FIXTURE}/`);
+    expect(await saysUnder(page, ".hero")).toBe(NEEDS);
+    await context.close();
+  }
+});
+
+test("with a release the home offers the download", async ({ page }) => {
   await page.goto(`${FIXTURE}/`);
-  await expect(notes).toHaveText([`${needs} ${live}`, needs]);
-  for (const button of await main(page).getByRole("link", { name: "Download for Mac" }).all())
+  expect(await offers(page, ".hero .acts")).toEqual([
+    ["Download for Mac", true],
+    ["Try It Here", false],
+  ]);
+  expect(await saysUnder(page, ".hero")).toBe(`${NEEDS} ${LIVE}`);
+  expect(await offers(page, ".end .acts")).toEqual([["Download for Mac", true]]);
+  expect(await saysUnder(page, ".end")).toBe(NEEDS);
+  await expect(page.locator("main")).not.toContainText("Not out yet");
+  for (const button of await page.getByRole("link", { name: "Download for Mac" }).all())
     await expect(button).toHaveAttribute("href", "/download");
+  for (const route of ["/", "/privacy", "/changes"]) {
+    await page.goto(`${FIXTURE}${route}`);
+    expect((await offers(page, "header nav")).at(-1), route).toEqual(["Download", true]);
+  }
 });
 
 test("on a touch screen the released page offers to send itself to a Mac", async ({ browser }) => {

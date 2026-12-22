@@ -22,7 +22,7 @@ The system font, as in the app. A page has one headline, 54/60; section headings
 
 ## 4. Controls
 
-One ink button, Download for Mac. On a phone, and on any touch screen, it is Send This Page to Your Mac, because the download is of no use there. Everything else is quiet: links have no underline in the bar and the footer and darken on hover. A control that needs the script is not there without it. The keyboard's focus ring is Ember, and it is always seen.
+One ink button, Download for Mac. On a phone, and on any touch screen, it is Send This Page to Your Mac, because the download is of no use there. Until there is a release nothing offers one: Try It Here is the ink button, a quiet link beside it says Not out yet, and Download in the bar is a word like the others. With a release the page turns back by itself. Everything else is quiet: links have no underline in the bar and the footer and darken on hover. A control that needs the script is not there without it. The keyboard's focus ring is Ember, and it is always seen.
 
 ## 5. The app on the page
 
@@ -55,7 +55,7 @@ Every page follows the visitor's setting; there is no switch. The night is drawn
 
 ## 9. Words
 
-[`words.md`](words.md) covers them. They live in `apps/site/src/content`. The site says only what the app does, and while there is no release it says that under each button that offers one.
+[`words.md`](words.md) covers them. They live in `apps/site/src/content`. The site says only what the app does. While there is no release it says so once in the first screen and once at the end.
 
 ## 10. Never
 

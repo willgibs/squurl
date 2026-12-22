@@ -67,10 +67,11 @@ follow($("follow"), document.querySelector(".stage") as Element);
 if (matchMedia(LIVE_QUERY).matches) {
   const live = $("live");
   whenIdle(() => runLive(live));
-  $("try").addEventListener("click", () => {
-    live.scrollIntoView({ block: "center", behavior: quiet ? "auto" : "smooth" });
-    live.querySelector<HTMLElement>(".take")?.click();
-  });
+  for (const button of document.querySelectorAll<HTMLElement>("[data-try]"))
+    button.addEventListener("click", () => {
+      live.scrollIntoView({ block: "center", behavior: quiet ? "auto" : "smooth" });
+      live.querySelector<HTMLElement>(".take")?.click();
+    });
 }
 runFinder($("find"));
 runSteps($("steps"));

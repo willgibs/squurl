@@ -4,6 +4,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 import {
+  type Browser,
   type BrowserContext,
   devices,
   expect,
@@ -12,6 +13,8 @@ import {
   test,
 } from "@playwright/test";
 import { demoFrame, stillHand, tabKey, yours } from "./live.ts";
+import { fixturePort } from "./port.ts";
+import { seen } from "./seen.ts";
 
 const ROUTES = ["/", "/privacy", "/agents", "/iphone", "/guides", "/download", "/changes"] as const;
 const SECTIONS = [
@@ -67,7 +70,7 @@ test("content is real HTML and reads with JavaScript off", async ({ browser, bas
   await expect(page.locator("#live .still")).toBeVisible();
   // Every picture has its place, and what needs the script is not offered.
   await expect(page.locator("#grid img").first()).toBeVisible();
-  await expect(page.getByRole("button", { name: "Try It Here" })).toBeHidden();
+  await expect(page.getByRole("button", { name: "Try It Here" })).toHaveCount(0);
   await page.waitForTimeout(1500);
   await expect(page.locator("iframe")).toHaveCount(0);
   expect(urls.filter(isDemo)).toEqual([]);
@@ -348,6 +351,32 @@ test("every page follows the visitor's appearance, without a script", async ({ b
   await context.close();
 });
 
+test("with Reduce Transparency nothing on the page can be seen through", async ({
+  page,
+  browserName,
+}) => {
+  test.skip(browserName !== "chromium", "WebKit has no such setting for a page");
+  await page.goto("/");
+  /** How much of each pane covers what lies behind it: the page's own, and the app's in its parts. */
+  const panes = ".follow, .card, .sheet, .menu, .part .sq-glass:not(.card *)";
+  const covers = () =>
+    page.locator(panes).evaluateAll((els) =>
+      els.map((e) => {
+        const color = getComputedStyle(e).backgroundColor;
+        return [e.className, Number(/^rgba\(.*, ([\d.]+)\)$/.exec(color)?.[1] ?? 1)] as const;
+      }),
+    );
+  for (const scheme of ["light", "dark"] as const) {
+    await seen(page, scheme);
+    expect((await covers()).filter(([, much]) => much < 0.9).length, scheme).toBeGreaterThan(5);
+    await seen(page, scheme, "reduce");
+    expect(
+      (await covers()).filter(([, much]) => much < 1),
+      scheme,
+    ).toEqual([]);
+  }
+});
+
 for (const [width, frame] of [
   [1800, 1260],
   [1440, 1260],
@@ -476,7 +505,10 @@ test.describe("the live app, handed over and back", () => {
 
     // Into the window by keyboard: Tab reaches it, Return hands it over.
     const tryIt = page.getByRole("button", { name: "Try It Here" });
-    await tryIt.focus();
+    const [first, last] = [tryIt.first(), tryIt.last()];
+    // Between the first of them and the app stands one link, about the release.
+    await first.focus();
+    await page.keyboard.press(tabKey(browserName));
     await page.keyboard.press(tabKey(browserName));
     await expect(page.locator("#live .take")).toBeFocused();
     await page.keyboard.press("Enter");
@@ -488,9 +520,19 @@ test.describe("the live app, handed over and back", () => {
     await expect(yours(page)).toHaveCount(0);
     await expect(page.locator("#live .take")).toBeFocused();
 
-    await tryIt.click();
+    await first.click();
     await expect(yours(page)).toHaveCount(1);
     await expect.poll(inside).toBe(true);
+    await page.keyboard.press("Escape");
+    await expect(yours(page)).toHaveCount(0);
+
+    // From the page's end it brings the app back into view as well.
+    await last.scrollIntoViewIfNeeded();
+    await expect(page.locator("#live")).not.toBeInViewport();
+    await last.click();
+    await expect(yours(page)).toHaveCount(1);
+    await expect.poll(inside).toBe(true);
+    await expect(page.locator("#live")).toBeInViewport({ ratio: 0.95 });
   });
 
   test("the app is inert until handed over; Escape closes what is open first; the pointer leaving returns the keys", async ({
@@ -727,27 +769,52 @@ async function everyPicture(page: Page): Promise<void> {
 
 // Screenshot baselines of the home page (macOS only, like the app's snapshots). The live demo is
 // blocked so the still stays, and flat tones stand in for the still and the sample pictures.
-for (const width of [1440, 1024, 768, 390]) {
-  for (const scheme of ["light", "dark"] as const) {
+const pictures = async (
+  browser: Browser,
+  name: string,
+  { url = "/", width, scheme, fullPage = true }: Shot,
+) => {
+  const context = await browser.newContext({
+    viewport: { width, height: fullPage ? 900 : 1260 },
+    colorScheme: scheme,
+    reducedMotion: "reduce",
+  });
+  const page = await context.newPage();
+  await seen(page, scheme);
+  await page.route(/\/demo(\?|$)/, (r) => r.abort());
+  await page.route(/\/(samples\/(grid|small)|still)\//, (r) =>
+    r.fulfill({
+      contentType: "image/svg+xml",
+      body: `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="800"><rect width="640" height="800" fill="#b5afa6"/></svg>`,
+    }),
+  );
+  await page.goto(url);
+  await everyPicture(page);
+  await expect(page).toHaveScreenshot(`${name}.png`, { fullPage });
+  await context.close();
+};
+interface Shot {
+  url?: string;
+  width: number;
+  scheme: "light" | "dark";
+  fullPage?: boolean;
+}
+
+for (const scheme of ["light", "dark"] as const) {
+  for (const width of [1440, 1024, 768, 390]) {
     test(`home page at ${width}, ${scheme}`, async ({ browser, browserName }) => {
       test.skip(process.platform !== "darwin" || browserName !== "chromium", "macOS Chromium only");
-      const context = await browser.newContext({
-        viewport: { width, height: 900 },
-        colorScheme: scheme,
-        reducedMotion: "reduce",
-      });
-      const page = await context.newPage();
-      await page.route(/\/demo(\?|$)/, (r) => r.abort());
-      await page.route(/\/(samples\/(grid|small)|still)\//, (r) =>
-        r.fulfill({
-          contentType: "image/svg+xml",
-          body: `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="800"><rect width="640" height="800" fill="#b5afa6"/></svg>`,
-        }),
-      );
-      await page.goto("/");
-      await everyPicture(page);
-      await expect(page).toHaveScreenshot(`home-${width}-${scheme}.png`, { fullPage: true });
-      await context.close();
+      await pictures(browser, `home-${width}-${scheme}`, { width, scheme });
     });
   }
+  test(`home page's first screen with a release, ${scheme}`, async ({ browser, browserName }) => {
+    test.skip(process.platform !== "darwin" || browserName !== "chromium", "macOS Chromium only");
+    const url = `http://127.0.0.1:${fixturePort()}/`;
+    await pictures(browser, `home-released-1440-${scheme}`, {
+      url,
+      width: 1440,
+      scheme,
+      fullPage: false,
+    });
+  });
 }

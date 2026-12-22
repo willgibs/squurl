@@ -2,8 +2,7 @@
 // every picture, name and count, comes from the app and its sample library (build/parts).
 import type { CSSProperties, ReactElement, ReactNode } from "react";
 import type { Parts, Picture } from "../build/parts/parts.tsx";
-import type { Release } from "../build/release.ts";
-import { Layout, Ways } from "./chrome.tsx";
+import { Layout, released, Ways } from "./chrome.tsx";
 import { AppIcon, DownloadGlyph, Pointer } from "./icons.tsx";
 import samples from "./samples.json" with { type: "json" };
 
@@ -12,11 +11,6 @@ export const HEADLINE = "Keep what catches your eye.";
 export const NEEDS = "Free, for Macs with Apple silicon and macOS 26 or later.";
 /** So many answers of one search fill the sheet beside it at any width, and no more are named. */
 const SHOWN = 14;
-
-/** Under each of the home's buttons; while there is nothing to download it says that first. */
-function Terms({ release }: { release: Release | null }): string {
-  return release ? NEEDS : `Not out yet. ${NEEDS}`;
-}
 
 /** The home's button leads to the download page; the download page's to the disk image. */
 export function DownloadButton({ href = "/download" }: { href?: string }): ReactElement {
@@ -33,6 +27,15 @@ export function SendButton(): ReactElement {
   return (
     <button className="ink for-touch" type="button" data-share>
       Send This Page to Your Mac
+    </button>
+  );
+}
+
+/** Brings the live app into view and hands it over. */
+function TryButton({ kind }: { kind: "ink" | "plain" }): ReactElement {
+  return (
+    <button className={`${kind} for-mac scripted`} type="button" data-try>
+      Try It Here
     </button>
   );
 }
@@ -96,7 +99,7 @@ function Ground({
   );
 }
 
-function Hero({ release }: { release: Release | null }): ReactElement {
+function Hero(): ReactElement {
   const still = (name: string) => `/still/${name}.webp 1x, /still/${name}-2x.webp 2x`;
   return (
     <section className="hero">
@@ -106,10 +109,19 @@ function Hero({ release }: { release: Release | null }): ReactElement {
         likeness.
       </p>
       <p className="acts">
-        <DownloadButton />
-        <button className="plain for-mac scripted" type="button" id="try">
-          Try It Here
-        </button>
+        {released() ? (
+          <>
+            <DownloadButton />
+            <TryButton kind="plain" />
+          </>
+        ) : (
+          <>
+            <TryButton kind="ink" />
+            <a className="quiet for-mac" href="/download">
+              Not out yet
+            </a>
+          </>
+        )}
         <SendButton />
       </p>
       <div className="stage">
@@ -144,7 +156,9 @@ function Hero({ release }: { release: Release | null }): ReactElement {
         </div>
       </div>
       <p className="note">
-        <Terms release={release} />
+        {/* Where there is room, the link beside the button has said it. */}
+        {released() ? null : <span className="on-touch">Not out yet. </span>}
+        {NEEDS}
         <span className="for-mac scripted">
           {" "}
           The app above is live, with a sample library in it.
@@ -564,17 +578,18 @@ function Asked(): ReactElement {
   );
 }
 
-function End({ parts, release }: { parts: Parts; release: Release | null }): ReactElement {
+function End({ parts }: { parts: Parts }): ReactElement {
   return (
     <section className="end">
       <AppIcon size={88} />
       <h2 className="heading">Start with one picture.</h2>
       <p className="acts">
-        <DownloadButton />
+        {released() ? <DownloadButton /> : <TryButton kind="ink" />}
         <SendButton />
       </p>
       <p className="note">
-        <Terms release={release} />
+        {released() ? null : "Not out yet. "}
+        {NEEDS}
       </p>
       <div className="rise" id="rise" aria-hidden="true">
         {parts.rise.map(({ step, pictures }) => (
@@ -589,7 +604,7 @@ function End({ parts, release }: { parts: Parts; release: Release | null }): Rea
   );
 }
 
-export function Home({ parts, release }: { parts: Parts; release: Release | null }): ReactElement {
+export function Home({ parts }: { parts: Parts }): ReactElement {
   return (
     <>
       <div className="follow" id="follow" inert>
@@ -599,14 +614,14 @@ export function Home({ parts, release }: { parts: Parts; release: Release | null
         home="#top"
         note="The pictures are a sample library made for Squurl. The brands in them are invented."
       >
-        <Hero release={release} />
+        <Hero />
         <Find parts={parts} />
         <Steps parts={parts} />
         <Boards parts={parts} />
         <Agents parts={parts} />
         <Yours />
         <Asked />
-        <End parts={parts} release={release} />
+        <End parts={parts} />
       </Layout>
     </>
   );
