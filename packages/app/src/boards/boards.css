@@ -304,7 +304,8 @@
 }
 .sq-board-add {
   right: 12px;
-  animation: sq-fade-in var(--sq-dur-image-fade) var(--sq-ease-standard) both;
+  /* Not held once it has ended: it would stand in for the fade with the others. */
+  animation: sq-fade-in var(--sq-dur-image-fade) var(--sq-ease-standard) backwards;
 }
 /* What floats over the board keeps to the part the panel leaves. */
 .sq-board-page[data-library] :is(.sq-board-zoom, .sq-board-bar, .sq-board-empty) {
