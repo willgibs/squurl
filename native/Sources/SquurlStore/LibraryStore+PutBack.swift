@@ -3,12 +3,18 @@ import Foundation
 import GRDB
 import SquurlModels
 
-/// What happened when an add matched, by its contents, a save whose original is gone.
+/// What happened when an add matched, by its contents, a save whose original no longer holds
+/// them.
 public enum PutBack: Sendable, Hashable {
-    /// The incoming bytes are the save's original again, at its `original_path`.
+    /// It was gone: the incoming bytes are the save's original again, at its `original_path`.
     case restored
-    /// The copy failed and nothing changed; the line is for the host's log (the store has no
-    /// logger). It names the save and the error, never a path.
+    /// It was edited or replaced outside Squurl. It is left as it is, its row says what it holds
+    /// now, and the incoming bytes are a save of their own. Its previews may still show the
+    /// earlier bytes, so the host makes them again.
+    case replaced
+    /// It could not be read, or was gone and could not be put back, and nothing changed: the add
+    /// failed. The line is for the host's log (the store has no logger). It names the save and
+    /// the error, never a path.
     case failed(String)
 }
 
@@ -17,6 +23,48 @@ extension LibraryStore {
     enum PutBackSource: Sendable {
         case data(Data)
         case file(SourceFile)
+    }
+
+    /// The save that already holds an add's bytes, and what became of an original that no longer
+    /// did.
+    struct ContentMatch: Sendable {
+        var save: AddItemResult?
+        var putBack: (id: ItemID, result: PutBack)?
+    }
+
+    /// What an add fails with when a save names its bytes but does not hold them (`failed`).
+    static let notHeld = StoreError.invalid(
+        "the library’s own copy cannot be read or put back")
+
+    /// Looks for an add's bytes in the library. A row's SHA-256 says what its original held when
+    /// Squurl last read it, and the file is the person's to edit, so it is read again before an
+    /// add is told that it is already here: one that is gone is put back, and one that holds
+    /// other bytes is no match.
+    func match(_ digest: String, from source: PutBackSource) async throws -> ContentMatch {
+        var last: AddItemResult?
+        // Again when the original or its item came or went in between; not for ever.
+        for _ in 0..<3 {
+            guard let save = try await duplicate(ofSHA256: digest) else { return ContentMatch() }
+            let id = save.itemID
+            switch try await readOriginal(id) {
+            case .holds(digest): return ContentMatch(save: save)
+            case .holds: return ContentMatch(putBack: (id, .replaced))
+            case .missing:
+                if let result = await putBack(id, digest: digest, from: source) {
+                    return ContentMatch(save: save, putBack: (id, result))
+                }
+                last = save
+            case .unreadable:
+                let line = "The original of \(id.rawValue) cannot be read."
+                return ContentMatch(save: save, putBack: (id, .failed(line)))
+            case nil: last = save
+            }
+        }
+        return ContentMatch(
+            save: last,
+            putBack: last.map {
+                ($0.itemID, .failed("The original of \($0.itemID.rawValue) kept changing."))
+            })
     }
 
     /// When `id` (matched by `digest`) is a save of kind image, gif, video or file whose

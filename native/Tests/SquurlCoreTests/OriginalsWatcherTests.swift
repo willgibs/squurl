@@ -150,6 +150,64 @@ import Testing
         await h.core.stop()
     }
 
+    /// Once replaced, the save answers for the bytes it has now: they are a duplicate of it, and
+    /// the picture it was saved with is one the library no longer has.
+    @Test func aReplacedOriginalAnswersForItsNewBytesOnly() async throws {
+        let h = try Harness()
+        try await h.core.start()
+        let app = try await h.session()
+        let heard = Self.listen(app)
+        let first = Pictures.png(width: 64, height: 48)
+        let second = Pictures.png(width: 120, height: 30, bands: [(0x388E3C, 1)])
+        let ids = try await Self.add([first], h, app)
+        let id = try #require(ids.first)
+        let file = try await Self.original(id, h)
+        let other = h.dir.url.appending(path: "other.png")
+        try second.write(to: other)
+        let from = heard.count()
+        _ = try FileManager.default.replaceItemAt(file, withItemAt: other)
+        #expect(await Self.named([id], in: heard, after: from, variant: "thumbnail"))
+        #expect(await h.core.waitUntilIngestIdle(timeout: .seconds(60)))
+
+        func outcome(_ picture: Data) async throws -> [String: Any] {
+            let input = [
+                "kind": "data", "mime": "image/png", "base64": picture.base64EncodedString(),
+            ]
+            let reply = try await app.send("items.add", ["inputs": [input]])
+            return try #require((reply.result["outcomes"] as? [[String: Any]])?.first)
+        }
+        let same = try await outcome(second)
+        #expect(same["status"] as? String == "duplicate" && same["id"] as? String == id)
+        let again = try await outcome(first)
+        #expect(again["status"] as? String == "added")
+        await h.core.stop()
+    }
+
+    /// Replaced while Squurl was closed, so nothing was noticed: adding the first picture again
+    /// saves it, and the replaced one gets previews of what it holds.
+    @Test func anOriginalReplacedUnseenIsNoticedWhenItsPictureIsAddedAgain() async throws {
+        let h = try Harness()
+        let app = try await h.session()
+        let first = Pictures.png(width: 64, height: 48)
+        let input = ["kind": "data", "mime": "image/png", "base64": first.base64EncodedString()]
+        try await h.core.ingest.start()
+        let added = try await app.send("items.add", ["inputs": [input]])
+        let id = try #require(
+            (added.result["outcomes"] as? [[String: Any]])?.first?["id"] as? String)
+        #expect(await h.core.waitUntilIngestIdle(timeout: .seconds(60)))
+        // No originals watcher runs here: only the worker was started.
+        try Pictures.png(width: 120, height: 30, bands: [(0x388E3C, 1)])
+            .write(to: try await Self.original(id, h))
+        let again = try await app.send("items.add", ["inputs": [input]])
+        let outcome = try #require((again.result["outcomes"] as? [[String: Any]])?.first)
+        #expect(outcome["status"] as? String == "added")
+        #expect(await h.core.waitUntilIngestIdle(timeout: .seconds(60)))
+        let reply = try await app.send("items.media", ["ids": [id], "variant": "thumbnail"])
+        let media = (reply.result["media"] as? [[String: Any]])?.first
+        #expect(media?["width"] as? Int == 120 && media?["height"] as? Int == 30)
+        await h.core.stop()
+    }
+
     /// An original that leaves while previews are gathered goes out on its own, with no
     /// variant: in one event with thumbnails, the interface would ask about none of it.
     @Test func aFileThatLeftIsSentApartFromPreviewsGathered() {

@@ -236,6 +236,7 @@ extension LibraryStore {
     ) async throws -> [UndoStep] {
         let context = context ?? MutationContext(client: appClientID)
         let now = clock()
+        let package = self.package
         do {
             return try await pool.write { db in
                 var created: [UndoStep] = []
@@ -261,7 +262,9 @@ extension LibraryStore {
                         now: now.millis)
                     tx.checkExpectations = true
                     if !force { tx.undoGuard = (row["client_id"], row["batch_id"]) }
-                    for op in inverse.reversed() { try tx.apply(op) }
+                    for op in inverse.reversed() {
+                        try tx.apply(Self.withDigestOfItsFile(op, db, package))
+                    }
                     guard !tx.isEmpty else { continue }
                     try Self.requeueRestoredItems(db, inverse: inverse)
                     // Marked through the write path, so the flip is in the feed and in this

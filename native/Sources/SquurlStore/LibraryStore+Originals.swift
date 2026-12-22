@@ -10,6 +10,17 @@ public struct StoredOriginal: Sendable, Hashable {
     public var sha256: String?
 }
 
+/// What an item's original is on the disk, read just now.
+public enum OriginalNow: Sendable, Hashable {
+    /// A file with this SHA-256 (hex).
+    case holds(String)
+    /// Nothing is at its path.
+    case missing
+    /// Something is there that cannot be read as the item's file (a folder, a link, no
+    /// permission, a failing disk): what it holds cannot be told.
+    case unreadable
+}
+
 /// What the core needs to notice an original removed, put back or replaced outside Squurl
 /// while it runs (`OriginalsWatcher` in SquurlCore).
 extension LibraryStore {
@@ -50,6 +61,91 @@ extension LibraryStore {
         return ItemID(id)
     }
 
-    /// The SHA-256 of a file, as hex, the way an add records it. Reads the whole file.
-    public static func digest(of url: URL) throws -> String { try sha256(of: url) }
+    // MARK: What an original holds now
+
+    /// Reads an item's original, the whole file. When it no longer holds the bytes its row names
+    /// (it was edited or replaced outside Squurl), the row takes the SHA-256 it has now, so the
+    /// item is matched by what it holds and not by what it was saved with. Nil for an item
+    /// without a file or no longer there. A system write (see `systemWrite`).
+    @discardableResult
+    public func readOriginal(_ id: ItemID) async throws -> OriginalNow? {
+        let package = self.package
+        let row = try await pool.read { db -> (path: String, digest: String?)? in
+            guard
+                let row = try Row.fetchOne(
+                    db, sql: "SELECT original_path, sha256 FROM items WHERE id = ?",
+                    arguments: [id.rawValue]), let path = row["original_path"] as String?
+            else { return nil }
+            return (path, row["sha256"])
+        }
+        guard let (path, known) = row else { return nil }
+        let now = try await Self.fileWork { Self.original(at: path, package) }
+        guard case .holds(let digest) = now, digest != known else { return now }
+        try await systemWrite { db in
+            // `sha256` is unique: a save of bytes another one already answers for has none.
+            let value = try Self.isTaken(db, digest) ? nil : digest
+            try db.execute(
+                sql: "UPDATE items SET sha256 = ? WHERE id = ? AND sha256 IS ?",
+                arguments: [value, id.rawValue, known])
+        }
+        return now
+    }
+
+    /// Reads what lies at an item's `original_path`: never through a link, never outside the
+    /// package.
+    static func original(at path: String, _ package: LibraryPackage) -> OriginalNow {
+        guard let url = insidePackage(path, package) else { return .unreadable }
+        switch SourceFile.openInPlace(url.path) {
+        case .success(let file):
+            return (try? file.sha256()).map(OriginalNow.holds) ?? .unreadable
+        case .failure(let error):
+            return error.code == .ENOENT ? .missing : .unreadable
+        }
+    }
+
+    /// Whether an item already holds this SHA-256.
+    static func isTaken(_ db: Database, _ digest: String) throws -> Bool {
+        try Bool.fetchOne(
+            db, sql: "SELECT EXISTS (SELECT 1 FROM items WHERE sha256 = ?)", arguments: [digest])
+            ?? false
+    }
+
+    // MARK: Before a person's own file goes
+
+    /// Whether the library holds what the file at `path` holds, safely: the item is not in
+    /// Squurl's Trash, and its original is a file of its own with the same bytes, both read now.
+    /// Asked before a person's file is moved to the Mac's Trash, so whatever cannot be told is
+    /// a no.
+    public func safelyHolds(_ id: ItemID, fileAt path: String) async -> Bool {
+        guard let original = (try? await storedOriginal(id))?.url,
+            let same = try? await Self.fileWork({
+                let theirs = try SourceFile.openInPlace(path).get()
+                let ours = try SourceFile.openInPlace(original.path).get()
+                return try theirs.size == ours.size && !theirs.isSameFile(as: ours)
+                    && theirs.sha256() == ours.sha256()
+            }), same
+        else { return false }
+        // After the files: reading a long video takes seconds, and the item may have gone to
+        // the Trash meanwhile.
+        return await isOutOfTheTrash(id)
+    }
+
+    /// The same for a file that holds one address: a link has no original, and its item keeps
+    /// the address itself.
+    public func safelyHolds(_ id: ItemID, link: String) async -> Bool {
+        await isOutOfTheTrash(id, contentKey: "url:" + link)
+    }
+
+    /// Whether the item is there and not in Squurl's Trash (and has this key, when one is given).
+    private func isOutOfTheTrash(_ id: ItemID, contentKey: String? = nil) async -> Bool {
+        let found = try? await pool.read { db in
+            try Bool.fetchOne(
+                db,
+                sql: """
+                    SELECT EXISTS (SELECT 1 FROM items WHERE id = ?1 AND trashed_at IS NULL
+                                   AND (?2 IS NULL OR content_key = ?2))
+                    """, arguments: [id.rawValue, contentKey])
+        }
+        return (found ?? nil) == true
+    }
 }

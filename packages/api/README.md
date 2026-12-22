@@ -385,7 +385,10 @@ finds a link by the words of its own `url` and any item by the words of its `sou
 "Text search").
 
 **Duplicates and sync.** `items.add` reports `duplicate` with the existing id and whether that
-item is trashed or hidden (restore it with `items.restore`). `sync.upsert` is idempotent by
+item is trashed or hidden (restore it with `items.restore`). For a file the Mac core reads the
+item's original before it says so: one that is gone is put back from the input, one edited or
+replaced outside Squurl is no duplicate (the input is `added`, and the replaced item is matched by
+what it holds now), and where neither can be done the input is `failed`. `sync.upsert` is idempotent by
 `(system, externalId)` and reports `created`, `updated`, `unchanged` or `conflict` per record:
 `edited_locally` when the item changed in Squurl since the last upsert (`force` overwrites, and needs the organize scope as well as add: without it the whole request
 fails with SCOPE_DENIED before anything is applied), and
@@ -685,7 +688,9 @@ nobody started: it is recorded under the app's own client, is told apart by its 
 a batch of its own (it never joins a person's batch). An activity is removed only when it is
 itself older than thirty days: a younger undo of a removed activity stays in `history.list`, so
 `undoes` and `undoneBy` may name an activity that is no longer kept. A removed activity is
-NOT_FOUND to `history.undo`, and so is an undo (or an undo of an undo) that names one. In the change feed a deletion is `op: "delete"` on
+NOT_FOUND to `history.undo`, and so is an undo (or an undo of an undo) that names one. The files of
+an undone add stay in the library folder for a redo, and are removed with the last activity that
+names the item. In the change feed a deletion is `op: "delete"` on
 entity `item` (and on its tags and memberships); the item's earlier rows leave the feed then, and
 the marker itself after `ACTIVITY_KEEP_DAYS`. A cursor older than a removed marker gets
 CURSOR_EXPIRED: resync from scratch.
@@ -758,7 +763,8 @@ and a file that holds exactly one web address, which becomes a link (`items.add`
 fetched): `.webloc`, `.url`, and a `.txt` of at most 4,096 bytes of UTF-8 whose whole content,
 trimmed of white space, is one http or https address. Any other file is skipped without a word.
 A file already in the library counts as added. With `after: trash` the file moves to the Mac's
-Trash only once the library holds its copy, never when adding it failed; the iPhone's folder
+Trash only once the library holds its copy (the item is not in Squurl's own Trash, and its
+original has the same bytes on the disk), never when adding it failed; the iPhone's folder
 always behaves as `trash`. Each folder adds as its own client of kind `phone` (setup
 `watch_folder`, named with the folder's `name`), and the iPhone as one (setup `iphone`, named
 "iPhone"), so the activity and the `changes` event's `clientId` say where an item came from; a

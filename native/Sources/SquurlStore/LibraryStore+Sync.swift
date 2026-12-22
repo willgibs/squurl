@@ -23,8 +23,8 @@ extension LibraryStore {
         return (outcomes, activity)
     }
 
-    /// `upsert`, also answering the lost originals its records put back (or failed to), so the
-    /// host treats them as it treats an add's: one rule for a put-back, whoever makes it.
+    /// `upsert`, also answering the originals its records found gone or replaced, so the host
+    /// treats them as it treats an add's: one rule for a put-back, whoever makes it.
     public func upsertReportingPutBacks(
         system: String, _ records: [UpsertInput], collection: CollectionID? = nil,
         force: Bool = false, tagOrigin: TagOrigin = .user, measure: MediaMeasure? = nil,
@@ -122,6 +122,9 @@ extension LibraryStore {
 
         if current == nil {
             if case .duplicate(let owner, _, _, _) = try existing(tx.db, item) ?? .added(item.id) {
+                if let putBack = item.putBack, putBack.id == owner, case .failed = putBack.result {
+                    return .failed(notHeld)
+                }
                 let other = try String.fetchOne(
                     tx.db,
                     sql: """

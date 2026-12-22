@@ -51,7 +51,7 @@ extension LibraryStore {
         var copied: URL?
         /// A duplicate was found before copying, so there is no file.
         var skippedCopy: Bool
-        /// The duplicate's original was gone and this add tried to put it back.
+        /// A save named these bytes but its original no longer held them.
         var putBack: (id: ItemID, result: PutBack)? = nil
     }
 
@@ -65,6 +65,22 @@ extension LibraryStore {
         tagOrigin: TagOrigin = .user, measure: MediaMeasure? = nil,
         context: MutationContext? = nil
     ) async throws -> (outcomes: [ItemAddOutcome], activity: ActivityID?) {
+        let (outcomes, activity, _) = try await addItemsReportingPutBacks(
+            items, collection: collection, tags: tags, tagOrigin: tagOrigin, measure: measure,
+            context: context)
+        return (outcomes, activity)
+    }
+
+    /// `addItems`, also answering the originals its inputs found gone or replaced, for the host
+    /// to log and to make previews again.
+    public func addItemsReportingPutBacks(
+        _ items: [NewItem], collection: CollectionID? = nil, tags: [String] = [],
+        tagOrigin: TagOrigin = .user, measure: MediaMeasure? = nil,
+        context: MutationContext? = nil
+    ) async throws -> (
+        outcomes: [ItemAddOutcome], activity: ActivityID?,
+        putBacks: [(id: ItemID, result: PutBack)]
+    ) {
         let tagNames = try tags.map { name -> String in
             guard let clean = Self.clean(name) else {
                 throw StoreError.invalid("tag name is empty")
@@ -94,8 +110,14 @@ extension LibraryStore {
                             if case .duplicate(let id, let trashed, let hidden, _) = existing,
                                 let putBack = item.putBack, putBack.id == id
                             {
-                                existing = .duplicate(
-                                    id, trashed: trashed, hidden: hidden, putBack: putBack.result)
+                                existing =
+                                    if case .failed = putBack.result {
+                                        .failed(Self.notHeld)
+                                    } else {
+                                        .duplicate(
+                                            id, trashed: trashed, hidden: hidden,
+                                            putBack: putBack.result)
+                                    }
                             }
                             outcomes.append(existing)
                             continue
@@ -123,7 +145,7 @@ extension LibraryStore {
                     try? FileManager.default.removeItem(at: copied)
                 }
             }
-            return (outcomes, activity)
+            return (outcomes, activity, ready.compactMap { try? $0.get().putBack })
         } catch {
             for case .success(let item) in ready {
                 if let copied = item.copied { try? FileManager.default.removeItem(at: copied) }
@@ -160,19 +182,6 @@ extension LibraryStore {
         return .duplicate(
             ItemID(unchecked: row["id"]), trashed: (row["trashed_at"] as Int64?) != nil,
             hidden: (row["hidden_at"] as Int64?) != nil)
-    }
-
-    /// An input matched by its contents: nothing is copied, except back into a save whose
-    /// original is gone (`putBack`).
-    private func skipped(
-        _ id: ItemID, _ row: SQLRow, _ digest: String, _ match: ItemID, from source: PutBackSource
-    ) async -> PreparedItem {
-        var item = PreparedItem(
-            id: id, row: row, sha256: digest, copied: nil, skippedCopy: true)
-        if let result = await putBack(match, digest: digest, from: source) {
-            item.putBack = (match, result)
-        }
-        return item
     }
 
     /// Reads, hashes and copies one input. Never throws: a bad input fails on its own.
@@ -227,9 +236,12 @@ extension LibraryStore {
                 row["ext"] = .of(ext.isEmpty ? nil : ext)
                 row["byte_size"] = .int(Int64(data.count))
                 row["sha256"] = .text(digest)
-                if let match = try await duplicate(ofSHA256: digest) {
+                let match = try await match(digest, from: .data(data))
+                if match.save != nil {
                     return .success(
-                        await skipped(id, row, digest, match.itemID, from: .data(data)))
+                        PreparedItem(
+                            id: id, row: row, sha256: digest, copied: nil, skippedCopy: true,
+                            putBack: match.putBack))
                 }
                 let stem = fileName.map { ($0 as NSString).deletingPathExtension } ?? "item"
                 let path = Self.originalPath(
@@ -246,7 +258,8 @@ extension LibraryStore {
                 await Self.measure(&row, destination, measure)
                 return .success(
                     PreparedItem(
-                        id: id, row: row, sha256: digest, copied: destination, skippedCopy: false))
+                        id: id, row: row, sha256: digest, copied: destination, skippedCopy: false,
+                        putBack: match.putBack))
             case .file(let url):
                 // Opened once: the root check, the hash and the copy all use this descriptor.
                 let file: SourceFile
@@ -267,8 +280,12 @@ extension LibraryStore {
                 row["ext"] = .of(ext.isEmpty ? nil : ext)
                 row["byte_size"] = .int(file.size)
                 row["sha256"] = .text(digest)
-                if let match = try await duplicate(ofSHA256: digest) {
-                    return .success(await skipped(id, row, digest, match.itemID, from: .file(file)))
+                let match = try await match(digest, from: .file(file))
+                if match.save != nil {
+                    return .success(
+                        PreparedItem(
+                            id: id, row: row, sha256: digest, copied: nil, skippedCopy: true,
+                            putBack: match.putBack))
                 }
                 let stem = url.deletingPathExtension().lastPathComponent
                 let path = Self.originalPath(
@@ -280,7 +297,8 @@ extension LibraryStore {
                 await Self.measure(&row, destination, measure)
                 return .success(
                     PreparedItem(
-                        id: id, row: row, sha256: digest, copied: destination, skippedCopy: false))
+                        id: id, row: row, sha256: digest, copied: destination, skippedCopy: false,
+                        putBack: match.putBack))
             }
         } catch let error as StoreError {
             return .failure(error)

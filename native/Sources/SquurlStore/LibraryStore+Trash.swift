@@ -96,7 +96,14 @@ extension LibraryStore {
         }
         let deleted = try pool.write(body).deleted
         let activityCutoff = now - Int64(Self.activityKeepDays) * Self.dayMillis
-        let removed = try pool.write { db in try Self.pruneActivity(db, before: activityCutoff) }
+        // With the activities go the files of the undone adds only they could bring back.
+        let undone = neededByNoCopy(
+            try pool.read { db in try Self.undoneAdds(db, before: activityCutoff) })
+        let removed = try pool.write { db in
+            let removed = try Self.pruneActivity(db, before: activityCutoff)
+            try Self.queueFiles(db, of: undone, since: now)
+            return removed
+        }
         let pass = removalPass()
         return ExpiryOutcome(
             deleted: deleted, activitiesRemoved: removed, pendingRemovals: pass.pending,
@@ -132,6 +139,114 @@ extension LibraryStore {
         return db.changesCount
     }
 
+    // MARK: Files of undone adds
+
+    /// An item an undone add took away, as the journals of its activities name it.
+    struct UndoneAdd: Hashable, Sendable {
+        var id: String
+        var originalPath: String?
+        /// The newest of those activities: the undo that took it away last.
+        var at: Int64
+    }
+
+    /// The items named by an add, or by an undo of one, older than `cutoff`, that are not in the
+    /// library. Undoing an add keeps its files for a redo, and these activities are what a redo
+    /// needs. Only what they name is ever queued: a file without a row can belong to a save made
+    /// after a backup that was restored, so there is no sweep for such files. A journal that
+    /// cannot be read names nothing.
+    static func undoneAdds(_ db: Database, before cutoff: Int64) throws -> [UndoneAdd] {
+        var found: [String: UndoneAdd] = [:]
+        let rows = try Row.fetchCursor(
+            db,
+            sql: """
+                SELECT at, forward, inverse FROM activity
+                WHERE at < ? AND (undoes IS NOT NULL OR undone_by IS NOT NULL)
+                """, arguments: [cutoff])
+        while let row = try rows.next() {
+            let at: Int64 = row["at"]
+            for column in ["forward", "inverse"] {
+                let journal = Data((row[column] as String? ?? "").utf8)
+                for op in (try? JSONDecoder().decode([RowOp].self, from: journal)) ?? [] {
+                    guard case .insert("items", let item) = op, case .text(let id)? = item["id"]
+                    else { continue }
+                    // Its own file only, whatever the journal says.
+                    var path: String?
+                    if case .text(let text)? = item["original_path"],
+                        ownFile(text) == .original(id: id)
+                    {
+                        path = text
+                    }
+                    found[id] = UndoneAdd(
+                        id: id, originalPath: path, at: max(at, found[id]?.at ?? at))
+                }
+            }
+        }
+        return try found.values.filter { try !Self.exists(db, item: $0.id) }
+    }
+
+    /// Leaves out what the library a restore replaced still had. The copy made then can be
+    /// restored in turn, and a backup older than a redo knows only the undo: an item in such a
+    /// copy, undone before the copy was made, was brought back in between. A copy that cannot be
+    /// read may hold any of them.
+    private func neededByNoCopy(_ undone: [UndoneAdd]) -> [UndoneAdd] {
+        guard !undone.isEmpty else { return [] }
+        guard let copies = try? snapshots().filter({ $0.reason == .prerestore }) else { return [] }
+        return copies.reduce(undone) { left, copy in
+            // The name keeps whole seconds.
+            let before = left.filter { $0.at < copy.date.millis + 1000 }
+            guard !before.isEmpty else { return left }
+            let needed = Self.items(before.map(\.id), in: copy) ?? Set(before.map(\.id))
+            return left.filter { $0.at >= copy.date.millis + 1000 || !needed.contains($0.id) }
+        }
+    }
+
+    /// Which of `ids` have a row in a copy, read without writing beside it; nil when it does not
+    /// pass its check. A restore usually replaces a damaged database, whose copy can still answer,
+    /// and say of an item it has that it does not.
+    private static func items(_ ids: [String], in copy: Snapshot) -> Set<String>? {
+        guard Self.snapshotPassesCheck(copy) else { return nil }
+        var configuration = Configuration()
+        configuration.readonly = true
+        configuration.label = "squurl.prerestore"
+        configuration.registerSearchWords()
+        return try? DatabaseQueue(
+            path: copy.url.absoluteString + "?immutable=1", configuration: configuration
+        ).read { db in try Set(ids.filter { try exists(db, item: $0) }) }
+    }
+
+    /// Queues the files of undone adds for the removal pass, in the transaction that removed the
+    /// activities: only of items that are still gone, and that no activity still kept changed.
+    static func queueFiles(_ db: Database, of undone: [UndoneAdd], since now: Int64) throws {
+        for add in undone where try !exists(db, item: add.id) {
+            let named = try Bool.fetchOne(
+                db,
+                sql: """
+                    SELECT EXISTS (SELECT 1 FROM changes c JOIN activity a ON a.id = c.activity_id
+                                   WHERE c.entity = 'items' AND c.entity_id = ?)
+                    """, arguments: [add.id])
+            guard named == false else { continue }
+            try queueFiles(db, ofItem: add.id, originalPath: add.originalPath, since: now)
+        }
+    }
+
+    /// Queues an item's own files: its derived folder and its original.
+    private static func queueFiles(
+        _ db: Database, ofItem id: String, originalPath: String?, since now: Int64
+    ) throws {
+        var paths = [derivedFolder(of: id)]
+        if let originalPath, !originalPath.isEmpty { paths.append(originalPath) }
+        for path in paths {
+            try db.execute(
+                sql: "INSERT OR IGNORE INTO pending_removals (path, since) VALUES (?, ?)",
+                arguments: [path, now])
+        }
+    }
+
+    private static func exists(_ db: Database, item id: String) throws -> Bool {
+        try Bool.fetchOne(
+            db, sql: "SELECT EXISTS (SELECT 1 FROM items WHERE id = ?)", arguments: [id]) ?? true
+    }
+
     /// The newest deletion marker removed from the change feed (0 if none): a cursor before it
     /// has missed a deletion.
     static func feedFloor(_ db: Database) throws -> Int64 {
@@ -156,13 +271,7 @@ extension LibraryStore {
                 let path = try String.fetchOne(
                     db, sql: "SELECT original_path FROM items WHERE id = ?", arguments: [id])
                 try tx.delete("items", key: ["id": .text(id)])
-                var paths = [Self.derivedFolder(of: id)]
-                if let path, !path.isEmpty { paths.append(path) }
-                for path in paths {
-                    try db.execute(
-                        sql: "INSERT OR IGNORE INTO pending_removals (path, since) VALUES (?, ?)",
-                        arguments: [path, now.millis])
-                }
+                try Self.queueFiles(db, ofItem: id, originalPath: path, since: now.millis)
             }
             guard !tx.isEmpty else {
                 return DeletionOutcome(
