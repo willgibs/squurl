@@ -61,8 +61,10 @@ public struct SpoolDraft: Sendable, Hashable {
 
     /// A draft from a Core API request (`items.add` or `sync.upsert` params as sent): each
     /// `data` input's bytes become a payload file named by its position and type (`0.png`,
-    /// `r3.jpg` for record 3) and the input a `spoolFile` input; `url` and `note` inputs stay
-    /// as they are; a `file` input is refused.
+    /// `r3.jpg` for record 3) and the input a `spoolFile` input; so do the bytes of the picture a
+    /// `url` input carries (`0.picture`), which then names the file; one that does not decode is
+    /// left out, for a link is saved all the same. Everything else of `url` and `note` inputs
+    /// stays as it is; a `file` input is refused.
     public init(
         request command: String, params: API.JSONValue, sourceApp: String? = nil,
         browser: API.BrowserId? = nil, createdAt: Date = Date()
@@ -97,6 +99,18 @@ public struct SpoolDraft: Sendable, Hashable {
                 input["file"] = .string(name)
                 input["base64"] = nil
                 return .object(input)
+            case "url":
+                guard case .object(let picture)? = input["picture"] else { return .object(input) }
+                input["picture"] = nil
+                if case .string(let base64)? = picture["base64"],
+                    let bytes = Data(base64Encoded: base64), !bytes.isEmpty,
+                    bytes.count <= SpoolLimits.linkPictureBytes
+                {
+                    let name = prefix + String(index) + "." + SpoolNames.pictureExtension
+                    payloads[name] = bytes
+                    input["picture"] = .object(["file": .string(name)])
+                }
+                return .object(input)
             default: return .object(input)
             }
         }
@@ -128,6 +142,21 @@ public struct SpoolDraft: Sendable, Hashable {
         self.init(
             command: command, params: fields, payloads: payloads, sourceApp: sourceApp,
             browser: browser, createdAt: createdAt)
+    }
+
+    /// The same draft with the links' pictures left out, or nil when it has none.
+    var withoutPictures: SpoolDraft? {
+        var draft = self
+        draft.params = command.mapInputs(params) { input in
+            guard case .object(var fields) = input,
+                case .object(let picture)? = fields["picture"],
+                case .string(let name)? = picture["file"]
+            else { return input }
+            draft.payloads[name] = nil
+            fields["picture"] = nil
+            return .object(fields)
+        }
+        return draft.payloads.count < payloads.count ? draft : nil
     }
 
     /// The extension the core will read the type from, chosen as the core's own `data` path
@@ -172,7 +201,8 @@ extension Spool {
     /// Writes one entry atomically and returns its id (a ULID). The entry is built in
     /// `tmp/<id>/` (payloads first, `entry.json` last, every file and the folder flushed),
     /// then renamed into `new/`, so a reader never sees a partial entry. Refuses with `.full`
-    /// rather than writing past the limits, and removes its partial folder on any failure.
+    /// rather than writing past the limits, and removes its partial folder on any failure. Where
+    /// there is no room for a link's picture, the link is written without it.
     public func write(_ draft: SpoolDraft) throws(SpoolWriteError) -> String {
         do {
             return try write(draft, faults: { _ in .proceed })
@@ -184,6 +214,20 @@ extension Spool {
     }
 
     func write(_ draft: SpoolDraft, faults: (WriteStep) -> WriteFault) throws -> String {
+        guard let plain = draft.withoutPictures else { return try writeWhole(draft, faults) }
+        guard draft.payloads.count <= SpoolLimits.payloadFiles else {
+            return try writeWhole(plain, faults)
+        }
+        do {
+            return try writeWhole(draft, faults)
+        } catch SpoolWriteError.full {
+            return try writeWhole(plain, faults)
+        }
+    }
+
+    private func writeWhole(_ draft: SpoolDraft, _ faults: (WriteStep) -> WriteFault) throws
+        -> String
+    {
         guard kind == .local else {
             throw SpoolWriteError.invalid("only the local root is written here")
         }

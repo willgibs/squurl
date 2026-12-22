@@ -70,17 +70,20 @@ extension LibraryStore {
     @discardableResult
     public func readOriginal(_ id: ItemID) async throws -> OriginalNow? {
         let package = self.package
-        let row = try await pool.read { db -> (path: String, digest: String?)? in
+        let row = try await pool.read { db -> (path: String, digest: String?, isPicture: Bool)? in
             guard
                 let row = try Row.fetchOne(
-                    db, sql: "SELECT original_path, sha256 FROM items WHERE id = ?",
+                    db,
+                    sql: "SELECT kind, original_path, content_key, sha256 FROM items WHERE id = ?",
                     arguments: [id.rawValue]), let path = row["original_path"] as String?
             else { return nil }
-            return (path, row["sha256"])
+            return (path, row["sha256"], Self.isAddress(row))
         }
-        guard let (path, known) = row else { return nil }
+        guard let (path, known, isPicture) = row else { return nil }
         let now = try await Self.fileWork { Self.original(at: path, package) }
-        guard case .holds(let digest) = now, digest != known else { return now }
+        // A link is matched by its address. Matched by its picture as well, the same picture saved
+        // as an image would be "already here", as the link.
+        guard case .holds(let digest) = now, digest != known, !isPicture else { return now }
         try await systemWrite { db in
             // `sha256` is unique: a save of bytes another one already answers for has none.
             let value = try Self.isTaken(db, digest) ? nil : digest

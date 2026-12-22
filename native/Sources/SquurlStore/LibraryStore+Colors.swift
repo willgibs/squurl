@@ -119,8 +119,10 @@ extension LibraryStore {
     static func paletteItems(_ db: Database, _ filter: ItemFilter) throws -> [PaletteItem] {
         let matching = try matching(db, filter)
         let sql = """
-            SELECT i.id, i.width, i.height, i.placeholder, i.added_at, i.view_count, c.hex, c.weight
-            FROM (SELECT id, \(Self.layoutSize), placeholder, added_at, view_count
+            SELECT i.id, i.width, i.height, i.placeholder, i.added_at, i.view_count, c.hex, c.weight,
+                   i.is_page
+            FROM (SELECT id, \(Self.layoutSize), \(Self.isPage), placeholder, added_at,
+                         view_count
                   FROM \(matching.source)
                   WHERE \(matching.clause) AND EXISTS (
                       SELECT 1 FROM item_analysis a
@@ -162,7 +164,8 @@ extension LibraryStore {
             let row = LayoutRow(
                 id: ItemID(unchecked: String(decoding: id, as: UTF8.self)),
                 width: Int(sqlite3_column_int64(handle, 1)),
-                height: Int(sqlite3_column_int64(handle, 2)), placeholder: placeholder)
+                height: Int(sqlite3_column_int64(handle, 2)), placeholder: placeholder,
+                isPage: sqlite3_column_int64(handle, 8) != 0)
             items.append(
                 PaletteItem(
                     row: row, addedAt: sqlite3_column_int64(handle, 4),

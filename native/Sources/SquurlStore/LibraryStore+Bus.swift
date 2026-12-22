@@ -53,6 +53,8 @@ extension LibraryStore {
         var skippedCopy: Bool
         /// A save named these bytes but its original no longer held them.
         var putBack: (id: ItemID, result: PutBack)? = nil
+        /// A link's picture, when one came with it.
+        var picture: PreparedPicture? = nil
     }
 
     /// Adds items in one activity, so one undo removes them all. `measure` reads the pixel
@@ -65,21 +67,22 @@ extension LibraryStore {
         tagOrigin: TagOrigin = .user, measure: MediaMeasure? = nil,
         context: MutationContext? = nil
     ) async throws -> (outcomes: [ItemAddOutcome], activity: ActivityID?) {
-        let (outcomes, activity, _) = try await addItemsReportingPutBacks(
+        let added = try await addItemsReportingPutBacks(
             items, collection: collection, tags: tags, tagOrigin: tagOrigin, measure: measure,
             context: context)
-        return (outcomes, activity)
+        return (added.outcomes, added.activity)
     }
 
     /// `addItems`, also answering the originals its inputs found gone or replaced, for the host
-    /// to log and to make previews again.
+    /// to log and to make previews again, and what became of the picture each link came with.
+    /// `givesPictures`: a link that is there and has none gets the picture that came.
     public func addItemsReportingPutBacks(
         _ items: [NewItem], collection: CollectionID? = nil, tags: [String] = [],
-        tagOrigin: TagOrigin = .user, measure: MediaMeasure? = nil,
+        tagOrigin: TagOrigin = .user, measure: MediaMeasure? = nil, givesPictures: Bool = true,
         context: MutationContext? = nil
     ) async throws -> (
         outcomes: [ItemAddOutcome], activity: ActivityID?,
-        putBacks: [(id: ItemID, result: PutBack)]
+        putBacks: [(id: ItemID, result: PutBack)], pictures: [API.AddPicture?]
     ) {
         let tagNames = try tags.map { name -> String in
             guard let clean = Self.clean(name) else {
@@ -88,11 +91,20 @@ extension LibraryStore {
             return clean
         }
         var prepared: [Result<PreparedItem, StoreError>] = []
-        for item in items { prepared.append(await prepare(item, measure: measure)) }
+        // The ids the new links of this save get, by their address: a later one of the same address
+        // brings its picture for that link.
+        var links: [String: ItemID] = [:]
+        for item in items {
+            let one = await prepare(item, measure: measure, links: links)
+            if case .success(let made) = one, let key = made.contentKey, links[key] == nil {
+                links[key] = made.id
+            }
+            prepared.append(one)
+        }
         let ready = prepared
         do {
-            let (outcomes, activity) = try await recordedWrite("items.add", context) {
-                tx -> [ItemAddOutcome] in
+            let ((outcomes, pictures), activity) = try await recordedWrite("items.add", context) {
+                tx -> ([ItemAddOutcome], [API.AddPicture?]) in
                 var into: String?
                 if let collection {
                     guard
@@ -102,7 +114,11 @@ extension LibraryStore {
                     if case .text(let name)? = row["name"] { into = name }
                 }
                 var outcomes: [ItemAddOutcome] = []
+                var pictures: [API.AddPicture?] = []
+                var new = Set<ItemID>()
                 for entry in ready {
+                    var picture: API.AddPicture?
+                    defer { pictures.append(picture) }
                     switch entry {
                     case .failure(let error): outcomes.append(.failed(error))
                     case .success(let item):
@@ -119,6 +135,12 @@ extension LibraryStore {
                                             putBack: putBack.result)
                                     }
                             }
+                            if case .duplicate(let id, _, _, _) = existing {
+                                picture = try Self.givePicture(
+                                    &tx, to: id, item.picture,
+                                    allowed: givesPictures || new.contains(id),
+                                    self.package)
+                            }
                             outcomes.append(existing)
                             continue
                         }
@@ -127,17 +149,24 @@ extension LibraryStore {
                             continue
                         }
                         try Self.insert(&tx, item, collection: collection)
+                        picture = Self.pictureOutcome(ofNew: item)
                         for name in tagNames {
                             let (tag, _) = try Self.ensureTag(&tx, name)
                             _ = try Self.tag(&tx, item.id, tag, origin: tagOrigin, confidence: nil)
                         }
                         outcomes.append(.added(item.id))
+                        new.insert(item.id)
                     }
                 }
                 let added = outcomes.filter { if case .added = $0 { true } else { false } }.count
-                tx.summary = ActivitySentence.added(added, to: into)
-                return outcomes
+                let given = zip(outcomes, pictures).filter {
+                    if case .duplicate = $0 { $1 == .added } else { false }
+                }.count
+                tx.summary = ActivitySentence.added(added, pictures: given, to: into)
+                return (outcomes, pictures)
             }
+            Self.removeUnused(
+                zip(ready, pictures).lazy.map { ((try? $0.get())?.picture, $1) })
             // Copies made for inputs that turned out to be duplicates go again.
             for (entry, outcome) in zip(ready, outcomes) {
                 if case .success(let item) = entry, let copied = item.copied {
@@ -145,10 +174,11 @@ extension LibraryStore {
                     try? FileManager.default.removeItem(at: copied)
                 }
             }
-            return (outcomes, activity, ready.compactMap { try? $0.get().putBack })
+            return (outcomes, activity, ready.compactMap { try? $0.get().putBack }, pictures)
         } catch {
             for case .success(let item) in ready {
                 if let copied = item.copied { try? FileManager.default.removeItem(at: copied) }
+                Self.removeUnused([(item.picture, nil)])
             }
             throw error
         }
@@ -158,6 +188,9 @@ extension LibraryStore {
     static func insert(_ tx: inout WriteTx, _ item: PreparedItem, collection: CollectionID?) throws
     {
         var row = item.row
+        if case .written(item.id, _, let columns)? = item.picture {
+            row.merge(columns) { _, picture in picture }
+        }
         row["added_at"] = .int(tx.now)
         row["updated_at"] = .int(tx.now)
         try tx.insert("items", row)
@@ -185,8 +218,9 @@ extension LibraryStore {
     }
 
     /// Reads, hashes and copies one input. Never throws: a bad input fails on its own.
-    func prepare(_ item: NewItem, measure: MediaMeasure?) async -> Result<PreparedItem, StoreError>
-    {
+    func prepare(
+        _ item: NewItem, measure: MediaMeasure?, links: [String: ItemID] = [:]
+    ) async -> Result<PreparedItem, StoreError> {
         let now = clock()
         let id = ItemID.generate(at: now)
         let details = item.details
@@ -218,11 +252,19 @@ extension LibraryStore {
                 // lays it out as a short plain card (lane LS1; see `LibraryStore.layoutSize`).
                 row["width"] = .int(0)
                 row["height"] = .int(0)
+                // In the journal too, so that undoing this add sees a picture given since.
+                row["original_path"] = .null
                 let key = "url:" + url
                 row["content_key"] = .text(key)
+                var picture: PreparedPicture?
+                if let sent = item.picture {
+                    picture = await preparePicture(
+                        sent, key: key, new: id, earlier: links[key], title: details.title, at: now)
+                }
                 return .success(
                     PreparedItem(
-                        id: id, row: row, contentKey: key, copied: nil, skippedCopy: false))
+                        id: id, row: row, contentKey: key, copied: nil, skippedCopy: false,
+                        picture: picture))
             case .data(let data, let mime, let fileName):
                 let digest = Self.sha256(data)
                 let type = UTType(mimeType: mime)
@@ -347,7 +389,7 @@ extension LibraryStore {
         text(patch.author, "author")
         if case .set(let date) = patch.capturedAt { values["captured_at"] = .of(date?.millis) }
         let set = values
-        return try await recordedWrite("items.update", context) { tx in
+        let activity = try await recordedWrite("items.update", context) { tx in
             tx.summary = ActivitySentence.editedItem
             let key: SQLRow = ["id": .text(id.rawValue)]
             guard let row = try tx.fetchRow("items", key: key) else {
@@ -356,12 +398,18 @@ extension LibraryStore {
             if let expectedRev, case .int(let rev) = row["rev"] ?? .null, rev != expectedRev {
                 throw StoreError.staleRevision(rev)
             }
-            let changed = set.filter { (row[$0.key] ?? .null) != $0.value }
+            var changed = set.filter { (row[$0.key] ?? .null) != $0.value }
+            if patch.removesPicture, Self.carriesPicture(row) {
+                if changed.isEmpty { tx.summary = ActivitySentence.removedPicture }
+                changed.merge(Self.noPicture) { _, none in none }
+            }
             guard !changed.isEmpty else { return }
             var update = changed
             update["updated_at"] = .int(tx.now)
             try tx.update("items", key: key, set: update)
         }.1
+        if activity != nil, patch.removesPicture { await removeWhatLeft() }
+        return activity
     }
 
     // MARK: State

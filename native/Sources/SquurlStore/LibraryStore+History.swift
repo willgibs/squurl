@@ -260,8 +260,9 @@ extension LibraryStore {
         let now = clock()
         let package = self.package
         do {
-            return try await pool.write { [self] db in
+            let (steps, left) = try await pool.write { [self] db -> ([UndoStep], Bool) in
                 var created: [UndoStep] = []
+                var left = false
                 var grown: [String: BoardGrowth] = [:]
                 let rows = try targets(db)
                 for row in rows where row["read_calls"] as Int? == nil {
@@ -296,6 +297,7 @@ extension LibraryStore {
                         try tx.apply(Self.withDigestOfItsFile(op, db, package))
                     }
                     guard !tx.isEmpty else { continue }
+                    left = left || inverse.contains(where: \.takesPicture)
                     for track in tx.boards.all {
                         grown[track.id, default: BoardGrowth()] += track.grown
                     }
@@ -324,8 +326,10 @@ extension LibraryStore {
                 for (board, grown) in grown {
                     try Self.checkRoom(db, grown, on: board)
                 }
-                return created
+                return (created, left)
             }
+            if left { await removeWhatLeft() }
+            return steps
         } catch let error as DatabaseError {
             throw Self.translate(error)
         }
@@ -381,6 +385,9 @@ extension LibraryStore {
                         row[column] = .null
                     }
                 }
+                // An item is recorded with its file, and a link by an earlier version without a word
+                // of one. A picture it was given since is an edit all the same.
+                if table == "items", row["original_path"] == nil { row["original_path"] = .null }
                 expected[id(table, key)] = (table, key, row)
             case .update(let table, let key, let values, _):
                 if var entry = expected[id(table, key)] {

@@ -146,7 +146,7 @@ The host treats the app as closed when the socket connect fails (no file, `ECONN
 
 | Request | Host does |
 |---|---|
-| `items.add`, `sync.upsert`, token file present | Writes one spool entry (`inbox-spool.md`, source `extension`, with `source.browser` when the host knows its browser) and answers `queued`. `data` inputs (in `inputs`, or in each record's `input` for `sync.upsert`) are decoded from base64 and stored as files; `url` and `note` inputs stay as they are; `file` inputs are refused with SCOPE_DENIED as the core would. |
+| `items.add`, `sync.upsert`, token file present | Writes one spool entry (`inbox-spool.md`, source `extension`, with `source.browser` when the host knows its browser) and answers `queued`. `data` inputs (in `inputs`, or in each record's `input` for `sync.upsert`) are decoded from base64 and stored as files; `url` and `note` inputs stay as they are, except that a `url` input's `picture` is stored as a file too, or left out where there is no room for it; `file` inputs are refused with SCOPE_DENIED as the core would. |
 | `items.add`, `sync.upsert`, no token file | ACCESS_DENIED `not_paired`. |
 | Anything else | `{"status":"error","id":…,"error":{"code":"APP_NOT_RUNNING","message":"Open Squurl to continue.","retryable":true}}` |
 | Spool full or not writable (including an `Inbox/` folder that is a symbolic link or not owned by the user) | APP_NOT_RUNNING with `details.reason: "spool_full"` or `"spool_unwritable"` and the message "Squurl is closed and its Inbox can't take more right now. Open Squurl to continue." |

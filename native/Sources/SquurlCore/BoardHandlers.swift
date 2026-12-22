@@ -396,9 +396,18 @@ extension BoardLayout.Box {
     init(_ node: API.BoardNode) { self.init(x: node.x, y: node.y, w: node.w, h: node.h) }
 }
 
+extension API.BoardItem {
+    /// A link that carries a picture of its page (one without is 0 by 0).
+    var isPage: Bool { (kind == .url || kind == .post) && width > 0 && height > 0 }
+}
+
 extension BoardLayout.Thing {
-    /// An item as it arrives: its picture's shape, or its crop's.
+    /// An item as it arrives: its picture's shape, or its crop's. A page's card is never cropped.
     init(_ item: API.BoardItem, crop: API.BoardCrop? = nil) {
+        guard !item.isPage else {
+            self = .page(width: Double(item.width), height: Double(item.height))
+            return
+        }
         self = .new(
             width: Double(item.width) * (crop?.w ?? 1), height: Double(item.height) * (crop?.h ?? 1)
         )
@@ -407,7 +416,9 @@ extension BoardLayout.Thing {
     /// A thing as it stands: an item gets its picture's shape again, anything else keeps its box's.
     init(_ node: API.BoardNode, item: API.BoardItem?) {
         let ratio: Double
-        if let item, item.width > 0, item.height > 0 {
+        if let item, item.isPage {
+            ratio = BoardLayout.Thing(item).ratio
+        } else if let item, item.width > 0, item.height > 0 {
             let crop = node.item?.crop
             ratio =
                 (Double(item.width) * (crop?.w ?? 1)) / (Double(item.height) * (crop?.h ?? 1))

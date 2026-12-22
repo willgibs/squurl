@@ -64,7 +64,10 @@ extension LibraryStore {
         let queue = try DatabaseQueue(path: staging.path, configuration: .searchWords)
         do {
             // The restored feed rewinds, so it gets a new epoch and old cursors expire.
-            try queue.write { db in try renewFeedEpoch(db) }
+            try queue.write { db in
+                try renewFeedEpoch(db)
+                try makePicturesReadyAgain(db)
+            }
             // Everything in the one file, so one rename moves all of it.
             let mode = try queue.writeWithoutTransaction { db in
                 try String.fetchOne(db, sql: "PRAGMA journal_mode = DELETE")

@@ -205,6 +205,52 @@ private func isLink(_ url: URL) -> Bool {
         #expect(spool.names("tmp").isEmpty && spool.names("new").count == 1)
     }
 
+    /// A link's picture is lifted out of the request as a payload; without room for it, on the disk
+    /// or in the spool, the link is queued alone.
+    @Test func aLinkIsQueuedWithoutItsPictureWhereThereIsNoRoomForIt() throws {
+        let dir = try TempDir()
+        let link: [String: API.JSONValue] = [
+            "kind": .string("url"), "url": .string("https://example.com/work"),
+        ]
+        func request(_ base64: String) throws -> SpoolDraft {
+            var input = link
+            input["picture"] = .object(["base64": .string(base64)])
+            return try SpoolDraft(
+                request: "items.add", params: .object(["inputs": .array([.object(input)])]))
+        }
+        let picture = Data(count: 1500)
+        let sent = try request(picture.base64EncodedString())
+        #expect(sent.payloads == ["0.picture": picture])
+
+        let spool = makeSpool(dir)
+        func written(_ id: String) throws -> SpoolEntry {
+            let folder = spool.folder("new").appending(path: id)
+            let entry = try SpoolEntry.parse(
+                Data(contentsOf: folder.appending(path: "entry.json")), folder: id, root: .local
+            ).get()
+            let files = try FileManager.default.contentsOfDirectory(atPath: folder.path)
+            #expect(Set(files) == entry.payloads.union(["entry.json"]))
+            return entry
+        }
+        #expect(try written(spool.write(sent)).payloads == ["0.picture"])
+        let bare: [String: API.JSONValue] = ["inputs": .array([.object(link)])]
+        let full = try spool.write(sent) {
+            $0 == .wrotePayload("0.picture") ? .fail(ENOSPC) : .proceed
+        }
+        #expect(try written(full).params == bare)
+        var small = testLimits()
+        small.spoolBytes =
+            Int64(
+                try spool.usage(
+                    of: Directory.open(
+                        path: spool.folder("new").path, create: false, fixMode: false))) + 900
+        #expect(
+            try written(Spool(root: spool.root, limits: small).write(sent)).params == bare)
+        // One that does not decode was never a picture.
+        for base64 in ["", "not base64"] { #expect(try request(base64).params == bare) }
+        #expect(spool.names("tmp").isEmpty)
+    }
+
     @Test func oversizedOrMismatchedDraftsAreRefused() throws {
         let dir = try TempDir()
         var limits = testLimits()

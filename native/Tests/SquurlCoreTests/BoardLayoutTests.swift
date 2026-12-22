@@ -9,6 +9,8 @@ import Testing
 @Suite struct BoardLayoutTests {
     struct Pairs: Decodable {
         var sizes: [[Double]]
+        /// Links with a picture of their page.
+        var pages: [[Double]]
         var new: [New]
         var again: [Again]
         var lying: [Lying]
@@ -86,6 +88,11 @@ import Testing
         for four in Self.pairs.sizes {
             let size = BoardLayout.Thing.new(width: four[0], height: four[1]).size
             #expect([size.w, size.h] == [four[2], four[3]])
+        }
+        #expect(Self.pairs.pages.count >= 5)
+        for four in Self.pairs.pages {
+            let size = BoardLayout.Thing.page(width: four[0], height: four[1]).size
+            #expect([size.w, size.h] == [four[2], four[3]], "a page of \(four[0]) by \(four[1])")
         }
         #expect(
             [0.125, -0.125, 2.375, -2.375].map(BoardLayout.hundredth) == [0.13, -0.12, 2.38, -2.37])

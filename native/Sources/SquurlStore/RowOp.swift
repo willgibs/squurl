@@ -353,10 +353,17 @@ struct WriteTx {
         } catch let error as DatabaseError where checkExpectations {
             throw Self.undoRefusal(table, error)
         }
+        if table == "items", let picture = changed["original_path"] {
+            try pictureChanged(
+                before["id"] ?? .null, from: before["original_path"] ?? .null, to: picture,
+                set: values)
+        }
         var previous = SQLRow()
         for column in changed.keys { previous[column] = before[column] ?? .null }
-        // Bookkeeping columns change with every edit, so they never block an undo.
-        let volatile: Set<String> = ["updated_at", "last_seen_at", "last_viewed_at"]
+        // Bookkeeping columns change with every edit, so they never block an undo; nor do those
+        // ingest writes, which are facts of the file a row names.
+        var volatile: Set<String> = ["updated_at", "last_seen_at", "last_viewed_at"]
+        if table == "items" { volatile.formUnion(LibraryStore.ingestOwnedItemColumns) }
         forward.append(
             .update(
                 table: table, key: key, set: changed,

@@ -95,9 +95,16 @@ extension LibraryStore {
         }
     }
 
+    /// No other job of the same item is running. A link's steps can be queued anew while one is at
+    /// work on a picture it had before, and that one clears away what it wrote when it ends.
+    private static let itemIsFree = """
+        (item_id IS NULL OR item_id NOT IN
+            (SELECT r.item_id FROM jobs r WHERE r.state = 'running' AND r.item_id IS NOT NULL))
+        """
+
     /// Claims up to `limit` ready jobs of kinds starting with `prefix` (highest priority, then
     /// newest first, so what was just added is not stuck behind a backlog of thousands) and
-    /// marks them running. Counts the run as an attempt.
+    /// marks them running. Counts the run as an attempt. Never two of one item at a time.
     public func claimJobs(prefix: String, limit: Int) async throws -> [JobRecord] {
         let now = clock().millis
         return try await pool.write { db in
@@ -106,14 +113,17 @@ extension LibraryStore {
                 sql: """
                     SELECT id, kind, item_id, payload, attempts, priority FROM jobs
                     WHERE state = 'queued' AND run_after <= ? AND kind LIKE ? ESCAPE '\\'
+                        AND \(Self.itemIsFree)
                     ORDER BY priority DESC, id DESC LIMIT ?
                     """, arguments: [now, Self.likePrefix(prefix), max(1, limit)])
+            var items = Set<String>()
             let update = try db.cachedStatement(
                 sql: """
                     UPDATE jobs SET state = 'running', attempts = attempts + 1, updated_at = ?
                     WHERE id = ?
                     """)
-            return try rows.map { row in
+            return try rows.compactMap { row in
+                if let item: String = row["item_id"], !items.insert(item).inserted { return nil }
                 let id: Int64 = row["id"]
                 try update.execute(arguments: [now, id])
                 return JobRecord(
@@ -245,7 +255,8 @@ extension LibraryStore {
     }
 
     /// Seconds until the earliest queued job is ready (below zero when one is ready now); nil
-    /// when none is queued. By the library's own clock, as `claimJobs` judges it.
+    /// when none is queued, or those that are wait for a running one, whose worker looks again when
+    /// it ends. By the library's own clock, as `claimJobs` judges it.
     public func untilNextJob(prefix: String) async throws -> TimeInterval? {
         let now = clock().millis
         return try await pool.read { db in
@@ -253,7 +264,7 @@ extension LibraryStore {
                 db,
                 sql: """
                     SELECT MIN(run_after) FROM jobs
-                    WHERE state = 'queued' AND kind LIKE ? ESCAPE '\\'
+                    WHERE state = 'queued' AND kind LIKE ? ESCAPE '\\' AND \(Self.itemIsFree)
                     """, arguments: [Self.likePrefix(prefix)]
             ).map { TimeInterval($0 - now) / 1000 }
         }

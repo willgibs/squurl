@@ -62,6 +62,8 @@ import Testing
         // 28,000,000 base64 characters (`AddDataInput.base64`) hold exactly this many bytes.
         #expect(SpoolLimits.dataInputBytes == 28_000_000 / 4 * 3)
         #expect(Int64(SpoolLimits.dataInputBytes) < SpoolLimits.localPayloadBytes)
+        // And 2,800,000 of them (`LinkPictureInput.base64`).
+        #expect(SpoolLimits.linkPictureBytes == 2_800_000 / 4 * 3)
     }
 
     @Test func aPayloadOverTheDataLimitStillImportsAsAFile() throws {
@@ -123,5 +125,75 @@ import Testing
         let input = try #require(inputs(entry.commandParams(folder: dir.url.path)).first)
         #expect(
             input["kind"] == .string("file") && input["path"] == .string(dir.url.path + "/0.png"))
+    }
+
+    @Test(arguments: ["items.add", "sync.upsert"])
+    func aLinksPictureComesBackAsTheBrowserSentIt(command: String) throws {
+        let bytes = Data((0..<300).map { UInt8($0 % 256) })
+        let (dir, entry) = try entry(
+            #"[{"kind":"url","url":"https://example.com/work","picture":{"file":"0.picture"}}]"#,
+            files: ["0.picture": bytes], command: command)
+        #expect(entry.payloads == ["0.picture"])
+        let input = try #require(inputs(entry.commandParams(folder: dir.url.path)).first)
+        #expect(
+            input == [
+                "kind": .string("url"), "url": .string("https://example.com/work"),
+                "picture": .object(["base64": .string(bytes.base64EncodedString())]),
+                "capturedAt": .string("2026-11-13T09:30:00.000Z"),
+            ])
+    }
+
+    /// A picture larger than the contract carries would have the whole request refused.
+    @Test func aPictureOverItsLimitIsLeftOut() throws {
+        let link =
+            #"[{"kind":"url","url":"https://example.com/work","picture":{"file":"0.picture"}}]"#
+        for (bytes, carried) in [
+            (SpoolLimits.linkPictureBytes, true), (SpoolLimits.linkPictureBytes + 1, false),
+        ] {
+            let picture = Data(count: bytes)
+            let (dir, entry) = try entry(link, files: ["0.picture": picture])
+            let sent = try #require(inputs(entry.commandParams(folder: dir.url.path)).first)
+            #expect((sent["picture"] != nil) == carried, "\(bytes)")
+            #expect(sent["url"] == .string("https://example.com/work"))
+            // The writer leaves it out already.
+            let draft = try SpoolDraft(
+                request: "items.add",
+                params: .object([
+                    "inputs": .array([
+                        .object([
+                            "kind": .string("url"), "url": .string("https://example.com/work"),
+                            "picture": .object(["base64": .string(picture.base64EncodedString())]),
+                        ])
+                    ])
+                ]))
+            #expect(draft.payloads.count == (carried ? 1 : 0))
+        }
+    }
+
+    /// Where the picture does not fit the request, or cannot be read, the link goes without it.
+    @Test func aLinkIsNeverHeldUpByItsPicture() throws {
+        let link =
+            #"[{"kind":"url","url":"https://example.com/work","picture":{"file":"0.picture"}}]"#
+        let (dir, entry) = try entry(link, files: ["0.picture": Data(count: 900)])
+        let bare: [[String: API.JSONValue]] = [
+            [
+                "kind": .string("url"), "url": .string("https://example.com/work"),
+                "capturedAt": .string("2026-11-13T09:30:00.000Z"),
+            ]
+        ]
+        #expect(inputs(entry.commandParams(folder: dir.url.path, requestBytes: 1200)) == bare)
+        #expect(inputs(entry.commandParams(folder: dir.url.path, dataBytes: 899)) == bare)
+        try FileManager.default.removeItem(at: dir.url.appending(path: "0.picture"))
+        #expect(inputs(entry.commandParams(folder: dir.url.path)) == bare)
+    }
+
+    @Test func aPictureNamesAFileOfItsOwnEntry() {
+        for name in [#""../0.picture""#, #""entry.json""#, #""1.picture""#, "7"] {
+            let link =
+                #"[{"kind":"url","url":"https://example.com/work","picture":{"file":\#(name)}}]"#
+            #expect(throws: SpoolFailure.self, "\(name)") {
+                _ = try entry(link, files: ["0.picture": Data(count: 9)])
+            }
+        }
     }
 }

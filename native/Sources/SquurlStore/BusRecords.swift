@@ -45,13 +45,17 @@ public struct NewItem: Sendable, Hashable {
     /// For a file: folders it must lie inside. Checked on the opened file (symbolic links
     /// resolved), so it cannot be swapped between the check and the read. Nil: anywhere.
     public var fileRoots: [URL]?
+    /// For a link: the picture of its page that came with it.
+    public var picture: NewLinkPicture?
 
     public init(
-        _ content: NewItemContent, details: ItemDetails = ItemDetails(), fileRoots: [URL]? = nil
+        _ content: NewItemContent, details: ItemDetails = ItemDetails(), fileRoots: [URL]? = nil,
+        picture: NewLinkPicture? = nil
     ) {
         self.content = content
         self.details = details
         self.fileRoots = fileRoots
+        self.picture = picture
     }
 }
 
@@ -73,11 +77,14 @@ public struct ItemDetailsPatch: Sendable, Hashable {
     public var sourceTitle: Edit<String?> = .keep
     public var author: Edit<String?> = .keep
     public var capturedAt: Edit<Date?> = .keep
+    /// Takes away the picture a link carries.
+    public var removesPicture = false
 
     public init(
         title: Edit<String?> = .keep, note: Edit<String?> = .keep,
         sourceURL: Edit<String?> = .keep, sourceTitle: Edit<String?> = .keep,
-        author: Edit<String?> = .keep, capturedAt: Edit<Date?> = .keep
+        author: Edit<String?> = .keep, capturedAt: Edit<Date?> = .keep,
+        removesPicture: Bool = false
     ) {
         self.title = title
         self.note = note
@@ -85,6 +92,7 @@ public struct ItemDetailsPatch: Sendable, Hashable {
         self.sourceTitle = sourceTitle
         self.author = author
         self.capturedAt = capturedAt
+        self.removesPicture = removesPicture
     }
 }
 

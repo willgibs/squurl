@@ -94,6 +94,7 @@ enum Schema {
         migrator.registerMigration("v14_search_scripts", migrate: v14SearchScripts)
         migrator.registerMigration("v15_search_composed", migrate: v15SearchComposed)
         migrator.registerMigration("v16_boards", migrate: v16Boards)
+        migrator.registerMigration("v17_link_pictures", migrate: v17LinkPictures)
         for (identifier, body) in extra { migrator.registerMigration(identifier, migrate: body) }
         return migrator
     }

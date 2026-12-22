@@ -76,6 +76,8 @@ public enum StoredImageText: Sendable, Hashable {
 public struct AnalysisCandidate: Sendable, Hashable {
     public var id: ItemID
     public var kind: ItemKind
+    /// What its row names its picture's file by; a result is stored only while it still does.
+    public var originalPath: String?
 }
 
 /// The pictures the analysis queue has left to read, by their rows (`items.rid`), the newest last.
@@ -127,9 +129,11 @@ public struct AnalysisBacklog: Sendable, Hashable {
 
 extension LibraryStore {
     /// Items that have a still picture of their own: analysed, so pending until they have a
-    /// row in `item_analysis`. (This core makes no link previews.)
-    static let analysable =
-        "kind IN ('image', 'gif', 'video') AND original_path IS NOT NULL AND ingest_state <> 'no_preview'"
+    /// row in `item_analysis`. A link has one when it carries its page's.
+    static let analysable = """
+        kind IN ('image', 'gif', 'video', 'url', 'post') AND original_path IS NOT NULL \
+        AND ingest_state <> 'no_preview'
+        """
 
     /// The longest text `items.imageText` returns, in code points (the contract's IMAGE_TEXT_MAX).
     public static let imageTextMax = 20_000
@@ -205,12 +209,13 @@ extension LibraryStore {
             try Row.fetchOne(
                 db,
                 sql: """
-                    SELECT id, kind FROM items LEFT JOIN item_analysis a ON a.item_id = items.id
+                    SELECT id, kind, original_path FROM items LEFT JOIN item_analysis a ON a.item_id = items.id
                     WHERE rid = ? AND \(Self.analysable) AND \(Self.analysisNeed) = ?
                     """, arguments: [row, need.rawValue]
             ).map {
                 AnalysisCandidate(
-                    id: ItemID(unchecked: $0["id"]), kind: ItemKind(rawValue: $0["kind"]) ?? .image)
+                    id: ItemID(unchecked: $0["id"]), kind: ItemKind(rawValue: $0["kind"]) ?? .image,
+                    originalPath: $0["original_path"])
             }
         }
     }
@@ -224,7 +229,9 @@ extension LibraryStore {
     /// `rev` as they are. A system write. False when the item has gone, its reading is not
     /// `done`, or it has labels already.
     @discardableResult
-    public func recordLabels(_ id: ItemID, _ labels: [String]) async throws -> Bool {
+    public func recordLabels(_ id: ItemID, _ labels: [String], of path: String? = nil) async throws
+        -> Bool
+    {
         try await systemWrite { db -> Bool in
             guard
                 try Bool.fetchOne(
@@ -232,7 +239,8 @@ extension LibraryStore {
                     sql: """
                         SELECT EXISTS (SELECT 1 FROM item_analysis WHERE item_id = ? AND state = 'done')
                           AND NOT EXISTS (SELECT 1 FROM item_text WHERE item_id = ? AND source = ?)
-                        """, arguments: [id.rawValue, id.rawValue, Self.labelsSource]) ?? false
+                        """, arguments: [id.rawValue, id.rawValue, Self.labelsSource]) ?? false,
+                try Self.analysisTargetExists(db, id, path)
             else { return false }
             try Self.insertLabels(db, id, labels, at: Date().millis)
             return true
@@ -266,11 +274,13 @@ extension LibraryStore {
 
     /// Stores what one pass found: its text and its labels (indexed for search through
     /// `item_text`), its vector and its suggested tags, each with its method. A system write (see `systemWrite`).
-    /// False when the item has gone meanwhile.
+    /// False when the item has gone meanwhile, or names another picture than `path`.
     @discardableResult
-    public func recordAnalysis(_ id: ItemID, _ result: AnalysisResult) async throws -> Bool {
+    public func recordAnalysis(_ id: ItemID, _ result: AnalysisResult, of path: String? = nil)
+        async throws -> Bool
+    {
         try await systemWrite { db -> Bool in
-            guard try Self.analysisTargetExists(db, id) else { return false }
+            guard try Self.analysisTargetExists(db, id, path) else { return false }
             let now = Date().millis
             let length = result.text.unicodeScalars.count
             try db.execute(
@@ -316,11 +326,11 @@ extension LibraryStore {
     /// Stores that the picture could not be read. Only a passed limit (`timedOut:`) is read
     /// again, at a later launch; any other failure is not tried again by this method.
     @discardableResult
-    public func recordAnalysisFailure(_ id: ItemID, method: String, reason: String) async throws
-        -> Bool
-    {
+    public func recordAnalysisFailure(
+        _ id: ItemID, method: String, reason: String, of path: String? = nil
+    ) async throws -> Bool {
         try await systemWrite { db -> Bool in
-            guard try Self.analysisTargetExists(db, id) else { return false }
+            guard try Self.analysisTargetExists(db, id, path) else { return false }
             try db.execute(
                 sql: """
                     INSERT OR REPLACE INTO item_analysis
@@ -332,10 +342,15 @@ extension LibraryStore {
         }
     }
 
-    private static func analysisTargetExists(_ db: Database, _ id: ItemID) throws -> Bool {
+    private static func analysisTargetExists(_ db: Database, _ id: ItemID, _ path: String?) throws
+        -> Bool
+    {
         try Bool.fetchOne(
-            db, sql: "SELECT EXISTS (SELECT 1 FROM items WHERE id = ?)", arguments: [id.rawValue])
-            ?? false
+            db,
+            sql: """
+                SELECT EXISTS (SELECT 1 FROM items
+                               WHERE id = ?1 AND (?2 IS NULL OR original_path = ?2))
+                """, arguments: [id.rawValue, path]) ?? false
     }
 
     /// The stored vector of an item and its method, for later lanes and tests.
@@ -461,6 +476,7 @@ extension LibraryStore {
         let kind: String = row["kind"]
         let path: String? = row["original_path"]
         let ingest: String? = row["ingest_state"]
-        return ["image", "gif", "video"].contains(kind) && path != nil && ingest != "no_preview"
+        return ["image", "gif", "video", "url", "post"].contains(kind) && path != nil
+            && ingest != "no_preview"
     }
 }

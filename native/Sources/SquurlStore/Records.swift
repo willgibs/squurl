@@ -167,6 +167,8 @@ public struct LayoutRow: Hashable, Sendable {
     public var placeholder: UInt32?
     /// How much text a note holds (`NoteShape`); nil for every other kind.
     public var textAmount: Int? = nil
+    /// A link that carries a picture of its page.
+    public var isPage = false
 }
 
 /// Which items a windowed query covers.
@@ -195,6 +197,8 @@ public struct ItemFilter: Hashable, Sendable {
     public var untagged: Bool
     public var addedAfter: Date?
     public var addedBefore: Date?
+    /// Only items that have a still picture of their own (`analysable`), or only the others.
+    public var picture: Bool?
     /// Only items whose palette matches this color (`ColorCondition`). SQL cannot measure it:
     /// the other conditions pick the candidates and their palettes are measured in memory.
     public var color: ColorCondition?
@@ -203,7 +207,7 @@ public struct ItemFilter: Hashable, Sendable {
         scope: Scope = .library, collections: Set<CollectionID> = [], tags: Set<TagID> = [],
         batch: BatchID? = nil, kinds: Set<ItemKind>? = nil, text: String? = nil,
         untagged: Bool = false, addedAfter: Date? = nil, addedBefore: Date? = nil,
-        color: ColorCondition? = nil
+        picture: Bool? = nil, color: ColorCondition? = nil
     ) {
         self.scope = scope
         self.collections = collections
@@ -214,6 +218,7 @@ public struct ItemFilter: Hashable, Sendable {
         self.untagged = untagged
         self.addedAfter = addedAfter
         self.addedBefore = addedBefore
+        self.picture = picture
         self.color = color
     }
 }

@@ -138,7 +138,14 @@ enum Handlers {
                     color: $0.placeholder.map(Int.init))
             },
             textAmounts: holdsNote ? page.rows.map { $0.textAmount ?? 0 } : nil,
+            pages: pages(page.rows),
             cursor: page.next.map { cursors.cursor(epoch: epoch, query: queryID, after: $0) })
+    }
+
+    /// Which rows are links with a picture, by position; nil when none is.
+    static func pages(_ rows: [LayoutRow]) -> [Int]? {
+        let pages = rows.indices.filter { rows[$0].isPage }
+        return pages.isEmpty ? nil : pages
     }
 
     /// The text read in each picture (at most 20,000 code points, cut at a line end), and apart
@@ -213,6 +220,7 @@ enum Handlers {
                 distances: found.distances.map {
                     min(2, max(0, (Double($0) * 10_000).rounded() / 10_000))
                 },
+                pages: pages(found.rows),
                 state: found.pending ? .pending : .ready)
         }
     }
@@ -226,8 +234,34 @@ enum Handlers {
             items: records.map(API.Item.init), missing: params.ids.filter { !found.contains($0) })
     }
 
+    /// What the bytes of each picture sent with a link are, by the input's index.
+    static func pictures(_ call: Call, _ inputs: [API.AddInput]) async -> [Int: NewLinkPicture] {
+        var pictures: [Int: NewLinkPicture] = [:]
+        for case (let index, .url(let v)) in inputs.enumerated() {
+            guard let sent = v.picture else { continue }
+            pictures[index] =
+                if let bytes = Data(base64Encoded: sent.base64) {
+                    await call.core.ingest.linkPicture(bytes)
+                } else {
+                    .unreadable
+                }
+        }
+        return pictures
+    }
+
+    /// Whether what this client adds may change an item that is there. An agent or a command-line
+    /// client needs organize for that; the app, the extension and a phone are the person's own.
+    static func mayGivePictures(_ caller: API.CallerInfo) -> Bool {
+        switch caller.kind {
+        case .agent, .cli: caller.scopes.contains(.organize)
+        case .app, .extension, .phone: true
+        }
+    }
+
     /// An API input as a store input, or the reason it fails on its own.
-    static func newItem(_ call: Call, _ input: API.AddInput) -> Result<NewItem, CoreError> {
+    static func newItem(_ call: Call, _ input: API.AddInput, picture: NewLinkPicture? = nil)
+        -> Result<NewItem, CoreError>
+    {
         switch input {
         case .file(let v):
             guard call.session.mayRead(file: v.path) else {
@@ -243,11 +277,16 @@ enum Handlers {
         case .url(let v):
             // items.add downloads media inputs before it gets here; sync.upsert never fetches.
             guard v.expect != .media else {
+                if v.picture != nil {
+                    return .failure(
+                        CoreError(
+                            .invalid, "a picture is for a link: leave it out with expect media"))
+                }
                 return .failure(
                     CoreError(
                         .invalid, "sync.upsert never fetches; send expect link or the bytes"))
             }
-            return .success(NewItem(.url(v.url), details: ItemDetails(v)))
+            return .success(NewItem(.url(v.url), details: ItemDetails(v), picture: picture))
         case .data(let v):
             guard let bytes = Data(base64Encoded: v.base64) else {
                 return .failure(CoreError(.invalid, "base64 does not decode"))
@@ -269,35 +308,46 @@ enum Handlers {
                 try? FileManager.default.removeItem(at: media.file)
             }
         }
+        let linkPictures = await pictures(call, params.inputs)
         let checked = params.inputs.enumerated().map {
             index, input -> Result<NewItem, CoreError> in
             switch downloads[index] {
-            case nil: newItem(call, input)
+            case nil: newItem(call, input, picture: linkPictures[index])
             case .failure(let failure)?: .failure(CoreError(failure.apiError))
             case .success(let media)?: newItem(fetched: media, input)
             }
         }
         let accepted = checked.compactMap { try? $0.get() }
-        let (outcomes, activity, putBacks) = try await call.store.addItemsReportingPutBacks(
-            accepted, collection: params.collectionId, tags: params.tags ?? [],
-            tagOrigin: call.tagOrigin, measure: call.core.measure, context: call.context)
+        let (outcomes, activity, putBacks, pictures) =
+            try await call.store.addItemsReportingPutBacks(
+                accepted, collection: params.collectionId, tags: params.tags ?? [],
+                tagOrigin: call.tagOrigin, measure: call.core.measure,
+                givesPictures: mayGivePictures(call.caller), context: call.context)
         call.wrote(activity)
         await call.core.queueIngest(
-            zip(accepted, outcomes).compactMap { item, outcome in
-                if case .added(let id) = outcome, item.hasFile { id } else { nil }
+            accepted.indices.compactMap { index in
+                switch outcomes[index] {
+                case .added(let id): accepted[index].hasFile(pictures[index]) ? id : nil
+                case .duplicate(let id, _, _, _): pictures[index] == .added ? id : nil
+                case .failed: nil
+                }
             })
         await putBack(call, putBacks)
-        var stored = outcomes.makeIterator()
+        var stored = zip(outcomes, pictures).makeIterator()
         let results = checked.enumerated().map { index, entry -> API.AddOutcome in
             switch entry {
             case .failure(let error):
                 return .failed(API.AddFailed(index: index, error: error.error))
             case .success:
-                switch stored.next() {
-                case .added(let id)?: return .added(API.AddAdded(index: index, id: id))
+                let next = stored.next()
+                switch next?.0 {
+                case .added(let id)?:
+                    return .added(API.AddAdded(index: index, id: id, picture: next?.1))
                 case .duplicate(let id, let trashed, let hidden, _)?:
                     return .duplicate(
-                        API.AddDuplicate(index: index, id: id, trashed: trashed, hidden: hidden))
+                        API.AddDuplicate(
+                            index: index, id: id, trashed: trashed, hidden: hidden,
+                            picture: next?.1))
                 case .failed(let error)?:
                     return .failed(API.AddFailed(index: index, error: storeError(call, error)))
                 case nil:
@@ -372,7 +422,7 @@ enum Handlers {
         let patch = ItemDetailsPatch(
             title: edit(params.title), note: edit(params.note), sourceURL: edit(params.sourceUrl),
             sourceTitle: edit(params.sourceTitle), author: edit(params.author),
-            capturedAt: edit(params.capturedAt))
+            capturedAt: edit(params.capturedAt), removesPicture: params.picture == .clear)
         let activity: ActivityID?
         do {
             activity = try await call.store.updateItemDetails(
@@ -658,6 +708,11 @@ enum Handlers {
         // makes the previews again, but not of a file it could not read before.
         if let changes = try? await call.store.changes(of: steps.map(\.activity)) {
             call.core.analysis.arrived(changes.itemIDs)
+            // A link's picture that came back has no previews left: they are made now, not when
+            // the worker next looks around.
+            if let waiting = try? await call.store.itemsAwaitingIngest(among: changes.itemIDs) {
+                await call.core.queueIngest(waiting)
+            }
         }
         return API.HistoryUndoResult(
             undone: steps.map(\.undone), activityIds: steps.map(\.activity))
@@ -703,22 +758,29 @@ enum Handlers {
             throw CoreError.scopeDenied(
                 "sync.upsert with force needs the organize scope", scope: .organize)
         }
-        let checked = params.records.map { record in
-            newItem(call, record.input).map {
+        let linkPictures = await pictures(call, params.records.map(\.input))
+        let checked = params.records.enumerated().map { index, record in
+            newItem(call, record.input, picture: linkPictures[index]).map {
                 UpsertInput(
                     externalID: record.externalId, externalURL: record.externalUrl, item: $0,
                     tags: record.tags ?? [])
             }
         }
-        let (outcomes, activity, putBacks) = try await call.store.upsertReportingPutBacks(
+        let (outcomes, activity, putBacks, pictures) = try await call.store.upsertReportingPutBacks(
             system: params.system, checked.compactMap { try? $0.get() },
             collection: params.collectionId, force: params.force ?? false,
             tagOrigin: call.tagOrigin, measure: call.core.measure, context: call.context)
         call.wrote(activity)
         let accepted = checked.compactMap { try? $0.get() }
         await call.core.queueIngest(
-            zip(accepted, outcomes).compactMap { record, outcome in
-                if case .created(let id) = outcome, record.item.hasFile { id } else { nil }
+            accepted.indices.compactMap { index in
+                if case .created(let id) = outcomes[index],
+                    accepted[index].item.hasFile(pictures[index])
+                {
+                    id
+                } else {
+                    nil
+                }
             })
         await putBack(call, putBacks)
         var stored = outcomes.makeIterator()

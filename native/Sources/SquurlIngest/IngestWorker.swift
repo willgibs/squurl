@@ -101,6 +101,18 @@ public actor IngestWorker {
         return { url in await MediaProbe.imageHeaderSize(url, limit: limit) }
     }
 
+    /// What the bytes of a picture sent with a link are. A busy Mac may take its time: a link whose
+    /// picture was given up on goes without it.
+    public nonisolated func linkPicture(_ bytes: Data) async -> NewLinkPicture {
+        let limit = max(configuration.headerProbeLimit, .seconds(15))
+        do {
+            let facts = try await MediaProbe.linkPicture(bytes, limit: limit)
+            return facts.map { .picture(bytes, $0) } ?? .unreadable
+        } catch {
+            return .failed
+        }
+    }
+
     /// Loops alive (workers plus the reconciler). For tests.
     var taskCount: Int { tasks.count }
 
