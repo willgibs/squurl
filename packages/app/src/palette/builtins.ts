@@ -95,7 +95,7 @@ export function shellCommands(a: ShellCommandActions): PaletteCommand[] {
       order: 20,
     },
     {
-      // Round 14, R14-2: the empty library's third button, and its way back (Help › Sample Library).
+      // The empty library's third button, and its way back (Help › Sample Library).
       id: "library.sample",
       label: a.samples?.() === "open" ? LEAVE_SAMPLES : TRY_SAMPLES,
       keywords: ["sample", "example", "demo", "leave"],

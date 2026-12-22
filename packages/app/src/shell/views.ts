@@ -26,7 +26,7 @@ export const CARD_SIZE_LABELS: Record<CardSize, string> = {
   large: "Large",
 };
 
-/** The views at the top of the rail (board R11-2, option A). */
+/** The views at the top of the rail. */
 export const FIXED_VIEWS: { id: FixedView; label: string }[] = [
   { id: "all", label: "All" },
   { id: "inbox", label: "Inbox" },
@@ -47,10 +47,10 @@ export const ORDER_LABELS: Record<(typeof ORDERS)[number], string> = {
   oldest: "Oldest First",
 };
 
-/** Under a "Like" chip the Order holds "Most Alike" first (round 14, R14-1 A). */
+/** Under a "Like" chip the Order holds "Most Alike" first. */
 export type ViewOrder = ItemSort | "alike";
 export const ALIKE_LABEL = "Most Alike";
-/** Under a Color chip (and no "Like" chip) the Order holds "Closest Color" first (round 14). */
+/** Under a Color chip (and no "Like" chip) the Order holds "Closest Color" first. */
 export const CLOSEST_LABEL = "Closest Color";
 
 /** An order chosen in the View menu under a Color chip: it holds for that color only. */
@@ -60,9 +60,9 @@ export interface ColorSort {
 }
 
 /**
- * The order a Color chip sends (round 14, decision 7), or null when the window's stored order
- * stands: no Color chip, or a "Like" chip too ("Most Alike" rules). Nearest first unless another
- * order was chosen under this same color; the stored order is never touched.
+ * The order a Color chip sends, or null when the window's stored order stands: no Color chip, or
+ * a "Like" chip too ("Most Alike" rules). Nearest first unless another order was chosen under this
+ * same color; the stored order is never touched.
  */
 export function colorOrder(chips: readonly Condition[], chosen: ColorSort | null): ItemSort | null {
   const color = likeOf(chips) === null ? colorOf(chips) : null;
@@ -103,7 +103,7 @@ export function queryFor(
   text: string,
   order: ItemSort = "newest",
   kinds: readonly ItemKind[] = [],
-  /** The search's conditions (round 11, board 3): every one must hold. */
+  /** The search's conditions: every one must hold. */
   conditions: ItemFilter = {},
 ): ViewQuery {
   const filter: ItemFilter = { ...conditions };
@@ -153,7 +153,7 @@ export function noKindsTitle(kinds: readonly ItemKind[], place: string): string 
   return `No ${list} in ${place}`;
 }
 
-/** DERIVED: target card widths for the card sizes; the column count follows the window. */
+/** Target card widths for the card sizes; the column count follows the window. */
 export const CARD_WIDTH: Record<CardSize, number> = { small: 180, medium: 260, large: 380 };
 
 /** The most columns the grid draws (the grid's MAX_GRID_COLUMNS). */
@@ -161,9 +161,9 @@ const MOST_COLUMNS = 8;
 
 /**
  * The columns for a size at a width: as many as cards near the size's width fill, Large at
- * least one, and always fewer for a larger size, so each size looks different at every width
- * (looks pass, fault 6: at 720 Large was clamped to Medium's two). Only Large at the narrowest
- * and Small and Medium at the widest are moved by that.
+ * least one, and always fewer for a larger size, so each size looks different at every width (at
+ * 720 Large would otherwise be Medium's two). Only Large at the narrowest and Small and Medium at
+ * the widest are moved by that.
  */
 export function columnsFor(width: number, size: CardSize, gap: number): number {
   const near = (s: CardSize) => Math.round((width + gap) / (CARD_WIDTH[s] + gap));

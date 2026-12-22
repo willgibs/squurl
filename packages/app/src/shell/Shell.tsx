@@ -732,7 +732,9 @@ export function Shell({
             onClearKinds={clearKinds}
             onAdd={inTrash ? undefined : intake.choose}
             libraryControls={mode === "library"}
-            onNewCollection={mode === "collections" ? startCreate : undefined}
+            create={
+              mode === "collections" ? { label: "New Collection", run: startCreate } : undefined
+            }
             tag={tagId ? (tag ? tagName(tag) : "Tag") : null}
             onClearTag={clearTag}
             agents={agents}
