@@ -193,6 +193,8 @@
   transform-origin: 0 0;
   object-fit: cover;
   will-change: transform;
+  /* Drawn well after quick steps too (controls.css, at the picture mark, says why). */
+  image-rendering: optimizeQuality;
 }
 
 /* The reducedMotion prop, when the host overrides the media query. */
