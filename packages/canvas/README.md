@@ -20,7 +20,9 @@ client.subscribe((e) => {
 });
 client.onReconnect(() => engine.reconnected());
 
-const view = new BoardView(host, { engine, label: board.name, draw, insets, viewport: "fit" });
+const view = new BoardView(host, {
+  engine, label: board.name, draw, small, name, insets, viewport: "fit", open, menu,
+});
 ```
 
 When it closes: `view.destroy()`, then `engine.close()`, which still sends what was being gathered.
@@ -33,6 +35,7 @@ When it closes: `view.destroy()`, then `engine.close()`, which still sends what 
 - **Changes to items are not changes to the board.** When an item goes to the Trash, comes back or is measured, call `engine.updateItems` with its `BoardItem`.
 - **`boards.arrange` and `boards.addItems` are the host's to call,** after `engine.settled()`. Their event does the rest.
 - **How an item is drawn is the host's** (`DrawItem`): it gets an element, the item, its crop, its box and about how many pixels it covers, and is told when any of that changes. `pictures()` draws plain pictures. A `mark` keeps its size on screen, such as the days left in the Trash.
+- **From far the board draws pictures itself.** Past about 120 things in view it asks `small(item)` for the address of the smallest picture there is and draws all of them on one canvas; only words stay elements. Without `small` they show as their color. Once the view is still and fewer are in view, they are the host's elements again.
 - **The controls are the host's.** `view.state` with `view.subscribe` says the zoom, the tool, what is being typed or cropped and how the words look (it fits `useSyncExternalStore`); `engine.selection` with `engine.subscribe` says what is chosen. Put `data-board-keep` on controls that act on words while they are typed, so that pressing one does not end the typing.
 - **`insets`** is the room the floating controls take. A board that was fitted fits again when `setInsets` changes it.
 
@@ -46,4 +49,4 @@ While a drag is over the board call `view.carry(things, event)` for every move, 
 
 ## Inside
 
-`model.ts` and `ops.ts` are the document; `engine.ts` its life with the core; `edit.ts` what a hand means, as operations; `snap.ts`, `crop.ts`, `arrow.ts` and `geometry.ts` pure sums. `view.ts` ties together `nodes.ts` (the things as DOM), `overlay.ts` (what is drawn over them), `gestures.ts` and `carry.ts` (what a pressed pointer does), `words.ts` (typing), `glide.ts` and `hand.ts` (motion). Measure with `CANVAS_PERF=1` (`apps/workbench/tests/interaction/canvas-perf.spec.ts`).
+`model.ts` and `ops.ts` are the document; `engine.ts` its life with the core; `edit.ts` what a hand means, as operations; `snap.ts`, `crop.ts`, `arrow.ts` and `geometry.ts` pure sums. `view.ts` ties together `camera.ts` (where the board is looked at from), `nodes.ts` (the things as DOM), `far.ts` (the same from far), `overlay.ts` (what is drawn over them), `gestures.ts` and `carry.ts` (what a pressed pointer does), `cropping.ts` (crop mode), `typing.ts` and `words.ts` (typing), `keys.ts` (the keyboard), `glide.ts` and `hand.ts` (motion). Measure with `CANVAS_PERF=1` (`apps/workbench/tests/interaction/canvas-perf.spec.ts`).

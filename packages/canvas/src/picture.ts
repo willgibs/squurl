@@ -82,6 +82,7 @@ export class BoardPicture {
         marquee: null,
         into: null,
         held: null,
+        keys: false,
       },
       [],
     );

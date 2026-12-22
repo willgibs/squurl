@@ -364,6 +364,18 @@ test.describe("A board", () => {
     await page.keyboard.press("Tab");
     await page.keyboard.press("Space");
     expect(await chosen(page)).toHaveLength(2);
+    // What a pointer finds by being near is shown and said: these can be resized together.
+    await expect(page.locator("[aria-live]")).toHaveText(
+      "2 things selected. Option and the arrow keys resize them together",
+    );
+    await expect(handle(page, "se")).toHaveCSS("opacity", "1");
+    const small = await board(page);
+    const both = await chosen(page);
+    await page.keyboard.press("Alt+Shift+ArrowRight");
+    const large = await board(page);
+    for (const id of both) {
+      expect((large[id] as Thing).w).toBeGreaterThan((small[id] as Thing).w);
+    }
     await page.keyboard.press("Meta+d");
     expect(await chosen(page)).toHaveLength(2);
     await page.keyboard.press("Backspace");

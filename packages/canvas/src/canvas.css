@@ -242,7 +242,7 @@
 }
 
 /* While elements take over from it, a picture that has not loaded lets it show. */
-.sq-board[data-under] .sq-node--item .sq-node__face {
+.sq-board:is([data-under], [data-far]) .sq-node--item .sq-node__face {
   background: none;
 }
 
@@ -452,8 +452,8 @@
   cursor: move;
 }
 
-/* Several things have one set of handles, there when the pointer is over them: at rest the
-   corners of a box nobody drew would hang in the air. */
+/* Several things have one set of handles, there when the pointer is over them or the keyboard is
+   in use: at rest the corners of a box nobody drew would hang in the air. */
 .sq-board__group {
   stroke: var(--sq-accent);
   stroke-opacity: 0;

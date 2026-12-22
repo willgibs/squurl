@@ -242,6 +242,7 @@ export class BoardView {
   #space = { down: false, used: false };
   /** Space was pressed: what is chosen was put together by hand, and Tab leaves it be. */
   #pinned = false;
+  #told = false;
   #nudged: { x: number; y: number; timer: ReturnType<typeof setTimeout> | undefined } | null = null;
   #pinch: { zoom: number; at: Point } | null = null;
   #state: BoardViewState;
@@ -934,6 +935,7 @@ export class BoardView {
       marquee: showing.marquee ?? null,
       into: showing.into ?? null,
       held: this.#hand.held,
+      keys: focusShown,
       ringless: this.#isFar && this.#engine.selection.size > MOST_RINGS,
     } as const;
     this.#overlay.draw(over);
@@ -1500,7 +1502,7 @@ export class BoardView {
       case "all":
         this.#engine.select(doc.paint);
         this.#pinned = true;
-        this.#say(`${count(this.#engine.selection.size)} selected`);
+        this.#saySelected();
         return true;
       case "tool":
         this.setTool(action.tool);
@@ -1660,8 +1662,16 @@ export class BoardView {
     else next.add(id);
     this.#pinned = true;
     this.#engine.select(next);
-    this.#say(`${count(next.size)} selected`);
+    this.#saySelected();
   };
+
+  /** How many are chosen; the first time there are several, also that they can be resized. */
+  #saySelected(): void {
+    const { size } = this.#engine.selection;
+    const hint = size > 1 && !this.#told ? ". Option and the arrow keys resize them together" : "";
+    if (hint) this.#told = true;
+    this.#say(`${count(size)} selected${hint}`);
+  }
 
   /** Goes to the next thing or the one before; false past the last, where focus leaves. */
   #stepFocus(dir: 1 | -1): boolean {

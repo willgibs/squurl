@@ -42,6 +42,8 @@ export interface OverlayScene {
   into: NodeID | null;
   /** The thing an agent has in hand. */
   held: NodeID | null;
+  /** The board is worked on with the keyboard: what a pointer would find by being near is shown. */
+  keys: boolean;
   /** The rings of what is chosen are drawn elsewhere: there are very many. */
   ringless?: boolean;
 }
@@ -100,6 +102,7 @@ export class Overlay {
   /** The box around several things chosen, in screen px. */
   #several: Box | null = null;
   #pointer: Point | null = null;
+  #keys = false;
 
   constructor() {
     this.root.setAttribute("aria-hidden", "true");
@@ -121,7 +124,7 @@ export class Overlay {
   hover(at: Point | null): void {
     this.#pointer = at;
     const near = at && this.#several && containsPoint(inflate(this.#several, 28), at);
-    this.root.toggleAttribute("data-near", near === true);
+    this.root.toggleAttribute("data-near", this.#keys || near === true);
   }
 
   draw(s: OverlayScene): void {
@@ -174,6 +177,7 @@ export class Overlay {
     this.#several = single ? null : around;
     path(this.#group, this.#several ? rounded(inflate(this.#several, RING_GAP), 2) : "");
     this.root.toggleAttribute("data-several", this.#several !== null && s.gesture === "none");
+    this.#keys = s.keys;
     this.hover(this.#pointer);
     const sized = single && !single.arrow && !single.text ? single : null;
     // At rest a size is said only where it covers nothing.

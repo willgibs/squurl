@@ -1,5 +1,5 @@
 import { loadavg } from "node:os";
-import { type Page, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import { openStory } from "../helpers/story.ts";
 
 // Measures boards of 300 and 5,000 things while a hand works on them. It asserts nothing about
@@ -118,5 +118,103 @@ for (const [story, count] of [
     await page.locator(".sq-board").focus();
     await page.keyboard.press("Meta+a");
     await measure(page, `${count}: drag all of them`, () => everyFrame(page, 120, "drag"));
+  });
+}
+
+// What a hand feels: from an event to the first frame that shows what it did. The page notes when
+// each event was made (its own time stamp), when the board had drawn for it, and the frame after,
+// by which that drawing is on screen.
+for (const [story, what] of [
+  ["very-large", "1,204 things from far"],
+  ["full", "18 things close up"],
+] as const) {
+  test(`the first answer of ${what}`, async ({ page }) => {
+    await openStory(page, `canvas-board--${story}`);
+    await page.waitForFunction(() => !document.querySelector("[data-mounting], [data-moving]"));
+    const at = { x: 0, y: 0 };
+    await page.evaluate(() => {
+      const w = window as unknown as {
+        __first: { drawn: number; shown: number }[];
+        __arm(type: string): void;
+      };
+      w.__first = [];
+      // The board pushes to this list at the end of every frame it draws.
+      const frames = (window.__canvas as Hooks).frames;
+      let made = 0;
+      frames.push = (ms) => {
+        if (made > 0) {
+          const from = made;
+          made = 0;
+          const drawn = performance.now() - from;
+          requestAnimationFrame((t) => w.__first.push({ drawn, shown: t - from }));
+        }
+        return Array.prototype.push.call(frames, ms);
+      };
+      w.__arm = (type) => {
+        const root = document.querySelector(".sq-board") as HTMLElement;
+        const note = (e: Event) => {
+          made = e.timeStamp;
+        };
+        root.addEventListener(type, note, { once: true, capture: true });
+      };
+      const c = window.__canvas as unknown as {
+        core: {
+          doc: {
+            nodes: Map<string, { x: number; y: number; w: number; h: number; item?: object }>;
+          };
+        };
+        view: { viewport: { x: number; y: number; zoom: number } };
+      };
+      const n = [...c.core.doc.nodes.values()].filter((t) => t.item)[4];
+      const v = c.view.viewport;
+      if (n) {
+        document.body.dataset.at = [
+          Math.round((n.x + n.w / 2) * v.zoom + v.x),
+          Math.round((n.y + n.h / 2) * v.zoom + v.y),
+        ].join();
+      }
+    });
+    [at.x, at.y] = ((await page.locator("body").getAttribute("data-at")) ?? "0,0")
+      .split(",")
+      .map(Number) as [number, number];
+    const arm = (type: string) =>
+      page.evaluate((t) => (window as unknown as { __arm(t: string): void }).__arm(t), type);
+    const count = () =>
+      page.evaluate(() => (window as unknown as { __first: unknown[] }).__first.length);
+    const read = async (name: string) => {
+      const all = await page.evaluate(() => {
+        const w = window as unknown as { __first: { drawn: number; shown: number }[] };
+        return w.__first.splice(0);
+      });
+      const [cold, ...warm] = all;
+      const round = (x: { drawn: number; shown: number } | undefined) =>
+        x && { drawn: +x.drawn.toFixed(1), shown: +x.shown.toFixed(1) };
+      const drawn = stats(warm.map((x) => x.drawn));
+      const shown = stats(warm.map((x) => x.shown));
+      const load = loadavg()[0]?.toFixed(0);
+      console.log(
+        JSON.stringify({ name: `${what}: ${name}`, cold: round(cold), drawn, shown, load }),
+      );
+    };
+    for (let i = 0; i < 21; i++) {
+      await page.mouse.move(at.x, at.y);
+      await page.mouse.down();
+      await arm("pointermove");
+      await page.mouse.move(at.x + 12, at.y + 7);
+      await expect.poll(count).toBe(i + 1);
+      await page.keyboard.press("Escape");
+      await page.mouse.up();
+      await page.waitForTimeout(350);
+    }
+    await read("first pointer move to moved picture");
+    await page.keyboard.down("Control");
+    for (let i = 0; i < 21; i++) {
+      await arm("wheel");
+      await page.mouse.wheel(0, i % 2 ? 12 : -12);
+      await expect.poll(count).toBe(i + 1);
+      await page.waitForTimeout(350);
+    }
+    await page.keyboard.up("Control");
+    await read("wheel turn to zoomed frame");
   });
 }
