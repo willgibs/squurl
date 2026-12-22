@@ -200,10 +200,11 @@ extension LibraryStore {
         }
     }
 
-    /// Which of `ids` have a row in a copy, read without writing beside it; nil when it cannot be
-    /// read whole (a damaged database is kept as it was, with its WAL).
+    /// Which of `ids` have a row in a copy, read without writing beside it; nil when it does not
+    /// pass its check. A restore usually replaces a damaged database, whose copy can still answer,
+    /// and say of an item it has that it does not.
     private static func items(_ ids: [String], in copy: Snapshot) -> Set<String>? {
-        guard !FileManager.default.fileExists(atPath: copy.url.path + "-wal") else { return nil }
+        guard Self.snapshotPassesCheck(copy) else { return nil }
         var configuration = Configuration()
         configuration.readonly = true
         configuration.label = "squurl.prerestore"

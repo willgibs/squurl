@@ -131,6 +131,20 @@ import Testing
         #expect(try await add(store, first) == .duplicate(id, trashed: false, hidden: false))
     }
 
+    /// An import neither says so nor links its record to that save; the next one does.
+    @Test func anImportFailsOnAnOriginalThatCannotBeRead() async throws {
+        let dir = try TempDir()
+        let store = try makeStore(dir)
+        let (id, original) = try await saved(store, first)
+        let record = [UpsertInput(externalID: "r1", item: png(first))]
+        #expect(chmod(original.path, 0) == 0)
+        let (failed, _) = try await store.upsert(system: "raindrop", record)
+        #expect(failed == [.failed(LibraryStore.notHeld)])
+        #expect(chmod(original.path, 0o644) == 0)
+        let (outcomes, _) = try await store.upsert(system: "raindrop", record)
+        #expect(outcomes == [.unchanged(id)])
+    }
+
     /// Undo and redo of the add still work, whether or not Squurl has seen the new bytes.
     @Test(arguments: [true, false])
     func theAddIsStillUndoneAndRedone(seen: Bool) async throws {

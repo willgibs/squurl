@@ -244,6 +244,55 @@ import Testing
         try await restored.close()
     }
 
+    /// A damaged copy can answer all the same: here its index over the items has lost the entry of
+    /// a picture it has. Nothing it says is taken.
+    @Test func afterARestoreWithADamagedCopyThatAnswersNothingOlderGoes() async throws {
+        let dir = try TempDir()
+        let clock = TestClock()
+        let store = try makeStore(dir, clock: clock)
+        let redone = try await save(store, dir, seed: 1)
+        let undo = try #require(try await store.undo(redone.add))
+        clock.advance(day)
+        let backup = try store.snapshot()
+        clock.advance(day)
+        try await store.undo(undo)
+        try await store.close()
+        clock.advance(day)
+        try LibraryStore.restore(libraryAt: dir.libraryURL, from: backup, now: clock.now)
+        let copy = try #require(
+            try LibraryStore.snapshots(libraryAt: dir.libraryURL).first { $0.reason == .prerestore }
+        )
+        try damage(copy.url, losing: redone.id)
+        clock.advance(31 * day)
+        let restored = try LibraryStore.open(at: dir.libraryURL, options: clock.options)
+        #expect(there(redone) == true)
+        try await restored.close()
+    }
+
+    /// Takes `id` out of the index over the items' ids, and spoils a table nothing here reads.
+    private func damage(_ database: URL, losing id: ItemID) throws {
+        let queue = try DatabaseQueue(path: database.path, configuration: .searchWords)
+        let (size, index, other) = try queue.read { db in
+            let page = "SELECT rootpage FROM sqlite_schema WHERE"
+            return (
+                try #require(try Int.fetchOne(db, sql: "PRAGMA page_size")),
+                try #require(
+                    try Int.fetchOne(
+                        db, sql: "\(page) type = 'index' AND tbl_name = 'items' AND sql IS NULL")),
+                try #require(try Int.fetchOne(db, sql: "\(page) name = 'item_colors'"))
+            )
+        }
+        try queue.close()
+        var bytes = try Data(contentsOf: database)
+        let entry = try #require(
+            bytes.range(
+                of: Data(id.rawValue.utf8), in: (index - 1) * size..<index * size))
+        bytes[entry.lowerBound + 10] ^= 1
+        bytes.replaceSubrange(
+            (other - 1) * size..<other * size, with: Data(repeating: 0xAA, count: size))
+        try bytes.write(to: database)
+    }
+
     /// There is no sweep: a file no activity being removed names is left alone, whatever it is.
     @Test func filesNoRemovedActivityNamesAreLeftAlone() async throws {
         let dir = try TempDir()
