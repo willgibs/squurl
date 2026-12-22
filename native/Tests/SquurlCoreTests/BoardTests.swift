@@ -180,6 +180,45 @@ import Testing
         #expect(same(try await nodes(app, board), after))
     }
 
+    /// A thing had no frame and its picture no crop when it was put there (or put back). One that
+    /// another client gave it since is their work, and taking the thing away would lose it.
+    @Test(arguments: ["frameId", "crop"], [false, true])
+    func anUndoNeverThrowsAwayAFrameOrACropGivenSince(_ field: String, _ putBack: Bool)
+        async throws
+    {
+        let h = try Harness()
+        let app = try await h.session()
+        let agent = try await h.session(
+            .agent, scopes: [.read, .organize, .canvas], name: "Painter")
+        let item = try await app.notes(["a"])[0]
+        let board = try await make(app).board
+        let place = Self.id("A")
+        try await app.send("boards.applyOps", ["id": board, "ops": [Self.frame(Self.id("F"))]])
+        let node: [String: Any] = ["id": place, "x": 0, "y": 0, "item": ["itemId": item]]
+        let add = try await app.send(
+            "boards.applyOps", ["id": board, "ops": [["op": "add", "node": node]]])
+        var activity = try #require(add.result["activityId"] as? String)
+        if putBack {
+            let removal = try await app.send(
+                "boards.applyOps", ["id": board, "ops": [["op": "remove", "id": place]]])
+            let undone = try await undo(app, try #require(removal.result["activityId"] as? String))
+            activity = try #require((undone.result["activityIds"] as? [String])?.first)
+        }
+        let crop: [String: Any] = ["x": 0, "y": 0, "w": 1, "h": 0.5]
+        let set: [String: Any] =
+            field == "crop" ? ["item": ["crop": crop]] : ["frameId": Self.id("F")]
+        let edit = try await agent.send(
+            "boards.applyOps", ["id": board, "ops": [["op": "set", "id": place, "set": set]]])
+        #expect(edit.ok, "\(edit.json)")
+        #expect(try await undo(app, activity).reason == "changed_since")
+        #expect(try await nodes(app, board).count == 2)
+        // Once the agent has taken its work back there is nothing to lose.
+        let taken = try await undo(agent, try #require(edit.result["activityId"] as? String))
+        #expect(taken.ok, "\(taken.json)")
+        #expect(try await undo(app, activity).ok)
+        #expect(try await nodes(app, board).count == 1)
+    }
+
     /// The core emptying a place is not the person editing the agent's board.
     @Test func anEmptiedPlaceIsNoEditByThePerson() async throws {
         let h = try Harness()
