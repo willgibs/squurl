@@ -601,6 +601,10 @@
   background: transparent;
 }
 
+.sq-board[data-at-once] .sq-picture {
+  transition: none;
+}
+
 .sq-board[data-wordless] .sq-node--color .sq-node__face {
   font-size: 0;
 }

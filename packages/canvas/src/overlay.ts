@@ -294,6 +294,24 @@ function path(el: SVGPathElement, d: string): void {
   if ((el.getAttribute("d") ?? "") !== d) el.setAttribute("d", d);
 }
 
+/** The width a frame's title may take on a frame narrower than that, in screen px. */
+const TITLE_LEAST = 48;
+/** The line height of a title (`.sq-board__title`), as a share of its font size. */
+const TITLE_LINE = 1.375;
+
+/** A frame's title at a zoom, in screen px: never under 11, and how far it stands above its frame. */
+function titleType(zoom: number): { font: number; gap: number } {
+  return { font: Math.max(11, 16 * zoom), gap: Math.max(5, 10 * zoom) };
+}
+
+/** The most a frame's title can take above it, in the board's px at that zoom. */
+export function titleBox(n: BoardNode, zoom: number): Box | null {
+  if (!n.frame?.title) return null;
+  const { font, gap } = titleType(zoom);
+  const h = (font * TITLE_LINE + gap) / zoom;
+  return { x: n.x, y: n.y - h, w: Math.max(TITLE_LEAST / zoom, n.w), h };
+}
+
 /** Frame titles and the marks items carry: words that keep a readable size at any zoom. */
 export class Labels {
   readonly root = div("sq-board__labels");
@@ -309,7 +327,7 @@ export class Labels {
   draw(s: OverlayScene, marks: Iterable<[NodeID, HTMLElement]>): void {
     const { doc, viewport: v, size } = s;
     const view = inflate({ x: 0, y: 0, ...size }, 40);
-    const font = Math.max(11, 16 * v.zoom);
+    const { font, gap } = titleType(v.zoom);
     const seen = new Set<NodeID>();
     for (const n of doc.nodes.values()) {
       if (!n.frame) continue;
@@ -328,9 +346,8 @@ export class Labels {
         this.#titles.set(n.id, el);
         this.root.append(el);
       }
-      const gap = Math.max(5, 10 * v.zoom);
       el.style.transform = `translate(${b.x}px, ${b.y - gap}px) translateY(-100%)`;
-      el.style.maxWidth = `${Math.max(48, b.w)}px`;
+      el.style.maxWidth = `${Math.max(TITLE_LEAST, b.w)}px`;
       const px = `${font}px`;
       if (el.style.fontSize !== px) el.style.fontSize = px;
       if (this.editing === n.id) continue;

@@ -7,12 +7,6 @@
   /* Where the first control after the window's own buttons starts (the Mac app): the hidden
      rail's toggle, and the focused view's counter under `data-window-controls`. */
   --sq-window-controls-end: 84px;
-  /* One card for every save without a picture (lane LF2), in the grid and on the focused view's
-     stage: the raised surface (white in Light, a step over the ground in Dark), a hairline, no
-     shadow, the grid card's radius. A missing file keeps the grey fill, so it alone reads as
-     absent. */
-  --sq-plain-card-fill: var(--sq-surface-raised);
-  --sq-plain-card-edge: 0 0 0 0.5px var(--sq-line-outline);
 
   position: fixed;
   inset: 0;
@@ -21,6 +15,17 @@
   color: var(--sq-text-primary);
   font: var(--sq-type-ui);
   -webkit-font-smoothing: antialiased;
+}
+
+/* A board's picture (boards/still.ts) has no shell around it and may have a scheme of its own. */
+.sq-shell,
+.sq-still {
+  /* One card for every save without a picture (lane LF2), in the grid and on the focused view's
+     stage: the raised surface (white in Light, a step over the ground in Dark), a hairline, no
+     shadow, the grid card's radius. A missing file keeps the grey fill, so it alone reads as
+     absent. */
+  --sq-plain-card-fill: var(--sq-surface-raised);
+  --sq-plain-card-edge: 0 0 0 0.5px var(--sq-line-outline);
 }
 
 /* ---------------------------------------------------------------- layout */
@@ -775,7 +780,7 @@
 
 /* A card without a picture is set as type (cardWords.tsx, which gives the type and the inset for
    the card's size and counts lines by them). The grid's own inset gives way to it. */
-.sq-shell .sq-grid-words {
+:is(.sq-shell, .sq-still) .sq-grid-words {
   --sq-card-words-inset: 0;
   --sq-card-words-clear: 0;
 }

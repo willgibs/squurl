@@ -19,6 +19,8 @@ export interface BoardPictureOptions {
   words?: boolean;
   /** A fixed view instead of one that shows everything. */
   viewport?: Viewport;
+  /** Pixels in the picture for one of the page's px, where it becomes one (`still`). */
+  density?: number;
 }
 
 const NOTHING = new Set<never>();
@@ -47,11 +49,14 @@ export class BoardPicture {
     this.root.setAttribute("aria-hidden", "true");
     this.root.inert = true;
     this.root.toggleAttribute("data-wordless", !opts.words);
+    // Nothing fades in where the first frame is the picture.
+    this.root.toggleAttribute("data-at-once", opts.density !== undefined);
     this.#layer = new NodeLayer({
       uid: `sq-picture-${Math.random().toString(36).slice(2, 8)}`,
       draw: opts.draw,
       budget: Number.POSITIVE_INFINITY,
       measured: () => {},
+      density: opts.density,
     });
     this.root.append(this.#layer.world, this.#labels.root);
     host.append(this.root);

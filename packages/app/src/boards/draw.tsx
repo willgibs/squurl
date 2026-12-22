@@ -26,12 +26,14 @@ const USES = ["mark", "card", "board", "focus"] as const;
 const SHARPEN_MS = 480;
 
 export interface BoardDrawingOptions {
-  records: ItemRecords;
+  records: Pick<ItemRecords, "get" | "subscribe">;
   mediaOf: MediaOf;
   /** The grid's card size: its picture is in memory already, so it is the one shown first. */
   size(): CardSize;
   isMissing(id: ItemID): boolean;
   now?(): number;
+  /** Each picture as sharp as it gets from the first: for a picture of the board. */
+  atOnce?: boolean;
 }
 
 export interface BoardDrawing {
@@ -105,7 +107,7 @@ export function boardDrawing(o: BoardDrawingOptions): BoardDrawing {
     let place = first;
     let face: ItemFace | null = null;
     let words: Root | null = null;
-    let soft = place.pixels > CARD_PIXELS;
+    let soft = !o.atOnce && place.pixels > CARD_PIXELS;
     let sharpen: ReturnType<typeof setTimeout> | undefined;
 
     const show = (again = false) => {

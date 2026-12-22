@@ -285,6 +285,7 @@ extension API.ItemsImageTextResult: RecordedRead { var readItems: Int { texts.co
 extension API.ItemsMatchesResult: RecordedRead { var readItems: Int { matches.count } }
 extension API.ItemsSimilarResult: RecordedRead { var readItems: Int { rows.count } }
 extension API.BoardsGetResult: RecordedRead { var readItems: Int { items.count } }
+extension API.BoardsPictureResult: RecordedRead { var readItems: Int { 0 } }
 extension API.SyncChangesResult: RecordedRead {
     /// The distinct items its changes name.
     var readItems: Int { Set(changes.filter { $0.entity == .item }.map(\.key)).count }

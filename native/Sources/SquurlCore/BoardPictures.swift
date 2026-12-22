@@ -1,0 +1,209 @@
+import Foundation
+import SquurlIngest
+import SquurlModels
+import SquurlStore
+import Synchronization
+
+/// A board as it is handed to whoever draws it: everything that is on it and how it is to look. The
+/// page that draws it (`packages/app/src/boards/still.ts`) reads it as JSON and asks for nothing else
+/// but the items' files.
+public struct BoardSheet: Encodable, Sendable {
+    public var nodes: [API.BoardNode]
+    public var items: [API.BoardItem]
+    /// The records of the items on it.
+    public var records: [API.Item]
+    /// Items whose file is not in the library.
+    public var missing: [ItemID]
+    public var frameId: NodeID?
+    public var scale: Double
+    public var maxSide: Int
+    public var background: API.BoardBackground
+
+    public init(
+        nodes: [API.BoardNode], items: [API.BoardItem], records: [API.Item], missing: [ItemID] = [],
+        frameId: NodeID? = nil, scale: Double = 1, maxSide: Int = API.Limits.boardPictureMaxSide,
+        background: API.BoardBackground = .light
+    ) {
+        self.nodes = nodes
+        self.items = items
+        self.records = records
+        self.missing = missing
+        self.frameId = frameId
+        self.scale = scale
+        self.maxSide = maxSide
+        self.background = background
+    }
+}
+
+/// A board as it was drawn.
+public struct DrawnBoard: Sendable, Equatable {
+    public var width: Int
+    public var height: Int
+    /// Pixels for one of the board's: less than asked for when a side would have been too long.
+    public var scale: Double
+
+    public init(width: Int, height: Int, scale: Double) {
+        self.width = width
+        self.height = height
+        self.scale = scale
+    }
+}
+
+/// Draws boards. Only the app can: the interface's own code draws them, and the core has none of it.
+public protocol BoardArtist: Sendable {
+    /// Draws the board as a PNG at `file`. Never waits without end; what it leaves at `file` when it
+    /// throws is the caller's to remove.
+    func draw(_ sheet: BoardSheet, to file: URL) async throws -> DrawnBoard
+}
+
+/// The pictures of boards in the library's package: `tmp/pictures`, which nobody but this user
+/// reads, no backup takes and no more than a few files are ever in. A picture is there for its
+/// reader to fetch, not to be kept.
+final class BoardPictureFiles: Sendable {
+    /// How long a picture stays for the program it was drawn for.
+    static let kept: Duration = .seconds(600)
+    /// At most this many at once; a new one takes the place of the oldest.
+    static let most = 8
+
+    let folder: URL
+    private let kept: Duration
+    /// What is there, the oldest first, each with the task that takes it away.
+    private let there = Mutex<[(file: URL, end: Task<Void, Never>)]>([])
+
+    init(package: LibraryPackage, kept: Duration = BoardPictureFiles.kept) {
+        folder = package.root.appending(path: "tmp/pictures", directoryHint: .isDirectory)
+        self.kept = kept
+    }
+
+    /// A place for a new picture. The name is ours and no one can guess it.
+    func place() throws -> URL {
+        // `tmp` itself may not be a link either: the picture has to lie in the package.
+        for url in [folder.deletingLastPathComponent(), folder] {
+            try Self.makePrivate(url)
+        }
+        var folder = folder
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try? folder.setResourceValues(values)
+        return folder.appending(path: "\(UUID().uuidString).png")
+    }
+
+    private static func makePrivate(_ url: URL) throws {
+        let path = url.path(percentEncoded: false)
+        let plain = path.hasSuffix("/") ? String(path.dropLast()) : path
+        if mkdir(plain, 0o700) != 0, errno != EEXIST { throw CocoaError(.fileWriteUnknown) }
+        var info = stat()
+        guard lstat(plain, &info) == 0, info.st_mode & S_IFMT == S_IFDIR, info.st_uid == getuid()
+        else { throw CocoaError(.fileWriteUnknown) }
+        if info.st_mode & 0o777 != 0o700, chmod(plain, 0o700) != 0 {
+            throw CocoaError(.fileWriteNoPermission)
+        }
+    }
+
+    /// Leaves the picture for its reader, for a while.
+    func keep(_ file: URL) {
+        let end = Task { [weak self, kept] in
+            try? await Task.sleep(for: kept)
+            guard !Task.isCancelled else { return }
+            self?.remove(file)
+        }
+        let old = there.withLock { there in
+            there.append((file, end))
+            let over = there.prefix(max(0, there.count - Self.most))
+            there.removeFirst(over.count)
+            return Array(over)
+        }
+        for (file, end) in old {
+            end.cancel()
+            Self.delete(file)
+        }
+    }
+
+    func remove(_ file: URL) {
+        let end = there.withLock { there in
+            there.firstIndex { $0.file == file }.map { there.remove(at: $0).end }
+        }
+        end?.cancel()
+        Self.delete(file)
+    }
+
+    /// Everything goes: when the library opens (what a crash left) and when it closes.
+    func removeAll() {
+        for (_, end) in there.withLock({ there in
+            defer { there = [] }
+            return there
+        }) { end.cancel() }
+        Self.delete(folder)
+    }
+
+    private static func delete(_ url: URL) { try? FileManager.default.removeItem(at: url) }
+}
+
+extension Core {
+    /// A board, or one frame of it, drawn into a file of the library's own. The caller owns the
+    /// file: `pictures.keep` or `remove`.
+    func drawBoard(_ params: API.BoardsPictureParams) async throws -> (drawn: DrawnBoard, file: URL)
+    {
+        guard let found = try await store.board(params.id) else {
+            throw CoreError.notFound("board", params.id.rawValue)
+        }
+        var nodes = found.nodes
+        if let id = params.frameId {
+            guard let frame = nodes.first(where: { $0.id == id }) else {
+                throw CoreError.notFound("frame", id.rawValue)
+            }
+            guard frame.frame != nil else {
+                throw BoardOps.invalid(
+                    "$.params.frameId", "\(id.rawValue) is not a frame", "boards.picture")
+            }
+            nodes = nodes.filter { $0.id == id || $0.frameId == id }
+        }
+        guard !nodes.isEmpty else {
+            throw CoreError(
+                .conflict, "nothing on this board to draw",
+                details: ["reason": .string("board_empty")])
+        }
+        guard let artist = artist.withLock({ $0 }) else {
+            throw CoreError(.internal, "boards are drawn by the app, which is not here")
+        }
+        let shown = Set(nodes.compactMap { $0.item?.itemId })
+        let records = try await store.items(Array(shown))
+        let locator = MediaLocator(store: store)
+        var missing: [ItemID] = []
+        for record in records where record.originalPath != nil {
+            if await locator.locate(record.id, .original) == nil { missing.append(record.id) }
+        }
+        let sheet = BoardSheet(
+            nodes: nodes, items: found.items.filter { shown.contains($0.id) },
+            records: records.map(API.Item.init), missing: missing, frameId: params.frameId,
+            scale: params.scale ?? 1, maxSide: params.maxSide ?? API.Limits.boardPictureMaxSide,
+            background: params.background ?? .light)
+        let file = try pictures.place()
+        do {
+            return (try await artist.draw(sheet, to: file), file)
+        } catch {
+            pictures.remove(file)
+            throw error
+        }
+    }
+}
+
+extension BoardHandlers {
+    /// The path goes only to agent and cli sessions, programs on this Mac that read the file
+    /// themselves, as in `items.media`; for anyone else there is nothing to keep it for.
+    static func picture(_ call: Call, _ params: API.BoardsPictureParams) async throws
+        -> API.BoardsPictureResult
+    {
+        let (drawn, file) = try await call.core.drawBoard(params)
+        let bytes = (try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+        guard bytes > 0 else {
+            call.core.pictures.remove(file)
+            throw CoreError(.internal, "the picture could not be written")
+        }
+        let withPath = call.caller.kind == .agent || call.caller.kind == .cli
+        if withPath { call.core.pictures.keep(file) } else { call.core.pictures.remove(file) }
+        return API.BoardsPictureResult(
+            width: drawn.width, height: drawn.height, scale: drawn.scale, bytes: bytes,
+            path: withPath ? file.path(percentEncoded: false) : nil)
+    }
+}

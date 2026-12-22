@@ -50,6 +50,7 @@ enum Routes {
             Route.make(C.BoardsApplyOps.self, BoardHandlers.applyOps),
             Route.make(C.BoardsAddItems.self, BoardHandlers.addItems),
             Route.make(C.BoardsArrange.self, BoardHandlers.arrange),
+            Route.make(C.BoardsPicture.self, BoardHandlers.picture),
             Route.make(C.HistoryList.self, Handlers.historyList),
             Route.make(C.HistoryUndo.self, Handlers.historyUndo),
             Route.make(C.SyncChanges.self, Handlers.syncChanges),
@@ -61,10 +62,7 @@ enum Routes {
     /// (contract 0.4.0). The same names stand under `swift` in packages/api/conformance/not-yet.json,
     /// which keeps their scenarios waiting: a name leaves both when its route arrives, and the
     /// conformance run fails until it has.
-    ///
-    /// `boards.picture` waits for the host: the app draws it, since only the app has the
-    /// interface's code.
-    static let notYet: Set<String> = ["boards.picture"]
+    static let notYet: Set<String> = []
 }
 
 enum Handlers {
