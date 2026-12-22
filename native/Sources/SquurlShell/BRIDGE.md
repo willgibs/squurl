@@ -182,7 +182,7 @@ About the app, not the library, so never a Core API command: only the page reach
 // { page: { w, h }, density, ratio, width, height, scale }
 ```
 
-with everything that is on the board, and takes a snapshot of the page once it answers. The page lays the board out at its top left, `page` large in its own px, which is a little more than the picture; `density` is the picture's pixels for one of those, `ratio` the page's `devicePixelRatio`. It can load the interface's own files and `squurl-media:`, and it goes nowhere. It gets no display frames, so nothing in it may wait for `requestAnimationFrame`, an observer or a transition.
+with everything that is on the board, and takes a snapshot of the page once it answers. The page lays the board out at its top left, `page` large in its own px, which is a little more than the picture; `density` is the picture's pixels for one of those, `ratio` the page's `devicePixelRatio`. It can load the interface's own files and, from `squurl-media:`, those of the items on its board (any other is answered as one without a file), and it goes nowhere. It gets no display frames, so nothing in it may wait for `requestAnimationFrame`, an observer or a transition.
 
 One board is drawn at a time, for at most 30 s when a program asked and two minutes when the person did, and a person's comes before a program's. The web view goes with its board. One that is given up tells its asker at once and is kept until WebKit has answered whatever it was asked, since a view let go of before that takes the app down when its process ends. The next board begins beside it. While two are finishing none begins, and after a minute of that a board is refused as busy.
 

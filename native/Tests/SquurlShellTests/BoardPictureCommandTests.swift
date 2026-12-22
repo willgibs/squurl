@@ -155,7 +155,17 @@ import WebKit
     /// The name is the person's text and the rest the page's: neither leaves the folder.
     @Test func namesAndRequestsAreChecked() async throws {
         #expect(BoardPictureDesk.fileName("../../a/b:c\u{0}") == "abc.png")
-        #expect(BoardPictureDesk.fileName(" . ") == "Untitled Board.png")
+        // Nothing that could be seen: dots and spaces, marks without a letter, characters that show
+        // nothing, and one letter under more accents than a name has room for.
+        let accents = String(repeating: "\u{0301}", count: 300)
+        for unseen in [
+            "", " . ", "\u{0301}\u{0302}", "\u{200B}\u{2060}\u{3164}", "\u{00A0}", "a" + accents,
+        ] {
+            #expect(
+                BoardPictureDesk.fileName(unseen) == "Board.png", "\(unseen.unicodeScalars.count)")
+        }
+        #expect(BoardPictureDesk.fileName("Plans a" + accents) == "Plans.png")
+        #expect(BoardPictureDesk.fileName("É 👩 青") == "É 👩 青.png")
         #expect(BoardPictureDesk.fileName(String(repeating: "é", count: 200)).utf8.count <= 255)
         #expect(BoardPictureDesk.fileName("v1.2") == "v1.2.png")
         for bad in [

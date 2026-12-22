@@ -123,11 +123,23 @@ final class BoardPictureDesk {
         return job
     }
 
-    /// The board's name, which is the person's text, as a file's name.
+    /// The board's name, which is the person's text, as a file's name: "Board" when nothing of it can
+    /// be seen there. A letter under a heap of accents counts as one with them, and is cut as one.
     static func fileName(_ name: String) -> String {
-        var base = DragOutFiles.clean(name) ?? "Untitled Board"
+        var base = DragOutFiles.clean(InvisibleText.removeInvisible(name)) ?? ""
         while base.utf8.count > 251 { base.removeLast() }
-        return base + ".png"
+        base = base.trimmingCharacters(in: .whitespaces)
+        return (base.unicodeScalars.contains(where: isSeen) ? base : "Board") + ".png"
+    }
+
+    /// The character shows something by itself: no space, no mark that belongs on another.
+    private static func isSeen(_ scalar: Unicode.Scalar) -> Bool {
+        switch scalar.properties.generalCategory {
+        case .nonspacingMark, .spacingMark, .enclosingMark, .control, .format, .spaceSeparator,
+            .lineSeparator, .paragraphSeparator, .unassigned, .surrogate:
+            false
+        default: true
+        }
     }
 
     private static func bridgeError(_ error: any Error) -> BridgeError {

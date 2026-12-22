@@ -931,7 +931,8 @@ time there is for one, is INTERNAL and retryable.
 
 The file lies inside the library's package and `path` names it to `agent` and `cli` sessions only, as
 in `items.media`. It is there to be read at once, not to be kept: it goes after ten minutes, when
-newer ones take its place, and when the library closes. No backup holds one.
+newer ones take its place, and when the library closes. Time Machine is told to leave it out, but a
+service that syncs the library's folder copies it like any other file there.
 
 ## Settings facts
 
