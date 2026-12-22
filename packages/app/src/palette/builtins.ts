@@ -29,10 +29,13 @@ import { LEAVE_SAMPLES, TRY_SAMPLES } from "../shell/firstLaunch.ts";
 import { cleanName } from "../shell/labels.ts";
 import {
   ALIKE_LABEL,
+  CARD_SIZE_LABELS,
+  CARD_SIZES,
   type CardSize,
   CLOSEST_LABEL,
   type FixedView,
   KINDS,
+  MODES,
   type Mode,
   ORDER_LABELS,
   ORDERS,
@@ -59,10 +62,7 @@ export interface ShellCommandActions {
   toggleSamples?(): void;
 }
 
-const MODES: { mode: Mode; label: string; key: string; icon: LucideIcon }[] = [
-  { mode: "library", label: "Go to Library", key: "1", icon: Library },
-  { mode: "collections", label: "Go to Collections", key: "2", icon: Layers },
-];
+const MODE_ICONS: Record<Mode, LucideIcon> = { library: Library, collections: Layers };
 
 const VIEWS: { view: FixedView; label: string; icon: LucideIcon }[] = [
   // The rail's icons for the same rows.
@@ -70,12 +70,6 @@ const VIEWS: { view: FixedView; label: string; icon: LucideIcon }[] = [
   { view: "inbox", label: "Show Inbox", icon: Inbox },
   { view: "hidden", label: "Show Hidden", icon: EyeOff },
   { view: "trash", label: "Show Trash", icon: Trash2 },
-];
-
-const SIZES: { size: CardSize; label: string }[] = [
-  { size: "small", label: "Small" },
-  { size: "medium", label: "Medium" },
-  { size: "large", label: "Large" },
 ];
 
 /** The shell's commands, built from its actions. Pure, for tests. */
@@ -131,13 +125,13 @@ export function shellCommands(a: ShellCommandActions): PaletteCommand[] {
     },
     ...MODES.map(
       (m, i): PaletteCommand => ({
-        id: `mode.${m.mode}`,
-        label: m.label,
+        id: `mode.${m.id}`,
+        label: `Go to ${m.label}`,
         keywords: ["mode", "switch"],
-        shortcut: ["⌘", m.key],
-        icon: m.icon,
-        available: () => a.mode() !== m.mode,
-        run: () => a.setMode(m.mode),
+        shortcut: ["⌘", `${i + 1}`],
+        icon: MODE_ICONS[m.id],
+        available: () => a.mode() !== m.id,
+        run: () => a.setMode(m.id),
         order: 50 + i,
       }),
     ),
@@ -161,14 +155,14 @@ export function shellCommands(a: ShellCommandActions): PaletteCommand[] {
       run: a.selectAll,
       order: 70,
     },
-    ...SIZES.map(
-      (s, i): PaletteCommand => ({
-        id: `cards.${s.size}`,
-        label: `Card Size: ${s.label}`,
+    ...CARD_SIZES.map(
+      (size, i): PaletteCommand => ({
+        id: `cards.${size}`,
+        label: `Card Size: ${CARD_SIZE_LABELS[size]}`,
         keywords: ["cards", "grid", "zoom", "size"],
         icon: LayoutGrid,
         available: inLibrary,
-        run: () => a.setSize(s.size),
+        run: () => a.setSize(size),
         order: 80 + i,
       }),
     ),

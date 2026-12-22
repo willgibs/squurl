@@ -40,25 +40,19 @@ import { SearchCapsule, type SearchConditions } from "./SearchCapsule.tsx";
 import { type ToolbarFold, toolbarFold } from "./toolbarFold.ts";
 import {
   ALIKE_LABEL,
+  CARD_SIZE_LABELS,
+  CARD_SIZES,
   type CardSize,
   CLOSEST_LABEL,
   KINDS,
+  MODES,
   type Mode,
   ORDER_LABELS,
   ORDERS,
   type ViewOrder,
 } from "./views.ts";
 
-const MODES: { id: Mode; label: string; href: string }[] = [
-  { id: "library", label: "Library", href: "#library" },
-  { id: "collections", label: "Collections", href: "#collections" },
-];
-
-const SIZES: { id: CardSize; label: string }[] = [
-  { id: "small", label: "Small" },
-  { id: "medium", label: "Medium" },
-  { id: "large", label: "Large" },
-];
+const PLACES = MODES.map((m) => ({ ...m, href: `#${m.id}` }));
 
 const tick = (on: boolean): ReactElement => (
   <span className="sq-menu-check" aria-hidden="true">
@@ -178,7 +172,7 @@ export const ShellToolbar = memo(function ShellToolbar(p: ShellToolbarProps): Re
       label="Toolbar"
       start={
         <Shut closed={closed}>
-          <ModeSwitcher items={MODES} current={p.mode} onNavigate={(id) => p.onMode(id as Mode)} />
+          <ModeSwitcher items={PLACES} current={p.mode} onNavigate={(id) => p.onMode(id as Mode)} />
         </Shut>
       }
       center={
@@ -276,14 +270,14 @@ export const ShellToolbar = memo(function ShellToolbar(p: ShellToolbarProps): Re
                   <MenuSeparator />
                   <MenuGroup>
                     <MenuGroupLabel>Card size</MenuGroupLabel>
-                    {SIZES.map((s) => (
+                    {CARD_SIZES.map((s) => (
                       <MenuItem
-                        key={s.id}
-                        icon={tick(s.id === p.size)}
-                        checked={s.id === p.size}
-                        onClick={() => p.onSize(s.id)}
+                        key={s}
+                        icon={tick(s === p.size)}
+                        checked={s === p.size}
+                        onClick={() => p.onSize(s)}
                       >
-                        {s.label}
+                        {CARD_SIZE_LABELS[s]}
                       </MenuItem>
                     ))}
                   </MenuGroup>

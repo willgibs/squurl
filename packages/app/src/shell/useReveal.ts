@@ -1,0 +1,63 @@
+// Shows saves where they are: at once when the grid that shows holds them, else by going to the view
+// that does and waiting for it to load.
+import type { Item, ItemID } from "@squurl/api/types";
+import type { RefObject } from "react";
+import { type GridHandle, Selection } from "../grid/index.ts";
+import { useEvent } from "./hooks.ts";
+import type { LibraryView, Reveal } from "./useLibraryView.ts";
+import type { SampleRun } from "./useSampleLibrary.ts";
+import { NO_SEARCH } from "./useSearchConditions.tsx";
+import type { ViewId } from "./views.ts";
+
+export interface Revealer {
+  /** Opens a save from its card: in the view that shows if it is there, else in All. */
+  openSave(id: ItemID): void;
+  /** Shows saves of the person's own in `at`; the samples go first. */
+  showOwn(at: ViewId, what: Reveal): void;
+  /** The view has loaded and is drawn: what waited for it is done. */
+  onLoaded(): void;
+}
+
+export function useReveal(o: {
+  view: LibraryView;
+  grid: RefObject<GridHandle<ItemID, Item> | null>;
+  samples: SampleRun;
+  /** The focused view on a save, or its step to it when it is open. */
+  open(id: ItemID): void;
+}): Revealer {
+  const { view, grid, samples } = o;
+  /** Does it in the grid as it is; false, and nothing done, when the save to open or show is not there. */
+  const reveal = (what: Reveal): boolean => {
+    const ctl = grid.current?.controller;
+    if (!ctl) return false;
+    const id = what.open ?? what.show;
+    if (id !== undefined) {
+      const at = ctl.rows.indexOf(id);
+      if (at < 0) return false;
+      if (what.show) ctl.click(at, { toggle: false, shift: false });
+      ctl.setFocus(at, { scroll: true, domFocus: true });
+      if (what.open) requestAnimationFrame(() => open(id));
+    }
+    if (what.select?.length) ctl.setSelection(Selection.of(what.select));
+    return true;
+  };
+  const inLibrary = view.mode === "library";
+
+  // Called from toasts, the palette and the host, which keep the function they were given.
+  const open = useEvent(o.open);
+  const openSave = useEvent((id: ItemID) => {
+    if (inLibrary && reveal({ open: id })) return;
+    view.go({ view: "all", search: NO_SEARCH, reveal: { open: id } });
+  });
+  const showOwn = useEvent((at: ViewId, what: Reveal) => {
+    if (!samples.session && inLibrary && view.view === at && reveal(what)) return;
+    samples.leave();
+    view.go({ view: at, search: NO_SEARCH, reveal: what });
+  });
+  const onLoaded = () => {
+    const what = view.takeReveal();
+    // The save to show may have gone meanwhile; the others are selected all the same.
+    if (what && !reveal(what) && what.select) reveal({ select: what.select });
+  };
+  return { openSave, showOwn, onLoaded };
+}

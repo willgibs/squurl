@@ -1,6 +1,5 @@
-// The sample library opened at run time (round 14, R14-2, decisions 5 to 13): the window's
-// library client swaps to a fresh in-window sample core and back, while the person's own library
-// stays open underneath. The host makes the core (`HostServices.sampleLibrary`); this file only
+// The sample library opened at run time: the window's library client swaps to a fresh in-window
+// sample core and back, while the person's own library stays open underneath. The host makes the core (`HostServices.sampleLibrary`); this file only
 // holds it, so nothing here imports a transport.
 import type { CoreClient } from "@squurl/core-client";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -9,7 +8,7 @@ import { SAMPLE_FAILED } from "./firstLaunch.ts";
 
 /**
  * The samples' host: their pictures, and nothing that reaches a file (their saves have none): no
- * Quick Look, no drag out, no Finder and no file rows in the card's menu (decision 13).
+ * Quick Look, no drag out, no Finder and no file rows in the card's menu.
  */
 export function samplesHost(host: HostServices, session: SampleSession): HostServices {
   const {
@@ -34,25 +33,29 @@ export interface SampleRun {
   offered: boolean;
   open(): void;
   leave(): void;
+  /**
+   * Calls `listener` in the same update as each swap (true as the samples show, false as they
+   * go), so what belongs to one library starts again with the client; returns the unsubscribe.
+   */
+  onSwap(listener: (open: boolean) => void): () => void;
 }
 
 /**
  * Opens and leaves the samples. They show once their core answers; one that does not start
- * leaves the window on the person's library and says so. `swapped` runs in the same update as
- * the swap (true as the samples show, false as they go), so the window resets with the client.
+ * leaves the window on the person's library and says so.
  */
-export function useSampleLibrary(
-  host: HostServices,
-  swapped: (open: boolean) => void,
-  failed: (title: string) => void,
-): SampleRun {
+export function useSampleLibrary(host: HostServices, failed: (title: string) => void): SampleRun {
   const make = host.sampleLibrary;
   const [session, setSession] = useState<SampleSession | null>(null);
   const current = useRef<SampleSession | null>(null);
   const opening = useRef(false);
   const alive = useRef(true);
-  const now = useRef({ swapped, failed });
-  now.current = { swapped, failed };
+  const listeners = useRef(new Set<(open: boolean) => void>());
+  const onSwap = useCallback((listener: (open: boolean) => void) => {
+    const all = listeners.current;
+    all.add(listener);
+    return () => all.delete(listener);
+  }, []);
   useEffect(() => {
     alive.current = true;
     return () => {
@@ -69,7 +72,7 @@ export function useSampleLibrary(
       started = make();
     } catch {
       opening.current = false;
-      now.current.failed(SAMPLE_FAILED);
+      failed(SAMPLE_FAILED);
       return;
     }
     started.client.call("library.info").then(
@@ -77,29 +80,29 @@ export function useSampleLibrary(
         opening.current = false;
         if (!alive.current) return started.close();
         current.current = started;
-        now.current.swapped(true);
+        for (const swapped of listeners.current) swapped(true);
         setSession(started);
       },
       () => {
         opening.current = false;
         started.close();
-        if (alive.current) now.current.failed(SAMPLE_FAILED);
+        if (alive.current) failed(SAMPLE_FAILED);
       },
     );
-  }, [make]);
+  }, [make, failed]);
   const leave = useCallback(() => {
     const s = current.current;
     if (!s) return;
     current.current = null;
     s.close();
-    now.current.swapped(false);
+    for (const swapped of listeners.current) swapped(false);
     setSession(null);
   }, []);
-  return { session, offered: !!make, open, leave };
+  return { session, offered: !!make, open, leave, onSwap };
 }
 
 /**
- * The person's library's counts while the samples show (Settings' Library line, decision 10):
+ * The person's library's counts while the samples show (for Settings' Library line):
  * read as they open and again on each change of the real core; null otherwise.
  */
 export function useRealCounts(

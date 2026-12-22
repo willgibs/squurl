@@ -1,20 +1,9 @@
 // The app shell: the rail, the floating toolbar, the grid, the selection bar, the focused view
 // and every state around them, wired to the Core API through @squurl/data.
-import type {
-  ActivityID,
-  Collection,
-  Item,
-  ItemID,
-  ItemKind,
-  ItemSort,
-  RGB24,
-  SimilarState,
-  Tag,
-} from "@squurl/api/types";
+import type { ActivityID, Collection, Item, ItemID, ItemKind, RGB24, Tag } from "@squurl/api/types";
 import { type CoreClient, CoreError } from "@squurl/core-client";
 import {
   type AddReport,
-  addCondition,
   addFiles,
   addLinks,
   addPaths,
@@ -23,21 +12,15 @@ import {
   batchOf,
   type Condition,
   changeState,
-  colorOf,
   deleteForever,
   emptyTrash,
   type IngestFile,
   type IngestLink,
-  LIKE_FIRST,
   type LibraryStoreOptions,
   likeEnd,
-  likeOf,
   PartialChangeError,
-  removeCondition,
   removeFromCollection,
   removeTag,
-  SimilarQuery,
-  searchWords,
   undo,
   unreadColor,
   updateCollection,
@@ -58,6 +41,7 @@ import {
   type ReactElement,
   useCallback,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -84,7 +68,7 @@ import {
   type ItemDragStart,
   MasonryGrid,
   neighbor,
-  Selection,
+  type Selection,
 } from "../grid/index.ts";
 import { TrashMenu } from "../grid/TrashMenu.tsx";
 import {
@@ -93,7 +77,6 @@ import {
   type HostFiles,
   type HostServices,
   type LibraryFailure,
-  type MediaUse,
   type SettingsControls,
 } from "../host.ts";
 import { usePart, usePreload } from "../lazy.ts";
@@ -125,21 +108,15 @@ import {
   withMissing,
 } from "./dropIn.ts";
 import type { FocusStageHandle, StagePage } from "./FocusStage.tsx";
-import {
-  firstScreen,
-  GRID_LOADING,
-  type GridStatus,
-  progressed,
-  useFirstFrame,
-  waitingForRows,
-} from "./firstFrame.ts";
+import { firstScreen, useFirstFrame, waitingForRows } from "./firstFrame.ts";
 import { START_DROP, whichEmpty } from "./firstLaunch.ts";
 import { pageOf } from "./focusPage.ts";
-import { useDebounced, useItemQuery, useLibrary } from "./hooks.ts";
+import { useLibrary } from "./hooks.ts";
 import type { SimilarSource } from "./InspectorSimilar.tsx";
 import { inspectorPlace, pictureRoom } from "./inspectorPlace.ts";
 import { LikeEndLine } from "./LikeEnd.tsx";
-import { cleanName, tagName as cleanTagName, itemLabel, itemName } from "./labels.ts";
+import { tagName as cleanTagName, itemLabel, itemName } from "./labels.ts";
+import { useMedia } from "./media.ts";
 import {
   AT_ONCE,
   daysLeft,
@@ -178,26 +155,26 @@ import { showItemView } from "./show-item.ts";
 import { onlyFirstReturn, type TrashAsk, TrashQuestion } from "./Trash.tsx";
 import { type UpdateNoteView, updatedToast, updateNote, useUpdateState } from "./updates.ts";
 import { focusViewWidth, useInspectorPlace } from "./useInspectorPlace.ts";
-import { checkedSource, useMissingFiles, useMissingSet } from "./useMissingFiles.ts";
+import { useLibraryRows } from "./useLibraryRows.ts";
+import { useLibraryView } from "./useLibraryView.ts";
+import { useLikeChip } from "./useLikeChip.ts";
+import { useFileCheck } from "./useMissingFiles.ts";
 import { usePictureCaptions } from "./usePictureCaptions.tsx";
+import { useReveal } from "./useReveal.ts";
 import { samplesHost, useRealCounts, useSampleLibrary } from "./useSampleLibrary.ts";
-import { type SearchClockOptions, useSearchConditions } from "./useSearchConditions.tsx";
+import { NO_SEARCH, type SearchClockOptions, viewSearch } from "./useSearchConditions.tsx";
 import {
-  type CardSize,
-  type ColorSort,
   collectionOf,
   collectionView,
-  colorOrder,
   columnsFor,
   type FixedView,
+  MODES,
   type Mode,
   noKindsTitle,
   placeName,
-  queryFor,
   tagOf,
   tagView,
   type ViewId,
-  type ViewOrder,
   viewLine,
 } from "./views.ts";
 import { openingRect, type Size } from "./zoom.ts";
@@ -240,8 +217,6 @@ declare global {
   }
 }
 
-const NONE: never[] = [];
-const NO_MOSAICS = new Map();
 /** The missing glyph in a missing file's mark (lane MF1, board R14-3's `missing`). */
 const MISSING_MARK = <Icon icon={FileQuestion} size={14} />;
 const GAP = 16; // --sq-grid-gutter
@@ -326,14 +301,6 @@ const refusedForGood = (e: unknown) =>
 /** How many of this session's changes Cmd+Z can reach back through. */
 const UNDO_LIMIT = 100;
 
-/** Adds `v=<version>` to an image address once the item's media has become ready. */
-export function withVersion(url: string | undefined, version: number): string | undefined {
-  if (!url || version === 0 || /^(data|blob):/.test(url)) return url;
-  const hash = url.indexOf("#");
-  const [base, frag] = hash < 0 ? [url, ""] : [url.slice(0, hash), url.slice(hash)];
-  return `${base}${base.includes("?") ? "&" : "?"}v=${version}${frag}`;
-}
-
 function placeOf(view: ViewId): "library" | "hidden" | "trash" {
   return view === "trash" ? "trash" : view === "hidden" ? "hidden" : "library";
 }
@@ -347,16 +314,12 @@ export function Shell({
   search: searchClock,
   pageRetryMs,
 }: AppProps): ReactElement {
-  // The sample library at run time (round 14, R14-2): while it shows, `client` and `host` are its
-  // own; the person's library stays open underneath on `real`, which Settings, the pairing
-  // prompt, the agents capsule and every add keep using.
-  const swapped = useRef<(open: boolean) => void>(() => {});
-  const sampleFailed = useRef<(title: string) => void>(() => {});
-  const samples = useSampleLibrary(
-    realHost,
-    useCallback((open: boolean) => swapped.current(open), []),
-    useCallback((title: string) => sampleFailed.current(title), []),
-  );
+  const toasts = useMemo(() => createToastManager(), []);
+  const notice = useCallback((title: string) => void toasts.add({ title }), [toasts]);
+  // The sample library at run time: while it shows, `client` and `host` are its own; the person's
+  // library stays open underneath on `real`, which Settings, the pairing prompt, the agents
+  // capsule and every add keep using.
+  const samples = useSampleLibrary(realHost, notice);
   const client = samples.session?.client ?? real;
   const host = useMemo(
     () => (samples.session ? samplesHost(realHost, samples.session) : realHost),
@@ -364,22 +327,11 @@ export function Shell({
   );
   const samplesOpen = useRef(false);
   samplesOpen.current = samples.session !== null;
-  // A save whose file went missing (lane MF1): asked about only in the person's own library in
-  // the Mac app; the sample library and a browser have no files to miss.
-  const fileCheck = useMissingFiles(real, realHost.reveal !== undefined);
-  const fileCheckNow = useRef(fileCheck);
-  fileCheckNow.current = fileCheck;
-  const missingIds = useMissingSet(samples.session ? null : fileCheck);
+  // Which saves' files are missing: asked only in the person's own library in the Mac app; the
+  // sample library and a browser have no files to miss.
+  const fileCheck = useFileCheck(real, realHost.reveal !== undefined, samples.session !== null);
+  const { missing: missingIds, isMissing: missingNow, refused, files } = fileCheck;
   const isMissing = useCallback((id: ItemID) => missingIds.has(id), [missingIds]);
-  /** Whether a command that needs the file must leave this save out (read when it runs). */
-  const missingNow = useCallback(
-    (id: ItemID) => !samplesOpen.current && !!fileCheckNow.current?.isMissing(id),
-    [],
-  );
-  /** A host command refused these saves: their files may have gone since they were asked about. */
-  const refused = useCallback((ids: readonly ItemID[]) => {
-    if (!samplesOpen.current) void fileCheckNow.current?.recheck(ids);
-  }, []);
   const cardLabel = useCallback(
     (r: Item, id: ItemID) => (missingIds.has(id) ? missingLabel(itemLabel(r)) : itemLabel(r)),
     [missingIds],
@@ -392,129 +344,47 @@ export function Shell({
   const Inspector = usePart(inspectorPart);
   // The parts the first frame does not draw, fetched just after it; counted in the first loads.
   const partsHere = usePreload(SHELL_PARTS);
-  const [mode, setMode] = useState<Mode>(initial?.mode ?? "library");
-  const [view, setView] = useState<ViewId>(initial?.view ?? "all");
-  const [search, setSearch] = useState(initial?.search ?? "");
   const [size, setSize] = usePreference(PREFERENCES.cardSize);
-  // One order and one set of kinds for every view of the library (board R11-2, as chosen).
-  const [order, setOrder] = usePreference(PREFERENCES.order);
-  const [kinds, setKinds] = useState<readonly ItemKind[]>(initial?.kinds ?? []);
-  const debounced = useDebounced(search, 150);
-  const raw = search.trim() === "" ? "" : debounced;
   const searchRef = useRef<HTMLInputElement>(null);
-  const focusField = useCallback(() => {
+  const focusSearch = useCallback(() => {
     requestAnimationFrame(() => searchRef.current?.focus());
   }, []);
-  const onViewRef = useRef<(v: ViewId) => void>(() => {});
-  const conditions = useSearchConditions({
-    initial: initial?.conditions,
-    libraryId: snap?.info?.id,
+  const located = useLibraryView({
+    initial: {
+      ...initial,
+      search: {
+        words: initial?.search ?? "",
+        kinds: initial?.kinds ?? [],
+        chips: initial?.conditions ?? [],
+      },
+    },
+    snap,
     keepRecents: !samples.session,
-    tags: snap?.tags ?? NONE,
-    collections: snap?.collections ?? NONE,
-    mosaics: snap?.mosaics ?? NO_MOSAICS,
-    view,
-    onView: useCallback((v: ViewId) => onViewRef.current(v), []),
-    search,
-    setSearch,
-    setKinds,
-    focusSearch: focusField,
+    focusSearch,
     clock: searchClock,
   });
-  const chipFilter = conditions.filter;
-  // The core never sees a typed form still being written; Escape keeps it as words (round 11, board 3).
-  const words =
-    raw !== "" && raw === conditions.props.dismissed
-      ? raw
-      : searchWords(raw, conditions.props.catalog);
-  const text = words.trim() === "" ? "" : words;
-  const clearChips = conditions.setChips;
-  // A Color chip (round 14) sends `nearest_color` and shows "Closest Color" in the Order; another
-  // order chosen under it re-sorts the same set and leaves the stored order as it was. A new
-  // color starts nearest first again; under a "Like" chip "Most Alike" rules.
-  const chipColor = likeOf(conditions.chips) === null ? colorOf(conditions.chips) : null;
-  const [colorSort, setColorSort] = useState<ColorSort | null>(null);
-  // Removing the chip forgets the order chosen under it: the same color again starts nearest.
-  if (colorOf(conditions.chips) === null && colorSort !== null) setColorSort(null);
-  const chipOrder = colorOrder(conditions.chips, colorSort);
-  const sentOrder = chipOrder ?? order;
-  const viewQuery = useMemo(
-    () => (mode === "library" ? queryFor(view, text, sentOrder, kinds, chipFilter) : null),
-    [mode, view, text, sentOrder, kinds, chipFilter],
-  );
-  // More like this (round 14, R14-1 A): a "Like" chip makes the grid the pictures nearest to
-  // one, the other conditions narrowing them. "Show 50 More" and another order are this chip's
-  // own: a new chip starts at the 50 nearest, most alike first.
-  const like = likeOf(conditions.chips);
-  const [likeAsk, setLikeAsk] = useState<{ id: ItemID; limit: number; sort: ItemSort | null }>();
-  const likeQ = useMemo(
-    () =>
-      like === null
-        ? null
-        : likeAsk?.id === like
-          ? likeAsk
-          : { id: like, limit: LIKE_FIRST, sort: null },
-    [like, likeAsk],
-  );
-  // The limit is not part of the query's key: Show 50 more asks again in place (below).
-  const query = useItemQuery(client, viewQuery, likeQ);
-  const gridSource = useMemo(
-    () => query && checkedSource(query, () => (samplesOpen.current ? null : fileCheckNow.current)),
-    [query],
-  );
-  const [likeAnswer, setLikeAnswer] = useState<{
-    state: SimilarState;
-    got: number;
-    asked: number;
-  } | null>(null);
-  useEffect(() => {
-    setLikeAnswer(null);
-    if (!(query instanceof SimilarQuery)) return;
-    return query.subscribeState(() => {
-      if (query.state)
-        setLikeAnswer({ state: query.state, got: query.got, asked: query.like.limit });
-    });
-  }, [query]);
-  useEffect(() => {
-    if (query instanceof SimilarQuery && likeQ) void query.more(likeQ.limit);
-  }, [query, likeQ]);
-  // The picture the chip stands for: its title and image for the chip. Trashed or deleted
-  // meanwhile, the chip goes and the search goes on with what is left (decision 8).
-  const [likeItem, setLikeItem] = useState<Item | null>(null);
-  const chipsNow = useRef(conditions.chips);
-  chipsNow.current = conditions.chips;
-  const clearLike = conditions.setChips;
-  useEffect(() => {
-    setLikeItem(null);
-    if (like === null) return;
-    let live = true;
-    const gone = () => {
-      if (live) clearLike(removeCondition(chipsNow.current, { type: "like", id: like }));
-    };
-    const read = () =>
-      void client.call("items.get", { ids: [like] }).then(
-        (r) => {
-          const item = r.items[0];
-          if (!live) return;
-          if (!item || item.trashedAt) gone();
-          else setLikeItem(item);
-        },
-        (e) => {
-          if (e instanceof CoreError && e.code === "NOT_FOUND") gone();
-        },
-      );
-    read();
-    const off = store?.onItemsChanged((c) => {
-      if (c.truncated || c.itemIds.includes(like)) read();
-    });
-    return () => {
-      live = false;
-      off?.();
-    };
-  }, [client, store, like, clearLike]);
-  const pictureNotes = usePictureCaptions(client, viewQuery?.filter.text ?? "");
-
+  const { mode, view, go, search, showLike, showColor: showColorChip } = located;
+  const { words, kinds, chips, text, setKinds } = search;
   const grid = useRef<GridHandle<ItemID, Item>>(null);
+  const rows = useLibraryRows({
+    client,
+    store,
+    grid,
+    query: located.query,
+    like: located.like,
+    files,
+  });
+  const { items: query, status, error: gridError, likeAnswer } = rows;
+  const mediaOf = useMedia(host, store);
+  const likeChip = useLikeChip({
+    client,
+    store,
+    id: located.like?.id ?? null,
+    mediaOf,
+    remove: search.remove,
+  });
+  const pictureNotes = usePictureCaptions(client, located.query?.filter.text ?? "");
+
   const morph = useRef<FocusMorphHandle<ItemID>>(null);
   const stage = useRef<FocusStageHandle>(null);
   const shellRoot = useRef<HTMLDivElement>(null);
@@ -552,7 +422,6 @@ export function Shell({
   const renameNext = useRef(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const area = useRef<HTMLElement>(null);
-  const toasts = useMemo(() => createToastManager(), []);
   // Opening an address and copying go through the host where it has commands for them.
   useEffect(() => connectHost(host, (title) => void toasts.add({ title })), [host, toasts]);
   const reveal = host.reveal;
@@ -642,8 +511,6 @@ export function Shell({
     [revealApp],
   );
 
-  const [status, setStatus] = useState<GridStatus>(GRID_LOADING);
-  const [gridError, setGridError] = useState<unknown>(null);
   const [selected, setSelected] = useState(0);
   // The one selected save, for File › Open in Default App.
   const [sole, setSole] = useState<ItemID | null>(null);
@@ -676,13 +543,6 @@ export function Shell({
     if (focusShown.current === id) setFocusItem(item);
   }, []);
 
-  // A new query starts loading.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: runs once per query.
-  useLayoutEffect(() => {
-    setStatus(GRID_LOADING);
-    setGridError(null);
-  }, [query]);
-
   // Columns follow the grid width and the chosen card size (the area remounts with the mode).
   // biome-ignore lint/correctness/useExhaustiveDependencies: re-measured when the mode changes.
   useLayoutEffect(() => {
@@ -695,41 +555,17 @@ export function Shell({
     return () => ro.disconnect();
   }, [size, mode]);
 
-  // Rows the core changed after the first load replace the grid's rows in place.
+  // The save shown is read again when a change may have touched it.
   useEffect(() => {
-    if (!query) return;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const apply = () => {
-      const ctl = grid.current?.controller;
-      if (!ctl) return;
-      // Still laying out the first load: try again shortly with the latest rows.
-      if (!ctl.replaceRows(query.rows(), query.total)) timer = setTimeout(apply, 100);
-    };
-    const off = query.subscribe(() => {
-      clearTimeout(timer);
-      apply();
-    });
-    return () => {
-      off();
-      clearTimeout(timer);
-    };
-  }, [query]);
-
-  // Changes from any client: refresh the view if they can touch it, refetch changed records.
-  useEffect(() => {
-    if (!store || !query) return;
+    if (!store || !focusId) return;
     return store.onItemsChanged((change) => {
-      if (query.affectedBy(change.entities)) void query.refresh();
-      // A truncated change lists only some of the items it touched: any record may be stale.
-      grid.current?.controller.invalidateRecords(change.truncated ? "all" : change.itemIds);
-      if (focusId && (change.truncated || change.itemIds.includes(focusId))) {
-        void client.call("items.get", { ids: [focusId] }).then(
-          (r) => takeFocusItem(focusId, r.items[0] ?? null),
-          () => {},
-        );
-      }
+      if (!change.truncated && !change.itemIds.includes(focusId)) return;
+      void client.call("items.get", { ids: [focusId] }).then(
+        (r) => takeFocusItem(focusId, r.items[0] ?? null),
+        () => {},
+      );
     });
-  }, [store, query, client, focusId, takeFocusItem]);
+  }, [store, client, focusId, takeFocusItem]);
 
   // Test hook.
   useEffect(() => {
@@ -899,7 +735,6 @@ export function Shell({
   );
 
   // The toolbar's agents button (round 12, board 1): an undo from its popover goes on the same log.
-  const notice = useCallback((title: string) => void toasts.add({ title }), [toasts]);
   const agents = useAgentsAtWork(real, {
     clock: agentOptions?.clock,
     announce,
@@ -1000,24 +835,6 @@ export function Shell({
   }, [toastTitle, updates, toasts]);
   // "Manage Tags…" at the foot of the Inspector's and the search's lists of tags (R16-2).
   const manageTags = useCallback(() => settings.current?.open("tags"), []);
-  const likeChip = useMemo(
-    () =>
-      likeItem
-        ? {
-            // Titles are untrusted (pages and agents write them): cleaned as every name is.
-            title: cleanName(itemName(likeItem)) || null,
-            src: withVersion(
-              host.mediaUrl(likeItem, "card"),
-              store?.mediaVersion(likeItem.id) ?? 0,
-            ),
-            color:
-              likeItem.color == null
-                ? "var(--sq-fill-control)"
-                : `#${likeItem.color.toString(16).padStart(6, "0")}`,
-          }
-        : null,
-    [likeItem, host, store],
-  );
   // The live session's batch, kept the same object while its values are (the line is rebuilt on
   // every render), so the capsule's conditions change only when the count or time does.
   const lineBatch = changed.line?.batch;
@@ -1028,7 +845,7 @@ export function Shell({
   );
   const searchConditions = useMemo(
     () => ({
-      ...conditions.props,
+      ...search.props,
       onManageTags: manageTags,
       like: likeChip,
       loadColors: () =>
@@ -1036,18 +853,7 @@ export function Shell({
       sampleColor: host.sampleColor,
       liveBatch,
     }),
-    [conditions.props, manageTags, likeChip, client, host.sampleColor, liveBatch],
-  );
-  // Under a "Like" chip the View menu's Order holds "Most Alike" first; another order re-sorts
-  // the same set and leaves the window's stored order as it was (decision 7).
-  const onOrder = useCallback(
-    (o: ViewOrder) => {
-      if (likeQ) setLikeAsk({ ...likeQ, sort: o === "alike" ? null : o });
-      else if (chipColor !== null)
-        setColorSort({ color: chipColor, sort: o === "alike" ? "nearest_color" : o });
-      else if (o !== "alike") setOrder(o);
-    },
-    [likeQ, chipColor, setOrder],
+    [search.props, manageTags, likeChip, client, host.sampleColor, liveBatch],
   );
   const setAgentsOpen = agents.setOpen;
   const openAgentsPage = useCallback(() => {
@@ -1204,7 +1010,7 @@ export function Shell({
   );
 
   // Collections: the mode's controller, a new collection for the selection, dragging onto one.
-  const showCollections = useCallback(() => setMode("collections"), []);
+  const showCollections = useCallback(() => go({ mode: "collections" }), [go]);
   const collections = useCollections({ client, store, toast, showCollections });
   const [newFor, setNewFor] = useState<ItemID[]>([]);
   const onNewCollectionFor = useCallback(() => setNewFor(selectedIds()), [selectedIds]);
@@ -1386,7 +1192,7 @@ export function Shell({
   );
   const ingest = useCallback(
     async (
-      files: readonly IngestFile[],
+      dropped: readonly IngestFile[],
       native?: () => Promise<HostFiles>,
       into: DropInto | null = null,
       pageLinks: readonly IngestLink[] = [],
@@ -1399,7 +1205,7 @@ export function Shell({
       const collectionId = target?.id;
       const client = real;
       // Adding the same file as a save whose file is missing puts it back (MF0).
-      const check = fileCheckNow.current;
+      const check = fileCheck.own;
       const before = check?.mark() ?? 0;
       try {
         const named = native ? await native() : null;
@@ -1409,8 +1215,8 @@ export function Shell({
           } finally {
             named.done?.();
           }
-        } else if (files.length > 0) {
-          fromFiles = await addFiles(client, files, { collectionId });
+        } else if (dropped.length > 0) {
+          fromFiles = await addFiles(client, dropped, { collectionId });
         }
         const links = named ? (named.links ?? []) : fromFiles ? [] : pageLinks;
         if (links.length > 0 && !fromFiles)
@@ -1436,7 +1242,7 @@ export function Shell({
       if (t?.show) showToast(t.title, t.show, t.description);
       else if (t) toast(t.title, t.activityIds, real, t.description);
     },
-    [real, toast, showToast],
+    [real, fileCheck.own, toast, showToast],
   );
 
   // A drop from outside the window (files, a link, a picture from a browser) anywhere on it, or
@@ -1552,13 +1358,6 @@ export function Shell({
 
   // -------------------------------------------------------------- focus view
 
-  // An item's image, asked for again (a new address) each time its media becomes ready.
-  const mediaOf = useCallback(
-    (r: Item, use: MediaUse, at?: CardSize) =>
-      withVersion(host.mediaUrl(r, use, at), store?.mediaVersion(r.id) ?? 0),
-    [host, store],
-  );
-
   const recordOf = useCallback(
     (id: ItemID): Item | undefined => grid.current?.controller.records?.get(id),
     [],
@@ -1570,9 +1369,9 @@ export function Shell({
       // The card's image stands in if the focus image cannot be shown.
       const card = mediaOf(rec, "card", size);
       // A missing file has no full size to ask for (lane MF1): the card's image stands in.
-      const gone = !samplesOpen.current && fileCheckNow.current?.isMissing(id);
+      const gone = missingNow(id);
       const src = (gone ? card : mediaOf(rec, "focus")) ?? card ?? "";
-      if (!samplesOpen.current) fileCheckNow.current?.want([rec]);
+      files()?.want([rec]);
       // A save that opens as a page (lane KC2) has no picture to fly: it opens without the flight.
       const still = !gone && pageOf(rec, !card || !!grid.current?.showsWords(id)) !== null;
       if (how === "open") morph.current?.open(id, src, card, still);
@@ -1590,7 +1389,7 @@ export function Shell({
         () => {},
       );
     },
-    [client, mediaOf, takeFocusItem, announce, size],
+    [client, mediaOf, takeFocusItem, announce, size, files, missingNow],
   );
   // An open or a step asked for before the save's record or the view's parts are here (a card
   // double-clicked as it arrives, an open in the first moment after launch): the view waits for
@@ -1632,9 +1431,9 @@ export function Shell({
   const onCardFailed = useCallback(
     (id: ItemID) => {
       const rec = recordOf(id);
-      if (rec && !samplesOpen.current) fileCheckNow.current?.failed([rec]);
+      if (rec) files()?.failed([rec]);
     },
-    [recordOf],
+    [recordOf, files],
   );
 
   // Focus that was in the focused view (or nowhere) goes back to the grid once the card is back
@@ -1696,7 +1495,7 @@ export function Shell({
     const img = focusId ? morph.current?.image : null;
     const failed = () => {
       const id = focusShown.current;
-      if (id && !samplesOpen.current) void fileCheckNow.current?.recheck([id]);
+      if (id) refused([id]);
       setTimeout(() => {
         if (!img?.complete || img.naturalWidth > 0 || img.onerror !== null) return;
         if (id && focusShown.current === id) setPictureFailed(id);
@@ -1704,12 +1503,12 @@ export function Shell({
     };
     img?.addEventListener("error", failed);
     return () => img?.removeEventListener("error", failed);
-  }, [focusId]);
+  }, [focusId, refused]);
   // Found again (MF0 put it back when the same file was added): said once, with no Undo, and the
   // focused view shows its full size.
   useEffect(
     () =>
-      fileCheck?.onFound((ids) => {
+      fileCheck.own?.onFound((ids) => {
         toast(foundWords(ids.length));
         const id = focusShown.current;
         const rec = id && ids.includes(id) ? recordOf(id) : undefined;
@@ -1717,7 +1516,7 @@ export function Shell({
         const img = morph.current?.image;
         if (img && full) img.src = full;
       }),
-    [fileCheck, toast, recordOf, mediaOf],
+    [fileCheck.own, toast, recordOf, mediaOf],
   );
   const trashFocused = useCallback(() => {
     const id = focusShown.current;
@@ -1731,18 +1530,17 @@ export function Shell({
   const moreLike = useCallback(
     (id: ItemID) => {
       if (focusShown.current) closeFocus();
-      setLikeAsk({ id, limit: LIKE_FIRST, sort: null });
-      clearChips(addCondition(chipsNow.current, { type: "like", id }));
+      showLike(id);
     },
-    [closeFocus, clearChips],
+    [closeFocus, showLike],
   );
   // "Show Items of This Color" from the Inspector's palette (round 14): the grid under that chip.
   const showColor = useCallback(
     (color: RGB24) => {
       if (focusShown.current) closeFocus();
-      clearChips(addCondition(chipsNow.current, { type: "color", color }));
+      showColorChip(color);
     },
-    [closeFocus, clearChips],
+    [closeFocus, showColorChip],
   );
   // The Inspector's four nearest (decision 3): the library, not the window's search.
   const similarSection = useMemo<SimilarSource>(
@@ -1894,30 +1692,12 @@ export function Shell({
       ? { page: focusPage, file: pageFile, onOpenLink: openAddress }
       : undefined;
 
-  // A save chosen in the command palette opens in the focused view from its card. When it is not
-  // in this view, the library's All view loads first and it opens once laid out.
-  const pendingOpen = useRef<ItemID | null>(null);
-  const openFromGrid = useRef((_id: ItemID): boolean => false);
-  openFromGrid.current = (id: ItemID) => {
-    const ctl = grid.current?.controller;
-    const at = ctl ? ctl.rows.indexOf(id) : -1;
-    if (!ctl || at < 0) return false;
-    ctl.setFocus(at, { scroll: true, domFocus: true });
-    requestAnimationFrame(() => showFocus(id, focusShown.current ? "go" : "open"));
-    return true;
-  };
-  const openItem = useCallback(
-    (id: ItemID) => {
-      if (state.current.mode === "library" && openFromGrid.current(id)) return;
-      pendingOpen.current = id;
-      setMode("library");
-      setView("all");
-      setSearch("");
-      setKinds([]);
-      clearChips([]);
-    },
-    [clearChips],
-  );
+  const { openSave, showOwn, onLoaded } = useReveal({
+    view: located,
+    grid,
+    samples,
+    open: (id) => showFocus(id, focusShown.current ? "go" : "open"),
+  });
 
   // Arrivals: each `inbox.arrived` feeds the run; the page being seen says what waited. When a
   // library opens, what arrived while Squurl was closed is said once (R17-2 d); the counts kept
@@ -1980,89 +1760,27 @@ export function Shell({
   const state = useRef({ mode, view, selected, focusId });
   state.current = { mode, view, selected, focusId };
 
-  // Show in Squurl, from the browser extension (the shell's `shell.showItem`): the save selected
-  // and scrolled into view in the Inbox, or in All once it is filed; a trashed or hidden one, or
-  // one that is not there, is not shown (the window has already come forward).
-  const pendingShow = useRef<ItemID | null>(null);
-  // Show on an arrival toast: the Inbox, with the run's items selected once it has loaded.
-  const pendingSelect = useRef<readonly ItemID[] | null>(null);
-  showArrivals.current = (ids) => {
-    const now = state.current;
-    const ctl = grid.current?.controller;
-    // Arrivals are the person's: the samples go first (decision 8).
-    if (!samplesOpen.current && now.mode === "library" && now.view === "inbox" && ctl) {
-      if (ids.length > 0) ctl.setSelection(Selection.of(ids));
-      return;
-    }
-    samples.leave();
-    pendingSelect.current = ids;
-    setMode("library");
-    setView("inbox");
-    setSearch("");
-    setKinds([]);
-    clearChips([]);
-  };
-  const showFromGrid = useRef<(id: ItemID) => boolean>(() => false);
-  showFromGrid.current = (id: ItemID) => {
-    const ctl = grid.current?.controller;
-    const at = ctl ? ctl.rows.indexOf(id) : -1;
-    if (!ctl || at < 0) return false;
-    ctl.click(at, { toggle: false, shift: false });
-    ctl.setFocus(at, { scroll: true, domFocus: true });
-    return true;
-  };
+  // Show on an arrival toast: the Inbox, with the run's items selected.
+  showArrivals.current = (ids) => showOwn("inbox", { select: ids });
+  showAdded.current = (ids) => showOwn("all", { show: ids[0], select: ids });
+  // Show in Squurl, from the browser extension (the window has already come forward).
   useEffect(
     () =>
       realHost.onShowItem?.((id) => {
         void real.call("items.get", { ids: [id] }).then(
           (r) => {
-            const target = showItemView(r.items[0]);
-            if (target === null) return;
-            const now = state.current;
-            if (
-              !samplesOpen.current &&
-              now.mode === "library" &&
-              now.view === target &&
-              showFromGrid.current(id)
-            )
-              return;
-            // A save of the person's own: the samples go first, as Leave takes them.
-            samples.leave();
-            pendingShow.current = id;
-            setMode("library");
-            setView(target);
-            setSearch("");
-            setKinds([]);
-            clearChips([]);
+            const at = showItemView(r.items[0]);
+            if (at !== null) showOwn(at, { show: id });
           },
           () => {},
         );
       }),
-    [realHost, real, clearChips, samples.leave],
+    [realHost, real, showOwn],
   );
-  showAdded.current = (ids) => {
-    const first = ids[0];
-    const now = state.current;
-    const ctl = grid.current?.controller;
-    if (!samplesOpen.current && now.mode === "library" && now.view === "all" && ctl && first) {
-      if (showFromGrid.current(first)) {
-        ctl.setSelection(Selection.of(ids));
-        return;
-      }
-    }
-    samples.leave();
-    pendingShow.current = first ?? null;
-    pendingSelect.current = ids;
-    setMode("library");
-    setView("all");
-    setSearch("");
-    setKinds([]);
-    clearChips([]);
-  };
-  // The swap (decision 5): All at the top, nothing focused or selected, the log of the client
-  // that shows. The samples' own log goes with them.
+  // The samples opened or left: All at its top, nothing focused or selected, and the log of the
+  // client that shows. The samples' own log goes with them.
   const [generation, setGeneration] = useState(0);
-  swapped.current = (open) => {
+  const startAgain = useEffectEvent((open: boolean) => {
     if (open) {
       realLog.current = undoLog.current;
       undoLog.current = [];
@@ -2074,23 +1792,18 @@ export function Shell({
       undoLog.current = realLog.current ?? [];
       realLog.current = null;
     }
-    // Quick Look and the focused view close first (FX4 decision 7). Quick Look is the Mac's own
-    // panel, opened on the real host; the samples' host cannot close it.
+    // Quick Look is the Mac's own panel, opened on the real host; the samples' host cannot close it.
     if (quickLook.current) {
       quickLook.current = false;
       realHost.closeQuickLook?.();
     }
     closeFocus();
     setGeneration((g) => g + 1);
-    setStatus(GRID_LOADING);
     setSelected(0);
-    setMode("library");
-    setView("all");
-    setSearch("");
-    setKinds([]);
-    clearChips([]);
-  };
-  sampleFailed.current = (title) => void toasts.add({ title });
+    go({ view: "all", search: NO_SEARCH });
+  });
+  const { onSwap } = samples;
+  useEffect(() => onSwap((open) => startAgain(open)), [onSwap]);
   // A control that went with the swap (the start's Try, the palette's grid) leaves the focus in
   // the window: on the new grid, unless the rail's foot already took it.
   useEffect(() => {
@@ -2226,9 +1939,8 @@ export function Shell({
       const meta = e.metaKey || e.ctrlKey;
       if (meta && !e.shiftKey && !e.altKey && ["1", "2", "3"].includes(e.key)) {
         // While the focused view is open these keys are its own (zoom), never the modes behind.
-        // Cmd+3 chooses no mode: Boards is not in 1.0.
-        const next = (["library", "collections"] as const)[Number(e.key) - 1];
-        if (!state.current.focusId && next) setMode(next);
+        const next = MODES[Number(e.key) - 1];
+        if (!state.current.focusId && next) go({ mode: next.id });
         e.preventDefault();
         return;
       }
@@ -2239,8 +1951,8 @@ export function Shell({
         return;
       }
       if (meta && !e.shiftKey && e.key.toLowerCase() === "f") {
-        setMode("library");
-        requestAnimationFrame(() => searchRef.current?.focus());
+        go({ mode: "library" });
+        focusSearch();
         e.preventDefault();
         return;
       }
@@ -2322,6 +2034,8 @@ export function Shell({
     copySelection,
     inspectorAt,
     toggleInspector,
+    go,
+    focusSearch,
   ]);
 
   // The window's commands for the palette and the menu bar: what ⌘N, Escape, ⌘⌫, the card's
@@ -2351,8 +2065,7 @@ export function Shell({
   }, [selectedIds, missingNow]);
   const inspectorButton =
     focusId !== null && inspector.place !== "beside" ? inspector.place : "none";
-  const viewOrder: ViewOrder = likeQ ? (likeQ.sort ?? "alike") : sentOrder;
-  const { reveal: revealSaves, openFile: openSave } = menuActions;
+  const { reveal: revealSaves, openFile: openInApp } = menuActions;
   usePaletteCommands(
     windowCommands({
       inLibrary: () => state.current.mode === "library",
@@ -2365,24 +2078,24 @@ export function Shell({
         can: () => selectedFiles().length > 0,
         run: () => revealSaves(selectedFiles()),
       },
-      openFile: openSave && {
+      openFile: openInApp && {
         can: () => soleFile !== null,
-        run: () => soleFile && openSave(soleFile),
+        run: () => soleFile && openInApp(soleFile),
         app: soleApp,
       },
       inspector: inspectorButton,
       toggleInspector,
-      order: () => viewOrder,
-      alike: () => likeQ !== null,
-      closest: () => chipOrder !== null,
-      setOrder: onOrder,
+      order: () => located.order,
+      alike: () => located.alike,
+      closest: () => located.closest,
+      setOrder: located.setOrder,
       kinds: () => kinds,
       setKinds,
     }),
   );
   useMenuBar(setMenuItems, () => {
     const turns: Record<string, MenuItemTurn> = {
-      ...viewChecks(viewOrder, kinds, size, mode, view),
+      ...viewChecks(located.order, kinds, size, mode, view),
       "rail.toggle": { on: railHidden },
       "focus.inspector": { on: inspectorButton === "over" },
       "selection.openFile": { title: openInTitle(soleApp) },
@@ -2418,21 +2131,9 @@ export function Shell({
   // ------------------------------------------------------------------ initial
 
   const initialSelect = useRef(initial?.select ?? 0);
-  const onProgress = useCallback((loaded: number, total: number) => {
-    setStatus((s) => progressed(s, loaded, total));
-  }, []);
-  // What waited for the view: a save to open or show, and the saves to select.
-  const onLoaded = useCallback(() => {
-    const pending = pendingOpen.current;
-    pendingOpen.current = null;
-    if (pending) openFromGrid.current(pending);
-    const shown = pendingShow.current;
-    pendingShow.current = null;
-    if (shown) showFromGrid.current(shown);
+  const onGridLoaded = () => {
+    onLoaded();
     const ctl = grid.current?.controller;
-    const arrived = pendingSelect.current;
-    pendingSelect.current = null;
-    if (arrived?.length) ctl?.setSelection(Selection.of(arrived));
     const n = initialSelect.current;
     if (n > 0 && ctl && ctl.rows.count > 0) {
       initialSelect.current = 0;
@@ -2440,7 +2141,7 @@ export function Shell({
       for (let i = 0; i < Math.min(n, ctl.rows.count); i++) ids.push(ctl.rows.idAt(i));
       ctl.setSelection(ctl.selection.union(ids));
     }
-  }, []);
+  };
 
   const onSelectionChange = useCallback(
     (s: Selection<ItemID>) => {
@@ -2452,15 +2153,10 @@ export function Shell({
     [idsIn],
   );
 
-  const onGridError = useCallback((e: unknown) => {
-    setGridError(e);
-    setStatus((s) => ({ ...s, state: "error" }));
-  }, []);
-
   // A library that did not open: "Try Again" starts the app again where the host can (the
   // library is opened once per launch); it stays busy until the window closes.
   const [relaunching, setRelaunching] = useState(false);
-  const retry = useCallback(() => {
+  const retry = () => {
     if (snap?.status === "error") {
       const relaunch = host.relaunch;
       if (!relaunch) void store?.retry();
@@ -2469,12 +2165,8 @@ export function Shell({
         relaunch().catch(() => setRelaunching(false));
       }
     }
-    if (gridError) {
-      setGridError(null);
-      setStatus((s) => ({ ...s, state: "loading" }));
-      grid.current?.retry();
-    }
-  }, [snap?.status, store, gridError, host, relaunching]);
+    rows.retry();
+  };
 
   // A damaged library: the host offers the newest copy that passes the check (lane SN1).
   const libraryFailed = snap?.status === "error";
@@ -2520,50 +2212,44 @@ export function Shell({
     return { when: addedWords(copyDate), onOpen: () => open(copyDate) };
   }, [copyDate, host]);
 
-  const onView = useCallback((v: ViewId) => {
-    setView(v);
-    setMode("library");
-  }, []);
-  onViewRef.current = onView;
+  const showMode = useCallback((m: Mode) => go({ mode: m }), [go]);
+  const onView = useCallback((v: ViewId) => go({ view: v }), [go]);
   const openCollection = useCallback((c: Collection) => onView(collectionView(c.id)), [onView]);
   const [headRoom, setHeadRoom] = useState(HEAD_ROOM);
   const openTag = useCallback((t: Tag) => onView(tagView(t.id)), [onView]);
-  // Round 11, board 3, w9: the palette carries the toolbar's search over and runs its own.
+  // The palette carries the toolbar's search over and runs its own.
   const paletteSearch = useMemo(
     () => ({
       view,
-      words: search,
+      words,
       conditions: [
-        ...conditions.chips,
+        ...chips,
         ...(kinds.length > 0 ? [{ type: "kinds" as const, kinds: [...kinds] }] : []),
       ],
     }),
-    [view, search, conditions.chips, kinds],
+    [view, words, chips, kinds],
   );
-  const { onRemember } = conditions.props;
+  const { onRemember } = search.props;
   const runSearch = useCallback(
     (s: { view: ViewId; words: string; conditions: readonly Condition[] }) => {
-      onView(s.view);
-      setSearch(s.words);
-      const k = s.conditions.find((c) => c.type === "kinds");
-      clearChips(s.conditions.filter((c) => c.type !== "kinds"));
-      setKinds(k?.type === "kinds" ? k.kinds : []);
-      onRemember({ words: s.words, conditions: [...s.conditions] });
+      const asked = { words: s.words, conditions: [...s.conditions] };
+      go({ view: s.view, search: viewSearch(asked) });
+      onRemember(asked);
     },
-    [onView, clearChips, onRemember],
+    [go, onRemember],
   );
   // The palette closed and what had focus before it is gone (a menu item, a removed card).
   const paletteFocusLost = useCallback(() => grid.current?.focus(), []);
   // The token's remove button: the library without the tag, keeping any text being searched.
   const clearTag = useCallback(() => {
-    setView("all");
-    requestAnimationFrame(() => searchRef.current?.focus());
-  }, []);
+    go({ view: "all" });
+    focusSearch();
+  }, [go, focusSearch]);
   // The kind chip's remove button: every kind again, focus back in the field it sat in.
   const clearKinds = useCallback(() => {
     setKinds([]);
-    requestAnimationFrame(() => searchRef.current?.focus());
-  }, []);
+    focusSearch();
+  }, [setKinds, focusSearch]);
   // The empty result's buttons: the change, then focus on the grid that replaces them.
   const thenGrid = useCallback((change: () => void) => {
     change();
@@ -2757,20 +2443,17 @@ export function Shell({
   else if (status.state === "loading") overlay = null;
   else if (status.total === 0) {
     const showAll = kinds.length > 0 ? () => thenGrid(() => setKinds([])) : undefined;
-    // Words and chips; the kinds keep their own way out, as lane VB built it.
-    const clearAll = () => {
-      setSearch("");
-      clearChips([]);
-    };
-    if (likeQ && likeAnswer?.state === "pending") {
+    // Words and chips; the kinds keep their own way out.
+    const clearAll = () => go({ search: { ...NO_SEARCH, kinds } });
+    if (located.like && likeAnswer?.state === "pending") {
       // The picture is still being read: no rows yet is not "No results". The pending end line
-      // stands alone, and the rows are asked again on analysis.ready (lane FX1, point E).
+      // stands alone, and the rows are asked again on analysis.ready.
       overlay = null;
-    } else if (text || conditions.chips.length > 0) {
+    } else if (text || chips.length > 0) {
       overlay = (
         <NoResults
           text={text}
-          unreadColor={unreadColor(text, conditions.props.catalog)}
+          unreadColor={unreadColor(text, search.props.catalog)}
           onClear={clearAll}
           onShowAllKinds={showAll}
         />
@@ -2796,7 +2479,7 @@ export function Shell({
     status.total === 0 &&
     emptyKind === "all" &&
     whichEmpty({
-      searching: !!text || conditions.chips.length > 0,
+      searching: !!text || chips.length > 0,
       kinds: kinds.length > 0,
     }) === "empty";
   // The Mac app's window appears once this first screen has been drawn (lane FR1).
@@ -2815,7 +2498,7 @@ export function Shell({
   // Board R11-1: the Trash's line shows once its items have loaded, never in the empty Trash
   // (w7); its Empty Trash… is there whenever the Trash holds anything (also while searching or
   // showing some kinds, when the grid's total is not the Trash's).
-  const narrowed = !!text || kinds.length > 0 || conditions.chips.length > 0;
+  const narrowed = !!text || kinds.length > 0 || chips.length > 0;
   const trashCount = narrowed ? (snap?.info?.trashCount ?? 0) : status.total;
   const lineShown =
     !inTrash || (status.state === "ready" && !error && (status.total > 0 || narrowed));
@@ -2823,7 +2506,7 @@ export function Shell({
   // The end of a "More Like This" grid (decisions 6 and 8); the reading note's count, if any.
   const reading = snap?.reading ? snap.reading.total - snap.reading.done : null;
   const likeLine =
-    mode === "library" && likeQ && likeAnswer && status.state === "ready" && !error
+    mode === "library" && located.like && likeAnswer && status.state === "ready" && !error
       ? likeEnd(likeAnswer.asked, likeAnswer.got, likeAnswer.state, reading)
       : null;
 
@@ -2845,7 +2528,7 @@ export function Shell({
               collections={snap?.collections ?? NO_COLLECTIONS}
               total={status.state === "ready" && !error ? status.total : null}
               narrowed={narrowed}
-              markOf={conditions.props.markOf}
+              markOf={search.props.markOf}
               onOpen={(c) => thenGrid(() => openCollection(c))}
               area={area}
               onRoom={setHeadRoom}
@@ -2855,12 +2538,12 @@ export function Shell({
                   line={changed.line}
                   only={
                     changed.line.batch !== undefined &&
-                    batchOf(conditions.chips) === changed.line.batch.batchId
+                    batchOf(chips) === changed.line.batch.batchId
                   }
                   onShowOnly={(batch) => {
                     // The button goes with the chip: focus goes to the grid, as after Undo.
                     if (document.activeElement?.closest(".sq-shell-view-line")) focusGrid();
-                    clearChips(addCondition(chipsNow.current, batch));
+                    search.add(batch);
                   }}
                 />
               ) : null}
@@ -2894,7 +2577,7 @@ export function Shell({
               key={`${openC ? "headed" : line ? "lined" : "plain"}:${generation}`}
               ref={grid}
               className="sq-shell-grid"
-              source={gridSource}
+              source={rows.source}
               columns={columns}
               options={gridOptions(!!line, openC ? headRoom : null, pageRetryMs)}
               imageOf={imageOf}
@@ -2904,7 +2587,7 @@ export function Shell({
               missingOf={missingIds.size > 0 ? isMissing : undefined}
               missingIcon={MISSING_MARK}
               // A text search may show a picture-text chip at rest on a missing picture's plain card.
-              plainHeight={plainHeight(size, inTrash || (viewQuery?.filter.text ?? "") !== "")}
+              plainHeight={plainHeight(size, inTrash || (located.query?.filter.text ?? "") !== "")}
               {...(inTrash
                 ? {
                     captionOf: trashCaption,
@@ -2916,9 +2599,9 @@ export function Shell({
               noteOf={pictureNotes.noteOf}
               onVisibleIds={pictureNotes.onVisibleIds}
               aria-label={collection ? "Collection" : "Library"}
-              onProgress={onProgress}
-              onLoaded={onLoaded}
-              onError={onGridError}
+              onProgress={rows.onProgress}
+              onLoaded={onGridLoaded}
+              onError={rows.onError}
               onSelectionChange={onSelectionChange}
               onOpen={onOpen}
               // Dragging is offered in every view but the Trash (an item is restored first).
@@ -2926,11 +2609,7 @@ export function Shell({
             />
           ) : null}
           {likeLine ? (
-            <LikeEndLine
-              end={likeLine}
-              area={area}
-              onMore={(limit) => likeQ && setLikeAsk({ ...likeQ, limit })}
-            />
+            <LikeEndLine end={likeLine} area={area} onMore={located.setLikeLimit} />
           ) : null}
           {overlay}
         </main>
@@ -2960,16 +2639,16 @@ export function Shell({
         <div className="sq-shell-toolbar-wrap">
           <ShellToolbar
             mode={mode}
-            onMode={setMode}
-            search={search}
-            onSearch={setSearch}
+            onMode={showMode}
+            search={words}
+            onSearch={search.setWords}
             searchRef={searchRef}
             size={size}
             onSize={setSize}
-            order={viewOrder}
-            onOrder={onOrder}
-            alike={likeQ !== null}
-            closest={chipOrder !== null}
+            order={located.order}
+            onOrder={located.setOrder}
+            alike={located.alike}
+            closest={located.closest}
             kinds={kinds}
             onKinds={setKinds}
             onClearKinds={clearKinds}
@@ -3156,7 +2835,7 @@ export function Shell({
           client={client}
           snap={snap}
           mediaOf={mediaOf}
-          openItem={openItem}
+          openItem={openSave}
           openCollection={openCollection}
           openTag={openTag}
           onFocusLost={paletteFocusLost}
@@ -3165,15 +2844,15 @@ export function Shell({
           onRunSearch={runSearch}
           actions={{
             mode: () => state.current.mode,
-            setMode,
+            setMode: showMode,
             showView: onView,
             setSize,
             add: onAdd,
             undo: undoLatest,
             canUndo: () => undoLog.current.some((e) => !e.undone),
             focusSearch: () => {
-              setMode("library");
-              requestAnimationFrame(() => searchRef.current?.focus());
+              go({ mode: "library" });
+              focusSearch();
             },
             selectAll: () => grid.current?.controller.selectAll(),
             hasFocused: () => !focusShown.current && (grid.current?.controller.focusIdx ?? -1) >= 0,
