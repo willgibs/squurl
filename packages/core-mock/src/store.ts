@@ -395,6 +395,29 @@ export function changedFields(before: AnyRow, after: AnyRow): string[] {
   return [...keys].filter((k) => k !== "rev" && !same((before as never)[k], (after as never)[k]));
 }
 
+/** When a row was put in the Trash, for the two kinds of row that go there. */
+const inTrashSince = (row: AnyRow | undefined): number | undefined =>
+  (row as { trashedAt?: number } | undefined)?.trashedAt;
+
+/**
+ * When a row was trashed by command, from the date that a write before the `before`th gave it. An
+ * undo that puts something back in the Trash gives it a new date (`applyInverse`), and stands for
+ * the date that the activity it undid had found: followed to the end, each leads to the command.
+ */
+function trashing(tables: Tables, row: RowOp, date: number, before: number): number {
+  const wrote = (o: RowOp) => o.entity === row.entity && o.key === row.key;
+  const undo = tables.activities.findLast(
+    (a) =>
+      a.undoes &&
+      a.at === date &&
+      a.ops.some((o) => wrote(o) && o.seq < before && inTrashSince(o.after) === date),
+  );
+  const undid = undo && tables.activities.find((a) => a.id === undo.undoes);
+  const undone = undid && netEffects(undid).find(wrote);
+  const was = inTrashSince(undone?.before);
+  return undone && was !== undefined ? trashing(tables, row, was, undone.seq) : date;
+}
+
 /**
  * Checks that undoing `activity` would only reverse its own effects, field by field like the
  * store: a later write to other fields of the same row (trashing an item whose title the activity
@@ -421,14 +444,29 @@ export function undoConflicts(tables: Tables, activity: ActivityRow): string[] {
       (k) =>
         !VOLATILE.has(k) &&
         !same((current as never)[k], (op.after as never)[k]) &&
-        !linkGone(tables, op, activity, current, k),
+        !linkGone(tables, op, activity, current, k) &&
+        !(k === "trashedAt" && onlyRenewed(tables, op, current)),
     );
     if (moved) out.push(where);
   }
   return out;
 }
 
-/** Applies the inverse of `activity` inside `tx`, newest row change first, field by field. */
+/**
+ * Whether a row is in the Trash as `op` left it, but for a date that undos have given it since:
+ * something restored and trashed anew is not.
+ */
+function onlyRenewed(tables: Tables, op: RowOp, current: AnyRow): boolean {
+  const [now, then] = [inTrashSince(current), inTrashSince(op.after)];
+  if (now === undefined || then === undefined) return false;
+  const last = Number.POSITIVE_INFINITY;
+  return trashing(tables, op, now, last) === trashing(tables, op, then, op.seq + 1);
+}
+
+/**
+ * Applies the inverse of `activity` inside `tx`, newest row change first, field by field. What it
+ * puts back in the Trash starts its thirty days there again.
+ */
 export function applyInverse(tx: Tx, activity: ActivityRow): void {
   for (const op of netEffects(activity).reverse()) {
     if (!op.before || !op.after) {
@@ -443,7 +481,7 @@ export function applyInverse(tx: Tx, activity: ActivityRow): void {
       if (k === "frameId" && isRelease(op, activity) && next.frameId !== undefined) continue;
       const v = (op.before as unknown as Record<string, unknown>)[k];
       if (v === undefined) delete next[k];
-      else next[k] = v;
+      else next[k] = k === "trashedAt" && next[k] === undefined ? tx.now : v;
     }
     tx.put(op.entity, op.key, next as never);
   }

@@ -507,8 +507,8 @@ import Testing
     private func everything(_ h: Harness) async throws -> [String] {
         try await h.core.store.pool.read { db in
             try [
-                "SELECT id, trashed_at FROM items ORDER BY id",
-                "SELECT id, name, trashed_at, trashed_by_name FROM boards ORDER BY id",
+                "SELECT id, trashed_at IS NULL FROM items ORDER BY id",
+                "SELECT id, name, trashed_at IS NULL, trashed_by_name FROM boards ORDER BY id",
                 """
                 SELECT id, board_id, parent_id, kind, item_id, x, y, w, h, z, data FROM board_nodes
                 ORDER BY id

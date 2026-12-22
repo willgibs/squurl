@@ -660,7 +660,11 @@ what they did.
 **Trash.** `items.trash` is undoable. An item in the trash has `trashedBy`, the client that moved
 it there, named as an activity names its client (`clientId`, the `clientName` it had then, its
 `clientKind`); it goes with `trashedAt` when the item is restored, and an item trashed before
-0.16.0 has none. `items.deleteForever` (ids) and `items.emptyTrash` (all)
+0.16.0 has none. Whatever puts an item or a board in the Trash starts its thirty days there, an undo
+or a redo too: `trashedAt` is then the time of that undo, while `trashedBy` is who it was before.
+The new date is nobody's change, so it makes no other undo `changed_since` (unless the undo that
+wrote it has become `needs_deleted_item` or `needs_deleted_board` since); restoring something and
+trashing it again is one. `items.deleteForever` (ids) and `items.emptyTrash` (all)
 delete items that are in the trash forever: the record, its tags, collection memberships, search
 rows, recognized text, vectors and palette, and its files inside the library (the original and
 every derived file). An id not in the trash is answered in `notInTrash` and left alone. Both need
