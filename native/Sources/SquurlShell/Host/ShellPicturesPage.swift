@@ -345,8 +345,8 @@ extension ShellPictures {
             ids.link, ids.linkBare, ids.pdf, ids.file].filter(Boolean));
           ids.board = await board("Spring poster", some.slice(1, 8));
           ids.boardEmpty = (await P.rpc("boards.create", { name: "Ideas" })).board.id;
-          // One a person has worked on: a title, words with an arrow to a frame, a picture's own
-          // colors, and pictures that lie as they were let go.
+          // One a person has worked on: a title, words with an arrow to a frame, a caption on a
+          // picture, a picture's own colors, and pictures that lie as they were let go.
           const { board: worked } = await P.rpc("boards.create", { name: "Autumn list" });
           ids.boardWorked = worked.id;
           const at = (x, y, w, rest) => ({ op: "add", node: { x, y, w, ...rest } });
@@ -355,11 +355,18 @@ extension ShellPictures {
             ...some.slice(8, 16).map((itemId, i) =>
               at([0, 210, 480, 760, 60, 330, 640, 860][i], [30, 0, 60, 20, 380, 440, 350, 420][i], 300, { item: { itemId } })),
             at(0, -150, 700, { h: 100, text: { text: "Autumn list", size: "xl", face: "serif" } }),
+            at(228, 296, 250, { h: 46, text: { text: "Keep this green", size: "m", color: "#000000" } }),
             at(1210, 760, 300, { h: 46, text: { text: "These two for the cover, in one color.", size: "s" } }),
             at(1300, 600, 110, { h: 130, arrow: { start: "bottom_left", bend: -0.15 } }),
           ] });
           const frameId = nodes[0].id;
-          const [picture] = (await P.rpc("items.get", { ids: [some[8]] })).items;
+          // The core reads a picture's colors after it is saved, in its own time.
+          let picture;
+          for (const end = Date.now() + 30000; !picture?.palette?.length && Date.now() < end;) {
+            [picture] = (await P.rpc("items.get", { ids: [some[8]] })).items;
+            await P.settle(250);
+          }
+          if (!picture?.palette?.length) findings.push("no colors were read from a sample picture");
           await P.rpc("boards.applyOps", { id: worked.id, ops: [
             ...some.slice(16, 18).map((itemId, i) => at(1450 + i * 290, 80 + i * 40, 270, { item: { itemId }, frameId })),
             ...(picture?.palette ?? []).slice(0, 5).map((c, i) =>
