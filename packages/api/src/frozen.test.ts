@@ -208,6 +208,12 @@ function compareNode(
           seen,
         );
     }
+    // A client reads a list of fixed positions whole and refuses a longer one, so in an answer it
+    // never grows: what is new goes beside the list (`distances`, `textAmounts`).
+    const positions = a.prefixItems?.length ?? 0;
+    const added = (b.prefixItems?.length ?? 0) - positions;
+    if (side === "result" && positions > 0 && added > 0)
+      breaks.push(`${at}a list of ${positions} positions has ${added} more`);
     (a.prefixItems ?? []).forEach((item: Json, index: number) => {
       const position = `${path}[${index}]`;
       if (b.prefixItems?.[index] === undefined) breaks.push(`${position}: position is gone`);
@@ -518,6 +524,15 @@ describe("the Core API of 1.0.0 is frozen and only grows within 1.x", () => {
       "a position of a tuple removed",
       (s: Surface) => file(s, "items.similar.result").$defs.LayoutRow.prefixItems.pop(),
       "items.similar result: rows[][3]: position is gone",
+    ],
+    [
+      "a position added to a tuple",
+      (s: Surface) => {
+        const row = file(s, "items.query.result").$defs.LayoutRow;
+        row.prefixItems.push({ type: "integer" });
+        row.maxItems = 5;
+      },
+      "items.query result: rows[]: a list of 4 positions has 1 more",
     ],
     [
       "an outcome removed",

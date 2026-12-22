@@ -155,6 +155,11 @@
           },
           "type": "array"
         },
+        "textAmount": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
         "title": {
           "maxLength": 500,
           "type": "string"

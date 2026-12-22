@@ -75,6 +75,17 @@ export const Item = named(
     sourceUrl: HttpUrl.optional(),
     sourceTitle: z.string().max(500).optional(),
     author: z.string().max(200).optional(),
+    /**
+     * What a note has in place of a size: it is 0 by 0, for it has no pixels. Worked out as it is
+     * read, never stored, so an edit of the note or its title changes it at once.
+     */
+    textAmount: z
+      .int()
+      .nonnegative()
+      .optional()
+      .describe(
+        "On a note only: how much text it holds, to make room for its words without measuring them. The length of the words set in one line, in ems (an em is the type size; a letter is about 0.6), rounded up, plus 1000 for each line break between them. A run of white space is one space, and a title counts as a line of its own. Only the first 600 characters are read, so the part under 1000 is always the length and the thousands are the line breaks.",
+      ),
     /** The original file name when the item came from a file. */
     fileName: z.string().max(255).optional(),
     mime: z.string().max(127).optional(),
@@ -226,6 +237,12 @@ export const ItemsQueryResult = named(
     /** Items matching the filter, across all pages. */
     total: z.int().nonnegative(),
     rows: z.array(LayoutRow),
+    textAmounts: z
+      .array(z.int().nonnegative())
+      .optional()
+      .describe(
+        "How much text each note in rows holds, as Item.textAmount says it: one number per row, in the same order, 0 for a row that is not a note. Absent when no row is a note.",
+      ),
     /** Pass back to get the next page; null on the last page. */
     cursor: Cursor.nullable(),
   }),

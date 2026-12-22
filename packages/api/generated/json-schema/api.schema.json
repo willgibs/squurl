@@ -3503,6 +3503,11 @@
           },
           "type": "array"
         },
+        "textAmount": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
         "title": {
           "maxLength": 500,
           "type": "string"
@@ -4028,6 +4033,14 @@
         "rows": {
           "items": {
             "$ref": "#/$defs/LayoutRow"
+          },
+          "type": "array"
+        },
+        "textAmounts": {
+          "items": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
           },
           "type": "array"
         },
