@@ -183,10 +183,7 @@ public final class ServiceJoin: SocketAuthenticator, SocketSessionProvider {
                     reason: refusal.reason))
         }
         guard let object = Control.object(line) else {
-            return .answer(
-                Control.errorResponse(
-                    id: nil, code: .invalid, message: "the line is not a JSON object",
-                    issues: [API.ValidationIssue(path: "$", message: "expected an object")]))
+            return .answer(Control.unreadable(id: JSONGuard.topLevelID(line)))
         }
         if let control = object["control"] as? String {
             switch control {

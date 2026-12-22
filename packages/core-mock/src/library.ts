@@ -7,6 +7,7 @@ import {
   requestFor,
   requestTooDeep,
   requestTooLarge,
+  requestUnreadable,
   requestValueTooLarge,
 } from "@squurl/api";
 import type { ResultOf } from "@squurl/api/commands";
@@ -500,10 +501,14 @@ export class MockLibrary {
     // serializing one nested thousands deep throws.
     const deep = requestTooDeep(raw);
     const refused =
-      (deep ? requestValueTooLarge(raw) : requestTooLarge(JSON.stringify(raw) ?? "")) ?? deep;
+      (deep ? requestValueTooLarge(raw) : requestTooLarge(JSON.stringify(raw) ?? "")) ??
+      deep ??
+      requestUnreadable(raw);
     if (refused) {
       const rawId = (raw as { id?: unknown } | null)?.id;
-      const id = typeof rawId === "string" && rawId.length > 0 && rawId.length <= 64 ? rawId : null;
+      const usable = typeof rawId === "string" && rawId.length > 0 && rawId.length <= 64;
+      // An id that is itself no Unicode text cannot be echoed.
+      const id = usable && !requestUnreadable(rawId) ? rawId : null;
       return { status: "error", id, error: refused };
     }
     return this.dispatch(client, raw);

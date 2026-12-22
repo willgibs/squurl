@@ -33,6 +33,7 @@ import {
   requestFor,
   requestTooDeep,
   requestTooLarge,
+  requestUnreadable,
   requestValueTooLarge,
   WATCHED_EXTENSIONS,
 } from "./index.ts";
@@ -300,6 +301,30 @@ describe("the depth limit", () => {
         details: { reason: "too_deep" },
       });
     }
+  });
+
+  test("refuses a request holding half of a surrogate pair, wherever it stands", () => {
+    const envelope = (params: unknown) => ({ v: 1, id: "r", command: "library.info", params });
+    for (const half of [
+      "\ud83d",
+      "a \ude00 b",
+      "\ude00\ud83d",
+      ["x", { y: "\ud83d" }],
+      { "\ud83d": 1 },
+    ]) {
+      expect(requestUnreadable(envelope(half))).toMatchObject({
+        code: "INVALID",
+        issues: [{ path: "$" }],
+      });
+    }
+    for (const whole of [
+      "\ud83d\ude00",
+      "\\ud83d",
+      "\u0000",
+      { "😀": [null, 1, "é"] },
+      nested(5_000),
+    ])
+      expect(requestUnreadable(envelope(whole))).toBeNull();
   });
 
   test("measures a request without encoding it, as JSON.stringify would encode it", () => {

@@ -320,9 +320,12 @@ public final class SocketCoreLink: CoreLink {
 
     private struct Header: Decodable { var id: String? }
 
+    /// The id of an envelope, also of one that cannot be read when a scan of its bytes is certain.
     static func requestID(_ envelope: Data) -> String? {
-        guard JSONGuard.check(envelope, maxBytes: .max) == nil else { return nil }
-        return (try? JSONDecoder().decode(Header.self, from: envelope))?.id
+        let read =
+            JSONGuard.check(envelope, maxBytes: .max) == nil
+            ? (try? JSONDecoder().decode(Header.self, from: envelope))?.id : nil
+        return read ?? JSONGuard.topLevelID(envelope)
     }
 
     /// A response envelope the link writes itself, for a request the app never answered.

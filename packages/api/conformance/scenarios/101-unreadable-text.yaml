@@ -1,0 +1,50 @@
+name: unreadable-text
+description: >-
+  A text cut in the middle of an emoji holds half of a surrogate pair. JSON can carry it as an
+  escape, and no core can read it as Unicode text, so the whole request is INVALID at $ wherever
+  the half stands, and nothing of it runs. The refusal carries the request's id: a caller waits
+  for its id, and a refusal without one is never an answer to it (the adapters wait so too).
+clients:
+  robot: { kind: agent, scopes: [read, add] }
+covers: [items.add, items.query, library.info]
+steps:
+  - call: items.add
+    note: the first half of a pair at the end of a note
+    params: { inputs: [{ kind: note, text: { $json: '"cut \ud83d"' } }] }
+    expect: { error: { code: INVALID, issues: [{ path: "$" }] } }
+  - call: items.add
+    note: the same from an agent (over the socket, where there is one)
+    as: robot
+    params: { inputs: [{ kind: note, text: { $json: '"cut \ud83d here"' } }] }
+    expect: { error: { code: INVALID, issues: [{ path: "$" }] } }
+  - call: items.add
+    note: the second half alone
+    as: robot
+    params: { inputs: [{ kind: note, text: { $json: '"cut \ude00"' } }] }
+    expect: { error: { code: INVALID, issues: [{ path: "$" }] } }
+  - call: items.add
+    note: both halves, the wrong way round
+    params: { inputs: [{ kind: note, text: { $json: '"\ude00\ud83d"' } }] }
+    expect: { error: { code: INVALID, issues: [{ path: "$" }] } }
+  - call: items.add
+    note: one good input beside it is not added either
+    params: { inputs: [{ kind: note, text: "good" }, { kind: note, text: { $json: '"\ud83d"' } }] }
+    expect: { error: { code: INVALID, issues: [{ path: "$" }] } }
+  - call: library.info
+    note: in a member every core ignores but still reads
+    as: robot
+    params: { extra: [{ $json: '"\ud83d"' }] }
+    expect: { error: { code: INVALID, issues: [{ path: "$" }] } }
+  - call: library.info
+    note: in a member's name
+    params: { $json: '{"\ud83d":1}' }
+    expect: { error: { code: INVALID, issues: [{ path: "$" }] } }
+  - call: items.query
+    note: nothing was added
+    params: {}
+    expect: { result: { total: 0 } }
+  - call: items.add
+    note: the whole emoji is a text like any other, and the client is still served
+    as: robot
+    params: { inputs: [{ kind: note, text: { $json: '"whole \ud83d\ude00"' } }] }
+    expect: { result: { outcomes: [{ status: added }] } }

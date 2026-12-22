@@ -209,6 +209,13 @@ enum Control {
                     .utf8)
     }
 
+    /// The answer to a line that cannot be read as a JSON object.
+    static func unreadable(id: String?) -> Data {
+        errorResponse(
+            id: id, code: .invalid, message: "the line cannot be read as a JSON object",
+            issues: [API.ValidationIssue(path: "$", message: "expected an object")])
+    }
+
     /// An integer JSON number (not a boolean, not a fraction).
     static func integer(_ value: Any?) -> Int? {
         guard let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID() else {

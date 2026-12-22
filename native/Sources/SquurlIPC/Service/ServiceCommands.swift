@@ -36,9 +36,9 @@ extension ClientService {
                 as? [String: Any]
         else {
             return Self.encode(
-                id: nil,
+                id: JSONGuard.topLevelID(request),
                 ServiceError(
-                    .invalid, "the request is not a JSON object",
+                    .invalid, "the request cannot be read as a JSON object",
                     issues: [API.ValidationIssue(path: "$", message: "expected an object")]))
         }
         let id = (object["id"] as? String).flatMap {

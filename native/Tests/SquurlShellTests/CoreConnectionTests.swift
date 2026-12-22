@@ -56,6 +56,14 @@ func json(_ text: String) throws -> [String: Any] {
         #expect(error["code"] as? String == "INVALID")
         #expect((error["issues"] as? [Any])?.isEmpty == false)
 
+        // A text cut inside an emoji, as `JSON.stringify` writes it: refused under its id.
+        let half = try json(
+            await connection.handle(
+                #"{"v":1,"id":"half","command":"items.add","params":{"inputs":[{"kind":"note","text":"\ud83d"}]}}"#
+            ))
+        #expect(half["id"] as? String == "half")
+        #expect((half["error"] as? [String: Any])?["code"] as? String == "INVALID")
+
         // Over 32 MiB: the session answers INVALID with the request's id, as over squurl rpc.
         let big =
             #"{"v":1,"id":"big","command":"items.add","params":{"inputs":[{"kind":"note","text":""#
