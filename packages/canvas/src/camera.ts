@@ -122,9 +122,16 @@ export class Camera {
   /** Brings a thing into the clear part of the view, going no further than it must. */
   reveal(thing: Box): void {
     const clear = clearArea(this.size, this.insets);
-    // Fitted, it is in view already, or will be: at the edges with less room than is asked for
-    // here, which is no reason to give up showing everything.
-    if (this.#fitted && containsBox(inflate(clear, 0.5), boxToScreen(this.#fit(), thing))) return;
+    if (this.#fitted) {
+      // At the edges things have less room than is asked for here, which is no reason to give up
+      // showing everything. What came or went beyond them since is taken in.
+      const seen = (from: Viewport) => containsBox(inflate(clear, 0.5), boxToScreen(from, thing));
+      if (seen(this.#journey?.to ?? this.#at)) return;
+      if (seen(this.#fit())) {
+        this.fit(true);
+        return;
+      }
+    }
     const area = inflate(clear, -REVEAL_PAD);
     const b = boxToScreen(this.#at, thing);
     const by = (at: number, len: number, start: number, room: number) =>

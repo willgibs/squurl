@@ -655,3 +655,40 @@ test("a file that nothing can draw shows its words, on the board and on its cove
   await page.keyboard.press("Escape");
   await expect(card(page, "Poster wall")).toContainText("Palette export");
 });
+
+test("a board that shows everything follows what the keys push past its edge, and what is stepped to there", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 900, height: 640 });
+  await open(page, "open");
+  const inside = async (id: string) => {
+    const box = await picture(page, id).boundingBox();
+    return (
+      !!box && box.x >= 0 && box.y >= 0 && box.x + box.width <= 900 && box.y + box.height <= 640
+    );
+  };
+  const first = (await inCore(page, "Poster wall")).nodes.find((n) => n.item)?.id ?? ("" as NodeID);
+  await page.evaluate((id) => {
+    const m = window.__boards;
+    void m?.client.call("boards.list", {}).then(({ boards }) => {
+      const wall = boards.find((b) => b.name === "Poster wall");
+      // Another client puts one picture far to the right.
+      if (wall)
+        void m.agent.call("boards.applyOps", {
+          id: wall.id,
+          ops: [{ op: "set", id: id as NodeID, set: { x: 4000 } }],
+        });
+    });
+  }, first);
+  await expect.poll(async () => at((await inCore(page, "Poster wall")).nodes, first)?.x).toBe(4000);
+  // What is far out of sight is not in the page: it is there once the view has gone to it.
+  const chosen = board(page).locator(`[data-node-id="${first}"][aria-selected="true"]`);
+  const things = (await inCore(page, "Poster wall")).nodes.length;
+  for (let i = 0; i < things && (await chosen.count()) === 0; i++) await page.keyboard.press("Tab");
+  await still(page);
+  await expect.poll(() => inside(first)).toBe(true);
+  // Pushed on from there, it stays in sight too.
+  for (let i = 0; i < 60; i++) await page.keyboard.press("Shift+ArrowRight");
+  await still(page);
+  await expect.poll(() => inside(first)).toBe(true);
+});
