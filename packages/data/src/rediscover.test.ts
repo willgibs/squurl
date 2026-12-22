@@ -3,13 +3,8 @@ import { changeState, undo } from "./actions.ts";
 import { MET_DAYS, SET_MOST } from "./chain.ts";
 import { addDays } from "./conditions.ts";
 import { DAY, type Given, given, held, NOW, quiet, type Save } from "./given.fixture.ts";
-import {
-  MET_KEPT,
-  Rediscover,
-  type RediscoverKept,
-  type RediscoverMemory,
-  readKept,
-} from "./rediscover.ts";
+import { Rediscover, type RediscoverMemory } from "./rediscover.ts";
+import { MET_KEPT, type RediscoverKept, readKept } from "./rediscoverKept.ts";
 
 /** Keeps what is written as the app's preferences do: as text. */
 function memory(start?: unknown): RediscoverMemory & { kept(): RediscoverKept; text: string } {
@@ -44,7 +39,7 @@ async function place(g: Given, at = memory(), days = 0): Promise<Place> {
 /** Looks at the whole set: each one's name and line. */
 async function walk(g: Given, r: Rediscover): Promise<string[]> {
   const seen: string[] = [];
-  for (let i = 0; i < 20 && !r.getSnapshot().finished; i++) {
+  for (let i = 0; i < 20 && !r.getSnapshot().end; i++) {
     const { current } = r.getSnapshot();
     seen.push(`${g.name(current?.id)}: ${current?.line}`);
     r.next();
@@ -70,27 +65,27 @@ describe("a day's set", () => {
     const g = await given({ new: { look: 0, days: 1 }, ...old(21) });
     const { r } = await place(g);
     expect(r.getSnapshot()).toMatchObject({
-      status: "ready",
-      day: "2026-11-13",
       of: 3,
       young: null,
+      error: null,
       canGoBack: false,
-      finished: false,
+      end: null,
+      current: { number: 1, from: { id: g.id("new") } },
     });
-    expect(r.getSnapshot().current).toMatchObject({ number: 1, from: g.id("new") });
     // The nearest first, but for old0 and old14: those are nearly the same picture as it.
     expect(await walk(g, r)).toEqual([
       "old1: From August 2026, like new, added yesterday",
       "old2: From July 2026, like the last one",
       "old3: From June 2026, like the last one",
     ]);
-    expect(r.getSnapshot()).toMatchObject({
-      endTitle: "Three from your library",
-      endLine: "Tomorrow there are three others.",
+    const { end, current } = r.getSnapshot();
+    expect(current).toBeNull();
+    expect(end).toMatchObject({
+      title: "Three from your library",
+      line: "Tomorrow there are three others.",
       another: 3,
-      current: null,
     });
-    expect(g.names(r.getSnapshot().shown)).toEqual(["old1", "old2", "old3"]);
+    expect(end?.items.map((i) => i.title)).toEqual(["old1", "old2", "old3"]);
   });
 
   it("starts from this date in an earlier year when nothing is new, then without a reason", async () => {
@@ -116,7 +111,7 @@ describe("a day's set", () => {
     expect(seen.slice(0, 5)).toEqual([
       "old1: From August 2026, like new, added yesterday",
       "old2: From July 2026, like the last one",
-      "note: From the same week as the last one",
+      "note: From July 2026, the same week as the last one",
       "old3: From June 2026, like the one before the note",
       "old4: From May 2026, like the last one",
     ]);
@@ -133,7 +128,7 @@ describe("a day's set", () => {
       const { r } = await place(g, memory(), day);
       const looks: number[] = [];
       const collections: string[] = [];
-      while (!r.getSnapshot().finished) {
+      while (!r.getSnapshot().end) {
         const name = g.name(r.getSnapshot().current?.id);
         looks.push(saves[name]?.look ?? 0);
         collections.push(saves[name]?.in?.[0] ?? "");
@@ -172,16 +167,15 @@ describe("any library", () => {
     const { r } = await place(g);
     // The third oldest, added on 3 November, is old 31 days later.
     expect(r.getSnapshot()).toMatchObject({
-      status: "ready",
       of: 0,
       current: null,
-      finished: false,
+      end: null,
       young:
         "Items come back here a month after they were added. The first are ready on December 4.",
     });
     const few = await place(await given({ a: { days: 2 } }));
     expect(few.r.getSnapshot().young).toBe("Items come back here a month after they were added.");
-    expect((await place(await given({}))).r.getSnapshot().status).toBe("ready");
+    expect((await place(await given({}))).r.getSnapshot().young).not.toBeNull();
   });
 
   it("starts the set on the day the first are ready, not before", async () => {
@@ -209,7 +203,7 @@ describe("any library", () => {
     // 13 November is a Friday. The oldest, w20, was added on 14 July, a Tuesday; w19 on that Friday.
     expect(await walk(g, r)).toEqual([
       "w20: From August 2026",
-      "w19: From the same week as the last one",
+      "w19: From August 2026, the same week as the last one",
       "w18: From August 2026",
     ]);
   });
@@ -248,19 +242,20 @@ describe("coming back", () => {
   it("the next day, by the person's calendar, brings others", async () => {
     const g = await given({ new: { look: 0, days: 1 }, ...old(49) });
     const p = await place(g);
-    const today = g.names(p.r.getSnapshot().ahead);
+    const names = () => p.r.getSnapshot().ahead.map((i) => i.title);
+    const today = names();
     await walk(g, p.r);
     // Still the same day an hour before midnight.
     p.days = 14 / 24;
     p.r.open();
     await quiet();
-    expect(p.r.getSnapshot()).toMatchObject({ day: "2026-11-13", finished: true });
+    expect(p.r.getSnapshot().end).not.toBeNull();
     p.days = 16 / 24;
     p.r.open();
     await quiet();
-    expect(p.r.getSnapshot()).toMatchObject({ day: "2026-11-14", finished: false });
-    expect(p.r.getSnapshot().current?.number).toBe(1);
-    for (const name of g.names(p.r.getSnapshot().ahead)) expect(today).not.toContain(name);
+    expect(p.memory.kept().day).toBe("2026-11-14");
+    expect(p.r.getSnapshot()).toMatchObject({ end: null, current: { number: 1 } });
+    for (const name of names()) expect(today).not.toContain(name);
   });
 
   it("half way at midnight the set stays until the person comes back to the place", async () => {
@@ -269,10 +264,23 @@ describe("coming back", () => {
     p.r.next();
     p.days = 1;
     p.r.wake();
-    expect(p.r.getSnapshot()).toMatchObject({ day: "2026-11-13", current: { number: 2 } });
+    await quiet();
+    expect(p.r.getSnapshot().current?.number).toBe(2);
+    expect(p.memory.kept().day).toBe("2026-11-13");
     p.r.open();
     await quiet();
-    expect(p.r.getSnapshot().day).toBe("2026-11-14");
+    expect(p.memory.kept().day).toBe("2026-11-14");
+  });
+
+  it("begins the next day's set though the last was only just finished", async () => {
+    const g = await given({ new: { look: 0, days: 1 }, ...old(49) });
+    const p = await place(g);
+    // In one go: nothing it asked itself has been answered in between.
+    while (!p.r.getSnapshot().end) p.r.next();
+    p.days = 1;
+    p.r.open();
+    await quiet();
+    expect(p.r.getSnapshot()).toMatchObject({ of: 7, current: { number: 1 } });
   });
 
   it("gives another set the same day, from another start, while there are others", async () => {
@@ -280,7 +288,7 @@ describe("coming back", () => {
     const p = await place(g);
     const seen = [...(await walk(g, p.r))];
     let sets = 1;
-    while (p.r.getSnapshot().another > 0) {
+    while (p.r.getSnapshot().end?.another) {
       p.r.another();
       await quiet();
       const more = await walk(g, p.r);
@@ -301,43 +309,56 @@ describe("what changes meanwhile", () => {
 
   it("one that goes before it is shown is replaced, and what followed it is chosen anew", async () => {
     const { g, p } = await setup();
-    const [second, third] = p.r.getSnapshot().ahead;
+    const ahead = () => p.r.getSnapshot().ahead.map((i) => i.id);
+    const [second, third] = ahead();
     await g.other.call("items.trash", { ids: [third as never] });
     await quiet();
-    const { ahead, of } = p.r.getSnapshot();
-    expect(of).toBe(7);
-    expect(ahead).toHaveLength(6);
-    expect(ahead[0]).toBe(second);
-    expect(ahead).not.toContain(third);
+    expect(p.r.getSnapshot().of).toBe(7);
+    expect(ahead()).toHaveLength(6);
+    expect(ahead()[0]).toBe(second);
+    expect(ahead()).not.toContain(third);
     for (const line of (await walk(g, p.r)).slice(1)) expect(line).toMatch(/like the last one$/);
   });
 
-  it("one trashed here makes the set one smaller, and the next is still like the last one", async () => {
+  it("one trashed from the stage makes the set one smaller; put back, it stands there again", async () => {
     const { g, p } = await setup();
     p.r.next();
-    const id = p.r.getSnapshot().current?.id;
-    const done = p.r.settle((at) => changeState(g.client, "trash", [at]));
-    // At once, and the person did just see the one it is like.
-    expect(p.r.getSnapshot()).toMatchObject({ of: 6, current: { number: 2 } });
-    expect(p.r.getSnapshot().current?.line).toMatch(/like the last one$/);
-    const activityIds = (await done)?.activityIds ?? [];
+    const id = p.r.getSnapshot().current?.id as never;
+    const { activityIds } = await changeState(g.client, "trash", [id]);
+    p.r.next();
     await quiet();
-    expect(p.r.getSnapshot().of).toBe(6);
+    // The person did just see the one it is like.
+    expect(p.r.getSnapshot()).toMatchObject({ of: 6, current: { number: 2, from: { id } } });
+    expect(p.r.getSnapshot().current?.line).toMatch(/like the last one$/);
     // Gone on and come back, the last one is another.
     p.r.next();
     p.r.back();
     expect(p.r.getSnapshot().current).toMatchObject({ from: null });
     expect(p.r.getSnapshot().current?.line).toMatch(/^From \w+ 20\d\d$/);
-    await p.r.undo(id as never, () => undo(g.client, activityIds));
+    await undo(g.client, activityIds);
     await quiet();
-    expect(p.r.getSnapshot()).toMatchObject({ of: 7, current: { id, number: 2, place: "inbox" } });
+    expect(p.r.getSnapshot()).toMatchObject({ of: 7, current: { id, number: 2 } });
   });
 
-  it("one the core would not trash comes back into the set", async () => {
-    const { p } = await setup();
-    await expect(p.r.settle(() => Promise.reject(new Error("no")))).rejects.toThrow("no");
+  it("the end holds what is left of the set, down to nothing", async () => {
+    const { g, p } = await setup();
+    await walk(g, p.r);
+    const items = p.r.getSnapshot().end?.items ?? [];
+    expect(items).toHaveLength(7);
+    await g.client.call("items.trash", { ids: [items[2]?.id as never] });
     await quiet();
-    expect(p.r.getSnapshot()).toMatchObject({ of: 7, canGoBack: true, current: { number: 2 } });
+    expect(p.r.getSnapshot().end).toMatchObject({ title: "Six from your library" });
+    expect(p.r.getSnapshot().end?.items).toHaveLength(6);
+    // Put back, it is there again, and the end stays the end.
+    await g.client.call("items.restore", { ids: [items[2]?.id as never] });
+    await quiet();
+    expect(p.r.getSnapshot().end?.items).toHaveLength(7);
+    await g.client.call("items.trash", { ids: items.map((i) => i.id) });
+    await quiet();
+    expect(p.r.getSnapshot().end).toMatchObject({
+      title: "Nothing is left of this set",
+      items: [],
+    });
   });
 
   it("one that goes while it is on the stage stays, and says so", async () => {
@@ -345,10 +366,10 @@ describe("what changes meanwhile", () => {
     const id = p.r.getSnapshot().current?.id as never;
     await g.other.call("items.trash", { ids: [id] });
     await quiet();
-    expect(p.r.getSnapshot().current).toMatchObject({ id, place: "trashed" });
+    expect(p.r.getSnapshot()).toMatchObject({ of: 7, current: { id, item: { id } } });
     await g.client.call("items.deleteForever", { ids: [id] });
     await quiet();
-    expect(p.r.getSnapshot().current).toMatchObject({ id, place: "deleted", item: null, line: "" });
+    expect(p.r.getSnapshot().current).toMatchObject({ id, item: null, line: "" });
   });
 
   it("does not name a new picture that is gone", async () => {
@@ -366,7 +387,7 @@ describe("what changes meanwhile", () => {
     const { current, ahead } = p.r.getSnapshot();
     p.r.next();
     p.r.dispose();
-    await g.client.call("items.trash", { ids: [current?.id as never, ahead[3] as never] });
+    await g.client.call("items.trash", { ids: [current?.id as never, ahead[3]?.id as never] });
     const again = await place(g, p.memory);
     expect(again.r.getSnapshot()).toMatchObject({
       of: 6,
@@ -374,7 +395,7 @@ describe("what changes meanwhile", () => {
       current: { number: 1 },
     });
     expect(again.r.getSnapshot().ahead).toHaveLength(5);
-    expect(again.r.getSnapshot().ahead).not.toContain(ahead[3]);
+    expect(again.r.getSnapshot().ahead.map((i) => i.id)).not.toContain(ahead[3]?.id);
   });
 
   it("does not come back to one that went while the place was closed", async () => {
@@ -384,7 +405,7 @@ describe("what changes meanwhile", () => {
     await g.client.call("items.trash", { ids: [id as never] });
     p.r.dispose();
     const again = await place(g, p.memory);
-    expect(again.r.getSnapshot()).toMatchObject({ of: 7, current: { number: 2, place: "inbox" } });
+    expect(again.r.getSnapshot()).toMatchObject({ of: 7, current: { number: 2 } });
     expect(again.r.getSnapshot().current?.id).not.toBe(id);
   });
 
@@ -406,11 +427,14 @@ describe("what changes meanwhile", () => {
     });
     r.open();
     await quiet();
-    expect(r.getSnapshot()).toMatchObject({ status: "error", current: null });
+    expect(r.getSnapshot()).toMatchObject({
+      error: new Error("items.similar failed"),
+      current: null,
+    });
     h.fail(null);
     (retry as (() => void) | null)?.();
     await quiet();
-    expect(r.getSnapshot()).toMatchObject({ status: "ready", of: 7, current: { number: 1 } });
+    expect(r.getSnapshot()).toMatchObject({ error: null, of: 7, current: { number: 1 } });
   });
 });
 
@@ -421,7 +445,7 @@ describe("what is kept", () => {
       day: "2026-11-13",
       of: SET_MOST,
       at: 3,
-      set: Array(SET_MOST).fill({ id, why: { by: "look", to: id }, gone: true }),
+      set: Array(SET_MOST).fill({ id, why: { by: "look", to: id } }),
       starts: Array(20).fill(id),
       met: Array.from({ length: MET_DAYS }, (_, i) => [
         addDays("2026-11-13", -i),
@@ -440,8 +464,7 @@ describe("what is kept", () => {
     }
     expect(readKept({ day: "2026-13-40", at: 9, set: [{ id: "itm_x" }, null] })).toEqual(empty);
     const g = await given(old(20));
-    expect(
-      (await place(g, memory({ day: "2026-11-13", of: 7, set: "?" }))).r.getSnapshot().status,
-    ).toBe("ready");
+    const { r } = await place(g, memory({ day: "2026-11-13", of: 7, set: "?" }));
+    expect(r.getSnapshot()).toMatchObject({ error: null, current: { number: 1 } });
   });
 });

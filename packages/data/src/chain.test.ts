@@ -7,6 +7,7 @@ import {
   type Candidate,
   countWord,
   daysBetween,
+  endTitle,
   follow,
   type LineFacts,
   lineOf,
@@ -31,13 +32,10 @@ const c = (
 const before = (over: Partial<Before> = {}): Before => ({
   added: "2026-03-01",
   collections: [],
-  not: () => false,
   ...over,
 });
-const picked = (list: Candidate[], b: Before = before(), more = false): string | null => {
-  const found = follow(list, b, more);
-  return found === null || found === "more" ? found : found.id;
-};
+const picked = (list: Candidate[], b: Before = before()): string | null =>
+  follow(list, b)?.id ?? null;
 
 describe("how many a day holds", () => {
   it("is a seventh of the old ones, from 3 to 7, and none under 3", () => {
@@ -88,9 +86,9 @@ describe("which one follows", () => {
     expect(picked([c("a", 0.2), c("b", 0.25)])).toBe("a");
   });
 
-  it("passes over a near-copy, one from the same weeks, and one that may not come", () => {
-    const list = [c("copy", 0.12), c("same", 0.2, "2026-03-20"), c("met", 0.21), c("next", 0.3)];
-    expect(picked(list, before({ not: (i) => i === "met" }))).toBe("next");
+  it("passes over a near-copy and one from the same weeks", () => {
+    const list = [c("copy", 0.12), c("same", 0.2, "2026-03-20"), c("next", 0.3)];
+    expect(picked(list)).toBe("next");
     // Three weeks apart is enough, either way.
     expect(picked([c("a", 0.2, "2026-03-22"), c("b", 0.3)])).toBe("a");
     expect(picked([c("a", 0.2, "2026-02-08"), c("b", 0.3)])).toBe("a");
@@ -112,13 +110,6 @@ describe("which one follows", () => {
     expect(picked([c("far", 0.41), c("farther", 0.6)])).toBeNull();
     expect(picked([c("copy", 0.05)])).toBeNull();
     expect(picked([])).toBeNull();
-  });
-
-  it("waits for the rest before it bends a rule, unless the rest is too far", () => {
-    const same = c("same", 0.2, "2026-03-02");
-    expect(picked([same], before(), true)).toBe("more");
-    expect(picked([same, c("far", 0.5)], before(), true)).toBe("same");
-    expect(picked([same, c("next", 0.3)], before(), true)).toBe("next");
   });
 });
 
@@ -149,7 +140,9 @@ describe("the line", () => {
 
   it("says the same week only of the last one", () => {
     const why = { by: "week", to: id("x") } as const;
-    expect(line({ why, followed: { place: "last" } })).toBe("From the same week as the last one");
+    expect(line({ why, followed: { place: "last" } })).toBe(
+      "From June 2025, the same week as the last one",
+    );
     expect(line({ why })).toBe("From June 2025");
   });
 
@@ -180,6 +173,8 @@ describe("the line", () => {
       "5 days ago",
     ]);
     expect(countWord(7)).toBe("Seven");
+    expect(endTitle(7)).toBe("Seven from your library");
+    expect(endTitle(0)).toBe("Nothing is left of this set");
     expect(tomorrowLine(7)).toBe("Tomorrow there are seven others.");
     expect(tomorrowLine(0)).toBeNull();
     expect(youngLine("2027-01-14", clock)).toBe(

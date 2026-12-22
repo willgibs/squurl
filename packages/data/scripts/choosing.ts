@@ -44,7 +44,7 @@ import {
   type Suggestion,
   suggestByLook,
 } from "../src/offers.ts";
-import { Rediscover, type RediscoverKept } from "../src/rediscover.ts";
+import { Rediscover } from "../src/rediscover.ts";
 import { Sorting } from "../src/sorting.ts";
 
 const ROOT = fileURLToPath(new URL("../../..", import.meta.url));
@@ -412,7 +412,7 @@ function rediscover(library: LibraryStore, day: () => number, titles: ReadonlyMa
   return new Rediscover(library, {
     memory: {
       read: () => JSON.parse(text) as unknown,
-      write: (kept: RediscoverKept) => {
+      write: (kept) => {
         text = JSON.stringify(kept);
       },
     },
@@ -441,10 +441,10 @@ async function week(
     place.open();
     await until(() => {
       const s = place.getSnapshot();
-      return s.status === "ready" && (s.of === 0 || s.ahead.length + 1 >= s.of);
+      return s.young !== null || (s.current !== null && s.ahead.length + 1 >= s.of);
     }, "a set");
     const set: ItemID[] = [];
-    while (!place.getSnapshot().finished) {
+    while (!place.getSnapshot().end) {
       const { current } = place.getSnapshot();
       if (!current?.item) throw new Error("no save on the stage");
       const last = set.at(-1);
@@ -583,9 +583,8 @@ async function cost(core: Core): Promise<void> {
     const place = rediscover(library, () => days, new Map());
     const from = performance.now();
     place.open();
-    const done = () => place.getSnapshot().status === "ready";
     await until(
-      () => done() && (place.getSnapshot().current !== null || place.getSnapshot().young !== null),
+      () => place.getSnapshot().current !== null || place.getSnapshot().young !== null,
       "the first",
       120_000,
     );
@@ -593,7 +592,7 @@ async function cost(core: Core): Promise<void> {
     await until(
       () => {
         const s = place.getSnapshot();
-        return s.of === 0 || s.ahead.length + 1 >= s.of;
+        return s.young !== null || s.ahead.length + 1 >= s.of;
       },
       "the set",
       120_000,
