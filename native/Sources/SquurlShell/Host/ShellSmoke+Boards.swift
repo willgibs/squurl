@@ -24,9 +24,108 @@ extension ShellSmoke {
         check(
             "a gesture on a board is one change in the core; Undo takes it back and Redo does it again",
             board["steps"] as? String == "moved, back, moved", text("steps") + note)
+        try await checkBoardDrop(host, check)
     }
 
-    private static let boardChecks = #"""
+    /// A file dropped on an open board, twice. The shell takes it from a pasteboard of its own with
+    /// a unique name, as it would from the one of a drag; the page's events are the page's own. No
+    /// pointer moves and the person's clipboard is not read.
+    private static func checkBoardDrop(
+        _ host: ShellHost, _ check: (String, Bool, String) -> Void
+    ) async throws {
+        let id = UUID().uuidString
+        let file = FileManager.default.temporaryDirectory
+            .appending(path: "squurl-smoke-\(id).png", directoryHint: .notDirectory)
+        let pasteboard = NSPasteboard(name: .init("com.squurl.smoke.drop.\(id)"))
+        defer {
+            try? FileManager.default.removeItem(at: file)
+            pasteboard.releaseGlobally()
+        }
+        let picture = NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: 600, pixelsHigh: 300, bitsPerSample: 8,
+            samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+            bytesPerRow: 0, bitsPerPixel: 0)
+        try picture?.representation(using: .png, properties: [:])?.write(to: file)
+        var given: [String: Any] = [
+            "ceiling": boardMilliseconds, "name": file.lastPathComponent,
+        ]
+        given["board"] = try await evaluate(in: host, boardForDrop, given)["board"] ?? ""
+        var drops: [[String: Any]] = []
+        for _ in 0..<2 {
+            pasteboard.clearContents()
+            pasteboard.writeObjects([file as NSURL])
+            (host.webView as? ShellWebView)?.dropped?(pasteboard)
+            drops.append(try await evaluate(in: host, boardDrop, given))
+        }
+        _ = try await evaluate(in: host, boardAfterDrop, given)
+        func text(_ i: Int) -> String {
+            let late = drops[i]["timedOut"] as? [String] ?? []
+            return drops[i].filter { $0.key != "timedOut" }
+                .map { "\($0.key) \($0.value)" }.sorted().joined(separator: ", ")
+                + (late.isEmpty ? "" : "; timed out: \(late.joined(separator: ", "))")
+        }
+        check(
+            "a file dropped on an open board is saved by its path and stands there in its own shape",
+            drops[0]["nodes"] as? Int == 1 && drops[0]["items"] as? Int == 1
+                && drops[0]["shape"] as? String == "2.00", text(0))
+        check(
+            "the same file dropped again is placed and not saved twice",
+            drops[1]["nodes"] as? Int == 2 && drops[1]["items"] as? Int == 1
+                && drops[1]["kept"] as? Int == 0, text(1))
+    }
+
+    private static let boardForDrop =
+        boardTools + #"""
+            const { board } = await rpc("boards.create", { name: "Smoke drop" });
+            menu("mode.boards");
+            const card = () => document.querySelector(`[data-board="${board.id}"]`);
+            await until(card, "the board's cover");
+            card()?.click();
+            await until(() => document.querySelector(".sq-board-page:not([data-leaving]) .sq-board"), "the board open");
+            out.board = board.id;
+            return JSON.stringify(out);
+            """#
+
+    private static let boardDrop =
+        boardTools + #"""
+            const nodes = async () => (await rpc("boards.get", { id: board })).nodes;
+            const before = (await nodes()).length;
+            const canvas = Object.assign(document.createElement("canvas"), { width: 600, height: 300 });
+            canvas.getContext("2d").fillRect(0, 0, 600, 300);
+            const blob = await new Promise((r) => canvas.toBlob(r, "image/png"));
+            const data = new DataTransfer();
+            data.items.add(new File([blob], name, { type: "image/png" }));
+            const el = document.querySelector(".sq-board-page:not([data-leaving]) .sq-board");
+            const at = { clientX: 300 + before * 60, clientY: 300 + before * 60 };
+            for (const type of ["dragenter", "dragover", "drop"]) el?.dispatchEvent(
+              new DragEvent(type, { dataTransfer: data, bubbles: true, cancelable: true, ...at }));
+            await until(async () => (await nodes()).length > before, "the thing on the board");
+            const now = await nodes();
+            const last = now.find((n) => n.item) ?? { w: 0, h: 1 };
+            out.nodes = now.length;
+            out.items = new Set(now.map((n) => n.item?.itemId)).size;
+            out.shape = (last.w / last.h).toFixed(2);
+            out.kept = document.querySelectorAll(".sq-node[data-kept]").length;
+            return JSON.stringify(out);
+            """#
+
+    private static let boardAfterDrop =
+        boardTools + #"""
+            const items = [...new Set((await rpc("boards.get", { id: board })).nodes
+              .flatMap((n) => n.item?.itemId ?? []))];
+            menu("mode.library");
+            await until(() => !document.querySelector(".sq-board-page"), "the board closed");
+            await rpc("boards.trash", { ids: [board] });
+            await rpc("boards.deleteForever", { ids: [board] });
+            if (items.length > 0) {
+              await rpc("items.trash", { ids: items });
+              await rpc("items.deleteForever", { ids: items });
+            }
+            return JSON.stringify(out);
+            """#
+
+    /// What each script about boards begins with: waits under one limit, menu commands, the core.
+    private static let boardTools = #"""
         const out = { timedOut: [] };
         const end = Date.now() + ceiling;
         const until = async (done, name) => {
@@ -51,58 +150,62 @@ extension ShellSmoke {
         };
         const drawn = (img) => !!img && img.complete && img.naturalWidth > 0;
 
-        menu("mode.boards");
-        await until(() => document.querySelector(".sq-boards-none, .sq-boards-list"), "the Boards page");
-        // A place never asks for more than its picture has, so this one has plenty.
-        const canvas = Object.assign(document.createElement("canvas"), { width: 2400, height: 1600 });
-        const ink = canvas.getContext("2d");
-        ["#1b3c6e", "#407396", "#d7d3c0", "#c8562f"].forEach((color, i) => {
-          ink.fillStyle = color;
-          ink.fillRect(i * 600, 0, 600, 1600);
-        });
-        const { outcomes } = await rpc("items.add", { inputs: [{ kind: "data", mime: "image/png",
-          base64: canvas.toDataURL("image/png").split(",")[1], fileName: "Smoke board.png" }] });
-        const item = outcomes[0]?.id;
-        // Made past the page's own controls: only the core's event tells the page of it.
-        const { board } = await rpc("boards.create", { name: "Smoke", itemIds: [item] });
-        // Large enough to be seen past the grid's sizes on any screen, once it fits the window.
-        const [node] = (await rpc("boards.get", { id: board.id })).nodes;
-        await rpc("boards.applyOps",
-          { id: board.id, ops: [{ op: "set", id: node.id, set: { w: 1600, h: 1066.67 } }] });
-        const cover = `[data-board-cover="${board.id}"]`;
-        out.cover = await until(() => drawn(document.querySelector(`${cover} img`)), "the cover's picture");
-
-        document.querySelector(`[data-board="${board.id}"]`)?.click();
-        const open = () => document.querySelector(".sq-board-page:not([data-leaving]) .sq-board");
-        await until(open, "the board open");
-        // The card's picture first, then the one for a board.
-        const large = () => [...(open()?.querySelectorAll("img") ?? [])]
-          .find((i) => drawn(i) && /\/thumb1536/.test(i.currentSrc || i.src));
-        await until(large, "the board's own picture");
-        const shown = [...(open()?.querySelectorAll("img") ?? [])].at(-1);
-        out.drawn = (large() ?? shown)?.src.split("?")[0].split("/").at(-1);
-
-        const x = async () => (await rpc("boards.get", { id: board.id })).nodes[0].x;
-        const was = await x();
-        menu("selection.all");
-        const key = (k) => open()?.dispatchEvent(
-          new KeyboardEvent("keydown", { key: k, code: k, bubbles: true, cancelable: true }));
-        key("ArrowRight");
-        const steps = [];
-        steps.push(await until(async () => (await x()) !== was, "the move in the core") ? "moved" : "not moved");
-        const moved = await x();
-        menu("history.undo");
-        steps.push(await until(async () => (await x()) === was, "the undo") ? "back" : "not back");
-        menu("history.redo");
-        steps.push(moved !== was && await until(async () => (await x()) === moved, "the redo") ? "moved" : "not done again");
-        out.steps = steps.join(", ");
-
-        menu("mode.library");
-        await until(() => !document.querySelector(".sq-board-page"), "the board closed");
-        await rpc("boards.trash", { ids: [board.id] });
-        await rpc("boards.deleteForever", { ids: [board.id] });
-        await rpc("items.trash", { ids: [item] });
-        await rpc("items.deleteForever", { ids: [item] });
-        return JSON.stringify(out);
         """#
+
+    private static let boardChecks =
+        boardTools + #"""
+            menu("mode.boards");
+            await until(() => document.querySelector(".sq-boards-none, .sq-boards-list"), "the Boards page");
+            // A place never asks for more than its picture has, so this one has plenty.
+            const canvas = Object.assign(document.createElement("canvas"), { width: 2400, height: 1600 });
+            const ink = canvas.getContext("2d");
+            ["#1b3c6e", "#407396", "#d7d3c0", "#c8562f"].forEach((color, i) => {
+              ink.fillStyle = color;
+              ink.fillRect(i * 600, 0, 600, 1600);
+            });
+            const { outcomes } = await rpc("items.add", { inputs: [{ kind: "data", mime: "image/png",
+              base64: canvas.toDataURL("image/png").split(",")[1], fileName: "Smoke board.png" }] });
+            const item = outcomes[0]?.id;
+            // Made past the page's own controls: only the core's event tells the page of it.
+            const { board } = await rpc("boards.create", { name: "Smoke", itemIds: [item] });
+            // Large enough to be seen past the grid's sizes on any screen, once it fits the window.
+            const [node] = (await rpc("boards.get", { id: board.id })).nodes;
+            await rpc("boards.applyOps",
+              { id: board.id, ops: [{ op: "set", id: node.id, set: { w: 1600, h: 1066.67 } }] });
+            const cover = `[data-board-cover="${board.id}"]`;
+            out.cover = await until(() => drawn(document.querySelector(`${cover} img`)), "the cover's picture");
+
+            document.querySelector(`[data-board="${board.id}"]`)?.click();
+            const open = () => document.querySelector(".sq-board-page:not([data-leaving]) .sq-board");
+            await until(open, "the board open");
+            // The card's picture first, then the one for a board.
+            const large = () => [...(open()?.querySelectorAll("img") ?? [])]
+              .find((i) => drawn(i) && /\/thumb1536/.test(i.currentSrc || i.src));
+            await until(large, "the board's own picture");
+            const shown = [...(open()?.querySelectorAll("img") ?? [])].at(-1);
+            out.drawn = (large() ?? shown)?.src.split("?")[0].split("/").at(-1);
+
+            const x = async () => (await rpc("boards.get", { id: board.id })).nodes[0].x;
+            const was = await x();
+            menu("selection.all");
+            const key = (k) => open()?.dispatchEvent(
+              new KeyboardEvent("keydown", { key: k, code: k, bubbles: true, cancelable: true }));
+            key("ArrowRight");
+            const steps = [];
+            steps.push(await until(async () => (await x()) !== was, "the move in the core") ? "moved" : "not moved");
+            const moved = await x();
+            menu("history.undo");
+            steps.push(await until(async () => (await x()) === was, "the undo") ? "back" : "not back");
+            menu("history.redo");
+            steps.push(moved !== was && await until(async () => (await x()) === moved, "the redo") ? "moved" : "not done again");
+            out.steps = steps.join(", ");
+
+            menu("mode.library");
+            await until(() => !document.querySelector(".sq-board-page"), "the board closed");
+            await rpc("boards.trash", { ids: [board.id] });
+            await rpc("boards.deleteForever", { ids: [board.id] });
+            await rpc("items.trash", { ids: [item] });
+            await rpc("items.deleteForever", { ids: [item] });
+            return JSON.stringify(out);
+            """#
 }

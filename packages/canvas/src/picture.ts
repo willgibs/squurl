@@ -74,7 +74,15 @@ export class BoardPicture {
     this.#layer.world.style.transform = `translate(${x}px, ${y}px) scale(${zoom})`;
     const scene = { doc, viewport, size: this.#size, selection: NOTHING, lift: null };
     this.#layer.cull(
-      { ...scene, pinned: NOTHING, reading: new Map(), raised: NOTHING, held: NOTHING, far: null },
+      {
+        ...scene,
+        pinned: NOTHING,
+        reading: new Map(),
+        raised: NOTHING,
+        held: NOTHING,
+        kept: NOTHING,
+        far: null,
+      },
       true,
       true,
     );

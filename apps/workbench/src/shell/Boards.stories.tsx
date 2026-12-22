@@ -1,8 +1,10 @@
 // Boards in the whole window, on the museum pictures (apps/workbench/museum): the page of covers,
 // an open board and the ways to one. The core is the mock, and every command the window sends it is
 // kept, so a test can say what was sent and read what is on the board afterwards.
-import type { Board, BoardID, ItemID } from "@squurl/api/types";
-import { App, type HostServices, type InitialState } from "@squurl/app";
+import type { ResultOf } from "@squurl/api/commands";
+import { BOARD_NODES_MAX } from "@squurl/api/limits";
+import type { AddInput, Board, BoardID, ItemID } from "@squurl/api/types";
+import { App, type HostFiles, type HostServices, type InitialState } from "@squurl/app";
 import "@squurl/app/styles.css";
 import { samplePicture } from "@squurl/app/sample";
 import { type CoreClient, createCoreClient, inProcessTransport } from "@squurl/core-client";
@@ -24,6 +26,10 @@ declare global {
       sent: { command: string; input: unknown }[];
       /** Draws the window anew on the same library, as closing and opening it does. */
       again(): void;
+      /** In the stories with the Mac's way in: what the next drop or paste carried. */
+      carried?: HostFiles;
+      /** How often what was carried was let go of. */
+      released: number;
     };
   }
 }
@@ -36,17 +42,24 @@ interface Setup {
   bare?: boolean;
   /** Opens the board of this name. */
   open?: string;
+  /** Files come in by path, as in the Mac app. */
+  mac?: boolean;
   initial?: InitialState;
   /** Changes to the library before the window opens. */
   prepare?(client: CoreClient, boards: readonly Board[]): Promise<void>;
 }
 
 const PICTURES = new Map(museum.items.map((item) => [item.sourceUrl, item.file]));
+/** What was added by its bytes in this story, which no server has. */
+const added = new Map<ItemID, string>();
 const mediaUrl: HostServices["mediaUrl"] = (item, use, size) => {
+  const own = added.get(item.id);
+  if (own !== undefined) return own;
   const file = item.sourceUrl === undefined ? undefined : PICTURES.get(item.sourceUrl);
   if (file !== undefined) return samplePicture(file, use, size);
   // As the Mac app answers: an address for whatever is kept as a file, with or without a picture.
-  return item.mime === undefined ? undefined : `./samples/none/${item.id}.webp`;
+  // An item whose record is not here yet has no name.
+  return item.fileName === undefined ? undefined : `./samples/none/${item.id}.webp`;
 };
 
 const FILES = museum.items.map((i) => i.file);
@@ -109,7 +122,14 @@ function given(boards: Boards): typeof MUSEUM_BOARDS {
   }
 }
 
-function BoardsStory({ boards = "samples", bare, open, initial, prepare }: Setup): ReactElement {
+function BoardsStory({
+  boards = "samples",
+  bare,
+  open,
+  mac,
+  initial,
+  prepare,
+}: Setup): ReactElement {
   const [env] = useState(() => {
     const library = bare
       ? new MockLibrary({ items: 0, agentAccess: true })
@@ -121,14 +141,36 @@ function BoardsStory({ boards = "samples", bare, open, initial, prepare }: Setup
       ...(core.onReconnect ? { onReconnect: core.onReconnect.bind(core) } : {}),
       call: ((command: string, input: unknown, ...rest: unknown[]) => {
         sent.push({ command, input });
-        return (core.call as (c: string, ...a: unknown[]) => Promise<unknown>)(
+        const answer = (core.call as (c: string, ...a: unknown[]) => Promise<unknown>)(
           command,
           input,
           ...rest,
         );
+        if (command !== "items.add") return answer;
+        const { inputs } = input as { inputs: AddInput[] };
+        return answer.then((result) => {
+          for (const o of (result as ResultOf<"items.add">).outcomes) {
+            const from = inputs[o.index];
+            if (o.status === "added" && from?.kind === "data")
+              added.set(o.id, `data:${from.mime};base64,${from.base64}`);
+          }
+          return result;
+        });
       }) as CoreClient["call"],
     };
-    const host: HostServices = { mediaUrl, preferences: storyPreferences({}) };
+    const carried = async (): Promise<HostFiles> => ({
+      ...(window.__boards?.carried ?? { paths: [] }),
+      done: () => {
+        if (window.__boards) window.__boards.released++;
+      },
+    });
+    const host: HostServices = {
+      mediaUrl,
+      preferences: storyPreferences({}),
+      ...(mac
+        ? { intake: { drop: carried, paste: carried, choose: async () => ({ paths: [] }) } }
+        : {}),
+    };
     const agent = createCoreClient(
       inProcessTransport(
         library.connect({
@@ -145,11 +187,12 @@ function BoardsStory({ boards = "samples", bare, open, initial, prepare }: Setup
   // biome-ignore lint/correctness/useExhaustiveDependencies: once, before the window opens.
   useEffect(() => {
     const { library, core, client, agent, sent } = env;
-    window.__boards = { library, client, agent, sent, again: () => setMount((n) => n + 1) };
+    const again = () => setMount((n) => n + 1);
+    window.__boards = { library, client, agent, sent, again, released: 0 };
     void (async () => {
-      const list = await core.call("boards.list", {});
-      await prepare?.(core, list.boards);
-      const id = list.boards.find((b) => b.name === open)?.id;
+      const list = () => core.call("boards.list", {}).then((l) => l.boards);
+      await prepare?.(core, await list());
+      const id = (await list()).find((b) => b.name === open)?.id;
       setReady(id ? { board: id } : {});
     })();
   }, [env]);
@@ -180,13 +223,45 @@ export const Bare: Story = { args: { bare: true, initial: page }, tags: ["!no-sn
 
 /** A board over the window. */
 export const Open: Story = { args: { open: "Poster wall", initial: page } };
+/** The same where files come in by path, as in the Mac app. */
+export const OpenMac: Story = { args: { open: "Poster wall", initial: page, mac: true } };
 /** One whose name is as long as a name may be. */
 export const OpenLongName: Story = {
   args: { boards: "names", open: LONG, initial: page },
 };
-/** A board made with nothing on it: in the picture matrix too. */
-export const OpenEmpty: Story = {
+/** One that takes only three more things. */
+export const OpenNearlyFull: Story = {
+  args: {
+    open: "Poster wall",
+    initial: page,
+    prepare: async (client, boards) => {
+      const id = boards.find((b) => b.name === "Poster wall")?.id as BoardID;
+      const { nodes } = await client.call("boards.get", { id });
+      const color = { color: "#7a8c5b" };
+      await client.call("boards.applyOps", {
+        id,
+        ops: Array.from({ length: BOARD_NODES_MAX - 3 - nodes.length }, (_, i) => ({
+          op: "add" as const,
+          node: { x: (i % 50) * 30, y: 1200 + Math.floor(i / 50) * 30, w: 24, h: 24, color },
+        })),
+      });
+    },
+  },
+};
+/** A board made with nothing on it, in a library with nothing in it: in the picture matrix too. */
+export const OpenBare: Story = {
   tags: ["!no-snap", "snap-wide"],
+  args: {
+    bare: true,
+    open: "Ideas",
+    initial: page,
+    prepare: async (client) => {
+      await client.call("boards.create", { name: "Ideas" });
+    },
+  },
+};
+/** A board made with nothing on it. */
+export const OpenEmpty: Story = {
   args: {
     boards: "names",
     open: "A",

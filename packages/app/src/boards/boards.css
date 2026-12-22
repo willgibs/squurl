@@ -202,6 +202,10 @@
     opacity: 0;
   }
 }
+/* Over a board of the samples, what is dropped goes to the person's library: the whole window says so. */
+.sq-shell[data-board-open] > .sq-shell-drop {
+  left: 0;
+}
 /* One set of controls at a time: the window's own are gone before the board's can be read, and the
    board's before the window's show again through the ground. */
 .sq-shell[data-board-open] > :is(.sq-shell-rail, .sq-shell-toolbar-wrap, .sq-shell-selection) {
@@ -292,7 +296,101 @@
   color: var(--sq-text-on-glass);
 }
 .sq-board-zoom {
+  right: 100px;
+  transition: right var(--sq-dur-image-fade) var(--sq-ease-standard);
+}
+.sq-board-add {
   right: 12px;
+  animation: sq-fade-in var(--sq-dur-image-fade) var(--sq-ease-standard) both;
+}
+/* What floats over the board keeps to the part the panel leaves. */
+.sq-board-page[data-library] :is(.sq-board-zoom, .sq-board-bar, .sq-board-empty) {
+  right: calc(var(--sq-board-panel) + 24px);
+}
+/* There is no room for it beside the board's name. */
+.sq-board-page[data-library]:not([data-beside]) .sq-board-zoom {
+  visibility: hidden;
+}
+
+/* --------------------------------------------- the library beside a board */
+
+.sq-board-library {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  bottom: 12px;
+  width: var(--sq-board-panel);
+  border-radius: var(--sq-radius-window);
+  overflow: hidden;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateX(24px);
+  transition:
+    opacity var(--sq-dur-hover-out) var(--sq-ease-standard),
+    transform var(--sq-dur-image-fade) var(--sq-ease-travel),
+    visibility 0s linear var(--sq-dur-image-fade);
+}
+.sq-board-library[data-open] {
+  opacity: 1;
+  visibility: inherit;
+  transform: none;
+  transition:
+    opacity var(--sq-dur-image-fade) var(--sq-ease-standard),
+    transform var(--sq-dur-image-fade) var(--sq-ease-travel),
+    visibility 0s;
+}
+/* Over the board, pictures would show between pictures: the sidebar's color, with nothing behind. */
+.sq-board-page:not([data-beside]) .sq-board-library {
+  background: linear-gradient(var(--sq-glass-rail-tint) 0 100%) var(--sq-ground);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+/* One chosen card has its ring; which ones are chosen is only a question among several. */
+.sq-board-library:not([data-several]) .sq-grid-tick {
+  display: none;
+}
+/* While something from it is over the board, the board under it can be reached. */
+.sq-board-page[data-carrying] .sq-board-library {
+  opacity: 0.25;
+  pointer-events: none;
+}
+.sq-board-page[data-carrying]:not([data-beside]) .sq-board-library {
+  opacity: 0;
+  transform: translateX(24px);
+}
+.sq-board-page[data-carrying] > .sq-drag {
+  visibility: hidden;
+}
+.sq-board-library-head {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  right: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 12px 10px 8px 12px;
+}
+.sq-board-library-head > .sq-shell-search {
+  flex: 1;
+  min-width: 0;
+}
+.sq-board-library-grid {
+  position: absolute;
+  inset: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sq-board-library,
+  .sq-board-page[data-carrying]:not([data-beside]) .sq-board-library {
+    transform: none;
+  }
+}
+
+/* A message stands over the board too, above the bar, not between the board and the panel: the
+   panel's width and what is left beside it. */
+body:has(.sq-board-page[data-library][data-beside]) .sq-toast-viewport {
+  right: 392px;
 }
 
 /* The bar for what is chosen, as the library's selection bar rises and falls. */
@@ -326,6 +424,16 @@
 .sq-board-bar .sq-button {
   height: 36px;
   border-radius: 18px;
+}
+.sq-board-bar {
+  container-type: inline-size;
+}
+/* Beside the panel in a small window there is room for the number alone. */
+@container (max-width: 400px) {
+  .sq-board-count > span {
+    position: absolute;
+    clip-path: inset(50%);
+  }
 }
 .sq-board-count {
   padding: 0 6px 0 12px;

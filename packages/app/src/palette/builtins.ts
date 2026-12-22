@@ -146,7 +146,7 @@ export function shellCommands(a: ShellCommandActions): PaletteCommand[] {
       keywords: ["find", "filter"],
       shortcut: ["⌘", "F"],
       icon: Search,
-      available: () => a.mode() !== null && (a.canSearch?.() ?? true),
+      available: () => a.canSearch?.() ?? true,
       run: a.focusSearch,
       order: 40,
     },

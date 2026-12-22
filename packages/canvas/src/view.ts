@@ -13,7 +13,7 @@ import type { BoardNodeText, BoardTextPatch } from "@squurl/api/types";
 import { prefersReducedMotion } from "@squurl/tokens";
 import { arrowOf, boxOfArrow, distanceTo } from "./arrow.ts";
 import { Camera } from "./camera.ts";
-import { type Carried, CarryGesture, type Landing, newBoxes } from "./carry.ts";
+import { boxesAround, type Carried, CarryGesture, type Landing } from "./carry.ts";
 import { Behind, Cropping, pictureUnder } from "./cropping.ts";
 import {
   type AlignEdge,
@@ -70,6 +70,7 @@ import {
 } from "./gestures.ts";
 import { arrive, leave } from "./glide.ts";
 import { AgentHand } from "./hand.ts";
+import { type Kept, Places } from "./keep.ts";
 import { type KeyAction, keyAction } from "./keys.ts";
 import {
   type BoardDoc,
@@ -221,6 +222,8 @@ export class BoardView {
   #base: BoardDoc | null = null;
   #laid: readonly BoardOp[] = [];
   #showing: Showing = {};
+  /** Places for what is being saved. */
+  readonly #kept = new Set<Places>();
   #reading: readonly NodeID[] = [];
   #places: ReadonlyMap<NodeID, number> = new Map();
   #readOf: BoardDoc | null = null;
@@ -443,6 +446,20 @@ export class BoardView {
     this.#redraw("over");
   }
 
+  /** Brings things into the part of the view that the controls leave clear. */
+  reveal(ids: Iterable<NodeID>): void {
+    const boxes = [...ids].flatMap((id) => {
+      const n = this.#engine.doc.get(id);
+      return n ? [this.#layer.boxOf(n)] : [];
+    });
+    const all = union(boxes);
+    if (all) this.#camera.reveal(all);
+  }
+  /** Puts words on the board as they come, in the middle of what is seen. */
+  write(text: string): void {
+    this.#finish();
+    this.#typing.paste(this.#camera.middle, this.#style, text);
+  }
   /** The controls moved, or a panel opened. A board that was fitted is fitted again. */
   setInsets(insets: Insets): void {
     this.#camera.refit(insets);
@@ -570,27 +587,48 @@ export class BoardView {
 
   /** Puts saved items on the board, where `carry` was dropped or in the middle, and chooses them. */
   place(items: readonly BoardItem[], landing?: Landing | null): NodeID[] {
-    this.#engine.introduce(items);
-    let boxes = landing?.boxes.length === items.length ? landing.boxes : newBoxes(items);
-    if (boxes !== landing?.boxes) {
-      const own = union(boxes) ?? { x: 0, y: 0, w: 0, h: 0 };
-      const at = union(landing?.boxes ?? []) ?? { ...this.#camera.middle, w: 0, h: 0 };
-      const [c, o] = [center(at), center(own)];
-      boxes = boxes.map((b) => ({
-        ...b,
-        x: Math.round(b.x + c.x - o.x),
-        y: Math.round(b.y + c.y - o.y),
-      }));
-    }
-    const ids = items.map(() => this.#engine.newID());
-    const ops = items.map((item, i): BoardOp => {
-      const node = { id: ids[i] as NodeID, ...(boxes[i] as Box), item: { itemId: item.id } };
+    const at = union(landing?.boxes ?? []);
+    const boxes =
+      landing?.boxes.length === items.length
+        ? landing.boxes
+        : boxesAround(items, at ? center(at) : this.#camera.middle);
+    return this.#add(
+      items.map((item, i) => ({ id: this.#engine.newID(), box: boxes[i] as Box, item })),
+    );
+  }
+
+  /**
+   * Keeps a place for each of some things that are being saved, where `carry` was dropped or in the
+   * middle. Only this view shows them, and nothing can be done with them until they are filled.
+   */
+  keep(things: readonly Carried[], landing: Landing | null = null): Kept {
+    const { middle } = this.#camera;
+    const places = new Places(things, () => this.#engine.newID(), landing, middle);
+    this.#kept.add(places);
+    this.#redraw("all");
+    const leave = (): boolean => {
+      if (!this.#kept.delete(places)) return false;
+      if (!this.#closed) this.#redraw("all");
+      return true;
+    };
+    return {
+      fill: (items) => (leave() && !this.#closed ? this.#add(places.filled(items)) : []),
+      leave,
+    };
+  }
+
+  #add(things: readonly { id: NodeID; box: Box; item: BoardItem }[]): NodeID[] {
+    if (things.length === 0) return [];
+    this.#engine.introduce(things.map((t) => t.item));
+    const ids = things.map((t) => t.id);
+    const ops = things.map(({ id, box, item }): BoardOp => {
+      const node = { id, ...box, item: { itemId: item.id } };
       return { op: "add", node: inFrame(this.#engine.doc, node) };
     });
     this.#change(
       "add",
       ops,
-      `Added ${items.length === 1 ? "1 item" : `${items.length} items`}`,
+      `Added ${things.length === 1 ? "1 item" : `${things.length} items`}`,
       ids,
     );
     return ids;
@@ -605,6 +643,7 @@ export class BoardView {
     at: { clientX: number; clientY: number; metaKey?: boolean },
     grip: Point = { x: 0.5, y: 0.5 },
   ): void {
+    if (this.#closed) return;
     const g = this.#gesture;
     if (!(g instanceof CarryGesture) || g.things !== things) {
       this.#cancel();
@@ -785,6 +824,7 @@ export class BoardView {
   #laying(): BoardOp[] {
     const out = this.#typing.laying(this.#engine.doc);
     if (this.#cropping) out.push(this.#cropping.laying());
+    for (const places of this.#kept) out.push(...places.shown());
     return this.#showing.ops ? [...out, ...this.#showing.ops] : out;
   }
 
@@ -881,8 +921,11 @@ export class BoardView {
     if (this.#gesture instanceof CarryGesture) {
       const carried = new Set<NodeID>();
       held = carried;
-      for (const op of this.#laid) if (op.op === "add" && op.node.id) carried.add(op.node.id);
+      for (const op of this.#showing.ops ?? []) {
+        if (op.op === "add" && op.node.id) carried.add(op.node.id);
+      }
     }
+    const kept = this.#kept.size === 0 ? NONE : new Set([...this.#kept].flatMap((p) => p.ids));
     const behind = this.#showing.behind ?? this.#cropping;
     // What is dropped lands on top, and a picture being cropped stands before its own whole.
     const raised = behind ? new Set([behind.id]) : this.#showing.raise ? held : NONE;
@@ -899,6 +942,7 @@ export class BoardView {
       reading: this.#places,
       raised,
       held,
+      kept,
     };
   }
 

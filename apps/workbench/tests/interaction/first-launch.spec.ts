@@ -155,6 +155,29 @@ test("adding while the samples are open goes to the person's library; Show leave
   await expect(page.locator(".sq-grid-card[aria-selected='true']")).toHaveCount(1);
 });
 
+test("a drop on a board of the samples goes to the person's library, and the board stays as it was", async ({
+  page,
+}) => {
+  await open(page, "empty");
+  await trySamples(page);
+  await page.keyboard.press("Meta+3");
+  await page.getByRole("button", { name: "New Board" }).first().click();
+  const board = page.locator(".sq-board-page:not([data-leaving])");
+  await expect(board.getByRole("textbox", { name: /name/i })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await dragOver(page, ".sq-board-page");
+  await expect(page.locator(".sq-shell-drop-label")).toHaveText("Drop to add to your library");
+  await expect(board.locator("[data-lifted]")).toHaveCount(0);
+  await pasteFile(page);
+  await expect(front(page)).toContainText("Added 1 item to your library");
+  await expect.poll(() => realCount(page)).toBe(1);
+  await expect(board.locator(".sq-node")).toHaveCount(0);
+  await front(page).getByRole("button", { name: "Show" }).click();
+  await expect(note(page)).toHaveCount(0);
+  await expect(page.locator(".sq-board-page")).toHaveCount(0);
+  await expect(page.locator(".sq-grid-card[aria-selected='true']")).toHaveCount(1);
+});
+
 test("Settings counts the person's library while the samples show; the palette opens and leaves them", async ({
   page,
 }) => {

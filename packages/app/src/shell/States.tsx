@@ -16,7 +16,7 @@ import { TRASH_EMPTY_TEXT, unreadColorText } from "./messages.ts";
 import { onlyFirstReturn } from "./Trash.tsx";
 import type { FixedView } from "./views.ts";
 
-function Message({
+export function Message({
   title,
   children,
   action,

@@ -195,6 +195,23 @@
   text-align: center;
 }
 
+/* What takes longer than a moment to save shows that it is still under way. */
+.sq-node[data-kept] {
+  /* Nothing shows through it: it is a thing on the board already, only without its picture. */
+  background: var(--sq-ground);
+  pointer-events: none;
+  animation: sq-node-kept 1.2s 0.8s ease-in-out infinite alternate;
+}
+@keyframes sq-node-kept {
+  to {
+    opacity: 0.5;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sq-node[data-kept] {
+    animation: none;
+  }
+}
 .sq-node__empty {
   flex: none;
   width: min(28px, 40%);

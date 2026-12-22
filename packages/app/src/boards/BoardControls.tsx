@@ -53,6 +53,9 @@ export interface BoardControlsProps {
   onNamed(): void;
   onTrash(): void;
   act: BoardAct;
+  /** The library is open beside the board. */
+  library: boolean;
+  onLibrary(): void;
 }
 
 export function BoardControls(p: BoardControlsProps): ReactElement {
@@ -159,6 +162,15 @@ export function BoardControls(p: BoardControlsProps): ReactElement {
           </IconButton>
         </Tooltip>
       </Glass>
+      {p.library ? null : (
+        <Glass className="sq-board-capsule sq-board-add" role="group" aria-label="Add">
+          <Tooltip content="Add From Library" keys={["⌘", "F"]}>
+            <Button variant="ink" icon={<Icon icon={Plus} />} onClick={p.onLibrary}>
+              Add
+            </Button>
+          </Tooltip>
+        </Glass>
+      )}
 
       <ChosenBar
         view={view}
@@ -214,7 +226,10 @@ function ChosenBar(p: {
           </>
         ) : (
           <>
-            <span className="sq-board-count">{c.count.toLocaleString()} selected</span>
+            <span className="sq-board-count">
+              {c.count.toLocaleString()}
+              <span> selected</span>
+            </span>
             <Tooltip content="Clear Selection" keys={["Esc"]}>
               <IconButton label="Clear Selection" size={28} onClick={() => engine.select([])}>
                 <Icon icon={X} size={14} />

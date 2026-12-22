@@ -48,6 +48,7 @@ export {
 export {
   type DragPicture,
   type GridHandle,
+  type GridNote,
   type ItemDragSession,
   type ItemDragStart,
   MasonryGrid,

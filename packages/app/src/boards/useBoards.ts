@@ -14,6 +14,7 @@ import type {
   ClientID,
   CollectionID,
   ItemID,
+  NodeID,
 } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
 import {
@@ -91,6 +92,8 @@ export interface Boards {
   named(): void;
   create(from?: BoardStart, by?: Origin): void;
   add(board: Board, ids: readonly ItemID[]): void;
+  /** The same for the board that is open, where they are seen to arrive: nothing is said. */
+  addHere(ids: readonly ItemID[]): Promise<readonly NodeID[]>;
   rename(board: Board, name: string): void;
   trash(board: Board): void;
   restore(board: Board): void;
@@ -350,6 +353,19 @@ export function useBoards(o: {
     );
   });
 
+  const addHere = useEvent(async (ids: readonly ItemID[]): Promise<readonly NodeID[]> => {
+    const board = shown.current?.session.board;
+    if (!board || ids.length === 0) return [];
+    try {
+      const r = await client.call("boards.addItems", { id: board.id, itemIds: [...ids] });
+      if (r.activityId) undo.recordOnBoard(board.id, [r.activityId]);
+      return r.nodes.map((n) => n.id);
+    } catch (e) {
+      toast(`Could not add to ${displayName(board)}: ${refusalText(e)}`);
+      return [];
+    }
+  });
+
   const rename = useEvent((board: Board, typed: string) => {
     const name = typedName(typed);
     if (!name || name === board.name) return;
@@ -422,6 +438,7 @@ export function useBoards(o: {
       named,
       create,
       add,
+      addHere,
       rename,
       trash: (board: Board) => setTrashed(board, true),
       restore: (board: Board) => setTrashed(board, false),
@@ -438,6 +455,7 @@ export function useBoards(o: {
       named,
       create,
       add,
+      addHere,
       rename,
       setTrashed,
       deleteForever,

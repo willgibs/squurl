@@ -1,31 +1,17 @@
 // Where the window is and what it asks the library for: the mode, the library's view, the search
 // and the order. Everything that moves the window calls `go`; what the core answers is
 // useLibraryRows.ts.
-import type { BoardID, ItemID, ItemSort, RGB24 } from "@squurl/api/types";
-import {
-  colorOf,
-  LIKE_FIRST,
-  type LibrarySnapshot,
-  type LikeAsk,
-  likeOf,
-  type ViewQuery,
-} from "@squurl/data";
-import { useCallback, useMemo, useRef, useState } from "react";
-import { PREFERENCES, usePreference } from "../preferences.ts";
+import type { BoardID, ItemID } from "@squurl/api/types";
+import type { LibrarySnapshot } from "@squurl/data";
+import { useCallback, useRef, useState } from "react";
+import { type OrderedQuery, useOrderedQuery } from "./useOrderedQuery.ts";
 import {
   type SearchClockOptions,
   type SearchState,
   useSearchConditions,
   type ViewSearch,
 } from "./useSearchConditions.tsx";
-import {
-  type ColorSort,
-  colorOrder,
-  type Mode,
-  queryFor,
-  type ViewId,
-  type ViewOrder,
-} from "./views.ts";
+import type { Mode, ViewId } from "./views.ts";
 
 const NONE: never[] = [];
 
@@ -51,7 +37,8 @@ export interface Destination {
   reveal?: Reveal;
 }
 
-export interface LibraryView {
+/** With what the core is asked: null outside the library. */
+export interface LibraryView extends OrderedQuery {
   mode: Mode;
   /** The library's view, kept while another mode shows. */
   view: ViewId;
@@ -66,21 +53,6 @@ export interface LibraryView {
   /** What the last `go` left to do on arrival; taken once. */
   takeReveal(): Reveal | null;
   search: SearchState;
-  /** The order as the View menu shows it: under a "Like" or a Color chip, that chip's own. */
-  order: ViewOrder;
-  setOrder(order: ViewOrder): void;
-  /** A "Like" chip rules the order ("Most Alike" is offered); else a Color chip ("Closest Color"). */
-  alike: boolean;
-  closest: boolean;
-  /** Shows the pictures most like this one, as a search. */
-  showLike(id: ItemID): void;
-  showColor(color: RGB24): void;
-  /** Asks for more of the pictures like one ("Show 50 More"). */
-  setLikeLimit(limit: number): void;
-  /** What the core is asked: null outside the library. */
-  query: ViewQuery | null;
-  /** The picture whose likes are asked for, or null. */
-  like: LikeAsk | null;
 }
 
 export function useLibraryView(o: {
@@ -133,53 +105,7 @@ export function useLibraryView(o: {
     return r;
   }, []);
 
-  // One order for every view of the library, remembered. A "Like" and a Color chip each bring one
-  // of their own: another order chosen under a chip re-sorts that chip's set and leaves the
-  // remembered order alone, and a new picture or color starts nearest first again.
-  const [stored, setStored] = usePreference(PREFERENCES.order);
-  const likeId = likeOf(search.chips);
-  const color = colorOf(search.chips);
-  const [colorSort, setColorSort] = useState<ColorSort | null>(null);
-  // Removing the chip forgets its order: the same color again starts nearest first.
-  if (color === null && colorSort !== null) setColorSort(null);
-  const chipOrder = colorOrder(search.chips, colorSort);
-  const sent: ItemSort = chipOrder ?? stored;
-  const [likeAsk, setLikeAsk] = useState<LikeAsk | null>(null);
-  const like = useMemo<LikeAsk | null>(
-    () =>
-      likeId === null
-        ? null
-        : likeAsk?.id === likeId
-          ? likeAsk
-          : { id: likeId, limit: LIKE_FIRST, sort: null },
-    [likeId, likeAsk],
-  );
-  const setOrder = useCallback(
-    (order: ViewOrder) => {
-      if (like) setLikeAsk({ ...like, sort: order === "alike" ? null : order });
-      else if (color !== null)
-        setColorSort({ color, sort: order === "alike" ? "nearest_color" : order });
-      else if (order !== "alike") setStored(order);
-    },
-    [like, color, setStored],
-  );
-  const setLikeLimit = (limit: number) => like && setLikeAsk({ ...like, limit });
-
-  const { add } = search;
-  const showLike = useCallback(
-    (id: ItemID) => {
-      setLikeAsk({ id, limit: LIKE_FIRST, sort: null });
-      add({ type: "like", id });
-    },
-    [add],
-  );
-  const showColor = useCallback((color: RGB24) => add({ type: "color", color }), [add]);
-
-  const { text, kinds, filter } = search;
-  const query = useMemo(
-    () => (mode === "library" ? queryFor(view, text, sent, kinds, filter) : null),
-    [mode, view, text, sent, kinds, filter],
-  );
+  const ordered = useOrderedQuery(search, view, mode === "library");
   return {
     mode,
     view,
@@ -188,14 +114,6 @@ export function useLibraryView(o: {
     visits,
     takeReveal,
     search,
-    order: like ? (like.sort ?? "alike") : sent,
-    setOrder,
-    alike: like !== null,
-    closest: chipOrder !== null,
-    showLike,
-    showColor,
-    setLikeLimit,
-    query,
-    like,
+    ...ordered,
   };
 }

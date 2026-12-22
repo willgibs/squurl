@@ -18,6 +18,7 @@ const data = (entries: Record<string, string>) =>
   }) as unknown as DataTransfer;
 
 const report = (o: Partial<AddReport> = {}): AddReport => ({
+  ids: [],
   added: [],
   duplicates: [],
   failed: [],
