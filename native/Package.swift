@@ -2,8 +2,9 @@
 import PackageDescription
 
 // Only SquurlShell and the executables may import AppKit; `just lint` enforces it.
-// Third-party dependencies are added by the lanes that need them (swift-collections
-// still to come).
+// A target names every module of ours that it imports, also one that comes along with another:
+// the build only knows by that name to build its files again when the module changes
+// (scripts/native-imports.test.ts).
 let package = Package(
     name: "SquurlKit",
     platforms: [.macOS(.v26)],
@@ -39,7 +40,11 @@ let package = Package(
             dependencies: [
                 "SquurlModels", "SquurlICU", .product(name: "GRDB", package: "GRDB.swift"),
             ]),
-        .testTarget(name: "SquurlStoreTests", dependencies: ["SquurlStore", "SquurlModels"]),
+        .testTarget(
+            name: "SquurlStoreTests",
+            dependencies: [
+                "SquurlStore", "SquurlModels", .product(name: "GRDB", package: "GRDB.swift"),
+            ]),
         .target(name: "SquurlIngest", dependencies: ["SquurlModels", "SquurlStore"]),
         .testTarget(
             name: "SquurlIngestTests",
@@ -74,15 +79,17 @@ let package = Package(
         .testTarget(
             name: "SquurlCoreTests",
             dependencies: [
-                "SquurlCore", "SquurlStore", "SquurlModels", "SquurlIngest", "SquurlSpool",
+                "SquurlCore", "SquurlStore", "SquurlModels", "SquurlIngest", "SquurlIntelligence",
+                "SquurlSpool", .product(name: "GRDB", package: "GRDB.swift"),
             ]),
         .target(name: "SquurlIPC", dependencies: ["SquurlModels"]),
-        .testTarget(name: "SquurlIPCTests", dependencies: ["SquurlIPC"]),
+        .testTarget(name: "SquurlIPCTests", dependencies: ["SquurlIPC", "SquurlModels"]),
         .target(name: "SquurlMCP", dependencies: ["SquurlModels", "SquurlIPC"]),
         .testTarget(
             name: "SquurlMCPTests",
             dependencies: [
-                "SquurlMCP", "SquurlCore", "SquurlStore", "SquurlIngest", "SquurlModels",
+                "SquurlMCP", "SquurlIPC", "SquurlCore", "SquurlStore", "SquurlIngest",
+                "SquurlModels",
             ]),
         // The client end of the app's socket as a `CoreLink`, for `squurl mcp` and the CLI.
         .target(name: "SquurlLink", dependencies: ["SquurlIPC", "SquurlMCP", "SquurlModels"]),
@@ -95,15 +102,22 @@ let package = Package(
         .target(
             name: "SquurlShell",
             dependencies: [
-                "SquurlCore", "SquurlIPC", .product(name: "Sparkle", package: "Sparkle"),
+                "SquurlCore", "SquurlIPC", "SquurlModels", "SquurlStore", "SquurlIngest",
+                "SquurlSpool", .product(name: "Sparkle", package: "Sparkle"),
             ],
             exclude: ["BRIDGE.md"]),
-        .testTarget(name: "SquurlShellTests", dependencies: ["SquurlShell"]),
+        .testTarget(
+            name: "SquurlShellTests",
+            dependencies: [
+                "SquurlShell", "SquurlCore", "SquurlIPC", "SquurlModels", "SquurlStore",
+                "SquurlIntelligence", "SquurlSpool",
+                .product(name: "GRDB", package: "GRDB.swift"),
+            ]),
         .executableTarget(
             name: "squurl",
             dependencies: [
                 "SquurlCore", "SquurlIPC", "SquurlLink", "SquurlMCP", "SquurlModels",
-                "SquurlStore",
+                "SquurlStore", "SquurlIngest", "SquurlSpool",
                 .product(name: "ArgumentParser", package: "swift-argument-parser"),
             ]),
         // The bench's library maker and report (`just bench`); never linked into the app.
