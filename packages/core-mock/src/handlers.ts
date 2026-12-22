@@ -1008,10 +1008,16 @@ function historyUndo(ctx: Context, p: ParamsOf<"history.undo">): ResultOf<"histo
     };
     lib.record(activity, boards);
     target.undoneBy = activity.id;
-    // Undoing an undo is a redo: the original counts as live again.
-    if (target.undoes) {
-      const original = activities.find((a) => a.id === target.undoes);
-      if (original) delete original.undoneBy;
+    // Undoing an undo is a redo, and every link before it goes back to where it stood: what
+    // `target` took back is in force again, what that one took back is undone by it again, and so
+    // on to the first.
+    let link = target;
+    for (let undone = true; link.undoes; undone = !undone) {
+      const before = activities.find((a) => a.id === link.undoes);
+      if (!before) break;
+      if (undone) delete before.undoneBy;
+      else before.undoneBy = link.id;
+      link = before;
     }
     undone.push(target.id);
     created.push(activity.id);
