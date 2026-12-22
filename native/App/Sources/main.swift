@@ -58,7 +58,7 @@ let claim = paths.map { SingleInstance.claim($0.socket) }
 // the window list, where its page would not draw: for the copies whose window is never shown at all.
 let policy: NSApplication.ActivationPolicy =
     !quiet ? .regular : offScreen && pictures == nil ? .prohibited : .accessory
-if quiet { NSApplication.shared.setActivationPolicy(policy) }
+if quiet { QuietLaunch.start(as: policy) }
 if let paths, case .handOver = claim {
     SingleInstance.handOver(paths.socket)
     exit(0)
