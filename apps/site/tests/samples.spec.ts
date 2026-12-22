@@ -9,7 +9,6 @@ import {
   buildLibrary,
   checkWords,
   cutTitle,
-  KEPT_BACK,
   LIBRARY_FILE,
   PROVENANCE_FILE,
   provenanceLines,
@@ -243,11 +242,25 @@ test("the two pictures that left are gone, and the demo's collections keep their
   expect(ids).not.toContain("met-49779");
   const { items } = buildLibrary(pictures);
   const count = (name: string) => items.filter((i) => i.collections?.includes(name)).length;
-  expect(items).toHaveLength(184);
+  expect(items).toHaveLength(177);
   expect(count("Posters")).toBe(9);
   expect(count("Type & lettering")).toBe(12);
-  expect(items.filter((i) => !i.collections)).toHaveLength(33);
+  expect(items.filter((i) => !i.collections)).toHaveLength(32);
 });
+
+/**
+ * Pictures kept off the demo's first frame and its collections' covers, where a scan's edge or a
+ * mark would show: their ages in the manifest are the greatest of their collection, or of the
+ * Inbox when unfiled.
+ */
+const KEPT_BACK: readonly string[] = [
+  "met-813076",
+  "met-267087",
+  "met-824488",
+  "cma-445581",
+  "met-854659",
+  "met-448906",
+];
 
 test("a picture kept back is on no cover and not in the demo's first frame", () => {
   const { items } = buildLibrary(pictures);

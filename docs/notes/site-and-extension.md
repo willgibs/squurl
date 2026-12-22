@@ -8,7 +8,7 @@
 - An `<img>` inside `display: none` still downloads: the hero is a media-gated CSS background.
 - The demo keeps closed overlays in the document: an "is anything open" check tests visibility. An `inert` iframe keeps focus out until handed over; releasing it must blur the frame.
 - Briefs write sizes in decimal units: "350 KB" is 350,000 bytes.
-- Sample pictures: a replacement keeps every other date only at the leaving picture's index in `brand/samples/manifest.json`; `KEPT_BACK` in `scripts/samples.ts` keeps a picture off the hero. Museum IIIF servers answer only some widths.
+- Sample pictures: a picture's place in the demo is its `age` in `brand/samples/manifest.json`, so adding, removing or trading two moves no other; `KEPT_BACK` in `tests/samples.spec.ts` names those that must stay off the first frame. Look closely at Japanese prints: Hokusai signed his last ones with a 卍. Museum IIIF servers answer only some widths.
 
 ## Extension
 - `chrome.action.onClicked` never fires while `default_popup` is set. `chrome.storage` is undefined without the `storage` permission.

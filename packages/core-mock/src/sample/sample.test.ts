@@ -18,11 +18,11 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-test("the samples are the 184 museum works in eleven collections, each with its picture", async () => {
+test("the samples are the 177 museum works in eleven collections, each with its picture", async () => {
   const core = openSampleCore();
   const api = createApi(core.client);
   const { rows, total } = await api.items.query({ filter: { scope: "library" }, limit: 200 });
-  expect(total).toBe(184);
+  expect(total).toBe(177);
   const { collections } = await api.collections.list({});
   expect(collections).toHaveLength(11);
   expect(collections.map((c) => c.name)).toContain("Woodblock prints");
@@ -93,13 +93,13 @@ test("a worker that does not load refuses what waits; the next request starts an
   expect(ThisThread.made.map((w) => w.ended)).toEqual([true]);
   await expect(core.client.call("library.info")).rejects.toThrow();
   ThisThread.missing = false;
-  expect((await core.client.call("library.info")).itemCount).toBe(184);
+  expect((await core.client.call("library.info")).itemCount).toBe(177);
   expect(ThisThread.made).toHaveLength(3);
 
   // One that has answered is running: a later error of its own refuses nothing.
   const asking = core.client.call("library.info");
   ThisThread.made.at(-1)?.onerror?.();
-  expect((await asking).itemCount).toBe(184);
+  expect((await asking).itemCount).toBe(177);
   core.close();
 });
 
