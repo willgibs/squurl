@@ -131,8 +131,31 @@
   border-radius: var(--sq-radius-card);
 }
 
-.sq-node--item {
+/* The shadow is cast by a box of its own: see WebKit's rule after it. */
+.sq-node--item::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
   box-shadow: var(--sq-board-object-shadow);
+  pointer-events: none;
+}
+
+/* Neither of these is a mistake: without them WebKit, and so the app, draws thin lines in the shadow
+   at most scales, and a test looks for them.
+   0.0001 degrees: the shadow of an upright box is put together from tiles, whose edges show as short
+   lines at its corners. Turned by any angle it is drawn whole, and this one is too small to see.
+   The clip: at some scales a sliver of what casts the shadow appears one blur to the right, as a line
+   down the whole side. The clip lies between it and where the shadow has faded. */
+@supports (font: -apple-system-body) {
+  .sq-node--item::before {
+    transform: rotate(0.0001deg);
+    clip-path: inset(-64px -16px);
+  }
+
+  .sq-board[data-moves] .sq-node--item[data-lifted]::before {
+    clip-path: inset(-64px -25px);
+  }
 }
 
 .sq-node__face {
@@ -219,8 +242,11 @@
 }
 
 /* Something in the hand stands over the rest. */
-.sq-board[data-moves] .sq-node--item[data-lifted],
 .sq-board[data-moves] .sq-node--color[data-lifted] {
+  box-shadow: var(--sq-drag-shadow);
+}
+
+.sq-board[data-moves] .sq-node--item[data-lifted]::before {
   box-shadow: var(--sq-drag-shadow);
 }
 
