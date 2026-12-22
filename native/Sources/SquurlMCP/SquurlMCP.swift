@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import SquurlIPC
 
 /// The `squurl mcp` entry point. The subcommand parses `--client` (or `SQUURL_CLIENT`), makes
 /// the socket link, and calls `run`.
@@ -116,6 +117,7 @@ public struct LineSplitter: Sendable {
                     overflowing = true
                     current = Data()
                 } else {
+                    current.reserveRoom(forLine: maxLineBytes, adding: chunk.count)
                     current.append(contentsOf: chunk)
                 }
             }

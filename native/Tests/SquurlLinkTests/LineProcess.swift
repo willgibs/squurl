@@ -81,6 +81,18 @@ final class LineProcess: Sendable {
     var stderr: String { errorBytes.withLock { String(decoding: $0, as: UTF8.self) } }
     var lines: [String] { state.withLock { $0.lines } }
 
+    /// The memory the kernel counts against the process, as Activity Monitor shows it, in MB; 0 when
+    /// it cannot be read.
+    var megabytes: Int {
+        var info = rusage_info_v4()
+        let status = withUnsafeMutablePointer(to: &info) {
+            $0.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) {
+                proc_pid_rusage(process.processIdentifier, RUSAGE_INFO_V4, $0)
+            }
+        }
+        return status == 0 ? Int(info.ri_phys_footprint >> 20) : 0
+    }
+
     func send(_ line: String) {
         try? input.fileHandleForWriting.write(contentsOf: Data((line + "\n").utf8))
     }
