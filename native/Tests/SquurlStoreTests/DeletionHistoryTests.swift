@@ -1,7 +1,6 @@
 import Foundation
 import GRDB
 import SquurlModels
-import Synchronization
 import Testing
 
 @testable import SquurlStore
@@ -77,31 +76,37 @@ struct DeletionHistoryTests {
                 do { try await work() } catch is StoreError {}
             }
         }
-        let answered = Mutex(0)
-        try await withThrowingTaskGroup(of: Void.self) { group in
+        // Only the first answers with how many it deleted.
+        let answered = try await withThrowingTaskGroup(of: Int.self) { group in
             group.addTask {
-                try await again(25) {
-                    let deleted = try await store.emptyTrash().deleted
-                    answered.withLock { $0 += deleted }
-                }
+                var deleted = 0
+                for _ in 0..<25 { deleted += try await store.emptyTrash().deleted }
+                return deleted
             }
-            group.addTask { try await again(40) { try await store.trash(some()) } }
-            group.addTask { try await again(40) { try await store.restore(some()) } }
+            group.addTask {
+                try await again(40) { try await store.trash(some()) }
+                return 0
+            }
+            group.addTask {
+                try await again(40) { try await store.restore(some()) }
+                return 0
+            }
             group.addTask {
                 try await again(40) {
                     let items = try await some()
                     let tag = try await store.addTag(named: "tag", to: items)
                     try await store.removeTag(tag, from: items)
                 }
+                return 0
             }
-            try await group.waitForAll()
+            return try await group.reduce(0, +)
         }
 
         let went = try await store.pool.read { db in
             try Row.fetchAll(db, sql: "SELECT id, was_trashed FROM went")
                 .map { (id: $0["id"] as String, wasTrashed: $0["was_trashed"] as Bool) }
         }
-        #expect(!went.isEmpty && went.count == answered.withLock { $0 })
+        #expect(!went.isEmpty && went.count == answered)
         #expect(!went.contains { !$0.wasTrashed })
         try await expectNothingNames(Set(went.map(\.id)), in: store)
     }

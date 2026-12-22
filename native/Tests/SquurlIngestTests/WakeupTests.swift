@@ -6,6 +6,10 @@ import Testing
 
 /// How idle loops sleep: no timer unless one is asked for, and no wake lost.
 @Suite struct WakeupTests {
+    private final class Count: Sendable {
+        let value = Mutex(0)
+    }
+
     /// Every loop that had looked and not yet slept sees the wake, not only the first.
     @Test func aWakeBetweenTheLookAndTheSleepIsLostByNobody() async {
         let wakeup = Wakeup()
@@ -17,19 +21,19 @@ import Testing
 
     @Test func aWakeEndsEveryWait() async {
         let wakeup = Wakeup()
-        let ended = Mutex(0)
+        let ended = Count()
         await withTaskGroup(of: Void.self) { group in
             for _ in 0..<4 {
                 group.addTask {
                     await wakeup.wait(after: 0)
-                    ended.withLock { $0 += 1 }
+                    ended.value.withLock { $0 += 1 }
                 }
             }
             try? await Task.sleep(for: .milliseconds(50))
-            #expect(ended.withLock { $0 } == 0)
+            #expect(ended.value.withLock { $0 } == 0)
             wakeup.wake()
         }
-        #expect(ended.withLock { $0 } == 4)
+        #expect(ended.value.withLock { $0 } == 4)
     }
 
     @Test func aLimitAndACancelEndIt() async {
