@@ -35,8 +35,9 @@ export function playbackKey(
 }
 
 /** A seek clamped to the video: never before the start, never past the end. A length still unknown
- * as Infinity (a stream, or a recording that does not say) bounds only the start. */
+ * as Infinity (a stream, or a recording that does not say) bounds only the start; as NaN (nothing
+ * loaded yet) it is 0. */
 export function seekTo(at: number, by: number, length: number): number {
-  const end = length === Number.POSITIVE_INFINITY ? length : length > 0 ? length : 0;
+  const end = Math.max(0, length || 0);
   return Math.min(end, Math.max(0, at + by));
 }

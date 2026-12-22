@@ -120,7 +120,26 @@ test("the first row's count follows the library while the palette is open", asyn
     ids[0],
   );
   await expect(first).toHaveText(new RegExp(`^Show ${n - 1} items? in the library`));
-  // A picture read later changes what a search finds, and only `analysis.ready` says so.
+  // A picture read later changes what a search finds, and only `analysis.ready` says so. That is
+  // true of a search with words, which match the text in the picture, and not of one by kind and
+  // tag: neither its count nor the grid has a reason to ask again. So the search gets a word, one
+  // of the second picture's own.
+  const word = await page.evaluate(async (id) => {
+    const got = await window.__searchPaletteMock?.client.call("items.get", { ids: [id as never] });
+    return /\p{L}{4,}/u.exec(got?.items[0]?.title ?? "")?.[0] ?? "";
+  }, ids[1]);
+  expect(word).not.toBe("");
+  await paletteInput(page).fill(word);
+  await expect(paletteInput(page)).toHaveValue(word);
+  const worded = await page.evaluate(async (text) => {
+    const m = window.__searchPaletteMock;
+    const { tags } = (await m?.client.call("tags.list", {})) ?? { tags: [] };
+    const tag = tags.find((t) => t.name === "poster");
+    const filter = { kinds: ["image" as const], tagIds: tag ? [tag.id] : [], text };
+    return (await m?.client.call("items.query", { filter, limit: 1 }))?.total ?? 0;
+  }, word);
+  expect(worded).toBeGreaterThan(0);
+  await expect(first).toHaveText(new RegExp(`^Show ${worded} items? in the library`));
   await page.evaluate((id) => {
     const library = window.__searchPaletteMock?.library;
     const row = library?.tables.item.get(id as never);
@@ -133,7 +152,7 @@ test("the first row's count follows the library while the palette is open", asyn
       truncated: false,
     });
   }, ids[1]);
-  await expect(first).toHaveText(new RegExp(`^Show ${n - 2} items? in the library`));
+  await expect(first).toHaveText(new RegExp(`^Show ${worded - 1} items? in the library`));
 });
 
 test("Clear conditions clears the chips; Escape changes nothing", async ({ page }) => {

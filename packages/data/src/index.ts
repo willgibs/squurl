@@ -127,6 +127,7 @@ export {
 } from "./palette.ts";
 export {
   affectsQuery,
+  ItemCount,
   ItemQuery,
   type ItemQueryOptions,
   type RowPage,

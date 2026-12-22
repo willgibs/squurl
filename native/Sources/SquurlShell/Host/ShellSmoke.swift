@@ -26,7 +26,7 @@ public enum ShellSmoke {
         var impostor: URL
         var svg: URL
         var reel: URL
-        /// A red picture, a shade off the palette's red (PK1): `color:red` must find it.
+        /// A red picture, a shade off the palette's red: `color:red` must find it.
         var red: URL
     }
 
@@ -554,17 +554,8 @@ public enum ShellSmoke {
                 event["nonce"] == nil
                     ? "timed out after \(ceilingMilliseconds / 1000) s" : text(event["nonce"]))
 
-            // PK1: a color word typed in the palette finds a picture of that color in the real
-            // core, through the same items.query filter the hex form sends.
             begin("finding a color by its word in the palette")
-            let color = try await evaluate(
-                webView, colorWordChecks, ["ceiling": ceilingMilliseconds])
-            let late = (color["timedOut"] as? [String] ?? []).joined(separator: ", ")
-            check(
-                "the palette's color:red makes a Color chip whose search shows the red picture",
-                color["chip"] as? String == "Color D32F2F" && color["shown"] as? Bool == true,
-                "chip \(text(color["chip"])), \(text(color["row"])), red card "
-                    + "\(text(color["shown"]))" + (late.isEmpty ? "" : ", timed out: \(late)"))
+            try await checkColorSearch(host, check)
 
             begin("following a renamed tag and a read that failed")
             try await checkLiveData(host, check)
@@ -748,54 +739,6 @@ public enum ShellSmoke {
         else { return [:] }
         return object
     }
-
-    /// Opens the palette, types `color:red` and Return (a chip), waits for the first row's count
-    /// from the real core, chooses it, and looks for the red picture's card in the grid; then
-    /// clears the search. Events are dispatched as the pictures walk does (ShellPicturesPage).
-    private static let colorWordChecks = #"""
-        const out = { timedOut: [] };
-        const until = async (done, name) => {
-          for (const end = Date.now() + ceiling; !done() && Date.now() < end;) {
-            await new Promise((r) => setTimeout(r, 50));
-          }
-          if (!done()) out.timedOut.push(name);
-          return !!done();
-        };
-        const key = (target, k, extra = {}) => target.dispatchEvent(new KeyboardEvent("keydown",
-          { key: k, bubbles: true, cancelable: true, ...extra }));
-        const field = () => document.querySelector(
-          "[role='combobox'][aria-label='Search items, collections, tags and commands']");
-        const open = () => document.querySelector(".sq-palette-layer[data-open]");
-        key(window, "k", { metaKey: true });
-        if (!await until(() => open() && field() && document.activeElement === field(), "palette"))
-          return JSON.stringify(out);
-        const input = field();
-        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set
-          .call(input, "color:red");
-        input.dispatchEvent(new Event("input", { bubbles: true }));
-        await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
-        key(input, "Enter");
-        const chip = () => open()?.querySelector(".sq-shell-search-chip");
-        await until(() => chip(), "chip");
-        out.chip = chip()?.textContent?.trim() ?? null;
-        // The count is the real core's answer; the red picture's palette is read after ingest.
-        const row = () => [...(open()?.querySelectorAll("[role='option']") ?? [])]
-          .find((o) => /^Show [1-9][\d,]* items? in /.test(o.textContent.trim()));
-        await until(() => row(), "a first row with items");
-        out.row = row()?.textContent.trim() ?? open()?.querySelector("[role='option']")?.textContent.trim();
-        if (row()) {
-          key(field(), "Enter");
-          await until(() => !open(), "palette closed");
-          await until(() => document.querySelector(".sq-grid [aria-label^='Smoke red']"), "red card");
-          out.shown = !!document.querySelector(".sq-grid [aria-label^='Smoke red']");
-        }
-        if (open()) key(field(), "Escape");
-        // Back to the whole library for whatever runs next.
-        const clear = [...document.querySelectorAll("button")]
-          .find((b) => b.textContent.trim() === "Clear Search" || b.getAttribute("aria-label") === "Clear Search");
-        clear?.click();
-        return JSON.stringify(out);
-        """#
 
     private static let pageChecks = #"""
         // Every wait below is for a condition or an event, never for a time; `ceiling` only turns
