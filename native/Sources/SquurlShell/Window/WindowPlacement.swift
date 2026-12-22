@@ -66,6 +66,21 @@ public struct WindowPlacement: Codable, Equatable, Sendable {
             width: size.width, height: size.height)
     }
 
+    /// Where the window opens when nothing is saved: `centered`, the default size in the middle of
+    /// `screen`'s visible frame, or no larger than that frame where the default does not fit.
+    static func first(_ centered: CGRect, on screen: CGRect, minimum: CGSize = .zero) -> CGRect {
+        guard centered.width > screen.width || centered.height > screen.height else {
+            return centered
+        }
+        return restore(centered, screens: [screen], primary: screen, minimum: minimum)
+    }
+
+    /// Finite numbers, none past `largest`, and a size: a frame a window can have.
+    private var isUsable: Bool {
+        [x, y, width, height].allSatisfy { $0.isFinite && abs($0) <= Self.largest }
+            && width >= 1 && height >= 1
+    }
+
     /// The file the placement is kept in, in `supportFolder`.
     public static func file(in supportFolder: URL) -> URL {
         supportFolder.appending(path: "window.json")
@@ -81,16 +96,15 @@ public struct WindowPlacement: Codable, Equatable, Sendable {
             case .data(let data) = PrivateFile.read(
                 supportFolder: folder, [file.lastPathComponent], maxBytes: 4096),
             let placement = try? JSONDecoder().decode(WindowPlacement.self, from: data),
-            [placement.x, placement.y, placement.width, placement.height].allSatisfy({
-                $0.isFinite && abs($0) <= largest
-            }),
-            placement.width >= 1, placement.height >= 1
+            placement.isUsable
         else { return nil }
         return placement
     }
 
     /// Writes the placement whole (atomically); a failure only costs the next launch its frame.
+    /// One that `load` would refuse is not written: it would only replace a good one.
     public func save(to file: URL) {
+        guard isUsable else { return }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         guard let data = try? encoder.encode(self) else { return }
