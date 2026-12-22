@@ -46,6 +46,8 @@ export interface MorphOptions {
     id: unknown,
   ) => Rect;
   viewport?: () => { w: number; h: number };
+  /** Loads a full picture ahead of showing it; an `Image` by default. */
+  newImage?: () => HTMLImageElement;
   /** Called when a flight settles: open (true) or closed (false). */
   onSettled?: (open: boolean) => void;
 }
@@ -104,6 +106,8 @@ export class FocusMorph<Id> {
    * flight (only an `<img>` can fly) and its card is never hidden. */
   private still = false;
   private unpin: (() => void) | null = null;
+  /** The full picture on its way, while the card's stands in for it. */
+  private full: HTMLImageElement | null = null;
 
   constructor(
     private readonly host: MorphHost<Id>,
@@ -155,20 +159,55 @@ export class FocusMorph<Id> {
     this.base = this.target(id);
     this.view = null;
     const img = this.el.image;
-    // Once only, and only for the image still asked for: a later place() replaces the handler.
-    img.onerror =
-      fallback && fallback !== src
-        ? () => {
-            img.onerror = null;
-            if (img.getAttribute("src") === src) img.src = fallback;
-          }
-        : null;
-    if (img.getAttribute("src") !== src) img.src = src;
+    this.full = null;
+    if (img.getAttribute("src") !== src) {
+      if (fallback && fallback !== src) this.standIn(src, fallback);
+      else {
+        img.onerror = null;
+        img.src = src;
+      }
+    }
     const s = img.style;
     s.left = `${this.base.x}px`;
     s.top = `${this.base.y}px`;
     s.width = `${this.base.w}px`;
     s.height = `${this.base.h}px`;
+  }
+
+  /**
+   * The card's own picture, which the grid has already drawn, stands in the full one's place until
+   * that is ready to show, and stays if it never is: an item is never shown under the picture of
+   * the one before it. The host hears of a full picture that failed by the image's `error`; until
+   * it has, `onerror` is set, so a stand-in that failed is not taken for the picture having failed.
+   */
+  private standIn(src: string, fallback: string): void {
+    const img = this.el.image;
+    const full = this.opts.newImage?.() ?? new Image();
+    this.full = full;
+    const show = () => {
+      this.full = null;
+      img.onerror = null;
+      img.src = src;
+    };
+    full.src = src;
+    // Loaded before: there is nothing to stand in for.
+    if (full.complete && full.naturalWidth > 0) {
+      show();
+      return;
+    }
+    img.onerror = () => {};
+    img.src = fallback;
+    full.decode().then(
+      () => this.full === full && show(),
+      () => {
+        if (this.full !== full) return;
+        // A picture too large to decode ahead can still be one the image itself draws.
+        if (full.naturalWidth > 0) return show();
+        this.full = null;
+        img.onerror = null;
+        img.dispatchEvent(new Event("error"));
+      },
+    );
   }
 
   private fadeBackdrop(to: number, duration: number): void {
@@ -221,7 +260,7 @@ export class FocusMorph<Id> {
     );
   }
 
-  /** `fallback` replaces `src` if it fails to load (an original the web view cannot show). */
+  /** `fallback`, the card's picture, shows until `src` has loaded, and stays if it cannot. */
   open(id: Id, src: string, fallback?: string, still = false): void {
     const reversing = this.busy_ && !this.open_ && this.id === id;
     if (this.open_ && this.id === id) return;
@@ -343,6 +382,7 @@ export class FocusMorph<Id> {
 
   private finishClose(): void {
     this.view = null;
+    this.full = null;
     this.el.image.style.transform = "";
     this.flight?.anim.cancel();
     this.flight = null;
