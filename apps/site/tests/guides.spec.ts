@@ -6,6 +6,7 @@ import { expect, type Page, test } from "@playwright/test";
 import { qrMatrix, qrPath } from "../src/content/qr.ts";
 import { SHORTCUT_URL } from "../src/site.config.ts";
 import { FIXTURE_SHORTCUT_URL, fixturePort } from "./port.ts";
+import { seen } from "./seen.ts";
 
 const FIXTURE = `http://127.0.0.1:${fixturePort()}`;
 
@@ -298,6 +299,7 @@ for (const [name, url, width, scheme] of [
       reducedMotion: "reduce",
     });
     const page = await context.newPage();
+    await seen(page, scheme);
     await page.goto(url);
     await expect(page).toHaveScreenshot(`${name}.png`, {
       fullPage: true,

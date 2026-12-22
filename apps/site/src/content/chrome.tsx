@@ -1,10 +1,14 @@
 // The bar, the footer and the frame every content page shares (docs/design/site.md §1 and §4).
 import type { ReactElement, ReactNode } from "react";
+import { readRelease } from "../build/release.ts";
 import { CHROME_STORE_URL } from "../site.config.ts";
 import { Wordmark } from "./icons.tsx";
 
 /** Where "Add to Chrome" leads: the store, once the extension is listed there. */
 export const CHROME_EXTENSION_HREF = CHROME_STORE_URL ?? "/download#chrome";
+
+/** Whether there is anything to download. Until there is, no page has a button that offers it. */
+export const released = (): boolean => readRelease() !== null;
 
 /** The name and the ways on: in the page's own bar, and in the small one that follows. */
 export function Ways({ home, label }: { home: string; label: string }): ReactElement {
@@ -16,7 +20,7 @@ export function Ways({ home, label }: { home: string; label: string }): ReactEle
       <nav className="ways" aria-label={label}>
         <a href={home === "/" ? "/#find" : "#find"}>Features</a>
         <a href="/guides">Guides</a>
-        <a className="ink small-ink for-mac" href="/download">
+        <a className={released() ? "ink small-ink for-mac" : "for-mac"} href="/download">
           Download
         </a>
       </nav>

@@ -63,8 +63,8 @@ test("Tab reaches every control in order, is always seen, and is not caught by t
   expect(stops.filter((s) => /NO RING|IN THE APP/.test(s))).toEqual([]);
   const order = [
     "Skip to content",
-    "Download for Mac",
     "Try It Here",
+    "Not out yet",
     "Use the app. Press Escape inside it to leave.",
     "A color",
     "Where are my files?",

@@ -80,6 +80,16 @@
   }
 }
 
+/* As the app's own glass does (fallbacks.css in @squurl/ui). */
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --glass: var(--raised);
+    --glass-card: var(--raised);
+    --bar: var(--raised);
+    --menu: var(--raised);
+  }
+}
+
 @layer reset {
   :where(*):not(.part *),
   :where(*):not(.part *)::before,
@@ -239,6 +249,23 @@ main {
   font-size: 14px;
 }
 
+/* A statement beside a button, and a way to read more: in the bar's own manner, and no button. */
+.quiet {
+  display: inline-flex;
+  align-items: center;
+  height: 44px;
+  /* The words end what stands in the middle, not the room around them. */
+  margin-right: -12px;
+  padding: 0 12px;
+  color: var(--soft);
+  font: 450 15px / 20px var(--sq-font-ui);
+  transition: color 120ms;
+}
+
+.quiet:hover {
+  color: var(--ink);
+}
+
 /* ---- The bar, a part of the page, and the footer (site.md §1) ---- */
 
 .bar {
@@ -273,6 +300,11 @@ main {
 
 .ways a:not(.ink):hover {
   color: var(--ink);
+}
+
+/* A word ends at the frame's edge, not the room around it. */
+.bar .ways a:not(.ink):last-child {
+  margin-right: -12px;
 }
 
 .foot {
@@ -358,11 +390,16 @@ main {
 /* ---- Who sees what ---- */
 
 /* What a phone or a touch screen of any size gets in place of the live app and the download. */
-.for-touch {
+.for-touch,
+.on-touch {
   display: none;
 }
 
 @media (max-width: 767px), (hover: none), (pointer: coarse) {
+  .on-touch {
+    display: inline;
+  }
+
   .for-mac {
     display: none;
   }

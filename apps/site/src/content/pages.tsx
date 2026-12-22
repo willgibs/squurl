@@ -44,7 +44,7 @@ const PAGES: Record<PageKey, Page> = {
     description:
       "A free Mac app for collecting pictures, videos and links, and finding them again.",
     path: "/",
-    body: (parts) => (parts ? <Home parts={parts} release={readRelease()} /> : <NotDrawn />),
+    body: (parts) => (parts ? <Home parts={parts} /> : <NotDrawn />),
   },
   privacy: {
     title: "Privacy · Squurl",

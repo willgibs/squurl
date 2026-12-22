@@ -12,6 +12,7 @@
 - The matrix pins `locale: "en-US"` and `America/New_York`: times are 12-hour. Stories that list saves or date chips drift with the wall clock unless they pin `now`.
 - Shots use `animations: "disabled"`, so reduced motion mostly draws the full-motion picture: a `--reduced` baseline exists only where it differs (`ui-snap update` keeps or drops it with the check's own pixel comparison; bytes differ between two encodings of one picture), and a reduced-motion rule is proven with computed styles.
 - Headless WebKit draws no `backdrop-filter`: judge glass in Chromium or the real app.
+- Chromium takes Reduce Transparency from the Mac, and GitHub's Macs have it on: glass is opaque in pictures made there. Set `prefers-reduced-transparency` over CDP, together with every other media feature, since the command replaces them all (`apps/site/tests/seen.ts`).
 - A rail change moves hundreds of pictures; diff each to a changed-pixel box to prove they moved only in the rail.
 
 ## Engines
