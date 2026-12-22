@@ -45,8 +45,13 @@ export interface FocusMorphLayerProps<Id> {
    * stays in the page (hidden, for the next flight) and must not count as a modal surface.
    */
   open?: boolean;
+  /**
+   * Something beside the layer is in use while it is open (the rail): then it is a named part of
+   * the page, not a dialog, and Tab goes on past it.
+   */
+  beside?: boolean;
   /** Called when the backdrop is clicked. */
-  onDismiss?(): void;
+  onDismiss?: (() => void) | undefined;
   children?: ReactNode;
   ref?: Ref<FocusMorphHandle<Id>>;
 }
@@ -167,21 +172,19 @@ export function FocusMorphLayer<Id>(props: FocusMorphLayerProps<Id>): ReactEleme
     [],
   );
 
-  const modal = props.label !== undefined && props.open === true;
+  const named = props.label !== undefined && props.open === true;
+  const modal = named && !props.beside;
   return (
     <div
       ref={root}
       className="sq-morph"
       style={{ visibility: "hidden", pointerEvents: "none" }}
-      {...(!modal
-        ? {}
-        : {
-            role: "dialog",
-            "aria-modal": true,
-            "aria-label": props.label,
-            tabIndex: -1,
-            onKeyDown: backFromLayer,
-          })}
+      {...(named ? { "aria-label": props.label, tabIndex: -1 } : {})}
+      {...(modal
+        ? { role: "dialog", "aria-modal": true, onKeyDown: backFromLayer }
+        : named
+          ? { role: "group" }
+          : {})}
     >
       <div
         ref={backdrop}

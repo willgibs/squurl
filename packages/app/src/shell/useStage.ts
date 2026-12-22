@@ -7,6 +7,7 @@ import type { CoreClient } from "@squurl/core-client";
 import type { LibraryStore } from "@squurl/data";
 import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type FocusMorphHandle, type GridHandle, neighbor } from "../grid/index.ts";
+import type { MorphHost } from "../grid/morph.ts";
 import type { FocusStageHandle } from "./FocusStage.tsx";
 import { pageOf } from "./focusPage.ts";
 import { itemLabel } from "./labels.ts";
@@ -14,6 +15,7 @@ import type { MediaOf } from "./media.ts";
 import { focusStagePart, inspectorPart } from "./parts.ts";
 import type { FileCheck } from "./useMissingFiles.ts";
 import type { CardSize } from "./views.ts";
+import type { Margin, Size } from "./zoom.ts";
 
 type Grid = RefObject<GridHandle<ItemID, Item> | null>;
 
@@ -24,11 +26,47 @@ export type StageStep = 1 | -1 | "up" | "down";
 export interface Way {
   /** Moves on from `id`: the save to show now, or null to stay. */
   step(id: ItemID, dir: StageStep): ItemID | null;
-  /** Where `id` stands, from 0, and how many there are. */
-  place(id: ItemID): { index: number; count: number };
+  /** Where `id` stands, from 0, and how many there are, for the counter; absent, there is none. */
+  place?(id: ItemID): { index: number; count: number };
   /** Whether `id` is still among them: one that left while its record was read is not shown. */
   has(id: ItemID): boolean;
+  /** A save's record where the way has it, for one that may not be in the grid. */
+  record?(id: ItemID): Item | undefined;
+  /**
+   * What stands around the save, in place of the focused view's own Inspector, zoom capsule and
+   * Close: the way draws those as StageLayer's children. Asked at each render and as a save opens.
+   */
+  frame?(): Frame;
+  /**
+   * Where the saves stand while the stage is closed, for the flights; asked at each open, step and
+   * close. Absent, their cards in the grid. Null, nowhere: the stage fades, and the grid stays put.
+   */
+  cards?(): MorphHost<ItemID> | null;
+  /** The layer's name and what a step says; the save's own label when absent. */
+  label?(item: Item): string;
+  /** The stage has closed, whatever closed it. */
+  closed?(): void;
 }
+
+/** The room a way's own surroundings take, in px. */
+export interface Frame {
+  /**
+   * What stands at the stage's sides. With something at the left (the rail) the stage is a part of
+   * the window beside it, not a dialog over it.
+   */
+  left?: number;
+  right?: number;
+  /** The least a picture at Fit keeps at its sides and under it; the focused view's when absent. */
+  margin?: Margin;
+}
+
+const NOWHERE: MorphHost<ItemID> = {
+  sourceRect: () => null,
+  naturalSize: () => null,
+  reveal() {},
+  pin: () => () => {},
+  setHidden() {},
+};
 
 /** An opening puts the focus in the stage ("rename": in the title field); a step leaves it. */
 type How = "open" | "rename" | "go";
@@ -65,6 +103,12 @@ export interface Stage {
   shown(): ItemID | null;
   /** The way it was opened on, which also says what stands around the save. */
   way: Way;
+  /** What stands around the save as of the call: null for the focused view's own. */
+  frame(): Frame | null;
+  /** Where the saves stand, for the flights, as of the call. */
+  cards(): MorphHost<ItemID> | null;
+  /** The size of the save shown as its record states it, as of the call. */
+  stated(id: ItemID): Size | null;
   /** Opens on a save, from its card where it has one. */
   open(id: ItemID, on?: { way?: Way; rename?: boolean }): void;
   /**
@@ -111,6 +155,7 @@ export function useStage(o: {
   // arrive before the next one.
   const showing = useRef<ItemID | null>(null);
   const stepping = useRef<Way>(behind);
+  const drawn = useRef<Item | null>(null);
   const landing = useRef<"layer" | "title" | null>(null);
   const giveBack = useRef(false);
   // An open or a step asked for before the save's record or the view's parts are here (a card
@@ -140,16 +185,18 @@ export function useStage(o: {
       files()?.want([rec]);
       // A save that opens as a page has no picture to fly: it opens without the flight.
       const still = !gone && pageOf(rec, !card || !!grid.current?.showsWords(next)) !== null;
+      // Before the flight, which asks where it starts, and for the room and the size it lands in.
+      stepping.current = on;
+      drawn.current = rec;
       morph.current?.[how === "go" ? "go" : "open"](next, src, card, still);
       showing.current = next;
-      stepping.current = on;
       setWay(on);
       // A picture that failed once is asked for again each time its save opens.
       setPictureFailed(null);
       setId(next);
       setItem(rec);
       // The focus moving into the dialog reads its name; a step is said.
-      if (how === "go") announce(itemLabel(rec));
+      if (how === "go") announce((on.label ?? itemLabel)(rec));
       else landing.current = how === "rename" ? "title" : "layer";
       read(next);
     },
@@ -157,7 +204,7 @@ export function useStage(o: {
   );
   const showWhenReady = useCallback(
     (next: ItemID, how: How, on: Way, known?: Item) => {
-      const rec = known ?? grid.current?.controller.records?.get(next);
+      const rec = known ?? on.record?.(next) ?? grid.current?.controller.records?.get(next);
       if (rec && focusStagePart.ready() && inspectorPart.ready()) {
         waiting.current = null;
         showNow(next, how, rec, on);
@@ -211,8 +258,10 @@ export function useStage(o: {
     const a = document.activeElement;
     giveBack.current = !a || a === document.body || !!a.closest(".sq-morph");
     morph.current?.close();
+    const open = showing.current !== null;
     showing.current = null;
     setId(null);
+    if (open) stepping.current.closed?.();
   }, []);
 
   // The save shown is read again when a change may have touched it.
@@ -226,6 +275,15 @@ export function useStage(o: {
   const verbs = useMemo(
     () => ({
       shown: () => showing.current,
+      frame: () => stepping.current.frame?.() ?? null,
+      cards: () => {
+        const { cards } = stepping.current;
+        return cards ? (cards() ?? NOWHERE) : (grid.current?.morphHost() ?? null);
+      },
+      stated: (of: ItemID) => {
+        const rec = drawn.current;
+        return rec?.id === of ? { w: rec.width, h: rec.height } : null;
+      },
       takeLanding: () => {
         const at = landing.current;
         landing.current = null;
@@ -237,7 +295,7 @@ export function useStage(o: {
         return back;
       },
     }),
-    [],
+    [grid],
   );
   return {
     id,

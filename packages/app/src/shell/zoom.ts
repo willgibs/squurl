@@ -18,11 +18,21 @@ export interface View {
   readonly y: number;
 }
 
-/** The window, and the width the Inspector takes from its right side. */
+/** The window, and what stands around the picture in it. */
 export interface Stage {
   readonly w: number;
   readonly h: number;
+  /** The width the Inspector takes from the right side. */
   readonly inspector: number;
+  /** The width something takes from the left side (the rail); none when absent. */
+  readonly left?: number | undefined;
+  /** What a picture at Fit keeps at its sides and under it; MARGIN_SIDE and MARGIN when absent. */
+  readonly margin?: Margin | undefined;
+}
+
+export interface Margin {
+  readonly side?: number | undefined;
+  readonly foot?: number | undefined;
 }
 
 /** Under a picture at Fit, and the closest a moved picture's foot comes to the stage's. The line
@@ -55,19 +65,24 @@ export function usable(n: Size): Size {
   return n.w > 0 && n.h > 0 && Number.isFinite(n.w * n.h) ? n : UNSIZED;
 }
 
-/** The part of the window left of the Inspector. */
+/** The part of the window between what stands at its sides. */
 export function stageRect(s: Stage): Rect {
-  return { x: 0, y: 0, w: Math.max(1, s.w - s.inspector), h: Math.max(1, s.h) };
+  const x = s.left ?? 0;
+  return { x, y: 0, w: Math.max(1, s.w - x - s.inspector), h: Math.max(1, s.h) };
 }
+
+export const sideMargin = (s: Stage): number => s.margin?.side ?? MARGIN_SIDE;
+export const footMargin = (s: Stage): number => s.margin?.foot ?? MARGIN;
 
 /** The stage less its margin: where a picture at Fit sits. */
 export function fitArea(s: Stage): Rect {
   const r = stageRect(s);
+  const side = sideMargin(s);
   return {
-    x: r.x + MARGIN_SIDE,
+    x: r.x + side,
     y: r.y + MARGIN_TOP,
-    w: Math.max(1, r.w - 2 * MARGIN_SIDE),
-    h: Math.max(1, r.h - MARGIN_TOP - MARGIN),
+    w: Math.max(1, r.w - 2 * side),
+    h: Math.max(1, r.h - MARGIN_TOP - footMargin(s)),
   };
 }
 
@@ -98,17 +113,20 @@ export function clampZoom(k: number, n: Size, s: Stage): number {
 }
 
 // An axis that fits the stage less its margins is centered; a larger one moves until its edge is
-// the margin inside the stage's edge. `lead` and `tail` are the margins at its start and its end.
+// the margin inside the stage's edge: `lead` at the axis's start, `trail` at its end. Over something
+// that stands at the foot (`trail` past MARGIN) it is centered in the room between the two.
 function axis(
   pos: number,
   size: number,
   start: number,
   len: number,
   lead: number,
-  tail: number,
+  trail: number,
 ): number {
-  if (size <= len - lead - tail + 1e-6) return Math.max(start + lead, start + (len - size) / 2);
-  return Math.min(start + lead, Math.max(start + len - tail - size, pos));
+  const spare = len - lead - trail - size;
+  if (spare < -1e-6) return Math.min(start + lead, Math.max(start + len - trail - size, pos));
+  if (trail > MARGIN) return start + lead + spare / 2;
+  return Math.max(start + lead, start + (len - size) / 2);
 }
 
 /** Keeps a view's scale within Fit and 800% and its picture within the limits of moving. */
@@ -116,10 +134,11 @@ export function clampView(v: View, n: Size, s: Stage): View {
   const m = usable(n);
   const r = stageRect(s);
   const k = clampZoom(v.k, m, s);
+  const side = sideMargin(s);
   return {
     k,
-    x: axis(v.x, m.w * k, r.x, r.w, MARGIN_SIDE, MARGIN_SIDE),
-    y: axis(v.y, m.h * k, r.y, r.h, MARGIN_TOP, MARGIN),
+    x: axis(v.x, m.w * k, r.x, r.w, side, side),
+    y: axis(v.y, m.h * k, r.y, r.h, MARGIN_TOP, footMargin(s)),
   };
 }
 
@@ -161,8 +180,8 @@ export function moveBy(v: View, dx: number, dy: number, n: Size, s: Stage): View
 /** The picture is larger than the stage less its margins on some axis, so it can be moved. */
 export function movable(v: View, n: Size, s: Stage): boolean {
   const m = usable(n);
-  const r = stageRect(s);
-  return m.w * v.k > r.w - 2 * MARGIN_SIDE + 0.5 || m.h * v.k > r.h - MARGIN_TOP - MARGIN + 0.5;
+  const a = fitArea(s);
+  return m.w * v.k > a.w + 0.5 || m.h * v.k > a.h + 0.5;
 }
 
 /** Part of the picture lies outside the stage: the overview shows. */
