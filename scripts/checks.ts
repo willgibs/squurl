@@ -3,16 +3,16 @@
 //
 //   git diff --name-only --no-renames <base>...<head> | node scripts/checks.ts [main]
 //     the checks those files need, one per line; each is a `just` recipe. Without `main`, the ones a
-//     landing waits for; with it, the ones that run on main afterwards.
+//     landing waits for; with it, the long ones that run on main once a night.
 //   ... | node scripts/checks.ts inputs <check>
 //     the files among them that the check reads: with none, an earlier pass of it still holds
 //   node scripts/checks.ts all
 //     every check: what a release needs on its exact commit
 //
-// Before a landing: what is quick or has caught real faults there. The full browser runs come after
-// it, on main, over whatever landed since they last passed; a change's author runs the specs and
-// stories it touches. ci.yml's `web` job is in neither list, because it runs on every pull request:
-// lint, types, unit tests, the interface's build, parity and the secret scan.
+// Before a landing: what has caught real faults there. Main runs the same again for each batch that
+// landed, and at night the full browser runs, over whatever landed since they last passed; a change's
+// author runs the specs and stories it touches. ci.yml's `web` job is in neither list, because it runs
+// on every pull request: lint, types, unit tests, the interface's build, parity and the secret scan.
 //
 // A file belongs to a check when a change to it can change the check's result. A file no rule names
 // needs every check; checks.test.ts holds that every tracked file has a rule. Node's own modules
@@ -22,14 +22,14 @@ import { fileURLToPath } from "node:url";
 
 export const LANDING = ["swift", "smoke"] as const;
 /** `test-scripts` is the unit tests that skip on Linux, so in the `web` job. */
-export const ON_MAIN = [
+export const NIGHTLY = [
   "ui-test",
   "ui-snap",
   "site-test",
   "extension-real",
   "test-scripts",
 ] as const;
-export const CHECKS = [...LANDING, ...ON_MAIN] as const;
+export const CHECKS = [...LANDING, ...NIGHTLY] as const;
 export type Check = (typeof CHECKS)[number];
 
 const ALL: readonly Check[] = CHECKS;
@@ -73,7 +73,7 @@ function builtFrom(app: string, folders: ReadonlyMap<string, string>): Set<strin
 
 let users: Map<string, Check[]> | undefined;
 
-/** The checks on main that build something from a package, read from the package.json files. */
+/** The nightly checks that build something from a package, read from the package.json files. */
 function usersOf(folder: string): readonly Check[] {
   if (!users) {
     const names = readdirSync(`${ROOT}packages`, { withFileTypes: true })
@@ -97,7 +97,7 @@ function usersOf(folder: string): readonly Check[] {
 
 /**
  * Smoke is asked for by what meets the real core, not by all it bundles: a file that holds the
- * core's client. The rest of the interface is drawn and pressed against the mock, on main.
+ * core's client. The rest of the interface is drawn and pressed against the mock, at night.
  */
 function asksTheCore(path: string): readonly Check[] {
   let text = "";
@@ -136,8 +136,10 @@ const RULES: readonly Rule[] = [
   ],
   [/^scripts\/notices\//, NONE],
 
-  // What every check runs through, this map and its jobs among it.
-  [/^(justfile|Brewfile)$|^\.github\/|^scripts\/(checks|checks-github|main-checks)\.ts$/, ALL],
+  // What every check runs through. Not this map: it says which checks run, never how one ends.
+  [/^scripts\/(checks|checks-github|main-checks)\.ts$/, NONE],
+  [/^(justfile|Brewfile)$/, ALL],
+  [/^\.github\//, ["smoke"]], // one job that starts and passes shows that the jobs still work
   // What every bundle is built with. The app's runs under its own content policy, which only smoke sees.
   [/^(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|\.nvmrc)$/, BUNDLED],
   [/^tsconfig(\.base)?\.json$|^scripts\/notices-modules-plugin\./, BUNDLED],
@@ -149,6 +151,7 @@ const RULES: readonly Rule[] = [
   [/^native\/Tests\/|^\.swift-format$/, ["swift"]],
   [/^native\/App\/scripts\/(pictures|update-test)\.sh$/, NONE],
   [/^native\/App\/scripts\/smoke-processes\.sh$/, ["swift", "smoke", "test-scripts"]],
+  [/^native\/App\/scripts\/smoke-debug\.sh$/, ["smoke"]],
   [/^native\/App\//, ["swift", "smoke"]], // tests read Info.plist and smoke.sh
   [/^THIRD-PARTY-NOTICES\.json$/, ["swift", "smoke"]], // About's list: read by a test, copied into the app
 
@@ -213,6 +216,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     ? inputsOf(check, paths)
     : mode === "all"
       ? CHECKS
-      : checksFor(paths, mode === "main" ? ON_MAIN : LANDING);
+      : checksFor(paths, mode === "main" ? NIGHTLY : LANDING);
   if (lines.length > 0) console.log(lines.join("\n"));
 }
