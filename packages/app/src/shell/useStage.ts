@@ -98,7 +98,7 @@ export function useStage(o: {
   files: FileCheck["files"];
   announce(text: string): void;
 }): Stage {
-  const { client, store, grid, way, mediaOf, size, files, announce } = o;
+  const { client, store, grid, mediaOf, size, files, announce } = o;
   const morph = useRef<FocusMorphHandle<ItemID>>(null);
   const controls = useRef<FocusStageHandle>(null);
   const [id, setId] = useState<ItemID | null>(null);
@@ -113,6 +113,10 @@ export function useStage(o: {
   // double-clicked as it arrives, an open in the first moment after launch): the stage waits for
   // them, so it is never empty. A later open or step, or a close, replaces the wait.
   const waiting = useRef<ItemID | null>(null);
+  // The way as it is once a record has come: a feature sets its own way and opens on its first save
+  // in one go, before that way has been rendered.
+  const way = useRef(o.way);
+  way.current = o.way;
 
   const take = useCallback((of: ItemID, next: Item | null) => {
     if (showing.current === of) setItem(next);
@@ -166,7 +170,7 @@ export function useStage(o: {
         ([got]) => {
           if (waiting.current !== next) return;
           waiting.current = null;
-          if (!got || (!known && !way.has(next))) return;
+          if (!got || (!known && !way.current.has(next))) return;
           // A step whose stage closed meanwhile goes nowhere.
           if (how === "go" && !showing.current) return;
           showNow(next, how, got);
@@ -176,7 +180,7 @@ export function useStage(o: {
         },
       );
     },
-    [client, grid, way, showNow],
+    [client, grid, showNow],
   );
 
   const open = useCallback(
@@ -191,10 +195,10 @@ export function useStage(o: {
     (dir: StageStep) => {
       // From the save a step still waits for, so a held key walks on while records arrive.
       const from = showing.current && (waiting.current ?? showing.current);
-      const next = from && way.step(from, dir);
+      const next = from && way.current.step(from, dir);
       if (next) showWhenReady(next, "go");
     },
-    [way, showWhenReady],
+    [showWhenReady],
   );
   const close = useCallback(() => {
     waiting.current = null;
