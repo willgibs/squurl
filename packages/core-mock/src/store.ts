@@ -14,6 +14,7 @@ import type {
   TagID,
   TagOrigin,
 } from "@squurl/api/types";
+import type { BoardNodeRow, BoardRow } from "./board-rows.ts";
 import type { Ingest } from "./media.ts";
 
 export interface ItemRow {
@@ -104,6 +105,8 @@ export interface Rows {
   tag: TagRow;
   item_tag: ItemTagRow;
   external_ref: ExternalRefRow;
+  board: BoardRow;
+  board_node: BoardNodeRow;
 }
 export type Entity = keyof Rows & ChangeEntity;
 type AnyRow = Rows[Entity];
@@ -149,8 +152,10 @@ export interface ActivityRow {
   undoneBy?: ActivityID;
   /** How many items it deleted forever. */
   deleted?: number;
+  /** How many boards it deleted forever. */
+  deletedBoards?: number;
   /** Why history.undo refuses it; its journal (`ops`) is empty then. */
-  cannotUndo?: "deleted_forever" | "needs_deleted_item";
+  cannotUndo?: "deleted_forever" | "needs_deleted_item" | "needs_deleted_board";
 }
 
 /** Thrown inside a transaction to roll it back and answer with an error. */
@@ -264,6 +269,8 @@ export class Tables {
   readonly tag = new Map<string, TagRow>();
   readonly item_tag = new LinkMap<ItemTagRow>((t) => t.tagId);
   readonly external_ref = new Map<string, ExternalRefRow>();
+  readonly board = new Map<string, BoardRow>();
+  readonly board_node = new Map<string, BoardNodeRow>();
   readonly feed: FeedRow[] = [];
   readonly activities: ActivityRow[] = [];
   seq = 0;
@@ -329,7 +336,7 @@ export class Tx {
 }
 
 /** Bookkeeping fields: never a reason to refuse an undo (as the store's volatile columns). */
-const VOLATILE = new Set(["rev", "updatedAt"]);
+const VOLATILE = new Set(["rev", "updatedAt", "stamp"]);
 
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 

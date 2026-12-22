@@ -24,6 +24,7 @@ import type {
 } from "@squurl/api/types";
 import type { CoreHandler } from "@squurl/core-client";
 import { MockAnalysis } from "./analysis.ts";
+import { boardEvents, deleteBoardRows } from "./board-rows.ts";
 import { type GivenLibrary, seedGiven, seedLibrary } from "./fixtures.ts";
 import { type Handlers, handlers } from "./handlers.ts";
 import { rng, UlidFactory } from "./ids.ts";
@@ -137,6 +138,8 @@ const READS: Partial<Record<string, (result: never) => number>> = {
   "items.imageText": (r: ResultOf<"items.imageText">) => r.texts.length,
   "items.matches": (r: ResultOf<"items.matches">) => r.matches.length,
   "items.similar": (r: ResultOf<"items.similar">) => r.rows.length,
+  "boards.get": (r: ResultOf<"boards.get">) => r.items.length,
+  "boards.picture": () => 0,
   "sync.changes": (r: ResultOf<"sync.changes">) =>
     new Set(r.changes.filter((c) => c.entity === "item").map((c) => c.key)).size,
 };
@@ -276,7 +279,27 @@ export class MockLibrary {
       );
       if (activityId) sealDeletion(this, activityId, ids.length);
     }
+    const old = [...this.tables.board.values()].filter(
+      (b) => b.trashedAt !== undefined && b.trashedAt <= trashCutoff(now),
+    );
+    if (old.length > 0) {
+      const { activityId } = this.write(
+        this.appClient(),
+        "trash.expire",
+        this.makeId<BatchID>("bat"),
+        sentence.deletedBoards("trash.expire", old.length),
+        (tx) => {
+          for (const b of old) deleteBoardRows(this, tx, b.id);
+        },
+      );
+      if (activityId) this.sealBoards(activityId, old.length);
+    }
     this.feedFloor = Math.max(this.feedFloor, pruneActivity(this, now));
+  }
+
+  /** After boards were deleted forever: see `sealDeletion`. */
+  sealBoards(activityId: ActivityID, deleted: number): void {
+    sealDeletion(this, activityId, deleted, "boards");
   }
 
   /** The daily check: runs `expire` once a day of mock clock has passed since the last run. */
@@ -714,6 +737,10 @@ export class MockLibrary {
       clientId: activity.clientId,
       activityId: activity.id,
     });
+    const who = { clientId: activity.clientId, activityId: activity.id };
+    for (const event of boardEvents(this, activity.ops, who, this.iso(activity.at))) {
+      this.emit(event);
+    }
   }
 
   iso(ms: number): string {

@@ -27,6 +27,8 @@ import type {
   UpsertOutcome,
 } from "@squurl/api/types";
 import { paletteDistance } from "./analysis.ts";
+import { emptyPlaces, placesOf, releaseHeld, settleBoards, settlePlaces } from "./board-rows.ts";
+import { boardHandlers } from "./boards.ts";
 import { colorMatch, libraryColors } from "./color.ts";
 import { fakeFetch } from "./fetch.ts";
 import { base64Bytes, contentHash, textBytes } from "./ids.ts";
@@ -48,26 +50,8 @@ import {
 import { firstMatch, queryWords, snippet, textMatches } from "./text-search.ts";
 import { deleteItemRows, sealDeletion, sortIds, trashedIds } from "./trash.ts";
 
-/**
- * Commands of the contract the mock does not answer yet: UNKNOWN_COMMAND. The same names stand under
- * `mock` in packages/api/conformance/not-yet.json, which keeps their scenarios waiting; a name
- * leaves both when its handler arrives (the types and the conformance test see to it).
- */
-type NotYet =
-  | "boards.list"
-  | "boards.get"
-  | "boards.create"
-  | "boards.update"
-  | "boards.trash"
-  | "boards.restore"
-  | "boards.deleteForever"
-  | "boards.applyOps"
-  | "boards.addItems"
-  | "boards.arrange"
-  | "boards.picture";
-
 export type Handlers = {
-  [K in Exclude<CommandName, NotYet>]: (ctx: Context, params: ParamsOf<K>) => ResultOf<K>;
+  [K in CommandName]: (ctx: Context, params: ParamsOf<K>) => ResultOf<K>;
 };
 
 const DEFAULT_PAGE = 2000;
@@ -759,6 +743,8 @@ function dependentsOf(lib: MockLibrary, target: ActivityRow): { entity: Entity; 
       for (const [k] of lib.tables.collection_item.forOwner(id)) add("collection_item", k);
     } else if (op.entity === "tag") {
       for (const [k] of lib.tables.item_tag.forOwner(id)) add("item_tag", k);
+    } else if (op.entity === "board") {
+      for (const n of lib.tables.board_node.values()) if (n.boardId === id) add("board_node", n.id);
     }
   }
   return out;
@@ -834,7 +820,7 @@ function historyUndo(ctx: Context, p: ParamsOf<"history.undo">): ResultOf<"histo
       "CONFLICT",
       blocked.cannotUndo === "deleted_forever"
         ? `${blocked.id} deleted items forever; it cannot be undone`
-        : `${blocked.id} changed an item that has since been deleted forever`,
+        : `${blocked.id} changed ${blocked.cannotUndo === "needs_deleted_board" ? "a board" : "an item"} that has since been deleted forever`,
       { reason: blocked.cannotUndo, activityId: blocked.id },
     );
   }
@@ -864,7 +850,13 @@ function historyUndo(ctx: Context, p: ParamsOf<"history.undo">): ResultOf<"histo
       );
     }
     const dependents = dependentsOf(lib, target);
-    const foreign = dependents.filter((d) => {
+    // An item that goes takes nothing off a board, but it empties its places: that too is not
+    // done over another client's work.
+    const removedItems = target.ops.filter((op) => op.entity === "item" && !op.before && op.after);
+    const places = removedItems
+      .flatMap((op) => placesOf(lib, op.key))
+      .map((key) => ({ entity: "board_node" as const, key }));
+    const foreign = [...dependents, ...places].filter((d) => {
       const by = creatorOf(lib, d.entity, d.key);
       return by && by.clientId !== target.clientId && by.batchId !== target.batchId;
     });
@@ -882,7 +874,24 @@ function historyUndo(ctx: Context, p: ParamsOf<"history.undo">): ResultOf<"histo
     const from = tx.ops.length;
     // The cascade: rows that hang off what the undo removes go first, in the same activity.
     for (const d of dependents) tx.delete(d.entity, d.key);
+    // Its places empty. That is the core's doing, so the boards' rev rises and their date stays.
+    const emptied = tx.ops.length;
+    for (const op of removedItems) emptyPlaces(lib, tx, op.key as ItemID);
+    settleBoards(tx, tx.ops.slice(emptied), false);
+    const undoing = tx.ops.length;
+    // What a frame held stays on the board when the undo takes the frame.
+    for (const op of target.ops) {
+      if (op.entity === "board_node" && !op.before && op.after) releaseHeld(lib, tx, op.key);
+    }
     applyInverse(tx, target);
+    if (!settlePlaces(tx, tx.ops.slice(undoing))) {
+      tx.rollback();
+      throw new MockError("CONFLICT", `the item ${target.id} would put back is gone`, {
+        reason: "changed_since",
+        activityId: target.id,
+      });
+    }
+    settleBoards(tx, tx.ops.slice(undoing));
     ranges.push({ target, from, to: tx.ops.length });
   }
   if (tx.ops.length > 0) {
@@ -1525,12 +1534,14 @@ export const handlers: Handlers = {
         ...(a.undoesSummary ? { undoesSummary: a.undoesSummary } : {}),
         ...undoneBy(a),
         ...(a.deleted !== undefined ? { deleted: a.deleted } : {}),
+        ...(a.deletedBoards !== undefined ? { deletedBoards: a.deletedBoards } : {}),
         ...(a.cannotUndo ? { cannotUndo: a.cannotUndo } : {}),
       })),
       hasMore: rows.length > limit,
     };
   },
 
+  ...boardHandlers,
   "history.undo": historyUndo,
   "sync.changes": syncChanges,
   "sync.upsert": syncUpsert,

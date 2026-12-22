@@ -74,6 +74,24 @@ export const sentence = {
   renamedTag: (from: string, to: string): string => `Renamed tag ${name(from)} to ${name(to)}`,
   editedTag: (tag: string): string => `Edited tag ${name(tag)}`,
   deletedTag: (tag: string): string => `Deleted tag ${name(tag)}`,
+  createdBoard: (board: string, n: number): string =>
+    `Created board ${name(board)}${n > 0 ? ` with ${items(n)}` : ""}`,
+  renamedBoard: (from: string, to: string): string => `Renamed board ${name(from)} to ${name(to)}`,
+  editedBoard: (board: string): string => `Edited board ${name(board)}`,
+  addedToBoard: (n: number, board: string): string => `Added ${items(n)} to board ${name(board)}`,
+  arrangedBoard: (board: string): string => `Arranged board ${name(board)}`,
+  trashedBoards: (b: readonly { name: string }[]): string =>
+    b.length === 1 && b[0]
+      ? `Moved board ${name(b[0].name)} to Trash`
+      : `Moved ${b.length} boards to Trash`,
+  restoredBoards: (b: readonly { name: string }[]): string =>
+    b.length === 1 && b[0] ? `Restored board ${name(b[0].name)}` : `Restored ${b.length} boards`,
+  deletedBoards: (command: string, n: number): string => {
+    const boards = `${n} board${n === 1 ? "" : "s"}`;
+    return command === "trash.expire"
+      ? `Deleted ${boards} that ${n === 1 ? "was" : "were"} in the Trash for ${TRASH_DAYS_BEFORE_DELETION} days`
+      : `Deleted ${boards} forever`;
+  },
   /** An undo: none when the undone activity has no sentence (one written before 0.10.0). */
   undid: (undone: string | undefined): string | undefined =>
     undone === undefined ? undefined : cutUnits(`Undid: ${undone}`, SUMMARY_MAX),
@@ -89,6 +107,10 @@ export const sentence = {
         return `Looked for similar pictures${times}`;
       case "sync.changes":
         return `Read changes to the library${times}`;
+      case "boards.get":
+        return read.calls === 1 ? "Read a board" : `Read boards ${read.calls} times`;
+      case "boards.picture":
+        return read.calls === 1 ? "Looked at a board" : `Looked at boards ${read.calls} times`;
       case "items.get":
         return `Read ${items(read.items)}`;
       case "items.media":
@@ -135,11 +157,18 @@ export function touchedBy(ops: readonly RowOp[]): ActivityTouched {
   const itemIds = touchedItemIds(ops);
   const collectionIds = new Set<string>();
   const tagIds = new Set<string>();
+  const boardIds = new Set<string>();
   for (const op of ops) {
     const row = (op.after ?? op.before) as unknown as Record<string, string>;
     switch (op.entity) {
       case "collection":
         collectionIds.add(row.id as string);
+        break;
+      case "board":
+        boardIds.add(row.id as string);
+        break;
+      case "board_node":
+        boardIds.add(row.boardId as string);
         break;
       case "tag":
         tagIds.add(row.id as string);
@@ -157,6 +186,9 @@ export function touchedBy(ops: readonly RowOp[]): ActivityTouched {
     items: itemIds.size,
     collectionIds: list(collectionIds) as ActivityTouched["collectionIds"],
     tagIds: list(tagIds) as ActivityTouched["tagIds"],
-    truncated: collectionIds.size > TOUCHED_IDS_MAX || tagIds.size > TOUCHED_IDS_MAX,
+    ...(boardIds.size > 0
+      ? { boardIds: list(boardIds) as NonNullable<ActivityTouched["boardIds"]> }
+      : {}),
+    truncated: [collectionIds, tagIds, boardIds].some((s) => s.size > TOUCHED_IDS_MAX),
   };
 }
