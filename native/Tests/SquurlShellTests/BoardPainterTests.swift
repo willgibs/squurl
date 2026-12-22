@@ -101,6 +101,49 @@ import WebKit
         }
     }
 
+    /// Many things are painted in bands. Nobody can tell: words, shadows and slopes that lie across
+    /// them come out as they do in one.
+    @Test(arguments: [1.0, 2.0, 3.0]) func aPictureInBandsIsTheSamePicture(_ density: Double)
+        async throws
+    {
+        let page = try Page(
+            """
+            document.body.innerHTML = `<div style="width:700px;height:901px;position:relative;\
+            overflow:hidden;background:linear-gradient(33deg,#fc8,#248)">` +
+              Array.from({ length: 90 }, (_, i) => `<p style="position:absolute;margin:0;\
+              left:${(i * 37) % 600}px;top:${i * 10.3}px;font:17px serif;color:#fff;border-radius:9px;\
+              box-shadow:0 6px 20px rgba(0,0,0,.4)">Words ${i}, on a slope</p>`).join("") + `</div>`;
+            const [w, h] = [700 * \(density), 901 * \(density)];
+            const page = (n) => Math.ceil(n / \(density) / 2 + 1) * 2;
+            return JSON.stringify({ page: { w: page(w), h: page(h) }, density: \(density),
+              ratio: devicePixelRatio, width: w, height: h, scale: \(density) });
+            """)
+        defer { page.remove() }
+        let node = try JSONDecoder().decode(
+            API.BoardNode.self,
+            from: Data(
+                ##"{"id":"nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4F","x":0,"y":0,"w":10,"h":10,"z":1,"color":{"color":"#112233"}}"##
+                    .utf8))
+        var pictures: [Pixels] = []
+        for things in [1, 1200, 9000] {
+            let sheet = BoardSheet(
+                nodes: Array(repeating: node, count: things), items: [], records: [])
+            _ = try await page.painter().draw(sheet, to: page.file, person: true)
+            pictures.append(try Pixels(page.file))
+        }
+        #expect(pictures[0].height == Int(901 * density))
+        for other in pictures.dropFirst() {
+            let far = zip(pictures[0].bytes, other.bytes).map { abs(Int($0) - Int($1)) }
+            let row = pictures[0].width * 4
+            print(
+                "BANDS", density, "max", far.max() ?? 0, "differ", far.count { $0 != 0 }, "of",
+                far.count, "over 2:", far.count { $0 > 2 }, "rows",
+                Set(far.enumerated().filter { $0.element > 2 }.map { $0.offset / row }).sorted()
+                    .prefix(12))
+            #expect((far.max() ?? 0) <= 2)
+        }
+    }
+
     @Test func onlyAPictureWithoutABackgroundCanBeSeenThrough() async throws {
         let page = try Page(Self.red(60, 40, density: 1))
         defer { page.remove() }

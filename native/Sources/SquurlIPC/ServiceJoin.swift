@@ -463,9 +463,8 @@ final class JoinedSession: SocketSession, SocketEventHold {
             service.extensionSaved(in: browser)
         }
         let command = header.command
-        let answer = await Asking.$stillAllowed.withValue({ [weak self] in
-            self?.mayAnswer(command) ?? false
-        }) { await core.handle(line) }
+        let allowed: @Sendable () -> Bool = { [weak self] in self?.mayAnswer(command) ?? false }
+        let answer = await Asking.$stillAllowed.withValue(allowed) { await core.handle(line) }
         // What was changed is said whatever came after; what was read is not given to someone who
         // was stopped, or lost the leave for it, while it was made ready.
         if let command, Self.writes.contains(command) { return answer }

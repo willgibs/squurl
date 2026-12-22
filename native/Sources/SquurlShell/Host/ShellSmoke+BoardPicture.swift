@@ -2,6 +2,7 @@ import AppKit
 import ImageIO
 import SquurlCore
 import SquurlModels
+import Synchronization
 
 /// A board's picture in the real app: the bundled interface lays it out in a web view of no window,
 /// with the library's own files, while the main window is closed. The painter's own tests have a page
@@ -139,7 +140,16 @@ extension ShellSmoke {
     private static func sample(_ library: LibraryHost, _ params: API.BoardsPictureParams)
         async throws -> Sample
     {
-        let (drawn, file) = try await library.core.pictureForApp(params)
+        let made = Mutex<Result<(drawn: DrawnBoard, file: URL), any Error>?>(nil)
+        _ = await endsWithin(.seconds(onePictureSeconds)) {
+            do {
+                let picture = try await library.core.pictureForApp(params)
+                made.withLock { $0 = .success(picture) }
+            } catch { made.withLock { $0 = .failure(error) } }
+        }
+        guard let (drawn, file) = try made.withLock({ $0 })?.get() else {
+            throw BoardArtistError.tookTooLong
+        }
         defer { try? FileManager.default.removeItem(at: file) }
         guard let source = CGImageSourceCreateWithURL(file as CFURL, nil),
             let image = CGImageSourceCreateImageAtIndex(source, 0, nil),

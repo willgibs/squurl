@@ -15,8 +15,10 @@ import WebKit
 /// library's media, nothing else (`apps/mac-ui/src/picture.ts`).
 @MainActor
 public final class BoardPainter: BoardArtist {
-    /// The longest one picture may take, from its turn on.
+    /// The longest one picture may take, from its turn on: a program stops listening at some time,
+    /// and a person sees that it is being made and can close the panel.
     nonisolated public static let limit: Duration = .seconds(30)
+    nonisolated public static let personLimit: Duration = .seconds(120)
     /// How many of a program's may wait for their turn. With the limit it bounds how long the last
     /// one waits, below the time after which its program stops listening (`SocketCoreLink`).
     nonisolated static let mostWaiting = 2
@@ -26,11 +28,13 @@ public final class BoardPainter: BoardArtist {
     private let interfaceRoot: URL
     private let startURL: URL
     private let resolver: any MediaResolver
-    private let limit: Duration
+    private let limit: Duration?
     /// Compresses the picture into its file, which takes seconds for a large one: never on the
     /// app's own thread. A slow one in a test.
     var write: @Sendable (CGImage, URL) -> Bool = Easel.write
     private var drawing = false
+    /// The board that is being drawn, or that is given up and not at rest yet.
+    private(set) var easel: Easel?
     private var waiting: [Waiting] = []
 
     private struct Waiting {
@@ -41,7 +45,7 @@ public final class BoardPainter: BoardArtist {
 
     public init(
         interfaceRoot: URL, startURL: URL = ShellScheme.indexURL, resolver: any MediaResolver,
-        limit: Duration = BoardPainter.limit
+        limit: Duration? = nil
     ) {
         self.interfaceRoot = interfaceRoot
         self.startURL = startURL
@@ -57,12 +61,11 @@ public final class BoardPainter: BoardArtist {
         defer { ProcessInfo.processInfo.endActivity(activity) }
         let easel = Easel(interfaceRoot: interfaceRoot, startURL: startURL, resolver: resolver)
         easel.write = write
-        defer {
-            easel.close()
-            leave(easel, file)
-        }
-        let clock = Task { [limit] in
-            try await Task.sleep(for: limit)
+        self.easel = easel
+        defer { leave(easel, file) }
+        let most = limit ?? (person ? Self.personLimit : Self.limit)
+        let clock = Task {
+            try await Task.sleep(for: most)
             easel.fail(.tookTooLong)
         }
         defer { clock.cancel() }
@@ -101,12 +104,20 @@ public final class BoardPainter: BoardArtist {
         waiting.remove(at: place).turn.resume(throwing: CancellationError())
     }
 
-    /// Its turn is over once nothing of it runs any more: a picture given up while it was compressed
-    /// cannot be stopped there, and its file goes when it is done.
+    /// Its turn is over once nothing of it runs any more. A picture that is given up cannot be
+    /// stopped while a part of it is painted or while it is compressed: its web view is kept that
+    /// long, since WebKit ends the app when a page's process ends that has a snapshot to answer and
+    /// no view, and its file goes after that.
     private func leave(_ easel: Easel, _ file: URL) {
-        guard let writing = easel.writing else { return passTurn() }
+        guard easel.isBusy else {
+            easel.close()
+            self.easel = nil
+            return passTurn()
+        }
         Task {
-            _ = await writing.value
+            await easel.rest()
+            easel.close()
+            self.easel = nil
             try? FileManager.default.removeItem(at: file)
             passTurn()
         }
@@ -124,7 +135,10 @@ final class Easel: NSObject, WKNavigationDelegate {
     let webView: WKWebView
     var write: @Sendable (CGImage, URL) -> Bool = Easel.write
     /// The picture on its way into its file; nil before and after.
-    private(set) var writing: Task<Bool, Never>?
+    private var writing: Task<Bool, Never>?
+    /// WebKit has yet to answer for a snapshot.
+    private var snapping = false
+    private var atRest: [CheckedContinuation<Void, Never>] = []
     private let startURL: URL
     /// Set once nothing more is to come: whoever waits is told, and so is whoever asks later.
     private var failure: BoardArtistError?
@@ -189,30 +203,19 @@ final class Easel: NSObject, WKNavigationDelegate {
             throw BoardArtistError.failed("there was nothing to draw")
         }
         webView.setFrameSize(NSSize(width: laid.page.w, height: laid.page.h))
-        let config = WKSnapshotConfiguration()
-        config.afterScreenUpdates = false
-        config.rect = NSRect(x: 0, y: 0, width: laid.page.w, height: laid.page.h)
-        // Counted in points, of which the web view thinks each has as many pixels as on the screen.
-        config.snapshotWidth = NSNumber(value: laid.page.w * laid.density / laid.ratio)
-        let image: CGImage = try await once { done in
-            self.webView.takeSnapshot(with: config) { picture, error in
-                if let image = picture?.cgImage(forProposedRect: nil, context: nil, hints: nil) {
-                    done(.success(image))
-                } else {
-                    done(.failure(.failed(error?.localizedDescription ?? "no picture")))
-                }
-            }
+        let bands = Self.bands(of: laid, things: sheet.nodes.count)
+        let paper = Paper(width: laid.width, height: laid.height)
+        for band in bands {
+            let image = try await snapshot(band, of: laid)
+            guard image.width >= laid.width,
+                await paper.lay(image, from: Int(band.lowerBound * laid.density))
+            else { throw BoardArtistError.failed("drawn at \(image.width) by \(image.height)") }
         }
-        guard image.width >= laid.width, image.height >= laid.height else {
-            throw BoardArtistError.failed("drawn at \(image.width) by \(image.height)")
-        }
-        // The page is a little larger than the picture, so that its last pixels are whole ones.
-        let box = CGRect(x: 0, y: 0, width: laid.width, height: laid.height)
         let opaque = sheet.background != .none
         let written: Bool = try await once { done in
             let task = Task.detached(priority: .userInitiated) { [write] in
-                guard let cut = image.cropping(to: box) else { return false }
-                return write(opaque ? Self.withoutAlpha(cut) : cut, file)
+                guard let whole = await paper.picture() else { return false }
+                return write(opaque ? Self.withoutAlpha(whole) : whole, file)
             }
             self.writing = task
             Task { done(.success(await task.value)) }
@@ -220,6 +223,62 @@ final class Easel: NSObject, WKNavigationDelegate {
         writing = nil
         guard written else { throw BoardArtistError.failed("the file could not be written") }
         return DrawnBoard(width: laid.width, height: laid.height, scale: laid.scale)
+    }
+
+    /// The parts of the page that are painted one after the other, in its own px. A snapshot cannot be
+    /// stopped, and thousands of words take WebKit ten seconds in one: in parts, a picture that is
+    /// given up ends soon. Only where a part ends on a whole pixel.
+    private static func bands(of laid: Laid, things: Int) -> [Range<Double>] {
+        let most = laid.density.rounded() == laid.density ? min(16, things / 300 + 1) : 1
+        let high = max(64, (laid.page.h / Double(most)).rounded(.up))
+        return stride(from: 0, to: laid.page.h, by: high).map {
+            $0..<min($0 + high, laid.page.h)
+        }
+    }
+
+    private func snapshot(_ band: Range<Double>, of laid: Laid) async throws -> CGImage {
+        let config = WKSnapshotConfiguration()
+        config.afterScreenUpdates = false
+        config.rect = NSRect(
+            x: 0, y: band.lowerBound, width: laid.page.w,
+            height: band.upperBound - band.lowerBound)
+        // Counted in points, of which the web view thinks each has as many pixels as on the screen.
+        config.snapshotWidth = NSNumber(value: laid.page.w * laid.density / laid.ratio)
+        return try await once { done in
+            self.snapping = true
+            self.webView.takeSnapshot(with: config) { picture, error in
+                self.snapping = false
+                self.tellRest()
+                if let image = picture?.cgImage(forProposedRect: nil, context: nil, hints: nil) {
+                    done(.success(image))
+                } else {
+                    done(.failure(.failed(error?.localizedDescription ?? "no picture")))
+                }
+            }
+        }
+    }
+
+    // MARK: Coming to rest
+
+    /// Something of this picture still runs that cannot be stopped.
+    var isBusy: Bool { snapping || writing != nil }
+
+    /// Waits until nothing does; for a page that never answers, no longer than `restLimit`.
+    func rest() async {
+        _ = await writing?.value
+        guard snapping else { return }
+        let clock = Task {
+            try await Task.sleep(for: Self.restLimit)
+            tellRest()
+        }
+        await withCheckedContinuation { atRest.append($0) }
+        clock.cancel()
+    }
+    private static let restLimit: Duration = .seconds(120)
+
+    private func tellRest() {
+        for waiting in atRest { waiting.resume() }
+        atRest = []
     }
 
     /// WebKit says that a page has loaded while its module script is still to run.
@@ -273,7 +332,14 @@ final class Easel: NSObject, WKNavigationDelegate {
                 file as CFURL, UTType.png.identifier as CFString, 1, nil)
         else { return false }
         CGImageDestinationAddImage(out, image, nil)
-        return CGImageDestinationFinalize(out)
+        if CGImageDestinationFinalize(out) { return true }
+        // It writes into a hidden file beside this one, and leaves it there when the disk is full.
+        let folder = file.deletingLastPathComponent()
+        let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path)
+        for name in names ?? [] where name.contains(file.lastPathComponent) {
+            try? FileManager.default.removeItem(at: folder.appending(path: name))
+        }
+        return false
     }
 
     /// Waits for `start` to call back, and no longer than until `fail`. A web view whose process has
@@ -326,5 +392,43 @@ final class Easel: NSObject, WKNavigationDelegate {
             url.port == startURL.port
         else { return .cancel }
         return .allow
+    }
+}
+
+/// The picture as its parts come in, off the app's own thread.
+private actor Paper {
+    private let width: Int
+    private let height: Int
+    private var context: CGContext?
+
+    init(width: Int, height: Int) {
+        self.width = width
+        self.height = height
+    }
+
+    /// Lays a part of the page where it belongs, from the `top`th row of pixels on. The page is a
+    /// little larger than the picture, so that its last pixels are whole ones: what is over is cut.
+    func lay(_ part: CGImage, from top: Int) -> Bool {
+        if context == nil {
+            context = CGContext(
+                data: nil, width: width, height: height, bitsPerComponent: 8,
+                bytesPerRow: width * 4,
+                space: part.colorSpace ?? CGColorSpace(name: CGColorSpace.sRGB)!,
+                bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue
+                    | CGBitmapInfo.byteOrder32Little.rawValue)
+            context?.interpolationQuality = .none
+            context?.setBlendMode(.copy)
+        }
+        guard let context else { return false }
+        context.draw(
+            part,
+            in: CGRect(
+                x: 0, y: height - top - part.height, width: part.width, height: part.height))
+        return true
+    }
+
+    func picture() -> CGImage? {
+        defer { context = nil }
+        return context?.makeImage()
     }
 }

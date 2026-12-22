@@ -97,8 +97,9 @@ public enum ShellSmoke {
     nonisolated public static let worstCaseSeconds =
         3 * ceilingMilliseconds / 1000 + ingestSeconds
         + 2 * ceilingMilliseconds / 1000 + boardPictureSeconds + ServiceSmoke.worstCaseSeconds
-    /// Three of them, each given up after its limit.
-    nonisolated static let boardPictureSeconds = 3 * Int(BoardPainter.limit.components.seconds)
+    /// Three of them, each waited for this long.
+    nonisolated static let boardPictureSeconds = 3 * onePictureSeconds
+    nonisolated static let onePictureSeconds = 30
     /// The app's watchdog: every wait at its limit plus room for the work between them. smoke.sh's
     /// outer kill is longer still (a test holds the two apart).
     nonisolated public static let watchdogSeconds = worstCaseSeconds + 120

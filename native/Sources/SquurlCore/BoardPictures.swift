@@ -214,7 +214,7 @@ extension Core {
 
 extension Core {
     /// Does `work`, and gives it up once whoever asked for it may no longer be answered: paused or
-    /// refused in the middle, or gone. Drawing takes up to half a minute, and longer in line.
+    /// refused in the middle. Drawing takes up to half a minute, and longer in line.
     private func whileAllowed<T: Sendable>(_ work: @escaping @Sendable () async throws -> T)
         async throws -> T
     {

@@ -9,6 +9,8 @@
 - `takeSnapshot` with `afterScreenUpdates = false` works in a never-shown window: page pixels can be probed without the screen.
 - A web view in no window is put to sleep and a call into its page never answers, unless `preferences.inactiveSchedulingPolicy` is `.none`. Then it loads, lays out and is drawn by `takeSnapshot`, also while the displays sleep; it still gets no `requestAnimationFrame`, no `ResizeObserver` and no transition.
 - `WKSnapshotConfiguration.snapshotWidth` is in points: the image has as many pixels to a point as the screen, and an odd size loses its last row. Divide by the page's `devicePixelRatio`, ask for a little more than is wanted and cut it.
+- Never let go of a `WKWebView` that owes an answer to `takeSnapshot`. Closed and released, it goes on painting for a minute, and if its web process ends meanwhile the app crashes in `WebPageProxy::resetStateAfterProcessTermination`. Keep the view until the callback has come; a snapshot in bands comes back sooner.
+- `CGImageDestinationFinalize` writes into a hidden file beside the target and leaves it there when the disk is full.
 - `didFinish` can come before the page's module script has run: wait for the page's own `load`, inside the call.
 - The interface's styles say some things only under `.sq-shell` (the white of a card of words, its inset). What draws a board outside the shell needs `.sq-still`, and `still.test.ts` holds the two together.
 - WKURLSchemeHandler: never call `didReceive`/`didFinish` after `stop` (crash); key live tasks by a counter, not `ObjectIdentifier`. Media error responses need the CORS headers too, or `fetch` sees "Load failed".
