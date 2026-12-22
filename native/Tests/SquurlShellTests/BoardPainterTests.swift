@@ -2,6 +2,7 @@ import Foundation
 import ImageIO
 import SquurlCore
 import SquurlModels
+import Synchronization
 import Testing
 import WebKit
 
@@ -127,6 +128,33 @@ import WebKit
         await #expect(throws: BoardArtistError.tookTooLong) {
             try await painter.draw(sheet(), to: page.file, person: false)
         }
+        #expect(!FileManager.default.fileExists(atPath: page.file.path))
+    }
+
+    /// Compressing a large picture takes seconds. The app goes on meanwhile, whoever gave the picture
+    /// up hears so at once, and the next board waits until the machine has done with it.
+    @Test func aPictureIsWrittenBesideTheAppAndLeavesNothingWhenGivenUp() async throws {
+        let page = try Page(Self.red(60, 40, density: 1))
+        defer { page.remove() }
+        let painter = page.painter(limit: .seconds(2))
+        let go = Mutex(false)
+        let onMain = Mutex<[Bool]>([])
+        painter.write = { image, file in
+            onMain.withLock { $0.append(Thread.isMainThread) }
+            while !go.withLock({ $0 }) { Thread.sleep(forTimeInterval: 0.005) }
+            return Easel.write(image, to: file)
+        }
+        await #expect(throws: BoardArtistError.tookTooLong) {
+            try await painter.draw(sheet(), to: page.file, person: false)
+        }
+        let second = page.folder.appending(path: "second.png")
+        let next = Task { try await painter.draw(sheet(), to: second, person: false) }
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(onMain.withLock { $0 } == [false])
+        go.withLock { $0 = true }
+        #expect(try await next.value.width == 60)
+        #expect(onMain.withLock { $0 } == [false, false])
+        #expect(FileManager.default.fileExists(atPath: second.path))
         #expect(!FileManager.default.fileExists(atPath: page.file.path))
     }
 

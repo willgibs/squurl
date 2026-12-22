@@ -187,14 +187,14 @@ import Testing
         let files = BoardPictureFiles(package: h.core.store.package, kept: .milliseconds(30))
         let file = try files.place()
         try Data("x".utf8).write(to: file)
-        files.keep(file)
+        #expect(files.keep(file))
         while FileManager.default.fileExists(atPath: file.path) {
             try await Task.sleep(for: .milliseconds(10))
         }
         let left = try files.place()
         try Data("x".utf8).write(to: left)
         // What a crash left is gone once the library opens again.
-        BoardPictureFiles(package: h.core.store.package).removeAll()
+        BoardPictureFiles(package: h.core.store.package).removeAll(closing: false)
         #expect(!FileManager.default.fileExists(atPath: left.path))
     }
 

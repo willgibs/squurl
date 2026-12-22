@@ -11,6 +11,22 @@ extension LibraryStore {
     /// A read joins a read of the same command younger than this, in milliseconds.
     static let readMergeMillis: Int64 = 60_000
 
+    /// Refuses a read that `recordRead` would refuse for its batch: asked first by one that is much
+    /// work.
+    public func checkReadBatch(_ context: MutationContext) async throws {
+        try await pool.read { db in try Self.checkBatch(db, context) }
+    }
+
+    private static func checkBatch(_ db: Database, _ context: MutationContext) throws {
+        if try Bool.fetchOne(
+            db,
+            sql: "SELECT EXISTS (SELECT 1 FROM activity WHERE batch_id = ? AND client_id != ?)",
+            arguments: [context.batch.rawValue, context.client.rawValue]) == true
+        {
+            throw StoreError.batchOfAnotherClient(context.batch.rawValue)
+        }
+    }
+
     /// Records a read: it joins the client's newest read of the same command, whatever its batch
     /// and whatever reads of other commands came after it, when that read is less than 60 seconds
     /// old and the client has recorded no change since (`calls` and `items` grow, `at` becomes
@@ -25,14 +41,7 @@ extension LibraryStore {
         let now = clock()
         do {
             return try await pool.write { db in
-                if try Bool.fetchOne(
-                    db,
-                    sql:
-                        "SELECT EXISTS (SELECT 1 FROM activity WHERE batch_id = ? AND client_id != ?)",
-                    arguments: [context.batch.rawValue, context.client.rawValue]) == true
-                {
-                    throw StoreError.batchOfAnotherClient(context.batch.rawValue)
-                }
+                try Self.checkBatch(db, context)
                 if let newest = try Row.fetchOne(
                     db,
                     sql: """

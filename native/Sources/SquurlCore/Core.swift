@@ -120,8 +120,8 @@ public final class Core: Sendable {
         // First, since the rest can fail: a library whose ingest did not start is copied too.
         startCopies()
         // Downloads left by a session that died are never used.
-        try? FileManager.default.removeItem(at: fetchDirectory)
-        pictures.removeAll()
+        store.package.removeTemporary("fetch")
+        pictures.removeAll(closing: false)
         try await ingest.start()
         analysis.start()
         originals.start(store.package.originalsURL) { [weak self] batch, root in
@@ -350,7 +350,7 @@ public final class Core: Sendable {
             return Array(subscribers.values)
         }
         for subscriber in all { subscriber.events.finish() }
-        pictures.removeAll()
+        pictures.removeAll(closing: true)
     }
 
     /// Ingest progress (metadata, derived files, colours) for the shell. On the wire it is

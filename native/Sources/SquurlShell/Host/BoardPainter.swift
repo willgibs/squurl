@@ -27,6 +27,9 @@ public final class BoardPainter: BoardArtist {
     private let startURL: URL
     private let resolver: any MediaResolver
     private let limit: Duration
+    /// Compresses the picture into its file, which takes seconds for a large one: never on the
+    /// app's own thread. A slow one in a test.
+    var write: @Sendable (CGImage, URL) -> Bool = Easel.write
     private var drawing = false
     private var waiting: [Waiting] = []
 
@@ -48,13 +51,16 @@ public final class BoardPainter: BoardArtist {
 
     public func draw(_ sheet: BoardSheet, to file: URL, person: Bool) async throws -> DrawnBoard {
         try await takeTurn(person: person)
-        defer { passTurn() }
         // Without a window the app may be put to nap, and this with it. The Mac may still sleep.
         let activity = ProcessInfo.processInfo.beginActivity(
             options: .userInitiatedAllowingIdleSystemSleep, reason: "Drawing a board")
         defer { ProcessInfo.processInfo.endActivity(activity) }
         let easel = Easel(interfaceRoot: interfaceRoot, startURL: startURL, resolver: resolver)
-        defer { easel.close() }
+        easel.write = write
+        defer {
+            easel.close()
+            leave(easel, file)
+        }
         let clock = Task { [limit] in
             try await Task.sleep(for: limit)
             easel.fail(.tookTooLong)
@@ -95,6 +101,17 @@ public final class BoardPainter: BoardArtist {
         waiting.remove(at: place).turn.resume(throwing: CancellationError())
     }
 
+    /// Its turn is over once nothing of it runs any more: a picture given up while it was compressed
+    /// cannot be stopped there, and its file goes when it is done.
+    private func leave(_ easel: Easel, _ file: URL) {
+        guard let writing = easel.writing else { return passTurn() }
+        Task {
+            _ = await writing.value
+            try? FileManager.default.removeItem(at: file)
+            passTurn()
+        }
+    }
+
     /// The next one's turn; `drawing` stays true from one to the next.
     private func passTurn() {
         if waiting.isEmpty { drawing = false } else { waiting.removeFirst().turn.resume() }
@@ -105,6 +122,9 @@ public final class BoardPainter: BoardArtist {
 @MainActor
 final class Easel: NSObject, WKNavigationDelegate {
     let webView: WKWebView
+    var write: @Sendable (CGImage, URL) -> Bool = Easel.write
+    /// The picture on its way into its file; nil before and after.
+    private(set) var writing: Task<Bool, Never>?
     private let startURL: URL
     /// Set once nothing more is to come: whoever waits is told, and so is whoever asks later.
     private var failure: BoardArtistError?
@@ -183,17 +203,22 @@ final class Easel: NSObject, WKNavigationDelegate {
                 }
             }
         }
-        // The page is a little larger than the picture, so that its last pixels are whole ones.
-        let box = CGRect(x: 0, y: 0, width: laid.width, height: laid.height)
-        guard image.width >= laid.width, image.height >= laid.height,
-            let cut = image.cropping(to: box)
-        else {
+        guard image.width >= laid.width, image.height >= laid.height else {
             throw BoardArtistError.failed("drawn at \(image.width) by \(image.height)")
         }
+        // The page is a little larger than the picture, so that its last pixels are whole ones.
+        let box = CGRect(x: 0, y: 0, width: laid.width, height: laid.height)
         let opaque = sheet.background != .none
-        guard Self.write(opaque ? Self.withoutAlpha(cut) : cut, to: file) else {
-            throw BoardArtistError.failed("the file could not be written")
+        let written: Bool = try await once { done in
+            let task = Task.detached(priority: .userInitiated) { [write] in
+                guard let cut = image.cropping(to: box) else { return false }
+                return write(opaque ? Self.withoutAlpha(cut) : cut, file)
+            }
+            self.writing = task
+            Task { done(.success(await task.value)) }
         }
+        writing = nil
+        guard written else { throw BoardArtistError.failed("the file could not be written") }
         return DrawnBoard(width: laid.width, height: laid.height, scale: laid.scale)
     }
 
@@ -225,7 +250,7 @@ final class Easel: NSObject, WKNavigationDelegate {
     }
 
     /// The same pixels, said to be opaque: a picture with a ground has nothing to see through.
-    static func withoutAlpha(_ image: CGImage) -> CGImage {
+    nonisolated static func withoutAlpha(_ image: CGImage) -> CGImage {
         guard let space = image.colorSpace, let data = image.dataProvider else { return image }
         let alpha: CGImageAlphaInfo
         switch image.alphaInfo {
@@ -242,7 +267,7 @@ final class Easel: NSObject, WKNavigationDelegate {
             intent: .defaultIntent) ?? image
     }
 
-    static func write(_ image: CGImage, to file: URL) -> Bool {
+    nonisolated static func write(_ image: CGImage, to file: URL) -> Bool {
         guard
             let out = CGImageDestinationCreateWithURL(
                 file as CFURL, UTType.png.identifier as CFString, 1, nil)

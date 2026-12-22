@@ -76,17 +76,22 @@ final class BoardPictureFiles: Sendable {
     static let most = 8
 
     let folder: URL
+    private let package: LibraryPackage
     private let kept: Duration
     /// What is there, the oldest first, each with the task that takes it away.
     private let there = Mutex<[(file: URL, end: Task<Void, Never>)]>([])
+    /// The library is closing: no new picture is begun, and none that is still drawn stays.
+    private let closed = Mutex(false)
 
     init(package: LibraryPackage, kept: Duration = BoardPictureFiles.kept) {
+        self.package = package
         folder = package.root.appending(path: "tmp/pictures", directoryHint: .isDirectory)
         self.kept = kept
     }
 
     /// A place for a new picture. The name is ours and no one can guess it.
     func place() throws -> URL {
+        if closed.withLock({ $0 }) { throw CancellationError() }
         // `tmp` itself may not be a link either: the picture has to lie in the package.
         for url in [folder.deletingLastPathComponent(), folder] {
             try Self.makePrivate(url)
@@ -110,8 +115,8 @@ final class BoardPictureFiles: Sendable {
         }
     }
 
-    /// Leaves the picture for its reader, for a while.
-    func keep(_ file: URL) {
+    /// Leaves the picture for its reader, for a while. False when the library has closed: it goes.
+    func keep(_ file: URL) -> Bool {
         let end = Task { [weak self, kept] in
             try? await Task.sleep(for: kept)
             guard !Task.isCancelled else { return }
@@ -127,6 +132,10 @@ final class BoardPictureFiles: Sendable {
             end.cancel()
             Self.delete(file)
         }
+        // Looked at last, so that a closing that has just gone by leaves none behind either.
+        guard closed.withLock({ $0 }) else { return true }
+        remove(file)
+        return false
     }
 
     func remove(_ file: URL) {
@@ -138,12 +147,13 @@ final class BoardPictureFiles: Sendable {
     }
 
     /// Everything goes: when the library opens (what a crash left) and when it closes.
-    func removeAll() {
+    func removeAll(closing: Bool) {
+        closed.withLock { $0 = closing }
         for (_, end) in there.withLock({ there in
             defer { there = [] }
             return there
         }) { end.cancel() }
-        Self.delete(folder)
+        package.removeTemporary("pictures")
     }
 
     private static func delete(_ url: URL) { try? FileManager.default.removeItem(at: url) }
@@ -191,7 +201,10 @@ extension Core {
             background: params.background ?? .light)
         let file = try pictures.place()
         do {
-            return (try await artist.draw(sheet, to: file, person: person), file)
+            let drawn = try await whileAllowed {
+                try await artist.draw(sheet, to: file, person: person)
+            }
+            return (drawn, file)
         } catch {
             pictures.remove(file)
             throw notDrawn(error)
@@ -200,6 +213,26 @@ extension Core {
 }
 
 extension Core {
+    /// Does `work`, and gives it up once whoever asked for it may no longer be answered: paused or
+    /// refused in the middle, or gone. Drawing takes up to half a minute, and longer in line.
+    private func whileAllowed<T: Sendable>(_ work: @escaping @Sendable () async throws -> T)
+        async throws -> T
+    {
+        guard let allowed = Asking.stillAllowed else { return try await work() }
+        return try await withThrowingTaskGroup(of: T?.self) { group in
+            defer { group.cancelAll() }
+            group.addTask { try await work() }
+            group.addTask {
+                while allowed() { try await Task.sleep(for: .milliseconds(250)) }
+                return nil
+            }
+            guard let first = try await group.next(), let done = first, allowed() else {
+                throw CancellationError()
+            }
+            return done
+        }
+    }
+
     /// What a client is told of a board that was not drawn; what happened is for the log.
     private func notDrawn(_ error: any Error) -> CoreError {
         switch error as? BoardArtistError {
@@ -244,6 +277,9 @@ extension BoardHandlers {
     static func picture(_ call: Call, _ params: API.BoardsPictureParams) async throws
         -> API.BoardsPictureResult
     {
+        if RecordedReads.kinds.contains(call.caller.kind) {
+            try await call.store.checkReadBatch(call.context)
+        }
         let (drawn, file) = try await call.core.drawBoard(
             params, person: call.caller.kind == .app)
         let bytes = (try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
@@ -252,7 +288,11 @@ extension BoardHandlers {
             throw CoreError(.internal, "the picture could not be written")
         }
         let withPath = call.caller.kind == .agent || call.caller.kind == .cli
-        if withPath { call.core.pictures.keep(file) } else { call.core.pictures.remove(file) }
+        if !withPath {
+            call.core.pictures.remove(file)
+        } else if !call.core.pictures.keep(file) {
+            throw CoreError(.internal, "the library is closing", retryable: true)
+        }
         return API.BoardsPictureResult(
             width: drawn.width, height: drawn.height, scale: drawn.scale, bytes: bytes,
             path: withPath ? file.path(percentEncoded: false) : nil)

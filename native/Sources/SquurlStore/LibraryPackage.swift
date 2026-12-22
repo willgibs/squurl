@@ -126,6 +126,18 @@ public struct LibraryPackage: Hashable, Sendable {
         }
     }
 
+    /// Deletes a folder of `tmp`, whatever is in it. Never through a link: with one in `tmp`'s place
+    /// the folder of that name lies outside the library and is someone else's. A link in the
+    /// folder's own place only goes itself.
+    public func removeTemporary(_ name: String) {
+        let tmp = root.appending(path: "tmp", directoryHint: .notDirectory)
+        var info = stat()
+        guard lstat(tmp.path(percentEncoded: false), &info) == 0, info.st_mode & S_IFMT == S_IFDIR
+        else { return }
+        try? FileManager.default.removeItem(
+            at: tmp.appending(path: name, directoryHint: .notDirectory))
+    }
+
     /// Ensures the regenerable folders exist (they may be deleted to save space).
     func ensureFolders() throws {
         for url in [originalsURL, derivedURL, snapshotsURL] {
