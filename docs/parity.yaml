@@ -414,7 +414,7 @@ features:
       - native/Tests/SquurlLinkTests/AgentCollectionsBinaryTests.swift
   - id: agents.boards
     area: agents
-    does: "An agent app at the Organize level lays out a board from what was saved and writes on it. Squurl works out the places, and one step takes it back."
+    does: "An agent app at the Organize level lays out a board from what was saved and writes on it. Squurl works out the places, the agent can look at what it made, and one step takes it back."
     by_hand: "A real agent app: a board of everything green in a collection, biggest first, with a note why."
     tests:
       - native/Tests/SquurlMCPTests/BoardToolsTests.swift
@@ -427,6 +427,7 @@ features:
       - packages/api/conformance/scenarios/106-undo-needs-the-scope.yaml
       - native/Tests/SquurlIPCTests/Service/ConsentWordsTests.swift
       - native/Tests/SquurlCoreTests/BoardAllowanceTests.swift
+      - native/Tests/SquurlCoreTests/BoardPictureTests.swift
   - id: agents.activity
     area: agents
     does: "Activity lists what agents and the command line searched, looked at and changed, for 30 days. One change or a whole session can be undone, unless the same thing was changed since."

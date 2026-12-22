@@ -150,6 +150,8 @@ enum BoardTools {
     {
         var params = args.pick(["id", "frameId", "background"])
         params["maxSide"] = .int(side)
+        // Whoever asks for one frame wants to see it closely, a small one too.
+        if args.has("frameId") { params["scale"] = 2 }
         do { return try await context.call("boards.picture", .object(params)) } catch let error
             as ToolError where error.code == "INTERNAL"
         {
