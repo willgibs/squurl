@@ -101,6 +101,63 @@ import WebKit
         }
     }
 
+    /// A window that is never shown, on a screen with this many pixels to a point.
+    private final class Screen: NSWindow {
+        private let ratio: CGFloat
+
+        init(ratio: CGFloat) {
+            self.ratio = ratio
+            super.init(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: true)
+            isReleasedWhenClosed = false
+        }
+        override var backingScaleFactor: CGFloat { ratio }
+    }
+
+    /// The scale is the one that was asked for, down to the far corner, on every kind of screen. A red
+    /// box ends a little before the picture does, and how red the pixel at its edge is says where in
+    /// that pixel it ends.
+    @Test(
+        arguments: [
+            (777, 401, 1.4771), (301, 203, 1.0), (900, 603, 3.0), (2399, 1203, 1.0003),
+            (1203, 2399, 1.9991), (1000, 700, 2.5), (640, 2000, 1.3333),
+        ], [1.0, 2.0])
+    func everythingStandsWhereTheScalePutsIt(
+        _ picture: (width: Int, height: Int, density: Double), _ ratio: Double
+    ) async throws {
+        let (width, height, density) = picture
+        let edge = (x: Int(Double(width) / density) - 3, y: Int(Double(height) / density) - 3)
+        let page = try Page(
+            """
+            if (devicePixelRatio !== \(ratio)) throw new Error(`a ratio of ${devicePixelRatio}`);
+            const page = (n) => Math.ceil(n / \(density) / 2 + 1) * 2;
+            const at = { page: { w: page(\(width)), h: page(\(height)) }, density: \(density),
+              ratio: devicePixelRatio, width: \(width), height: \(height), scale: sheet.scale };
+            const ground = document.createElement("div");
+            ground.style.cssText = `width:${at.page.w}px;height:${at.page.h}px;background:#0000ff`;
+            const box = document.createElement("div");
+            box.style.cssText = "width:\(edge.x)px;height:\(edge.y)px;background:#ff0000";
+            ground.append(box);
+            document.body.append(ground);
+            return JSON.stringify(at);
+            """)
+        defer { page.remove() }
+        let screen = Screen(ratio: ratio)
+        let painter = page.painter()
+        painter.prepare = { screen.contentView?.addSubview($0) }
+        _ = try await painter.draw(sheet(scale: density), to: page.file, person: true)
+        let pixels = try Pixels(page.file)
+        #expect(pixels.width == width && pixels.height == height)
+        #expect(pixels.at(width - 1, height - 1) == [0, 0, 255, 255])
+        /// Where the red ends along a line of pixels.
+        func end(_ count: Int, _ red: (Int) -> UInt8) -> Double {
+            (0..<count).reduce(0) { $0 + Double(red($1)) / 255 }
+        }
+        let x = end(width) { pixels.at($0, 5)[0] }
+        let y = end(height) { pixels.at(5, $0)[0] }
+        #expect(abs(x - Double(edge.x) * density) < 0.02, "\(x), not \(Double(edge.x) * density)")
+        #expect(abs(y - Double(edge.y) * density) < 0.02, "\(y), not \(Double(edge.y) * density)")
+    }
+
     @Test func onlyAPictureWithoutABackgroundCanBeSeenThrough() async throws {
         let page = try Page(Self.red(60, 40, density: 1))
         defer { page.remove() }

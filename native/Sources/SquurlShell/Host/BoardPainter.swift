@@ -33,6 +33,8 @@ public final class BoardPainter: BoardArtist {
     /// Compresses the picture into its file, which takes seconds for a large one: never on the
     /// app's own thread. A slow one in a test.
     var write: @Sendable (CGImage, URL) -> Bool = Easel.write
+    /// Gets each board's web view before its page loads. A test puts it on a screen of another kind.
+    var prepare: (WKWebView) -> Void = { _ in }
     private var drawing = false
     /// The board that is being drawn.
     private(set) var easel: Easel?
@@ -72,6 +74,7 @@ public final class BoardPainter: BoardArtist {
             interfaceRoot: interfaceRoot, startURL: startURL,
             resolver: BoardMedia(sheet, in: resolver))
         easel.write = write
+        prepare(easel.webView)
         self.easel = easel
         defer { leave(easel, file) }
         let most = limit ?? (person ? Self.personLimit : Self.limit)
@@ -239,7 +242,7 @@ final class Easel: NSObject, WKNavigationDelegate {
         let answer: String = try await once { done in
             self.owed += 1
             self.webView.callAsyncJavaScript(
-                Self.lay, arguments: ["board": json], in: nil, in: .page
+                Self.lay, arguments: ["board": json, "parts": Self.parts], in: nil, in: .page
             ) { result in
                 self.answered()
                 done(
@@ -251,12 +254,15 @@ final class Easel: NSObject, WKNavigationDelegate {
         guard let laid = try JSONDecoder().decode(Laid?.self, from: Data(answer.utf8)) else {
             throw BoardArtistError.failed("there was nothing to draw")
         }
-        webView.setFrameSize(NSSize(width: laid.page.w, height: laid.page.h))
+        // Up to whole parts: what lies past the page is cut off with the rest.
+        func whole(_ side: Double) -> Double { (side / Self.parts).rounded(.up) * Self.parts }
+        let page = NSRect(x: 0, y: 0, width: whole(laid.page.w), height: whole(laid.page.h))
+        webView.setFrameSize(page.size)
         let config = WKSnapshotConfiguration()
         config.afterScreenUpdates = false
-        config.rect = NSRect(x: 0, y: 0, width: laid.page.w, height: laid.page.h)
+        config.rect = page
         // Counted in points, of which the web view thinks each has as many pixels as on the screen.
-        config.snapshotWidth = NSNumber(value: laid.page.w * laid.density / laid.ratio)
+        config.snapshotWidth = NSNumber(value: page.width / Self.parts * laid.steps)
         let image: CGImage = try await once { done in
             self.owed += 1
             self.webView.takeSnapshot(with: config) { picture, error in
@@ -268,9 +274,11 @@ final class Easel: NSObject, WKNavigationDelegate {
                 }
             }
         }
-        guard image.width >= laid.width, image.height >= laid.height else {
-            throw BoardArtistError.failed("drawn at \(image.width) by \(image.height)")
-        }
+        let drawnAt = laid.steps / Self.parts * laid.ratio
+        guard Double(image.width) == page.width * drawnAt,
+            Double(image.height) == page.height * drawnAt,
+            image.width >= laid.width, image.height >= laid.height
+        else { throw BoardArtistError.failed("drawn at \(image.width) by \(image.height)") }
         // The page is a little larger than the picture, so that its last pixels are whole ones.
         let box = CGRect(x: 0, y: 0, width: laid.width, height: laid.height)
         let opaque = sheet.background != .none
@@ -306,11 +314,25 @@ final class Easel: NSObject, WKNavigationDelegate {
         atRest = []
     }
 
+    /// WebKit cuts a snapshot to whole points and draws at whatever scale that leaves, and AppKit draws
+    /// one again, at a size of its own, when it was not asked for in whole points. So a snapshot is
+    /// taken at a multiple of one 64th of a page whose sides are multiples of 64, which is whole both
+    /// ways. The page itself is drawn smaller by as much as that is too large.
+    private static let parts = 64.0
+
     /// WebKit says that a page has loaded while its module script is still to run.
     private static let lay = """
         if (document.readyState !== "complete")
           await new Promise((loaded) => addEventListener("load", loaded, { once: true }));
-        return await (await window.squurlPicture).lay(board);
+        const laid = JSON.parse(await (await window.squurlPicture).lay(board));
+        if (!laid) return "null";
+        const wanted = (laid.density / laid.ratio) * parts;
+        laid.steps = Math.ceil(wanted);
+        if (laid.steps !== wanted) {
+          document.body.style.transformOrigin = "0 0";
+          document.body.style.transform = `scale(${wanted / laid.steps})`;
+        }
+        return JSON.stringify(laid);
         """
 
     private struct Laid: Decodable {
@@ -322,6 +344,8 @@ final class Easel: NSObject, WKNavigationDelegate {
         /// The page's `devicePixelRatio`.
         var ratio: Double
         var density: Double
+        /// How many parts of a point one of the page's px is drawn at.
+        var steps: Double
         var width: Int
         var height: Int
         var scale: Double
