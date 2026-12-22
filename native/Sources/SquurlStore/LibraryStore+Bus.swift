@@ -202,8 +202,7 @@ extension LibraryStore {
             case .note(let text):
                 row["kind"] = .text(ItemKind.note.rawValue)
                 if details.note == nil { row["note"] = .of(Self.clean(text) ?? text) }
-                // A placeholder: a note is laid out by its length, answered at read time (lane
-                // NS1; see `LibraryStore.layoutSize` and `NoteShape`).
+                // A placeholder, never read: a note has no size (`LibraryStore.layoutSize`).
                 row["width"] = .int(800)
                 row["height"] = .int(600)
                 let key = "note:" + Self.sha256(Data(text.utf8))

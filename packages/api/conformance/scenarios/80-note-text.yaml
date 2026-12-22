@@ -1,0 +1,184 @@
+name: how much text a note holds
+description: >-
+  A note has no pixels: it is 0 by 0, and textAmount says how much text it holds, so a client can
+  make room for its words without measuring them. The amount is the length of the words set in one
+  line, in ems, rounded up, plus 1000 for each line break between them. Characters count by class, in
+  tenths of an em (a letter 6, a narrow one or a space 3, a capital 8, a Hebrew or Arabic letter 5, a
+  Chinese, Japanese or Korean character 10, an emoji 13, a mark or what joins or tints an emoji 0; the
+  rest in `noteText.ts`). A title is a line of its own; line breaks and spaces at either end count for
+  nothing, nor do spaces that end or begin a line; nothing past 600 characters is read. items.get
+  answers it on notes alone; items.query answers textAmounts beside the rows, as long as the rows and
+  in their order, 0 where the row is not a note, and leaves it out of a page without a note. An edit
+  changes both at once.
+layer: core
+covers: [items.add, items.get, items.query, items.update]
+steps:
+  - call: items.add
+    params:
+      inputs:
+        - { kind: note, text: "Warmer red." }
+        - {
+            kind: note,
+            text: "Notes for the spring poster: the woodblock reds lean towards brick in the early sheets and towards vermilion in the later ones, and most of the difference is the paper showing through the ink.",
+          }
+        - {
+            kind: note,
+            text: "Notes for the spring poster: the woodblock reds lean towards brick in the early sheets and towards vermilion in the later on",
+            title: "Spring poster",
+          }
+        - { kind: note, text: "grey card\nloupe\nsheet numbers\nframe sizes\ncrops\nscans" }
+        - { kind: note, text: "\n\n  one\r\ntwo\r\n\r\nthree \n\n" }
+        - {
+            kind: note,
+            text: "Paper      F6F6F5\nInk        161616\nEmber\t\tE5531A\nGround   　 F0F0EE",
+          }
+        - { kind: note, text: "one\u0000\ntwo\nthree" }
+        - {
+            kind: note,
+            text: "\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\nword",
+          }
+        - { kind: note, text: "  word " }
+        - { kind: note, text: "　色　" }
+        - { kind: note, text: "WARM RED FOR THE SPRING POSTER" }
+        - { kind: note, text: "春のポスターのために、もう少し温かい赤を探している。" }
+        - { kind: note, text: "أبحث عن أحمر أدفأ لملصق الربيع، جرّبها." }
+        - { kind: note, text: "🟥🟧🟨👩\u200d👩\u200d👧\u200d👦👍\U0001f3fd" }
+        - { kind: note, text: "cafe\u0301 déjà vu" }
+        - {
+            kind: note,
+            text: "warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red warm red ",
+          }
+        - { kind: url, url: "https://example.org/grids" }
+    save:
+      {
+        tiny: result.outcomes.0.id,
+        paragraph: result.outcomes.1.id,
+        titled: result.outcomes.2.id,
+        list: result.outcomes.3.id,
+        spaced: result.outcomes.4.id,
+        columns: result.outcomes.5.id,
+        withNull: result.outcomes.6.id,
+        pushed: result.outcomes.7.id,
+        nobreak: result.outcomes.8.id,
+        ideographic: result.outcomes.9.id,
+        capitals: result.outcomes.10.id,
+        japanese: result.outcomes.11.id,
+        arabic: result.outcomes.12.id,
+        emoji: result.outcomes.13.id,
+        accents: result.outcomes.14.id,
+        long: result.outcomes.15.id,
+        link: result.outcomes.16.id,
+      }
+  - call: items.get
+    params:
+      {
+        ids:
+          [
+            "${tiny}",
+            "${paragraph}",
+            "${titled}",
+            "${list}",
+            "${spaced}",
+            "${columns}",
+            "${withNull}",
+            "${pushed}",
+            "${nobreak}",
+            "${ideographic}",
+            "${capitals}",
+            "${japanese}",
+            "${arabic}",
+            "${emoji}",
+            "${accents}",
+            "${long}",
+            "${link}",
+          ],
+      }
+    note: a list is told from a paragraph by its line breaks; a family of emoji is one, and so is a tinted one; a run of white space is one space; a null ends nothing; a note is stored without the space around it, whatever kind it is; the long note is read to 600 characters; a link says nothing of its text
+    expect:
+      result:
+        items:
+          - { id: "${tiny}", kind: note, width: 0, height: 0, textAmount: 6 }
+          - { id: "${paragraph}", kind: note, width: 0, height: 0, textAmount: 91 }
+          - { id: "${titled}", kind: note, width: 0, height: 0, textAmount: 1059 }
+          - { id: "${list}", kind: note, width: 0, height: 0, textAmount: 5025 }
+          - { id: "${spaced}", kind: note, width: 0, height: 0, textAmount: 3006 }
+          - { id: "${columns}", kind: note, width: 0, height: 0, textAmount: 3029 }
+          - { id: "${withNull}", kind: note, width: 0, height: 0, textAmount: 2006 }
+          - { id: "${pushed}", kind: note, width: 0, height: 0, textAmount: 3 }
+          - { id: "${nobreak}", kind: note, width: 0, height: 0, textAmount: 3 }
+          - { id: "${ideographic}", kind: note, width: 0, height: 0, textAmount: 1 }
+          - { id: "${capitals}", kind: note, width: 0, height: 0, textAmount: 22 }
+          - { id: "${japanese}", kind: note, width: 0, height: 0, textAmount: 26 }
+          - { id: "${arabic}", kind: note, width: 0, height: 0, textAmount: 18 }
+          - { id: "${emoji}", kind: note, width: 0, height: 0, textAmount: 7 }
+          - { id: "${accents}", kind: note, width: 0, height: 0, textAmount: 6 }
+          - { id: "${long}", kind: note, width: 0, height: 0, textAmount: 321 }
+          - { id: "${link}", kind: url, width: 0, height: 0, textAmount: { $absent: true } }
+  - call: items.query
+    note: one amount per row, oldest first in the order they were added; the link's is 0
+    params: { sort: oldest, limit: 50 }
+    expect:
+      result:
+        total: 17
+        rows:
+          - ["${tiny}", 0, 0, { $any: true }]
+          - ["${paragraph}", 0, 0, { $any: true }]
+          - ["${titled}", 0, 0, { $any: true }]
+          - ["${list}", 0, 0, { $any: true }]
+          - ["${spaced}", 0, 0, { $any: true }]
+          - ["${columns}", 0, 0, { $any: true }]
+          - ["${withNull}", 0, 0, { $any: true }]
+          - ["${pushed}", 0, 0, { $any: true }]
+          - ["${nobreak}", 0, 0, { $any: true }]
+          - ["${ideographic}", 0, 0, { $any: true }]
+          - ["${capitals}", 0, 0, { $any: true }]
+          - ["${japanese}", 0, 0, { $any: true }]
+          - ["${arabic}", 0, 0, { $any: true }]
+          - ["${emoji}", 0, 0, { $any: true }]
+          - ["${accents}", 0, 0, { $any: true }]
+          - ["${long}", 0, 0, { $any: true }]
+          - ["${link}", 0, 0, { $any: true }]
+        textAmounts: [6, 91, 1059, 5025, 3006, 3029, 2006, 3, 3, 1, 22, 26, 18, 7, 6, 321, 0]
+  - call: items.query
+    note: a page with no note on it has no amounts
+    params: { filter: { kinds: [url] }, limit: 50 }
+    expect: { result: { total: 1, textAmounts: { $absent: true } } }
+  - call: items.query
+    note: nor has an empty one
+    params: { filter: { kinds: [video] }, limit: 50 }
+    expect: { result: { total: 0, rows: [], textAmounts: { $absent: true } } }
+  - call: items.query
+    note: each page has its own, as long as its own rows
+    params: { sort: newest, limit: 2 }
+    expect: { result: { rows: { $len: 2 }, textAmounts: [0, 321] } }
+    save: { next: result.cursor }
+  - call: items.query
+    params: { cursor: "${next}", limit: 3 }
+    expect: { result: { rows: { $len: 3 }, textAmounts: [6, 7, 18] } }
+  - call: items.update
+    note: a short note made long
+    params:
+      {
+        id: "${tiny}",
+        note: "Notes for the spring poster: the woodblock reds lean towards brick in the early sheets and towards vermilion in the later ones, and most of the difference is the paper showing through the ink.",
+      }
+    expect: { result: { item: { width: 0, height: 0, textAmount: 91 } } }
+  - call: items.update
+    note: a title is a line of its own, so taking it away takes a line break
+    params: { id: "${titled}", title: null }
+    expect: { result: { item: { textAmount: 59 } } }
+  - call: items.update
+    note: with no words left, the title is what the note says
+    params: { id: "${list}", note: null, title: "Spring poster" }
+    expect: { result: { item: { textAmount: 7 } } }
+  - call: items.query
+    note: the edits show beside the rows too
+    params: { sort: oldest, filter: { kinds: [note] }, limit: 4 }
+    expect:
+      result:
+        rows:
+          - ["${tiny}", 0, 0, { $any: true }]
+          - ["${paragraph}", 0, 0, { $any: true }]
+          - ["${titled}", 0, 0, { $any: true }]
+          - ["${list}", 0, 0, { $any: true }]
+        textAmounts: [91, 91, 59, 7]

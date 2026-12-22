@@ -932,14 +932,23 @@ export class GridController<Id, R> {
 
   /**
    * Cards with no picture to keep (lane CD1): `height` px for an item without a natural size and
-   * for each one `missing` names, or 0 for the ratio rule alone. Returns whether the rule changed;
-   * the caller lays out again (`setColumns(n, true)`), so a change of size and count is one move.
+   * for each one `missing` names, or 0 for the ratio rule alone; `text` gives the height of a card
+   * of text (`PlainRule`). Returns whether the rule changed; the caller lays out again
+   * (`setColumns(n, true)`), so a change of size and count is one move.
    */
-  setPlain(height: number, missing: ((id: Id) => boolean) | null): boolean {
+  setPlain(
+    height: number,
+    missing: ((id: Id) => boolean) | null,
+    text: ((amount: number, colWidth: number) => number) | null = null,
+  ): boolean {
     const h = height > 0 && Number.isFinite(height) ? Math.round(height) : 0;
     const was = this.plain;
-    if (h === 0 ? was === null : was?.height === h && (was.of ?? null) === missing) return false;
-    this.plain = h > 0 ? { height: h, of: missing ?? undefined } : null;
+    const same =
+      h === 0
+        ? was === null
+        : was?.height === h && (was.of ?? null) === missing && (was.text ?? null) === text;
+    if (same) return false;
+    this.plain = h > 0 ? { height: h, of: missing ?? undefined, text: text ?? undefined } : null;
     return true;
   }
 

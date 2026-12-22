@@ -3,11 +3,14 @@ import { createElement, Fragment, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import {
+  addressFor,
   cardText,
   cardWordsOf,
-  linesFor,
+  isBigNote,
   nameFor,
   noteBox,
+  noteHeightOf,
+  noteLines,
   oneLine,
   plainHeight,
 } from "./cardWords.tsx";
@@ -27,6 +30,15 @@ const base = {
 } as unknown as Item;
 const of = (over: Partial<Item>) => ({ ...base, ...over }) as Item;
 const html = (node: ReactNode) => renderToStaticMarkup(createElement(Fragment, null, node));
+const SIZES = ["small", "medium", "large"] as const;
+/** The words drawn, the card's own parts divided by "|". */
+const textOf = (drawn: string) =>
+  drawn
+    .replace(/^<div[^>]*>|<\/div>$/g, "")
+    .replace(/<svg.*?<\/svg>/g, "")
+    .replace(/<\/div>/g, "|")
+    .replace(/<[^>]*>/g, "")
+    .replace(/\|$/, "");
 
 describe("cardWordsOf", () => {
   it("gives a note words always, a link, post, file or video words without a picture", () => {
@@ -57,66 +69,61 @@ describe("cardWordsOf", () => {
     expect(cardWordsOf(link, "small", true)).toBe(cardWordsOf(link, "small"));
   });
 
-  it("stands a file's glyph at the top and its name and line at the foot, at every size", () => {
+  it("leads a file with its extension, then its name and its size, at every size", () => {
     const item = of({ kind: "file", fileName: "Palette export.sqx", byteSize: 4000 });
-    for (const size of ["small", "medium", "large"] as const) {
+    for (const size of SIZES) {
       const drawn = html(cardWordsOf(item, size)?.render(229, plainHeight(size, false), false));
-      expect(drawn.indexOf("sq-card-words-glyph")).toBeLessThan(drawn.indexOf("sq-card-words-end"));
-      expect(drawn).toContain("Palette export.sqx");
-      expect(drawn).toContain("File · SQX · 4 KB");
+      expect(textOf(drawn)).toBe("SQX|Palette export.sqx|4 KB");
     }
+    const missing = html(cardWordsOf(item, "medium", true)?.render(229, 122, false));
+    expect(textOf(missing)).toBe(`SQX|Palette export.sqx|${CARD_FILE_MISSING}`);
   });
 
-  it("fits a link's title over its site on its short card, at every size (lane LS1)", () => {
-    const item = of({
-      kind: "url",
+  it("sets a bare link as its address, the site in ink and the path beside it", () => {
+    const item = of({ kind: "url", url: "https://www.example.org/notes/grids-and-margins?x=1" });
+    const drawn = html(cardWordsOf(item, "medium")?.render(229, 122, false));
+    expect(textOf(drawn)).toBe("example.org/notes/grids-and-margins|Link");
+    expect(drawn).toContain("<b>example.<wbr/>org</b>/<wbr/>");
+    // Large, as it fits two lines; the same address in a narrow Small card is a step down.
+    expect(drawn).toContain("data-big");
+    expect(html(cardWordsOf(item, "small")?.render(150, 110, false))).not.toContain("data-big");
+  });
+
+  it("sets a link with a title as its title over its site", () => {
+    const url = "https://www.example.com/specimens/archive";
+    const short = of({ kind: "url", title: "Type specimens", url });
+    const drawn = html(cardWordsOf(short, "medium")?.render(229, 122, false));
+    expect(textOf(drawn)).toBe("Type specimens|example.com");
+    expect(drawn).toContain("data-big");
+    const long = of({
+      kind: "post",
       title: "Type specimens from the foundry archive, every weight and width",
-      url: "https://www.example.com/specimens/archive",
+      url,
     });
-    // Two lines at every size: Small cut it to one (lane LF2).
-    const lines = { small: 2, medium: 2, large: 2 } as const;
-    for (const size of ["small", "medium", "large"] as const) {
-      for (const clear of [false, true]) {
-        const drawn = html(cardWordsOf(item, size)?.render(229, plainHeight(size, clear), clear));
-        expect(drawn.indexOf("sq-card-words-glyph")).toBeLessThan(
-          drawn.indexOf("sq-card-words-end"),
-        );
-        expect(drawn).toContain(`-webkit-line-clamp:${lines[size]}`);
-        expect(drawn).toContain("example.com");
-      }
-    }
+    const down = html(cardWordsOf(long, "medium")?.render(229, 122, false));
+    expect(down).not.toContain("data-big");
+    expect(down).toContain("-webkit-line-clamp:3");
   });
 
-  it("makes a card with no picture as tall as its words: glyph, name lines and line", () => {
-    // 10 + 20 + 8, two 20 px name lines, a 16 px meta line and its 4 px gap, 10.
-    expect(plainHeight("small", false)).toBe(108);
-    // 4 px more room under the glyph; lines of 21 and 17 at Medium, 24 and 20 at Large.
-    expect(plainHeight("medium", false)).toBe(115);
-    expect(plainHeight("large", false)).toBe(124);
+  it("gives words their direction, and an address its own", () => {
+    const arabic = "\u0643\u062a\u0627\u0628 \u0639\u0646 \u0627\u0644\u062e\u0637";
+    const note = html(
+      cardWordsOf(of({ kind: "note", note: arabic }), "small")?.render(180, 66, false),
+    );
+    expect(note).toContain('dir="auto"');
+    const url = "https://example.com/%D9%85%D9%84/%D8%B1%D8%A8";
+    const link = html(cardWordsOf(of({ kind: "url", url }), "medium")?.render(229, 122, false));
+    expect(link).toContain('dir="ltr"');
+    expect(link.match(/<bdi>/g)).toHaveLength(2);
+  });
+
+  it("makes a card with no picture as tall as its words: extension, two name lines and size", () => {
+    // 14 + 32 + 9, two 18 px name lines, 1, a 16 px meta line, 14.
+    expect(plainHeight("medium", false)).toBe(122);
+    expect(plainHeight("small", false)).toBe(110);
+    expect(plainHeight("large", false)).toBe(145);
     // The Trash's caption keeps its 48 px at the foot.
-    expect(plainHeight("medium", true)).toBe(153);
-  });
-
-  it("steps the words' type with the card size, 13 / 14 / 16 px (lane LF2)", () => {
-    const px = { small: 13, medium: 14, large: 16 } as const;
-    for (const item of [
-      of({ kind: "note", note: "Warmer red for the spring poster" }),
-      of({ kind: "url", title: "Type specimens", url: "https://example.com/a" }),
-      of({ kind: "file", fileName: "Palette export.sqx", byteSize: 4000 }),
-    ]) {
-      for (const size of ["small", "medium", "large"] as const) {
-        const drawn = html(cardWordsOf(item, size)?.render(229, 300, false));
-        expect(drawn).toContain(`--sq-card-words-size:${px[size]}px`);
-      }
-    }
-  });
-
-  it("gives a file's name two lines at Small before it cuts the middle (lane LF2)", () => {
-    const name = "Moodboard references, spring issue.sqx";
-    const item = of({ kind: "file", fileName: name, byteSize: 4000 });
-    const drawn = html(cardWordsOf(item, "small")?.render(180, plainHeight("small", false), false));
-    expect(drawn).toContain("-webkit-line-clamp:2");
-    expect(drawn).toContain(name);
+    expect(plainHeight("medium", true)).toBe(156);
   });
 
   it("builds the words once per record and card size", () => {
@@ -131,15 +138,27 @@ describe("cardText", () => {
     const t = cardText(
       of({ kind: "note", title: "Kerning notes", note: "\nOne\u202e\r\n\nTwo  three\n" }),
     );
-    expect(t).toEqual({ kind: "note", title: "Kerning notes", text: "One\n\nTwo three" });
+    expect(t).toMatchObject({ kind: "note", title: "Kerning notes", text: "One\n\nTwo three" });
   });
 
   it("starts a note with no title at its text, and one of one word is that word", () => {
-    expect(cardText(of({ kind: "note", note: "Kerning" }))).toEqual({
+    expect(cardText(of({ kind: "note", note: "Kerning" }))).toMatchObject({
       kind: "note",
       title: "",
       text: "Kerning",
     });
+    // A note with a title and no words is its title, set as they would be.
+    expect(cardText(of({ kind: "note", title: "Kerning" }))).toMatchObject({
+      title: "",
+      text: "Kerning",
+    });
+  });
+
+  it("takes how much text a note holds from its record", () => {
+    expect(cardText(of({ kind: "note", note: "a", textAmount: 1020 }))).toMatchObject({
+      amount: 1020,
+    });
+    expect(cardText(of({ kind: "note", note: "a" }))).toMatchObject({ amount: 0 });
   });
 
   it("keeps only the start of a very long note", () => {
@@ -151,49 +170,47 @@ describe("cardText", () => {
     const url = "https://www.example.com/type-specimens?x=1";
     expect(cardText(of({ kind: "url", title: "Type specimens", url }))).toEqual({
       kind: "link",
-      glyph: "url",
       title: "Type specimens",
-      site: "example.com",
+      url,
+      foot: "example.com",
     });
     expect(cardText(of({ kind: "post", url }))).toEqual({
       kind: "link",
-      glyph: "post",
-      title: "example.com/type-specimens",
-      site: "example.com",
+      title: "",
+      url,
+      foot: "Post",
     });
   });
 
-  it("gives a link from before addresses were kept its title and no site", () => {
+  it("gives a link from before addresses were kept its title and what it is", () => {
     expect(cardText(of({ kind: "url", title: "Old" }))).toEqual({
       kind: "link",
-      glyph: "url",
       title: "Old",
-      site: "",
+      url: "",
+      foot: "Link",
     });
   });
 
-  it("gives a file its name and its kind, type and size", () => {
+  it("gives a file its extension, its name and its size", () => {
     const t = cardText(
       of({ kind: "file", fileName: "reel.mkv", mime: "application/octet-stream", byteSize: 0 }),
     );
-    expect(t).toEqual({
-      kind: "file",
-      glyph: "file",
-      name: "reel.mkv",
-      meta: "File · MKV · 0 bytes",
+    expect(t).toEqual({ kind: "file", lead: "MKV", name: "reel.mkv", meta: "0 bytes" });
+    // No extension: its type, else that it is a file.
+    expect(cardText(of({ kind: "file", fileName: "notes", mime: "text/plain" }))).toMatchObject({
+      lead: "Text",
+    });
+    expect(cardText(of({ kind: "file", fileName: "README" }))).toMatchObject({
+      lead: "File",
+      meta: "File",
     });
   });
 
-  it("gives a video with no frame its name and its line", () => {
+  it("says that a file with no frame is a video", () => {
     const t = cardText(
       of({ kind: "video", fileName: "clip.avi", mime: "video/avi", byteSize: 117_000 }),
     );
-    expect(t).toEqual({
-      kind: "file",
-      glyph: "video",
-      name: "clip.avi",
-      meta: "Video · AVI · 117 KB",
-    });
+    expect(t).toEqual({ kind: "file", lead: "AVI", name: "clip.avi", meta: "Video · 117 KB" });
   });
 
   it("gives a file with no name its title, else its label", () => {
@@ -207,57 +224,114 @@ describe("cardText", () => {
   });
 });
 
-describe("the card's lines", () => {
-  it("cuts a long file name in its middle, keeping its start and extension", () => {
-    // Not all hex digits: a name of those alone is a hash, which names nothing (labels.ts).
-    const name = `${"a".repeat(295)}z.mkv`;
-    const t = cardText(of({ kind: "file", fileName: name }));
-    const cut = nameFor(t?.kind === "file" ? t.name : "", 260);
-    expect(cut.length).toBeLessThan(80);
-    expect(cut.startsWith("aaaa")).toBe(true);
-    expect(cut.endsWith(".mkv")).toBe(true);
-    expect(cut).toContain("…");
-    expect(nameFor("reel.mkv", 260)).toBe("reel.mkv");
-    const one = nameFor(name, 180 - 38, 1);
-    expect(one.length).toBeLessThanOrEqual(16);
-    expect(one.endsWith(".mkv")).toBe(true);
+describe("a note's height", () => {
+  it("sets up to about a sentence large, in up to three lines of its own", () => {
+    expect(isBigNote(20)).toBe(true);
+    expect(isBigNote(30)).toBe(true);
+    expect(isBigNote(31)).toBe(false);
+    expect(isBigNote(2012)).toBe(true);
+    expect(isBigNote(3012)).toBe(false);
   });
 
-  it("fits whole lines to the card, keeping a captioned card's bottom clear", () => {
-    expect(linesFor(195, false)).toBe(8);
-    expect(linesFor(195, false, 20)).toBe(7);
-    expect(linesFor(195, true)).toBe(6);
-    expect(linesFor(10, true)).toBe(1);
-    // In Large's 24 px lines.
-    expect(linesFor(195, false, 0, 24)).toBe(7);
+  it("comes from how much text there is and the column alone", () => {
+    // Two colors and the paper. Nothing else. (18 ems) at 229 px, large; a paragraph of 72 ems.
+    expect(noteLines(18, 229, "medium")).toBe(3);
+    expect(noteLines(72, 229, "medium")).toBe(6);
+    expect(noteLines(72, 380, "large")).toBe(4);
+    // A list grows with its lines, a paragraph with its length.
+    expect(noteLines(5025, 229, "medium")).toBe(6);
+    expect(noteLines(5120, 229, "medium")).toBe(12);
+    expect(noteLines(5025, 474, "large")).toBe(6);
+    expect(noteLines(3, 229, "medium")).toBe(1);
+    // No card is taller than twelve lines.
+    expect(noteLines(700, 229, "medium")).toBe(12);
+    expect(noteHeightOf("medium", false)(700, 229)).toBe(14 + 12 * 21 + 14);
   });
 
-  it("gives a note its whole lines and room under them where longer words fade (lane NS1)", () => {
-    // Small's plain card: four 20 px lines, and 18 px under them that reach into the inset.
-    expect(noteBox(plainHeight("small", false), false)).toEqual({ lines: 4, height: 98 });
-    // Large's: four 24 px lines.
-    expect(noteBox(plainHeight("large", false), false, 0, 24)).toEqual({ lines: 4, height: 114 });
-    // Never less than 0.7 of a line of room: with 10 px to spare a line gives way to it.
-    expect(noteBox(100, false)).toEqual({ lines: 3, height: 80 });
-    // A title above, a captioned card's clear bottom, and a card too small for a line.
-    expect(noteBox(195, false, 20)).toEqual({ lines: 7, height: 160 });
-    expect(noteBox(195, true)).toEqual({ lines: 6, height: 140 });
-    expect(noteBox(10, true)).toEqual({ lines: 1, height: 20 });
+  it("never gets shorter with more text, nor taller in a wider column", () => {
+    for (const size of SIZES) {
+      const of = noteHeightOf(size, false);
+      for (let w = 150; w <= 580; w += 10) {
+        for (let ems = 32; ems < 400; ems += 7) {
+          expect(of(ems + 7, w)).toBeGreaterThanOrEqual(of(ems, w));
+          expect(of(ems, w + 10)).toBeLessThanOrEqual(of(ems, w));
+        }
+      }
+    }
+  });
+
+  it("is a card for one word, and keeps the bottom clear for a caption", () => {
+    expect(noteHeightOf("medium", false)(4, 229)).toBe(14 + 2 * 25 + 14);
+    expect(noteHeightOf("medium", true)(4, 229)).toBe(14 + 2 * 25 + 48);
+    // The same function for the same answer: the grid lays out again when it changes.
+    expect(noteHeightOf("small", true)).toBe(noteHeightOf("small", true));
+    expect(noteHeightOf("small", true)).not.toBe(noteHeightOf("small", false));
+  });
+
+  it("holds the lines it was made for, and room under them where longer words fade", () => {
+    for (const size of SIZES) {
+      for (const clear of [false, true]) {
+        for (const amount of [18, 72, 5025, 700]) {
+          const h = noteHeightOf(size, clear)(amount, 229);
+          const box = noteBox(h, clear, size, isBigNote(amount));
+          expect(box.lines).toBe(Math.max(2, noteLines(amount, 229, size)));
+          expect(box.height).toBeGreaterThan(box.solid);
+        }
+      }
+    }
+    // A title above takes a line; a card too small for one still shows one.
+    expect(noteBox(154, false, "medium", false, 1).lines).toBe(5);
+    expect(noteBox(10, true, "medium", false).lines).toBe(1);
     const drawn = html(
-      cardWordsOf(of({ kind: "note", note: "Warmer red" }), "small")?.render(180, 108, false),
+      cardWordsOf(of({ kind: "note", note: "Warmer red", textAmount: 72 }), "medium")?.render(
+        229,
+        154,
+        false,
+      ),
     );
-    // Solid over its lines, fading under them; no ellipsis.
-    expect(drawn).toContain("height:98px");
-    expect(drawn).toContain("--sq-card-words-solid:80px");
+    expect(drawn).toContain("max-height:140px");
+    expect(drawn).toContain("--sq-card-solid:126px");
     expect(drawn).not.toContain("line-clamp");
   });
+});
 
-  it("gives a Small card one line: the title, the address, the name or the note's first", () => {
-    expect(oneLine({ kind: "note", title: "", text: "First\nSecond" })).toBe("First");
-    expect(oneLine({ kind: "note", title: "T", text: "First" })).toBe("T");
-    expect(oneLine({ kind: "link", glyph: "url", title: "a.com/b", site: "a.com" })).toBe(
+describe("a name or an address in its card", () => {
+  it("keeps a file name whole while it fits, else cuts its middle and keeps its extension", () => {
+    const name = "Moodboard references, spring issue.sqx";
+    expect(nameFor(name, 229, "medium")).toBe(name);
+    const long = `${"a".repeat(295)}z.mkv`;
+    const cut = nameFor(long, 260, "medium");
+    expect(cut.length).toBeLessThan(80);
+    expect(cut.startsWith("aaaa")).toBe(true);
+    expect(cut.endsWith("z.mkv")).toBe(true);
+    expect(cut).toContain("…");
+  });
+
+  it("keeps an address whole while it fits, else its site and its end", () => {
+    const short = "https://example.org/notes/grids-and-margins";
+    expect(addressFor(short, 229, "medium").join("/")).toBe("example.org/notes/grids-and-margins");
+    const long =
+      "https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_grid_layout/Basic_concepts_of_grid_layout";
+    expect(addressFor(long, 474, "large").join("/")).toBe(long.slice("https://".length));
+    for (const [size, w] of [
+      ["small", 150],
+      ["small", 180],
+      ["medium", 229],
+    ] as const) {
+      const parts = addressFor(long, w, size);
+      expect(parts[0]).toBe("developer.mozilla.org");
+      expect(parts[1]).toBe("…");
+      expect(parts.at(-1)).toMatch(/layout$/);
+    }
+  });
+
+  it("gives a card's name in one line: the title, the address, the name or the note's first", () => {
+    const note = (title: string, text: string) => oneLine({ kind: "note", title, text, amount: 0 });
+    expect(note("", "First\nSecond")).toBe("First");
+    expect(note("T", "First")).toBe("T");
+    expect(oneLine({ kind: "link", title: "", url: "https://a.com/b", foot: "Link" })).toBe(
       "a.com/b",
     );
-    expect(oneLine({ kind: "file", glyph: "file", name: "reel.mkv", meta: "" })).toBe("reel.mkv");
+    expect(oneLine({ kind: "file", lead: "MKV", name: "reel.mkv", meta: "" })).toBe("reel.mkv");
   });
 });

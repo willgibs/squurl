@@ -10,18 +10,18 @@ steps:
         [
           {
             kind: note,
-            text: "A long note, so that items.query gives it a shape of five by three. A long note, so that items.query gives it a shape of five by three. A long note, so that items.query gives it a shape of five by three.",
+            text: "A long note, which has no size however long it is. A long note, which has no size however long it is. A long note, which has no size however long it is. A long note, which has no size however long it is.",
           },
           { kind: note, text: gone },
         ]
     save: { long: result.outcomes.0.id, binned: result.outcomes.1.id }
   - call: boards.create
-    note: a long note has a size in items.query, and is laid out in that shape
+    note: a note has no size of its own, a long one neither, so it is laid out as anything without one
     params: { name: Corners, itemIds: ["${long}"] }
     expect:
       result:
-        nodes: [{ w: 447, h: 268.2 }]
-        items: [{ id: "${long}", width: 800, height: 480 }]
+        nodes: [{ w: 400, h: 300 }]
+        items: [{ id: "${long}", width: 0, height: 0 }]
     save: { board: result.board.id }
   - call: items.trash
     params: { ids: ["${binned}"] }

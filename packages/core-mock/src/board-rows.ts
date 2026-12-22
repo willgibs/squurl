@@ -16,7 +16,7 @@ import type {
   NodeID,
 } from "@squurl/api/types";
 import type { MockLibrary } from "./library.ts";
-import { layoutSize } from "./noteSize.ts";
+import { layoutSize } from "./noteText.ts";
 import { type ActivityRow, changedFields, type RowOp, type Tables, type Tx } from "./store.ts";
 
 export interface BoardRow {

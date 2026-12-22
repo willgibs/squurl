@@ -131,6 +131,8 @@ export {
   type ItemQueryOptions,
   type RowPage,
   type RowsListener,
+  rowsOf,
+  type TextRow,
   type ViewQuery,
   withOptimisticRemoval,
 } from "./query.ts";
