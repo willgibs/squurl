@@ -664,9 +664,9 @@ export class GridController<Id, R> {
   private sameShapes(rows: readonly LayoutRow<Id>[]): boolean {
     return (
       rows.length === this.rows.count &&
-      rows.every(([id, w, h], i) => {
+      rows.every(([id, w, h, , text], i) => {
         const now = this.rows.rows[i] as LayoutRow<Id>;
-        return now[0] === id && now[1] === w && now[2] === h;
+        return now[0] === id && now[1] === w && now[2] === h && now[4] === text;
       })
     );
   }
