@@ -649,6 +649,32 @@
   width: 20px;
   height: 20px;
 }
+/* Between a shelf and its page (shelfFlight.ts): the page that was left, still, and over it the
+   pictures on their way. Under the toolbar, over the new page, and never in the pointer's way. */
+.sq-flight,
+.sq-flight-still {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.sq-flight {
+  z-index: 2;
+}
+.sq-flight-still {
+  background: var(--sq-ground);
+}
+.sq-shell .sq-flight-traveler {
+  position: absolute;
+  top: 0;
+  left: 0;
+  box-sizing: border-box;
+  margin: 0;
+  border-radius: var(--sq-radius-card);
+  transform-origin: 0 0;
+  transition: none;
+  will-change: transform;
+}
 /* An agent app's line stands under the name, not under the toolbar. */
 .sq-shell-head > .sq-shell-view-line {
   position: static;

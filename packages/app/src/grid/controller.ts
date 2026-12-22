@@ -216,9 +216,16 @@ export class GridController<Id, R> {
   private pendingScroll: number | null = null;
   private pendingRelayout: PendingRelayout | null = null;
   private pendingFocus = -1;
+  /** The pending focus follows a press, so it shows no keyboard ring. */
+  private quietFocus = false;
   private focusScroller = false;
   /** The item focused before a new query, while its pages are still arriving. */
-  private refocus: { id: Id; scroll: boolean; domFocus: boolean } | null = null;
+  private refocus: {
+    id: Id;
+    scroll: boolean | "unseen";
+    domFocus: boolean;
+    quiet?: boolean;
+  } | null = null;
 
   /** Timing of the last relayout, ms, for probes. */
   lastRelayoutMs = 0;
@@ -481,10 +488,36 @@ export class GridController<Id, R> {
     if (rf && idx >= 0) {
       this.refocus = null;
       if (rf.domFocus) this.focusScroller = false;
-      this.setFocus(idx, { scroll: rf.scroll, domFocus: rf.domFocus });
+      const scroll = rf.scroll === "unseen" ? !this.seen(idx) : rf.scroll;
+      // The document takes its new height with a commit; a scroll before it would be cut short.
+      if (scroll) this.updateWindow(true);
+      this.quietFocus = rf.quiet ?? false;
+      this.setFocus(idx, { scroll, domFocus: rf.domFocus });
     } else {
       this.updateWindow(true);
     }
+  }
+
+  /**
+   * Focus starts on `id`, now or as its page arrives: the grid was opened by a press on it. A
+   * grid that already shows it stays at its top.
+   */
+  startAt(id: Id): void {
+    const idx = this.rows.indexOf(id);
+    if (idx < 0) {
+      if (this.loading) this.refocus = { id, scroll: "unseen", domFocus: true, quiet: true };
+      return;
+    }
+    this.quietFocus = true;
+    this.setFocus(idx, { scroll: !this.seen(idx), domFocus: true });
+  }
+
+  /** Enough of a card is in view to know it by. */
+  private seen(idx: number): boolean {
+    const y = this.layout.rects[idx * 4 + 1] as number;
+    const h = this.layout.rects[idx * 4 + 3] as number;
+    const least = Math.min(80, h / 2);
+    return y + h - least > this.viewTop && y + least < this.viewTop + this.viewportH;
   }
 
   /** Loading ended without the item focused before the query: focus stays on the grid. */
@@ -1063,8 +1096,10 @@ export class GridController<Id, R> {
     this.pendingRelayout = null;
     if (pending) this.startRelayoutFlights(pending);
     if (this.pendingFocus >= 0) {
-      this.els.get(this.pendingFocus)?.focus({ preventScroll: true });
+      const quiet = this.quietFocus ? { focusVisible: false } : {};
+      this.els.get(this.pendingFocus)?.focus({ preventScroll: true, ...quiet });
       this.pendingFocus = -1;
+      this.quietFocus = false;
     }
     if (this.focusScroller) {
       this.focusScroller = false;

@@ -66,7 +66,7 @@ export function CollectionHead(p: CollectionHeadProps): ReactElement {
   const [all, setAll] = useState(false);
   const shown = all ? inside : inside.slice(0, INSIDE_FIRST);
   return (
-    <header ref={head} className="sq-shell-head">
+    <header ref={head} className="sq-shell-head" data-collection={c.id}>
       <h1 className="sq-shell-head-name">
         {parent ? (
           // The way up, and where a collection inside another is, as its shelf says it.

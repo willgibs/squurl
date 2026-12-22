@@ -12,7 +12,7 @@ import type { InspectorPlacing } from "./useInspectorPlace.ts";
 import type { LibraryView } from "./useLibraryView.ts";
 import type { GridSelection } from "./useSelection.ts";
 import type { Stage } from "./useStage.ts";
-import { MODES } from "./views.ts";
+import { MODES, type Mode } from "./views.ts";
 
 export function useShellKeys(o: {
   view: LibraryView;
@@ -25,6 +25,8 @@ export function useShellKeys(o: {
   fileCommands: FileCommands;
   /** No library is open: only what is over the window has keys. */
   closed: boolean;
+  /** Goes to a mode as the switcher does. */
+  showMode(to: Mode): void;
   newCollection(): void;
   /** Goes to the library with the focus in its search field. */
   searchLibrary(): void;
@@ -59,7 +61,7 @@ export function useShellKeys(o: {
     if (plainMeta && ["1", "2", "3"].includes(e.key)) {
       // While the stage is open these keys are its own (zoom), never the modes behind.
       const mode = MODES[Number(e.key) - 1];
-      if (stage.id === null && mode) view.go({ mode: mode.id });
+      if (stage.id === null && mode) o.showMode(mode.id);
       e.preventDefault();
       return;
     }
