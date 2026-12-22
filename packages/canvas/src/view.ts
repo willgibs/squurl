@@ -654,7 +654,8 @@ export class BoardView {
     }
     const { doc, viewport, size, selection } = scene;
     const rings = this.#isFar && selection.size > MOST_RINGS ? selection : null;
-    this.#far.draw({ doc, viewport, size, seen: this.#seen, rings });
+    const still = !this.#gesture && !this.#camera.moving;
+    this.#far.draw({ doc, viewport, size, seen: this.#seen, still, rings });
     if (under) this.#wake();
   }
 

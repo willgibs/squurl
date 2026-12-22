@@ -24,7 +24,9 @@ import {
 import { srcOf, titleOf } from "./samples.ts";
 import { markOf, WindowControls } from "./Window.tsx";
 
-export default { title: "Canvas/Board" } satisfies Meta;
+// Photographs make pictures too large to keep: only the stories without any are in the matrix. The
+// index reads tags from this file as it stands, so they are written out, never made by a function.
+export default { title: "Canvas/Board", tags: ["no-snap"] } satisfies Meta;
 type Story = StoryObj;
 
 /** What the interaction tests and the measurements read; stories only. */
@@ -260,8 +262,7 @@ const select =
   };
 
 const full = { layout: "fullscreen" } as const;
-const story = (props: Props, tags: string[] = ["no-snap"]): Story => ({
-  tags,
+const story = (props: Props): Story => ({
   parameters: full,
   render: () => <BoardStory {...props} />,
 });
@@ -291,7 +292,6 @@ const SHELF = [
 
 /** 01: covers in the list, drawn by the board's own code from what the core lists. */
 export const Covers: Story = {
-  tags: ["no-snap"],
   parameters: full,
   render: () => (
     <div className="bw-covers">
@@ -413,10 +413,11 @@ export const Empty = story({
   empty: true,
 });
 /** 15: a narrow window. */
-export const Narrow = story(
-  { board: indigo, controls: true, viewport: { zoom: 0.6, x: 28, y: 122 } },
-  ["no-snap"],
-);
+export const Narrow = story({
+  board: indigo,
+  controls: true,
+  viewport: { zoom: 0.6, x: 28, y: 122 },
+});
 /** 16: 1,204 pictures in fourteen frames, whose titles can still be read. */
 export const VeryLarge = story({ board: () => everything(1204), controls: true });
 
@@ -425,19 +426,22 @@ export const VeryLarge = story({ board: () => everything(1204), controls: true }
 const marksView: Viewport = { zoom: 1, x: 20, y: 90 };
 
 /** Everything a board draws by itself, no pictures: words, colors, arrows, a frame, empty places. */
-export const Marks = story({ board: marks, viewport: marksView }, ["snap-wide"]);
+export const Marks: Story = {
+  ...story({ board: marks, viewport: marksView }),
+  tags: ["!no-snap", "snap-wide"],
+};
 /** Held between two colors: as far from each as they are from their neighbors. */
-export const EqualGaps = story(
-  {
+export const EqualGaps: Story = {
+  ...story({
     board: marks,
     viewport: marksView,
     act: async ({ view }) => void (await holdAt(view.root, node(view.root, "c4"), 4, -3)),
-  },
-  ["snap-wide"],
-);
+  }),
+  tags: ["!no-snap", "snap-wide"],
+};
 /** Several made larger together, from a corner of them all. */
-export const ResizingSeveral = story(
-  {
+export const ResizingSeveral: Story = {
+  ...story({
     board: marks,
     viewport: marksView,
     act: async (h) => {
@@ -445,25 +449,26 @@ export const ResizingSeveral = story(
       await frame();
       await holdAt(h.view.root, find(h.view.root, '[data-handle="ne"]'), 60, -40);
     },
-  },
-  ["snap-wide"],
-);
+  }),
+  tags: ["!no-snap", "snap-wide"],
+};
 /** An arrow chosen: its ends and the middle of its line. */
-export const ArrowSelected = story({ board: marks, viewport: marksView, act: select("bowed") }, [
-  "snap-wide",
-]);
+export const ArrowSelected: Story = {
+  ...story({ board: marks, viewport: marksView, act: select("bowed") }),
+  tags: ["!no-snap", "snap-wide"],
+};
 /** A thing over a frame that will hold it. */
-export const IntoAFrame = story(
-  {
+export const IntoAFrame: Story = {
+  ...story({
     board: marks,
     viewport: marksView,
     act: async ({ view }) => void (await holdAt(view.root, node(view.root, "c4"), 420, 0)),
-  },
-  ["snap-wide"],
-);
+  }),
+  tags: ["!no-snap", "snap-wide"],
+};
 /** Focus moved with Tab: the thing that has it. */
-export const KeyboardFocus = story(
-  {
+export const KeyboardFocus: Story = {
+  ...story({
     board: marks,
     viewport: marksView,
     act: async ({ view }) => {
@@ -473,9 +478,9 @@ export const KeyboardFocus = story(
       }
       await frame();
     },
-  },
-  ["snap-wide"],
-);
+  }),
+  tags: ["!no-snap", "snap-wide"],
+};
 /** A picture being cropped: the rest of it stays in sight. */
 export const Cropping = story({
   board: () => indigo({ wave: false }),

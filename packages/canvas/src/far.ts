@@ -16,8 +16,9 @@ export const NEAR = 90;
 
 const SHEET = 2048;
 const CELLS = [32, 64, 128, 256] as const;
-/** Pictures being fetched and made small at once. */
+/** Pictures being fetched and made small at once: more while nothing moves that could stutter. */
 const AT_ONCE = 12;
+const AT_ONCE_STILL = 48;
 
 interface Slot {
   sheet: HTMLCanvasElement;
@@ -80,6 +81,8 @@ export interface FarScene {
   viewport: Viewport;
   size: Size;
   seen(n: BoardNode): Box;
+  /** The view is still and nothing is in the hand. */
+  still: boolean;
   /** Rings drawn here, when there are too many for the overlay. */
   rings: ReadonlySet<NodeID> | null;
 }
@@ -129,7 +132,7 @@ export class FarLayer {
     this.#before = null;
   }
 
-  draw({ doc, viewport: v, size, seen, rings }: FarScene): void {
+  draw({ doc, viewport: v, size, seen, still, rings }: FarScene): void {
     const g = this.#g;
     if (!g) return;
     const { canvas } = this;
@@ -177,7 +180,9 @@ export class FarLayer {
       g.globalAlpha = 1;
     }
     if (rings) this.#rings(g, rings, doc, v, seen, inks.accent);
-    if (pictures > 0) this.#fetch(wanted, doc, (sides / pictures) * dpr);
+    if (pictures > 0) {
+      this.#fetch(wanted, doc, (sides / pictures) * dpr, still ? AT_ONCE_STILL : AT_ONCE);
+    }
   }
 
   #key(n: BoardNode, doc: BoardDoc): string | null {
@@ -192,7 +197,7 @@ export class FarLayer {
   }
 
   /** Gets what is missing, a few at a time, at the size things have now. */
-  #fetch(wanted: { n: BoardNode; key: string }[], doc: BoardDoc, side: number): void {
+  #fetch(wanted: { n: BoardNode; key: string }[], doc: BoardDoc, side: number, most: number): void {
     const cell = CELLS.find((c) => c >= side * 0.8) ?? 256;
     // A size up is needed at once to look right; a size down only saves room.
     if (!this.#sheets || cell > this.#sheets.cell || cell * 2 < this.#sheets.cell) {
@@ -202,7 +207,7 @@ export class FarLayer {
     const sheets = this.#sheets;
     if (wanted.length === 0) this.#before = null;
     for (const { n, key } of wanted) {
-      if (this.#loading.size >= AT_ONCE) return;
+      if (this.#loading.size >= most) return;
       const item = doc.itemOf(n);
       const src = item && this.#small(item);
       if (!src || this.#loading.has(key) || this.#failed.has(key) || sheets.slots.has(key))
