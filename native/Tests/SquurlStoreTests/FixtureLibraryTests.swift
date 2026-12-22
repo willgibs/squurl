@@ -23,6 +23,20 @@ import Testing
         var boards: [Board]?
         /// A gesture an earlier build made, and the board as it was before.
         var undo: Undo?
+        /// Links with a picture, from the first build whose links carry one.
+        var pages: [Page]?
+        /// The activity that took a link's picture away.
+        var takenAway: TakenAway?
+        struct Page: Decodable {
+            var id: ItemID
+            /// The width and height of its picture.
+            var side: Int
+        }
+        struct TakenAway: Decodable {
+            var activity: ActivityID
+            var id: ItemID
+            var side: Int
+        }
         struct Undo: Decodable {
             var activity: ActivityID
             var board: BoardID
@@ -43,7 +57,7 @@ import Testing
     static let fixtures = URL(filePath: #filePath).deletingLastPathComponent()
         .appending(path: "../Fixtures/libraries", directoryHint: .isDirectory).standardized
 
-    @Test(arguments: ["main-2026-12", "boards-2026-12"])
+    @Test(arguments: ["main-2026-12", "boards-2026-12", "pages-2026-12"])
     func aLibraryAnEarlierBuildWroteOpensWhole(_ name: String) async throws {
         let folder = Self.fixtures.appending(path: name, directoryHint: .isDirectory)
         let expected = try JSONDecoder().decode(
@@ -139,7 +153,11 @@ import Testing
         // stored, and it says how much text it holds (`NoteShape`).
         let stored = try await store.pool.read { db in
             try Row.fetchAll(
-                db, sql: "SELECT id, kind, width, height FROM items WHERE kind IN ('url', 'note')"
+                db,
+                sql: """
+                    SELECT id, kind, width, height FROM items
+                    WHERE kind IN ('url', 'note') AND original_path IS NULL
+                    """
             ).map {
                 (
                     id: $0["id"] as String, kind: $0["kind"] as String,
@@ -176,6 +194,22 @@ import Testing
             #expect(found.board.name == board.name)
             #expect((found.board.trashedAt != nil) == board.trashed)
             #expect(found.nodes == board.nodes && found.nodes.count == found.board.nodeCount)
+        }
+        // A link with a picture is laid out by it, and its file is there.
+        let pages = expected.pages ?? []
+        #expect(
+            rows.filter(\.isPage).map(\.id.rawValue).sorted() == pages.map(\.id.rawValue).sorted())
+        let picture = { (id: ItemID, side: Int) in
+            let item = try #require(try await store.items([id]).first)
+            #expect(item.kind == .url && item.width == side && item.height == side)
+            #expect(try await store.readOriginal(id) != nil)
+            let path = try #require(item.originalPath)
+            #expect(FileManager.default.fileExists(atPath: url.appending(path: path).path))
+        }
+        for page in pages { try await picture(page.id, page.side) }
+        if let gone = expected.takenAway {
+            try await store.undo(gone.activity)
+            try await picture(gone.id, gone.side)
         }
         // And what an earlier build did can still be taken back.
         if let undo = expected.undo {

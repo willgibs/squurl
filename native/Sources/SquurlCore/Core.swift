@@ -271,7 +271,11 @@ public final class Core: Sendable {
         Result<FetchedMedia, FetchFailure>]
     {
         let wanted = inputs.enumerated().compactMap { index, input -> (Int, String)? in
-            if case .url(let v) = input, v.expect == .media { (index, v.url) } else { nil }
+            if case .url(let v) = input, v.expect == .media, v.picture == nil {
+                (index, v.url)
+            } else {
+                nil
+            }
         }
         guard !wanted.isEmpty else { return [:] }
         let directory = fetchDirectory

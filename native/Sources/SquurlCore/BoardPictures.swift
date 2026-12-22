@@ -195,7 +195,9 @@ extension Core {
         }
         let locator = MediaLocator(store: store)
         var missing: [ItemID] = []
-        for record in records where record.originalPath != nil {
+        // A link is there without a file: with its picture gone it shows its words.
+        for record in records
+        where record.originalPath != nil && record.kind != .url && record.kind != .post {
             if await locator.locate(record.id, .original) == nil { missing.append(record.id) }
         }
         let sheet = BoardSheet(

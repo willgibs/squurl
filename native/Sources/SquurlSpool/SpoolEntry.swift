@@ -27,6 +27,9 @@ public enum SpoolLimits {
     /// The largest payload sent back to the core as a `data` input: the contract caps
     /// `base64` at 28,000,000 characters, which is 21,000,000 bytes. Larger goes as a `file`.
     public static let dataInputBytes = 21_000_000
+    /// The largest picture sent with a link: the contract caps its `base64` at 2,800,000
+    /// characters. A link goes without a larger one.
+    public static let linkPictureBytes = 2_100_000
     /// One payload file outside the local root (none is read today).
     public static let remotePayloadBytes: Int64 = 2 << 30
     public static let entryBytes: Int64 = 4 << 30
@@ -75,6 +78,8 @@ public enum SpoolNames {
         check(name, rest: 0...99) && name != entryFile && name != failureFile
     }
 
+    /// What the name of a link's picture ends in: the core tells its kind by its bytes.
+    static let pictureExtension = "picture"
     static let entryFile = "entry.json"
     static let failureFile = "failure.json"
 
@@ -108,7 +113,7 @@ public struct SpoolEntry: Sendable, Hashable {
     public var params: [String: API.JSONValue]
     /// Declared payload sizes (required in the local root).
     public var files: [String: Int64]?
-    /// Every payload the entry names (in `files` or in a `spoolFile` input).
+    /// Every payload the entry names (in `files`, in a `spoolFile` input or as a link's picture).
     public var payloads: Set<String>
 
     /// Parses and checks `entry.json` found in folder `folder` of a root of `kind`.
@@ -246,6 +251,14 @@ public struct SpoolEntry: Sendable, Hashable {
                 }
                 if let files, files[name] == nil { throw .bad("\(name) is not listed in files") }
                 referenced.insert(name)
+            case "url":
+                guard case .object(let picture)? = fields["picture"], let file = picture["file"]
+                else { break }
+                guard case .string(let name) = file, SpoolNames.isPayloadName(name) else {
+                    throw .bad("the picture of a link has a bad file name")
+                }
+                if let files, files[name] == nil { throw .bad("\(name) is not listed in files") }
+                referenced.insert(name)
             default: break
             }
         }
@@ -256,7 +269,8 @@ public struct SpoolEntry: Sendable, Hashable {
     /// item is named and typed as a relayed save would be. A payload the `data` input cannot
     /// carry (over `dataBytes`, past the request's room, or unreadable) becomes a contract `file`
     /// input naming it instead, which takes the name from the path and drops `mime` and
-    /// `fileName`: it still imports. Inputs without `capturedAt` get the
+    /// `fileName`: it still imports. A link gets its picture's bytes back the same way, and goes
+    /// without it where they do not fit or cannot be read. Inputs without `capturedAt` get the
     /// entry's `createdAt`, and `force` is dropped.
     public func commandParams(
         folder: String, dataBytes: Int = SpoolLimits.dataInputBytes,
@@ -274,12 +288,13 @@ public struct SpoolEntry: Sendable, Hashable {
                 fields["mime"] = nil
                 fields["fileName"] = nil
             }
+            if Self.pictureFile(fields) != nil { fields["picture"] = nil }
             if fields["capturedAt"] == nil { fields["capturedAt"] = captured }
             return .object(fields)
         }
         // First every payload as a `file` input (small, and always within the request limit),
         // then each one in turn as a `data` input while the whole request still fits.
-        var params = mapInputs(self.params, asFile)
+        var params = command.mapInputs(self.params, asFile)
         params["force"] = nil
         let encoder = JSONEncoder()
         func size(_ value: API.JSONValue) -> Int { (try? encoder.encode(value).count) ?? .max }
@@ -288,39 +303,66 @@ public struct SpoolEntry: Sendable, Hashable {
         let directory = try? Directory.open(path: folder, create: false, fixMode: false)
         func asData(_ original: API.JSONValue) -> API.JSONValue {
             let fallback = asFile(original)
-            guard let directory, case .object(var fields) = original,
-                case .string("spoolFile")? = fields["kind"],
-                case .string(let name)? = fields["file"],
-                case .string? = fields["mime"],
-                // Opened without following a link, and never more than `dataBytes` read.
-                let bytes = try? directory.read(name, limit: dataBytes)
-            else { return fallback }
+            guard let directory, case .object(var fields) = original else { return fallback }
+            let picture = Self.pictureFile(fields)
+            let payload: String
+            if let picture {
+                payload = picture
+            } else if case .string("spoolFile")? = fields["kind"],
+                case .string(let name)? = fields["file"], case .string? = fields["mime"]
+            {
+                payload = name
+            } else {
+                return fallback
+            }
+            // Opened without following a link, and never more read than the input can carry.
+            let most = picture == nil ? dataBytes : min(dataBytes, SpoolLimits.linkPictureBytes)
+            guard let bytes = try? directory.read(payload, limit: most) else { return fallback }
             let base64 = bytes.base64EncodedString()
-            fields["kind"] = .string("data")
-            fields["file"] = nil
+            func fill(_ base64: String) {
+                if picture == nil {
+                    fields["base64"] = .string(base64)
+                } else {
+                    fields["picture"] = .object(["base64": .string(base64)])
+                }
+            }
+            if picture == nil {
+                fields["kind"] = .string("data")
+                fields["file"] = nil
+            }
             if fields["capturedAt"] == nil { fields["capturedAt"] = captured }
-            fields["base64"] = .string("")
+            fill("")
             // The encoder writes "/" as "\/": base64 grows by one byte per slash.
             let cost =
                 size(.object(fields)) + base64.utf8.count
                 + base64.utf8.reduce(0) { $1 == UInt8(ascii: "/") ? $0 + 1 : $0 } - size(fallback)
             guard cost <= room else { return fallback }
             room -= cost
-            fields["base64"] = .string(base64)
+            fill(base64)
             return .object(fields)
         }
-        params = mapInputs(self.params, asData)
+        params = command.mapInputs(self.params, asData)
         params["force"] = nil
         return params
     }
 
+    /// The payload a link's picture is in, when these are the fields of such a link.
+    private static func pictureFile(_ fields: [String: API.JSONValue]) -> String? {
+        guard case .string("url")? = fields["kind"], case .object(let picture)? = fields["picture"],
+            case .string(let name)? = picture["file"]
+        else { return nil }
+        return name
+    }
+}
+
+extension SpoolCommand {
     /// `params` with `transform` applied to each input, in order: `inputs` for `items.add`,
     /// each record's `input` for `sync.upsert`.
-    private func mapInputs(
+    func mapInputs(
         _ params: [String: API.JSONValue], _ transform: (API.JSONValue) -> API.JSONValue
     ) -> [String: API.JSONValue] {
         var params = params
-        switch command {
+        switch self {
         case .itemsAdd:
             if case .array(let inputs)? = params["inputs"] {
                 params["inputs"] = .array(inputs.map(transform))

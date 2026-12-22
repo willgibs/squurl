@@ -85,7 +85,8 @@ extension LibraryStore {
                     db,
                     sql:
                         """
-                        SELECT rid, id, \(LibraryStore.layoutSize), placeholder FROM items
+                        SELECT rid, id, \(LibraryStore.layoutSize), \(LibraryStore.isPage), placeholder
+                        FROM items
                         WHERE rid IN (\(marks))
                         """,
                     arguments: StatementArguments(nearest.map(\.rid)))
@@ -95,7 +96,7 @@ extension LibraryStore {
                         height: row["height"],
                         placeholder: (row["placeholder"] as Int64?).map {
                             UInt32(truncatingIfNeeded: $0)
-                        })
+                        }, isPage: row["is_page"])
                 }
             }
             let found = nearest.compactMap { near in layout[near.rid].map { ($0, near.distance) } }

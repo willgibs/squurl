@@ -68,6 +68,8 @@ struct IngestPipeline: Sendable {
             ?? Payload()
         // The item may have been deleted since the job was queued.
         guard let target = try await store.ingestTarget(id) else { return Outcome() }
+        // Taken up at a start after the link's picture was taken away.
+        guard target.originalPath != nil else { return try await startAgain(id) }
         // The row names a file, but not one inside the library: failing marks the item, so
         // the reconciler does not queue it again every few seconds.
         guard let url = target.originalURL else {
@@ -76,17 +78,39 @@ struct IngestPipeline: Sendable {
         guard FileManager.default.fileExists(atPath: url.path) else {
             throw IngestError.unreadable("the stored original is missing")
         }
-        switch step {
-        case .probe: return try await probe(id, target, url, payload)
-        case .small: return try await small(id, url, payload)
-        case .large: return try await large(id, url, payload)
+        do {
+            let outcome =
+                switch step {
+                case .probe: try await probe(id, target, url, payload)
+                case .small: try await small(id, target, url, payload)
+                case .large: try await large(id, target, url, payload)
+                }
+            if let outcome { return outcome }
+        } catch {
+            // A failure with a picture the link no longer carries says nothing about the link.
+            guard target.kind == .url || target.kind == .post,
+                try await store.ingestTarget(id)?.originalPath != target.originalPath
+            else { throw error }
         }
+        return try await startAgain(id)
+    }
+
+    /// The item names another file than the one just worked on, or none: a link's picture was taken
+    /// away or given meanwhile. What was written of the old one goes, and the new one is made
+    /// ready.
+    private func startAgain(_ id: ItemID) async throws -> Outcome {
+        layout.remove(id)
+        guard let target = try await store.ingestTarget(id), target.originalPath != nil else {
+            return Outcome()
+        }
+        return Outcome(next: [Self.spec(.probe, id, payload: Payload(force: true))])
     }
 
     // MARK: Probe
 
+    /// Every step answers nil when the item no longer names the file it worked on.
     private func probe(_ id: ItemID, _ target: IngestTarget, _ url: URL, _ payload: Payload)
-        async throws -> Outcome
+        async throws -> Outcome?
     {
         let result = try await MediaProbe.probe(url, limit: limit)
         var next = payload
@@ -103,17 +127,28 @@ struct IngestPipeline: Sendable {
         case .other: preview = false
         }
         next.duration = result.duration
+        // A link stays one, whatever lies in its picture's place; and previews that are there can
+        // be of a picture it had before.
+        if target.kind == .url || target.kind == .post {
+            kind = nil
+            next.force = true
+        }
         let facts = MediaFacts(
             kind: kind, mime: result.mime, byteSize: result.byteSize, width: result.width,
             height: result.height, duration: result.duration)
-        try await store.recordMediaFacts(id, facts, state: preview ? nil : .noPreview)
+        guard
+            try await store.recordMediaFacts(
+                id, facts, state: preview ? nil : .noPreview, of: target.originalPath)
+        else { return nil }
         guard preview else { return Outcome(events: [.metadata(id), .noPreview(id)]) }
         return Outcome(events: [.metadata(id)], next: [Self.spec(.small, id, payload: next)])
     }
 
     // MARK: Small: poster, 256, colours
 
-    private func small(_ id: ItemID, _ url: URL, _ payload: Payload) async throws -> Outcome {
+    private func small(_ id: ItemID, _ target: IngestTarget, _ url: URL, _ payload: Payload)
+        async throws -> Outcome?
+    {
         var events: [IngestEvent] = []
         let layout = self.layout
         let media = payload.media ?? "image"
@@ -152,15 +187,20 @@ struct IngestPipeline: Sendable {
             return AppearanceExtractor.extract(from: thumb)
         }
         events.append(.variant(id, .thumb256))
-        try await store.recordAppearance(
-            id, placeholder: appearance.placeholder, palette: appearance.palette)
+        guard
+            try await store.recordAppearance(
+                id, placeholder: appearance.placeholder, palette: appearance.palette,
+                of: target.originalPath)
+        else { return nil }
         events.append(.appearance(id))
         return Outcome(events: events, next: [Self.spec(.large, id, payload: payload)])
     }
 
     // MARK: Large: 768 and 1536
 
-    private func large(_ id: ItemID, _ url: URL, _ payload: Payload) async throws -> Outcome {
+    private func large(_ id: ItemID, _ target: IngestTarget, _ url: URL, _ payload: Payload)
+        async throws -> Outcome?
+    {
         let layout = self.layout
         let media = payload.media ?? "image"
         if !payload.force, layout.existing(id, .thumb768) != nil,
@@ -195,6 +235,9 @@ struct IngestPipeline: Sendable {
             try Self.write(big, id, .thumb1536, layout: layout, quality: 0.78)
             // A still frame for animated images, so a poster can be asked for any item.
             if animated { try Self.write(medium, id, .poster, layout: layout, quality: 0.78) }
+        }
+        guard try await store.ingestTarget(id)?.originalPath == target.originalPath else {
+            return nil
         }
         events.append(.variant(id, .thumb768))
         events.append(.variant(id, .thumb1536))

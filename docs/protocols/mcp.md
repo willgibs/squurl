@@ -75,7 +75,7 @@ Annotations (2026-07-28 schema, `ToolAnnotations`; defaults readOnly false, dest
 | `find_similar` | `items.similar`, then `items.get` for the rows | read | ✓ · · · | `{ items: ItemSummary[], state }`, each with its `distance`, nearest first; `limit` ≤ 100 (default 24) |
 | `list_collections` | `collections.list` | read | ✓ · · · | `{ collections }` |
 | `list_tags` | `tags.list` | read | ✓ · · · | `{ tags }` |
-| `add_items` | `items.add` | add | · · · ✓ | `{ outcomes, activityId, batchId }`; inputs `url`, `note` or `image` (`base64`, `mime`); ≤ 50 |
+| `add_items` | `items.add` | add | · · · ✓ | `{ outcomes, activityId, batchId }`; inputs `url` (with a `picture` of its page if there is one: `base64`), `note` or `image` (`base64`, `mime`); ≤ 50 |
 | `update_item` | `items.update` | organize | · ✓ ✓ · | `{ item, activityId }` (it overwrites and clears fields) |
 | `organize_items` | `collections.addItems`, `collections.removeItems`, `tags.add`, `tags.remove` | organize | · ✓ ✓ · | `{ results: [{op, ...result}], batchId }` (it can remove) |
 | `edit_collection` | `collections.create`, `.update`, `.delete` (`action`) | organize | · ✓ · · | `{ collection?, deleted?, activityId }` |
@@ -100,7 +100,7 @@ Annotations (2026-07-28 schema, `ToolAnnotations`; defaults readOnly false, dest
 - `view_board` shows a board, or one frame of it (`frameId`), on a light or a dark `background`, as the user sees it: one JPEG of at most 1,536 px on its long side, made from the file `boards.picture` answers with, read and converted as a preview is (below). `scale` is how many of its pixels one of the board's takes. A picture that stays over 1 MB is asked for again at 1,024 px. An empty board is `board_empty`; one that could not be drawn, or whose picture cannot be sent, is INTERNAL with "Squurl could not show this board; see the reason." The app draws one board at a time; while enough others wait the answer is LIBRARY_LOCKED.
 - `batchId` comes from the socket's `batch` control line or `welcome` (`socket.md`); no extra call. `"last_batch"` is that batch; when the shim has none it reads `history.list { clientId: <own id from welcome>, limit: 1, changes: true }`, so a read listed after the last change never stands in for it.
 - What the tools read is listed for the user as counts. A read joins the agent's newest read of the same command when that read is less than 60 seconds old and the agent has changed nothing since, so a run of `search_items` calls leaves two rows that count up (one for `items.query`, one for `items.get`), not two rows a call (API README, "Activity").
-- `add_items` takes base64 only for images, never a path, and the shim never reads a file named by the agent. An agent with a shell uses the CLI instead (`cli.md`).
+- `add_items` takes base64 only for images and for the picture of a link, never a path, and the shim never reads a file named by the agent. An agent with a shell uses the CLI instead (`cli.md`).
 - The core enforces the contract on `undo` and `trash_items`: an agent undoes only its own activities and never uses `force`.
 
 ## Images without megabytes on the socket

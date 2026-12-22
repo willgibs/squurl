@@ -2,8 +2,6 @@ name: link picture
 description: >-
   A link carries a picture of its page: sent with it, given by a second save of the same address,
   taken away, and each of the last two undone. A picture is never the reason a link is not saved.
-# The Swift core takes the field with the change that stores it.
-mockOnly: true
 covers:
   [items.add, items.update, items.query, items.get, items.media, history.undo, boards.addItems]
 clients:

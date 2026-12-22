@@ -1,0 +1,120 @@
+{
+  "items": [
+    "itm_01MAFKCDJ72FYEYR6RD3XSSYA0",
+    "itm_01MAFKCDJGC1YZQMYPWSB9H912",
+    "itm_01MAFKCDJHCS8TV1VMC6YR2HSS",
+    "itm_01MAFKCDJK3DPS26B8ARBNBD3A",
+    "itm_01MAFKCDJM8WZQW34S0TJXT28T",
+    "itm_01MAFKCDJM8WZQW34S0TJXT28V"
+  ],
+  "collections": [
+    "col_01MAFKCDKC60CP3SEN9MKXC283",
+    "col_01MAFKCDKN78JW730P1EY7AE1X"
+  ],
+  "tags": [
+    "tag_01MAFKCDM38EH4S0HWX127N566"
+  ],
+  "activity": [
+    "act_01MAFKCDJNDXA6ENZKXK0W19WY",
+    "act_01MAFKCDKC60CP3SEN9MKXC284",
+    "act_01MAFKCDKN78JW730P1EY7AE1Y",
+    "act_01MAFKCDKW12QMH3YA9P232WMS",
+    "act_01MAFKCDM0ACD26JKG00YGJR5Q",
+    "act_01MAFKCDM2DHMWAZEQJQZHTT0C",
+    "act_01MAFKCDM8A7XFS4B36JH7BGY6",
+    "act_01MAFKCE7QF4ZCVW8SRB5TTK5R",
+    "act_01MAFKCE839860B63KB1JRSPHF",
+    "act_01MAFKCE853GT1E0MMDYYJXV5R"
+  ],
+  "nested": {
+    "col_01MAFKCDKN78JW730P1EY7AE1X": "col_01MAFKCDKC60CP3SEN9MKXC283"
+  },
+  "trashed": [
+    "itm_01MAFKCDJHCS8TV1VMC6YR2HSS"
+  ],
+  "hidden": [
+    "itm_01MAFKCDJM8WZQW34S0TJXT28V"
+  ],
+  "search": {
+    "text": "kiln",
+    "finds": [
+      "itm_01MAFKCDJGC1YZQMYPWSB9H912"
+    ]
+  },
+  "boards": [
+    {
+      "id": "brd_01MAFKCDM8A7XFS4B36JH7BGY5",
+      "name": "Studio pages",
+      "trashed": false,
+      "nodes": [
+        {
+          "h": 363.11,
+          "id": "nod_01MAFKCDM8A7XFS4B36JH7BGY7",
+          "item": {
+            "itemId": "itm_01MAFKCDJGC1YZQMYPWSB9H912"
+          },
+          "w": 314.45,
+          "x": 0,
+          "y": 0,
+          "z": 1
+        },
+        {
+          "h": 363.11,
+          "id": "nod_01MAFKCDM8A7XFS4B36JH7BGY8",
+          "item": {
+            "itemId": "itm_01MAFKCDJ72FYEYR6RD3XSSYA0"
+          },
+          "w": 363.1,
+          "x": 330.45,
+          "y": 0,
+          "z": 2
+        },
+        {
+          "h": 363.11,
+          "id": "nod_01MAFKCDM8A7XFS4B36JH7BGY9",
+          "item": {
+            "itemId": "itm_01MAFKCDJK3DPS26B8ARBNBD3A"
+          },
+          "w": 314.45,
+          "x": 709.55,
+          "y": 0,
+          "z": 3
+        }
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "id": "itm_01MAFKCDJGC1YZQMYPWSB9H912",
+      "side": 64
+    },
+    {
+      "id": "itm_01MAFKCDJHCS8TV1VMC6YR2HSS",
+      "side": 40
+    }
+  ],
+  "takenAway": {
+    "activity": "act_01MAFKCE7QF4ZCVW8SRB5TTK5R",
+    "id": "itm_01MAFKCDJK3DPS26B8ARBNBD3A",
+    "side": 56
+  },
+  "migrations": [
+    "v1",
+    "v2",
+    "v3",
+    "v4_ingest",
+    "v5_bus",
+    "v6_link_url",
+    "v7_source_search",
+    "v8_tag_search",
+    "v9_analysis",
+    "v10_trash",
+    "v11_activity_record",
+    "v12_activity_reads",
+    "v13_who_and_twins",
+    "v14_search_scripts",
+    "v15_search_composed",
+    "v16_boards",
+    "v17_link_pictures"
+  ]
+}

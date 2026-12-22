@@ -17,20 +17,22 @@ extension LibraryStore {
         force: Bool = false, tagOrigin: TagOrigin = .user, measure: MediaMeasure? = nil,
         context: MutationContext? = nil
     ) async throws -> (outcomes: [UpsertOutcome], activity: ActivityID?) {
-        let (outcomes, activity, _) = try await upsertReportingPutBacks(
+        let (outcomes, activity, _, _) = try await upsertReportingPutBacks(
             system: system, records, collection: collection, force: force,
             tagOrigin: tagOrigin, measure: measure, context: context)
         return (outcomes, activity)
     }
 
     /// `upsert`, also answering the originals its records found gone or replaced, so the host
-    /// treats them as it treats an add's: one rule for a put-back, whoever makes it.
+    /// treats them as it treats an add's: one rule for a put-back, whoever makes it. And what
+    /// became of the picture that came with each link, nil where none was used.
     public func upsertReportingPutBacks(
         system: String, _ records: [UpsertInput], collection: CollectionID? = nil,
         force: Bool = false, tagOrigin: TagOrigin = .user, measure: MediaMeasure? = nil,
         context: MutationContext? = nil
     ) async throws -> (
-        outcomes: [UpsertOutcome], activity: ActivityID?, putBacks: [(id: ItemID, result: PutBack)]
+        outcomes: [UpsertOutcome], activity: ActivityID?,
+        putBacks: [(id: ItemID, result: PutBack)], pictures: [API.AddPicture?]
     ) {
         var prepared: [Result<PreparedItem, StoreError>] = []
         for record in records { prepared.append(await prepare(record.item, measure: measure)) }
@@ -73,11 +75,19 @@ extension LibraryStore {
             for case .success(let item) in ready where !inserted.contains(item.id) {
                 if let copied = item.copied { try? FileManager.default.removeItem(at: copied) }
             }
+            let pictures = ready.map { entry -> API.AddPicture? in
+                guard case .success(let item) = entry, inserted.contains(item.id) else {
+                    return nil
+                }
+                return Self.pictureOutcome(ofNew: item)
+            }
+            Self.removeUnused(zip(ready, pictures).map { ((try? $0.get())?.picture, $1) })
             let putBacks = ready.compactMap { try? $0.get().putBack }
-            return (outcomes, activity, putBacks)
+            return (outcomes, activity, putBacks, pictures)
         } catch {
             for case .success(let item) in ready {
                 if let copied = item.copied { try? FileManager.default.removeItem(at: copied) }
+                Self.removeUnused([(item.picture, nil)])
             }
             throw error
         }

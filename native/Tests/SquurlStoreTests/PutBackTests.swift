@@ -130,7 +130,7 @@ import Testing
         let before = try await row()
         #expect(chmod(folder.path, 0o555) == 0)
         defer { chmod(folder.path, 0o755) }
-        let (outcomes, activity, putBacks) = try await store.addItemsReportingPutBacks([
+        let (outcomes, activity, putBacks, _) = try await store.addItemsReportingPutBacks([
             NewItem(.file(try incoming(dir)))
         ])
         #expect(outcomes == [.failed(LibraryStore.notHeld)] && activity == nil)

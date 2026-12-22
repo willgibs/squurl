@@ -89,11 +89,13 @@ enum Palette {
 }
 
 extension NewItem {
-    /// Whether the item has a stored original for ingest to work on.
-    var hasFile: Bool {
+    /// Whether the new item has a stored original for ingest to work on. `picture`: what became
+    /// of the one sent with a link.
+    func hasFile(_ picture: API.AddPicture?) -> Bool {
         switch content {
         case .file, .data: true
-        case .url, .note: false
+        case .url: picture == .added
+        case .note: false
         }
     }
 }
@@ -163,7 +165,7 @@ extension ItemFilter {
             kinds: filter.kinds.map { Set($0.compactMap { ItemKind(rawValue: $0.rawValue) }) },
             text: filter.text, untagged: filter.untagged ?? false,
             addedAfter: filter.addedAfter, addedBefore: filter.addedBefore,
-            color: filter.color.map(Colors.condition))
+            picture: filter.picture, color: filter.color.map(Colors.condition))
     }
 }
 

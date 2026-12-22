@@ -401,8 +401,8 @@ extension LibraryStore {
             let rows = try Row.fetchAll(
                 db,
                 sql: """
-                    SELECT items.id AS id, \(Self.layoutSize), \(Self.textAmount), placeholder,
-                           page.sort_key AS sort_key
+                    SELECT items.id AS id, \(Self.layoutSize), \(Self.textAmount), \(Self.isPage),
+                           placeholder, page.sort_key AS sort_key
                     FROM (SELECT rid AS page_rid, id AS sort_id, \(keyColumn) AS sort_key
                           FROM \(matching.source)
                           WHERE \(matching.clause)
@@ -422,7 +422,7 @@ extension LibraryStore {
                     id: ItemID(unchecked: $0["id"]), width: $0["width"], height: $0["height"],
                     placeholder: ($0["placeholder"] as Int64?).map {
                         UInt32(truncatingIfNeeded: $0)
-                    }, textAmount: $0["text_amount"])
+                    }, textAmount: $0["text_amount"], isPage: $0["is_page"])
             }
             let next =
                 rows.count > limit
@@ -565,6 +565,9 @@ extension LibraryStore {
         if filter.untagged {
             parts.append("NOT EXISTS (SELECT 1 FROM item_tags t WHERE t.item_id = items.id)")
         }
+        if let picture = filter.picture {
+            parts.append(picture ? Self.analysable : "NOT (\(Self.analysable))")
+        }
         if let kinds = filter.kinds, !kinds.isEmpty {
             let sorted = kinds.map(\.rawValue).sorted()
             parts.append(
@@ -674,8 +677,8 @@ extension LibraryStore {
     /// A link with no picture has no natural size (lane LS1): it is answered 0 x 0, as a file
     /// nobody measured is, so the grid lays it out as a short plain card from the first read.
     /// Links saved before then hold the old 800 x 600 placeholder. A link kept as a file (an
-    /// internet shortcut) has an original and its own measured size. Whoever gives a link a
-    /// picture of its page changes this rule and `isBareLink` together.
+    /// internet shortcut) has an original and its own measured size, and so does a link that
+    /// carries a picture of its page. `isBareLink` is the same rule.
     ///
     /// A note has no pixels, so no size either: its stored 800 x 600 is never read, and what a card
     /// needs to know is how much text it holds (`textAmount`).
@@ -685,6 +688,10 @@ extension LibraryStore {
         CASE WHEN kind = 'note' OR kind IN ('url', 'post') AND original_path IS NULL THEN 0 \
         ELSE height END AS height
         """
+
+    /// Whether an item is a link laid out by the picture of its page, over a foot of its own.
+    static let isPage =
+        "(kind IN ('url', 'post') AND original_path IS NOT NULL AND width > 0) AS is_page"
 
     /// How much text a note holds (`NoteShape`), null for every other kind: for the read that lays
     /// items out, and no other, since it reads the note's words.

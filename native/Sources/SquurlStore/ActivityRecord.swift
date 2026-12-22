@@ -47,7 +47,14 @@ enum ActivitySentence {
         guard let collection else { return "Added \(items(n))" }
         return "Added \(items(n)) to \(name(collection))"
     }
+    /// An add that also, or only, gave pictures to links that were there.
+    static func added(_ n: Int, pictures: Int, to collection: String?) -> String {
+        guard pictures > 0 else { return added(n, to: collection) }
+        let given = pictures == 1 ? "a picture to 1 link" : "pictures to \(pictures) links"
+        return n == 0 ? "Added \(given)" : "\(added(n, to: collection)), and \(given)"
+    }
     static let editedItem = "Edited 1 item"
+    static let removedPicture = "Removed the picture from 1 link"
     static func itemState(_ command: String, _ n: Int) -> String {
         switch command {
         case "items.trash": "Moved \(items(n)) to Trash"

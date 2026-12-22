@@ -345,6 +345,17 @@ struct Harness {
                 reconcileInterval: .milliseconds(200), pauseReason: pause))
     }
 
+    /// On a library that is open already.
+    init(scratch: Scratch, store: LibraryStore) {
+        self.scratch = scratch
+        self.store = store
+        worker = IngestWorker(
+            store: store,
+            configuration: IngestConfiguration(
+                retryDelays: [0.01], errorWait: .milliseconds(20), pausedPoll: .milliseconds(20),
+                reconcileInterval: .milliseconds(200), pauseReason: { nil }))
+    }
+
     func finish() async {
         await worker.stop()
         try? await store.close()

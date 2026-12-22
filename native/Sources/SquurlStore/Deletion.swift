@@ -98,7 +98,7 @@ struct Deletion {
         guard !gone.isEmpty else { return }
         try journals.readNew(db, before: before + 1)
         try LibraryStore.markEarlierActivity(
-            db, deletion: activity, after: before, naming: journals.naming(gone))
+            db, deletion: activity, at: now, after: before, naming: journals.naming(gone))
         outcome.deleted += gone.count
         tx.summary = ActivitySentence.deleted(kind, outcome.deleted)
         if outcome.activity == nil {

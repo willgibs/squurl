@@ -2,6 +2,7 @@ import AVFoundation
 import CoreGraphics
 import Foundation
 import ImageIO
+import SquurlModels
 import SquurlStore
 import UniformTypeIdentifiers
 
@@ -148,6 +149,34 @@ public enum MediaProbe {
             case .image = result.mediaClass
         else { return nil }
         return (result.width, result.height)
+    }
+
+    /// The kinds of picture a link can carry, by what their bytes are.
+    private static let linkPictureTypes: [String: (mime: String, ext: String)] = [
+        UTType.png.identifier: ("image/png", "png"), UTType.jpeg.identifier: ("image/jpeg", "jpg"),
+        UTType.webP.identifier: ("image/webp", "webp"),
+    ]
+
+    /// What a picture sent with a link is, from its header; nil for bytes a link cannot carry:
+    /// another kind of file, one that moves, one too large. Throws when it was not told in time.
+    static func linkPicture(_ bytes: Data, limit: Duration) async throws -> LinkPictureFacts? {
+        try await IngestExecutor.run(limit: limit) {
+            let options = [kCGImageSourceShouldCache: false] as CFDictionary
+            guard let source = CGImageSourceCreateWithData(bytes as CFData, options),
+                let type = CGImageSourceGetType(source) as String?,
+                let known = linkPictureTypes[type], CGImageSourceGetCount(source) == 1,
+                let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, options)
+                    as? [CFString: Any],
+                let width = properties[kCGImagePropertyPixelWidth] as? Int,
+                let height = properties[kCGImagePropertyPixelHeight] as? Int,
+                min(width, height) > 0,
+                max(width, height) <= API.Limits.linkPictureMaxSide
+            else { return nil }
+            let turned = (properties[kCGImagePropertyOrientation] as? Int ?? 1) >= 5
+            return LinkPictureFacts(
+                mime: known.mime, fileExtension: known.ext, width: turned ? height : width,
+                height: turned ? width : height)
+        }
     }
 
     /// Nil when the bytes are not an image ImageIO knows.

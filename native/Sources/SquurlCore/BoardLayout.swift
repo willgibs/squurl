@@ -16,6 +16,15 @@ enum BoardLayout {
             Thing(ratio: width > 0 && height > 0 ? width / height : 4.0 / 3.0, area: newItemArea)
         }
 
+        /// A link that carries a picture of its page, as it arrives: the picture over a foot,
+        /// whose height follows the root of the card's area (`newPage` in board-layout.ts).
+        static func page(width: Double, height: Double) -> Thing {
+            let tall = min(pageTall, max(pageLow, height / width))
+            let x =
+                ((pageFoot * pageFoot + 4 * tall).squareRoot() - pageFoot) / (2 * tall)
+            return Thing(ratio: x * x, area: newItemArea)
+        }
+
         /// The width and height of the thing standing alone.
         var size: (w: Double, h: Double) {
             let w = (area * ratio).squareRoot()
@@ -40,6 +49,11 @@ enum BoardLayout {
 
     static let gap: Double = 16
     static let newItemArea: Double = 120_000
+    /// The low and the tall limit of a page's picture, height over width.
+    static let pageLow = 0.36
+    static let pageTall = 1.25
+    /// The height of a page's foot, for one whose card has an area of 1.
+    static let pageFoot = 0.144
     static let ratio: Double = 1.6
     private static let evenness: Double = 12
     private static let least: Double = 8

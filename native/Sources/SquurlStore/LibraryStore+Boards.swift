@@ -441,7 +441,7 @@ extension LibraryStore {
                 db: db, activityID: .generate(at: now), client: context.client, now: now.millis)
             for id in ids { try tx.delete("boards", key: ["id": .text(id)]) }
             try Self.markEarlierActivity(
-                db, deletion: tx.activityID, reason: "needs_deleted_board")
+                db, deletion: tx.activityID, at: tx.now, reason: "needs_deleted_board")
             tx.summary = ActivitySentence.deletedBoards(kind, ids.count)
             try record(db, &tx, kind: kind, context: context, deletedForever: .boards(ids.count))
             outcome.activity = tx.activityID

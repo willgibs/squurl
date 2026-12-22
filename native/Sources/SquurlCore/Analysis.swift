@@ -269,11 +269,13 @@ final class AnalysisWorker: Sendable {
         try Task.checkCancellation()
         switch outcome {
         case .done(let result):
-            if try await store.recordAnalysis(item.id, result) { finished(item.id) }
+            if try await store.recordAnalysis(item.id, result, of: item.originalPath) {
+                finished(item.id)
+            }
             return result.labels == nil ? .labelsLeft : .whole
         case .failed(let reason):
             if try await store.recordAnalysisFailure(
-                item.id, method: analyzer.method, reason: reason)
+                item.id, method: analyzer.method, reason: reason, of: item.originalPath)
             {
                 finished(item.id)
             }
@@ -300,6 +302,8 @@ final class AnalysisWorker: Sendable {
             labels = []
         }
         try Task.checkCancellation()
-        if try await store.recordLabels(item.id, labels) { finished(item.id) }
+        if try await store.recordLabels(item.id, labels, of: item.originalPath) {
+            finished(item.id)
+        }
     }
 }
