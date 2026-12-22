@@ -78,6 +78,7 @@ test("every page item is described once the page has loaded, enabled exactly whe
     "mode.collections": "Collections:true",
     "view.all": "All:true:checked",
     "view.inbox": "Inbox:true",
+    "view.rediscover": "Rediscover:true",
     "view.hidden": "Hidden:true",
     "view.trash": "Trash:true",
     "inbox.sort": "Sort Into Collections:true",

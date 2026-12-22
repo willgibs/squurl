@@ -3,7 +3,8 @@
 import type { Item } from "@squurl/api/types";
 import { cleanName } from "./labels.ts";
 
-const KIND: Record<Item["kind"], string> = {
+/** What each kind is called. */
+export const KIND_WORD: Record<Item["kind"], string> = {
   image: "Image",
   gif: "Animated image",
   video: "Video",
@@ -43,7 +44,7 @@ export function typeWord(item: Pick<Item, "mime" | "fileName">): string {
 /** "Image · PNG": the item's kind, then its type when there is one. */
 export function kindWords(item: Pick<Item, "kind" | "mime" | "fileName">): string {
   const type = typeWord(item);
-  return type ? `${KIND[item.kind]} · ${type}` : KIND[item.kind];
+  return type ? `${KIND_WORD[item.kind]} · ${type}` : KIND_WORD[item.kind];
 }
 
 const decimal = new Intl.NumberFormat("en", { maximumFractionDigits: 1 });

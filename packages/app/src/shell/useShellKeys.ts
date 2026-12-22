@@ -5,6 +5,7 @@ import type { Collection, Item, ItemID } from "@squurl/api/types";
 import { modalOpen } from "@squurl/ui";
 import { type RefObject, useEffect, useEffectEvent } from "react";
 import type { GridHandle } from "../grid/index.ts";
+import type { RediscoverPlace } from "../rediscover/useRediscover.ts";
 import { sortKey } from "../sort/keys.ts";
 import type { Sort } from "../sort/useSort.ts";
 import { isMeta, isTextField, take } from "./keys.ts";
@@ -19,6 +20,7 @@ import { MODES, type Mode } from "./views.ts";
 export function useShellKeys(o: {
   view: LibraryView;
   stage: Stage;
+  rediscover: RediscoverPlace;
   sort: Sort;
   collections: readonly Collection[];
   inspector: InspectorPlacing;
@@ -38,7 +40,7 @@ export function useShellKeys(o: {
   /** Moves the selection to the Trash. */
   trash(): void;
 }): void {
-  const { view, stage, grid, selection, fileCommands } = o;
+  const { view, stage, rediscover, grid, selection, fileCommands } = o;
 
   const onCapture = useEffectEvent((e: KeyboardEvent) => {
     if (modalOpen()) return;
@@ -51,6 +53,10 @@ export function useShellKeys(o: {
         inspector: o.sort.inspector,
         focusByKey: o.focusByKey,
       });
+      return;
+    }
+    if (rediscover.key(e)) {
+      take(e);
       return;
     }
     if (stage.id !== null) {
@@ -93,9 +99,14 @@ export function useShellKeys(o: {
       e.preventDefault();
       return;
     }
+    if (meta && e.shiftKey && !e.altKey && key === "r") {
+      if (!t.closest?.("[role='menu']")) rediscover.open();
+      e.preventDefault();
+      return;
+    }
     if (isTextField(t)) return;
-    // The stage is a dialog too, but the window's own: Cmd+Z still undoes there.
-    if (t.closest?.("[role='menu'], [role='dialog']:not(.sq-morph)")) {
+    // The stage and Rediscover are dialogs too, but the window's own: Cmd+Z still undoes there.
+    if (t.closest?.("[role='menu'], [role='dialog']:not(.sq-morph, .sq-rediscover)")) {
       // Inside a menu or a popover the keys that act on saves do nothing, and are taken so the
       // menu bar's Undo, Select All and Move to Trash do not act behind it either. A key a menu's
       // row shows has already run that row (MenuContent) and arrives taken.
@@ -113,7 +124,7 @@ export function useShellKeys(o: {
       o.undoLatest();
       return;
     }
-    if (view.mode !== "library" || o.sort.session) return;
+    if (view.mode !== "library" || o.sort.session || rediscover.on) return;
     const some = selection.count > 0;
     if (meta && !e.shiftKey && key === "a") {
       grid.current?.controller.selectAll();

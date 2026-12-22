@@ -7,6 +7,7 @@ import {
   EyeOff,
   FolderOpen,
   FolderPlus,
+  GalleryVerticalEnd,
   Image as ImageIcon,
   Inbox,
   Layers,
@@ -54,6 +55,9 @@ export interface ShellCommandActions {
   canUndo(): boolean;
   focusSearch(): void;
   selectAll(): void;
+  /** Rediscover: a few old saves a day, one at a time; `inRediscover` while it is open. */
+  rediscover(): void;
+  inRediscover(): boolean;
   /** The grid's keyboard-focused item opens in the focused view; `hasFocused` says if there is one. */
   openFocused(): void;
   hasFocused(): boolean;
@@ -145,6 +149,16 @@ export function shellCommands(a: ShellCommandActions): PaletteCommand[] {
         order: 60 + i,
       }),
     ),
+    {
+      id: "view.rediscover",
+      label: "Rediscover",
+      keywords: ["go", "old", "again", "today", "forgotten", "random"],
+      shortcut: ["⇧", "⌘", "R"],
+      icon: GalleryVerticalEnd,
+      available: () => !a.inRediscover(),
+      run: a.rediscover,
+      order: 62,
+    },
     {
       id: "selection.all",
       label: "Select All",

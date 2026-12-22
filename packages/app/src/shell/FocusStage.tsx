@@ -98,7 +98,7 @@ export interface FocusStageProps {
   overviewSrc?: string | undefined;
   /** The item's place among those stepped through, from 0, and how many there are, for the
    * counter; without it there is neither the counter nor an arrow at the stage's edges. */
-  place?: { index: number; count: number } | undefined;
+  place?: { index: number; count: number; more?: boolean } | undefined;
   /** What stands around the picture in place of the focused view's own: then there is no zoom
    * capsule (its keys stay), no line under the picture and no corner, and a click on the ground is
    * no way out. */
@@ -545,7 +545,7 @@ export function FocusStage(props: FocusStageProps): ReactElement {
   const at = placed(held, n, s);
   const { place } = props;
   const first = !place || place.index <= 0;
-  const last = !place || place.index >= place.count - 1;
+  const last = !place || (place.index >= place.count - 1 && !place.more);
   const hold = {
     onPointerEnter: () => {
       hovering.current = true;

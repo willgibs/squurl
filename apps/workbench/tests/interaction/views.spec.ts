@@ -311,7 +311,8 @@ test("thirty collections: the list scrolls and Hidden and Trash stay at the rail
     el.scrollTop = 0;
   });
   const top = await rail(page);
-  expect(top.rows).toHaveLength(32);
+  // All, Inbox and Rediscover, then the thirty.
+  expect(top.rows).toHaveLength(33);
   expect(top.foot.map((r) => r.name)).toEqual(["Hidden", "Trash"]);
   expect(top.max).toBeGreaterThan(0);
   const [hidden, trash] = top.foot;
@@ -507,13 +508,14 @@ test("the rail's rows by keyboard, in order, with their names", async ({ page, b
   const views = page.getByRole("navigation", { name: "Library views" });
   await views.getByRole("link", { name: "All", exact: true }).focus();
   const names: string[] = [];
-  for (let i = 0; i < 10; i++) {
+  for (let i = 0; i < 11; i++) {
     names.push(await focusedName(page));
     await page.keyboard.press(tab);
   }
   expect(names).toEqual([
     "All",
     "Inbox, 38",
+    "Rediscover",
     "Typography",
     "Motion",
     "Interiors",

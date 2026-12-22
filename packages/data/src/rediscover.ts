@@ -22,7 +22,9 @@ import {
   type Followed,
   follow,
   lineOf,
+  type NamedLine,
   NEW_DAYS,
+  namedLine,
   oldOn,
   oldUntil,
   SET_LEAST,
@@ -64,6 +66,8 @@ export interface RediscoverSave {
   item: Item | null;
   /** When it was added and why it is here: "From June 2025, like the last one". Holds now. */
   line: string;
+  /** The same in parts, when it names another save: where it does not fit, that name gives way. */
+  named: NamedLine | null;
   /** The one the line speaks of, for the small picture beside it; null when it speaks of none. */
   from: Item | null;
   /** Its place among those shown, from 1. */
@@ -629,26 +633,20 @@ export class Rediscover {
     const to = whom(save);
     const other = (to && this.records.get(to)) || null;
     const start = save.why?.by === "new" && other && isStill(other) ? other : null;
+    const facts = item && {
+      added: this.dayOf(item),
+      why: save.why,
+      followed,
+      start: start && { name: this.nameOf(start), kind: start.kind, added: this.dayOf(start) },
+      today: today(clock),
+    };
+    const named = facts && namedLine(facts, clock);
     return {
       id: save.id,
       item,
       from: start ?? (followed ? other : null),
-      line: item
-        ? lineOf(
-            {
-              added: this.dayOf(item),
-              why: save.why,
-              followed,
-              start: start && {
-                name: this.nameOf(start),
-                kind: start.kind,
-                added: this.dayOf(start),
-              },
-              today: today(clock),
-            },
-            clock,
-          )
-        : "",
+      line: facts ? lineOf(facts, clock) : "",
+      named: named?.name ? named : null,
       number: set.slice(0, at).filter((s) => this.stays(s)).length + 1,
     };
   }

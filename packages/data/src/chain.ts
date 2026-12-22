@@ -172,6 +172,31 @@ export function ago(day: Day, today: Day): string {
   return n === 1 ? "yesterday" : `${n} days ago`;
 }
 
+/**
+ * The line of a day's first save, which names the new picture it is like: that name is the one part
+ * a tight place may shorten, or leave out (`without`).
+ */
+export interface NamedLine {
+  before: string;
+  name: string;
+  after: string;
+  without: string;
+}
+
+export function namedLine(facts: LineFacts, clock: SearchClock): NamedLine | null {
+  const { why, start } = facts;
+  if (why?.by !== "new" || !start) return null;
+  const before = `${fromMonth(facts.added, clock)}, like `;
+  const added = `added ${ago(start.added, facts.today)}`;
+  const without = `${before}a ${NOUNS[start.kind]} ${added}`;
+  return { before, name: start.name, after: `, ${added}`, without };
+}
+
+const fromMonth = (day: Day, clock: SearchClock): string => {
+  const [year, month] = dayParts(day);
+  return `From ${monthTitle(year, month, clock)}`;
+};
+
 /** The line under a save: when it was added and why it is here. It claims only what holds now. */
 export function lineOf(facts: LineFacts, clock: SearchClock): string {
   const { why, followed } = facts;
@@ -181,18 +206,15 @@ export function lineOf(facts: LineFacts, clock: SearchClock): string {
       return why.years === 1 ? "Added a year ago today" : `Added ${why.years} years ago today`;
     }
   }
-  const [year, month] = dayParts(facts.added);
-  const from = `From ${monthTitle(year, month, clock)}`;
+  const from = fromMonth(facts.added, clock);
   if (why?.by === "week" && followed?.place === "last")
     return `${from}, the same week as the last one`;
   if (why?.by === "look" && followed) {
     if (followed.place === "last") return `${from}, like the last one`;
     return `${from}, like the one before the ${NOUNS[followed.words ?? "note"]}`;
   }
-  if (why?.by === "new" && facts.start) {
-    const { name, kind, added } = facts.start;
-    return `${from}, like ${name || `a ${NOUNS[kind]}`}${name ? "," : ""} added ${ago(added, facts.today)}`;
-  }
+  const named = namedLine(facts, clock);
+  if (named) return named.name ? `${named.before}${named.name}${named.after}` : named.without;
   return from;
 }
 

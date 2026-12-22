@@ -26,8 +26,11 @@ export type StageStep = 1 | -1 | "up" | "down";
 export interface Way {
   /** Moves on from `id`: the save to show now, or null to stay. */
   step(id: ItemID, dir: StageStep): ItemID | null;
-  /** Where `id` stands, from 0, and how many there are, for the counter; absent, there is none. */
-  place?(id: ItemID): { index: number; count: number };
+  /**
+   * Where `id` stands, from 0, and how many there are, for the counter; absent, there is none.
+   * With `more` something comes after the last one, so Next goes on from it too.
+   */
+  place?(id: ItemID): { index: number; count: number; more?: boolean };
   /** Whether `id` is still among them: one that left while its record was read is not shown. */
   has(id: ItemID): boolean;
   /** A save's record where the way has it, for one that may not be in the grid. */
@@ -36,7 +39,7 @@ export interface Way {
    * What stands around the save, in place of the focused view's own Inspector, zoom capsule and
    * Close: the way draws those as StageLayer's children. Asked at each render and as a save opens.
    */
-  frame?(): Frame;
+  frame?(): Frame | undefined;
   /**
    * Where the saves stand while the stage is closed, for the flights; asked at each open, step and
    * close. Absent, their cards in the grid. Null, nowhere: the stage fades, and the grid stays put.
@@ -109,8 +112,8 @@ export interface Stage {
   cards(): MorphHost<ItemID> | null;
   /** The size of the save shown as its record states it, as of the call. */
   stated(id: ItemID): Size | null;
-  /** Opens on a save, from its card where it has one. */
-  open(id: ItemID, on?: { way?: Way; rename?: boolean }): void;
+  /** Opens on a save, from its card where it has one; `known` is its record, as for `show`. */
+  open(id: ItemID, on?: { way?: Way; rename?: boolean; known?: Item }): void;
   /**
    * Shows a save where the stage is open, else opens on it. `known` is its record, for a save that
    * may not be among the way's own.
@@ -233,8 +236,14 @@ export function useStage(o: {
   );
 
   const open = useCallback(
-    (next: ItemID, { way: on = behind, rename = false }: { way?: Way; rename?: boolean } = {}) =>
-      showWhenReady(next, rename ? "rename" : "open", on),
+    (
+      next: ItemID,
+      {
+        way: on = behind,
+        rename = false,
+        known,
+      }: { way?: Way; rename?: boolean; known?: Item } = {},
+    ) => showWhenReady(next, rename ? "rename" : "open", on, known),
     [behind, showWhenReady],
   );
   const show = useCallback(

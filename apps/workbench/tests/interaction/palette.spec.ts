@@ -210,12 +210,10 @@ test("a long or hostile name is plain text on one line, cleaned, in rows and the
   expect(await page.evaluate(() => (window as { __pwned?: number }).__pwned)).toBeUndefined();
 });
 
-test("no command goes to Boards or shows Rediscover: neither is in 1.0", async ({ page }) => {
+test("no command goes to Boards, which have no page yet", async ({ page }) => {
   await open(page);
-  for (const words of ["boards", "rediscover"]) {
-    await field(page).fill(words);
-    await expect(palette(page).getByText(`No results for “${words}”`)).toBeVisible();
-  }
+  await field(page).fill("boards");
+  await expect(palette(page).getByText("No results for “boards”")).toBeVisible();
 });
 
 test("a command does what it says", async ({ page }) => {

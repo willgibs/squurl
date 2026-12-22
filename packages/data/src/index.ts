@@ -39,6 +39,7 @@ export {
 } from "./agentWatch.ts";
 export type { Place } from "./alike.ts";
 export { type BrowsersSnapshot, BrowsersStore } from "./browsers.ts";
+export { countWord, type NamedLine } from "./chain.ts";
 export {
   type ClientChange,
   type ClientsChanging,

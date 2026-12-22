@@ -219,6 +219,17 @@ features:
       - native/Tests/SquurlIntelligenceTests/VectorMeasureTests.swift
       - native/Tests/SquurlMCPTests/SimilarToolTests.swift
       - native/Tests/SquurlLinkTests/CLITests.swift
+  - id: view.rediscover
+    area: view
+    does: "Rediscover: up to seven old items a day, one at a time and large, each like the one before it, with a line on when it was added and why it is here, and the day's items together at the end."
+    by_hand: "Whether a week of them is worth opening, in a real library."
+    tests:
+      - packages/data/src/chain.test.ts
+      - packages/data/src/rediscover.test.ts
+      - packages/app/src/rediscover/rows.test.ts
+      - packages/app/src/rediscover/line.test.ts
+      - packages/app/src/rediscover/travel.test.ts
+      - apps/workbench/tests/interaction/rediscover.spec.ts
   - id: view.menu
     area: view
     does: "A card's menu opens, copies, shares, files, hides and deletes one item or many, and shows it in Finder."

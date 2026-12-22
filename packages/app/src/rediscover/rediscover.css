@@ -1,0 +1,213 @@
+/* Rediscover: one old save on its ground, the line under it, and the seven together at the end.
+   The stage it stands on is the focused view's (shell.css); FRAME in useRediscover.ts keeps the
+   room the line takes. */
+
+/* ------------------------------------------------------------- the page */
+
+.sq-rediscover {
+  position: absolute;
+  inset: 0;
+  z-index: var(--sq-layer-modal);
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: var(--sq-ground);
+  animation: sq-fade-in var(--sq-dur-crossfade) var(--sq-ease-standard);
+}
+.sq-rediscover:focus {
+  outline: none;
+}
+/* Nothing is old enough yet: it stands in the library's place, and the rail stays in use. */
+.sq-rediscover[data-beside-rail] {
+  left: var(--sq-grid-left);
+  z-index: 1;
+}
+.sq-shell:has(> .sq-rediscover[data-beside-rail])
+  > :is(.sq-shell-grid-area, .sq-shell-toolbar-wrap) {
+  visibility: hidden;
+}
+.sq-rediscover .sq-shell-state-text {
+  max-width: 560px;
+  text-wrap: balance;
+}
+
+.sq-rediscover-corner {
+  position: absolute;
+  top: 12px;
+  right: 24px;
+  z-index: 1;
+  display: flex;
+  gap: 8px;
+}
+
+/* A step gives the stage's picture a new size, and WebKit draws every picture cheaply while that
+   goes on. One that is then never drawn again stays rough, so these are always drawn well. */
+.sq-rediscover-from,
+.sq-rediscover-tile > img {
+  image-rendering: optimizeQuality;
+}
+
+/* -------------------------------------------------------------- the line */
+
+.sq-rediscover-line {
+  position: absolute;
+  right: 24px;
+  bottom: 36px;
+  left: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  height: 44px;
+  /* A context of its own, for the ground behind it. */
+  isolation: isolate;
+  pointer-events: none;
+}
+.sq-rediscover-from {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  object-fit: cover;
+  border-radius: var(--sq-radius-row);
+  box-shadow: var(--sq-card-shadow);
+}
+.sq-rediscover-said {
+  min-width: 0;
+  /* A first line with the new picture's name and its day in it. */
+  max-width: 560px;
+}
+/* The last line goes as its picture leaves; this one comes as the picture lands. */
+.sq-rediscover-from,
+.sq-rediscover-said {
+  animation: sq-fade-in 200ms var(--sq-ease-standard) 120ms both;
+}
+.sq-rediscover-said > p {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sq-rediscover-name {
+  font: var(--sq-type-ui);
+  font-weight: var(--sq-weight-semibold);
+  line-height: 20px;
+  color: var(--sq-text-primary);
+}
+.sq-rediscover-why {
+  font: var(--sq-type-ui);
+  line-height: 20px;
+  color: var(--sq-text-secondary);
+}
+/* A picture that runs past the foot (a very tall one) goes under the ground before the line. */
+.sq-morph:has(.sq-focus-stage[data-movable]) .sq-rediscover-line::before {
+  content: "";
+  position: absolute;
+  inset: -32px -24px -36px;
+  z-index: -1;
+  background: linear-gradient(transparent, var(--sq-ground) 24px);
+}
+/* Its overview, at the bottom left, stays over that ground. */
+.sq-morph:has(> .sq-rediscover-line) > .sq-focus-controls {
+  z-index: 1;
+}
+.sq-rediscover-line,
+.sq-rediscover-corner {
+  transition: opacity var(--sq-dur-crossfade) var(--sq-ease-standard);
+}
+/* Zoomed or moved, the picture has the whole window. As the stage closes, onto the end or for good,
+   what stands around the save goes first. */
+.sq-morph:has(.sq-morph-image[data-held]) .sq-rediscover-line,
+.sq-morph:not([data-open]) > :is(.sq-rediscover-line, .sq-rediscover-corner) {
+  opacity: 0;
+}
+/* At rest only the save and its line stay. A button the pointer or the keyboard is on stays too. */
+.sq-morph[data-idle] .sq-rediscover-corner:not(:hover, :has(:focus-visible)) {
+  opacity: 0;
+}
+
+/* --------------------------------------------------- the picture on its way */
+
+.sq-rediscover-travel {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.sq-rediscover-leaving {
+  position: absolute;
+  /* The copy is as it was: nothing of it comes in again. */
+  animation: none;
+  object-fit: cover;
+  transform-origin: 0 0;
+  will-change: transform, opacity;
+  border-radius: var(--sq-radius-card);
+}
+
+/* --------------------------------------------------------------- the end */
+
+.sq-rediscover-end {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sq-space-2);
+  box-sizing: border-box;
+  /* Even, so that what is centered in it stands on whole pixels (rows.ts). */
+  width: round(down, 100%, 2px);
+  min-height: round(down, 100%, 2px);
+  padding: 64px 48px 48px;
+  text-align: center;
+}
+.sq-rediscover-rows {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: var(--sq-space-6);
+}
+.sq-rediscover-row {
+  display: flex;
+  gap: 12px;
+}
+.sq-rediscover-tile {
+  position: relative;
+  flex: none;
+  overflow: hidden;
+  border-radius: var(--sq-radius-card);
+  box-shadow: var(--sq-card-shadow);
+  text-align: start;
+  transition: box-shadow var(--sq-dur-hover-out) var(--sq-ease-standard);
+}
+.sq-rediscover-tile:hover {
+  box-shadow: var(--sq-card-shadow-hover);
+  transition-duration: var(--sq-dur-hover-in);
+}
+.sq-rediscover-tile:focus-visible {
+  outline: none;
+  box-shadow: var(--sq-focus-ring);
+}
+.sq-rediscover-tile[data-words] {
+  background: var(--sq-plain-card-fill);
+  box-shadow: var(--sq-plain-card-edge);
+}
+/* Its picture is on its way, to the stage or from it. */
+.sq-rediscover-tile[data-away] {
+  visibility: hidden;
+}
+.sq-rediscover-tile > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.sq-rediscover-next {
+  min-height: 20px;
+  margin: 0 0 var(--sq-space-3);
+  font: var(--sq-type-body);
+  color: var(--sq-text-secondary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sq-rediscover-from,
+  .sq-rediscover-said {
+    animation-delay: 0ms;
+  }
+}

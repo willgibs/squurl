@@ -1,6 +1,6 @@
 # 0011. A smaller 1.0
 
-Status: accepted (8 December 2026). Boards no longer waits: 0014.
+Status: accepted (8 December 2026). Boards no longer waits: 0014. Nor does Rediscover (22 December 2026): it is a page over what the library already answers, so nothing in the contract changed.
 
 ## Context
 

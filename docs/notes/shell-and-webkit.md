@@ -11,6 +11,7 @@
 - Inserting about 500 `<img>` in one frame stalls the page 100 to 400 ms; 25 a frame is clean.
 - A WKWebView drop gives the page `File`s without paths: the shell reads the drag pasteboard in `performDragOperation`, before the DOM `drop`.
 - The page must `preventDefault()` Cmd+Z outside text fields even with nothing to undo, or the menu's Undo reaches WebKit's text undo.
+- A picture that looks rough or sparkling at rest: when an `<img>` is drawn at two sizes in quick succession, WebKit draws every picture on the page at low quality for a moment, and one that is not painted again after that stays so (a 44 px picture landed rough in 44 of 70 quick steps). `image-rendering: optimizeQuality` opts a picture out. In the screenshot matrix it shows as a story whose picture differs from run to run by scattered pixels.
 
 ## AppKit
 - Never call `NSApp.terminate` from a main-queue block when `applicationShouldTerminate` answers `terminateLater`: the quit's task never runs. Use `RunLoop.main.perform`.

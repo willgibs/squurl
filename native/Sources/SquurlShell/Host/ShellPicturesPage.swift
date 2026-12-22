@@ -195,8 +195,29 @@ extension ShellPictures {
           }
           return r;
         };
+        // Rediscover, at the save `there` finds: its day goes on from where the last picture left it, so
+        // first back to its start. At rest its buttons have left; else a move brings them back.
+        const nth = () => Number(document.querySelector(".sq-focus-count")?.textContent?.split(" ")[0] ?? 0);
+        const rediscover = async (there, rest = false) => {
+          cmd("view.rediscover");
+          const here = () => nth() > 0 || all(".sq-rediscover-end").length > 0;
+          if (!(await until(here, 20000))) return done(false, "Rediscover showed no save and no end");
+          const step = async (k) => {
+            const was = nth();
+            key(k);
+            await until(() => nth() !== was, 4000);
+            await settle(3000);
+          };
+          for (let i = 0; i < 9 && nth() !== 1; i++) await step("ArrowLeft");
+          for (let i = 0; i < 8 && !there(); i++) await step("ArrowRight");
+          const r = await done(there(), "the day held no such save");
+          if (rest) await sleep(2600);
+          else window.dispatchEvent(new PointerEvent("pointermove", { clientX: innerWidth / 2, clientY: innerHeight / 2, bubbles: true }));
+          await sleep(400);
+          return r;
+        };
         window.__pics = { emit, cmd, rpc, until, all, named, key, press, popped, setValue, settle, home, focus,
-          done, searchInput, place, scrolled, grid, keeps, toTop };
+          done, searchInput, place, scrolled, grid, keeps, toTop, nth, rediscover };
         return "{}";
         """#
 
@@ -208,6 +229,7 @@ extension ShellPictures {
         const s = JSON.parse(seed);
         const findings = [];
         const ids = {};
+        const days = {};
         const add = async (inputs, what) => {
           try {
             const r = await P.rpc("items.add", { inputs });
@@ -229,9 +251,28 @@ extension ShellPictures {
           // lower in the first screen, and the rest of the pictures after.
           const rest = s.samples.filter((x) => !x.lead);
           const lead = s.samples.filter((x) => x.lead);
-          const restIds = await add(files(rest), "the sample pictures");
+          // In six visits over two years, each with a note or a link among its pictures: what was
+          // added first is the oldest, so the grid's order is the one they were added in.
+          const words = [
+            { kind: "note", text: "Water drawn as parallel lines, never as blue. Try it for the spring poster." },
+            { kind: "url", url: "https://example.com/letterpress-borders", title: "Letterpress borders" },
+            { kind: "note", text: "The border is what makes it: two thin lines, and a gap as wide as both." },
+            { kind: "url", url: "https://example.org/paper-sizes", title: "Paper sizes, old and new" },
+            { kind: "note", text: "Ask about the uncoated stock before the second proof." },
+            { kind: "url", url: "https://example.net/dye-recipes", title: "Natural dye recipes" },
+          ];
+          const restIds = [];
+          const wordIds = [];
+          const each = Math.ceil(rest.length / words.length);
+          for (const [i, word] of words.entries()) {
+            const visit = await add(files(rest.slice(i * each, (i + 1) * each)), "the sample pictures");
+            const [said] = await add([word], "an old note or link");
+            for (const id of [...visit, said]) if (id) days[id] = 45 + 130 * (words.length - 1 - i);
+            restIds.push(...visit);
+            if (said) wordIds.push(said);
+          }
           const total = () => P.grid()?.total ?? 0;
-          const restCount = restIds.filter(Boolean).length;
+          const restCount = restIds.filter(Boolean).length + wordIds.length;
           await P.until(() => total() >= restCount, 10000);
           // New saves arrive at the top (lane GS1). With the grid scrolled down, what is in view
           // stays where it was and they wait above; once back at its top, the next ones show.
@@ -285,7 +326,7 @@ extension ShellPictures {
         }
         ids.search = s.search;
         window.__picsIds = ids;
-        return JSON.stringify({ removedSource: s.removed, findings });
+        return JSON.stringify({ removedSource: s.removed, findings, days });
         """#
 
     static let emptyLaunch = "return JSON.stringify(await window.__pics.done());"
@@ -427,6 +468,25 @@ extension ShellPictures {
         "focus-pdf": body("return P.focus(I.pdf);"),
         "focus-file": body("return P.focus(I.file);"),
         "focus-missing": body("return P.focus(I.removed);"),
+        // A few old saves a day, one at a time: the first, one at rest (its buttons have left), the
+        // note or the link among them, and the day's saves together.
+        "rediscover": body("return P.rediscover(() => P.nth() === 1);"),
+        "rediscover-rest": body("return P.rediscover(() => P.nth() === 2, true);"),
+        "rediscover-words": body(
+            #"return P.rediscover(() => P.all(".sq-focus-page").length > 0);"#),
+        "rediscover-end": body("return P.rediscover(() => P.nth() === 0);"),
+        // Before anything here was old: the page's day is put back three years and then set right.
+        "rediscover-young": body(
+            """
+            const Real = window.Date;
+            window.Date = class extends Real {
+              constructor(...given) { if (given.length) super(...given); else super(Real.now() - 3 * 365 * 864e5); }
+            };
+            P.cmd("view.rediscover");
+            const young = await P.until(() => P.named("h2", "Nothing to rediscover yet"), 8000);
+            window.Date = Real;
+            return P.done(young, "Rediscover did not say that nothing is old yet");
+            """),
         "search-results": search("I.search"),
         "search-none": search(#""qqzx nothing like this""#),
         "collections": body(#"P.cmd("mode.collections"); return P.done();"#),

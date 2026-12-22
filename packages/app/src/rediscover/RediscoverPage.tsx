@@ -1,0 +1,210 @@
+// Rediscover's page, under the stage: the end where the day's saves lie together, and what it says
+// while there is nothing to show. The stage covers it while the day goes on.
+import type { Item, ItemID } from "@squurl/api/types";
+import { countWord, type RediscoverEnd } from "@squurl/data";
+import { Button } from "@squurl/ui";
+import {
+  type CSSProperties,
+  type ReactElement,
+  type RefObject,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import type { MorphHost } from "../grid/morph.ts";
+import { backFromLayer, TabRound } from "../grid/TabRound.tsx";
+import { cardWordsOf } from "../shell/cardWords.tsx";
+import { itemLabel } from "../shell/labels.ts";
+import type { MediaOf } from "../shell/media.ts";
+import { errorText } from "../shell/messages.ts";
+import { LoadingState } from "../shell/States.tsx";
+import { type Room, rowsOf } from "./rows.ts";
+import type { RediscoverPlace } from "./useRediscover.ts";
+
+/** Around the rows: the window's sides, the line of the buttons, and the words under them. */
+const SIDE = 48;
+const TOP = 82;
+const WORDS = 214;
+/** A save with no picture lies as a card of this shape. */
+const CARD_RATIO = 0.8;
+
+export interface RediscoverPageProps {
+  place: RediscoverPlace;
+  /** The save on the stage, which lies over the page; null while the stage is closed. */
+  covered: ItemID | null;
+  mediaOf: MediaOf;
+  isMissing(id: ItemID): boolean;
+}
+
+export function RediscoverPage(p: RediscoverPageProps): ReactElement {
+  const { place, covered } = p;
+  const { snap, tiles } = place;
+  const page = useRef<HTMLDivElement>(null);
+  const young = snap?.young ?? null;
+
+  // Going back from the end, a save flies from its place in it: the end stays under the stage.
+  const [ended, setEnded] = useState<RediscoverEnd | null>(null);
+  const end = snap?.end ?? null;
+  if (end && ended !== end) setEnded(end);
+  const current = snap?.current?.id;
+  const together = end ?? (ended?.items.some((i) => i.id === current) ? ended : null);
+
+  // The focus comes in with the page, and again as the stage closes onto the end. A young library's
+  // page stands beside the rail, which keeps what it has.
+  const takes = !covered && young === null;
+  useLayoutEffect(() => {
+    if (takes) page.current?.focus({ preventScroll: true });
+  }, [takes]);
+  // One opened from the end, or that the person went on to, has it once its picture has landed.
+  const opened = useRef<ItemID | null>(null);
+  if (covered) opened.current = place.steps ? null : covered;
+  useImperativeHandle(
+    tiles,
+    () =>
+      hostOf(page, () => {
+        const tile = page.current?.querySelector<HTMLElement>(`[data-id="${opened.current}"]`);
+        if (document.activeElement === page.current) tile?.focus({ preventScroll: true });
+      }),
+    [],
+  );
+
+  const wait = snap?.error ? (
+    <div className="sq-shell-state" role="alert">
+      <h2 className="sq-shell-state-title">Rediscover could not be opened</h2>
+      <p className="sq-shell-state-text">{errorText(snap.error)}</p>
+    </div>
+  ) : !snap?.current ? (
+    <LoadingState />
+  ) : null;
+
+  return (
+    <div
+      ref={page}
+      className="sq-rediscover"
+      tabIndex={-1}
+      inert={covered !== null}
+      data-beside-rail={young !== null || undefined}
+      {...(young !== null
+        ? { role: "region", "aria-label": "Rediscover" }
+        : {
+            role: "dialog",
+            "aria-modal": true,
+            onKeyDown: backFromLayer,
+            ...(end
+              ? { "aria-labelledby": "sq-rediscover-end", "aria-describedby": "sq-rediscover-next" }
+              : { "aria-label": "Rediscover" }),
+          })}
+    >
+      <TabRound box={page} on={young === null}>
+        {young !== null ? (
+          <div className="sq-shell-state" role="status">
+            <h2 className="sq-shell-state-title">Nothing to rediscover yet</h2>
+            <p className="sq-shell-state-text">{young}</p>
+          </div>
+        ) : together ? (
+          <End {...p} end={together} />
+        ) : (
+          wait
+        )}
+        {covered ? null : (
+          <div className="sq-rediscover-corner">
+            <Button variant="glass" onClick={place.leave}>
+              Done
+            </Button>
+          </div>
+        )}
+      </TabRound>
+    </div>
+  );
+}
+
+/** The day's saves together, each of which opens, and what comes tomorrow. */
+function End(p: RediscoverPageProps & { end: RediscoverEnd }): ReactElement {
+  const { end, place, mediaOf } = p;
+  const box = useRef<HTMLDivElement>(null);
+  const [room, setRoom] = useState<Room>({ w: 1104, h: 484 });
+  useLayoutEffect(() => {
+    const el = box.current?.parentElement;
+    if (!el) return;
+    const measure = () =>
+      setRoom({ w: el.clientWidth - 2 * SIDE, h: el.clientHeight - TOP - WORDS });
+    measure();
+    const watch = new ResizeObserver(measure);
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, []);
+
+  const pictures = end.items.map((item) => (p.isMissing(item.id) ? null : mediaOf(item, "card")));
+  const rows = rowsOf(
+    end.items.map((item, i) => (pictures[i] ? item.width / item.height : CARD_RATIO)),
+    room,
+  );
+  return (
+    <div ref={box} className="sq-rediscover-end">
+      {end.items.length > 0 ? (
+        <div className="sq-rediscover-rows">
+          {rows.map((row) => (
+            <div key={row[0]?.index} className="sq-rediscover-row">
+              {row.map(({ index, w, h }) => {
+                const item = end.items[index] as Item;
+                const src = pictures[index];
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className="sq-unbutton sq-rediscover-tile"
+                    data-id={item.id}
+                    data-words={src ? undefined : ""}
+                    aria-label={itemLabel(item)}
+                    style={{ width: w, height: h, "--sq-tile": index } as CSSProperties}
+                    onClick={() => place.openFromEnd(item.id)}
+                  >
+                    {src ? (
+                      <img src={src} alt="" draggable={false} />
+                    ) : (
+                      // As its card in the grid.
+                      <span className="sq-grid-words">
+                        {cardWordsOf(item, "small", p.isMissing(item.id))?.render(w, h, false)}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          ))}
+        </div>
+      ) : null}
+      <h2 id="sq-rediscover-end" className="sq-shell-state-title">
+        {end.title}
+      </h2>
+      <p id="sq-rediscover-next" className="sq-rediscover-next">
+        {end.line}
+      </p>
+      {end.another > 0 ? (
+        <Button variant="neutral" size="sm" onClick={place.another}>
+          Another {countWord(end.another)}
+        </Button>
+      ) : null}
+    </div>
+  );
+}
+
+/** The end's saves as the stage's flights know the grid's cards. */
+function hostOf(page: RefObject<HTMLElement | null>, landed: () => void): MorphHost<ItemID> {
+  const all = () => page.current?.querySelectorAll<HTMLElement>(".sq-rediscover-tile") ?? [];
+  const tile = (id: ItemID) => [...all()].find((el) => el.dataset.id === id) ?? null;
+  return {
+    sourceRect(id) {
+      const r = tile(id)?.getBoundingClientRect();
+      return r ? { x: r.x, y: r.y, w: r.width, h: r.height } : null;
+    },
+    naturalSize: () => null,
+    reveal: (id) => tile(id)?.scrollIntoView({ block: "nearest" }),
+    pin: () => () => {},
+    setHidden(id) {
+      for (const el of all()) el.toggleAttribute("data-away", el.dataset.id === id);
+      if (id === null) landed();
+    },
+  };
+}

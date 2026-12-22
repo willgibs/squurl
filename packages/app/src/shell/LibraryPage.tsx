@@ -149,6 +149,7 @@ export interface LibraryPageProps {
   start: StartWays;
   /** Sorts the Inbox, one save at a time. */
   onSort(): void;
+  onRediscover(): void;
 }
 
 /** The library's page: the view's line, its grid, and what shows where there is nothing to draw. */
@@ -303,7 +304,14 @@ export function LibraryPage(p: LibraryPageProps): ReactElement {
       ) : waitingForRows(status) ? (
         <LoadingState />
       ) : status.state !== "loading" && status.total === 0 ? (
-        <Nothing view={at} rows={rows} grid={grid} collection={collection} start={p.start} />
+        <Nothing
+          view={at}
+          rows={rows}
+          grid={grid}
+          collection={collection}
+          start={p.start}
+          onRediscover={p.snap?.info?.itemCount ? p.onRediscover : undefined}
+        />
       ) : null}
     </>
   );
@@ -316,7 +324,11 @@ function Nothing({
   grid,
   collection,
   start,
-}: Pick<LibraryPageProps, "view" | "rows" | "grid" | "collection" | "start">): ReactElement | null {
+  onRediscover,
+}: Pick<LibraryPageProps, "view" | "rows" | "grid" | "collection" | "start"> & {
+  /** Absent where the library holds nothing. */
+  onRediscover: (() => void) | undefined;
+}): ReactElement | null {
   const { view, search, go } = at;
   const { text, kinds, chips } = search;
   // The picture is still being read: no rows yet is not "No results". The line at the end stands
@@ -351,7 +363,13 @@ function Nothing({
       );
     case "empty": {
       const kind = collectionOf(view) ? "collection" : tagOf(view) ? "tag" : (view as FixedView);
-      return <EmptyState view={kind} ways={kind === "all" ? start : undefined} />;
+      return (
+        <EmptyState
+          view={kind}
+          ways={kind === "all" ? start : undefined}
+          onRediscover={onRediscover}
+        />
+      );
     }
   }
 }
