@@ -247,9 +247,10 @@ test("the view waits for a person in the middle of something, and leaves one the
   await still(page);
   expect(await allInView(page)).toBe(true);
 
-  await page.mouse.wheel(0, 120);
+  await page.mouse.wheel(0, 260);
   await still(page);
   const chosen = await view(page);
+  expect(await allInView(page)).toBe(false);
   await arrange(page, "columns");
   await expect(board(page).locator("[data-in-hand]")).toHaveCount(1);
   await played(page);

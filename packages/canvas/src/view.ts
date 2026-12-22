@@ -937,7 +937,8 @@ export class BoardView {
       return;
     }
     this.#fitFrom = null;
-    this.#camera.fit(true);
+    // A view the person chose is good for as long as everything is in it.
+    if (fitted || !this.#camera.sees(this.#bounds())) this.#camera.fit(true);
   }
 
   #scene(): NodeScene {
@@ -1144,9 +1145,11 @@ export class BoardView {
       // While the reading order is still the one from before.
       if (this.#focused && !doc.nodes.has(this.#focused))
         this.#focused = this.#neighbor(this.#focused);
+      const camera = this.#camera;
+      if (e.origin === "elsewhere" && (camera.fitted || camera.sees(this.#bounds(e.from))))
+        this.#fitFrom = camera.soon;
       // Where things are seen at this moment, before anything is written.
       if (e.origin === "elsewhere" || this.#glideNext) this.#animate(e);
-      if (e.origin === "elsewhere" && this.#camera.fitted) this.#fitFrom = this.#camera.soon;
       const crop = this.#cropping;
       if (crop && !doc.nodes.has(crop.id)) {
         this.#cropping = null;
@@ -1256,9 +1259,9 @@ export class BoardView {
   }
 
   /** The smallest box around everything, with room for frame titles. */
-  #bounds(): Box | null {
+  #bounds(doc = this.#engine.doc): Box | null {
     const boxes: Box[] = [];
-    for (const n of this.#engine.doc.nodes.values()) {
+    for (const n of doc.nodes.values()) {
       const b = this.#layer.boxOf(n);
       boxes.push(n.frame?.title ? { ...b, y: b.y - TITLE_ROOM, h: b.h + TITLE_ROOM } : b);
     }

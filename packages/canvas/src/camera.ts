@@ -103,6 +103,11 @@ export class Camera {
     if (!sameView(to, this.soon)) this.look(to, animate);
     this.#fitted = true;
   }
+  /** All of a board with these bounds is in the clear part of the view, or soon will be. */
+  sees(bounds: Box | null): boolean {
+    const clear = clearArea(this.size, this.insets);
+    return !bounds || containsBox(inflate(clear, 0.5), boxToScreen(this.soon, bounds));
+  }
   refit(insets: Insets): void {
     this.insets = insets;
     if (this.#fitted) this.fit(true);
