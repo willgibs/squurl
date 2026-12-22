@@ -41,7 +41,7 @@ import {
 import { displayName } from "../collections/names.ts";
 import { DragStack, type GridHandle } from "../grid/index.ts";
 import { TrashMenu } from "../grid/TrashMenu.tsx";
-import { browserHost, connectHost, type HostServices } from "../host.ts";
+import { browserHost, connectHost, type FirstScreen, type HostServices } from "../host.ts";
 import { usePart, usePreload } from "../lazy.ts";
 import { type MenuItemTurn, openInTitle, useMenuBar, viewChecks } from "../menuBar.ts";
 import { appearanceCommands, windowCommands } from "../palette/builtins.ts";
@@ -262,8 +262,9 @@ export function Shell({
   const place = useAppPlace(real);
   const settings = useSettingsControls(realHost);
   const { open: openSettings } = settings;
-  // The parts the first frame does not draw, fetched just after it.
-  const partsHere = usePreload(SHELL_PARTS);
+  // The parts the first screen does not draw, fetched just after it.
+  const [drawn, setDrawn] = useState(false);
+  const partsHere = usePreload(SHELL_PARTS, drawn);
   const start = useStart({
     view: at,
     rows,
@@ -316,7 +317,7 @@ export function Shell({
     focusGrid,
     clock: searchClock,
   });
-  const RediscoverPart = usePart(rediscoverPart);
+  const RediscoverPart = usePart(rediscoverPart, rediscover.on);
   const fileCommands = useFileCommands({
     host,
     grid,
@@ -550,8 +551,9 @@ export function Shell({
   const manageTags = useCallback(() => openSettings("tags"), [openSettings]);
   // One pairing store for the panel and for Settings, whose "Review Request" brings the panel up.
   const pairing = usePairingStore(real);
-  const PairingPrompt = usePart(pairingPromptPart);
-  const SortPage = usePart(sortPart)?.SortPage;
+  // A request can come at any time: its panel is here just after the first screen.
+  const PairingPrompt = usePart(pairingPromptPart, partsHere);
+  const SortPage = usePart(sortPart, sorting)?.SortPage;
   // The agents button, the collection marks and Settings act on the person's own library. An undo
   // made there is a change too, on the same log; they show its result themselves, with no toast.
   const { record } = undo;
@@ -760,7 +762,15 @@ export function Shell({
     rows.retry();
   };
   const problem = { ...(libraryError ? failure : {}), error, onRetry: retry };
-  // The Mac app's window appears once this first screen has been drawn.
+  // The Mac app's window appears once this first screen has been drawn, and the parts follow it.
+  const { firstFrame } = host;
+  const onDrawn = useCallback(
+    (screen: FirstScreen) => {
+      firstFrame?.(screen);
+      setDrawn(true);
+    },
+    [firstFrame],
+  );
   useFirstFrame(
     firstScreen({
       error: !!error,
@@ -769,7 +779,7 @@ export function Shell({
       grid: rows.status,
       starting: start.showing,
     }),
-    host.firstFrame,
+    onDrawn,
   );
   // Settled: first loads done (tests and screenshots wait for it; nothing visible reads it).
   const counting = (library?.countInbox ?? true) && snap?.inboxCount === null;

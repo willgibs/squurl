@@ -60,7 +60,7 @@ export interface StageLayerProps {
 export function StageLayer(p: StageLayerProps): ReactElement {
   const { stage, grid, mediaOf, files } = p;
   const { id, item, morph, close, shown, setPictureFailed, takeLanding, takeReturn } = stage;
-  const FocusStage = usePart(focusStagePart);
+  const FocusStage = usePart(focusStagePart, id !== null);
 
   // The focus goes in once the dialog has its name: to the title field, its text selected, for
   // Rename… in the card's menu, or to the offer of a title. What is behind goes inert after that (useWholeWindow.ts).
