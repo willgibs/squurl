@@ -1,0 +1,445 @@
+import type { ItemID } from "@squurl/api/types";
+import { describe, expect, it } from "vitest";
+import { addToCollection, changeState, undo } from "./actions.ts";
+import { type Given, given, held, quiet, type Save } from "./given.fixture.ts";
+import { Sorting, type SortingStart } from "./sorting.ts";
+
+/** Six dark pictures in Posters and six light ones in Vessels, 6 greys apart. */
+const FILED: Record<string, Save> = Object.fromEntries(
+  Array.from({ length: 6 }, (_, i) => [
+    [`dark${i}`, { look: 6 * i, days: 40 + i, in: ["Posters"] }],
+    [`light${i}`, { look: 200 + 6 * i, days: 50 + i, in: ["Vessels"] }],
+  ]).flat(),
+);
+const COLLECTIONS = ["Posters", "Vessels", "Lettering"];
+
+async function sorting(g: Given, from?: SortingStart): Promise<Sorting> {
+  const s = new Sorting(g.library);
+  s.start(from);
+  await quiet();
+  return s;
+}
+/** The stage in short: the save, its offer, or its list in brackets. */
+const stage = (g: Given, s: Sorting): string => {
+  const { current, finished } = s.getSnapshot();
+  if (!current) return finished ? "finished" : "looking";
+  const list = current.likely.map((c) => c.name).join(", ");
+  return `${g.name(current.id)}: ${current.offer?.name ?? `[${list}]`}`;
+};
+const add = (g: Given, s: Sorting, to: string) =>
+  s.settle({ collectionId: g.collection(to) }, (id) =>
+    addToCollection(g.client, g.collection(to), [id]),
+  );
+const trash = (g: Given, s: Sorting) =>
+  s.settle("trash", (id) => changeState(g.client, "trash", [id]));
+
+describe("what is offered", () => {
+  it("is where the nearest filed pictures agree, else a list, with a true heading", async () => {
+    const g = await given({ dark: { look: 14 }, between: { look: 110 }, ...FILED }, COLLECTIONS);
+    const s = await sorting(g);
+    expect(stage(g, s)).toBe("dark: Posters");
+    expect(s.getSnapshot().current).toMatchObject({ settled: true, place: "inbox" });
+    s.next();
+    // 80 greys from the nearest filed one: nothing similar, so nothing is said.
+    expect(stage(g, s)).toBe("between: []");
+    expect(s.getSnapshot().current?.likelyHeading).toBeNull();
+  });
+
+  it("is a list where they do not agree", async () => {
+    const g = await given(
+      {
+        one: { look: 100 },
+        ...Object.fromEntries(
+          [90, 94, 106, 110, 114].map((look, i) => [
+            `f${i}`,
+            { look, in: [i % 2 ? "Posters" : "Vessels"] },
+          ]),
+        ),
+      },
+      COLLECTIONS,
+    );
+    const s = await sorting(g);
+    expect(stage(g, s)).toBe("one: [Vessels, Posters]");
+    expect(s.getSnapshot().current?.likelyHeading).toBe("Similar items are in");
+  });
+
+  it("goes by the site for a link, and is none for a note or a file", async () => {
+    const link = (path: string, over: Save = {}): Save => ({
+      kind: "url",
+      url: `https://${path}`,
+      ...over,
+    });
+    const g = await given(
+      {
+        link: link("www.type.example/new"),
+        lone: link("nobody.example/a"),
+        note: { kind: "note" },
+        file: { kind: "file" },
+        l1: link("type.example/a", { in: ["Lettering"] }),
+        l2: link("type.example/b", { in: ["Lettering"] }),
+        l3: link("type.example/c", { in: ["Posters"] }),
+        // Its words hold the site's name, but it is another site's.
+        l4: link("other.example/type.example", { in: ["Vessels"] }),
+        ...FILED,
+      },
+      COLLECTIONS,
+    );
+    const s = await sorting(g);
+    expect(stage(g, s)).toBe("link: Lettering");
+    expect(s.getSnapshot().current?.likely.map((c) => c.name)).toEqual(["Lettering", "Posters"]);
+    expect(s.getSnapshot().current?.likelyHeading).toBe("Links from type.example are in");
+    const seen: string[] = [];
+    for (let i = 0; i < 3; i++) {
+      s.next();
+      await quiet();
+      seen.push(stage(g, s));
+    }
+    expect(seen).toEqual(["lone: []", "note: []", "file: []"]);
+  });
+
+  it("counts what was just filed, before the core has answered", async () => {
+    const h = held();
+    const g = await given(
+      { a: { look: 100 }, b: { look: 103 }, c: { look: 106 }, ...FILED },
+      COLLECTIONS,
+      { wrap: h.wrap },
+    );
+    const s = await sorting(g);
+    expect(stage(g, s)).toBe("a: []");
+    h.hold();
+    void add(g, s, "Lettering");
+    // The next one, worked out before that, already knows where its nearest went.
+    expect(stage(g, s)).toBe("b: [Lettering]");
+    h.release();
+    await quiet();
+  });
+
+  it("finds the filed ones behind an Inbox of thousands", async () => {
+    const inbox = Object.fromEntries(
+      Array.from({ length: 230 }, (_, i) => [`in${i}`, { look: 20 + (i % 3) }]),
+    );
+    const h = held();
+    const g = await given({ ...inbox, ...FILED }, COLLECTIONS, { wrap: h.wrap });
+    const s = await sorting(g);
+    expect(stage(g, s)).toBe("in0: Posters");
+  });
+});
+
+describe("what comes next", () => {
+  it("is the one most like the last, pictures before links before notes", async () => {
+    const g = await given({
+      note: { kind: "note" },
+      l1: { kind: "url", url: "https://a.example/1" },
+      l2: { kind: "url", url: "https://b.example/1" },
+      l3: { kind: "url", url: "https://a.example/2" },
+      p1: { look: 10 },
+      p2: { look: 200 },
+      p3: { look: 20 },
+      p4: { look: 210 },
+    });
+    const s = await sorting(g);
+    const seen: string[] = [];
+    while (s.getSnapshot().current) {
+      seen.push(g.name(s.getSnapshot().current?.id));
+      s.next();
+      await quiet();
+    }
+    expect(seen).toEqual(["p1", "p3", "p2", "p4", "l1", "l3", "l2", "note"]);
+    expect(s.getSnapshot()).toMatchObject({ finished: true, left: 8 });
+    expect(g.names(s.getSnapshot().passed)).toEqual(seen);
+  });
+
+  it("brings those passed over again when asked, and last the next time", async () => {
+    const g = await given({ p1: { look: 10 }, p2: { look: 12 }, p3: { look: 14 } });
+    const s = await sorting(g);
+    s.next();
+    await quiet();
+    await trash(g, s);
+    await quiet();
+    await trash(g, s);
+    await quiet();
+    expect(s.getSnapshot()).toMatchObject({ finished: true, left: 1, leftText: "1 left" });
+    s.again();
+    await quiet();
+    expect(stage(g, s)).toBe("p1: []");
+    s.dispose();
+
+    const h = await given({ p1: { look: 10 }, p2: { look: 12 }, p3: { look: 14 } });
+    const next = await sorting(h, { later: [h.id("p1"), h.id("p2")] });
+    const seen: string[] = [];
+    while (next.getSnapshot().current) {
+      seen.push(h.name(next.getSnapshot().current?.id));
+      next.next();
+      await quiet();
+    }
+    expect(seen).toEqual(["p3", "p1", "p2"]);
+  });
+
+  it("is there at once however fast the keys come", async () => {
+    const h = held();
+    const saves = Object.fromEntries(Array.from({ length: 8 }, (_, i) => [`p${i}`, { look: i }]));
+    const g = await given(saves, COLLECTIONS, { wrap: h.wrap });
+    const s = await sorting(g);
+    h.hold();
+    const seen = new Set<string>();
+    for (let i = 0; i < 8; i++) {
+      seen.add(g.name(s.getSnapshot().current?.id));
+      void add(g, s, "Posters");
+    }
+    // Not one answer came meanwhile: eight saves still stood on the stage, each once.
+    expect(seen.size).toBe(8);
+    expect(s.getSnapshot()).toMatchObject({ current: null, finished: false, left: 0 });
+    h.release();
+    await quiet();
+    expect(s.getSnapshot()).toMatchObject({ finished: true, left: 0, passed: [] });
+  });
+
+  it("can begin with a given save", async () => {
+    const g = await given({ p1: { look: 10 }, p2: { look: 90 }, p3: { look: 100 } });
+    const s = await sorting(g, { first: g.id("p3") });
+    expect([stage(g, s), ...g.names(s.getSnapshot().ahead)]).toEqual(["p3: []", "p2", "p1"]);
+  });
+});
+
+describe("going back", () => {
+  it("steps back to the save before, and forward to what is left", async () => {
+    const g = await given({ p1: { look: 10 }, p2: { look: 12 }, p3: { look: 14 } }, COLLECTIONS);
+    const s = await sorting(g);
+    expect(s.getSnapshot().canGoBack).toBe(false);
+    s.next();
+    await quiet();
+    await add(g, s, "Vessels");
+    await quiet();
+    s.back();
+    await quiet();
+    expect(s.getSnapshot().current).toMatchObject({
+      id: g.id("p2"),
+      place: "filed",
+      offer: null,
+      collections: [g.collection("Vessels")],
+    });
+    s.back();
+    await quiet();
+    expect(stage(g, s)).toBe("p1: []");
+    expect(s.getSnapshot().passed).toEqual([]);
+    s.next();
+    await quiet();
+    // The one that was filed is done: on is the way to what is left.
+    expect(stage(g, s)).toBe("p3: [Vessels]");
+    expect(g.names(s.getSnapshot().passed)).toEqual(["p1"]);
+  });
+
+  it("undoes: the save is on the stage at once and in the Inbox again", async () => {
+    const g = await given({ p1: { look: 10 }, p2: { look: 12 } }, COLLECTIONS);
+    const s = await sorting(g);
+    const done = await add(g, s, "Vessels");
+    await quiet();
+    expect(s.getSnapshot().left).toBe(1);
+    const undone = s.undo(g.id("p1"), () => undo(g.client, done?.activityIds ?? []));
+    expect(stage(g, s)).toBe("p1: []");
+    await undone;
+    await quiet();
+    expect(s.getSnapshot()).toMatchObject({ left: 2, current: { place: "inbox" } });
+    expect(g.names(s.getSnapshot().ahead)).toEqual(["p2"]);
+  });
+
+  it("puts a save the core would not file next, not under the person's finger", async () => {
+    const h = held();
+    const g = await given({ p1: { look: 10 }, p2: { look: 12 }, p3: { look: 14 } }, COLLECTIONS, {
+      wrap: h.wrap,
+    });
+    const s = await sorting(g);
+    h.fail("collections.addItems");
+    await expect(add(g, s, "Vessels")).rejects.toThrow("addItems failed");
+    h.fail(null);
+    await quiet();
+    expect([stage(g, s), ...g.names(s.getSnapshot().ahead)]).toEqual(["p2: []", "p1", "p3"]);
+    expect(s.getSnapshot().left).toBe(3);
+  });
+});
+
+describe("adding and staying", () => {
+  it("ticks the collection at once, takes it out again, and goes on without passing over", async () => {
+    const g = await given({ p1: { look: 10 }, p2: { look: 12 }, ...FILED }, COLLECTIONS);
+    const s = await sorting(g);
+    const [posters, lettering] = [g.collection("Posters"), g.collection("Lettering")];
+    const on = s.stay(posters, true, (id) => addToCollection(g.client, posters, [id]));
+    expect(s.getSnapshot().current).toMatchObject({
+      place: "filed",
+      collections: [posters],
+      offer: null,
+      settled: true,
+    });
+    expect(s.getSnapshot().left).toBe(1);
+    await on;
+    await s.stay(lettering, true, (id) => addToCollection(g.client, lettering, [id]));
+    await quiet();
+    expect(s.getSnapshot().current?.collections).toEqual([posters, lettering]);
+    await s.stay(lettering, false, (id) =>
+      g.client.call("collections.removeItems", { id: lettering, itemIds: [id] }),
+    );
+    await quiet();
+    expect(s.getSnapshot().current?.collections).toEqual([posters]);
+    s.next();
+    await quiet();
+    expect(stage(g, s)).toBe("p2: Posters");
+    expect(s.getSnapshot()).toMatchObject({ passed: [], left: 1 });
+  });
+});
+
+describe("what others change meanwhile", () => {
+  const saves = { p1: { look: 14 }, p2: { look: 16 }, p3: { look: 18 }, ...FILED };
+
+  it("keeps the save on the stage, says where it went, and offers nothing for it", async () => {
+    const g = await given(saves, COLLECTIONS);
+    const s = await sorting(g);
+    expect(stage(g, s)).toBe("p1: Posters");
+    await g.other.call("collections.addItems", {
+      id: g.collection("Vessels"),
+      itemIds: [g.id("p1")],
+    });
+    await quiet();
+    expect(s.getSnapshot().current).toMatchObject({ id: g.id("p1"), place: "filed", offer: null });
+    expect(s.getSnapshot().left).toBe(2);
+    s.next();
+    await quiet();
+    expect(s.getSnapshot()).toMatchObject({ passed: [], left: 2 });
+  });
+
+  it("says trashed, hidden and deleted too", async () => {
+    const g = await given(saves, COLLECTIONS);
+    const s = await sorting(g);
+    const place = async (command: "items.trash" | "items.hide" | "items.deleteForever") => {
+      await g.client.call(command, { ids: [g.id("p1")] });
+      await quiet();
+      return s.getSnapshot().current?.place;
+    };
+    expect(await place("items.hide")).toBe("hidden");
+    expect(await place("items.trash")).toBe("trashed");
+    expect(await place("items.deleteForever")).toBe("deleted");
+    expect(s.getSnapshot().current).toMatchObject({ id: g.id("p1"), item: null, offer: null });
+  });
+
+  it("drops one that left the Inbox before its turn", async () => {
+    const g = await given(saves, COLLECTIONS);
+    const s = await sorting(g);
+    expect(g.names(s.getSnapshot().ahead)).toEqual(["p2", "p3"]);
+    await g.other.call("items.trash", { ids: [g.id("p2")] });
+    await quiet();
+    expect(g.names(s.getSnapshot().ahead)).toEqual(["p3"]);
+  });
+
+  it("does not change what is offered under the person's finger, but does for the next", async () => {
+    const g = await given(saves, COLLECTIONS);
+    const s = await sorting(g);
+    const itemIds = Array.from({ length: 6 }, (_, i) => g.id(`dark${i}`));
+    await g.other.call("collections.removeItems", { id: g.collection("Posters"), itemIds });
+    await g.other.call("collections.addItems", { id: g.collection("Lettering"), itemIds });
+    await quiet();
+    expect(stage(g, s)).toBe("p1: Posters");
+    s.next();
+    expect(stage(g, s)).toBe("p2: Lettering");
+  });
+
+  it("follows a collection's new name, and withdraws one that is removed", async () => {
+    const g = await given(saves, COLLECTIONS);
+    const s = await sorting(g);
+    const id = g.collection("Posters");
+    await g.other.call("collections.update", { id, name: "Placards" });
+    await quiet();
+    expect(stage(g, s)).toBe("p1: Placards");
+    await g.client.call("collections.delete", { id });
+    await quiet();
+    expect(stage(g, s)).toBe("p1: []");
+    // Its six pictures are back in the Inbox.
+    expect(s.getSnapshot().left).toBe(9);
+  });
+
+  it("sorts one again that came back to the Inbox by another hand", async () => {
+    const g = await given({ p1: { look: 14 }, p2: { look: 16 } }, COLLECTIONS);
+    const s = await sorting(g);
+    await add(g, s, "Vessels");
+    await quiet();
+    await g.other.call("collections.removeItems", {
+      id: g.collection("Vessels"),
+      itemIds: [g.id("p1")],
+    });
+    await quiet();
+    expect(g.names(s.getSnapshot().ahead)).toEqual(["p1"]);
+  });
+
+  it("shows a save that arrives after the end", async () => {
+    const g = await given({ p1: { look: 14 } }, COLLECTIONS);
+    const s = await sorting(g);
+    await trash(g, s);
+    await quiet();
+    expect(s.getSnapshot()).toMatchObject({ finished: true, left: 0 });
+    await g.other.call("items.add", { inputs: [{ kind: "note", text: "Late" }] });
+    await quiet();
+    expect(s.getSnapshot()).toMatchObject({ finished: false, left: 1 });
+    expect(s.getSnapshot().current?.item?.kind).toBe("note");
+  });
+
+  it("offers for a picture once it is read, not before", async () => {
+    const g = await given(FILED, COLLECTIONS, { analysis: "manual" });
+    // A 1 by 1 black PNG.
+    const base64 =
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR42mNgYGAAAAAEAAHI6uv5AAAAAElFTkSuQmCC";
+    await g.client.call("items.add", { inputs: [{ kind: "data", mime: "image/png", base64 }] });
+    const s = await sorting(g);
+    expect(s.getSnapshot().current).toMatchObject({ settled: false, offer: null, likely: [] });
+    g.lib.finishAnalysis();
+    await quiet();
+    expect(s.getSnapshot().current?.settled).toBe(true);
+  });
+});
+
+describe("when the core does not answer", () => {
+  it("says so at the start, asks again by itself, and keeps the stage later", async () => {
+    const h = held();
+    const g = await given({ p1: { look: 14 }, p2: { look: 16 } }, COLLECTIONS, { wrap: h.wrap });
+    let retry: (() => void) | null = null;
+    const clock = {
+      now: () => 0,
+      after: (_: number, fn: () => void) => {
+        retry = fn;
+        return () => {};
+      },
+    };
+    const s = new Sorting(g.library, { clock });
+    h.fail("items.query");
+    s.start();
+    await quiet();
+    expect(s.getSnapshot()).toMatchObject({ status: "error", current: null });
+    h.fail(null);
+    (retry as (() => void) | null)?.();
+    await quiet();
+    expect(stage(g, s)).toBe("p1: []");
+    expect(s.getSnapshot()).toMatchObject({ status: "ready", error: null });
+    h.fail("items.similar");
+    s.next();
+    await quiet();
+    expect(s.getSnapshot()).toMatchObject({ status: "ready", current: { id: g.id("p2") } });
+  });
+
+  it("asks a bounded number of things for each save, and tells nobody when nothing changed", async () => {
+    const h = held();
+    const inbox = Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`p${i}`, { look: i }]));
+    const g = await given({ ...inbox, ...FILED }, COLLECTIONS, { wrap: h.wrap });
+    const s = await sorting(g);
+    let told = 0;
+    s.subscribe(() => told++);
+    h.calls.length = 0;
+    const seen: ItemID[] = [];
+    for (let i = 0; i < 10; i++) {
+      seen.push(s.getSnapshot().current?.id as ItemID);
+      await add(g, s, "Posters");
+      await quiet();
+    }
+    const asked = (command: string) => h.calls.filter((c) => c === command).length;
+    expect(new Set(seen).size).toBe(10);
+    // Two a save: the nearest of all for the offer, the nearest in the Inbox for the order.
+    expect(asked("items.similar")).toBeLessThanOrEqual(22);
+    expect(told).toBeLessThanOrEqual(50);
+  });
+});

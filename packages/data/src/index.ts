@@ -37,6 +37,7 @@ export {
   type AgentWatchOptions,
   type AgentWatchSnapshot,
 } from "./agentWatch.ts";
+export type { Place } from "./alike.ts";
 export { type BrowsersSnapshot, BrowsersStore } from "./browsers.ts";
 export {
   type ClientChange,
@@ -139,6 +140,15 @@ export {
   systemClock,
 } from "./reading.ts";
 export {
+  Rediscover,
+  type RediscoverKept,
+  type RediscoverMemory,
+  type RediscoverOptions,
+  type RediscoverSave,
+  type RediscoverSnapshot,
+  readKept,
+} from "./rediscover.ts";
+export {
   hasPicture,
   LIKE_FIRST,
   LIKE_MOST,
@@ -149,6 +159,15 @@ export {
   SimilarQuery,
   sortRows,
 } from "./similar.ts";
+export {
+  leftText,
+  type NamedCollection,
+  Sorting,
+  type SortingOptions,
+  type SortingSave,
+  type SortingSnapshot,
+  type SortingStart,
+} from "./sorting.ts";
 export { type AgentClock, markWorking, WORKING_MS } from "./working.ts";
 
 /** Stable query keys, one per Core API command and input. */
