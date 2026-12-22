@@ -29,6 +29,12 @@
   contain: strict;
 }
 
+/* While cards come in from outside its box (`GridController.enter`). */
+.sq-grid[data-entering] {
+  overflow: visible;
+  contain: layout style;
+}
+
 .sq-grid-spacer {
   width: 1px;
   pointer-events: none;

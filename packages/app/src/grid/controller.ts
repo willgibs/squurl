@@ -5,7 +5,13 @@
 // position, Web Animations) happen after the commit, never interleaved with
 // reads.
 
-import { lerp, type SampledEasing, SPRING_RELAYOUT, springEasing } from "@squurl/tokens";
+import {
+  lerp,
+  type SampledEasing,
+  SPRING_RELAYOUT,
+  type Spring,
+  springEasing,
+} from "@squurl/tokens";
 import { commandForKey, type GridCommand, type KeyInput, moveFocus } from "./keyboard.ts";
 import {
   computeLayout,
@@ -110,12 +116,25 @@ interface Flight {
   from: Rect;
   to: Rect;
   ease: SampledEasing;
+  /** How long it waits at `from`, ms. */
+  delay: number;
   anim: Animation;
 }
 
 interface PendingRelayout {
   /** Screen-relative rectangles (y relative to the viewport's top in layout coords). */
   from: Map<number, Rect>;
+  /** Cards that come in (`enter`), in place of a relayout's own spring. */
+  entrance?: Entrance;
+}
+
+/** How cards come in from places outside the grid. */
+export interface Entrance {
+  spring: Spring;
+  /** They wait where they start, ms. Default 0. */
+  delay?: number;
+  /** They fade in where they start. */
+  fade?: boolean;
 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
@@ -153,6 +172,10 @@ export class GridController<Id, R> {
   private pins = new Map<Id, number>();
   private transientPins: ReadonlySet<number> = new Set();
   private transientTimer = 0;
+  /** Runs while cards come in (`enter`). */
+  private enteringTimer = 0;
+  /** The cards that faded in with the newest rows or the newest entrance. */
+  private fades: Animation[] = [];
   hiddenId: Id | null = null;
 
   sel: SelectionState<Id> = { selection: Selection.none(), anchor: -1 };
@@ -257,6 +280,7 @@ export class GridController<Id, R> {
     clearTimeout(this.transientTimer);
     clearTimeout(this.retryTimer);
     this.retryTimer = 0;
+    this.endEntrance();
     this.scroller = null;
     this.layer = null;
   }
@@ -488,6 +512,16 @@ export class GridController<Id, R> {
    */
   replaceRows(rows: readonly LayoutRow<Id>[], total = rows.length): boolean {
     if (!this.source || this.loading) return false;
+    if (total === this.total && this.sameShapes(rows)) {
+      // Only colors changed (a picture was read): nothing moves, nor stops what is moving.
+      this.rows.clear();
+      this.rows.append(rows);
+      this.emit();
+      this.callbacks.onLoaded?.();
+      return true;
+    }
+    // Cards still coming in are in their places before the rest changes round them.
+    this.endEntrance();
     const animate = !this.opts.reducedMotion && this.scroller !== null;
     const oldViewTop = this.viewTop;
     const old = this.layout;
@@ -591,6 +625,17 @@ export class GridController<Id, R> {
     this.updateWindow(true);
     if (this.source === source) this.callbacks.onLoaded?.();
     return true;
+  }
+
+  /** The rows are the ones laid out, in their order and at their sizes. */
+  private sameShapes(rows: readonly LayoutRow<Id>[]): boolean {
+    return (
+      rows.length === this.rows.count &&
+      rows.every(([id, w, h], i) => {
+        const now = this.rows.rows[i] as LayoutRow<Id>;
+        return now[0] === id && now[1] === w && now[2] === h;
+      })
+    );
   }
 
   /** Drops cached records (or all of them) so they are fetched again: they changed in the core. */
@@ -699,7 +744,7 @@ export class GridController<Id, R> {
     };
     if (!f) return base;
     const t = typeof f.anim.currentTime === "number" ? f.anim.currentTime : 0;
-    const p = f.ease.at(t);
+    const p = f.ease.at(t - f.delay);
     return {
       x: lerp(f.from.x, f.to.x, p),
       y: lerp(f.from.y, f.to.y, p),
@@ -836,6 +881,8 @@ export class GridController<Id, R> {
   }
 
   private writeScroll(s: number): void {
+    // A grid whose cards are coming in cannot scroll: they are in their places first.
+    this.endEntrance();
     if (this.scroller) this.scroller.scrollTop = s;
     // Do not read back: use the value we wrote (it is already clamped).
     this.handleScroll(s);
@@ -940,6 +987,62 @@ export class GridController<Id, R> {
     return first;
   }
 
+  /**
+   * The mounted cards come to their places from where something else showed them: `from` gives a
+   * card's rectangle in the window, and a card it names none for fades in where it is. With reduced
+   * motion every card fades in.
+   */
+  enter(from: ReadonlyMap<Id, Rect>, entrance: Entrance): void {
+    if (!this.scroller) return;
+    this.measureBox();
+    this.cancelFlights();
+    this.cancelFades();
+    const places = new Map<number, Rect>();
+    if (!this.opts.reducedMotion) {
+      for (const idx of this.visible) {
+        const r = from.get(this.rows.idAt(idx));
+        if (!r) continue;
+        const x = r.x - this.box.left - this.opts.padding;
+        places.set(idx, { x, y: r.y - this.box.top, w: r.w, h: r.h });
+      }
+    }
+    // Cards from outside the grid's box are not cut at its edge as they come. A grid that shows its
+    // scroll bar loses it meanwhile: the margin keeps the width the cards are laid out for.
+    // Nor can it scroll: a wheel ends the entrance.
+    const el = this.scroller;
+    if (places.size > 0 && this.scrollTop === 0) {
+      el.style.marginInlineEnd = `${el.offsetWidth - el.clientWidth}px`;
+      el.dataset.entering = "";
+      el.addEventListener("wheel", this.endEntrance, { passive: true });
+    }
+    const { duration } = springEasing(entrance.spring);
+    clearTimeout(this.enteringTimer);
+    this.enteringTimer = window.setTimeout(
+      () => this.endEntrance(),
+      (entrance.delay ?? 0) + duration + 50, // the timer starts a frame before they do
+    );
+    this.pendingRelayout = { from: places, entrance };
+    this.emit();
+  }
+
+  /** Cards still coming in are at once in their places. */
+  endEntrance = (): void => {
+    if (!this.enteringTimer) return;
+    clearTimeout(this.enteringTimer);
+    this.enteringTimer = 0;
+    this.cancelFlights();
+    this.cancelFades();
+    if (!this.scroller) return;
+    this.scroller.removeEventListener("wheel", this.endEntrance);
+    this.scroller.style.marginInlineEnd = "";
+    delete this.scroller.dataset.entering;
+  };
+
+  private cancelFades(): void {
+    for (const fade of this.fades) fade.cancel();
+    this.fades = [];
+  }
+
   private cancelFlights(): void {
     for (const f of this.flights.values()) f.anim.cancel();
     this.flights.clear();
@@ -970,8 +1073,10 @@ export class GridController<Id, R> {
   }
 
   private startRelayoutFlights(p: PendingRelayout): void {
-    const ease = springEasing(SPRING_RELAYOUT);
+    const { spring = SPRING_RELAYOUT, delay = 0, fade = false } = p.entrance ?? {};
+    const ease = springEasing(spring);
     const L = this.layout;
+    this.fades = [];
     let longest = 0;
     for (const idx of this.visible) {
       const el = this.els.get(idx);
@@ -984,10 +1089,15 @@ export class GridController<Id, R> {
         h: L.rects[r + 3] as number,
       };
       const f = p.from.get(idx);
-      if (!f) {
-        el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: "ease-out" });
-        continue;
+      if (!f || fade) {
+        const duration = this.opts.reducedMotion ? 120 : 200; // --sq-dur-reduced
+        const shown = el.animate([{ opacity: 0 }, { opacity: 1 }], {
+          duration,
+          easing: "ease-out",
+        });
+        this.fades.push(shown);
       }
+      if (!f) continue;
       const from: Rect = { x: f.x, y: f.y + this.viewTop, w: f.w, h: f.h };
       if (from.x === to.x && from.y === to.y && from.w === to.w && from.h === to.h) continue;
       const anim = el.animate(
@@ -997,9 +1107,9 @@ export class GridController<Id, R> {
           },
           { transform: `translate(${this.domX(to.x)}px, ${this.domY(to.y)}px)` },
         ],
-        { duration: ease.duration, easing: ease.easing },
+        { duration: ease.duration, easing: ease.easing, delay, fill: "backwards" },
       );
-      const flight: Flight = { from, to, ease, anim };
+      const flight: Flight = { from, to, ease, delay, anim };
       this.flights.set(idx, flight);
       anim.finished.then(
         () => {
@@ -1007,7 +1117,7 @@ export class GridController<Id, R> {
         },
         () => {},
       );
-      longest = ease.duration;
+      longest = delay + ease.duration;
     }
     const pins = this.transientPins;
     this.transientTimer = window.setTimeout(() => {

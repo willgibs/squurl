@@ -14,6 +14,8 @@ export interface Spring {
 export const SPRING_MORPH: Spring = { stiffness: 380, damping: 36 };
 /** Things taking new places: the grid laid out again, a board tidied up. */
 export const SPRING_RELAYOUT: Spring = { stiffness: 420, damping: 40 };
+/** Pictures that come a long way into the grid, from the start: slower, and as settled at the end. */
+export const SPRING_ENTER: Spring = { stiffness: 260, damping: 32 };
 
 export interface SampledEasing {
   /** CSS `linear(...)` easing string. */

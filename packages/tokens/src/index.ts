@@ -10,6 +10,7 @@ export {
   easeOut,
   lerp,
   type SampledEasing,
+  SPRING_ENTER,
   SPRING_MORPH,
   SPRING_RELAYOUT,
   type Spring,

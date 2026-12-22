@@ -55,6 +55,8 @@ export class RecordCache<Id, R> {
   private readonly cache = new Map<Id, R>();
   private readonly inflight = new Set<Id>();
   private readonly queued = new Set<Id>();
+  /** Cached records that changed in the core, kept until the new ones are here: no card blinks. */
+  private readonly old = new Set<Id>();
   /** Ids invalidated while a fetch for them was in flight: that answer is already out of date. */
   private readonly stale = new Set<Id>();
   private cancelFrame: (() => void) | null = null;
@@ -79,7 +81,7 @@ export class RecordCache<Id, R> {
     return this.cache.size;
   }
 
-  /** Ask for records; missing ones are fetched in the next frame's batch. */
+  /** Ask for records; missing and old ones are fetched in the next frame's batch. */
   request(ids: Iterable<Id>): void {
     let added = false;
     for (const id of ids) {
@@ -88,7 +90,7 @@ export class RecordCache<Id, R> {
         // Touch: the Map keeps insertion order, so this makes eviction least-recently-wanted.
         this.cache.delete(id);
         this.cache.set(id, hit);
-        continue;
+        if (!this.old.has(id)) continue;
       }
       if (this.inflight.has(id) || this.queued.has(id)) continue;
       this.queued.add(id);
@@ -97,15 +99,19 @@ export class RecordCache<Id, R> {
     if (added && !this.cancelFrame) this.cancelFrame = this.schedule(() => this.flush());
   }
 
-  /** Forgets records (they changed), or every record; the next request fetches them again. */
+  /**
+   * These records changed: the next request fetches them again, and until then they are the old ones.
+   * With `all`, any may have changed or gone, and every one is forgotten.
+   */
   invalidate(ids: Iterable<Id> | "all"): void {
     if (ids === "all") {
       this.cache.clear();
+      this.old.clear();
       for (const id of this.inflight) this.stale.add(id);
       return;
     }
     for (const id of ids) {
-      this.cache.delete(id);
+      if (this.cache.has(id)) this.old.add(id);
       if (this.inflight.has(id)) this.stale.add(id);
     }
   }
@@ -127,11 +133,10 @@ export class RecordCache<Id, R> {
             again.push(id);
             continue;
           }
+          this.old.delete(id);
+          this.cache.delete(id);
           const r = recs.get(id);
-          if (r !== undefined) {
-            this.cache.delete(id);
-            this.cache.set(id, r);
-          }
+          if (r !== undefined) this.cache.set(id, r);
         }
         this.evict(batch);
         this.onChange();
@@ -155,6 +160,7 @@ export class RecordCache<Id, R> {
       if (over <= 0) break;
       if (keepSet.has(id)) continue;
       this.cache.delete(id);
+      this.old.delete(id);
       over--;
     }
   }
