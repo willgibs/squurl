@@ -166,11 +166,13 @@ The extension and the iPhone are set up only in Settings, never by prompt. The e
 
 | Kind | Grantable | Default | Notes |
 |---|---|---|---|
-| `agent` | read, add, organize, canvas | read, add, organize | Never settings or destroy. Undoes only its own activities; no `force`; no `file` inputs (contract). |
+| `agent` | read, add, organize, canvas | read, add, organize, canvas | Never settings or destroy. Undoes only its own activities; no `force`; no `file` inputs (contract). |
 | `cli` | read, add, organize, canvas | read, add, organize | Paired only by `squurl pair`. May add by path, undo any client's activity and use `force` (contract). |
 | `extension` | add, read | add, read | Session opened with `allowedCommands` (below). |
 | `phone` | add | add | In process, from the spool only. |
 | `app` | all | all | The interface over the bridge; watch folders in process with add only. |
+
+The app offers three levels: Read is `read`, Add is `read` and `add`, Organize is `read`, `add`, `organize` and `canvas`. Organize did not include `canvas` before boards did, and a record keeps the scopes it was given: an app set to Organize before that changes no board until the person picks its level again (Settings › Agents shows it as Organize without boards, and its menu has Allow Boards). Reading boards is part of `read` for every app.
 
 **Host-only session options.** The app-level service opens each core session with two options that no client can set over the wire: `allowedCommands` (a list; any other command gets SCOPE_DENIED with `details.reason: "command_not_allowed"`) and `fileRoots` (folders a `file` input must lie in, after resolving symbolic links, as a regular file). Extension sessions get `allowedCommands` = `library.info`, `collections.list`, `tags.list`, `items.add`, `sync.upsert`, so a process using the extension's token directly gets the same limits. `fileRoots` is used only by the Inbox importer (`inbox-spool.md`).
 

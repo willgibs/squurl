@@ -14,7 +14,7 @@ Squurl is not released yet. [squurl.com](https://squurl.com) runs this interface
 - **Save from anywhere.** Drop or paste a file, right-click a picture in Chrome, watch a folder, or share from an iPhone through your own iCloud Drive.
 - **Find it again.** Search reads titles, notes, tags, the words inside pictures and what they show. Pick a color to find what holds it, or ask for more like one you have.
 - **Keep it in order.** Collections, tags, an Inbox for what is not filed, and an undo for what you change.
-- **Let an agent help.** An MCP server is built in. It is off until you turn it on, each app asks once, you choose what it may do, and its changes can be undone.
+- **Let an agent help.** An MCP server is built in. It is off until you turn it on, each app asks once, you choose what it may do, and a change can be undone unless the same thing was changed since.
 - **Keep it to yourself.** No account, no server, no telemetry. Pictures are read on the Mac. [`docs/privacy-facts.md`](docs/privacy-facts.md) lists every way out to a network, with the code behind it.
 
 | | |
@@ -55,7 +55,7 @@ A Swift core owns the library: SQLite and ordinary files. The interface is React
 
 - **A grid that stays quick at 50,000 items.** [`packages/app/src/grid`](packages/app/src/grid) works out the whole layout with no DOM, then draws only what is in view. The lasso, the arrow keys and the way a card opens all read that same layout.
 - **One contract, two cores.** [`packages/api`](packages/api) generates TypeScript, JSON Schema and Swift from one set of schemas. The Swift core and an in-browser one play the same [scenarios](packages/api/conformance/scenarios), so the site's demo is the real interface and not a film of it.
-- **Undo that covers agents.** [`LibraryStore`](native/Sources/SquurlStore/LibraryStore.swift) writes each change with the operations that reverse it, in one transaction, so a person can take back an agent's whole session in one step.
+- **Undo that covers agents.** [`LibraryStore`](native/Sources/SquurlStore/LibraryStore.swift) writes each change with the operations that reverse it, in one transaction, so a person can take back an agent's whole session in one step, unless they have changed the same things since.
 - **Downloading for an agent, safely.** [`Fetcher.swift`](native/Sources/SquurlCore/Fetcher.swift) and [`AddressPolicy.swift`](native/Sources/SquurlCore/AddressPolicy.swift) keep a request from an agent from being turned against the local network.
 - **Contrast as a test.** [`packages/tokens`](packages/tokens/src/index.test.ts) checks each text color on each ground, with glass over pure black and pure white.
 

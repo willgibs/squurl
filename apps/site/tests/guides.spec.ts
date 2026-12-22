@@ -16,7 +16,7 @@ const GUIDES = {
     "Things to ask",
     "What an agent can do",
     "What it cannot do",
-    "Undo anything",
+    "Undo what it did",
     "The command line",
   ],
   "/iphone": [
@@ -66,14 +66,17 @@ test("/agents: the steps, the requests with their scopes, and every fragment's w
     "Needs Read",
     "Needs Organize",
     "Needs Organize",
+    "Needs Organize",
   ]);
-  await expect(main.locator(".guide-ask").nth(2)).toHaveText(
+  await expect(main.locator(".guide-ask").last()).toHaveText(
     "“Tag everything in my Inbox that has hand-drawn lettering as lettering.”Needs Organize",
   );
   await expect(main.locator(".guide-mini li")).toHaveText(
     ["Claude Desktop", "Claude Code", "Cursor", "VS Code"].map((n) => `${n[0]}${n}Copy Setup`),
   );
-  await expect(main.locator(".consent-plate")).toContainText("See items, collections and tags");
+  await expect(main.locator(".consent-plate")).toContainText(
+    "See items, collections, tags and boards",
+  );
   await expect(main.locator(".guide-row-tall")).toHaveText(
     "Allow agentsOff disconnects every app at once",
   );
@@ -294,7 +297,7 @@ test("/guides answers without JavaScript, lists the three guides in order and en
   ).toEqual(["/iphone", "/agents", "/privacy"]);
   await expect(main.locator("section p")).toHaveText([
     "Share a picture or a link on your iPhone, and it arrives in Squurl on your Mac.",
-    "Connect an agent app, choose what it can do, and undo anything it did.",
+    "Connect an agent app, choose what it can do, and see and undo what it did.",
     "What Squurl keeps, the two things it fetches, and who can see what.",
   ]);
   await expect(main.locator("article > p")).toHaveText(

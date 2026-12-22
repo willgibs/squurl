@@ -32,6 +32,11 @@ export interface AgentAppView {
   /** agent (through the MCP server) or cli (a command-line tool). */
   kind: string;
   level: PairingLevel;
+  /**
+   * Set to Organize before that level included boards: the row says so, and its menu offers Allow
+   * Boards, which picks Organize again.
+   */
+  withoutBoards?: boolean | undefined;
   state: "active" | "revoked";
   /** connected: it has a session open. working: it ran a command in the last few seconds. */
   presence: "idle" | "connected" | "working";
@@ -171,7 +176,8 @@ export function AgentsPage(props: AgentsPageProps): ReactElement {
           </h1>
           <p className="sq-agents-lede">
             Apps on this Mac can work with your library through Squurl’s built-in MCP server. You
-            see every action while it happens, and you can undo it.
+            see every action while it happens. A change can be undone unless the same thing was
+            changed since, and what an app moves to the Trash is deleted after 30 days.
           </p>
         </div>
         {status === "ready" && props.registryUnavailable ? (
@@ -280,8 +286,8 @@ function AgentsOff({
           <span className="sq-agents-sub">Read, Add or Organize</span>
         </li>
         <li>
-          <span className="sq-agents-strong">Nothing is final</span>
-          <span className="sq-agents-sub">Undo any change it makes</span>
+          <span className="sq-agents-strong">Every change is listed</span>
+          <span className="sq-agents-sub">Undo it unless it changed since</span>
         </li>
       </ul>
       {/* aria-disabled, not disabled: a disabled button would drop keyboard focus. */}
@@ -853,9 +859,8 @@ export function appSubLine(
   }
   if (everyPaused) return "Paused";
   const when = used ? `${paired ? "used" : "last used"} ${used}` : "not used yet";
-  return paired
-    ? `${levelName(app.level)} · paired ${paired} · ${when}`
-    : `${levelName(app.level)} · ${when}`;
+  const level = app.withoutBoards ? `${levelName(app.level)} without boards` : levelName(app.level);
+  return paired ? `${level} · paired ${paired} · ${when}` : `${level} · ${when}`;
 }
 
 function AppRow({
@@ -961,6 +966,19 @@ function AppRow({
                 }}
               >
                 Rename…
+              </MenuItem>
+              <MenuSeparator />
+            </>
+          ) : null}
+          {app.withoutBoards && !own ? (
+            <>
+              <MenuItem
+                disabled={busy}
+                onClick={() => {
+                  if (!busy) onLevelChange(app.id, "organize");
+                }}
+              >
+                Allow Boards
               </MenuItem>
               <MenuSeparator />
             </>

@@ -1,4 +1,5 @@
 import Foundation
+import SquurlModels
 
 /// A tool execution error: a fixed sentence for the agent (written by the shim, never from
 /// library text) and the error as data (`{ code, message, retryable?, details?, issues? }`),
@@ -32,6 +33,10 @@ struct ToolError: Error, Sendable {
         static let paused = "The user has paused agent access in Squurl."
         static let scopeDenied =
             "Squurl has not given this agent permission for that. The user can change this in Squurl Settings › Agents."
+        static let boardsDenied =
+            "Squurl has not allowed this agent to change boards. The user can change this in Squurl Settings › Agents."
+        static let boardsSpent =
+            "This agent has changed as many things on boards as Squurl lets it for now. Tell the user; wait before changing more."
         static let invalid = "Squurl refused the arguments; see the issues."
         static let notApplied = "Squurl could not apply that; see the reason."
         static let cursorExpired = "The search moved on; run it again without a cursor."
@@ -67,7 +72,14 @@ struct ToolError: Error, Sendable {
     }
 
     static func scopeDenied(_ scope: String) -> ToolError {
-        ToolError(
+        if scope == API.Scope.canvas.rawValue {
+            return ToolError(
+                sentence: Sentence.boardsDenied, code: "SCOPE_DENIED",
+                message:
+                    "This agent may not change boards in Squurl. The Organize level includes boards; an app set to Organize before they were part of it gets them when the user chooses Allow Boards in its menu.",
+                details: ["scope": .string(scope)])
+        }
+        return ToolError(
             sentence: Sentence.scopeDenied, code: "SCOPE_DENIED",
             message: "This agent does not have the \(scope) permission in Squurl.",
             details: ["scope": .string(scope)])
@@ -101,10 +113,13 @@ struct ToolError: Error, Sendable {
             switch code {
             case "APP_NOT_RUNNING": Sentence.appNotRunning
             case "ACCESS_DENIED": reason == "paused" ? Sentence.paused : Sentence.notAllowed
-            case "SCOPE_DENIED": Sentence.scopeDenied
+            case "SCOPE_DENIED":
+                error["details"]?["scope"]?.string == API.Scope.canvas.rawValue
+                    ? Sentence.boardsDenied : Sentence.scopeDenied
             case "INVALID": Sentence.invalid
             case "NOT_FOUND", "CONFLICT": Sentence.notApplied
             case "CURSOR_EXPIRED": Sentence.cursorExpired
+            case "RATE_LIMITED" where reason == "board_changes": Sentence.boardsSpent
             case "LIBRARY_LOCKED", "RATE_LIMITED": Sentence.locked
             case "UNKNOWN_COMMAND": Sentence.unknownCommand
             default: Sentence.internalError

@@ -9,6 +9,7 @@ import {
   levelOf,
   setupText,
   WORKING_MS,
+  withoutBoards,
 } from "./index.ts";
 
 const tick = () => new Promise((r) => setTimeout(r, 0));
@@ -159,7 +160,7 @@ describe("ClientsStore", () => {
     t.hold();
     t.release("clients.update");
     await up;
-    expect(t.store.getSnapshot().clients[0]?.scopes).toEqual(["read", "add", "organize"]);
+    expect(t.store.getSnapshot().clients[0]?.scopes).toEqual(["read", "add", "organize", "canvas"]);
     expect(t.store.getSnapshot().changing.clients.has(id)).toBe(false);
     t.fail("clients.update");
     const down = t.store.setLevel(id, "read");
@@ -167,7 +168,31 @@ describe("ClientsStore", () => {
     await expect(down).rejects.toThrow();
     expect(levelOf(t.store.getSnapshot().clients[0]?.scopes ?? [])).toBe("organize");
     const list = await t.real.call("clients.list", {});
-    expect(list.clients[0]?.scopes).toEqual(["read", "add", "organize"]);
+    expect(list.clients[0]?.scopes).toEqual(["read", "add", "organize", "canvas"]);
+  });
+
+  it("gives boards to an app set to Organize before only when its level is picked again", async () => {
+    const t = setup();
+    const before = t.pair("Claude Desktop", ["read", "add", "organize"]);
+    await started(t);
+    const id = t.store.getSnapshot().clients[0]?.id as ClientID;
+    const scopes = () => t.store.getSnapshot().clients[0]?.scopes ?? [];
+    expect([levelOf(scopes()), withoutBoards(scopes())]).toEqual(["organize", true]);
+    const make = () => before.handle({ v: 1, id: "r", command: "boards.create", params: {} });
+    expect(await make()).toMatchObject({
+      error: { code: "SCOPE_DENIED", details: { scope: "canvas" } },
+    });
+    // Nothing else that is done to it widens what it may do.
+    await t.store.rename(id, "Mine");
+    await t.store.setPaused(id, true);
+    await t.store.setPaused(id, false);
+    expect(withoutBoards(scopes())).toBe(true);
+    await t.store.setLevel(id, "organize");
+    expect([levelOf(scopes()), withoutBoards(scopes())]).toEqual(["organize", false]);
+    expect(await make()).toMatchObject({ status: "ok" });
+    await t.store.setLevel(id, "add");
+    expect(withoutBoards(scopes())).toBe(false);
+    expect(await make()).toMatchObject({ error: { code: "SCOPE_DENIED" } });
   });
 
   it("renames an app only once the service agrees, once for a double press (board R13-2 A)", async () => {

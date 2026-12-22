@@ -76,6 +76,14 @@ export function levelOf(scopes: readonly string[]): PairingLevel {
   return "read";
 }
 
+/**
+ * Set to Organize before that level included boards: it changes none until the person picks its
+ * level again. Consent is not widened behind anyone's back.
+ */
+export function withoutBoards(scopes: readonly string[]): boolean {
+  return scopes.includes("organize") && !scopes.includes("canvas");
+}
+
 /** Agents and command-line tools: the clients Settings → Agents is about. */
 export function isAgentClient(client: Pick<ClientRecord, "kind">): boolean {
   return client.kind === "agent" || client.kind === "cli";

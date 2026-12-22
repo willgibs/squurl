@@ -28,6 +28,7 @@ import {
   type PairingStore,
   setupText,
   undoRefusal,
+  withoutBoards,
 } from "@squurl/data";
 import {
   AboutPage,
@@ -246,6 +247,7 @@ function view(c: ClientRecord, snap: ClientsSnapshot | null): AgentAppView {
     name: c.name,
     kind: c.kind,
     level: levelOf(c.scopes),
+    withoutBoards: withoutBoards(c.scopes),
     state: c.state,
     paused: c.paused === true,
     pairedAt: c.createdAt,

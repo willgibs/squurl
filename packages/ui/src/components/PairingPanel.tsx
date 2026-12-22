@@ -20,9 +20,9 @@ export type PairingLevel = "read" | "add" | "organize";
 
 // Copy exactly as drawn on board R4-Pairing, option B (recipes §15).
 const LEVELS: readonly { level: PairingLevel; name: string; desc: string }[] = [
-  { level: "read", name: "Read", desc: "See items, collections and tags" },
+  { level: "read", name: "Read", desc: "See items, collections, tags and boards" },
   { level: "add", name: "Add", desc: "Also save new items to your Inbox" },
-  { level: "organize", name: "Organize", desc: "Also tag, file, arrange and move to Trash" },
+  { level: "organize", name: "Organize", desc: "Also tag, file, arrange boards and move to Trash" },
 ];
 
 /** Neither button takes input for this long after the panel appears. */
@@ -298,7 +298,8 @@ export function PairingPanel({
               })}
             </div>
             <p id={`${id}-note`} className="sq-pairing-note">
-              Everything an agent does is logged and can be undone.
+              Everything an agent does is logged. A change can be undone unless the same thing was
+              changed since, and what it moves to the Trash is deleted after 30 days.
               <br />
               You can change or revoke this any time in Settings › Agents.
             </p>

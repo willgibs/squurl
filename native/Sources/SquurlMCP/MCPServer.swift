@@ -399,7 +399,7 @@ public final class MCPServer: Sendable {
             }
             guard mine else { throw ToolError.pairingPending }
             state = await link.requestPairing(
-                scopes: [.read, .add, .organize], timeout: configuration.pairingTimeout)
+                scopes: [.read, .add, .organize, .canvas], timeout: configuration.pairingTimeout)
             self.state.withLock { $0.pairing = false }
             if case .unpaired = state { throw ToolError.pairingPending }
             if case .refused(reason: "pairing_timeout", _) = state {

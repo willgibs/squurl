@@ -328,7 +328,7 @@ Shown when an agent app or the command line asks to connect. One request at a ti
 
 - **The panel** is 460 px wide, 150 px from the top of the window, on the overlay surface with the scrim behind it. It moves as the palette does (§7).
 - **Header:** the app's tile (44 px, radius 11), its name in the title style ("Claude Desktop wants to connect") and how it reaches Squurl.
-- **Access:** three rows of a radio group, 56 px high, on a raised surface. Read: "See items, collections and tags". Add: "Also save new items to your Inbox". Organize: "Also tag, file, arrange and move to Trash". Read is chosen at first. The chosen row's radio is an Ember ring with a white center.
+- **Access:** three rows of a radio group, 56 px high, on a raised surface. Read: "See items, collections, tags and boards". Add: "Also save new items to your Inbox". Organize: "Also tag, file, arrange boards and move to Trash". Read is chosen at first. The chosen row's radio is an Ember ring with a white center.
 - **Actions:** Don’t Allow, neutral, and Allow, ink.
 - **It cannot be answered by accident.** Focus starts on the chosen row, never on Allow. Return and Space allow only from the Allow button itself. For the first half second neither button takes input, so typing meant for something else does nothing. Escape closes the panel without an answer, and the request stays in Settings › Agents.
 

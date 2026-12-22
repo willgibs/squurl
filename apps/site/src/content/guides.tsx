@@ -20,7 +20,7 @@ export const GUIDES = [
     key: "agents",
     path: "/agents",
     title: "Let your AI agent work with your library",
-    summary: "Connect an agent app, choose what it can do, and undo anything it did.",
+    summary: "Connect an agent app, choose what it can do, and see and undo what it did.",
     lede: "Squurl has an MCP server built in. An agent app on this Mac, such as Claude Desktop, Claude Code, Cursor or VS Code, can search your library, add to it and organize it, once you allow it.",
   },
   {
@@ -208,6 +208,10 @@ const ASKS = [
     "“Gather references for the Harbor festival project into a new collection called Harbor festival.”",
     "Needs Organize",
   ],
+  [
+    "“Make me a board of everything green in Posters, biggest first, and leave a note why.”",
+    "Needs Organize",
+  ],
   ["“Tag everything in my Inbox that has hand-drawn lettering as lettering.”", "Needs Organize"],
 ] as const;
 
@@ -239,14 +243,14 @@ export function Agents(): ReactElement {
         <List
           items={[
             <>
-              <strong>Read</strong> searches and looks at your items, collections and tags.
+              <strong>Read</strong> searches and looks at your items, collections, tags and boards.
             </>,
             <>
               <strong>Add</strong> also saves new things to your Inbox.
             </>,
             <>
-              <strong>Organize</strong> also tags, files into collections, arranges and moves to
-              Trash.
+              <strong>Organize</strong> also tags, files into collections, arranges boards and moves
+              to Trash.
             </>,
           ]}
         />
@@ -255,16 +259,16 @@ export function Agents(): ReactElement {
         <List
           items={[
             "Reach your library while Allow agents is off, or before you allow the app.",
-            "Delete anything forever. What it moves to the Trash stays there for 30 days, and you can undo any change for 30 days.",
+            "Delete anything forever. What it moves to the Trash stays there for 30 days, so you can put it back; then Squurl deletes it.",
             "Change Squurl’s settings, or allow another app.",
             "See anything on your Mac outside your library.",
           ]}
         />
       </Section>
-      <Section id="undo" title="Undo anything" fragment={<ActivitySession />}>
+      <Section id="undo" title="Undo what it did" fragment={<ActivitySession />}>
         <p className="doc-p">
           Settings, then Activity, lists everything agents did, newest first, kept on this Mac for
-          30 days. Undo one change or a whole session.
+          30 days. Undo one change or a whole session, unless the same thing was changed since.
         </p>
       </Section>
       <Section

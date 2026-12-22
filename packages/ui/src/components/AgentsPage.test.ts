@@ -36,6 +36,10 @@ describe("a paired app's sub line", () => {
   it("is as built when the name is not shared, and while paused or changing", () => {
     expect(sub(app())).toBe("Organize · last used 9:40 PM");
     expect(sub(app({ nameShared: false, lastUsedAt: undefined }))).toBe("Organize · not used yet");
+    expect(sub(app({ withoutBoards: true }))).toBe("Organize without boards · last used 9:40 PM");
+    expect(sub(app({ withoutBoards: true, nameShared: true }))).toBe(
+      "Organize without boards · paired Nov 12 · used 9:40 PM",
+    );
     expect(sub(app({ nameShared: true }), true)).toBe("Paused");
     expect(sub(app({ nameShared: true, paused: true }))).toBe(
       "Paused by you · Organize when resumed",

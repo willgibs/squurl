@@ -15,11 +15,14 @@ import type { CoreClient } from "@squurl/core-client";
 /** What the panel offers. Each level includes the ones before it. */
 export type PairingLevel = "read" | "add" | "organize";
 
-/** The scopes each level grants. */
+/**
+ * The scopes each level grants. Organize includes boards (`canvas`) since boards came; an app that
+ * was given Organize before keeps what it was given until the person picks its level again.
+ */
 export function scopesFor(level: PairingLevel): Scope[] {
   if (level === "read") return ["read"];
   if (level === "add") return ["read", "add"];
-  return ["read", "add", "organize"];
+  return ["read", "add", "organize", "canvas"];
 }
 
 /** A pairing request as the stores show it: `nameInUse` is always there (absent is false). */

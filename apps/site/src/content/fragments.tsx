@@ -242,13 +242,16 @@ const POINTS = [
   ["Off until you turn it on", "Agents cannot reach your library until you allow it in Settings."],
   ["Each app asks once", "You see which app is asking, and where it lives on your Mac."],
   ["You choose how far it goes", "Read, Add or Organize. No agent can delete anything forever."],
-  ["Every action is logged", "See what happened, and undo any of it."],
+  [
+    "Every action is logged",
+    "See what happened, and undo a change unless the same thing was changed since.",
+  ],
 ] as const;
 
 const LEVELS = [
-  ["Read", "See items, collections and tags"],
+  ["Read", "See items, collections, tags and boards"],
   ["Add", "Also save new items to your Inbox"],
-  ["Organize", "Also tag, file, arrange and move to Trash"],
+  ["Organize", "Also tag, file, arrange boards and move to Trash"],
 ] as const;
 
 /** The request Squurl shows when an agent app asks to connect, on its plate (the home, /agents). */
@@ -291,7 +294,8 @@ export function PairingPlate(): ReactElement {
           ))}
         </ul>
         <p className="pairing-note">
-          Everything an agent does is logged and can be undone.
+          Everything an agent does is logged. A change can be undone unless the same thing was
+          changed since, and what it moves to the Trash is deleted after 30 days.
           <br />
           You can change or revoke this any time in Settings › Agents.
         </p>

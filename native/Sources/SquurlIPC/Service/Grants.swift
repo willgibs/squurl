@@ -18,7 +18,8 @@ public enum Grants {
     public static func defaults(for kind: API.ClientKind) -> [API.Scope] {
         switch kind {
         case .app: scopes(for: .app)
-        case .agent, .cli: [.read, .add, .organize]
+        case .agent: [.read, .add, .organize, .canvas]
+        case .cli: [.read, .add, .organize]
         case .extension: [.read, .add]
         case .phone: [.add]
         }
