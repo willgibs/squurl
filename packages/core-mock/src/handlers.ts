@@ -2,6 +2,7 @@
 import { commandsByName } from "@squurl/api";
 import type { CommandName, ParamsOf, ResultOf } from "@squurl/api/commands";
 import { BOARD_NODES_MAX, SIMILAR_LIMIT_DEFAULT } from "@squurl/api/limits";
+import { firstMatch, queryWords, snippet, textMatches } from "@squurl/api/text-search";
 import type {
   ActivityID,
   AddInput,
@@ -61,7 +62,6 @@ import {
   Tx,
   undoConflicts,
 } from "./store.ts";
-import { firstMatch, queryWords, snippet, textMatches } from "./text-search.ts";
 import { deleteItemRows, sealDeletion, sortIds, trashedIds } from "./trash.ts";
 
 export type Handlers = {
