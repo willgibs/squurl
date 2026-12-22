@@ -341,7 +341,7 @@ struct Harness {
             store: store,
             configuration: IngestConfiguration(
                 concurrency: concurrency, maxAttempts: maxAttempts, retryDelays: [0.01],
-                idlePoll: .milliseconds(20), pausedPoll: pausedPoll,
+                errorWait: .milliseconds(20), pausedPoll: pausedPoll,
                 reconcileInterval: .milliseconds(200), pauseReason: pause))
     }
 

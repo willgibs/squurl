@@ -292,7 +292,7 @@ struct CoreFixture {
         core = Core(
             store: store,
             ingest: IngestConfiguration(
-                concurrency: 2, retryDelays: [0.05], idlePoll: .milliseconds(50),
+                concurrency: 2, retryDelays: [0.05], errorWait: .milliseconds(50),
                 reconcileInterval: .milliseconds(200), pauseReason: { nil }))
     }
 

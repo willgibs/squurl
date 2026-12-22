@@ -124,7 +124,8 @@ struct IngestPipeline: Sendable {
             try await !store.palette(of: id).isEmpty
         {
             try await store.setIngestState(id, .ready)
-            return Outcome(next: [Self.spec(.large, id, payload: payload)])
+            return Outcome(
+                events: [.appearance(id)], next: [Self.spec(.large, id, payload: payload)])
         }
         let thumb: CGImage
         if media == "video" {

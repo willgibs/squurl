@@ -12,7 +12,7 @@ import Testing
 @Suite(.serialized) struct SimilarPicturesTests {
     @Test func nearCopiesComeBeforeAnUnrelatedPicture() async throws {
         let h = try Harness(
-            analysis: AnalysisConfiguration(idlePoll: .milliseconds(50), pauseReason: { nil }))
+            analysis: AnalysisConfiguration(errorWait: .milliseconds(50), pauseReason: { nil }))
         try await h.core.start()
         let app = try await h.session()
         let harbor: [(rgb: UInt32, share: Double)] = [(0x2050C0, 0.6), (0xF2EEE4, 0.4)]

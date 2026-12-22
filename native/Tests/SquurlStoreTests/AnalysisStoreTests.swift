@@ -65,10 +65,10 @@ import Testing
         #expect(try await store.items([older]).first?.analysis == AnalysisSummary(state: .pending))
         #expect(try await store.analysisPendingCount() == 2)
         // Ingest has not finished with either picture yet.
-        #expect(try await store.analysisCandidates().isEmpty)
+        #expect(try await store.waiting(for: .reading).isEmpty)
         try await store.setIngestState(older, .ready)
         try await store.setIngestState(newer, .failed)
-        #expect(try await store.analysisCandidates().map(\.id) == [newer, older])
+        #expect(try await store.waiting(for: .reading) == [newer, older])
 
         try await store.recordAppearance(
             older, placeholder: 0x112233,
@@ -83,7 +83,7 @@ import Testing
                     vectorDimensions: 3)))
         try await store.recordAnalysisFailure(newer, method: "text/v1", reason: "unreadable")
         #expect(try await store.analysisPendingCount() == 0)
-        #expect(try await store.analysisCandidates().isEmpty)
+        #expect(try await store.waiting(for: .reading).isEmpty)
 
         let record = try #require(try await store.items([older]).first)
         #expect(record.analysis?.state == .done)
@@ -178,10 +178,10 @@ import Testing
         }
         let earlierRev = try #require(try await store.items([earlier]).first?.rev)
         #expect(try await store.items([earlier]).first?.analysis?.labels == nil)
-        #expect(try await store.labelCandidates().map(\.id) == [earlier])
+        #expect(try await store.waiting(for: .labels) == [earlier])
         #expect(try await store.recordLabels(earlier, []))
         #expect(try await store.recordLabels(earlier, ["vase"]) == false)
-        #expect(try await store.labelCandidates().isEmpty)
+        #expect(try await store.waiting(for: .labels).isEmpty)
         let read = try #require(try await store.items([earlier]).first)
         #expect(read.analysis?.labels == [])
         #expect(read.analysis?.state == .done && read.rev == earlierRev)

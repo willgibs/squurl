@@ -333,6 +333,11 @@ public final class LibraryStore: Sendable {
 
     // MARK: Write path
 
+    /// Calls `handler` after every commit that changed something, whoever wrote it, for as long as
+    /// the library is open. On the writer's own queue, so it must be quick and ask the store
+    /// nothing.
+    public func onWrite(_ handler: @escaping @Sendable () -> Void) { lastWrite.tell(handler) }
+
     /// Runs one mutation in a transaction and records its activity. A mutation that changes no
     /// rows records nothing.
     func write<T: Sendable>(
@@ -454,8 +459,8 @@ public final class LibraryStore: Sendable {
     }
 }
 
-/// Notes when a transaction that changed something was committed. A commit alone says nothing:
-/// each idle ingest worker commits an empty transaction whenever it looks for a job, twice a second.
+/// Notes when a transaction that changed something was committed, and tells who asked to hear of it.
+/// A commit alone says nothing: a look for a job that finds none commits an empty transaction.
 final class LastWrite: TransactionObserver, Sendable {
     private struct State {
         var at: Date?
@@ -466,11 +471,16 @@ final class LastWrite: TransactionObserver, Sendable {
     }
 
     private let state = Mutex(State())
+    private let handlers = Mutex<[@Sendable () -> Void]>([])
     private let clock: @Sendable () -> Date
 
     init(clock: @escaping @Sendable () -> Date) { self.clock = clock }
 
     var at: Date? { state.withLock { $0.at } }
+
+    func tell(_ handler: @escaping @Sendable () -> Void) {
+        handlers.withLock { $0.append(handler) }
+    }
 
     /// Notes what `db`, the writer, commits from now on.
     func start(_ db: Database) {
@@ -483,7 +493,12 @@ final class LastWrite: TransactionObserver, Sendable {
     func databaseDidCommit(_ db: Database) {
         let now = clock()
         let changes = db.totalChangesCount
-        state.withLock { if $0.changes != changes { $0 = State(at: now, changes: changes) } }
+        let wrote = state.withLock { state in
+            guard state.changes != changes else { return false }
+            state = State(at: now, changes: changes)
+            return true
+        }
+        if wrote { for handler in handlers.withLock({ $0 }) { handler() } }
     }
     func databaseDidRollback(_ db: Database) {
         let changes = db.totalChangesCount

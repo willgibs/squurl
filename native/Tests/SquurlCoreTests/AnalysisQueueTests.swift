@@ -97,7 +97,7 @@ func analysisConfiguration(
     _ analyzer: any PictureAnalyzing, limit: Double = 30, pause: PauseSwitch = PauseSwitch()
 ) -> AnalysisConfiguration {
     AnalysisConfiguration(
-        analyzer: analyzer, itemLimit: limit, idlePoll: .milliseconds(50),
+        analyzer: analyzer, itemLimit: limit, errorWait: .milliseconds(50),
         pausedPoll: .milliseconds(20), pauseReason: pause.reason)
 }
 
@@ -260,7 +260,7 @@ extension Harness {
         #expect(ContinuousClock.now - start < .seconds(5))
         hung.waiting.withLock { $0 }?.resume()
         try await Task.sleep(for: .milliseconds(200))
-        #expect(try await h.core.store.labelCandidates().map(\.id.rawValue) == ids)
+        #expect(try await h.core.store.waiting(for: .labels).map(\.rawValue) == ids)
     }
 
     /// `analysis.ready` gathers as `media.ready` does: at most 1000 ids an event, each id once,

@@ -93,3 +93,17 @@ extension LibraryStore {
         }
     }
 }
+
+extension LibraryStore {
+    /// The items whose pictures wait for `need`, in the order the queue takes them.
+    func waiting(for need: AnalysisBacklog.Need) async throws -> [ItemID] {
+        var backlog = try await analysisBacklog()
+        var found: [ItemID] = []
+        while let next = backlog.next {
+            backlog.remove(next.row, next.need)
+            guard next.need == need else { continue }
+            if let item = try await analysisCandidate(next.row, need) { found.append(item.id) }
+        }
+        return found
+    }
+}

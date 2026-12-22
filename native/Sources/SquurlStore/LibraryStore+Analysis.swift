@@ -78,6 +78,53 @@ public struct AnalysisCandidate: Sendable, Hashable {
     public var kind: ItemKind
 }
 
+/// The pictures the analysis queue has left to read, by their rows (`items.rid`), the newest last.
+/// Asking for them looks at every picture, so it is asked once and then kept by who asked.
+public struct AnalysisBacklog: Sendable, Hashable {
+    /// What a picture waits for, in the order the queue goes about it.
+    public enum Need: String, Sendable, CaseIterable {
+        /// Never read, and ingest has finished with it.
+        case reading
+        /// Its reading failed because a limit passed (the stored error is the text
+        /// `AnalysisFailure.description` writes for `.timedOut`).
+        case readingAgain
+        /// Read before labels were kept, or its labels part failed: `done`, and no labels row.
+        case labels
+    }
+
+    private var rows: [Need: [Int64]] = [:]
+
+    /// The next picture: the newest of the first need that has any.
+    public var next: (row: Int64, need: Need)? {
+        for need in Need.allCases {
+            if let row = rows[need]?.last { return (row, need) }
+        }
+        return nil
+    }
+
+    public func count(_ need: Need) -> Int { rows[need]?.count ?? 0 }
+
+    public mutating func insert(_ row: Int64, _ need: Need) {
+        Self.insert(row, into: &rows[need, default: []])
+    }
+
+    public mutating func remove(_ row: Int64, _ need: Need) {
+        if rows[need]?.last == row {
+            rows[need]?.removeLast()
+        } else {
+            rows[need]?.removeAll { $0 == row }
+        }
+    }
+
+    /// Nearly always the newest, so its place is looked for from the end.
+    private static func insert(_ row: Int64, into rows: inout [Int64]) {
+        var place = rows.endIndex
+        while place > 0, rows[place - 1] > row { place -= 1 }
+        guard place == 0 || rows[place - 1] != row else { return }
+        rows.insert(row, at: place)
+    }
+}
+
 extension LibraryStore {
     /// Items that have a still picture of their own: analysed, so pending until they have a
     /// row in `item_analysis`. (This core makes no link previews.)
@@ -101,87 +148,77 @@ extension LibraryStore {
         return (String(head), true)
     }
 
-    /// Items waiting for analysis whose picture ingest has finished with, newest first.
-    public func analysisCandidates(limit: Int = 20) async throws -> [AnalysisCandidate] {
+    /// What an item waits for (`AnalysisBacklog.Need`), nil for nothing, with its `item_analysis`
+    /// row as `a`.
+    private static let analysisNeed = """
+        CASE WHEN a.item_id IS NULL THEN iif(ingest_state IN ('ready', 'failed'), 'reading', NULL)
+             WHEN a.state = 'failed' THEN iif(ingest_state IN ('ready', 'failed')
+                                              AND substr(a.error, 1, 9) = 'timedOut:',
+                                              'readingAgain', NULL)
+             WHEN NOT EXISTS (SELECT 1 FROM item_text t
+                              WHERE t.item_id = items.id AND t.source = '\(labelsSource)')
+             THEN 'labels' END
+        """
+
+    /// Every picture that waits, in one look over the library. The queue asks when it starts, so
+    /// nothing read since is in it.
+    public func analysisBacklog() async throws -> AnalysisBacklog {
         try await pool.read { db in
-            try Row.fetchAll(
+            var backlog = AnalysisBacklog()
+            let rows = try Row.fetchCursor(
                 db,
                 sql: """
-                    SELECT id, kind FROM items
-                    WHERE \(Self.analysable) AND ingest_state IN ('ready', 'failed')
+                    SELECT rid, need FROM
+                        (SELECT rid, \(Self.analysisNeed) AS need FROM items
+                         LEFT JOIN item_analysis a ON a.item_id = items.id
+                         WHERE \(Self.analysable))
+                    WHERE need IS NOT NULL ORDER BY rid
+                    """)
+            while let row = try rows.next() {
+                if let need = AnalysisBacklog.Need(rawValue: row["need"]) {
+                    backlog.insert(row["rid"], need)
+                }
+            }
+            return backlog
+        }
+    }
+
+    /// The rows of those among `ids` whose picture was never read and ingest has finished with.
+    public func unreadRows(among ids: [ItemID]) async throws -> [Int64] {
+        try await pool.read { db in
+            let statement = try db.cachedStatement(
+                sql: """
+                    SELECT rid FROM items WHERE id = ? AND \(Self.analysable)
+                      AND ingest_state IN ('ready', 'failed')
                       AND NOT EXISTS (SELECT 1 FROM item_analysis a WHERE a.item_id = items.id)
-                    ORDER BY rid DESC LIMIT ?
-                    """, arguments: [limit]
-            ).map {
-                AnalysisCandidate(
-                    id: ItemID(unchecked: $0["id"]), kind: ItemKind(rawValue: $0["kind"]) ?? .image)
-            }
+                    """)
+            return try ids.compactMap { try Int64.fetchOne(statement, arguments: [$0.rawValue]) }
         }
     }
 
-    /// Items whose reading failed because a limit passed (its stored error is the text
-    /// `AnalysisFailure.description` writes for `.timedOut`), newest first, leaving out those
-    /// in `excluding` (already read in this launch).
-    public func timedOutAnalysisCandidates(limit: Int = 20, excluding: Set<ItemID> = [])
-        async throws -> [AnalysisCandidate]
+    /// The item in `row` if it still waits for `need`; nil when it has gone, or was read, since
+    /// the row was noted.
+    public func analysisCandidate(_ row: Int64, _ need: AnalysisBacklog.Need) async throws
+        -> AnalysisCandidate?
     {
-        let (skip, skipped) = Self.excluding(excluding)
-        return try await pool.read { db in
-            try Row.fetchAll(
+        try await pool.read { db in
+            try Row.fetchOne(
                 db,
                 sql: """
-                    SELECT id, kind FROM items
-                    WHERE \(Self.analysable) AND ingest_state IN ('ready', 'failed')
-                      AND EXISTS (SELECT 1 FROM item_analysis a
-                                  WHERE a.item_id = items.id AND a.state = 'failed'
-                                    AND substr(a.error, 1, 9) = 'timedOut:')\(skip)
-                    ORDER BY rid DESC LIMIT ?
-                    """, arguments: StatementArguments(skipped + [limit.databaseValue])
+                    SELECT id, kind FROM items LEFT JOIN item_analysis a ON a.item_id = items.id
+                    WHERE rid = ? AND \(Self.analysable) AND \(Self.analysisNeed) = ?
+                    """, arguments: [row, need.rawValue]
             ).map {
                 AnalysisCandidate(
                     id: ItemID(unchecked: $0["id"]), kind: ItemKind(rawValue: $0["kind"]) ?? .image)
             }
         }
-    }
-
-    /// A clause leaving out `ids`, and its arguments.
-    private static func excluding(_ ids: Set<ItemID>) -> (String, [DatabaseValue]) {
-        guard !ids.isEmpty else { return ("", []) }
-        let marks = Array(repeating: "?", count: ids.count).joined(separator: ", ")
-        return ("\n  AND id NOT IN (\(marks))", ids.map(\.rawValue).sorted().map(\.databaseValue))
     }
 
     /// The `item_text` source that holds what a picture shows: its labels joined by line feeds,
     /// an empty text when none passed. (`ocr` holds the text read in it; every `item_text` row
     /// of an item is in `item_search.body`.)
     static let labelsSource = "ai"
-
-    /// Pictures read before labels were kept (a `done` reading and no labels row), newest first.
-    /// `excluding` leaves out the pictures already tried in this launch.
-    public func labelCandidates(limit: Int = 20, excluding: Set<ItemID> = [])
-        async throws -> [AnalysisCandidate]
-    {
-        let (skip, skipped) = Self.excluding(excluding)
-        return try await pool.read { db in
-            try Row.fetchAll(
-                db,
-                sql: """
-                    SELECT id, kind FROM items
-                    WHERE \(Self.analysable)
-                      AND EXISTS (SELECT 1 FROM item_analysis a
-                                  WHERE a.item_id = items.id AND a.state = 'done')
-                      AND NOT EXISTS (SELECT 1 FROM item_text t
-                                      WHERE t.item_id = items.id AND t.source = ?)\(skip)
-                    ORDER BY rid DESC LIMIT ?
-                    """,
-                arguments: StatementArguments(
-                    [Self.labelsSource.databaseValue] + skipped + [limit.databaseValue])
-            ).map {
-                AnalysisCandidate(
-                    id: ItemID(unchecked: $0["id"]), kind: ItemKind(rawValue: $0["kind"]) ?? .image)
-            }
-        }
-    }
 
     /// Stores the labels of a picture read before labels were kept, leaving its reading and its
     /// `rev` as they are. A system write. False when the item has gone, its reading is not
