@@ -308,6 +308,10 @@ features:
     area: boards
     does: "Not in the app yet, and coming in 1.0: a board holds items, words, colors, arrows and frames, and lays them out in even rows, columns or a grid. The API and the mock core have it."
     tests:
+      - packages/canvas/src/edit.test.ts
+      - packages/canvas/src/engine.test.ts
+      - packages/canvas/src/ops.test.ts
+      - packages/canvas/src/snap.test.ts
       - packages/api/src/board-layout.test.ts
       - packages/api/conformance/scenarios/81-boards-create-list-get.yaml
       - packages/api/conformance/scenarios/82-board-ops.yaml
@@ -329,10 +333,7 @@ features:
       - packages/api/conformance/scenarios/98-board-cores-agree.yaml
       - packages/api/conformance/scenarios/99-board-links.yaml
       - packages/core-mock/src/sample/boards.test.ts
-      - packages/canvas/src/edit.test.ts
       - packages/canvas/src/geometry.test.ts
-      - packages/canvas/src/history.test.ts
-      - apps/workbench/tests/interaction/canvas.spec.ts
   - id: reading.pictures
     area: reading
     does: "Squurl reads each picture on this Mac: its text, its colors, what it shows and what it looks like."

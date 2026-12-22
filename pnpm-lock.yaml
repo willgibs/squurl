@@ -233,6 +233,9 @@ importers:
 
   packages/canvas:
     dependencies:
+      '@squurl/api':
+        specifier: workspace:*
+        version: link:../api
       '@squurl/tokens':
         specifier: workspace:*
         version: link:../tokens

@@ -1,141 +1,168 @@
 /**
- * The board document: plain, serialisable data. Positions are absolute world coordinates (CSS px
- * at 100% zoom). A frame owns the nodes whose `parent` is its id; it does not move them by
- * itself, so every change stays one explicit operation (see ops.ts).
+ * The board as the contract says it (packages/api, "Boards"): things with a box, an order and one
+ * of five kinds. A `BoardDoc` is a snapshot that is never changed; ops.ts makes the next one.
  */
 
-export type NodeId = string;
+import type { BoardItem, BoardNode, ItemID, NodeID } from "@squurl/api/types";
 
-interface NodeBase {
-  id: NodeId;
+export type { BoardItem, BoardNode, ItemID, NodeID };
+
+export interface Point {
   x: number;
   y: number;
-  w: number;
-  h: number;
-  /** Always 0 in stage 1; kept so documents do not change shape when rotation lands. */
-  rotation: number;
-  /** The frame that owns this node, or null on the board itself. Frames are never owned. */
-  parent: NodeId | null;
 }
-
-/** A saved item placed on the board, by item id, with the item's natural pixel size. */
-export interface ImageNode extends NodeBase {
-  kind: "image";
-  itemId: string;
-  naturalWidth: number;
-  naturalHeight: number;
-}
-
-/** Text in one of two styles from the type scale. */
-export interface TextNode extends NodeBase {
-  kind: "text";
-  text: string;
-  style: TextStyle;
-}
-
-/** A titled region that owns the nodes inside it. */
-export interface FrameNode extends NodeBase {
-  kind: "frame";
-  title: string;
-}
-
-export type TextStyle = "title" | "body";
-export type CanvasNode = ImageNode | TextNode | FrameNode;
-export type NodeKind = CanvasNode["kind"];
-
-export interface BoardDoc {
-  /** Shape version of this document. */
-  version: 1;
-  nodes: Record<NodeId, CanvasNode>;
-  /** Paint order, back to front, of every node id. A frame paints its children right above it. */
-  order: NodeId[];
-}
-
-export interface Box {
-  x: number;
-  y: number;
+export interface Box extends Point {
   w: number;
   h: number;
 }
 
-/** Smallest width or height a node can be resized to, in world px. */
-export const MIN_SIZE = 8;
-/** Largest coordinate, width or height, in world px; keeps every sum of them finite and exact. */
-export const MAX_COORD = 10_000_000;
-/** Most nodes on one board. */
-export const MAX_NODES = 10_000;
-/** Longest text or frame title, in UTF-16 code units. */
-export const MAX_TEXT = 10_000;
-/** Longest node or item id. */
-export const MAX_ID = 128;
+/** `unknown` is a kind made after this version: it keeps its place, and is moved and removed. */
+export type Kind = "item" | "text" | "color" | "arrow" | "frame" | "unknown";
 
-export function emptyDoc(): BoardDoc {
-  return { version: 1, nodes: {}, order: [] };
+export function kindOf(n: BoardNode): Kind {
+  if (n.item) return "item";
+  if (n.text) return "text";
+  if (n.color) return "color";
+  if (n.arrow) return "arrow";
+  if (n.frame) return "frame";
+  return "unknown";
 }
 
-/**
- * The node with this id, or undefined. Always look nodes up through this: the node map is a plain
- * object, so `doc.nodes["constructor"]` would otherwise return a function from its prototype.
- */
-export function nodeOf(doc: BoardDoc, id: NodeId): CanvasNode | undefined {
-  return Object.hasOwn(doc.nodes, id) ? doc.nodes[id] : undefined;
+export function boxOf(b: Box): Box {
+  return { x: b.x, y: b.y, w: b.w, h: b.h };
 }
 
-export function boxOf(n: Box): Box {
-  return { x: n.x, y: n.y, w: n.w, h: n.h };
+/** Paint order among what shares a frame: `z`, then the id. */
+export function beside(a: BoardNode, b: BoardNode): number {
+  return a.z - b.z || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 }
 
-/** Children of a frame in paint order. */
-export function childrenOf(doc: BoardDoc, frameId: NodeId): NodeId[] {
-  return doc.order.filter((id) => nodeOf(doc, id)?.parent === frameId);
+interface Order {
+  paint: readonly NodeID[];
+  held: ReadonlyMap<NodeID, readonly NodeID[]>;
 }
 
-/**
- * Effective paint order, back to front: board-level nodes in `order`, each frame immediately
- * followed by its own children in `order`.
- */
-export function paintOrder(doc: BoardDoc): NodeId[] {
-  const kids = new Map<NodeId, NodeId[]>();
-  const top: NodeId[] = [];
-  for (const id of doc.order) {
-    const n = nodeOf(doc, id);
-    if (!n) continue;
-    if (n.parent === null) top.push(id);
-    else {
-      const list = kids.get(n.parent);
-      if (list) list.push(id);
-      else kids.set(n.parent, [id]);
-    }
+export class BoardDoc {
+  readonly nodes: ReadonlyMap<NodeID, BoardNode>;
+  readonly items: ReadonlyMap<ItemID, BoardItem>;
+  #order: Order | undefined;
+
+  constructor(
+    nodes: ReadonlyMap<NodeID, BoardNode> = new Map(),
+    items: ReadonlyMap<ItemID, BoardItem> = new Map(),
+    /** A snapshot with the same things in the same order, whose sorting still holds. */
+    sameOrder?: BoardDoc,
+  ) {
+    this.nodes = nodes;
+    this.items = items;
+    if (sameOrder) this.#order = sameOrder.#order;
   }
-  const out: NodeId[] = [];
-  for (const id of top) {
-    out.push(id);
-    const list = kids.get(id);
-    if (list) out.push(...list);
+
+  static of(nodes: Iterable<BoardNode>, items: Iterable<BoardItem> = []): BoardDoc {
+    return new BoardDoc(
+      new Map([...nodes].map((n) => [n.id, n])),
+      new Map([...items].map((i) => [i.id, i])),
+    );
+  }
+
+  get(id: NodeID): BoardNode | undefined {
+    return this.nodes.get(id);
+  }
+
+  /** What a place shows, when the item still exists. */
+  itemOf(n: BoardNode): BoardItem | undefined {
+    return n.item?.itemId ? this.items.get(n.item.itemId) : undefined;
+  }
+
+  /** Everything, back to front, each frame right before what it holds. */
+  get paint(): readonly NodeID[] {
+    return this.#sorted().paint;
+  }
+
+  /** What a frame holds, back to front. */
+  heldBy(frame: NodeID): readonly NodeID[] {
+    return this.#sorted().held.get(frame) ?? [];
+  }
+
+  #sorted(): Order {
+    if (this.#order) return this.#order;
+    const top: BoardNode[] = [];
+    const inside = new Map<NodeID, BoardNode[]>();
+    for (const n of this.nodes.values()) {
+      // A frame that is not there (a change still on its way) holds nothing: its things show.
+      if (n.frameId === undefined || !this.nodes.has(n.frameId)) top.push(n);
+      else {
+        const list = inside.get(n.frameId);
+        if (list) list.push(n);
+        else inside.set(n.frameId, [n]);
+      }
+    }
+    const paint: NodeID[] = [];
+    const held = new Map<NodeID, readonly NodeID[]>();
+    for (const n of top.sort(beside)) {
+      paint.push(n.id);
+      const ids = inside
+        .get(n.id)
+        ?.sort(beside)
+        .map((c) => c.id);
+      if (!ids) continue;
+      held.set(n.id, ids);
+      for (const id of ids) paint.push(id);
+    }
+    this.#order = { paint, held };
+    return this.#order;
+  }
+}
+
+/** An item with a picture keeps its shape and can be cropped; one shown as a card cannot. */
+export function hasPicture(item: BoardItem | undefined): item is BoardItem {
+  return item !== undefined && item.kind !== "note" && item.width > 0 && item.height > 0;
+}
+
+/** The order the keyboard walks: down the board and across, what a frame holds right after it. */
+export function readingOrder(doc: BoardDoc): NodeID[] {
+  const byPlace = (a: BoardNode, b: BoardNode) =>
+    Math.round(a.y / 8) - Math.round(b.y / 8) || a.x - b.x || beside(a, b);
+  const at = (id: NodeID) => doc.nodes.get(id) as BoardNode;
+  const inFrame = new Set<NodeID>();
+  for (const id of doc.paint) for (const held of doc.heldBy(id)) inFrame.add(held);
+  const out: NodeID[] = [];
+  const top = doc.paint.filter((id) => !inFrame.has(id)).map(at);
+  for (const n of top.sort(byPlace)) {
+    out.push(n.id);
+    for (const held of doc.heldBy(n.id).map(at).sort(byPlace)) out.push(held.id);
   }
   return out;
 }
 
-/** A coordinate a node may have: finite and within ±MAX_COORD. */
-export function isCoord(v: unknown): v is number {
-  return typeof v === "number" && Number.isFinite(v) && Math.abs(v) <= MAX_COORD;
+const KIND_WORDS: Record<Kind, string> = {
+  item: "item",
+  text: "text",
+  color: "color",
+  arrow: "arrow",
+  frame: "frame",
+  unknown: "item",
+};
+
+/** What a screen reader calls the kind of a thing. */
+export function kindWord(n: BoardNode): string {
+  return KIND_WORDS[kindOf(n)];
 }
 
-/** A box a node may have: coordinates in range and each side from MIN_SIZE to MAX_COORD. */
-export function isFiniteBox(b: Box): boolean {
-  return (
-    isCoord(b.x) &&
-    isCoord(b.y) &&
-    isCoord(b.w) &&
-    isCoord(b.h) &&
-    b.w >= MIN_SIZE &&
-    b.h >= MIN_SIZE
-  );
-}
-
-/** A short accessible name for a node. */
-export function nodeLabel(n: CanvasNode, itemTitle?: string): string {
-  if (n.kind === "frame") return n.title.trim() || "Untitled frame";
-  if (n.kind === "text") return n.text.trim().slice(0, 80) || "Empty text";
-  return itemTitle ?? "Image";
+/** What a screen reader calls a thing. `itemName` is the item's own name, from the host. */
+export function nameOf(n: BoardNode, itemName?: string): string {
+  switch (kindOf(n)) {
+    case "item":
+      return n.item?.itemId ? itemName || "Untitled" : "Empty place, its item was deleted";
+    case "text":
+      return n.text?.text.trim().slice(0, 120) || "Text";
+    case "color":
+      return (n.color?.color ?? "").toUpperCase();
+    case "arrow":
+      return "Arrow";
+    case "frame":
+      return n.frame?.title.trim() || "Untitled frame";
+    default:
+      return "Made with a newer version of Squurl";
+  }
 }
