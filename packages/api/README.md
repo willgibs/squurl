@@ -2,17 +2,19 @@
 
 The Core API contract. The Zod schemas in `src/` are the single source of truth; everything else is
 generated from them or tested against them. The contract's version is `API_VERSION` in `src/index.ts`.
-It was frozen at 1.0.0 and has only grown since: 1.1.0 adds boards (see "Boards").
+It was frozen at 1.0.0 and has only grown since: 1.1.0 adds boards (see "Boards") and
+how much text a note holds (`textAmount` and `textAmounts`, see "Windowed queries").
 
 ## Versions
 
 Within 1.x the contract only grows. Nothing is removed or renamed: no command, event, parameter,
 result field, enum value, error code or error reason (`details.reason`). No command changes the
 scope it needs. No parameter becomes required and no new parameter is required. What a parameter
-accepts never narrows. A result field that was always present stays always present. A change that
-adds raises the minor; a change of words only raises the patch. A client ignores a result field it
-does not know, and treats an enum value or an error code it does not know as it treats an unknown
-one today.
+accepts never narrows. A result field that was always present stays always present. A list of fixed
+positions in an answer (a layout row) never grows, because a client may read it whole: what is new
+goes beside it. A change that adds raises the minor; a change of words only raises the patch. A
+client ignores a result field it does not know, and treats an enum value or an error code it does
+not know as it treats an unknown one today.
 
 The same holds for what a paired client holds on to outside the contract: no MCP tool is removed,
 its input follows the rule for parameters and its output the rule for results; no command or flag
@@ -235,8 +237,11 @@ null until known, so the first painted frame need not be gray. Continue with `{ 
 eagerly and in order (masonry placement depends on every earlier item), then records for what is
 on screen with `items.get` (500 at most). An item may be unsized, `0` by `0` in its row and its
 record, until ingest measures it (a `media.ready` event follows); lay it out at a placeholder
-aspect and refetch its row then. Filters: every condition given must hold, and none is "not" or
-"or". `tagIds` admits only items that carry every one of its tags, and `collectionIds` only items
+aspect and refetch its row then. A link with no picture stays `0` by `0`, and so does a note, which
+has no pixels: its record says how much text it holds (`textAmount`), and an answer that holds a
+note has `textAmounts`, one number per row in the rows' order and 0 for a row that is not a note, so
+a client can work out a card's height for its own column and type without measuring text. Filters:
+every condition given must hold, and none is "not" or "or". `tagIds` admits only items that carry every one of its tags, and `collectionIds` only items
 in every one of its collections (at most 20 ids each); an id that names no tag or collection makes
 the result empty, it is not an error. `batchId` admits only items that a change recorded in that
 batch added or changed, found from each activity's journal, so a read counts for nothing; a batch
@@ -826,8 +831,8 @@ give, to the hundredth. In every layout each picture is whole, in order, and no 
 On the board itself a layout keeps the area its things take and comes out about 1.6 times as wide as
 high; in a frame it fills the frame's width, a gap from each edge, and the frame grows down when it
 must (never up or narrower). Few things that would have to double their area to do that keep their
-size. A new item covers 120,000 square pixels (400 by 300 at 4 by 3, the shape of one not measured
-yet). New things go beside what is there, three gaps away, or below it once the board is wide; in a
+size. A new item covers 120,000 square pixels (400 by 300 at 4 by 3, the shape of a note and of one
+not measured yet). New things go beside what is there, three gaps away, or below it once the board is wide; in a
 frame, under what it holds; or with `at`, where the caller says, on top of what may be there.
 `boards.arrange` lays out items and colors and leaves words, arrows and frames alone; `nodeIds` must
 all stand on the board itself or in one frame (INVALID). It reads them where they are, row by row

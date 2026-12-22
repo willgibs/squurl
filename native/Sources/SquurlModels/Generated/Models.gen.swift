@@ -4608,6 +4608,7 @@ extension API {
         public var sourceUrl: HttpUrl?
         public var sourceTitle: String?
         public var author: String?
+        public var textAmount: Int?
         public var fileName: String?
         public var mime: String?
         public var byteSize: Int?
@@ -4630,7 +4631,7 @@ extension API {
         public var tags: [ItemTag]
         public var collectionIds: [CollectionID]
 
-        public init(id: ItemID, kind: ItemKind, title: String? = nil, note: String? = nil, url: HttpUrl? = nil, sourceUrl: HttpUrl? = nil, sourceTitle: String? = nil, author: String? = nil, fileName: String? = nil, mime: String? = nil, byteSize: Int? = nil, width: Int, height: Int, duration: Double? = nil, color: RGB24? = nil, palette: [PaletteEntry]? = nil, analysis: AnalysisState? = nil, imageTextLength: Int? = nil, labels: [String]? = nil, capturedAt: Date? = nil, addedAt: Date, updatedAt: Date, viewCount: Int, hiddenAt: Date? = nil, trashedAt: Date? = nil, trashedBy: ClientStamp? = nil, rev: Int, tags: [ItemTag], collectionIds: [CollectionID]) {
+        public init(id: ItemID, kind: ItemKind, title: String? = nil, note: String? = nil, url: HttpUrl? = nil, sourceUrl: HttpUrl? = nil, sourceTitle: String? = nil, author: String? = nil, textAmount: Int? = nil, fileName: String? = nil, mime: String? = nil, byteSize: Int? = nil, width: Int, height: Int, duration: Double? = nil, color: RGB24? = nil, palette: [PaletteEntry]? = nil, analysis: AnalysisState? = nil, imageTextLength: Int? = nil, labels: [String]? = nil, capturedAt: Date? = nil, addedAt: Date, updatedAt: Date, viewCount: Int, hiddenAt: Date? = nil, trashedAt: Date? = nil, trashedBy: ClientStamp? = nil, rev: Int, tags: [ItemTag], collectionIds: [CollectionID]) {
             self.id = id
             self.kind = kind
             self.title = title
@@ -4639,6 +4640,7 @@ extension API {
             self.sourceUrl = sourceUrl
             self.sourceTitle = sourceTitle
             self.author = author
+            self.textAmount = textAmount
             self.fileName = fileName
             self.mime = mime
             self.byteSize = byteSize
@@ -4671,6 +4673,7 @@ extension API {
             case sourceUrl
             case sourceTitle
             case author
+            case textAmount
             case fileName
             case mime
             case byteSize
@@ -4704,6 +4707,7 @@ extension API {
             self.sourceUrl = try c.decodeAbsentOrValue(HttpUrl.self, forKey: .sourceUrl)
             self.sourceTitle = try c.decodeAbsentOrValue(String.self, forKey: .sourceTitle)
             self.author = try c.decodeAbsentOrValue(String.self, forKey: .author)
+            self.textAmount = try c.decodeAbsentOrValue(Int.self, forKey: .textAmount)
             self.fileName = try c.decodeAbsentOrValue(String.self, forKey: .fileName)
             self.mime = try c.decodeAbsentOrValue(String.self, forKey: .mime)
             self.byteSize = try c.decodeAbsentOrValue(Int.self, forKey: .byteSize)
@@ -4737,6 +4741,7 @@ extension API {
             try c.encodeIfPresent(sourceUrl, forKey: .sourceUrl)
             try c.encodeIfPresent(sourceTitle, forKey: .sourceTitle)
             try c.encodeIfPresent(author, forKey: .author)
+            try c.encodeIfPresent(textAmount, forKey: .textAmount)
             try c.encodeIfPresent(fileName, forKey: .fileName)
             try c.encodeIfPresent(mime, forKey: .mime)
             try c.encodeIfPresent(byteSize, forKey: .byteSize)
@@ -4778,6 +4783,9 @@ extension API {
             }
             if let v = self.author {
                 APICheck.string(v, at: path + ".author", max: 200, into: &issues)
+            }
+            if let v = self.textAmount {
+                APICheck.number(Double(v), at: path + ".textAmount", min: 0, max: 9007199254740991, into: &issues)
             }
             if let v = self.fileName {
                 APICheck.string(v, at: path + ".fileName", max: 255, into: &issues)
@@ -5363,17 +5371,20 @@ extension API {
     public struct ItemsQueryResult: APIPayload {
         public var total: Int
         public var rows: [LayoutRow]
+        public var textAmounts: [Int]?
         public var cursor: Cursor?
 
-        public init(total: Int, rows: [LayoutRow], cursor: Cursor?) {
+        public init(total: Int, rows: [LayoutRow], textAmounts: [Int]? = nil, cursor: Cursor?) {
             self.total = total
             self.rows = rows
+            self.textAmounts = textAmounts
             self.cursor = cursor
         }
 
         private enum CodingKeys: String, CodingKey {
             case total
             case rows
+            case textAmounts
             case cursor
         }
 
@@ -5381,6 +5392,7 @@ extension API {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             self.total = try c.decode(Int.self, forKey: .total)
             self.rows = try c.decode([LayoutRow].self, forKey: .rows)
+            self.textAmounts = try c.decodeAbsentOrValue([Int].self, forKey: .textAmounts)
             self.cursor = try c.decode(Cursor?.self, forKey: .cursor)
         }
 
@@ -5388,6 +5400,7 @@ extension API {
             var c = encoder.container(keyedBy: CodingKeys.self)
             try c.encode(total, forKey: .total)
             try c.encode(rows, forKey: .rows)
+            try c.encodeIfPresent(textAmounts, forKey: .textAmounts)
             try c.encode(cursor, forKey: .cursor)
         }
 
@@ -5395,6 +5408,11 @@ extension API {
             APICheck.number(Double(self.total), at: path + ".total", min: 0, max: 9007199254740991, into: &issues)
             for (i0, e0) in self.rows.enumerated() {
                 e0.validate(at: path + ".rows" + "[\(i0)]", into: &issues)
+            }
+            if let v = self.textAmounts {
+                for (i0, e0) in v.enumerated() {
+                    APICheck.number(Double(e0), at: path + ".textAmounts" + "[\(i0)]", min: 0, max: 9007199254740991, into: &issues)
+                }
             }
             if let n0 = self.cursor {
                 APICheck.string(n0, at: path + ".cursor", min: 1, max: 1024, into: &issues)
