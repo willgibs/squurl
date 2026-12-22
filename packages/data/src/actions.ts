@@ -142,6 +142,12 @@ export function removeTag(
   });
 }
 
+/** Takes away the picture a link carries of its page. The link stays. */
+export async function removePicture(client: CoreClient, id: ItemID): Promise<ActionResult> {
+  const { activityId } = await client.call("items.update", { id, picture: null });
+  return { changed: activityId ? 1 : 0, activityIds: activityId ? [activityId] : [] };
+}
+
 /** Undoes activities, newest first. Undoing what it answers, the undos' own activities, is the redo. */
 export async function undo(
   client: CoreClient,

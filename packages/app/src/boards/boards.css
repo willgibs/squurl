@@ -680,6 +680,33 @@ body:has(.sq-board-page[data-library][data-beside]) .sq-toast-viewport {
 .sq-node__face[data-words][data-trashed] > .sq-grid-words {
   opacity: 0.4;
 }
+/* A saved page: the grid's card, whole, at whatever size the thing has. */
+.sq-node__face[data-page] {
+  background: var(--sq-plain-card-fill);
+}
+.sq-node__face[data-page]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset var(--sq-plain-card-edge);
+}
+.sq-board-webpage {
+  display: flex;
+  flex-direction: column;
+  transform-origin: 0 0;
+}
+.sq-board-webpage > img {
+  flex: 1;
+  min-height: 0;
+  object-fit: cover;
+  object-position: 50% 0;
+}
+.sq-board-webpage > .sq-card-page-foot {
+  flex: none;
+  height: 50px;
+  box-shadow: 0 -0.5px 0 var(--sq-line-outline);
+}
 .sq-board-chip {
   display: flex;
   align-items: center;

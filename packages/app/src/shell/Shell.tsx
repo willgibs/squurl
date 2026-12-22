@@ -47,9 +47,7 @@ import { BoardMarksContext } from "../boards/BoardMark.tsx";
 import { BoardsView } from "../boards/BoardsView.tsx";
 import { useFocusBack } from "../boards/focusBack.ts";
 import { leftAt, lookAgain } from "../boards/lookedAt.ts";
-import { TrashedBoards } from "../boards/TrashedBoards.tsx";
 import { fromCards, useBoards } from "../boards/useBoards.ts";
-import { throughBoard } from "../boards/way.ts";
 import { CollectionPicturesContext } from "../collections/CollectionPicture.tsx";
 import {
   CollectionsView,
@@ -949,7 +947,8 @@ export function Shell({
     () => ({ on: inRediscover, open: openRediscover }),
     [inRediscover, openRediscover],
   );
-  const BoardPart = usePart(boardPart, at.board !== null);
+  const boardsInTrash = inTrash && boardList.trashed.length > 0;
+  const BoardPart = usePart(boardPart, at.board !== null || boardsInTrash);
   const shownBoard = boards.open?.session;
   const { left: letBoardGo } = boards;
   const boardLeft = useCallback(
@@ -974,7 +973,8 @@ export function Shell({
   const [boardChosen, setBoardChosen] = useState(false);
   const openOnBoard = (node: NodeID, view: BoardView) => {
     const id = shownBoard?.engine.doc.get(node)?.item?.itemId;
-    if (shownBoard && id) open(id, { way: throughBoard(shownBoard, view, node) });
+    if (shownBoard && BoardPart && id)
+      open(id, { way: BoardPart.throughBoard(shownBoard, view, node) });
   };
 
   const pages: Record<Mode, () => ReactElement> = {
@@ -998,7 +998,9 @@ export function Shell({
         agentLine={openId ? changed.line : null}
         problem={problem}
         trashCount={trashCount + boardList.trashed.length}
-        trashedBoards={boardList.trashed.length > 0 ? <TrashedBoards boards={boards} /> : null}
+        trashedBoards={
+          boardsInTrash && BoardPart ? <BoardPart.TrashedBoards boards={boards} /> : null
+        }
         onEmptyTrash={trash.askEmpty}
         onLoaded={onGridLoaded}
         onOpen={open}

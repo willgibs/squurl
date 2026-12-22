@@ -1,6 +1,6 @@
 // What can be done with what is chosen on a board, for its bar and its menu.
 import type { NodeID } from "@squurl/api/types";
-import { type BoardDoc, type BoardNode, hasPicture, type Kind, kindOf } from "@squurl/canvas";
+import { type BoardDoc, type BoardNode, canCrop, type Kind, kindOf } from "@squurl/canvas";
 
 export interface Chosen {
   count: number;
@@ -67,7 +67,7 @@ export function chosenOn(doc: BoardDoc, selection: ReadonlySet<NodeID>): Chosen 
     only: only ? kindOf(only) : null,
     trashed,
     opens: item !== undefined,
-    crops: hasPicture(item),
+    crops: canCrop(item),
     tidies: tidyGroups(doc, selection).length > 0,
     aligns: movable > 1,
     spaces: movable > 2,

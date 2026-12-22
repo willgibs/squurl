@@ -336,14 +336,18 @@ async function openWork(file: string): Promise<void> {
   const row = [...(library?.tables.item.values() ?? [])].find((r) => r.sourceUrl === source);
   const ctl = await until(() => window.__squurlShell?.grid?.controller);
   const idx = ctl.rows.indexOf(row?.id as ItemID);
-  ctl.scrollToIndex(idx);
-  const card = await until(() => document.querySelector(`.sq-grid [data-idx='${idx}']`));
-  // Its record has come, as for a card a person can see.
-  await until(() => ctl.records?.get(row?.id as ItemID));
+  // The samples may still put the focus on their first card, which scrolls back to it: this one is
+  // gone to until it stands there with its record, as for a card a person can see.
+  const card = await until(() => {
+    const at = document.querySelector(`.sq-grid [data-idx='${idx}']`);
+    if (!at) ctl.scrollToIndex(idx);
+    return at && ctl.records?.get(row?.id as ItemID) ? at : null;
+  });
   card.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, cancelable: true }));
   await until(() => document.querySelector(".sq-morph[data-open] .sq-focus-count"));
   await until(() => document.querySelector<HTMLImageElement>(".sq-morph-image")?.complete);
-  await Promise.all(document.getAnimations().map((a) => a.finished));
+  // One that is called off is over as well, and says so by rejecting.
+  await Promise.allSettled(document.getAnimations().map((a) => a.finished));
 }
 
 /** Until every card's picture in view has loaded. */

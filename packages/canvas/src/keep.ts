@@ -1,6 +1,6 @@
 /** Places on a board for things on their way to it: files that are being saved. */
 
-import { newItem } from "@squurl/api/board-layout";
+import { arriving } from "@squurl/api/board-layout";
 import { boxesAround, type Carried } from "./carry.ts";
 import { center, union } from "./geometry.ts";
 import type { BoardItem, Box, ItemID, NodeID } from "./model.ts";
@@ -50,7 +50,7 @@ export class Places {
       items.length === this.#boxes.length &&
       came.every(({ item, i }) => {
         const box = this.#boxes[i] as Box;
-        const { ratio } = newItem(item.width, item.height);
+        const { ratio } = arriving(item.kind, item.width, item.height);
         return Math.abs(Math.log(ratio / (box.w / box.h))) < NEAR;
       });
     const around = center(union(this.#boxes) ?? { x: 0, y: 0, w: 0, h: 0 });

@@ -3,6 +3,8 @@
 // with every step: at rest only the picture stays.
 import type { Item } from "@squurl/api/types";
 import type { ReactElement } from "react";
+import { linkAddress } from "./address.ts";
+import { AddressLink } from "./InspectorSource.tsx";
 import { cleanName, itemName } from "./labels.ts";
 import { sourceWords } from "./source.ts";
 import type { Rect } from "./zoom.ts";
@@ -22,6 +24,7 @@ export function FocusCaption(p: {
 }): ReactElement | null {
   const name = cleanName(itemName(p.item));
   const source = sourceWords(p.item);
+  const link = linkAddress(p.item);
   if (!name && !source) return null;
   const width = Math.min(Math.max(p.at.w, LEAST), p.stageWidth - 2 * p.margin);
   const left = Math.max(p.margin, p.at.x + (p.at.w - width) / 2);
@@ -32,7 +35,18 @@ export function FocusCaption(p: {
       style={{ left, width, top: p.at.y + p.at.h + GAP }}
     >
       {name ? <b>{name}</b> : null}
-      {source ? <span className="sq-focus-caption-source">{source}</span> : null}
+      {source && link ? (
+        <AddressLink
+          url={link}
+          tip={cleanName(link, 512)}
+          parts={[source]}
+          className="sq-shell-link sq-focus-caption-source"
+          wide
+          above
+        />
+      ) : source ? (
+        <span className="sq-focus-caption-source">{source}</span>
+      ) : null}
     </p>
   );
 }

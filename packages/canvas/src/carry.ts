@@ -1,6 +1,12 @@
 /** Things brought in from outside the board: from the library beside it, the Finder, a browser. */
 
-import { BOARD_GAP_DEFAULT, layoutBoxes, newItem, sizeOf } from "@squurl/api/board-layout";
+import {
+  arriving,
+  BOARD_GAP_DEFAULT,
+  layoutBoxes,
+  newItem,
+  sizeOf,
+} from "@squurl/api/board-layout";
 import { frameUnder } from "./edit.ts";
 import { center, inflate, intersects, toBoard, union } from "./geometry.ts";
 import type { BoardItem, Box, ItemID, NodeID, Point } from "./model.ts";
@@ -21,7 +27,9 @@ const isItem = (c: Carried): c is BoardItem => "id" in c;
 
 /** The boxes of things new to a board, from (0, 0): one as it comes, several in tidy rows. */
 export function newBoxes(things: readonly Carried[]): Box[] {
-  const shapes = things.map((t) => newItem(t.width, t.height));
+  const shapes = things.map((t) =>
+    isItem(t) ? arriving(t.kind, t.width, t.height) : newItem(t.width, t.height),
+  );
   const [only] = shapes;
   if (only && shapes.length === 1) return [{ x: 0, y: 0, ...sizeOf(only) }];
   return layoutBoxes("rows", shapes, BOARD_GAP_DEFAULT);

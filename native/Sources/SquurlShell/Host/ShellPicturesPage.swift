@@ -286,6 +286,8 @@ extension ShellPictures {
             [ids.note] = await add([{ kind: "note", text: s.note }], "a note");
             [ids.link] = await add([{ kind: "url", url: s.link, title: s.linkTitle }], "a link with a title");
             [ids.linkBare] = await add([{ kind: "url", url: s.linkBare }], "a link without a title");
+            [ids.page, ids.pageWhite] = await add(s.pages.map((x) => ({ kind: "url", url: x.url,
+              title: x.title, picture: { base64: x.picture } })), "pages with their pictures");
             [ids.pdf] = await add([{ kind: "file", path: s.pdf }], "a PDF");
             [ids.file] = await add([{ kind: "file", path: s.unknown }], "a file of an unknown type");
             [ids.removed] = await add([{ kind: "file", path: s.removed, title: "Lost original" }], "the save whose file is removed");
@@ -342,7 +344,7 @@ extension ShellPictures {
             await P.rpc("boards.addItems", { id: ids.boardMany, itemIds: some });
           const forever = some.at(-6);
           ids.boardGone = await board("Loose ends", [some[0], trash[0], forever, ids.removed, ids.note,
-            ids.link, ids.linkBare, ids.pdf, ids.file].filter(Boolean));
+            ids.link, ids.linkBare, ids.page, ids.pageWhite, ids.pdf, ids.file].filter(Boolean));
           ids.board = await board("Spring poster", some.slice(1, 8));
           ids.boardEmpty = (await P.rpc("boards.create", { name: "Ideas" })).board.id;
           // One a person has worked on: a title, words with an arrow to a frame, a caption on a
@@ -637,6 +639,9 @@ extension ShellPictures {
         "focus-note": body("return P.focus(I.note);"),
         "focus-link": body("return P.focus(I.link);"),
         "focus-link-bare": body("return P.focus(I.linkBare);"),
+        // Links with a picture of their page: the picture is large, a white one with an edge.
+        "focus-page": body("return P.focus(I.page);"),
+        "focus-page-white": body("return P.focus(I.pageWhite);"),
         "focus-pdf": body("return P.focus(I.pdf);"),
         "focus-file": body("return P.focus(I.file);"),
         "focus-missing": body("return P.focus(I.removed);"),

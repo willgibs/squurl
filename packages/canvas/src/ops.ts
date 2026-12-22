@@ -4,7 +4,7 @@
  * is gone) is passed over, so that a change on its way can always be laid over what is known.
  */
 
-import { hundredth, newItem, sizeOf } from "@squurl/api/board-layout";
+import { arriving, hundredth, sizeOf } from "@squurl/api/board-layout";
 import { BOARD_COORD_MAX } from "@squurl/api/limits";
 import type {
   BoardNodeInput,
@@ -35,7 +35,7 @@ export function complete(doc: BoardDoc, input: BoardNodeInput, id: NodeID): Boar
   let { w, h } = input;
   if (input.item && (w === undefined || h === undefined)) {
     const item = doc.items.get(input.item.itemId);
-    const thing = newItem(item?.width ?? 0, item?.height ?? 0);
+    const thing = arriving(item?.kind ?? "file", item?.width ?? 0, item?.height ?? 0);
     if (w !== undefined) h = Math.max(1, w / thing.ratio);
     else if (h !== undefined) w = Math.max(1, h * thing.ratio);
     else ({ w, h } = sizeOf(thing));

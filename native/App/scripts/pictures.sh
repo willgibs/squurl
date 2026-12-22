@@ -39,10 +39,11 @@ cleanup() {
 trap cleanup EXIT
 
 # The seed: up to sixty of the sample pictures with their titles, sources, tags and collections (one
-# nested in another), the grid's first row among them, a note, two links, a one-page PDF, a file of an
-# unknown type, a duplicate, and a picture whose file is removed from the library once added.
+# nested in another), the grid's first row among them, a note, two links, two saved pages with their
+# pictures (invented ones, brand/PROVENANCE.md), a one-page PDF, a file of an unknown type, a
+# duplicate, and a picture whose file is removed from the library once added.
 python3 -I - "$manifest" "$(pwd)/$samples" "$sandbox/fixtures" "$out/seed.json" <<'EOF'
-import collections, json, os, re, sys
+import base64, collections, json, os, re, sys
 manifest, samples, fixtures, seed_file = sys.argv[1:]
 os.makedirs(fixtures)
 items = [i for i in json.load(open(manifest))["items"]
@@ -143,6 +144,11 @@ json.dump({
                 "the frame, so the crops can be planned before the scans come back.",
     "link": "https://example.com/type-specimens", "linkTitle": "Type specimens to revisit",
     "linkBare": "https://example.org/notes/grids-and-margins",
+    # Saved from Chrome with what the tab showed: a dark page and a white one.
+    "pages": [{"url": f"https://{site}/", "title": title,
+               "picture": base64.b64encode(open(f"apps/workbench/src/shell/media/pages/{name}.jpg", "rb").read()).decode()}
+              for name, site, title in [("ondel", "ondel.example", "Ondel Glassworks"),
+                                        ("paperfield", "paperfield.example", "Mollen, a wide sans in nine weights")]],
     "pdf": pdf, "unknown": unknown, "duplicate": path(chosen[0]), "removed": path(spare),
     "search": words.most_common(1)[0][0] if words else "poster",
 }, open(seed_file, "w"))

@@ -123,7 +123,10 @@ export class SimilarQuery extends ItemQuery {
     this.state = res.state;
     this.got = rows.length;
     for (const l of this.stateListeners) l();
-    return { rows, total: rows.length, cursor: null };
+    // Beside the rows by position, and these may stand in another order now.
+    const ids = new Set(res.pages?.map((i) => res.rows[i]?.[0]));
+    const pages = rows.flatMap((row, i) => (ids.has(row[0]) ? [i] : []));
+    return { rows, total: rows.length, cursor: null, ...(pages.length > 0 && { pages }) };
   }
 
   private async sorted(rows: readonly LayoutRow[], sort: ItemSort): Promise<LayoutRow[]> {

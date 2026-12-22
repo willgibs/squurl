@@ -5,15 +5,7 @@
 // background, and written down as it grows (rediscoverKept.ts), so leaving half way and coming back
 // finds the same place, and nothing is chosen while someone waits. The day is the person's own.
 import type { Item, ItemFilter, ItemID } from "@squurl/api/types";
-import {
-  isPicture,
-  lookOf,
-  type Near,
-  PICTURE_KINDS,
-  placeOf,
-  recordsOf,
-  WORD_KINDS,
-} from "./alike.ts";
+import { isPicture, lookOf, type Near, PICTURES, placeOf, recordsOf, WORDS } from "./alike.ts";
 import {
   ALIKE_WITHIN,
   awayDays,
@@ -119,9 +111,6 @@ interface Counts {
   /** With nothing old enough: the day there is, when that can be said. */
   ready: Day | null;
 }
-
-const PICTURES = [...PICTURE_KINDS];
-const WORDS = [...WORD_KINDS];
 
 export class Rediscover {
   private kept: RediscoverKept;
@@ -338,7 +327,7 @@ export class Rediscover {
       (await client.call("items.query", { filter, limit: 1 })).total;
     const [old, pictures, tomorrow] = await Promise.all([
       total(this.before(until)),
-      total({ ...this.before(until), kinds: PICTURES }),
+      total({ ...this.before(until), ...PICTURES }),
       total(this.before(addDays(until, 1))),
     ]);
     if (setSize(old) > 0) return { old, pictures, tomorrow, ready: null };
@@ -400,7 +389,7 @@ export class Rediscover {
     const lately = await client.call("items.query", {
       filter: {
         scope: "library",
-        kinds: PICTURES,
+        ...PICTURES,
         ...spanBounds({ from: addDays(day, -NEW_DAYS) }, this.now()),
       },
       sort: "newest",
@@ -420,10 +409,10 @@ export class Rediscover {
     const since = oldest && (await recordsOf(client, [oldest])).get(oldest);
     if (!since) return null;
     const words = counts.pictures === 0;
-    const kinds = words ? WORDS : PICTURES;
+    const which = words ? WORDS : PICTURES;
     for (const { day: then, years } of sameDateBefore(day, this.dayOf(since))) {
       const { rows } = await client.call("items.query", {
-        filter: { scope: "library", kinds, ...spanBounds({ from: then, to: then }, this.now()) },
+        filter: { scope: "library", ...which, ...spanBounds({ from: then, to: then }, this.now()) },
         limit: this.met.size + 1,
       });
       const id = rows.map((r) => r[0]).find((r) => !this.left(counts, r, words));
@@ -472,7 +461,7 @@ export class Rediscover {
   private async near(id: ItemID): Promise<readonly Near[]> {
     const known = this.nearest.get(id);
     if (known) return known;
-    const filter = { ...this.before(oldUntil(this.kept.day)), kinds: PICTURES };
+    const filter = { ...this.before(oldUntil(this.kept.day)), ...PICTURES };
     const look = await lookOf(this.library.client, id, filter, NEAREST);
     const near = look.state === "ready" ? look.near : [];
     this.nearest.set(id, near);
@@ -489,7 +478,7 @@ export class Rediscover {
     const { rows } = await this.library.client.call("items.query", {
       filter: {
         scope: "library",
-        kinds: WORDS,
+        ...WORDS,
         ...spanBounds({ from: week.from, to }, this.now()),
       },
       limit: this.met.size + WEEK_MOST,
@@ -511,7 +500,7 @@ export class Rediscover {
     const met: ItemID[] = [];
     for (const words of pictures.length < counts.pictures ? [false, true] : [true, false]) {
       const { rows } = await this.library.client.call("items.query", {
-        filter: { ...this.before(oldUntil(this.kept.day)), kinds: words ? WORDS : PICTURES },
+        filter: { ...this.before(oldUntil(this.kept.day)), ...(words ? WORDS : PICTURES) },
         sort: "oldest",
         // Enough to hold one that is free, if there is any.
         limit: set.length + this.met.size + this.copies.size + 1,

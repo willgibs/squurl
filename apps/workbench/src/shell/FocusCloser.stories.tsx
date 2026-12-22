@@ -174,7 +174,7 @@ const card = (title: string) =>
   [...document.querySelectorAll<HTMLElement>(".sq-grid [role='option']")].find((c) =>
     (c.getAttribute("aria-label") ?? c.textContent ?? "").includes(title),
   );
-const animationsDone = () => Promise.all(document.getAnimations().map((a) => a.finished));
+const animationsDone = () => Promise.allSettled(document.getAnimations().map((a) => a.finished));
 
 function key(k: string, meta = false): void {
   const t = document.activeElement ?? document.body;

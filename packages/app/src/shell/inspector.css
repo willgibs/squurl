@@ -153,6 +153,7 @@
   overflow-wrap: anywhere;
 }
 .sq-inspector-source .sq-icon {
+  display: inline-block;
   margin: 0 0 -2px 3px;
 }
 .sq-shell-link {

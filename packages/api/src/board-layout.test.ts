@@ -16,15 +16,13 @@ import {
   lying,
   newItem,
   newPage,
-  PAGE_FOOT,
-  PAGE_LOW,
-  PAGE_TALL,
   placeAgain,
   placeNew,
   readingOrder,
   sizeOf,
   type WordsEdge,
 } from "./board-layout.ts";
+import { PAGE_FOOT, PAGE_LOW, PAGE_TALL } from "./page-card.ts";
 
 type Four = [number, number, number, number];
 interface Case {

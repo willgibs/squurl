@@ -4,6 +4,7 @@
  */
 
 import { BOARD_TEXT_MAX, BOARD_WORDS_MAX } from "@squurl/api/limits";
+import { isPage } from "@squurl/api/page-card";
 import type { BoardItem, BoardNode, ItemID, NodeID } from "@squurl/api/types";
 import { colorName } from "./colors.ts";
 
@@ -116,9 +117,14 @@ export class BoardDoc {
   }
 }
 
-/** An item with a picture keeps its shape and can be cropped; one shown as a card cannot. */
+/** An item with a picture keeps its shape; one shown as a card of words can take any. */
 export function hasPicture(item: BoardItem | undefined): item is BoardItem {
   return item !== undefined && item.kind !== "note" && item.width > 0 && item.height > 0;
+}
+
+/** A picture can be cropped. A page cannot: its card shows the top of its picture. */
+export function canCrop(item: BoardItem | undefined): item is BoardItem {
+  return hasPicture(item) && !isPage(item);
 }
 
 /** The order the keyboard walks: down the board and across, what a frame holds right after it. */

@@ -88,6 +88,25 @@ describe("a day's set", () => {
     expect(end?.items.map((i) => i.title)).toEqual(["old1", "old2", "old3"]);
   });
 
+  it("takes a page with a picture as a picture, not as the one link of a set", async () => {
+    const page = (path: string, look: number): Save => ({
+      kind: "url",
+      url: `https://studio.example/${path}`,
+      look,
+      days: 60,
+    });
+    const g = await given({
+      new: { look: 0, days: 1 },
+      a: page("a", 18),
+      b: page("b", 36),
+      c: page("c", 54),
+      // Nothing like any of them.
+      ...old(21, { look: 230 }),
+    });
+    const { r } = await place(g);
+    expect((await walk(g, r)).map((line) => line.split(":")[0])).toEqual(["a", "b", "c"]);
+  });
+
   it("starts from this date in an earlier year when nothing is new, then without a reason", async () => {
     const g = await given({ ...old(9), anniversary: { look: 250, days: 365 } });
     const { r } = await place(g);

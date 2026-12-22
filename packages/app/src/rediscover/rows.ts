@@ -15,7 +15,7 @@ export interface Tile {
 /** Between two saves, and between two rows. */
 export const ROWS_GAP = 12;
 /** No taller than this however much room there is: the seven are read together. */
-const TALLEST = 300;
+export const TALLEST = 300;
 /** No lower than this however little: past it the page scrolls. */
 const LOWEST = 96;
 /** A very tall or a very wide save shows its middle, so that it does not shrink the rest. */

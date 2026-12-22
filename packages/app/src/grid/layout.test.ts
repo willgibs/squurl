@@ -13,6 +13,7 @@ import {
   neighbor,
   type PlainRule,
   pageNeighbor,
+  pictureOnPage,
   queryRect,
   rectOf,
 } from "./layout.ts";
@@ -288,5 +289,38 @@ describe("layout", () => {
       expect(l.count).toBe(50_000);
     }
     expect(fastest).toBeLessThan(100);
+  });
+});
+
+describe("pictureOnPage", () => {
+  const card = { x: 100, y: 200, w: 300, h: 250 };
+
+  it("is the part over the foot when the card shows the whole picture", () => {
+    expect(pictureOnPage(card, 50, 1500, 1000)).toEqual({ x: 100, y: 200, w: 300, h: 200 });
+  });
+
+  it("runs on under the foot when the picture is taller, and says how much is cut there", () => {
+    expect(pictureOnPage(card, 50, 1000, 2000)).toEqual({
+      x: 100,
+      y: 200,
+      w: 300,
+      h: 600,
+      cut: { x: 0, y: 400 / 600 },
+    });
+  });
+
+  it("runs out evenly at the sides when the picture is wider", () => {
+    expect(pictureOnPage(card, 50, 3000, 1000)).toEqual({
+      x: -50,
+      y: 200,
+      w: 600,
+      h: 200,
+      cut: { x: 0.25, y: 0 },
+    });
+  });
+
+  it("is the card where the picture's size is not known", () => {
+    expect(pictureOnPage(card, 50, 0, 0)).toEqual(card);
+    expect(pictureOnPage(card, 250, 1500, 1000)).toEqual(card);
   });
 });

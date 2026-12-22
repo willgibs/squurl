@@ -1,9 +1,10 @@
 // An item of a board on the stage: the focused view steps through the items on the board, in the
 // order they are read, and its picture flies from its place there and back to it. The board stays
 // where it was underneath.
+import { isPage, pageFoot } from "@squurl/api/page-card";
 import type { ItemID, NodeID } from "@squurl/api/types";
 import type { BoardView } from "@squurl/canvas";
-import type { MorphHost } from "../grid/index.ts";
+import { type MorphHost, pictureOnPage } from "../grid/index.ts";
 import type { Way } from "../shell/useStage.ts";
 import type { BoardSession } from "./session.ts";
 
@@ -20,7 +21,14 @@ export function throughBoard(session: BoardSession, view: BoardView, start: Node
     // A cropped picture has no whole of its own to fly from: the stage fades instead.
     sourceRect: (id) => {
       const node = nodeOf(id);
-      return node && !engine.doc.get(node)?.item?.crop ? view.rectOf(node) : null;
+      const n = node && engine.doc.get(node);
+      if (!n) return null;
+      const item = engine.doc.itemOf(n);
+      const rect = view.rectOf(node);
+      if (rect && item && isPage(item)) {
+        return pictureOnPage(rect, (pageFoot(n) * rect.w) / n.w, item.width, item.height);
+      }
+      return n.item?.crop ? null : rect;
     },
     naturalSize: (id) => {
       const item = engine.doc.items.get(id);

@@ -96,6 +96,38 @@ describe("what is offered", () => {
     expect(seen).toEqual(["lone: []", "note: []", "file: []"]);
   });
 
+  it("goes by the site for a page with a picture, and by its look where its site says nothing", async () => {
+    const page = (host: string, look: number, over: Save = {}): Save => ({
+      kind: "url",
+      url: `https://${host}/${look}`,
+      look,
+      ...over,
+    });
+    const g = await given(
+      {
+        // Dark as those in Posters.
+        known: page("type.example", 14),
+        unknown: page("nobody.example", 14),
+        l1: page("type.example", 120, { in: ["Lettering"] }),
+        l2: page("type.example", 121, { in: ["Lettering"] }),
+        l3: page("nobody.example", 122),
+        ...FILED,
+      },
+      COLLECTIONS,
+    );
+    const s = await sorting(g);
+    expect(stage(g, s)).toBe("known: Lettering");
+    // It comes next by its look, though another link of the last one's site is filed already.
+    s.next();
+    await quiet();
+    expect(stage(g, s)).toBe("unknown: Posters");
+    expect(s.getSnapshot().current?.likelyHeading).toBe("Similar items are in");
+    // After it another of its site.
+    s.next();
+    await quiet();
+    expect(g.name(s.getSnapshot().current?.id)).toBe("l3");
+  });
+
   it("counts what was just filed, before the core has answered", async () => {
     const h = held();
     const g = await given(

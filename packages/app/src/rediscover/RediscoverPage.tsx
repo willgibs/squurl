@@ -1,5 +1,6 @@
 // Rediscover's page, under the stage: the end where the day's saves lie together, and what it says
 // while there is nothing to show. The stage covers it while the day goes on.
+import { isPage } from "@squurl/api/page-card";
 import type { Item, ItemID } from "@squurl/api/types";
 import { countWord, type RediscoverEnd } from "@squurl/data";
 import { Button } from "@squurl/ui";
@@ -12,14 +13,15 @@ import {
   useRef,
   useState,
 } from "react";
+import { pictureOnPage } from "../grid/layout.ts";
 import type { MorphHost } from "../grid/morph.ts";
 import { backFromLayer, TabRound } from "../grid/TabRound.tsx";
-import { cardWordsOf } from "../shell/cardWords.tsx";
+import { cardWordsOf, pageTile, pageWidthAt } from "../shell/cardWords.tsx";
 import { itemLabel } from "../shell/labels.ts";
 import type { MediaOf } from "../shell/media.ts";
 import { errorText } from "../shell/messages.ts";
 import { LoadingState } from "../shell/States.tsx";
-import { type Room, rowsOf } from "./rows.ts";
+import { type Room, rowsOf, TALLEST } from "./rows.ts";
 import type { RediscoverPlace } from "./useRediscover.ts";
 
 /** Around the rows: the window's sides, the line of the buttons, and the words under them. */
@@ -28,6 +30,12 @@ const TOP = 82;
 const WORDS = 214;
 /** A save with no picture lies as a card of this shape. */
 const CARD_RATIO = 0.8;
+/**
+ * Width over height of a save's tile. A page's foot is about as high on any tile, so a lower one is
+ * narrower than this says: the tallest says how much room it can take.
+ */
+const shapeOf = (item: Item): number =>
+  isPage(item) ? pageWidthAt(TALLEST, item.width, item.height) / TALLEST : item.width / item.height;
 
 export interface RediscoverPageProps {
   place: RediscoverPlace;
@@ -137,7 +145,7 @@ function End(p: RediscoverPageProps & { end: RediscoverEnd }): ReactElement {
 
   const pictures = end.items.map((item) => (p.isMissing(item.id) ? null : mediaOf(item, "card")));
   const rows = rowsOf(
-    end.items.map((item, i) => (pictures[i] ? item.width / item.height : CARD_RATIO)),
+    end.items.map((item, i) => (pictures[i] ? shapeOf(item) : CARD_RATIO)),
     room,
   );
   return (
@@ -146,18 +154,25 @@ function End(p: RediscoverPageProps & { end: RediscoverEnd }): ReactElement {
         <div className="sq-rediscover-rows">
           {rows.map((row) => (
             <div key={row[0]?.index} className="sq-rediscover-row">
-              {row.map(({ index, w, h }) => {
+              {row.map(({ index, w: room, h }) => {
                 const item = end.items[index] as Item;
                 const src = pictures[index];
+                const page = pageTile(src ? item : undefined, h);
+                const w = page.page
+                  ? Math.min(room, pageWidthAt(h, item.width, item.height))
+                  : room;
                 return (
                   <button
                     key={item.id}
                     type="button"
-                    className="sq-unbutton sq-rediscover-tile"
+                    className="sq-unbutton sq-rediscover-tile sq-page-tile"
                     data-id={item.id}
                     data-words={src ? undefined : ""}
+                    {...page.at}
                     aria-label={itemLabel(item)}
-                    style={{ width: w, height: h, "--sq-tile": index } as CSSProperties}
+                    style={
+                      { ...page.style, width: w, height: h, "--sq-tile": index } as CSSProperties
+                    }
                     onClick={() => place.openFromEnd(item.id)}
                   >
                     {src ? (
@@ -168,6 +183,7 @@ function End(p: RediscoverPageProps & { end: RediscoverEnd }): ReactElement {
                         {cardWordsOf(item, "small", p.isMissing(item.id))?.render(w, h, false)}
                       </span>
                     )}
+                    {page.foot}
                   </button>
                 );
               })}
@@ -196,8 +212,14 @@ function hostOf(page: RefObject<HTMLElement | null>, landed: () => void): MorphH
   const tile = (id: ItemID) => [...all()].find((el) => el.dataset.id === id) ?? null;
   return {
     sourceRect(id) {
-      const r = tile(id)?.getBoundingClientRect();
-      return r ? { x: r.x, y: r.y, w: r.width, h: r.height } : null;
+      const el = tile(id);
+      const r = el?.getBoundingClientRect();
+      if (!r) return null;
+      const card = { x: r.x, y: r.y, w: r.width, h: r.height };
+      const img = el?.dataset.page === undefined ? null : el.querySelector("img");
+      return img
+        ? pictureOnPage(card, r.height - img.clientHeight, img.naturalWidth, img.naturalHeight)
+        : card;
     },
     naturalSize: () => null,
     reveal: (id) => tile(id)?.scrollIntoView({ block: "nearest" }),

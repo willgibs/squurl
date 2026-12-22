@@ -118,6 +118,11 @@ The grid runs under the toolbar. Cards have no caption at rest.
 - **Note:** about a sentence is set large; more is running type, whole up to twelve lines, and past them it fades. A title is its first line, semibold. The card's height comes from how much text the core says the note holds (`textAmount`), the column and the type, so nothing measures text to lay out. It is right or one line too tall, so a note sits in the middle of its card and that line is no hole at the foot.
 - **File, or a video with no frame:** its extension, large and faint, over its name and size. A missing file is the same and says "File missing".
 
+**A saved page** (a link with a picture of its page) is the page's picture over a foot on the raised surface. The picture shows its top: never lower than 0.36 of its width, never taller than 1.25, and what is past that is cut at the bottom, or evenly at the sides. The foot says the title on one line and the site under it in gray, with the arrow of a link; with no title, the site over the rest of its address. One hairline runs around the card and between the two, so a white page has an edge on the white of the foot. The foot is 45, 50 and 59 px high at the three sizes.
+- **On a board** the foot follows the root of the card's area, so pages of one area say their names in one size, and it grows and shrinks with the card. A page is not cropped there.
+- **As a tile of a given height** (a shelf, the ends of Sort and Rediscover) it is as wide as its picture is whole. Under 130 px high the picture stands alone.
+- **As a collection's mark** the picture stands alone. **In the focused view** it is large, with the card's hairline, and its address opens the page.
+
 | px | Small | Medium | Large |
 |---|---|---|---|
 | Inset, top and side | 12, 13 | 14, 16 | 18, 20 |

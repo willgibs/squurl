@@ -1,5 +1,6 @@
 // Which rows the card's menu holds, and in which groups (design round 17, R17-3 A). Kept apart
 // from the component so each case (a picture, a link, several, a browser) is a plain test.
+import { isPage } from "@squurl/api/page-card";
 import type { Collection, Item } from "@squurl/api/types";
 import { hasPicture } from "@squurl/data";
 import { foundOnPage, linkAddress } from "../shell/address.ts";
@@ -22,6 +23,7 @@ export type RowId =
   | "uncollect"
   | "cover"
   | "rename"
+  | "removePicture"
   | "hide"
   | "unhide"
   | "trash";
@@ -78,6 +80,7 @@ const SHARE: Row = { id: "share", text: "Share…" };
 const REVEAL: Row = { id: "reveal", text: "Show in Finder" };
 const ADD: Row = { id: "add", text: "Add to Collection" };
 const BOARD: Row = { id: "board", text: "Add to Board" };
+const REMOVE_PICTURE: Row = { id: "removePicture", text: "Remove Picture" };
 const TRASH: Row = { id: "trash", text: "Move to Trash", shortcut: "⌘⌫" };
 
 /** The menu's label row (several selected) and its groups, separators between them. */
@@ -154,7 +157,7 @@ export function menuRows(c: MenuCase): { label?: string; groups: Row[][] } {
       ],
       like,
       [...copyLink, ...when(c.host.share && shareable, SHARE)],
-      [ADD, BOARD, ...here, ...rename],
+      [ADD, BOARD, ...here, ...rename, ...when(item !== undefined && isPage(item), REMOVE_PICTURE)],
       [hide, TRASH],
     ];
   }

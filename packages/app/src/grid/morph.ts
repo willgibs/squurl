@@ -13,12 +13,12 @@ import {
   type Spring,
   springEasing,
 } from "@squurl/tokens";
-import type { Rect } from "./layout.ts";
+import type { PictureRect, Rect } from "./layout.ts";
 
 /** What the morph needs from a grid (or any other source of rectangles). */
 export interface MorphHost<Id> {
-  /** Viewport rectangle of the item's card, from the model. */
-  sourceRect(id: Id): Rect | null;
+  /** Viewport rectangle of the picture on the item's card, from the model. */
+  sourceRect(id: Id): PictureRect | null;
   /** Natural size of the item, for fitting the focused view. */
   naturalSize(id: Id): { w: number; h: number } | null;
   /** Scrolls the item into view synchronously. */
@@ -72,8 +72,8 @@ export function fitRect(
 }
 
 interface Flight {
-  from: Rect;
-  to: Rect;
+  from: PictureRect;
+  to: PictureRect;
   ease: SampledEasing;
   anim: Animation;
 }
@@ -92,6 +92,11 @@ const transformFor = (r: Rect, base: Rect) =>
 
 const progress = (a: Animation, e: SampledEasing) =>
   e.at(typeof a.currentTime === "number" ? a.currentTime : 0);
+
+const WHOLE = { x: 0, y: 0 };
+/** A side nothing is cut from is let out a little: a hairline around the picture is outside it. */
+const side = (cut: number): string => (cut > 0 ? `${cut * 100}%` : "-2px");
+const clipFor = ({ x, y }: { x: number; y: number }): string => `inset(-2px ${side(x)} ${side(y)})`;
 
 export class FocusMorph<Id> {
   private id: Id | null = null;
@@ -140,15 +145,19 @@ export class FocusMorph<Id> {
   }
 
   /** Current rect of the flying image, from the flight record (no style reads). */
-  private currentRect(): Rect {
+  private currentRect(): PictureRect {
     const f = this.flight;
     if (!f) return this.view ?? this.base;
     const p = progress(f.anim, f.ease);
+    const [a, b] = [f.from.cut ?? WHOLE, f.to.cut ?? WHOLE];
     return {
       x: lerp(f.from.x, f.to.x, p),
       y: lerp(f.from.y, f.to.y, p),
       w: lerp(f.from.w, f.to.w, p),
       h: lerp(f.from.h, f.to.h, p),
+      ...((f.from.cut || f.to.cut) && {
+        cut: { x: lerp(a.x, b.x, p), y: lerp(a.y, b.y, p) },
+      }),
     };
   }
 
@@ -223,11 +232,14 @@ export class FocusMorph<Id> {
     this.fade = { from, to, ease, anim };
   }
 
-  private fly(from: Rect, to: Rect): Animation {
+  private fly(from: PictureRect, to: PictureRect): Animation {
     this.flight?.anim.cancel();
     const ease = springEasing(this.opts.spring ?? SPRING_MORPH);
     const anim = this.el.image.animate(
-      [{ transform: transformFor(from, this.base) }, { transform: transformFor(to, this.base) }],
+      [from, to].map((r) => ({
+        transform: transformFor(r, this.base),
+        ...((from.cut || to.cut) && { clipPath: clipFor(r.cut ?? WHOLE) }),
+      })),
       { duration: ease.duration, easing: ease.easing, fill: "both" },
     );
     this.flight = { from, to, ease, anim };

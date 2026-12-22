@@ -3,12 +3,13 @@
 // or from the invented texts of a few sample items, and labels (contract 0.19.0) taken from a
 // "Squurl labels" chunk or written by hand for those sample items. Nothing here looks at pixels:
 // the sample labels illustrate, they are not claimed to be true of the generated pictures.
+
 import { removeInvisible } from "@squurl/api/invisible";
 import { IMAGE_TEXT_MAX } from "@squurl/api/limits";
+import { isPage } from "@squurl/api/page-card";
 import type { AnalysisState, ImageText, ItemID, ItemKind, PaletteEntry } from "@squurl/api/types";
 import type { GivenReading } from "./fixtures.ts";
 import { contentHash, textBytes } from "./ids.ts";
-import { isPage } from "./media.ts";
 import type { ItemRow, Tables } from "./store.ts";
 
 /** The tEXt keyword the mock reads a picture's text from. */

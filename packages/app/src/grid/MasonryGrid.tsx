@@ -20,7 +20,7 @@ import { flushSync } from "react-dom";
 import { GridController, type GridOptions } from "./controller.ts";
 import { pastViewport } from "./drop.ts";
 import { cardFace, type GridWords } from "./face.ts";
-import { type LayoutRow, naturalSize } from "./layout.ts";
+import { footOf, type LayoutRow, naturalSize, type PageRule, pictureOnPage } from "./layout.ts";
 import type { MorphHost } from "./morph.ts";
 import { cssColor } from "./rows.ts";
 import { dragSelection, type Selection } from "./selection.ts";
@@ -111,6 +111,8 @@ export interface MasonryGridProps<Id, R> {
    * `plainHeight`.
    */
   textHeight?: ((amount: number, colWidth: number) => number) | undefined;
+  /** How a saved page's card stands: its picture over a foot (`GridWords.foot`). */
+  pageRule?: PageRule | undefined;
   /**
    * The save's own words for a card without a picture (lane KC1): null for a record that never
    * shows them. Shown when `always`, when `imageOf` gives no address, or when its image failed.
@@ -204,6 +206,9 @@ interface CardProps<Id, R> {
   missingIcon: ReactNode;
   /** The words layer, or null; `wordsCard` when the card shows it in place of a picture. */
   words: GridWords | null;
+  /** The height of a saved page's foot, 0 for any other card, and what stands in it. */
+  foot: number;
+  footOf: GridWords["foot"];
   wordsCard: boolean;
   /** The words replace a picture that failed: they fade in, as a picture does. */
   wordsLate: boolean;
@@ -236,6 +241,8 @@ function CardImpl<Id, R>(p: CardProps<Id, R>): ReactElement {
       data-held={p.held ? "" : undefined}
       data-missing={p.missing ? "" : undefined}
       data-words={p.wordsCard ? "" : undefined}
+      data-page={p.foot ? "" : undefined}
+      data-away={p.hidden && p.foot ? "" : undefined}
       className="sq-grid-card"
       style={{
         transform: `translate(${p.x}px, ${p.y}px)`,
@@ -243,8 +250,15 @@ function CardImpl<Id, R>(p: CardProps<Id, R>): ReactElement {
         height: p.h,
         // A missing file's faded picture shows the window behind it, not the placeholder color;
         // words sit on the placeholder fill whatever color the row carries (lane KC1).
-        backgroundColor: (!p.missing && !p.wordsCard && p.color) || undefined,
-        visibility: p.hidden ? "hidden" : undefined,
+        backgroundColor: (!p.foot && !p.missing && !p.wordsCard && p.color) || undefined,
+        ...(p.foot
+          ? ({
+              "--sq-card-foot-height": `${p.foot}px`,
+              "--sq-card-color": p.color || undefined,
+            } as CSSProperties)
+          : {}),
+        // A page's foot stays where it is while its picture is away (grid.css).
+        visibility: p.hidden && !p.foot ? "hidden" : undefined,
       }}
     >
       {p.src ? (
@@ -262,6 +276,11 @@ function CardImpl<Id, R>(p: CardProps<Id, R>): ReactElement {
             if (p.src) ctl.markFailed(ctl.rows.idAt(idx), p.src);
           }}
         />
+      ) : null}
+      {p.foot ? (
+        <div className="sq-grid-foot" aria-hidden="true">
+          {p.footOf?.(p.w)}
+        </div>
       ) : null}
       {p.words ? (
         // After the image, which hides it once loaded (grid.css); before every chip and mark.
@@ -426,11 +445,12 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
   const plainHeight = props.plainHeight ?? 0;
   const plainMissing = props.missingOf ?? null;
   const textHeight = props.textHeight ?? null;
+  const pageRule = props.pageRule ?? null;
   useLayoutEffect(() => {
     ctl.batch(() =>
-      ctl.setColumns(props.columns, ctl.setPlain(plainHeight, plainMissing, textHeight)),
+      ctl.setColumns(props.columns, ctl.setPlain(plainHeight, plainMissing, textHeight, pageRule)),
     );
-  }, [ctl, props.columns, plainHeight, plainMissing, textHeight]);
+  }, [ctl, props.columns, plainHeight, plainMissing, textHeight, pageRule]);
 
   useImperativeHandle(
     props.ref,
@@ -454,7 +474,13 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
         return cardFace(words, propsRef.current.imageOf(rec), ctl.imageFailed.get(id), true).words;
       },
       morphHost: () => ({
-        sourceRect: (id) => ctl.viewportRect(ctl.rows.indexOf(id)),
+        sourceRect: (id) => {
+          const i = ctl.rows.indexOf(id);
+          const card = ctl.viewportRect(i);
+          const row = ctl.rows.rows[i];
+          const foot = row ? footOf(ctl.plain, row) : 0;
+          return card && row && foot > 0 ? pictureOnPage(card, foot, row[1], row[2]) : card;
+        },
         naturalSize: (id) => {
           const i = ctl.rows.indexOf(id);
           if (i < 0) return null;
@@ -807,6 +833,8 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
                 missing={missing}
                 missingIcon={props.missingIcon}
                 words={face.layer ? (wordsOf?.(rec as R) ?? null) : null}
+                foot={face.words ? 0 : footOf(ctl.plain, ctl.rows.rows[idx] as LayoutRow<Id>)}
+                footOf={rec !== undefined ? wordsOf?.(rec)?.foot : undefined}
                 wordsCard={face.words}
                 wordsLate={face.words && ctl.imageFailed.has(id)}
                 clear={(missing && !face.words) || captionOf !== undefined || note !== null}

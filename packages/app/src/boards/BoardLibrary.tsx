@@ -28,7 +28,7 @@ import {
   type ItemDragStart,
   MasonryGrid,
 } from "../grid/index.ts";
-import { cardWordsOf, noteHeightOf, plainHeight } from "../shell/cardWords.tsx";
+import { cardWordsOf, noteHeightOf, PAGE_RULE, plainHeight } from "../shell/cardWords.tsx";
 import { useEvent } from "../shell/hooks.ts";
 import { itemLabel } from "../shell/labels.ts";
 import type { MediaOf } from "../shell/media.ts";
@@ -316,6 +316,7 @@ export function BoardLibrary(p: BoardLibraryProps): ReactElement {
             missingOf={missing.size > 0 ? isMissing : undefined}
             plainHeight={words.plain}
             textHeight={words.note}
+            pageRule={PAGE_RULE.small}
             noteOf={noteOf}
             aria-label="Library"
             onProgress={rows.onProgress}

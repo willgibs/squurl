@@ -106,6 +106,34 @@ describe("the card's menu", () => {
     expect(shown({ item: bare })).toContain("Open Link");
   });
 
+  test("a link with a picture of its page can have it taken away, and is no file for that", () => {
+    const page = item({
+      kind: "url",
+      url: "https://example.com/a",
+      width: 1280,
+      height: 800,
+      analysis: "done",
+    });
+    expect(shown({ item: page, host: { ...mac, similar: true } })).toEqual([
+      "Open",
+      "Open Link",
+      "Quick Look (Space)",
+      "—",
+      "More Like This",
+      "—",
+      "Copy Link Address",
+      "Share…",
+      "—",
+      "Add to Collection",
+      "Add to Board",
+      "Rename…",
+      "Remove Picture",
+      "—",
+      "Hide",
+      "Move to Trash (⌘⌫)",
+    ]);
+  });
+
   test("one note: no address rows and no file rows", () => {
     expect(shown({ item: item({ kind: "note", note: "Look at the margins" }) })).toEqual([
       "Open",

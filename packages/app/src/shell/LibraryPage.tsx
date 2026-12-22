@@ -16,7 +16,7 @@ import { type GridHandle, MasonryGrid } from "../grid/index.ts";
 import { SORT_LABEL } from "../sort/words.ts";
 import { CollectionHead, HEAD_ROOM } from "./CollectionHead.tsx";
 import { CollectionLineContent, type CollectionLineView } from "./CollectionMark.tsx";
-import { cardWordsOf, noteHeightOf, plainHeight } from "./cardWords.tsx";
+import { cardWordsOf, noteHeightOf, PAGE_RULE, plainHeight } from "./cardWords.tsx";
 import { type GridStatus, waitingForRows } from "./firstFrame.ts";
 import { whichEmpty } from "./firstLaunch.ts";
 import { GAP, PAD } from "./gridRoom.ts";
@@ -305,6 +305,7 @@ export function LibraryPage(p: LibraryPageProps): ReactElement {
         missingIcon={MISSING_MARK}
         plainHeight={plainHeight(size, captioned)}
         textHeight={noteHeightOf(size, captioned)}
+        pageRule={PAGE_RULE[size]}
         {...(inTrash
           ? {
               captionOf: trashCaption,
