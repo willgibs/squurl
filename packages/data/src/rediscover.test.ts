@@ -272,6 +272,17 @@ describe("coming back", () => {
     expect(p.memory.kept().day).toBe("2026-11-14");
   });
 
+  it("begins the next day's set though the last was only just finished", async () => {
+    const g = await given({ new: { look: 0, days: 1 }, ...old(49) });
+    const p = await place(g);
+    // In one go: nothing it asked itself has been answered in between.
+    while (!p.r.getSnapshot().end) p.r.next();
+    p.days = 1;
+    p.r.open();
+    await quiet();
+    expect(p.r.getSnapshot()).toMatchObject({ of: 7, current: { number: 1 } });
+  });
+
   it("gives another set the same day, from another start, while there are others", async () => {
     const g = await given({ n1: { look: 0, days: 1 }, n2: { look: 200, days: 2 }, ...old(22) });
     const p = await place(g);

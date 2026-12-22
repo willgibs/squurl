@@ -138,6 +138,8 @@ export class Rediscover {
   /** The records may be old. */
   private stale = false;
   private working = false;
+  /** More was asked for while it worked. */
+  private again = false;
   private error: unknown = null;
   private failures = 0;
   private cancelRetry: (() => void) | null = null;
@@ -267,11 +269,15 @@ export class Rediscover {
 
   /** Does what is left to do, one thing after another, until nothing is. */
   private work(): void {
-    if (this.working || this.disposed || this.cancelRetry) return;
+    this.again = true;
+    if (this.working || this.cancelRetry) return;
     this.working = true;
     void (async () => {
       try {
-        while (!this.disposed && (await this.step())) {
+        while (this.again && !this.disposed) {
+          this.again = false;
+          if (!(await this.step())) continue;
+          this.again = true;
           this.failures = 0;
           this.error = null;
           this.emit();
@@ -280,8 +286,6 @@ export class Rediscover {
         this.fail(error);
       }
       this.working = false;
-      // Something changed as the last step ended.
-      if (this.stale) this.work();
     })();
   }
 
