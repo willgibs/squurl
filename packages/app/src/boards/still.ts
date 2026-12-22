@@ -27,15 +27,14 @@ export interface StillBoard {
 }
 
 export interface LaidStill {
-  /** The page's own size, from its top left, in its px. */
+  /** The page's own size, from its top left, in its px: the picture and a little more. */
   page: Size;
-  /** Device pixels in one of the page's px, where it is drawn. */
+  /** Pixels in the picture for one of the page's px, and those a px takes where it is drawn. */
+  density: number;
   ratio: number;
   width: number;
   height: number;
   scale: number;
-  /** Items whose picture did not load at any size: they show their color or their words. */
-  failed: ItemID[];
 }
 
 /** Files loaded at once. */
@@ -61,39 +60,40 @@ export async function layStill(
   board: StillBoard,
   mediaUrl: (item: Item, use: MediaUse) => string | undefined,
 ): Promise<LaidStill | null> {
-  const page = document.documentElement;
+  const el = document.createElement("div");
+  el.className = "sq-still";
   // "None" is what a light picture looks like with its ground taken away.
-  page.dataset.scheme = board.background === "dark" ? "dark" : "light";
-  page.style.background = board.background === "none" ? "transparent" : "";
-  document.body.style.margin = "0";
-
-  const laid = still(board.nodes, { ...board, tall: wordHeights(host, board.nodes) });
+  el.dataset.scheme = board.background === "dark" ? "dark" : "light";
+  el.dataset.ground = board.background === "none" ? "none" : board.frameId ? "frame" : "board";
+  host.append(el);
+  const tall = board.frameId ? undefined : wordHeights(el, board.nodes);
+  const laid = still(board.nodes, { ...board, ...(tall ? { tall } : {}) });
   if (!laid) return null;
 
-  const items = new Map(board.items.map((i) => [i.id, i]));
+  // What is in the Trash is said to the board's owner, in the app: a picture shows it as it is.
+  const items = board.items.map(({ trashedAt: _, ...item }): BoardItem => item);
+  const byID = new Map(items.map((i) => [i.id, i]));
   const records = new Map(board.records.map((r) => [r.id, r]));
   const missing = new Set(board.missing);
   const needs = new Map<ItemID, number>();
   for (const n of laid.nodes) {
     const id = n.item?.itemId;
-    if (id) needs.set(id, Math.max(needs.get(id) ?? 0, pixelsFor(n, items.get(id), laid.scale)));
+    if (id) needs.set(id, Math.max(needs.get(id) ?? 0, pixelsFor(n, byID.get(id), laid.scale)));
   }
   // Kept until the board is drawn: an address the page has shown is there at once the next time.
   const loaded = new Map<ItemID, HTMLImageElement>();
-  const failed: ItemID[] = [];
   const waiting = [...needs];
   const loader = async () => {
     for (let next = waiting.shift(); next; next = waiting.shift()) {
       const [id, pixels] = next;
       const record = records.get(id);
-      const addresses = record ? addressesOf(record, pixels, missing.has(id), mediaUrl) : [];
-      let img: HTMLImageElement | null = null;
-      for (const address of addresses) {
-        img = await load(address);
-        if (img) break;
+      if (!record) continue;
+      for (const address of addressesOf(record, pixels, missing.has(id), mediaUrl)) {
+        const img = await load(address);
+        if (!img) continue;
+        loaded.set(id, img);
+        break;
       }
-      if (img) loaded.set(id, img);
-      else if (addresses.length > 0) failed.push(id);
     }
   };
   await Promise.all(Array.from({ length: AT_ONCE }, loader));
@@ -105,26 +105,18 @@ export async function layStill(
     isMissing: (id) => missing.has(id),
     atOnce: true,
   });
-  const el = document.createElement("div");
-  el.className = "sq-still";
-  el.style.cssText = `position:absolute;left:0;top:0;width:${laid.size.w}px;height:${laid.size.h}px`;
-  host.replaceChildren(el);
+  el.style.width = `${laid.size.w}px`;
+  el.style.height = `${laid.size.h}px`;
   new BoardPicture(el, {
     draw: drawing.draw,
     size: laid.size,
     viewport: laid.viewport,
     density: laid.density,
     words: true,
-  }).show(laid.nodes, board.items);
+  }).show(laid.nodes, items);
   await wordsDrawn(el);
-  return {
-    page: laid.size,
-    ratio: window.devicePixelRatio || 1,
-    width: laid.width,
-    height: laid.height,
-    scale: laid.scale,
-    failed,
-  };
+  const { size: page, density, width, height, scale } = laid;
+  return { page, density, ratio: window.devicePixelRatio || 1, width, height, scale };
 }
 
 /** What could show it, the best first: the smallest file that is large enough, then smaller ones. */

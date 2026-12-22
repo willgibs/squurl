@@ -46,6 +46,7 @@ struct ToolError: Error, Sendable {
         static let unknownCommand =
             "This version of Squurl does not support that yet; the user may need to update Squurl."
         static let internalError = "Something went wrong in Squurl."
+        static let noPicture = "Squurl could not show this board; see the reason."
     }
 
     static let appNotRunning = ToolError(
@@ -118,6 +119,12 @@ struct ToolError: Error, Sendable {
                 "limit": .double(API.Limits.boardCoordMax),
             ],
             issues: [["path": .string(path), "message": .string(message)]])
+    }
+
+    /// The board could not be drawn, or its picture cannot be sent.
+    static func noPicture(_ message: String) -> ToolError {
+        ToolError(
+            sentence: Sentence.noPicture, code: "INTERNAL", message: message, retryable: true)
     }
 
     static func notFound(_ message: String) -> ToolError {

@@ -52,8 +52,18 @@ public struct DrawnBoard: Sendable, Equatable {
 /// Draws boards. Only the app can: the interface's own code draws them, and the core has none of it.
 public protocol BoardArtist: Sendable {
     /// Draws the board as a PNG at `file`. Never waits without end; what it leaves at `file` when it
-    /// throws is the caller's to remove.
-    func draw(_ sheet: BoardSheet, to file: URL) async throws -> DrawnBoard
+    /// throws is the caller's to remove. `person`: someone at the Mac waits for it, so it comes before
+    /// what programs asked for.
+    func draw(_ sheet: BoardSheet, to file: URL, person: Bool) async throws -> DrawnBoard
+}
+
+/// Why a board was not drawn.
+public enum BoardArtistError: Error, Equatable, Sendable {
+    /// Enough others wait already.
+    case busy
+    case tookTooLong
+    /// What went wrong, for the log alone.
+    case failed(String)
 }
 
 /// The pictures of boards in the library's package: `tmp/pictures`, which nobody but this user
@@ -142,8 +152,9 @@ final class BoardPictureFiles: Sendable {
 extension Core {
     /// A board, or one frame of it, drawn into a file of the library's own. The caller owns the
     /// file: `pictures.keep` or `remove`.
-    func drawBoard(_ params: API.BoardsPictureParams) async throws -> (drawn: DrawnBoard, file: URL)
-    {
+    func drawBoard(_ params: API.BoardsPictureParams, person: Bool) async throws -> (
+        drawn: DrawnBoard, file: URL
+    ) {
         guard let found = try await store.board(params.id) else {
             throw CoreError.notFound("board", params.id.rawValue)
         }
@@ -180,11 +191,32 @@ extension Core {
             background: params.background ?? .light)
         let file = try pictures.place()
         do {
-            return (try await artist.draw(sheet, to: file), file)
+            return (try await artist.draw(sheet, to: file, person: person), file)
         } catch {
             pictures.remove(file)
-            throw error
+            throw notDrawn(error)
         }
+    }
+}
+
+extension Core {
+    /// What a client is told of a board that was not drawn; what happened is for the log.
+    private func notDrawn(_ error: any Error) -> CoreError {
+        switch error as? BoardArtistError {
+        case .busy?:
+            return CoreError(
+                .libraryLocked, "other boards are being drawn; try again shortly",
+                details: ["reason": .string("busy")], retryable: true)
+        case .tookTooLong?:
+            log("boards.picture: gave up on a board that took too long to draw")
+            return CoreError(
+                .internal,
+                "the board took too long to draw; ask for a smaller picture, or for one frame",
+                retryable: true)
+        case .failed(let reason)?: log("boards.picture: not drawn: \(reason)")
+        case nil: log("boards.picture: not drawn: \(String(reflecting: error))")
+        }
+        return CoreError(.internal, "the board could not be drawn", retryable: true)
     }
 }
 
@@ -194,7 +226,8 @@ extension BoardHandlers {
     static func picture(_ call: Call, _ params: API.BoardsPictureParams) async throws
         -> API.BoardsPictureResult
     {
-        let (drawn, file) = try await call.core.drawBoard(params)
+        let (drawn, file) = try await call.core.drawBoard(
+            params, person: call.caller.kind == .app)
         let bytes = (try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
         guard bytes > 0 else {
             call.core.pictures.remove(file)

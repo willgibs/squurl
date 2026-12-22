@@ -52,9 +52,9 @@ steps:
         bytes: { $gte: 1 }
         path: { $absent: true }
   - call: boards.picture
+    note: a frame alone is a page of its own size, with no room around it
     params: { id: "${board}", frameId: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4F, scale: 2, background: none }
-    expect:
-      { result: { width: { $gte: 800, $lte: 1200 }, height: { $gte: 400, $lte: 800 }, scale: 2 } }
+    expect: { result: { width: 800, height: 400, scale: 2 } }
   - call: boards.picture
     as: agent
     note: no side longer than asked, and scale says what that took

@@ -8,7 +8,7 @@ import { div } from "./stage.ts";
 import { styleWords } from "./text.ts";
 
 export interface StillWanted {
-  /** Only this frame and what it holds. */
+  /** This frame alone, as a page: what it holds, cut at its edges, without the frame's own look. */
   frameId?: NodeID | undefined;
   /** Pixels in the picture for one of the board's. */
   scale: number;
@@ -20,7 +20,10 @@ export interface StillWanted {
 
 export interface Still {
   nodes: readonly BoardNode[];
-  /** How the page looks at the board, and how large it is, in its own px. */
+  /**
+   * How the page looks at the board, and how large it is, in its own px: a little larger than the
+   * picture, which is its top left part.
+   */
   viewport: Viewport;
   size: Size;
   /** Pixels in the picture for one of the page's px. */
@@ -35,10 +38,10 @@ export interface Still {
 const ROOM = 64;
 const ROOM_SHARE = 0.03;
 
-/** The frame and what it holds, or everything. */
+/** What the frame holds, or everything. */
 export function shownOn(nodes: Iterable<BoardNode>, frameId?: NodeID): BoardNode[] {
   const all = [...nodes];
-  return frameId ? all.filter((n) => n.id === frameId || n.frameId === frameId) : all;
+  return frameId ? all.filter((n) => n.frameId === frameId) : all;
 }
 
 /**
@@ -47,20 +50,12 @@ export function shownOn(nodes: Iterable<BoardNode>, frameId?: NodeID): BoardNode
  * with more pixels. Null when there is nothing on it.
  */
 export function still(all: Iterable<BoardNode>, want: StillWanted): Still | null {
-  const nodes = shownOn(all, want.frameId);
-  const boxes = nodes.map((n) => {
-    const h = want.tall?.get(n.id);
-    return n.text && h ? { x: n.x, y: n.y, w: n.w, h } : drawnBox(n);
-  });
-  const things = union(boxes);
-  if (!things) return null;
-  const around = (scale: number): Box => {
-    const zoom = Math.min(1, scale);
-    const titles = nodes.flatMap((n) => titleBox(n, zoom) ?? []);
-    const b = union([things, ...titles]) as Box;
-    const room = Math.max(ROOM, Math.max(b.w, b.h) * ROOM_SHARE);
-    return { x: b.x - room, y: b.y - room, w: b.w + room * 2, h: b.h + room * 2 };
-  };
+  const known = [...all];
+  const nodes = shownOn(known, want.frameId);
+  const around = want.frameId
+    ? alone(known.find((n) => n.id === want.frameId))
+    : withRoom(nodes, want.tall);
+  if (!around) return null;
   let { scale } = want;
   let b = around(scale);
   // Titles take more of a board the smaller it is drawn, so the scale that fits is come to in steps.
@@ -72,21 +67,44 @@ export function still(all: Iterable<BoardNode>, want: StillWanted): Still | null
   }
   const zoom = Math.min(1, scale);
   const density = Math.max(1, scale);
-  // Even, so that a screen with two pixels to a point can give the picture just this size.
-  const even = (v: number) => Math.max(2, Math.floor(v / 2 + 1e-6) * 2);
-  const most = want.maxSide / density;
-  const side = (v: number) => even(Math.min(most, Math.ceil(v * zoom - 0.01) + 1));
-  const size = { w: side(b.w), h: side(b.h) };
-  const width = even(size.w * density);
+  const side = (v: number) => Math.min(want.maxSide, Math.max(1, Math.round(v * scale)));
+  const [width, height] = [side(b.w), side(b.h)];
+  // Even and a little over, so that a screen with two pixels to a point can give every one of them.
+  const page = (pixels: number) => Math.ceil(pixels / density / 2 + 1) * 2;
+  // On whole px, so that what stands on them on the board does in the picture. A frame's edge is
+  // the picture's, wherever it stands.
+  const at = want.frameId ? (v: number) => -v * zoom : (v: number) => Math.round(-v * zoom);
   return {
     nodes,
-    // On whole px, so that what stands on them on the board does in the picture.
-    viewport: { zoom, x: Math.round(-b.x * zoom), y: Math.round(-b.y * zoom) },
-    size,
+    viewport: { zoom, x: at(b.x), y: at(b.y) },
+    size: { w: page(width), h: page(height) },
     density,
     width,
-    height: even((size.h * width) / size.w),
+    height,
     scale,
+  };
+}
+
+/** The part of the board a picture of it at a scale shows. */
+type Around = (scale: number) => Box;
+
+function alone(frame: BoardNode | undefined): Around | null {
+  return frame ? () => frame : null;
+}
+
+function withRoom(nodes: readonly BoardNode[], tall?: ReadonlyMap<NodeID, number>): Around | null {
+  const things = union(
+    nodes.map((n) => {
+      const h = tall?.get(n.id);
+      return n.text && h ? { x: n.x, y: n.y, w: n.w, h } : drawnBox(n);
+    }),
+  );
+  if (!things) return null;
+  return (scale) => {
+    const titles = nodes.flatMap((n) => titleBox(n, Math.min(1, scale)) ?? []);
+    const b = union([things, ...titles]) as Box;
+    const room = Math.max(ROOM, Math.max(b.w, b.h) * ROOM_SHARE);
+    return { x: b.x - room, y: b.y - room, w: b.w + room * 2, h: b.h + room * 2 };
   };
 }
 

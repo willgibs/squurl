@@ -81,6 +81,82 @@ enum BoardTools {
             ])
     }
 
+    // MARK: Looking at a board
+
+    /// The long side of the picture an agent gets, as of a large preview, and of the one it gets when
+    /// that is too large to send.
+    static let pictureSides = [PreviewJPEG.largeEdge, 1024]
+
+    static let viewBoard = Tool(
+        name: "view_board", title: "View a board",
+        description:
+            "Look at a board, or at one frame on it, as the user sees it: one JPEG, at most \(PreviewJPEG.largeEdge) px on its long side. A large board comes out small: pass a frameId to see that part closely. scale is how many pixels one of the board’s takes. Use get_board for what is on it and the node ids. An empty board has no picture. \(dataNotice)",
+        inputSchema: Schema.object(
+            [
+                "id": Schema.contract("BoardID"),
+                "frameId": Schema.described(
+                    Schema.contract("NodeID"),
+                    "One frame alone, edge to edge, without its title. Left out: the whole board."),
+                "background": Schema.described(
+                    Schema.enumeration(["light", "dark"], default: "light"),
+                    "What it stands on; words in the board’s own ink follow it."),
+            ], required: ["id"]),
+        outputSchema: Schema.object(
+            [
+                "image": Schema.object(
+                    [
+                        "width": Schema.count, "height": Schema.count, "mime": ["type": "string"],
+                        "scale": ["type": "number"],
+                    ], required: ["width", "height", "mime", "scale"])
+            ], required: ["image"]),
+        annotations: .read, scope: .read
+    ) { context, args in
+        var failure = PreviewJPEG.Failure.tooLarge
+        for side in pictureSides where failure == .tooLarge {
+            let drawn = try await draw(side, args, context)
+            guard let path = drawn["path"]?.string,
+                case .data(let png) = ImageReader.bytes(
+                    path: path, libraryRoot: context.session.libraryRoot,
+                    limit: PreviewJPEG.maxFileBytes)
+            else {
+                context.configuration.log("the picture of a board could not be read safely")
+                throw ToolError.noPicture(ImageTools.Reason.unreadable)
+            }
+            switch await PreviewJPEG.convert(png) {
+            case .success(let jpeg):
+                let image = ImageBlock(
+                    base64: jpeg.data.base64EncodedString(), mimeType: "image/jpeg")
+                return ToolOutput(
+                    summary: "Returning the board as 1 image, \(jpeg.width) by \(jpeg.height) px.",
+                    structured: [
+                        "image": [
+                            "width": .int(jpeg.width), "height": .int(jpeg.height),
+                            "mime": .string(image.mimeType), "scale": drawn["scale"] ?? .null,
+                        ]
+                    ], images: [image])
+            case .failure(let why): failure = why
+            }
+        }
+        switch failure {
+        case .tooLarge:
+            throw ToolError.noPicture("\(ImageTools.Reason.tooLarge) Ask for one frame.")
+        case .timedOut: throw ToolError.noPicture(ImageTools.Reason.timedOut)
+        case .undecodable: throw ToolError.noPicture(ImageTools.Reason.undecodable)
+        }
+    }
+
+    private static func draw(_ side: Int, _ args: Arguments, _ context: Context) async throws
+        -> JSON
+    {
+        var params = args.pick(["id", "frameId", "background"])
+        params["maxSide"] = .int(side)
+        do { return try await context.call("boards.picture", .object(params)) } catch let error
+            as ToolError where error.code == "INTERNAL"
+        {
+            throw ToolError.noPicture(error.message)
+        }
+    }
+
     // MARK: Changing a board
 
     /// What each action needs, and what else it takes. Anything besides is refused: an argument

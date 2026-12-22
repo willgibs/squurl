@@ -329,7 +329,7 @@ extension API {
         public enum BoardsPicture: APICommand {
             public typealias Params = API.BoardsPictureParams
             public typealias Result = API.BoardsPictureResult
-            public static let info = CommandInfo(name: "boards.picture", scope: .read, mutates: false, mcp: false, layer: .core)
+            public static let info = CommandInfo(name: "boards.picture", scope: .read, mutates: false, mcp: true, layer: .core)
         }
 
         /// List recent activity, newest first, optionally for one batch or client.

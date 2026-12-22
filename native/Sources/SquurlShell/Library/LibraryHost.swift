@@ -88,6 +88,16 @@ public final class LibraryHost: Sendable {
             id: store.appClientID, name: "Squurl", kind: .app, scopes: API.Scope.allCases)
     }
 
+    /// From here on boards can be drawn (`boards.picture`), with the interface found at
+    /// `interfaceRoot` or, in development, at `startURL`.
+    @MainActor
+    public func drawBoards(interfaceRoot: URL, startURL: URL?) {
+        core.draws(
+            with: BoardPainter(
+                interfaceRoot: interfaceRoot, startURL: startURL ?? ShellScheme.indexURL,
+                resolver: mediaResolver))
+    }
+
     /// Media files by item id and variant, never by a path.
     public var mediaResolver: any MediaResolver {
         LibraryMediaResolver(locator: MediaLocator(store: store), library: store.package.root)

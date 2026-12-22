@@ -64,6 +64,7 @@
             let core = Core(
                 store: store, ingest: IngestConfiguration(headerProbeLimit: .seconds(120)),
                 fetcher: fetcher, log: log, expiryClock: clock)
+            core.draws(with: PlainArtist())
             do { try await core.start() } catch { log("ingest did not start: \(error)") }
             // --service: the app-level service on a real socket beside the stdio sessions.
             var serviceHost: ServiceHost?

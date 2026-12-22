@@ -681,3 +681,18 @@ body:has(.sq-board-page[data-library][data-beside]) .sq-toast-viewport {
   top: 60px;
   right: calc(var(--sq-board-panel) + 24px);
 }
+
+/* A board laid out for its picture (still.ts): its own scheme, and the ground it stands on. A frame
+   alone is a page of its own surface. */
+.sq-still {
+  position: absolute;
+  left: 0;
+  top: 0;
+  overflow: hidden;
+}
+.sq-still[data-ground="board"] {
+  background: var(--sq-ground);
+}
+.sq-still[data-ground="frame"] {
+  background: var(--sq-surface-raised);
+}

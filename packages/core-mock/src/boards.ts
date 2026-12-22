@@ -778,11 +778,13 @@ export const boardHandlers: {
     if (!bounds) {
       throw new MockError("CONFLICT", "nothing on this board to draw", { reason: "board_empty" });
     }
-    const side = Math.max(bounds.w, bounds.h) + 128;
+    // A frame alone is a page: no room around it.
+    const room = frame ? 0 : 128;
+    const side = Math.max(bounds.w, bounds.h) + room;
     const scale = Math.min(p.scale ?? 1, (p.maxSide ?? BOARD_PICTURE_MAX_SIDE) / side);
     return {
-      width: Math.max(1, Math.floor((bounds.w + 128) * scale)),
-      height: Math.max(1, Math.floor((bounds.h + 128) * scale)),
+      width: Math.max(1, Math.round((bounds.w + room) * scale)),
+      height: Math.max(1, Math.round((bounds.h + room) * scale)),
       scale,
       bytes: 1,
       ...(client.kind === "agent" || client.kind === "cli"

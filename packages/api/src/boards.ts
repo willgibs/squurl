@@ -563,13 +563,13 @@ export const BoardsPictureParams = named(
   "BoardsPictureParams",
   z.object({
     id: BoardID,
-    /** Only this frame and what it holds. */
+    /** This frame alone, as a page: edge to edge, without its title, what reaches out of it cut. */
     frameId: NodeID.optional(),
     /** Pixels in the picture for one of the board's. Default 1. */
     scale: z.number().min(0.01).max(3).optional(),
     /** Draw it smaller when a side would be longer than this. */
     maxSide: z.int().min(64).max(BOARD_PICTURE_MAX_SIDE).optional(),
-    /** Default light. */
+    /** Default light. A frame alone stands on its own surface, light or dark. */
     background: BoardBackground.optional(),
   }),
 );
