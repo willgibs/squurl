@@ -16,6 +16,9 @@
 # 4. The slots are lock folders in one per-user folder, SQUURL_SLOT_DIR (default
 # ~/Library/Caches/squurl/slots), shared by every worktree's copy of this script.
 # A slot whose holder has died is reclaimed. The command's exit code is passed through.
+# Waiters go in the order they came: each leaves a ticket in the slot folder, named so that the
+# oldest sorts first, and only the first in line may take a slot. A newcomer joins the end of the
+# line even when a slot is free at that moment. --try stands in no line: it takes a free slot or none.
 # The command runs with SQUURL_SLOT_HELD=1 in its environment, so a script that takes a slot
 # for itself (native/App/scripts/bench.sh) can see that it already has one.
 # Wrap only the OUTERMOST command; never call slot from inside a wrapped one.
@@ -48,7 +51,12 @@ if [ $# -eq 0 ]; then
 fi
 
 held=""
+ticket=""
 release() {
+  if [ -n "$ticket" ]; then
+    rm -f "$ticket"
+    ticket=""
+  fi
   if [ -n "$held" ]; then
     rm -rf "$held"
     held=""
@@ -56,14 +64,34 @@ release() {
 }
 trap 'release; exit 143' INT TERM HUP
 
+# True when nobody alive came before us. Every waiter touches its ticket each time round, so one
+# left by a killed waiter is dropped even after its pid has gone to some other program.
+first_in_line() {
+  find "$D" -maxdepth 1 -name 'wait-*' -mmin +2 -exec rm -f {} + 2>/dev/null
+  for t in "$D"/wait-*; do
+    [ -e "$t" ] || continue
+    [ "$t" = "$ticket" ] && return 0
+    if kill -0 "${t##*-}" 2>/dev/null; then
+      return 1
+    fi
+    rm -f "$t"
+  done
+  return 0
+}
+
 waited=0
 while :; do
   i=1
+  [ -n "$try" ] || first_in_line || i=$((N + 1))
   while [ "$i" -le "$N" ]; do
     L="$D/slot-$i"
     if mkdir "$L" 2>/dev/null; then
       echo $$ > "$L/pid"
       held="$L"
+      if [ -n "$ticket" ]; then
+        rm -f "$ticket"
+        ticket=""
+      fi
       [ "$waited" -gt 0 ] && echo "slot: waited ${waited}s for slot $i" >&2
       SQUURL_SLOT_HELD=1 "$@"
       code=$?
@@ -91,6 +119,8 @@ while :; do
     echo "slot: no free slot ($N of $N in use)" >&2
     exit 75
   fi
+  [ -n "$ticket" ] || ticket="$D/wait-$(date +%s)-$$"
+  touch "$ticket"
   if [ "$waited" -eq 0 ]; then
     echo "slot: waiting for a turn ($N of $N slots in use)" >&2
   elif [ -t 2 ] && [ $((waited % 60)) -eq 0 ]; then

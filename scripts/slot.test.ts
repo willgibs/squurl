@@ -6,6 +6,7 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -90,6 +91,44 @@ describe("scripts/slot", () => {
     expect(out).toBe("ran\n");
     expect(err).toContain("slot: waited ");
     expect(err.match(/waiting for a turn/g)).toHaveLength(1);
+  });
+
+  it("gives a freed slot to whoever has waited longest, not to a newcomer", async () => {
+    hold();
+    const order = join(temp("order"), "order");
+    const start = (name: string) => {
+      const child = spawn(join(ROOT, "scripts/slot"), ["sh", "-c", `echo ${name} >> "${order}"`], {
+        env: env(),
+      });
+      const done = new Promise<number | null>((ok) => child.on("close", ok));
+      return { child, done };
+    };
+    const first = start("first");
+    await waiting(first.child);
+    // Tickets are ordered by the second they were taken in.
+    await new Promise((ok) => setTimeout(ok, 1100));
+    const second = start("second");
+    await waiting(second.child);
+    rmSync(join(slots, "slot-1"), { recursive: true });
+    // The slot is free now, and this one comes to it before either of them looks again.
+    const third = start("third");
+    expect(await Promise.all([first.done, second.done, third.done])).toEqual([0, 0, 0]);
+    expect(readFileSync(order, "utf8")).toBe("first\nsecond\nthird\n");
+    expect(readdirSync(slots)).toEqual([]);
+  }, 60_000);
+
+  it("is not held up by the ticket of a waiter that was killed", () => {
+    // A pid that has ended, and a live pid whose ticket nobody has touched for five minutes.
+    const ended = spawnSync("true").pid;
+    writeFileSync(join(slots, `wait-1000000000-${ended}`), "");
+    const reused = join(slots, `wait-1000000001-${process.pid}`);
+    writeFileSync(reused, "");
+    const old = Date.now() / 1000 - 300;
+    utimesSync(reused, old, old);
+    const r = run(["echo", "ran"]);
+    expect(r.stdout).toBe("ran\n");
+    expect(r.stderr).toBe("");
+    expect(readdirSync(slots)).toEqual([]);
   });
 
   it("--try with the slot held exits 75 at once and does not run the command", () => {
