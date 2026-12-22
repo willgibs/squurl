@@ -52,7 +52,7 @@ describe("how many a day holds", () => {
       expect(old - (met - size)).toBeGreaterThanOrEqual(size);
       expect(awayDays(old, size)).toBeLessThanOrEqual(60);
     }
-    // 20 old ones come round in a week.
+    // 20 old ones: three a day, each back after six days at the earliest.
     expect(awayDays(20, 3)).toBe(5);
   });
 });

@@ -43,7 +43,7 @@ export function setSize(old: number): number {
 
 /**
  * How many days a save stays away once met. At most two months; in a small library as many as
- * leave a whole set of others for the next day, so 20 old saves come round within a week.
+ * leave a whole set of others for the next day, so 20 old saves come round in about a week.
  */
 export function awayDays(old: number, size: number): number {
   if (size === 0) return 0;

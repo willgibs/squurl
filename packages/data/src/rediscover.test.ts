@@ -149,7 +149,7 @@ describe("a day's set", () => {
 });
 
 describe("any library", () => {
-  it("with 20 old ones shows three a day and comes round within a week, none twice before", async () => {
+  it("with 20 old ones shows three a day: nearly all in a week, none twice within five days", async () => {
     const g = await given(old(20));
     const m = memory();
     const seen = new Map<string, number>();
