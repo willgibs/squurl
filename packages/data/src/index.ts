@@ -147,13 +147,13 @@ export {
 } from "./reading.ts";
 export {
   Rediscover,
-  type RediscoverKept,
+  type RediscoverEnd,
   type RediscoverMemory,
   type RediscoverOptions,
   type RediscoverSave,
   type RediscoverSnapshot,
-  readKept,
 } from "./rediscover.ts";
+export { type RediscoverKept, readKept } from "./rediscoverKept.ts";
 export {
   hasPicture,
   LIKE_FIRST,

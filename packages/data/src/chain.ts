@@ -89,8 +89,6 @@ export interface Before {
   added: Day | null;
   /** The collections of the pictures shown last, the latest first. */
   collections: readonly (readonly CollectionID[])[];
-  /** Never these: in the set already, nearly the same as one in it, or met lately. */
-  not: (id: ItemID) => boolean;
 }
 
 /** The collections a next one must keep out of: the last `RUN_MOST` were all in them. */
@@ -103,26 +101,15 @@ function fullRuns(before: Before): ReadonlySet<CollectionID> {
 /**
  * The next picture: the nearest that keeps every rule. When none does, the time between the two
  * goes first (a library imported in one day has only one day), then the run of a collection;
- * never likeness, never a near-copy, never one met lately. Null when nothing is alike: the chain
- * breaks there, and no line claims otherwise.
- *
- * `candidates` come nearest first. With `more`, others may follow, so a choice that bends a rule
- * waits for them: the answer is then "more".
+ * never likeness, never a near-copy. Null when nothing is alike: the chain breaks there, and no
+ * line claims otherwise. `candidates` come nearest first.
  */
-export function follow(
-  candidates: readonly Candidate[],
-  before: Before,
-  more: boolean,
-): Candidate | "more" | null {
+export function follow(candidates: readonly Candidate[], before: Before): Candidate | null {
   const runs = fullRuns(before);
   let samePart: Candidate | undefined;
   let sameRun: Candidate | undefined;
   for (const c of candidates) {
-    if (c.distance > ALIKE_WITHIN) {
-      more = false;
-      break;
-    }
-    if (c.distance < COPY_WITHIN || before.not(c.id)) continue;
+    if (c.distance < COPY_WITHIN || c.distance > ALIKE_WITHIN) continue;
     const run = c.collectionIds.some((id) => runs.has(id));
     const apart =
       before.added === null || Math.abs(daysBetween(before.added, c.added)) >= APART_DAYS;
@@ -130,7 +117,6 @@ export function follow(
     if (!run) samePart ??= c;
     else sameRun ??= c;
   }
-  if (more) return "more";
   return samePart ?? sameRun ?? null;
 }
 
@@ -195,9 +181,10 @@ export function lineOf(facts: LineFacts, clock: SearchClock): string {
       return why.years === 1 ? "Added a year ago today" : `Added ${why.years} years ago today`;
     }
   }
-  if (why?.by === "week" && followed?.place === "last") return "From the same week as the last one";
   const [year, month] = dayParts(facts.added);
   const from = `From ${monthTitle(year, month, clock)}`;
+  if (why?.by === "week" && followed?.place === "last")
+    return `${from}, the same week as the last one`;
   if (why?.by === "look" && followed) {
     if (followed.place === "last") return `${from}, like the last one`;
     return `${from}, like the one before the ${NOUNS[followed.words ?? "note"]}`;
@@ -209,9 +196,13 @@ export function lineOf(facts: LineFacts, clock: SearchClock): string {
   return from;
 }
 
-const COUNTS = ["None", "One", "Two", "Three", "Four", "Five", "Six", "Seven"];
-/** "Seven", for "Seven from your library" and "Another Seven". */
+const COUNTS = ["Zero", "One", "Two", "Three", "Four", "Five", "Six", "Seven"];
+/** "Seven", for "Another Seven". */
 export const countWord = (n: number): string => COUNTS[n] ?? String(n);
+
+/** What the end says of a set, given how many of it are still in the library. */
+export const endTitle = (n: number): string =>
+  n === 0 ? "Nothing is left of this set" : `${countWord(n)} from your library`;
 
 /** What stands under the end, given how many tomorrow holds that are not met lately. */
 export function tomorrowLine(others: number): string | null {
