@@ -1,0 +1,81 @@
+name: board-feed
+description: >-
+  What was done on boards leaves the change feed with its activity, after thirty days, but for the
+  last change of what is still there. A reader from before that starts again.
+covers: [sync.changes, boards.create, boards.applyOps]
+steps:
+  - call: library.info
+    save: { start: result.latestCursor }
+  - call: boards.create
+    params: { name: Wall }
+    save: { board: result.board.id }
+  - call: boards.applyOps
+    params:
+      id: "${board}"
+      ops:
+        - {
+            op: add,
+            node:
+              {
+                id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D7A,
+                x: 0,
+                y: 0,
+                w: 9,
+                h: 9,
+                color: { color: "#112233" },
+              },
+          }
+        - {
+            op: add,
+            node:
+              {
+                id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D7B,
+                x: 20,
+                y: 0,
+                w: 9,
+                h: 9,
+                color: { color: "#445566" },
+              },
+          }
+  - call: boards.applyOps
+    params:
+      { id: "${board}", ops: [{ op: set, id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D7A, set: { x: 5 } }] }
+  - call: boards.applyOps
+    params: { id: "${board}", ops: [{ op: remove, id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D7B }] }
+  - call: sync.changes
+    note: until then every change is there
+    params: { cursor: "${start}", entities: [board_node] }
+    expect:
+      result:
+        changes:
+          - { key: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D7A, op: upsert }
+          - { key: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D7B, op: upsert }
+          - { key: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D7A, op: upsert }
+          - { key: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D7B, op: delete }
+    save: { moved: result.changes.2.seq }
+  - call: library.info
+    save: { read: result.latestCursor }
+  - advanceDays: 31
+  - call: sync.changes
+    note: a new reader is told of each thing there is, by its last change
+    params: { entities: [board_node, board] }
+    expect:
+      result:
+        changes:
+          - { entity: board_node, key: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D7A, op: upsert, seq: "${moved}" }
+          - { entity: board, key: "${board}", op: upsert }
+  - call: sync.changes
+    note: one from before the changes that went has missed them
+    params: { cursor: "${start}" }
+    expect: { error: { code: CURSOR_EXPIRED } }
+  - call: sync.changes
+    note: one that had read them all reads on
+    params: { cursor: "${read}" }
+    expect: { result: { changes: [] } }
+  - call: boards.applyOps
+    params:
+      { id: "${board}", ops: [{ op: set, id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D7A, set: { x: 7 } }] }
+  - call: sync.changes
+    params: { cursor: "${read}", entities: [board_node] }
+    expect:
+      result: { changes: [{ key: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D7A, op: upsert }] }
