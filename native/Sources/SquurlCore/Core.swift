@@ -127,7 +127,7 @@ public final class Core: Sendable {
             while !Task.isCancelled {
                 try? await Task.sleep(for: interval)
                 guard !Task.isCancelled, let self else { return }
-                self.runExpiry()
+                await self.runExpiry()
             }
         }
         expiryTask.withLock { $0 = task }
@@ -163,7 +163,7 @@ public final class Core: Sendable {
 
     /// With an injected clock: runs the thirty-day rules when a day of it has passed since they
     /// last ran. Without one, nothing (the daily task runs them).
-    func expireIfDue() {
+    func expireIfDue() async {
         guard let expiryClock else { return }
         let now = expiryClock()
         let due = lastExpiry.withLock { last in
@@ -173,7 +173,7 @@ public final class Core: Sendable {
             }
             return false
         }
-        if due { runExpiry() }
+        if due { await runExpiry() }
         let check = Double(copyCheckInterval.components.seconds)
         let copyDue = lastCopyCheck.withLock { last in
             guard let previous = last, now.timeIntervalSince(previous) < check else {
@@ -237,9 +237,9 @@ public final class Core: Sendable {
     }
 
     /// Runs the thirty-day rules now and tells subscribers what changed.
-    func runExpiry() {
+    func runExpiry() async {
         do {
-            let outcome = try store.expire()
+            let outcome = try await store.runThirtyDayRules()
             logRefusedRemovals(outcome.refusedRemovals)
             if outcome.deleted > 0 || outcome.deletedBoards > 0 { announcer.requestFinished(nil) }
         } catch {
