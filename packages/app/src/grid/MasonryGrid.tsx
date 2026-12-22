@@ -152,6 +152,8 @@ export interface GridHandle<Id, R> {
   /** The item's card shows its words, not a picture (KC1's rule, a failed load included). */
   showsWords(id: Id): boolean;
   focus(): void;
+  /** Focus starts on this item, also while its page is on its way (a press on it opened the grid). */
+  startAt(id: Id): void;
 }
 
 function useReducedMotion(override: boolean | undefined): boolean {
@@ -430,6 +432,7 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
       pin: (id) => ctl.pin(id),
       setHidden: (id) => ctl.setHidden(id),
       retry: () => ctl.retry(),
+      startAt: (id) => ctl.startAt(id),
       focus: () => {
         const stop = ctl.tabStop();
         if (stop >= 0) ctl.setFocus(stop, { scroll: true, domFocus: true });

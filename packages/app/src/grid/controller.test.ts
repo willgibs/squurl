@@ -203,6 +203,26 @@ describe("GridController", () => {
     expect(top(8)).toBe(was);
   });
 
+  it("opened at an item, takes focus there and scrolls only to one out of view", async () => {
+    for (const [at, scrolls] of [
+      [3, false],
+      [35, true],
+    ] as const) {
+      const ctl = new GridController<number, { id: number }>({ columns: 2, padding: 0, gap: 0 });
+      ctl.setViewport(200, 300);
+      const a = manualSource(40);
+      ctl.setSource(a.source);
+      ctl.startAt(at);
+      expect(ctl.focusIdx).toBe(-1);
+      await a.deliver(rowsFor(0, 20), "next");
+      await a.deliver(rowsFor(20, 20), null);
+      expect(ctl.focusIdx).toBe(at);
+      expect(ctl.scrollTop > 0).toBe(scrolls);
+      const y = ctl.viewportRect(at)?.y ?? -1;
+      expect(y >= 0 && y + 100 <= 300).toBe(true);
+    }
+  });
+
   it("tells the host when a new query clears the selection and focus", async () => {
     const ctl = new GridController<number, { id: number }>({ columns: 2, padding: 0, gap: 0 });
     const selections: Selection<number>[] = [];

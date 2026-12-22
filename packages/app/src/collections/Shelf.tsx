@@ -54,7 +54,8 @@ export interface ShelfDrawing {
 }
 
 export interface ShelfActions {
-  onOpen(c: Collection): void;
+  /** Opens the collection, at the item that was pressed. */
+  onOpen(c: Collection, item?: ItemID): void;
   onFocus(c: Collection): void;
   onPointerDown(e: ReactPointerEvent<HTMLElement>, c: Collection): void;
   onRenamed(c: Collection, name: string | null, left: boolean): void;
@@ -179,7 +180,7 @@ function ShelfImpl(p: ShelfProps): ReactElement {
           items={items}
           shelves={p.shelves}
           pictureOf={p.pictureOf}
-          onOpen={() => actions.onOpen(c)}
+          onOpen={(item) => actions.onOpen(c, item)}
           onPointerDown={(e) => actions.onPointerDown(e, c)}
         />
       ) : null}
@@ -221,7 +222,7 @@ interface StripProps extends ShelfDrawing {
   h: number;
   width: number;
   items: ShelfItems;
-  onOpen(): void;
+  onOpen(item?: ItemID): void;
   onPointerDown(e: ReactPointerEvent<HTMLElement>): void;
   ref: RefObject<StripHandle | null>;
 }
@@ -299,7 +300,10 @@ function Strip(p: StripProps): ReactElement {
         onPointerDown={p.onPointerDown}
         onClick={(e) => {
           // The room past the last picture is the page's, not the shelf's.
-          if ((e.target as HTMLElement).closest(".sq-shelf-picture, .sq-shelf-more")) p.onOpen();
+          const at = (e.target as HTMLElement).closest<HTMLElement>(
+            ".sq-shelf-picture, .sq-shelf-more",
+          );
+          if (at) p.onOpen(at.dataset.item as ItemID | undefined);
         }}
       >
         <div className="sq-shelf-line" style={{ width: laid.width, height: h }}>

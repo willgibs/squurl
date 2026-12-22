@@ -9,12 +9,13 @@
 //   useSelection, useItemActions, useTrash, useFileCommands    what is selected, what is done to it
 //   useIntake, useDragOut    saves coming in from outside, and dragged from the grid
 //   useShellKeys      the window's keys
+//   useShelfFlight    the pictures' way between a shelf and its collection's page
 //
 // A new mode is a row in MODES (views.ts) and its page here. A page that takes the whole window is
 // drawn over the rest while useWholeWindow keeps what is behind it still, and has its keys asked
 // for first in useShellKeys. Another way of showing one save at a time opens the stage on its own
 // `Way` (useStage.ts), and what stands around the save is the StageLayer's children.
-import type { Collection, Item, ItemID, ItemKind, RGB24 } from "@squurl/api/types";
+import type { Collection, CollectionID, Item, ItemID, ItemKind, RGB24 } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
 import type { Condition, LibraryStoreOptions } from "@squurl/data";
 import { closeMenus, createToastManager, type SettingsPage, ToastProvider } from "@squurl/ui";
@@ -71,6 +72,7 @@ import { SettingsPart } from "./SettingsPart.tsx";
 import { ShellToolbar } from "./ShellToolbar.tsx";
 import { StageLayer } from "./StageLayer.tsx";
 import { ErrorState } from "./States.tsx";
+import { useShelfFlight } from "./shelfFlight.ts";
 import { showItemView } from "./show-item.ts";
 import { useArrivalNotices } from "./useArrivalNotices.ts";
 import { useDragOut } from "./useDragOut.ts";
@@ -225,8 +227,25 @@ export function Shell({
     like: at.like,
     files: files.files,
   });
-  const showMode = useCallback((to: Mode) => go({ mode: to }), [go]);
+  const flight = useShelfFlight(area, grid);
+  const showMode = useCallback(
+    (to: Mode) => {
+      if (to === "collections") flight.close();
+      go({ mode: to });
+    },
+    [flight, go],
+  );
   const showView = useCallback((to: ViewId) => go({ view: to }), [go]);
+  // A shelf opens at the picture that was pressed, and the keyboard goes on from there.
+  const openShelf = useCallback(
+    (id: CollectionID, item?: ItemID) => {
+      // Asked for first, so the grid stands where it opens before the flight measures it.
+      requestAnimationFrame(() => (item ? grid.current?.startAt(item) : grid.current?.focus()));
+      flight.open(id);
+      showView(collectionView(id));
+    },
+    [flight, showView],
+  );
   const showCollections = useCallback(() => go({ mode: "collections" }), [go]);
   const inTrash = mode === "library" && view === "trash";
   const openId = collectionOf(view);
@@ -551,6 +570,7 @@ export function Shell({
     selection,
     fileCommands,
     closed,
+    showMode,
     newCollection: startCreate,
     searchLibrary,
     undoLatest: undo.undoLatest,
@@ -706,7 +726,7 @@ export function Shell({
           receiving={intake.dragging !== null && !samples.session}
           marks={changed.marks}
           pictureOf={pictureOf}
-          onOpen={(id) => showView(collectionView(id))}
+          onOpen={openShelf}
         />
       ),
   };

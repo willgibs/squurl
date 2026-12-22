@@ -13,8 +13,12 @@ const RECORD_RETRY_MS = 1000;
 
 export class Shelves {
   readonly store: ShelfStore;
-  /** Where the page and each shelf stand, in px scrolled. */
-  readonly place = { top: 0, lefts: new Map<CollectionID, number>() };
+  /** Where the page and each shelf stand, in px scrolled, and the shelf last opened. */
+  readonly place = {
+    top: 0,
+    lefts: new Map<CollectionID, number>(),
+    opened: null as CollectionID | null,
+  };
   /** Addresses whose picture has been drawn once: they show again without fading in. */
   private readonly drawn = new Set<string>();
   /** The last record of each item, shown while a changed one is read again. */

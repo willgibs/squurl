@@ -4,7 +4,7 @@
 //
 // Every shelf's place is worked out, never measured (shelfLayout.ts), and only the shelves in
 // view have elements and are read from the core.
-import type { Collection, CollectionID, Item } from "@squurl/api/types";
+import type { Collection, CollectionID, Item, ItemID } from "@squurl/api/types";
 import {
   applyReorder,
   type CollectionMark,
@@ -68,8 +68,8 @@ export interface CollectionsViewProps {
   marks: ReadonlyMap<CollectionID, CollectionMark>;
   /** An item's picture for a card of a size. */
   pictureOf(item: Item, size: CardSize): string | undefined;
-  /** Opens a collection's own page. */
-  onOpen(id: CollectionID): void;
+  /** Opens a collection's own page, at the item that was pressed. */
+  onOpen(id: CollectionID, item?: ItemID): void;
 }
 
 export function CollectionsView(p: CollectionsViewProps): ReactElement {
@@ -242,7 +242,7 @@ function ShelvesPage(p: CollectionsViewProps & { shelves: Shelves }): ReactEleme
   // ------------------------------------------------------------------ focus
 
   // The shelf that holds the page's one Tab stop (roving), and whether to move focus to it.
-  const [activeId, setActiveId] = useState<CollectionID | null>(null);
+  const [activeId, setActiveId] = useState<CollectionID | null>(shelves.place.opened);
   const focusWanted = useRef(false);
   const [renaming, setRenaming] = useState<CollectionID | null>(null);
   const [menu, setMenu] = useState<MenuState | null>(null);
@@ -419,8 +419,10 @@ function ShelvesPage(p: CollectionsViewProps & { shelves: Shelves }): ReactEleme
   // ------------------------------------------------------------------ render
 
   const live: ShelfActions = {
-    onOpen: (c) => {
-      if (!suppressClick.current) onOpen(c.id);
+    onOpen: (c, item) => {
+      if (suppressClick.current) return;
+      shelves.place.opened = c.id;
+      onOpen(c.id, item);
     },
     onFocus: (c) => setActiveId(c.id),
     onPointerDown,
@@ -438,7 +440,7 @@ function ShelvesPage(p: CollectionsViewProps & { shelves: Shelves }): ReactEleme
   const latest = useRef(live);
   latest.current = live;
   const [actions] = useState<ShelfActions>(() => ({
-    onOpen: (c) => latest.current.onOpen(c),
+    onOpen: (c, item) => latest.current.onOpen(c, item),
     onFocus: (c) => latest.current.onFocus(c),
     onPointerDown: (e, c) => latest.current.onPointerDown(e, c),
     onRenamed: (c, name, left) => latest.current.onRenamed(c, name, left),
@@ -535,7 +537,7 @@ function ShelvesPage(p: CollectionsViewProps & { shelves: Shelves }): ReactEleme
             canMove={sort === "custom"}
             {...siblingPlace(base, menu.collection.id)}
             finalFocus={() => linkOf(menu.collection.id)}
-            onOpen={() => onOpen(menu.collection.id)}
+            onOpen={() => actions.onOpen(menu.collection)}
             onRename={() => setRenaming(menu.collection.id)}
             onColor={() => setColorFor(menu.collection)}
             onResetCover={() => void ctl.setCover(menu.collection, null)}
