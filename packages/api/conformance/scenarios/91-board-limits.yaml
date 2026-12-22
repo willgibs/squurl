@@ -1,0 +1,52 @@
+name: board-limits
+description: >-
+  A board holds 5,000 things, and one boards.applyOps takes as many operations; one more thing is
+  refused and changes nothing. Coordinates, sides and words have their limits too.
+covers: [boards.create, boards.applyOps, boards.addItems, boards.get]
+steps:
+  - call: boards.create
+    params: { name: Very Large }
+    save: { board: result.board.id }
+  - call: boards.applyOps
+    params:
+      id: "${board}"
+      ops:
+        $repeat: 5001
+        each: { op: add, node: { x: "${i}", y: 0, w: 10, h: 10, color: { color: "#808080" } } }
+    expect: { error: { code: INVALID, issues: [{ path: $.params.ops }] } }
+  - call: boards.applyOps
+    params:
+      id: "${board}"
+      ops:
+        $repeat: 5000
+        each: { op: add, node: { x: "${i}", y: 0, w: 10, h: 10, color: { color: "#808080" } } }
+    expect: { result: { board: { nodeCount: 5000 }, nodes: { $len: 5000 } } }
+    save: { first: result.nodes.0.id, rev: result.board.rev }
+  - call: boards.applyOps
+    params:
+      id: "${board}"
+      ops:
+        - { op: set, id: "${first}", set: { x: 77 } }
+        - { op: add, node: { x: 0, y: 0, w: 10, h: 10, color: { color: "#808080" } } }
+    expect: { error: { code: CONFLICT, details: { reason: board_full, op: 1, limit: 5000 } } }
+  - call: items.add
+    params: { inputs: [{ kind: note, text: one too many }] }
+    save: { item: result.outcomes.0.id }
+  - call: boards.addItems
+    params: { id: "${board}", itemIds: ["${item}"] }
+    expect: { error: { code: CONFLICT, details: { reason: board_full, limit: 5000 } } }
+  - call: boards.applyOps
+    note: room made earlier in the same command counts
+    params:
+      id: "${board}"
+      ops:
+        - { op: remove, id: "${first}" }
+        - { op: add, node: { x: 1000000, y: -1000000, w: 1000000, h: 1, text: { text: far } } }
+    expect: { result: { previousRev: "${rev}", board: { nodeCount: 5000 } } }
+    save: { far: result.nodes.0.id }
+  - call: boards.applyOps
+    params: { id: "${board}", ops: [{ op: set, id: "${far}", set: { x: 1000000.5 } }] }
+    expect: { error: { code: INVALID, issues: [{ path: "$.params.ops[0].set.x" }] } }
+  - call: boards.applyOps
+    params: { id: "${board}", ops: [{ op: set, id: "${far}", set: { h: -1 } }] }
+    expect: { error: { code: INVALID, issues: [{ path: "$.params.ops[0].set.h" }] } }

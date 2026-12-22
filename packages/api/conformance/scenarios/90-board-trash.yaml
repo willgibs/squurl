@@ -1,0 +1,150 @@
+name: board-trash
+description: >-
+  A board goes to the Trash and comes back; there it can be read but not changed. Only the app
+  deletes one forever, its items stay, and after thirty days the core does it itself.
+covers:
+  [
+    boards.create,
+    boards.trash,
+    boards.restore,
+    boards.deleteForever,
+    boards.list,
+    boards.get,
+    boards.applyOps,
+    boards.update,
+    history.list,
+    history.undo,
+  ]
+clients:
+  agent: { kind: agent, name: Helper, scopes: [read, add, organize, canvas] }
+steps:
+  - call: items.add
+    params: { inputs: [{ kind: note, text: on boards }] }
+    save: { item: result.outcomes.0.id }
+  - call: boards.create
+    params: { name: One, itemIds: ["${item}"] }
+    save:
+      {
+        one: result.board.id,
+        node: result.nodes.0.id,
+        create: result.activityId,
+        at: result.board.updatedAt,
+      }
+  - call: boards.create
+    params: { name: Two }
+    save: { two: result.board.id }
+  - call: boards.create
+    params: { name: Three }
+    save: { three: result.board.id }
+  - call: boards.trash
+    as: agent
+    params: { ids: ["${one}", brd_01JD3R5V8Q2W6Y9Z0A1B2C3D4E] }
+    expect:
+      result:
+        changed: 1
+        unchanged: []
+        missing: [brd_01JD3R5V8Q2W6Y9Z0A1B2C3D4E]
+        activityId: { $type: string }
+    save: { trash: result.activityId }
+  - call: boards.list
+    expect: { result: { boards: [{ id: "${three}" }, { id: "${two}" }] } }
+  - call: boards.list
+    params: { trashed: true }
+    expect:
+      result:
+        boards:
+          - id: "${one}"
+            trashedAt: { $type: string }
+            trashedBy: { clientName: Helper, clientKind: agent }
+            updatedAt: "${at}"
+  - call: boards.get
+    params: { id: "${one}" }
+    expect: { result: { nodes: [{ id: "${node}" }] } }
+  - call: boards.applyOps
+    note: what is in the Trash is not changed where nobody looks
+    params: { id: "${one}", ops: [{ op: set, id: "${node}", set: { x: 1 } }] }
+    expect: { error: { code: CONFLICT, details: { reason: in_trash, id: "${one}" } } }
+  - call: boards.update
+    params: { id: "${one}", name: Other }
+    expect: { error: { code: CONFLICT, details: { reason: in_trash } } }
+  - call: history.undo
+    params: { target: { kind: activity, id: "${trash}" } }
+  - call: boards.trash
+    params: { ids: ["${one}", "${two}"] }
+    expect: { result: { changed: 2 } }
+  - call: boards.trash
+    params: { ids: ["${one}"] }
+    expect: { result: { changed: 0, unchanged: ["${one}"], activityId: null } }
+  - call: boards.restore
+    params: { ids: ["${one}", "${three}"] }
+    expect: { result: { changed: 1, unchanged: ["${three}"] } }
+  - call: boards.get
+    params: { id: "${one}" }
+    expect:
+      {
+        result:
+          {
+            board:
+              { trashedAt: { $absent: true }, trashedBy: { $absent: true }, updatedAt: "${at}" },
+          },
+      }
+  - call: boards.trash
+    params: { ids: ["${one}"] }
+  - call: boards.deleteForever
+    as: agent
+    params: { ids: ["${one}"] }
+    expect: { error: { code: SCOPE_DENIED, details: { scope: destroy } } }
+  - call: boards.deleteForever
+    params: { ids: ["${one}", "${three}", brd_01JD3R5V8Q2W6Y9Z0A1B2C3D4E] }
+    expect:
+      result:
+        deleted: 1
+        notInTrash: ["${three}"]
+        missing: [brd_01JD3R5V8Q2W6Y9Z0A1B2C3D4E]
+        activityId: { $type: string }
+    save: { deletion: result.activityId }
+  - call: boards.get
+    params: { id: "${one}" }
+    expect: { error: { code: NOT_FOUND } }
+  - call: items.get
+    note: the item on it is the library's
+    params: { ids: ["${item}"] }
+    expect: { result: { items: [{ id: "${item}" }] } }
+  - call: history.list
+    params: { limit: 50 }
+    expect:
+      result:
+        activities:
+          $contains:
+            id: "${deletion}"
+            command: boards.deleteForever
+            summary: Deleted 1 board forever
+            deletedBoards: 1
+            deleted: { $absent: true }
+            cannotUndo: deleted_forever
+  - call: history.undo
+    params: { target: { kind: activity, id: "${deletion}" } }
+    expect: { error: { code: CONFLICT, details: { reason: deleted_forever } } }
+  - call: history.undo
+    params: { target: { kind: activity, id: "${create}" } }
+    expect: { error: { code: CONFLICT, details: { reason: needs_deleted_board } } }
+  - advanceDays: 29
+  - call: boards.list
+    params: { trashed: true }
+    expect: { result: { boards: [{ id: "${two}" }] } }
+  - advanceDays: 1.1
+  - call: boards.list
+    note: thirty days in the Trash
+    params: { trashed: true }
+    expect: { result: { boards: [] } }
+  - call: history.list
+    params: { limit: 1 }
+    expect:
+      result:
+        activities:
+          - command: trash.expire
+            summary: Deleted 1 board that was in the Trash for 30 days
+            deletedBoards: 1
+            cannotUndo: deleted_forever
+  - call: boards.list
+    expect: { result: { boards: [{ id: "${three}" }] } }

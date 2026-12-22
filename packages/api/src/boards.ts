@@ -37,10 +37,16 @@ const Coordinate = z.number().min(-BOARD_COORD_MAX).max(BOARD_COORD_MAX);
 const Side = z.number().min(0).max(BOARD_COORD_MAX);
 const Gap = z.number().min(0).max(400);
 
-export const BoardBox = named(
-  "BoardBox",
-  z.object({ x: Coordinate, y: Coordinate, w: Side, h: Side }),
-  { description: "A box on a board, in the board's own pixels; y grows downward." },
+/** From the furthest left a thing can start to the furthest right one can end. */
+const Extent = z
+  .number()
+  .min(0)
+  .max(BOARD_COORD_MAX * 3);
+
+export const BoardBounds = named(
+  "BoardBounds",
+  z.object({ x: Coordinate, y: Coordinate, w: Extent, h: Extent }),
+  { description: "The smallest box around everything on a board, in the board's own pixels." },
 );
 
 export const BoardPoint = named("BoardPoint", z.object({ x: Coordinate, y: Coordinate }));
@@ -328,8 +334,8 @@ export const Board = named(
     name: BoardName,
     /** Things on it, frames and what they hold each counted. */
     nodeCount: z.int().nonnegative().max(BOARD_NODES_MAX),
-    /** The smallest box around every thing's box. Absent on an empty board. */
-    bounds: BoardBox.optional(),
+    /** Around every thing's box (an arrow may bow out of its own). Absent on an empty board. */
+    bounds: BoardBounds.optional(),
     /**
      * What its cover is drawn from: its largest things, in paint order, long words cut at 500
      * characters. Only in boards.list, and only for the app.

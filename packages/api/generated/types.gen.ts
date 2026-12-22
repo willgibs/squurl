@@ -167,7 +167,7 @@ export interface Board {
   id: BoardID;
   name: string;
   nodeCount: number;
-  bounds?: BoardBox | undefined;
+  bounds?: BoardBounds | undefined;
   preview?: BoardNode[] | undefined;
   createdAt: Timestamp;
   updatedAt: Timestamp;
@@ -194,8 +194,8 @@ export interface BoardArrowPatch {
 export type BoardBackground = "light" | "dark" | "none";
 export const BoardBackgroundValues = ["light", "dark", "none"] as const;
 
-/** A box on a board, in the board's own pixels; y grows downward. */
-export interface BoardBox {
+/** The smallest box around everything on a board, in the board's own pixels. */
+export interface BoardBounds {
   x: number;
   y: number;
   w: number;

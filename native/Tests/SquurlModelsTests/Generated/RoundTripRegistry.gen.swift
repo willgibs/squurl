@@ -18,7 +18,7 @@ func withAPIType<R>(named name: String, _ body: (any APIPayload.Type) throws -> 
     case "Board": return try body(API.Board.self)
     case "BoardArrowInput": return try body(API.BoardArrowInput.self)
     case "BoardArrowPatch": return try body(API.BoardArrowPatch.self)
-    case "BoardBox": return try body(API.BoardBox.self)
+    case "BoardBounds": return try body(API.BoardBounds.self)
     case "BoardChangeResult": return try body(API.BoardChangeResult.self)
     case "BoardColorPatch": return try body(API.BoardColorPatch.self)
     case "BoardCrop": return try body(API.BoardCrop.self)

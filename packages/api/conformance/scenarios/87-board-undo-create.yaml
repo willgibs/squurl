@@ -1,0 +1,91 @@
+name: board-undo-create
+description: >-
+  Undoing the making of a board takes the board away with what is on it, in one step that can be
+  undone; what another client put there stops it, unless forced.
+covers: [boards.create, boards.applyOps, boards.get, boards.update, boards.list, history.undo]
+clients:
+  agent: { kind: agent, scopes: [read, organize, canvas] }
+steps:
+  - call: items.add
+    params: { inputs: [{ kind: note, text: one }, { kind: note, text: two }] }
+    save: { a: result.outcomes.0.id, b: result.outcomes.1.id }
+  - call: boards.create
+    batch: bat_01JD3R5V8Q2W6Y9Z0A1B2C3D7B
+    params: { itemIds: ["${a}", "${b}"] }
+    save: { board: result.board.id, create: result.activityId }
+  - call: boards.update
+    batch: bat_01JD3R5V8Q2W6Y9Z0A1B2C3D7B
+    params: { id: "${board}", name: Vessels }
+  - call: history.undo
+    note: the board was named since, so the making alone cannot be undone
+    params: { target: { kind: activity, id: "${create}" } }
+    expect: { error: { code: CONFLICT, details: { reason: changed_since } } }
+  - call: history.undo
+    note: both in one batch can
+    batch: bat_01JD3R5V8Q2W6Y9Z0A1B2C3D7C
+    params: { target: { kind: batch, id: bat_01JD3R5V8Q2W6Y9Z0A1B2C3D7B } }
+    expect: { result: { undone: { $len: 2 }, activityIds: { $len: 2 } } }
+  - call: boards.get
+    params: { id: "${board}" }
+    expect: { error: { code: NOT_FOUND } }
+  - call: items.get
+    note: the items were never the board's
+    params: { ids: ["${a}", "${b}"] }
+    expect: { result: { items: { $len: 2 }, missing: [] } }
+  - call: history.undo
+    note: the redo of a batch is the undo of the batch its undo had
+    params: { target: { kind: batch, id: bat_01JD3R5V8Q2W6Y9Z0A1B2C3D7C } }
+  - call: boards.get
+    params: { id: "${board}" }
+    expect: { result: { board: { name: Vessels, nodeCount: 2 } } }
+  - call: boards.create
+    as: agent
+    batch: bat_01JD3R5V8Q2W6Y9Z0A1B2C3D7D
+    params: { name: Green Room, itemIds: ["${a}"] }
+    save: { green: result.board.id }
+  - call: boards.applyOps
+    as: agent
+    batch: bat_01JD3R5V8Q2W6Y9Z0A1B2C3D7D
+    params:
+      id: "${green}"
+      ops: [{ op: add, node: { x: 0, y: -80, w: 420, h: 50, text: { text: Green Room, size: l } } }]
+  - call: boards.applyOps
+    note: the person adds a color to the agent's board
+    params:
+      id: "${green}"
+      ops:
+        [
+          {
+            op: add,
+            node:
+              {
+                id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4C,
+                x: 0,
+                y: 400,
+                w: 74,
+                h: 102,
+                color: { color: "#142810" },
+              },
+          },
+        ]
+  - call: history.undo
+    note: all the agent did, in one step, would take the person's color too
+    params: { target: { kind: batch, id: bat_01JD3R5V8Q2W6Y9Z0A1B2C3D7D } }
+    expect: { error: { code: CONFLICT, details: { reason: depends_on_later } } }
+  - call: boards.get
+    params: { id: "${green}" }
+    expect: { result: { board: { nodeCount: 3 } } }
+  - call: history.undo
+    batch: bat_01JD3R5V8Q2W6Y9Z0A1B2C3D7E
+    params: { target: { kind: batch, id: bat_01JD3R5V8Q2W6Y9Z0A1B2C3D7D }, force: true }
+  - call: boards.list
+    expect: { result: { boards: [{ id: "${board}" }] } }
+  - call: history.undo
+    params: { target: { kind: batch, id: bat_01JD3R5V8Q2W6Y9Z0A1B2C3D7E } }
+  - call: boards.get
+    note: even the forced part comes back
+    params: { id: "${green}" }
+    expect:
+      result:
+        board: { nodeCount: 3 }
+        nodes: { $contains: { id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4C } }

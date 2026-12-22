@@ -1,0 +1,90 @@
+name: board-op-refusals
+description: >-
+  What boards.applyOps refuses, and how it says which op and which field: a thing needs exactly one
+  kind, a size, a crop inside its picture; a set names something, of the thing's own kind; ids must
+  exist, or for an add must not.
+covers: [boards.create, boards.applyOps]
+steps:
+  - call: items.add
+    params: { inputs: [{ kind: note, text: x }] }
+    save: { item: result.outcomes.0.id }
+  - call: boards.create
+    params: { name: Refusals, itemIds: ["${item}"] }
+    save: { board: result.board.id, node: result.nodes.0.id }
+  - call: boards.applyOps
+    note: a kind this core does not know is ignored like any unknown key, so nothing is left to add
+    params:
+      {
+        id: "${board}",
+        ops: [{ op: add, node: { x: 0, y: 0, w: 9, h: 9, sticker: { shape: star } } }],
+      }
+    expect: { error: { code: INVALID, issues: [{ path: "$.params.ops[0].node" }] } }
+  - call: boards.applyOps
+    params:
+      id: "${board}"
+      ops:
+        - { op: remove, id: "${node}" }
+        - { op: add, node: { x: 0, y: 0, w: 9, h: 9, frame: {}, color: { color: "#ffffff" } } }
+    expect: { error: { code: INVALID, issues: [{ path: "$.params.ops[1].node" }] } }
+  - call: boards.applyOps
+    note: only an item may leave out a side
+    params: { id: "${board}", ops: [{ op: add, node: { x: 0, y: 0, w: 9, text: { text: a } } }] }
+    expect: { error: { code: INVALID, issues: [{ path: "$.params.ops[0].node.h" }] } }
+  - call: boards.applyOps
+    note: only an arrow may have a side under 1
+    params: { id: "${board}", ops: [{ op: add, node: { x: 0, y: 0, w: 0.5, h: 9, frame: {} } }] }
+    expect: { error: { code: INVALID, issues: [{ path: "$.params.ops[0].node.w" }] } }
+  - call: boards.applyOps
+    params: { id: "${board}", ops: [{ op: set, id: "${node}", set: { h: 0 } }] }
+    expect: { error: { code: INVALID, issues: [{ path: "$.params.ops[0].set.h" }] } }
+  - call: boards.applyOps
+    params:
+      id: "${board}"
+      ops: [{ op: set, id: "${node}", set: { item: { crop: { x: 0.5, y: 0, w: 0.6, h: 1 } } } }]
+    expect: { error: { code: INVALID, issues: [{ path: "$.params.ops[0].set.item.crop" }] } }
+  - call: boards.applyOps
+    note: a set with nothing in it is a mistake, or a newer client's field this core does not know
+    params: { id: "${board}", ops: [{ op: set, id: "${node}", set: { opacity: 0.5 } }] }
+    expect: { error: { code: INVALID, issues: [{ path: "$.params.ops[0].set" }] } }
+  - call: boards.applyOps
+    note: an item has no words to change
+    params: { id: "${board}", ops: [{ op: set, id: "${node}", set: { text: { text: a } } }] }
+    expect: { error: { code: INVALID, issues: [{ path: "$.params.ops[0].set.text" }] } }
+  - call: boards.applyOps
+    note: words are never empty; remove the thing instead
+    params:
+      { id: "${board}", ops: [{ op: add, node: { x: 0, y: 0, w: 9, h: 9, text: { text: "" } } }] }
+    expect: { error: { code: INVALID } }
+  - call: boards.applyOps
+    params: { id: "${board}", ops: [{ op: rotate, id: "${node}" }] }
+    expect: { error: { code: INVALID } }
+  - call: boards.applyOps
+    params: { id: "${board}", ops: [] }
+    expect: { error: { code: INVALID } }
+  - call: boards.applyOps
+    note: as after an answer that never came, when the same add is sent again
+    params:
+      id: "${board}"
+      ops:
+        - { op: set, id: "${node}", set: { x: 5 } }
+        - { op: add, node: { id: "${node}", x: 0, y: 0, w: 9, h: 9, frame: {} } }
+    expect: { error: { code: CONFLICT, details: { reason: node_exists, op: 1, id: "${node}" } } }
+  - call: boards.applyOps
+    params:
+      id: "${board}"
+      ops: [{ op: add, node: { x: 0, y: 0, item: { itemId: itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4E } } }]
+    expect: { error: { code: NOT_FOUND, details: { op: 0, id: itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4E } } }
+  - call: boards.create
+    params: { name: Another }
+    save: { other: result.board.id }
+  - call: boards.applyOps
+    note: a thing on another board is not on this one
+    params: { id: "${other}", ops: [{ op: set, id: "${node}", set: { x: 1 } }] }
+    expect: { error: { code: NOT_FOUND, details: { op: 0, id: "${node}" } } }
+  - call: boards.applyOps
+    params: { id: brd_01JD3R5V8Q2W6Y9Z0A1B2C3D4E, ops: [{ op: remove, id: "${node}" }] }
+    expect: { error: { code: NOT_FOUND, details: { id: brd_01JD3R5V8Q2W6Y9Z0A1B2C3D4E } } }
+  - call: boards.get
+    note: after all of that the board is as it was made
+    params: { id: "${board}" }
+    expect: { result: { nodes: [{ id: "${node}", x: 0, y: 0, w: 400, h: 300 }] } }

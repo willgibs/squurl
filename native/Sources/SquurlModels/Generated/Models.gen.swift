@@ -893,7 +893,7 @@ extension API {
         public var id: BoardID
         public var name: String
         public var nodeCount: Int
-        public var bounds: BoardBox?
+        public var bounds: BoardBounds?
         public var preview: [BoardNode]?
         public var createdAt: Date
         public var updatedAt: Date
@@ -901,7 +901,7 @@ extension API {
         public var trashedBy: ClientStamp?
         public var rev: Int
 
-        public init(id: BoardID, name: String, nodeCount: Int, bounds: BoardBox? = nil, preview: [BoardNode]? = nil, createdAt: Date, updatedAt: Date, trashedAt: Date? = nil, trashedBy: ClientStamp? = nil, rev: Int) {
+        public init(id: BoardID, name: String, nodeCount: Int, bounds: BoardBounds? = nil, preview: [BoardNode]? = nil, createdAt: Date, updatedAt: Date, trashedAt: Date? = nil, trashedBy: ClientStamp? = nil, rev: Int) {
             self.id = id
             self.name = name
             self.nodeCount = nodeCount
@@ -932,7 +932,7 @@ extension API {
             self.id = try c.decode(BoardID.self, forKey: .id)
             self.name = try c.decode(String.self, forKey: .name)
             self.nodeCount = try c.decode(Int.self, forKey: .nodeCount)
-            self.bounds = try c.decodeAbsentOrValue(BoardBox.self, forKey: .bounds)
+            self.bounds = try c.decodeAbsentOrValue(BoardBounds.self, forKey: .bounds)
             self.preview = try c.decodeAbsentOrValue([BoardNode].self, forKey: .preview)
             self.createdAt = try c.decode(Date.self, forKey: .createdAt)
             self.updatedAt = try c.decode(Date.self, forKey: .updatedAt)
@@ -1053,8 +1053,8 @@ extension API {
         case none = "none"
     }
 
-    /// A box on a board, in the board's own pixels; y grows downward.
-    public struct BoardBox: APIPayload {
+    /// The smallest box around everything on a board, in the board's own pixels.
+    public struct BoardBounds: APIPayload {
         public var x: Double
         public var y: Double
         public var w: Double
@@ -1070,8 +1070,8 @@ extension API {
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
             APICheck.number(Double(self.x), at: path + ".x", min: -1000000, max: 1000000, into: &issues)
             APICheck.number(Double(self.y), at: path + ".y", min: -1000000, max: 1000000, into: &issues)
-            APICheck.number(Double(self.w), at: path + ".w", min: 0, max: 1000000, into: &issues)
-            APICheck.number(Double(self.h), at: path + ".h", min: 0, max: 1000000, into: &issues)
+            APICheck.number(Double(self.w), at: path + ".w", min: 0, max: 3000000, into: &issues)
+            APICheck.number(Double(self.h), at: path + ".h", min: 0, max: 3000000, into: &issues)
         }
     }
 

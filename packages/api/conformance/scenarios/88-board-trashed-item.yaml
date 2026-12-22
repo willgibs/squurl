@@ -1,0 +1,67 @@
+name: board-trashed-item
+description: >-
+  An item in the Trash keeps its places on boards, and boards.get says when it was trashed; the
+  board itself did not change. When the item's record goes another way, by undoing its add, the
+  place stays empty, and the redo fills it.
+covers: [boards.create, boards.get, boards.list, boards.addItems, boards.applyOps, history.undo]
+steps:
+  - call: items.add
+    params: { inputs: [{ kind: note, text: vase }, { kind: note, text: bowl }] }
+    save: { vase: result.outcomes.0.id, bowl: result.outcomes.1.id }
+  - call: boards.create
+    params: { name: Vessels, itemIds: ["${vase}", "${bowl}"] }
+    save: { board: result.board.id, rev: result.board.rev, place: result.nodes.0.id }
+  - call: items.trash
+    params: { ids: ["${vase}"] }
+  - call: boards.get
+    params: { id: "${board}" }
+    expect:
+      result:
+        board: { rev: "${rev}", nodeCount: 2 }
+        nodes: [{ id: "${place}", item: { itemId: "${vase}" } }, { item: { itemId: "${bowl}" } }]
+        items:
+          - { id: "${vase}", trashedAt: { $type: string } }
+          - { id: "${bowl}", trashedAt: { $absent: true } }
+  - call: boards.applyOps
+    note: a place whose item is in the Trash moves like any other
+    params: { id: "${board}", ops: [{ op: set, id: "${place}", set: { y: 50 } }] }
+    expect: { result: { items: [{ id: "${vase}", trashedAt: { $type: string } }] } }
+  - call: boards.list
+    note: and the board still holds it
+    params: { itemIds: ["${vase}"] }
+    expect: { result: { boards: [{ id: "${board}" }] } }
+  - call: items.restore
+    params: { ids: ["${vase}"] }
+  - call: boards.get
+    params: { id: "${board}" }
+    expect:
+      result: { items: [{ id: "${vase}", trashedAt: { $absent: true } }, { id: "${bowl}" }] }
+  - call: items.add
+    note: dropped on the board from outside, so it is saved to the library first
+    params: { inputs: [{ kind: note, text: dropped }] }
+    save: { dropped: result.outcomes.0.id, add: result.activityId }
+  - call: boards.addItems
+    params: { id: "${board}", itemIds: ["${dropped}"] }
+    save: { put: result.nodes.0.id }
+  - call: history.undo
+    note: only the add is undone
+    params: { target: { kind: activity, id: "${add}" } }
+    save: { undo: result.activityIds.0 }
+  - call: boards.get
+    note: the place stays, empty
+    params: { id: "${board}" }
+    expect:
+      result:
+        board: { nodeCount: 3 }
+        nodes: { $contains: { id: "${put}", w: 400, h: 300, item: { $eq: {} } } }
+        items: { $len: 2 }
+  - call: history.undo
+    params: { target: { kind: activity, id: "${undo}" } }
+  - call: boards.get
+    params: { id: "${board}" }
+    expect:
+      result:
+        {
+          nodes: { $contains: { id: "${put}", item: { itemId: "${dropped}" } } },
+          items: { $len: 3 },
+        }

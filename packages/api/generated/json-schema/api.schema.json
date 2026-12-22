@@ -594,7 +594,7 @@
     "Board": {
       "properties": {
         "bounds": {
-          "$ref": "#/$defs/BoardBox"
+          "$ref": "#/$defs/BoardBounds"
         },
         "createdAt": {
           "$ref": "#/$defs/Timestamp"
@@ -690,16 +690,16 @@
       ],
       "type": "string"
     },
-    "BoardBox": {
-      "description": "A box on a board, in the board's own pixels; y grows downward.",
+    "BoardBounds": {
+      "description": "The smallest box around everything on a board, in the board's own pixels.",
       "properties": {
         "h": {
-          "maximum": 1000000,
+          "maximum": 3000000,
           "minimum": 0,
           "type": "number"
         },
         "w": {
-          "maximum": 1000000,
+          "maximum": 3000000,
           "minimum": 0,
           "type": "number"
         },
