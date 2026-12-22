@@ -123,7 +123,9 @@ let package = Package(
         // The bench's library maker and report (`just bench`); never linked into the app.
         .target(
             name: "SquurlBench",
-            dependencies: ["SquurlIngest", "SquurlIntelligence", "SquurlModels", "SquurlStore"]),
+            dependencies: [
+                "SquurlCore", "SquurlIngest", "SquurlIntelligence", "SquurlModels", "SquurlStore",
+            ]),
         .testTarget(name: "SquurlBenchTests", dependencies: ["SquurlBench"]),
         .executableTarget(name: "squurl-bench", dependencies: ["SquurlBench"]),
         .executableTarget(
