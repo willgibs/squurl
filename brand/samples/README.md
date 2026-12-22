@@ -29,11 +29,11 @@ The command stops, and changes nothing, when a record, a picture or a line is mi
 ## What the command does
 
 1. Leaves out what `picks.ts` says.
-2. Makes two files of each picture in `apps/site/src/static/samples/`: `grid/`, 640 pixels wide, for a card on a Retina screen, and `full/` for the opened picture. That one is the set's own file when it is under 400 KB, and else drawn again to fit 2,400 by 1,800.
+2. Makes three files of each picture in `apps/site/src/static/samples/`: `grid/`, 640 pixels wide, for a card on a Retina screen; `small/`, 320 wide, for the site's home page; and `full/` for the opened picture. That one is the set's own file when it is under 400 KB, and else drawn again to fit 2,400 by 1,800.
 3. Has the Mac's own core read every picture, on a scratch library: its colors, its words, what it shows, and how far apart each two look. Search and More Like This in the sample library then answer as they would in the app.
 4. Writes `manifest.json` here, the record of all that. Never edit it.
-5. Writes what the product reads (`scripts/samples.ts`): the library with its collections, boards and distances, the home page's pictures, and the samples block of `brand/PROVENANCE.md`.
-6. Builds the site and takes the hero's stills and the README's pictures from the live demo.
+5. Writes what the product reads (`scripts/samples.ts`): the library with its collections, boards and distances, the home page's choices, and the samples block of `brand/PROVENANCE.md`.
+6. Builds the site and takes its stills and the README's pictures from the live demo. The home page asks the app's own core for every answer, count and name it shows. If the set no longer gives it enough (a color or a word that finds too little, a shelf that is gone, a board without its picture), the build stops and says which choice in `picks.ts` to look at.
 
 ## Arranging it
 

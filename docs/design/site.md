@@ -1,52 +1,65 @@
 # The site's design
 
-squurl.com is one long page and a few short ones. It uses the app's own tokens and shows the app's own interface, live, instead of pictures of it. The values are in `apps/site/src/client/site-tokens.css`, and the code cites these sections by number ("site.md §1").
+squurl.com is one long page and a few short ones. The page says little and shows the app: running in the first screen, and in parts below it. The pictures people save carry the color, as in the app, and everything the site adds stays quiet. The values are in `apps/site/src/client/base.css` (every page), `home.css` and `pages.css`; the code cites these sections by number ("site.md §1").
 
-## 1. Page frame
+## 1. One frame
 
-- Content is at most 1,440 px wide; the ground fills the rest.
-- A chapter is a heading on the left and its content on the right. Every heading starts on the same line down the page.
-- One distance, 128 px, separates every block. On a phone it is 72. There are no lines between chapters: the space carries the rhythm.
-
-| Width | What changes |
-|---|---|
-| 1,200 and up | Margins 64, heading column 360, gap 64 |
-| 1,024 to 1,199 | Margins 48, heading column 300, gap 48 |
-| 768 to 1,023 | Margins 40. The heading sits above its content and is not pinned |
-| Under 768 | One column. A still picture stands in for the live window |
+- Everything lines up with one frame, 1,260 px wide, on a warm white ground: the bar, every panel, every line and the footer. In a narrower window the frame keeps a margin of 60 px, 48 below 1,200, 32 below 960 and 20 on a phone.
+- A section is a hairline, a heading and one wide panel. The space above and below the line is the same all the way down (92 px, 64 on a phone), so the page has one beat.
+- Things side by side share the frame in halves, thirds or quarters with 16 or 24 px between them. Nothing sits at a width of its own.
+- The bar is part of the page. Once the first screen has gone, a small one follows with the name and the one button.
 
 ## 2. Type
 
-The system font, as in the app. A headline is 64/68 and a chapter heading 40/46, both semibold; on a phone 36/40 and 30/35. Text never runs wider than its measure: 900 px for the headline, 640 for the line under it, 720 for a paragraph.
+The system font, as in the app. A page has one headline, 54/60; section headings are 34/40, the short pages' titles 38/44, small headings 18/24, text 15/22. On a phone the headline is 38/42, headings are 28/34 and text is 16/24. Text is gray under a heading in ink, and no line of it holds more than about 75 letters. No heading leaves one word alone on its last line.
 
-## 3. Surfaces
+## 3. Grounds
 
-A white page, with one soft gray for the frame around the window, the privacy panels and the closing block. The pairing panel (component recipes §15) sits on a plate of the same gray.
+- Each panel lies on a ground: satin, sand, layered paper. They are cut from our own sample pictures, softened until they are light and direction and nothing to look at.
+- A ground belongs to what is on it. Behind the search it takes on the color that was looked for, or the color of what was found.
+- What lies on a ground is a pane of the app's own glass, or a sheet with a thin edge. Shadows fall one way and are long and soft.
+- The short pages have no grounds. Their plates are one shade off the page.
 
 ## 4. Controls
 
-One ink button, Download for Mac. Everything else is quiet: links have no underline and darken on hover. The keyboard's focus ring is Ember.
+One ink button, Download for Mac. On a phone, and on any touch screen, it is Send This Page to Your Mac, because the download is of no use there. Everything else is quiet: links have no underline in the bar and the footer and darken on hover. A control that needs the script is not there without it. The keyboard's focus ring is Ember, and it is always seen.
 
-## 5. The window
+## 5. The app on the page
 
-- It is the app itself, running on a sample library in the page. Nothing in it is a picture made to look like the app.
-- The page first shows a still of the app's first frame at the same size. When the app has drawn, the still fades and nothing moves.
-- The app takes no key, click or scroll until the visitor clicks into it, and gives them back on Escape or when the pointer leaves.
-- On a phone or a touch screen the app is never loaded.
+- **The window in the first screen is the app itself**, on a sample library, in a frame of its own. The page first shows a still of its first frame at the same size, so nothing moves when the app takes its place.
+- The app takes no key, click or scroll until a person clicks into it or presses Try It Here. It gives them back on Escape with nothing open, or when the pointer leaves.
+- It is never narrower than the app allows (800 px). In less room it is shown smaller. A phone gets a still made for its size and never loads the app.
+- **The parts in the panels are drawn by the app's own components** while the site is built, with its own rules and words, over the sample library: the search, the colors, More Like This, Sort, the board, the pairing request, Activity. The page never repeats their words or copies their look, so a change in the app reaches the page with the next build. Names, counts and answers come from asking the app's own core.
+- The page draws the rest: the sheet of answers beside the search, Chrome's menu, the small shelf and board, the pointers. None of it says anything the app would not.
+- When a new sample set no longer fits what the page shows, the build stops and says which choice in `brand/samples/picks.ts` to look at.
 
-## 6. Motion
+## 6. Movement
 
-- From 1,024 px a chapter's heading stays in view while its content passes, and stops at the end of its own chapter.
-- Nothing else moves with the scroll. There is no parallax and nothing appears as you reach it.
-- With Reduce Motion on, every transition is a short fade. The headings still pin, since that is position and not animation.
+- One thing moves at a time: the panel nearest the middle of the window, while enough of it is in view. The others wait, and nothing plays out of sight.
+- A movement shows how the app works, with a person's hand: a picture is saved, filed, shelved and placed. It uses the app's own springs and timing, plays a few times and comes to rest on the finished state.
+- A press takes a panel over for good.
+- With Reduce Motion nothing moves by itself. Every panel stands in its finished state, and every control still answers.
 
-## 7. Words
+## 7. Day and night
 
-[`words.md`](words.md) covers them. They live in `apps/site/src/content`.
+Every page follows the visitor's setting; there is no switch. The night is drawn and not inverted: each ground is the same place after dark, the stills are the app's own dark appearance, and a dark window gets a thin light line so that it does not sink into its ground.
 
-## 8. Never
+## 8. What always holds
 
-- A control in the window covered by another control.
-- A heading that leaves its column, or crosses into the next chapter.
+- The page reads whole without a script: every word, every part, every picture in its place.
+- It loads nothing from elsewhere, sets no cookie, and has no inline style or script. The parts' own inline styles become classes in the build, and only the app's rules that a page uses are kept.
+- First-paint CSS stays under 20 KB, the script every page has under 5 KB, both gzipped. The home page has a script of its own, fetched after the page can be read. Pictures come at the sizes they are shown at.
+- The first screen paints within the budget in [`docs/performance.md`](../performance.md), and nothing shifts.
+- Everything is reached with the keyboard, in the order it is read. The pictures in the panels are silent to a screen reader, since the words beside them say what they show; what the search finds is told.
+- Nothing a finger has to hit is under 28 px high.
+
+## 9. Words
+
+[`words.md`](words.md) covers them. They live in `apps/site/src/content`. The site says only what the app does, and while there is no release it says that under each button that offers one.
+
+## 10. Never
+
+- A picture made to look like the app.
 - A shift when the app replaces the still.
+- Two things moving at once, or anything that has to be waited for.
 - Ember for anything but state, as in the app: focus, a selection, a switch that is on.

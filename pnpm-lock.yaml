@@ -79,15 +79,27 @@ importers:
 
   apps/site:
     dependencies:
+      '@squurl/api':
+        specifier: workspace:*
+        version: link:../../packages/api
       '@squurl/app':
         specifier: workspace:*
         version: link:../../packages/app
+      '@squurl/core-client':
+        specifier: workspace:*
+        version: link:../../packages/core-client
       '@squurl/core-mock':
         specifier: workspace:*
         version: link:../../packages/core-mock
+      '@squurl/data':
+        specifier: workspace:*
+        version: link:../../packages/data
       '@squurl/tokens':
         specifier: workspace:*
         version: link:../../packages/tokens
+      '@squurl/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
       react:
         specifier: 19.3.1
         version: 19.3.1
@@ -113,6 +125,15 @@ importers:
       '@vitejs/plugin-react':
         specifier: 6.3.0
         version: 6.3.0(vite@8.3.8(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
+      css-what:
+        specifier: 8.0.0
+        version: 8.0.0
+      linkedom:
+        specifier: 0.18.15
+        version: 0.18.15
+      postcss:
+        specifier: 8.5.32
+        version: 8.5.32
       qrcode-generator:
         specifier: 2.0.4
         version: 2.0.4

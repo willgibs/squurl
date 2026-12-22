@@ -109,7 +109,7 @@ async function ourPage(page: Page, origin: string, html: string, width: number, 
 /** The demo in its Inbox, the newest item selected; returns its sample's file and the next five. */
 async function inSquurl(page: Page, origin: string): Promise<string[]> {
   await page.setViewportSize({ width: WIDTH, height: HEIGHT });
-  await page.goto(`${origin}/demo?scheme=light`);
+  await page.goto(`${origin}/demo`);
   const ready = () =>
     document.querySelector(".sq-shell:not([data-settling])") &&
     document.querySelectorAll("[role='option']").length > 0;

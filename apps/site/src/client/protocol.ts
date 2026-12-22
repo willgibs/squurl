@@ -1,12 +1,11 @@
-// Shared by the shell (the framing page) and the demo page. Keep it free of side effects.
+// Shared by the home page and the demo page it frames. Keep it free of side effects.
 
-/** Screens that get the still and never the demo: phones, narrow windows and touch screens.
- * Keep in step with site.css (767/768 and `pointer: coarse`). */
-export const PHONE_QUERY = "(max-width: 767px), (pointer: coarse)";
+/** Screens that get the live app: a Mac's, or one like it. Keep in step with base.css
+ * (`.for-mac`), which offers the others the page for later in its place. */
+export const LIVE_QUERY = "(min-width: 768px) and (hover: hover) and (pointer: fine)";
 
-/** Room the live app needs. Below it the app's sidebar and toolbar do not fit (it has no
- * narrow-window layout yet), so the hero keeps the still in the window instead. */
-export const DEMO_ROOM_QUERY = "(min-width: 1200px)";
+/** The app's own least width. In less room it is shown smaller, never narrower. */
+export const APP_WIDTH = 800;
 
 /** Message the demo page posts to its parent once the app has drawn its library. */
 export const READY = "squurl-demo-ready";

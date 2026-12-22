@@ -2,6 +2,7 @@
 // what the folder holds). The folder is only read. In this repository it writes:
 //
 //   apps/site/src/static/samples/{grid,full}/<id>.webp   the pictures, at the sizes the app shows
+//   apps/site/src/static/samples/small/<id>.webp         and smaller, for the site's home page
 //   brand/samples/manifest.json                          what is known of each picture
 //
 // The colors, the words, the labels and how far apart the pictures look are read by the Mac's own
@@ -23,6 +24,8 @@ const PICTURES = join(ROOT, "apps/site/src/static/samples");
 
 /** A card at Medium is about 260 points wide and at most 330: this many pixels on Retina. */
 const GRID_WIDTH = 640;
+/** The home page's small panels show a picture up to 170 points wide. The Mac app has no use for it. */
+const SMALL_WIDTH = 320;
 /** A smaller picture is soft when opened. */
 const LEAST_LONG_SIDE = 1500;
 /** The opened picture is the set's own file, untouched, up to this long a side and this many bytes. */
@@ -79,15 +82,16 @@ function readSet(folder: string): { given: Given[]; made: Map<string, string>; t
 interface Encoded {
   width: number;
   height: number;
+  small: Buffer;
   grid: Buffer;
   full: Buffer;
 }
 
-/** The two files of a picture; what is drawn here is sRGB and carries no notes. */
+/** The three files of a picture; what is drawn here is sRGB and carries no notes. */
 async function encode(browser: Browser, id: string, bytes: Buffer): Promise<Encoded> {
   const page = await browser.newPage();
   const drawn = await page.evaluate(
-    async ([data, gridWidth, room]) => {
+    async ([data, smallWidth, gridWidth, room]) => {
       const blob = await (await fetch(`data:application/octet-stream;base64,${data}`)).blob();
       const { width, height } = await createImageBitmap(blob);
       const webp = async (w: number, h: number, quality: number) => {
@@ -112,9 +116,10 @@ async function encode(browser: Browser, id: string, bytes: Buffer): Promise<Enco
         redrawn: { width: w, height: h },
         full: await webp(w, h, 0.82),
         grid: await webp(gridWidth, Math.round((gridWidth * height) / width), 0.8),
+        small: await webp(smallWidth, Math.round((smallWidth * height) / width), 0.8),
       };
     },
-    [bytes.toString("base64"), GRID_WIDTH, ROOM] as const,
+    [bytes.toString("base64"), SMALL_WIDTH, GRID_WIDTH, ROOM] as const,
   );
   await page.close();
   const { own, redrawn } = drawn;
@@ -126,10 +131,13 @@ async function encode(browser: Browser, id: string, bytes: Buffer): Promise<Enco
   // Only its pixels: a file with a color profile or its maker's notes is drawn again too.
   const parts = webpParts(bytes);
   const plain = parts.length > 0 && parts.every((part) => /^(VP8.|ALPH)$/.test(part));
-  const grid = Buffer.from(drawn.grid, "base64");
+  const cards = {
+    small: Buffer.from(drawn.small, "base64"),
+    grid: Buffer.from(drawn.grid, "base64"),
+  };
   return plain && side <= COPY.side && bytes.length <= COPY.bytes
-    ? { ...own, grid, full: bytes }
-    : { ...redrawn, grid, full: Buffer.from(drawn.full, "base64") };
+    ? { ...own, ...cards, full: bytes }
+    : { ...redrawn, ...cards, full: Buffer.from(drawn.full, "base64") };
 }
 
 type Reading = Pick<Sample, "palette" | "text" | "labels" | "apart">;
@@ -223,8 +231,8 @@ const pictures = checkWords(
   tools,
 );
 
-const bytes = { grid: 0, full: 0 };
-for (const size of ["grid", "full"] as const) {
+const bytes = { small: 0, grid: 0, full: 0 };
+for (const size of ["small", "grid", "full"] as const) {
   rmSync(join(PICTURES, size), { recursive: true, force: true });
   mkdirSync(join(PICTURES, size), { recursive: true });
   chosen.forEach((p, i) => {

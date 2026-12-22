@@ -1,4 +1,4 @@
-// /download and /changes (round 19, R19-2), in both states: as built from the committed release
+// /download and /changes, in both states: as built from the committed release
 // files (before the first release, no store listing) and from the fixtures (released, listed),
 // which Playwright's second server builds (playwright.config.ts, README).
 
@@ -26,7 +26,7 @@ const LABELS = [
 
 const main = (page: Page) => page.locator("main");
 
-/** Every word of /download in reading order (decisions 1, 4 and 5), as one line. */
+/** Every word of /download in reading order, as one line. */
 function pageWords(released: boolean): string {
   const steps = [
     [
@@ -44,13 +44,13 @@ function pageWords(released: boolean): string {
   ];
   return [
     "Download Squurl",
-    "Free, for macOS 26 or later. Your library stays on your Mac.",
+    "Free, for Macs with Apple silicon and macOS 26 or later. Your library stays on your Mac.",
     released
       ? "Download for Mac Squurl 1.0 · 24 MB disk image · What’s New"
       : "Squurl is not out yet, so there is nothing to download.",
     "Opening Squurl the first time",
     "Drag Squurl to Applications first. Because Squurl is free and is not registered with Apple, macOS stops it the first time you open it. Allowing it takes three steps, once.",
-    // Inside the schematic windows only "Open Anyway" is written (decision 2), in steps 2 and 3.
+    // Inside the schematic windows only "Open Anyway" is written, in steps 2 and 3.
     ...steps.flatMap(([title, words], i) => [
       ...(i > 0 ? ["Open Anyway"] : []),
       LABELS[i],
@@ -132,11 +132,11 @@ test("before the first release: the sentence, the steps and Chrome, no button an
   await page.goto("/download");
   await expect(page.locator("h1")).toHaveText("Download Squurl");
   await expect(main(page)).toContainText(
-    "Free, for macOS 26 or later. Your library stays on your Mac.",
+    "Free, for Macs with Apple silicon and macOS 26 or later. Your library stays on your Mac.",
   );
   await expect(main(page)).toContainText("Squurl is not out yet, so there is nothing to download.");
   await expect(main(page)).not.toContainText("When it is ready");
-  await expect(main(page).locator(".button-primary, [data-share]")).toHaveCount(0);
+  await expect(main(page).locator(".ink, [data-share]")).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Prefer Terminal?" })).toHaveCount(0);
   await expect(page.locator("h3")).toHaveText(STEP_TITLES);
   for (const label of LABELS) await expect(page.getByRole("img", { name: label })).toBeVisible();
@@ -196,17 +196,18 @@ test("released: the button, its facts, Terminal with Copy, and Add to Chrome", a
   await expect(chrome).toContainText("Free · needs Squurl on this Mac");
 });
 
-test("listed in the store: every Chrome link on the home leads to the store's page", async ({
+test("the home says under both its buttons that Squurl is not out, until it is", async ({
   page,
 }) => {
+  const needs = "Free, for Macs with Apple silicon and macOS 26 or later.";
+  const live = "The app above is live, with a sample library in it.";
+  const notes = main(page).locator(".hero .note, .end .note");
+  await page.goto("/");
+  await expect(notes).toHaveText([`Not out yet. ${needs} ${live}`, `Not out yet. ${needs}`]);
   await page.goto(`${FIXTURE}/`);
-  await expect(page.getByRole("link", { name: "Add to Chrome" })).toHaveAttribute(
-    "href",
-    FIXTURE_STORE_URL,
-  );
-  const extension = page.getByRole("link", { name: "Chrome extension", exact: true });
-  await expect(extension).toHaveCount(2);
-  for (const a of await extension.all()) await expect(a).toHaveAttribute("href", FIXTURE_STORE_URL);
+  await expect(notes).toHaveText([`${needs} ${live}`, needs]);
+  for (const button of await main(page).getByRole("link", { name: "Download for Mac" }).all())
+    await expect(button).toHaveAttribute("href", "/download");
 });
 
 test("on a touch screen the released page offers to send itself to a Mac", async ({ browser }) => {
@@ -245,7 +246,7 @@ for (const width of [1440, 390]) {
   }) => {
     const context = await browser.newContext({ viewport: { width, height: 900 } });
     const page = await context.newPage();
-    const space = width > 767 ? 56 : 40;
+    const space = width > 767 ? 72 : 48;
     for (const base of ["", FIXTURE]) {
       await page.goto(`${base}/download`);
       const gap = await page.evaluate(() => {
@@ -269,32 +270,6 @@ for (const width of [1440, 390]) {
     expect(tops).toHaveLength(3);
     expect(new Set(tops.map((t) => t.top)).size).toBe(1);
     expect(tops.every((t) => t.inside)).toBe(true);
-    await context.close();
-  });
-}
-
-for (const width of [1440, 390]) {
-  test(`at ${width}, /download's last block sits as far above the footer as the home's`, async ({
-    browser,
-  }) => {
-    const context = await browser.newContext({ viewport: { width, height: 900 } });
-    const page = await context.newPage();
-    // Measured as the guides' test measures it: from the end of the block's content to the
-    // footer's hairline.
-    const space = (end: string) =>
-      page.evaluate((sel) => {
-        const last = document.querySelector(sel) as HTMLElement;
-        const pad = Number.parseFloat(getComputedStyle(last).paddingBottom);
-        const footer = document.querySelector(".site-footer")?.getBoundingClientRect().top ?? 0;
-        return footer - (last.getBoundingClientRect().bottom - pad);
-      }, end);
-    await page.goto("/");
-    const home = await space(".close-inner");
-    expect(home).toBe(width > 767 ? 120 : 72);
-    for (const base of ["", FIXTURE]) {
-      await page.goto(`${base}/download`);
-      expect(await space("article.doc > .doc-block:last-child"), base || "before").toBe(home);
-    }
     await context.close();
   });
 }
@@ -385,9 +360,6 @@ async function picture(
   });
   const page = await context.newPage();
   await page.goto(url);
-  await page.evaluate((s) => {
-    document.documentElement.dataset.scheme = s;
-  }, scheme);
   await expect(page).toHaveScreenshot(`${name}.png`, { fullPage: true });
   await context.close();
 }
@@ -398,9 +370,11 @@ for (const [name, url, width, scheme] of [
   ["download-after-1440-light", `${FIXTURE}/download`, 1440, "light"],
   ["download-after-1440-dark", `${FIXTURE}/download`, 1440, "dark"],
   ["download-after-390-light", `${FIXTURE}/download`, 390, "light"],
+  ["download-after-390-dark", `${FIXTURE}/download`, 390, "dark"],
   ["changes-before-1440-light", "/changes", 1440, "light"],
   ["changes-before-390-light", "/changes", 390, "light"],
   ["changes-1440-light", `${FIXTURE}/changes`, 1440, "light"],
+  ["changes-1440-dark", `${FIXTURE}/changes`, 1440, "dark"],
   ["changes-390-light", `${FIXTURE}/changes`, 390, "light"],
   ["changes-yours-1440-light", `${FIXTURE}/changes#v1.0`, 1440, "light"],
 ] as const) {

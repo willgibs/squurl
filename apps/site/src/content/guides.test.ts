@@ -1,15 +1,19 @@
 import { describe, expect, it } from "vitest";
+import type { Parts } from "../build/parts/parts.tsx";
 import { PAGES, type PageKey } from "../build/prerender.ts";
 import { GUIDES } from "./guides.tsx";
 import { renderPage } from "./pages.tsx";
+
+/** The app's parts are drawn in the build; a guide only has to have room for one. */
+const PARTS = { pairing: "" } as Parts;
 
 const decode = (s: string) => s.replace(/&#x27;/g, "'").replace(/&amp;/g, "&");
 
 /** The pages whose body is a guide, with their h1 text. */
 function guidePages(): { key: PageKey; title: string }[] {
   const found: { key: PageKey; title: string }[] = [];
-  for (const key of PAGES) {
-    const { body } = renderPage(key);
+  for (const key of PAGES.filter((k) => k !== "index")) {
+    const { body } = renderPage(key, PARTS);
     if (!/<article class="doc guide"/.test(body)) continue;
     const h1 = /<h1[^>]*>(.*?)<\/h1>/.exec(body);
     found.push({ key, title: decode(h1?.[1] ?? "") });
@@ -18,7 +22,7 @@ function guidePages(): { key: PageKey; title: string }[] {
 }
 
 describe("the guides page", () => {
-  const list = renderPage("guides").body;
+  const list = renderPage("guides", PARTS).body;
   const links = [
     ...list.matchAll(/<h2[^>]*><a class="doc-link" href="([^"]+)">(.*?)<\/a><\/h2>/g),
   ].map((m) => ({ path: m[1], title: decode(m[2] ?? "") }));

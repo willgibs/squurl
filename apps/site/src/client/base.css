@@ -1,0 +1,462 @@
+/*
+ * What every page of squurl.com shares (docs/design/site.md): the app's tokens, the site's own values
+ * on top of them, the frame, the type, the buttons, the bar and the footer. By night every value
+ * here is another one, and nothing else in these files asks what time it is.
+ *
+ * The parts of the app a page shows (.part) are drawn by the app's own rules (parts.css), which lie
+ * in a layer of their own under every rule here. The resets leave the parts alone.
+ */
+@layer reset, app;
+@import "@squurl/tokens/tokens.css";
+
+:root {
+  /* One frame, which everything on a page lines up with. */
+  --frame: min(1260px, 100vw - 120px);
+  --panel: 20px;
+
+  --page: #fbfbfa;
+  --ink: var(--sq-text-primary);
+  --soft: var(--sq-text-secondary);
+  --faint: #6e6e73;
+  --line: rgba(0, 0, 0, 0.075);
+  --track: rgba(0, 0, 0, 0.09);
+  --edge: rgba(0, 0, 0, 0.1);
+  --band: #f3f3f1;
+  --raised: #ffffff;
+  --glass: rgba(248, 248, 247, 0.66);
+  --glass-card: rgba(252, 252, 251, 0.8);
+  --glass-edge: inset 0 0 0 1px rgba(255, 255, 255, 0.5), 0 0 0 0.5px rgba(0, 0, 0, 0.12);
+  --bar: rgba(248, 248, 247, 0.8);
+  --bar-edge:
+    0 0 0 0.5px rgba(0, 0, 0, 0.12), inset 0 0.5px 0 rgba(255, 255, 255, 0.7),
+    0 8px 24px -8px rgba(0, 0, 0, 0.14);
+  --menu: rgba(246, 246, 246, 0.9);
+  --menu-edge:
+    0 0 0 0.5px rgba(0, 0, 0, 0.2), inset 0 0 0 0.5px rgba(255, 255, 255, 0.5),
+    0 14px 34px -8px rgba(40, 16, 0, 0.36);
+  --sheet-edge: 0 0 0 0.5px rgba(0, 0, 0, 0.14);
+  --plain: #ffffff;
+  --plain-hover: #f6f6f5;
+  --plain-edge: 0 0 0 0.5px rgba(0, 0, 0, 0.16), 0 1px 2px rgba(0, 0, 0, 0.06);
+  /* Laid over the sand, so that what lies on it is read first. */
+  --veil: rgba(252, 248, 243, 0.42);
+  --rim: transparent;
+
+  /* Below a page shorter than its window, and past either end of a scroll, too. */
+  background: var(--page);
+}
+
+/* The night is drawn, not turned over: each ground is the same place after dark, and what lies on
+ * it is lit from within. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #0b0b0c;
+    --faint: #8e8e93;
+    --line: rgba(255, 255, 255, 0.1);
+    --track: rgba(255, 255, 255, 0.14);
+    --edge: rgba(255, 255, 255, 0.1);
+    --band: #161618;
+    --raised: #1c1c1e;
+    --glass: rgba(26, 26, 29, 0.58);
+    --glass-card: rgba(32, 32, 36, 0.7);
+    --glass-edge:
+      inset 0 0 0 0.5px rgba(255, 255, 255, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.06),
+      0 0 0 0.5px rgba(0, 0, 0, 0.5);
+    --bar: rgba(30, 30, 33, 0.72);
+    --bar-edge:
+      0 0 0 0.5px rgba(0, 0, 0, 0.6), inset 0 0 0 0.5px rgba(255, 255, 255, 0.14),
+      0 10px 28px -8px rgba(0, 0, 0, 0.6);
+    --menu: rgba(44, 44, 48, 0.95);
+    --menu-edge:
+      0 0 0 0.5px rgba(0, 0, 0, 0.7), inset 0 0 0 0.5px rgba(255, 255, 255, 0.16),
+      0 14px 34px -8px rgba(0, 0, 0, 0.7);
+    --sheet-edge: 0 0 0 0.5px rgba(255, 255, 255, 0.14);
+    --plain: rgba(255, 255, 255, 0.08);
+    --plain-hover: rgba(255, 255, 255, 0.13);
+    --plain-edge: inset 0 0 0 0.5px rgba(255, 255, 255, 0.18);
+    --veil: transparent;
+    /* A thin light line keeps a dark window from being lost in a dark ground. */
+    --rim: rgba(255, 255, 255, 0.24);
+  }
+}
+
+@layer reset {
+  :where(*):not(.part *),
+  :where(*):not(.part *)::before,
+  :where(*):not(.part *)::after {
+    box-sizing: border-box;
+  }
+
+  :where(h1, h2, h3, p, ul, ol, figure):not(.part *) {
+    margin: 0;
+    padding: 0;
+    font: inherit;
+  }
+
+  :where(ul, ol):not(.part *) {
+    list-style: none;
+  }
+
+  :where(img, svg):not(.part *) {
+    display: block;
+  }
+
+  :where(a):not(.part *) {
+    color: inherit;
+    text-decoration: none;
+  }
+
+  :where(button):not(.part *) {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: inherit;
+  }
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  scroll-behavior: smooth;
+  scroll-padding-top: 88px;
+}
+
+/* A page shorter than its window has its footer at the window's foot. */
+body {
+  display: flex;
+  flex-direction: column;
+  min-height: 100svh;
+  margin: 0;
+  color: var(--ink);
+  font: 400 15px / 22px var(--sq-font-ui);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+[hidden] {
+  /* biome-ignore lint/complexity/noImportantStyles: what is hidden stays so, whatever else it is */
+  display: none !important;
+}
+
+:focus-visible:not(.part *) {
+  outline: 2px solid var(--sq-accent);
+  outline-offset: 3px;
+}
+
+main {
+  flex: 1 0 auto;
+  width: var(--frame);
+  margin: 0 auto;
+}
+
+/* ---- Type (site.md §2) ---- */
+
+.title {
+  font: 560 54px / 60px var(--sq-font-ui);
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+
+.heading {
+  font: 550 34px / 40px var(--sq-font-ui);
+  letter-spacing: -0.026em;
+  text-wrap: balance;
+}
+
+.sub {
+  font: 600 18px / 24px var(--sq-font-ui);
+  letter-spacing: -0.01em;
+}
+
+.lede {
+  color: var(--soft);
+  font-size: 17px;
+  line-height: 26px;
+  text-wrap: balance;
+}
+
+.text {
+  color: var(--soft);
+  text-wrap: pretty;
+}
+
+.note {
+  color: var(--faint);
+  font-size: 13px;
+  line-height: 18px;
+  text-wrap: balance;
+}
+
+/* ---- Buttons (site.md §4) ---- */
+
+.ink,
+.plain {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 20px;
+  border-radius: 99px;
+  font: 600 15px / 20px var(--sq-font-ui);
+  letter-spacing: -0.005em;
+  white-space: nowrap;
+  cursor: default;
+  transition:
+    background 120ms,
+    box-shadow 120ms,
+    transform 120ms;
+}
+
+.ink {
+  background: var(--sq-button-ink);
+  color: var(--sq-button-ink-text);
+  box-shadow: var(--sq-button-ink-shadow);
+}
+
+.ink:hover {
+  background: var(--sq-button-ink-hover);
+}
+
+.plain {
+  background: var(--plain);
+  box-shadow: var(--plain-edge);
+}
+
+.plain:hover {
+  background: var(--plain-hover);
+}
+
+.ink:active,
+.plain:active {
+  transform: scale(0.98);
+}
+
+.small-ink {
+  height: 36px;
+  margin-left: 8px;
+  padding: 0 16px;
+  font-size: 14px;
+}
+
+/* ---- The bar, a part of the page, and the footer (site.md §1) ---- */
+
+.bar {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  translate: -50% 0;
+  width: var(--frame);
+  height: 76px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.wordmark {
+  width: auto;
+  fill: currentColor;
+}
+
+.ways {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font: 450 14px / 20px var(--sq-font-ui);
+}
+
+.ways a:not(.ink) {
+  padding: 6px 12px;
+  color: var(--soft);
+  transition: color 120ms;
+}
+
+.ways a:not(.ink):hover {
+  color: var(--ink);
+}
+
+.foot {
+  width: var(--frame);
+  margin: 0 auto;
+  padding: 24px 0 40px;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 4px 32px;
+  border-top: 1px solid var(--line);
+  color: var(--faint);
+  font: 400 13px / 20px var(--sq-font-ui);
+}
+
+.foot .name {
+  color: var(--ink);
+}
+
+.foot .ways {
+  grid-column: 3;
+  justify-self: end;
+  gap: 0 20px;
+  font: inherit;
+}
+
+.foot .ways a {
+  padding: 4px 0;
+}
+
+.foot p {
+  grid-column: 1 / -1;
+}
+
+/* A finger needs more than the letters themselves. */
+.bar .name,
+.foot .name {
+  margin-block: -12px;
+  padding-block: 12px;
+}
+
+.skip {
+  position: fixed;
+  z-index: 30;
+  left: 16px;
+  top: 12px;
+  padding: 8px 14px;
+  border-radius: 12px;
+  background: var(--page);
+  color: var(--ink);
+  box-shadow: var(--bar-edge);
+  translate: 0 -80px;
+}
+
+.skip:focus {
+  translate: 0 0;
+}
+
+.only-heard {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ---- The app's parts ---- */
+
+/* What a part inherits in the app. */
+.part {
+  color: var(--sq-text-primary);
+  font: 400 13px / 16px var(--sq-font-ui);
+  letter-spacing: normal;
+  text-align: left;
+}
+
+/* What stands around it there lends it its rules, and no box. */
+.part .up {
+  display: contents;
+}
+
+/* ---- Who sees what ---- */
+
+/* What a phone or a touch screen of any size gets in place of the live app and the download. */
+.for-touch {
+  display: none;
+}
+
+@media (max-width: 767px), (hover: none), (pointer: coarse) {
+  .for-mac {
+    display: none;
+  }
+
+  .for-touch {
+    display: inline-flex;
+  }
+}
+
+/* What does nothing without a script is not there without one. */
+@media (scripting: none) {
+  .scripted,
+  .for-touch {
+    display: none;
+  }
+}
+
+@media (max-width: 1199px) {
+  :root {
+    --frame: calc(100vw - 96px);
+  }
+}
+
+@media (max-width: 959px) {
+  :root {
+    --frame: calc(100vw - 64px);
+  }
+}
+
+@media (max-width: 767px) {
+  :root {
+    --frame: calc(100vw - 40px);
+    --panel: 16px;
+  }
+
+  body {
+    font-size: 16px;
+    line-height: 24px;
+  }
+
+  .bar {
+    height: 64px;
+  }
+
+  .bar .ways {
+    margin-right: -12px;
+  }
+
+  .title {
+    font-size: 38px;
+    line-height: 42px;
+  }
+
+  .heading {
+    font-weight: 600;
+    font-size: 28px;
+    line-height: 34px;
+  }
+
+  .lede {
+    line-height: 25px;
+  }
+
+  .foot {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  .foot .ways {
+    grid-column: 1;
+    justify-self: start;
+    flex-wrap: wrap;
+    gap: 0 18px;
+  }
+}
+
+@media (max-width: 399px) {
+  .note {
+    font-size: 12.5px;
+    letter-spacing: -0.004em;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    /* biome-ignore lint/complexity/noImportantStyles: for every element, the app's parts too */
+    transition: none !important;
+    /* biome-ignore lint/complexity/noImportantStyles: for every element, the app's parts too */
+    animation: none !important;
+  }
+
+  html {
+    scroll-behavior: auto;
+  }
+}

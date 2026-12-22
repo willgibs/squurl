@@ -28,7 +28,7 @@
         { "color": 4216898, "share": 32 },
         { "color": 5331023, "share": 21 }
       ],
-      "text": "Fern & Hollow\nShop\nRefills\nWorkshop\nBag, 1\nSlow water,\ngreen glass\nOils and balms poured in small batches. Send the\nbottle back and we will fill it again, for as long as it\nlasts.\nFern &\nHollow\nShop the oils\nHow refills work\nBath oil votiver\nand wet etand\nFern &\nHollow\nBath oil\n$48\nHand balm\n$32\nPaper flower\n$75",
+      "text": "Slow water,\ngreen glass\nOils and balms poured in small batches. Send the\nbottle back and we will fill it again, for as long as it\nlasts.\nShop the oils\nHow refills work\nFern & Hollow",
       "languages": ["en"],
       "labels": ["bottle", "screenshot"]
     },
@@ -299,6 +299,7 @@
       "height": 1350,
       "sourceUrl": "https://squurl.com/#print-25",
       "sourceTitle": "Squurl sample library",
+      "collections": ["Print"],
       "tags": ["print", "foil"],
       "palette": [
         { "color": 12105650, "share": 354 },
@@ -560,7 +561,6 @@
       "height": 1800,
       "sourceUrl": "https://squurl.com/#print-24",
       "sourceTitle": "Squurl sample library",
-      "collections": ["Print"],
       "tags": ["print", "stationery", "foil", "green"],
       "palette": [
         { "color": 13420735, "share": 691 },
@@ -1007,11 +1007,24 @@
       "name": "Late light",
       "age": 777600000,
       "blocks": [
+        { "layout": "rows", "at": { "x": 0, "y": 0 }, "pictures": ["space-03"] },
+        { "layout": "rows", "at": { "x": 332, "y": 0 }, "scale": 0.5246, "pictures": ["mat-21"] },
         {
           "layout": "rows",
-          "at": { "x": 0, "y": 0 },
-          "pictures": ["space-01", "space-02", "space-03", "illus-20", "illus-21"]
-        }
+          "at": { "x": 332, "y": 198 },
+          "scale": 0.5246,
+          "pictures": ["illus-21"]
+        },
+        { "layout": "rows", "at": { "x": 530, "y": 0 }, "pictures": ["space-01"] },
+        { "layout": "rows", "at": { "x": 1194, "y": 0 }, "scale": 0.6052, "pictures": ["type-12"] },
+        {
+          "layout": "rows",
+          "at": { "x": 1194, "y": 192 },
+          "scale": 0.6225,
+          "pictures": ["brand-10"]
+        },
+        { "layout": "rows", "at": { "x": 1459, "y": 0 }, "pictures": ["illus-20"] },
+        { "layout": "rows", "at": { "x": 862, "y": 0 }, "pictures": ["space-02"] }
       ]
     },
     {

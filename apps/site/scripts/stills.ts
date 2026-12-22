@@ -1,6 +1,7 @@
-// Writes the hero window's still: the live demo's first frame at the window's own size (1232 x
-// 760), light and dark, at 1x and 2x, as WebP in src/static/still/. Run after a build, and again
-// whenever the app's first frame changes (the still must match it):
+// Writes the stills under the home page's live app: the demo's first frame, with small cards as the
+// page shows it, light and dark, as WebP in src/static/still/. One is the size of the window (1128 x
+// 700) at 1x and 2x; one is for a phone, which never loads the app: a smaller window with its
+// sidebar closed, at 2x. Run after a build, and again whenever the app's first frame changes:
 //
 //   pnpm --filter @squurl/site build && node apps/site/scripts/stills.ts
 //
@@ -11,7 +12,7 @@
 // `node apps/site/scripts/stills.ts readme` makes only the README's two pictures, light, at 1x, in
 // docs/pictures/: a picture open with its Inspector, and a search for a blue.
 //
-// Playwright's Chromium takes the picture and encodes the WebP (canvas, quality 0.78): no other
+// Playwright's Chromium takes the picture and encodes the WebP (canvas): no other
 // tool is needed. The pictures are our own app drawing the sample library, whose pictures are ours
 // too (brand/PROVENANCE.md). `just samples` makes them all again for a new set.
 import { spawn } from "node:child_process";
@@ -25,8 +26,10 @@ import { PICKS } from "../../../brand/samples/picks.ts";
 const site = fileURLToPath(new URL("../", import.meta.url));
 const out = join(site, "src/static/still");
 const PORT = 4399;
-const WIDTH = 1232;
-const HEIGHT = 760;
+/** What the page asks the demo for (`data-demo` in src/content/home.tsx). */
+const DEMO = "/demo?cards=small";
+const MAC = { width: 1128, height: 700 };
+const PHONE = { width: 640, height: 560 };
 /** Under apps/site; the page links it as STEPS_PICTURE (src/content/download.tsx). */
 export const STEPS_PICTURE_FILE = "src/static/first-open/opening-squurl-the-first-time.png";
 
@@ -35,19 +38,22 @@ const server = spawn(process.execPath, ["scripts/serve.ts", "dist", "--port", St
   stdio: "ignore",
 });
 /** Encodes a PNG as WebP in a blank page (the demo's CSP rightly refuses data: images). */
-async function webp(page: Page, png: Buffer): Promise<Buffer> {
-  const encoded = await page.evaluate(async (data) => {
-    const img = new Image();
-    img.src = `data:image/png;base64,${data}`;
-    await img.decode();
-    const canvas = new OffscreenCanvas(img.naturalWidth, img.naturalHeight);
-    canvas.getContext("2d")?.drawImage(img, 0, 0);
-    const blob = await canvas.convertToBlob({ type: "image/webp", quality: 0.78 });
-    const bytes = new Uint8Array(await blob.arrayBuffer());
-    let binary = "";
-    for (const byte of bytes) binary += String.fromCharCode(byte);
-    return btoa(binary);
-  }, png.toString("base64"));
+async function webp(page: Page, png: Buffer, quality = 0.8): Promise<Buffer> {
+  const encoded = await page.evaluate(
+    async ([data, quality]) => {
+      const img = new Image();
+      img.src = `data:image/png;base64,${data}`;
+      await img.decode();
+      const canvas = new OffscreenCanvas(img.naturalWidth, img.naturalHeight);
+      canvas.getContext("2d")?.drawImage(img, 0, 0);
+      const blob = await canvas.convertToBlob({ type: "image/webp", quality });
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      let binary = "";
+      for (const byte of bytes) binary += String.fromCharCode(byte);
+      return btoa(binary);
+    },
+    [png.toString("base64"), quality] as const,
+  );
   return Buffer.from(encoded, "base64");
 }
 
@@ -82,9 +88,9 @@ async function steps(page: Page, blank: Page): Promise<void> {
   console.log(`wrote ${STEPS_PICTURE_FILE}`);
 }
 
-/** The demo at `/demo`, with every picture in view drawn. */
-async function library(page: Page, scheme: "light" | "dark"): Promise<void> {
-  await page.goto(`http://127.0.0.1:${PORT}/demo?scheme=${scheme}`);
+/** The demo, with every picture in view drawn. */
+async function library(page: Page, address = "/demo"): Promise<void> {
+  await page.goto(`http://127.0.0.1:${PORT}${address}`);
   await page.waitForFunction(
     () =>
       document.querySelector(".sq-shell:not([data-settling])") &&
@@ -122,7 +128,7 @@ async function readme(page: Page, encoder: Page): Promise<void> {
     writeFileSync(join(folder, name), await webp(encoder, await page.screenshot()));
     console.log(`wrote docs/pictures/${name}`);
   };
-  await library(page, "light");
+  await library(page);
   // The one picks.ts names; the first in the grid when the set has it no more.
   const open = samples.items.find((i) => i.file === PICKS.readme.open) ?? samples.items.at(-1);
   await page
@@ -135,7 +141,7 @@ async function readme(page: Page, encoder: Page): Promise<void> {
   await page.waitForTimeout(3000);
   await save("item.webp");
 
-  await library(page, "light");
+  await library(page);
   await page.keyboard.press("Meta+f");
   await page.waitForTimeout(500);
   const color = PICKS.readme.color.slice(1).toLowerCase();
@@ -175,17 +181,31 @@ try {
   }
   const encoder = await browser.newPage();
   for (const scheme of only === "steps" || only === "readme" ? [] : (["light", "dark"] as const)) {
-    for (const scale of [1, 2]) {
+    for (const [name, viewport, deviceScaleFactor] of [
+      [`mac-${scheme}`, MAC, 1],
+      [`mac-${scheme}-2x`, MAC, 2],
+      [`phone-${scheme}`, PHONE, 2],
+    ] as const) {
       const context = await browser.newContext({
-        viewport: { width: WIDTH, height: HEIGHT },
-        deviceScaleFactor: scale,
+        viewport,
+        deviceScaleFactor,
         colorScheme: scheme,
       });
       const page = await context.newPage();
-      await library(page, scheme);
-      const name = `hero-${scheme}${scale === 2 ? "-2x" : ""}.webp`;
-      writeFileSync(join(out, name), await webp(encoder, await page.screenshot()));
-      console.log(`wrote src/static/still/${name}`);
+      await library(page, DEMO);
+      if (viewport === PHONE) {
+        await page.getByRole("button", { name: "Hide Sidebar" }).click();
+        await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+      }
+      // Off every control, so that none is drawn as pointed at.
+      await page.mouse.move(4, viewport.height - 4);
+      await settled(page);
+      // Drawn at half its size a picture hides what the encoder leaves out, and the still is the
+      // first thing a slow line has to bring.
+      const quality = deviceScaleFactor === 2 ? 0.6 : 0.8;
+      const still = await webp(encoder, await page.screenshot(), quality);
+      writeFileSync(join(out, `${name}.webp`), still);
+      console.log(`wrote src/static/still/${name}.webp`);
       await context.close();
     }
   }

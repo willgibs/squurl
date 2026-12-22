@@ -1,0 +1,288 @@
+// What the home page says of the sample library, asked of the library itself: the demo's own core,
+// run here while the page is built. Nothing on the page names a picture, a collection or a count by
+// hand, so it is true of whatever set `just samples` has put in; brand/samples/picks.ts chooses
+// what is looked for (`home`).
+import type { BatchID, Collection, Item, ItemID, RGB24 } from "@squurl/api/types";
+import { type CoreClient, createCoreClient, inProcessTransport } from "@squurl/core-client";
+import { type GivenLibrary, MockLibrary } from "@squurl/core-mock";
+import samples from "@squurl/core-mock/sample-library";
+import {
+  type ActivitySession,
+  ActivityStore,
+  LibraryStore,
+  pictureTextOnly,
+  Sorting,
+  type SortingSnapshot,
+} from "@squurl/data";
+import choices from "../../content/samples.json" with { type: "json" };
+
+/** Fewer than this leave the sheet of answers half empty. */
+const LEAST_FOUND = 5;
+/** Two agents, and when the page says each thing was done, newest first. */
+const FILER = {
+  name: "Claude Desktop",
+  batch: "bat_01M2ZA4T0000000000000000F1" as BatchID,
+  day: 13,
+  times: ["21:42", "21:41", "21:40", "21:38"],
+};
+const READER = {
+  name: "VS Code",
+  batch: "bat_01M2ZA4T0000000000000000R1" as BatchID,
+  day: 12,
+  times: ["14:05"],
+};
+const READ = 24;
+/** When the page's list of what agents did is looked at. */
+export const NOW = Date.UTC(2026, 10, 13, 21, 45);
+
+const at = (day: number, time: string) => `2026-11-${day}T${time}:00.000Z`;
+const library = samples as GivenLibrary;
+const byAddress = new Map(library.items.map((i) => [i.sourceUrl, i.file as string]));
+
+export const hex = (color: RGB24): string => `#${color.toString(16).padStart(6, "0")}`;
+/** The sample picture an item is. */
+export const fileOf = (item: Pick<Item, "sourceUrl">): string => {
+  const file = byAddress.get(item.sourceUrl ?? "");
+  if (!file) throw new Error(`no sample picture has the address ${item.sourceUrl}`);
+  return file;
+};
+
+/** The sample library, opened afresh, as one client of it sees it. */
+async function open() {
+  const mock = new MockLibrary({ library, name: "Sample library" });
+  const core = createCoreClient(inProcessTransport(mock.connect()));
+  const store = new LibraryStore(core, { debounceMs: 0 });
+  await store.start();
+  return { core, store };
+}
+
+/** Sort with a picture on its stage, on the library as it is at that moment. */
+export interface Sorted {
+  core: CoreClient;
+  store: LibraryStore;
+  state: SortingSnapshot;
+}
+
+export interface Shelf {
+  name: string;
+  files: string[];
+}
+
+export type Facts = Awaited<ReturnType<typeof readFacts>>;
+
+export async function readFacts(home: typeof choices = choices) {
+  const { core, store } = await open();
+  const problems: string[] = [];
+  const look = (ok: unknown, what: string) => {
+    if (!ok) problems.push(what);
+  };
+
+  /** The records of some items, in the order asked for. */
+  const read = async (ids: readonly ItemID[]): Promise<Item[]> => {
+    if (ids.length === 0) return [];
+    const { items } = await core.call("items.get", { ids: [...ids] });
+    return ids.flatMap((id) => items.find((i) => i.id === id) ?? []);
+  };
+  const find = async (filter: { color?: RGB24; text?: string; collectionIds?: [string] }) => {
+    const { rows } = await core.call("items.query", {
+      limit: 500,
+      filter: filter as Record<string, never>,
+    });
+    return read(rows.map(([id]) => id));
+  };
+
+  const all = await find({});
+  const newest = all[0] as Item;
+  const name = fileOf(newest);
+
+  // By color: those the library offers, and the one the page starts with.
+  const start = Number.parseInt(home.color.slice(1), 16);
+  const offered = (await core.call("library.colors", {})).colors.map((c) => c.color);
+  const colors = new Map<RGB24, string[]>();
+  for (const color of new Set([start, ...offered]))
+    colors.set(color, (await find({ color })).map(fileOf));
+  const starts = colors.get(start)?.length ?? 0;
+  look(starts >= LEAST_FOUND, `the color ${home.color} finds ${starts} pictures (home.color)`);
+
+  // By word. One of the answers has it only in what the Mac read from its picture.
+  const found = await find({ text: home.word });
+  const ids = found.map((i) => i.id);
+  const { matches } =
+    ids.length > 0 ? await core.call("items.matches", { ids, text: home.word }) : { matches: [] };
+  const readIn = found.findLast((i) =>
+    matches.some((m) => m.id === i.id && pictureTextOnly(m) !== null),
+  );
+  look(found.length >= LEAST_FOUND, `"${home.word}" finds ${found.length} pictures (home.word)`);
+  look(readIn, `no picture has "${home.word}" only in the words read from it (home.word, fix)`);
+
+  // By likeness to the newest.
+  const near = await core.call("items.similar", { id: newest.id, limit: 200 });
+  const alike = await read(near.rows.map(([id]) => id));
+  look(alike.length >= LEAST_FOUND, `${alike.length} pictures are like ${name}`);
+
+  // Sort, as the app does it: the newest first, then whichever it brings next.
+  const { collections } = store.getSnapshot();
+  const shelves: Shelf[] = [];
+  const first: Sorted = { core, store, state: await sorted(store) };
+  const second = { ...first };
+  look(
+    first.state.current?.id === newest.id,
+    `the newest picture, ${name}, is not in the Inbox, so it cannot be sorted (inbox)`,
+  );
+  const offer = first.state.current?.offer;
+  look(offer, `the app offers no collection for ${name} (inbox, collections)`);
+  if (offer) {
+    for (const wanted of [offer.name, ...home.shelves.filter((n) => n !== offer.name)]) {
+      const c = collections.find((other: Collection) => other.name === wanted);
+      look(c, `there is no collection "${wanted}" (home.shelves)`);
+      if (c)
+        shelves.push({ name: c.name, files: (await find({ collectionIds: [c.id] })).map(fileOf) });
+    }
+    Object.assign(second, await open());
+    const file = (id: ItemID) =>
+      second.core.call("collections.addItems", { id: offer.id, itemIds: [id] });
+    second.state = await sorted(second.store, file);
+    const next = second.state.current?.item;
+    look(
+      second.state.current?.offer,
+      `after ${name} the app brings ${next ? fileOf(next) : "nothing"}, and offers no collection ` +
+        "for it (inbox: file that one, or put one there that looks more like it)",
+    );
+  }
+
+  // The board: the page puts its last picture into the first row, between two others.
+  const { boards } = await core.call("boards.list", {});
+  const board = boards.find((b) => b.name === home.board)?.id;
+  look(board, `there is no board "${home.board}" (home.board, boards)`);
+  if (board) {
+    const { nodes } = await core.call("boards.get", { id: board });
+    const row = nodes.filter((n) => n.y < 1).sort((a, b) => a.x - b.x);
+    const last = nodes.reduce((a, b) => (b.z > a.z ? b : a));
+    const place = row.indexOf(last);
+    look(
+      place > 0 && place < row.length - 1,
+      `the last picture of the board "${home.board}" is not between two others of its first row (boards)`,
+    );
+  }
+
+  if (!offer || !readIn || !board || problems.length > 0)
+    throw new Error(
+      `the home page does not fit the sample set. Look at brand/samples/picks.ts:\n${problems
+        .map((p) => `  - ${p}`)
+        .join("\n")}`,
+    );
+  return {
+    core,
+    store,
+    collections,
+    all,
+    newest,
+    start,
+    offered,
+    colors,
+    word: home.word,
+    found,
+    readIn,
+    alike,
+    sort: [first, second],
+    shelves,
+    board,
+    ...(await agents(offer.name)),
+  };
+}
+
+/**
+ * Sort once it knows what it brings and what it offers for it; with `file`, after the first has
+ * gone where it was offered to.
+ */
+async function sorted(
+  store: LibraryStore,
+  file?: (id: ItemID) => Promise<unknown>,
+): Promise<SortingSnapshot> {
+  const sorting = new Sorting(store);
+  sorting.start();
+  const known = async (after?: ItemID) => {
+    for (let i = 0; i < 400; i++) {
+      const now = sorting.getSnapshot();
+      if (now.finished || (now.current?.settled && now.current.id !== after && now.left !== null))
+        return now;
+      await new Promise((r) => setTimeout(r, 5));
+    }
+    throw new Error("the sample library: Sort brought nothing");
+  };
+  try {
+    const first = await known();
+    const { current } = first;
+    if (!file || !current?.offer) return first;
+    await sorting.settle(current.offer.id, file);
+    return await known(current.id);
+  } finally {
+    sorting.dispose();
+  }
+}
+
+/**
+ * What agents did, in the core's own words: on a library that lacks one collection, an agent makes
+ * it after three searches, files its pictures there and tags them; another agent only read. Then
+ * the person takes back the last change.
+ */
+async function agents(name: string) {
+  const inside = (i: { collections?: string[] }) => i.collections?.includes(name);
+  const files = new Set(library.items.filter(inside).map((i) => i.sourceUrl));
+  const mock = new MockLibrary({
+    agentAccess: true,
+    library: {
+      ...library,
+      collections: library.collections.filter((c) => c.name !== name && c.parent !== name),
+      items: library.items.map((i) =>
+        inside(i) ? { ...i, collections: i.collections?.filter((c) => c !== name) ?? [] } : i,
+      ),
+    },
+  });
+  const client = (as?: string) =>
+    createCoreClient(inProcessTransport(mock.connect(as ? { name: as, kind: "agent" } : {})));
+  const [app, reader, filer] = [client(), client(READER.name), client(FILER.name)];
+
+  const { rows } = await app.call("items.query", { limit: 500 });
+  const { items } = await app.call("items.get", { ids: rows.map(([id]) => id) });
+  const itemIds = items.filter((i) => files.has(i.sourceUrl)).map((i) => i.id);
+  await reader.call(
+    "items.get",
+    { ids: rows.slice(0, READ).map(([id]) => id) },
+    { batchId: READER.batch },
+  );
+  const { batch: batchId } = FILER;
+  for (let i = 0; i < 3; i++)
+    await filer.call("items.query", { filter: { text: name } }, { batchId });
+  const { collection } = await filer.call("collections.create", { name }, { batchId });
+  await filer.call("collections.addItems", { id: collection.id, itemIds }, { batchId });
+  const tag = name.toLowerCase().replace(/s$/, "");
+  await filer.call("tags.add", { itemIds, name: tag }, { batchId });
+
+  const activity = new ActivityStore(app);
+  await activity.start();
+  const before = sessionsOf(activity);
+  const change = before[0]?.changes[0];
+  if (!change) throw new Error("the sample library: an agent's session has nothing to undo");
+  await app.call("history.undo", { target: { kind: "activity", id: change.id } });
+  await activity.refresh();
+  const after = sessionsOf(activity);
+  activity.dispose();
+  return { before, after };
+}
+
+/** The sessions at the page's times: in the library made here all of it took a moment. */
+function sessionsOf(activity: ActivityStore): ActivitySession[] {
+  return activity.getSnapshot().sessions.map((s) => {
+    const { day, times } = s.clientName === FILER.name ? FILER : READER;
+    return {
+      ...s,
+      startedAt: at(day, times.at(-1) as string),
+      changes: s.changes.map((c, i) => ({
+        ...c,
+        at: at(day, times[i] as string),
+        ...(c.undoneAt === undefined ? {} : { undoneAt: new Date(NOW).toISOString() }),
+      })),
+    };
+  });
+}

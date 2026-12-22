@@ -2,14 +2,14 @@
 // Nothing here runs in the browser.
 import type { ReactElement, ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import type { Parts } from "../build/parts/parts.tsx";
 import type { PageKey } from "../build/prerender.ts";
 import { readChanges, readRelease, shippedChanges } from "../build/release.ts";
-import { APPEARANCE, appearanceAttrs } from "../site.config.ts";
 import { Changes } from "./changes.tsx";
 import { Layout } from "./chrome.tsx";
 import { Download } from "./download.tsx";
 import { Agents, Guides, IPhone, Privacy } from "./guides.tsx";
-import { HEADLINE, Home } from "./home.tsx";
+import { Home, NEEDS } from "./home.tsx";
 
 const ORIGIN = "https://squurl.com";
 
@@ -19,7 +19,8 @@ interface Page {
   /** The path the page is served at (dist/<key>.html). */
   path: string;
   index?: boolean;
-  body: ReactElement;
+  /** `parts` only on the pages that show some of the app (build/prerender.ts WITH_PARTS). */
+  body: (parts: Parts | null) => ReactElement;
 }
 
 function Stub({ title, children }: { title: string; children: ReactNode }): ReactElement {
@@ -33,55 +34,60 @@ function Stub({ title, children }: { title: string; children: ReactNode }): Reac
   );
 }
 
+function NotDrawn(): never {
+  throw new Error("a page that shows parts of the app was rendered without them");
+}
+
 const PAGES: Record<PageKey, Page> = {
   index: {
     title: "Squurl",
-    description: `Squurl: ${HEADLINE} Free and private.`,
+    description:
+      "A free Mac app for collecting pictures, videos and links, and finding them again.",
     path: "/",
-    body: <Home />,
+    body: (parts) => (parts ? <Home parts={parts} release={readRelease()} /> : <NotDrawn />),
   },
   privacy: {
     title: "Privacy · Squurl",
     description: "How Squurl handles your data.",
     path: "/privacy",
-    body: <Privacy />,
+    body: () => <Privacy />,
   },
   agents: {
     title: "Agent apps · Squurl",
     description: "Setting up agent apps with Squurl.",
     path: "/agents",
-    body: <Agents />,
+    body: (parts) => (parts ? <Agents pairing={parts.pairing} /> : <NotDrawn />),
   },
   iphone: {
     title: "iPhone · Squurl",
     description: "Saving to Squurl from your iPhone.",
     path: "/iphone",
-    body: <IPhone />,
+    body: () => <IPhone />,
   },
   guides: {
     title: "Guides · Squurl",
     description: "Every guide to Squurl, in one place.",
     path: "/guides",
-    body: <Guides />,
+    body: () => <Guides />,
   },
   download: {
     title: "Download · Squurl",
-    description: "Free, for macOS 26 or later. Your library stays on your Mac.",
+    description: `${NEEDS} Your library stays on your Mac.`,
     path: "/download",
-    body: <Download release={readRelease()} />,
+    body: () => <Download release={readRelease()} />,
   },
   changes: {
     title: "What’s New · Squurl",
     description: "What changed in each version of Squurl, newest first.",
     path: "/changes",
-    body: <Changes changes={shippedChanges(readChanges(), readRelease())} />,
+    body: () => <Changes changes={shippedChanges(readChanges(), readRelease())} />,
   },
   "404": {
     title: "Not found · Squurl",
     description: "This page does not exist.",
     path: "/404",
     index: false,
-    body: (
+    body: () => (
       <Stub title="Not found">
         <p>There is no page at this address.</p>
         <p>
@@ -92,38 +98,8 @@ const PAGES: Record<PageKey, Page> = {
   },
 };
 
-/** The home page's still, fetched early on screens that show it (site.css draws it). */
-function StillPreload(): ReactElement {
-  const set = (scheme: string) => `/still/hero-${scheme}.webp 1x, /still/hero-${scheme}-2x.webp 2x`;
-  if (APPEARANCE === "light") {
-    return <link rel="preload" as="image" imageSrcSet={set("light")} media="(min-width: 768px)" />;
-  }
-  return (
-    <>
-      <link
-        rel="preload"
-        as="image"
-        imageSrcSet={set("light")}
-        media="(min-width: 768px) and (prefers-color-scheme: light)"
-      />
-      <link
-        rel="preload"
-        as="image"
-        imageSrcSet={set("dark")}
-        media="(min-width: 768px) and (prefers-color-scheme: dark)"
-      />
-    </>
-  );
-}
-
-export function renderPage(key: PageKey): {
-  head: string;
-  body: string;
-  htmlAttrs: string;
-  colorScheme: string;
-} {
+export function renderPage(key: PageKey, parts: Parts | null): { head: string; body: string } {
   const page = PAGES[key];
-  const { html, colorScheme } = appearanceAttrs(APPEARANCE);
   const head = renderToStaticMarkup(
     <>
       <title>{page.title}</title>
@@ -133,8 +109,7 @@ export function renderPage(key: PageKey): {
       ) : (
         <link rel="canonical" href={`${ORIGIN}${page.path}`} />
       )}
-      {key === "index" ? <StillPreload /> : null}
     </>,
   );
-  return { head, body: renderToStaticMarkup(page.body), htmlAttrs: html, colorScheme };
+  return { head, body: renderToStaticMarkup(page.body(parts)) };
 }

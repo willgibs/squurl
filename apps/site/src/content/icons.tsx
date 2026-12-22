@@ -25,76 +25,38 @@ export function Wordmark({ height }: { height: number }): ReactElement {
  * Both files are copies `just icons` makes. Decorative wherever it sits beside the name. */
 export function AppIcon({ size }: { size: number }): ReactElement {
   const src = size < 64 ? "/app-icon-solid.svg" : "/app-icon.svg";
-  return <img className="app-icon" src={src} width={size} height={size} alt="" />;
+  return <img className="app-icon" src={src} width={size} height={size} alt="" loading="lazy" />;
 }
 
-function Stroke({
-  size,
-  className,
-  children,
-}: {
-  size: number;
-  className?: string;
-  children: ReactElement | ReactElement[];
-}) {
-  return (
-    <svg
-      className={className ? `glyph ${className}` : "glyph"}
-      width={size}
-      height={size}
-      viewBox="0 0 16 16"
-      aria-hidden="true"
-    >
-      {children}
-    </svg>
-  );
-}
-
+/** Lucide's "download", the app's own icon set. */
 export const DownloadGlyph = () => (
-  <Stroke size={18}>
-    <path d="M8 2.5v8M5 7.5l3 3 3-3" />
-    <path d="M3 13.5h10" />
-  </Stroke>
+  <svg
+    className="glyph"
+    width={16}
+    height={16}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth={2.25}
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <path d="M12 15V3" />
+    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+    <path d="m7 10 5 5 5-5" />
+  </svg>
 );
 
-export const MenuGlyph = () => (
-  <Stroke size={18}>
-    <path d="M2.5 5h11M2.5 11h11" />
-  </Stroke>
-);
-
-export const SearchGlyph = () => (
-  <Stroke size={16}>
-    <circle cx="7" cy="7" r="4.25" />
-    <path d="M10.25 10.25 13.5 13.5" />
-  </Stroke>
-);
-
-export const DropGlyph = () => (
-  <Stroke size={22}>
-    <path d="M8 2.5v7M5 6.5l3 3 3-3" />
-    <path d="M2.5 9.5v2a2 2 0 0 0 2 2h7a2 2 0 0 0 2-2v-2" />
-  </Stroke>
-);
-
-/** A page, for the extension's "Save This Page". */
-export const PageGlyph = () => (
-  <Stroke size={14} className="glyph-fine">
-    <path d="M3.5 1.5h6l3 3v10h-9z" />
-  </Stroke>
-);
-
-/** A camera, for the extension's "Capture Visible Page". */
-export const CameraGlyph = () => (
-  <Stroke size={14} className="glyph-fine">
-    <rect x="1.5" y="4" width="13" height="9.5" rx="2" />
-    <circle cx="8" cy="8.7" r="2.4" />
-  </Stroke>
-);
-
-/** A folder, for a folder Squurl watches. */
-export const FolderGlyph = () => (
-  <Stroke size={20} className="glyph-folder">
-    <path d="M1.5 4a1 1 0 0 1 1-1h3.6l1.4 1.5h6a1 1 0 0 1 1 1V12a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1z" />
-  </Stroke>
+/** A Mac's pointer, where the page shows a hand at work. */
+export const Pointer = ({ className }: { className: string }) => (
+  <svg className={className} viewBox="0 0 26 32" aria-hidden="true">
+    <path
+      d="M2 2v23.2l5.6-5.3 3.6 8.6 4.3-1.8-3.5-8.4h8.1z"
+      fill="#161616"
+      stroke="#fff"
+      strokeWidth={1.6}
+      strokeLinejoin="round"
+    />
+  </svg>
 );

@@ -29,18 +29,19 @@ const kb = (n: number) => `${(n / 1024).toFixed(1)} KB`;
 
 function sizes() {
   const assets = join(dir, "assets");
-  const out = { shellJs: 0, shellCss: 0, demoJs: 0, demoCss: 0, files: [] as string[] };
+  const out = { shellJs: 0, homeJs: 0, homeCss: 0, demoJs: 0, demoCss: 0, files: [] as string[] };
+  // What the home page itself links: its sheets, and its scripts beside the shell.
+  const home = readFileSync(join(dir, "index.html"), "utf8");
   for (const name of readdirSync(assets)) {
     const gz = gzipSync(readFileSync(join(assets, name)), { level: 9 }).length;
-    const shell = name.startsWith("shell-");
+    const onHome = home.includes(`/assets/${name}"`);
     if (name.endsWith(".js")) {
-      if (shell) out.shellJs += gz;
+      if (name.startsWith("shell-")) out.shellJs += gz;
+      else if (onHome) out.homeJs += gz;
       else out.demoJs += gz;
     } else if (name.endsWith(".css")) {
-      // The content pages' stylesheet is named after the script that loads it, or after
-      // site.css itself once a page without script (/changes) shares it.
-      if (!name.startsWith("demo-")) out.shellCss += gz;
-      else out.demoCss += gz;
+      if (onHome) out.homeCss += gz;
+      else if (name.startsWith("demo-")) out.demoCss += gz;
     }
     out.files.push(`${name} ${kb(gz)}`);
   }
@@ -90,7 +91,7 @@ async function measure(base: string, throttled: boolean): Promise<Run> {
     await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
   }
   await page.goto(base, { waitUntil: "load" });
-  await page.waitForSelector(".window[data-state='live']", { timeout: 120_000 });
+  await page.waitForSelector("#live[data-live]", { timeout: 120_000 });
   const live = await page.evaluate(() => performance.now());
   await page.waitForTimeout(1000);
   const result = await page.evaluate(() => {
@@ -106,7 +107,8 @@ const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.len
 const s = sizes();
 console.log(`load average ${load()}`);
 console.log(
-  `gzipped: shell script ${kb(s.shellJs)} (budget ${kb(SHELL_BUDGET)}), shell CSS ${kb(s.shellCss)}; ` +
+  `gzipped: shell script ${kb(s.shellJs)} (budget ${kb(SHELL_BUDGET)}), home's own ${kb(s.homeJs)}, ` +
+    `home CSS ${kb(s.homeCss)}; ` +
     `demo scripts ${kb(s.demoJs)}, demo CSS ${kb(s.demoCss)} (loaded only by the demo frame)`,
 );
 for (const f of s.files) console.log(`  ${f}`);

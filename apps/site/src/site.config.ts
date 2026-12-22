@@ -1,23 +1,6 @@
 // The site's few owner decisions, in one place. Read at build time only.
 
 /**
- * Whether the pages follow the system appearance ("system") or are always light ("light").
- * The page is light; the dark one is built and is an option.
- * Switching is this one line: the build then omits `data-scheme`, declares both color schemes and
- * offers the dark still. The tests cover both values.
- */
-export const APPEARANCE: Appearance = "light";
-
-export type Appearance = "light" | "system";
-
-/**
- * STAND-IN: the footer credit, the repository owner's name as in the git history, to confirm.
- * It stays for the owner's launch checklist (LC1): a person's name on a public page is his to
- * confirm.
- */
-export const MAKER = "Will Gibson";
-
-/**
  * The Chrome Web Store's page for the extension, once it is listed. Until then (null) "Add to
  * Chrome" and every "Chrome extension" link lead to the download page's "Save from Chrome" section.
  * SQUURL_CHROME_STORE_URL stands in for it in a test build only (apps/site/README.md).
@@ -37,11 +20,4 @@ function checkedShortcutUrl(raw: string | undefined): string | null {
   // Printable ASCII only: no spaces, control or invisible characters.
   if (/^https:\/\/[\x21-\x7e]+$/.test(raw) && URL.canParse(raw)) return raw;
   throw new Error(`The Shortcut's address must be a plain https address: ${JSON.stringify(raw)}`);
-}
-
-/** The attributes the root element and the color-scheme meta get for an appearance. */
-export function appearanceAttrs(appearance: Appearance): { html: string; colorScheme: string } {
-  return appearance === "light"
-    ? { html: ' data-scheme="light"', colorScheme: "light" }
-    : { html: "", colorScheme: "light dark" };
 }
