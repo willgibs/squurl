@@ -59,6 +59,7 @@ struct LineFramer: Sendable {
             discarded = current.count + segmentLength
             current = Data()
         } else {
+            current.reserveRoom(forLine: maxLine, adding: segmentLength)
             current.append(input[start..<segmentEnd])
         }
         guard newline != nil else {
@@ -76,5 +77,23 @@ struct LineFramer: Sendable {
         }
         defer { current = Data() }
         return .line(current)
+    }
+}
+
+extension Data {
+    /// A line past this length is a long one.
+    private static let longLine = 1 << 20
+
+    /// Called before `count` bytes are appended to a line that may grow to `maxLine` bytes. A line
+    /// that becomes a long one gets the room for the longest at once; pages it never reaches cost
+    /// nothing.
+    ///
+    /// Grown step by step, each long line would end in a new block, never in the last one's, and
+    /// macOS keeps up to 64 such blocks after they are freed, with all their pages: 64 lines of
+    /// 20 MB held 1.3 GB for the life of the process. Asked for in one size, the next line gets the
+    /// last one's block.
+    package mutating func reserveRoom(forLine maxLine: Int, adding count: Int) {
+        guard self.count <= Self.longLine, self.count + count > Self.longLine else { return }
+        reserveCapacity(maxLine)
     }
 }
