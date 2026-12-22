@@ -294,8 +294,9 @@ extension BoardLayout.Thing {
             ratio =
                 (Double(item.width) * (crop?.w ?? 1)) / (Double(item.height) * (crop?.h ?? 1))
         } else {
-            // Every box the core wrote is at least 1 by 1.
-            ratio = max(node.w, 1) / max(node.h, 1)
+            // As it stands, also when a layout made a very narrow thing less than 1 wide: a
+            // hundredth is the least a box keeps.
+            ratio = max(node.w, 0.01) / max(node.h, 0.01)
         }
         self.init(ratio: ratio, area: node.w * node.h)
     }

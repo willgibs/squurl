@@ -1,4 +1,5 @@
 import Foundation
+import SquurlModels
 import Testing
 
 @testable import SquurlCore
@@ -55,6 +56,15 @@ import Testing
         }
         #expect(
             [0.125, -0.125, 2.375, -2.375].map(BoardLayout.hundredth) == [0.13, -0.12, 2.38, -2.37])
+    }
+
+    /// Tidying up again must change nothing, whatever a layout made of an extreme shape.
+    @Test func aThingNarrowerThanOneKeepsItsShape() {
+        let thing = BoardLayout.Thing(
+            API.BoardNode(
+                id: .generate(), x: 0, y: 0, w: 0.83, h: 49.66, z: 1,
+                color: API.BoardNodeColor(color: "#112233")), item: nil)
+        #expect(thing.ratio == 0.83 / 49.66)
     }
 
     @Test(arguments: pairs.new.indices)
