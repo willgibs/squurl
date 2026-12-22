@@ -488,7 +488,7 @@ type Story = StoryObj<typeof SettingsStory>;
 const claude: App = {
   name: "Claude Desktop",
   label: "claude-desktop",
-  scopes: ["read", "add", "organize"],
+  scopes: ["read", "add", "organize", "canvas"],
   connected: true,
   working: true,
   usedAgo: 3,
@@ -584,7 +584,12 @@ export const ActivityNarrow: Story = {
     page: "activity",
     apps: [
       { ...claude, working: false, made: "Moodboard" },
-      { ...cursor, scopes: ["read", "add", "organize"], connected: true, made: "References" },
+      {
+        ...cursor,
+        scopes: ["read", "add", "organize", "canvas"],
+        connected: true,
+        made: "References",
+      },
     ],
   },
   tags: ["snap-width-720"],

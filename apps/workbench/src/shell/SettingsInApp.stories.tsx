@@ -104,7 +104,7 @@ function SettingsInAppStory({
       const agent = (name: string) =>
         createCoreClient(
           inProcessTransport(
-            library.connect({ kind: "agent", name, scopes: ["read", "add", "organize"] }),
+            library.connect({ kind: "agent", name, scopes: ["read", "add", "organize", "canvas"] }),
           ),
         );
       void (async () => {

@@ -491,19 +491,30 @@ import Testing
         let (agent, _) = try await fixture.harness(scopes: Self.organize)
         let made = await Self.edit(agent, ["action": "create"])
         let id = try #require(made.structured["board"]?["id"])
-        await withTaskGroup(of: Void.self) { group in
-            for n in 0..<20 {
-                group.addTask {
-                    let call: JSON =
-                        n % 2 == 0
-                        ? ["action": "write", "id": id, "words": [["text": .string("Words \(n)")]]]
-                        : ["action": "color", "id": id, "colors": ["#102030", "#405060"]]
-                    let done = await Self.edit(agent, call)
-                    #expect(!done.isError, "\(done.structured)")
-                }
-            }
+        for n in 0..<20 {
+            let call: JSON =
+                n % 2 == 0
+                ? ["action": "write", "id": id, "words": [["text": .string("Words \(n)")]]]
+                : ["action": "color", "id": id, "colors": ["#102030", "#405060"]]
+            let message: JSON = [
+                "jsonrpc": "2.0", "id": .int(100 + n), "method": "tools/call",
+                "params": [
+                    "name": "edit_board", "arguments": call,
+                    "_meta": [
+                        "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+                        "io.modelcontextprotocol/clientCapabilities": [:],
+                    ],
+                ],
+            ]
+            agent.server.receive(message.data)
         }
+        #expect(await agent.idle(within: .seconds(20)))
+        let answers = agent.take().compactMap(JSON.parse)
+        #expect(answers.count == 20)
+        #expect(answers.allSatisfy { $0["result"] != nil && $0["result"]?["isError"] != true })
         let all = await agent.call("get_board", ["id": id]).structured["nodes"]?.array ?? []
+        let words = all.compactMap { $0["text"]?["text"]?.string }
+        #expect(words == (0..<10).map { "Words \($0 * 2)" }, "in the order they were sent")
         let boxes = all.map(Self.box)
         #expect(boxes.count == 30)
         for a in boxes.indices {

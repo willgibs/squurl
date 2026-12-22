@@ -34,7 +34,7 @@ import Testing
         /// The library closed and opened again, as when the app starts again.
         func reopen() async throws {
             await core.stop()
-            try core.store.close()
+            try await core.store.close()
             let clock = self.clock
             core = Core(
                 store: try LibraryStore.open(
