@@ -5,6 +5,7 @@
 import type { ItemID } from "@squurl/api/types";
 import {
   type Appearance,
+  type BoardPictureOut,
   type HostFiles,
   type HostIntake,
   type HostPreferences,
@@ -137,6 +138,25 @@ export function readUpdateState(json: string): UpdateState | null {
     noteDismissed,
     updatedFrom,
   } as UpdateState;
+}
+
+/** A board's picture out of the app (BRIDGE.md, "A board's picture"). */
+export function macBoardPicture(bridge: SquurlBridge): BoardPictureOut {
+  const ask = async (command: string, payload: unknown): Promise<Record<string, unknown>> =>
+    JSON.parse(await bridge.request(command, JSON.stringify(payload))) ?? {};
+  return {
+    ready: async (picture) => {
+      await ask("shell.readyBoardPicture", picture);
+    },
+    save: async (picture) => (await ask("shell.saveBoardPicture", picture)).saved === true,
+    copy: async (picture) => {
+      await ask("shell.copyBoardPicture", picture);
+    },
+    dragOut: async (picture, grab) => {
+      const { operation } = await ask("shell.dragBoardPicture", { picture, grab });
+      return operation === "copy" ? "copy" : "none";
+    },
+  };
 }
 
 /**
@@ -354,6 +374,7 @@ export function macHost(bridge: SquurlBridge): HostServices {
       ) as { operation?: string };
       return answer.operation === "copy" ? "copy" : "none";
     },
+    boardPicture: macBoardPicture(bridge),
     connectSettings: macSettings(bridge),
     onShowItem: macShowItem(bridge),
     ...macMenuBar(bridge),

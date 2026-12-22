@@ -37,6 +37,16 @@ export interface LaidStill {
   scale: number;
 }
 
+/** What a picture stands on. "None" is what a light one looks like with its ground taken away. */
+export function setGround(el: HTMLElement, background: BoardBackground, frame: boolean): void {
+  el.dataset.scheme = background === "dark" ? "dark" : "light";
+  el.dataset.ground = background === "none" ? "none" : frame ? "frame" : "board";
+}
+
+/** What is in the Trash is said to the board's owner, in the app: a picture shows it as it is. */
+export const itemsAtRest = (items: Iterable<BoardItem>): BoardItem[] =>
+  [...items].map(({ trashedAt: _, ...item }) => item);
+
 /** Files loaded at once. */
 const AT_ONCE = 24;
 
@@ -62,16 +72,13 @@ export async function layStill(
 ): Promise<LaidStill | null> {
   const el = document.createElement("div");
   el.className = "sq-still";
-  // "None" is what a light picture looks like with its ground taken away.
-  el.dataset.scheme = board.background === "dark" ? "dark" : "light";
-  el.dataset.ground = board.background === "none" ? "none" : board.frameId ? "frame" : "board";
+  setGround(el, board.background, board.frameId !== undefined);
   host.append(el);
   const tall = board.frameId ? undefined : wordHeights(el, board.nodes);
   const laid = still(board.nodes, { ...board, ...(tall ? { tall } : {}) });
   if (!laid) return null;
 
-  // What is in the Trash is said to the board's owner, in the app: a picture shows it as it is.
-  const items = board.items.map(({ trashedAt: _, ...item }): BoardItem => item);
+  const items = itemsAtRest(board.items);
   const byID = new Map(items.map((i) => [i.id, i]));
   const records = new Map(board.records.map((r) => [r.id, r]));
   const missing = new Set(board.missing);

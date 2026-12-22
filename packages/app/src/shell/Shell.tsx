@@ -1199,6 +1199,7 @@ export function Shell({
             agents={(back) => (
               <BoardAgents agents={agents} onOpenAgentsPage={openAgentsPage} back={back} />
             )}
+            picture={host.boardPicture}
             toast={toast}
             lookAgain={(size) => (shownBoard ? lookAgain(lookedAt, shownBoard.id, size) : null)}
             onLeftAt={(v, size) =>

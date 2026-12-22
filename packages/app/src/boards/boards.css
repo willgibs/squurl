@@ -298,7 +298,7 @@
   color: var(--sq-text-on-glass);
 }
 .sq-board-zoom {
-  right: 100px;
+  right: calc(100px + var(--sq-board-share, 0px));
   /* Its own list takes the place of the one above, so the fade is in it too. */
   transition:
     opacity var(--sq-dur-image-fade) var(--sq-ease-standard),
@@ -309,6 +309,92 @@
   /* Not held once it has ended: it would stand in for the fade with the others. */
   animation: sq-fade-in var(--sq-dur-image-fade) var(--sq-ease-standard) backwards;
 }
+/* The picture's button stands in the same capsule, before Add. */
+.sq-board-controls[data-picture] {
+  --sq-board-share: 41px;
+}
+.sq-board-add .sq-divider-v {
+  margin: 0 2px;
+}
+
+/* ----------------------------------------------- the picture taken out */
+
+.sq-board-export {
+  width: 352px;
+}
+/* As tall as the picture is, within limits: the rows under it stay where they are while only its
+   size or its ground changes. */
+.sq-board-export-place {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 96px;
+  border-radius: 10px;
+  background: var(--sq-fill-control);
+}
+.sq-board-export-picture {
+  position: relative;
+  overflow: hidden;
+  border-radius: 10px;
+  box-shadow: var(--sq-panel-shadow);
+  cursor: grab;
+  touch-action: none;
+  transition: opacity var(--sq-dur-select) var(--sq-ease-standard);
+}
+/* A page is seen to its corners. */
+.sq-board-export-picture[data-frame] {
+  border-radius: 2px;
+}
+.sq-board-export-picture[data-held] {
+  opacity: 0.5;
+}
+/* Nothing behind it: the squares that say so, light in both appearances as the ink on them is. */
+.sq-board-export-picture[data-bare] {
+  background:
+    repeating-conic-gradient(var(--sq-ref-grey-100) 0 25%, var(--sq-ref-white) 0 50%) 0 0 / 16px
+    16px;
+}
+.sq-board-export-picture > .sq-still {
+  transform-origin: 0 0;
+}
+.sq-board-export-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sq-space-3);
+  height: 28px;
+}
+.sq-board-export-row > span {
+  flex: none;
+}
+.sq-board-export-of {
+  min-width: 0;
+}
+.sq-board-export-of > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sq-board-export-frames {
+  max-width: 320px;
+}
+.sq-board-export-end {
+  display: flex;
+  align-items: center;
+  gap: var(--sq-space-2);
+  margin-top: 4px;
+}
+.sq-board-export-facts {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  margin: 0;
+  font: var(--sq-type-caption);
+  font-variant-numeric: tabular-nums;
+  color: var(--sq-text-secondary);
+}
+
 /* What floats over the board keeps to the part the panel leaves. */
 .sq-board-page[data-library] :is(.sq-board-zoom, .sq-board-bar, .sq-board-empty) {
   right: calc(var(--sq-board-panel) + 24px);
