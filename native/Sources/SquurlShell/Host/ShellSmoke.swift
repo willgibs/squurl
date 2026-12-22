@@ -201,7 +201,34 @@ public enum ShellSmoke {
         let fake = SmokeHostEffects()
         host.hostEffects = fake
         host.revealLimitTime = .seconds(revealSeconds)
+        watchUnseen()
         return fake
+    }
+
+    /// Why a person could have noticed the run, the first time one could; nil is the rule.
+    private static var noticed: String?
+
+    /// Looks whenever the app becomes active or a window of its moves, takes the keys or changes
+    /// screen, from before the window is ordered in.
+    private static func watchUnseen() {
+        for name in [
+            NSApplication.didBecomeActiveNotification, NSWindow.didBecomeKeyNotification,
+            NSWindow.didMoveNotification, NSWindow.didChangeScreenNotification,
+            NSApplication.didChangeScreenParametersNotification,
+        ] {
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { _ in
+                MainActor.assumeIsolated { noticed = noticed ?? UnseenWindow.noticed() }
+            }
+        }
+    }
+
+    /// The run's last check, made as the app quits.
+    public static func unseenCheck() -> (name: String, ok: Bool, detail: String) {
+        let why = noticed ?? UnseenWindow.noticed()
+        return (
+            "the run could not be noticed: never active, its window clear, past the screens, no mouse",
+            why == nil, why ?? "from its start to its quit"
+        )
     }
 
     /// The run's host, for the service half's check of a window that cannot be seen.
@@ -248,7 +275,8 @@ public enum ShellSmoke {
             return Result(passed: false, checks: checks)
         }
         // Before anything is added, so the page's first screen is the new library's welcome. The
-        // window was ordered in transparent and appears only when the page says it has drawn.
+        // page's word that it has drawn is what shows a person's window (WindowRevealTests: a real
+        // window turns opaque on it). This run's stays clear.
         begin("waiting for the window to appear")
         let shown = await host.waitForReveal()
         // Held to the limit from the page's own start. Before that WebKit starts a process for it,
@@ -257,8 +285,8 @@ public enum ShellSmoke {
         let own = (try? await webView.evaluateJavaScript("performance.now()")) as? Double
         let limit = WindowReveal.limit / .milliseconds(1)
         check(
-            "the window appears once the page has drawn its first screen",
-            shown.reason == .drawn("welcome") && shown.wasHidden && host.window?.alphaValue == 1
+            "the page says it has drawn its first screen, on which a person's window appears",
+            shown.reason == .drawn("welcome") && shown.wasHidden && host.window?.alphaValue == 0
                 && own.map { $0 <= limit } == true,
             shown.line + (shown.wasHidden ? "" : "; it was never transparent before")
                 + "; the page's own part "

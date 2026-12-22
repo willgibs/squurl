@@ -2,7 +2,7 @@
 # temporary support folder of its own (SQUURL_SUPPORT): never the person's folders, socket or
 # browsers. Every process it starts it stops by its own id. Each copy runs with --off-screen (a
 # debug-build flag): its window is made, with its frame and zoomed state, but never shown, and the
-# app never takes the focus or a Dock icon, so the person at the Mac is not disturbed.
+# system may not make the app active, so the person at the Mac is not disturbed.
 
 debug_checks() {
   # Absolute and physical, so every copy this run starts carries this checkout's own path in its
@@ -118,7 +118,7 @@ debug_checks() {
       fail "a page that never draws: ${got:-the window was never shown}"
     fi
     got="$(lsappinfo info -only applicationtype "$(lsappinfo find pid="$first")" | tr -d '"')"
-    case "$got" in *UIElement*) pass "the checked copy has no Dock icon and never took the focus" ;;
+    case "$got" in *BackgroundOnly*) pass "the checked copy has no Dock icon and cannot take the focus" ;;
     *) fail "the checked copy is $got" ;; esac
     got="$(SQUURL_SUPPORT="$sandbox" "$cli" status 2>&1 | head -1)"
     [ "$got" = "Squurl: open" ] && pass "the first copy still answers on its socket" ||

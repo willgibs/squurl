@@ -197,6 +197,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         configuration.windowTitle = Self.appName
         configuration.windowPlacementFile = WindowPlacement.file(in: paths.supportFolder)
         configuration.windowOffScreen = offScreen
+        configuration.windowUnseen = smoke
 
         let host = ShellHost(configuration: configuration)
         self.host = host
@@ -455,6 +456,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 "SIGTERM quits as Quit does", signalsHeard == 1 && !left,
                 left ? "core.sock left behind" : "core.sock removed"
             ))
+        result.checks.append(ShellSmoke.unseenCheck())
         result.passed = result.checks.allSatisfy(\.ok)
         print(result.report)
         exit(result.passed ? 0 : 1)

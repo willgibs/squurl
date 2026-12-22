@@ -70,7 +70,7 @@ public final class ShellHost: NSObject {
 
     /// Creates the window and starts loading the interface. The window is ordered in transparent
     /// and appears once the page has drawn (`WindowReveal`). With `activate` false it is ordered
-    /// in without taking focus (the smoke check).
+    /// in without asking for the focus (`just bench window`).
     public func start(activate: Bool = true) {
         let controller = makeWindow()
         let webView = controller.webView
@@ -114,6 +114,9 @@ public final class ShellHost: NSObject {
         startRevealLimit()
         if configuration.windowOffScreen {
             log.notice("the window stays off screen")
+        } else if configuration.windowUnseen {
+            UnseenWindow.hide(controller.window)
+            controller.window.orderBack(nil)
         } else if activate {
             controller.window.alphaValue = 0
             controller.window.makeKeyAndOrderFront(nil)
@@ -136,7 +139,8 @@ public final class ShellHost: NSObject {
         }
     }
 
-    /// Makes the window opaque, once (`WindowReveal`); an off-screen window is only told.
+    /// Makes the window opaque, once (`WindowReveal`); an off-screen window is only told, and an
+    /// unseen one stays clear.
     func revealWindow(_ reason: WindowReveal.Reason) {
         guard revealed == nil, let started = revealStarted else { return }
         revealLimit?.cancel()
@@ -144,7 +148,7 @@ public final class ShellHost: NSObject {
         var hidden = false
         if !configuration.windowOffScreen, let window {
             hidden = window.alphaValue == 0
-            window.alphaValue = 1
+            if !configuration.windowUnseen { window.alphaValue = 1 }
         }
         let shown = WindowReveal.Shown(
             reason: reason, after: ContinuousClock.now - started, wasHidden: hidden)
@@ -183,7 +187,9 @@ public final class ShellHost: NSObject {
     /// Brings the main window back after Close Window (the Dock icon, `applicationShouldHandleReopen`).
     /// The window is kept when closed, so the page and its state are still there.
     public func showWindow() {
-        guard let window = windowController?.window, !configuration.windowOffScreen else { return }
+        guard let window = windowController?.window, !configuration.windowOffScreen,
+            !configuration.windowUnseen
+        else { return }
         if window.isMiniaturized { window.deminiaturize(nil) }
         window.makeKeyAndOrderFront(nil)
         NSApplication.shared.activate()

@@ -43,6 +43,9 @@ public struct ShellConfiguration: Sendable {
     /// never takes the focus: the Debug app's checks in `just smoke`, which run while a person
     /// works.
     public var windowOffScreen = false
+    /// The window is ordered in, so the page draws and hears events, where no person sees it, and
+    /// stays there and clear for the whole run (`UnseenWindow`): the smoke check.
+    public var windowUnseen = false
 
     public init(
         interfaceRoot: URL, devServerURL: URL? = nil, mediaResolver: any MediaResolver,
