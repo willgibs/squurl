@@ -916,11 +916,22 @@ always undo what an agent did. The count is the client's own. Nothing is stored 
 library is opened, it is worked out from the activity that is kept. The mock counts its own journal,
 which is of the same order but not the same size.
 
-**A board's picture.** `boards.picture` draws the board, or one frame, as a PNG with some room
-around it. The core asks the host to draw, since only the app has the interface's code; no side is
-longer than `maxSide` or `BOARD_PICTURE_MAX_SIDE` (8,192), and `scale` says what was used. The file
-lies inside the library's package and `path` names it to `agent` and `cli` sessions only, as in
-`items.media`. An empty board is CONFLICT `board_empty`.
+**A board's picture.** `boards.picture` draws a board as a PNG, as the board looks at rest: no
+controls, no selection, no labels of the app's own, and an item in the Trash like any other. The
+whole board has some room around it. With `frameId` the picture is that frame alone, as a page: edge
+to edge, without its title, and what reaches out of it is cut. `background` is the board's ground (a
+frame's surface) in light or dark, and plain ink follows it; `none` has the light inks and nothing
+behind them. No side is longer than `maxSide` or `BOARD_PICTURE_MAX_SIDE` (8,192), and `scale` says
+what was used. An empty board is CONFLICT `board_empty`; an empty frame is an empty page.
+
+The core asks the host to draw, since only the app has the interface's code. One board is drawn at a
+time, what the person asked for first; a program that asks while enough others wait gets
+LIBRARY_LOCKED (`details.reason: "busy"`, retryable). A board that could not be drawn, or not in the
+time there is for one, is INTERNAL and retryable.
+
+The file lies inside the library's package and `path` names it to `agent` and `cli` sessions only, as
+in `items.media`. It is there to be read at once, not to be kept: it goes after ten minutes, when
+newer ones take its place, and when the library closes. No backup holds one.
 
 ## Settings facts
 

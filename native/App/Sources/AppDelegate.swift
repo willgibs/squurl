@@ -146,13 +146,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
 
+        let devServer =
+            temporary
+            ? nil
+            : ShellConfiguration.devServer(
+                environment: environment, isDebugBuild: Self.isDebugBuild)
         var connection: CoreConnection?
         var resolver: any MediaResolver = NoMediaResolver()
         var copies: LibraryCopies?
         var failures: LibraryFailureCommands?
         if case .library(let url) = choice {
             let reading = smoke ? ShellSmoke.reading : nil
-            let library = Task { try await LibraryHost.open(at: url, reading: reading) }
+            let library = Task {
+                let library = try await LibraryHost.open(at: url, reading: reading)
+                // Before anyone hears that it is open: a board may be asked for at once.
+                library.drawBoards(interfaceRoot: interfaceRoot, startURL: devServer)
+                return library
+            }
             self.library = library
             copies = LibraryCopies(url: url, library: library)
             failures = LibraryFailureCommands(library: library) { [weak self] in self?.relaunch() }
@@ -185,14 +195,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         var configuration = ShellConfiguration(
             interfaceRoot: interfaceRoot,
-            devServerURL: temporary
-                ? nil
-                : ShellConfiguration.devServer(
-                    environment: environment, isDebugBuild: Self.isDebugBuild),
+            devServerURL: devServer,
             mediaResolver: resolver,
             commandHandler: CoreConnection.commandHandler(connection),
             isDebugBuild: Self.isDebugBuild)
         configuration.sampleLibrary = choice == .sample
+        if let library = self.library {
+            configuration.boardPicture = { try await library.value.core.pictureForApp($0) }
+        }
         configuration.frameProbe = ShellConfiguration.frameProbe(environment: environment)
         configuration.ephemeralDataStore = temporary || sessionLibrary != nil
         configuration.windowTitle = Self.appName

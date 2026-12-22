@@ -13,6 +13,8 @@ public struct ShellConfiguration: Sendable {
     /// The core. Gets every request whose command is not under `shell.`
     /// (`CoreConnection.commandHandler`).
     public var commandHandler: BridgeCommandHandler
+    /// Draws a board for the person who wants its picture out of the app; nil without a library.
+    public var boardPicture: BoardPictureMaker?
     /// The page shows the bundled sample library instead of a real one (`--sample-library`).
     /// Reported to the page in `shell.info`.
     public var sampleLibrary = false

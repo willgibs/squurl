@@ -12,7 +12,14 @@ import type {
   ItemID,
   NodeID,
 } from "@squurl/api/types";
-import { App, type HostFiles, type HostServices, type InitialState } from "@squurl/app";
+import {
+  App,
+  type BoardPictureOut,
+  type BoardPictureWanted,
+  type HostFiles,
+  type HostServices,
+  type InitialState,
+} from "@squurl/app";
 import "@squurl/app/styles.css";
 import { samplePicture } from "@squurl/app/sample";
 import { type CoreClient, createCoreClient, inProcessTransport } from "@squurl/core-client";
@@ -38,6 +45,10 @@ declare global {
       carried?: HostFiles;
       /** How often what was carried was let go of. */
       released: number;
+      /** With the Mac's way out: what was asked of a board's picture, in its order. */
+      pictures: { what: keyof BoardPictureOut; picture: BoardPictureWanted | null }[];
+      /** What each of those waits for, and what it answers: false for a save given up, an error. */
+      drawing?: Promise<boolean>;
     };
   }
 }
@@ -50,8 +61,10 @@ interface Setup {
   bare?: boolean;
   /** Opens the board of this name. */
   open?: string;
-  /** Files come in by path, as in the Mac app. */
+  /** Files come in by path and a board's picture goes out, as in the Mac app. */
   mac?: boolean;
+  /** This many of the open board's files are gone from the library. */
+  lost?: number;
   initial?: InitialState;
   /** Changes to the library before the window opens. */
   prepare?(client: CoreClient, boards: readonly Board[]): Promise<void>;
@@ -69,6 +82,20 @@ const mediaUrl: HostServices["mediaUrl"] = (item, use, size) => {
   // An item whose record is not here yet has no name.
   return item.fileName === undefined ? undefined : `./samples/none/${item.id}.webp`;
 };
+
+/** Says what it was asked and draws nothing. */
+const standInPicture: BoardPictureOut = (() => {
+  const ask = async (what: keyof BoardPictureOut, picture: BoardPictureWanted | null) => {
+    window.__boards?.pictures.push({ what, picture });
+    return (await window.__boards?.drawing) ?? true;
+  };
+  return {
+    ready: async (picture) => void (await ask("ready", picture)),
+    save: (picture) => ask("save", picture),
+    copy: async (picture) => void (await ask("copy", picture)),
+    dragOut: async (picture) => ((await ask("dragOut", picture)) ? "copy" : "none"),
+  };
+})();
 
 const FILES = museum.items.map((i) => i.file);
 const LONG =
@@ -135,6 +162,7 @@ function BoardsStory({
   bare,
   open,
   mac,
+  lost = 0,
   initial,
   prepare,
 }: Setup): ReactElement {
@@ -144,11 +172,17 @@ function BoardsStory({
       : new MockLibrary({ library: { ...museum, boards: given(boards) }, agentAccess: true });
     const core = createCoreClient(inProcessTransport(library.connect()));
     const sent: { command: string; input: unknown }[] = [];
+    const gone = new Set<ItemID>();
     const client: CoreClient = {
       subscribe: core.subscribe,
       ...(core.onReconnect ? { onReconnect: core.onReconnect.bind(core) } : {}),
       call: ((command: string, input: unknown, ...rest: unknown[]) => {
         sent.push({ command, input });
+        if (gone.size > 0 && command === "items.media") {
+          const { ids, variant } = input as { ids: ItemID[]; variant: string };
+          const missing = ids.filter((id) => gone.has(id));
+          if (variant === "original") return Promise.resolve({ media: [], missing, pending: [] });
+        }
         const answer = (core.call as (c: string, ...a: unknown[]) => Promise<unknown>)(
           command,
           input,
@@ -176,7 +210,13 @@ function BoardsStory({
       mediaUrl,
       preferences: storyPreferences({}),
       ...(mac
-        ? { intake: { drop: carried, paste: carried, choose: async () => ({ paths: [] }) } }
+        ? {
+            intake: { drop: carried, paste: carried, choose: async () => ({ paths: [] }) },
+            boardPicture: standInPicture,
+            windowControls: true,
+            // Which files are missing is asked only where files can be shown.
+            ...(lost > 0 ? { reveal: async () => {} } : {}),
+          }
         : {}),
     };
     const agent = createCoreClient(
@@ -188,19 +228,24 @@ function BoardsStory({
         }),
       ),
     );
-    return { library, core, client, host, sent, agent };
+    return { library, core, client, host, sent, agent, gone };
   });
   const [ready, setReady] = useState<{ board?: BoardID } | null>(null);
   const [mount, setMount] = useState(0);
   // biome-ignore lint/correctness/useExhaustiveDependencies: once, before the window opens.
   useEffect(() => {
-    const { library, core, client, agent, sent } = env;
+    const { library, core, client, agent, sent, gone } = env;
     const again = () => setMount((n) => n + 1);
-    window.__boards = { library, client, agent, sent, again, released: 0 };
+    window.__boards = { library, client, agent, sent, again, released: 0, pictures: [] };
     void (async () => {
       const list = () => core.call("boards.list", {}).then((l) => l.boards);
       await prepare?.(core, await list());
       const id = (await list()).find((b) => b.name === open)?.id;
+      if (id && lost > 0) {
+        const { nodes } = await core.call("boards.get", { id });
+        for (const itemId of nodes.flatMap((n) => n.item?.itemId ?? []).slice(0, lost))
+          gone.add(itemId);
+      }
       setReady(id ? { board: id } : {});
     })();
   }, [env]);
@@ -237,11 +282,16 @@ export const OpenMac: Story = { args: { open: "Poster wall", initial: page, mac:
 export const OpenLongName: Story = {
   args: { boards: "names", open: LONG, initial: page },
 };
+/** The same in the Mac's window, which has more in the same row. */
+export const OpenLongNameMac: Story = {
+  args: { boards: "names", open: LONG, initial: page, mac: true },
+};
 /** One that takes only three more things. */
 export const OpenNearlyFull: Story = {
   args: {
     open: "Poster wall",
     initial: page,
+    mac: true,
     prepare: async (client, boards) => {
       const id = boards.find((b) => b.name === "Poster wall")?.id as BoardID;
       const { nodes } = await client.call("boards.get", { id });
@@ -282,6 +332,7 @@ export const OpenHeap: Story = {
     boards: "names",
     open: "A",
     initial: page,
+    mac: true,
     prepare: onEmpty((ids) => {
       const roll = dice(11);
       const cover = frameID(1);
@@ -343,6 +394,7 @@ export const OpenCrowded: Story = {
     boards: "names",
     open: "A",
     initial: page,
+    mac: true,
     prepare: onEmpty((ids) => {
       const roll = dice(23);
       return Array.from({ length: 480 }, (_, i) => {
@@ -415,6 +467,65 @@ export const OpenBare: Story = {
     prepare: async (client) => {
       await client.call("boards.create", { name: "Ideas" });
     },
+  },
+};
+/** A strip of pictures side by side, and one of pictures under each other. */
+const strip = (count: number, down: boolean) =>
+  onEmpty((ids) =>
+    ids.slice(0, count).map((itemId, i) => ({
+      op: "add" as const,
+      node: { x: down ? 0 : i * 420, y: down ? i * 640 : 0, w: 400, h: 300, item: { itemId } },
+    })),
+  );
+export const OpenWide: Story = {
+  args: { boards: "names", open: "A", initial: page, mac: true, prepare: strip(24, false) },
+};
+export const OpenTall: Story = {
+  args: { boards: "names", open: "A", initial: page, mac: true, prepare: strip(16, true) },
+};
+/** Files that are gone from the library, one of them twice on the board. */
+export const OpenLost: Story = {
+  args: { open: "Poster wall", initial: page, mac: true, lost: 1 },
+};
+/** Frames with long titles, the same title, and none. */
+export const OpenFrames: Story = {
+  args: {
+    boards: "names",
+    open: "A",
+    initial: page,
+    mac: true,
+    prepare: onEmpty((ids) =>
+      ["Front cover", "Back cover, with the bar code and the price", "", "Spine", "", LONG].flatMap(
+        (title, i) => {
+          const id = frameID(i + 1);
+          const [x, y] = [(i % 3) * 560, Math.floor(i / 3) * 720];
+          return [
+            { op: "add" as const, node: { id, x, y, w: 480, h: 620, frame: { title } } },
+            {
+              op: "add" as const,
+              node: {
+                x: x + 40,
+                y: y + 40,
+                w: 400,
+                item: { itemId: ids[i] as ItemID },
+                frameId: id,
+              },
+            },
+            {
+              op: "add" as const,
+              node: {
+                x: x + 40,
+                y: y + 540,
+                w: 400,
+                h: 33,
+                text: { text: `Page ${i + 1}`, size: "m" as const },
+                frameId: id,
+              },
+            },
+          ];
+        },
+      ),
+    ),
   },
 };
 /** A board made with nothing on it. */

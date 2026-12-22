@@ -462,7 +462,35 @@ final class JoinedSession: SocketSession, SocketEventHold {
         {
             service.extensionSaved(in: browser)
         }
-        return await core.handle(line)
+        let command = header.command
+        let allowed: @Sendable () -> Bool = { [weak self] in self?.mayAnswer(command) ?? false }
+        let answer = await Asking.$stillAllowed.withValue(allowed) { await core.handle(line) }
+        // What was changed is said whatever came after; what was read is not given to someone who
+        // was stopped, or lost the leave for it, while it was made ready.
+        if let command, Self.writes.contains(command) { return answer }
+        switch service.checkAccess(identity) {
+        case .failure(let error): return ClientService.encode(id: header.id, error)
+        case .success(let now):
+            guard !Self.covers(now, command) else { return answer }
+            // Asked again as what it is now, the core refuses it in its own words.
+            if let (core, _) = await self.core(for: now) { return await core.handle(line) }
+            return ClientService.encode(
+                id: header.id,
+                ServiceError(.internal, "Squurl could not open a session for this client."))
+        }
+    }
+
+    /// Whether the client may still have the answer to a command it was allowed to send.
+    private func mayAnswer(_ command: String?) -> Bool {
+        guard !cores.withLock({ $0.closed }), case .success(let now) = service.checkAccess(identity)
+        else { return false }
+        return Self.covers(now, command)
+    }
+
+    private static func covers(_ client: ClientIdentity, _ command: String?) -> Bool {
+        guard let command, let info = API.Commands.info(named: command) else { return true }
+        return client.scopes.contains(info.scope)
+            && (client.boards || !command.hasPrefix("boards."))
     }
 
     func attach(_ connection: SocketConnection) {

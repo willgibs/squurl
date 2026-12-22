@@ -86,6 +86,11 @@ final class NativeCommands {
     var dragSource: (any DragOutSource)?
     /// The named copies a drag out hands over.
     var dragFiles = DragOutFiles(root: DragOutFiles.defaultRoot())
+    /// The picture of a board that is on its way out.
+    var boardPictures = BoardPictureDesk(root: DragOutFiles.defaultRoot())
+    /// Asks where a picture is to be saved; a stand-in in every test.
+    var askWhere: @MainActor (String, NSWindow?) async throws -> URL? = BoardPictureSheet.ask
+    var boardPictureWindow: NSWindow? { webView?.window }
     private(set) var isSampling = false
     /// Called once the colour sampler has closed, so a deferred quit can go ahead.
     var onSamplingEnded: (() -> Void)?
@@ -109,6 +114,7 @@ final class NativeCommands {
         }
         bridge.register("shell.share") { [weak self] in try await self?.share($0) ?? "null" }
         registerHostCommands(on: bridge)
+        registerBoardPicture(on: bridge)
     }
 
     private func requireWebView() throws -> ShellWebView {
@@ -178,12 +184,6 @@ final class NativeCommands {
     /// still down; replies when the session ends with the operation, `copy` or `none`.
     func beginFileDrag(_ payload: String) async throws -> String {
         let request = try ShellPayload.decode(ShellPayload.DragOut.self, payload)
-        guard let source = dragSource else {
-            throw BridgeError.unavailable("the interface has no window")
-        }
-        guard !dragActive else { throw BridgeError.busy("a drag is already in progress") }
-        guard let event = try source.recentEvent(maxAge: Self.dragEventMaxAge), source.buttonHeld
-        else { throw BridgeError.unavailable("a drag needs the mouse button held down") }
         let links = request.links ?? []
         let notes = request.notes ?? []
         let count = request.items.count + links.count + notes.count
@@ -197,53 +197,79 @@ final class NativeCommands {
         let shown = DragOutEntry.shown(
             items: request.items.count, links: links.count, notes: notes.count,
             pressed: try DragOutEntry.pressed(request))
+        return try await dragOut {
+            let stored = try await resolveFiles(request.items.map(\.ref))
+            // A link or a note shows the system's icon for its type; a file its thumbnail, else its icon.
+            var pieces: [DragPicture.Piece] = []
+            for entry in shown {
+                switch entry {
+                case .note:
+                    pieces.append(DragPicture.Piece(icon: NSWorkspace.shared.icon(for: .plainText)))
+                case .link:
+                    pieces.append(
+                        DragPicture.Piece(icon: NSWorkspace.shared.icon(for: .internetLocation)))
+                case .item(let i):
+                    let thumb = await resolver.resolve(
+                        MediaRef(id: request.items[i].id, variant: "thumb768"))
+                    let picture = thumb.flatMap { $0.isFileURL ? NSImage(contentsOf: $0) : nil }
+                    pieces.append(
+                        DragPicture.Piece(
+                            thumbnail: picture,
+                            icon: picture == nil
+                                ? NSWorkspace.shared.icon(
+                                    forFile: stored[i].path(percentEncoded: false))
+                                : nil))
+                }
+            }
+            return Dragged(
+                writers: {
+                    let files = self.dragFiles.copies(
+                        zip(request.items, stored).map { ($1, $0.fileName, $0.title) })
+                    return files.map { $0 as NSURL }
+                        + zip(addresses, links).map { DragOutWriter.link($0, title: $1.title) }
+                        + notes.map { $0 as NSString }
+                },
+                pieces: pieces, count: count, grab: request.grab)
+        }
+    }
+
+    /// What a drag out hands over, and what is held of it.
+    struct Dragged {
+        /// Asked for once the drag is sure to begin: this is where files are copied.
+        var writers: () -> [any NSPasteboardWriting]
+        var pieces: [DragPicture.Piece]
+        var count: Int
+        var grab: ShellPayload.DragOut.Grab?
+    }
+
+    /// Begins the system's drag with what `ready` makes ready, and answers once it has ended.
+    func dragOut(_ ready: () async throws -> Dragged) async throws -> String {
+        guard let source = dragSource else {
+            throw BridgeError.unavailable("the interface has no window")
+        }
+        guard !dragActive else { throw BridgeError.busy("a drag is already in progress") }
+        guard var event = try source.recentEvent(maxAge: Self.dragEventMaxAge), source.buttonHeld
+        else { throw BridgeError.unavailable("a drag needs the mouse button held down") }
         // Claim the drag before the first await: a second request arriving while files resolve
         // would otherwise pass the busy check too and leave the first request's promise unsettled.
         dragActive = true
         defer { dragActive = false }
-        let stored = try await resolveFiles(request.items.map(\.ref))
-        // A link or a note shows the system's icon for its type; a file its thumbnail, else its icon.
-        var pieces: [DragPicture.Piece] = []
-        for entry in shown {
-            switch entry {
-            case .note:
-                pieces.append(DragPicture.Piece(icon: NSWorkspace.shared.icon(for: .plainText)))
-            case .link:
-                pieces.append(
-                    DragPicture.Piece(icon: NSWorkspace.shared.icon(for: .internetLocation)))
-            case .item(let i):
-                let thumb = await resolver.resolve(
-                    MediaRef(id: request.items[i].id, variant: "thumb768"))
-                let picture = thumb.flatMap { $0.isFileURL ? NSImage(contentsOf: $0) : nil }
-                pieces.append(
-                    DragPicture.Piece(
-                        thumbnail: picture,
-                        icon: picture == nil
-                            ? NSWorkspace.shared.icon(
-                                forFile: stored[i].path(percentEncoded: false))
-                            : nil))
-            }
-        }
-        // The drag must begin while this mouse event is current: bail if the button came up.
+        let held = try await ready()
+        // The button came up meanwhile: there is nothing to begin from.
         guard source.buttonHeld else { return ShellPayload.encode(["operation": "none"]) }
-        let files = dragFiles.copies(
-            zip(request.items, stored).map { ($1, $0.fileName, $0.title) })
+        // From where the pointer is now, if it went on while the files were made ready.
+        event = try source.recentEvent(maxAge: Self.dragEventMaxAge) ?? event
 
         let dark = source.appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-        let grab = CGPoint(x: request.grab?.x ?? 0.5, y: request.grab?.y ?? 0.5)
-        let drawn = DragPicture.draw(pieces, count: count, grab: grab, dark: dark)
-
-        let writers: [NSPasteboardWriting] =
-            files.map { $0 as NSURL }
-            + zip(addresses, links).map { DragOutWriter.link($0, title: $1.title) }
-            + notes.map { $0 as NSString }
+        let grab = CGPoint(x: held.grab?.x ?? 0.5, y: held.grab?.y ?? 0.5)
+        let drawn = DragPicture.draw(held.pieces, count: held.count, grab: grab, dark: dark)
         let at = source.viewPoint(event)
         let size = drawn.image.size
         let frame = NSRect(
             x: at.x + drawn.origin.x,
             y: source.isFlipped ? at.y + drawn.origin.y : at.y - drawn.origin.y - size.height,
             width: size.width, height: size.height)
-        let items = writers.enumerated().map { index, writer in
+        let items = held.writers().enumerated().map { index, writer in
             let item = NSDraggingItem(pasteboardWriter: writer)
             // The first item carries the whole stack; the others draw nothing of their own.
             if index == 0 {

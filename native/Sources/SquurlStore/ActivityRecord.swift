@@ -114,6 +114,8 @@ enum ActivitySentence {
         case "items.imageText": return "Read the text in \(pictures)"
         case "boards.get":
             return read.calls == 1 ? "Read a board" : "Read boards \(read.calls) times"
+        case "boards.picture":
+            return read.calls == 1 ? "Looked at a board" : "Looked at boards \(read.calls) times"
         default: return "Checked what matched in \(items(read.items))"
         }
     }

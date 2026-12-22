@@ -8,13 +8,14 @@ import { SAMPLE_FAILED } from "./firstLaunch.ts";
 
 /**
  * The samples' host: their pictures, and nothing that reaches a file (their saves have none): no
- * Quick Look, no drag out, no Finder and no file rows in the card's menu.
+ * Quick Look, no drag out, no picture of a board, no Finder and no file rows in the card's menu.
  */
 export function samplesHost(host: HostServices, session: SampleSession): HostServices {
   const {
     quickLook: _quickLook,
     closeQuickLook: _closeQuickLook,
     dragOut: _dragOut,
+    boardPicture: _boardPicture,
     reveal: _reveal,
     revealItems: _revealItems,
     copyPicture: _copyPicture,

@@ -50,9 +50,9 @@ export { ModeSwitcher } from "./components/ModeSwitcher.tsx";
 export { PairingPanel } from "./components/PairingPanel.tsx";
 export { PictureMark } from "./components/PictureMark.tsx";
 export { Popover, PopoverContent, PopoverTrigger } from "./components/Popover.tsx";
-
 export { useRenameField } from "./components/renameField.ts";
 export { SearchField } from "./components/SearchField.tsx";
+export { SegmentedControl } from "./components/SegmentedControl.tsx";
 
 export { type SettingsPage, SettingsSurface } from "./components/Settings.tsx";
 export { SwatchButton } from "./components/Swatch.tsx";

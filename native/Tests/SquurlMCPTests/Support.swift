@@ -323,3 +323,25 @@ func makeImage(width: Int = 64, height: Int = 48, type: String = "public.png") -
     CGImageDestinationFinalize(destination)
     return data as Data
 }
+
+/// A square of noise, which no JPEG makes small.
+func noise(_ side: Int) -> Data {
+    var random = SystemRandomNumberGenerator()
+    var bytes = [UInt8](repeating: 255, count: side * side * 4)
+    for at in stride(from: 0, to: bytes.count, by: 8) {
+        withUnsafeBytes(of: random.next()) { value in
+            for i in 0..<8 where i % 4 != 3 { bytes[at + i] = value[i] }
+        }
+    }
+    let provider = CGDataProvider(data: Data(bytes) as CFData)!
+    let image = CGImage(
+        width: side, height: side, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: side * 4,
+        space: CGColorSpaceCreateDeviceRGB(),
+        bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue),
+        provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)!
+    let data = NSMutableData()
+    let destination = CGImageDestinationCreateWithData(data, "public.png" as CFString, 1, nil)!
+    CGImageDestinationAddImage(destination, image, nil)
+    CGImageDestinationFinalize(destination)
+    return data as Data
+}

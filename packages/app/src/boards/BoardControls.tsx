@@ -1,7 +1,7 @@
 // What floats over an open board: its name at the left, the zoom at the right, and the bar for what
 // is chosen, in the focused view's glass. All of it leaves once nothing has been touched for two
 // seconds and nothing is chosen, so a board shown to someone is only the board.
-import type { Board, BoardLayout } from "@squurl/api/types";
+import type { Board, BoardLayout, ItemID } from "@squurl/api/types";
 import type { BoardView, OrderStep } from "@squurl/canvas";
 import type { ItemRecords } from "@squurl/data";
 import {
@@ -14,13 +14,19 @@ import {
   MenuItem,
   MenuSeparator,
   MenuTrigger,
+  Popover,
+  PopoverTrigger,
   Tooltip,
 } from "@squurl/ui";
-import { ChevronDown, ChevronLeft, Minus, Plus } from "lucide-react";
+import { ChevronDown, ChevronLeft, Minus, Plus, Share } from "lucide-react";
 import { type ReactElement, useRef, useState, useSyncExternalStore } from "react";
 import { NameField } from "../collections/NameField.tsx";
 import { displayName, fullName } from "../collections/names.ts";
+import type { BoardPictureOut } from "../host.ts";
+import type { Toast } from "../shell/useUndoLog.ts";
 import { BoardBar } from "./BoardBar.tsx";
+import { BoardPicturePopover, type PictureChoice } from "./BoardPicturePanel.tsx";
+import type { BoardDrawing } from "./draw.tsx";
 import { useStillness } from "./useStillness.ts";
 
 export type BoardAct = (
@@ -62,6 +68,11 @@ export interface BoardControlsProps {
   onLibrary(): void;
   /** Who is at work, if an app is. */
   agents: ReactElement | null;
+  /** How a picture of the board leaves the app; absent where it cannot. */
+  picture?: BoardPictureOut | undefined;
+  drawing: BoardDrawing;
+  isMissing(id: ItemID): boolean;
+  toast: Toast;
 }
 
 export function BoardControls(p: BoardControlsProps): ReactElement {
@@ -74,7 +85,8 @@ export function BoardControls(p: BoardControlsProps): ReactElement {
     () => engine.selection,
   );
   const [renaming, setRenaming] = useState(p.naming);
-  const menu = (which: "name" | "zoom") => ({
+  const [choice, setChoice] = useState<PictureChoice | null>(null);
+  const menu = (which: "name" | "zoom" | "picture") => ({
     open: p.open === which,
     onOpenChange: (on: boolean) => p.onOpen(on ? which : null),
   });
@@ -97,7 +109,13 @@ export function BoardControls(p: BoardControlsProps): ReactElement {
 
   return (
     // The board is told that these belong to it: a press on one does not end what is being cropped.
-    <div ref={box} className="sq-board-controls" data-idle={still || undefined} data-board-keep="">
+    <div
+      ref={box}
+      className="sq-board-controls"
+      data-idle={still || undefined}
+      data-picture={p.picture ? "" : undefined}
+      data-board-keep=""
+    >
       <Glass className="sq-board-capsule sq-board-name" role="group" aria-label="Board">
         <Tooltip content="Back" keys={["Esc"]}>
           <IconButton label="Back" tone="on-glass" onClick={p.onBack}>
@@ -176,7 +194,40 @@ export function BoardControls(p: BoardControlsProps): ReactElement {
       </Glass>
       {p.agents}
       {p.library ? null : (
-        <Glass className="sq-board-capsule sq-board-add" role="group" aria-label="Add">
+        <Glass className="sq-board-capsule sq-board-add" role="group" aria-label="Add and Export">
+          {p.picture ? (
+            <>
+              <Popover {...menu("picture")}>
+                <Tooltip content="Export Picture">
+                  <PopoverTrigger
+                    render={
+                      <IconButton
+                        label="Export Picture"
+                        tone="on-glass"
+                        disabled={engine.doc.nodes.size === 0}
+                      >
+                        <Icon icon={Share} />
+                      </IconButton>
+                    }
+                  />
+                </Tooltip>
+                <BoardPicturePopover
+                  view={view}
+                  board={p.board}
+                  drawing={p.drawing}
+                  isMissing={p.isMissing}
+                  out={p.picture}
+                  choice={choice ?? firstChoice(view)}
+                  onChoice={setChoice}
+                  onClose={() => p.onOpen(null)}
+                  toast={p.toast}
+                  anchor={() => box.current?.querySelector(".sq-board-add") ?? null}
+                  finalFocus={toBoard}
+                />
+              </Popover>
+              <span className="sq-divider-v" aria-hidden="true" />
+            </>
+          ) : null}
           <Tooltip content="Add From Library" keys={["⌘", "F"]}>
             <Button variant="ink" icon={<Icon icon={Plus} />} onClick={p.onLibrary}>
               Add
@@ -195,4 +246,16 @@ export function BoardControls(p: BoardControlsProps): ReactElement {
       />
     </div>
   );
+}
+
+/** The frame that is chosen, if one is, else the whole board; twice its size, on what is seen now. */
+function firstChoice({ engine }: BoardView): PictureChoice {
+  const [id, ...more] = engine.selection;
+  const frame = id !== undefined && more.length === 0 ? engine.doc.nodes.get(id)?.frame : undefined;
+  const dark = getComputedStyle(document.documentElement).colorScheme === "dark";
+  return {
+    frameId: frame && id ? id : null,
+    size: 2,
+    background: dark ? "dark" : "light",
+  };
 }

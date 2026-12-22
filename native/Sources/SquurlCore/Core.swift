@@ -30,6 +30,10 @@ public final class Core: Sendable {
     let analysisAnnouncer: Gathering<Never>
     /// Notices originals removed, put back or replaced outside Squurl while the core runs.
     let originals = OriginalsWatcher()
+    /// Who draws boards (`boards.picture`): the app's host, once it is there.
+    let artist = Mutex<(any BoardArtist)?>(nil)
+    /// The pictures drawn, each until its reader has had time to read it.
+    let pictures: BoardPictureFiles
     /// Services stopped first by `stop()` (the Inbox importer).
     let services = CoreServices()
     private let subscribers = Mutex<[UUID: Subscriber]>([:])
@@ -85,6 +89,7 @@ public final class Core: Sendable {
         self.lastCopyCheck = Mutex(expiryClock?())
         self.ingest = IngestWorker(store: store, configuration: configuration)
         self.fetcher = fetcher
+        self.pictures = BoardPictureFiles(package: store.package)
         self.log = log
         let announcer = Announcer()
         let analysisAnnouncer = Gathering<Never> { ids, _ in
@@ -115,7 +120,8 @@ public final class Core: Sendable {
         // First, since the rest can fail: a library whose ingest did not start is copied too.
         startCopies()
         // Downloads left by a session that died are never used.
-        try? FileManager.default.removeItem(at: fetchDirectory)
+        store.package.removeTemporary("fetch")
+        pictures.removeAll(closing: false)
         try await ingest.start()
         analysis.start()
         originals.start(store.package.originalsURL) { [weak self] batch, root in
@@ -249,6 +255,11 @@ public final class Core: Sendable {
         }
     }
 
+    /// Who draws boards from here on; nil for a host that cannot.
+    public func draws(with artist: (any BoardArtist)?) {
+        self.artist.withLock { $0 = artist }
+    }
+
     /// The library's own temporary area for downloads (`tmp/fetch` in the package), 0700.
     var fetchDirectory: URL { store.package.root.appending(path: "tmp/fetch") }
 
@@ -339,6 +350,7 @@ public final class Core: Sendable {
             return Array(subscribers.values)
         }
         for subscriber in all { subscriber.events.finish() }
+        pictures.removeAll(closing: true)
     }
 
     /// Ingest progress (metadata, derived files, colours) for the shell. On the wire it is

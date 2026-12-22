@@ -333,7 +333,7 @@ export const commandTable = {
     summary: "Draw a board, or one frame of it, as a PNG. Agent and cli sessions also get a local file path to read.",
     scope: "read",
     mutates: false,
-    mcp: false,
+    mcp: true,
     layer: "core",
   },
   "history.list": {

@@ -83,6 +83,8 @@ export interface FarScene {
   seen(n: BoardNode): Box;
   /** The view is still and nothing is in the hand. */
   still: boolean;
+  /** Seen for a while and never moved: the larger pictures are to be sharp as well. */
+  fine?: boolean;
   /** Rings drawn here, when there are too many for the overlay. */
   rings: ReadonlySet<NodeID> | null;
 }
@@ -132,7 +134,7 @@ export class FarLayer {
     this.#before = null;
   }
 
-  draw({ doc, viewport: v, size, seen, still, rings }: FarScene): void {
+  draw({ doc, viewport: v, size, seen, still, fine, rings }: FarScene): void {
     const g = this.#g;
     if (!g) return;
     const { canvas } = this;
@@ -181,7 +183,8 @@ export class FarLayer {
     }
     if (rings) this.#rings(g, rings, doc, v, seen, inks.accent);
     if (pictures > 0) {
-      this.#fetch(wanted, doc, (sides / pictures) * dpr, still ? AT_ONCE_STILL : AT_ONCE);
+      const side = (sides / pictures) * dpr * (fine ? 2.5 : 1);
+      this.#fetch(wanted, doc, side, still ? AT_ONCE_STILL : AT_ONCE);
     }
   }
 

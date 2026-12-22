@@ -88,6 +88,11 @@ export interface NodeLayerOptions {
   budget: number;
   /** Words came out taller or shorter than their box said. */
   measured(): void;
+  /**
+   * The pixels one of the page's px takes, for a picture of the board: each of its pictures is then
+   * asked for at just the size it takes. Without it the screen's, in steps.
+   */
+  density?: number | undefined;
 }
 
 /** What stays in the page around the view, as a share of the view's size on each side. */
@@ -356,7 +361,7 @@ export class NodeLayer {
   // --- kinds ---
 
   #face(n: BoardNode, m: Mounted, zoom: number): void {
-    if (m.pixels === 0) m.pixels = pixelsOf(n, m.item, zoom, 0);
+    if (m.pixels === 0) m.pixels = this.#pixels(n, m.item, zoom, 0);
     const place: ItemPlace = {
       id: n.id,
       itemId: n.item?.itemId as ItemPlace["itemId"],
@@ -370,10 +375,16 @@ export class NodeLayer {
     else m.face = this.#opts.draw(m.inner, place);
   }
 
+  #pixels(n: BoardNode, item: BoardItem | undefined, zoom: number, now: number): number {
+    const { density } = this.#opts;
+    if (density !== undefined) return Math.ceil(pixelsFor(n, item, zoom * density));
+    return stepped(pixelsFor(n, item, zoom * (globalThis.devicePixelRatio || 1)), now);
+  }
+
   /** The zoom has settled: pictures as sharp as it needs. */
   #sharpen(n: BoardNode, m: Mounted, zoom: number): void {
     if (!m.face) return;
-    const pixels = pixelsOf(n, m.item, zoom, m.pixels);
+    const pixels = this.#pixels(n, m.item, zoom, m.pixels);
     if (pixels === m.pixels) return;
     m.pixels = pixels;
     this.#face(n, m, zoom);
@@ -386,14 +397,22 @@ function lookOf(n: BoardNode): string {
   return kind === "item" && !n.item?.itemId ? "empty" : kind;
 }
 
-/** The step just above what a picture covers. It goes down only when it would by two steps. */
-function pixelsOf(n: BoardNode, item: BoardItem | undefined, zoom: number, now: number): number {
+/**
+ * How many pixels the longer side of the whole picture covers, at so many for one of the board's:
+ * more than its box where that shows only a part. Never more than the picture has.
+ */
+export function pixelsFor(n: BoardNode, item: BoardItem | undefined, scale: number): number {
   const crop = n.item?.crop;
-  const long = Math.max(n.w / (crop?.w ?? 1), n.h / (crop?.h ?? 1));
-  const need = long * zoom * (globalThis.devicePixelRatio || 1);
-  const most = hasPicture(item) ? Math.max(item.width, item.height) : Number.POSITIVE_INFINITY;
-  const last = PIXEL_STEPS.at(-1) as number;
-  const step = PIXEL_STEPS.find((p) => p >= Math.min(need, most)) ?? last;
+  const [w, h] = [n.w / (crop?.w ?? 1), n.h / (crop?.h ?? 1)];
+  if (!hasPicture(item)) return Math.max(w, h) * scale;
+  // It fills its box, so the side that would fall short says how large it is drawn.
+  const long = Math.max(item.width, item.height);
+  return Math.min(long, long * Math.max(w / item.width, h / item.height) * scale);
+}
+
+/** The step just above that many. It goes down only when it would by two steps. */
+function stepped(need: number, now: number): number {
+  const step = PIXEL_STEPS.find((p) => p >= need) ?? (PIXEL_STEPS.at(-1) as number);
   return step * 2 === now ? now : step;
 }
 

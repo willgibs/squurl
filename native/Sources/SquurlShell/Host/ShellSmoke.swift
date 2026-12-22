@@ -88,15 +88,18 @@ public enum ShellSmoke {
     nonisolated static let revealSeconds = 20
 
     /// The most the run can take if every wait reaches its limit: three page waits (the interface
-    /// rendering, the CSP report, the changes event), ingest, the media card, the native event and
-    /// the service checks (pairing and the Inbox import).
+    /// rendering, the CSP report, the changes event), ingest, the media card, the native event, the
+    /// pictures of a board and the service checks (pairing and the Inbox import).
     /// The app's watchdog and the script's outer limit are both larger, so a slow run ends on the
     /// check that timed out, never on a bare "killed after N s". The order is `worstCaseSeconds` <
     /// `watchdogSeconds` < `limit=` in native/App/scripts/smoke.sh: raise them together
     /// (SmokeLimitsTests holds it).
     nonisolated public static let worstCaseSeconds =
         3 * ceilingMilliseconds / 1000 + ingestSeconds
-        + 2 * ceilingMilliseconds / 1000 + ServiceSmoke.worstCaseSeconds
+        + 2 * ceilingMilliseconds / 1000 + boardPictureSeconds + ServiceSmoke.worstCaseSeconds
+    /// Three of them, each waited for this long.
+    nonisolated static let boardPictureSeconds = 3 * onePictureSeconds
+    nonisolated static let onePictureSeconds = 30
     /// The app's watchdog: every wait at its limit plus room for the work between them. smoke.sh's
     /// outer kill is longer still (a test holds the two apart).
     nonisolated public static let watchdogSeconds = worstCaseSeconds + 120
@@ -585,6 +588,7 @@ public enum ShellSmoke {
 
             begin("a board on the real core")
             try await checkBoards(host, check)
+            await checkBoardPicture(host, library, check)
 
             // MF1: a file removed from the library while the page runs. The core notices it and
             // says so; the card shows the mark without being opened or the page reloaded, and

@@ -65,6 +65,13 @@ struct AgentBoardsBinaryTests {
             ["action": "write", "id": board, "words": [["text": why, "side": "above"]]])
         #expect(!wrote.isError, "\(wrote.structured)")
 
+        // It looks at what it made, and learns no path.
+        let looked = try await agent.call("view_board", ["id": board])
+        #expect(!looked.isError, "\(looked.structured)")
+        let image = try #require(looked.structured["image"] as? [String: Any])
+        #expect((300...1536).contains(image["width"] as? Int ?? 0), "\(image)")
+        #expect(!"\(looked.structured)".contains("/" + "tmp"))
+
         // The person's side: the board, whole, and each step as it was made, by name.
         let seen = try await rig.app("boards.get", ["id": board])
         let nodes = seen["nodes"] as? [[String: Any]] ?? []
@@ -120,7 +127,7 @@ struct AgentBoardsBinaryTests {
 
         #expect(try await !agent.call("list_collections").isError)
         for (tool, arguments) in [
-            ("list_boards", [:]), ("get_board", ["id": board]),
+            ("list_boards", [:]), ("get_board", ["id": board]), ("view_board", ["id": board]),
         ] as [(String, [String: Any])] {
             let refused = try await agent.call(tool, arguments)
             #expect(refused.error?["code"] as? String == "SCOPE_DENIED", "\(tool)")
@@ -146,6 +153,9 @@ struct AgentBoardsBinaryTests {
             #expect(refused.error?["code"] as? String == "SCOPE_DENIED", "\(scopes)")
             #expect(refused.sentence == Self.boardsRefused)
             #expect(try await !agent.call("get_board", ["id": board]).isError)
+            // There is nothing on it: refused for that, and not for want of leave.
+            let bare = try await agent.call("view_board", ["id": board])
+            #expect(bare.error?["code"] as? String == "CONFLICT", "\(bare.structured)")
             #expect(try await name() == "Mine")
         }
         _ = try await rig.app("clients.update", ["id": id, "scopes": Self.organize])
@@ -157,6 +167,8 @@ struct AgentBoardsBinaryTests {
         _ = try await rig.app("clients.setPaused", ["id": id, "paused": true])
         let paused = try await agent.call("edit_board", rename)
         #expect(paused.sentence == "The user has paused agent access in Squurl.")
+        let unseen = try await agent.call("view_board", ["id": board])
+        #expect(unseen.sentence == "The user has paused agent access in Squurl.")
     }
 
     /// Two agents that send several calls at once, while the person adds things: every call is done,

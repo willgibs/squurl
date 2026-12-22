@@ -1,6 +1,6 @@
 // What the host offers the interface besides the core. The Mac app fills it from the bridge's
 // shell commands; a browser gets the safe fallbacks. The app never touches window.squurlBridge.
-import type { Item, ItemID, RGB24 } from "@squurl/api/types";
+import type { BoardBackground, BoardID, Item, ItemID, NodeID, RGB24 } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
 import type { SettingsPage } from "@squurl/ui";
 import type { CardSize } from "./shell/views.ts";
@@ -128,6 +128,8 @@ export interface HostServices {
    * page's drag stops at the window's edge.
    */
   dragOut?(saves: DragOutSaves): Promise<"copy" | "none">;
+  /** A board's picture out of the app (the Mac app; absent in a browser, which cannot draw one). */
+  boardPicture?: BoardPictureOut;
   /** Shows an item's original file in Finder. Rejects when there is no file to show. */
   reveal?(id: ItemID): Promise<void>;
   /** Shows the originals of several items in one Finder window. Rejects when one has no file. */
@@ -278,6 +280,35 @@ export interface HostUpdates {
   restart(): Promise<void>;
   dismissNote(version: string): Promise<void>;
   acknowledgeUpdated(): Promise<void>;
+}
+
+/** A picture of a board as a file: what `boards.picture` takes, and what the file is called. */
+export interface BoardPictureWanted {
+  id: BoardID;
+  frameId?: NodeID;
+  scale: number;
+  background: BoardBackground;
+  /** Without its extension. */
+  name: string;
+  /** Another one for every change of the board: a picture drawn before it is not used again. */
+  version: string;
+}
+
+/**
+ * What becomes of a board's picture. The host draws it once and keeps it for all of these; each
+ * rejects with a plain sentence when it cannot be drawn or put there.
+ */
+export interface BoardPictureOut {
+  /** Draws it ahead, for whatever comes next; null lets go of it. */
+  ready(picture: BoardPictureWanted | null): Promise<void>;
+  /** Asks where and saves it there. False when the person decided against it. */
+  save(picture: BoardPictureWanted): Promise<boolean>;
+  copy(picture: BoardPictureWanted): Promise<void>;
+  /**
+   * Hands a drag to the system, from the press that is down now; `grab` is where the picture is
+   * held, as fractions of its size. "copy" when something took it.
+   */
+  dragOut(picture: BoardPictureWanted, grab: { x: number; y: number }): Promise<"copy" | "none">;
 }
 
 /** How the app looks: light, dark, or as the Mac is set ("system"). */

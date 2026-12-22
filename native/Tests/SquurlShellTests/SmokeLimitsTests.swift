@@ -11,7 +11,8 @@ import Testing
         // Three page waits, ingest, the media card, the native-to-page event and the service.
         #expect(
             ShellSmoke.worstCaseSeconds
-                == 5 * ceiling + ShellSmoke.ingestSeconds + ServiceSmoke.worstCaseSeconds)
+                == 5 * ceiling + ShellSmoke.ingestSeconds + ShellSmoke.boardPictureSeconds
+                + ServiceSmoke.worstCaseSeconds)
         #expect(ShellSmoke.watchdogSeconds > ShellSmoke.worstCaseSeconds)
 
         let script = URL(filePath: #filePath).deletingLastPathComponent()

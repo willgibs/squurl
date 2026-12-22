@@ -79,6 +79,12 @@ export function savedOnBoard(o: {
 export const thingsOn = (board: Pick<Board, "nodeCount">): string =>
   board.nodeCount === 0 ? "empty" : plural(board.nodeCount, "thing");
 
+/** Beside the size of a board's picture, when a gray card stands in it. */
+export const missingInPicture = (count: number): string =>
+  `${plural(count, "file")} ${count === 1 ? "is" : "are"} missing`;
+export const pictureSize = (width: number, height: number): string =>
+  `PNG, ${width.toLocaleString("en-US")} × ${height.toLocaleString("en-US")}`;
+
 const DAY = 86_400_000;
 
 /**

@@ -100,6 +100,10 @@ Coordinates are CSS pixels in the viewport, origin top-left (the web view's magn
 | `shell.copyText` | `{text: string}` (1 to 100,000 characters) | `{copied: true}`: the one entry on the general pasteboard, plain text |
 | `shell.reveal` | `{itemId: string}` or `{itemIds: string[]}` (1 to 500) | `{shown: true}`: the item's original file selected in Finder; with `itemIds`, every original selected in one Finder window (one id with no file refuses the whole) |
 | `shell.copyPicture` | `{itemIds: string[]}` (1 to 500) | `{copied: true}`: the originals' file URLs are the general pasteboard's entries; for one picture of a kind AppKit reads (at most 100 MB), its image data too. `unavailable` when one has no file; the card's menu says "Could not copy." |
+| `shell.readyBoardPicture` | a board's picture (below), or `null` | `{width, height}` once it is made; `null` for `null`, which lets go of the one that waits |
+| `shell.saveBoardPicture` | a board's picture | `{saved: boolean}`: the save panel as a sheet, false when canceled. `failed` when it could not be drawn or written |
+| `shell.copyBoardPicture` | a board's picture | `{copied: true}`: its file and its image data are on the general pasteboard |
+| `shell.dragBoardPicture` | `{picture, grab?: {x, y}}` | `{operation: "copy" \| "none"}` when the drag ends; `none` when the button came up before the picture was made |
 | `shell.openFile` | `{itemId: string}` | `{opened: true}` once the original is handed to its default app; `failed` when the system refused, `unavailable` when there is no file. The card's menu says "Could not open the file." |
 | `shell.defaultApp` | `{itemId: string}` | `{name: string \| null}`: the display name (without ".app") of the app the Mac opens the original with, null when there is none |
 | `shell.revealLibrary` | `{}` (not read) | `{shown: true}`: the open library's folder selected in Finder; when the library did not open, whatever is at the place it was tried. `unavailable` when nothing is there |
@@ -168,6 +172,21 @@ About the app, not the library, so never a Core API command: only the page reach
 - Library files are `squurl-media://media/<item id>/<variant>`; ids and variants are letters, digits, `_`, `-` and `.`, not starting with a dot. Variants are `thumb256`, `thumb768`, `thumb1536`, `original` and `poster`, resolved through `MediaLocator` inside the library package; a variant that is not ready (or an unknown one) answers 404. A query string is ignored: the interface adds `?v=<n>` when a `media.ready` event names the item, so an image that missed (asked for before its thumbnail existed) is requested again without a reload. The page never names a path.
 - The `Content-Type` comes from an allow-list of image and video types by extension (`MediaContentType`); anything else, HTML, XHTML and XML included, is `application/octet-stream`. SVG is sent as `image/svg+xml` so it renders in an `<img>` (where WebKit never runs its script or loads what it links to); opened as a document it is held by the sandbox policy below. Every response carries `X-Content-Type-Options: nosniff`. Responses support single `Range` requests (206 with `Content-Range`, 416 when out of range), send `Access-Control-Allow-Origin: *` and `Content-Security-Policy: sandbox; default-src 'none'` (a saved SVG or HTML file stays inert even as a document), expose `Content-Range`, so `fetch` with a `Range` header and `<video crossorigin="anonymous">` drawn to a canvas both work.
 - Content-Security-Policy for the bundled interface, sent on every `squurl-app` response: scripts and workers only from `'self'` (no inline, no eval, no `blob:` workers), styles from `'self'` plus inline, images, video and `fetch` from `'self'` and `squurl-media:`, no frames, no plugins, no network. If the interface needs more (a WebAssembly module, say), change `ContentSecurityPolicy.bundledInterface`.
+
+## A board's picture
+
+`boards.picture` is a Core API command; the core asks the shell to draw (`BoardArtist`, `BoardPainter`). The shell loads the same bundled interface at `squurl-app://app/index.html#board-picture` in a second web view that belongs to no window and has **no bridge**: `apps/mac-ui/src/main.tsx` then starts no interface and sets `window.squurlPicture`, a promise of `apps/mac-ui/src/picture.ts`. The shell calls
+
+```ts
+(await window.squurlPicture).lay(board: string /* JSON, BoardSheet */): Promise<string /* JSON, or "null" when there is nothing */>
+// { page: { w, h }, density, ratio, width, height, scale }
+```
+
+with everything that is on the board, and takes a snapshot of the page once it answers. The page lays the board out at its top left, `page` large in its own px, which is a little more than the picture; `density` is the picture's pixels for one of those, `ratio` the page's `devicePixelRatio`. It can load the interface's own files and `squurl-media:`, and it goes nowhere. It gets no display frames, so nothing in it may wait for `requestAnimationFrame`, an observer or a transition.
+
+One board is drawn at a time, for at most 30 s when a program asked and two minutes when the person did, and a person's comes before a program's. The web view goes with its board. One that is given up tells its asker at once and is kept until WebKit has answered whatever it was asked, since a view let go of before that takes the app down when its process ends. The next board begins beside it. While two are finishing none begins, and after a minute of that a board is refused as busy.
+
+**Out of the app.** The page names a picture as `{id, frameId?, scale, background, name, version}`: `boards.picture`'s own parameters, the file's name without its extension (the page's text, cleaned as the names of a drag out are) and `version`, another string for every change of the board. The host keeps one picture ready. The page asks for it with `shell.readyBoardPicture` as the pointer comes near the preview, since a drag must begin while the button is down and drawing takes up to a few seconds; Copy, Save and a drag with the same six fields use that one. Another picture asked for ends the drawing of the one before, unless something is being done with it. A picture that was handed out lies in the process's folder of dragged files until the app quits. `busy` and `failed` carry the core's plain sentence, for the log; without a library these are `unavailable`.
 
 ## Timing guidance from the spike
 

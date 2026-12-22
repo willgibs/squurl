@@ -226,8 +226,14 @@ struct Route: Sendable {
                     if let read = result as? any RecordedRead,
                         RecordedReads.kinds.contains(session.caller.kind)
                     {
-                        let recorded = try await call.store.recordRead(
-                            info.name, items: read.readItems, context: call.context)
+                        let recorded: (activity: ActivityID, batch: BatchID)
+                        do {
+                            recorded = try await call.store.recordRead(
+                                info.name, items: read.readItems, context: call.context)
+                        } catch {
+                            read.notAnswered(call.core)
+                            throw error
+                        }
                         call.wrote(recorded.activity)
                         readBatch = recorded.batch
                     }
@@ -271,6 +277,12 @@ struct Route: Sendable {
 /// with how many items its result returned.
 protocol RecordedRead {
     var readItems: Int { get }
+    /// The client is told nothing of this result after all: what was made for it goes.
+    func notAnswered(_ core: Core)
+}
+
+extension RecordedRead {
+    func notAnswered(_ core: Core) {}
 }
 
 enum RecordedReads {
@@ -285,6 +297,12 @@ extension API.ItemsImageTextResult: RecordedRead { var readItems: Int { texts.co
 extension API.ItemsMatchesResult: RecordedRead { var readItems: Int { matches.count } }
 extension API.ItemsSimilarResult: RecordedRead { var readItems: Int { rows.count } }
 extension API.BoardsGetResult: RecordedRead { var readItems: Int { items.count } }
+extension API.BoardsPictureResult: RecordedRead {
+    var readItems: Int { 0 }
+    func notAnswered(_ core: Core) {
+        if let path { core.pictures.remove(URL(filePath: path)) }
+    }
+}
 extension API.SyncChangesResult: RecordedRead {
     /// The distinct items its changes name.
     var readItems: Int { Set(changes.filter { $0.entity == .item }.map(\.key)).count }

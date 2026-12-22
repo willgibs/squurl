@@ -22,6 +22,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { fullName } from "../collections/names.ts";
+import type { BoardPictureOut } from "../host.ts";
 import { BOARD_THINGS_MOST } from "../shell/messages.ts";
 import type { BoardIntake } from "../shell/useIntake.tsx";
 import type { Toast } from "../shell/useUndoLog.ts";
@@ -71,6 +72,8 @@ export interface BoardPageProps {
   intake: RefObject<BoardIntake | null>;
   /** The capsule of the apps at work; `back` is where the focus goes when it has left. */
   agents?(back: () => HTMLElement | null): ReactElement;
+  /** How a picture of the board leaves the app; absent where it cannot. */
+  picture?: BoardPictureOut | undefined;
   toast: Toast;
   /** The view while the board is open, for the window's keys. */
   view: RefObject<BoardView | null>;
@@ -427,6 +430,10 @@ export function BoardPage(p: BoardPageProps): ReactElement {
           library={library}
           onLibrary={() => p.panel.current?.search()}
           agents={p.agents?.(() => view.root) ?? null}
+          picture={p.picture}
+          drawing={drawing}
+          isMissing={p.library.files.isMissing}
+          toast={p.toast}
         />
       ) : null}
       {view ? (

@@ -387,6 +387,7 @@ test("the commands open to MCP are exactly the ones its tools use", () => {
       "boards.applyOps",
       "boards.addItems",
       "boards.arrange",
+      "boards.picture",
       "library.colors",
       "items.query",
       "items.get",

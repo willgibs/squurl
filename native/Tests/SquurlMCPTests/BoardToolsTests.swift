@@ -1,9 +1,28 @@
 import Foundation
+import SquurlCore
 import SquurlModels
 import Synchronization
 import Testing
 
 @testable import SquurlMCP
+
+/// Draws a plain picture at the size asked for, noisy enough or not to be sent.
+final class PaintingArtist: BoardArtist {
+    let sheets = Mutex<[BoardSheet]>([])
+    let error = Mutex<BoardArtistError?>(nil)
+    let paint: @Sendable (Int) -> Data
+
+    init(_ paint: @escaping @Sendable (Int) -> Data = { makeImage(width: $0, height: $0 / 2) }) {
+        self.paint = paint
+    }
+
+    func draw(_ sheet: BoardSheet, to file: URL, person: Bool) async throws -> DrawnBoard {
+        sheets.withLock { $0.append(sheet) }
+        if let error = error.withLock({ $0 }) { throw error }
+        try paint(sheet.maxSide).write(to: file)
+        return DrawnBoard(width: sheet.maxSide, height: sheet.maxSide / 2, scale: 0.25)
+    }
+}
 
 /// Boards through MCP, over a real core: what each action does, that each is one undo, and what is
 /// refused.
@@ -39,6 +58,86 @@ import Testing
     static func box(_ node: JSON) -> BoardPlaces.Box {
         BoardPlaces(nodes: [node]).things[0].box
     }
+
+    // MARK: Looking
+
+    @Test func anAgentLooksAtABoardAsOneSmallJPEG() async throws {
+        let fixture = try CoreFixture()
+        let artist = PaintingArtist()
+        fixture.core.draws(with: artist)
+        let (agent, _) = try await fixture.harness(scopes: Self.organize)
+        let made = await Self.edit(
+            agent, ["action": "create", "itemIds": .array(try await Self.notes(agent, 2))])
+        let id = try #require(made.structured["board"]?["id"])
+        let seen = await agent.call("view_board", ["id": id, "background": "dark"])
+        #expect(!seen.isError && seen.schemaIssues.isEmpty, "\(seen.structured)")
+        #expect(seen.summary == "Returning the board as 1 image, 1536 by 768 px.")
+        #expect(
+            seen.structured == [
+                "image": ["width": 1536, "height": 768, "mime": "image/jpeg", "scale": 0.25]
+            ])
+        #expect(seen.images.count == 1 && seen.images.first?["mimeType"] == "image/jpeg")
+        // Where the file was is nobody's business but the shim's.
+        #expect(
+            !seen.json.serialized().contains("pictures/")
+                && !seen.json.serialized().contains(".png"))
+        let sheet = try #require(artist.sheets.withLock { $0.last })
+        #expect(sheet.maxSide == 1536 && sheet.background == .dark && sheet.scale == 1)
+        let listed = await agent.call("list_activity", ["mine": true, "limit": 1])
+        #expect(
+            listed.structured["activities"]?.array?.first?["summary"] == "Looked at a board")
+
+        let app = try await fixture.core.openSession(
+            id: fixture.core.store.appClientID, name: "Squurl", kind: .app,
+            scopes: API.Scope.allCases)
+        let frame = "nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4F"
+        let node: JSON = [
+            "id": .string(frame), "x": 900, "y": 0, "w": 300, "h": 200, "frame": ["title": "Cover"],
+        ]
+        let add: JSON = [
+            "v": 1, "id": "add", "command": "boards.applyOps",
+            "params": ["id": id, "ops": [["op": "add", "node": node]]],
+        ]
+        _ = await app.handle(add.data)
+        let close = await agent.call("view_board", ["id": id, "frameId": .string(frame)])
+        #expect(!close.isError, "\(close.structured)")
+        let page = try #require(artist.sheets.withLock { $0.last })
+        #expect(page.frameId?.rawValue == frame && page.scale == 2 && page.background == .light)
+    }
+
+    /// A picture too large to send comes smaller; what cannot be drawn is said in plain words.
+    @Test func whatCannotBeShownIsSaid() async throws {
+        let fixture = try CoreFixture()
+        let (agent, _) = try await fixture.harness(scopes: Self.organize)
+        let empty = await Self.edit(agent, ["action": "create"])
+        let nothing = try #require(empty.structured["board"]?["id"])
+        let artist = PaintingArtist { side in
+            side > 1024 ? noise(side) : makeImage(width: side, height: side)
+        }
+        fixture.core.draws(with: artist)
+        let bare = await agent.call("view_board", ["id": nothing])
+        #expect(bare.isError)
+        #expect(bare.structured["error"]?["details"]?["reason"] == "board_empty")
+        #expect(artist.sheets.withLock { $0.isEmpty })
+
+        let made = await Self.edit(
+            agent, ["action": "create", "itemIds": .array(try await Self.notes(agent, 1))])
+        let id = try #require(made.structured["board"]?["id"])
+        let seen = await agent.call("view_board", ["id": id])
+        #expect(seen.structured["image"]?["width"] == 1024, "\(seen.structured)")
+        #expect(artist.sheets.withLock { $0.map(\.maxSide) } == [1536, 1024])
+
+        artist.error.withLock { $0 = .tookTooLong }
+        let slow = await agent.call("view_board", ["id": id])
+        #expect(slow.isError && slow.summary == ToolError.Sentence.noPicture)
+        #expect(
+            slow.structured["error"]?["message"]?.string?.contains("ask for a smaller") == true)
+        artist.error.withLock { $0 = .busy }
+        let busy = await agent.call("view_board", ["id": id])
+        #expect(busy.isError && busy.summary == ToolError.Sentence.locked)
+    }
+
+    // MARK: Changing
 
     @Test func aBoardIsMadeInTheOrderGivenWithANoteAndUndoneInOneStep() async throws {
         let fixture = try CoreFixture()
