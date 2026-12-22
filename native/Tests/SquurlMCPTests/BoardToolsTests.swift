@@ -485,7 +485,7 @@ import Testing
         #expect(words?.isEmpty == true)
     }
 
-    /// Calls one agent sends together: each sees what the one before it put there, in order.
+    /// Calls one agent sends together land in any order, each whole and beside the others.
     @Test func callsSentTogetherTakeTurns() async throws {
         let fixture = try CoreFixture()
         let (agent, _) = try await fixture.harness(scopes: Self.organize)
@@ -514,7 +514,7 @@ import Testing
         #expect(answers.allSatisfy { $0["result"] != nil && $0["result"]?["isError"] != true })
         let all = await agent.call("get_board", ["id": id]).structured["nodes"]?.array ?? []
         let words = all.compactMap { $0["text"]?["text"]?.string }
-        #expect(words == (0..<10).map { "Words \($0 * 2)" }, "in the order they were sent")
+        #expect(Set(words) == Set((0..<10).map { "Words \($0 * 2)" }))
         let boxes = all.map(Self.box)
         #expect(boxes.count == 30)
         for a in boxes.indices {

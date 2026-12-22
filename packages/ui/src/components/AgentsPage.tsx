@@ -961,7 +961,8 @@ function AppRow({
           options={LEVELS.map((l) => ({ value: l.value, label: l.label }))}
           value={app.level}
           onValueChange={(v) => {
-            if (!busy) onLevelChange(app.id, v as PairingLevel);
+            // The level it has, chosen again, is Allow Boards, which only the menu says.
+            if (!busy && v !== app.level) onLevelChange(app.id, v as PairingLevel);
           }}
         />
       )}

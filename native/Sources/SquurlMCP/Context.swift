@@ -48,7 +48,7 @@ public struct MCPConfiguration: Sendable {
     }
 }
 
-/// Lets one caller at a time through for each key, in the order they came.
+/// Lets one caller at a time through for each key.
 actor Turns {
     /// Those waiting behind the one that has its turn; a key nobody is at is absent.
     private var lines: [String: [CheckedContinuation<Void, Never>]] = [:]

@@ -6,7 +6,7 @@ import Testing
 @testable import SquurlIPC
 
 /// Boards came after the first words a level was chosen from. A client that was allowed before has
-/// none until the person chooses its level again.
+/// none until the person says so.
 @Suite struct ConsentWordsTests {
     private func records(_ f: Fixture) async throws -> [String: [String: Any]] {
         let list = try #require(
@@ -40,7 +40,7 @@ import Testing
         }
     }
 
-    @Test func nothingButAChosenLevelGivesThem() async throws {
+    @Test func nothingElseGivesThem() async throws {
         let f = try before()
         let id = try #require(try await records(f)["organizer"]?["id"] as? String)
         #expect(await f.call("clients.update", ["id": id, "name": "Mine"]).ok)
@@ -62,22 +62,46 @@ import Testing
         let kept = try #require(try await records(f)["organizer"])
         #expect(kept["scopes"] as? [String] == ["read", "add", "organize"])
 
+        await f.setAccess(["agentAccess": false])
+        await f.setAccess(["agentAccess": true])
+        #expect(try !mayUseBoards(f, "organizer"))
+    }
+
+    private func choose(_ f: Fixture, _ label: String, _ scopes: [String]) async throws -> Bool {
+        let id = try #require(try await records(f)[label]?["id"] as? String)
+        let chosen = await f.call("clients.update", ["id": id, "scopes": scopes])
+        let boards = (chosen.result?["client"] as? [String: Any])?["boards"] as? Bool ?? false
+        #expect(try mayUseBoards(f, label) == boards)
+        return boards
+    }
+
+    /// Less than it had, or Add where it had Read: nobody has said anything about boards.
+    @Test func anotherLevelGivesNoneButOrganize() async throws {
+        let f = try before()
+        #expect(try await !choose(f, "organizer", ["read", "add"]))
+        #expect(try await !choose(f, "organizer", ["read"]))
+        #expect(try await !choose(f, "adder", ["read"]))
+        #expect(try await !choose(f, "adder", ["read", "add"]))
+        #expect(try await !choose(f, "reader", ["read", "add"]))
+        #expect(try await !choose(f, "cli", ["read"]))
+        f.relaunch()
+        for (label, _) in BeforeBoards.clients { #expect(try !mayUseBoards(f, label)) }
+
         for (label, _) in BeforeBoards.clients {
-            let id = try #require(try await records(f)[label]?["id"] as? String)
-            let chosen = await f.call("clients.update", ["id": id, "scopes": ["read"]])
-            #expect((chosen.result?["client"] as? [String: Any])?["boards"] as? Bool == true)
-            #expect(try mayUseBoards(f, label))
+            #expect(try await choose(f, label, ["read", "add", "organize", "canvas"]))
+            // What was agreed stays agreed.
+            #expect(try await choose(f, label, ["read"]))
         }
         f.relaunch()
         for (label, _) in BeforeBoards.clients { #expect(try mayUseBoards(f, label)) }
     }
 
-    @Test func theSameLevelChosenAgainIsAChoice() async throws {
+    /// Allow Boards.
+    @Test func theLevelItHasChosenAgainIsAYes() async throws {
         let f = try before()
-        let reader = try #require(try await records(f)["reader"]?["id"] as? String)
-        #expect(await f.call("clients.update", ["id": reader, "scopes": ["read"]]).ok)
-        #expect(try mayUseBoards(f, "reader"))
-        #expect(try !mayUseBoards(f, "adder"))
+        #expect(try await choose(f, "reader", ["read"]))
+        #expect(try await choose(f, "adder", ["add", "read"]))
+        #expect(try !mayUseBoards(f, "organizer"))
     }
 
     @Test func whoIsAllowedFromNowOnHasThem() async throws {

@@ -124,7 +124,7 @@ not exactly that level's collections), `node_exists`, `board_full`, `in_trash` a
 SCOPE_DENIED (`details.reason`: `not_own_activity`, `not_own_batch` (a `batchId` another client
 already wrote in; a batch belongs to the client that first wrote in it), `force_not_allowed`,
 `command_not_allowed`, `boards_not_allowed` (the person allowed this client before the levels named
-boards, and has not chosen its level since), or none for a missing scope, which `details.scope`
+boards, and has not agreed to them since), or none for a missing scope, which `details.scope`
 names), CURSOR_EXPIRED, LIBRARY_LOCKED (retryable; `details.reason: "busy"`
 when a socket session has 64 requests unanswered), APP_NOT_RUNNING (raised by transports,
 retryable), RATE_LIMITED (retryable; `details.retryAfterMs`: the app-level service allows each

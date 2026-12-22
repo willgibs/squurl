@@ -205,6 +205,40 @@ describe("ClientsStore", () => {
     }
   });
 
+  it("gives no boards to an app whose level is lowered or raised to Add", async () => {
+    const levels = [
+      ["organize", "read"],
+      ["organize", "add"],
+      ["add", "read"],
+      ["read", "add"],
+    ] as const;
+    for (const [from, to] of levels) {
+      const t = setup();
+      const old = t.pair(
+        "Claude Desktop",
+        scopesFor(from).filter((s) => s !== "canvas"),
+      );
+      for (const row of t.lib.service.records.values()) row.consent = 1;
+      await started(t);
+      const id = t.store.getSnapshot().clients[0]?.id as ClientID;
+      const boards = () => t.store.getSnapshot().clients.map(boardsOf)[0];
+      const list = () => old.handle({ v: 1, id: "r", command: "boards.list", params: {} });
+      await t.store.setLevel(id, to);
+      expect(boards(), `${from} to ${to}`).toBe("none");
+      expect(await list()).toMatchObject({ error: { code: "SCOPE_DENIED" } });
+      await t.store.setAgentAccess(false);
+      await t.store.setAgentAccess(true);
+      expect(boards()).toBe("none");
+      expect(await list()).toMatchObject({ error: { details: { reason: "boards_not_allowed" } } });
+      await t.store.setLevel(id, "organize");
+      expect(boards()).toBe("change");
+      // What was agreed stays when the level goes down again: Read sees boards.
+      await t.store.setLevel(id, "read");
+      expect(boards()).toBe("read");
+      expect(await list()).toMatchObject({ status: "ok" });
+    }
+  });
+
   it("renames an app only once the service agrees, once for a double press (board R13-2 A)", async () => {
     const t = setup();
     t.lib.connect({ kind: "agent", name: "Claude Code", label: "claude-code" });

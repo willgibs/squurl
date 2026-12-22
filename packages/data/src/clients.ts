@@ -77,8 +77,8 @@ export function levelOf(scopes: readonly string[]): PairingLevel {
 }
 
 /**
- * What a client may do with boards. Nothing until the person has chosen its level from words that
- * name boards: consent is not widened behind anyone's back.
+ * What a client may do with boards. Nothing until the person has agreed to words that name
+ * boards: consent is not widened behind anyone's back.
  */
 export function boardsOf(
   client: Pick<ClientRecord, "boards" | "scopes">,

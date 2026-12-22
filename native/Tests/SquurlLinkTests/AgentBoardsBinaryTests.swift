@@ -100,8 +100,8 @@ struct AgentBoardsBinaryTests {
     }
 
     /// An app from before the levels named boards sees and changes none, and hears where the person
-    /// can allow it. Once the level is chosen again a connected agent has what the level gives, at
-    /// once: Read sees boards, Organize changes them.
+    /// can allow it. Once the person has agreed, a connected agent has what its level gives, at once:
+    /// Read sees boards, Organize changes them.
     @Test func onlyThePersonGivesBoards() async throws {
         let rig = try await ServiceRig(prepare: BeforeBoards.write)
         defer { rig.stop() }
@@ -135,6 +135,11 @@ struct AgentBoardsBinaryTests {
         #expect(undo.code != 0 && undo.err.contains("Settings › Agents"), "\(undo)")
         #expect(try await name() == "Mine")
 
+        // Trusted with less, it is given nothing new to read.
+        _ = try await rig.app("clients.update", ["id": id, "scopes": ["read"]])
+        #expect(try await agent.call("list_boards").sentence == Self.notAllowed)
+        _ = try await rig.app("clients.update", ["id": id, "scopes": Self.organize])
+        #expect(try await !agent.call("list_boards").isError)
         for scopes in [["read", "add"], ["read"]] {
             _ = try await rig.app("clients.update", ["id": id, "scopes": scopes])
             let refused = try await agent.call("edit_board", rename)

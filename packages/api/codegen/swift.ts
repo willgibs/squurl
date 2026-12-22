@@ -575,7 +575,7 @@ export class SwiftEmitter {
       `    public static let boardPreviewMax = ${limits.boardPreviewMax}`,
       "    /// The most things a board.changed event carries (BOARD_EVENT_NODES_MAX).",
       `    public static let boardEventNodesMax = ${limits.boardEventNodesMax}`,
-      "    /// The most things one agent changes on boards at once (BOARD_BYTES_AT_ONCE).",
+      "    /// The most bytes that one agent's changes to boards keep at once (BOARD_BYTES_AT_ONCE).",
       `    public static let boardBytesAtOnce = ${limits.boardBytesAtOnce}`,
       "    /// How many of those a day makes good, evenly (BOARD_BYTES_PER_DAY).",
       `    public static let boardBytesPerDay = ${limits.boardBytesPerDay}`,

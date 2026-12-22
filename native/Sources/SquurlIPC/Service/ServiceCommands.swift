@@ -371,9 +371,12 @@ extension ClientService {
             }
             if let name = p.name { registry.clients[i].name = name }
             if let scopes = p.scopes {
-                let kind = registry.clients[i].kind
-                registry.clients[i].scopes = Grants.limit(scopes, to: kind)
-                if Grants.hasLevel(kind) { registry.clients[i].consent = ConsentWords.current }
+                let was = registry.clients[i]
+                let now = Grants.limit(scopes, to: was.kind)
+                registry.clients[i].scopes = now
+                if ConsentWords.agreed(from: was.scopes, to: now, was.kind) {
+                    registry.clients[i].consent = ConsentWords.current
+                }
             }
             let record = registry.clients[i]
             if registry != s.registry {

@@ -632,8 +632,13 @@ export class MockService {
       }
       if (p.name !== undefined) row.name = p.name;
       if (p.scopes !== undefined) {
-        row.scopes = grantable(row.kind, p.scopes);
-        row.consent = BOARDS_CONSENT;
+        const scopes = grantable(row.kind, p.scopes);
+        // Organize, or the level it already had (Allow Boards), is a yes to boards. Less than it had,
+        // or Add where it had Read, says nothing about them.
+        const same =
+          scopes.length === row.scopes.length && scopes.every((s) => row.scopes.includes(s));
+        if (scopes.includes("canvas") || same) row.consent = BOARDS_CONSENT;
+        row.scopes = scopes;
       }
       return { client: this.view(row) };
     },

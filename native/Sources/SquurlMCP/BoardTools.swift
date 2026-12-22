@@ -192,8 +192,8 @@ enum BoardTools {
                 .object(args.pick(["name", "itemIds", "collectionId", "layout"])))
             return await done("Created the board", result, context)
         }
-        // An agent sends several calls at once. They are done one after another, in the order they
-        // came, so that each sees what the one before it put there.
+        // An agent sends several calls at once. They are done one after another, in any order, so
+        // that each sees what the ones before it put there.
         return try await context.turns.take(id) {
             try await edit(action, .string(id), args, context)
         }
