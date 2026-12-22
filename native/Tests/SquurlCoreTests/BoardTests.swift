@@ -97,6 +97,34 @@ import Testing
         #expect(journal?.contains("\"boards\"") == false)
     }
 
+    /// A board's cover is read without the long texts it does not show; those it shows are whole up
+    /// to where they are cut.
+    @Test func aCoverShowsTheWordsOfItsLargestTexts() async throws {
+        let h = try Harness()
+        let app = try await h.session()
+        let board = try await make(app).board
+        func text(_ index: Int, _ words: String, side: Double) -> [String: Any] {
+            let node: [String: Any] = [
+                "x": index * 10, "y": 0, "w": side, "h": side, "text": ["text": words],
+            ]
+            return ["op": "add", "node": node]
+        }
+        let long = (0..<65).map {
+            text($0, "\($0) " + String(repeating: "é", count: 3000), side: 90)
+        }
+        try await app.send(
+            "boards.applyOps", ["id": board, "ops": long + [text(65, "short", side: 200)]])
+        let listed = try await app.send("boards.list")
+        let first = try #require((listed.result["boards"] as? [[String: Any]])?.first)
+        let words = (first["preview"] as? [[String: Any]] ?? []).compactMap {
+            ($0["text"] as? [String: Any])?["text"] as? String
+        }
+        #expect(first["nodeCount"] as? Int == 66)
+        #expect(words.count == API.Limits.boardPreviewMax && words.last == "short")
+        #expect(words.dropLast().allSatisfy { $0.unicodeScalars.count == 500 })
+        #expect(words.first?.hasPrefix("0 éé") == true && words[58].hasPrefix("58 éé"))
+    }
+
     /// A page of the log is read after every change, and one gesture on a large board writes more
     /// than a megabyte of journal.
     @Test func theActivityLogNeverReadsAJournal() {
