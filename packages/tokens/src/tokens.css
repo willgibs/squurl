@@ -136,7 +136,6 @@
   --sq-blur-glass: blur(30px) saturate(190%);
   --sq-blur-chip: blur(30px) saturate(190%); /* identical to glass: one recipe */
   --sq-blur-overlay: blur(30px) saturate(140%); /* palette, popovers that hold text */
-  --sq-blur-preview: blur(16px); /* PLACEHOLDER: blur-up radius */
 
   /* States */
   --sq-opacity-disabled: 0.4;

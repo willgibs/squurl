@@ -20,7 +20,7 @@ Facts about the shared Mac and the agent tools that cost earlier builders an hou
 
 ## Worktrees
 - A fresh worktree has no `node_modules`: run `pnpm install --frozen-lockfile` first, or Biome and Vite are "not found".
-- In a folder with no workspace file of its own, pnpm climbs to the main checkout and edits its lockfile: standalone folders (spikes) use `pnpm install --ignore-workspace`.
+- In a folder with no workspace file of its own, pnpm climbs to the main checkout and edits its lockfile: standalone folders (a spike) use `pnpm install --ignore-workspace`.
 - Playwright `-g`/file filters are regexes over the whole path: a worktree named after a spec matches every spec. Filter on `interaction/<name>`.
 - A git hook exports `GIT_DIR`: a test that runs git in a temporary folder must drop `git rev-parse --local-env-vars` from its children, or it commits into the real repository.
 

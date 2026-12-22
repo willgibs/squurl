@@ -10,7 +10,6 @@ let package = Package(
     products: [
         .library(name: "SquurlModels", targets: ["SquurlModels"]),
         .library(name: "SquurlStore", targets: ["SquurlStore"]),
-        .library(name: "SquurlSearch", targets: ["SquurlSearch"]),
         .library(name: "SquurlIngest", targets: ["SquurlIngest"]),
         .library(name: "SquurlIntelligence", targets: ["SquurlIntelligence"]),
         .library(name: "SquurlSpool", targets: ["SquurlSpool"]),
@@ -41,8 +40,6 @@ let package = Package(
                 "SquurlModels", "SquurlICU", .product(name: "GRDB", package: "GRDB.swift"),
             ]),
         .testTarget(name: "SquurlStoreTests", dependencies: ["SquurlStore", "SquurlModels"]),
-        .target(name: "SquurlSearch", dependencies: ["SquurlModels"]),
-        .testTarget(name: "SquurlSearchTests", dependencies: ["SquurlSearch"]),
         .target(name: "SquurlIngest", dependencies: ["SquurlModels", "SquurlStore"]),
         .testTarget(
             name: "SquurlIngestTests",
@@ -58,7 +55,7 @@ let package = Package(
         .target(
             name: "SquurlCore",
             dependencies: [
-                "SquurlModels", "SquurlStore", "SquurlSearch", "SquurlIngest", "SquurlIntelligence",
+                "SquurlModels", "SquurlStore", "SquurlIngest", "SquurlIntelligence",
                 "SquurlSpool", "SquurlICU",
                 .product(name: "GRDB", package: "GRDB.swift"),
             ]),

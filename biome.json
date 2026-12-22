@@ -9,7 +9,6 @@
     "ignoreUnknown": true,
     "includes": [
       "**",
-      "!spikes",
       "!pnpm-lock.yaml",
       "!native",
       "!**/dist",
@@ -28,11 +27,6 @@
     "enabled": true,
     "rules": {
       "preset": "recommended"
-    }
-  },
-  "css": {
-    "parser": {
-      "tailwindDirectives": true
     }
   },
   "javascript": {
