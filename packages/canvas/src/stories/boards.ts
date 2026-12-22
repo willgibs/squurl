@@ -191,18 +191,24 @@ const THEMES: Record<string, string> = {
   dress: "Dress",
 };
 
-/** A board of about `count` pictures in one frame for each theme, five frames across. */
-export function everything(count: number): SampleBoard {
+/**
+ * A board of `count` things: a frame for each theme, five across, full of pictures. `own` makes
+ * every one an item of its own, whose picture is fetched and kept apart, as in a real library.
+ */
+export function everything(count: number, own = false): SampleBoard {
   const r = rng(7);
   const themes = Object.keys(THEMES).filter((t) => SAMPLES.some((s) => s.theme === t));
   const each = Math.ceil((count - themes.length) / themes.length);
   const things: [string, Extra][] = [];
   let left = count - themes.length;
   for (const [f, theme] of themes.entries()) {
-    const own = SAMPLES.filter((s) => s.theme === theme);
+    const these = SAMPLES.filter((s) => s.theme === theme);
     const n = Math.min(each, left);
     left -= n;
-    const pick = Array.from({ length: n }, () => own[int(r, 0, own.length - 1)] as (typeof own)[0]);
+    const pick = Array.from(
+      { length: n },
+      () => these[int(r, 0, these.length - 1)] as (typeof these)[0],
+    );
     const boxes = layoutBoxes(
       "rows",
       pick.map((s) => ({ ratio: s.width / s.height, area: 72_000 })),
@@ -217,9 +223,12 @@ export function everything(count: number): SampleBoard {
     ]);
     for (const [i, b] of boxes.entries()) {
       const id = `f${f}-${i}`;
-      const s = pick[i] as (typeof own)[0];
+      const s = pick[i] as (typeof these)[0];
       const at = { ...b, x: x0 + 16 + b.x, y: y0 + 16 + b.y };
-      things.push([id, { ...at, item: { itemId: iid(s.id) }, frameId: `f${f}` }]);
+      things.push([
+        id,
+        { ...at, item: { itemId: iid(own ? `${s.id}~${f}-${i}` : s.id) }, frameId: `f${f}` },
+      ]);
     }
   }
   return board("Everything, 2026", things);

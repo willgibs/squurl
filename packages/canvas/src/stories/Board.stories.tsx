@@ -508,5 +508,5 @@ export const Marquee = story({
 export const Playground = story({ board: marks, viewport: marksView, late: 30 });
 /** The full board to work on. */
 export const Workbench = story({ board: indigo, controls: true, late: 10 });
-export const Large = story({ board: () => everything(300), controls: true });
-export const Huge = story({ board: () => everything(5000), controls: true });
+export const Large = story({ board: () => everything(300, true), controls: true });
+export const Huge = story({ board: () => everything(5000, true), controls: true });
