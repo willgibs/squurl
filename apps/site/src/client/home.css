@@ -1391,6 +1391,17 @@ main > section + section {
   }
 }
 
+/* The bar of what is chosen drops its names where the app's own would, which measures itself. */
+@media (max-width: 540px) {
+  .part .sq-board-bar .sq-button {
+    justify-content: center;
+    width: 36px;
+    padding: 0;
+    gap: 0;
+    font-size: 0;
+  }
+}
+
 /* No room for the board's three groups of controls: how near it is seen is the least of them. */
 @media (max-width: 350px) {
   .part .sq-board-zoom {

@@ -184,6 +184,7 @@ async function board(f: Facts): Promise<HTMLElement> {
     done: nothing,
     refused: nothing,
     left: nothing,
+    parted: nothing,
     agentName: () => undefined,
   });
   await records.want(session.engine.doc.items.keys());
@@ -223,6 +224,8 @@ async function board(f: Facts): Promise<HTMLElement> {
         },
       }}
       panel={{ current: null }}
+      onTidy={async () => []}
+      tidyKey={{ current: null }}
       onAdd={async () => []}
       intake={{ current: null }}
       toast={nothing}
