@@ -1,5 +1,5 @@
 // What Boards says in toasts and on its pages, kept apart so the wording is tested without a DOM.
-import { BOARD_TEXT_MAX } from "@squurl/api/limits";
+import { BOARD_TEXT_MAX, BOARD_WORDS_MAX } from "@squurl/api/limits";
 import type { Board } from "@squurl/api/types";
 import { displayName } from "../collections/names.ts";
 import { BOARD_THINGS_MOST, daysLeft, plural } from "../shell/messages.ts";
@@ -35,8 +35,17 @@ export const deletedBoard = (board: Named): string => `Deleted ${displayName(boa
 export const TOO_MANY = `A board holds at most ${BOARD_THINGS_MOST.toLocaleString("en-US")} things`;
 
 /** What was pasted or typed on a board is longer than one text holds. */
-export const textTooLong = (length: number): string =>
-  `A text on a board holds at most ${BOARD_TEXT_MAX.toLocaleString("en-US")} characters, and this would be ${length.toLocaleString("en-US")}`;
+export const textTooLong = (length: number, room: number): string => {
+  const [text, all, many] = [BOARD_TEXT_MAX, BOARD_WORDS_MAX, length].map((n) =>
+    n.toLocaleString("en-US"),
+  );
+  if (length > BOARD_TEXT_MAX)
+    return `A text on a board holds at most ${text} characters, and this would be ${many}`;
+  const most = `The texts on a board hold at most ${all} characters together`;
+  return room <= 0
+    ? `${most}, and this board is full`
+    : `${most}, and there is room for ${room.toLocaleString("en-US")} more`;
+};
 
 /** Someone else changed a text while it was typed in here. */
 export const TEXT_PARTED = "Someone changed this text too, so yours is below it";

@@ -7,6 +7,8 @@ export interface WordsHost {
   /** Return starts a new line; otherwise it ends the typing. */
   lines: boolean;
   typed(): void;
+  /** Whether there is room for `length` characters in it. */
+  fits(length: number): boolean;
   /** What was pasted, dropped or typed would have made it `length` long. None of it was taken. */
   tooLong(length: number): void;
   /** `keep` is false for Escape in a title, which puts the old one back. */
@@ -86,13 +88,13 @@ export class WordsEditor {
       window.getSelection()?.removeAllRanges();
   }
 
-  /** Refuses more than a text holds before any of it is in the text, rather than losing its end. */
+  /** Refuses more than there is room for before any of it is in the text, rather than losing its end. */
   #onBefore = (e: InputEvent): void => {
     if (e.isComposing || !e.inputType.startsWith("insert")) return;
     const coming = e.data ?? e.dataTransfer?.getData("text/plain") ?? "";
     const goes = window.getSelection()?.toString() ?? "";
     const length = [...this.#text()].length - [...goes].length + [...coming].length;
-    if (coming === "" || length <= BOARD_TEXT_MAX) return;
+    if (coming === "" || this.#host.fits(length)) return;
     e.preventDefault();
     if (e.inputType === "insertText" && this.#told) return;
     this.#told = true;

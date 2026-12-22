@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BoardDoc, kindOf, nameOf, readingOrder } from "./model.ts";
+import { BoardDoc, kindOf, nameOf, readingOrder, wordsRoom } from "./model.ts";
 import { applied, mergedSets, setOp } from "./ops.ts";
 import { iid, item, nid, thing, words } from "./testing/gen.ts";
 
@@ -96,6 +96,21 @@ describe("operations", () => {
     expect(mergedSets([a], [b])).toEqual([
       { op: "set", id: "a", set: { x: 2, y: 5, text: { bold: true, muted: true } } },
     ]);
+  });
+});
+
+describe("the room for words", () => {
+  const full = "\u{1F3A8}".repeat(10_000);
+  const board = (count: number) =>
+    BoardDoc.of(Array.from({ length: count }, (_, i) => thing(`t${i}`, { text: words(full) })));
+
+  it("is what a text holds, until the board has little left; characters count, not their bytes", () => {
+    expect(wordsRoom(BoardDoc.of([]))).toBe(10_000);
+    expect(wordsRoom(board(99))).toBe(10_000);
+    expect(wordsRoom(board(100))).toBe(0);
+    // The words of the text itself make room for others in it.
+    expect(wordsRoom(board(100), nid("t3"))).toBe(10_000);
+    expect(wordsRoom(board(101))).toBe(-10_000);
   });
 });
 

@@ -206,7 +206,7 @@ export function BoardPage(p: BoardPageProps): ReactElement {
       viewport: cover ? onCover(cover, s) : (kept ?? "fit"),
       open: (id) => latest.current.onOpenItem(id, v),
       menu: (at) => setMenu({ x: at.clientX, y: at.clientY }),
-      tooLong: (length) => latest.current.toast(textTooLong(length)),
+      tooLong: (length, room) => latest.current.toast(textTooLong(length, room)),
     });
     setView(v);
     latest.current.view.current = v;

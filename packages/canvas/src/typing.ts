@@ -8,7 +8,7 @@ import { BOARD_TEXT_MAX } from "@squurl/api/limits";
 import type { BoardTextPatch } from "@squurl/api/types";
 import { frameUnder, setOps } from "./edit.ts";
 import type { BoardEngine, CommandKind } from "./engine.ts";
-import { BoardDoc, type BoardNode, type NodeID, type Point } from "./model.ts";
+import { BoardDoc, type BoardNode, type NodeID, type Point, wordsRoom } from "./model.ts";
 import type { NodeLayer } from "./nodes.ts";
 import { applied, type BoardNodeInput, type BoardOp } from "./ops.ts";
 import type { Labels } from "./overlay.ts";
@@ -31,7 +31,7 @@ export interface TypingHost {
   /** Command B. */
   bold(): void;
   /** Words that would make a text `length` long are too many, and none of them were taken. */
-  tooLong(length: number): void;
+  tooLong(length: number, room: number): void;
   /** The typing ended, `refocus` when the board is to have the keyboard again. */
   ended(id: NodeID, refocus: boolean): void;
 }
@@ -107,8 +107,9 @@ export class Typing {
   /** Words that come whole, in a box as wide as they run, in the free place nearest to a point. */
   paste(at: Point, style: WordsStyle, text: string): void {
     const { length } = [...text];
-    if (length > BOARD_TEXT_MAX) {
-      this.#host.tooLong(length);
+    const room = wordsRoom(this.#host.engine.doc);
+    if (length > room) {
+      this.#host.tooLong(length, room);
       return;
     }
     this.begin(at, style);
@@ -146,11 +147,19 @@ export class Typing {
       label: kind === "text" ? "Text" : "Frame title",
       lines: kind === "text",
       typed: () => this.#typed(),
-      tooLong: (length) => this.#host.tooLong(length),
+      // Changing words for fewer is always possible, whatever the board holds.
+      fits: (length) => length <= Math.max(this.#room(), [...session.before].length),
+      tooLong: (length) => this.#host.tooLong(length, this.#room()),
       done: (keep, refocus) => this.end(keep, refocus),
       ...(kind === "text" ? { bold: () => this.#host.bold() } : {}),
     });
     this.#typed();
+  }
+
+  #room(): number {
+    return this.#now?.kind === "text"
+      ? wordsRoom(this.#host.engine.doc, this.#now.id)
+      : BOARD_TEXT_MAX;
   }
 
   /** How wide the words run by themselves, in the board's px, up to a line's usual length. */

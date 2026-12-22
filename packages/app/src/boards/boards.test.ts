@@ -76,6 +76,12 @@ describe("what is said of what comes from outside", () => {
     expect(w.tooManyFor(3)).toBe("Only 3 more things fit on this board");
     expect(w.tooManyFor(1)).toBe("Only 1 more thing fits on this board");
     expect(w.tooManyFor(0)).toBe("A board holds at most 5,000 things, and this one is full");
+    expect(w.textTooLong(14_230, 10_000)).toBe(
+      "A text on a board holds at most 10,000 characters, and this would be 14,230",
+    );
+    const all = "The texts on a board hold at most 1,000,000 characters together";
+    expect(w.textTooLong(900, 400)).toBe(`${all}, and there is room for 400 more`);
+    expect(w.textTooLong(900, -3)).toBe(`${all}, and this board is full`);
   });
 });
 

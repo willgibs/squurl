@@ -150,8 +150,11 @@ export interface BoardViewOptions {
   open?(id: NodeID): void;
   /** The secondary click, or Shift F10: what was under it is chosen by now. */
   menu?(at: { clientX: number; clientY: number }): void;
-  /** A text would have been `length` characters long, more than one holds: nothing was put down. */
-  tooLong?(length: number): void;
+  /**
+   * A text would have been `length` characters long, and one holds `room`: what a text can, or what
+   * is left of what all on the board can together. Nothing was put down.
+   */
+  tooLong?(length: number, room: number): void;
   /** Most things put in the page in one frame. */
   budget?: number;
   /** After each frame drawn, how long the board's own work in it took. */
@@ -866,7 +869,7 @@ export class BoardView {
       },
       change: (kind, ops, say, select) => this.#change(kind, ops, say, select),
       free: (size, at) => this.#free(size, at),
-      tooLong: (length) => this.#opts.tooLong?.(length),
+      tooLong: (length, room) => this.#opts.tooLong?.(length, room),
       grown: (n) => {
         const b = this.#layer.boxOf(n);
         const room = clearArea(this.#camera.size, this.#camera.insets);
