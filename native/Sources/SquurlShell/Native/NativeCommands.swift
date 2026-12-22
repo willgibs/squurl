@@ -269,7 +269,7 @@ final class NativeCommands {
             x: at.x + drawn.origin.x,
             y: source.isFlipped ? at.y + drawn.origin.y : at.y - drawn.origin.y - size.height,
             width: size.width, height: size.height)
-        let items = held.writers().enumerated().map { index, writer in
+        let items = held.writers().enumerated().map { index, writer -> NSDraggingItem in
             let item = NSDraggingItem(pasteboardWriter: writer)
             // The first item carries the whole stack; the others draw nothing of their own.
             if index == 0 {
