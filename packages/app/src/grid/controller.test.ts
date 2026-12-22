@@ -70,6 +70,19 @@ describe("GridController", () => {
     expect(ctl.layout).not.toBe(layout);
   });
 
+  it("lays a note out again when only how much text it holds has changed", async () => {
+    const ctl = new GridController<number, { id: number }>({ columns: 2, padding: 0, gap: 10 });
+    ctl.setViewport(210, 400);
+    ctl.setPlain(40, null, (amount) => amount);
+    const a = manualSource(2);
+    ctl.setSource(a.source);
+    const note = (amount: number): LayoutRow<number> => [0, 0, 0, null, amount];
+    await a.deliver([note(60), [1, 100, 100, 0]], null);
+    expect(ctl.visualRect(0).h).toBe(60);
+    ctl.replaceRows([note(90), [1, 100, 100, 0]]);
+    expect(ctl.visualRect(0).h).toBe(90);
+  });
+
   /** A grid on a scroller at 100, 50 in the window, its two cards' elements recording their moves. */
   async function drawnGrid(reducedMotion = false) {
     const ctl = new GridController<number, { id: number }>({
