@@ -183,6 +183,85 @@ import WebKit
         good.save(to: folder.appending(path: "gone/window.json"))
     }
 
+    /// Opening reads the file and never writes it: AppKit tells the delegate of the frames the
+    /// window passes through before it has its place, and a quit at that moment would leave one of
+    /// them behind. A frame refitted to a small screen fills it, which macOS calls zoomed: what was
+    /// then saved was the frame from before the zoom, which the window did not have yet, 0 by 0.
+    @MainActor
+    @Test(arguments: [
+        // Larger than any screen, so refitted to this one.
+        WindowPlacement(frame: CGRect(x: 0, y: 0, width: 90_000, height: 90_000), zoomed: false),
+        WindowPlacement(frame: CGRect(x: 0, y: 0, width: 90_000, height: 90_000), zoomed: true),
+        // Off every screen, so moved.
+        WindowPlacement(frame: CGRect(x: -90_000, y: 0, width: 800, height: 600), zoomed: false),
+        WindowPlacement(frame: CGRect(x: 40, y: 90, width: 800, height: 600), zoomed: false),
+        WindowPlacement(frame: CGRect(x: 40, y: 90, width: 800, height: 600), zoomed: true),
+    ])
+    func openingLeavesTheSavedPlaceAlone(_ saved: WindowPlacement) throws {
+        let folder = FileManager.default.temporaryDirectory.appending(
+            path: "wp-\(UUID().uuidString)", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = WindowPlacement.file(in: folder)
+        saved.save(to: file)
+        let controller = ShellWindowController(
+            configuration: WKWebViewConfiguration(), title: "t", vibrancy: false,
+            placementFile: file)
+        let written = try String(contentsOf: file, encoding: .utf8)
+        #expect(WindowPlacement.load(from: file) == saved, "the file holds \(written)")
+        // The quit after it saves a frame that the next launch can open at.
+        controller.savePlacement()
+        let kept = try #require(WindowPlacement.load(from: file))
+        #expect(kept.width >= ShellChrome.minimumContentSize.width)
+        #expect(kept.height >= ShellChrome.minimumContentSize.height)
+    }
+
+    /// A frame without a size is never written over a good one, and a file that holds one already
+    /// opens the window at its default.
+    @MainActor @Test func aFrameWithoutASizeIsNeitherWrittenNorUsed() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(
+            path: "wp-\(UUID().uuidString)", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = WindowPlacement.file(in: folder)
+        let good = WindowPlacement(
+            frame: CGRect(x: 40, y: 90, width: 800, height: 600), zoomed: false)
+        good.save(to: file)
+        WindowPlacement(frame: .zero, zoomed: true).save(to: file)
+        #expect(WindowPlacement.load(from: file) == good)
+
+        let empty = #"{"height":0,"width":0,"x":0,"y":0,"zoomed":true}"#
+        try Data(empty.utf8).write(to: file)
+        #expect(WindowPlacement.load(from: file) == nil)
+        let opened = ShellWindowController(
+            configuration: WKWebViewConfiguration(), title: "t", vibrancy: false,
+            placementFile: file)
+        let first = ShellWindowController(
+            configuration: WKWebViewConfiguration(), title: "t", vibrancy: false)
+        #expect(opened.window.frame == first.window.frame)
+    }
+
+    /// The first window is the default size where the screen has room for it, and otherwise the
+    /// screen's own, so no edge of it opens out of reach.
+    @Test func theFirstWindowFitsItsScreen() {
+        let size = ShellChrome.defaultContentSize
+        let roomy = CGRect(x: 156, y: 120, width: size.width, height: size.height)
+        #expect(WindowPlacement.first(roomy, on: primary) == roomy)
+        // The screen of a virtual Mac, and one with room across but not down.
+        for screen in [
+            CGRect(x: 0, y: 63, width: 1024, height: 674),
+            CGRect(x: 1512, y: 0, width: 1366, height: 700),
+        ] {
+            let centered = CGRect(
+                x: screen.midX - size.width / 2, y: screen.midY - size.height / 2,
+                width: size.width, height: size.height)
+            let fitted = WindowPlacement.first(centered, on: screen)
+            #expect(screen.contains(fitted))
+            #expect(fitted.width == min(size.width, screen.width))
+            #expect(fitted.height == min(size.height, screen.height))
+        }
+    }
+
     /// Full screen: the frames the window passes through on the way in and while there are never
     /// saved; a quit in full screen saves the frame and zoomed state from before, so the app comes
     /// back as a window. The window is never shown (AppKit's own transition needs a screen and a
