@@ -747,8 +747,9 @@ shows, in fractions of the picture (`x + w` and `y + h` at most 1, a millionth o
 **Order.** Paint order, back to front, is `z` and then the id among what shares a frame (or stands
 on the board itself); a frame is painted with what it holds right after it, so nothing outside
 comes between them. `boards.get` answers `nodes` in that order. An added node without a `z` goes in
-front: `floor(z) + 1` of the highest `z` beside it, and 1 when that is not above 0. Between two things is any `z`
-between theirs; when no number is left between them, the client numbers the row again.
+front: `floor(z) + 1` of the highest `z` beside it, 1 when that is not above 0, and never more than
+`BOARD_COORD_MAX`, where the newer id is in front. Between two things is any `z` between theirs;
+when no number is left between them, the client numbers the row again.
 
 **Operations.** `boards.applyOps` takes 1 to `BOARD_NODES_MAX` (5,000) operations and does all of
 them or none, as one activity. Each sees what the ones before it did.
@@ -756,7 +757,7 @@ them or none, as one activity. Each sees what the ones before it did.
 - `add { node }`. The client may make the id, to show the thing before the answer; an id that is
   taken is CONFLICT `node_exists`, which is also what sending an add again after a lost answer gets.
   An item may leave out `w` and `h` (the size `boards.addItems` gives it) or one of them (the other
-  follows from its picture's shape).
+  follows from its picture's shape, and is at least 1).
 - `set { id, set, expect? }`. Changes the fields `set` names, inside `text`, `item` and the others
   too, and leaves every other as it is, so two clients that change different fields both keep their
   work. A field both change holds the later one. `expect` has the same shape and says what the
@@ -773,10 +774,11 @@ the frame, the item or, for a missing board, the board without `op`). Wrong shap
 an issue at the field, found before anything is looked up: not exactly one kind, a side left out or
 under 1, a crop past its picture, a frame added into a frame, a `set` that names nothing; and in
 its turn a `set` of another kind than the thing's own, a side of it under 1, or a `frameId` that is
-not a frame or is given to one. Since unknown keys
-are ignored, a kind or a field this core does not know leaves an `add` without a kind or a `set`
-without a field, and is refused rather than half done. One more thing than fits is CONFLICT
-`board_full` (`details.limit`). A board in the Trash can be read, not changed: CONFLICT `in_trash`.
+not a frame or is given to one. Since unknown keys are ignored, a kind or a field this core does not
+know leaves an `add` without a kind or a `set` without a field, and is refused rather than half done.
+CONFLICT `board_full` is one more thing than fits, or a place or a size the core works out itself
+that would lie past `BOARD_COORD_MAX`; `details.limit` says which. A board in the Trash can be read,
+not changed: CONFLICT `in_trash`.
 
 **What a change answers.** Every command that changes things answers `board`, `previousRev`,
 `nodes` (each thing added or changed, whole, once, in the order it was first touched; what a removed
@@ -809,11 +811,12 @@ a place can be moved, ordered and removed, never made. An earlier activity that 
 board or took it off is `needs_deleted_item`; one that only moved, resized, ordered or cropped its
 place can still be undone.
 
-**Boards themselves.** `boards.create` starts empty, from `itemIds` or from a collection (what
+**Boards themselves.** `boards.create` starts empty, from `itemIds` (each once) or from a collection (what
 `items.query` lists for it, newest first; not both: INVALID); without a `name` it takes the
 collection's, else "Untitled". `boards.list` answers the boards that are not in the Trash, or with
 `trashed` those that are, by `updatedAt` and then id, the latest first. For the app each has a
-`preview`: its `BOARD_PREVIEW_MAX` (60) largest things in paint order, words cut at 500 characters,
+`preview`: its `BOARD_PREVIEW_MAX` (60) largest things by area (of equal ones the
+further back), in paint order, words cut at 500 characters,
 so that a cover is drawn by the code that draws the board; no other client gets previews.
 `boards.trash` and `boards.restore` need `canvas`; a board in the Trash has `trashedBy` as an item
 has. `boards.deleteForever` needs `destroy`, and the core deletes what has been in the Trash for
