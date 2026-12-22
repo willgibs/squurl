@@ -201,6 +201,7 @@ export function BoardPage(p: BoardPageProps): ReactElement {
       draw: drawing.draw,
       small: drawing.small,
       name: drawing.name,
+      help: "Control T tidies up what is chosen, or everything. ",
       insets: firstInsets.current,
       viewport: cover ? onCover(cover, s) : (kept ?? "fit"),
       open: (id) => latest.current.onOpenItem(id, v),

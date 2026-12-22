@@ -177,6 +177,15 @@ The tick straddles the ring's top-right corner, so it never covers artwork text.
 
 Order: count, Clear, divider, Add to Collection, Tag, divider, then icon-only Hide and Move to Trash. It rises 12 px when the first item is selected and drops straight down when the selection clears.
 
+### 5a. A board's bar
+
+The same capsule at the foot of an open board (`packages/app/src/boards/BoardBar.tsx`), and always there: what it holds changes, the glass does not come and go. Nothing chosen: the five tools, 36 px each, the one in hand with the segment surface. Something chosen: count, Clear, divider, what can be done with it, divider, then Open and Order as icons, and Remove at the right end. Words: face, four sizes, Bold, Align, Color, divider, Remove.
+
+- **From one to the other:** the ends travel apart or together about the middle, `--dur-bar-in` on `--ease-travel`. What leaves fades where it stood, inside the glass: 80 ms, or 40 when the bar narrows, since what stays comes over it. What comes waits until the glass is nearly as wide as it will be (85 ms, 50 when narrowing) and takes 110. What both forms have moves with the glass and never blinks. Under Reduce Motion it changes where it stands.
+- **Too narrow:** words fold to their icons one after another, first Remove, then the second and the first action, then "selected"; the font's name becomes "Ag", and the sizes a menu. At 720 with the library open there are 364 px, and every form fits.
+- **Colors** (over the bar, 14 px above it): eight 28 px swatches in a row under "On this board", then "In its pictures", then a field for six digits. For words "Ink" comes first: two inks that change with the appearance, their swatch halved to show both, then a black and a white that never do.
+- **While a hand is on the board** the bar holds still. It leaves with the other controls after two seconds without a move, unless something is chosen.
+
 ## 6. Inspector (Focus)
 
 A label beside the picture, as a museum sets one: text on the bare ground, with no card and no rules.

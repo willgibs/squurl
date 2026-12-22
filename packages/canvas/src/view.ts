@@ -142,6 +142,8 @@ export interface BoardViewOptions {
    * on the bare board. Default true. What is there already can be worked on either way.
    */
   tools?: boolean;
+  /** What the host's own keys do, for a screen reader: sentences, with a space after the last. */
+  help?: string;
   /** The color the color tool puts down first. */
   color?: string;
   /** Return on an item, or a double click. */
@@ -188,7 +190,7 @@ const HELP =
   "Tab moves through the things on the board and chooses each; Space keeps one chosen while you go on. " +
   "Arrow keys move what is chosen, with Shift further, with Option they resize it. " +
   "Return opens an item or edits words, Shift Return crops a picture. Delete removes from the board. " +
-  "Command D copies, Command left and right bracket change the order. ";
+  "Command D copies, Command left and right bracket change the order, Command B makes words bold. ";
 const HELP_TOOLS =
   "T, L, F and C are the tools for text, an arrow, a frame and a color, V goes back. ";
 const HELP_VIEW = "With nothing chosen the arrow keys move the view. Shift 1 shows everything.";
@@ -300,7 +302,8 @@ export class BoardView {
     root.setAttribute("aria-describedby", `${this.#uid}-help`);
     const help = div("sq-board__sr");
     help.id = `${this.#uid}-help`;
-    help.textContent = HELP + (opts.tools === false ? "" : HELP_TOOLS) + HELP_VIEW;
+    help.textContent =
+      HELP + (opts.tools === false ? "" : HELP_TOOLS) + (opts.help ?? "") + HELP_VIEW;
     this.#live.setAttribute("aria-live", "polite");
     this.#dots.setAttribute("aria-hidden", "true");
     this.#behind = new Behind(opts.draw);
