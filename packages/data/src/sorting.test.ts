@@ -2,7 +2,7 @@ import type { ItemID } from "@squurl/api/types";
 import { describe, expect, it } from "vitest";
 import { addToCollection, changeState, undo } from "./actions.ts";
 import { type Given, given, held, quiet, type Save } from "./given.fixture.ts";
-import { Sorting, type SortingStart } from "./sorting.ts";
+import { Sorting } from "./sorting.ts";
 
 /** Six dark pictures in Posters and six light ones in Vessels, 6 greys apart. */
 const FILED: Record<string, Save> = Object.fromEntries(
@@ -13,9 +13,9 @@ const FILED: Record<string, Save> = Object.fromEntries(
 );
 const COLLECTIONS = ["Posters", "Vessels", "Lettering"];
 
-async function sorting(g: Given, from?: SortingStart): Promise<Sorting> {
+async function sorting(g: Given, later?: readonly ItemID[]): Promise<Sorting> {
   const s = new Sorting(g.library);
-  s.start(from);
+  s.start(later && { later });
   await quiet();
   return s;
 }
@@ -26,12 +26,11 @@ const stage = (g: Given, s: Sorting): string => {
   const list = current.likely.map((c) => c.name).join(", ");
   return `${g.name(current.id)}: ${current.offer?.name ?? `[${list}]`}`;
 };
+const ahead = (g: Given, s: Sorting) => g.names(s.getSnapshot().ahead.map((i) => i.id));
 const add = (g: Given, s: Sorting, to: string) =>
-  s.settle({ collectionId: g.collection(to) }, (id) =>
-    addToCollection(g.client, g.collection(to), [id]),
-  );
+  s.settle(g.collection(to), (id) => addToCollection(g.client, g.collection(to), [id]));
 const trash = (g: Given, s: Sorting) =>
-  s.settle("trash", (id) => changeState(g.client, "trash", [id]));
+  s.settle(null, (id) => changeState(g.client, "trash", [id]));
 
 describe("what is offered", () => {
   it("is where the nearest filed pictures agree, else a list, with a true heading", async () => {
@@ -165,7 +164,7 @@ describe("what comes next", () => {
     s.dispose();
 
     const h = await given({ p1: { look: 10 }, p2: { look: 12 }, p3: { look: 14 } });
-    const next = await sorting(h, { later: [h.id("p1"), h.id("p2")] });
+    const next = await sorting(h, [h.id("p1"), h.id("p2")]);
     const seen: string[] = [];
     while (next.getSnapshot().current) {
       seen.push(h.name(next.getSnapshot().current?.id));
@@ -192,12 +191,6 @@ describe("what comes next", () => {
     h.release();
     await quiet();
     expect(s.getSnapshot()).toMatchObject({ finished: true, left: 0, passed: [] });
-  });
-
-  it("can begin with a given save", async () => {
-    const g = await given({ p1: { look: 10 }, p2: { look: 90 }, p3: { look: 100 } });
-    const s = await sorting(g, { first: g.id("p3") });
-    expect([stage(g, s), ...g.names(s.getSnapshot().ahead)]).toEqual(["p3: []", "p2", "p1"]);
   });
 });
 
@@ -236,11 +229,14 @@ describe("going back", () => {
     await quiet();
     expect(s.getSnapshot().left).toBe(1);
     const undone = s.undo(g.id("p1"), () => undo(g.client, done?.activityIds ?? []));
-    expect(stage(g, s)).toBe("p1: []");
+    // As it was, at once and all the while: never for a moment as the save that was filed.
+    const now = () => ({ left: s.getSnapshot().left, place: s.getSnapshot().current?.place });
+    expect([stage(g, s), now()]).toEqual(["p1: []", { left: 2, place: "inbox" }]);
+    s.subscribe(() => expect(now()).toEqual({ left: 2, place: "inbox" }));
     await undone;
     await quiet();
     expect(s.getSnapshot()).toMatchObject({ left: 2, current: { place: "inbox" } });
-    expect(g.names(s.getSnapshot().ahead)).toEqual(["p2"]);
+    expect(ahead(g, s)).toEqual(["p2"]);
   });
 
   it("puts a save the core would not file next, not under the person's finger", async () => {
@@ -253,7 +249,7 @@ describe("going back", () => {
     await expect(add(g, s, "Vessels")).rejects.toThrow("addItems failed");
     h.fail(null);
     await quiet();
-    expect([stage(g, s), ...g.names(s.getSnapshot().ahead)]).toEqual(["p2: []", "p1", "p3"]);
+    expect([stage(g, s), ...ahead(g, s)]).toEqual(["p2: []", "p1", "p3"]);
     expect(s.getSnapshot().left).toBe(3);
   });
 });
@@ -323,10 +319,10 @@ describe("what others change meanwhile", () => {
   it("drops one that left the Inbox before its turn", async () => {
     const g = await given(saves, COLLECTIONS);
     const s = await sorting(g);
-    expect(g.names(s.getSnapshot().ahead)).toEqual(["p2", "p3"]);
+    expect(ahead(g, s)).toEqual(["p2", "p3"]);
     await g.other.call("items.trash", { ids: [g.id("p2")] });
     await quiet();
-    expect(g.names(s.getSnapshot().ahead)).toEqual(["p3"]);
+    expect(ahead(g, s)).toEqual(["p3"]);
   });
 
   it("does not change what is offered under the person's finger, but does for the next", async () => {
@@ -365,7 +361,7 @@ describe("what others change meanwhile", () => {
       itemIds: [g.id("p1")],
     });
     await quiet();
-    expect(g.names(s.getSnapshot().ahead)).toEqual(["p1"]);
+    expect(ahead(g, s)).toEqual(["p1"]);
   });
 
   it("shows a save that arrives after the end", async () => {
@@ -395,7 +391,7 @@ describe("what others change meanwhile", () => {
 });
 
 describe("when the core does not answer", () => {
-  it("says so at the start, asks again by itself, and keeps the stage later", async () => {
+  it("asks again by itself at the start, and keeps the stage later", async () => {
     const h = held();
     const g = await given({ p1: { look: 14 }, p2: { look: 16 } }, COLLECTIONS, { wrap: h.wrap });
     let retry: (() => void) | null = null;
@@ -406,20 +402,19 @@ describe("when the core does not answer", () => {
         return () => {};
       },
     };
-    const s = new Sorting(g.library, { clock });
+    const s = new Sorting(g.library, clock);
     h.fail("items.query");
     s.start();
     await quiet();
-    expect(s.getSnapshot()).toMatchObject({ status: "error", current: null });
+    expect(s.getSnapshot()).toMatchObject({ current: null, finished: false });
     h.fail(null);
     (retry as (() => void) | null)?.();
     await quiet();
     expect(stage(g, s)).toBe("p1: []");
-    expect(s.getSnapshot()).toMatchObject({ status: "ready", error: null });
     h.fail("items.similar");
     s.next();
     await quiet();
-    expect(s.getSnapshot()).toMatchObject({ status: "ready", current: { id: g.id("p2") } });
+    expect(s.getSnapshot()).toMatchObject({ current: { id: g.id("p2") } });
   });
 
   it("asks a bounded number of things for each save, and tells nobody when nothing changed", async () => {
