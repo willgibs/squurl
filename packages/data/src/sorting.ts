@@ -8,7 +8,8 @@
 // - A step (`next`, `settle`, `stay`, `back`, `undo`) moves the stage before it returns. The
 //   caller's change runs after that, as with `withOptimisticRemoval`.
 // - What was offered for the save on the stage does not change under the person's finger. It is
-//   worked out again only when its collection is removed, or its picture is read late.
+//   worked out again only when its collection is removed, when a filing it counted is refused, or
+//   when its picture is read late.
 // - A save on the stage that someone else files, trashes, hides or deletes meanwhile stays there,
 //   with `place` saying so and no offer. The stage moves only when the person moves it.
 import type {

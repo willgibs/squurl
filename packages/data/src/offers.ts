@@ -18,9 +18,9 @@ export interface OfferRule {
  * `backing` pictures of its own, and at least `least` voters. An offer that is wrong costs more
  * than no offer: a wrong one is taken with Return before it is read.
  *
- * On the sample pictures it offers for about 1 in 3 and is right about 9 times in 10. A plain vote
- * of the nearest five offered as often and was right 6 times in 7; every setting near this one
- * did about as well as this one.
+ * On the sample pictures, by the real core, it offers for 37 in 100 and is right 88 times in 100;
+ * a plain vote of the nearest five offered for 36 and was right 84 times. The settings around these
+ * do about as well, so nothing hangs on the last digit.
  */
 export const OFFER: OfferRule = { nearest: 8, falloff: 0.05, share: 0.75, backing: 2, least: 5 };
 
