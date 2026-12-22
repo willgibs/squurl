@@ -177,7 +177,7 @@ export function AgentsPage(props: AgentsPageProps): ReactElement {
           <p className="sq-agents-lede">
             Apps on this Mac can work with your library through Squurl’s built-in MCP server. You
             see every action while it happens. A change can be undone unless the same thing was
-            changed since, and what an app moves to the Trash is deleted after 30 days.
+            changed since, and the Trash keeps things for 30 days.
           </p>
         </div>
         {status === "ready" && props.registryUnavailable ? (
@@ -287,7 +287,7 @@ function AgentsOff({
         </li>
         <li>
           <span className="sq-agents-strong">Every change is listed</span>
-          <span className="sq-agents-sub">Undo it unless it changed since</span>
+          <span className="sq-agents-sub">And most can be undone</span>
         </li>
       </ul>
       {/* aria-disabled, not disabled: a disabled button would drop keyboard focus. */}

@@ -294,8 +294,8 @@ export function PairingPlate(): ReactElement {
           ))}
         </ul>
         <p className="pairing-note">
-          Everything an agent does is logged. A change can be undone unless the same thing was
-          changed since, and what it moves to the Trash is deleted after 30 days.
+          Everything is logged. A change can be undone unless the same thing was changed since, and
+          the Trash keeps things for 30 days.
           <br />
           You can change or revoke this any time in Settings › Agents.
         </p>
