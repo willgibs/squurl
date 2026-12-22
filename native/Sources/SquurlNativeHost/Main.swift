@@ -38,8 +38,10 @@ enum Main {
             switch Framing.read(from: input) {
             case .message(let message):
                 running.enter()
+                let turn = host.take(message)
                 Task {
-                    writer.write(await host.handle(message))
+                    writer.write(await host.handle(message, turn))
+                    host.finish(turn)
                     running.leave()
                 }
             case .end:

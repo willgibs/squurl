@@ -86,7 +86,8 @@ public final class SocketClient: Sendable {
     /// Event lines, in the order the app sent them, until the connection ends.
     public let events: AsyncStream<Data>
     /// `control` lines after `welcome` (`state`, `scopes`, `batch`, `bye`) and responses that
-    /// match no waiting request (such as INVALID `too_large`, which has `id: null`).
+    /// match no waiting request (an error with `id: null` goes to the one request waiting, if there
+    /// is only one).
     public let notices: AsyncStream<Data>
     private let channel: LineChannel
     private let state: Mutex<State>
@@ -103,6 +104,8 @@ public final class SocketClient: Sendable {
 
     private struct State {
         var pending: [String: CheckedContinuation<Data, any Error>] = [:]
+        /// Requests no one waits for any more whose answer may still come.
+        var abandoned: Set<String> = []
         var closed: SocketClientError?
     }
 
@@ -196,7 +199,10 @@ public final class SocketClient: Sendable {
             )
         }
         let header = LineHeader.read(envelope)
-        guard header.isObject, header.control == nil, let id = header.id else {
+        guard header.isObject else {
+            throw .invalidRequest("the request cannot be read as a JSON object")
+        }
+        guard header.control == nil, let id = header.id else {
             throw .invalidRequest("a request needs a string id of 1 to 64 characters")
         }
         let channel = self.channel
@@ -215,6 +221,8 @@ public final class SocketClient: Sendable {
                         continuation.resume(throwing: refused)
                     } else if Task.isCancelled {
                         cancel(id)
+                        // Never sent, so no answer to it is due.
+                        _ = state.withLock { $0.abandoned.remove(id) }
                     } else {
                         channel.send(envelope)
                     }
@@ -243,10 +251,17 @@ public final class SocketClient: Sendable {
     /// `.cancelled`. Nothing happens when no request with that id is waiting.
     public func cancel(id: String) { cancel(id) }
 
+    /// Requests waiting for an answer (tests wait on it).
+    var waitingCount: Int { state.withLock { $0.pending.count } }
+
     // MARK: Internals
 
     private func cancel(_ id: String) {
-        let waiting = state.withLock { $0.pending.removeValue(forKey: id) }
+        let waiting = state.withLock { state in
+            let waiting = state.pending.removeValue(forKey: id)
+            if waiting != nil { state.abandoned.insert(id) }
+            return waiting
+        }
         guard let waiting else { return }
         channel.send(Control.serialize(["control": "cancel", "id": id]))
         waiting.resume(throwing: SocketClientError.cancelled)
@@ -336,9 +351,31 @@ public final class SocketClient: Sendable {
             apiVersion: object["apiVersion"] as? String, raw: raw)
     }
 
+    /// The request that an error with `id: null` answers: the app could not tell which line it
+    /// refused, and only one is unanswered. Nil when that is not certain, a request given up
+    /// on included, since the refusal may be of that one.
+    private func onlyWaiting() -> (id: String, waiting: CheckedContinuation<Data, any Error>)? {
+        state.withLock { state in
+            guard state.pending.count == 1, state.abandoned.isEmpty,
+                let (id, waiting) = state.pending.first
+            else { return nil }
+            state.pending.removeAll()
+            return (id, waiting)
+        }
+    }
+
+    /// An error envelope with its `id: null` made `id`; the line as it was if it cannot be read.
+    private static func named(_ line: Data, _ id: String) -> Data {
+        guard var object = Control.object(line) else { return line }
+        object["id"] = id
+        return Control.serialize(object)
+    }
+
     private struct Header: Decodable {
         var status: String?
         var id: String?
+        /// The line says `id: null`, as an answer to a request the app could not identify does.
+        var idIsNull: Bool
         var event: String?
         var control: String?
         var reason: String?
@@ -353,6 +390,7 @@ public final class SocketClient: Sendable {
             }
             status = text(.status)
             id = text(.id)
+            idIsNull = (try? container.decodeNil(forKey: .id)) ?? false
             event = text(.event)
             control = text(.control)
             reason = text(.reason)
@@ -377,9 +415,18 @@ public final class SocketClient: Sendable {
             guard let header = try? JSONDecoder().decode(Header.self, from: line) else { continue }
             if header.status != nil {
                 let waiting = header.id.flatMap { id in
-                    state.withLock { $0.pending.removeValue(forKey: id) }
+                    state.withLock { state in
+                        state.abandoned.remove(id)
+                        return state.pending.removeValue(forKey: id)
+                    }
                 }
-                if let waiting { waiting.resume(returning: line) } else { noticeSink.yield(line) }
+                if let waiting {
+                    waiting.resume(returning: line)
+                } else if header.status == "error", header.idIsNull, let only = onlyWaiting() {
+                    only.waiting.resume(returning: Self.named(line, only.id))
+                } else {
+                    noticeSink.yield(line)
+                }
             } else if header.event != nil {
                 eventSink.yield(line)
             } else if let control = header.control {

@@ -2,6 +2,7 @@ import Foundation
 import SquurlIPC
 import SquurlModels
 import SquurlSpool
+import Synchronization
 
 /// Answers each message from the extension with exactly one reply (native-host.md): relays Core
 /// API envelopes to the app's socket, or queues captures in the Inbox spool when it is closed.
@@ -28,17 +29,65 @@ final class NativeHost: Sendable {
         relay = Relay(config: config, requestTimeout: requestTimeout)
     }
 
-    /// The reply to one message, already within what Chrome accepts.
+    /// The ids of the messages taken and not yet answered, each with how many messages carry it.
+    private let unanswered = Mutex<[String: Int]>([:])
+
+    /// A message's place among the unanswered ones, from `take` to `finish`.
+    struct Turn {
+        /// Its id, as the parser reads it or, for a message it refuses, as the scan does.
+        fileprivate let id: String?
+        /// A message before it has the same id and no answer yet.
+        fileprivate let isShared: Bool
+    }
+
+    /// Notes a message, in the order they arrive, before anything answers it.
+    func take(_ message: Data) -> Turn {
+        struct Header: Decodable { var id: String? }
+        let read =
+            JSONGuard.check(message) == nil
+            ? (try? JSONDecoder().decode(Header.self, from: message))?.id : nil
+        guard let id = read ?? JSONGuard.topLevelID(message) else {
+            return Turn(id: nil, isShared: false)
+        }
+        return unanswered.withLock { ids in
+            defer { ids[id, default: 0] += 1 }
+            return Turn(id: id, isShared: ids[id] != nil)
+        }
+    }
+
+    /// The message's answer has been written.
+    func finish(_ turn: Turn) {
+        guard let id = turn.id else { return }
+        unanswered.withLock { ids in
+            let left = (ids[id] ?? 0) - 1
+            ids[id] = left > 0 ? left : nil
+        }
+    }
+
+    /// `take`, the reply, and `finish`, for a caller that has one message at a time.
     func handle(_ message: Data) async -> Data {
+        let turn = take(message)
+        defer { finish(turn) }
+        return await handle(message, turn)
+    }
+
+    /// The reply to one message, already within what Chrome accepts.
+    func handle(_ message: Data, _ turn: Turn) async -> Data {
+        /// The id to refuse a message under that is not read: one the scan is certain of, and never
+        /// that of a message still waiting, whose caller would take the refusal for its answer.
+        func idOfUnread() -> String? { turn.isShared ? nil : JSONGuard.topLevelID(message) }
         // Size and nesting are counted on the bytes before any parser sees them.
         if let refusal = JSONGuard.check(message) {
-            let id = JSONGuard.topLevelID(message)
+            let id = idOfUnread()
             return Reply.capped(
                 Reply.error(id, .invalid, "The message \(refusal).", reason: refusal.reason), id: id
             )
         }
         guard let object = (try? JSONSerialization.jsonObject(with: message)) as? [String: Any]
-        else { return Reply.error(nil, .invalid, "The message is not a JSON object.") }
+        else {
+            return Reply.error(
+                idOfUnread(), .invalid, "The message cannot be read as a JSON object.")
+        }
         if let host = object["host"] {
             switch host as? String {
             case "status": return Reply.capped(await status(), id: nil)

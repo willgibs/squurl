@@ -31,9 +31,9 @@ public final class SocketConnection: Sendable {
         var finishWhenIdle = false
         var inFlight: [Int: (id: String?, bytes: Int, task: Task<Void, Never>?)] = [:]
         var inFlightBytes = 0
-        /// Answers taken off `inFlight` but not yet queued; the channel is not finished under
-        /// them.
-        var answering = 0
+        /// The ids of answers taken off `inFlight` but not yet queued; the channel is not finished
+        /// under them.
+        var answering: [Int: String?] = [:]
         var nextToken = 0
         var eventPump: Task<Void, Never>?
         /// Event lines dropped because the client was paused when each was due.
@@ -267,17 +267,14 @@ public final class SocketConnection: Sendable {
             let message = "the line \(refusal)"
             channel.send(
                 Control.errorResponse(
-                    id: JSONGuard.topLevelID(line), code: .invalid, message: message,
+                    id: idOfUnread(line), code: .invalid, message: message,
                     issues: [API.ValidationIssue(path: "$", message: message)],
                     reason: refusal.reason))
             return
         }
         let header = LineHeader.read(line)
         guard header.isObject else {
-            channel.send(
-                Control.errorResponse(
-                    id: nil, code: .invalid, message: "the line is not a JSON object",
-                    issues: [API.ValidationIssue(path: "$", message: "expected an object")]))
+            channel.send(Control.unreadable(id: idOfUnread(line)))
             return
         }
         if let control = header.control {
@@ -290,6 +287,12 @@ public final class SocketConnection: Sendable {
                         id: nil, code: .invalid, message: "unexpected control message \(control)",
                         issues: [API.ValidationIssue(path: "$.control", message: "unexpected")]))
             }
+            return
+        }
+        // `header` is read leniently (it does not look inside other strings and numbers). A line the
+        // session could not read is refused under its own id, but not under one that is waiting.
+        if let id = header.id, isUnanswered(id), Control.object(line) == nil {
+            channel.send(Control.unreadable(id: nil))
             return
         }
         let maxInFlight = server.configuration.maxInFlight
@@ -324,21 +327,34 @@ public final class SocketConnection: Sendable {
                 if let removed = state.inFlight.removeValue(forKey: token) {
                     state.inFlightBytes -= removed.bytes
                 }
-                state.answering += 1
+                state.answering.updateValue(header.id, forKey: token)
                 return !state.ended || state.finishWhenIdle
             }
             if deliver { channel.send(response) }
-            answered()
+            answered(token)
         }
         state.withLock { state in
             if state.inFlight[token] != nil { state.inFlight[token]?.task = task }
         }
     }
 
-    private func answered() {
+    /// The id to refuse a line under that was not read as a request, when it is certain. Never the
+    /// id of a request whose own answer is still to come: its caller would take the refusal for that
+    /// answer (a `cancel` line carries such an id too).
+    private func idOfUnread(_ line: Data) -> String? {
+        JSONGuard.topLevelID(line).flatMap { isUnanswered($0) ? nil : $0 }
+    }
+
+    private func isUnanswered(_ id: String) -> Bool {
+        state.withLock { state in
+            state.inFlight.values.contains { $0.id == id } || state.answering.values.contains(id)
+        }
+    }
+
+    private func answered(_ token: Int) {
         let finish = state.withLock { state -> Bool in
-            state.answering -= 1
-            return state.inFlight.isEmpty && state.answering == 0 && state.finishWhenIdle
+            state.answering.removeValue(forKey: token)
+            return state.inFlight.isEmpty && state.answering.isEmpty && state.finishWhenIdle
         }
         if finish { finishChannel(with: nil) }
         closeSessionIfIdle()
@@ -379,7 +395,7 @@ public final class SocketConnection: Sendable {
         let (pump, idle) = state.withLock { state -> (Task<Void, Never>?, Bool) in
             state.ended = true
             state.finishWhenIdle = true
-            return (state.eventPump, state.inFlight.isEmpty && state.answering == 0)
+            return (state.eventPump, state.inFlight.isEmpty && state.answering.isEmpty)
         }
         pump?.cancel()
         if idle { finishChannel(with: nil) }
@@ -413,7 +429,7 @@ public final class SocketConnection: Sendable {
     /// connection closed once.
     private func closeSessionIfIdle() {
         let toClose = state.withLock { state -> (any SocketSession)?? in
-            guard state.ended, state.inFlight.isEmpty, state.answering == 0, !state.sessionClosed
+            guard state.ended, state.inFlight.isEmpty, state.answering.isEmpty, !state.sessionClosed
             else { return nil }
             state.sessionClosed = true
             return .some(state.session)

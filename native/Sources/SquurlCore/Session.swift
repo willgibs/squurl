@@ -55,9 +55,9 @@ public final class Session: Sendable {
         let header = RequestDecoding.header(request)
         guard header.isObject else {
             return Self.encode(
-                id: nil,
+                id: header.id,
                 CoreError.invalid(
-                    "the request is not a JSON object",
+                    "the request cannot be read as a JSON object",
                     issues: [API.ValidationIssue(path: "$", message: "expected an object")]
                 ).error)
         }
