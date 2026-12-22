@@ -6,10 +6,12 @@ run-name: ${{ github.event_name == 'workflow_dispatch' && format('checks on {0}'
 # scripts/checks.ts maps changed files to checks, so nothing runs that a change cannot affect.
 #
 # - A pull request runs what its landing waits for: the Swift tests and smoke.
-# - Main runs the rest (interaction tests, pictures, site, extension) after a landing, over whatever
-#   landed since each last passed (scripts/main-checks.ts). One run at a time: a landing that arrives
-#   meanwhile waits, the newest replacing the one before it, and the next run covers them together.
-#   It informs: a red one names the landings it covers and stops none.
+# - Main runs the same two after landings, over whatever landed since each last passed on the files main
+#   has (scripts/main-checks.ts). One run at a time: a landing that arrives meanwhile waits, the newest
+#   replacing the one before it, and the next run covers them together. A red one names the landings it
+#   covers. Landings may lean on this: a smoke pass is not asked for again after a clean rebase.
+# - At night main runs the long ones (interaction tests, pictures, site, extension), which would take
+#   Macs from landings by day. They inform and stop nothing.
 # - By hand (Actions > checks > Run workflow): any of them, on any commit. The release check is `all`
 #   on the release's exact commit (`just release-check`), with ci.yml beside it, and must be green.
 #
@@ -20,6 +22,8 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
+  schedule:
+    - cron: "17 5 * * *"
   workflow_dispatch:
     inputs:
       checks:
@@ -29,7 +33,7 @@ on:
         description: "The commit to test, in full; empty: the newest of the branch chosen above"
 
 concurrency:
-  group: checks-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}
+  group: checks-${{ github.event_name }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -47,7 +51,7 @@ env:
 jobs:
   plan:
     if: >-
-      github.event_name == 'workflow_dispatch' ||
+      github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' ||
       (github.event.pull_request.draft != true && github.event.repository.visibility == 'public')
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -78,9 +82,12 @@ jobs:
         run: |
           case "$EVENT" in
             pull_request) checks=$(git diff --name-only --no-renames "$BASE...HEAD" | node scripts/checks.ts) ;;
-            push)
-              node scripts/main-checks.ts | tee -a "$GITHUB_STEP_SUMMARY"
-              checks=$(node scripts/main-checks.ts due) ;;
+            push) checks=$(node scripts/main-checks.ts due landing) ;;
+            schedule)
+              # A schedule's event does not say whether the repository is public.
+              if [ "$(gh api "repos/$GITHUB_REPOSITORY" --jq .visibility)" = public ]; then
+                checks=$(node scripts/main-checks.ts due nightly)
+              else checks=""; fi ;;
             workflow_dispatch) if [ "$ASKED" = all ]; then checks=$(node scripts/checks.ts all); else checks=$ASKED; fi ;;
           esac
           jobs=$(node scripts/checks-github.ts jobs <<< "$checks")
@@ -209,6 +216,6 @@ jobs:
           node scripts/checks-github.ts results < jobs.json | tee results.txt
           sed 's/^/- /' results.txt >> "$GITHUB_STEP_SUMMARY"
           # On main, a red check also names the landings it covers.
-          if [ "$GITHUB_EVENT_NAME" = push ]; then node scripts/main-checks.ts | tee -a "$GITHUB_STEP_SUMMARY"; fi
+          if [ "$GITHUB_REF" = refs/heads/main ]; then node scripts/main-checks.ts | tee -a "$GITHUB_STEP_SUMMARY"; fi
           if [ "$WEB" != skipped ]; then echo "- web $WEB" | tee -a "$GITHUB_STEP_SUMMARY"; fi
           [ -s results.txt ] && ! grep -qv '^[a-z-]* passed ' results.txt && [[ "$WEB" =~ ^(skipped|success)$ ]]

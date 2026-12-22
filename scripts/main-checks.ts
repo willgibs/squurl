@@ -1,10 +1,11 @@
-// What main owes the checks that run after a landing (`ON_MAIN` in checks.ts), from what is known of
-// each: the runs on GitHub's Macs, and any list of answers made elsewhere.
+// How each check stands on main, from every answer known for the files main has now: the runs on GitHub's
+// Macs, a pull request's among them, and any list of answers made elsewhere.
 //
 //   node scripts/main-checks.ts [--also <file>]
 //     one line per check: "<check> passed|due|red <why>", a red one naming the landings it covers
-//   node scripts/main-checks.ts due
-//     the checks to run now: those that read something which changed since they last passed
+//   node scripts/main-checks.ts due landing | due nightly
+//     of those checks (`LANDING` and `NIGHTLY` in checks.ts) the ones to run now: they read something
+//     that changed since they last passed
 //
 // The file named by --also holds one answer per line, "<tree> <check> pass|fail <anything>": a pass on
 // a person's Mac counts the same. "<tree> <check> excused <why>" takes back a failure that was the
@@ -15,7 +16,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { CHECKS, type Check, inputsOf, ON_MAIN } from "./checks.ts";
+import { CHECKS, type Check, inputsOf, LANDING, NIGHTLY } from "./checks.ts";
 import { type Job, type Run, results, testedCommit } from "./checks-github.ts";
 
 export interface Commit {
@@ -107,15 +108,18 @@ const run = (file: string, args: string[]) =>
   execFileSync(file, args, { cwd: ROOT, encoding: "utf8", maxBuffer: 2 ** 27 });
 const lines = (text: string) => text.split("\n").filter(Boolean);
 
-/** The answers of GitHub's newest runs on main. */
+/**
+ * The answers of GitHub's newest runs that tested files main has had. A landing merged straight onto
+ * what it was tested with has the same files as its pull request, whose answers then count for main.
+ */
 function onGitHub(commits: readonly Commit[]): Answer[] {
   const api = "repos/{owner}/{repo}/actions";
-  const query = "workflows/checks.yml/runs?branch=main&per_page=20";
-  const { workflow_runs } = JSON.parse(run("gh", ["api", `${api}/${query}`])) as {
-    workflow_runs: Run[];
-  };
+  const list = run("gh", ["api", `${api}/workflows/checks.yml/runs?per_page=100`]);
+  const { workflow_runs } = JSON.parse(list) as { workflow_runs: Run[] };
   return workflow_runs.flatMap((it) => {
-    const commit = commits.find((c) => c.sha === testedCommit(it));
+    const sha = testedCommit(it);
+    const tree = sha === it.head_sha ? it.head_commit?.tree_id : undefined;
+    const commit = commits.find((c) => c.sha === sha || c.tree === tree);
     if (!commit) return [];
     const jobs = run("gh", ["api", `${api}/runs/${it.id}/jobs?filter=all&per_page=100`]);
     return results((JSON.parse(jobs) as { jobs: Job[] }).jobs).flatMap(
@@ -138,9 +142,11 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);
   const at = args.indexOf("--also");
   const also = at === -1 ? undefined : args.splice(at, 2)[1];
-  const mode = args.shift() ?? "";
-  if (!["", "due"].includes(mode) || args.length > 0 || (at !== -1 && !also)) {
-    console.error("usage: node scripts/main-checks.ts [due] [--also <file>]");
+  const [mode, which, ...rest] = args;
+  const lists: Record<string, readonly Check[]> = { landing: LANDING, nightly: NIGHTLY };
+  const checks = mode === undefined ? CHECKS : mode === "due" ? lists[which ?? ""] : undefined;
+  if (!checks || rest.length > 0 || (at !== -1 && !also)) {
+    console.error("usage: node scripts/main-checks.ts [due landing | due nightly] [--also <file>]");
     process.exit(2);
   }
   const head = process.env.MAIN_COMMIT || "HEAD";
@@ -152,9 +158,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   });
   const answers = onGitHub(commits);
   for (const l of also ? lines(readFileSync(also, "utf8")) : []) {
-    const [tree = "", check = "", state = "", ...rest] = l.split(" ");
+    const [tree = "", check = "", state = "", ...why] = l.split(" ");
     if (CHECKS.some((c) => c === check))
-      answers.push({ tree, check, state, source: rest.join(" ") });
+      answers.push({ tree, check, state, source: why.join(" ") });
   }
   const known = new Map<string, string[]>();
   const changed = (from: Commit, to: Commit) => {
@@ -165,9 +171,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     known.set(key, paths);
     return paths;
   };
-  for (const check of ON_MAIN) {
+  for (const check of checks) {
     const s = standing(check, commits, answers, changed);
-    if (mode === "") console.log(line(s));
+    if (mode === undefined) console.log(line(s));
     else if (s.state === "due" || s.again) console.log(check);
   }
 }

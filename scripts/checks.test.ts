@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { CHECKS, checksFor, inputsOf, LANDING, ON_MAIN, rule } from "./checks.ts";
+import { CHECKS, checksFor, inputsOf, LANDING, NIGHTLY, rule } from "./checks.ts";
 import { type Job, jobsFor, results, testedCommit } from "./checks-github.ts";
 import { type Answer, type Commit, line, standing } from "./main-checks.ts";
 
@@ -20,7 +20,7 @@ const BROWSER = ["ui-test", "ui-snap", "site-test", "extension-real"] as const;
 
 describe("the checks a change needs", () => {
   it.each([
-    // what changed, its files, before the landing, on main
+    // what changed, its files, before the landing, at night
     ["words", ["README.md", "docs/plan.md", "native/CLAUDE.md"], [], []],
     ["a page the servers are held to", ["docs/protocols/mcp.md"], ["swift"], []],
     ["unit tests", ["packages/ui/src/modal.test.ts", "scripts/icons.test.ts"], [], []],
@@ -32,7 +32,7 @@ describe("the checks a change needs", () => {
       ["swift", "smoke"],
       ["extension-real"],
     ],
-    ["the smoke script", ["native/App/scripts/smoke-debug.sh"], ["swift", "smoke"], []],
+    ["the smoke script", ["native/App/scripts/smoke-debug.sh"], ["smoke"], []],
     ["the contract", ["packages/api/src/index.ts"], ["swift", "smoke"], [...BROWSER]],
     ["a conformance scenario", ["packages/api/conformance/scenarios/a.json"], ["swift"], []],
     ["the bridge's end in the page", ["apps/mac-ui/src/hosts.ts"], ["smoke"], []],
@@ -54,13 +54,14 @@ describe("the checks a change needs", () => {
     ["the site", ["apps/site/src/site.css"], [], ["site-test"]],
     ["the extension", ["apps/extension/src/background.ts"], [], ["extension-real"]],
     ["the lockfile", ["pnpm-lock.yaml"], ["smoke"], [...BROWSER]],
-    ["the jobs themselves", [".github/workflows/checks.yml"], [...LANDING], [...ON_MAIN]],
-    ["a file no rule names", ["new-folder/thing.bin"], [...LANDING], [...ON_MAIN]],
+    ["the recipes", ["justfile"], [...LANDING], [...NIGHTLY]],
+    ["the jobs themselves", [".github/workflows/checks.yml"], ["smoke"], []],
+    ["a file no rule names", ["new-folder/thing.bin"], [...LANDING], [...NIGHTLY]],
     ["a package that is gone", ["packages/gone/src/index.ts"], [], []],
     ["nothing", [], [], []],
   ])("%s", (_, paths, landing, main) => {
     expect(checksFor(paths, LANDING)).toEqual(landing);
-    expect(checksFor(paths, ON_MAIN)).toEqual(main);
+    expect(checksFor(paths, NIGHTLY)).toEqual(main);
   });
 
   it("names every tracked file, so a new folder gets a rule rather than every check", () => {
@@ -168,7 +169,13 @@ describe("a run read back", () => {
   });
 
   it("belongs to the commit a run started by hand was given, not to its branch's newest", () => {
-    const run = { id: 1, event: "workflow_dispatch", head_sha: "b".repeat(40), display_title: "" };
+    const run = {
+      id: 1,
+      event: "workflow_dispatch",
+      head_sha: "b".repeat(40),
+      display_title: "",
+      head_commit: null,
+    };
     const named = `checks on ${"a".repeat(40)}`;
     expect(testedCommit({ ...run, display_title: named })).toBe("a".repeat(40));
     expect(testedCommit({ ...run, display_title: "checks" })).toBe("b".repeat(40));

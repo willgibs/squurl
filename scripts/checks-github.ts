@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 import { CHECKS, type Check } from "./checks.ts";
 
 /**
- * Which checks share a machine. A landing waits for the first two, side by side. The rest run on main,
+ * Which checks share a machine. A landing waits for the first two, side by side. The rest run at night,
  * where few and long is better than many and short: each job has to win a machine (at most five at
  * once, and at times none for a quarter of an hour) and spends its first minutes setting up.
  */
@@ -40,6 +40,8 @@ export interface Run {
   event: string;
   head_sha: string;
   display_title: string;
+  /** Null when GitHub no longer has the commit. */
+  head_commit: { tree_id: string } | null;
 }
 
 /** The commit a run tested. One started by hand says so in its name, which nothing else sets. */
