@@ -11,6 +11,7 @@ import {
   type LayoutRow,
   naturalSize,
   neighbor,
+  type PlainRule,
   pageNeighbor,
   queryRect,
   rectOf,
@@ -85,6 +86,27 @@ describe("cards with no picture to keep (lane CD1)", () => {
     }
     expect(isPlainRow({ height: 0, of: () => true }, [1, 0, 0, null])).toBe(false);
     expect(isPlainRow({ height: 88 }, [1, 4, 3, null])).toBe(false);
+  });
+
+  it("makes a height of how much text a row holds, for its column, in place of the plain one", () => {
+    const text = (amount: number, w: number) => (amount * 1000) / w;
+    const rows: LayoutRow<number>[] = [
+      [1, 0, 0, null, 20],
+      [2, 0, 0, null],
+      [3, 0, 0, null, 20],
+      // A size of its own comes first.
+      [4, 20, 20, null, 20],
+    ];
+    const heights = (rule: PlainRule<number>) => {
+      const l = computeLayout(rows, 2, 10, 210, rule);
+      return [0, 1, 2, 3].map((i) => rectOf(l, i).h);
+    };
+    expect(heights({ height: 112, text })).toEqual([200, 112, 200, 100]);
+    // A row the rule names is laid out plain whatever it holds; so is text when no one sizes it.
+    expect(heights({ height: 112, text, of: (id) => id === 3 })).toEqual([200, 112, 112, 100]);
+    expect(heights({ height: 112 })).toEqual([112, 112, 112, 100]);
+    // Never an unusable height.
+    expect(heights({ height: 112, text: () => Number.NaN })).toEqual([112, 112, 112, 100]);
   });
 
   it("still packs every column without gaps, whole and page by page", () => {

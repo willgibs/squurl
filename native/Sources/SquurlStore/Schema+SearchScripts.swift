@@ -93,9 +93,13 @@ public enum SearchWords {
 }
 
 extension Configuration {
-    /// Registers the search index's tokenizer on every connection this configuration opens.
+    /// Registers, on every connection this configuration opens, what the library's SQL calls: the
+    /// search index's tokenizer and a note's size (`NoteShape`).
     public mutating func registerSearchWords() {
-        prepareDatabase { db in try SearchWords.register(db) }
+        prepareDatabase { db in
+            try SearchWords.register(db)
+            db.add(function: NoteShape.function)
+        }
     }
 
     /// A default configuration whose connections can read and write the search index.

@@ -135,8 +135,8 @@ import Testing
         #expect(found.map(\.id.rawValue) == expected.search.finds)
 
         // A link keeps the 800 x 600 placeholder this build stored and is answered 0 x 0, in its
-        // record and in the layout, so it is a short plain card (lane LS1); so is a note this short,
-        // answered by its length whatever it stored (lane NS1).
+        // record and in the layout, so it is a short plain card (lane LS1); so is a note, whatever it
+        // stored, and it says how much text it holds (`NoteShape`).
         let stored = try await store.pool.read { db in
             try Row.fetchAll(
                 db, sql: "SELECT id, kind, width, height FROM items WHERE kind IN ('url', 'note')"
@@ -158,6 +158,7 @@ import Testing
         #expect(
             records.map { "\($0.kind.rawValue) \($0.width ?? -1)x\($0.height ?? -1)" }
                 == ["url 0x0", "url 0x0", "note 0x0"])
+        #expect(records.map(\.textAmount) == [nil, nil, 8])
         var rows: [LayoutRow] = []
         for scope in [ItemFilter.Scope.library, .trash] {
             rows += try await store.queryLayout(ItemFilter(scope: scope)).rows

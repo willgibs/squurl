@@ -106,6 +106,12 @@ export interface MasonryGridProps<Id, R> {
    */
   plainHeight?: number | undefined;
   /**
+   * The height in px of a card of text in a column so wide, from how much text its row says it
+   * holds. The same function for the same type (it is compared). Undefined gives such a row
+   * `plainHeight`.
+   */
+  textHeight?: ((amount: number, colWidth: number) => number) | undefined;
+  /**
    * The save's own words for a card without a picture (lane KC1): null for a record that never
    * shows them. Shown when `always`, when `imageOf` gives no address, or when its image failed.
    */
@@ -419,9 +425,12 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
   // of the missing files, which leave their picture's height.
   const plainHeight = props.plainHeight ?? 0;
   const plainMissing = props.missingOf ?? null;
+  const textHeight = props.textHeight ?? null;
   useLayoutEffect(() => {
-    ctl.batch(() => ctl.setColumns(props.columns, ctl.setPlain(plainHeight, plainMissing)));
-  }, [ctl, props.columns, plainHeight, plainMissing]);
+    ctl.batch(() =>
+      ctl.setColumns(props.columns, ctl.setPlain(plainHeight, plainMissing, textHeight)),
+    );
+  }, [ctl, props.columns, plainHeight, plainMissing, textHeight]);
 
   useImperativeHandle(
     props.ref,

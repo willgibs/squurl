@@ -157,7 +157,7 @@ steps:
             "${note}",
           ],
       }
-    note: a picture, a GIF and a video are read for their palette (analysis); documents, links and notes never are; a link with no picture has no size (0 by 0), as a file nothing could measure, and so has a note this short (scenario 80 has the note's steps)
+    note: a picture, a GIF and a video are read for their palette (analysis); documents, links and notes never are; a link with no picture has no size (0 by 0), as a file nothing could measure, and so has a note, which says how much text it holds (scenario 80); no other kind says that
     expect:
       result:
         items:
@@ -199,6 +199,7 @@ steps:
               kind: url,
               width: 0,
               height: 0,
+              textAmount: { $absent: true },
               mime: { $absent: true },
               byteSize: { $absent: true },
               analysis: { $absent: true },
@@ -207,6 +208,7 @@ steps:
               kind: note,
               width: 0,
               height: 0,
+              textAmount: 6,
               mime: { $absent: true },
               analysis: { $absent: true },
             }

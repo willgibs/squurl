@@ -39,7 +39,7 @@ import {
   touch,
 } from "./board-rows.ts";
 import type { Context, MockLibrary } from "./library.ts";
-import { layoutSize } from "./noteSize.ts";
+import { layoutSize } from "./noteText.ts";
 import { sentence } from "./sentences.ts";
 import { MockError, type RowOp, type Tx } from "./store.ts";
 

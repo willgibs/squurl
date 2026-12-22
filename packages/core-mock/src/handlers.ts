@@ -44,7 +44,7 @@ import { fakeFetch } from "./fetch.ts";
 import { base64Bytes, contentHash, textBytes } from "./ids.ts";
 import type { Context, MockLibrary } from "./library.ts";
 import { extOf, kindOfExt, mimeOfExt, probeData } from "./media.ts";
-import { layoutSize } from "./noteSize.ts";
+import { layoutSize, textAmount } from "./noteText.ts";
 import { prefixUnits, sentence, touchedBy, touchedItemIds } from "./sentences.ts";
 import {
   type ActivityRow,
@@ -73,7 +73,7 @@ const clean = (s: string | null | undefined): string | undefined => {
 
 // Views ----------------------------------------------------------------------
 
-/** An item's layout row: a note sized by its length, as the real core answers (lane NS1). */
+/** An item's layout row. */
 function layoutRow(row: ItemRow): LayoutRow {
   const { width, height } = layoutSize(row);
   return [row.id, width, height, row.color ?? null];
@@ -105,9 +105,11 @@ function itemView(lib: MockLibrary, row: ItemRow): Item {
     trashedBy,
     ...rest
   } = row;
+  const amount = textAmount(row);
   return {
     ...rest,
     ...layoutSize(row),
+    ...(amount !== undefined ? { textAmount: amount } : {}),
     ...(capturedAt !== undefined ? { capturedAt: iso(capturedAt) } : {}),
     addedAt: iso(addedAt),
     updatedAt: iso(updatedAt),
@@ -307,6 +309,10 @@ function itemsQuery(ctx: Context, p: ParamsOf<"items.query">): ResultOf<"items.q
   return {
     total: all.length,
     rows: page.map(({ row }): LayoutRow => layoutRow(row)),
+    // One amount per row, and none at all on a page without a note.
+    ...(page.some(({ row }) => row.kind === "note")
+      ? { textAmounts: page.map(({ row }) => textAmount(row) ?? 0) }
+      : {}),
     cursor: more && last ? `${lib.epoch}.${queryId}.${last.key[0].join("~")}.${last.key[1]}` : null,
   };
 }
@@ -378,9 +384,9 @@ function describe(input: AddInput): Omit<ItemRow, "id" | "addedAt" | "updatedAt"
     case "note":
       return {
         kind: "note",
-        note: input.text,
+        note: clean(input.text) ?? input.text,
         contentKey: `note:${contentHash(textBytes(input.text))}`,
-        // The real core's stored placeholder; a note is answered by its length (noteSize.ts).
+        // The real core's stored placeholder; never read: a note has no size (noteText.ts).
         width: 800,
         height: 600,
         ...details,

@@ -64,6 +64,8 @@ test("the name scrolls away with the cards; focus on it brings it back; a wheel 
   await link.hover();
   await page.mouse.wheel(0, 60);
   await expect.poll(() => top(page)).toBe(60);
+  // The first card came under the pointer, which lifts it 2 px: the pointer leaves it.
+  await page.mouse.move(1, 1);
   await expect.poll(gap).toBe(rest);
   await link.focus();
   await expect.poll(() => top(page)).toBe(0);

@@ -40,8 +40,8 @@ test("50,000 items page through in order, every id once", async () => {
   let sizeless = 0;
   for (;;) {
     for (const [id, w, h] of page.rows) {
-      // Only the links and posts, the seeded document and video with no preview and the short
-      // notes have no size, as in the real core (lanes LS1 and NS1).
+      // Only the links and posts, the seeded document and video with no preview and the notes
+      // have no size, as in the real core.
       if (w === 0 && h === 0) sizeless++;
       else {
         expect(w).toBeGreaterThan(0);
@@ -58,7 +58,6 @@ test("50,000 items page through in order, every id once", async () => {
   expect(seen.size).toBe(total);
   const links = await api.items.query({ filter: { scope: "all", kinds: ["url", "post"] } });
   expect(links.total).toBeGreaterThan(0);
-  // The seeded notes are a few words each: every one is short.
   const notes = await api.items.query({ filter: { scope: "all", kinds: ["note"] } });
   expect(notes.total).toBeGreaterThan(0);
   expect(sizeless).toBe(2 + links.total + notes.total);

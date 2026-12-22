@@ -773,87 +773,114 @@
   box-shadow: var(--sq-plain-card-edge);
 }
 
-/* A card without a picture (lane KC1): the save's words, quiet, on the fill. The first line keeps
-   16 px clear at its end, where the selected tick reaches 13 px into the card. */
+/* A card without a picture is set as type (cardWords.tsx, which gives the type and the inset for
+   the card's size and counts lines by them). The grid's own inset gives way to it. */
 .sq-shell .sq-grid-words {
+  --sq-card-words-inset: 0;
+  --sq-card-words-clear: 0;
+}
+.sq-card-words {
   display: flex;
   flex-direction: column;
-  align-items: stretch;
+  box-sizing: border-box;
+  height: 100%;
+  padding: var(--sq-card-inset);
   color: var(--sq-text-primary);
-  font: var(--sq-type-body);
-}
-/* The card's type for its size (cardWords.tsx TYPE gives the values, and counts lines by them). */
-.sq-card-words {
-  display: contents;
-  font: 400 var(--sq-card-words-size, 13px) / var(--sq-card-words-line, 20px) var(--sq-font-ui);
-}
-.sq-card-words-title,
-.sq-card-words-text,
-.sq-card-words-name {
-  flex: none;
-  overflow: hidden;
   overflow-wrap: anywhere;
 }
-.sq-card-words-title {
-  padding-inline-end: 16px;
-  font-weight: var(--sq-weight-medium);
+.sq-card-words[data-clear] {
+  padding-bottom: 48px;
+}
+/* A note sits in the middle of its card, so the part of a line its height may leave over is shared
+   between its top and its bottom. One longer than its card starts at the top. */
+.sq-card-note {
+  flex: none;
+  margin-block: auto;
+  font: 400 var(--sq-card-size);
+}
+.sq-card-note[data-big] {
+  font: 400 var(--sq-card-big);
+  letter-spacing: -0.01em;
+}
+.sq-card-note-title {
+  overflow: hidden;
+  font-weight: var(--sq-weight-semibold);
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.sq-card-words-title[data-lines="2"],
-.sq-card-words-name {
+/* Its whole lines, then room where words past them fade out: a note longer than its card shows its
+   next line going, and none is cut by an ellipsis (cardWords.tsx noteBox gives both heights). */
+.sq-card-note-text {
+  overflow: hidden;
+  white-space: pre-line;
+  mask-image: linear-gradient(#000 var(--sq-card-solid, 100%), transparent);
+}
+.sq-card-note[data-big] > .sq-card-note-text {
+  text-wrap: balance;
+}
+/* A link: its address or its title, then its foot. */
+.sq-card-head {
   display: -webkit-box;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  white-space: normal;
+  flex: none;
+  overflow: hidden;
+  font: 400 var(--sq-card-mid);
+  color: var(--sq-text-secondary);
+  letter-spacing: -0.005em;
 }
-/* A note's words (lane NS1): its whole lines, then room where words past them fade out, so a note
-   longer than its card shows its next line going, and none is cut by an ellipsis. A note that fits
-   ends above the room, and nothing of it fades (cardWords.tsx noteBox gives both heights). */
-.sq-card-words-text {
-  white-space: pre-line;
-  mask-image: linear-gradient(#000 var(--sq-card-words-solid, 100%), transparent);
+.sq-card-head[data-big] {
+  font: 400 var(--sq-card-big);
+  letter-spacing: -0.013em;
+  text-wrap: balance;
 }
-.sq-card-words-text[data-first] {
-  padding-inline-end: 16px;
+.sq-card-head b {
+  font-weight: var(--sq-weight-semibold);
+  color: var(--sq-text-primary);
 }
-.sq-card-words-meta {
+/* A file: its extension, its name, then its foot. */
+.sq-card-lead {
+  flex: none;
+  overflow: hidden;
+  font: var(--sq-weight-semibold) var(--sq-card-lead);
+  letter-spacing: -0.015em;
+  white-space: nowrap;
+  color: var(--sq-text-tertiary);
+  opacity: 0.6;
+}
+.sq-card-name {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  flex: none;
+  margin-top: auto;
+  overflow: hidden;
+  font: var(--sq-weight-medium) var(--sq-card-name);
+}
+.sq-card-foot {
   display: flex;
   flex: none;
   align-items: center;
-  gap: 4px;
-  min-width: 0;
-  margin-top: 4px;
+  justify-content: space-between;
+  gap: 8px;
+  font: 400 var(--sq-card-meta);
   color: var(--sq-text-secondary);
-  font:
-    400 var(--sq-card-words-meta-size, 12px) / var(--sq-card-words-meta-line, 16px)
-    var(--sq-font-ui);
   white-space: nowrap;
 }
-.sq-card-words-meta > .sq-icon {
-  flex: none;
+.sq-card-head + .sq-card-foot {
+  margin-top: auto;
 }
-.sq-card-words-meta > span {
+.sq-card-name + .sq-card-foot {
+  margin-top: 1px;
+}
+.sq-card-foot > span {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* A file's, a link's or a missing file's card (lane CD1): its glyph at the top, its words at the
-   foot, and the room between is the card's own, so the card is composed at every size. */
-.sq-card-words-glyph {
-  display: flex;
+.sq-card-foot > .sq-icon {
   flex: none;
-  height: 20px;
-  align-items: center;
-  color: var(--sq-text-secondary);
+  color: var(--sq-text-tertiary);
 }
-.sq-card-words-end {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  margin-top: auto;
-  padding-top: 8px;
-}
-.sq-grid-card[data-missing] .sq-card-words-name {
+.sq-grid-card[data-missing] .sq-card-name {
   color: var(--sq-text-secondary);
 }
 
