@@ -337,8 +337,9 @@ export const Board = named(
     /** Around every thing's box (an arrow may bow out of its own). Absent on an empty board. */
     bounds: BoardBounds.optional(),
     /**
-     * What its cover is drawn from: its largest things, in paint order, long words cut at 500
-     * characters. Only in boards.list, and only for the app.
+     * What its cover is drawn from, in paint order: everything or, past BOARD_PREVIEW_MAX things,
+     * those that fit in the smallest opening of 3 to 2 from the top left corner of `bounds`. Long
+     * words are cut at 500 characters. Only in boards.list, and only for the app.
      */
     preview: z.array(BoardNode).max(BOARD_PREVIEW_MAX).optional(),
     createdAt: Timestamp,

@@ -36,8 +36,8 @@ extension LibraryStore {
     // MARK: Reading
 
     /// The boards in the trash or, without `trashed`, the others, the one changed last first; with
-    /// `holding`, only those that hold one of these items. With `previews` each has its largest
-    /// things, and what those need to be drawn is in `items`.
+    /// `holding`, only those that hold one of these items. With `previews` each has the things its
+    /// cover shows, and what those need to be drawn is in `items`.
     public func boards(holding: [ItemID]? = nil, trashed: Bool = false, previews: Bool)
         async throws -> (boards: [API.Board], items: [API.BoardItem])
     {
@@ -63,7 +63,9 @@ extension LibraryStore {
             for row in rows {
                 let things = try Self.things(db, on: row["id"], leavingLongWords: true)
                 var board = Self.boardView(row, extent: Self.extent(things))
-                let preview = try Self.preview(things) { try Self.data(db, of: $0) }
+                let preview = try Self.preview(things, within: board.bounds) {
+                    try Self.data(db, of: $0)
+                }
                 shown += preview
                 board.preview = preview
                 boards.append(board)
@@ -156,21 +158,12 @@ extension LibraryStore {
     /// The most code points of a text that a preview shows.
     static let previewWords = 500
 
-    /// What a board's cover is drawn from: its largest things (of equal ones the further back), in
-    /// paint order. `data` reads what `things` left out.
-    static func preview(_ things: [BoardThing], data: (NodeID) throws -> String?) rethrows
-        -> [API.BoardNode]
-    {
-        let most = API.Limits.boardPreviewMax
-        let ordered = inPaintOrder(things, id: \.id, z: \.z, frame: \.frame)
-        var chosen = Array(ordered.indices)
-        if chosen.count > most {
-            let areas = ordered.map { $0.w * $0.h }
-            chosen.sort { areas[$0] != areas[$1] ? areas[$0] > areas[$1] : $0 < $1 }
-            chosen = chosen.prefix(most).sorted()
-        }
-        return try chosen.map { index in
-            var thing = ordered[index]
+    /// What a board's cover is drawn from, in paint order. `data` reads what `things` left out.
+    static func preview(
+        _ things: [BoardThing], within bounds: API.BoardBounds?, data: (NodeID) throws -> String?
+    ) rethrows -> [API.BoardNode] {
+        try shownOnCover(things, within: bounds).map { shown in
+            var thing = shown
             if thing.isLong { thing.data = try data(thing.id) }
             var node = thing.node()
             if let text = node.text?.text, text.unicodeScalars.count > previewWords {
@@ -179,6 +172,29 @@ extension LibraryStore {
             }
             return node
         }
+    }
+
+    /// Everything or, past `boardPreviewMax`, one unbroken part of the board: what fits in the
+    /// smallest opening of 3 to 2 from the top left corner of its bounds.
+    private static func shownOnCover(_ things: [BoardThing], within bounds: API.BoardBounds?)
+        -> [BoardThing]
+    {
+        func painted(_ some: [BoardThing]) -> [BoardThing] {
+            inPaintOrder(some, id: \.id, z: \.z, frame: \.frame)
+        }
+        let most = API.Limits.boardPreviewMax
+        guard let bounds, things.count > most else { return painted(things) }
+        let reach = things.map {
+            max(($0.x + $0.w - bounds.x) / 3, ($0.y + $0.h - bounds.y) / 2)
+        }
+        let nearest = things.indices.sorted {
+            reach[$0] != reach[$1] ? reach[$0] < reach[$1] : things[$0].id < things[$1].id
+        }.prefix(most)
+        let shown = Set(nearest.map { things[$0].id })
+        // What a frame holds is painted where the frame lies, also when the frame is not shown.
+        let frames = Set(nearest.compactMap { things[$0].frame })
+        return painted(things.filter { shown.contains($0.id) || frames.contains($0.id) })
+            .filter { shown.contains($0.id) }
     }
 
     /// What is needed to draw the items `nodes` name, each once, in the order they are named.

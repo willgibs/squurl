@@ -1,7 +1,7 @@
 name: board-cores-agree
 description: >-
   The corners where two cores could answer differently: what a command lists, the events of a batch
-  undo and of a large change, what a preview keeps, and the shape of a note.
+  undo and of a large change, which things a preview holds, and the shape of a note.
 covers: [boards.create, boards.applyOps, boards.addItems, boards.list, boards.get, history.undo]
 steps:
   - call: items.add
@@ -142,12 +142,13 @@ steps:
     params: { name: Cover }
     save: { cover: result.board.id }
   - call: boards.applyOps
+    note: fifty-eight things in a line, words after them, and a large frame behind them all
     params:
       id: "${cover}"
       ops:
-        $repeat: 60
+        $repeat: 58
         each: { op: add, node: { x: "${i}", y: 0, w: 10, h: 10, color: { color: "#808080" } } }
-    save: { back: result.nodes.0.id, next: result.nodes.58.id, front: result.nodes.59.id }
+    save: { held: result.nodes.0.id }
   - call: boards.applyOps
     params:
       id: "${cover}"
@@ -156,12 +157,61 @@ steps:
             op: add,
             node:
               {
-                id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D9E,
-                x: 0,
+                id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D9H,
+                x: 58,
                 y: 0,
-                w: 5,
-                h: 5,
-                z: 0.5,
+                w: 10,
+                h: 10,
+                text:
+                  {
+                    text: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaae\u0301\U0001F600 and more",
+                  },
+              },
+          }
+        - {
+            op: add,
+            node:
+              {
+                id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3E1F,
+                x: -30,
+                y: -50,
+                w: 900,
+                h: 900,
+                z: -10,
+                frame: { title: Behind },
+              },
+          }
+        - {
+            op: set,
+            id: "${held}",
+            set: { h: 12, z: 500, frameId: nod_01JD3R5V8Q2W6Y9Z0A1B2C3E1F },
+          }
+  - call: boards.list
+    note: a preview of sixty things or fewer is the whole board
+    params: {}
+    expect:
+      result:
+        boards:
+          $contains:
+            id: "${cover}"
+            nodeCount: 60
+            preview: { $contains: { id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3E1F } }
+  - call: boards.applyOps
+    note: >-
+      two in one place, of which the second by id lies behind everything; a tall one and a wide one,
+      which begin where the line does and end further out
+    params:
+      id: "${cover}"
+      ops:
+        - {
+            op: add,
+            node:
+              {
+                id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3E1A,
+                x: 59,
+                y: 0,
+                w: 10,
+                h: 10,
                 color: { color: "#111111" },
               },
           }
@@ -169,22 +219,35 @@ steps:
             op: add,
             node:
               {
-                id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D9H,
-                x: 0,
+                id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3E1B,
+                x: 59,
                 y: 0,
-                w: 900,
-                h: 900,
-                z: 100,
-                text:
-                  {
-                    text: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaae\u0301\U0001F600 and more",
-                  },
+                w: 10,
+                h: 10,
+                z: -20,
+                color: { color: "#222222" },
               },
           }
+        - { op: add, node: { x: 0, y: 0, w: 10, h: 20, color: { color: "#333333" } } }
+        - { op: add, node: { x: 0, y: 0, w: 80, h: 5, color: { color: "#444444" } } }
   - call: boards.list
     note: >-
-      a preview keeps the largest things, of equal ones the further back, and cuts long words at 500
-      code points
+      past sixty it is what fits in the smallest opening of 3 to 2 from the top left corner of the
+      bounds, of two that end level the first by id, in paint order: what a frame holds comes where
+      the frame lies, though the frame does not fit
+    params: {}
+    expect:
+      result:
+        boards:
+          $contains:
+            id: "${cover}"
+            nodeCount: 64
+            bounds: { x: -30, y: -50, w: 900, h: 900 }
+            preview:
+              $repeat: 60
+              each: { x: "${i}", y: 0, w: 10 }
+  - call: boards.list
+    note: long words are cut at 500 code points
     params: {}
     expect:
       result:
@@ -192,48 +255,10 @@ steps:
           $contains:
             id: "${cover}"
             preview:
-              $len: 60
-  - call: boards.list
-    expect:
-      result:
-        boards:
-          $contains:
-            id: "${cover}"
-            preview:
-              {
-                $contains:
-                  {
-                    id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D9H,
-                    text:
-                      {
-                        text: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaae\u0301",
-                      },
-                  },
-              }
-  - call: boards.list
-    expect:
-      result:
-        boards:
-          $contains: { id: "${cover}", preview: { $contains: { id: "${back}" } } }
-  - call: boards.list
-    expect:
-      result:
-        boards:
-          $contains: { id: "${cover}", preview: { $contains: { id: "${next}" } } }
-  - call: boards.list
-    expect:
-      result:
-        boards:
-          $contains: { id: "${cover}", preview: { $not: { $contains: { id: "${front}" } } } }
-  - call: boards.list
-    expect:
-      result:
-        boards:
-          $contains:
-            {
-              id: "${cover}",
-              preview: { $not: { $contains: { id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D9E } } },
-            }
+              $contains:
+                id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D9H
+                text:
+                  text: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaae\u0301"
   - call: boards.get
     note: the board itself keeps every word
     params: { id: "${cover}" }

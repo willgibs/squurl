@@ -569,7 +569,7 @@ export class SwiftEmitter {
       `    public static let boardCoordMax: Double = ${limits.boardCoordMax}`,
       "    /// The most code points in one text on a board (BOARD_TEXT_MAX).",
       `    public static let boardTextMax = ${limits.boardTextMax}`,
-      "    /// The most things a board's preview holds, the largest ones (BOARD_PREVIEW_MAX).",
+      "    /// The most things a board's preview holds (BOARD_PREVIEW_MAX).",
       `    public static let boardPreviewMax = ${limits.boardPreviewMax}`,
       "    /// The most things a board.changed event carries (BOARD_EVENT_NODES_MAX).",
       `    public static let boardEventNodesMax = ${limits.boardEventNodesMax}`,
