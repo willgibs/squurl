@@ -35,17 +35,23 @@ steps:
                 text: { text: words },
               },
           }
-    save: { change: result.activityId, before: result.previousRev, after: result.board.rev }
+    save: { change: result.activityId, after: result.board.rev, edited: result.board.updatedAt }
+  - advanceDays: 0.01
   - call: history.undo
     params: { target: { kind: activity, id: "${change}" } }
     expect: { result: { undone: ["${change}"], activityIds: { $len: 1 } } }
     save: { undo: result.activityIds.0 }
   - call: boards.get
-    note: everything is where it was, the removed thing with its own id; the rev goes on rising
+    note: everything is where it was, the removed thing with its own id; the undo is a change too, so rev and date go on
     params: { id: "${board}" }
     expect:
       result:
-        board: { nodeCount: 2, rev: { $gte: "${after}" } }
+        board:
+          {
+            nodeCount: 2,
+            rev: { $gte: "${after}", $not: "${after}" },
+            updatedAt: { $not: "${edited}" },
+          }
         nodes:
           - { id: "${n1}", x: 0, y: 0, z: 1 }
           - { id: "${n2}", x: 416, y: 0, z: 2, item: { itemId: "${b}" } }

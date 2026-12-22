@@ -27,6 +27,10 @@ How Squurl writes: the app, its menus and alerts, the command line, what agents 
 | library | Everything kept in one place on this Mac | |
 | Inbox | Items in no collection | unsorted (except as a scope's value) |
 | collection | A named group; one can hold others | folder, board |
+| board | A canvas where items, words and colors are arranged | canvas, moodboard, space |
+| thing | What stands on a board: an item, words, a color, an arrow or a frame | object, element; node is the API's word |
+| frame | A named area of a board | artboard, section |
+| Tidy Up | Lays things out in even rows, columns or a grid | arrange, as a command; clean up |
 | tag | A word on an item | label (labels are what analysis saw) |
 | Hidden; Hide, Unhide | Out of sight, still in the library | show, for putting back |
 | the Trash | Deleted after 30 days. No article in a command or its report: "Move to Trash", "Moved 3 items to Trash" | trash |
