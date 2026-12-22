@@ -1,5 +1,6 @@
 // A search with conditions (round 11, board 3, A): typed forms, chips and recent searches.
 import { expect as baseExpect, type Page, test } from "@playwright/test";
+import { narrowUntil } from "../helpers/folds.ts";
 import { openStory } from "../helpers/story.ts";
 
 const expect = baseExpect.configure({ timeout: 60_000 });
@@ -90,9 +91,14 @@ test("removing the collection chip widens the same words to the library", async 
 });
 
 test("Backspace and the arrow keys move through the chips", async ({ page }) => {
-  // Narrow enough that the last chip waits in "+1".
-  await page.setViewportSize({ width: 1206, height: 800 });
+  await page.setViewportSize({ width: 1500, height: 800 });
   await open(page, "chips");
+  // Narrow enough that the last chip waits in "+1".
+  const more = page.locator(".sq-shell-search-chip-more");
+  await narrowUntil(
+    page,
+    async () => (await more.count()) > 0 && (await more.textContent()) === "+1",
+  );
   await expect(chips(page)).toHaveCount(3);
   await toStart(page);
   await input(page).press("ArrowLeft");

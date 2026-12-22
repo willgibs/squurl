@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { narrowUntil } from "../helpers/folds.ts";
 import { atRest, openStory } from "../helpers/story.ts";
 
 // An agent at work, seen from the main window (round 12, board 1, option A), on the mock core
@@ -369,8 +370,12 @@ test("as the window narrows the search gives way, then the name, then the capsul
 test("folded, the agents button says what the capsule would, opens the popover, and keeps the focus as the window changes", async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 1021, height: 800 });
   await openStory(page, "app-agents-at-work--working-narrow");
+  const narrow = await narrowUntil(page, () => capsule(page).isHidden());
+  // Just wide enough for the capsule.
+  const wide = { width: narrow + 20, height: 800 };
+  await page.setViewportSize(wide);
+  await expect(capsule(page)).toBeVisible();
   // The capsule's own fade-in on opening has ended: only then does "it does not fade in again"
   // below mean the resize, not a slow machine still showing the first fade.
   await expect
@@ -382,7 +387,7 @@ test("folded, the agents button says what the capsule would, opens the popover, 
     .toBe(0);
   const pause = capsule(page).getByRole("button", { name: "Pause" });
   await pause.focus();
-  await page.setViewportSize({ width: 951, height: 800 });
+  await page.setViewportSize({ width: narrow, height: 800 });
   await expect(capsule(page)).toBeHidden();
   await expect(agentsButton(page)).toBeFocused();
   await expect(agentsButton(page)).toHaveAccessibleName(`${named("Claude Desktop")} is tagging`);
@@ -392,7 +397,7 @@ test("folded, the agents button says what the capsule would, opens the popover, 
   await page.keyboard.press("Escape");
   await expect(agentsButton(page)).toBeFocused();
   // Wide enough again: the capsule is back at once and takes the focus the agents button had.
-  await page.setViewportSize({ width: 1021, height: 800 });
+  await page.setViewportSize(wide);
   await expect(capsule(page)).toBeVisible();
   // Back by a resize, it does not fade in again.
   const fading = await capsule(page).evaluate(
