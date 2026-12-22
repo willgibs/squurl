@@ -1,0 +1,294 @@
+import Foundation
+import GRDB
+import SQLite3
+import SquurlModels
+import Synchronization
+import Testing
+
+@testable import SquurlStore
+
+/// What the store asks its database often, or while it holds the writer, costs the same in a
+/// large library as in a small one.
+///
+/// Measured in the steps SQLite's machine takes, which neither the build nor a busy Mac changes,
+/// on two libraries that differ only in how many other pictures they hold. The words of a query
+/// plan do not say it: a page of a small collection that walks the whole library in order reads
+/// the same as the first page of the library, which stops at its last row.
+@Suite struct QueryWorkTests {
+    /// Something the store does, and the statements in it whose work may grow with the library,
+    /// each named by a piece of its SQL, with the reason.
+    struct Work: Sendable {
+        var name: String
+        var grows: [String: String] = [:]
+        var run: @Sendable (LibraryStore) async throws -> Void
+
+        init(
+            _ name: String, grows: [String: String] = [:],
+            _ run: @escaping @Sendable (LibraryStore) async throws -> Void
+        ) {
+            (self.name, self.grows, self.run) = (name, grows, run)
+        }
+    }
+
+    static let total = ["SELECT COUNT(*) FROM items": "a total counts every match"]
+    static let everyPicture = "asks of every picture whether it was read"
+
+    /// In this order, on both libraries: the later ones change what they hold.
+    static let works: [Work] = [
+        Work("the grid's first page", grows: total) { _ = try await $0.queryLayout() },
+        Work("the grid's next page", grows: total) {
+            let first = try await $0.queryLayout(limit: 50)
+            _ = try await $0.queryLayout(after: first.next, limit: 50)
+        },
+        Work("oldest first", grows: total) { _ = try await $0.queryLayout(sort: .oldest) },
+        Work("most viewed first", grows: total) { _ = try await $0.queryLayout(sort: .mostViewed) },
+        Work("the unsorted ones", grows: total) {
+            _ = try await $0.queryLayout(ItemFilter(scope: .unsorted))
+        },
+        Work(
+            "a small collection's items",
+            grows: total.merging(["AS page_rid": "walks the library for its members"]) { a, _ in a }
+        ) {
+            let page = try await $0.queryLayout(ItemFilter(collections: [Library.small]))
+            #expect(page.total == Library.few)
+        },
+        Work("a large collection's first page", grows: total) {
+            let page = try await $0.queryLayout(ItemFilter(collections: [Library.large]))
+            #expect(page.total > 400)
+        },
+        Work(
+            "a rare tag's items",
+            grows: total.merging(["AS page_rid": "walks the library for its items"]) { a, _ in a }
+        ) {
+            let page = try await $0.queryLayout(ItemFilter(tags: [Library.tag]))
+            #expect(page.total == Library.few)
+        },
+        Work(
+            "the Trash, and the hidden ones",
+            grows: ["AS page_rid": "walks the library for the few that are there"]
+        ) {
+            let trashed = try await $0.queryLayout(ItemFilter(scope: .trash))
+            let hidden = try await $0.queryLayout(ItemFilter(scope: .hidden))
+            #expect(trashed.total == Library.few && hidden.total == Library.few)
+        },
+        Work("a search for a word few have") {
+            let page = try await $0.queryLayout(ItemFilter(text: "quokka"))
+            #expect(page.total == Library.few)
+        },
+        Work("the records of a screenful") { _ = try await $0.items(Library.ids(1...60)) },
+        Work("the texts in a picture") { _ = try await $0.imageTexts(Library.ids(1...3)) },
+        Work("why a search matched") {
+            _ = try await $0.textMatches("quokka", ids: Library.ids(1...60))
+        },
+        Work(
+            "the collections and their counts",
+            grows: ["FROM collections c": "each count reads the collection's members"]
+        ) { _ = try await $0.collectionInfos() },
+        Work("the counts in library.info", grows: ["AS library": "counts every item"]) {
+            _ = try await $0.counts()
+        },
+        Work(
+            "how many pictures wait to be read",
+            grows: ["SELECT count(*) FROM items WHERE kind IN": everyPicture]
+        ) { _ = try await $0.analysisPendingCount() },
+        Work("the end of the change feed") { _ = try await $0.feedCursor() },
+        Work("the changes just made") {
+            let end = try await $0.feedCursor()
+            let near = FeedCursor(epoch: end.epoch, seq: end.seq - 20)
+            let changes = try await $0.changes(after: near).changes
+            let activities = try await $0.feedActivities(after: near.seq).activities
+            #expect(changes.count == 20 && activities.count == 20)
+        },
+        Work("the newest activity") { _ = try await $0.activity(limit: 50) },
+        Work("looking for a job when there is none") {
+            let claimed = try await $0.claimJobs(prefix: "ingest.", limit: 1)
+            let due = try await $0.nextJobTime(prefix: "ingest.")
+            let left = try await $0.itemsAwaitingIngest()
+            #expect(claimed.isEmpty && due == nil && left.isEmpty)
+        },
+        Work("the next picture to read", grows: ["SELECT id, kind FROM items": everyPicture]) {
+            var found = try await $0.analysisCandidates(limit: 1)
+            found += try await $0.timedOutAnalysisCandidates(limit: 1)
+            found += try await $0.labelCandidates(limit: 1)
+            #expect(found.isEmpty)
+        },
+        Work("adding a note") {
+            _ = try await $0.addItems([NewItem(.note("Dyed with indigo, by hand"))])
+        },
+        Work("editing an item") {
+            _ = try await $0.updateItemDetails(
+                Library.id(30), ItemDetailsPatch(title: .set("Lantern")))
+        },
+        Work("moving an item to the Trash") {
+            _ = try await $0.setItemState(.trashed, true, ids: [Library.id(31)])
+        },
+        Work("undoing it") {
+            let newest = try #require(try await $0.activity(limit: 1).first)
+            _ = try await $0.undo(.activity(newest.id))
+        },
+        Work(
+            "deleting an item forever",
+            grows: [
+                "UPDATE activity SET cannot_undo = ?1": "looks through the whole change feed",
+                "AS journal FROM activity": "only the journals say where an item was named",
+                "SELECT original_path FROM items": "no item may name the file that goes",
+            ]
+        ) {
+            let id = Library.id(32)
+            _ = try await $0.setItemState(.trashed, true, ids: [id])
+            let outcome = try await $0.deleteForever([id])
+            #expect(outcome.deleted == 1)
+        },
+        Work(
+            "the thirty-day rules with nothing to do",
+            grows: [
+                "SELECT id FROM items WHERE trashed_at <= ?": "looks at every item",
+                "SELECT MAX(c.seq) FROM changes c": "looks through the whole change feed",
+            ]
+        ) {
+            let store = $0
+            try await LibraryStore.fileWork { _ = try store.expire() }
+        },
+    ]
+
+    /// One pass over the small library and one over the large, statement by statement.
+    @Test func whatIsAskedOftenCostsTheSameInALargeLibrary() async throws {
+        let small = try await Library(pictures: 1_000)
+        let large = try await Library(pictures: 5_000)
+        for work in Self.works {
+            let few = try await small.steps(of: work)
+            let many = try await large.steps(of: work)
+            var reasons = work.grows
+            for (sql, steps) in many.sorted(by: { $0.value > $1.value }) {
+                // Five times the pictures: work that grows with them takes about five times the
+                // steps, and work that does not a few more at most (one level more of a tree).
+                guard steps > (few[sql] ?? 0) * 2 + 200 else { continue }
+                if let named = work.grows.keys.first(where: { sql.contains($0) }) {
+                    reasons[named] = nil
+                    continue
+                }
+                let plan = try await large.plan(of: sql)
+                Issue.record(
+                    """
+                    \(work.name): \(few[sql] ?? 0) steps with 1,000 pictures, \(steps) with 5,000
+                    \(sql)
+                    \(plan)
+                    """)
+            }
+            #expect(
+                reasons.isEmpty,
+                "\(work.name): no longer grows, so its reason can go: \(reasons.keys.sorted())")
+        }
+    }
+}
+
+/// A library of pictures that were added one by one, read, and have their activity, with a meter
+/// on its database.
+private final class Library: Sendable {
+    let dir: TempDir
+    let store: LibraryStore
+    let meter = StepMeter()
+
+    /// How many pictures the small collection, the tag and the search word have. They are the
+    /// oldest, so that a walk from the newest passes every other picture first.
+    static let few = 20
+    static let small = CollectionID(unchecked: "col_01K70000000000000000000001")
+    static let large = CollectionID(unchecked: "col_01K70000000000000000000002")
+    static let tag = TagID(unchecked: "tag_01K70000000000000000000001")
+
+    static func id(_ n: Int) -> ItemID { ItemID(unchecked: String(format: "itm_01K7%022d", n)) }
+    static func ids(_ range: ClosedRange<Int>) -> [ItemID] { range.map(id) }
+
+    init(pictures: Int) async throws {
+        dir = try TempDir()
+        var options = TestClock().options
+        options.prepare = { [meter] db in meter.watch(db) }
+        store = try LibraryStore.create(at: dir.libraryURL, name: "Test", options: options)
+        try await store.pool.write { db in
+            let arguments: StatementArguments = [
+                "count": pictures, "few": Self.few, "client": self.store.appClientID.rawValue,
+                "small": Self.small.rawValue, "large": Self.large.rawValue,
+                "tag": Self.tag.rawValue, "at": self.store.clock().millis - 10_000_000,
+            ]
+            try db.execute(
+                sql: """
+                    CREATE TEMP TABLE n AS
+                    WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < :count)
+                    SELECT i, printf('itm_01K7%022d', i) AS item, printf('act_01K7%022d', i) AS act,
+                           :at + i AS at FROM n;
+                    INSERT INTO items (id, kind, title, original_path, sha256, width, height,
+                                       added_at, updated_at, view_count, ingest_state,
+                                       trashed_at, hidden_at, rev)
+                    SELECT item, 'image', iif(i <= :few, 'quokka ', 'frame ') || i,
+                           'originals/2026/10/frame--' || item || '.png', printf('%064d', i),
+                           100, 80, at, at, i % 50, 'ready',
+                           iif(i > 100 AND i <= 100 + :few, at, NULL),
+                           iif(i > 200 AND i <= 200 + :few, at, NULL), i FROM n;
+                    INSERT INTO item_analysis (item_id, state, analyzed_at)
+                    SELECT item, 'done', at FROM n;
+                    INSERT INTO item_text (item_id, source, text, updated_at, rev)
+                    SELECT item, 'ai', 'poster', at, 0 FROM n;
+                    INSERT INTO activity (id, batch_id, client_id, kind, at, forward, inverse, rev)
+                    SELECT act, 'bat' || i, :client, 'items.add', at,
+                           json_array(json_object('table', 'items', 'id', item)), '[]', i FROM n;
+                    INSERT INTO changes (entity, entity_id, op, client_id, activity_id, at)
+                    SELECT 'items', item, 'upsert', :client, act, at FROM n;
+                    INSERT INTO collections (id, name, created_at, updated_at, rev)
+                    VALUES (:small, 'Small', 0, 0, 0), (:large, 'Large', 0, 0, 0);
+                    INSERT INTO collection_items (collection_id, item_id, added_at, rev)
+                    SELECT :small, item, at, 0 FROM n WHERE i <= :few
+                    UNION ALL SELECT :large, item, at, 0 FROM n WHERE i % 2 = 0;
+                    INSERT INTO tags (id, name, created_at, rev) VALUES (:tag, 'rare', 0, 0);
+                    INSERT INTO item_tags (item_id, tag_id, origin, added_at, rev)
+                    SELECT item, :tag, 'user', at, 0 FROM n WHERE i <= :few;
+                    DROP TABLE n;
+                    """, arguments: arguments)
+        }
+    }
+
+    /// The steps each statement of `work` took.
+    func steps(of work: QueryWorkTests.Work) async throws -> [String: Int] {
+        _ = meter.take()
+        try await work.run(store)
+        return meter.take()
+    }
+
+    /// How SQLite answers `sql`, asked where temporary tables are.
+    func plan(of sql: String) async throws -> String {
+        try await store.pool.write { db in
+            let statement = try db.makeStatement(sql: "EXPLAIN QUERY PLAN " + sql)
+            statement.setUncheckedArguments(StatementArguments())
+            return try Row.fetchAll(statement).map { "    " + ($0["detail"] as String) }
+                .joined(separator: "\n")
+        }
+    }
+}
+
+/// Counts the steps SQLite takes for each statement on the connections it watches. A write inside
+/// a trigger counts for the statement that set it off.
+private final class StepMeter: Sendable {
+    private let steps = Mutex<[String: Int]>([:])
+
+    /// The steps since the last take, by SQL.
+    func take() -> [String: Int] {
+        steps.withLock { steps in
+            defer { steps = [:] }
+            return steps
+        }
+    }
+
+    /// The meter must outlive the connection.
+    func watch(_ db: Database) {
+        sqlite3_trace_v2(
+            db.sqliteConnection, UInt32(SQLITE_TRACE_PROFILE),
+            { _, meter, statement, _ in
+                guard let meter, let statement = statement.map(OpaquePointer.init),
+                    let sql = sqlite3_sql(statement)
+                else { return 0 }
+                let taken = Int(sqlite3_stmt_status(statement, SQLITE_STMTSTATUS_VM_STEP, 1))
+                Unmanaged<StepMeter>.fromOpaque(meter).takeUnretainedValue()
+                    .steps.withLock { $0[String(cString: sql), default: 0] += taken }
+                return 0
+            }, Unmanaged.passUnretained(self).toOpaque())
+    }
+}

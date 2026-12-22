@@ -6,6 +6,7 @@
 - Apple's SQLite keeps `-wal` and `-shm` after a clean close. A damage test must delete them too, and a read-only check of a library uses `file:…?immutable=1`.
 - An FTS5 table cannot add a column: drop and rebuild it in a migration, recreating its triggers.
 - Apple's SQLite does not rewrite a table's reference to itself when the table is renamed: a table built again under a temporary name must name itself by its final name in `REFERENCES`.
+- A query plan that says `SEARCH … (rowid<?)`, or walks an index in order under a condition few rows meet, reads the whole table all the same. `QueryWorkTests` counts the steps instead; a statement that grows with the library names its reason there, and none may while it holds the writer.
 - GRDB's async `read` commits what its block wrote even when the block throws (temp tables included): empty scratch tables in a `defer`.
 
 ## Text, paths and JSON

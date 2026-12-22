@@ -20,6 +20,8 @@ public final class LibraryStore: Sendable {
         public var clock: @Sendable () -> Date
         /// Test hook: migrations appended after the shipped ones.
         var extraMigrations: [(String, @Sendable (Database) throws -> Void)] = []
+        /// Test hook: run on each connection to the database as it opens.
+        var prepare: (@Sendable (Database) throws -> Void)?
 
         public init(dailySnapshot: Bool = true, clock: @escaping @Sendable () -> Date = { Date() })
         {
@@ -143,6 +145,7 @@ public final class LibraryStore: Sendable {
         configuration.busyMode = .timeout(5)
         configuration.label = "squurl"
         configuration.registerSearchWords()
+        if let prepare = options.prepare { configuration.prepareDatabase(prepare) }
         let pool: DatabasePool
         do {
             pool = try DatabasePool(path: package.databaseURL.path, configuration: configuration)
