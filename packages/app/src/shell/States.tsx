@@ -275,22 +275,24 @@ export interface OfferedCopy {
 const copyLoss = (when: string) =>
   `Items added and changes made after ${when} will not be in the library. Their files stay in the library’s folder, and the damaged library is kept.`;
 
-export function ErrorState({
-  message,
-  onRetry,
-  retrying = false,
-  onReveal,
-  copy,
-}: {
+export interface ErrorStateProps {
   message: string;
   onRetry(): void;
   /** "Try Again" is starting the app again: busy, and it asks nothing more. */
   retrying?: boolean | undefined;
   /** "Show in Finder": the library's place (a library that did not open, when something is there). */
   onReveal?: (() => void) | undefined;
-  /** Only when the database is damaged and a copy passes the check (lane SN1). */
+  /** Only when the database is damaged and a copy passes the check. */
   copy?: OfferedCopy | undefined;
-}): ReactElement {
+}
+
+export function ErrorState({
+  message,
+  onRetry,
+  retrying = false,
+  onReveal,
+  copy,
+}: ErrorStateProps): ReactElement {
   const [asking, setAsking] = useState(false);
   const retry = (
     <Button
