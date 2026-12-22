@@ -972,7 +972,9 @@ summary:focus-visible {
   align-items: center;
   gap: 12px;
   min-height: 56px;
-  padding: 0 16px;
+  /* One line of words leaves the row 56 high; where they wrap, it grows. */
+  box-sizing: border-box;
+  padding: 10px 16px;
 }
 
 .pairing-level + .pairing-level {
