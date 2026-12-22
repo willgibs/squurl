@@ -4,7 +4,7 @@
 // and the source card is pinned so windowing cannot unmount it mid-flight.
 // Interruptions start from the current position, computed from the flight
 // record rather than read from computed style. Reduced motion crossfades.
-import type { Rect } from "./layout.ts";
+
 import {
   easeOut,
   lerp,
@@ -12,7 +12,8 @@ import {
   SPRING_MORPH,
   type Spring,
   springEasing,
-} from "./spring.ts";
+} from "@squurl/tokens";
+import type { Rect } from "./layout.ts";
 
 /** What the morph needs from a grid (or any other source of rectangles). */
 export interface MorphHost<Id> {

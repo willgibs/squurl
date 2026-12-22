@@ -6,6 +6,15 @@ export {
   scale,
   timing,
 } from "./motion.ts";
+export {
+  easeOut,
+  lerp,
+  type SampledEasing,
+  SPRING_MORPH,
+  SPRING_RELAYOUT,
+  type Spring,
+  springEasing,
+} from "./spring.ts";
 
 export const schemes = ["light", "dark"] as const;
 

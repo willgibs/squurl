@@ -196,6 +196,9 @@ importers:
       '@squurl/data':
         specifier: workspace:*
         version: link:../data
+      '@squurl/tokens':
+        specifier: workspace:*
+        version: link:../tokens
       '@squurl/ui':
         specifier: workspace:*
         version: link:../ui

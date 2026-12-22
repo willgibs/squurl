@@ -23,6 +23,7 @@
     "@squurl/api": "workspace:*",
     "@squurl/core-client": "workspace:*",
     "@squurl/data": "workspace:*",
+    "@squurl/tokens": "workspace:*",
     "@squurl/ui": "workspace:*",
     "lucide-react": "1.64.0",
     "react": "19.3.1",

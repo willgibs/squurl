@@ -71,13 +71,6 @@ export {
 } from "./selection.ts";
 export { type GridSource, type LayoutPage, loadAllPages, RecordCache } from "./source.ts";
 export {
-  type SampledEasing,
-  SPRING_MORPH,
-  SPRING_RELAYOUT,
-  type Spring,
-  springEasing,
-} from "./spring.ts";
-export {
   autoscrollVelocity,
   DEFAULT_MAX_SCROLL_HEIGHT,
   layerPlacement,
