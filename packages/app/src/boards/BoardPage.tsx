@@ -65,6 +65,8 @@ export interface BoardPageProps {
   onAdd(ids: readonly ItemID[]): Promise<readonly NodeID[]>;
   /** Where the window's intake hands what comes from outside. */
   intake: RefObject<BoardIntake | null>;
+  /** The capsule of the apps at work; `back` is where the focus goes when it has left. */
+  agents(back: () => HTMLElement | null): ReactElement;
   toast: Toast;
   /** The view while the board is open, for the window's keys. */
   view: RefObject<BoardView | null>;
@@ -373,6 +375,7 @@ export function BoardPage(p: BoardPageProps): ReactElement {
           act={act}
           library={library}
           onLibrary={() => p.panel.current?.search()}
+          agents={p.agents(() => view.root)}
         />
       ) : null}
       {view ? (

@@ -19,7 +19,6 @@ import {
   Toolbar,
   ToolbarActions,
   Tooltip,
-  tileLetter,
 } from "@squurl/ui";
 import { Check, LayoutGrid, Plus } from "lucide-react";
 import {
@@ -33,11 +32,12 @@ import {
   useRef,
   useState,
 } from "react";
+import { AgentWords, useAtWork } from "./AgentAtWork.tsx";
 import { type AgentsAtWork, AgentsPopoverContent } from "./AgentsPopover.tsx";
 import { type BoardsViewChoices, BoardsViewMenu } from "./BoardsViewMenu.tsx";
 import { type CollectionsViewChoices, CollectionsViewMenu } from "./CollectionsViewMenu.tsx";
 import { KIND_ICONS } from "./kindIcons.ts";
-import { AGENTS_PAUSED, agentIsVerb, agentsConnected, agentsWorking } from "./messages.ts";
+import { AGENTS_PAUSED, agentsConnected, agentsWorking } from "./messages.ts";
 import { SearchCapsule, type SearchConditions } from "./SearchCapsule.tsx";
 import { type ToolbarFold, toolbarFold } from "./toolbarFold.ts";
 import {
@@ -369,41 +369,8 @@ function AgentsEnd({
 }): ReactElement {
   const end = useRef<HTMLDivElement>(null);
   const agentsButton = useRef<HTMLButtonElement>(null);
-  // The agent capsule stays through its fade out, with the words it had.
-  const working = a.state === "working";
-  const [shown, setShown] = useState(working);
-  const [leaving, setLeaving] = useState(false);
-  const words = useRef(a.working);
-  if (working) words.current = a.working;
   const capsule = useRef<HTMLElement>(null);
-  useLayoutEffect(() => {
-    if (working) {
-      setShown(true);
-      setLeaving(false);
-    } else if (shown) {
-      setLeaving(true);
-    }
-  }, [working, shown]);
-  // Without a fade (Reduce Motion) it leaves at once; otherwise when its fade ends.
-  useLayoutEffect(() => {
-    if (!leaving) return;
-    const el = capsule.current;
-    if (!el || getComputedStyle(el).animationName === "none") {
-      setShown(false);
-      setLeaving(false);
-      return;
-    }
-    const done = () => {
-      setShown(false);
-      setLeaving(false);
-    };
-    el.addEventListener("animationend", done, { once: true });
-    const t = setTimeout(done, 1000);
-    return () => {
-      el.removeEventListener("animationend", done);
-      clearTimeout(t);
-    };
-  }, [leaving]);
+  const { shown, leaving, apps } = useAtWork(a, capsule);
   // Focus on the control that left (the agents button, the capsule's words or Pause) moves to the one
   // that took its place, never to the page.
   const focused = useRef<HTMLElement | null>(null);
@@ -489,9 +456,6 @@ function AgentsEnd({
         : paused
           ? AGENTS_PAUSED
           : "No agent is working";
-  const several = words.current.length > 1;
-  const one = words.current.length === 1 ? words.current[0] : undefined;
-  const [who, is] = one ? agentIsVerb(one) : [];
   return (
     <Popover
       open={a.open}
@@ -512,31 +476,7 @@ function AgentsEnd({
               ref={folded ? undefined : agentsButton}
               render={<button type="button" className="sq-unbutton sq-shell-agent-words" />}
             >
-              <AgentMark working />
-              {several ? (
-                <span className="sq-shell-agent-tiles" aria-hidden="true">
-                  {words.current.slice(0, 3).map((w) => (
-                    <span key={w.clientId} className="sq-activity-tile">
-                      {tileLetter(w.name)}
-                    </span>
-                  ))}
-                </span>
-              ) : null}
-              {one ? (
-                <span className="sq-shell-agent-text">
-                  <span
-                    ref={name}
-                    dir="auto"
-                    className="sq-shell-agent-name"
-                    style={folded || fit.room === undefined ? undefined : { maxWidth: fit.room }}
-                  >
-                    {who}
-                  </span>
-                  <span className="sq-shell-agent-verb">{is}</span>
-                </span>
-              ) : (
-                <span className="sq-shell-agent-text">{agentsWorking(words.current)}</span>
-              )}
+              <AgentWords apps={apps} name={name} room={folded ? undefined : fit.room} />
             </PopoverTrigger>
           </AgentCapsule>
         ) : null}

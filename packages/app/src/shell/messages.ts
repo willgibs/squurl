@@ -234,7 +234,14 @@ export function deletedForever(items: number, boards = 0): string {
 // ------------------------------------------------- an agent at work (round 12, board 1, option A)
 
 /** What an app's command is doing, said in the agent capsule ("Claude Desktop is tagging"). */
-export type AgentVerb = "adding" | "tagging" | "organizing" | "searching" | "looking" | "working";
+export type AgentVerb =
+  | "adding"
+  | "tagging"
+  | "organizing"
+  | "arranging"
+  | "searching"
+  | "looking"
+  | "working";
 
 /** The one table from a command to its verb; any command not in it is "working". */
 const VERBS: Partial<Record<CommandName, AgentVerb>> = {
@@ -258,15 +265,25 @@ const VERBS: Partial<Record<CommandName, AgentVerb>> = {
   "items.deleteForever": "organizing",
   "items.emptyTrash": "organizing",
   "items.update": "organizing",
+  "boards.create": "arranging",
+  "boards.update": "arranging",
+  "boards.applyOps": "arranging",
+  "boards.addItems": "arranging",
+  "boards.arrange": "arranging",
+  "boards.trash": "arranging",
+  "boards.restore": "arranging",
   "items.query": "searching",
   "items.matches": "searching",
   "items.similar": "searching",
   "collections.list": "searching",
   "tags.list": "searching",
   "history.list": "searching",
+  "boards.list": "searching",
   "items.get": "looking",
   "items.media": "looking",
   "items.imageText": "looking",
+  "boards.get": "looking",
+  "boards.picture": "looking",
 };
 
 export const agentVerb = (command: string): AgentVerb => VERBS[command as CommandName] ?? "working";

@@ -522,3 +522,29 @@ body:has(.sq-board-page[data-library][data-beside]) .sq-toast-viewport {
     transition: none;
   }
 }
+
+/* ------------------------------------------------------- an app at work */
+
+/* Beside the zoom, which stays where the pointer may be on it. Seen for as long as the app works,
+   when the other controls have left too. */
+.sq-board-agents {
+  position: absolute;
+  top: 12px;
+  right: 236px;
+  height: var(--sq-control-lg);
+  pointer-events: auto;
+}
+.sq-board-controls[data-idle] > .sq-board-agents {
+  opacity: 1;
+}
+/* No room beside the board's name: it stands under the row. */
+@media (max-width: 1060px) {
+  .sq-board-agents {
+    top: 60px;
+    right: 12px;
+  }
+}
+.sq-board-page[data-library] .sq-board-agents {
+  top: 60px;
+  right: calc(var(--sq-board-panel) + 24px);
+}

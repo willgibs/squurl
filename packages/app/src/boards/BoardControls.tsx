@@ -56,6 +56,8 @@ export interface BoardControlsProps {
   /** The library is open beside the board. */
   library: boolean;
   onLibrary(): void;
+  /** Who is at work, if an app is. */
+  agents: ReactElement;
 }
 
 export function BoardControls(p: BoardControlsProps): ReactElement {
@@ -162,6 +164,7 @@ export function BoardControls(p: BoardControlsProps): ReactElement {
           </IconButton>
         </Tooltip>
       </Glass>
+      {p.agents}
       {p.library ? null : (
         <Glass className="sq-board-capsule sq-board-add" role="group" aria-label="Add">
           <Tooltip content="Add From Library" keys={["⌘", "F"]}>

@@ -70,6 +70,7 @@ import { paletteCommands, usePaletteCommands } from "../palette/registry.ts";
 import { PREFERENCES, usePreference } from "../preferences.ts";
 import { useRediscover } from "../rediscover/useRediscover.ts";
 import { useSort } from "../sort/useSort.ts";
+import { BoardAgents } from "./AgentAtWork.tsx";
 import { type AgentsAtWorkOptions, useAgentsAtWork } from "./AgentsPopover.tsx";
 import { useAnnouncer } from "./Announcer.tsx";
 import { useAppearance } from "./appearance.ts";
@@ -1114,7 +1115,7 @@ export function Shell({
             }
             tag={tagId ? (tag ? tagName(tag) : "Tag") : null}
             onClearTag={clearTag}
-            agents={agents}
+            agents={boards.open ? { ...agents, open: false } : agents}
             onOpenAgentsPage={openAgentsPage}
             conditions={searchConditions}
             closed={!!libraryError}
@@ -1192,6 +1193,9 @@ export function Shell({
             panel={boardPanel}
             onAdd={boards.addHere}
             intake={boardIntake}
+            agents={(back) => (
+              <BoardAgents agents={agents} onOpenAgentsPage={openAgentsPage} back={back} />
+            )}
             toast={toast}
             lookAgain={(size) => (shownBoard ? lookAgain(lookedAt, shownBoard.id, size) : null)}
             onLeftAt={(v, size) =>
