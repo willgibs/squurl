@@ -24,8 +24,11 @@ declare global {
       release(): void;
       /** A command the mock refuses, as it refuses a client without the destroy scope. */
       refuse: string | null;
-      /** A command that fails with this message, as a core that could not do it says why. */
-      fail: { command: string; message: string } | null;
+      /**
+       * A command that fails with this message, as a core that could not do it says why; `gone`
+       * are the items it had deleted by then.
+       */
+      fail: { command: string; message: string; gone?: ItemID[] } | null;
     };
   }
 }
@@ -128,15 +131,19 @@ function TrashStory({ initial, agent, prepare, drive }: Setup): ReactElement {
         for (const go of held.splice(0)) go();
       },
       refuse: null as string | null,
-      fail: null as { command: string; message: string } | null,
+      fail: null as { command: string; message: string; gone?: ItemID[] } | null,
     };
     window.__trashMock = hooks;
     type Call = (c: string, ...a: unknown[]) => Promise<unknown>;
     const client: CoreClient = {
       call: ((command: string, ...args: unknown[]) => {
         hooks.calls.push(command);
-        if (hooks.fail?.command === command)
-          return Promise.reject(Object.assign(new Error(hooks.fail.message), { code: "INTERNAL" }));
+        if (hooks.fail?.command === command) {
+          const { message, gone } = hooks.fail;
+          const failed = Object.assign(new Error(message), { code: "INTERNAL" });
+          const first = gone ? real.call("items.deleteForever", { ids: gone }) : Promise.resolve();
+          return first.then(() => Promise.reject(failed));
+        }
         const go = () =>
           ((hooks.refuse === command ? refusing : real).call as Call)(command, ...args);
         if (hooks.hold === command)
