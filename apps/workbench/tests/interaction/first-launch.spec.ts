@@ -4,7 +4,7 @@
 // pastes are the page's own events with built DataTransfer objects: nothing reaches the system.
 import { expect as baseExpect, type Page, test } from "@playwright/test";
 import { FRONT_TOAST } from "../../../../packages/ui/src/components/toastFront.ts";
-import { openStory } from "../helpers/story.ts";
+import { atRest, openStory } from "../helpers/story.ts";
 
 test.describe.configure({ timeout: 180_000 });
 const expect = baseExpect.configure({ timeout: 60_000 });
@@ -593,10 +593,12 @@ test("a sample whose full file fails to load shows the card's picture and the co
 interface Arrival {
   /** The start's pictures in the frame before, left to right. */
   band: { x: number; y: number; w: number; h: number }[];
-  /** Each card in view: where it is laid out, the first place of its flight, and its picture. */
+  /** Each card made: where it is laid out, the first place of its flight, and its picture. */
   cards: {
     to: { x: number; y: number; w: number; h: number };
     from: { x: number; y: number; w: number; h: number } | null;
+    /** It is in the window, or comes from there. The start waits for no other's picture. */
+    inWindow: boolean;
     loaded: boolean;
   }[];
 }
@@ -643,7 +645,8 @@ async function watchArrival(page: Page): Promise<() => Promise<Arrival>> {
             h: to.h * m.d,
           };
           const img = el.querySelector("img");
-          return [{ to, from, loaded: !img || (img.complete && img.naturalWidth > 0) }];
+          const inWindow = Math.min(to.y, from?.y ?? to.y) < innerHeight;
+          return [{ to, from, inWindow, loaded: !img || (img.complete && img.naturalWidth > 0) }];
         });
         done({ band, cards });
       };
@@ -721,37 +724,63 @@ test("the window does not wait to hear where the app runs from; its note comes w
   await expect(ways(page).first()).toBeVisible();
 });
 
-test("Try lifts the pictures into the grid from where they stood, in the same columns", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 1280, height: 800 });
-  await open(page, "empty-museum");
-  const add = page.getByRole("button", { name: "Add", exact: true });
-  const addAt = await add.boundingBox();
-  const arrival = await watchArrival(page);
-  await page.getByRole("button", { name: "Try the Sample Library" }).click();
-  const { band, cards } = await arrival();
-  expect(band.length).toBeGreaterThanOrEqual(4);
-  expect(cards.every((c) => c.loaded)).toBe(true);
-  // Every picture that stood there is a card that starts in its very place.
-  for (const p of band) {
-    const card = cards.find(
-      ({ from }) => from && Math.abs(from.x - p.x) < 1.5 && Math.abs(from.y - p.y) < 1.5,
+/** Holds the start's pictures partway up, so every frame shows them in the same place. */
+const holdTheRise = (page: Page) =>
+  page.addInitScript(() => {
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function (...how) {
+      const a = animate.apply(this, how);
+      if (this.matches(".sq-shell-start-picture")) {
+        a.pause();
+        a.currentTime = 200;
+      }
+      return a;
+    };
+  });
+
+for (const rising of [false, true]) {
+  const where = rising ? "were on their way up" : "stood";
+  test(`Try lifts the pictures into the grid from where they ${where}, in the same columns`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    if (rising) await holdTheRise(page);
+    await open(page, "empty-museum");
+    // At rest or held: what is compared is one place, not two frames of a movement.
+    const foot = page.locator(".sq-shell-start-band");
+    await atRest(foot);
+    expect(await foot.evaluate((el) => el.getAnimations({ subtree: true }).length > 0)).toBe(
+      rising,
     );
-    expect(card, `${p.x}, ${p.y}`).toBeTruthy();
-    expect(Math.abs((card?.from?.w ?? 0) - p.w)).toBeLessThan(1.5);
-    expect(Math.abs((card?.from?.h ?? 0) - p.h)).toBeLessThan(1.5);
-  }
-  // The columns keep their order: what stood further left lands further left.
-  const xs = (of: "from" | "to") => [...new Set(cards.map((c) => Math.round(c[of]?.x ?? -1)))];
-  const byStart = [...cards].sort((a, b) => (a.from?.x ?? 0) - (b.from?.x ?? 0));
-  const landed = byStart.map((c) => c.to.x);
-  expect(landed).toEqual([...landed].sort((a, b) => a - b));
-  expect(xs("from")).toHaveLength(xs("to").length);
-  await expect(sidebar(page)).toBeVisible();
-  await expect(start(page)).toHaveCount(0);
-  expect(await add.boundingBox()).toEqual(addAt);
-});
+    const add = page.getByRole("button", { name: "Add", exact: true });
+    const addAt = await add.boundingBox();
+    const arrival = await watchArrival(page);
+    await page.getByRole("button", { name: "Try the Sample Library" }).click();
+    const { band, cards } = await arrival();
+    expect(band.length).toBeGreaterThanOrEqual(4);
+    const shown = cards.filter((c) => c.inWindow);
+    expect(shown.length).toBeGreaterThanOrEqual(band.length);
+    expect(shown.filter((c) => !c.loaded)).toEqual([]);
+    // Every picture that stood there is a card that starts in its very place.
+    for (const p of band) {
+      const card = cards.find(
+        ({ from }) => from && Math.abs(from.x - p.x) < 1.5 && Math.abs(from.y - p.y) < 1.5,
+      );
+      expect(card, `${p.x}, ${p.y}`).toBeTruthy();
+      expect(Math.abs((card?.from?.w ?? 0) - p.w)).toBeLessThan(1.5);
+      expect(Math.abs((card?.from?.h ?? 0) - p.h)).toBeLessThan(1.5);
+    }
+    // The columns keep their order: what stood further left lands further left.
+    const xs = (of: "from" | "to") => [...new Set(cards.map((c) => Math.round(c[of]?.x ?? -1)))];
+    const byStart = [...cards].sort((a, b) => (a.from?.x ?? 0) - (b.from?.x ?? 0));
+    const landed = byStart.map((c) => c.to.x);
+    expect(landed).toEqual([...landed].sort((a, b) => a - b));
+    expect(xs("from")).toHaveLength(xs("to").length);
+    await expect(sidebar(page)).toBeVisible();
+    await expect(start(page)).toHaveCount(0);
+    expect(await add.boundingBox()).toEqual(addAt);
+  });
+}
 
 test("a first save from elsewhere: the picture lands in its place, and nothing else moves", async ({
   page,
