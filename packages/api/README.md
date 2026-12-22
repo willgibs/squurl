@@ -877,7 +877,7 @@ each command that changes a board is RATE_LIMITED before it looks at anything, w
 Reading and everything outside boards go on. The person in the app is never limited, so they can
 always undo what an agent did. The count is the client's own. Nothing is stored for it: when the
 library is opened, it is worked out from the activity that is kept. The mock counts its own journal,
-which is not the same to the byte.
+which is of the same order but not the same size.
 
 **A board's picture.** `boards.picture` draws the board, or one frame, as a PNG with some room
 around it. The core asks the host to draw, since only the app has the interface's code; no side is

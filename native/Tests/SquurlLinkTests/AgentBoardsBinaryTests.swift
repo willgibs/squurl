@@ -166,7 +166,7 @@ struct AgentBoardsBinaryTests {
             "items.add", ["inputs": (0..<6).map { ["kind": "note", "text": "note \($0)"] }])
         let items = (added["outcomes"] as? [[String: Any]] ?? []).compactMap { $0["id"] as? String }
         var agents: [CollectionAgent] = []
-        defer { agents.forEach { $0.stop() } }
+        defer { for agent in agents { agent.stop() } }
         for label in ["one", "two"] {
             _ = try await rig.app(
                 "clients.create",

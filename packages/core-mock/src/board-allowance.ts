@@ -1,6 +1,6 @@
 // How much each agent, and the command line, may change on boards (packages/api/README.md, "How much
 // one agent may change"). The person in the app is not counted. The real core counts the bytes it
-// keeps of a change; the mock counts its own journal, so the two agree closely, not to the byte.
+// keeps of a change; the mock counts its own journal, which is of the same order, not the same size.
 import { BOARD_BYTES_AT_ONCE, BOARD_BYTES_PER_DAY } from "@squurl/api";
 import type { ClientID, ClientKind } from "@squurl/api/types";
 import { MockError, type RowOp } from "./store.ts";
@@ -8,16 +8,28 @@ import { MockError, type RowOp } from "./store.ts";
 const PER_MS = BOARD_BYTES_PER_DAY / 86_400_000;
 const utf8 = new TextEncoder();
 
-/** What a change keeps: how each row was before it and is after it, once, however often written. */
+/**
+ * What a change keeps: a row it added or removed whole, and of a row it changed the fields that
+ * differ, as they were and as they are; each row once, however often it was written.
+ */
 function kept(ops: readonly RowOp[]): number {
-  const rows = new Map<string, { before: unknown; after: unknown }>();
+  const rows = new Map<string, { before: RowOp["before"]; after: RowOp["after"] }>();
   for (const { entity, key, before, after } of ops) {
     const id = `${entity} ${key}`;
     const row = rows.get(id);
     if (row) row.after = after;
     else rows.set(id, { before, after });
   }
-  return utf8.encode(JSON.stringify([...rows])).length;
+  const changed = (row: object, other: object) => {
+    const there = new Map(Object.entries(other));
+    return Object.entries(row).filter(
+      ([field, value]) => JSON.stringify(value) !== JSON.stringify(there.get(field)),
+    );
+  };
+  const out = [...rows].map(([id, { before, after }]) =>
+    before && after ? [id, changed(before, after), changed(after, before)] : [id, before ?? after],
+  );
+  return utf8.encode(JSON.stringify(out)).length;
 }
 
 export class BoardAllowance {
