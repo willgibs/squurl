@@ -33,6 +33,7 @@ const REFUSALS: Readonly<Record<string, string>> = {
   needs_deleted_item: "an item in it was deleted forever",
   needs_deleted_board: "the board was deleted forever",
   in_trash: "the board is in the Trash",
+  stale_rev: "it is being changed somewhere else. Try again",
 };
 
 /** What does not fit on a board, by the core's `details.of`. */
