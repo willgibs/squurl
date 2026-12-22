@@ -3,7 +3,9 @@
 // here because Vitest reads apps/*/src. Playwright is a stand-in on PATH that starts scripts/serve.ts the way
 // Playwright does (each server in a process group of its own) and then waits, or with STANDIN_EXIT set waits for
 // its servers to answer and ends without stopping them, as a run that ends by itself leaves them to the script.
+// A server that ends while the stand-in still waits ends the stand-in too, so that no wait here goes on for good.
 import { type ChildProcess, spawn } from "node:child_process";
+import { randomInt } from "node:crypto";
 import {
   chmodSync,
   existsSync,
@@ -13,7 +15,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { createServer, type Server } from "node:net";
+import { createConnection, createServer, type Server } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -26,10 +28,15 @@ const { spawn } = require("node:child_process");
 const port = Number(process.env.SITE_PORT);
 const ports = [port, port + 1];
 for (const p of ports) {
-  spawn(process.execPath, ["scripts/serve.ts", process.env.STANDIN_DIST, "--port", String(p)], {
+  const server = spawn(process.execPath, ["scripts/serve.ts", process.env.STANDIN_DIST, "--port", String(p)], {
     detached: true,
     stdio: "ignore",
-  }).unref();
+  });
+  server.on("exit", (code) => {
+    console.error("stand-in: the server on port " + p + " ended (" + code + ")");
+    process.exit(1);
+  });
+  server.unref();
 }
 if (process.env.STANDIN_EXIT) {
   const answers = (p) => fetch("http://127.0.0.1:" + p + "/").then((r) => r.ok, () => false);
@@ -60,21 +67,32 @@ const pidFile = (p: number) => join(tmp, "pids", `${p}.pid`);
 const serverPid = (p: number) => Number(readFileSync(pidFile(p), "utf8").split(" ")[0]);
 /** Its pid file is there and written: a file exists before anything is in it, and pid 0 is this process's group. */
 const served = (p: number) => existsSync(pidFile(p)) && serverPid(p) > 0;
+/** Whether something answers there. It connects, and so never takes the port from a server still starting. */
 const listening = (p: number) =>
   new Promise<boolean>((done) => {
-    const s = createServer().once("error", () => done(true));
-    s.listen(p, "127.0.0.1", () => s.close(() => done(false)));
+    const c = createConnection(p, "127.0.0.1")
+      .once("connect", () => {
+        c.destroy();
+        done(true);
+      })
+      .once("error", () => done(false));
+  });
+/** Whether the port can be had, asked by taking it for a moment: only before anything here has started. */
+const free = (p: number) =>
+  new Promise<boolean>((done) => {
+    const s = createServer().once("error", () => done(false));
+    s.listen(p, "127.0.0.1", () => s.close(() => done(true)));
   });
 
-/** A port pair nothing listens on. */
+/**
+ * A port pair nothing holds, below the ports the system hands to whatever asks for any (from 49152 on macOS,
+ * 32768 on Linux). One from that range can be given away again before the servers have started, which takes
+ * longer the busier the machine is.
+ */
 async function freePorts(): Promise<number> {
   for (;;) {
-    const s = createServer();
-    const p = await new Promise<number>((done) =>
-      s.listen(0, "127.0.0.1", () => done((s.address() as { port: number }).port)),
-    );
-    await new Promise((done) => s.close(done));
-    if (p < 65_000 && !(await listening(p + 1))) return p;
+    const p = 20_000 + randomInt(12_000);
+    if ((await free(p)) && (await free(p + 1))) return p;
   }
 }
 
@@ -97,7 +115,7 @@ function run(env: Record<string, string> = {}) {
   child.stdout.on("data", (d) => (out += d));
   child.stderr.on("data", (d) => (out += d));
   const exited = new Promise<number | null>((done) =>
-    child.on("exit", (code, signal) => done(code ?? (signal ? -1 : null))),
+    child.on("close", (code, signal) => done(code ?? (signal ? -1 : null))),
   );
   return { child, exited, out: () => out };
 }
@@ -146,7 +164,7 @@ describe("site-test's servers", () => {
     expect(await listening(port + 1)).toBe(false);
 
     const again = run({ STANDIN_EXIT: "1" });
-    expect(await again.exited).toBe(0);
+    expect(await again.exited, again.out()).toBe(0);
     expect(again.out()).not.toContain("site-test:");
     // The servers a run that ended by itself left are stopped too.
     expect(await listening(port)).toBe(false);
@@ -183,7 +201,7 @@ describe("site-test's servers", () => {
     expect(await listening(port)).toBe(true);
 
     const next = run({ STANDIN_EXIT: "1" });
-    expect(await next.exited).toBe(0);
+    expect(await next.exited, next.out()).toBe(0);
     expect(next.out()).toContain(
       `stopped the server an earlier run left on port ${port} (pid ${left.pid})`,
     );
@@ -191,7 +209,8 @@ describe("site-test's servers", () => {
   });
 
   it("never stops a process it did not start", async () => {
-    const other: Server = createServer();
+    // It drops whoever connects, so that closing it has nobody to wait for.
+    const other: Server = createServer((c) => c.destroy());
     await new Promise<void>((done) => other.listen(port + 1, "127.0.0.1", done));
     // A pid file naming a process that is not one of its servers.
     mkdirSync(join(tmp, "pids"));
