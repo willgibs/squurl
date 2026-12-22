@@ -29,8 +29,30 @@ async function keepControls(page: Page): Promise<void> {
   });
 }
 
+/**
+ * The shell settles on its data; its pictures come after, and a picture of the story taken before
+ * they are in waits five seconds for them, which is too little on a loaded machine. One that never
+ * comes (some stories are about that) is left to the comparison.
+ */
+async function picturesIn(page: Page): Promise<void> {
+  await page
+    .waitForFunction(
+      () =>
+        [...document.images].every((img) => {
+          const at = img.getBoundingClientRect();
+          const inView =
+            at.bottom > 0 && at.right > 0 && at.top < innerHeight && at.left < innerWidth;
+          return img.complete || !inView;
+        }),
+      undefined,
+      { timeout: 8_000 },
+    )
+    .catch(() => {});
+}
+
 async function open(page: Page, story: StoryEntry, scheme: Scheme): Promise<void> {
   await openStory(page, story.id, scheme);
+  await picturesIn(page);
   if (!story.tags.includes("snap-controls-receded")) await keepControls(page);
 }
 

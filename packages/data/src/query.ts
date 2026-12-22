@@ -29,24 +29,32 @@ export interface ViewQuery {
   sort: ItemSort;
 }
 
-/** A layout row as the grid takes it: a note's has a fifth value, how much text it holds. */
-export type TextRow = readonly [...LayoutRow, text?: number];
+/**
+ * A layout row as a view takes it. A note's has a fifth value, how much text it holds; a sixth says
+ * that it is a link with a picture of its page, whose card has a foot.
+ */
+export type ViewRow = readonly [...LayoutRow, text?: number, page?: boolean];
 
-/** An answer's rows, each note with its amount from beside them (`textAmounts`). */
-export function rowsOf(res: ItemsQueryResult): readonly TextRow[] {
-  const amounts = res.textAmounts;
-  if (!amounts || amounts.length !== res.rows.length) return res.rows;
-  return res.rows.map((row, i) => (amounts[i] ? [...row, amounts[i]] : row));
+/** An answer's rows, each with what the answer says of it beside them (`textAmounts`, `pages`). */
+export function rowsOf(
+  res: Pick<ItemsQueryResult, "rows" | "textAmounts" | "pages">,
+): readonly ViewRow[] {
+  const amounts = res.textAmounts?.length === res.rows.length ? res.textAmounts : undefined;
+  const pages = new Set(res.pages);
+  if (!amounts && pages.size === 0) return res.rows;
+  return res.rows.map((row, i) =>
+    pages.has(i) ? [...row, 0, true] : amounts?.[i] ? [...row, amounts[i]] : row,
+  );
 }
 
 /** Shaped like the grid's `LayoutPage`. */
 export interface RowPage {
   total: number;
-  rows: readonly TextRow[];
+  rows: readonly ViewRow[];
   nextCursor: string | null;
 }
 
-export type RowsListener = (rows: readonly TextRow[], total: number) => void;
+export type RowsListener = (rows: readonly ViewRow[], total: number) => void;
 
 export interface ItemQueryOptions {
   /** Rows per `items.query` page. Default 2,000 (the contract's default). */
@@ -55,12 +63,19 @@ export interface ItemQueryOptions {
   clock?: Clock;
 }
 
-const sameRows = (a: readonly TextRow[], b: readonly TextRow[]): boolean => {
+const sameRows = (a: readonly ViewRow[], b: readonly ViewRow[]): boolean => {
   if (a.length !== b.length) return false;
   for (let i = 0; i < a.length; i++) {
-    const x = a[i] as TextRow;
-    const y = b[i] as TextRow;
-    if (x[0] !== y[0] || x[1] !== y[1] || x[2] !== y[2] || x[3] !== y[3] || x[4] !== y[4])
+    const x = a[i] as ViewRow;
+    const y = b[i] as ViewRow;
+    if (
+      x[0] !== y[0] ||
+      x[1] !== y[1] ||
+      x[2] !== y[2] ||
+      x[3] !== y[3] ||
+      x[4] !== y[4] ||
+      x[5] !== y[5]
+    )
       return false;
   }
   return true;
@@ -90,7 +105,7 @@ export function affectsQuery(filter: ItemFilter, entities: readonly ChangeEntity
 }
 
 export class ItemQuery {
-  private base: TextRow[] = [];
+  private base: ViewRow[] = [];
   private baseTotal = 0;
   private loaded = false;
   /** A refresh was asked for that no read has answered yet: a failed one keeps it set. */
@@ -187,7 +202,7 @@ export class ItemQuery {
   // ------------------------------------------------------------ live rows
 
   /** The rows as shown: the core's rows minus pending optimistic removals. */
-  rows(): readonly TextRow[] {
+  rows(): readonly ViewRow[] {
     return this.shown(this.base);
   }
 
@@ -212,7 +227,7 @@ export class ItemQuery {
   }
 
   /** `rows` minus the pending optimistic removals. */
-  private shown(rows: readonly TextRow[]): readonly TextRow[] {
+  private shown(rows: readonly ViewRow[]): readonly ViewRow[] {
     if (this.removals.size === 0) return rows;
     const removed = new Set<ItemID>();
     for (const r of this.removals.values()) for (const id of r.ids) removed.add(id);
@@ -270,7 +285,7 @@ export class ItemQuery {
   private async read(): Promise<boolean> {
     const seq = ++this.refreshSeq;
     const generation = this.generation;
-    let fresh: { rows: TextRow[]; total: number };
+    let fresh: { rows: ViewRow[]; total: number };
     try {
       fresh = await this.fetchAll();
     } catch {
@@ -298,10 +313,10 @@ export class ItemQuery {
     return true;
   }
 
-  private async fetchAll(): Promise<{ rows: TextRow[]; total: number }> {
+  private async fetchAll(): Promise<{ rows: ViewRow[]; total: number }> {
     for (let attempt = 0; ; attempt++) {
       try {
-        const rows: TextRow[] = [];
+        const rows: ViewRow[] = [];
         let total = 0;
         let cursor: string | null = null;
         do {

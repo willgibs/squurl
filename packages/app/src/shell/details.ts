@@ -43,7 +43,8 @@ export function typeWord(item: Pick<Item, "mime" | "fileName">): string {
 
 /** "Image · PNG": the item's kind, then its type when there is one. */
 export function kindWords(item: Pick<Item, "kind" | "mime" | "fileName">): string {
-  const type = typeWord(item);
+  // A link's picture has a type, the link has none.
+  const type = NO_FILE.has(item.kind) ? "" : typeWord(item);
   return type ? `${KIND_WORD[item.kind]} · ${type}` : KIND_WORD[item.kind];
 }
 

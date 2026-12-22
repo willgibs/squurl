@@ -19,7 +19,7 @@ import {
 } from "react";
 import { cardFace } from "../grid/face.ts";
 import { cssColor } from "../grid/rows.ts";
-import { cardWordsOf } from "../shell/cardWords.tsx";
+import { cardWordsOf, pageTile, pageWidthAt, WORDS_MEDIUM } from "../shell/cardWords.tsx";
 import { collectionDot, plural } from "../shell/messages.ts";
 import { CARD_WIDTH, type CardSize } from "../shell/views.ts";
 import { NameField } from "./NameField.tsx";
@@ -37,8 +37,6 @@ import { stillMotion } from "./useShelfGlide.ts";
 
 /** Pictures this far past the shelf's edges have elements, so a scroll finds them drawn. */
 const NEAR = 300;
-/** From this height words are set as on a card at Medium. */
-const WORDS_MEDIUM = 200;
 
 /** What a menu hangs from: the pointer's point, or the button or name it was asked for on. */
 export type MenuAnchor = Element | { getBoundingClientRect(): DOMRect };
@@ -231,7 +229,7 @@ function Strip(p: StripProps): ReactElement {
   const { items, h, width, shelves, id } = p;
   const el = useRef<HTMLDivElement>(null);
   const more = items.total - items.rows.length;
-  const laid = useMemo(() => placePictures(items.rows, h, more), [items, h, more]);
+  const laid = useMemo(() => placePictures(items.rows, h, more, pageWidthAt), [items, h, more]);
   // Scrolled as it was left; the browser holds it to what there is.
   const most = Math.max(0, laid.width - width);
   const [left, setLeft] = useState(() => Math.min(most, shelves.place.lefts.get(id) ?? 0));
@@ -353,15 +351,18 @@ const Picture = memo(function Picture(p: PictureProps): ReactElement {
   const picture = record ? p.pictureOf(record, drawnAt) : undefined;
   const face = cardFace(words, picture, failed, true);
   const src = face.src;
+  const page = pageTile(face.words ? undefined : record, h);
   return (
     <div
-      className="sq-shelf-picture"
+      className="sq-shelf-picture sq-page-tile"
       data-item={p.id}
       data-words={face.words ? "" : undefined}
+      {...page.at}
       style={{
+        ...page.style,
         transform: `translateX(${at.x}px)`,
         width: at.w,
-        backgroundColor: (!face.words && p.color) || undefined,
+        backgroundColor: (!face.words && !page.page && p.color) || undefined,
       }}
     >
       {src ? (
@@ -378,6 +379,7 @@ const Picture = memo(function Picture(p: PictureProps): ReactElement {
           onError={() => setFailed(src)}
         />
       ) : null}
+      {page.foot}
       {face.words ? <div className="sq-shelf-words">{words?.render(at.w, h, false)}</div> : null}
     </div>
   );

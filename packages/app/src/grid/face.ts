@@ -11,6 +11,8 @@ export interface GridWords {
    * the missing mark, whose words keep its bottom free for them.
    */
   render(w: number, h: number, clear: boolean): ReactNode;
+  /** A saved page's foot, `w` px wide, under its picture. */
+  foot?: ((w: number) => ReactNode) | undefined;
 }
 
 export interface CardFace {

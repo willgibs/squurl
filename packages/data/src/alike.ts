@@ -6,12 +6,12 @@ import type { Item, ItemFilter, ItemID, ItemKind } from "@squurl/api/types";
 import { type CoreClient, CoreError } from "@squurl/core-client";
 import { chunk, LIMITS } from "./limits.ts";
 
-/** The kinds that are pictures: what both places compare by look, and show first. */
-export const PICTURE_KINDS: readonly ItemKind[] = ["image", "gif", "video"];
-/** The kinds that are an address: judged by their site, never by a preview picture's look. */
+/** What has a picture, a saved page's too: what both places compare by look, and show first. */
+export const PICTURES: ItemFilter = { picture: true };
+/** Everything else, which Rediscover may show between pictures: at most one in a set. */
+export const WORDS: ItemFilter = { picture: false };
+/** The kinds that are an address: judged by their site first. */
 export const LINK_KINDS: readonly ItemKind[] = ["url", "post"];
-/** Everything Rediscover may show between pictures: at most one in a set. */
-export const WORD_KINDS: readonly ItemKind[] = ["note", "url", "post", "file"];
 
 /** A picture and how far it looks from another: 0 the same, up to 2. */
 export interface Near {
@@ -75,7 +75,8 @@ export function placeOf(item: Item | undefined): Place {
   return item.collectionIds.length > 0 ? "filed" : "inbox";
 }
 
-export const isPicture = (item: Item): boolean => PICTURE_KINDS.includes(item.kind);
+/** Whether an item has a still picture of its own, as `filter.picture` asks for. */
+export const isPicture = (item: Item): boolean => item.analysis !== undefined;
 
 /** A link's site: its host without "www.", or null for anything that is not a link. */
 export function siteOf(item: Item): string | null {

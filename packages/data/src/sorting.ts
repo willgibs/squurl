@@ -13,24 +13,18 @@
 //   when its picture is read late.
 // - A save on the stage that someone else files, trashes, hides or deletes meanwhile stays there,
 //   with `place` saying so and no offer. The stage moves only when the person moves it.
-import type {
-  Collection,
-  CollectionID,
-  Item,
-  ItemFilter,
-  ItemID,
-  ItemKind,
-} from "@squurl/api/types";
+import type { Collection, CollectionID, Item, ItemFilter, ItemID } from "@squurl/api/types";
 import {
   isPicture,
   LINK_KINDS,
   lookOf,
   type Near,
-  PICTURE_KINDS,
+  PICTURES,
   type Place,
   placeOf,
   recordsOf,
   siteOf,
+  WORDS,
 } from "./alike.ts";
 import type { ItemChange, LibraryStore } from "./library.ts";
 import { chunk } from "./limits.ts";
@@ -499,17 +493,23 @@ export class Sorting {
 
   /** Asks the core what a save's suggestion rests on. */
   private async basisOf(item: Item): Promise<Basis> {
-    if (isPicture(item)) {
-      if (item.analysis === "pending") return { by: "unread" };
-      const pictures = { kinds: [...PICTURE_KINDS] };
-      const look = await lookOf(this.library.client, item.id, pictures, NEAREST);
-      if (look.state !== "ready") return { by: look.state === "unread" ? "unread" : "nothing" };
-      return { by: "look", near: look.near, whole: look.near.length < NEAREST };
-    }
     const site = siteOf(item);
-    if (site === null) return { by: "nothing" };
-    const ids = await this.linksOf(site, {}, SITE_LINKS);
-    return { by: "site", site, ids: ids.filter((id) => id !== item.id) };
+    if (site !== null) {
+      const ids = (await this.linksOf(site, {}, SITE_LINKS)).filter((id) => id !== item.id);
+      // Where the others of its site are says more of a page than its look does.
+      if (!isPicture(item) || (await this.anyFiled(site, ids))) return { by: "site", site, ids };
+    }
+    if (!isPicture(item)) return { by: "nothing" };
+    if (item.analysis === "pending") return { by: "unread" };
+    const look = await lookOf(this.library.client, item.id, PICTURES, NEAREST);
+    if (look.state !== "ready") return { by: look.state === "unread" ? "unread" : "nothing" };
+    return { by: "look", near: look.near, whole: look.near.length < NEAREST };
+  }
+
+  /** Whether one of these is a link of the site and in a collection. */
+  private async anyFiled(site: string, ids: readonly ItemID[]): Promise<boolean> {
+    await this.readFacts(ids.filter((id) => !this.facts.has(id)));
+    return ids.some((id) => this.facts.get(id)?.site === site && this.filedIn(id).length > 0);
   }
 
   /** Links whose words hold the site's: a superset of the site's links, the newest first. */
@@ -531,7 +531,7 @@ export class Sorting {
     const full = this.collections.filter((c) => c.itemCount > 0);
     for (const group of full.length > COLLECTIONS_ASKED ? [] : chunk(full, ASKED_AT_ONCE)) {
       const asked = group.map((c) => {
-        const filter = { kinds: [...PICTURE_KINDS], collectionIds: [c.id] };
+        const filter = { ...PICTURES, collectionIds: [c.id] };
         return lookOf(this.library.client, card.id, filter, OFFER.nearest);
       });
       for (const look of await Promise.all(asked)) {
@@ -605,32 +605,33 @@ export class Sorting {
       const records = await recordsOf(client, free);
       return free.flatMap((id) => records.get(id) ?? []).filter((i) => placeOf(i) === "inbox");
     };
-    const newest = async (kinds: readonly ItemKind[]) => {
+    const newest = async (which: ItemFilter) => {
       const res = await client.call("items.query", {
-        filter: { ...inbox, kinds: [...kinds] },
+        filter: { ...inbox, ...which },
         sort: "newest",
         limit: Math.min(5000, skipped + RECORDS),
       });
       return open(res.rows.map((r) => r[0]));
     };
-    if (last && isPicture(last)) {
-      const pictures = { ...inbox, kinds: [...PICTURE_KINDS] };
-      const look = await lookOf(client, last.id, pictures, Math.min(NEAREST, skipped + 8));
-      const [next] = look.state === "ready" ? await open(look.near.map((n) => n.id)) : [];
-      if (next) return next;
-    }
     const site = last ? siteOf(last) : null;
     if (site !== null) {
       const ids = await this.linksOf(site, inbox, Math.min(5000, skipped + RECORDS));
       const same = (await open(ids)).find((i) => siteOf(i) === site);
       if (same) return same;
     }
-    const pictures = await newest(PICTURE_KINDS);
+    if (last && isPicture(last)) {
+      const pictures = { ...inbox, ...PICTURES };
+      const look = await lookOf(client, last.id, pictures, Math.min(NEAREST, skipped + 8));
+      const [next] = look.state === "ready" ? await open(look.near.map((n) => n.id)) : [];
+      if (next) return next;
+    }
+    const pictures = await newest(PICTURES);
     // One already read, so it can come with an offer; else the newest.
     const picture = pictures.find((i) => i.analysis === "done") ?? pictures[0];
     if (picture) return picture;
-    for (const kinds of [LINK_KINDS, ["note"], ["file"]] as const) {
-      const [next] = await newest(kinds);
+    // Last what is none of these: a file, or a picture that could not be read.
+    for (const kinds of [LINK_KINDS, ["note"], null] as const) {
+      const [next] = await newest(kinds ? { ...WORDS, kinds: [...kinds] } : WORDS);
       if (next) return next;
     }
     for (const [id, done] of this.done) {

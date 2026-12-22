@@ -20,6 +20,7 @@ import {
   type Layout,
   type LayoutRow,
   appendRows as layoutAppend,
+  type PageRule,
   type PlainRule,
   queryRect,
   type Rect,
@@ -202,7 +203,7 @@ export class GridController<Id, R> {
    */
   readonly imageFailed = new Map<Id, string>();
   /** The plain rule every layout of this grid uses (`setPlain`). */
-  private plain: PlainRule<Id> | null = null;
+  plain: PlainRule<Id> | null = null;
   private lastScroll = { t: 0, top: 0 };
   private settleTimer = 0;
   private retryTimer = 0;
@@ -937,15 +938,22 @@ export class GridController<Id, R> {
     height: number,
     missing: ((id: Id) => boolean) | null,
     text: ((amount: number, colWidth: number) => number) | null = null,
+    page: PageRule | null = null,
   ): boolean {
     const h = height > 0 && Number.isFinite(height) ? Math.round(height) : 0;
     const was = this.plain;
     const same =
       h === 0
         ? was === null
-        : was?.height === h && (was.of ?? null) === missing && (was.text ?? null) === text;
+        : was?.height === h &&
+          (was.of ?? null) === missing &&
+          (was.text ?? null) === text &&
+          (was.page ?? null) === page;
     if (same) return false;
-    this.plain = h > 0 ? { height: h, of: missing ?? undefined, text: text ?? undefined } : null;
+    this.plain =
+      h > 0
+        ? { height: h, of: missing ?? undefined, text: text ?? undefined, page: page ?? undefined }
+        : null;
     return true;
   }
 

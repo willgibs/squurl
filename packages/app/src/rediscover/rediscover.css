@@ -97,6 +97,30 @@
   line-height: 20px;
   color: var(--sq-text-secondary);
 }
+/* Whose page it is gives way before the line does, whose dates stay whole. */
+.sq-rediscover-why:has(> .sq-rediscover-site) {
+  display: flex;
+}
+.sq-rediscover-why > :last-child {
+  flex: none;
+}
+.sq-rediscover-site {
+  display: flex;
+  flex: 0 1 auto;
+  min-width: 0;
+  white-space: pre;
+}
+.sq-rediscover-dot {
+  flex: none;
+}
+.sq-rediscover-site > .sq-shell-link {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: auto;
+}
+.sq-rediscover-leaving .sq-shell-link {
+  pointer-events: none;
+}
 /* A picture that runs past the foot (a very tall one) goes under the ground before the line. */
 .sq-morph:has(.sq-focus-stage[data-movable]) .sq-rediscover-line::before {
   content: "";

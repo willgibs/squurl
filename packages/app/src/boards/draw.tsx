@@ -1,6 +1,8 @@
 // How a board draws an item, on its cover and when it is open: its picture at about the size it is
 // seen, its own words where it has no picture, faded and with its days left while it is in the
 // Trash, gray while its file is missing.
+import { BOARD_NEW_ITEM_AREA } from "@squurl/api/board-layout";
+import { isPage } from "@squurl/api/page-card";
 import type { BoardItem, Item, ItemID } from "@squurl/api/types";
 import { type DrawItem, type ItemFace, type ItemPlace, pictures } from "@squurl/canvas";
 import type { ItemRecords } from "@squurl/data";
@@ -8,7 +10,7 @@ import { Icon } from "@squurl/ui";
 import { FileQuestion, Trash2 } from "lucide-react";
 import type { ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { cardWordsOf } from "../shell/cardWords.tsx";
+import { cardWordsOf, PageFoot } from "../shell/cardWords.tsx";
 import { itemLabel } from "../shell/labels.ts";
 import type { MediaOf } from "../shell/media.ts";
 import { boardDaysLeft, daysLeft, missingLabel } from "../shell/messages.ts";
@@ -16,6 +18,11 @@ import type { CardSize } from "../shell/views.ts";
 
 /** The type a card without a picture is set in on a board, which zooms with it. */
 const WORDS_SIZE: CardSize = "medium";
+/**
+ * The side of a square as large as a newly placed thing: a page of this area has its foot in the
+ * card's own type, a larger or smaller one in proportion, whatever its shape (`newPage`).
+ */
+const PAGE_SIDE = Math.sqrt(BOARD_NEW_ITEM_AREA);
 /** Seen this large (device pixels on the longer side) or smaller, a picture is the one named. */
 const MARK_PIXELS = 256;
 const CARD_PIXELS = 512;
@@ -79,6 +86,10 @@ export function boardDrawing(o: BoardDrawingOptions): BoardDrawing {
     return mediaOf(rec, use, o.size()) ?? null;
   };
   const now = o.now ?? Date.now;
+  const broke = (id: ItemID, address: string) => {
+    failed.set(id, address);
+    for (const show of [...(faces.get(id) ?? [])]) show();
+  };
   const picture = pictures({
     src,
     missing: (item) => o.isMissing(item.id),
@@ -87,10 +98,7 @@ export function boardDrawing(o: BoardDrawingOptions): BoardDrawing {
       if (left) return chip("trash", left);
       return o.isMissing(item.id) ? chip("missing") : null;
     },
-    failed: (item, address) => {
-      failed.set(item.id, address);
-      for (const show of [...(faces.get(item.id) ?? [])]) show();
-    },
+    failed: (item, address) => broke(item.id, address),
   });
   const hasPicture = (rec: Item) => {
     if (!mediaOf(rec, "card", o.size())) return false;
@@ -115,6 +123,30 @@ export function boardDrawing(o: BoardDrawingOptions): BoardDrawing {
       // item (its file is missing) may have changed too.
       if (again && place.item) place = { ...place, item: { ...place.item } };
       const rec = records.get(place.itemId);
+      if (rec && isPage(rec) && !o.isMissing(rec.id) && hasPicture(rec)) {
+        face?.remove();
+        face = null;
+        if (!words) {
+          el.replaceChildren();
+          words = createRoot(el);
+        }
+        delete el.dataset.words;
+        el.dataset.page = "";
+        el.toggleAttribute("data-trashed", place.item?.trashedAt !== undefined);
+        const k = Math.sqrt(place.w * place.h) / PAGE_SIDE;
+        const address = src(rec, place.pixels) ?? "";
+        words.render(
+          <div
+            className="sq-board-webpage"
+            style={{ width: place.w / k, height: place.h / k, transform: `scale(${k})` }}
+          >
+            <img src={address} alt="" draggable={false} onError={() => broke(rec.id, address)} />
+            <PageFoot item={rec} size={WORDS_SIZE} />
+          </div>,
+        );
+        return;
+      }
+      delete el.dataset.page;
       const says = wordsOf(rec);
       if (says) {
         face?.remove();

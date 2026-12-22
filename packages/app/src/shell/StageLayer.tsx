@@ -1,3 +1,4 @@
+import { isPage } from "@squurl/api/page-card";
 import type { Item, ItemID } from "@squurl/api/types";
 import {
   type ReactElement,
@@ -85,6 +86,11 @@ export function StageLayer(p: StageLayerProps): ReactElement {
   useLayoutEffect(() => {
     if (id) morph.current?.image?.toggleAttribute("data-missing", missing);
   }, [id, missing, morph]);
+  // A saved page can be as white as the ground it stands on: its picture keeps the card's edge.
+  const webpage = item !== undefined && item !== null && isPage(item);
+  useLayoutEffect(() => {
+    if (id) morph.current?.image?.toggleAttribute("data-webpage", webpage);
+  }, [id, webpage, morph]);
 
   // The picture failed for good: the focus address and then the card's. Its file may have gone, so
   // that is asked again. Looked at once the event is over: by then the morph's own handler has

@@ -1,12 +1,16 @@
 // What stands around an old save on the stage: the line under it, which stays, and the buttons at
 // the top right, which leave with the stage's own when nobody moves (rediscover.css).
-import type { ItemID } from "@squurl/api/types";
+import { isPage } from "@squurl/api/page-card";
+import type { Item, ItemID } from "@squurl/api/types";
 import { hasPicture, type RediscoverSave } from "@squurl/data";
 import { Button } from "@squurl/ui";
 import { type ReactElement, useLayoutEffect, useRef, useState } from "react";
+import { linkAddress } from "../shell/address.ts";
 import { KIND_WORD } from "../shell/details.ts";
+import { AddressLink } from "../shell/InspectorSource.tsx";
 import { cleanName, itemName } from "../shell/labels.ts";
 import type { MediaOf } from "../shell/media.ts";
+import { sourceWords } from "../shell/source.ts";
 import { fitLine } from "./line.ts";
 import type { RediscoverPlace } from "./useRediscover.ts";
 
@@ -18,8 +22,28 @@ export interface RediscoverAroundProps {
   onMoreLike(id: ItemID): void;
 }
 
-/** Why it is here, in the room beside the small picture (line.ts). */
-function Why({ save }: { save: RediscoverSave }): ReactElement {
+/** Whose page a saved page is, and the way to it. Its picture says neither. */
+function Site({ item }: { item: Item }): ReactElement | null {
+  const link = isPage(item) ? linkAddress(item) : undefined;
+  const site = link && sourceWords(item);
+  if (!link || !site) return null;
+  return (
+    <span className="sq-rediscover-site">
+      <AddressLink
+        url={link}
+        tip={cleanName(link, 512)}
+        parts={[site]}
+        className="sq-shell-link"
+        wide
+        above
+      />
+      <span className="sq-rediscover-dot"> · </span>
+    </span>
+  );
+}
+
+/** Why it is here, in the room beside the small picture (line.ts), after whose page it is. */
+function Why({ save, site }: { save: RediscoverSave; site: ReactElement | null }): ReactElement {
   const { line, named } = save;
   const why = useRef<HTMLParagraphElement>(null);
   const [fitted, setFitted] = useState(line);
@@ -37,7 +61,10 @@ function Why({ save }: { save: RediscoverSave }): ReactElement {
       const small = row.querySelector<HTMLElement>(".sq-rediscover-from");
       const beside = small ? small.offsetWidth + Number.parseFloat(getComputedStyle(row).gap) : 0;
       const most = Number.parseFloat(getComputedStyle(said).maxWidth);
-      const room = Math.min(most, row.clientWidth - beside) - 2;
+      const all = Math.min(most, row.clientWidth - beside) - 2;
+      // The site has half of the line at most, and is cut past that (rediscover.css).
+      const site = el.querySelector(".sq-rediscover-site")?.textContent ?? "";
+      const room = all - Math.min(pen.measureText(site).width, all / 2);
       setFitted(fitLine(named, room, (text) => pen.measureText(text).width));
     };
     fit();
@@ -47,7 +74,8 @@ function Why({ save }: { save: RediscoverSave }): ReactElement {
   }, [line, named]);
   return (
     <p ref={why} className="sq-rediscover-why">
-      {fitted}
+      {site}
+      <span>{fitted}</span>
     </p>
   );
 }
@@ -80,7 +108,7 @@ export function RediscoverAround(p: RediscoverAroundProps): ReactElement | null 
         ) : null}
         <div key={save.id} className="sq-rediscover-said">
           {name ? <p className="sq-rediscover-name">{name}</p> : null}
-          <Why save={save} />
+          <Why save={save} site={item && !p.paged ? <Site item={item} /> : null} />
         </div>
       </div>
       <div className="sq-rediscover-corner">

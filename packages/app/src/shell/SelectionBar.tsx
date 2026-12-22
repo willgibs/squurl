@@ -49,6 +49,8 @@ export type BarAction =
   | { kind: "collection"; id: CollectionID; name: string }
   | { kind: "uncollect"; id: CollectionID; name: string }
   | { kind: "cover"; id: CollectionID; name: string }
+  /** Takes a link's picture of its page away. */
+  | { kind: "removePicture" }
   | { kind: "tag"; name: string };
 
 export interface SelectionBarProps {

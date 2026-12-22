@@ -7,6 +7,7 @@ import {
   type ItemQuery,
   PartialChangeError,
   removeFromCollection,
+  removePicture,
   updateCollection,
   withOptimisticRemoval,
 } from "@squurl/data";
@@ -62,6 +63,9 @@ export function useItemActions(o: {
           case "cover":
             r = await updateCollection(client, action.id, { coverItemId: ids[0] ?? null });
             break;
+          case "removePicture":
+            r = await removePicture(client, ids[0] as ItemID);
+            break;
           case "tag":
             r = await addTag(client, action.name, ids);
             break;
@@ -102,6 +106,8 @@ function done(action: BarAction, count: number): string {
       return `Removed ${n} from ${action.name}`;
     case "cover":
       return `Set the cover of ${action.name}`;
+    case "removePicture":
+      return "Removed the picture";
     case "tag":
       return `Tagged ${n} “${tagName(action)}”`;
   }

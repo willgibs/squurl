@@ -9,6 +9,8 @@
 // cells. A layout keeps the pictures' order, never cuts one, fills its width in every row, and
 // keeps the pictures' area, so arranging twice changes nothing.
 
+import { isPage, PAGE_FOOT, PAGE_LOW, PAGE_TALL } from "./page-card.ts";
+
 export type BoardLayoutName = "rows" | "columns" | "grid";
 
 /** A thing to lay out: its shape (width over height) and the area it takes now. */
@@ -61,12 +63,6 @@ export function newItem(width: number, height: number): LayoutThing {
   return { ratio: width > 0 && height > 0 ? width / height : 4 / 3, area: BOARD_NEW_ITEM_AREA };
 }
 
-/** The low and the tall limit of a saved page's picture on every card, height over width. */
-export const PAGE_LOW = 0.36;
-export const PAGE_TALL = 1.25;
-/** The height of a page's foot on a board, for one whose card has an area of 1. */
-export const PAGE_FOOT = 0.144;
-
 /**
  * A link that carries a picture of its page, as it arrives: the picture over a foot that says what
  * the page is. The foot follows the square root of the card's area, so pages of one area say their
@@ -81,8 +77,7 @@ export function newPage(width: number, height: number): LayoutThing {
 
 /** Any item as it arrives, by its kind and the size `items.query` gives it. */
 export function arriving(kind: string, width: number, height: number): LayoutThing {
-  const page = (kind === "url" || kind === "post") && width > 0 && height > 0;
-  return page ? newPage(width, height) : newItem(width, height);
+  return isPage({ kind, width, height }) ? newPage(width, height) : newItem(width, height);
 }
 
 /** The width and height of a thing standing alone. */

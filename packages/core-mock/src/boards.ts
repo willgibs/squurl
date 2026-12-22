@@ -26,6 +26,7 @@ import {
   sizeOf,
 } from "@squurl/api/board-layout";
 import type { CommandName, ParamsOf, ResultOf } from "@squurl/api/commands";
+import { isPage } from "@squurl/api/page-card";
 import type {
   ActivityID,
   Board,
@@ -50,7 +51,6 @@ import {
   touch,
 } from "./board-rows.ts";
 import type { Context, MockLibrary } from "./library.ts";
-import { isPage } from "./media.ts";
 import { layoutSize } from "./noteText.ts";
 import { sentence } from "./sentences.ts";
 import { MockError, type RowOp, type Tx } from "./store.ts";

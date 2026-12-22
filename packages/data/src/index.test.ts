@@ -23,8 +23,8 @@ import {
   PartialChangeError,
   queryKey,
   removeTag,
-  type TextRow,
   undo,
+  type ViewRow,
   withOptimisticRemoval,
 } from "./index.ts";
 
@@ -35,8 +35,8 @@ function connect(lib: MockLibrary, kind: "app" | "agent" = "app"): CoreClient {
 }
 
 /** Loads a query the way the grid does: every page, in order. */
-async function loadAll(q: ItemQuery): Promise<TextRow[]> {
-  const rows: TextRow[] = [];
+async function loadAll(q: ItemQuery): Promise<ViewRow[]> {
+  const rows: ViewRow[] = [];
   let cursor: string | null = null;
   do {
     const page = await q.page(cursor, signal);
@@ -111,7 +111,7 @@ describe("ItemQuery", () => {
     const agent = connect(lib, "agent");
     const q = new ItemQuery(app, { filter: {}, sort: "newest" });
     const before = await loadAll(q);
-    const seen: (readonly TextRow[])[] = [];
+    const seen: (readonly ViewRow[])[] = [];
     q.subscribe((rows) => seen.push(rows));
     const res = await agent.call("items.add", { inputs: [{ kind: "note", text: "hello" }] });
     const added = res.outcomes[0];

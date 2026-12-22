@@ -57,7 +57,7 @@ describe("FocusMorph.open", () => {
 
 describe("FocusMorph with a still opening (lane KC2)", () => {
   /** A layer whose animations are recorded by element, and a host whose card is in the grid. */
-  function rig() {
+  function rig(cut?: { x: number; y: number }) {
     const el = layer();
     const anims: { on: string; frames: Keyframe[] }[] = [];
     for (const [on, node] of Object.entries(el)) {
@@ -68,7 +68,7 @@ describe("FocusMorph with a still opening (lane KC2)", () => {
     }
     const hidden: (string | null)[] = [];
     const host: MorphHost<string> = {
-      sourceRect: () => ({ x: 10, y: 10, w: 100, h: 80 }),
+      sourceRect: () => ({ x: 10, y: 10, w: 100, h: 80, ...(cut && { cut }) }),
       naturalSize: () => ({ w: 800, h: 600 }),
       reveal: () => {},
       pin: () => () => {},
@@ -85,6 +85,21 @@ describe("FocusMorph with a still opening (lane KC2)", () => {
     r.morph.open("a", "full.webp");
     expect(r.flew()).toBe(true);
     expect(r.hidden).toEqual(["a"]);
+  });
+
+  it("shows at first what the card shows of the picture, and all of it at the end", () => {
+    const r = rig({ x: 0, y: 0.4 });
+    r.morph.open("a", "full.webp");
+    const flight = r.anims.find((a) => a.on === "image" && "transform" in (a.frames[0] ?? {}));
+    // A side that is not cut stays clear of the picture, whose hairline is drawn outside it.
+    expect(flight?.frames[0]?.clipPath).toBe("inset(-2px -2px 40%)");
+    expect(flight?.frames.at(-1)?.clipPath).toBe("inset(-2px -2px -2px)");
+  });
+
+  it("cuts nothing on the way of a card that shows its whole picture", () => {
+    const r = rig();
+    r.morph.open("a", "full.webp");
+    expect(r.anims.some((a) => a.frames.some((f) => "clipPath" in f))).toBe(false);
   });
 
   it("opens a page with the cross-fade, never hiding its card, and closes with a fade", () => {

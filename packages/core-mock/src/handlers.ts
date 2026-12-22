@@ -1,7 +1,9 @@
 // Every version 0 command against the in-memory tables.
+
 import { commandsByName } from "@squurl/api";
 import type { CommandName, ParamsOf, ResultOf } from "@squurl/api/commands";
 import { SIMILAR_LIMIT_DEFAULT } from "@squurl/api/limits";
+import { isPage } from "@squurl/api/page-card";
 import { firstMatch, queryWords, snippet, textMatches } from "@squurl/api/text-search";
 import type {
   ActivityID,
@@ -46,7 +48,7 @@ import { colorMatch, libraryColors } from "./color.ts";
 import { fakeFetch } from "./fetch.ts";
 import { base64Bytes, contentHash, textBytes } from "./ids.ts";
 import type { Context, MockLibrary } from "./library.ts";
-import { extOf, isPage, kindOfExt, mimeOfExt, probeData, probeLinkPicture } from "./media.ts";
+import { extOf, kindOfExt, mimeOfExt, probeData, probeLinkPicture } from "./media.ts";
 import { layoutSize, textAmount } from "./noteText.ts";
 import { prefixUnits, sentence, touchedBy, touchedItemIds } from "./sentences.ts";
 import { BOARDS_NOT_ALLOWED, isAboutBoards } from "./service.ts";

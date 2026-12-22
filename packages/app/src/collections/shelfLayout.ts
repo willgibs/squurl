@@ -1,7 +1,7 @@
 // Where everything on the Collections page stands, worked out from the collections and the items'
 // sizes alone, so shelves out of sight need no elements and nothing is measured while scrolling.
-import type { Collection, CollectionID, LayoutRow } from "@squurl/api/types";
-import { coreOrder } from "@squurl/data";
+import type { Collection, CollectionID } from "@squurl/api/types";
+import { coreOrder, type ViewRow } from "@squurl/data";
 import { naturalSize } from "../grid/layout.ts";
 import type { CardSize, CollectionSort } from "../shell/views.ts";
 
@@ -108,11 +108,15 @@ export interface PicturePlace {
 const NARROWEST = 0.3;
 const WIDEST = 3.6;
 
-/** Every picture's place on a shelf `h` high, and the shelf's whole width with its insets. */
+/**
+ * Every picture's place on a shelf `h` high, and the shelf's whole width with its insets. A page
+ * is as wide as its card is at that height (`pageWidth`).
+ */
 export function placePictures(
-  rows: readonly LayoutRow[],
+  rows: readonly ViewRow[],
   h: number,
   more: number,
+  pageWidth?: (h: number, width: number, height: number) => number,
 ): { pictures: PicturePlace[]; more: PicturePlace | null; width: number } {
   let x = SHELF_INSET;
   const put = (w: number) => {
@@ -121,6 +125,7 @@ export function placePictures(
     return place;
   };
   const pictures = rows.map((r) => {
+    if (r[5] && pageWidth) return put(pageWidth(h, r[1], r[2]));
     const n = naturalSize(r[1], r[2]);
     return put(Math.round(h * Math.min(WIDEST, Math.max(NARROWEST, n.w / n.h))));
   });

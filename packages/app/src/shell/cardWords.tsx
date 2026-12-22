@@ -3,12 +3,13 @@
 // over its site; a file or a frameless video leads with its extension. A save whose file is missing
 // is set as a file and says that it is missing (lane CD1).
 // Every outside text passes the shared cleaner first; the words are only ever text, never markup.
+import { isPage, PAGE_LOW, PAGE_TALL } from "@squurl/api/page-card";
 import type { Item, ItemKind } from "@squurl/api/types";
 import { keptAsFile } from "@squurl/data";
 import { cleanUntrustedText, Icon } from "@squurl/ui";
 import { ArrowUpRight, FileQuestion } from "lucide-react";
 import { type CSSProperties, Fragment, type ReactElement } from "react";
-import type { GridWords } from "../grid/index.ts";
+import type { GridWords, PageRule } from "../grid/index.ts";
 import { addressParts, middle, siteOf } from "./address.ts";
 import { byteWords, typeWord } from "./details.ts";
 import { cleanName, itemLabel, itemName } from "./labels.ts";
@@ -483,6 +484,76 @@ function Body({ t, size, w, h, clear, missing }: WordsProps): ReactElement {
   );
 }
 
+// ------------------------------------------------------------ a saved page
+
+/** The foot's inset at its top and bottom, around a line of title and the site's. */
+const FOOT_Y: Record<CardSize, number> = { small: 6, medium: 8, large: 10 };
+
+const tallness = (width: number, height: number): number =>
+  Math.min(PAGE_TALL, Math.max(PAGE_LOW, height / width));
+const pagePicture = (w: number, width: number, height: number): number =>
+  Math.round(w * tallness(width, height));
+
+export const PAGE_RULE = Object.fromEntries(
+  (Object.keys(TYPE) as CardSize[]).map((size) => {
+    const { nameLine, metaLine } = TYPE[size];
+    return [size, { foot: 2 * FOOT_Y[size] + nameLine + metaLine, picture: pagePicture }];
+  }),
+) as Record<CardSize, PageRule>;
+
+/** From this height words are set as on a card at Medium. */
+export const WORDS_MEDIUM = 200;
+/** Lower than this a foot would leave no room for the picture, which then stands alone. */
+const FOOT_FROM = 130;
+
+/** The foot of a page's card that is `h` high, 0 where its picture stands alone. */
+export const pageFootAt = (h: number): number =>
+  h < FOOT_FROM ? 0 : PAGE_RULE[h < WORDS_MEDIUM ? "small" : "medium"].foot;
+
+/** How wide a page's card of this height is, its picture as whole as any card shows it. */
+export const pageWidthAt = (h: number, width: number, height: number): number =>
+  Math.round((h - pageFootAt(h)) / tallness(width, height));
+
+/** What a tile that shows a page needs besides its picture: its attributes, and its foot. */
+export function pageTile(item: Item | undefined, h: number) {
+  if (!item || !isPage(item)) return { at: {}, style: {}, foot: null, page: false };
+  const foot = pageFootAt(h);
+  return {
+    page: true,
+    at: { "data-page": "" },
+    style: { "--sq-card-foot-height": `${foot}px` } as CSSProperties,
+    foot: foot > 0 ? <PageFoot item={item} size={h < WORDS_MEDIUM ? "small" : "medium"} /> : null,
+  };
+}
+
+/** What the foot says: the title over the site, or the site over the rest of its address. */
+function footWords(t: Extract<CardText, { kind: "link" }>): { name: string; site: string } {
+  if (t.title) return { name: t.title, site: t.foot };
+  const [site = "", ...path] = addressParts(t.url);
+  return { name: site || t.foot, site: path.filter(Boolean).join("/") || "Link" };
+}
+
+/** The foot of a saved page: what it is called and whose it is, one line each. */
+export function PageFoot({ item, size }: { item: Item; size: CardSize }): ReactElement | null {
+  const t = cardText(item);
+  if (t?.kind !== "link") return null;
+  const { name, site } = footWords(t);
+  const style = { ...styles[size], padding: `${FOOT_Y[size]}px ${TYPE[size].x}px` };
+  return (
+    <div className="sq-card-page-foot" style={style}>
+      <div className="sq-card-page-name" dir="auto">
+        {name}
+      </div>
+      <div className="sq-card-foot">
+        <span>
+          <bdi>{site}</bdi>
+        </span>
+        <Icon icon={ArrowUpRight} size={14} />
+      </div>
+    </div>
+  );
+}
+
 const made: Record<CardSize, WeakMap<Item, GridWords | null>> = {
   small: new WeakMap(),
   medium: new WeakMap(),
@@ -507,6 +578,7 @@ export function cardWordsOf(item: Item, size: CardSize, missing = false): GridWo
     words = t && {
       always: gone || t.kind === "note",
       render: (w, h, clear) => <Words t={t} size={size} w={w} h={h} clear={clear} missing={gone} />,
+      foot: isPage(item) ? () => <PageFoot item={item} size={size} /> : undefined,
     };
     cache.set(item, words);
   }

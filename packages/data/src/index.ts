@@ -12,6 +12,7 @@ export {
   emptyTrash,
   PartialChangeError,
   removeFromCollection,
+  removePicture,
   removeTag,
   type StateChange,
   undo,
@@ -137,8 +138,8 @@ export {
   type RowPage,
   type RowsListener,
   rowsOf,
-  type TextRow,
   type ViewQuery,
+  type ViewRow,
   withOptimisticRemoval,
 } from "./query.ts";
 export {

@@ -11,7 +11,7 @@ export const DAY = 86_400_000;
 export const NOW = Date.UTC(2026, 10, 13, 9);
 
 export interface Save {
-  /** Its grey; a note, link or file needs none. */
+  /** Its grey; a note or file needs none, and a link with one carries a picture of its page. */
   look?: number;
   /** Days since it was added; those listed first are newest when left out. */
   days?: number;
@@ -60,10 +60,11 @@ export async function given(
   });
   const ids = new Map<string, ItemID>();
   for (const [id, row] of lib.tables.item) {
-    const { kind = "image", url } = saves[row.title as string] as Save;
+    const { kind = "image", url, look } = saves[row.title as string] as Save;
     ids.set(row.title as string, id as ItemID);
     row.kind = kind;
     if (url !== undefined) row.url = url;
+    if (kind === "url" && look === undefined) row.width = row.height = 0;
   }
   const connect = (kind: "app" | "agent") =>
     createCoreClient(inProcessTransport(lib.connect({ kind })), { validate: true });

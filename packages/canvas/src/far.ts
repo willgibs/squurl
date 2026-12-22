@@ -5,6 +5,7 @@
  * as its plain shape. Words stay elements. Nothing here can be told from the elements at that size.
  */
 
+import { isPage, pageFoot } from "@squurl/api/page-card";
 import { arrowOf, controlOf } from "./arrow.ts";
 import { boxToScreen, intersects, type Size, type Viewport } from "./geometry.ts";
 import type { BoardDoc, BoardItem, BoardNode, Box, NodeID } from "./model.ts";
@@ -39,8 +40,11 @@ class Sheets {
     this.cell = cell;
   }
 
-  /** Keeps a copy of the part of a picture that shows, its corners rounded as on the board. */
-  add(key: string, img: HTMLImageElement, n: BoardNode): void {
+  /**
+   * Keeps a copy of the part of a picture that shows, its corners rounded as on the board. `foot`:
+   * how much of the thing's height is no picture; what shows above it is the picture's top.
+   */
+  add(key: string, img: HTMLImageElement, n: BoardNode, foot = 0): void {
     const across = Math.floor(SHEET / this.cell);
     if (!this.#sheet || this.#next === across * across) {
       const sheet = document.createElement("canvas");
@@ -54,18 +58,19 @@ class Sheets {
     const x = (this.#next % across) * this.cell + 1;
     const y = Math.floor(this.#next / across) * this.cell + 1;
     this.#next += 1;
-    const k = (this.cell - 2) / Math.max(n.w, n.h);
-    const [w, h] = [Math.max(1, Math.round(n.w * k)), Math.max(1, Math.round(n.h * k))];
+    const high = n.h - foot;
+    const k = (this.cell - 2) / Math.max(n.w, high);
+    const [w, h] = [Math.max(1, Math.round(n.w * k)), Math.max(1, Math.round(high * k))];
     const crop = n.item?.crop ?? { x: 0, y: 0, w: 1, h: 1 };
     const [iw, ih] = [img.naturalWidth * crop.w, img.naturalHeight * crop.h];
     // Cut evenly where the shapes differ, as object-fit: cover.
-    const fit = Math.min(iw / n.w, ih / n.h);
-    const [sw, sh] = [n.w * fit, n.h * fit];
+    const fit = Math.min(iw / n.w, ih / high);
+    const [sw, sh] = [n.w * fit, high * fit];
     const sx = img.naturalWidth * crop.x + (iw - sw) / 2;
-    const sy = img.naturalHeight * crop.y + (ih - sh) / 2;
+    const sy = foot > 0 ? 0 : img.naturalHeight * crop.y + (ih - sh) / 2;
     g.save();
     g.beginPath();
-    g.roundRect(x, y, w, h, 10 * k);
+    g.roundRect(x, y, w, h, foot > 0 ? [10 * k, 10 * k, 0, 0] : 10 * k);
     g.clip();
     g.imageSmoothingQuality = "high";
     g.drawImage(img, sx, sy, sw, sh, x, y, w, h);
@@ -172,11 +177,14 @@ export class FarLayer {
       pictures += 1;
       g.globalAlpha = item?.trashedAt === undefined ? 1 : 0.4;
       const slot = this.#slot(key);
-      if (slot) g.drawImage(slot.sheet, slot.x, slot.y, slot.w, slot.h, b.x, b.y, b.w, b.h);
-      else {
+      const foot = item && isPage(item) ? pageFoot(n) * v.zoom : 0;
+      if (foot > 0) this.#plain(g, b, inks.raised, 10 * v.zoom, inks.line);
+      if (slot) {
+        g.drawImage(slot.sheet, slot.x, slot.y, slot.w, slot.h, b.x, b.y, b.w, b.h - foot);
+      } else {
         const color = item?.color;
         const fill = color === undefined ? inks.fill : `#${color.toString(16).padStart(6, "0")}`;
-        this.#plain(g, b, fill, 10 * v.zoom, null);
+        this.#plain(g, { ...b, h: b.h - foot }, fill, 10 * v.zoom, null);
       }
       if (!this.#sheets?.slots.has(key)) wanted.push({ n, key });
       g.globalAlpha = 1;
@@ -222,7 +230,7 @@ export class FarLayer {
         .decode()
         .then(
           () => {
-            if (this.#sheets === sheets) sheets.add(key, img, n);
+            if (this.#sheets === sheets) sheets.add(key, img, n, isPage(item) ? pageFoot(n) : 0);
           },
           () => this.#failed.add(key),
         )

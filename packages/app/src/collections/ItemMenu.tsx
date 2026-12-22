@@ -45,6 +45,7 @@ export type ItemAction =
   | CollectionAction
   | { kind: "hide" }
   | { kind: "unhide" }
+  | { kind: "removePicture" }
   | { kind: "trash" };
 
 type Grid = RefObject<GridHandle<ItemID, Item> | null>;
@@ -300,6 +301,7 @@ export function ItemMenu(p: ItemMenuProps): ReactElement {
         return;
       case "hide":
       case "unhide":
+      case "removePicture":
       case "trash":
         p.onAction({ kind: id });
         return;

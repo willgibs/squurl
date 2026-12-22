@@ -57,10 +57,11 @@ import {
   useRef,
   useState,
 } from "react";
+import { usePart } from "../lazy.ts";
 import { ColorPopover } from "./ColorPopover.tsx";
-import { DatePicker } from "./DatePicker.tsx";
 import { batchChipTip } from "./messages.ts";
 import { marked, usePickList } from "./PickList.tsx";
+import { datePickerPart } from "./parts.ts";
 import {
   type ChipContext,
   chipIcon,
@@ -169,6 +170,7 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
   // The picker of chosen dates (round 13, w1), open in place of the list; `words` are the words
   // with the `added:` form it took out of them (Back puts them back), absent when a chip opened it.
   const [dates, setDates] = useState<{ span: DateSpan; words?: string } | null>(null);
+  const DatePicker = usePart(datePickerPart, dates !== null);
   // The color popover (round 14) in the same place; `words` as for the dates.
   const [colors, setColors] = useState<{ words?: string } | null>(null);
   // Round 15: folded, the search is a button until it is opened across the toolbar.
@@ -679,7 +681,7 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
           </Menu>
         ) : null}
       </SearchField>
-      {dates ? (
+      {dates && DatePicker ? (
         <DatePicker
           initial={dates.span}
           clock={p.clock}

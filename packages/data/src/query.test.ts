@@ -13,7 +13,7 @@ import {
   REFRESH_RETRY_MOST_MS,
   REFRESH_RETRY_MS,
   rowsOf,
-  type TextRow,
+  type ViewRow,
 } from "./query.ts";
 
 const signal = new AbortController().signal;
@@ -109,7 +109,7 @@ function setup(items: number, pageSize?: number) {
 
 /** A grid: lays out each page as it comes, then takes whole new row lists. */
 function grid(q: ItemQuery) {
-  let rows: readonly TextRow[] = [];
+  let rows: readonly ViewRow[] = [];
   let total = 0;
   let loading = false;
   let told = 0;
@@ -334,7 +334,7 @@ describe("how much text a note holds", () => {
       cursor = (await q.page(cursor ?? null, new AbortController().signal)).nextCursor;
     }
     expect(amounts()).toEqual([4, undefined, 1005]);
-    const told: (readonly TextRow[])[] = [];
+    const told: (readonly ViewRow[])[] = [];
     q.subscribe((rows) => told.push(rows));
     const first = outcomes[0];
     if (first?.status !== "added") throw new Error("not added");

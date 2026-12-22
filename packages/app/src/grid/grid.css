@@ -120,6 +120,36 @@
   }
 }
 
+/* A saved page: its picture from the top, over a foot that says what it is and whose. */
+.sq-grid-card[data-page] {
+  background:
+    linear-gradient(
+      var(--sq-card-color, var(--sq-card-placeholder-fallback)),
+      var(--sq-card-color, var(--sq-card-placeholder-fallback))
+    )
+    top / 100% calc(100% - var(--sq-card-foot-height)) no-repeat;
+}
+.sq-grid-card[data-page] > img {
+  height: calc(100% - var(--sq-card-foot-height));
+  object-position: 50% 0;
+}
+.sq-grid-card[data-page][data-away] {
+  background-size: 0;
+}
+.sq-grid-card[data-page][data-away] > :not(.sq-grid-foot) {
+  visibility: hidden;
+}
+/* What lies on the picture stays on it. */
+.sq-grid-card[data-page] > :is(.sq-card-source, .sq-grid-missing) {
+  bottom: calc(var(--sq-card-foot-height) + 10px);
+}
+.sq-grid-foot {
+  position: absolute;
+  inset: auto 0 0;
+  height: var(--sq-card-foot-height);
+  pointer-events: none;
+}
+
 /* A save whose file is missing (lane MF1, board R14-3): its thumbnail faded and gray over the
  * window, not over the placeholder color, and the missing glyph in a round glass mark at rest. */
 /* A missing file shown by its words (lane CD1) keeps the fill of every card without a picture. */

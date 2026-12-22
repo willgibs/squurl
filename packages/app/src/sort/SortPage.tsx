@@ -14,7 +14,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { cardWordsOf } from "../shell/cardWords.tsx";
+import { cardWordsOf, pageTile, pageWidthAt } from "../shell/cardWords.tsx";
 import type { MediaOf } from "../shell/media.ts";
 import { EmptyState, LoadingState } from "../shell/States.tsx";
 import { MORE_WIDTH, ROW_HEIGHT, rowsOf } from "./rows.ts";
@@ -189,7 +189,11 @@ function Passed({
     const plain = !src || words?.always === true || !(item.width > 0 && item.height > 0);
     // A very wide or very tall one is cropped, so it never takes the row.
     const ratio = plain ? 4 / 3 : Math.min(2.2, Math.max(0.6, item.width / item.height));
-    return { item, src, words, plain, w: Math.round(ROW_HEIGHT * ratio) };
+    const page = pageTile(plain ? undefined : item, ROW_HEIGHT);
+    const w = page.page
+      ? pageWidthAt(ROW_HEIGHT, item.width, item.height)
+      : Math.round(ROW_HEIGHT * ratio);
+    return { item, src, words, plain, page, w };
   });
   // One that is gone since is no more than the rest: `ids` says how many there are.
   const count = ids.length > ASKED ? ids.length : cards.length;
@@ -206,18 +210,20 @@ function Passed({
         <div key={i} className="sq-sort-row" style={{ height: ROW_HEIGHT }}>
           {cards
             .slice(starts[i], (starts[i] ?? 0) + widths.length)
-            .map(({ item, src, words, plain, w }) => (
+            .map(({ item, src, words, plain, page, w }) => (
               <div
                 key={item.id}
-                className="sq-sort-card"
+                className="sq-sort-card sq-page-tile"
                 data-plain={plain || undefined}
-                style={{ width: w }}
+                {...page.at}
+                style={{ ...page.style, width: w }}
               >
                 {plain ? (
                   <div className="sq-grid-words">{words?.render(w, ROW_HEIGHT, false)}</div>
                 ) : (
                   <img src={src} alt="" draggable={false} />
                 )}
+                {page.foot}
               </div>
             ))}
           {i === rows.length - 1 && more > 0 ? (

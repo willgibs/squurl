@@ -157,11 +157,6 @@ export function probeLinkPicture(
   return { mime, width, height };
 }
 
-/** Whether an item is a link that carries a picture of its page. One without is 0 by 0. */
-export function isPage(row: { kind: ItemKind; width: number; height: number }): boolean {
-  return (row.kind === "url" || row.kind === "post") && row.width > 0 && row.height > 0;
-}
-
 function ascii(bytes: Uint8Array, from: number, to: number): string {
   return String.fromCharCode(...bytes.subarray(from, Math.min(to, bytes.length)));
 }

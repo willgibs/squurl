@@ -2,16 +2,11 @@
 // the view are read, a few at a time from the top, and one is read again only when a change
 // touches it: its own count or cover, or an item standing on it. So an import costs the shelves it
 // fills and no others, and a page of hundreds of collections costs a screenful of reads.
-import type {
-  Collection,
-  CollectionID,
-  Item,
-  ItemID,
-  ItemSort,
-  LayoutRow,
-} from "@squurl/api/types";
+import { isPage } from "@squurl/api/page-card";
+import type { Collection, CollectionID, Item, ItemID, ItemSort } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
 import type { ItemChange } from "./library.ts";
+import { rowsOf, type ViewRow } from "./query.ts";
 import { type Clock, systemClock } from "./reading.ts";
 
 /** The most items on a shelf; the rest are inside the collection. */
@@ -26,7 +21,7 @@ const RETRY_MOST_MS = 30_000;
 
 export interface Shelf {
   /** The chosen cover first, then the collection's own order. */
-  readonly rows: readonly LayoutRow[];
+  readonly rows: readonly ViewRow[];
   /** Items in the collection's page, beyond `rows` too. */
   readonly total: number;
 }
@@ -157,7 +152,8 @@ export class ShelfStore {
         sort: this.order,
         limit: SHELF_ITEMS,
       });
-      const rows = c.coverItemId ? await this.coverFirst(c, res.rows) : res.rows;
+      const all = rowsOf(res);
+      const rows = c.coverItemId ? await this.coverFirst(c, all) : all;
       this.waits.set(c.id, { until: this.clock.now() + AGAIN_MS, failures: 0 });
       if (this.byId.has(c.id)) {
         this.entries.set(c.id, {
@@ -180,10 +176,10 @@ export class ShelfStore {
   }
 
   /** The chosen cover leads its shelf, also when it stands further in than a shelf goes. */
-  private async coverFirst(c: Collection, rows: readonly LayoutRow[]): Promise<LayoutRow[]> {
+  private async coverFirst(c: Collection, rows: readonly ViewRow[]): Promise<ViewRow[]> {
     const cover = c.coverItemId;
     const at = rows.findIndex((r) => r[0] === cover);
-    if (at >= 0) return [rows[at] as LayoutRow, ...rows.slice(0, at), ...rows.slice(at + 1)];
+    if (at >= 0) return [rows[at] as ViewRow, ...rows.slice(0, at), ...rows.slice(at + 1)];
     if (!cover || rows.length < SHELF_ITEMS) return [...rows];
     const item = (await this.client.call("items.get", { ids: [cover] })).items[0];
     return item && standsIn(item, c.id) ? [rowOf(item), ...rows] : [...rows];
@@ -199,4 +195,7 @@ export class ShelfStore {
 
 const standsIn = (item: Item, id: CollectionID): boolean =>
   !item.trashedAt && !item.hiddenAt && item.collectionIds.includes(id);
-const rowOf = (item: Item): LayoutRow => [item.id, item.width, item.height, item.color ?? null];
+const rowOf = (item: Item): ViewRow => {
+  const row = [item.id, item.width, item.height, item.color ?? null] as const;
+  return isPage(item) ? [...row, 0, true] : row;
+};

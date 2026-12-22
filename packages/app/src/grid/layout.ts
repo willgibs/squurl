@@ -16,6 +16,8 @@ export type LayoutRow<Id> = readonly [
   color: GridColor,
   /** How much text it holds, for a card of nothing but text (`PlainRule.text`). */
   text?: number,
+  /** A saved page: its picture stands over a foot (`PlainRule.page`). */
+  page?: boolean,
 ];
 
 export interface Rect {
@@ -125,6 +127,44 @@ export interface PlainRule<Id> {
    */
   readonly text?: ((amount: number, colWidth: number) => number) | undefined;
   readonly of?: ((id: Id) => boolean) | undefined;
+  /** How a saved page stands in a column, from its picture's size. */
+  readonly page?: PageRule | undefined;
+}
+
+/** A page's card in a column `w` px wide: the picture's height over the foot's. */
+export interface PageRule {
+  readonly foot: number;
+  picture(w: number, width: number, height: number): number;
+}
+
+/** The foot of a row's card in px, 0 for a card without one. */
+export function footOf<Id>(rule: PlainRule<Id> | null | undefined, row: LayoutRow<Id>): number {
+  return rule?.page && row[5] && !isPlainRow(rule, row) ? rule.page.foot : 0;
+}
+
+/** Where a whole picture lies, and how much of it something cuts away there. */
+export interface PictureRect extends Rect {
+  /** Fractions of the picture: at its left and at its right each, and at its bottom. */
+  cut?: { x: number; y: number };
+}
+
+/** The whole picture of a page's card, which shows its top over the foot. */
+export function pictureOnPage(
+  card: Rect,
+  foot: number,
+  width: number,
+  height: number,
+): PictureRect {
+  const shown = card.h - foot;
+  if (!(width > 0 && height > 0 && shown > 0)) return card;
+  const k = Math.max(card.w / width, shown / height);
+  const [w, h] = [width * k, height * k];
+  const cut = { x: (w - card.w) / 2 / w, y: (h - shown) / h };
+  // Less than a pixel is the card's own rounding.
+  const some = w - card.w > 1 || h - shown > 1;
+  return some
+    ? { x: card.x - (w - card.w) / 2, y: card.y, w, h, cut }
+    : { x: card.x, y: card.y, w: card.w, h: shown };
 }
 
 /** The row is laid out plain under the rule. */
@@ -181,7 +221,9 @@ export function appendRows<Id>(
     const h =
       plain && isPlainRow(plain, row)
         ? plainRowHeight(plain, row, w)
-        : cardHeight(w, row[1], row[2]);
+        : plain?.page && row[5]
+          ? plain.page.picture(w, row[1], row[2]) + plain.page.foot
+          : cardHeight(w, row[1], row[2]);
     const idx = l.count++;
     const r = idx * 4;
     rects[r] = colX[c] as number;

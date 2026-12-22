@@ -9,17 +9,17 @@ import {
   type BoardNode,
   type Box,
   boxOf,
-  hasPicture,
+  canCrop,
   type NodeID,
   type Point,
 } from "./model.ts";
 import { type BoardNodePatch, type BoardOp, MIN_SIDE } from "./ops.ts";
 import { div, type Gesture, type Stage } from "./stage.ts";
 
-/** Where the whole picture of a thing lies. Null for one without a picture. */
+/** Where the whole picture of a thing lies. Null for one that cannot be cropped. */
 export function pictureUnder(doc: BoardDoc, n: BoardNode): Box | null {
   const item = doc.itemOf(n);
-  return hasPicture(item) ? wholePicture(n, n.item?.crop, item.width / item.height) : null;
+  return canCrop(item) ? wholePicture(n, n.item?.crop, item.width / item.height) : null;
 }
 
 export class Cropping {
