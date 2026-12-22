@@ -585,6 +585,7 @@ public enum ShellSmoke {
 
             begin("a board on the real core")
             try await checkBoards(host, check)
+            await checkBoardPicture(host, library, check)
 
             // MF1: a file removed from the library while the page runs. The core notices it and
             // says so; the card shows the mark without being opened or the page reloaded, and

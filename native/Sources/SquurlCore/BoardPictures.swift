@@ -220,6 +220,23 @@ extension Core {
     }
 }
 
+/// Why the app has no picture of a board to save or copy.
+public struct BoardPictureError: Error, Sendable {
+    public let error: API.ApiError
+}
+
+extension Core {
+    /// `boards.picture` for the app's own hands, which save it, copy it or let it be dragged out: the
+    /// same picture by the same rules, with the file it is in. The caller moves the file or removes it.
+    public func pictureForApp(_ params: API.BoardsPictureParams) async throws(BoardPictureError)
+        -> (drawn: DrawnBoard, file: URL)
+    {
+        do { return try await drawBoard(params, person: true) } catch {
+            throw BoardPictureError(error: apiError(error, command: "boards.picture"))
+        }
+    }
+}
+
 extension BoardHandlers {
     /// The path goes only to agent and cli sessions, programs on this Mac that read the file
     /// themselves, as in `items.media`; for anyone else there is nothing to keep it for.
