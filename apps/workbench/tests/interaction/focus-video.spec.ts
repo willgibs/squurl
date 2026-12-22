@@ -292,6 +292,90 @@ test("with reduced motion a video and a loop open paused", async ({ page }) => {
   await expect(page.locator(".sq-focus-loop").getByRole("button")).toHaveAccessibleName("Play");
 });
 
+/** Holds what the view plays until `late.go()`: a file slower to load than the controls' 2 s. */
+async function loadLate(page: Page): Promise<{ go(): Promise<void> }> {
+  await page.addInitScript(() => {
+    const waiting: (() => void)[] = [];
+    let open = false;
+    const held = (then: () => void) => (open ? then() : void waiting.push(then));
+    Object.assign(window, {
+      letLoad: () => {
+        open = true;
+        for (const then of waiting.splice(0)) then();
+      },
+    });
+    const src = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, "src");
+    Object.defineProperty(HTMLMediaElement.prototype, "src", {
+      ...src,
+      set(this: HTMLMediaElement, to: string) {
+        if (this.matches(".sq-focus-media")) held(() => src?.set?.call(this, to));
+        else src?.set?.call(this, to);
+      },
+    });
+    const { fetch } = window;
+    window.fetch = async (...asked) => {
+      // The story fetches its samples too, before the view is open.
+      if (document.querySelector(".sq-focus-media")) await new Promise<void>((r) => held(r));
+      return fetch(...asked);
+    };
+  });
+  return { go: () => page.evaluate(() => (window as unknown as { letLoad(): void }).letLoad()) };
+}
+
+for (const [what, story, capsuleOf] of [
+  ["video", "playground", ".sq-focus-video"],
+  ["loop", "loop-playground", ".sq-focus-loop"],
+] as const) {
+  test(`with reduced motion a ${what} that loads after the controls receded brings them back, and they stay`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const late = await loadLate(page);
+    await openStory(page, `app-focused-view-video--${story}`);
+    await expect(controls(page)).toHaveAttribute("data-idle", "true");
+    await late.go();
+    await expect(page.locator(".sq-focus-media[data-shown]")).toBeAttached();
+    await expect(controls(page)).not.toHaveAttribute("data-idle", "true");
+    await expect(page.locator(capsuleOf).getByRole("button", { name: "Play" })).toBeVisible();
+    // Guard: at rest they never recede; only its absence can be checked, past their 2 s.
+    await page.waitForTimeout(2600);
+    await expect(controls(page)).not.toHaveAttribute("data-idle", "true");
+  });
+}
+
+test("a video the browser will not start by itself brings the receded controls back", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    HTMLMediaElement.prototype.play = () =>
+      Promise.reject(new DOMException("asked by nobody", "NotAllowedError"));
+  });
+  const late = await loadLate(page);
+  await openStory(page, "app-focused-view-video--playground");
+  await expect(controls(page)).toHaveAttribute("data-idle", "true");
+  await late.go();
+  await expect(capsule(page).getByRole("button", { name: "Play" })).toBeVisible();
+  await expect(controls(page)).not.toHaveAttribute("data-idle", "true");
+});
+
+test("a video that loads late and plays starts without its controls", async ({ page }) => {
+  const late = await loadLate(page);
+  await openStory(page, "app-focused-view-video--playground");
+  await expect(controls(page)).toHaveAttribute("data-idle", "true");
+  await page.evaluate(() => {
+    const seen: string[] = [];
+    Object.assign(window, { seen });
+    const el = document.querySelector(".sq-focus-controls");
+    if (el)
+      new MutationObserver(() => seen.push(el.getAttribute("data-idle") ?? "awake")).observe(el, {
+        attributeFilter: ["data-idle"],
+      });
+  });
+  await late.go();
+  await expect.poll(() => time(page)).toBeGreaterThan(0.2);
+  expect(await page.evaluate(() => (window as unknown as { seen: string[] }).seen)).toEqual([]);
+});
+
 test("a menu opened by keyboard in the view keeps its keys; Escape closes it first", async ({
   page,
 }) => {

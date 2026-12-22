@@ -132,11 +132,18 @@ export function FocusPlayer(props: FocusPlayerProps): ReactElement | null {
         second: Math.floor(v.currentTime),
         length: Number.isFinite(v.duration) ? v.duration : 0,
       }));
+    // Opened and not playing: no "pause" says so, and the controls may have receded meanwhile.
+    const atRest = () => {
+      if (gone) return;
+      sync();
+      latest.current.wake();
+    };
     const onData = () => {
       void show().then(() => {
         if (gone) return;
         // A video opens playing with sound off, unless motion is reduced.
-        if (!reducedMotion()) v.play().catch(() => sync());
+        if (reducedMotion()) atRest();
+        else v.play().catch(atRest);
       });
     };
     const onPause = () => {
@@ -212,7 +219,9 @@ export function FocusPlayer(props: FocusPlayerProps): ReactElement | null {
     void loop.open(props.src, props.mime).then((ok) => {
       if (!ok) return setFailed(true);
       void show().then(() => {
-        if (!reducedMotion()) loop.play();
+        if (gif.current !== loop) return;
+        if (reducedMotion()) latest.current.wake();
+        else loop.play();
       });
     });
     return () => {
