@@ -50,7 +50,7 @@ import WebKit
     /// Waits until the page is at its stage; the view takes the page's size before it is painted.
     private func atWork(_ painter: BoardPainter, _ stage: Stage) async throws -> Easel {
         while painter.easel?.isBusy != true
-            || (stage == .painted && painter.easel?.webView.frame.width != 1538)
+            || (stage == .painted && (painter.easel?.webView.frame.width ?? 0) < 1538)
         { try await Task.sleep(for: .milliseconds(5)) }
         try await Task.sleep(for: .milliseconds(100))
         return try #require(painter.easel)
