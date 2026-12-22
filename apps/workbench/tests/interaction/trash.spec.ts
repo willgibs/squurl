@@ -230,7 +230,7 @@ test("a refusal leaves every card in place and says why", async ({ page }) => {
   await dialog.getByRole("button", { name: "Delete Forever", exact: true }).click();
   await expect(
     page.locator(".sq-toast", {
-      hasText: "Could not change 3 items: items.deleteForever needs the destroy scope",
+      hasText: "Could not delete 3 items: items.deleteForever needs the destroy scope",
     }),
   ).toBeVisible();
   expect((await grid(page)).rows).toEqual(before.rows);
@@ -365,11 +365,32 @@ test("a refused Empty Trash leaves every card in place and says why", async ({ p
   await dialog.getByRole("button", { name: "Empty Trash", exact: true }).click();
   await expect(
     page.locator(".sq-toast", {
-      hasText: "Could not change 13 items: items.emptyTrash needs the destroy scope",
+      hasText: "Could not empty the Trash: items.emptyTrash needs the destroy scope",
     }),
   ).toBeVisible();
   expect((await grid(page)).rows).toEqual(before.rows);
   await expect(page.locator(".sq-shell-view-line")).toContainText("deleted after 30 days");
+});
+
+test("a deletion that stops halfway says what is left, and shows it", async ({ page }) => {
+  await open(page, "open");
+  const before = await grid(page);
+  const stop = (command: string, gone: string[]) =>
+    page.evaluate(
+      ([c, ids]) => {
+        const m = window.__trashMock;
+        if (m) m.fail = { command: c, message: `${c} failed inside the core`, gone: ids as never };
+      },
+      [command, gone] as const,
+    );
+  await stop("items.emptyTrash", before.rows.slice(0, 10));
+  const dialog = await askEmpty(page);
+  await dialog.getByRole("button", { name: "Empty Trash", exact: true }).click();
+  const toast = (hasText: string) => page.locator(".sq-toast", { hasText });
+  await expect(
+    toast("Not everything could be deleted: 3 items are still in the Trash."),
+  ).toBeVisible();
+  await expect.poll(async () => (await grid(page)).rows).toEqual(before.rows.slice(10));
 });
 
 test("a held Return on either question's action sends one command", async ({ page }) => {
@@ -481,7 +502,7 @@ test("a failure says why on one line, whatever the core's message holds", async 
   }, hostile);
   const dialog = await askDelete(page);
   await dialog.getByRole("button", { name: "Delete Forever", exact: true }).click();
-  const lead = "Could not change 3 items: ";
+  const lead = "Could not delete 3 items: ";
   const title = page.locator(".sq-toast .sq-toast-title", { hasText: lead.trim() });
   await expect(title).toBeVisible();
   const read = await title.evaluate((el, start) => {

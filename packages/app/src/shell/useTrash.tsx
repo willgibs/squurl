@@ -6,7 +6,7 @@ import { deleteForever, emptyTrash, type ItemQuery, PartialChangeError } from "@
 import { type ReactElement, type RefObject, useCallback, useRef, useState } from "react";
 import type { GridHandle } from "../grid/index.ts";
 import { itemName } from "./labels.ts";
-import { deletedForever, errorText, plural } from "./messages.ts";
+import { deletedForever, errorText, notAllDeleted, plural } from "./messages.ts";
 import { type TrashAsk, TrashQuestion } from "./Trash.tsx";
 import type { GridSelection } from "./useSelection.ts";
 import type { Toast } from "./useUndoLog.ts";
@@ -40,7 +40,6 @@ export function useTrash(o: {
     if (items && ids.length > 0) items.commit(items.removeOptimistic(ids));
   };
   const answer = async (a: TrashAsk) => {
-    const n = a.kind === "empty" ? a.count : a.ids.length;
     try {
       if (a.kind === "empty") {
         const deleted = await emptyTrash(client);
@@ -55,11 +54,21 @@ export function useTrash(o: {
         toast(deletedForever(r.deleted));
       }
     } catch (e) {
-      if (e instanceof PartialChangeError) {
-        leave(e.doneIds);
-        const rest = plural(e.requested - e.doneIds.length, "item");
-        toast(`${deletedForever(e.done.changed)}. ${rest} could not be changed: ${errorText(e)}`);
-      } else toast(`Could not change ${plural(n, "item")}: ${errorText(e)}`);
+      if (e instanceof PartialChangeError) leave(e.doneIds);
+      // The core deletes in parts, so some may be gone, whichever command failed.
+      const left = await client.call("library.info", {}).then(
+        (info) => info.trashCount,
+        () => null,
+      );
+      if (left === count) {
+        const what =
+          a.kind === "empty" ? "empty the Trash" : `delete ${plural(a.ids.length, "item")}`;
+        toast(`Could not ${what}: ${errorText(e)}`);
+      } else if (left === null) {
+        toast(`Not everything could be deleted: ${errorText(e)}`);
+      } else if (a.kind === "empty") {
+        toast(notAllDeleted({ items: left, boards: boards.length }));
+      } else toast(notAllDeleted());
     }
   };
 

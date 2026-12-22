@@ -231,6 +231,21 @@ export function deletedForever(items: number, boards = 0): string {
   return `Deleted ${both}${plural(boards, "board")} forever`;
 }
 
+/**
+ * The toast after a deletion forever that stopped before its end. A large one goes in parts, so
+ * some of it is gone: what the Trash still holds is said, or only that there is a rest.
+ */
+export function notAllDeleted(left?: { items: number; boards: number }): string {
+  const what = "Not everything could be deleted";
+  if (!left || left.items + left.boards === 0) return `${what}: the rest is still in the Trash`;
+  const all = [
+    ...(left.items > 0 ? [plural(left.items, "item")] : []),
+    ...(left.boards > 0 ? [plural(left.boards, "board")] : []),
+  ];
+  const verb = left.items + left.boards === 1 ? "is" : "are";
+  return `${what}: ${all.join(" and ")} ${verb} still in the Trash`;
+}
+
 // ------------------------------------------------- an agent at work (round 12, board 1, option A)
 
 /** What an app's command is doing, said in the agent capsule ("Claude Desktop is tagging"). */
