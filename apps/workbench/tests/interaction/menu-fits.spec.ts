@@ -165,8 +165,7 @@ test("a collection's menu is whole from the middle and the bottom of the smalles
   for (const y of [250, 470]) {
     const x = await page.evaluate((y) => {
       for (let x = 260; x < innerWidth - 4; x += 8) {
-        if (document.elementFromPoint(x, y)?.closest(".sq-collection-link, .sq-collection-meta"))
-          return x;
+        if (document.elementFromPoint(x, y)?.closest(".sq-collection")) return x;
       }
       throw new Error("no collection there");
     }, y);

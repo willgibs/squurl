@@ -1,188 +1,280 @@
 /*
- * The Collections mode (board "C1 · Collections"). Sizes come from the board; colours, radii,
- * shadows and motion from the tokens. Anything the board does not draw is marked DERIVED.
+ * The Collections page: shelves of whole pictures. Where each shelf and picture stands comes from
+ * shelfLayout.ts; what is here is how they look. Colors, radii, shadows and motion are the tokens.
  */
 
 .sq-collections {
   position: absolute;
   inset: 0;
-  overflow: auto;
-  box-sizing: border-box;
-  /* The board's main area starts 72 px down and runs to the window's 16 px gutter. */
-  padding: 72px var(--sq-grid-gutter) var(--sq-space-6);
-  display: flex;
-  flex-direction: column;
-  gap: var(--sq-space-4);
+  overflow: hidden auto;
+  color: var(--sq-text-primary);
 }
-
-.sq-collections-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  height: 24px;
-  padding: 0 2px;
+.sq-collections-none .sq-shell-state-text {
+  text-wrap: balance;
 }
-.sq-collections-total {
-  font: var(--sq-type-ui);
-  font-variant-numeric: var(--sq-numeric);
-  color: var(--sq-text-secondary);
-}
-.sq-collections-sort {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  height: 24px;
-  padding: 0 4px;
-  margin-right: -4px;
-  border-radius: var(--sq-radius-key);
-  font: var(--sq-type-ui);
-  font-weight: var(--sq-weight-medium);
-  color: var(--sq-segment-label);
-}
-.sq-collections-sort .sq-icon {
-  stroke-width: 2px;
-}
-.sq-collections-sort:focus-visible {
-  outline: none;
-  box-shadow: var(--sq-focus-ring);
-}
-
-/* Four columns at the 1440 px window, as on the board; fewer as the window narrows. */
-.sq-collections-grid {
+.sq-collections-list {
+  position: relative;
+  /* The room under the last shelf's pictures is not more page. */
+  overflow: clip;
   margin: 0;
   padding: 0;
   list-style: none;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(244px, 1fr));
-  gap: var(--sq-space-6) var(--sq-space-4);
 }
 
 .sq-collection {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  min-width: 0;
+  position: absolute;
+  inset: 0 0 auto;
 }
-
-.sq-collection-link {
-  position: relative;
-  display: block;
-  border-radius: var(--sq-radius-cover);
-  outline: none;
-  color: inherit;
-  text-decoration: none;
-  -webkit-user-drag: none;
-  user-select: none;
-  touch-action: none;
+.sq-collections-list[data-moving] {
+  cursor: grabbing;
 }
-
-/* The cover: one tall tile and two short ones, 2 px apart, on the ground. */
-.sq-collection-cover {
-  display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-  grid-template-rows: repeat(2, minmax(0, 1fr));
-  gap: 2px;
-  height: 208px;
-  border-radius: var(--sq-radius-cover);
-  overflow: hidden;
-  background: var(--sq-ground);
-  box-shadow: var(--sq-card-shadow);
-  transition:
-    translate var(--sq-dur-hover-out) var(--sq-ease-standard),
-    box-shadow var(--sq-dur-hover-out) var(--sq-ease-standard);
-}
-.sq-collection-tile {
-  position: relative;
-  min-width: 0;
-  min-height: 0;
-}
-/* A save whose colour is not known yet: the grid's placeholder fill. Empty tiles stay ground. */
-.sq-collection-tile[data-filled] {
-  background-color: var(--sq-fill-control);
-}
-.sq-collection-tile:first-child {
-  grid-row: span 2;
-}
-.sq-collection-tile > img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-/* DERIVED: the board draws no hover; a cover lifts like a saved item's card (recipes §4). */
-.sq-collection-link:hover .sq-collection-cover,
-.sq-collection[data-dragging] .sq-collection-cover {
-  translate: 0 var(--sq-lift-hover);
-  box-shadow: var(--sq-card-shadow-hover);
-  transition-duration: var(--sq-dur-hover-in);
-}
-/* Keyboard focus: the card's ring geometry, 2 px clear of the cover (recipes §4, §11). */
-.sq-collection-link::after {
+/* A shelf lifted by the pointer, or lit under a drop, stands on a plate of the page's own ground,
+   so its name reads over whatever is behind it. The plate runs off the edge as the shelf does. */
+.sq-collection:is([data-dragging], [data-drop-target])::before {
   content: "";
   position: absolute;
-  inset: var(--sq-selection-ring-offset);
-  border-radius: calc(var(--sq-radius-cover) + 4px);
-  box-shadow: var(--sq-focus-ring);
-  opacity: 0;
-  pointer-events: none;
+  inset: -12px -20px -12px 6px;
+  border-radius: var(--sq-radius-group);
+  background: var(--sq-ground);
+  box-shadow: var(--sq-card-shadow-hover);
 }
-.sq-collection-link:focus-visible::after {
-  opacity: 1;
+.sq-collection[data-dragging] {
+  z-index: 2;
 }
 
-.sq-collection-meta {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--sq-space-2);
-  height: 16px;
-  padding: 0 2px;
-  font: var(--sq-type-ui);
-  cursor: default;
-}
-.sq-collection-name {
+/* The name's line: 20 px, then 10 to the pictures. */
+.sq-collection-head {
+  position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
-  gap: 6px;
-  min-width: 0;
-  font-weight: var(--sq-weight-semibold);
-  color: var(--sq-text-primary);
+  gap: var(--sq-space-2);
+  height: 20px;
+  margin-bottom: 10px;
+  padding: 0 14px 0 18px;
 }
-.sq-collection-title {
+.sq-collection-link {
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  gap: var(--sq-space-2);
   min-width: 0;
+  color: inherit;
+  font: var(--sq-type-card-title);
+  letter-spacing: -0.1px;
+  text-decoration: none;
+  white-space: nowrap;
+  outline: none;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+/* Keyboard focus, drawn round the name: the shelf itself runs past the window's edge. */
+.sq-collection-link::before {
+  content: "";
+  position: absolute;
+  inset: -4px -8px;
+  border-radius: var(--sq-radius-row);
+}
+.sq-collection-link:focus-visible::before {
+  box-shadow: var(--sq-focus-ring);
+}
+.sq-collection-title,
+.sq-collection-parent {
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
 }
-/* DERIVED: a chosen colour shows as the dot the board draws on a colour smart collection. */
+.sq-collection-parent {
+  flex: 0 10 auto;
+  min-width: 48px;
+  font-weight: var(--sq-weight-regular);
+  color: var(--sq-text-secondary);
+}
+.sq-collection-slash {
+  margin: 0 -4px;
+  font-weight: var(--sq-weight-regular);
+  color: var(--sq-text-secondary);
+}
+.sq-collection-count {
+  flex: none;
+  font: var(--sq-type-ui);
+  font-variant-numeric: var(--sq-numeric);
+  letter-spacing: 0;
+  color: var(--sq-text-secondary);
+}
+/* A collection's color, when it has one. */
 .sq-collection-dot {
   flex: none;
+  align-self: center;
   width: 10px;
   height: 10px;
   border-radius: 5px;
   box-shadow: inset 0 0 0 0.5px var(--sq-line-divider);
 }
-.sq-collection-count {
+.sq-collection-link > .sq-icon {
   flex: none;
+  align-self: center;
+  margin-left: -4px;
+}
+.sq-collection-link > .sq-shell-rail-dot {
+  align-self: center;
+  margin-left: 0;
+}
+
+.sq-collection-actions {
+  flex: none;
+  margin: -4px 0 -4px auto;
+  background: var(--sq-fill-control);
+}
+
+/* The strip scrolls sideways alone: what goes up and down is the page's. Its room above and
+   below keeps a lifted picture's shadow whole; the shelf after it lies over that room. */
+.sq-shelf {
+  position: relative;
+  display: flow-root;
+}
+.sq-shelf-strip {
+  margin: -12px 0 -56px;
+  padding: 12px 0 56px;
+  overflow: auto hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+.sq-shelf-strip::-webkit-scrollbar {
+  display: none;
+}
+.sq-shelf-line {
+  position: relative;
+}
+.sq-shelf-picture,
+.sq-shelf-more {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 100%;
+  box-sizing: border-box;
+  border-radius: var(--sq-radius-card);
+  user-select: none;
+}
+.sq-shelf-picture {
+  background-color: var(--sq-fill-control);
+  box-shadow: var(--sq-card-shadow);
+  transition:
+    translate var(--sq-dur-hover-out) var(--sq-ease-standard),
+    box-shadow var(--sq-dur-hover-out) var(--sq-ease-standard);
+}
+.sq-shelf-picture:hover {
+  z-index: 1;
+  translate: 0 var(--sq-lift-hover);
+  box-shadow: var(--sq-card-shadow-hover);
+  transition-duration: var(--sq-dur-hover-in);
+}
+.sq-shelf-picture[data-words] {
+  background-color: var(--sq-plain-card-fill);
+  box-shadow: var(--sq-plain-card-edge);
+}
+.sq-shelf-picture[data-words]:hover {
+  box-shadow: var(--sq-card-shadow-hover);
+}
+/* As in the grid: the item's color, then its picture. */
+.sq-shelf-picture > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity var(--sq-dur-image-fade) ease-out;
+}
+/* Past the narrowest a shelf shows, a picture shows its top. */
+.sq-shelf-picture > img[data-loaded] {
+  opacity: 1;
+}
+.sq-shelf-words {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 10px;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+}
+/* A long collection's shelf ends in how many more there are. */
+.sq-shelf-more {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--sq-fill-control);
+  font: var(--sq-type-ui);
   font-variant-numeric: var(--sq-numeric);
   color: var(--sq-text-secondary);
 }
+.sq-shelf-more:hover {
+  background: var(--sq-fill-current);
+  color: var(--sq-text-primary);
+}
+.sq-shelf-empty {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  margin-left: 16px;
+  padding: 0 12px;
+  overflow: hidden;
+  border-radius: var(--sq-radius-card);
+  box-shadow: inset 0 0 0 0.5px var(--sq-line-outline);
+  font: var(--sq-type-caption);
+  text-align: center;
+  color: var(--sq-text-secondary);
+}
 
-/* DERIVED: rename in place, the inspector title's field (§6) at the name's size. */
+/* A mouse has no sideways scroll: a button at the edge the shelf runs past. */
+.sq-shelf-edge {
+  position: absolute;
+  top: calc(50% - 16px);
+  right: 20px;
+  z-index: 2;
+  display: flex;
+  padding: 2px;
+  border-radius: 16px;
+}
+.sq-shelf-edge[data-dir="-1"] {
+  right: auto;
+  left: 20px;
+}
+
+/* What a shelf offers shows under the pointer and with the keyboard on it, never at rest. */
+.sq-collection-link > .sq-icon,
+.sq-collection-actions,
+.sq-shelf-edge {
+  opacity: 0;
+  transition: opacity var(--sq-dur-hover-out) var(--sq-ease-standard);
+}
+.sq-collection:hover .sq-collection-link > .sq-icon,
+.sq-collection:hover .sq-shelf-edge,
+.sq-collection:is(:hover, :focus-within) .sq-collection-actions {
+  opacity: 1;
+  transition-duration: var(--sq-dur-hover-in);
+}
+.sq-collections-list[data-moving] :is(.sq-collection-actions, .sq-shelf-edge, .sq-icon) {
+  opacity: 0;
+}
+
+/* Rename in place, at the name's size and place. */
 .sq-collection-field {
   box-sizing: border-box;
-  width: calc(100% + 8px);
-  height: 22px;
-  margin: -3px -4px;
-  padding: 2px 6px;
+  width: 320px;
+  max-width: 100%;
+  height: 28px;
+  margin: -4px -8px;
+  padding: 0 8px;
   border: 0;
-  border-radius: var(--sq-radius-key);
+  border-radius: var(--sq-radius-row);
   background: var(--sq-fill-control);
   color: var(--sq-text-primary);
-  font: var(--sq-type-ui);
-  font-weight: var(--sq-weight-semibold);
+  font: var(--sq-type-card-title);
+  letter-spacing: -0.1px;
   outline: none;
   caret-color: var(--sq-accent);
   box-shadow: var(--sq-focus-ring);
@@ -192,34 +284,7 @@
   font-weight: var(--sq-weight-regular);
 }
 
-/* DERIVED: the card's actions chip (recipes §4) with one button, on hover or focus. */
-.sq-collection-actions {
-  position: absolute;
-  top: 10px;
-  right: 10px;
-  display: flex;
-  padding: 2px;
-  border-radius: 16px;
-  opacity: 0;
-  pointer-events: none;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-  transition: opacity var(--sq-dur-hover-out) var(--sq-ease-standard);
-}
-.sq-collection:hover .sq-collection-actions,
-.sq-collection:focus-within .sq-collection-actions {
-  opacity: 1;
-  pointer-events: auto;
-  -webkit-backdrop-filter: var(--sq-blur-chip);
-  backdrop-filter: var(--sq-blur-chip);
-  transition-duration: var(--sq-dur-hover-in);
-}
-.sq-collection[data-new] .sq-collection-actions,
-.sq-collection[data-dragging] .sq-collection-actions {
-  display: none;
-}
-
-/* DERIVED: the colour choice is the search-by-colour popover's swatch row (recipes §8). */
+/* The color choice: the search-by-color popover's swatch row (recipes §8). */
 .sq-collections-colors {
   width: auto;
   align-items: flex-start;
@@ -231,7 +296,7 @@
   max-width: 340px;
 }
 
-/* DERIVED: a saved item dragged over a collection in the rail: the current row's fill. */
+/* A saved item dragged over a collection in the rail: the current row's fill. */
 .sq-rail-row[data-drop-target] {
   background: var(--sq-fill-current);
   color: var(--sq-text-primary);

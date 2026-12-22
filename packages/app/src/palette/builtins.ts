@@ -161,7 +161,7 @@ export function shellCommands(a: ShellCommandActions): PaletteCommand[] {
         label: `Card Size: ${CARD_SIZE_LABELS[size]}`,
         keywords: ["cards", "grid", "zoom", "size"],
         icon: LayoutGrid,
-        available: inLibrary,
+        // The grid's cards and the Collections page's shelves.
         run: () => a.setSize(size),
         order: 80 + i,
       }),

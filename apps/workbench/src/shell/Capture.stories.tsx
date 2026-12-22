@@ -140,6 +140,20 @@ export const OverRow: Story = {
   },
 };
 
+/** Files over an empty collection: every empty one opens to a shelf's height to aim at. */
+export const OverEmptyCard: Story = {
+  args: {
+    initial: { mode: "collections" },
+    drive: async () => {
+      const bounds = (await card("Posters")).getBoundingClientRect();
+      dragOver(await card("Posters"), files(3), 120 / bounds.width, 0.6);
+      // The place opens, and the shelves below have made room.
+      await until(() => (document.querySelector(".sq-shelf-empty")?.clientHeight ?? 0) > 100);
+      await until(() => !document.getAnimations().some((a) => a.playState === "running"));
+    },
+  },
+};
+
 /** a3: three files over a collection's card on the Collections screen: it rises above the scrim. */
 export const OverCard: Story = {
   args: {

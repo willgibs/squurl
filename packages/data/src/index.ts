@@ -65,15 +65,12 @@ export {
 } from "./collectionPictures.ts";
 export {
   applyReorder,
-  COVER_TILES,
   type CollectionPatch,
   type CollectionResult,
-  type Covers,
   coreOrder,
   createCollection,
   deleteCollection,
   isSiblingsChanged,
-  loadCovers,
   moveCollection,
   type ReorderPlan,
   reorderCollections,
@@ -154,6 +151,7 @@ export {
   type RediscoverSnapshot,
 } from "./rediscover.ts";
 export { type RediscoverKept, readKept } from "./rediscoverKept.ts";
+export { SHELF_ITEMS, type Shelf, type ShelfEvents, ShelfStore } from "./shelves.ts";
 export {
   hasPicture,
   LIKE_FIRST,

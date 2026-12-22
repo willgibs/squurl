@@ -213,6 +213,58 @@ test("files on a collection's card on the Collections screen are filed", async (
   await expect.poll(() => countOf(page, "Interiors")).toBe(before + 3);
 });
 
+test("an empty collection is one low row, opens while files are over the page, and holds what is dropped", async ({
+  page,
+}) => {
+  // Posters' items leave it, so it is empty, with full shelves before and after it.
+  await page.evaluate(async () => {
+    const c = window.__captureMock?.client;
+    const posters = (await c?.call("collections.list", {}))?.collections.find(
+      (x) => x.name === "Posters",
+    );
+    if (!c || !posters) throw new Error("no Posters");
+    const { rows } = await c.call("items.query", { filter: { collectionIds: [posters.id] } });
+    const itemIds = rows.map((r) => r[0]);
+    if (itemIds.length > 0) await c.call("collections.removeItems", { id: posters.id, itemIds });
+  });
+  await page.getByRole("link", { name: "Collections", exact: true }).click();
+  const shelf = page.locator(".sq-collection[data-drop]", { hasText: "Posters" });
+  const place = shelf.locator(".sq-shelf-empty");
+  const height = () => place.evaluate((el) => (el as HTMLElement).clientHeight);
+  await expect(place).toHaveText("Drop pictures here");
+  await expect(shelf.getByRole("link")).toHaveAccessibleName("Posters, 0 items");
+  await expect.poll(height).toBe(36);
+  // Over another collection: the page is where something may drop, so the place is open already.
+  const over = { over: ".sq-collection[data-drop]", text: "Interiors", seeds: [71] };
+  await carry(page, { ...over, steps: ["dragenter", "dragover"] });
+  await expect.poll(height).toBeGreaterThanOrEqual(152);
+  await carry(page, { ...over, steps: ["dragleave"] });
+  await expect.poll(height).toBe(36);
+  // Dropped on it, it stays open until the pictures stand there.
+  await page.evaluate(() => {
+    const el = document.querySelector<HTMLElement>(".sq-shelf-empty");
+    const row = el?.closest("li");
+    if (!row) throw new Error("no row");
+    document.body.dataset.fell = "no";
+    let dropped = false;
+    window.addEventListener("drop", () => {
+      dropped = true;
+    });
+    const look = () => {
+      const now = row.querySelector<HTMLElement>(".sq-shelf-empty, .sq-shelf");
+      if (dropped && now && now.clientHeight < 100) document.body.dataset.fell = "yes";
+      if (!row.querySelector(".sq-shelf-picture")) requestAnimationFrame(look);
+    };
+    look();
+  });
+  const on = { over: ".sq-collection[data-drop]", text: "Posters", seeds: [81, 82] };
+  await carry(page, { ...on, steps: ["dragenter", "dragover"] });
+  await expect.poll(height).toBeGreaterThanOrEqual(152);
+  await carry(page, { ...on, steps: ["drop"] });
+  await expect(shelf.locator(".sq-shelf-picture")).toHaveCount(2);
+  await expect(page.locator("body")).toHaveAttribute("data-fell", "no");
+});
+
 test("the words by the pointer count files only: one link of three types has no number", async ({
   page,
 }) => {

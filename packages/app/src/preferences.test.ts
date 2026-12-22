@@ -33,6 +33,7 @@ describe("the table", () => {
       "rail.hidden",
       "focus.inspector",
       "library.order",
+      "collections.order",
       "notes.imageTextSeen",
       "search.recent",
       "search.recentColors",

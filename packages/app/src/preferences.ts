@@ -16,7 +16,13 @@ import {
 } from "react";
 import { APPEARANCES, type Appearance, type HostPreferences } from "./host.ts";
 import type { InspectorChoice } from "./shell/inspectorPlace.ts";
-import { CARD_SIZES, type CardSize, ORDERS } from "./shell/views.ts";
+import {
+  CARD_SIZES,
+  type CardSize,
+  COLLECTION_SORT_IDS,
+  type CollectionSort,
+  ORDERS,
+} from "./shell/views.ts";
 
 /**
  * What a stored value must be: the value as kept, or undefined when refused. Objects keep only
@@ -149,6 +155,8 @@ export const PREFERENCES = {
   ),
   /** The library's order, one choice for every view (the View menu): the contract's `ItemSort`. */
   order: entry<ItemSort>("library.order", oneOf(ORDERS), "newest"),
+  /** The order of the Collections page's shelves, one choice in its View menu. */
+  collectionOrder: entry<CollectionSort>("collections.order", oneOf(COLLECTION_SORT_IDS), "custom"),
   /** The line said once over a picture's text (round 12, board 2): true once it was closed. */
   imageTextSeen: entry<boolean>("notes.imageTextSeen", bool, false),
   /**

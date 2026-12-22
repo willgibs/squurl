@@ -1,12 +1,12 @@
 // The Collections mode in the app shell, on the in-browser mock core: the board's states, the
 // pieces the board does not draw (each its own story, so it can be judged from a screenshot),
 // and a playground for the interaction tests.
-import type { CollectionID, HexColor, Item } from "@squurl/api/types";
+import type { CollectionID, HexColor, Item, ItemID } from "@squurl/api/types";
 import { App, type HostServices, type InitialState } from "@squurl/app";
 import "@squurl/app/styles.css";
 import { type CoreClient, createCoreClient, inProcessTransport } from "@squurl/core-client";
 import { MockLibrary } from "@squurl/core-mock";
-import { LIMITS } from "@squurl/data";
+import { LIMITS, SHELF_ITEMS } from "@squurl/data";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type ReactElement, useEffect, useState } from "react";
 import { storyMediaUrl, withFakeHost } from "../shell/fakeHost.ts";
@@ -19,11 +19,11 @@ declare global {
       library: MockLibrary;
       agent: CoreClient;
       client: CoreClient;
-      /** Calls the page made, by command; `coverQueries` counts cover loads. */
+      /** Calls the page made, by command; `shelfReads` counts the shelves read. */
       calls(command: string): number;
       /** The first argument of the page's last call of a command (undefined before one). */
       lastArgs(command: string): unknown;
-      coverQueries(): number;
+      shelfReads(): number;
       /** An agent asks to pair: the pairing panel comes up over the window. */
       ask(name: string): void;
       /**
@@ -104,7 +104,7 @@ function CollectionsStory({
     let adds = 0;
     const counts = new Map<string, number>();
     const last = new Map<string, unknown>();
-    let coverQueries = 0;
+    let shelfReads = 0;
     let held: Promise<unknown> | null = null;
     const client: CoreClient = {
       subscribe: real.subscribe,
@@ -114,8 +114,9 @@ function CollectionsStory({
         last.set(command, args[0]);
         if (held && command === "collections.list") return held;
         const q = args[0] as { filter?: { collectionIds?: string[] }; limit?: number } | undefined;
-        // Covers ask for three items (COVER_TILES); the sidebar's marks ask for four.
-        if (command === "items.query" && q?.filter?.collectionIds && q.limit === 3) coverQueries++;
+        // A shelf asks for its first items; what draws the sidebar's marks asks for a few.
+        if (command === "items.query" && q?.filter?.collectionIds && q.limit === SHELF_ITEMS)
+          shelfReads++;
         if (core === "loading" && command === "collections.list") return new Promise(() => {});
         if (failAdd && command === "collections.addItems" && ++adds === failAdd.call) {
           return Promise.reject(Object.assign(new Error("The library is busy"), { code: "BUSY" }));
@@ -130,7 +131,7 @@ function CollectionsStory({
       client: real,
       calls: (c) => counts.get(c) ?? 0,
       lastArgs: (c) => last.get(c),
-      coverQueries: () => coverQueries,
+      shelfReads: () => shelfReads,
       holdList: async () => {
         held = (real.call as (c: string) => Promise<unknown>)("collections.list");
         await held;
@@ -218,6 +219,83 @@ type Story = StoryObj<typeof CollectionsStory>;
 
 /** The Collections mode: covers, names and counts, in the person's own order. */
 export const Board: Story = { args: { prepare: withColors } };
+
+/** Everything a shelf can hold besides a dozen pictures. */
+const oddShelves: Prepare = async (client) => {
+  const { collections } = await client.call("collections.list");
+  for (const c of collections.filter((x) => !x.parentId))
+    await client.call("collections.delete", { id: c.id });
+  const ids = async (kinds?: Item["kind"][]) =>
+    (await client.call("items.query", kinds ? { filter: { kinds } } : {})).rows.map((r) => r[0]);
+  const make = async (name: string, itemIds: ItemID[], parentId?: CollectionID) => {
+    const { collection } = await client.call("collections.create", {
+      name,
+      ...(parentId ? { parentId } : {}),
+    });
+    for (let i = 0; i < itemIds.length; i += 500)
+      await client.call("collections.addItems", {
+        id: collection.id,
+        itemIds: itemIds.slice(i, i + 500),
+      });
+    return collection.id;
+  };
+  const pictures = await ids(["image", "gif"]);
+  await make("One picture", pictures.slice(0, 1));
+  await make("Reading for later", (await ids(["note", "url", "file"])).slice(0, 9));
+  const long = await make(
+    "Everything pinned up for the spring poster: woodblock reds, split fountains, hand lettering, and the printer’s own notes on paper, ink and the order the colors go down in",
+    pictures.slice(1, 8),
+  );
+  await make("Paper samples from the second printer", pictures.slice(3, 7), long);
+  await make("Album covers", []);
+  await make("Everything", await ids());
+  return undefined;
+};
+/** One picture; words alone; a very long name with one inside it; then, below, none and all. */
+export const OddShelves: Story = { args: { items: 400, prepare: oddShelves } };
+/** The same page scrolled to its end: nothing in one, and more in the last than a shelf holds. */
+export const OddShelvesEnd: Story = {
+  args: {
+    items: 400,
+    prepare: oddShelves,
+    drive: async () => {
+      const page = await until(() => document.querySelector<HTMLElement>(".sq-collections"));
+      page.scrollTop = page.scrollHeight;
+      await until(() => document.querySelector(".sq-shelf-empty"));
+      const last = await until(
+        () => [...document.querySelectorAll<HTMLElement>(".sq-shelf-strip")].at(-1) ?? null,
+      );
+      last.scrollLeft = last.scrollWidth;
+      await until(() => document.querySelector(".sq-shelf-more"));
+      await until(settled);
+    },
+  },
+};
+
+/** Three collections: the shelves stand taller, and fill what they can of the window. */
+export const Few: Story = {
+  args: {
+    prepare: async (client) => {
+      for (const name of ["Interiors", "Swiss", "Color studies"])
+        await client.call("collections.delete", { id: await byName(client, name) });
+      return undefined;
+    },
+  },
+};
+
+/** Every collection is empty: the first has a whole shelf, the others one low row. */
+export const AllEmpty: Story = {
+  args: {
+    prepare: async (client) => {
+      const { collections } = await client.call("collections.list");
+      for (const c of collections.filter((x) => !x.parentId))
+        await client.call("collections.delete", { id: c.id });
+      for (const name of ["Album covers", "Shop signs", "Paper"])
+        await client.call("collections.create", { name });
+      return undefined;
+    },
+  },
+};
 
 /** A library with no collections yet. */
 export const Empty: Story = {
@@ -526,6 +604,34 @@ export const Many: Story = {
         const name = `Many ${String(i).padStart(3, "0")}`;
         const { collection } = await client.call("collections.create", { name });
         await client.call("collections.addItems", { id: collection.id, itemIds });
+      }
+      return undefined;
+    },
+  },
+  tags: ["no-snap"],
+};
+
+/** For measuring: 50,000 items and 200 collections, the first of 5,000 items. */
+export const Large: Story = {
+  args: {
+    items: 50_000,
+    prepare: async (client) => {
+      const ids: ItemID[] = [];
+      let cursor: string | null = null;
+      do {
+        const page: { rows: readonly (readonly [ItemID, ...unknown[]])[]; cursor: string | null } =
+          await client.call("items.query", cursor ? { cursor } : { limit: 5000 });
+        ids.push(...page.rows.map((r) => r[0]));
+        cursor = page.cursor;
+      } while (cursor && ids.length < 20_000);
+      for (let i = 0; i < 200; i++) {
+        const { collection } = await client.call("collections.create", { name: `Shelf ${i + 1}` });
+        const most = i === 0 ? 5000 : 70;
+        for (let at = i * 70; at < i * 70 + most; at += 500)
+          await client.call("collections.addItems", {
+            id: collection.id,
+            itemIds: ids.slice(at, Math.min(at + 500, i * 70 + most)),
+          });
       }
       return undefined;
     },

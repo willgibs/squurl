@@ -101,6 +101,8 @@ features:
       - packages/data/src/collections.test.ts
       - apps/workbench/tests/interaction/collections.spec.ts
       - apps/workbench/tests/interaction/collections-review.spec.ts
+      - apps/workbench/tests/interaction/shelves.spec.ts
+      - apps/workbench/tests/interaction/collection-page.spec.ts
       - native/Tests/SquurlStoreTests/ReorderTests.swift
       - apps/workbench/tests/interaction/card-menu.spec.ts
       - apps/workbench/tests/interaction/rail-nested.spec.ts

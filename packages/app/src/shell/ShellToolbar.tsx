@@ -34,6 +34,7 @@ import {
   useState,
 } from "react";
 import { type AgentsAtWork, AgentsPopoverContent } from "./AgentsPopover.tsx";
+import { type CollectionsViewChoices, CollectionsViewMenu } from "./CollectionsViewMenu.tsx";
 import { KIND_ICONS } from "./kindIcons.ts";
 import { AGENTS_PAUSED, agentIsVerb, agentsConnected, agentsWorking } from "./messages.ts";
 import { SearchCapsule, type SearchConditions } from "./SearchCapsule.tsx";
@@ -83,8 +84,10 @@ export interface ShellToolbarProps {
   onAdd?: (() => void) | undefined;
   /** The one primary action of a mode that makes its own things (New Collection), in Add's place. */
   create?: { label: string; run(): void } | undefined;
-  /** Search and the View menu apply to the library only. */
+  /** Search, and the View menu's kinds and orders, apply to the library only. */
   libraryControls: boolean;
+  /** On the Collections page, what its own View menu chooses. */
+  collectionsView?: CollectionsViewChoices | undefined;
   /**
    * The tag the library is narrowed to (already cleaned for display), or null. It is shown as a
    * removable token in the search field, so the narrowing is never hidden.
@@ -283,6 +286,8 @@ export const ShellToolbar = memo(function ShellToolbar(p: ShellToolbarProps): Re
                   </MenuGroup>
                 </MenuContent>
               </Menu>
+            ) : p.collectionsView ? (
+              <CollectionsViewMenu {...p.collectionsView} size={p.size} onSize={p.onSize} />
             ) : null}
           </Shut>
           {p.create || p.onAdd ? (

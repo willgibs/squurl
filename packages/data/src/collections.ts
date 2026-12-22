@@ -7,11 +7,8 @@ import type {
   CollectionID,
   CollectionsUpdateParams,
   HexColor,
-  Item,
-  ItemID,
 } from "@squurl/api/types";
 import { type CoreClient, CoreError } from "@squurl/core-client";
-import { chunk, LIMITS } from "./limits.ts";
 
 export interface CollectionResult {
   collection: Collection;
@@ -190,45 +187,4 @@ export function moveCollection(
   const rest = list.filter((c) => c.id !== id);
   const at = Math.max(0, Math.min(rest.length, toIndex));
   return [...rest.slice(0, at), moving, ...rest.slice(at)];
-}
-
-/** Up to three items per collection for its cover: the chosen cover first, then the newest. */
-export type Covers = ReadonlyMap<CollectionID, readonly Item[]>;
-
-export const COVER_TILES = 3;
-
-export async function loadCovers(
-  client: CoreClient,
-  collections: readonly Collection[],
-): Promise<Map<CollectionID, Item[]>> {
-  const wanted = new Map<CollectionID, ItemID[]>();
-  await Promise.all(
-    collections.map(async (c) => {
-      const res = await client.call("items.query", {
-        filter: { collectionIds: [c.id] },
-        sort: "newest",
-        limit: COVER_TILES,
-      });
-      const list = res.rows.map((r) => r[0]);
-      const cover = c.coverItemId;
-      wanted.set(
-        c.id,
-        cover ? [cover, ...list.filter((id) => id !== cover)].slice(0, COVER_TILES) : list,
-      );
-    }),
-  );
-  const all = [...new Set([...wanted.values()].flat())];
-  const records = new Map<ItemID, Item>();
-  for (const part of chunk(all, LIMITS.getIds)) {
-    const res = await client.call("items.get", { ids: part });
-    for (const item of res.items) records.set(item.id, item);
-  }
-  const out = new Map<CollectionID, Item[]>();
-  for (const [id, list] of wanted) {
-    out.set(
-      id,
-      list.map((x) => records.get(x)).filter((x): x is Item => x !== undefined),
-    );
-  }
-  return out;
 }

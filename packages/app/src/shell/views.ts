@@ -26,6 +26,15 @@ export const CARD_SIZE_LABELS: Record<CardSize, string> = {
   large: "Large",
 };
 
+/** The orders of the Collections page's shelves. */
+export const COLLECTION_SORT_IDS = ["custom", "updated", "name"] as const;
+export type CollectionSort = (typeof COLLECTION_SORT_IDS)[number];
+export const COLLECTION_SORT_LABELS: Record<CollectionSort, string> = {
+  custom: "Your Order",
+  updated: "Recently Updated",
+  name: "Name",
+};
+
 /** The views at the top of the rail. */
 export const FIXED_VIEWS: { id: FixedView; label: string }[] = [
   { id: "all", label: "All" },
