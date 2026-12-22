@@ -7,7 +7,8 @@ import type { Tool } from "./stage.ts";
 export type KeyAction =
   | { do: "focus"; by: 1 | -1 }
   | { do: "space" }
-  | { do: "all" | "duplicate" | "remove" | "escape" | "actual" | "fit" | "fitSelection" | "menu" }
+  | { do: "all" | "duplicate" | "remove" | "bold" | "escape" | "actual" }
+  | { do: "fit" | "fitSelection" | "menu" }
   | { do: "order"; step: OrderStep }
   | { do: "zoom"; by: 1 | -1 }
   | { do: "enter"; crop: boolean }
@@ -76,6 +77,8 @@ function withCommand(key: string, shift: boolean, alt: boolean): KeyAction | nul
       return { do: "actual" };
     case "a":
       return { do: "all" };
+    case "b":
+      return { do: "bold" };
     case "d":
       return { do: "duplicate" };
     default:

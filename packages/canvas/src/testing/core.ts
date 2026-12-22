@@ -7,7 +7,7 @@
 import type { BoardAnswer, BoardCommand, BoardEvent, BoardRead } from "../engine.ts";
 import type { BoardItem, BoardNode, NodeID } from "../model.ts";
 import { BoardDoc } from "../model.ts";
-import { applied, type BoardOp } from "../ops.ts";
+import { applied, type BoardOp, patched } from "../ops.ts";
 
 export class Refusal extends Error {
   readonly error: { code: string; details?: Record<string, unknown>; retryable?: boolean };
@@ -66,6 +66,8 @@ export class MemoryBoard {
         const n = doc.nodes.get(op.id);
         if (op.op === "set") {
           if (!n) throw new Refusal("NOT_FOUND", { op: i, id: op.id });
+          if (op.expect && patched(n, op.expect) !== n)
+            throw new Refusal("CONFLICT", { reason: "changed_since", op: i, id: op.id });
           const { frameId } = op.set;
           if (frameId && !doc.nodes.get(frameId)?.frame) {
             throw new Refusal("NOT_FOUND", { op: i, id: frameId });

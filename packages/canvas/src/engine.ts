@@ -9,6 +9,7 @@
  * - The core keeps the undo history. Nothing here can undo.
  */
 
+import { BOARD_GAP_DEFAULT } from "@squurl/api/board-layout";
 import type {
   ApiError,
   BoardChangedEvent,
@@ -63,6 +64,11 @@ export interface EngineOptions {
    * removed meanwhile is no reason: the rest of the gesture is sent again without it.
    */
   refused?(command: BoardCommand, error: unknown): void;
+  /**
+   * Someone else changed words while they were typed here. Theirs stay, and the ones typed are a
+   * text of their own under them.
+   */
+  parted?(): void;
   /** The board itself is gone: deleted forever, or its creation undone. */
   gone?(): void;
 }
@@ -166,6 +172,9 @@ export class BoardEngine {
 
   newID(): NodeID {
     return this.#opts.newID();
+  }
+  parted(): void {
+    this.#opts.parted?.();
   }
 
   subscribe(fn: (e: EngineChange) => void): () => void {
@@ -442,6 +451,16 @@ export class BoardEngine {
       });
       return;
     }
+    const beside = code === "CONFLICT" && details?.reason === "changed_since";
+    const words = beside ? this.#wordsKept(pending, details.id, true) : [];
+    if (words.length > 0) {
+      const { kind, ops } = pending.command;
+      pending.command = { kind, ops: [...ops.filter((o) => !isSetOf(o, details?.id)), ...words] };
+      if (!this.#closed) this.#show("elsewhere");
+      this.parted();
+      this.#pump();
+      return;
+    }
     const rest = withoutStale(pending.command.ops, error, this.#doc)?.concat(
       this.#wordsKept(pending, details?.id),
     );
@@ -456,14 +475,18 @@ export class BoardEngine {
     this.#pump();
   }
 
-  /** Words given to a text that is gone, as a text of their own in its place. */
-  #wordsKept({ command, texts }: Pending, gone: unknown): BoardOp[] {
+  /**
+   * Words given to a text that is gone, as a text of their own in its place; under it, when it is
+   * there with the words of another.
+   */
+  #wordsKept({ command, texts }: Pending, of: unknown, under = false): BoardOp[] {
     return command.ops.flatMap((op): BoardOp[] => {
-      const was = op.op === "set" && op.id === gone ? texts.get(op.id) : undefined;
+      const was = isSetOf(op, of) ? texts.get(op.id) : undefined;
       if (op.op !== "set" || !was) return [];
       const { frameId, z: _, ...n } = patched(was, op.set);
       const held = frameId && this.#doc.nodes.has(frameId) ? { frameId } : {};
-      return [{ op: "add", node: { ...n, ...held, id: this.newID() } as BoardNodeInput }];
+      const y = under ? was.y + was.h + BOARD_GAP_DEFAULT : n.y;
+      return [{ op: "add", node: { ...n, ...held, y, id: this.newID() } as BoardNodeInput }];
     });
   }
 
@@ -502,6 +525,9 @@ function apiError(error: unknown): Partial<ApiError> {
   const e = error as { error?: unknown };
   return (typeof e.error === "object" && e.error !== null ? e.error : error) as Partial<ApiError>;
 }
+
+const isSetOf = (op: BoardOp, id: unknown): op is Extract<BoardOp, { op: "set" }> =>
+  op.op === "set" && op.id === id;
 
 const codeOf = (error: unknown) => apiError(error).code;
 
