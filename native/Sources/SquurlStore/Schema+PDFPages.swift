@@ -27,7 +27,8 @@ extension Schema {
                     text_pages INTEGER NOT NULL DEFAULT 0,
                     text_length INTEGER NOT NULL DEFAULT 0,
                     text_done INTEGER NOT NULL DEFAULT 0,
-                    deaths INTEGER NOT NULL DEFAULT 0
+                    deaths INTEGER NOT NULL DEFAULT 0,
+                    died_on TEXT
                 ) WITHOUT ROWID;
 
                 CREATE TABLE page_text (

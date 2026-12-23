@@ -15,83 +15,109 @@ struct PDFDoor: Sendable {
 
     init(_ notes: OpeningNotes) { self.notes = notes }
 
-    /// Runs `body`, which opens the item's PDF, and returns what it made. The note goes when `body`
-    /// has really ended: one that is given up on after `limit` keeps it for as long as it hangs.
+    /// Runs `body`, which opens the item's PDF, and returns what it made. The next one is let in,
+    /// and the note goes, when `body` has really ended, also when nobody waits for it any more (the
+    /// page was scrolled past). One that is given up on after `limit` lets the next one in and keeps
+    /// its note for as long as it hangs; until then the same work is not begun again, and counts as
+    /// timed out at once.
     func open<T: Sendable>(
-        _ id: ItemID, limit: Duration, _ body: @escaping @Sendable () throws -> T
+        _ id: ItemID, _ work: OpeningNotes.Work, limit: Duration, qos: DispatchQoS = .utility,
+        _ body: @escaping @Sendable () throws -> T
     ) async throws -> T {
         await turn.take()
-        defer { turn.give() }
-        try Task.checkCancellation()
-        let note = try OpenNote(notes, id)
+        let opening: Opening
         do {
-            return try await IngestExecutor.run(limit: limit) {
-                guard note.enter() else { throw CancellationError() }
-                defer { note.close() }
+            try Task.checkCancellation()
+            guard !notes.hangs(id, work) else { throw IngestError.timedOut(limit) }
+            opening = try Opening(notes, turn, id, work)
+        } catch {
+            turn.give()
+            throw error
+        }
+        do {
+            return try await IngestExecutor.run(limit: limit, qos: qos) {
+                guard opening.enter() else { throw CancellationError() }
+                defer { opening.end() }
                 return try body()
             }
         } catch IngestError.timedOut(let limit) {
-            // At work, it keeps its note until it ends. One that never got to begin has none to keep.
-            note.giveUpWaiting()
+            opening.giveUp()
             throw IngestError.timedOut(limit)
         } catch let error as CancellationError {
-            // The app is quitting, or nobody wants the page any more. What is at work gets a moment
-            // to end; a PDF is not set aside because of a quit.
-            await note.closed(atMost: .seconds(1))
+            opening.leave(after: limit)
             throw error
         }
     }
 }
 
-/// One opening's note, taken back once.
-private final class OpenNote: Sendable {
-    private enum State { case waiting, entered, closed }
+/// One opening: its note and its turn, each given back once.
+private final class Opening: Sendable {
+    private enum State { case waiting, working, hanging, ended }
     private let state = Mutex(State.waiting)
     private let notes: OpeningNotes
+    private let turn: Turn
     private let id: ItemID
+    private let work: OpeningNotes.Work
     private let ended = Wakeup()
 
-    init(_ notes: OpeningNotes, _ id: ItemID) throws {
-        (self.notes, self.id) = (notes, id)
+    init(_ notes: OpeningNotes, _ turn: Turn, _ id: ItemID, _ work: OpeningNotes.Work) throws {
+        (self.notes, self.turn, self.id, self.work) = (notes, turn, id, work)
         try notes.begin(id)
     }
 
     /// False when it was given up on before it began.
     func enter() -> Bool {
         state.withLock { state in
-            guard case .waiting = state else { return false }
-            state = .entered
+            guard state == .waiting else { return false }
+            state = .working
             return true
         }
     }
 
-    func giveUpWaiting() {
-        let waiting = state.withLock { state in
-            if case .waiting = state { return true }
-            return false
+    /// The work has ended.
+    func end() {
+        let hung = state.withLock { state in
+            defer { state = .ended }
+            return state == .hanging
         }
-        if waiting { close() }
-    }
-
-    func close() {
-        let first = state.withLock { state in
-            if case .closed = state { return false }
-            state = .closed
-            return true
-        }
-        guard first else { return }
-        notes.end(id)
+        notes.end(id, work, hung: hung)
+        if !hung { turn.give() }
         ended.wake()
     }
 
-    func closed(atMost limit: Duration) async {
+    /// Its time is up.
+    func giveUp() {
+        guard !endedWaiting() else { return }
         let working = state.withLock { state in
-            if case .entered = state { return true }
-            return false
+            guard state == .working else { return false }
+            // Said while its end cannot come in between.
+            notes.gaveUp(id, work)
+            state = .hanging
+            return true
         }
-        // In a task of its own: this one is cancelled, and would not wait.
-        if working { await Task { await ended.wait(after: 0, atMost: limit) }.value }
-        close()
+        if working { turn.give() }
+    }
+
+    /// Nobody waits for it any more. What is at work has the time it would have had.
+    func leave(after limit: Duration) {
+        guard !endedWaiting() else { return }
+        Task {
+            await ended.wait(after: 0, atMost: limit)
+            giveUp()
+        }
+    }
+
+    /// Whether it had not begun, and now never will.
+    private func endedWaiting() -> Bool {
+        let waiting = state.withLock { state in
+            guard state == .waiting else { return false }
+            state = .ended
+            return true
+        }
+        guard waiting else { return false }
+        notes.end(id, work, hung: false)
+        turn.give()
+        return true
     }
 }
 

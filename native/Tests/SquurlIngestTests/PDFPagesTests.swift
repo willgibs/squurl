@@ -1,6 +1,7 @@
 import CoreGraphics
 import CoreText
 import Foundation
+import GRDB
 import ImageIO
 import PDFKit
 import SquurlModels
@@ -323,6 +324,62 @@ import Testing
         pages = try #require(try await h.store.pdfPages(id)?.pages)
         #expect(pages.state == .aside && pages.deaths == 2 && !pages.mayTryAgain)
         #expect(try await h.store.tryPDFAgain(id) == nil)
+        // But for another macOS than the one it did it on: there it is tried once.
+        try await h.store.pool.write { db in
+            #expect(
+                try String.fetchOne(db, sql: "SELECT died_on FROM item_pages")
+                    == OpeningNotes.system)
+            try db.execute(sql: "UPDATE item_pages SET died_on = '24A1'")
+        }
+        #expect(try await h.store.pdfPages(id)?.pages?.state == .aside)
+        #expect(try await h.store.tryPDFAgain(id)?.state == .ready)
+        h = try await reopened(h, killedAt: id)
+        pages = try #require(try await h.store.pdfPages(id)?.pages)
+        #expect(pages.state == .aside && pages.deaths == 3 && !pages.mayTryAgain)
+        await h.finish()
+    }
+
+    /// One an earlier version saved, with its first pictures, that ended the process while its pages
+    /// were counted; and the larger pictures of one can be missing as well.
+    @Test func anOlderPDFSetAsideIsReadFromTheStartWhenAsked() async throws {
+        var h = try Harness()
+        try await h.worker.start()
+        let id = try await Self.added(h, Self.pdf(h.scratch.file("a.pdf"), [Page(words: "kelp")]))
+        #expect(await h.worker.waitUntilIdle())
+        try await h.store.pool.write { db in
+            try db.execute(sql: "DELETE FROM page_text; DELETE FROM item_pages")
+        }
+        let layout = DerivedLayout(package: h.store.package)
+        let large = try #require(layout.existing(id, .thumb1536))
+        try FileManager.default.removeItem(at: large)
+        h = try await reopened(h, killedAt: id)
+        try await h.worker.start()
+        #expect(try await h.store.pdfPages(id)?.pages?.state == .aside)
+        #expect(try await h.store.tryPDFAgain(id)?.state == .again)
+        try await h.worker.readPDF(id)
+        #expect(await h.worker.waitUntilIdle())
+        let pages = try #require(try await h.store.pdfPages(id)?.pages)
+        #expect(pages.state == .ready && pages.count == 1 && pages.textDone)
+        #expect(layout.existing(id, .thumb1536) != nil)
+        await h.finish()
+    }
+
+    /// A PDF by its bytes, whatever its name, whose file is a picture by now.
+    @Test func aPictureInAPDFsPlaceHasNoPages() async throws {
+        let h = try Harness()
+        try await h.worker.start()
+        let named = h.scratch.file("a.png")
+        Self.pdf(named, [Page(words: "kelp")])
+        let id = try await Self.added(h, named)
+        #expect(await h.worker.waitUntilIdle())
+        #expect(try await h.store.items([id]).first?.pageCount == 1)
+        #expect(try await h.store.queryLayout(ItemFilter(text: "kelp")).rows.count == 1)
+        let original = try #require(try await h.store.originalFileURL(for: id))
+        try Fixtures.write(Fixtures.image(width: 8, height: 8), to: original, type: .png)
+        try await h.worker.regenerate([id])
+        #expect(await h.worker.waitUntilIdle())
+        #expect(try await h.store.items([id]).first?.pageCount == nil)
+        #expect(try await h.store.queryLayout(ItemFilter(text: "kelp")).rows.isEmpty)
         await h.finish()
     }
 
@@ -341,43 +398,125 @@ import Testing
         await h.finish()
     }
 
-    @Test func aStopWhileAPDFIsOpenSetsNothingAside() async throws {
-        let h = try Harness()
-        let id = try await Self.added(h, Self.pdf(h.scratch.file("a.pdf"), [Page()]))
-        let door = PDFDoor(h.store.openings)
-        let inside = Wakeup()
-        let work = Task {
-            try await door.open(id, limit: .seconds(30)) {
-                inside.wake()
-                Thread.sleep(forTimeInterval: 0.2)
+    /// How many are at work at once, and the most there were.
+    private final class Inside: Sendable {
+        private let counts = Mutex((now: 0, most: 0))
+        var now: Int { counts.withLock { $0.now } }
+        var most: Int { counts.withLock { $0.most } }
+
+        func work(_ body: () -> Void) {
+            counts.withLock { counts in
+                counts.now += 1
+                counts.most = max(counts.most, counts.now)
             }
+            body()
+            counts.withLock { $0.now -= 1 }
         }
-        await inside.wait(after: 0, atMost: .seconds(10))
-        #expect(h.store.openings.left() == [id])
-        work.cancel()
-        _ = await work.result
-        #expect(h.store.openings.left().isEmpty)
-        await h.finish()
     }
 
-    @Test func oneThatHangsKeepsItsNoteUntilItEnds() async throws {
-        let h = try Harness()
-        let id = try await Self.added(h, Self.pdf(h.scratch.file("a.pdf"), [Page()]))
-        let door = PDFDoor(h.store.openings)
-        let hangs = DispatchSemaphore(value: 0)
-        await #expect(throws: IngestError.timedOut(.seconds(2))) {
-            try await door.open(id, limit: .seconds(2)) { hangs.wait() }
-        }
-        #expect(h.store.openings.left() == [id])
-        // The next one is let in meanwhile.
-        #expect(try await door.open(id, limit: .seconds(30)) { true })
-        #expect(h.store.openings.left() == [id])
-        hangs.signal()
+    private func noNoteIsLeft(_ h: Harness) async throws -> Bool {
         let end = ContinuousClock.now + .seconds(30)
         while !h.store.openings.left().isEmpty, ContinuousClock.now < end {
             try await Task.sleep(for: .milliseconds(10))
         }
-        #expect(h.store.openings.left().isEmpty)
+        return h.store.openings.left().isEmpty
+    }
+
+    /// A page scrolled past while it is drawn: whoever asked is let go at once, but the drawing goes
+    /// on, so its note stays and nothing else is let in until it has ended.
+    @Test func whatNobodyWaitsForKeepsItsNoteAndItsTurnUntilItEnds() async throws {
+        let h = try Harness()
+        let id = try await Self.added(h, Self.pdf(h.scratch.file("a.pdf"), [Page()]))
+        let door = PDFDoor(h.store.openings)
+        let (inside, began, go) = (Inside(), Wakeup(), DispatchSemaphore(value: 0))
+        let dropped = Task {
+            try await door.open(id, .page(1), limit: .seconds(30)) {
+                inside.work {
+                    began.wake()
+                    go.wait()
+                }
+            }
+        }
+        await began.wait(after: 0, atMost: .seconds(30))
+        dropped.cancel()
+        await #expect(throws: CancellationError.self) { try await dropped.value }
+        #expect(inside.now == 1)
+        #expect(h.store.openings.left().map(\.id) == [id])
+        let next = Task {
+            try await door.open(id, .page(2), limit: .seconds(30)) { inside.work {} }
+        }
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(inside.now == 1)
+        go.signal()
+        try await next.value
+        #expect(inside.most == 1)
+        #expect(try await noNoteIsLeft(h))
+        await h.finish()
+    }
+
+    /// The same, of one that never ends: it holds the others up no longer than its time.
+    @Test func whatNobodyWaitsForAndHangsLetsTheNextOneIn() async throws {
+        let h = try Harness()
+        let id = try await Self.added(h, Self.pdf(h.scratch.file("a.pdf"), [Page()]))
+        let door = PDFDoor(h.store.openings)
+        let (began, go) = (Wakeup(), DispatchSemaphore(value: 0))
+        // Again when its time was up before it had begun, as can happen on a busy Mac.
+        while began.count == 0 {
+            let dropped = Task {
+                try await door.open(id, .page(1), limit: .seconds(1)) {
+                    began.wake()
+                    go.wait()
+                }
+            }
+            await began.wait(after: 0, atMost: .seconds(2))
+            dropped.cancel()
+            _ = await dropped.result
+        }
+        #expect(try await door.open(id, .page(2), limit: .seconds(30)) { true })
+        #expect(h.store.openings.left().map(\.id) == [id])
+        go.signal()
+        #expect(try await noNoteIsLeft(h))
+        await h.finish()
+    }
+
+    @Test func oneThatHangsKeepsItsNoteAndIsNotBegunAgainUntilItEnds() async throws {
+        let h = try Harness()
+        let id = try await Self.added(h, Self.pdf(h.scratch.file("a.pdf"), [Page()]))
+        let other = try await Self.added(h, Self.pdf(h.scratch.file("b.pdf"), [Page(), Page()]))
+        let door = PDFDoor(h.store.openings)
+        let hangs = DispatchSemaphore(value: 0)
+        // On a busy Mac its time can be up before it has begun, and then nothing hangs yet.
+        func hang(_ page: Int) async {
+            let began = Wakeup()
+            while began.count == 0 {
+                await #expect(throws: IngestError.timedOut(.seconds(1))) {
+                    try await door.open(id, .page(page), limit: .seconds(1)) {
+                        began.wake()
+                        hangs.wait()
+                    }
+                }
+            }
+        }
+        await hang(1)
+        #expect(h.store.openings.left().map(\.id) == [id])
+        // Looked at again: no second thread. Its other pages may be sound, up to a limit.
+        let began = Inside()
+        await #expect(throws: IngestError.timedOut(.seconds(30))) {
+            try await door.open(id, .page(1), limit: .seconds(30)) { began.work {} }
+        }
+        #expect(began.most == 0)
+        #expect(try await door.open(id, .page(2), limit: .seconds(30)) { true })
+        for page in 2...OpeningNotes.hangingMax { await hang(page) }
+        await #expect(throws: IngestError.timedOut(.seconds(30))) {
+            try await door.open(id, .page(9), limit: .seconds(30)) { began.work {} }
+        }
+        #expect(began.most == 0)
+        // Another PDF is let in meanwhile.
+        #expect(try await door.open(other, .page(1), limit: .seconds(30)) { true })
+        #expect(h.store.openings.left().map(\.id) == [id])
+        for _ in 1...OpeningNotes.hangingMax { hangs.signal() }
+        #expect(try await noNoteIsLeft(h))
+        #expect(try await door.open(id, .page(1), limit: .seconds(30)) { true })
         await h.finish()
     }
 
@@ -386,7 +525,8 @@ import Testing
         let id = try await Self.added(h, Self.pdf(h.scratch.file("a.pdf"), [Page()]))
         let notes = h.store.openings
         try notes.begin(id)
-        #expect(notes.left() == [id])
+        #expect(notes.left().map(\.id) == [id])
+        #expect(notes.left().first?.system == OpeningNotes.system && !OpeningNotes.system.isEmpty)
         try await h.store.close()
         #expect(notes.left().isEmpty)
         #expect(throws: CancellationError.self) { try notes.begin(id) }
@@ -427,6 +567,11 @@ import Testing
         #expect(await worker.waitUntilIdle())
         #expect(try await store.pdfPages(ids[0])?.pages?.textDone == true)
         #expect(try await store.pdfPages(ids[1])?.pages == nil)
+        // One a program asks for waits as they all do, and then comes first.
+        await worker.readPDFNext(ids[1])
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(try await store.pdfPages(ids[1])?.pages == nil)
+        let order = EventLog(worker.events())
         quiet.withLock { $0 = true }
         let end = ContinuousClock.now + .seconds(20)
         while try await store.nextUnreadPDF() != nil, ContinuousClock.now < end {
@@ -434,6 +579,10 @@ import Testing
         }
         #expect(await worker.waitUntilIdle())
         for id in ids { #expect(try await store.pdfPages(id)?.pages?.textPages == 2) }
+        // The newest, without anyone's asking, would have been the third.
+        let newest = ids[2]
+        #expect(await order.waitFor { $0.contains(.pages(newest)) })
+        #expect(order.events.first == .pages(ids[1]))
         await worker.stop()
         h = Harness(scratch: scratch, store: store)
         await h.finish()

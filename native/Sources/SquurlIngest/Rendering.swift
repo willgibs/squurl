@@ -206,11 +206,16 @@ enum IngestExecutor {
     /// The limit used where the caller gives none.
     static let defaultLimit: Duration = .seconds(60)
 
+    /// `qos`: higher for what a person waits for, which on a busy Mac takes several times as long at
+    /// the queue's own.
     static func run<T: Sendable>(
-        limit: Duration = defaultLimit, _ body: @escaping @Sendable () throws -> T
+        limit: Duration = defaultLimit, qos: DispatchQoS = .utility,
+        _ body: @escaping @Sendable () throws -> T
     ) async throws -> T {
         try await race(limit: limit) { once in
-            queue.async { once.resume(with: Result { try autoreleasepool { try body() } }) }
+            queue.async(qos: qos, flags: .enforceQoS) {
+                once.resume(with: Result { try autoreleasepool { try body() } })
+            }
             return nil
         }
     }

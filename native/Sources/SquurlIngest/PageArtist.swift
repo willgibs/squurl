@@ -3,6 +3,7 @@ import ImageIO
 import PDFKit
 import SquurlModels
 import SquurlStore
+import Synchronization
 import UniformTypeIdentifiers
 
 /// A picture of a PDF's page as the interface asks for it: the media address's last part.
@@ -69,12 +70,12 @@ public actor PageArtist {
     private var kept: [Key: (data: Data, used: Int)] = [:]
     private var bytes = 0
     private var uses = 0
-    private var open = OpenPDF()
+    private let last = LastPDF()
     private var closing: Task<Void, Never>?
 
     private struct Key: Hashable {
         let ask: PageAsk
-        let file: OpenPDF.File
+        let file: LastPDF.File
     }
 
     public init(store: LibraryStore, limit: Duration = .seconds(20), room: Int = 64_000_000) {
@@ -91,25 +92,25 @@ public actor PageArtist {
             pages.state == .ready, ask.page <= pages.count,
             let original = try? await store.originalFileURL(for: ask.id),
             let url = DerivedLayout.resolvedInside(original, root: store.package.originalsURL),
-            let file = OpenPDF.File(url)
+            let file = LastPDF.File(url)
         else { return nil }
         let key = Key(ask: ask, file: file)
         uses += 1
+        defer { closeSoon() }
         if let data = kept[key]?.data {
             kept[key]?.used = uses
             return data
         }
-        let open = self.open
+        let last = self.last
         do {
-            let data = try await door.open(ask.id, limit: limit) {
-                try open.draw(ask, in: file)
+            let data = try await door.open(
+                ask.id, .page(ask.page), limit: limit, qos: .userInitiated
+            ) {
+                try last.draw(ask, in: file)
             }
             keep(data, key)
-            closeSoon()
             return data
         } catch {
-            // One that hangs has the open PDF in its hands: the next is opened anew.
-            if case IngestError.timedOut = error { self.open = OpenPDF() }
             return nil
         }
     }
@@ -133,14 +134,25 @@ public actor PageArtist {
 
     /// Lets go of the open PDF and of every picture: nobody has looked at a page for a while.
     private func letGo() {
-        open = OpenPDF()
+        last.close()
         kept = [:]
         bytes = 0
     }
 }
 
-/// The PDF drawn last. Used by one drawing at a time, which `PDFDoor` sees to.
-private final class OpenPDF: @unchecked Sendable {
+/// The PDF drawn last. A drawing takes it out and puts it back when it has ended, so no two ever
+/// have it in hand: what hangs keeps it, and the next opens the PDF anew.
+private final class LastPDF: Sendable {
+    private final class Opened: @unchecked Sendable {
+        let file: File
+        let document: PDFDocument
+
+        init?(_ file: File) {
+            guard let document = PDFDocument(url: file.url) else { return nil }
+            (self.file, self.document) = (file, document)
+        }
+    }
+
     /// Which file, and which writing of it: one replaced outside Squurl is another.
     struct File: Hashable, Sendable {
         let url: URL
@@ -157,15 +169,24 @@ private final class OpenPDF: @unchecked Sendable {
         }
     }
 
-    private var file: File?
-    private var document: PDFDocument?
+    private let opened = Mutex<Opened?>(nil)
+
+    func close() { opened.withLock { $0 = nil } }
 
     func draw(_ ask: PageAsk, in file: File) throws -> Data {
-        if self.file != file || document == nil {
-            document = PDFDocument(url: file.url)
-            self.file = file
+        let taken = opened.withLock { opened in
+            defer { opened = nil }
+            return opened
         }
-        guard let document, !document.isLocked, let page = document.page(at: ask.page - 1),
+        guard let pdf = taken.flatMap({ $0.file == file ? $0 : nil }) ?? Opened(file) else {
+            throw IngestError.unreadable("not a valid PDF")
+        }
+        defer { opened.withLock { $0 = pdf } }
+        return try Self.draw(ask, of: pdf.document)
+    }
+
+    private static func draw(_ ask: PageAsk, of document: PDFDocument) throws -> Data {
+        guard !document.isLocked, let page = document.page(at: ask.page - 1),
             let size = page.pageRef.map(PDFFile.size(of:))
         else { throw IngestError.unreadable("no such page") }
         let scale: Double

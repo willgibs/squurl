@@ -173,17 +173,19 @@ struct IngestPipeline: Sendable {
     // MARK: PDFs
 
     /// Opens the item's PDF through the door, unless it was set aside.
-    private func open<T: Sendable>(_ id: ItemID, _ body: @escaping @Sendable () throws -> T)
-        async throws -> T
-    {
+    private func open<T: Sendable>(
+        _ id: ItemID, _ work: OpeningNotes.Work, _ body: @escaping @Sendable () throws -> T
+    ) async throws -> T {
         if let known = try await store.pdfPages(id)?.pages, !known.mayOpen {
             throw IngestError.unreadable("Squurl ended while this PDF was open")
         }
-        return try await door.open(id, limit: limit, body)
+        return try await door.open(id, work, limit: limit, body)
     }
 
     private func facts(_ id: ItemID, _ url: URL) async throws -> PDFFacts {
-        do { return try await open(id) { PDFFile.facts(of: url) } } catch IngestError.timedOut {
+        do { return try await open(id, .facts) { PDFFile.facts(of: url) } } catch IngestError
+            .timedOut
+        {
             // It would hang the next time too.
             return .unreadable
         }
@@ -240,7 +242,9 @@ struct IngestPipeline: Sendable {
         var words: [PageWords] = []
         if first <= last {
             do {
-                words = try await open(id) { try PDFFile.words(of: url, pages: first...last) }
+                words = try await open(id, .words) {
+                    try PDFFile.words(of: url, pages: first...last)
+                }
             } catch IngestError.timedOut {
                 try await store.endPageTexts(id)
                 return Outcome(events: [.pages(id)])
@@ -284,7 +288,7 @@ struct IngestPipeline: Sendable {
         } else {
             thumb =
                 media == "pdf"
-                ? try await open(id) { try PDFFile.firstPage(of: url, longEdge: 256) }
+                ? try await open(id, .page(1)) { try PDFFile.firstPage(of: url, longEdge: 256) }
                 : try await IngestExecutor.run(limit: limit) {
                     try Rendering.thumbnail(of: url, maxPixel: 256)
                 }
@@ -330,7 +334,7 @@ struct IngestPipeline: Sendable {
         } else {
             big =
                 media == "pdf"
-                ? try await open(id) { try PDFFile.firstPage(of: url, longEdge: 1536) }
+                ? try await open(id, .page(1)) { try PDFFile.firstPage(of: url, longEdge: 1536) }
                 : try await IngestExecutor.run(limit: limit) {
                     try Rendering.thumbnail(of: url, maxPixel: 1536)
                 }
