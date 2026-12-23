@@ -1,28 +1,25 @@
 // Which collection Sort offers for a save, if any, and the short list when it offers none. Pure:
-// what was filed near it goes in, an answer comes out. scripts/choosing.ts plays it on the sample
-// pictures with the real core's distances; the numbers below were chosen there.
+// what was filed near it goes in, an answer comes out. scripts/choosing.ts plays it on two sets
+// of pictures with the real core's distances; the numbers below were chosen there.
 import type { CollectionID } from "@squurl/api/types";
 
 export interface OfferRule {
-  nearest: number;
-  falloff: number;
-  share: number;
+  near: number;
+  apart: number;
   backing: number;
-  least: number;
+  collections: number;
 }
 
 /**
- * A picture's rule. The `nearest` filed pictures vote for the collections they are in, each by
- * how near it is compared with the nearest of all: one that is `falloff` farther counts about a
- * third (1/e). The leading collection is offered only with at least `share` of the vote, at least
- * `backing` pictures of its own, and at least `least` voters. An offer that is wrong costs more
- * than no offer: a wrong one is taken with Return before it is read.
+ * A picture's rule. A collection stands as far from the picture as its `backing` nearest pictures
+ * do on average. The nearest one is offered when it stands within `near`, and every other at least
+ * `apart` times as far. Where fewer than `collections` hold anything, none is offered: most of
+ * what comes then is of a new kind, and little is there to tell it by. An offer that is wrong
+ * costs more than no offer: a wrong one is taken with Return before it is read.
  *
- * On the sample pictures, by the real core, it offers for 37 in 100 and is right 88 times in 100;
- * a plain vote of the nearest five offered for 36 and was right 84 times. The settings around these
- * do about as well, so nothing hangs on the last digit.
+ * NUMBERS
  */
-export const OFFER: OfferRule = { nearest: 8, falloff: 0.05, share: 0.75, backing: 2, least: 5 };
+export const OFFER: OfferRule = { near: 0.32, apart: 1.25, backing: 2, collections: 3 };
 
 /**
  * A link's rule: the collection that holds most of its site's filed links, when there are two or
@@ -38,6 +35,8 @@ export const SITE_OFFER = { share: 2 / 3, backing: 2 } as const;
 export const SIMILAR_WITHIN = 0.45;
 /** The most collections in the short list. */
 export const LIKELY_MOST = 3;
+/** The short list is made of this many filed pictures, or of all that are similar. */
+const LIST_FROM = 8;
 
 export interface Suggestion {
   /** The one collection to offer, or null. */
@@ -54,62 +53,96 @@ export interface FiledNear {
   collectionIds: readonly CollectionID[];
 }
 
-interface Tally {
-  weight: number;
-  backing: number;
-}
+/**
+ * A picture's suggestion by its look. The filed pictures go in nearest first, until one is farther
+ * than `horizon`: then what `suggestion` says holds. `sizes`: how many items each collection
+ * holds, of those that hold any.
+ */
+export class ByLook {
+  /** Each collection's nearest pictures, at most `backing` of them. */
+  private readonly nearest = new Map<CollectionID, number[]>();
+  private seen = 0;
+  /** Where the nearest two collections stand of those that have enough pictures. */
+  private first = Number.POSITIVE_INFINITY;
+  private second = Number.POSITIVE_INFINITY;
 
-/** By look: `filed` holds the nearest filed pictures, nearest first (more than `nearest` are ignored). */
-export function suggestByLook(filed: readonly FiledNear[], rule: OfferRule = OFFER): Suggestion {
-  const voters = filed.slice(0, rule.nearest);
-  const nearest = voters[0]?.distance;
-  // Nothing filed looks like it: no offer, and "Similar items are in" would be untrue.
-  if (nearest === undefined || nearest > SIMILAR_WITHIN) return NO_SUGGESTION;
-  const tallies = new Map<CollectionID, Tally>();
-  let all = 0;
-  for (const v of voters) {
-    const weight = Math.exp((nearest - v.distance) / rule.falloff);
-    all += weight;
-    // The list says where similar pictures are; one farther than that still dilutes the vote.
-    vote(tallies, v.collectionIds, weight, v.distance <= SIMILAR_WITHIN);
+  constructor(
+    private readonly sizes: ReadonlyMap<CollectionID, number>,
+    private readonly rule: OfferRule = OFFER,
+  ) {}
+
+  add({ distance, collectionIds }: FiledNear): void {
+    const { backing } = this.rule;
+    this.seen++;
+    for (const id of collectionIds) {
+      const own = this.nearest.get(id) ?? [];
+      if (own.length === backing) continue;
+      this.nearest.set(id, own);
+      own.push(distance);
+      if (own.length < backing) continue;
+      const far = mean(own);
+      this.second = Math.min(this.second, Math.max(this.first, far));
+      this.first = Math.min(this.first, far);
+    }
   }
-  return decide(tallies, all, voters.length >= rule.least ? rule : null);
+
+  /** A filed picture farther than this changes nothing. */
+  get horizon(): number {
+    const { near, apart, backing } = this.rule;
+    // A collection that comes to stand within this can be offered, or stand in another's way.
+    // Where two stand in each other's way already, only one nearer than both can be offered.
+    const drawn = this.second < apart * this.first;
+    const within = Math.min(apart * near, drawn ? this.first : apart * this.first);
+    let far = this.seen < LIST_FROM ? Math.max(within, SIMILAR_WITHIN) : within;
+    for (const [id, own] of this.nearest) {
+      const lacks = backing - own.length;
+      // With one very near, the next may be a good deal farther and the two still be within it.
+      if (lacks > 0 && !this.all(id, own))
+        far = Math.max(far, (within * backing - sum(own)) / lacks);
+    }
+    return far;
+  }
+
+  get suggestion(): Suggestion {
+    const { near, apart, backing, collections } = this.rule;
+    // A stable sort: of two that stand equally far, the one met first comes first.
+    const ranked = [...this.nearest].sort((a, b) => mean(a[1]) - mean(b[1]));
+    const similar = ranked.filter(([, own]) => (own[0] as number) <= SIMILAR_WITHIN);
+    const likely = similar.slice(0, LIKELY_MOST).map(([id]) => id);
+    // One that holds too few to be offered can still stand in the way, as when it was just made.
+    const [first, second] = ranked.filter(
+      ([id, own]) => own.length === backing || this.all(id, own),
+    );
+    const sure =
+      first !== undefined &&
+      first[1].length === backing &&
+      mean(first[1]) <= near &&
+      (second === undefined || mean(second[1]) >= apart * mean(first[1])) &&
+      this.sizes.size >= collections;
+    return { offer: sure ? first[0] : null, likely };
+  }
+
+  /** Whether these are all that a collection holds, which the count may not show yet. */
+  private all(id: CollectionID, own: readonly number[]): boolean {
+    return (this.sizes.get(id) ?? 0) <= own.length;
+  }
 }
 
 /** By site: the collections of each filed link of the same site. */
 export function suggestBySite(filed: readonly (readonly CollectionID[])[]): Suggestion {
-  const tallies = new Map<CollectionID, Tally>();
-  for (const ids of filed) vote(tallies, ids, 1, true);
-  return decide(tallies, filed.length, SITE_OFFER);
-}
-
-function vote(
-  tallies: Map<CollectionID, Tally>,
-  ids: readonly CollectionID[],
-  weight: number,
-  counts: boolean,
-): void {
-  for (const id of ids) {
-    const t = tallies.get(id);
-    if (t) {
-      t.weight += weight;
-      t.backing += 1;
-    } else if (counts) tallies.set(id, { weight, backing: 1 });
-  }
-}
-
-/** The leaders, and the first as the offer when it passes `bar` and nothing draws with it. */
-function decide(
-  tallies: ReadonlyMap<CollectionID, Tally>,
-  all: number,
-  bar: { share: number; backing: number } | null,
-): Suggestion {
-  // A stable sort: equal weights keep the order they were met in, the nearest picture's first.
-  const ranked = [...tallies].sort((a, b) => b[1].weight - a[1].weight);
+  const links = new Map<CollectionID, number>();
+  for (const id of filed.flat()) links.set(id, (links.get(id) ?? 0) + 1);
+  // A stable sort here too: the newest link's first.
+  const ranked = [...links].sort((a, b) => b[1] - a[1]);
   const likely = ranked.slice(0, LIKELY_MOST).map(([id]) => id);
   const [first, second] = ranked;
-  if (!bar || !first) return { offer: null, likely };
-  const clear = second === undefined || first[1].weight - second[1].weight > 1e-9;
-  const agreed = first[1].weight / all >= bar.share - 1e-9 && first[1].backing >= bar.backing;
-  return { offer: clear && agreed ? first[0] : null, likely };
+  const sure =
+    first !== undefined &&
+    first[1] >= SITE_OFFER.backing &&
+    first[1] >= SITE_OFFER.share * filed.length - 1e-9 &&
+    first[1] !== second?.[1];
+  return { offer: sure ? first[0] : null, likely };
 }
+
+const sum = (list: readonly number[]): number => list.reduce((a, b) => a + b, 0);
+const mean = (list: readonly number[]): number => sum(list) / list.length;
