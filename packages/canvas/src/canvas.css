@@ -245,6 +245,50 @@
   caret-color: var(--sq-accent);
 }
 
+/* Where words leave one thing for another and no one ink reads on both, each part has its own: they
+   are cut out of the inks lying behind them. What reaches past the box, as the foot of a g may, is
+   painted too. */
+.sq-node__words[data-split] {
+  margin: -0.2em;
+  padding: 0.2em;
+  background-origin: content-box;
+  background-clip: text;
+  background-repeat: no-repeat;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sq-node__words[data-settles] {
+    transition: color var(--sq-dur-image-fade) var(--sq-ease-standard);
+  }
+}
+
+/* On a busy picture words stand off from it by a soft shade, which ends where the picture does. */
+.sq-node--text[data-shade] > .sq-node__words {
+  position: relative;
+}
+
+.sq-node--text[data-shade]::before {
+  content: attr(data-shade) / "";
+  position: absolute;
+  inset: 0;
+  clip-path: var(--sq-shade-to);
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  pointer-events: none;
+  color: transparent;
+  text-shadow:
+    0 0 0.7em rgb(0 0 0 / 0.55),
+    0 0 0.28em rgb(0 0 0 / 0.4),
+    0 0 0.06em rgb(0 0 0 / 0.3);
+}
+
+.sq-node--text[data-shade-for="dark"]::before {
+  text-shadow:
+    0 0 0.7em rgb(255 255 255 / 0.7),
+    0 0 0.28em rgb(255 255 255 / 0.55),
+    0 0 0.06em rgb(255 255 255 / 0.4);
+}
+
 .sq-node__lines {
   display: block;
   overflow: visible;
@@ -612,7 +656,7 @@
 .sq-board--still {
   background: transparent;
 }
-.sq-board[data-at-once] .sq-picture {
+.sq-board[data-at-once] :is(.sq-picture, .sq-node__words) {
   transition: none;
 }
 

@@ -326,6 +326,7 @@ export class BoardView {
       name: opts.name && ((item) => opts.name?.(item)),
       budget: opts.budget ?? 60,
       measured: () => this.#redraw("over"),
+      small: opts.small && ((item) => opts.small?.(item) ?? null),
     });
     this.#layer.world.append(this.#behind.root);
     root.append(
@@ -508,6 +509,7 @@ export class BoardView {
    * file goes missing: marks and names are read again.
    */
   refresh(): void {
+    this.#layer.inkAgain();
     this.#redraw("all");
     this.#redraw("rest");
   }
@@ -791,6 +793,7 @@ export class BoardView {
 
   #onScheme = (): void => {
     this.#far.refresh();
+    this.#layer.inkAgain();
     this.#redraw("over");
   };
 
@@ -1068,6 +1071,9 @@ export class BoardView {
       if (missing) d.waiting = this.#layer.cull(scene, false, false) || d.waiting;
     }
     this.#touched.clear();
+    const { lift, ops } = this.#showing;
+    const inHand = Boolean(lift || ops?.length || this.#cropping || this.#kept.size);
+    this.#layer.ink(this.#engine.doc, inHand);
     this.#behind.show(this.#showing.behind ?? this.#cropping, scene.doc, scene.viewport.zoom);
     this.#drawFar(scene, now);
     const gliding = this.#layer.glides.active;

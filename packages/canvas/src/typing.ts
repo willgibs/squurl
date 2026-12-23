@@ -170,11 +170,14 @@ export class Typing {
    */
   #natural(el: HTMLElement, most: number): number {
     const s = el.style;
+    // Where words change their ink at an edge, they paint a little past their box (canvas.css).
+    s.padding = "0";
     s.width = "max-content";
     s.maxWidth = `${most}px`;
     const wide = Math.ceil(el.getBoundingClientRect().width / this.#host.zoom + 0.5);
     s.width = "";
     s.maxWidth = "";
+    s.padding = "";
     return Math.max(2, wide);
   }
 

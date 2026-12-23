@@ -114,13 +114,16 @@ export async function layStill(
   });
   el.style.width = `${laid.size.w}px`;
   el.style.height = `${laid.size.h}px`;
-  new BoardPicture(el, {
+  const picture = new BoardPicture(el, {
     draw: drawing.draw,
     size: laid.size,
     viewport: laid.viewport,
     density: laid.density,
     words: true,
-  }).show(laid.nodes, items);
+    small: (item) => loaded.get(item.id)?.src ?? null,
+  });
+  picture.show(laid.nodes, items);
+  await picture.inked();
   const { size: page, density, width, height, scale } = laid;
   return { page, density, ratio: window.devicePixelRatio || 1, width, height, scale };
 }
