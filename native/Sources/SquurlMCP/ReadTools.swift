@@ -227,7 +227,7 @@ enum ReadTools {
     static let readPDF = Tool(
         name: "read_pdf", title: "Read a PDF",
         description:
-            "Read the words on the pages of a saved PDF, as the PDF itself holds them; words in scans and pictures are not read. Give up to 20 page numbers, or none for the first 20. Returns count, the number of pages, and the words of each page asked for that has any (at most 20,000 characters a page; truncated says when they were cut). withoutWords lists pages that hold none, pending pages still to be read, beyond pages past the 1,000,000 characters kept of one PDF, missing pages it does not have. When state is not ready there is nothing to read: pending (ask again in a few seconds), locked (it opens only with a password), unreadable, or none (not a PDF). To see the first page, use view_image. \(dataNotice)",
+            "Read the words on up to 20 pages of a saved PDF, by page number (default: the first 20). They are the words the PDF itself holds; words in scans and pictures are not read. count is how many pages it has; withoutWords, pending, beyond and missing list pages with nothing to return. A state other than ready means no pages: pending (ask again in a few seconds), locked behind a password, unreadable, or none (not a PDF). \(dataNotice)",
         inputSchema: Schema.object(
             [
                 "id": Schema.described(Schema.contract("ItemID"), "The PDF."),

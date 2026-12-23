@@ -375,6 +375,7 @@ public enum ShellSmoke {
                 "svg": fixtures.svg.path(percentEncoded: false),
                 "reel": fixtures.reel.path(percentEncoded: false),
                 "red": fixtures.red.path(percentEncoded: false),
+                "book": pdfOfTwoPages(),
                 "ceiling": ceilingMilliseconds,
             ]
             begin("running the page checks")
@@ -452,6 +453,10 @@ public enum ShellSmoke {
                 (media["originalCSP"] as? String ?? "").hasPrefix("sandbox")
                     && media["originalNosniff"] as? String == "nosniff",
                 "\(text(media["originalCSP"])) / \(text(media["originalNosniff"]))")
+            let pdf = try await evaluate(webView, pdfCheck, [:])
+            check(
+                "a PDF's pages are drawn for the page", pdf["pdf"] as? String == "drawn",
+                text(pdf["pdf"]))
             let impostor = media["impostor"] as? String
             check(
                 "HTML renamed .png refused or inert",
@@ -837,7 +842,8 @@ public enum ShellSmoke {
             { kind: "note", text: "Kerning notes: tighten the wordmark at small sizes.",
               title: "Kerning notes" },
             { kind: "url", url: "https://example.com/type-specimens" },
-            { kind: "file", path: reel }, { kind: "file", path: red }] },
+            { kind: "file", path: reel }, { kind: "file", path: red },
+            { kind: "data", mime: "application/pdf", base64: book, fileName: "Book.pdf" }] },
           { batchId: "bat_01JD3R5V8Q2W6Y9Z0A1B2C3D4E" });
         const outcomes = add.result?.outcomes ?? [];
         const good = outcomes.find((o) => o.index === 0);
@@ -848,6 +854,7 @@ public enum ShellSmoke {
           badStatus: bad?.status, badError: bad?.error?.message,
           svg: drawing?.status === "added" ? drawing.id : null,
           svgStatus: drawing?.status ?? JSON.stringify(add.error),
+          pdf: outcomes.find((o) => o.index === 7)?.id,
           words: [3, 4, 5].map((i) => {
             const o = outcomes.find((x) => x.index === i);
             return o?.status === "added" ? o.id : `not added: ${o?.status ?? JSON.stringify(add.error)}`;
