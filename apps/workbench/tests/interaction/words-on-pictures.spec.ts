@@ -94,7 +94,7 @@ test("typed over an edge, words keep their caret and width, and one ink on each 
   await openStory(page, STORY, "dark");
   await reads(page, "over-edge", "edge");
   // On the bare board, left of the snow.
-  await page.mouse.dblclick(130, 560);
+  await page.mouse.dblclick(130, 600);
   await expect(typed(page)).toBeFocused();
   const wrong: string[] = [];
   const inks: string[] = [];
