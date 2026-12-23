@@ -59,7 +59,7 @@ public struct PageAsk: Hashable, Sendable {
     }
 }
 
-/// Draws the pages of saved PDFs when they are looked at. Nothing is written to the disk: finished
+/// Counts and draws the pages of saved PDFs when they are looked at. Nothing is written to the disk: finished
 /// pictures are kept in memory up to `room`, and the PDF drawn last stays open for a moment, since
 /// the next page is most likely one of its own.
 public actor PageArtist {
@@ -113,6 +113,24 @@ public actor PageArtist {
         } catch {
             return nil
         }
+    }
+
+    /// Counts the pages of a PDF nothing is known of yet, for the person who opened it: at once, and
+    /// also while the queue stands still (Low Power Mode, heat). Its words wait for the queue.
+    public func count(_ id: ItemID) async throws {
+        guard let target = try await store.ingestTarget(id), let path = target.originalPath,
+            let original = try await store.originalFileURL(for: id),
+            let url = DerivedLayout.resolvedInside(original, root: store.package.originalsURL)
+        else { return }
+        let facts: PDFFacts
+        do {
+            facts = try await door.open(id, .facts, limit: limit, qos: .userInitiated) {
+                PDFFile.facts(of: url)
+            }
+        } catch IngestError.timedOut {
+            facts = .unreadable
+        }
+        try await store.recordPDF(id, facts, of: path, unlessKnown: true)
     }
 
     private func keep(_ data: Data, _ key: Key) {

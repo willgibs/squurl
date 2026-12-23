@@ -227,7 +227,7 @@ enum ReadTools {
     static let readPDF = Tool(
         name: "read_pdf", title: "Read a PDF",
         description:
-            "Read the words on up to 20 pages of a saved PDF, by page number (default: the first 20). They are the words the PDF itself holds; words in scans and pictures are not read. count is how many pages it has; withoutWords, pending, beyond and missing list pages with nothing to return. A state other than ready means no pages: pending (not read yet: a PDF just added takes seconds, one an earlier Squurl saved is read once the user is not working in Squurl), locked behind a password, unreadable, or none (not a PDF). \(dataNotice)",
+            "Read the words on up to 20 pages of a saved PDF, by page number (default: the first 20). They are the words the PDF itself holds; words in scans and pictures are not read. count is how many pages it has; withoutWords, pending, beyond and missing list pages with nothing to return. A state other than ready means no pages: pending (not read yet; an older one waits until the user leaves Squurl), locked behind a password, unreadable, or none (not a PDF). \(dataNotice)",
         inputSchema: Schema.object(
             [
                 "id": Schema.described(Schema.contract("ItemID"), "The PDF."),

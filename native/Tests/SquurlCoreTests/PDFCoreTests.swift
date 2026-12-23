@@ -1,6 +1,8 @@
 import Foundation
 import GRDB
+import SquurlIngest
 import SquurlModels
+import Synchronization
 import Testing
 
 @testable import SquurlCore
@@ -77,10 +79,50 @@ import Testing
         #expect(try await Self.ingestJobs(h) == 0)
         #expect(try await h.core.store.pdfPages(id)?.pages == nil)
         let person = try await app.send("items.pages", ["id": id.rawValue])
-        #expect(person.result["state"] as? String == "pending")
+        #expect(person.result["state"] as? String == "ready")
+        #expect(person.result["count"] as? Int == 2)
         #expect(await h.core.waitUntilIngestIdle())
         #expect(try await h.core.store.pdfPages(id)?.pages?.textDone == true)
         await h.core.stop()
+    }
+
+    /// In Low Power Mode the queue stands still. A person who opens a PDF turns its pages all the
+    /// same; its words are read afterwards.
+    @Test func aPDFThePersonOpensIsCountedWhileTheQueueStandsStill() async throws {
+        let paused = Paused()
+        let h = try Harness(pause: { paused.now })
+        let app = try await h.session()
+        try await h.core.start()
+        let id = try await Self.saved(h, app)
+        #expect(await h.core.waitUntilIngestIdle())
+        try await h.core.store.pool.write { db in
+            try db.execute(sql: "DELETE FROM page_text; DELETE FROM item_pages")
+        }
+        paused.now = .lowPower
+        let opened = try await app.send("items.pages", ["id": id.rawValue])
+        #expect(opened.result["state"] as? String == "ready")
+        #expect(opened.result["textDone"] as? Bool == false)
+        let ask = try #require(PageAsk(item: id.rawValue, variant: "page.2.w100"))
+        #expect(await h.core.pages.picture(ask) != nil)
+        // Counted again while its words are being read, it keeps them.
+        let path = try await h.core.store.ingestTarget(id)?.originalPath
+        _ = try await h.core.store.recordPageTexts(
+            id, from: 1, [PageWords(text: "kelp", truncated: false)], of: path)
+        try await h.core.pages.count(id)
+        #expect(try await h.core.store.pdfPages(id)?.pages?.textPages == 1)
+        paused.now = nil
+        _ = try await app.send("items.add", ["inputs": [["kind": "note", "text": "a"]]])
+        #expect(await h.core.waitUntilIngestIdle())
+        #expect(try await h.core.store.pdfPages(id)?.pages?.textDone == true)
+        await h.core.stop()
+    }
+
+    private final class Paused: Sendable {
+        private let reason = Mutex<IngestPauseReason?>(nil)
+        var now: IngestPauseReason? {
+            get { reason.withLock { $0 } }
+            set { reason.withLock { $0 = newValue } }
+        }
     }
 
     @Test func aProgramReadsAPDFAsItReadsAnItemAndIsNoted() async throws {

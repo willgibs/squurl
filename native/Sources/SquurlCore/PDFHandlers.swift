@@ -17,24 +17,25 @@ enum PDFHandlers {
             throw CoreError.notFound("item", params.id.rawValue)
         }
         guard found.isPDF else { return nothing(.none) }
-        guard var pages = found.pages else {
-            // Saved before pages were read: the turn of one the person opens comes now, that of one
-            // a program asks for when it is quiet.
-            if call.caller.kind == .app {
+        var known = found.pages
+        if call.caller.kind == .app {
+            // One that was open when Squurl ended is opened once more when the person asks for it (and
+            // again on another macOS), and never because a program does.
+            let again = known?.mayTryAgain == true
+            if again { known = try await call.store.tryPDFAgain(params.id) ?? known }
+            if known == nil || known?.state == .again {
+                // Saved before pages were read: counted now, for the person who opens it.
+                try await call.core.pages.count(params.id)
                 try await call.core.ingest.readPDF(params.id)
-            } else {
-                await call.core.ingest.readPDFNext(params.id)
+                known = try await call.store.pdfPages(params.id)?.pages
+            } else if again {
+                try await call.core.ingest.readPDF(params.id)
             }
-            return nothing(.pending)
+        } else if known == nil {
+            // One a program asks for has its turn when it is quiet.
+            await call.core.ingest.readPDFNext(params.id)
         }
-        // One that was open when Squurl ended is opened once more when the person asks for it (and
-        // again on another macOS), and never because a program does.
-        if pages.mayTryAgain, call.caller.kind == .app,
-            let again = try await call.store.tryPDFAgain(params.id)
-        {
-            pages = again
-            try await call.core.ingest.readPDF(params.id)
-        }
+        guard let pages = known else { return nothing(.pending) }
         switch pages.state {
         case .again: return nothing(.pending)
         case .locked: return nothing(.locked)
