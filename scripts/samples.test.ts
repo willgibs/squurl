@@ -10,7 +10,9 @@ import {
   checkWords,
   HOME_FILE,
   LIBRARY_FILE,
+  LOOP_BYTES,
   PROVENANCE_FILE,
+  playsAtOnce,
   provenanceLines,
   readManifest,
   type Sample,
@@ -37,6 +39,14 @@ function webpSize(bytes: Buffer): [number, number] {
 describe("the set in the product", () => {
   test("each picture has its files, of the sizes the app and the site draw, and no others are there", () => {
     let total = 0;
+    const loops = pictures.filter((p) => p.seconds);
+    expect(readdirSync(`${PICTURES}play`).sort()).toEqual(loops.map((p) => `${p.id}.mp4`).sort());
+    for (const p of loops) {
+      const bytes = readFileSync(`${PICTURES}play/${p.id}.mp4`);
+      total += bytes.length;
+      expect(bytes.length, p.id).toBeLessThan(LOOP_BYTES);
+      expect(playsAtOnce(bytes), p.id).toBe(true);
+    }
     for (const size of ["small", "grid", "full"] as const) {
       const files = readdirSync(`${PICTURES}${size}`);
       expect(files.sort()).toEqual(pictures.map((p) => `${p.id}.webp`).sort());
@@ -106,6 +116,7 @@ describe("another set", () => {
   );
   const picks: Picks = {
     leaveOut: [],
+    loops: {},
     order: ["c", "gone"],
     related: [],
     collections: [

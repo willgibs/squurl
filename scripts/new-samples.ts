@@ -3,12 +3,13 @@
 //
 //   apps/site/src/static/samples/{grid,full}/<id>.webp   the pictures, at the sizes the app shows
 //   apps/site/src/static/samples/small/<id>.webp         and smaller, for the site's home page
+//   apps/site/src/static/samples/play/<id>.mp4           the loops picks.ts takes, as they are
 //   brand/samples/manifest.json                          what is known of each picture
 //
 // The colors, the words, the labels and how far apart the pictures look are read by the Mac's own
 // core, headless, from a scratch library that is removed at the end: so the sample library finds
 // what the app would find. scripts/samples.ts then writes everything the product reads.
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -16,7 +17,14 @@ import { type Browser, chromium } from "@playwright/test";
 import { PICKS } from "../brand/samples/picks.ts";
 import { defaultArgs, Host, openPayload } from "../packages/api/conformance/adapters/stdio.ts";
 import type { ImageText, Item } from "../packages/api/generated/types.gen.ts";
-import { checkWords, MANIFEST_FILE, type Sample, webpParts } from "./samples.ts";
+import {
+  checkWords,
+  LOOP_BYTES,
+  MANIFEST_FILE,
+  playsAtOnce,
+  type Sample,
+  webpParts,
+} from "./samples.ts";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const CORE = join(ROOT, "native/.build/debug/squurl");
@@ -42,6 +50,9 @@ interface Given {
   category: string;
   tags: string[];
   full: string;
+  /** A loop's own file and its length in seconds; `full` is then the picture before it plays. */
+  video?: string;
+  seconds?: number;
 }
 
 function fail(problems: string[]): never {
@@ -49,14 +60,35 @@ function fail(problems: string[]): never {
   process.exit(1);
 }
 
+/** The loops picks.ts takes, as records of pictures, in the places of the stills they stand in for. */
+function withLoops(folder: string, stills: Given[]): Given[] {
+  const wanted = Object.entries(PICKS.loops);
+  const file = join(folder, "loops.json");
+  if (wanted.length === 0 || !existsSync(file)) return stills;
+  const loops = JSON.parse(readFileSync(file, "utf8")) as (Given & { poster: string })[];
+  const instead = new Map<string, Given>();
+  for (const [id, still] of wanted) {
+    const loop = loops.find((l) => l.id === id);
+    if (loop) instead.set(still, { ...loop, full: loop.poster });
+  }
+  const without = [...instead].filter(([still]) => !stills.some((p) => p.id === still));
+  return [...stills.map((p) => instead.get(p.id) ?? p), ...without.map(([, loop]) => loop)];
+}
+
 /** The set's records and how each picture was made, or what the folder lacks. */
 function readSet(folder: string): { given: Given[]; made: Map<string, string>; tools: string[] } {
-  const given = JSON.parse(readFileSync(join(folder, "manifest.json"), "utf8")) as Given[];
+  const given = withLoops(
+    folder,
+    JSON.parse(readFileSync(join(folder, "manifest.json"), "utf8")) as Given[],
+  );
   const lines = readFileSync(join(folder, "PROVENANCE-lines.md"), "utf8").split("\n");
   const problems: string[] = [];
   const made = new Map<string, string>();
   const tools: string[] = [];
-  for (const line of lines.filter((l) => l.startsWith("- "))) {
+  for (const line of lines) {
+    const loop = /^\* .*\/loops\/([a-z0-9-]+)\.\w+`: ".*"\. (.+)$/.exec(line);
+    if (loop) made.set(loop[1] as string, loop[2] as string);
+    if (!line.startsWith("- ")) continue;
     const picture = /^- .*\/full\/([a-z0-9-]+)\.\w+`: ".*" \([^)]*\)\. (.+)$/.exec(line);
     if (picture) made.set(picture[1] as string, picture[2] as string);
     else tools.push(line.slice(2));
@@ -70,6 +102,7 @@ function readSet(folder: string): { given: Given[]; made: Map<string, string>; t
     for (const key of ["title", "category", "full"] as const)
       if (typeof p[key] !== "string" || !p[key]) problems.push(`${name}: no "${key}"`);
     if (!Array.isArray(p.tags)) problems.push(`${name}: no "tags"`);
+    if (p.video !== undefined) problems.push(...loopProblems(folder, p));
     const how = made.get(p.id);
     if (!how) problems.push(`${name}: no line in PROVENANCE-lines.md`);
     else if (!how.endsWith("Original work, no third-party content."))
@@ -77,6 +110,16 @@ function readSet(folder: string): { given: Given[]; made: Map<string, string>; t
   }
   if (problems.length) fail(problems);
   return { given, made, tools };
+}
+
+/** What keeps a loop out: it has no length, is too heavy, or cannot play while it loads. */
+function loopProblems(folder: string, { id, video, seconds }: Given): string[] {
+  const bytes = readFileSync(join(folder, video as string));
+  return [
+    ...(seconds && seconds > 0 ? [] : [`${id}: no "seconds"`]),
+    ...(bytes.length < LOOP_BYTES ? [] : [`${id}: over ${LOOP_BYTES / 1e6} MB`]),
+    ...(playsAtOnce(bytes) ? [] : [`${id}: not an MP4 with its index before its pictures`]),
+  ];
 }
 
 interface Encoded {
@@ -87,8 +130,17 @@ interface Encoded {
   full: Buffer;
 }
 
-/** The three files of a picture; what is drawn here is sRGB and carries no notes. */
-async function encode(browser: Browser, id: string, bytes: Buffer): Promise<Encoded> {
+/**
+ * The three files of a picture; what is drawn here is sRGB and carries no notes. `as` tells of a
+ * long page at its full width, which may be longer than any other, or a loop's own picture, which
+ * is as large as the loop.
+ */
+async function encode(
+  browser: Browser,
+  id: string,
+  bytes: Buffer,
+  as?: "long" | "loop",
+): Promise<Encoded> {
   const page = await browser.newPage();
   const drawn = await page.evaluate(
     async ([data, smallWidth, gridWidth, room]) => {
@@ -124,7 +176,7 @@ async function encode(browser: Browser, id: string, bytes: Buffer): Promise<Enco
   await page.close();
   const { own, redrawn } = drawn;
   const side = Math.max(own.width, own.height);
-  if (side < LEAST_LONG_SIDE)
+  if (side < LEAST_LONG_SIDE && as !== "loop")
     fail([
       `${id}: ${own.width} by ${own.height}; its long side is under ${LEAST_LONG_SIDE} pixels`,
     ]);
@@ -135,7 +187,9 @@ async function encode(browser: Browser, id: string, bytes: Buffer): Promise<Enco
     small: Buffer.from(drawn.small, "base64"),
     grid: Buffer.from(drawn.grid, "base64"),
   };
-  return plain && side <= COPY.side && bytes.length <= COPY.bytes
+  if (as === "long" && !(plain && bytes.length <= COPY.bytes))
+    fail([`${id}: its long page is over ${COPY.bytes / 1000} KB, or carries a profile or notes`]);
+  return plain && (side <= COPY.side || as === "long") && bytes.length <= COPY.bytes
     ? { ...own, ...cards, full: bytes }
     : { ...redrawn, ...cards, full: Buffer.from(drawn.full, "base64") };
 }
@@ -201,8 +255,12 @@ if (chosen.length < LEAST_PICTURES)
 // Everything is made first, so that a set with a fault leaves the product as it was.
 const encoded: Encoded[] = [];
 const browser = await chromium.launch();
-for (const p of chosen)
-  encoded.push(await encode(browser, p.id, readFileSync(join(folder, p.full))));
+for (const p of chosen) {
+  const long = join(folder, "long", `${p.id}.webp`);
+  const as = existsSync(long) ? "long" : p.video ? "loop" : undefined;
+  const file = as === "long" ? long : join(folder, p.full);
+  encoded.push(await encode(browser, p.id, readFileSync(file), as));
+}
 await browser.close();
 
 const staged = mkdtempSync(join(tmpdir(), "squurl-samples-"));
@@ -224,6 +282,7 @@ const pictures = checkWords(
       tags: p.tags,
       width,
       height,
+      ...(p.seconds ? { seconds: p.seconds } : {}),
       made: made.get(p.id) as string,
       ...(readings[i] as Reading),
     };
@@ -231,7 +290,7 @@ const pictures = checkWords(
   tools,
 );
 
-const bytes = { small: 0, grid: 0, full: 0 };
+const bytes = { small: 0, grid: 0, full: 0, play: 0 };
 for (const size of ["small", "grid", "full"] as const) {
   rmSync(join(PICTURES, size), { recursive: true, force: true });
   mkdirSync(join(PICTURES, size), { recursive: true });
@@ -241,8 +300,16 @@ for (const size of ["small", "grid", "full"] as const) {
     writeFileSync(join(PICTURES, size, `${p.id}.webp`), file);
   });
 }
+rmSync(join(PICTURES, "play"), { recursive: true, force: true });
+mkdirSync(join(PICTURES, "play"), { recursive: true });
+const loops = chosen.filter((p) => p.video !== undefined);
+for (const { id, video } of loops) {
+  const file = readFileSync(join(folder, video as string));
+  bytes.play += file.length;
+  writeFileSync(join(PICTURES, "play", `${id}.mp4`), file);
+}
 writeFileSync(MANIFEST_FILE, `${JSON.stringify({ tools, pictures })}\n`);
 const mb = (n: number) => `${(n / 1e6).toFixed(1)} MB`;
 console.log(
-  `samples: took ${chosen.length} of ${given.length} pictures, ${mb(bytes.grid)} for the grid and ${mb(bytes.full)} opened`,
+  `samples: took ${chosen.length} of ${given.length} pictures, ${mb(bytes.grid)} for the grid and ${mb(bytes.full)} opened; ${loops.length} of them loops, ${mb(bytes.play)}`,
 );

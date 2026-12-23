@@ -13,11 +13,11 @@
   Permissions-Policy: camera=(), microphone=(), geolocation=()
 
 # The live demo: framed by this origin only. The app sets inline styles, runs the mock core in a
-# worker and shows images added in the session from blob: URLs.
+# worker, plays the samples' loops and shows images added in the session from blob: URLs.
 /demo
   ! Content-Security-Policy
   ! X-Frame-Options
-  Content-Security-Policy: default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'
+  Content-Security-Policy: default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob:; media-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'
   X-Frame-Options: SAMEORIGIN
 
 /assets/*

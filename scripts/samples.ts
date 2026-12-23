@@ -33,6 +33,8 @@ export interface Sample {
   /** The size of the opened picture. */
   width: number;
   height: number;
+  /** A loop's length: the picture is then the one it shows before it plays. */
+  seconds?: number;
   /** Its line of provenance, after its name. */
   made: string;
   palette: PaletteEntry[];
@@ -96,6 +98,22 @@ export function webpParts(bytes: Buffer): string[] {
   return parts;
 }
 
+/** The most a loop may weigh: it is in the app's download, and in git. */
+export const LOOP_BYTES = 1_500_000;
+
+/** Whether an MP4 says what it holds before its pictures, so that it plays while it still loads. */
+export function playsAtOnce(bytes: Buffer): boolean {
+  if (bytes.toString("latin1", 4, 8) !== "ftyp") return false;
+  for (let at = 0; at + 8 <= bytes.length; ) {
+    const part = bytes.toString("latin1", at + 4, at + 8);
+    if (part === "moov" || part === "mdat") return part === "moov";
+    const length = bytes.readUInt32BE(at);
+    if (length < 8) return false;
+    at += length;
+  }
+  return false;
+}
+
 /** How far apart two of the record's pictures look. */
 function distances(pictures: readonly Sample[]): (a: string, b: string) => number {
   const at = new Map(pictures.map((p, i) => [p.id, i]));
@@ -149,6 +167,7 @@ export function arrange(pictures: readonly Sample[], picks: Picks = PICKS): Arra
     ...picks.related.flat(),
     ...picks.collections.flatMap((c) => c.also ?? []),
     ...picks.inbox,
+    ...Object.keys(picks.loops),
     ...Object.keys(picks.fix),
     ...picks.boards.flatMap((b) => b.blocks.flatMap((block) => block.pictures)),
     ...picks.home.beside,
@@ -204,6 +223,7 @@ export function arrange(pictures: readonly Sample[], picks: Picks = PICKS): Arra
       age: Math.round(NEWEST + (SPAN * i) / last) + ((i * 7919) % 7200) * 1000,
       width: p.width,
       height: p.height,
+      ...(p.seconds ? { seconds: p.seconds } : {}),
       // An address of its own, by which the app knows its file, and one that never leads nowhere:
       // a page for each picture would be gone with the next set.
       sourceUrl: `https://squurl.com/#${id}`,
@@ -257,7 +277,8 @@ export function provenanceLines({ pictures, tools }: Manifest, picks: Picks = PI
   return [
     ...pictures.map((p) => {
       const title = picks.fix[p.id]?.title ?? p.title;
-      return `- \`${PICTURES}/small/${p.id}.webp\`, \`${PICTURES}/grid/${p.id}.webp\`, \`${PICTURES}/full/${p.id}.webp\`: "${title}" (${p.category}). ${p.made}`;
+      const loop = p.seconds ? `\`${PICTURES}/play/${p.id}.mp4\`, ` : "";
+      return `- ${loop}\`${PICTURES}/small/${p.id}.webp\`, \`${PICTURES}/grid/${p.id}.webp\`, \`${PICTURES}/full/${p.id}.webp\`: "${title}" (${p.category}). ${p.made}`;
     }),
     ...tools.map((line) => `- ${line}`),
   ];

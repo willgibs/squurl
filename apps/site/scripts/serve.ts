@@ -20,6 +20,7 @@ const TYPES: Record<string, string> = {
   ".svg": "image/svg+xml",
   ".webp": "image/webp",
   ".avif": "image/avif",
+  ".mp4": "video/mp4",
   ".ico": "image/x-icon",
   ".json": "application/json",
   ".txt": "text/plain; charset=utf-8",
@@ -78,7 +79,17 @@ export function startServer(dir: string, port: number): Promise<Server> {
     }
     // A Content-Type from _headers wins, as it does for /install.sh.
     headers["content-type"] ??= TYPES[extname(file)] ?? "application/octet-stream";
-    const body = readFileSync(join(root, file));
+    let body = readFileSync(join(root, file));
+    // A video is asked for in parts, one range at a time.
+    const part = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range ?? "");
+    if (part && status === 200 && Number(part[1]) < body.length) {
+      const from = Number(part[1]);
+      const to = Math.min(part[2] ? Number(part[2]) : body.length, body.length - 1);
+      headers["content-range"] = `bytes ${from}-${to}/${body.length}`;
+      body = body.subarray(from, to + 1);
+      status = 206;
+    }
+    headers["content-length"] = String(body.length);
     res.writeHead(status, headers);
     res.end(req.method === "HEAD" ? undefined : body);
   });

@@ -7,12 +7,13 @@ import { noticesModules } from "../../scripts/notices-modules-plugin.mjs";
 
 /** The sample library's pictures, the one copy in git, which the site serves from the same place. */
 const SAMPLES = new URL("../site/src/static/samples/", import.meta.url);
-const SIZES = ["grid", "full"] as const;
-const PICTURE = /^\/(grid|full)\/([a-z0-9-]+\.webp)(?:\?.*)?$/;
+const SIZES = ["grid", "full", "play"] as const;
+const TYPES = { webp: "image/webp", mp4: "video/mp4" } as const;
+const PICTURE = /^\/(grid|full|play)\/([a-z0-9-]+\.(webp|mp4))(?:\?.*)?$/;
 
 /**
- * The sample library's pictures: served at `/samples/<size>/<file>.webp` in development
- * and emitted as `samples/<size>/<file>.webp` in a build, so they reach the app's resources by
+ * The sample library's pictures, and its loops in `play`: served at `/samples/<size>/<file>` in
+ * development and emitted as `samples/<size>/<file>` in a build, so they reach the app's resources by
  * its copy of `dist` and load from the page's own origin.
  */
 function samplePictures(): Plugin {
@@ -21,7 +22,7 @@ function samplePictures(): Plugin {
     if (!m) return next();
     try {
       const bytes = readFileSync(new URL(`${m[1]}/${m[2]}`, SAMPLES));
-      res.setHeader("Content-Type", "image/webp");
+      res.setHeader("Content-Type", TYPES[m[3] as keyof typeof TYPES]);
       res.end(bytes);
     } catch {
       next();
@@ -34,7 +35,7 @@ function samplePictures(): Plugin {
     generateBundle() {
       for (const size of SIZES) {
         const dir = new URL(`${size}/`, SAMPLES);
-        for (const name of readdirSync(dir).filter((n) => n.endsWith(".webp"))) {
+        for (const name of readdirSync(dir).filter((n) => /\.(webp|mp4)$/.test(n))) {
           const source = readFileSync(new URL(name, dir));
           this.emitFile({ type: "asset", fileName: `samples/${size}/${name}`, source });
         }
