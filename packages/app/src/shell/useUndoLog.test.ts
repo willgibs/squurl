@@ -12,6 +12,10 @@ function setup() {
   const changes = new Map<string, { key: string; from: number; to: number }>();
   /** The changes of each undo, by the batch it was sent with. */
   const batches = new Map<string, string[]>();
+  /** Batches whose record the core no longer keeps. */
+  const gone = new Set<string>();
+  /** The undos the core was asked for. */
+  const asked: string[] = [];
   /** Whether the board has no room for what an undo would bring back. */
   const full = { now: false };
   /** What an undo waits for before it is answered. */
@@ -29,7 +33,10 @@ function setup() {
       { batchId }: { batchId: string },
     ) => {
       if (command !== "history.undo") throw new Error(command);
+      asked.push(target.id);
       await slow.until;
+      if (gone.has(target.id))
+        throw new CoreError({ code: "NOT_FOUND", message: "nothing to undo", retryable: false });
       const parts = (batches.get(target.id) ?? [target.id]).map((id) => changes.get(id));
       if (full.now)
         throw new CoreError({
@@ -79,6 +86,8 @@ function setup() {
       session.record(client, { kind: "batch", id: id as BatchID }, {});
     },
     slow,
+    gone,
+    asked,
     move,
     full,
     at: (key: string) => values.get(key),
@@ -232,10 +241,47 @@ it("reaches what came before an action that was refused twice in a row", async (
   expect(session.latest(client, null)).toBeUndefined();
 });
 
+it("starts counting refusals anew once an action was undone or done again", async () => {
+  const { client, session, action, set, at, settled } = setup();
+  action("bat_a", { a: 1 });
+  action("bat_b", { b: 1 });
+  /** Refused once, as `b` was changed since, and sent again once that is taken back. */
+  const twice = async (send: "undoLatest" | "redoLatest") => {
+    const was = at("b") as number;
+    set("b", 9);
+    session[send](client, null);
+    await settled();
+    expect(at("b")).toBe(9);
+    set("b", was);
+    session[send](client, null);
+    await settled();
+  };
+  await twice("undoLatest");
+  expect(at("b")).toBe(0);
+  await twice("redoLatest");
+  expect(at("b")).toBe(1);
+  await twice("undoLatest");
+  expect([at("a"), at("b")]).toEqual([1, 0]);
+});
+
+it("goes on at once to what came before an action whose record is gone", async () => {
+  const { client, session, said, action, gone, at, settled } = setup();
+  action("bat_a", { a: 1 });
+  action("bat_b", { b: 1 });
+  gone.add("bat_b");
+  session.undoLatest(client, null);
+  await settled();
+  expect(said).toEqual(["Could not undo: nothing is left to undo"]);
+  expect([at("a"), at("b")]).toEqual([1, 1]);
+  session.undoLatest(client, null);
+  await settled();
+  expect([at("a"), at("b")]).toEqual([0, 1]);
+});
+
 it("says that a long undo is on its way, and starts nothing behind it", async () => {
   vi.useFakeTimers();
   try {
-    const { client, session, said, closed, action, at, slow } = setup();
+    const { client, session, said, closed, action, at, slow, asked } = setup();
     action("bat_a", { a: 1 });
     action("bat_b", { b: 1 });
     action("bat_c", { c: 1 });
@@ -256,6 +302,7 @@ it("says that a long undo is on its way, and starts nothing behind it", async ()
     answer();
     await vi.advanceTimersByTimeAsync(LONG_MS);
     expect([at("a"), at("b"), at("c")]).toEqual([1, 0, 0]);
+    expect(asked).toEqual(["bat_c", "bat_b"]);
     expect(closed).toEqual(["Undoing…"]);
     session.undoLatest(client, null);
     await vi.advanceTimersByTimeAsync(LONG_MS);
