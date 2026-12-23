@@ -12,7 +12,7 @@
           "items": {
             "$ref": "#/$defs/MatchField"
           },
-          "maxItems": 9,
+          "maxItems": 10,
           "type": "array"
         },
         "id": {
@@ -22,6 +22,9 @@
           "maxLength": 120,
           "minLength": 1,
           "type": "string"
+        },
+        "page": {
+          "$ref": "#/$defs/PageMatch"
         }
       },
       "required": [
@@ -31,7 +34,7 @@
       "type": "object"
     },
     "MatchField": {
-      "description": "One of an item's texts: source is the source's title and address, url a link's own address, tag the names of its tags, imageText the text read from its picture, label what its picture shows.",
+      "description": "One of an item's texts: source is the source's title and address, url a link's own address, tag the names of its tags, imageText the text read from its picture, label what its picture shows, pageText the words on a PDF's pages (contract 1.1.0).",
       "enum": [
         "title",
         "note",
@@ -41,9 +44,29 @@
         "url",
         "tag",
         "imageText",
-        "label"
+        "label",
+        "pageText"
       ],
       "type": "string"
+    },
+    "PageMatch": {
+      "properties": {
+        "page": {
+          "maximum": 10000,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "snippet": {
+          "maxLength": 120,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "page",
+        "snippet"
+      ],
+      "type": "object"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",

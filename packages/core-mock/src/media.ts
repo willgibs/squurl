@@ -6,6 +6,7 @@
 // conformance scenarios send.
 import { LINK_PICTURE_MAX_SIDE } from "@squurl/api/limits";
 import type { ItemKind } from "@squurl/api/types";
+import { isLocked, readPdf } from "./pdf.ts";
 
 /** Video containers the system may have no movie type for: videos by their name. */
 const CONTAINERS: Record<string, string> = {
@@ -106,6 +107,9 @@ export function probeData(bytes: Uint8Array, mime: string, fileName?: string): P
   const failed: Probed = { kind, mime, width: 0, height: 0, ingest: "failed" };
   const named = EXT[ext];
   if (ext === "pdf" || ascii(bytes, 0, 1024).includes("%PDF-")) {
+    // One that opens only with a password is kept as a file with no preview.
+    if (isLocked(ascii(bytes, 0, bytes.length)))
+      return { kind, mime: "application/pdf", width: 0, height: 0, ingest: "no_preview" };
     const page = pdfPage(bytes);
     if (page) return { kind, mime: "application/pdf", ...page };
     if (ext === "pdf") return failed;
@@ -357,6 +361,8 @@ function gifFrames(b: Uint8Array): number {
 
 /** The first page's size in points, its crop box first, turned when the page is. */
 function pdfPage(b: Uint8Array): { width: number; height: number } | undefined {
+  const own = readPdf(b)?.pages[0];
+  if (own) return { width: Math.round(own.width), height: Math.round(own.height) };
   const text = ascii(b, 0, b.length);
   const box =
     /\/(?:CropBox|MediaBox)\s*\[\s*([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)\s*\]/.exec(text);

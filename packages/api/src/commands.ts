@@ -95,6 +95,10 @@ import {
   ItemsMatchesResult,
   ItemsMediaParams,
   ItemsMediaResult,
+  ItemsPagesParams,
+  ItemsPagesResult,
+  ItemsPageTextParams,
+  ItemsPageTextResult,
   ItemsQueryParams,
   ItemsQueryResult,
   ItemsSimilarParams,
@@ -242,9 +246,31 @@ export const commands = [
     layer: "core",
   }),
   command({
+    name: "items.pages",
+    summary:
+      "Say how many pages a saved PDF has, how large each is, and how far its words are read. The state says why a PDF has none to show: still to be opened, locked with a password, or unreadable.",
+    params: ItemsPagesParams,
+    result: ItemsPagesResult,
+    scope: "read",
+    mutates: false,
+    mcp: true,
+    layer: "core",
+  }),
+  command({
+    name: "items.pageText",
+    summary:
+      "Get the words of up to 20 pages of a saved PDF (at most 20,000 characters a page), as the PDF itself holds them; words in scans and pictures are not read. Lists apart pages without words, pages still to be read, pages past the 1,000,000 characters kept of one PDF, and pages it does not have.",
+    params: ItemsPageTextParams,
+    result: ItemsPageTextResult,
+    scope: "read",
+    mutates: false,
+    mcp: true,
+    layer: "core",
+  }),
+  command({
     name: "items.matches",
     summary:
-      "Say, for up to 200 items, in which of their texts the words of a search match (title, note, author, file name, source, a link's own address, tag names, the text read in the picture, what the picture shows), with the place in the picture's text where a word matched. Lists apart ids that do not exist.",
+      "Say, for up to 200 items, in which of their texts the words of a search match (title, note, author, file name, source, a link's own address, tag names, the text read in the picture, what the picture shows, the words on a PDF's pages), with the place in the picture's text where a word matched, and the page of a PDF to open. Lists apart ids that do not exist.",
     params: ItemsMatchesParams,
     result: ItemsMatchesResult,
     scope: "read",

@@ -24,6 +24,7 @@ export {
   MockLibrary,
   type MockOptions,
 } from "./library.ts";
+export type { MockPdf } from "./pdf.ts";
 export {
   MOCK_APP_INFO,
   MOCK_BROWSERS,

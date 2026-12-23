@@ -126,8 +126,9 @@ export const Event = named(
         at: Timestamp,
         /**
          * Items whose analysis (palette and the text read from the picture) left pending, done
-         * or failed, coalesced, up to 1000; truncated is true when there were more. Analysis is
-         * not in the change feed, so refetch these items' records.
+         * or failed, or PDFs whose pages were counted or their words read (contract 1.1.0),
+         * coalesced, up to 1000; truncated is true when there were more. Analysis is not in the
+         * change feed, so refetch these items' records.
          */
         itemIds: z.array(ItemID).max(1000),
         truncated: z.boolean(),
@@ -187,6 +188,6 @@ export const Event = named(
   ]),
   {
     description:
-      "changes: the change feed moved. job.progress: background work advanced. agent.activity: an agent or a command-line tool ran a command. board.changed: a board or something on it changed (the interface only, never agents: it carries what is on the board); when truncated call boards.get; else apply it when previousRev is the rev you hold, ignore it when rev is not above it, and otherwise call boards.get. media.ready: derived media for items became available. analysis.ready: items' palette, picture text and labels were read. client.presence: a client other than the app connected or disconnected (the interface only). client.pairingRequested and client.pairingResolved: a pairing request arrived or left pending (the interface only, never agents). inbox.arrived: a watched folder or the iPhone's folder finished a batch of arrivals (the interface only, never agents; no replay: what arrived while the window was closed is read from inbox.folders' added). Events are hints: a client must stay correct if it misses one.",
+      "changes: the change feed moved. job.progress: background work advanced. agent.activity: an agent or a command-line tool ran a command. board.changed: a board or something on it changed (the interface only, never agents: it carries what is on the board); when truncated call boards.get; else apply it when previousRev is the rev you hold, ignore it when rev is not above it, and otherwise call boards.get. media.ready: derived media for items became available. analysis.ready: items' palette, picture text and labels were read, or a PDF's pages counted or their words read. client.presence: a client other than the app connected or disconnected (the interface only). client.pairingRequested and client.pairingResolved: a pairing request arrived or left pending (the interface only, never agents). inbox.arrived: a watched folder or the iPhone's folder finished a batch of arrivals (the interface only, never agents; no replay: what arrived while the window was closed is read from inbox.folders' added). Events are hints: a client must stay correct if it misses one.",
   },
 );

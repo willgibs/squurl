@@ -1,0 +1,100 @@
+name: pdf pages
+description: >-
+  A saved PDF says how many pages it has and how large each is, gives the words of a page, is found
+  by a word on any of them, and says which page to open.
+covers: [items.add, items.get, items.pages, items.pageText, items.query, items.matches]
+clients:
+  reader: { kind: agent, scopes: [read] }
+steps:
+  - call: items.add
+    params:
+      inputs:
+        # Four pages: two of 612 by 792 points, one of 595 by 842 turned on its side, an empty one.
+        - kind: data
+          mime: application/pdf
+          fileName: brand.pdf
+          title: Orchard
+          base64: JVBERi0xLjQKMSAwIG9iajw8L1R5cGUvQ2F0YWxvZy9QYWdlcyAyIDAgUj4+IGVuZG9iagoyIDAgb2JqPDwvVHlwZS9QYWdlcy9LaWRzWzQgMCBSIDYgMCBSIDggMCBSIDEwIDAgUl0vQ291bnQgND4+IGVuZG9iagozIDAgb2JqPDwvVHlwZS9Gb250L1N1YnR5cGUvVHlwZTEvQmFzZUZvbnQvSGVsdmV0aWNhPj4gZW5kb2JqCjQgMCBvYmo8PC9UeXBlL1BhZ2UvUGFyZW50IDIgMCBSL01lZGlhQm94WzAgMCA2MTIgNzkyXS9SZXNvdXJjZXM8PC9Gb250PDwvRiAzIDAgUj4+Pj4vQ29udGVudHMgNSAwIFI+PiBlbmRvYmoKNSAwIG9iajw8L0xlbmd0aCA2OD4+c3RyZWFtCkJUIC9GIDE4IFRmIDcyIDcwMiBUZCAyNCBUTCAoT3JjaGFyZCBQcmVzcykgVGogVCogKEJyYW5kIGJvb2spIFRqIEVUCmVuZHN0cmVhbSBlbmRvYmoKNiAwIG9iajw8L1R5cGUvUGFnZS9QYXJlbnQgMiAwIFIvTWVkaWFCb3hbMCAwIDYxMiA3OTJdL1Jlc291cmNlczw8L0ZvbnQ8PC9GIDMgMCBSPj4+Pi9Db250ZW50cyA3IDAgUj4+IGVuZG9iago3IDAgb2JqPDwvTGVuZ3RoIDY1Pj5zdHJlYW0KQlQgL0YgMTggVGYgNzIgNzAyIFRkIDI0IFRMIChDb2xvcnM6IGJyaWNrLCBrZWxwIGFuZCBzdHJhdykgVGogRVQKZW5kc3RyZWFtIGVuZG9iago4IDAgb2JqPDwvVHlwZS9QYWdlL1BhcmVudCAyIDAgUi9NZWRpYUJveFswIDAgNTk1IDg0Ml0vUm90YXRlIDkwL1Jlc291cmNlczw8L0ZvbnQ8PC9GIDMgMCBSPj4+Pi9Db250ZW50cyA5IDAgUj4+IGVuZG9iago5IDAgb2JqPDwvTGVuZ3RoIDYxPj5zdHJlYW0KQlQgL0YgMTggVGYgNzIgNzUyIFRkIDI0IFRMIChBIGtlbHAgcG9zdGVyIG9uIGl0cyBzaWRlKSBUaiBFVAplbmRzdHJlYW0gZW5kb2JqCjEwIDAgb2JqPDwvVHlwZS9QYWdlL1BhcmVudCAyIDAgUi9NZWRpYUJveFswIDAgMzAwIDMwMF0vUmVzb3VyY2VzPDwvRm9udDw8L0YgMyAwIFI+Pj4+L0NvbnRlbnRzIDExIDAgUj4+IGVuZG9iagoxMSAwIG9iajw8L0xlbmd0aCAwPj5zdHJlYW0KCmVuZHN0cmVhbSBlbmRvYmoKeHJlZgowIDEyCjAwMDAwMDAwMDAgNjU1MzUgZiAKMDAwMDAwMDAwOSAwMDAwMCBuIAowMDAwMDAwMDUzIDAwMDAwIG4gCjAwMDAwMDAxMjIgMDAwMDAgbiAKMDAwMDAwMDE4NCAwMDAwMCBuIAowMDAwMDAwMjk0IDAwMDAwIG4gCjAwMDAwMDA0MDggMDAwMDAgbiAKMDAwMDAwMDUxOCAwMDAwMCBuIAowMDAwMDAwNjI5IDAwMDAwIG4gCjAwMDAwMDA3NDkgMDAwMDAgbiAKMDAwMDAwMDg1NiAwMDAwMCBuIAowMDAwMDAwOTY4IDAwMDAwIG4gCnRyYWlsZXI8PC9TaXplIDEyL1Jvb3QgMSAwIFI+PgpzdGFydHhyZWYKMTAxNAolJUVPRgo=
+        - { kind: note, text: "No kelp here, only a note" }
+    expect: { result: { outcomes: [{ status: added }, { status: added }] } }
+    save: { book: result.outcomes.0.id, note: result.outcomes.1.id }
+  - await: analysis.ready
+    within: 120000
+    expect: { event: { itemIds: { $contains: "${book}" } } }
+  - call: items.get
+    params: { ids: ["${book}", "${note}"] }
+    expect:
+      result:
+        items:
+          - { kind: file, mime: application/pdf, width: 612, height: 792, pageCount: 4 }
+          - { kind: note, pageCount: { $absent: true } }
+  - call: items.pages
+    as: reader
+    params: { id: "${book}" }
+    expect:
+      result:
+        state: ready
+        count: 4
+        sizes:
+          - { page: 1, width: 612, height: 792 }
+          - { page: 3, width: 842, height: 595 }
+          - { page: 4, width: 300, height: 300 }
+        next: { $absent: true }
+        textPages: 4
+        textDone: true
+  - call: items.pages
+    note: the first entry is for the page asked for
+    params: { id: "${book}", from: 2 }
+    expect: { result: { count: 4, sizes: [{ page: 2, width: 612 }, { page: 3 }, { page: 4 }] } }
+  - call: items.pages
+    params: { id: "${note}" }
+    expect: { result: { state: none, count: 0, sizes: [], textPages: 0, textDone: true } }
+  - call: items.pages
+    params: { id: itm_00000000000000000000000000 }
+    expect: { error: { code: NOT_FOUND } }
+  - call: items.pageText
+    as: reader
+    params: { id: "${book}", pages: [3, 1, 4, 9] }
+    expect:
+      result:
+        texts:
+          - { page: 3, text: A kelp poster on its side, truncated: false }
+          - { page: 1, text: "Orchard Press\nBrand book", truncated: false }
+        none: [4]
+        pending: []
+        beyond: []
+        missing: [9]
+  - call: items.pageText
+    params: { id: "${note}", pages: [1] }
+    expect: { result: { texts: [], missing: [1] } }
+  - call: items.query
+    note: one word in the title, one on page 2
+    params: { filter: { text: orchard straw } }
+    expect: { result: { total: 1, rows: [["${book}", 612, 792, { $any: true }]] } }
+  - call: items.query
+    note: a word that is on no page and in no other text
+    params: { filter: { text: orchard linen } }
+    expect: { result: { total: 0 } }
+  - call: items.matches
+    params: { text: kelp poster, ids: ["${book}", "${note}"] }
+    note: the page that holds both words, not the first with one of them
+    expect:
+      result:
+        matches:
+          - {
+              id: "${book}",
+              fields: [pageText],
+              page: { page: 3, snippet: A kelp poster on its side },
+            }
+          - { id: "${note}", fields: [note], page: { $absent: true } }
+  - call: items.matches
+    note: no page holds both, so the first that holds one
+    params: { text: orchard kelp, ids: ["${book}"] }
+    expect:
+      {
+        result:
+          {
+            matches:
+              [{ fields: [title, pageText], page: { page: 1, snippet: Orchard Press Brand book } }],
+          },
+      }

@@ -1,0 +1,77 @@
+{
+  "$defs": {
+    "PageSize": {
+      "properties": {
+        "height": {
+          "minimum": 0.01,
+          "type": "number"
+        },
+        "page": {
+          "maximum": 10000,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "width": {
+          "minimum": 0.01,
+          "type": "number"
+        }
+      },
+      "required": [
+        "page",
+        "width",
+        "height"
+      ],
+      "type": "object"
+    },
+    "PagesState": {
+      "description": "ready: the PDF opens and its pages are counted. pending: not opened yet; a media.ready or analysis.ready event names the item when it is. locked: it opens only with a password. unreadable: it is damaged, or Squurl ended unexpectedly while opening it and has set it aside: asked for by the app itself, one set aside is tried once more. none: the item is not a PDF.",
+      "enum": [
+        "ready",
+        "pending",
+        "locked",
+        "unreadable",
+        "none"
+      ],
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "count": {
+      "maximum": 10000,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "next": {
+      "maximum": 10000,
+      "minimum": 1,
+      "type": "integer"
+    },
+    "sizes": {
+      "items": {
+        "$ref": "#/$defs/PageSize"
+      },
+      "maxItems": 1000,
+      "type": "array"
+    },
+    "state": {
+      "$ref": "#/$defs/PagesState"
+    },
+    "textDone": {
+      "type": "boolean"
+    },
+    "textPages": {
+      "maximum": 10000,
+      "minimum": 0,
+      "type": "integer"
+    }
+  },
+  "required": [
+    "state",
+    "count",
+    "sizes",
+    "textPages",
+    "textDone"
+  ],
+  "type": "object"
+}
