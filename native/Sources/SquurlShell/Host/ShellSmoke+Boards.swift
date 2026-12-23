@@ -31,7 +31,24 @@ extension ShellSmoke {
         check(
             "words typed on a board a letter at a time stand on one line",
             board["words"] as? String == "Living room, 1 line", text("words") + note)
+        try await checkBoardInk(host, check)
         try await checkBoardDrop(host, check)
+    }
+
+    /// Words on a picture that is black on one side and white on the other. One color is recorded for
+    /// all of it, so both can be right only when the page has read the picture itself, which comes
+    /// from another scheme than the page.
+    private static func checkBoardInk(
+        _ host: ShellHost, _ check: (String, Bool, String) -> Void
+    ) async throws {
+        let ink = try await evaluate(in: host, boardInk, ["ceiling": boardMilliseconds])
+        let late = ink["timedOut"] as? [String] ?? []
+        func text(_ key: String) -> String { ink[key].map { "\($0)" } ?? "?" }
+        check(
+            "words on a picture take the ink that reads on the part under them, on the board and its cover",
+            ink["board"] as? String == "light, dark" && ink["cover"] as? String == "light, dark",
+            "board \(text("board")); cover \(text("cover"))"
+                + (late.isEmpty ? "" : "; timed out: \(late.joined(separator: ", "))"))
     }
 
     /// A file dropped on an open board, twice. The shell takes it from a pasteboard of its own with
@@ -80,6 +97,46 @@ extension ShellSmoke {
             drops[1]["nodes"] as? Int == 2 && drops[1]["items"] as? Int == 1
                 && drops[1]["kept"] as? Int == 0, text(1))
     }
+
+    private static let boardInk =
+        boardTools + #"""
+            const canvas = Object.assign(document.createElement("canvas"), { width: 1200, height: 600 });
+            const g = canvas.getContext("2d");
+            g.fillRect(0, 0, 1200, 600);
+            g.fillStyle = "#ffffff";
+            g.fillRect(600, 0, 600, 600);
+            const { outcomes } = await rpc("items.add", { inputs: [{ kind: "data", mime: "image/png",
+              base64: canvas.toDataURL("image/png").split(",")[1], fileName: "Smoke ink.png" }] });
+            const item = outcomes[0]?.id;
+            const { board } = await rpc("boards.create", { name: "Smoke ink", itemIds: [item] });
+            const [under] = (await rpc("boards.get", { id: board.id })).nodes;
+            const box = { x: under.x, y: under.y, w: 1200, h: 600 };
+            const words = (text, x) => ({ op: "add", node: { x: box.x + x, y: box.y + 200, w: 300, h: 50,
+              text: { text, size: "l", face: "sans", bold: true, muted: false, align: "left" } } });
+            await rpc("boards.applyOps", { id: board.id, ops: [
+              { op: "set", id: under.id, set: box }, words("On black", 100), words("On white", 700)] });
+            const inks = (root) => ["On black", "On white"].map((text) => {
+              const el = [...(root?.querySelectorAll(".sq-node__words") ?? [])]
+                .find((e) => e.textContent === text);
+              const [r] = el ? getComputedStyle(el).color.match(/\d+/g).map(Number) : [];
+              return r === undefined ? "none" : r > 200 ? "light" : r < 60 ? "dark" : `rgb ${r}`;
+            }).join(", ");
+            menu("mode.boards");
+            const cover = () => document.querySelector(`[data-board-cover="${board.id}"]`);
+            await until(() => inks(cover()) === "light, dark", "the ink on the cover");
+            out.cover = inks(cover());
+            document.querySelector(`[data-board="${board.id}"]`)?.click();
+            const open = () => document.querySelector(".sq-board-page:not([data-leaving]) .sq-board");
+            await until(() => inks(open()) === "light, dark", "the ink on the board");
+            out.board = inks(open());
+            menu("mode.library");
+            await until(() => !document.querySelector(".sq-board-page"), "the board closed");
+            await rpc("boards.trash", { ids: [board.id] });
+            await rpc("boards.deleteForever", { ids: [board.id] });
+            await rpc("items.trash", { ids: [item] });
+            await rpc("items.deleteForever", { ids: [item] });
+            return JSON.stringify(out);
+            """#
 
     private static let boardForDrop =
         boardTools + #"""

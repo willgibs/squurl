@@ -19,6 +19,7 @@ import {
   indigo,
   marks,
   type SampleBoard,
+  titled,
   vessels,
 } from "./boards.ts";
 import { srcOf, titleOf } from "./samples.ts";
@@ -420,6 +421,9 @@ export const Narrow = story({
 });
 /** 16: 1,204 pictures in fourteen frames, whose titles can still be read. */
 export const VeryLarge = story({ board: () => everything(1204), controls: true });
+
+/** Words with no color of their own, on pictures, colors and the bare board. */
+export const OnPictures = story({ board: titled, viewport: { zoom: 1, x: 20, y: 90 } });
 
 // --- what a hand does ---
 

@@ -49,7 +49,7 @@ const POOR = 0.24;
  */
 const CLEARLY = 0.05;
 /** Where neither ink reads well everywhere, the light one is taken up to so much worse. */
-const LEAN_SOFT = 3;
+const LEAN_SOFT = 1.8;
 
 const farFrom = (light: number, ink: Ink) =>
   ink === "light" ? LIGHT - light + LEAN : light - DARK - LEAN;
