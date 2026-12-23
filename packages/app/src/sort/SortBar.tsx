@@ -26,6 +26,12 @@ const RETURN = (
   </Kbd>
 );
 
+/**
+ * With nothing offered Return opens the list. Pressed again before this long it is the rhythm of
+ * the saves before, or a double press, and not an answer to a list nobody has read yet.
+ */
+const LIST_READ_MS = 400;
+
 /** What became of the save by another hand while it stood on the stage. */
 const ELSEWHERE = {
   trashed: "This item is in the Trash now.",
@@ -188,10 +194,12 @@ function NameField({
 /** Finds a collection by typing: where similar ones are first, then all, then a new one. */
 function FindField({
   session,
+  view,
   current,
   collections,
 }: SortPageProps & { current: SortingSave }): ReactElement {
   const [text, setText] = useState("");
+  const opened = useRef(Date.now());
   const list = usePickList();
   const field = useRef<HTMLInputElement>(null);
   useFieldFocus(field);
@@ -253,6 +261,11 @@ function FindField({
             onBlur={() => session.closeField("find")}
             onKeyDown={(e) => {
               if (composing(e)) return;
+              const unread = Date.now() - opened.current < LIST_READ_MS;
+              if (e.key === "Enter" && unread && !view.offer && !typed) {
+                e.preventDefault();
+                return;
+              }
               if (list.onKey(e, options)) return;
               if (e.key === "Escape") leaveField(e, session, "find");
             }}

@@ -113,6 +113,26 @@ test("a held key acts once", async ({ page }) => {
   await expect(left(page)).toHaveText("15 left");
 });
 
+test("Return with nothing offered opens the list, and does not run on through it", async ({
+  page,
+}) => {
+  await open(page, "long-note");
+  const list = page.getByRole("listbox", { name: "Collections" });
+  await expect(bar(page).getByRole("button")).toHaveText(/^Choose a Collection/);
+  // Held, and pressed twice at once.
+  await page.keyboard.down("Enter");
+  for (let i = 0; i < 4; i++) await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await page.keyboard.press("Enter");
+  await expect(list).toBeVisible();
+  await expect(last(page)).toHaveCount(0);
+  // Read, it takes the first of the list.
+  await expect(async () => {
+    await page.keyboard.press("Enter");
+    await expect(last(page)).toHaveText("Added to Posters", { timeout: 100 });
+  }).toPass();
+});
+
 test("digits go by their place, with and without Shift", async ({ page }) => {
   await open(page);
   // A French keyboard: the key of 2 gives é, and with Shift a 2.

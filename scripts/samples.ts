@@ -170,6 +170,7 @@ export function arrange(pictures: readonly Sample[], picks: Picks = PICKS): Arra
     ...Object.keys(picks.loops),
     ...Object.keys(picks.fix),
     ...picks.boards.flatMap((b) => b.blocks.flatMap((block) => block.pictures)),
+    picks.home.picture,
     ...picks.home.beside,
     picks.readme.open,
   ]);
@@ -267,9 +268,10 @@ export function arrange(pictures: readonly Sample[], picks: Picks = PICKS): Arra
 
 /** The home page's pictures, those the set does not have replaced by the newest not shown there. */
 function homeOf(home: Picks["home"], order: readonly string[]): Picks["home"] {
-  const spare = order.slice(1).filter((id) => !home.beside.includes(id));
+  const picture = order.find((id) => id === home.picture) ?? (order[0] as string);
+  const spare = order.filter((id) => id !== picture && !home.beside.includes(id));
   const beside = home.beside.map((id) => (order.includes(id) ? id : (spare.shift() as string)));
-  return { ...home, beside };
+  return { ...home, picture, beside };
 }
 
 /** One line for each picture, in the form of PROVENANCE.md's others, then what made them. */

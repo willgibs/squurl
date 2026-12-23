@@ -138,7 +138,7 @@ describe("another set", () => {
         blocks: [{ layout: "rows", at: { x: 0, y: 0 }, pictures: ["a", "gone", "b"] }],
       },
     ],
-    home: { ...PICKS.home, beside: ["a", "gone", "b"] },
+    home: { ...PICKS.home, picture: "gone", beside: ["a", "gone", "b"] },
     readme: { open: "gone", color: "#2440c8" },
   };
   const { order, library, home, notes } = arrange(five, picks);
@@ -151,7 +151,8 @@ describe("another set", () => {
   test("a name it does not have is passed over, and said", () => {
     expect(notes).toContain("picks.ts names pictures the set does not have: gone");
     expect(library.boards?.map((b) => b.name)).toEqual(["Kept"]);
-    // The newest is on that board already: the next one stands in.
+    // The newest is the one the page follows, so the next one stands in on the board.
+    expect(home.picture).toBe("c");
     expect(home.beside).toEqual(["a", "e", "b"]);
   });
 

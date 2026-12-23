@@ -34,17 +34,22 @@ export interface Picks {
   /**
    * What the site's home page looks for in this library, and what it shows of it. The answers, the
    * counts and the order are the library's own: the page is built from it, and the build stops and
-   * says why when they no longer make the page. The newest picture is the one the page follows.
+   * says why when they no longer make the page.
    */
   home: {
+    /**
+     * The picture the page follows: saved, sorted, shelved and laid on a board. The newest of
+     * those in the Inbox, as Sort starts with that one, and one the app offers a collection for.
+     */
+    picture: string;
     /** The color looked for first, and the color the satin behind it takes on. */
     color: string;
     satin: { color: string; word: string; like: string };
     /** Found in titles, in tags, and in one picture only by the text read in it. */
     word: string;
-    /** The collections shown as shelves, under the one the app offers for the newest picture. */
+    /** The collections shown as shelves, under the one the app offers for `picture`. */
     shelves: string[];
-    /** Three pictures that lie on a small board with the newest: a tall one and two beside it. */
+    /** Three pictures that lie on a small board with `picture`: a tall one and two beside it. */
     beside: string[];
     /** The board shown large. Its last picture is put into the first row, between two others. */
     board: string;
@@ -67,8 +72,8 @@ export const PICKS: Picks = {
   // Three are enough to show that a video is kept and plays; the smallest of the ten.
   loops: { "loop-02": "prod-02", "loop-04": "type-14", "loop-06": "prod-11" },
   order: list(`
-    flora-01 space-13 type-20 prod-16 prod-18 ui-42 flora-03 pack-28 comp-25 illus-25
-    space-04 brand-19 prod-06 space-14 ui-39 print-29 comp-21 loop-02 illus-20 line-22
+    space-04 space-13 type-20 prod-16 prod-18 ui-42 flora-03 pack-28 comp-25 illus-25
+    flora-01 brand-19 prod-06 space-14 ui-39 print-29 comp-21 loop-02 illus-20 line-22
     prod-08 space-12 line-24 ui-26 prod-17 line-25 space-11 ui-21 prod-12 brand-13
     print-34 glass-23 mat-23 space-09 line-23 prod-05 type-16 line-21 ui-38 brand-18
     prod-09 ui-22 brand-11 pack-26 food-03 dith-08 print-33 flora-02 ui-29 type-12
@@ -126,7 +131,7 @@ export const PICKS: Picks = {
     },
     { name: "Still life", categories: ["Botanical", "Food"], also: ["prod-14"] },
   ],
-  // The paper dahlia, the newest of all, is not filed yet: the home page tells of it being sorted.
+  // The paper dahlia is not filed yet: the home page tells of it being sorted (home.picture).
   // Sort offers Spirals for it and goes on to the rose courtyard, the one of these that looks most
   // like it, with Spaces. For the other four it offers nothing: they stand as near to one
   // collection as to another, as many pictures do.
@@ -280,6 +285,7 @@ export const PICKS: Picks = {
     },
   ],
   home: {
+    picture: "flora-01",
     color: "#e1b809",
     satin: { color: "#b0a78f", word: "#7592b2", like: "#9aa89f" },
     word: "glass",
