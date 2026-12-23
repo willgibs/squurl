@@ -137,9 +137,12 @@ extension LibraryStore {
 
     /// What opening the file at `path` said. The words of an earlier reading go with it. How often
     /// the process ended while it was open stays, so a PDF that opens but cannot be drawn is not
-    /// tried for ever. False when the item names another file by now.
+    /// tried for ever. False when the item names another file by now. `unlessKnown`: what is known
+    /// already stays as it is, and the reading of its words goes on.
     @discardableResult
-    public func recordPDF(_ id: ItemID, _ facts: PDFFacts, of path: String?) async throws -> Bool {
+    public func recordPDF(
+        _ id: ItemID, _ facts: PDFFacts, of path: String?, unlessKnown: Bool = false
+    ) async throws -> Bool {
         let state: PDFPages.State
         var count = 0
         var sizes: [PageSizeRun] = []
@@ -151,6 +154,13 @@ extension LibraryStore {
         let (pages, list) = (count, Self.list(sizes))
         return try await systemWrite { db in
             guard try Self.names(db, id, path) else { return false }
+            if unlessKnown,
+                try Bool.fetchOne(
+                    db, sql: "SELECT state <> 'again' FROM item_pages WHERE item_id = ?",
+                    arguments: [id.rawValue]) == true
+            {
+                return true
+            }
             try db.execute(
                 sql: "DELETE FROM page_text WHERE item_id = ?", arguments: [id.rawValue])
             try db.execute(

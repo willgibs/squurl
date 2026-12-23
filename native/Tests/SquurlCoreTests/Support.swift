@@ -32,6 +32,7 @@ struct Harness {
         fetcher: MediaFetcher = MediaFetcher(transport: FakeFetchTransport()),
         analysis: AnalysisConfiguration = AnalysisConfiguration(
             analyzer: StubAnalyzer(), errorWait: .milliseconds(50), pauseReason: { nil }),
+        pause: @escaping @Sendable () -> IngestPauseReason? = { nil },
         log: @escaping @Sendable (String) -> Void = { _ in }
     ) throws {
         dir = try TempDir()
@@ -46,7 +47,7 @@ struct Harness {
             ingest: IngestConfiguration(
                 concurrency: 2, retryDelays: [0.05], errorWait: .milliseconds(50),
                 reconcileInterval: .milliseconds(200), headerProbeLimit: .seconds(300),
-                pauseReason: { nil }),
+                pauseReason: pause),
             analysis: analysis, fetcher: fetcher, log: log)
     }
 

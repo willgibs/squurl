@@ -147,9 +147,11 @@ public actor IngestWorker {
         progress.wake()
     }
 
-    /// Opens a PDF whose pages the person asked for, before anything else that waits: one saved
+    /// Reads a PDF whose pages the person asked for, before anything else that waits: one saved
     /// before pages were read, or one that was set aside and is tried again.
     public func readPDF(_ id: ItemID) async throws {
+        // One that was just added has its turn already.
+        guard try await store.ingestTarget(id)?.state != .pending else { return }
         var spec = try await pagesSpec(id, .init())
         spec.priority = 40
         try await store.enqueue([spec], replacingQueued: true)
