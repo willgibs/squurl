@@ -29,8 +29,8 @@ import {
 } from "react";
 import { fullName } from "../collections/names.ts";
 import { useActivity } from "./agentStores.ts";
+import { onlyFirstReturn } from "./keys.ts";
 import { addedAgo, collectionAdded, collectionAddedThese, collectionChanged } from "./messages.ts";
-import { onlyFirstReturn } from "./Trash.tsx";
 
 /** The line, ready to show. */
 export interface CollectionLineView {

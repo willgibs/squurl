@@ -37,8 +37,8 @@ import {
 } from "react";
 import { type AddToBoardChoices, AddToBoardRows } from "../boards/AddToBoard.tsx";
 import { displayName } from "../collections/names.ts";
+import { onlyFirstReturn } from "./keys.ts";
 import { tagName } from "./labels.ts";
-import { onlyFirstReturn } from "./Trash.tsx";
 import { tagMatches, typedTagTarget } from "./tagPicking.ts";
 
 export type BarAction =

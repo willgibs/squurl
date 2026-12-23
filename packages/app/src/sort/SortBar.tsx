@@ -14,7 +14,8 @@ import {
 } from "react";
 import { CollectionPicture } from "../collections/CollectionPicture.tsx";
 import { displayName, fullName, typedName } from "../collections/names.ts";
-import { marked, PickListBox, type PickOption, usePickList } from "../shell/PickList.tsx";
+import { marked, type PickOption, usePickList } from "../shell/PickList.tsx";
+import { PickListBox } from "../shell/PickListBox.tsx";
 import { railOrder } from "../shell/Rail.tsx";
 import type { SortPageProps } from "./SortPage.tsx";
 import type { SortSession, SortView } from "./session.ts";

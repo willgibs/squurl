@@ -1,19 +1,14 @@
 // The grid's empty, loading, no-results and error states, and a view's line under the toolbar. They
 // use the quietest form the system allows (title type, secondary text, a neutral button), centered
 // in the grid area.
-import { Button, Dialog, DialogClose, DialogContent, Icon } from "@squurl/ui";
+import { Button, Icon } from "@squurl/ui";
 import { GalleryVerticalEnd } from "lucide-react";
-import {
-  type ReactElement,
-  type ReactNode,
-  type RefObject,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+import { type ReactElement, type ReactNode, type RefObject, useRef, useState } from "react";
+import { type LazyPart, usePart } from "../lazy.ts";
 import { useGridScroll } from "./headScroll.ts";
-import { TRASH_EMPTY_TEXT, unreadColorText } from "./messages.ts";
-import { onlyFirstReturn } from "./Trash.tsx";
+import { onlyFirstReturn } from "./keys.ts";
+import { copyLoss, TRASH_EMPTY_TEXT, unreadColorText } from "./messages.ts";
+import { questionsPart } from "./parts.ts";
 import type { FixedView } from "./views.ts";
 
 export function Message({
@@ -195,9 +190,6 @@ export interface OfferedCopy {
   onOpen(): Promise<void>;
 }
 
-const copyLoss = (when: string) =>
-  `Items added and changes made after ${when} will not be in the library. Their files stay in the library’s folder, and the damaged library is kept.`;
-
 export interface ErrorStateProps {
   message: string;
   onRetry(): void;
@@ -217,6 +209,7 @@ export function ErrorState({
   copy,
 }: ErrorStateProps): ReactElement {
   const [asking, setAsking] = useState(false);
+  const Questions = usePart(questionsPart, asking);
   const retry = (
     <Button
       variant="neutral"
@@ -267,7 +260,13 @@ export function ErrorState({
           <>
             <p className="sq-shell-state-text">{copyLoss(copy.when)}</p>
             {actions}
-            <OpenCopyQuestion copy={copy} open={asking} onClose={() => setAsking(false)} />
+            {Questions ? (
+              <Questions.OpenCopyQuestion
+                copy={copy}
+                open={asking}
+                onClose={() => setAsking(false)}
+              />
+            ) : null}
           </>
         ) : (
           actions
@@ -279,59 +278,21 @@ export function ErrorState({
   );
 }
 
-/** The confirmation before a copy replaces the damaged database; its action acts once. */
-export function OpenCopyQuestion({
-  copy,
-  open,
-  onClose,
-}: {
-  copy: OfferedCopy;
-  open: boolean;
-  onClose(): void;
-}): ReactElement {
-  const answered = useRef(false);
-  useEffect(() => {
-    if (open) answered.current = false;
-  }, [open]);
-  return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        if (!next) onClose();
-      }}
-    >
-      <DialogContent
-        className="sq-shell-confirm"
-        title="Open this copy?"
-        description={copyLoss(copy.when)}
-        actions={
-          <>
-            <DialogClose render={<Button variant="neutral">Cancel</Button>} />
-            <Button
-              variant="ink"
-              onClick={() => {
-                if (answered.current) return;
-                answered.current = true;
-                copy.onOpen().catch(() => {
-                  answered.current = false;
-                  onClose();
-                });
-              }}
-            >
-              Open Copy
-            </Button>
-          </>
-        }
-      />
-    </Dialog>
-  );
-}
-
 /** Shown only if loading takes a moment (the caption fades in after a delay, in CSS). */
 export function LoadingState(): ReactElement {
   return (
     <div className="sq-shell-state sq-shell-loading" role="status">
       <p className="sq-shell-state-text">Loading</p>
     </div>
+  );
+}
+
+/** In a page's place while its part (parts.ts) is on its way, or could not be fetched. */
+export function PageComing({ part }: { part: LazyPart<unknown> }): ReactElement {
+  if (!part.failed()) return <LoadingState />;
+  return (
+    <Message title="This page could not be opened" role="alert">
+      Squurl is trying again.
+    </Message>
   );
 }

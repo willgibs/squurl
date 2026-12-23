@@ -1,11 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
-import {
-  type ShellCommandActions,
-  shellCommands,
-  type WindowCommandActions,
-  windowCommands,
-} from "./builtins.ts";
+import { type WindowCommandActions, windowCommands } from "./builtins.ts";
 import { paletteCommands } from "./registry.ts";
+import { type ShellCommandActions, shellCommands } from "./shellCommands.ts";
 
 describe("paletteCommands", () => {
   it("lists available commands in order and removes only its own registration", () => {

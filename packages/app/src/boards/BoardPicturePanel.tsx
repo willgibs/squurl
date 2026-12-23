@@ -32,9 +32,9 @@ import { errorText } from "../shell/messages.ts";
 import type { Toast } from "../shell/useUndoLog.ts";
 import { Choice } from "./BarParts.tsx";
 import type { BoardDrawing } from "./draw.tsx";
+import { missingInPicture, pictureSize } from "./openWords.ts";
 import { itemsAtRest, setGround } from "./still.ts";
 import { type FrameChoice, frameChoices, pictureSizes } from "./stillChoices.ts";
-import { missingInPicture, pictureSize } from "./words.ts";
 
 /** The most room the small picture takes. */
 const ROOM = { w: 320, h: 240 };

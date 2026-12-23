@@ -20,6 +20,7 @@ import { cardWordsOf, noteHeightOf, PAGE_RULE, plainHeight } from "./cardWords.t
 import { type GridStatus, waitingForRows } from "./firstFrame.ts";
 import { whichEmpty } from "./firstLaunch.ts";
 import { GAP, PAD } from "./gridRoom.ts";
+import { onlyFirstReturn } from "./keys.ts";
 import { LikeEndLine } from "./LikeEnd.tsx";
 import { itemLabel } from "./labels.ts";
 import type { MediaOf } from "./media.ts";
@@ -40,7 +41,6 @@ import {
   NoResults,
   ViewLine,
 } from "./States.tsx";
-import { onlyFirstReturn } from "./Trash.tsx";
 import { TrashHead } from "./TrashHead.tsx";
 import type { DragOut } from "./useDragOut.ts";
 import type { LibraryRows } from "./useLibraryRows.ts";

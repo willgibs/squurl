@@ -9,9 +9,9 @@ import { useEvent } from "../shell/hooks.ts";
 import { ADDRESS_REFUSED, failureMessage, plural, refusalText } from "../shell/messages.ts";
 import type { BoardIntake, BoardPoint, Saved } from "../shell/useIntake.tsx";
 import type { Toast } from "../shell/useUndoLog.ts";
+import { savedOnBoard, tooManyFor } from "./openWords.ts";
 import { type BoardSession, boardItemOf } from "./session.ts";
 import { shapesOf, UNKNOWN } from "./shapes.ts";
-import { savedOnBoard, tooManyFor } from "./words.ts";
 
 type Taking = Parameters<BoardIntake["take"]>[0];
 

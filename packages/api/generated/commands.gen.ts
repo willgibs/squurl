@@ -14,6 +14,76 @@ export interface CommandInfo {
 /** Command namespaces; `boards` is reserved and has no commands yet. */
 export const namespaces = ["app", "library", "items", "collections", "tags", "boards", "history", "sync", "clients", "inbox", "extension"] as const;
 
+/** Every command's name. What only needs those reads this: a page's bundle then leaves the table out. */
+export const commandNames = [
+  "library.info",
+  "library.colors",
+  "items.query",
+  "items.get",
+  "items.media",
+  "items.imageText",
+  "items.matches",
+  "items.similar",
+  "items.add",
+  "items.update",
+  "items.trash",
+  "items.restore",
+  "items.deleteForever",
+  "items.emptyTrash",
+  "items.hide",
+  "items.unhide",
+  "collections.list",
+  "collections.create",
+  "collections.update",
+  "collections.delete",
+  "collections.addItems",
+  "collections.reorder",
+  "collections.removeItems",
+  "tags.list",
+  "tags.add",
+  "tags.remove",
+  "tags.rename",
+  "tags.update",
+  "tags.delete",
+  "boards.list",
+  "boards.get",
+  "boards.create",
+  "boards.update",
+  "boards.trash",
+  "boards.restore",
+  "boards.deleteForever",
+  "boards.applyOps",
+  "boards.addItems",
+  "boards.arrange",
+  "boards.picture",
+  "history.list",
+  "history.undo",
+  "sync.changes",
+  "sync.upsert",
+  "clients.list",
+  "clients.create",
+  "clients.update",
+  "clients.revoke",
+  "clients.answerPairing",
+  "clients.setAccess",
+  "clients.setPaused",
+  "clients.remove",
+  "clients.resetRegistry",
+  "clients.setupText",
+  "inbox.failed",
+  "inbox.retry",
+  "inbox.discard",
+  "inbox.folders",
+  "inbox.addFolder",
+  "inbox.updateFolder",
+  "inbox.removeFolder",
+  "inbox.restoreFolder",
+  "app.info",
+  "library.storage",
+  "extension.browsers",
+  "extension.setBrowser",
+] as const;
+
 /** The command table. */
 export const commandTable = {
   "library.info": {
@@ -546,7 +616,7 @@ export const commandTable = {
   },
 } as const satisfies Record<string, CommandInfo>;
 
-export type CommandName = keyof typeof commandTable;
+export type CommandName = (typeof commandNames)[number];
 
 /** Params and result types per command. */
 export interface CommandMap {

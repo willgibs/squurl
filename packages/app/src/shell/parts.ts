@@ -22,7 +22,15 @@ export const sortPart = lazyPart(() => import("../sort/index.ts"));
 /** The two dates and the month under the search field. */
 export const datePickerPart = lazyPart(() => import("./DatePicker.tsx").then((m) => m.DatePicker));
 
-/** An open board, the pictures of boards, and the engine under both. */
+/** The Collections page: its shelves, and what is done on them. */
+export const collectionsPart = lazyPart(() =>
+  import("../collections/CollectionsView.tsx").then((m) => m.CollectionsView),
+);
+
+/** The questions: to delete forever, to name a new collection, to open an earlier copy. */
+export const questionsPart = lazyPart(() => import("./questions.ts"));
+
+/** The Boards page, an open board, the pictures of boards, and the engine under them. */
 export const boardPart = lazyPart(() => import("../boards/part.ts"));
 
 export const SHELL_PARTS = [
@@ -34,5 +42,7 @@ export const SHELL_PARTS = [
   rediscoverPart,
   sortPart,
   datePickerPart,
+  collectionsPart,
+  questionsPart,
   boardPart,
 ] as const;

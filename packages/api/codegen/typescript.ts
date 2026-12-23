@@ -118,12 +118,17 @@ export interface CommandInfo {
 /** Command namespaces; \`boards\` is reserved and has no commands yet. */
 export const namespaces = [${namespaces.map((n) => q(n)).join(", ")}] as const;
 
+/** Every command's name. What only needs those reads this: a page's bundle then leaves the table out. */
+export const commandNames = [
+${cmds.map((c) => `  ${q(c.name)},`).join("\n")}
+] as const;
+
 /** The command table. */
 export const commandTable = {
 ${cmds.map((c) => `  ${q(c.name)}: {\n    name: ${q(c.name)},\n    summary: ${q(c.summary)},\n    scope: ${q(c.scope)},\n    mutates: ${c.mutates},\n    mcp: ${c.mcp},\n    layer: ${q(c.layer)},\n  },`).join("\n")}
 } as const satisfies Record<string, CommandInfo>;
 
-export type CommandName = keyof typeof commandTable;
+export type CommandName = (typeof commandNames)[number];
 
 /** Params and result types per command. */
 export interface CommandMap {

@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { MENU_BAR, menuItems, menuStates, menuTitle, openInTitle, viewChecks } from "./menuBar.ts";
-import { shellCommands, windowCommands } from "./palette/builtins.ts";
+import { windowCommands } from "./palette/builtins.ts";
+import { shellCommands } from "./palette/shellCommands.ts";
 
 it("names View › Hide Sidebar for both states of the rail, as round 15 gives it", () => {
   expect(menuTitle("rail.toggle")).toBe("Hide Sidebar");

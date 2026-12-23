@@ -1,7 +1,7 @@
 // What Settings → Capture says about each watched folder and the iPhone's (round 16, R16-1).
 import type { WatchedFolder } from "@squurl/api/types";
 import { addedAgo } from "./messages.ts";
-import { checkedWhen } from "./updates.ts";
+import { checkedWhen } from "./updateWords.ts";
 
 const DAY = 24 * 60 * 60_000;
 

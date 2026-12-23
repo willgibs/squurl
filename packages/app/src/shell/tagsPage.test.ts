@@ -10,7 +10,7 @@ import {
   tagSaves,
   tagsCount,
   tagsNoMatch,
-} from "./messages.ts";
+} from "./settingsWords.ts";
 import { checkRename, findTags, orderTags, tagShownName } from "./tagsPage.ts";
 
 const ZWSP = String.fromCharCode(0x200b);

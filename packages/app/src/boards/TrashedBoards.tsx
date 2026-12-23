@@ -12,11 +12,11 @@ import {
 } from "@squurl/ui";
 import { type ReactElement, useCallback, useRef, useState } from "react";
 import { displayName, fullName } from "../collections/names.ts";
+import { onlyFirstReturn } from "../shell/keys.ts";
 import { CANNOT_UNDO } from "../shell/messages.ts";
-import { onlyFirstReturn } from "../shell/Trash.tsx";
 import { BoardCover } from "./BoardCover.tsx";
+import { boardWait } from "./openWords.ts";
 import type { Boards } from "./useBoards.ts";
-import { boardWait } from "./words.ts";
 
 export function TrashedBoards({ boards }: { boards: Boards }): ReactElement {
   const { list, drawing, records } = boards;

@@ -9,8 +9,8 @@ import { palettePart } from "../shell/parts.ts";
 import type { PaletteProps } from "./Palette.tsx";
 import { usePaletteCommands } from "./registry.ts";
 
-export type { ShellCommandActions } from "./builtins.ts";
 export { type PaletteCommand, paletteCommands, usePaletteCommands } from "./registry.ts";
+export type { ShellCommandActions } from "./shellCommands.ts";
 
 export type ShellPaletteProps = Omit<PaletteProps, "open" | "onOpenChange">;
 

@@ -14,3 +14,8 @@ export function take(e: KeyboardEvent): void {
   e.preventDefault();
   e.stopPropagation();
 }
+
+/** A held Return repeats keydown, and every repeat would press the button again. */
+export function onlyFirstReturn(e: Pick<KeyboardEvent, "key" | "repeat" | "preventDefault">): void {
+  if (e.key === "Enter" && e.repeat) e.preventDefault();
+}

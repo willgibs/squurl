@@ -2,6 +2,7 @@
 // (`tag:`, `in:`, `kind:`, `added:`, `color:`, `untagged`), keeps the list of conditions and makes the
 // core's filter from it. Plain functions, no page and no React: the search capsule and the
 // command palette use the same ones. The core never sees a typed form, only the filter.
+
 import type {
   BatchID,
   CollectionID,
@@ -11,6 +12,17 @@ import type {
   RGB24,
   TagID,
 } from "@squurl/api/types";
+import {
+  addDays,
+  type Day,
+  dayOf,
+  dayParts,
+  dayText,
+  type SearchClock,
+  today,
+  utcDay,
+  wallClock,
+} from "./days.ts";
 
 export const DATE_RANGES = ["today", "last7", "last30", "thisYear", "beforeThisYear"] as const;
 /** A range is kept as its name and worked out again each time the query runs. */
@@ -23,8 +35,6 @@ export const DATE_LABELS: Record<DateRange, string> = {
   beforeThisYear: "Before this year",
 };
 
-/** A local calendar day as kept: "YYYY-MM-DD". */
-export type Day = string;
 /** Chosen dates (round 13): local days, To included; either end may be left open. */
 export interface DateSpan {
   from?: Day;
@@ -402,57 +412,7 @@ export function likeOf(list: readonly Condition[]): ItemID | null {
   return c?.type === "like" ? c.id : null;
 }
 
-/** The clock a query is worked out by: now, the person's time zone and locale (the system's). */
-export interface SearchClock {
-  now: Date;
-  timeZone?: string;
-  locale?: string;
-}
-
-/** The wall clock at an instant in the time zone, as if it were UTC, to the second. */
-function wallClock(t: number, timeZone: string | undefined): number {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone,
-    hourCycle: "h23",
-    year: "numeric",
-    month: "numeric",
-    day: "numeric",
-    hour: "numeric",
-    minute: "numeric",
-    second: "numeric",
-  }).formatToParts(new Date(t));
-  const n = (type: string) => Number(parts.find((p) => p.type === type)?.value);
-  const wall = new Date(0);
-  wall.setUTCFullYear(n("year"), n("month") - 1, n("day"));
-  wall.setUTCHours(n("hour"), n("minute"), n("second"));
-  return wall.getTime();
-}
-
 const HOUR = 3_600_000;
-const utcDay = (y: number, m: number, d: number): Date => {
-  const t = new Date(0);
-  t.setUTCFullYear(y, m, d);
-  return t;
-};
-const pad = (n: number, w = 2) => String(n).padStart(w, "0");
-const dayOfDate = (t: Date): Day =>
-  `${pad(t.getUTCFullYear(), 4)}-${pad(t.getUTCMonth() + 1)}-${pad(t.getUTCDate())}`;
-/** A day from its year, month (0 to 11) and day; out-of-range parts roll over. */
-export const dayOf = (y: number, m: number, d: number): Day => dayOfDate(utcDay(y, m, d));
-/** A day's year, month (0 to 11) and day of the month. */
-export function dayParts(day: Day): [number, number, number] {
-  const [y, m, d] = day.split("-").map(Number);
-  return [y ?? 0, (m ?? 1) - 1, d ?? 1];
-}
-export function addDays(day: Day, n: number): Day {
-  const [y, m, d] = dayParts(day);
-  return dayOf(y, m, d + n);
-}
-/** Today in the clock's time zone. */
-export function today(clock: SearchClock): Day {
-  return dayOfDate(new Date(wallClock(clock.now.getTime(), clock.timeZone)));
-}
-
 /**
  * The instant a local day starts, from the calendar (never by adding 24 hours). A day whose
  * midnight does not exist in the zone starts at its first local moment; one whose midnight
@@ -519,32 +479,6 @@ export function rangeBounds(
   return spanBounds(rangeSpan(range, clock), clock);
 }
 
-const format = (clock: SearchClock, o: Intl.DateTimeFormatOptions) =>
-  new Intl.DateTimeFormat(clock.locale, { ...o, timeZone: "UTC" });
-const SHORT: Intl.DateTimeFormatOptions = { month: "short", day: "numeric", year: "numeric" };
-const NUMERIC: Intl.DateTimeFormatOptions = { month: "numeric", day: "numeric", year: "numeric" };
-const dateOf = (day: Day) => utcDay(...dayParts(day));
-
-/**
- * A day as a field shows it ("Mar 9, 2026"); without the year ("Mar 9"); or, with `dayOnly`,
- * without the month ("27", "27, 2025") for the second end of a range within one month.
- */
-export function dayText(day: Day, clock: SearchClock, year = true, dayOnly = false): string {
-  const parts = format(clock, year ? SHORT : { month: "short", day: "numeric" }).formatToParts(
-    dateOf(day),
-  );
-  if (dayOnly) {
-    const i = parts.findIndex((p) => p.type === "month");
-    if (parts[i + 1]?.type === "literal") parts.splice(i, 2);
-    else if (i > 0 && parts[i - 1]?.type === "literal") parts.splice(i - 1, 2);
-    else parts.splice(i, 1);
-  }
-  return parts
-    .map((p) => p.value)
-    .join("")
-    .trim();
-}
-
 /** The words of chosen dates (round 13): the chip's, or with `every` year the tooltip's. */
 function rangeText(
   span: DateSpan,
@@ -576,145 +510,6 @@ export function spanWords(span: DateSpan, clock: SearchClock): string {
 /** The chip's tooltip: "Added Mar 9 – 27, 2026. Click to change the dates." */
 export function spanTip(span: DateSpan, clock: SearchClock): string {
   return `Added ${rangeText(span, clock, true, "since ", "until ")}. Click to change the dates.`;
-}
-
-/** The sentence that replaces the picker's hint after a date that cannot be read. */
-export function dateMistake(clock: SearchClock): string {
-  return `Type a date like ${dayText(today(clock), clock)}.`;
-}
-
-/** The order of the month, day and year in one of the locale's forms. */
-function orderOf(clock: SearchClock, o: Intl.DateTimeFormatOptions) {
-  const parts = format(clock, o).formatToParts(utcDay(2026, 10, 23));
-  return {
-    order: parts.map((p) => p.type).filter((t) => t === "month" || t === "day" || t === "year"),
-    separators: parts.filter((p) => p.type === "literal").map((p) => p.value.trim()),
-  };
-}
-
-/** Spaces as a person types them; an invisible or control character is not one. */
-const spaces = (s: string) => s.replace(/^[\p{Zs}\t]+|[\p{Zs}\t]+$/gu, "");
-
-/** A kept day that names a real date ("2026-03-09"); a stored one is checked by it. */
-export function isDay(s: string): boolean {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
-  return m !== null && validDay(Number(m[1]), Number(m[2]), Number(m[3])) === s;
-}
-
-function validDay(y: number, m: number, d: number): Day | null {
-  if (!(y >= 1 && y <= 9999 && m >= 1 && m <= 12 && d >= 1)) return null;
-  const day = dayOf(y, m - 1, d);
-  return dayParts(day)[2] === d ? day : null;
-}
-
-/**
- * A typed day (round 13): the form a field shows ("Mar 9, 2026"), the same without the year,
- * the locale's numeric form with or without the year ("3/9/2026", "3/9"; a two-digit year is
- * 20YY) and ISO "2026-03-09"; spaces at either end are ignored. Anything else is null.
- */
-export function parseDay(text: string, clock: SearchClock): Day | null {
-  const t = spaces(text);
-  const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(t);
-  if (iso) return validDay(Number(iso[1]), Number(iso[2]), Number(iso[3]));
-  const year = (s: string | undefined) =>
-    s === undefined ? dayParts(today(clock))[0] : s.length === 2 ? 2000 + Number(s) : Number(s);
-  const tokens = t.match(/\p{L}+\.?|\d+/gu) ?? [];
-  // Between the tokens only spaces, commas, dots, slashes and dashes.
-  if (t.replace(/\p{L}+\.?|\d+/gu, "").replace(/[\p{Zs}\t,./-]/gu, "") !== "") return null;
-  if (tokens.some((x) => /^\d+$/.test(x) && x.length > 4)) return null;
-  const words = tokens.filter((x) => !/^\d/.test(x));
-  if (words.length === 1) {
-    const { order } = orderOf(clock, SHORT);
-    const have = tokens.length === 3 ? order : order.filter((x) => x !== "year");
-    if (tokens.length !== have.length) return null;
-    // Between the parts, the form's own marks ("Mar 9, 2026": a space, then a comma).
-    const shown = format(clock, tokens.length === 3 ? SHORT : { month: "short", day: "numeric" })
-      .formatToParts(utcDay(2026, 10, 23))
-      .filter((x, i, all) => x.type === "literal" && i > 0 && i < all.length - 1)
-      .map((x) => x.value);
-    const pieces = t.split(/\p{L}+\.?|\d+/u);
-    if (pieces[0] !== "" || pieces.at(-1) !== "") return null;
-    const gaps = pieces.slice(1, -1);
-    if (gaps.some((g, i) => spaces(g) !== spaces(shown[i] ?? "") || (shown[i] && !g))) return null;
-    const at = (type: string) => tokens[have.indexOf(type as never)];
-    const name = (at("month") ?? "").replace(/\.$/, "").toLowerCase();
-    const month = Array.from({ length: 12 }, (_, m) =>
-      (
-        format(clock, SHORT)
-          .formatToParts(utcDay(2026, m, 15))
-          .find((p) => p.type === "month")?.value ?? ""
-      )
-        .replace(/\.$/, "")
-        .toLowerCase(),
-    ).indexOf(name);
-    const y = at("year");
-    if (month < 0 || (y !== undefined && y.length !== 4 && y.length !== 2)) return null;
-    if (!/^\d{1,2}$/.test(at("day") ?? "")) return null;
-    return validDay(year(y), month + 1, Number(at("day")));
-  }
-  if (words.length > 0 || tokens.length < 2 || tokens.length > 3) return null;
-  const { order, separators } = orderOf(clock, NUMERIC);
-  const pieces = t.split(/\d+/);
-  if (pieces[0] !== "" || pieces.at(-1) !== "") return null;
-  const between = pieces.slice(1, -1);
-  const sep = separators.find((s) => s !== "") ?? "/";
-  if (between.some((s) => spaces(s) !== sep)) return null;
-  const have = tokens.length === 3 ? order : order.filter((x) => x !== "year");
-  const at = (type: string) => tokens[have.indexOf(type as never)];
-  const y = at("year");
-  if (y !== undefined && y.length !== 4 && y.length !== 2) return null;
-  if ((at("month") ?? "").length > 2 || (at("day") ?? "").length > 2) return null;
-  return validDay(year(y), Number(at("month")), Number(at("day")));
-}
-
-/** "March 2026": the month's title. */
-export function monthTitle(y: number, m: number, clock: SearchClock): string {
-  return format(clock, { month: "long", year: "numeric" }).format(utcDay(y, m, 1));
-}
-
-/** A day's full name for a screen reader: "Monday, March 9, 2026". */
-export function dayName(day: Day, clock: SearchClock): string {
-  return format(clock, {
-    weekday: "long",
-    month: "long",
-    day: "numeric",
-    year: "numeric",
-  }).format(dateOf(day));
-}
-
-/** The locale's first day of the week, 0 for Sunday (Sunday when the engine cannot say). */
-export function firstWeekday(clock: SearchClock): number {
-  try {
-    const locale = new Intl.Locale(
-      clock.locale ?? new Intl.DateTimeFormat().resolvedOptions().locale,
-    ) as Intl.Locale & {
-      getWeekInfo?: () => { firstDay: number };
-      weekInfo?: { firstDay: number };
-    };
-    const info = locale.getWeekInfo?.() ?? locale.weekInfo;
-    return info ? info.firstDay % 7 : 0;
-  } catch {
-    return 0;
-  }
-}
-
-/** The weekday letters in the month's order: S M T W T F S in en-US. */
-export function weekdayLetters(clock: SearchClock): string[] {
-  const first = firstWeekday(clock);
-  // 2026-03-01 is a Sunday.
-  return Array.from({ length: 7 }, (_, i) =>
-    format(clock, { weekday: "narrow" }).format(utcDay(2026, 2, 1 + ((first + i) % 7))),
-  );
-}
-
-/** The month's days in weeks, null before the first day. */
-export function monthDays(y: number, m: number, clock: SearchClock): (Day | null)[] {
-  const start = (utcDay(y, m, 1).getUTCDay() - firstWeekday(clock) + 7) % 7;
-  const count = dayParts(dayOf(y, m + 1, 0))[2];
-  return [
-    ...Array.from({ length: start }, () => null),
-    ...Array.from({ length: count }, (_, i) => dayOf(y, m, i + 1)),
-  ];
 }
 
 /** The contract allows at most this many tags and collections in one filter. */

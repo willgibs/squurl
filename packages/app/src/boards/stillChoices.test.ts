@@ -1,7 +1,7 @@
 import type { BoardNode, NodeID } from "@squurl/api/types";
 import { expect, test } from "vitest";
+import { missingInPicture, pictureSize } from "./openWords.ts";
 import { frameChoices, pictureSizes } from "./stillChoices.ts";
-import { missingInPicture, pictureSize } from "./words.ts";
 
 const id = (n: number) => `nod_${n}` as NodeID;
 const frame = (n: number, x: number, y: number, title: string): BoardNode =>

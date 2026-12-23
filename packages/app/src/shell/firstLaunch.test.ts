@@ -2,7 +2,7 @@ import type { ActivityID, ItemID } from "@squurl/api/types";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { shellCommands } from "../palette/builtins.ts";
+import { shellCommands } from "../palette/shellCommands.ts";
 import { addedToasts } from "./dropIn.ts";
 import { addedToYourLibrary, whichEmpty } from "./firstLaunch.ts";
 import { Start } from "./Start.tsx";

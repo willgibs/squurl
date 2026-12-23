@@ -38,9 +38,9 @@ import { CollectionPicture } from "../collections/CollectionPicture.tsx";
 import type { MediaUse } from "../host.ts";
 import { itemName } from "../shell/labels.ts";
 import { unreadColorText } from "../shell/messages.ts";
-import { type ShellCommandActions, useShellCommands } from "./builtins.ts";
 import { type PaletteConditionsProps, usePaletteConditions } from "./conditions.tsx";
 import { type PaletteCommand, paletteCommands } from "./registry.ts";
+import { type ShellCommandActions, useShellCommands } from "./shellCommands.ts";
 
 /** Rows per group while searching (saves are limited by the query itself). */
 const SAVES = 5;

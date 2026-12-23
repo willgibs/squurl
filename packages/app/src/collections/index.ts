@@ -1,10 +1,8 @@
-export { CollectionsView, type CollectionsViewProps } from "./CollectionsView.tsx";
 export {
   type CollectionAction,
   type ItemAction,
   ItemMenu,
   type ItemMenuActions,
-  NewCollectionDialog,
 } from "./ItemMenu.tsx";
 export { hasFile, type MenuCase, menuRows, type Row, type RowId } from "./itemMenuRows.ts";
 export { COLLECTION_COLORS, colorName } from "./palette.ts";

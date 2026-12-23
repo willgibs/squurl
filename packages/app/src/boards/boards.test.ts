@@ -10,6 +10,7 @@ import { chosenOn, tidyGroups } from "./chosen.ts";
 import { colorChoices, typedHex } from "./colors.ts";
 import { newNodeID } from "./ids.ts";
 import { LOOKED_AT_MOST, type LookedAt, leftAt, lookAgain } from "./lookedAt.ts";
+import * as open from "./openWords.ts";
 import * as w from "./words.ts";
 
 const board = (over: { id: string; name?: string }): Board =>

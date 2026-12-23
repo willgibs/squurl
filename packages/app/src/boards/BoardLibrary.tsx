@@ -44,7 +44,7 @@ import {
   useSearchConditions,
 } from "../shell/useSearchConditions.tsx";
 import { useSelection } from "../shell/useSelection.ts";
-import { EMPTY_LIBRARY_TEXT, EMPTY_LIBRARY_TITLE } from "./words.ts";
+import { EMPTY_LIBRARY_TEXT, EMPTY_LIBRARY_TITLE } from "./openWords.ts";
 
 /** What the panel reads: the library the shell shows. */
 export interface BesideLibrary {

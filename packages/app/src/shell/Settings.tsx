@@ -74,8 +74,11 @@ import { folderLine, LIMIT_TIP, MAX_FOLDERS, phoneLines } from "./capture.ts";
 import { copyText as copyToClipboard } from "./clipboard.ts";
 import { tagName } from "./labels.ts";
 import { sizeWords, storageAgainMs } from "./librarySize.ts";
+import { ACTIVITY_KEPT, PLACE_TEXT, PLACE_TITLE } from "./messages.ts";
+import { usePairingSnapshot } from "./pairingStore.ts";
+import { allVersionsUrl, RELEASE_NOTES } from "./releaseNotes.ts";
+import { stopWatchingAll } from "./resetFollowUp.ts";
 import {
-  ACTIVITY_KEPT,
   ACTIVITY_KEPT_LINE,
   aboutVersion,
   detailsText,
@@ -84,8 +87,6 @@ import {
   licenseName,
   licensesCount,
   licenseText,
-  PLACE_TEXT,
-  PLACE_TITLE,
   TRASH_KEPT_LINE,
   tagDeleted,
   tagDeleteTip,
@@ -95,12 +96,10 @@ import {
   tagSaves,
   tagsCount,
   tagsNoMatch,
-} from "./messages.ts";
-import { usePairingSnapshot } from "./pairingStore.ts";
-import { allVersionsUrl, RELEASE_NOTES } from "./releaseNotes.ts";
-import { stopWatchingAll } from "./resetFollowUp.ts";
+} from "./settingsWords.ts";
 import { checkRename, findTags, orderTags, tagShownName, useTagList } from "./tagsPage.ts";
-import { noUpdates, type UpdateAction, updatesWords, useUpdateState } from "./updates.ts";
+import { useUpdateState } from "./updates.ts";
+import { noUpdates, type UpdateAction, updatesWords } from "./updateWords.ts";
 
 /** The Connect panel says a refused copy in its own line: no toast as well. */
 const copySayingItself = (text: string) => copyToClipboard(text, { saysItself: true });

@@ -2,7 +2,7 @@
 // app's table of preferences reads it on the first frame, and the rule is loaded with its page.
 import type { ItemID } from "@squurl/api/types";
 import type { Why } from "./chain.ts";
-import { type Day, isDay } from "./conditions.ts";
+import { type Day, isDay } from "./days.ts";
 
 /** Saves remembered as met: two months of a set a day, within a preference's 16 KB. */
 export const MET_KEPT = 420;
