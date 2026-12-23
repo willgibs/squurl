@@ -52,7 +52,7 @@ test("a browser is turned on and off by mouse, shown only once the core agrees",
   await page.evaluate(() => window.__settingsMock?.release("extension.setBrowser"));
   await expect(chrome(page)).toBeChecked();
   await expect(line(page)).toHaveText(
-    "No extension found. Install it from the browser’s store, then come back.",
+    "No extension found. Add it to this browser, then come back.",
   );
   expect(await enabled(page)).toBe(true);
   await chrome(page).click();
@@ -145,7 +145,7 @@ test("the page reads again when the extension connects", async ({ page }) => {
     if (lib) lib.service.browsers = [{ id: "chrome", name: "Google Chrome", enabled: true }];
   });
   await expect(line(page)).toHaveText(
-    "No extension found. Install it from the browser’s store, then come back.",
+    "No extension found. Add it to this browser, then come back.",
   );
   await page.evaluate(() => {
     const lib = window.__settingsMock?.library;
@@ -226,7 +226,7 @@ test("refused because the browser is gone: the list empties, focus stays", async
     "Could not turn on Google Chrome. That browser is not on this Mac.Dismiss",
   );
   await expect(settings(page).getByText("Browsers on this Mac")).toHaveCount(0);
-  await expect(settings(page).getByText("Nothing is saved")).toHaveCount(0);
+  await expect(settings(page).getByText("While a browser is off")).toHaveCount(0);
   await expect(lookAgain(page)).toBeVisible();
   expect(await page.evaluate(() => document.activeElement === document.body)).toBe(false);
 });
@@ -242,7 +242,7 @@ test("from a temporary place, a browser that never connected keeps its own line"
   });
   await expect(chrome(page)).toBeDisabled();
   await expect(line(page)).toHaveText(
-    "No extension found. Install it from the browser’s store, then come back.",
+    "No extension found. Add it to this browser, then come back.",
   );
 });
 
@@ -417,4 +417,25 @@ test("a 64-character browser name ends before its switch, cleaned, and its toolt
   }));
   expect(gap).toBeGreaterThan(0);
   expect(tile.right).toBeLessThanOrEqual(switchLeft - gap + 0.5);
+});
+
+test("the way to the extension leads the page until a browser has connected", async ({ page }) => {
+  await page.addInitScript(() => {
+    window.__useFakeHost = true;
+  });
+  await open(page);
+  const get = settings(page).getByRole("button", { name: "Get the Extension" });
+  await expect(get).toBeVisible();
+  await get.dblclick();
+  await expect
+    .poll(() => page.evaluate(() => window.__hostMock?.calls))
+    .toEqual([["openExternal", "https://squurl.com/download#chrome"]]);
+  await page.evaluate(() => {
+    const lib = window.__settingsMock?.library;
+    const b = lib?.service.browsers[0];
+    if (!lib || !b) return;
+    b.extensionSeenAt = new Date().toISOString();
+    lib.connect({ kind: "extension", name: "Google Chrome" });
+  });
+  await expect(get).toHaveCount(0);
 });

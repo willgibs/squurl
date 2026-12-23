@@ -15,6 +15,8 @@ import { Icon } from "./util.tsx";
 
 /** The site's address, opened from About. */
 export const SITE_URL = "https://squurl.com";
+/** Says how the extension is had, whatever is out by then. */
+export const EXTENSION_URL = `${SITE_URL}/download#chrome`;
 
 export interface AboutPageProps {
   /** The page heading (the app's name), where focus starts. */

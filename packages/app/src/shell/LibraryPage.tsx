@@ -129,6 +129,8 @@ export function useColumns(
 }
 
 export interface LibraryPageProps {
+  /** What stands after the last card of a library that is nearly empty. */
+  firstDays: ReactNode;
   client: CoreClient;
   snap: LibrarySnapshot | null;
   view: LibraryView;
@@ -329,6 +331,7 @@ export function LibraryPage(p: LibraryPageProps): ReactElement {
         // Dragging is offered in every view but the Trash (an item is restored first).
         {...(inTrash ? {} : { onItemDragStart: p.onDragStart })}
       />
+      {p.firstDays}
       {likeLine ? <LikeEndLine end={likeLine} area={area} onMore={at.setLikeLimit} /> : null}
       {error ? (
         <ErrorState {...remedies} message={errorText(error)} />

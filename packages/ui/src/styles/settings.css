@@ -705,6 +705,14 @@
   .sq-browser-row .sq-settings-row-detail {
     overflow-wrap: anywhere;
   }
+  .sq-browser-extension {
+    margin-top: 24px;
+  }
+  .sq-browser-off {
+    margin: 12px 4px 0;
+    font: var(--sq-type-caption);
+    color: var(--sq-text-secondary);
+  }
   .sq-browser-place {
     display: flex;
     align-items: center;

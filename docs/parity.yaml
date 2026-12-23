@@ -100,6 +100,11 @@ features:
       - apps/workbench/tests/interaction/focus-video.spec.ts
       - packages/app/src/shell/messages.test.ts
       - apps/workbench/tests/interaction/cards-without-pictures.spec.ts
+  - id: capture.first-days
+    area: capture
+    does: "While a library holds fewer than a dozen items, the foot of its page says how more get in: from the browser, by dropping or pasting, and from a watched folder. It is gone for good at a dozen or once closed."
+    tests:
+      - apps/workbench/tests/interaction/first-days.spec.ts
   - id: capture.samples
     area: capture
     does: "An empty library opens on the first pictures of a sample one, a press away. Nothing done there is kept, and Leave returns to the person's own library."
@@ -122,6 +127,13 @@ features:
       - native/Tests/SquurlStoreTests/ReorderTests.swift
       - apps/workbench/tests/interaction/card-menu.spec.ts
       - apps/workbench/tests/interaction/rail-nested.spec.ts
+  - id: organize.marks
+    area: organize
+    does: "Beside its name a collection shows its cover, or a picture in it with clear color, which stays as the collection grows. A board shows its largest picture with two more beside it. An empty one shows an icon."
+    tests:
+      - packages/data/src/collectionPictures.test.ts
+      - packages/app/src/boards/boards.test.ts
+      - apps/workbench/tests/interaction/collection-picture.spec.ts
   - id: organize.tags
     area: organize
     does: "Tag one item or a whole selection, with suggestions while typing. Rename and delete tags in Settings."

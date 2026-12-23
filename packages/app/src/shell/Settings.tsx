@@ -42,6 +42,7 @@ import {
   CapturePage,
   type CapturePhoneView,
   cleanUntrustedText,
+  EXTENSION_URL,
   GeneralPage,
   LicensesPage,
   type LicenseView,
@@ -788,6 +789,7 @@ export function Settings({
           blocked={browsers.snap?.blocked ? { title: PLACE_TITLE, text: PLACE_TEXT } : undefined}
           onShowApp={revealApp ? () => void revealApp().catch(() => {}) : undefined}
           onLookAgain={() => browsers.store?.refresh()}
+          onGetExtension={() => openAddress(EXTENSION_URL)}
           onChange={(id, on) => {
             const b = browsers.snap?.browsers.find((x) => x.id === id);
             if (!b || !browsers.store) return;

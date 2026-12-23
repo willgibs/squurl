@@ -545,6 +545,62 @@
 .sq-shell-like-end > p {
   margin: 0;
 }
+/* The ways in at the foot of a library that holds next to nothing (FirstDays). */
+.sq-first-days {
+  position: absolute;
+  left: 4px;
+  right: var(--sq-grid-gutter);
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(216px, 268px));
+  gap: 4px 12px;
+  padding: 0 36px 16px 0;
+  color: var(--sq-text-primary);
+  animation: sq-first-days-in 240ms both;
+}
+@keyframes sq-first-days-in {
+  from {
+    opacity: 0;
+  }
+}
+.sq-first-days-way {
+  display: flex;
+  gap: 10px;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  text-align: start;
+}
+button.sq-first-days-way:hover {
+  background: var(--sq-fill-control);
+}
+.sq-first-days-way > svg {
+  flex: none;
+}
+.sq-first-days-way svg {
+  color: var(--sq-text-secondary);
+}
+.sq-first-days-way > span,
+.sq-first-days-text {
+  display: block;
+}
+.sq-first-days-title {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  font: var(--sq-type-ui);
+  font-weight: 500;
+}
+.sq-first-days-text {
+  margin-top: 3px;
+  font: var(--sq-type-caption);
+  color: var(--sq-text-secondary);
+  text-wrap: pretty;
+}
+.sq-first-days-close {
+  position: absolute;
+  top: 6px;
+  right: 0;
+}
 /* A collection's name at the head of its own page, in the grid's top inset, which is as tall as
    this (CollectionHead). The words let a press through to the grid; its links and buttons do not. */
 .sq-shell-head {
