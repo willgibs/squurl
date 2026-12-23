@@ -1,11 +1,7 @@
 import type { CollectionID } from "@squurl/api/types";
 import { lerp, SPRING_RELAYOUT, springEasing } from "@squurl/tokens";
 import { type RefObject, useLayoutEffect, useRef } from "react";
-
-/** The person asked for less motion, on the Mac or in the page's own setting. */
-export const stillMotion = (): boolean =>
-  document.documentElement.dataset.motion === "reduce" ||
-  matchMedia("(prefers-reduced-motion: reduce)").matches;
+import { stillMotion } from "./stillMotion.ts";
 
 /**
  * Shelves that change places glide there on the grid's spring, from where they are now, also in

@@ -3,14 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 import changesFile from "../../../../release/changes.json";
 import type { HostUpdates, UpdateState } from "../host.ts";
 import { allVersionsUrl, RELEASE_NOTES, releaseDate } from "./releaseNotes.ts";
-import {
-  checkedWhen,
-  noUpdates,
-  updatedToast,
-  updateNote,
-  updateStore,
-  updatesWords,
-} from "./updates.ts";
+import { updatedToast, updateNote, updateStore } from "./updates.ts";
+import { checkedWhen, noUpdates, updatesWords } from "./updateWords.ts";
 
 /** Friday 13 November 2026, 21:45 UTC (the stories' clock). */
 const NOW = Date.UTC(2026, 10, 13, 21, 45);

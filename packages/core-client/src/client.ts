@@ -1,4 +1,4 @@
-import { type CommandName, commandTable, type ParamsOf, type ResultOf } from "@squurl/api/commands";
+import { type CommandName, commandNames, type ParamsOf, type ResultOf } from "@squurl/api/commands";
 import type {
   ApiError,
   BatchID,
@@ -66,6 +66,7 @@ export interface ClientOptions {
   validate?: boolean;
 }
 
+const known: ReadonlySet<string> = new Set(commandNames);
 let clientCount = 0;
 
 export function createCoreClient(transport: Transport, options: ClientOptions = {}): CoreClient {
@@ -74,7 +75,7 @@ export function createCoreClient(transport: Transport, options: ClientOptions = 
   return {
     async call(command, ...args) {
       const [params = {}, callOptions = {}] = args as [unknown?, CallOptions?];
-      if (!Object.hasOwn(commandTable, command)) {
+      if (!known.has(command)) {
         throw new CoreError({ code: "UNKNOWN_COMMAND", message: `unknown command ${command}` });
       }
       const request: RequestEnvelope = {
@@ -143,7 +144,7 @@ export function createApi(client: CoreClient): CoreApi {
         if (e.event === event) handler(e);
       }),
   };
-  for (const name of Object.keys(commandTable) as CommandName[]) {
+  for (const name of commandNames) {
     const [noun = "", verb = ""] = name.split(".");
     const group = (api[noun] ?? {}) as Record<string, unknown>;
     api[noun] = group;

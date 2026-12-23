@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { changeState, undo } from "./actions.ts";
 import { MET_DAYS, SET_MOST } from "./chain.ts";
-import { addDays } from "./conditions.ts";
+import { addDays } from "./days.ts";
 import { DAY, type Given, given, held, NOW, quiet, type Save } from "./given.fixture.ts";
 import { Rediscover, type RediscoverMemory } from "./rediscover.ts";
 import { MET_KEPT, type RediscoverKept, readKept } from "./rediscoverKept.ts";

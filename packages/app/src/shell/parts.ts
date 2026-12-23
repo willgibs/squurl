@@ -19,10 +19,10 @@ export const rediscoverPart = lazyPart(() => import("../rediscover/part.ts"));
 /** Sorting the Inbox: its session and its page. */
 export const sortPart = lazyPart(() => import("../sort/index.ts"));
 
-/** The two dates and the month under the search field. */
-export const datePickerPart = lazyPart(() => import("./DatePicker.tsx").then((m) => m.DatePicker));
+/** The Collections page, the toolbar's popovers, and the questions. */
+export const smallPart = lazyPart(() => import("./small.ts"));
 
-/** An open board, the pictures of boards, and the engine under both. */
+/** The Boards page, an open board, the pictures of boards, and the engine under them. */
 export const boardPart = lazyPart(() => import("../boards/part.ts"));
 
 export const SHELL_PARTS = [
@@ -33,6 +33,6 @@ export const SHELL_PARTS = [
   inspectorPart,
   rediscoverPart,
   sortPart,
-  datePickerPart,
+  smallPart,
   boardPart,
 ] as const;

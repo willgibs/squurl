@@ -10,6 +10,7 @@ import { chosenOn, tidyGroups } from "./chosen.ts";
 import { colorChoices, typedHex } from "./colors.ts";
 import { newNodeID } from "./ids.ts";
 import { LOOKED_AT_MOST, type LookedAt, leftAt, lookAgain } from "./lookedAt.ts";
+import * as open from "./openWords.ts";
 import * as w from "./words.ts";
 
 const board = (over: { id: string; name?: string }): Board =>
@@ -46,7 +47,7 @@ it("makes a node's id as the contract has them, never the same twice", () => {
 describe("when a board was changed last", () => {
   const now = new Date(2026, 10, 13, 10, 0);
   const at = (...a: [number, number, number, number, number]) =>
-    w.editedWhen(new Date(...a).toISOString(), now);
+    open.editedWhen(new Date(...a).toISOString(), now);
   it.each([
     [at(2026, 10, 13, 9, 59), "1 min ago"],
     [at(2026, 10, 13, 10, 0), "now"],
@@ -61,27 +62,27 @@ describe("when a board was changed last", () => {
 describe("what is said of what comes from outside", () => {
   it("is only what cannot be seen on the board", () => {
     const none = { saved: false, restored: 0, failures: [] };
-    expect(w.savedOnBoard(none)).toBeNull();
-    expect(w.savedOnBoard({ ...none, saved: true })).toEqual({ title: "Saved to your library" });
-    expect(w.savedOnBoard({ ...none, restored: 2 })).toEqual({ title: "Restored 2 items" });
+    expect(open.savedOnBoard(none)).toBeNull();
+    expect(open.savedOnBoard({ ...none, saved: true })).toEqual({ title: "Saved to your library" });
+    expect(open.savedOnBoard({ ...none, restored: 2 })).toEqual({ title: "Restored 2 items" });
     const failures = ["Could not add notes.txt: not an image or video"];
-    expect(w.savedOnBoard({ ...none, failures })).toEqual({ title: failures[0] });
-    expect(w.savedOnBoard({ saved: true, restored: 1, failures })).toEqual({
+    expect(open.savedOnBoard({ ...none, failures })).toEqual({ title: failures[0] });
+    expect(open.savedOnBoard({ saved: true, restored: 1, failures })).toEqual({
       title: "Saved to your library",
       description: ["Restored 1 item", ...failures],
     });
   });
 
   it("names how many more a board takes", () => {
-    expect(w.tooManyFor(3)).toBe("Only 3 more things fit on this board");
-    expect(w.tooManyFor(1)).toBe("Only 1 more thing fits on this board");
-    expect(w.tooManyFor(0)).toBe("A board holds at most 5,000 things, and this one is full");
-    expect(w.textTooLong(14_230, 10_000)).toBe(
+    expect(open.tooManyFor(3)).toBe("Only 3 more things fit on this board");
+    expect(open.tooManyFor(1)).toBe("Only 1 more thing fits on this board");
+    expect(open.tooManyFor(0)).toBe("A board holds at most 5,000 things, and this one is full");
+    expect(open.textTooLong(14_230, 10_000)).toBe(
       "A text on a board holds at most 10,000 characters, and this would be 14,230",
     );
     const all = "The texts on a board hold at most 1,000,000 characters together";
-    expect(w.textTooLong(900, 400)).toBe(`${all}, and there is room for 400 more`);
-    expect(w.textTooLong(900, -3)).toBe(`${all}, and this board is full`);
+    expect(open.textTooLong(900, 400)).toBe(`${all}, and there is room for 400 more`);
+    expect(open.textTooLong(900, -3)).toBe(`${all}, and this board is full`);
   });
 });
 
@@ -94,7 +95,7 @@ describe("the words", () => {
     expect(w.addedToBoard(3, named)).toBe("Added 3 items to Posters");
     expect(w.trashedByOther(named, "Claude Desktop")).toBe("Claude Desktop moved Posters to Trash");
     expect(w.trashedByOther(named, undefined)).toBe("Posters was moved to Trash");
-    expect(w.thingsOn({ nodeCount: 0 })).toBe("empty");
+    expect(open.thingsOn({ nodeCount: 0 })).toBe("empty");
   });
   it("have a name for a board without one", () => {
     expect(w.trashedBoard(board({ id: "brd_a" }))).toBe("Moved Untitled to Trash");

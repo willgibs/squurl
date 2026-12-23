@@ -41,10 +41,10 @@ import {
   PANEL_GAP,
   panelWidth,
 } from "./insets.ts";
+import { EMPTY_BOARD_TEXT, EMPTY_BOARD_TITLE, textTooLong, tooManyFor } from "./openWords.ts";
 import type { BoardSession } from "./session.ts";
 import { useBoardIntake } from "./useBoardIntake.ts";
 import type { OpenBoard } from "./useBoards.ts";
-import { EMPTY_BOARD_TEXT, EMPTY_BOARD_TITLE, textTooLong, tooManyFor } from "./words.ts";
 
 export interface BoardPageProps {
   open: OpenBoard;

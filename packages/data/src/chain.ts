@@ -1,16 +1,8 @@
 // Rediscover's rule: how many old saves a day holds, which one follows another, and the line that
 // says why each is there. Pure: candidates and dates go in. rediscover.ts asks the core for them.
 import type { CollectionID, ItemID, ItemKind } from "@squurl/api/types";
-import {
-  addDays,
-  type Day,
-  dayOf,
-  dayParts,
-  firstWeekday,
-  monthTitle,
-  type SearchClock,
-  today,
-} from "./conditions.ts";
+import { firstWeekday, monthTitle } from "./calendar.ts";
+import { addDays, type Day, dayOf, dayParts, type SearchClock, today } from "./days.ts";
 
 /** A save is old once it was added more than this many days ago. */
 export const OLD_DAYS = 30;

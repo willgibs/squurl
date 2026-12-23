@@ -1,25 +1,22 @@
 // The Trash's two questions (board R11-1, A: w4 Delete Forever, w5 Empty Trash). Both end "This
 // can't be undone.", hold focus on Cancel, and send their command once, however the action is
 // pressed: a double click or a held Return acts once.
+
 import type { ItemID } from "@squurl/api/types";
 import { Button, Dialog, DialogClose, DialogContent } from "@squurl/ui";
-import { type KeyboardEvent, type ReactElement, useEffect, useRef } from "react";
+import { type ReactElement, useEffect, useRef } from "react";
+import { onlyFirstReturn } from "./keys.ts";
 import {
   CANNOT_UNDO,
   DELETE_FOREVER_TEXT,
   deleteForeverTitle,
   emptyTrashText,
-} from "./messages.ts";
+} from "./trashWords.ts";
 
 /** What the person is asked: to delete some items forever, or to empty the Trash. */
 export type TrashAsk =
   | { kind: "delete"; ids: readonly ItemID[]; title?: string }
   | { kind: "empty"; count: number; boards: number };
-
-/** A held Return repeats keydown, and every repeat would press the button again. */
-export function onlyFirstReturn(e: KeyboardEvent): void {
-  if (e.key === "Enter" && e.repeat) e.preventDefault();
-}
 
 /**
  * Once the action has gone, a Return still held repeats into whatever takes focus next (a card

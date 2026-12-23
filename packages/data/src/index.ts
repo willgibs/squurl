@@ -183,6 +183,17 @@ export { type AgentClock, markWorking, WORKING_MS } from "./working.ts";
 export function queryKey(command: string, input?: unknown): readonly unknown[] {
   return input === undefined ? [command] : [command, input];
 }
+export * from "./calendar.ts";
 export * from "./conditions.ts";
+export {
+  addDays,
+  type Day,
+  dayOf,
+  dayParts,
+  dayText,
+  isDay,
+  type SearchClock,
+  today,
+} from "./days.ts";
 export { MATCHES_MAX_IDS, PictureTextMatches, pictureTextOnly } from "./matches.ts";
 export { keptAsFile, type Later, MEDIA_MAX_IDS, MissingFiles } from "./missingFiles.ts";

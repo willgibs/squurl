@@ -7,9 +7,7 @@ import { byteWords, fileWords } from "./details.ts";
 import * as m from "./messages.ts";
 import {
   ACTIVITY_KEPT,
-  ACTIVITY_KEPT_LINE,
   AGENTS_PAUSED,
-  aboutVersion,
   addedAgo,
   agentAgo,
   agentIsVerb,
@@ -25,24 +23,27 @@ import {
   collectionDot,
   daysLeft,
   deletedForever,
-  deleteForeverTitle,
-  detailsText,
-  emptyTrashText,
   failureMessage,
-  libraryContents,
-  licenseName,
-  licensesCount,
-  licenseText,
   notAllDeleted,
   openFileWords,
   READ_ALL,
   readingDone,
   readingTitle,
   TRASH_EMPTY_TEXT,
-  TRASH_KEPT_LINE,
   TRASH_LINE,
   trashedByLine,
 } from "./messages.ts";
+import {
+  ACTIVITY_KEPT_LINE,
+  aboutVersion,
+  detailsText,
+  libraryContents,
+  licenseName,
+  licensesCount,
+  licenseText,
+  TRASH_KEPT_LINE,
+} from "./settingsWords.ts";
+import { deleteForeverTitle, emptyTrashText } from "./trashWords.ts";
 
 describe("itemsShown", () => {
   it("counts what a collection's page shows, and what a search found of it", () => {

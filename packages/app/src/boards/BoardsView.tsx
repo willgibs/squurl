@@ -27,8 +27,8 @@ import { errorText } from "../shell/messages.ts";
 import { ErrorState, LoadingState } from "../shell/States.tsx";
 import type { BoardSort } from "../shell/views.ts";
 import { BoardCover } from "./BoardCover.tsx";
+import { editedWhen, NO_BOARDS_TEXT, NO_BOARDS_TITLE, thingsOn } from "./openWords.ts";
 import type { Boards } from "./useBoards.ts";
-import { editedWhen, NO_BOARDS_TEXT, NO_BOARDS_TITLE, thingsOn } from "./words.ts";
 
 export interface BoardsViewProps {
   boards: Boards;

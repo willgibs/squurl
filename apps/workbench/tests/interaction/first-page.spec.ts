@@ -93,3 +93,19 @@ test("Settings opens while the library is still loading, and brings its own part
   await page.keyboard.press("ControlOrMeta+,");
   await expect(page.getByRole("dialog", { name: "Settings" })).toBeVisible();
 });
+
+test("a page whose part cannot be fetched says so, and opens once it can", async ({ page }) => {
+  let refused = 0;
+  const part = /\/small-[^/]*\.js/;
+  await page.route(part, (route) => {
+    refused += 1;
+    return route.abort();
+  });
+  await openStory(page, "app-shell--populated");
+  await page.getByRole("link", { name: "Collections", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText("This page could not be opened");
+  expect(refused).toBeGreaterThan(0);
+  await page.unroute(part);
+  await expect(page.getByRole("list", { name: "Collections" })).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});

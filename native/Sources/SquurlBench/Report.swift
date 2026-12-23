@@ -52,7 +52,7 @@ public enum BenchReport {
             limit: nil),
         Budget(key: "memory", name: "memory after 60 idle seconds, 50k", unit: "MB", limit: 250),
         Budget(
-            key: "initialJS", name: "interface first JavaScript, gzipped", unit: "KB", limit: 300),
+            key: "initialJS", name: "interface first JavaScript, gzipped", unit: "KB", limit: 260),
         Budget(key: "siteLCP", name: "site LCP, unthrottled median", unit: "ms", limit: 1500),
     ]
 

@@ -1,22 +1,24 @@
 // Chosen dates (round 13, board 1, A): the chip's words, the core's two bounds and typed days.
 import { describe, expect, it } from "vitest";
 import {
-  conditionName,
-  conditionsFilter,
-  type DateSpan,
   dateMistake,
   dayName,
   monthDays,
   monthTitle,
   parseDay,
+  weekdayLetters,
+} from "./calendar.ts";
+import {
+  conditionName,
+  conditionsFilter,
+  type DateSpan,
   rangeBounds,
-  type SearchClock,
   sameCondition,
   spanBounds,
   spanTip,
   spanWords,
-  weekdayLetters,
 } from "./conditions.ts";
+import type { SearchClock } from "./days.ts";
 
 /** 9 March 2026, noon in New York, en-US: the board's own day. */
 const clock: SearchClock = {

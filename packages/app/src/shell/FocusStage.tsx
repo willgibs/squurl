@@ -42,30 +42,32 @@ import {
   clampView,
   fitArea,
   fitScale,
-  fitView,
   footMargin,
   MARGIN,
   MARGIN_SIDE,
-  movable,
-  moveBy,
-  moveByOverview,
   openingRect,
   openingView,
-  overflows,
-  overviewFrame,
-  overviewSize,
   type Point,
   type Rect,
-  readout,
   type Size,
   type Stage,
   stageRect,
   type View,
   viewRect,
+} from "./zoom.ts";
+import {
+  fitView,
+  movable,
+  moveBy,
+  moveByOverview,
+  overflows,
+  overviewFrame,
+  overviewSize,
+  readout,
   zoomAbout,
   zoomName,
   zoomStep,
-} from "./zoom.ts";
+} from "./zooming.ts";
 
 /** The controls recede this long after the pointer stops. */
 export const IDLE_MS = 2000;

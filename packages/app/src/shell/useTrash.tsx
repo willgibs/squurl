@@ -5,9 +5,11 @@ import type { CoreClient } from "@squurl/core-client";
 import { deleteForever, emptyTrash, type ItemQuery, PartialChangeError } from "@squurl/data";
 import { type ReactElement, type RefObject, useCallback, useRef, useState } from "react";
 import type { GridHandle } from "../grid/index.ts";
+import { usePart } from "../lazy.ts";
 import { itemName } from "./labels.ts";
 import { deletedForever, errorText, notAllDeleted, plural } from "./messages.ts";
-import { type TrashAsk, TrashQuestion } from "./Trash.tsx";
+import { smallPart } from "./parts.ts";
+import type { TrashAsk } from "./Trash.tsx";
 import type { GridSelection } from "./useSelection.ts";
 import type { Toast } from "./useUndoLog.ts";
 
@@ -15,7 +17,7 @@ export interface TrashActions {
   /** Asks about the selection; `from` is the control pressed, which has the focus back on Cancel. */
   askDelete(from?: HTMLElement): void;
   askEmpty(from: HTMLElement): void;
-  question: ReactElement;
+  question: ReactElement | null;
 }
 
 export function useTrash(o: {
@@ -33,6 +35,7 @@ export function useTrash(o: {
 }): TrashActions {
   const { client, items, grid, selection, toast, count, boards } = o;
   const [ask, setAsk] = useState<TrashAsk | null>(null);
+  const Small = usePart(smallPart, ask !== null);
   const opener = useRef<HTMLElement | null>(null);
   const emptied = useRef(false);
 
@@ -92,8 +95,8 @@ export function useTrash(o: {
       opener.current = from;
       setAsk({ kind: "empty", count, boards: boards.length });
     },
-    question: (
-      <TrashQuestion
+    question: Small ? (
+      <Small.TrashQuestion
         ask={ask}
         onConfirm={(a) => {
           emptied.current = a.kind === "empty" || a.ids.length >= count;
@@ -109,6 +112,6 @@ export function useTrash(o: {
           return false;
         }}
       />
-    ),
+    ) : null,
   };
 }

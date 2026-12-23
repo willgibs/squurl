@@ -1,11 +1,7 @@
-// The context menu on a card (right-click, Shift+F10 or the menu key) and the New collection
-// dialog. Both act on the grid's selection, so they go through the shell's actions.
+// The context menu on a card (right-click, Shift+F10 or the menu key). It acts on the grid's
+// selection, so it goes through the shell's actions.
 import type { Collection, CollectionID, Item, ItemID } from "@squurl/api/types";
 import {
-  Button,
-  Dialog,
-  DialogClose,
-  DialogContent,
   Icon,
   Menu,
   MenuContent,
@@ -17,7 +13,6 @@ import {
 } from "@squurl/ui";
 import { Check } from "lucide-react";
 import {
-  type FormEvent,
   Fragment,
   type ReactElement,
   type RefObject,
@@ -32,7 +27,7 @@ import { foundOnPage, linkAddress, openAddress } from "../shell/address.ts";
 import { copyText } from "../shell/clipboard.ts";
 import { plural } from "../shell/messages.ts";
 import { hasFile, menuRows, type RowId } from "./itemMenuRows.ts";
-import { displayName, typedName } from "./names.ts";
+import { displayName } from "./names.ts";
 
 /** What the menu and a drop ask the shell to do with the selection. */
 export type CollectionAction =
@@ -418,74 +413,5 @@ export function ItemMenu(p: ItemMenuProps): ReactElement {
         </MenuContent>
       ) : null}
     </Menu>
-  );
-}
-
-// ---------------------------------------------------------------- dialog
-
-export interface NewCollectionDialogProps {
-  /** How many items will go in; the dialog is open while this is above zero. */
-  count: number;
-  onCreate(name: string): void;
-  onClose(): void;
-}
-
-/** Names a new collection for the selected items (the overlay dialog, recipes §14). */
-export function NewCollectionDialog({
-  count,
-  onCreate,
-  onClose,
-}: NewCollectionDialogProps): ReactElement {
-  const [name, setName] = useState("");
-  const open = count > 0;
-  useEffect(() => {
-    if (open) setName("");
-  }, [open]);
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    const clean = typedName(name);
-    if (!clean) return;
-    onCreate(clean);
-    onClose();
-  };
-  return (
-    <Dialog
-      open={open}
-      onOpenChange={(o) => {
-        if (!o) onClose();
-      }}
-    >
-      <DialogContent
-        title="New Collection"
-        description={`${plural(count, "selected item")} will go in it.`}
-        actions={
-          <>
-            <DialogClose render={<Button variant="neutral">Cancel</Button>} />
-            <Button
-              variant="ink"
-              type="submit"
-              form="sq-new-collection"
-              disabled={!typedName(name)}
-            >
-              Create
-            </Button>
-          </>
-        }
-      >
-        <form id="sq-new-collection" onSubmit={submit}>
-          <input
-            className="sq-shell-input"
-            aria-label="Collection name"
-            placeholder="Collection name"
-            value={name}
-            maxLength={200}
-            autoComplete="off"
-            spellCheck={false}
-            autoFocus
-            onChange={(e) => setName(e.target.value)}
-          />
-        </form>
-      </DialogContent>
-    </Dialog>
   );
 }

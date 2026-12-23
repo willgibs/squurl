@@ -4,208 +4,26 @@ import type { ItemKind } from "@squurl/api/types";
 import {
   ArrowDownUp,
   ExternalLink,
-  EyeOff,
   FolderOpen,
   FolderPlus,
-  GalleryVerticalEnd,
-  Image as ImageIcon,
-  Inbox,
-  Layers,
   LayoutDashboard,
-  LayoutGrid,
-  Library,
   ListFilter,
-  type LucideIcon,
-  Maximize2,
   PanelRight,
-  Plus,
-  Redo2,
-  Search,
-  SquareCheck,
   SquareX,
   SunMoon,
   Trash2,
-  Undo2,
 } from "lucide-react";
 import type { Appearance } from "../host.ts";
-import { LEAVE_SAMPLES, TRY_SAMPLES } from "../shell/firstLaunch.ts";
 import { cleanName } from "../shell/labels.ts";
 import {
   ALIKE_LABEL,
-  CARD_SIZE_LABELS,
-  CARD_SIZES,
-  type CardSize,
   CLOSEST_LABEL,
-  type FixedView,
   KINDS,
-  MODES,
-  type Mode,
   ORDER_LABELS,
   ORDERS,
   type ViewOrder,
 } from "../shell/views.ts";
-import { type PaletteCommand, usePaletteCommands } from "./registry.ts";
-
-export interface ShellCommandActions {
-  /** The page that shows; null while a board is open over it. */
-  mode(): Mode | null;
-  setMode(mode: Mode): void;
-  showView(view: FixedView): void;
-  setSize(size: CardSize): void;
-  add(): void;
-  /** Undoes this session's latest change; `canUndo` says whether there is one. */
-  undo(): void;
-  canUndo(): boolean;
-  redo(): void;
-  canRedo(): boolean;
-  focusSearch(): void;
-  /** False while the start stands in the search's place. Absent: always. */
-  canSearch?(): boolean;
-  /** Everything in the grid, or on the open board. */
-  selectAll(): void;
-  /** Rediscover: a few old saves a day, one at a time; `inRediscover` while it is open. */
-  rediscover(): void;
-  inRediscover(): boolean;
-  /** The grid's keyboard-focused item opens in the focused view; `hasFocused` says if there is one. */
-  openFocused(): void;
-  hasFocused(): boolean;
-  /** The sample library at run time: "open" while it shows; null where it cannot open. */
-  samples?(): "open" | "closed" | null;
-  toggleSamples?(): void;
-}
-
-const MODE_ICONS: Record<Mode, LucideIcon> = {
-  library: Library,
-  collections: Layers,
-  boards: LayoutDashboard,
-};
-
-const VIEWS: { view: FixedView; label: string; icon: LucideIcon }[] = [
-  // The rail's icons for the same rows.
-  { view: "all", label: "Show All", icon: LayoutGrid },
-  { view: "inbox", label: "Show Inbox", icon: Inbox },
-  { view: "hidden", label: "Show Hidden", icon: EyeOff },
-  { view: "trash", label: "Show Trash", icon: Trash2 },
-];
-
-/** The shell's commands, built from its actions. Pure, for tests. */
-export function shellCommands(a: ShellCommandActions): PaletteCommand[] {
-  const inLibrary = () => a.mode() === "library";
-  return [
-    {
-      id: "item.openFocused",
-      label: "Open Focused Item",
-      keywords: ["focus", "view", "show"],
-      shortcut: ["↵"],
-      icon: Maximize2,
-      available: () => inLibrary() && a.hasFocused(),
-      run: a.openFocused,
-      order: 10,
-    },
-    {
-      id: "library.add",
-      label: "Add",
-      keywords: ["import", "files", "new", "upload"],
-      icon: Plus,
-      run: a.add,
-      order: 20,
-    },
-    {
-      // The empty library's third button, and its way back (Help › Sample Library).
-      id: "library.sample",
-      label: a.samples?.() === "open" ? LEAVE_SAMPLES : TRY_SAMPLES,
-      keywords: ["sample", "example", "demo", "leave"],
-      icon: ImageIcon,
-      available: () => (a.samples?.() ?? null) !== null,
-      run: () => a.toggleSamples?.(),
-      order: 25,
-    },
-    {
-      id: "history.undo",
-      label: "Undo",
-      keywords: ["revert"],
-      shortcut: ["⌘", "Z"],
-      icon: Undo2,
-      available: a.canUndo,
-      run: a.undo,
-      order: 30,
-    },
-    {
-      id: "history.redo",
-      label: "Redo",
-      keywords: ["again"],
-      shortcut: ["⇧", "⌘", "Z"],
-      icon: Redo2,
-      available: a.canRedo,
-      run: a.redo,
-      order: 31,
-    },
-    {
-      id: "view.search",
-      label: "Search This View",
-      keywords: ["find", "filter"],
-      shortcut: ["⌘", "F"],
-      icon: Search,
-      available: () => a.canSearch?.() ?? true,
-      run: a.focusSearch,
-      order: 40,
-    },
-    ...MODES.map(
-      (m, i): PaletteCommand => ({
-        id: `mode.${m.id}`,
-        label: `Go to ${m.label}`,
-        keywords: ["mode", "switch"],
-        shortcut: ["⌘", `${i + 1}`],
-        icon: MODE_ICONS[m.id],
-        available: () => a.mode() !== m.id,
-        run: () => a.setMode(m.id),
-        order: 50 + i,
-      }),
-    ),
-    ...VIEWS.map(
-      (v, i): PaletteCommand => ({
-        id: `view.${v.view}`,
-        label: v.label,
-        keywords: ["go", "view", "library"],
-        icon: v.icon,
-        run: () => a.showView(v.view),
-        order: 60 + i,
-      }),
-    ),
-    {
-      id: "view.rediscover",
-      label: "Rediscover",
-      keywords: ["go", "old", "again", "today", "forgotten", "random"],
-      shortcut: ["⇧", "⌘", "R"],
-      icon: GalleryVerticalEnd,
-      available: () => !a.inRediscover(),
-      run: a.rediscover,
-      order: 62,
-    },
-    {
-      id: "selection.all",
-      label: "Select All",
-      keywords: ["selection"],
-      shortcut: ["⌘", "A"],
-      icon: SquareCheck,
-      available: () => a.mode() === null || inLibrary(),
-      run: a.selectAll,
-      order: 70,
-    },
-    ...CARD_SIZES.map(
-      (size, i): PaletteCommand => ({
-        id: `cards.${size}`,
-        label: `Card Size: ${CARD_SIZE_LABELS[size]}`,
-        keywords: ["cards", "grid", "zoom", "size"],
-        icon: LayoutGrid,
-        // The grid's cards and the Collections page's shelves.
-        available: () => a.mode() !== null,
-        run: () => a.setSize(size),
-        order: 80 + i,
-      }),
-    ),
-  ];
-}
+import type { PaletteCommand } from "./registry.ts";
 
 /**
  * The window's commands the palette had not listed (the menu bar runs them too): each calls what
@@ -357,11 +175,6 @@ export function windowCommands(a: WindowCommandActions): PaletteCommand[] {
       }),
     ),
   ];
-}
-
-/** Registers the shell's commands while the shell is mounted. */
-export function useShellCommands(actions: ShellCommandActions): void {
-  usePaletteCommands(shellCommands(actions));
 }
 
 /** Settings › General's three choices, by the words the palette finds them by. */

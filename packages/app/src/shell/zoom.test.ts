@@ -2,24 +2,26 @@ import { describe, expect, it } from "vitest";
 import {
   clampView,
   fitScale,
-  fitView,
   isTall,
   MAX_ZOOM,
+  openingRect,
+  openingView,
+  type Size,
+  type Stage,
+} from "./zoom.ts";
+import {
+  fitView,
   movable,
   moveBy,
   moveByOverview,
-  openingRect,
-  openingView,
   overflows,
   overviewFrame,
   overviewSize,
   readout,
-  type Size,
-  type Stage,
   zoomAbout,
   zoomName,
   zoomStep,
-} from "./zoom.ts";
+} from "./zooming.ts";
 
 // The boards' window: 1200 by 750, and the room the Inspector's label takes beside the picture.
 const S: Stage = { w: 1200, h: 750, inspector: 304 };

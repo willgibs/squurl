@@ -487,6 +487,12 @@ public enum ShellSmoke {
                 "the palette opens at once on its first open after launch",
                 parts["palette"] as? String == "at once", text(parts["palette"]))
             check(
+                "the Collections page opens at once on its first open after launch",
+                parts["collections"] as? String == "at once", text(parts["collections"]))
+            check(
+                "the Boards page opens at once on its first open after launch",
+                parts["boards"] as? String == "at once", text(parts["boards"]))
+            check(
                 "a video opens at once in the focused view on its first open after launch",
                 parts["video"] as? String == "at once", text(parts["video"]))
 
@@ -868,8 +874,8 @@ public enum ShellSmoke {
 
     /// The five host commands, the two preference commands and the appearance through the bridge, as the page
     /// sends them.
-    /// The parts of the interface its first frame does not draw (Settings, the palette, the focused
-    /// view and its player) are fetched in the background just after that frame: on this cold
+    /// The parts of the interface its first frame does not draw (Settings, the palette, the pages of
+    /// Collections and Boards, the focused view and its player) are fetched in the background just after that frame: on this cold
     /// launch each must draw within two frames of its first ask, as the menu or a key asks.
     private static let partChecks = #"""
         const out = { timedOut: [] };
@@ -923,6 +929,15 @@ public enum ShellSmoke {
         // Escape at the layer: a window off screen never focuses its field.
         key("Escape", false, palette());
         await until(() => !palette(), "the palette closed");
+
+        // Each page with something on it or its own words for nothing; "Loading" is neither.
+        const page = (mode) => emit("shell.menuCommand", { command: `mode.${mode}` });
+        out.collections = await atOnce("small", () => page("collections"),
+          () => document.querySelector(".sq-collections, .sq-collections-none"));
+        out.boards = await atOnce("part", () => page("boards"),
+          () => document.querySelector(".sq-boards, .sq-boards-none"));
+        page("library");
+        await until(() => document.querySelector(".sq-shell-grid"), "the library again");
 
         const reel = window.__squurlSmokeIds?.words?.[2];
         if (!reel || reel.startsWith("not added")) out.video = `no video: ${reel}`;

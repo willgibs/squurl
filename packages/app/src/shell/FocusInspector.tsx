@@ -7,7 +7,7 @@ import type { FocusPage } from "./focusPage.ts";
 import type { SimilarSource } from "./InspectorSimilar.tsx";
 import type { MediaOf } from "./media.ts";
 import { inspectorPart } from "./parts.ts";
-import { ROW_ASKS } from "./similarRow.ts";
+import { ROW_ASKS } from "./similarAsks.ts";
 import type { InspectorPlacing } from "./useInspectorPlace.ts";
 import type { SaveEdits } from "./useSaveEdits.ts";
 import type { Stage } from "./useStage.ts";

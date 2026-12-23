@@ -28,7 +28,8 @@ import {
   weekOf,
   youngLine,
 } from "./chain.ts";
-import { addDays, type Day, type SearchClock, spanBounds, today } from "./conditions.ts";
+import { spanBounds } from "./conditions.ts";
+import { addDays, type Day, type SearchClock, today } from "./days.ts";
 import type { ItemChange, LibraryStore } from "./library.ts";
 import { REFRESH_RETRY_MOST_MS, REFRESH_RETRY_MS } from "./query.ts";
 import { type Clock, systemClock } from "./reading.ts";

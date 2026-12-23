@@ -44,18 +44,11 @@ import {
 } from "react";
 import type { BoardPanel } from "../boards/BoardLibrary.tsx";
 import { BoardMarksContext } from "../boards/BoardMark.tsx";
-import { BoardsView } from "../boards/BoardsView.tsx";
 import { useFocusBack } from "../boards/focusBack.ts";
 import { leftAt, lookAgain } from "../boards/lookedAt.ts";
 import { fromCards, useBoards } from "../boards/useBoards.ts";
 import { CollectionPicturesContext } from "../collections/CollectionPicture.tsx";
-import {
-  CollectionsView,
-  ItemMenu,
-  type ItemMenuActions,
-  NewCollectionDialog,
-  useCollections,
-} from "../collections/index.ts";
+import { ItemMenu, type ItemMenuActions, useCollections } from "../collections/index.ts";
 import { displayName } from "../collections/names.ts";
 import { DragStack, type GridHandle } from "../grid/index.ts";
 import { TrashMenu } from "../grid/TrashMenu.tsx";
@@ -85,7 +78,14 @@ import { useMedia } from "./media.ts";
 import { AT_ONCE, errorText, foundWords } from "./messages.ts";
 import { useAppPlace } from "./PlaceNote.tsx";
 import { usePairingStore } from "./pairingStore.ts";
-import { boardPart, pairingPromptPart, rediscoverPart, SHELL_PARTS, sortPart } from "./parts.ts";
+import {
+  boardPart,
+  pairingPromptPart,
+  rediscoverPart,
+  SHELL_PARTS,
+  smallPart,
+  sortPart,
+} from "./parts.ts";
 import { Rail } from "./Rail.tsx";
 import { RailToggle } from "./RailToggle.tsx";
 import { useReadingNote } from "./ReadingNote.tsx";
@@ -94,7 +94,7 @@ import type { SettingsProps } from "./Settings.tsx";
 import { SettingsPart } from "./SettingsPart.tsx";
 import { ShellToolbar } from "./ShellToolbar.tsx";
 import { StageLayer } from "./StageLayer.tsx";
-import { ErrorState } from "./States.tsx";
+import { ErrorState, PageComing } from "./States.tsx";
 import { useShelfFlight } from "./shelfFlight.ts";
 import { showItemView } from "./show-item.ts";
 import { useArrivalNotices } from "./useArrivalNotices.ts";
@@ -956,7 +956,8 @@ export function Shell({
     [inRediscover, openRediscover],
   );
   const boardsInTrash = inTrash && boardList.trashed.length > 0;
-  const BoardPart = usePart(boardPart, at.board !== null || boardsInTrash);
+  const BoardPart = usePart(boardPart, mode === "boards" || at.board !== null || boardsInTrash);
+  const Small = usePart(smallPart, mode === "collections" || newFor.length > 0);
   const shownBoard = boards.open?.session;
   const { left: letBoardGo } = boards;
   const boardLeft = useCallback(
@@ -1021,8 +1022,10 @@ export function Shell({
     collections: () =>
       libraryError ? (
         <ErrorState {...failure} message={errorText(libraryError)} onRetry={retry} />
+      ) : !Small ? (
+        <PageComing part={smallPart} />
       ) : (
-        <CollectionsView
+        <Small.CollectionsView
           collections={collections}
           status={snap?.status ?? "loading"}
           ctl={collectionsPage}
@@ -1039,8 +1042,15 @@ export function Shell({
     boards: () =>
       libraryError ? (
         <ErrorState {...failure} message={errorText(libraryError)} onRetry={retry} />
+      ) : !BoardPart ? (
+        <PageComing part={boardPart} />
       ) : (
-        <BoardsView boards={boards} sort={boardOrder} onOpen={showBoard} onRetry={boards.retry} />
+        <BoardPart.BoardsView
+          boards={boards}
+          sort={boardOrder}
+          onOpen={showBoard}
+          onRetry={boards.retry}
+        />
       ),
   };
 
@@ -1171,11 +1181,13 @@ export function Shell({
           />
         ) : null}
         {trash.question}
-        <NewCollectionDialog
-          count={newFor.length}
-          onCreate={(name) => void collectionsPage.createWith(name, newFor)}
-          onClose={() => setNewFor([])}
-        />
+        {Small ? (
+          <Small.NewCollectionDialog
+            count={newFor.length}
+            onCreate={(name) => void collectionsPage.createWith(name, newFor)}
+            onClose={() => setNewFor([])}
+          />
+        ) : null}
         <DragStack ref={dragOut.stack} />
         {rediscover.on && RediscoverPart ? (
           <RediscoverPart.RediscoverPage

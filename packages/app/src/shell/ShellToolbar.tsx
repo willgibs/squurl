@@ -33,7 +33,8 @@ import {
   useState,
 } from "react";
 import { AgentWords, useAtWork } from "./AgentAtWork.tsx";
-import { type AgentsAtWork, AgentsPopoverContent } from "./AgentsPopover.tsx";
+import type { AgentsAtWork } from "./AgentsPopover.tsx";
+import { AgentsPopoverContent } from "./AgentsPopover.tsx";
 import { type BoardsViewChoices, BoardsViewMenu } from "./BoardsViewMenu.tsx";
 import { type CollectionsViewChoices, CollectionsViewMenu } from "./CollectionsViewMenu.tsx";
 import { KIND_ICONS } from "./kindIcons.ts";
