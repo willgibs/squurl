@@ -27,6 +27,8 @@ export interface GeneralPageProps {
   trashLine: string;
   /** The line under "Agent activity", its days the contract's. */
   activityLine: string;
+  /** The line under "Backups": when the last one was made, or since when and why there is none. */
+  backupLine: string;
   /** The Appearance row (round 16, R16-3): the choice and what a new one does. */
   appearance: { value: AppearanceChoice; onChange: (value: AppearanceChoice) => void };
   /** The Updates group (round 16, A); absent, the group is left out. */
@@ -267,6 +269,7 @@ export function GeneralPage(props: GeneralPageProps): ReactElement {
       </div>
       <h2 className="sq-agents-h2">Keeping</h2>
       <div className="sq-agents-panel">
+        <SettingsRow title="Backups" detail={props.backupLine} />
         <SettingsRow title="Items in the Trash" detail={props.trashLine} />
         <SettingsRow title="Agent activity" detail={props.activityLine} />
       </div>

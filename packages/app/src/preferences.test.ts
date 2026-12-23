@@ -34,6 +34,7 @@ describe("the table", () => {
       "focus.inspector",
       "library.order",
       "boards.order",
+      "backups.told",
       "boards.lookedAt",
       "collections.order",
       "collections.marks",

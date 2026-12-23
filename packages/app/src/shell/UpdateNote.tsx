@@ -1,13 +1,13 @@
 import { Button } from "@squurl/ui";
 import { type ReactElement, useId } from "react";
-import { useFootFocus } from "./PlaceNote.tsx";
 import type { UpdateNoteView } from "./updates.ts";
+import { useFootFocus } from "./useFootFocus.ts";
 
 /**
  * The note at the foot of the rail when an update is ready, or could not be installed (round 18,
- * R18-3 B, w2 and w6): above Hidden and Trash, under the reading note when both show. It stays
- * until one of its buttons is pressed. Built as the place card is: when it goes while one of its
- * buttons has focus, focus moves to the next control of the foot.
+ * R18-3 B, w2 and w6), and when backups fail: above Hidden and Trash, under the reading note when
+ * both show. It stays until one of its buttons is pressed. Built as the place card is: when it goes
+ * while one of its buttons has focus, focus moves to the next control of the foot.
  */
 export function UpdateNote({ note }: { note: UpdateNoteView }): ReactElement {
   const id = useId();
@@ -44,7 +44,7 @@ export function UpdateNote({ note }: { note: UpdateNoteView }): ReactElement {
       </p>
       <div className="sq-shell-update-actions">
         {button(note.act, note.onAct)}
-        {button("Later", note.onLater)}
+        {button(note.later ?? "Later", note.onLater)}
       </div>
     </div>
   );

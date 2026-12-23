@@ -522,14 +522,16 @@ features:
       - native/Tests/SquurlCoreTests/FolderWatcherTests.swift
   - id: app.copies
     area: app
-    does: "Squurl copies the library's database once a day, checks it for damage, and offers the newest good copy when it cannot be opened."
+    does: "Squurl copies the library's database once a day, checks it for damage, says when the last copy was made or why they fail, and offers the newest good copy when it cannot be opened."
     tests:
       - native/Tests/SquurlStoreTests/SnapshotTests.swift
       - native/Tests/SquurlStoreTests/CopySafetyTests.swift
       - native/Tests/SquurlStoreTests/HardeningTests.swift
       - native/Tests/SquurlShellTests/LibraryCopiesTests.swift
       - native/Tests/SquurlCoreTests/DailySnapshotCoreTests.swift
+      - native/Tests/SquurlCoreTests/BackupStateTests.swift
       - apps/workbench/tests/interaction/library-copy.spec.ts
+      - apps/workbench/tests/interaction/backups.spec.ts
   - id: app.window
     area: app
     does: "One copy runs and remembers its window. It has a complete menu bar, says what is new, and updates itself."

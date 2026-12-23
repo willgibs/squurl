@@ -13,7 +13,7 @@ type Ask = (controls: SettingsControls) => void;
 
 export function SettingsPart(props: SettingsProps): ReactElement | null {
   const [wanted, setWanted] = useState(false);
-  const Settings = usePart(settingsPart, wanted);
+  const Settings = usePart(settingsPart, wanted)?.Settings;
   const { host } = props;
   const asked = useRef<Ask | null>(null);
 

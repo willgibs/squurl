@@ -3,7 +3,7 @@
 import { Button } from "@squurl/ui";
 import { type ReactElement, useId } from "react";
 import { SAMPLE_TEXT, SAMPLE_TITLE } from "./firstLaunch.ts";
-import { useFootFocus } from "./PlaceNote.tsx";
+import { useFootFocus } from "./useFootFocus.ts";
 
 export function SampleNote({ onLeave }: { onLeave(): void }): ReactElement {
   const id = useId();

@@ -78,13 +78,13 @@ import { LibraryPage, narrowed, useColumns } from "./LibraryPage.tsx";
 import { tagName } from "./labels.ts";
 import { useMedia, usePageMedia } from "./media.ts";
 import { AT_ONCE, errorText, foundWords } from "./messages.ts";
-import { useAppPlace } from "./PlaceNote.tsx";
 import { usePairingStore } from "./pairingStore.ts";
 import {
   boardPart,
   pairingPromptPart,
   rediscoverPart,
   SHELL_PARTS,
+  settingsPart,
   smallPart,
   sortPart,
 } from "./parts.ts";
@@ -99,6 +99,7 @@ import { StageLayer } from "./StageLayer.tsx";
 import { ErrorState, PageComing } from "./States.tsx";
 import { useShelfFlight } from "./shelfFlight.ts";
 import { showItemView } from "./show-item.ts";
+import { useAppPlace } from "./useAppPlace.ts";
 import { useArrivalNotices } from "./useArrivalNotices.ts";
 import { useDragOut } from "./useDragOut.ts";
 import { useFileCommands } from "./useFileCommands.ts";
@@ -988,6 +989,34 @@ export function Shell({
     () => (revealApp ? () => void revealApp().catch(() => {}) : undefined),
     [revealApp],
   );
+  // Any of these can be wanted at any time: they are here just after the first screen.
+  const StayingNote = usePart(settingsPart, partsHere)?.StayingNote;
+  const failing = snap?.info?.backup?.failing ? snap.info : null;
+  const staying = useMemo(
+    () =>
+      StayingNote ? (
+        <StayingNote
+          failing={failing}
+          toasts={rail.hidden ? toasts : null}
+          place={!!place}
+          onShowApp={onShowApp}
+          update={updateNote}
+          onSettings={openSettings}
+          announce={announce}
+        />
+      ) : null,
+    [
+      StayingNote,
+      failing,
+      rail.hidden,
+      toasts,
+      place,
+      onShowApp,
+      updateNote,
+      openSettings,
+      announce,
+    ],
+  );
   const saveEdits = useSaveEdits({
     client,
     stage,
@@ -1139,6 +1168,7 @@ export function Shell({
             {/* The rail's drag strip went with it: the window drags by its top left. */}
             <span className="sq-shell-drag" data-drag-region="" aria-hidden="true" />
             <RailToggle hidden onToggle={rail.onToggle} />
+            {staying}
           </div>
         ) : (
           <Rail
@@ -1151,9 +1181,7 @@ export function Shell({
             sort={sort.rail}
             sample={host.sample === true}
             reading={snap?.reading ?? null}
-            temporaryPlace={!!place}
-            onShowApp={onShowApp}
-            update={updateNote}
+            staying={staying}
             marks={changed.marks}
             onLeaveSamples={samples.session ? samples.leave : undefined}
             boards={boardList.boards}

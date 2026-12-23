@@ -25,9 +25,13 @@ export function ReadingNote({
   );
 }
 
+/** By now what the core looks into as it starts is known, a daily copy that failed above all. */
+const SETTLED_MS = 20_000;
+
 /**
- * Keeps the count current when the window becomes active, and tells a screen reader once when
- * the note appears and once when it goes.
+ * Keeps the library's state current when the window becomes active, and once by itself soon after
+ * it opened: someone who opens it for a minute never comes back to it. Tells a screen reader once
+ * when the note appears and once when it goes.
  */
 export function useReadingNote(
   store: LibraryStore | null,
@@ -41,7 +45,9 @@ export function useReadingNote(
     };
     window.addEventListener("focus", again);
     document.addEventListener("visibilitychange", again);
+    const settled = setTimeout(again, SETTLED_MS);
     return () => {
+      clearTimeout(settled);
       window.removeEventListener("focus", again);
       document.removeEventListener("visibilitychange", again);
     };
