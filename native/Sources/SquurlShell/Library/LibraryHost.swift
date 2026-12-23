@@ -31,18 +31,30 @@ public final class LibraryHost: Sendable {
     /// `LibraryNotCreated`. `reading` holds the reading of pictures until it is let go (the smoke
     /// run's).
     public static func open(at url: URL, reading: HeldReading? = nil) async throws -> LibraryHost {
+        try await open(at: url, reading: reading, with: openStore)
+    }
+
+    /// `with` opens the store: a test puts one there that fails.
+    static func open(
+        at url: URL, reading: HeldReading? = nil,
+        with openStore: @escaping @Sendable (URL) throws -> LibraryStore
+    ) async throws -> LibraryHost {
         let creating = !FileManager.default.fileExists(atPath: url.path(percentEncoded: false))
         let store: LibraryStore
         do {
             store = try await Task.detached(priority: .userInitiated) {
-                try openStore(at: url)
+                try openStore(url)
             }.value
         } catch {
             let failure = openFailure(error, creating: creating)
             log.error(
                 "the library did not open while \(failure.step, privacy: .public): \(failure.reason, privacy: .public) (\(url.path(percentEncoded: false), privacy: .private): \(String(describing: error), privacy: .private))"
             )
-            throw creating ? LibraryNotCreated(underlying: error) : error
+            // Told as that and as nothing else, above all not as damage, for which an older copy of
+            // the library is offered.
+            let isFull = LibraryStore.diskIsFull(after: error, at: url)
+            let told: any Error = isFull ? StoreError.diskFull : error
+            throw creating ? LibraryNotCreated(underlying: told) : told
         }
         let analysis = reading?.configuration ?? AnalysisConfiguration()
         var ingest = IngestConfiguration()
@@ -254,16 +266,21 @@ public struct LibraryOpenFailure: Sendable, Equatable {
         case notALibrary = "not-a-library"
         case notAllowed = "not-allowed"
         case notCreated = "not-created"
+        case diskFull = "disk-full"
     }
 
     public let reason: Reason
     /// The package's own folder (`snapshots`, `originals` or `derived`), only for `linkedFolder`.
     public let folder: String?
+    /// With `notCreated`: for want of room on the disk.
+    private let hadNoRoom: Bool
 
     static let packageFolders: Set<String> = ["snapshots", "originals", "derived"]
 
     public init(_ error: any Error) {
         (reason, folder) = Self.sort(error)
+        let underlying = (error as? LibraryNotCreated)?.underlying
+        hadNoRoom = underlying as? StoreError == .diskFull
     }
 
     static func sort(_ error: any Error) -> (Reason, String?) {
@@ -276,6 +293,7 @@ public struct LibraryOpenFailure: Sendable, Equatable {
         case .newerFormat: return (.newer, nil)
         case .integrityCheckFailed: return (.damaged, nil)
         case .notALibrary: return (.notALibrary, nil)
+        case .diskFull: return (.diskFull, nil)
         case .folderNotUsable: return (.notAllowed, nil)
         // A file where a folder inside the library should be; otherwise where the library is.
         case .folderIsAFile(let name):
@@ -322,6 +340,10 @@ public struct LibraryOpenFailure: Sendable, Equatable {
             "There is a folder where your library should be, but Squurl cannot read it as a library."
         case .notAllowed:
             "Squurl is not allowed to use the folder that holds your library. Check the folder\u{2019}s permissions in Finder, then try again."
+        case .diskFull:
+            "The disk your library is on is full. Make some room on it, then try again. Your items are still in the library\u{2019}s folder."
+        case .notCreated where hadNoRoom:
+            "Squurl could not make a library, since the disk is full. Make some room on it, then try again."
         case .notCreated:
             "Squurl could not make a library in your Pictures folder."
         case .other:

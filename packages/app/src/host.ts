@@ -44,6 +44,7 @@ export interface LibraryFailure {
     | "not-a-library"
     | "not-allowed"
     | "not-created"
+    | "disk-full"
     | "other";
   /** The package's own folder (`snapshots`, `originals` or `derived`), for `linked-folder`. */
   folder?: string;

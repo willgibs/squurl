@@ -69,13 +69,23 @@ public struct LibraryPackage: Hashable, Sendable {
         if files.fileExists(atPath: root.path) {
             throw StoreError.alreadyExists(root.lastPathComponent)
         }
-        for url in [root, originalsURL, derivedURL, snapshotsURL] {
-            try files.createDirectory(at: url, withIntermediateDirectories: true)
-        }
         let manifest = LibraryManifest(
             id: .generate(at: now), name: name, formatVersion: Schema.formatVersion,
             createdAt: Date(timeIntervalSince1970: (now.timeIntervalSince1970).rounded(.down)))
-        try writeManifest(manifest)
+        // The package's own folder fails when somebody made it a moment ago: what goes when the rest
+        // fails is only ever what was made here.
+        try files.createDirectory(
+            at: root.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try files.createDirectory(at: root, withIntermediateDirectories: false)
+        do {
+            for url in [originalsURL, derivedURL, snapshotsURL] {
+                try files.createDirectory(at: url, withIntermediateDirectories: true)
+            }
+            try writeManifest(manifest)
+        } catch {
+            try? files.removeItem(at: root)
+            throw error
+        }
         return manifest
     }
 

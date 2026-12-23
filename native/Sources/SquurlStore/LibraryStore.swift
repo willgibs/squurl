@@ -22,6 +22,18 @@ public final class LibraryStore: Sendable {
         var extraMigrations: [(String, @Sendable (Database) throws -> Void)] = []
         /// Test hook: run on each connection to the database as it opens.
         var prepare: (@Sendable (Database) throws -> Void)?
+        /// Test hook: run at each step of making a library.
+        var atCreateStep: (@Sendable (CreateStep) -> Void)?
+
+        /// The places in making a library where a test looks or meddles.
+        enum CreateStep: Sendable {
+            /// The folders and `library.json` are there, and nothing has the lock yet.
+            case begun
+            /// It cannot be opened, and what was begun is about to go.
+            case removing
+            /// It has gone.
+            case removed
+        }
 
         public init(dailySnapshot: Bool = true, clock: @escaping @Sendable () -> Date = { Date() })
         {
@@ -96,6 +108,8 @@ public final class LibraryStore: Sendable {
     // MARK: Create and open
 
     /// Creates a new library package at `url` (which should end in `.squurllibrary`) and opens it.
+    /// When it cannot (a full disk), nothing of it stays: what was begun is no library, and would
+    /// keep the next try from making one.
     public static func create(
         at url: URL, name: String, options: OpenOptions = OpenOptions(dailySnapshot: false)
     ) throws -> LibraryStore {
@@ -103,7 +117,16 @@ public final class LibraryStore: Sendable {
         guard !trimmed.isEmpty else { throw StoreError.invalid("library name is empty") }
         let package = LibraryPackage(root: url)
         _ = try package.create(name: trimmed, now: options.clock())
+        options.atCreateStep?(.begun)
         return try open(at: url, options: options, creating: true)
+    }
+
+    /// Removes a library that was begun just now and cannot be opened. Only ever while nobody else
+    /// can have it open: with the lock held, or before there is a database.
+    private static func removeBegun(_ package: LibraryPackage, _ options: OpenOptions) {
+        options.atCreateStep?(.removing)
+        try? FileManager.default.removeItem(at: package.root)
+        options.atCreateStep?(.removed)
     }
 
     /// Opens an existing library: finishes a restore that was cut short, refuses a newer format,
@@ -119,15 +142,26 @@ public final class LibraryStore: Sendable {
         -> LibraryStore
     {
         let package = LibraryPackage(root: url)
-        let manifest = try package.readManifest()
-        guard manifest.formatVersion <= Schema.formatVersion else {
-            throw StoreError.newerFormat(
-                found: manifest.formatVersion, supported: Schema.formatVersion)
+        let manifest: LibraryManifest
+        let lock: LibraryLock
+        do {
+            manifest = try package.readManifest()
+            guard manifest.formatVersion <= Schema.formatVersion else {
+                throw StoreError.newerFormat(
+                    found: manifest.formatVersion, supported: Schema.formatVersion)
+            }
+            lock = try LibraryLock.acquire(package)
+        } catch {
+            // There is no database yet, without which nobody opens it. Whoever has the lock all the
+            // same is looking at it just now.
+            if creating, error as? StoreError != .libraryLocked { removeBegun(package, options) }
+            throw error
         }
-        let lock = try LibraryLock.acquire(package)
         do {
             return try open(package, manifest, options: options, creating: creating, lock: lock)
         } catch {
+            // Before the lock is let go: from then on another Squurl may open what is there.
+            if creating { removeBegun(package, options) }
             lock.release()
             throw error
         }

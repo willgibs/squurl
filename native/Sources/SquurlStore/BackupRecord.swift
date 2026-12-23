@@ -195,21 +195,60 @@ extension LibraryStore {
         return used + used / 10
     }
 
+    private func room() -> Room { givenRoom.withLock { $0 } ?? Room(at: package.root) }
+
     /// The room on a volume, as far as it says.
     struct Room: Sendable {
         var free: Int64?
         /// With what the Mac would clear away for something a person needs.
         var withCleared: Int64?
+        /// All the volume can hold: 0 on one that says nothing of its room.
+        var total: Int64?
+    }
+}
+
+extension LibraryStore.Room {
+    init(at url: URL) {
+        // A new URL each time: one that was asked before goes on giving its first answer.
+        let values = try? URL(filePath: url.path(percentEncoded: false)).resourceValues(forKeys: [
+            .volumeAvailableCapacityKey, .volumeAvailableCapacityForImportantUsageKey,
+            .volumeTotalCapacityKey,
+        ])
+        self.init(
+            free: values?.volumeAvailableCapacity.map(Int64.init),
+            withCleared: values?.volumeAvailableCapacityForImportantUsage,
+            total: values?.volumeTotalCapacity.map(Int64.init))
+    }
+}
+
+extension LibraryStore {
+    /// Below this a volume takes next to no writes, whatever it says is free: a library on one of
+    /// 24 MB no longer opened at 1.1 MB.
+    static let nextToNoRoom: Int64 = 16 << 20
+
+    /// Whether a library at `url` did not open, or could not be made, for want of room on its
+    /// disk. Some errors say so. SQLite's failure to make a file or to write says it only when the
+    /// disk is asked as well.
+    public static func diskIsFull(after error: any Error, at url: URL) -> Bool {
+        // A library that could not be made is not there: its folder's volume.
+        var place = url
+        while place.pathComponents.count > 1,
+            !FileManager.default.fileExists(atPath: place.path(percentEncoded: false))
+        {
+            place.deleteLastPathComponent()
+        }
+        return diskIsFull(after: error, room: Room(at: place))
     }
 
-    private func room() -> Room {
-        if let given = givenRoom.withLock({ $0 }) { return given }
-        // A new URL each time: one that was asked before goes on giving its first answer.
-        let values = try? URL(filePath: package.root.path).resourceValues(forKeys: [
-            .volumeAvailableCapacityKey, .volumeAvailableCapacityForImportantUsageKey,
-        ])
-        return Room(
-            free: values?.volumeAvailableCapacity.map(Int64.init),
-            withCleared: values?.volumeAvailableCapacityForImportantUsage)
+    static func diskIsFull(after error: any Error, room: Room) -> Bool {
+        if BackupRecord.Reason(error) == .noRoom { return true }
+        if let code = (error as? DatabaseError)?.resultCode {
+            guard [.SQLITE_IOERR, .SQLITE_CANTOPEN].contains(code), let free = room.free,
+                let total = room.total
+            else { return false }
+            return total > 0 && free < nextToNoRoom
+        }
+        let underlying = (error as NSError).userInfo[NSUnderlyingErrorKey] as? any Error
+        return underlying.map { diskIsFull(after: $0, room: room) } ?? false
     }
 }

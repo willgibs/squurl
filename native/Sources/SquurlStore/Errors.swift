@@ -12,6 +12,8 @@ public enum StoreError: Error, Hashable, Sendable {
     case integrityCheckFailed([String])
     /// A snapshot was written but did not pass its check, so it was not kept.
     case snapshotNotWhole
+    /// The disk has no room left for what opening the library writes.
+    case diskFull
     /// The disk has not enough room for a snapshot (the bytes one needs are attached).
     case noRoomForCopy(Int64)
     /// A record the operation needs does not exist.
@@ -78,6 +80,7 @@ extension StoreError: CustomStringConvertible {
         case .folderIsAFile(let name): return "there is a file where the \(name) folder should be"
         case .folderNotUsable(let name): return "Squurl cannot read and write the \(name) folder"
         case .snapshotNotWhole: return "snapshotNotWhole"
+        case .diskFull: return "diskFull"
         case .noRoomForCopy(let bytes): return "noRoomForCopy(\(bytes))"
         case .nestingTooDeep: return "nestingTooDeep"
         case .siblingsChanged: return "siblingsChanged"

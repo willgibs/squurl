@@ -65,6 +65,8 @@ const SENTENCES: Record<Reason, string> = {
   "not-allowed":
     "Squurl is not allowed to use the folder that holds your library. Check the folder’s permissions in Finder, then try again.",
   "not-created": "Squurl could not make a library in your Pictures folder.",
+  "disk-full":
+    "The disk your library is on is full. Make some room on it, then try again. Your items are still in the library’s folder.",
   other:
     "Your items are still in the library’s folder. Try again, or look at the folder in Finder.",
 };
@@ -272,6 +274,7 @@ export const NotOpenNewer: Story = { args: { failure: "newer" } };
 export const NotOpenLinkedFolder: Story = { args: { failure: "linked-folder" } };
 export const NotOpenNotALibrary: Story = { args: { failure: "not-a-library" } };
 export const NotOpenNotAllowed: Story = { args: { failure: "not-allowed" } };
+export const NotOpenDiskFull: Story = { args: { failure: "disk-full" } };
 export const NotOpenOther: Story = { args: { failure: "other" } };
 /** A damaged library whose newest good copy is offered (lane SN1). */
 export const DamagedWithCopy: Story = { args: { core: "damaged" } };
