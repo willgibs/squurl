@@ -133,12 +133,15 @@ export function useShellKeys(o: {
       return;
     }
     // The stage and Rediscover are dialogs too, but the window's own: Cmd+Z still undoes there.
-    if (t.closest?.("[role='menu'], [role='dialog']:not(.sq-morph, .sq-rediscover)")) {
+    const undoes = meta && !e.altKey && key === "z";
+    // A toast is a dialog by role alone, and has the focus for a moment after its Undo is clicked.
+    const inToast = undoes && t.closest?.(".sq-toast");
+    if (!inToast && t.closest?.("[role='menu'], [role='dialog']:not(.sq-morph, .sq-rediscover)")) {
       // Inside a menu or a popover the keys that act on saves do nothing, and are taken so the
       // menu bar's Undo, Select All and Move to Trash do not act behind it either. A key a menu's
       // row shows has already run that row (MenuContent) and arrives taken.
       const onSaves =
-        (meta && !e.altKey && key === "z") ||
+        undoes ||
         (meta && !e.shiftKey && key === "a") ||
         (meta && (e.key === "Backspace" || e.key === "Delete"));
       if (onSaves) e.preventDefault();
@@ -146,7 +149,7 @@ export function useShellKeys(o: {
     }
     // Always taken outside text fields, so the menu's Undo and Redo never reach WebKit's own for a
     // field that no longer has focus.
-    if (meta && !e.altKey && key === "z") {
+    if (undoes) {
       e.preventDefault();
       if (e.shiftKey) o.redoLatest();
       else o.undoLatest();
