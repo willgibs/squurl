@@ -167,6 +167,12 @@ test("the choice is remembered: across steps, closing, another width and a resta
   await expect(inspector(page)).toBeVisible();
   await page.setViewportSize({ width: 720, height: H });
   await expect(inspector(page)).toBeVisible();
+  // Until the view closes: the next picture has the narrow window's width again.
+  await shut(page);
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".sq-morph[data-open]")).toBeAttached();
+  await expect(inspector(page)).toBeHidden();
+  await centeredIn(page, 720);
 });
 
 test("a hidden Inspector stays hidden after the app starts again", async ({ page }) => {

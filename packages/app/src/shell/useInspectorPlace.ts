@@ -9,7 +9,7 @@ import {
   useState,
 } from "react";
 import { PREFERENCES, usePreference } from "../preferences.ts";
-import { BESIDE_FROM, inspectorShown, pictureRoom, toggledChoice } from "./inspectorPlace.ts";
+import { BESIDE_FROM, inspectorShown, pictureRoom, turned } from "./inspectorPlace.ts";
 
 const BUTTON = ".sq-focus-corner [aria-controls]";
 
@@ -22,7 +22,7 @@ export interface InspectorPlacing {
   shown: boolean;
   /** The Inspector's id, for the button's aria-controls. */
   id: string;
-  /** Hides or shows it, and remembers a choice that overrules the width. */
+  /** Hides or shows it (inspectorPlace.ts says which of the two is kept). */
   toggle(): void;
   /** Shows it until the view closes, whatever was chosen (Rename… needs its title field). */
   showOnce(): void;
@@ -67,11 +67,9 @@ export function useInspectorPlace(
 
   const toggle = useCallback(() => {
     const at = now.current;
-    const width = viewWidth(root.current);
-    setOnce(false);
-    // Shown only for a rename over a choice to hide it: hiding it again is that choice.
-    if (at.once && !inspectorShown(width, at.choice)) return;
-    setChoice(toggledChoice(width, at.choice));
+    const next = turned(viewWidth(root.current), at.choice, at.once);
+    setOnce(next.once);
+    if (next.choice !== at.choice) setChoice(next.choice);
   }, [root, setChoice]);
   const showOnce = useCallback(() => {
     now.current.once = true;
