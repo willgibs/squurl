@@ -206,6 +206,11 @@ export const PREFERENCES = {
    * after a launch: pairs of ids (`CollectionPictures`). Per library: `perLibrary`.
    */
   collectionMarks: entry<Picks>("collections.marks", picks, []),
+  /**
+   * The ways in at the foot of a new library (shell/useFirstDays.tsx): true once it holds a dozen
+   * items or they were closed. Per library: `perLibrary`.
+   */
+  firstDaysOver: entry<boolean>("notes.firstDaysOver", bool, false),
   /** The line said once over a picture's text (round 12, board 2): true once it was closed. */
   imageTextSeen: entry<boolean>("notes.imageTextSeen", bool, false),
   /**

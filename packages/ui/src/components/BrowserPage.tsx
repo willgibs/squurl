@@ -33,6 +33,8 @@ export interface BrowserPageProps {
   /** "Show in Finder" in the note; absent where the host cannot show the app. */
   onShowApp?: (() => void) | undefined;
   onChange: (id: string, enabled: boolean) => void;
+  /** Opens where the extension is; the row for it leads the page until a browser has connected. */
+  onGetExtension?: (() => void) | undefined;
   /** "Look Again" on the panel for no browser: reads the list again; still until it answers. */
   onLookAgain?: (() => Promise<void> | void) | undefined;
   notices?: readonly AgentsNotice[];
@@ -67,7 +69,7 @@ export function browserLine(
       : `Off · the extension has never connected from ${browserName(b.name)}`;
   }
   if (!b.extensionSeenAt) {
-    return "No extension found. Install it from the browser’s store, then come back.";
+    return "No extension found. Add it to this browser, then come back.";
   }
   // w6: the connected browser says why it cannot connect; one never seen keeps its own line.
   if (blocked) return "Cannot connect while Squurl runs from a temporary place";
@@ -128,6 +130,9 @@ export function BrowserPage(props: BrowserPageProps): ReactElement {
           {props.blocked ? <PlaceNote {...props.blocked} onShow={props.onShowApp} /> : null}
           {props.browsers.length > 0 ? (
             <>
+              {props.onGetExtension && !props.browsers.some((b) => b.extensionSeenAt) ? (
+                <ExtensionRow onGet={props.onGetExtension} />
+              ) : null}
               <h2 className="sq-agents-h2">Browsers on this Mac</h2>
               <ul className="sq-agents-panel sq-agents-list">
                 {props.browsers.map((b) => (
@@ -145,18 +150,9 @@ export function BrowserPage(props: BrowserPageProps): ReactElement {
                   />
                 ))}
               </ul>
-              <h2 className="sq-agents-h2">While a browser is off</h2>
-              <div className="sq-agents-panel">
-                <div className="sq-settings-row">
-                  <div className="sq-settings-row-text">
-                    <span className="sq-settings-row-title">Nothing is saved</span>
-                    <span className="sq-settings-row-detail">
-                      The extension says Squurl is off and saves nothing. Turn the browser on here
-                      to save again.
-                    </span>
-                  </div>
-                </div>
-              </div>
+              <p className="sq-browser-off">
+                While a browser is off, the extension says so and saves nothing.
+              </p>
             </>
           ) : (
             <NoBrowser onLookAgain={props.onLookAgain} />
@@ -164,6 +160,36 @@ export function BrowserPage(props: BrowserPageProps): ReactElement {
         </>
       )}
     </section>
+  );
+}
+
+/** The way to the extension, for a Mac where none has connected yet. */
+function ExtensionRow({ onGet }: { onGet: () => void }): ReactElement {
+  const id = useId();
+  return (
+    <div className="sq-agents-panel sq-browser-extension">
+      <div className="sq-settings-row">
+        <div className="sq-settings-row-text">
+          <span className="sq-settings-row-title">The Squurl extension</span>
+          <span id={id} className="sq-settings-row-detail">
+            Add it to your browser, then turn that browser on here.
+          </span>
+        </div>
+        <Button
+          size="sm"
+          aria-describedby={id}
+          onClick={(e) => {
+            // A double click opens the page once.
+            if (e.detail <= 1) onGet();
+          }}
+          onKeyDown={(e) => {
+            if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault();
+          }}
+        >
+          Get the Extension
+        </Button>
+      </div>
+    </div>
   );
 }
 

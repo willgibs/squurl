@@ -100,6 +100,7 @@ import { showItemView } from "./show-item.ts";
 import { useArrivalNotices } from "./useArrivalNotices.ts";
 import { useDragOut } from "./useDragOut.ts";
 import { useFileCommands } from "./useFileCommands.ts";
+import { useFirstDays } from "./useFirstDays.tsx";
 import { useInputKind } from "./useInputKind.ts";
 import { useInspectorPlace } from "./useInspectorPlace.ts";
 import { type BoardIntake, IntakeLayer, useIntake } from "./useIntake.tsx";
@@ -574,6 +575,20 @@ export function Shell({
     },
     [leaveSort, leaveRediscover, show],
   );
+  const firstDays = useFirstDays({
+    library: (!samples.session && snap?.info) || undefined,
+    inAll:
+      mode === "library" &&
+      view === "all" &&
+      !at.like &&
+      !narrowed(at) &&
+      !start.showing &&
+      rows.status.state === "ready",
+    area,
+    onBrowser: () => openSettings("browser"),
+    onFolder: () => openSettings("capture"),
+    onClosed: () => focusGridAfter(grid),
+  });
   const reveal = useReveal({ view: at, grid, samples, open: showSave });
   const { openSave, onLoaded, showOwn: showOwnNow } = reveal;
   const showOwn = useCallback<typeof showOwnNow>(
@@ -992,6 +1007,7 @@ export function Shell({
   const pages: Record<Mode, () => ReactElement> = {
     library: () => (
       <LibraryPage
+        firstDays={firstDays}
         client={client}
         snap={snap}
         view={at}
