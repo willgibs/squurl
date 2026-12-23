@@ -28,7 +28,7 @@ One line for every sample image, still or picture committed to this repository: 
 - The pictures embedded as base64 in `packages/api/conformance/scenarios/110-link-picture.yaml`: a 16 by 10 color blend of our own as PNG, and a GIF of one pixel. Original work, no third-party content.
 - The pictures embedded as base64 in `packages/api/conformance/scenarios/79-pictures-by-kind.yaml`: a few pixels each of a generated colour ramp, as HEIC, TIFF, BMP, AVIF and PSD (and the scenario's tiny PNG, GIF, MP4 and PDF). The TIFF and PSD are written byte by byte; the others are our own generated PNGs converted with macOS `sips`, the HEIC then marked turned a quarter. Original work, no third-party content.
 - `scripts/release/background.png`, `scripts/release/background@2x.png`: the disk image's window picture (an arrow and one line of words on the light ground). Our own drawing, made by the script `scripts/release/background.ts` from the repository's tokens. Original work, no third-party content.
-- `Spring poster brief.pdf`, written for each run of `just pictures` by `native/App/scripts/pictures.sh` and never committed: a one-page brief for a spring poster (a flower sketch, a palette, notes), drawn by that script in PDF operators with the standard Helvetica. Original work.
+- `Spring poster brief.pdf`, written for each run of `just pictures` by `native/App/scripts/pictures.sh` and never committed: a brief of three pages for a spring poster (a flower sketch, a palette, notes), drawn by that script in PDF operators with the standard Helvetica. Original work.
 
 ## The sample library
 

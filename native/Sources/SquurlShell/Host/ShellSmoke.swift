@@ -597,6 +597,9 @@ public enum ShellSmoke {
             begin("following a renamed tag and a read that failed")
             try await checkLiveData(host, check)
 
+            begin("reading a PDF of twelve pages")
+            try await checkPDFReader(host, check)
+
             begin("undoing a drop that took two calls")
             try await checkOneUndo(host, check)
 
