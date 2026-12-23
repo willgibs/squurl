@@ -192,7 +192,10 @@ export function LibraryPage(p: LibraryPageProps): ReactElement {
   const imageOf = useCallback((r: Item) => mediaOf(r, "card", size), [mediaOf, size]);
   const { missing } = files;
   const { onFoundOn } = p;
-  useEffect(() => onFoundOn(notes.foundOn), [onFoundOn, notes.foundOn]);
+  useEffect(() => {
+    onFoundOn(notes.foundOn);
+    return () => onFoundOn(() => undefined);
+  }, [onFoundOn, notes.foundOn]);
   const isMissing = useCallback((id: ItemID) => missing.has(id), [missing]);
   const labelOf = useCallback(
     (r: Item, id: ItemID) => (missing.has(id) ? missingLabel(itemLabel(r)) : itemLabel(r)),

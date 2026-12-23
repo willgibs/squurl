@@ -1291,7 +1291,8 @@ export function Shell({
           mediaOf={mediaOf}
           size={size}
           pageUrl={host.pageUrl}
-          foundOn={foundOn}
+          // The search is the library's: a save opened on a board was not found by it.
+          foundOn={at.board === null ? foundOn : undefined}
           files={files}
           room={pictureRoom(inspector.shown)}
           openingRoom={inspector.room}

@@ -36,7 +36,7 @@ export interface StageLayerProps {
   /** The host's pictures of a PDF's pages. */
   pageUrl: HostServices["pageUrl"];
   /** The page of a PDF a search found it by. */
-  foundOn(id: ItemID): number | undefined;
+  foundOn: ((id: ItemID) => number | undefined) | undefined;
   size: CardSize;
   files: FileCheck;
   /** The room at the right that the picture leaves for what stands beside it. */

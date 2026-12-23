@@ -45,7 +45,7 @@ export interface Way {
    * close. Absent, their cards in the grid. Null, nowhere: the stage fades, and the grid stays put.
    */
   cards?(): MorphHost<ItemID> | null;
-  /** A PDF's pages can all be read here; absent, it shows its first. */
+  /** A PDF's pages can all be read here; absent (Sort, Rediscover), it shows its first. */
   pages?: boolean;
   /** The layer's name and what a step says; the save's own label when absent. */
   label?(item: Item): string;

@@ -36,6 +36,7 @@ import type { FocusPage } from "./focusPage.ts";
 import { glideFrom, type Places, placesOn } from "./glide.ts";
 import { BESIDE_FROM } from "./inspectorPlace.ts";
 import { cleanName, itemLabel, itemName } from "./labels.ts";
+import { pageNumber } from "./matchCaption.ts";
 import {
   type PagesAt,
   type PagesHandle,
@@ -85,6 +86,8 @@ import {
 export const IDLE_MS = 2000;
 /** Which page it is is said once pages have stopped going by. */
 const TOLD_MS = 300;
+/** Between the counter, the page's sign and the zoom capsule. */
+const SIGN_GAP = 8;
 const PDF_LOCKED = "This PDF opens with a password";
 /** An edge arrow shows while the pointer is this close to the stage's left or right edge. */
 const EDGE = 120;
@@ -139,7 +142,7 @@ export interface FocusStageProps {
   /** Where the pages of a PDF come from; absent, it shows its first page's picture. */
   pages?: PagesSource | undefined;
   /** The page a search found it by, asked as it opens. */
-  foundOn?(id: ItemID): number | undefined;
+  foundOn?: ((id: ItemID) => number | undefined) | undefined;
   /** The save has no picture (lane KC2): a note's words, a link's address or a file's name stand
    * in its place, and there is no zoom, as for a missing file. */
   page?: StagePage | undefined;
@@ -164,11 +167,21 @@ function PageSign(p: {
   hold: { onPointerEnter(): void; onPointerLeave(): void };
 }): ReactElement {
   const sign = useRef<HTMLElement>(null);
-  // After the counter, whose width is its words'.
+  // After the counter, whose width is its words'. Where the zoom capsule leaves too little room it
+  // says less, and then stands under the counter: neither of them ever moves for it.
   useLayoutEffect(() => {
     const el = sign.current;
-    const counter = el?.parentElement?.querySelector<HTMLElement>(".sq-focus-counter");
-    if (el && counter) el.style.left = `${counter.offsetLeft + counter.offsetWidth + 8}px`;
+    const beside = (of: string) => el?.parentElement?.querySelector<HTMLElement>(of);
+    const counter = beside(".sq-focus-counter");
+    if (!el || !counter) return;
+    const left = counter.offsetLeft + counter.offsetWidth + SIGN_GAP;
+    const end = (beside(".sq-focus-zoom")?.offsetLeft ?? Number.POSITIVE_INFINITY) - SIGN_GAP;
+    const fits = () => left + el.offsetWidth <= end;
+    delete el.dataset.room;
+    if (!fits()) el.dataset.room = "less";
+    const below = !fits();
+    if (below) el.dataset.room = "none";
+    el.style.left = `${below ? counter.offsetLeft : left}px`;
   });
   const way = (label: string, dir: 1 | -1, on: boolean) => (
     <button
@@ -191,7 +204,10 @@ function PageSign(p: {
       {...p.hold}
     >
       {way("Previous Page", -1, p.page > 1)}
-      <span>{pageWords(p.page, p.count)}</span>
+      <span>
+        <span className="sq-focus-pages-word">Page </span>
+        {pageNumber(p.page)} of {pageNumber(p.count)}
+      </span>
       {way("Next Page", 1, p.page < p.count)}
     </Glass>
   );

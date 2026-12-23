@@ -197,6 +197,60 @@ test("found by its words, the card names the page and it opens there", async ({ 
   await atRest(page, 9);
 });
 
+test("the sign moves neither the counter nor the zoom, however long its numbers", async ({
+  page,
+}) => {
+  await openStory(page, "app-pdf-pages--library&args=items:50000");
+  await card(page, "Winter catalog").focus();
+  await page.keyboard.press("Enter");
+  await expect(strip(page)).toHaveAttribute("data-up", "true");
+  await page.keyboard.press("End");
+  await page.keyboard.press("ArrowUp");
+  await expect(sign(page)).toHaveText("Page 899 of 900");
+  await expect(counter(page)).toHaveText(/ of 50,0\d\d$/);
+  const box = async (of: string) => {
+    const b = await page.locator(of).boundingBox();
+    if (!b) throw new Error(`no ${of}`);
+    return { left: b.x, right: b.x + b.width, top: b.y, bottom: b.y + b.height };
+  };
+  // In the Mac app the counter starts after the window's buttons.
+  for (const inApp of [false, true]) {
+    await page.evaluate((on) => {
+      document.querySelector(".sq-shell")?.toggleAttribute("data-window-controls", on);
+    }, inApp);
+    for (const width of [720, 832, 900, 1280]) {
+      await page.setViewportSize({ width, height: 700 });
+      for (const zoom of ["Meta+0", "Meta+="]) {
+        await page.keyboard.press(zoom);
+        await page.mouse.move(300, 300 + width / 100);
+        await expect(async () => {
+          const [a, b, c] = [
+            await box(".sq-focus-counter"),
+            await box(".sq-focus-pages"),
+            await box(".sq-focus-zoom"),
+          ];
+          expect(b.left >= a.right || b.top >= a.bottom).toBe(true);
+          expect(b.right <= c.left || b.top >= c.bottom).toBe(true);
+        }).toPass({ timeout: 3000 });
+      }
+    }
+  }
+});
+
+test("opened from a board it is read the same, and goes back to the board", async ({ page }) => {
+  await openStory(page, "app-pdf-pages--on-a-board");
+  const node = page.locator(".sq-node--item").first();
+  await node.dblclick();
+  await expect(strip(page)).toHaveAttribute("data-up", "true");
+  await page.keyboard.press("ArrowDown");
+  await atRest(page, 2);
+  await page.keyboard.press("ArrowRight");
+  await expect(counter(page)).toHaveText("2 of 2");
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".sq-morph[data-open]")).toHaveCount(0);
+  await expect(node).toBeVisible();
+});
+
 test("a PDF of one page keeps the keys it has, and shows no sign", async ({ page }) => {
   await read(page, "Single sheet");
   await expect(sign(page)).toHaveCount(0);

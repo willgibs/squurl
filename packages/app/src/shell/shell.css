@@ -1462,6 +1462,12 @@ button.sq-first-days-way:hover {
   white-space: nowrap;
   color: var(--sq-text-on-glass);
 }
+.sq-focus-pages[data-room="less"] .sq-focus-pages-word {
+  display: none;
+}
+.sq-focus-pages[data-room="none"] {
+  top: calc(12px + var(--sq-control-lg) + 8px);
+}
 .sq-focus-controls {
   position: absolute;
   top: 0;

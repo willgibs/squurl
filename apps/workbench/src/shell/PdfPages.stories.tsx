@@ -1,9 +1,9 @@
 // Saved PDFs, read page by page in the focused view: a brand book, a deck of different sizes, one
 // page, a tall page, a catalog of 900, one that opens with a password and one the core has not
 // counted. The pages are drawn here as SVG, whole or in part, as the Mac app draws them.
-import { App, type HostServices, type PageAsk } from "@squurl/app";
+import { App, type HostServices, type InitialState, type PageAsk } from "@squurl/app";
 import "@squurl/app/styles.css";
-import type { Item } from "@squurl/api/types";
+import type { BoardID, Item, ItemID } from "@squurl/api/types";
 import { createCoreClient, inProcessTransport } from "@squurl/core-client";
 import { MockLibrary } from "@squurl/core-mock";
 import type { Meta } from "@storybook/react-vite";
@@ -75,9 +75,16 @@ const file = (p: Pdf) =>
   );
 const pdfOf = (item: Item) => PDFS.find((p) => p.title === item.title);
 
-function PdfStory(): ReactElement {
+interface Setup {
+  /** What stands in the library beside the PDFs. */
+  items?: number;
+  /** Two of the PDFs on a board, which is open. */
+  board?: boolean;
+}
+
+function PdfStory({ items = 14, board = false }: Setup): ReactElement {
   const [{ client, host, library }] = useState(() => {
-    const library = new MockLibrary({ items: 14, seed: 11 });
+    const library = new MockLibrary({ items, seed: 11 });
     const host: HostServices = {
       mediaUrl: (item) => {
         const pdf = pdfOf(item);
@@ -99,9 +106,10 @@ function PdfStory(): ReactElement {
       client: createCoreClient(inProcessTransport(library.connect())),
     };
   });
-  const [ready, setReady] = useState(false);
+  const [initial, setInitial] = useState<InitialState | null>(null);
   useEffect(() => {
     void (async () => {
+      const saved: ItemID[] = [];
       for (const pdf of PDFS) {
         const { outcomes } = await client.call("items.add", {
           inputs: [
@@ -116,14 +124,19 @@ function PdfStory(): ReactElement {
         });
         const [added] = outcomes;
         const id = added && "id" in added ? added.id : undefined;
+        if (id) saved.push(id);
         if (!id || pdf.locked) continue;
         if (pdf.uncounted) library.pages.set(id, { state: "pending", pages: [] });
         else library.pages.set(id, { pages: pdf.pages });
       }
-      setReady(true);
+      if (!board) return setInitial({ view: "all" });
+      const made = (await client.call("boards.create", { name: "Orchard" })).board;
+      const id = made.id as BoardID;
+      await client.call("boards.addItems", { id, itemIds: saved.slice(0, 2), layout: "rows" });
+      setInitial({ mode: "boards", board: id });
     })();
-  }, [client, library]);
-  return ready ? <App client={client} host={host} initial={{ view: "all" }} /> : <div />;
+  }, [client, library, board]);
+  return initial ? <App client={client} host={host} initial={initial} /> : <div data-settling="" />;
 }
 
 export default {
@@ -132,4 +145,5 @@ export default {
   parameters: { layout: "fullscreen" },
   tags: ["no-snap"],
 } satisfies Meta<typeof PdfStory>;
-export const Library = {};
+export const Library = { args: { items: 14 } };
+export const OnABoard = { args: { board: true } };

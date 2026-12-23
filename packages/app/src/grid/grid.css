@@ -156,16 +156,20 @@
   z-index: -1;
   inset: auto 7px -4px;
   height: 14px;
-  border-radius: 0 0 var(--sq-card-radius) var(--sq-card-radius);
-  background: color-mix(in srgb, var(--sq-ground) 80%, var(--sq-text-primary));
   pointer-events: none;
 }
+.sq-grid-pages::before,
 .sq-grid-pages::after {
   content: "";
   position: absolute;
-  inset: 100% 7px auto;
-  height: 4px;
-  border-radius: 0 0 4px 4px;
+  inset: 0;
+  border-radius: 0 0 var(--sq-card-radius) var(--sq-card-radius);
+  background: color-mix(in srgb, var(--sq-ground) 80%, var(--sq-text-primary));
+}
+/* The lower one lies behind the upper, so both show the same round corners. */
+.sq-grid-pages::after {
+  z-index: -1;
+  inset: 4px 7px -4px;
   background: color-mix(in srgb, var(--sq-ground) 88%, var(--sq-text-primary));
 }
 
