@@ -118,7 +118,7 @@ extension LibraryStore {
     /// The `items` columns ingest owns: an add writes its first guess (the header probe's size,
     /// which can run out of time, the extension's type) and ingest the truth. They are facts of
     /// the stored file, never edits, so undoing the add must not refuse because ingest has
-    /// filled them in (`checkInsertedRowsUnchanged`). `sha256` is one too: `readOriginal` writes
+    /// filled them in (`checkUnchanged`). `sha256` is one too: `readOriginal` writes
     /// it when the file was replaced outside Squurl. Keep in step with the system writes: a new
     /// `items` column written that way is added here, or undoing an add refuses with a conflict.
     static let ingestOwnedItemColumns: Set<String> = [

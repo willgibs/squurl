@@ -186,28 +186,80 @@ extension LibraryStore {
         _ target: UndoTarget, context: MutationContext? = nil, force: Bool = false,
         allows: @escaping @Sendable (_ command: String) throws -> Void = { _ in }
     ) async throws -> [UndoStep] {
-        switch target {
-        case .activity(let activity):
-            try await undoOne(activity, context: context, force: force, allows: allows)
-        case .batch(let batch):
-            try await undoBatch(batch, context: context, force: force, allows: allows)
+        let journals = try await journals(of: target)
+        return try await undo(journals, context: context, force: force, allows: allows)
+    }
+
+    /// The journals of what is to be undone, read and decoded before the undo takes the writer: for
+    /// tens of thousands of items that is two fifths of the work, and nobody waits for it. An
+    /// activity's journals never change once written, but for a deletion forever that empties them,
+    /// and such an activity then says that it cannot be undone. Everything else may change before
+    /// the undo has the writer, so all else is looked at there: which activities there are to undo,
+    /// and every row they changed.
+    struct UndoJournals: Sendable {
+        let target: UndoTarget
+        fileprivate var decoded: [String: Journals] = [:]
+    }
+
+    fileprivate struct Journals: Sendable {
+        /// The rows the activity inserted, as it left them.
+        let inserted: [InsertedRow]
+        let inverse: [RowOp]
+
+        /// `row` holds an activity's `forward` and `inverse`.
+        init(_ row: Row) throws {
+            func ops(_ column: String) throws -> [RowOp] {
+                let json = Data((row[column] as String).utf8)
+                return try JSONDecoder().decode([RowOp].self, from: json).unpacked()
+            }
+            inserted = try LibraryStore.insertedRows(ops("forward"))
+            inverse = try ops("inverse")
+        }
+
+        static func read(_ db: Database, of activity: String) throws -> Journals? {
+            try Row.fetchOne(
+                db, sql: "SELECT forward, inverse FROM activity WHERE id = ?",
+                arguments: [activity]
+            ).map(Journals.init)
         }
     }
 
-    private func undoOne(
-        _ activity: ActivityID, context: MutationContext?, force: Bool,
-        allows: @escaping @Sendable (String) throws -> Void
-    ) async throws -> [UndoStep] {
-        try await undo(context: context, force: force, allows: allows) { db in
-            guard
-                let row = try Row.fetchOne(
-                    db, sql: "SELECT * FROM activity WHERE id = ?", arguments: [activity.rawValue])
-            else { throw StoreError.notFound(activity.rawValue) }
-            if row["undone_by"] as String? != nil {
-                throw StoreError.alreadyUndone(activity.rawValue)
-            }
-            return [row]
+    /// Throws what the undo would when there is nothing to undo.
+    func journals(of target: UndoTarget) async throws -> UndoJournals {
+        var journals = UndoJournals(target: target)
+        let ids = try await pool.read { db in
+            try Self.toUndo(db, target)
+                .filter { $0["cannot_undo"] as String? == nil && $0["read_calls"] as Int? == nil }
+                .map { $0["id"] as String }
         }
+        for id in ids {
+            journals.decoded[id] = try await pool.read { db in try Journals.read(db, of: id) }
+        }
+        return journals
+    }
+
+    /// What an undo needs of each activity it takes back, but for its journals.
+    private static let undoColumns =
+        "id, batch_id, client_id, kind, summary, undoes, undone_by, cannot_undo, read_calls"
+
+    /// The activities to undo for `target`, in the order to undo them.
+    private static func toUndo(_ db: Database, _ target: UndoTarget) throws -> [Row] {
+        switch target {
+        case .activity(let activity): [try oneToUndo(db, activity)]
+        case .batch(let batch): try batchToUndo(db, batch)
+        }
+    }
+
+    private static func oneToUndo(_ db: Database, _ activity: ActivityID) throws -> Row {
+        guard
+            let row = try Row.fetchOne(
+                db, sql: "SELECT \(undoColumns) FROM activity WHERE id = ?",
+                arguments: [activity.rawValue])
+        else { throw StoreError.notFound(activity.rawValue) }
+        if row["undone_by"] as String? != nil {
+            throw StoreError.alreadyUndone(activity.rawValue)
+        }
+        return row
     }
 
     /// Undoes every not-yet-undone activity in a batch, newest first by change-feed order (ids
@@ -222,39 +274,33 @@ extension LibraryStore {
         try await undo(.batch(batch), context: context, force: force).map(\.activity)
     }
 
-    private func undoBatch(
-        _ batch: BatchID, context: MutationContext?, force: Bool,
-        allows: @escaping @Sendable (String) throws -> Void
-    ) async throws -> [UndoStep] {
-        try await undo(context: context, force: force, allows: allows) { db in
-            let rows = try Row.fetchAll(
-                db,
-                sql: """
-                    SELECT * FROM activity a WHERE batch_id = ? AND undone_by IS NULL
-                    AND read_calls IS NULL AND (undoes IS NULL
-                        OR undoes NOT IN (SELECT id FROM activity WHERE batch_id = a.batch_id))
-                    ORDER BY (SELECT MIN(seq) FROM changes c WHERE c.activity_id = a.id) DESC
-                    """,
+    private static func batchToUndo(_ db: Database, _ batch: BatchID) throws -> [Row] {
+        let rows = try Row.fetchAll(
+            db,
+            sql: """
+                SELECT \(undoColumns) FROM activity a WHERE batch_id = ? AND undone_by IS NULL
+                AND read_calls IS NULL AND (undoes IS NULL
+                    OR undoes NOT IN (SELECT id FROM activity WHERE batch_id = a.batch_id))
+                ORDER BY (SELECT MIN(seq) FROM changes c WHERE c.activity_id = a.id) DESC
+                """,
+            arguments: [batch.rawValue])
+        if rows.isEmpty {
+            // A batch with nothing left to undo but reads: a read is never undone.
+            if let read = try String.fetchOne(
+                db, sql: "SELECT id FROM activity WHERE batch_id = ? AND read_calls IS NOT NULL",
                 arguments: [batch.rawValue])
-            if rows.isEmpty {
-                // A batch with nothing left to undo but reads: a read is never undone.
-                if let read = try String.fetchOne(
-                    db,
-                    sql: "SELECT id FROM activity WHERE batch_id = ? AND read_calls IS NOT NULL",
-                    arguments: [batch.rawValue])
-                {
-                    throw StoreError.cannotUndo(activity: read, reason: Self.nothingToUndo)
-                }
-                throw StoreError.notFound(batch.rawValue)
+            {
+                throw StoreError.cannotUndo(activity: read, reason: Self.nothingToUndo)
             }
-            return rows
+            throw StoreError.notFound(batch.rawValue)
         }
+        return rows
     }
 
-    private func undo(
-        context: MutationContext?, force: Bool,
-        allows: @escaping @Sendable (String) throws -> Void,
-        targets: @escaping @Sendable (Database) throws -> [Row]
+    /// Undoes what `journals` was read for as it stands now, all of it in one transaction.
+    func undo(
+        _ journals: UndoJournals, context: MutationContext?, force: Bool = false,
+        allows: @escaping @Sendable (String) throws -> Void = { _ in }
     ) async throws -> [UndoStep] {
         let context = context ?? MutationContext(client: appClientID)
         let now = clock()
@@ -264,7 +310,14 @@ extension LibraryStore {
                 var created: [UndoStep] = []
                 var left = false
                 var grown: [String: BoardGrowth] = [:]
-                let rows = try targets(db)
+                let rows = try Self.toUndo(db, journals.target)
+                // One that is no longer kept cannot be undone, nor then the rest without it.
+                for id in journals.decoded.keys where !rows.contains(where: { $0["id"] == id }) {
+                    let kept = try Bool.fetchOne(
+                        db, sql: "SELECT EXISTS (SELECT 1 FROM activity WHERE id = ?)",
+                        arguments: [id])
+                    if kept != true { throw StoreError.notFound(id) }
+                }
                 for row in rows where row["read_calls"] as Int? == nil {
                     if let command = try Self.commandUndone(db, row) { try allows(command) }
                 }
@@ -280,13 +333,13 @@ extension LibraryStore {
                     if let missing = try Self.removedInUndoChain(db, row) {
                         throw StoreError.notFound(missing)
                     }
-                    let forward = try JSONDecoder().decode(
-                        [RowOp].self, from: Data((row["forward"] as String).utf8)
-                    ).unpacked()
-                    try Self.checkInsertedRowsUnchanged(db, forward: forward, of: target)
-                    let inverse = try JSONDecoder().decode(
-                        [RowOp].self, from: Data((row["inverse"] as String).utf8)
-                    ).unpacked()
+                    // One that joined the batch since is read here.
+                    guard
+                        let journal = try journals.decoded[target.rawValue]
+                            ?? Journals.read(db, of: target.rawValue)
+                    else { throw StoreError.notFound(target.rawValue) }
+                    try Self.checkUnchanged(db, journal.inserted, of: target)
+                    let inverse = journal.inverse
                     var tx = WriteTx(
                         db: db, activityID: .generate(at: now), client: context.client,
                         now: now.millis)
@@ -363,13 +416,16 @@ extension LibraryStore {
         return nil
     }
 
-    /// Undoing an insert deletes the row, which must not throw away edits made since: every
-    /// row the activity inserted must still hold what the activity left in it (bookkeeping
-    /// columns, and what ingest owns, aside). Otherwise `undoConflict`, force or not.
-    static func checkInsertedRowsUnchanged(
-        _ db: Database, forward: [RowOp], of activity: ActivityID
-    ) throws {
-        var expected: [String: (table: String, key: SQLRow, row: SQLRow)] = [:]
+    /// A row an activity inserted, with what the activity left in it.
+    fileprivate struct InsertedRow: Sendable {
+        let table: String
+        let key: SQLRow
+        var row: SQLRow
+    }
+
+    /// The rows an activity inserted and did not delete again, from its `forward`.
+    fileprivate static func insertedRows(_ forward: [RowOp]) throws -> [InsertedRow] {
+        var inserted: [String: InsertedRow] = [:]
         func id(_ table: String, _ key: SQLRow) -> String {
             table + "\u{0}" + key.keys.sorted().map { "\($0)=\(key[$0]!)" }.joined(separator: ",")
         }
@@ -388,17 +444,25 @@ extension LibraryStore {
                 // An item is recorded with its file, and a link by an earlier version without a word
                 // of one. A picture it was given since is an edit all the same.
                 if table == "items", row["original_path"] == nil { row["original_path"] = .null }
-                expected[id(table, key)] = (table, key, row)
+                inserted[id(table, key)] = InsertedRow(table: table, key: key, row: row)
             case .update(let table, let key, let values, _):
-                if var entry = expected[id(table, key)] {
-                    for (column, value) in values { entry.row[column] = value }
-                    expected[id(table, key)] = entry
-                }
+                // Most activities insert nothing, and change thousands of rows.
+                if inserted.isEmpty { continue }
+                for (column, value) in values { inserted[id(table, key)]?.row[column] = value }
             case .delete(let table, let key):
-                expected[id(table, key)] = nil
+                if !inserted.isEmpty { inserted[id(table, key)] = nil }
             case .link, .updates: break  // Only in an inverse, and only as stored.
             }
         }
+        return Array(inserted.values)
+    }
+
+    /// Undoing an insert deletes the row, which must not throw away edits made since: every
+    /// row the activity inserted must still hold what the activity left in it (bookkeeping
+    /// columns, and what ingest owns, aside). Otherwise `undoConflict`, force or not.
+    fileprivate static func checkUnchanged(
+        _ db: Database, _ inserted: [InsertedRow], of activity: ActivityID
+    ) throws {
         var trashDates = TrashDates(undoing: activity)
         let volatile: Set<String> = [
             "rev", "rid", "updated_at", "last_seen_at", "last_viewed_at", "view_count",
@@ -407,7 +471,8 @@ extension LibraryStore {
         // Ingest's own tables and `items` columns are skipped (`ingestOwnedTables`,
         // `ingestOwnedItemColumns` in LibraryStore+Ingest.swift): a new column or table that
         // ingest writes must be added there, or this check refuses the undo.
-        for (table, key, row) in expected.values where !ingestOwnedTables.contains(table) {
+        for entry in inserted where !ingestOwnedTables.contains(entry.table) {
+            let (table, key, row) = (entry.table, entry.key, entry.row)
             let columns = key.keys.sorted()
             let clause = columns.map { "\($0.quotedDatabaseIdentifier) = ?" }
                 .joined(separator: " AND ")
