@@ -47,7 +47,7 @@ import { BoardMarksContext } from "../boards/BoardMark.tsx";
 import { useFocusBack } from "../boards/focusBack.ts";
 import { leftAt, lookAgain } from "../boards/lookedAt.ts";
 import { fromCards, useBoards } from "../boards/useBoards.ts";
-import { CollectionPicturesContext } from "../collections/CollectionPicture.tsx";
+import { CollectionPicturesContext, useKeptPicks } from "../collections/CollectionPicture.tsx";
 import { ItemMenu, type ItemMenuActions, useCollections } from "../collections/index.ts";
 import { displayName } from "../collections/names.ts";
 import { DragStack, type GridHandle } from "../grid/index.ts";
@@ -222,6 +222,8 @@ export function Shell({
     () => ({ pictures: store?.pictures ?? null, mediaOf }),
     [store, mediaOf],
   );
+  // The samples' marks are theirs for the run alone, like everything in them.
+  useKeptPicks(store?.pictures ?? null, samples.session ? undefined : snap?.info?.id);
   const files = useFileCheck(real, realHost.reveal !== undefined, samples.session !== null);
   const openBoard = useRef<BoardID | null>(null);
   const boardNow = useCallback(() => openBoard.current, []);

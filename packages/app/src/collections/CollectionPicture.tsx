@@ -2,17 +2,22 @@
 // one, the sidebar first. A mark asks for its picture only while it is in sight.
 import type { CollectionID, Item } from "@squurl/api/types";
 import type { CollectionPictures } from "@squurl/data";
-import { PictureMark } from "@squurl/ui";
+import { Icon, PictureMark } from "@squurl/ui";
+import { Layers } from "lucide-react";
 import {
   createContext,
   type ReactElement,
   useCallback,
   useContext,
   useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useMemo,
   useRef,
   useSyncExternalStore,
 } from "react";
 import type { MediaUse } from "../host.ts";
+import { PREFERENCES, perLibrary, usePreference } from "../preferences.ts";
 
 const hex = (c: number): string => `#${c.toString(16).padStart(6, "0")}`;
 
@@ -27,6 +32,23 @@ export const CollectionPicturesContext = createContext<CollectionPicturesValue>(
   pictures: null,
   mediaOf: () => undefined,
 });
+
+const EMPTY = <Icon icon={Layers} size={16} />;
+
+/** Gives the pictures their picks of earlier launches, before a mark asks, and keeps the new ones. */
+export function useKeptPicks(
+  pictures: CollectionPictures | null,
+  libraryId: string | undefined,
+): void {
+  const [kept, keep] = usePreference(
+    useMemo(() => perLibrary(PREFERENCES.collectionMarks, libraryId ?? "none"), [libraryId]),
+  );
+  const start = useEffectEvent(() => pictures?.remember(kept, keep));
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once for each library, before its marks ask.
+  useLayoutEffect(() => {
+    if (libraryId) start();
+  }, [pictures, libraryId]);
+}
 
 const nothing = () => () => {};
 
@@ -103,6 +125,7 @@ export function CollectionPicture({
       src={picture ? mediaOf(picture, "mark") : undefined}
       color={color === undefined ? undefined : hex(color)}
       words={known === "words"}
+      icon={known === "empty" ? EMPTY : undefined}
     />
   );
 }

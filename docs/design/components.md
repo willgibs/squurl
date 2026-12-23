@@ -93,7 +93,7 @@ The agent button in the actions capsule shows a 16 px line icon in `--icon-defau
 .rail-row .picture-mark::after { box-shadow: inset 0 0 0 0.5px var(--line-divider); /* over the picture's edge */ }
 ```
 
-A collection's mark is one picture from it: its cover, or else its newest. It takes the 16 px of an icon, so every name starts at one line, and a nested collection's picture sits under its parent's name. An empty collection is the plain tile (an outlined one reads as a checkbox); one that holds only notes and links has a few lines of text on it. The search, its chips and the command palette draw the same mark.
+A collection's mark is one picture from it: its cover, or else the first with clear color, since a white page, a gray print or a black photograph says nothing at this size (`markPick.ts`). With five items in it the picture stays until it leaves the collection: a mark is learned. A board's mark is its largest picture with the next two beside it, or alone where fewer than two would be recognized there. A mark takes the 16 px of an icon, so every name starts at one line, and a nested collection's picture sits under its parent's name. An empty collection or board is its outline icon, with no tile round it; one that holds only notes, links or words has a few lines of text on it. The search, its chips and the command palette draw the same mark.
 
 Only Inbox shows a count at rest. 11 px is allowed only for section labels and key caps; reading text is 12 px or larger. The current row is neutral, never Ember.
 

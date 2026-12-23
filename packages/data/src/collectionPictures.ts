@@ -1,5 +1,8 @@
 // The one picture that stands for a collection in the sidebar and wherever else its mark is drawn:
-// the cover the person chose while it can still be shown there, else the newest picture in it.
+// the cover the person chose while it can still be shown there, else the first picture in it that is
+// recognized at the size of an icon (markPick.ts). Once a collection holds a few items its picture
+// stays, whatever comes, for as long as it is in it: a person finds the collection by it. Those
+// picks are kept from one launch to the next (`remember`), and reading them again asks no queries.
 //
 // Only marks in sight ask for one (`want`), so a library of hundreds of collections costs the
 // queries of a screenful, and none of them hold up the list of collections itself. After a change
@@ -8,16 +11,22 @@
 import type { Collection, CollectionID, Item, ItemID, ItemKind } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
 import { chunk, LIMITS } from "./limits.ts";
+import { CLEAR, PICTURE_KINDS, recognized, strong } from "./markPick.ts";
 import { type Clock, systemClock } from "./reading.ts";
 
 /** The least time between two readings of pictures already shown. */
 export const PICTURES_GAP_MS = 1000;
 
-/** Every kind that can hold a picture (a PDF is a file with one), and those that nearly always do. */
-const MAY: ItemKind[] = ["image", "gif", "video", "url", "post", "file"];
-const DO: ItemKind[] = ["image", "gif", "video"];
-/** Rows asked for: past a few links without a picture, or saves not read yet. */
-const ROWS = 4;
+/** Kinds that may hold a picture, asked for only when no picture proper reads (a PDF is a file). */
+const PAGES: ItemKind[] = ["url", "post", "file"];
+/** Rows asked for: the first saves, among which one that is recognized is looked for. */
+const ROWS = 24;
+/** Of `recognized`: some color, on something else than white or black. */
+const SOME = 0.002;
+/** With this many items a collection's picture stays. */
+export const STAYS_FROM = 5;
+/** Picks kept between launches: a preference holds 16 KB, and one takes 68 bytes of it. */
+export const PICKS_MOST = 200;
 /** Shown as the file it is: it never gets a thumbnail, a color or a size. */
 const DRAWING = "image/svg+xml";
 
@@ -36,6 +45,13 @@ export function standsFor(item: Item, id: CollectionID): boolean {
   );
 }
 
+/** Each collection and the picture it stays with. */
+export type Picks = readonly (readonly [CollectionID, ItemID])[];
+
+/** What there is to know of its colors is known. */
+const isRead = (item: Item) =>
+  item.analysis === "done" || item.analysis === "failed" || item.mime === DRAWING;
+
 export class CollectionPictures {
   private collections = new Map<CollectionID, Collection>();
   private readonly pictures = new Map<CollectionID, Item | "empty" | "words">();
@@ -53,6 +69,9 @@ export class CollectionPictures {
   private expected = false;
   private loading = false;
   private disposed = false;
+  /** The picture each collection stays with, the last to be picked at the end. */
+  private picks = new Map<CollectionID, ItemID>();
+  private save: (picks: Picks) => void = () => {};
   private readonly listeners = new Set<() => void>();
   private readonly watchers = new Set<() => void>();
 
@@ -68,6 +87,15 @@ export class CollectionPictures {
     return () => this.listeners.delete(fn);
   };
   get = (id: CollectionID): CollectionPicture => this.pictures.get(id);
+
+  /** The picks of earlier launches, and where to keep those of this one. */
+  remember(picks: Picks, save: (picks: Picks) => void): void {
+    this.save = save;
+    const news = picks.some(([c, id]) => this.picks.get(c) !== id);
+    this.picks = new Map([...this.picks, ...picks]);
+    // One already read without them is read again.
+    if (news && this.read.size > 0) this.turn();
+  }
 
   /** Nothing about `id` is still to be read; `onReading` hears each time that may have changed. */
   current(id: CollectionID): boolean {
@@ -178,37 +206,68 @@ export class CollectionPictures {
 
   private async find(list: readonly Collection[]) {
     const found = new Map<CollectionID, Item | "empty" | "words">();
-    let left = list;
-    for (const kinds of [MAY, DO]) {
-      const rows = await Promise.all(left.map((c) => this.newest(c.id, kinds)));
-      const ids = left.flatMap((c, i) => [c.coverItemId ?? [], rows[i]?.ids ?? []].flat());
-      const items = await this.items([...new Set(ids)]);
-      const more: Collection[] = [];
-      left.forEach((c, i) => {
-        const at = rows[i];
-        const item = [c.coverItemId, ...(at?.ids ?? [])]
-          .map((id) => id && items.get(id))
-          .find((x) => x && standsFor(x, c.id));
-        found.set(c.id, item || (c.itemCount > 0 ? "words" : "empty"));
-        // Nothing but bare links on top: a picture may lie under them.
-        if (!item && at?.full) more.push(c);
-      });
-      left = more;
-      if (left.length === 0) break;
+    const stay = (c: Collection) => (c.itemCount >= STAYS_FROM ? this.picks.get(c.id) : undefined);
+    const known = await this.items(
+      list.flatMap((c) => [c.coverItemId ?? [], stay(c) ?? []].flat()),
+    );
+    let left: { c: Collection; best?: Item; settled?: boolean }[] = [];
+    for (const c of list) {
+      const item = [c.coverItemId, stay(c)]
+        .map((id) => id && known.get(id))
+        .find((x) => x && standsFor(x, c.id));
+      if (item) found.set(c.id, item);
+      else if (c.itemCount > 0) left.push({ c });
+      else found.set(c.id, "empty");
     }
+    const picks = new Map(this.picks);
+    for (const kinds of [PICTURE_KINDS, PAGES]) {
+      if (left.length === 0) break;
+      const rows = await Promise.all(left.map(({ c }) => this.first(c.id, kinds)));
+      const items = await this.items([...new Set(rows.flat())]);
+      left = left.map((at, i) => {
+        const here = (rows[i] ?? []).flatMap((id) => items.get(id) ?? []);
+        const stands = here.filter((x) => standsFor(x, at.c.id));
+        // The first with clear color, else the one with the most.
+        const best =
+          stands.find((x) => recognized(x) >= CLEAR) ??
+          stands.reduce<Item | undefined>(
+            (a, x) => (a && recognized(a) >= recognized(x) ? a : x),
+            at.best,
+          );
+        const settled = (at.settled ?? true) && here.every(isRead);
+        return { c: at.c, settled, ...(best ? { best } : {}) };
+      });
+      left = left.filter(({ c, best, settled }) => {
+        // A page stands for it only where no picture has any color to speak of.
+        if (!best || (recognized(best) < SOME && kinds !== PAGES)) return true;
+        found.set(c.id, best);
+        // While some are still being read a better one may be among them.
+        picks.delete(c.id);
+        if (settled && c.itemCount >= STAYS_FROM) picks.set(c.id, best.id);
+        return false;
+      });
+    }
+    for (const { c } of left) found.set(c.id, "words");
+    this.pick(picks);
     return found;
   }
 
-  /** The newest items of a collection, down to the first whose picture is ready. */
-  private async newest(id: CollectionID, kinds: ItemKind[]) {
+  private pick(picks: Map<CollectionID, ItemID>): void {
+    const was = this.picks;
+    if (picks.size === was.size && [...picks].every(([c, id]) => was.get(c) === id)) return;
+    this.picks = picks;
+    this.save([...picks].filter(([c]) => this.collections.has(c)).slice(-PICKS_MOST));
+  }
+
+  /** The first saves of a collection, down to the first whose main color is clear by itself. */
+  private async first(id: CollectionID, kinds: readonly ItemKind[]): Promise<ItemID[]> {
     const { rows } = await this.client.call("items.query", {
-      filter: { collectionIds: [id], kinds },
-      sort: "newest",
+      filter: { collectionIds: [id], kinds: [...kinds] },
+      sort: "oldest",
       limit: ROWS,
     });
-    const ready = rows.findIndex(([, , , color]) => color !== null);
-    const ids = rows.slice(0, ready < 0 ? ROWS : ready + 1).map(([item]) => item);
-    return { ids, full: rows.length === ROWS };
+    const clear = rows.findIndex(([, , , color]) => strong(color));
+    return rows.slice(0, clear < 0 ? ROWS : clear + 1).map(([item]) => item);
   }
 
   private async items(ids: readonly ItemID[]): Promise<Map<ItemID, Item>> {
