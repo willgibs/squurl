@@ -1,4 +1,6 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
+import { FRONT_TOAST } from "../../../../packages/ui/src/components/toastFront.ts";
+import { doubleClick, hold, still } from "../helpers/press.ts";
 import { openStory } from "../helpers/story.ts";
 
 // Keyboard behaviour of the @squurl/ui composite widgets, with real key events, in WebKit and
@@ -192,6 +194,50 @@ test.describe("Toast", () => {
     await dismiss.focus();
     await page.keyboard.press("Enter");
     await expect(page.getByText("Moved 3 items to Trash")).toBeHidden();
+  });
+
+  test.describe("one after another in the same place", () => {
+    const front = (page: Page) => page.locator(FRONT_TOAST);
+    const undo = (page: Page) => front(page).getByRole("button", { name: "Undo" });
+    const undone = (page: Page, count: number) =>
+      expect(page.getByRole("status").filter({ hasText: "undone" })).toHaveText(`${count} undone`);
+    test.beforeEach(async ({ page }) => {
+      await openStory(page, "ui-overlays--toast-after-toast");
+      const add = page.getByRole("button", { name: "Move to Trash" });
+      for (const count of [1, 2, 3]) {
+        await add.click();
+        await expect(page.locator(".sq-toast")).toHaveCount(count);
+      }
+      await still(page, ".sq-toast");
+    });
+
+    test("a double click presses one button, and a click after it the next", async ({ page }) => {
+      await doubleClick(page, undo(page));
+      await undone(page, 1);
+      await still(page, ".sq-toast");
+      await undone(page, 1);
+      await undo(page).click();
+      await undone(page, 2);
+    });
+
+    test("by keyboard: F6, a held Return presses one, and the focus goes to the next", async ({
+      page,
+    }) => {
+      await page.getByRole("button", { name: "Move to Trash" }).focus();
+      await page.keyboard.press("F6");
+      await undo(page).focus();
+      await hold(page, "Enter");
+      await undone(page, 1);
+      await expect(front(page)).toBeFocused();
+      // A press of its own counts at once, and after the last the focus is back where it was.
+      for (const count of [2, 3]) {
+        await undo(page).focus();
+        await hold(page, "Enter");
+        await undone(page, count);
+      }
+      await expect(page.locator(".sq-toast")).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "Move to Trash" })).toBeFocused();
+    });
   });
 });
 

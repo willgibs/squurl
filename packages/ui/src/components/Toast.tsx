@@ -1,8 +1,16 @@
 import { Toast as BaseToast } from "@base-ui/react/toast";
 import { timing } from "@squurl/tokens";
 import { X } from "lucide-react";
-import type { ReactElement, ReactNode } from "react";
+import {
+  type KeyboardEvent,
+  type MouseEvent,
+  type ReactElement,
+  type ReactNode,
+  useLayoutEffect,
+  useRef,
+} from "react";
 import { IconButton } from "./Button.tsx";
+import { swallowHeldReturn } from "./heldReturn.ts";
 import { cleanUntrustedText } from "./untrusted.ts";
 import { Icon } from "./util.tsx";
 
@@ -32,7 +40,8 @@ export interface ToastProviderProps {
  * Toasts (recipes §14). One glass capsule at the bottom centre that rises and drops like the
  * selection bar (§5); a newer toast replaces the older one, and the timer pauses while hovered.
  * The region is announced politely; F6 moves focus into it, and its action and close buttons are
- * real buttons. Toasts stack above dialogs and sheets.
+ * real buttons, on which a double click counts once (`ownPresses`). Toasts stack above dialogs and
+ * sheets.
  */
 export function ToastProvider({
   children,
@@ -130,13 +139,51 @@ function ToastList(): ReactElement {
 
 type ToastObject = ReturnType<typeof BaseToast.useToastManager>["toasts"][number];
 
+/**
+ * Toasts stand in one place, so a button of one takes the place of another's under a pointer that
+ * has not moved, and one press can be an undo of thousands of saves. A toast's buttons take a first
+ * click only, never the second of a double click, whichever toast had the first; and of a held
+ * Return the first press, whose repeats reach nothing else either.
+ */
+const ownPresses = {
+  onClickCapture: (e: MouseEvent) => {
+    if (e.detail <= 1) return;
+    e.preventDefault();
+    e.stopPropagation();
+  },
+  onKeyDownCapture: (e: KeyboardEvent) => {
+    if (e.key !== "Enter") return;
+    if (e.repeat) e.preventDefault();
+    else swallowHeldReturn();
+  },
+};
+
+/**
+ * The focus goes from a toast that leaves to the one that comes to the front. Base UI hands it on
+ * while that one is still inert, and an inert toast takes none: it would be lost to the page.
+ */
+function useFocusFromBefore({ limited }: ToastObject) {
+  const root = useRef<HTMLDivElement>(null);
+  const waited = useRef(limited);
+  useLayoutEffect(() => {
+    const held = document.activeElement;
+    const before = waited.current && !limited && held?.closest(".sq-toast[data-ending-style]");
+    if (before && held?.matches(":focus-visible")) root.current?.focus({ preventScroll: true });
+    waited.current = limited;
+  }, [limited]);
+  return root;
+}
+
 /** One toast as drawn (exported for its test; the app adds toasts through `useToast`). */
 export function ToastItem({ toast }: { toast: ToastObject }): ReactElement {
   const lines = linesOf(toast.description);
+  const root = useFocusFromBefore(toast);
   const title = <BaseToast.Title className="sq-toast-title">{clean(toast.title)}</BaseToast.Title>;
   return (
     <BaseToast.Root
       toast={toast}
+      ref={root}
+      {...ownPresses}
       className="sq-glass sq-toast"
       data-shape="capsule"
       data-lines={lines ? lines.length + 1 : undefined}

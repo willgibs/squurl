@@ -54,7 +54,12 @@ export function Tag({
           type="button"
           className="sq-unbutton sq-tag-remove"
           aria-label={removeLabel ?? `Remove ${typeof children === "string" ? children : "tag"}`}
-          onClick={onRemove}
+          // The second click of a double click lands on the tag that took this one's place, and a
+          // held Return's repeats on the one that took its focus.
+          onClick={(e) => e.detail <= 1 && onRemove()}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && e.repeat) e.preventDefault();
+          }}
         >
           <Icon icon={X} size={10} />
         </button>

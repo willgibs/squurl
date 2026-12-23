@@ -333,3 +333,24 @@ it("says that a long undo is on its way, and starts nothing behind it", async ()
     vi.useRealTimers();
   }
 });
+
+it("takes the toasts of earlier changes along, and never one of a later change", async () => {
+  const { client, session, closed, board, set, at, settled } = setup();
+  const offered = (key: string, on?: typeof board) => {
+    const change = session.record(client, [set(key, 1)], { board: on });
+    if (change) session.offer(change, `Set ${key}`, "Undo");
+  };
+  offered("a");
+  offered("b", board);
+  offered("c");
+  // From the board: its own change, made before the last one elsewhere. The oldest goes first.
+  session.undoLatest(client, board);
+  await settled();
+  expect(closed).toEqual(["Set a", "Set b"]);
+  // What has no toast any more can be undone all the same.
+  session.undoLatest(client, null);
+  session.undoLatest(client, null);
+  await settled();
+  expect([at("a"), at("b"), at("c")]).toEqual([0, 0, 0]);
+  expect(closed).toEqual(["Set a", "Set b", "Set c"]);
+});

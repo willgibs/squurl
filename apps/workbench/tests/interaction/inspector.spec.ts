@@ -1,5 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { tabKey } from "../helpers/keys.ts";
+import { hold } from "../helpers/press.ts";
 import { openStory } from "../helpers/story.ts";
 
 // The Inspector's label in WebKit and Chromium: tags and collections edited in place, the note, the
@@ -105,6 +106,13 @@ test("a tag is removed by its ×, once on a double click; Cmd+Z puts it back", a
   ).toBe(1);
   await undo(page);
   await expect.poll(() => chipTexts(page, "Tags")).toEqual(["blue", "poster", "type"]);
+});
+
+test("a held Return on a × removes one tag, not those the focus goes on to", async ({ page }) => {
+  await panel(page).getByRole("button", { name: "Remove the tag blue" }).focus();
+  await hold(page, "Enter");
+  await expect.poll(() => chipTexts(page, "Tags")).toEqual(["poster", "type"]);
+  await expect(panel(page).getByRole("button", { name: "Remove the tag poster" })).toBeFocused();
 });
 
 test("Backspace in an empty tag field removes the last tag only", async ({ page }) => {
@@ -448,7 +456,7 @@ test("the label scrolls as one, Close stays, and it fades only where there is mo
   await expect(panel(page)).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
   await expect(panel(page).locator(".sq-inspector-glass")).toBeHidden();
   await page.setViewportSize({ width: 1200, height: 380 });
-  const close = page.getByRole("button", { name: "Close" });
+  const close = page.locator(".sq-focus-corner").getByRole("button", { name: "Close" });
   const at = await close.boundingBox();
   await expect.poll(async () => (await fades())[0]).toBe("0px");
   await expect.poll(async () => Number.parseFloat((await fades())[1] ?? "")).toBeGreaterThan(0);

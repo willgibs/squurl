@@ -148,9 +148,11 @@ export function useShellKeys(o: {
       return;
     }
     // Always taken outside text fields, so the menu's Undo and Redo never reach WebKit's own for a
-    // field that no longer has focus.
+    // field that no longer has focus. A held key is one press: each undo here can be of thousands
+    // of saves. (On a board, where one is a gesture, it goes on.)
     if (undoes) {
       e.preventDefault();
+      if (e.repeat) return;
       if (e.shiftKey) o.redoLatest();
       else o.undoLatest();
       return;

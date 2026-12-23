@@ -324,6 +324,20 @@ export class UndoSession {
     });
   }
 
+  /**
+   * The toast that offers `change` goes, and with it those of earlier changes, which it had
+   * replaced: one that came back now would answer the undo with what was done before it ("Moved 3
+   * items to Trash"). Cmd+Z goes on to them. The earlier ones go first, so that a focus in the
+   * toast is given back when that one closes.
+   */
+  private withdraw(change: Change): void {
+    const log = this.logs.get(change.on) ?? [];
+    for (const c of [...log.slice(0, Math.max(0, log.indexOf(change))), change]) {
+      if (c.toastId) this.toasts.close(c.toastId);
+      delete c.toastId;
+    }
+  }
+
   onChange = (listener: () => void): (() => void) => {
     this.watchers.add(listener);
     return () => this.watchers.delete(listener);
@@ -372,7 +386,7 @@ export class UndoSession {
     change.undone = true;
     if (!change.undoing) change.undoneAt = ++this.undos;
     this.changed();
-    if (change.toastId) this.toasts.close(change.toastId);
+    this.withdraw(change);
     this.outdate();
     const before = this.chains.get(change.on) ?? Promise.resolve();
     const sent = async () => {
