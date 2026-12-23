@@ -78,6 +78,8 @@ export interface NodeScene {
   far: ((n: BoardNode) => boolean) | null;
   /** The far drawing still lies under the elements that take over from it: they need not hurry. */
   under?: boolean;
+  /** The view is on its way: elements come several at once and none goes (`cull`). */
+  moving?: boolean;
 }
 
 export interface NodeLayerOptions {
@@ -97,6 +99,10 @@ export interface NodeLayerOptions {
 
 /** What stays in the page around the view, as a share of the view's size on each side. */
 const AROUND = 0.3;
+/** While the view moves, the next elements come when one of them is as near to it as this. */
+const AROUND_LEAST = 0.1;
+/** The most that is kept for as long as the view moves, wherever it has gone. */
+const MOVING_MOST = 300;
 /** Things put in the page in a frame while the far drawing shows them anyway. */
 const BUDGET_UNDER = 20;
 const PIXEL_STEPS = [128, 256, 512, 1024, 2048, 4096];
@@ -185,16 +191,15 @@ export class NodeLayer {
   /**
    * Puts in the page what is near the view and takes out the rest. `full` writes everything again
    * (the board or the selection changed), `still` lets pictures get sharper. True while some wait.
+   *
+   * WebKit draws the layer they are all in again when one comes or goes, which takes longer than a
+   * frame. So while the view moves they come by the armful, and go once it has stopped.
    */
   cull(scene: NodeScene, full: boolean, still: boolean): boolean {
     const { doc, viewport, size, pinned, lift, far } = scene;
     const view = visible(viewport, size);
-    const near = {
-      x: view.x - view.w * AROUND,
-      y: view.y - view.h * AROUND,
-      w: view.w * (1 + AROUND * 2),
-      h: view.h * (1 + AROUND * 2),
-    };
+    const near = widened(view, AROUND);
+    const stays = scene.moving && !far && this.mounted.size <= MOVING_MOST;
     this.#layGround(union(doc.nodes.values()), view);
     const waiting: BoardNode[] = [];
     let kept = 0;
@@ -203,7 +208,7 @@ export class NodeLayer {
       let here = intersects(drawnBox(n), near) || pinned.has(n.id) || lift?.from.has(n.id);
       // An element there already goes once the far drawing has its picture.
       if (here && far && !n.text && !pinned.has(n.id)) here = m !== undefined && !far(n);
-      if (!here && !(m && this.glides.running(n.id))) {
+      if (!here && !(m && (stays || this.glides.running(n.id)))) {
         if (m) this.#unmount(n.id, m);
       } else if (m && m.look === lookOf(n)) {
         kept += 1;
@@ -219,6 +224,10 @@ export class NodeLayer {
       for (const [id, m] of this.mounted) if (!doc.nodes.has(id)) this.#unmount(id, m);
     }
     if (waiting.length === 0) return false;
+    if (scene.moving && !far && !scene.under) {
+      const soon = widened(view, AROUND_LEAST);
+      if (!waiting.some((n) => pinned.has(n.id) || intersects(drawnBox(n), soon))) return false;
+    }
     const budget = scene.under ? BUDGET_UNDER : this.#opts.budget;
     // What is in view comes first, then what is around it.
     if (waiting.length > budget) {
@@ -390,6 +399,14 @@ export class NodeLayer {
     this.#face(n, m, zoom);
   }
 }
+
+/** The view with a share of its size more on every side. */
+const widened = (v: Box, by: number): Box => ({
+  x: v.x - v.w * by,
+  y: v.y - v.h * by,
+  w: v.w * (1 + by * 2),
+  h: v.h * (1 + by * 2),
+});
 
 /** Which element a thing needs: one drawn by the host, or one the board draws itself. */
 function lookOf(n: BoardNode): string {

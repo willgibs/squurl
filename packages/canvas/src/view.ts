@@ -922,9 +922,12 @@ export class BoardView {
       // In the hand from here on, wherever it was going.
       for (const id of what.lift?.from.keys() ?? []) this.#layer.glides.drop(id);
     }
-    // Seen from far, nothing that moves is an element.
     if (!this.#isFar || lifts.size > 1) {
       for (const from of lifts) for (const id of from?.keys() ?? []) this.#touched.add(id);
+    } else {
+      // Seen from far, only words and what is pinned are elements that move.
+      for (const id of this.#layer.mounted.keys())
+        if (what.lift?.from.has(id)) this.#touched.add(id);
     }
     if (before.raise !== what.raise) this.#dirty.all = true;
     this.#redraw("over");
@@ -1026,6 +1029,7 @@ export class BoardView {
     if (behind) pinned.add(behind.id);
     return {
       under: this.#underUntil > 0,
+      moving: this.#camera.moving,
       far: this.#isFar ? (n) => this.#far.has(n, doc) : null,
       doc,
       viewport: this.#camera.at,
