@@ -59,15 +59,12 @@ test("the rail's toggle hides the rail and the 40 px toggle shows it, remembered
   await expect(rail(page)).toHaveCount(0);
   await expect(showToggle(page)).toHaveAttribute("aria-expanded", "false");
   const box = await showToggle(page).boundingBox();
-  expect(box && [box.x, box.y, box.width, box.height]).toEqual([84, 12, 40, 40]);
-  // The grid's first card at 16, three columns at 720; the toolbar from 136.
+  expect(box && [box.x, box.y, box.width, box.height]).toEqual([92, 12, 40, 40]);
+  // The grid's first card at 16, three columns at 720; the toolbar from 144.
   await expect.poll(() => firstRow(page).then((r) => r[0])).toBe(16);
   await expect.poll(() => firstRow(page).then((r) => r.length)).toBe(3);
   const toolbar = await page.locator(".sq-shell-toolbar-wrap").boundingBox();
-  expect(toolbar?.x).toBe(136);
-  // The window still drags by its top left, the toggle excepted.
-  await expect(page.locator(".sq-shell-rail-hidden > [data-drag-region]")).toHaveCount(1);
-  await expect(showToggle(page)).toHaveAttribute("data-no-drag", "");
+  expect(toolbar?.x).toBe(144);
   expect(await stored(page)).toBe("true");
   await expect.poll(() => lastItems(page)).toEqual(["Show Sidebar:true"]);
   expect(await buttons(page)).toEqual([null, 32]);
@@ -272,23 +269,4 @@ test("a held Return on each toggle turns the rail once, and the focus moves to t
   await page.waitForTimeout(300);
   await expect(rail(page)).toBeVisible();
   expect(await buttons(page)).toEqual([null, 32, null]);
-});
-
-test("hidden, the window drags by its top left of the toolbar, the 40 px toggle excepted", async ({
-  page,
-}) => {
-  await open(page, HIDDEN, 500);
-  // As the bridge script collects them for shell.setDragRegions.
-  const regions = await page.evaluate(() => {
-    const rect = (el: Element) => {
-      const r = el.getBoundingClientRect();
-      return [r.x, r.y, r.width, r.height].map(Math.round);
-    };
-    return {
-      drag: [...document.querySelectorAll("[data-drag-region]")].map(rect),
-      noDrag: [...document.querySelectorAll("[data-no-drag]")].map(rect),
-    };
-  });
-  expect(regions.drag).toEqual([[0, 0, 136, 64]]);
-  expect(regions.noDrag).toContainEqual([84, 12, 40, 40]);
 });

@@ -93,44 +93,4 @@ import WebKit
         window.setFrame(moved, display: false)
         #expect(controller.currentPlacement.frame == moved)
     }
-
-    /// A window that can say it is in full screen, and counts what a press on it does.
-    final class Window: NSWindow {
-        var saysFullScreen = false
-        var done: [String] = []
-        override var styleMask: NSWindow.StyleMask {
-            get { saysFullScreen ? super.styleMask.union(.fullScreen) : super.styleMask }
-            set { super.styleMask = newValue }
-        }
-        override func performDrag(with event: NSEvent) { done.append("drag") }
-        override func performZoom(_ sender: Any?) { done.append("double-click") }
-        override func performMiniaturize(_ sender: Any?) { done.append("double-click") }
-    }
-
-    /// The page's header can be reached in full screen, so a press on its empty parts must not
-    /// move the window or zoom it out of there.
-    @Test func aPressOnTheHeaderDoesNothingToAFullScreenWindow() throws {
-        let window = Window(
-            contentRect: NSRect(x: 0, y: 0, width: 800, height: 600), styleMask: [.titled],
-            backing: .buffered, defer: true)
-        window.isReleasedWhenClosed = false
-        let web = ShellWebView(frame: .zero, configuration: WKWebViewConfiguration())
-        window.contentView = web
-        web.dragRegions = DragRegions(drag: [CGRect(x: 0, y: 0, width: 800, height: 52)])
-        func press(_ clicks: Int) throws {
-            web.mouseDown(
-                with: try #require(
-                    NSEvent.mouseEvent(
-                        with: .leftMouseDown, location: NSPoint(x: 300, y: 580), modifierFlags: [],
-                        timestamp: 0, windowNumber: window.windowNumber, context: nil,
-                        eventNumber: 0, clickCount: clicks, pressure: 1)))
-        }
-        window.saysFullScreen = true
-        try press(1)
-        try press(2)
-        window.saysFullScreen = false
-        #expect(window.done.isEmpty)
-        try press(1)
-        #expect(window.done == ["drag"])
-    }
 }

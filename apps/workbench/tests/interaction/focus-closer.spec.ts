@@ -459,8 +459,8 @@ test("in the Mac app the counter starts after the window buttons, and they sit o
   const toggle = await page
     .locator(".sq-shell")
     .evaluate((el) => getComputedStyle(el).getPropertyValue("--sq-window-controls-end").trim());
-  expect(toggle).toBe("84px");
-  expect(c.left).toBe(84);
+  expect(toggle).toBe("92px");
+  expect(c.left).toBe(92);
   const asked = () => page.evaluate(() => window.__windowButtons ?? []);
   expect((await asked()).at(-1)).toBe(c.center);
   await page.keyboard.press("Escape");

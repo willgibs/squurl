@@ -75,49 +75,7 @@ import Testing
     }
 }
 
-@Suite struct DragRegionTests {
-    let regions = DragRegions(
-        drag: [CGRect(x: 0, y: 0, width: 800, height: 52)],
-        noDrag: [CGRect(x: 300, y: 10, width: 200, height: 32)])
-
-    @Test(arguments: [
-        (CGPoint(x: 100, y: 20), true),
-        (CGPoint(x: 400, y: 20), false),
-        (CGPoint(x: 400, y: 5), true),
-        (CGPoint(x: 100, y: 60), false),
-        (CGPoint(x: 799.5, y: 51.5), true),
-        (CGPoint(x: 800, y: 20), false),
-    ])
-    func hitTests(point: CGPoint, draggable: Bool) {
-        #expect(regions.isDraggable(at: point) == draggable)
-    }
-
-    @Test func emptyRegionsNeverDrag() {
-        #expect(!DragRegions().isDraggable(at: .zero))
-    }
-
-    @Test func decodesPayload() throws {
-        let decoded = try DragRegions.decode(
-            #"{"drag":[[0,0,800,52],[0,0,0,10]],"noDrag":[[300,10,200,32]]}"#)
-        #expect(decoded == regions)
-        #expect(try DragRegions.decode("{}") == DragRegions())
-    }
-
-    @Test(arguments: [
-        "[]", "not json", #"{"drag":[[0,0,10]]}"#, #"{"drag":[[0,0,-1,10]]}"#,
-        #"{"drag":"x"}"#, #"{"drag":[["a",0,1,1]]}"#,
-    ])
-    func rejectsBadPayloads(_ payload: String) {
-        #expect(throws: BridgeError.self) { try DragRegions.decode(payload) }
-    }
-
-    @Test func rejectsTooManyRects() {
-        let many = Array(repeating: "[0,0,1,1]", count: DragRegions.maxRects + 1)
-        #expect(throws: BridgeError.self) {
-            try DragRegions.decode(#"{"drag":[\#(many.joined(separator: ","))]}"#)
-        }
-    }
-
+@Suite struct TitleBarDoubleClickTests {
     @Test func doubleClickFollowsSystemSetting() {
         #expect(TitleBarDoubleClickAction(defaultsValue: nil) == .zoom)
         #expect(TitleBarDoubleClickAction(defaultsValue: "Maximize") == .zoom)

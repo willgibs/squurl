@@ -25,6 +25,9 @@
 - A box of `width: max-content` measured in the `input` event of the editable words inside it has the width from before that letter: typed words were given a box one letter wide and ran down the board, while pasted ones were right. Change a style on the words themselves before reading, or read the words instead of their box (`Typing.#natural`). Playwright's WebKit does not do this; `document.execCommand("insertText")` in a WKWebView does, in no window too.
 - `sample <pid>` works on the page's own process without rights or a window, and names WebKit's functions: `lsappinfo list` gives the pid as "Squurl Web Content". The drawing is in "Squurl Graphics and Media".
 
+- A press the system takes over (`performDrag`, a file drag of ours) never ends for the page: WebKit hears no mouse-up, keeps its hover still, and spends the next press on it, which then is no click. `ShellWebView.endPress` tells it the button came up, beside the page, or it would be a click on what was pressed.
+- A `ShellWebView` in a window that is never shown still takes `mouseDown(with:)` and `mouseUp(with:)`, hit test and `click` included (`WindowPressTests`).
+
 ## AppKit
 - Never call `NSApp.terminate` from a main-queue block when `applicationShouldTerminate` answers `terminateLater`: the quit's task never runs. Use `RunLoop.main.perform`.
 - `application(_:open:)` can run before `applicationDidFinishLaunching` when an open launches the app.

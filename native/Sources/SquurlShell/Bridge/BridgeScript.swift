@@ -92,40 +92,37 @@ enum BridgeScript {
             if (!editable && !selected && !e.defaultPrevented) e.preventDefault();
           });
 
-          // Window drag regions: rectangles of [data-drag-region] minus [data-no-drag], sent at
-          // most once per frame and only when they change.
-          const rect = (el) => {
-            const r = el.getBoundingClientRect();
-            return [r.x, r.y, r.width, r.height];
+          // Presses that move the window. Nothing is measured or kept: at each press the page's own
+          // hit test has said what is on top, so what is covered, hidden or inert can never take it,
+          // nor a strip from under a control. A `data-drag-region` element is the window's only when
+          // it is itself what was pressed. Whatever else draws its own ground (a board, a picture)
+          // is asked with `squurl-window-press` whether that place is bare, and says so by
+          // canceling it. None of the press then reaches the page, its double click included.
+          const forWindow = (e) => {
+            const on = e.target;
+            if (e.button !== 0 || e.ctrlKey || !(on instanceof Element)) return false;
+            return on.hasAttribute("data-drag-region") || !on.dispatchEvent(
+              new CustomEvent("squurl-window-press", {
+                bubbles: true, cancelable: true, detail: { x: e.clientX, y: e.clientY },
+              }));
           };
-          let last = "";
-          let scheduled = false;
-          const send = () => {
-            scheduled = false;
-            const payload = JSON.stringify({
-              drag: [...document.querySelectorAll("[data-drag-region]")].map(rect),
-              noDrag: [...document.querySelectorAll("[data-no-drag]")].map(rect),
-            });
-            if (payload === last) return;
-            last = payload;
-            request("shell.setDragRegions", payload).catch(() => {});
-          };
-          const schedule = () => {
-            if (!scheduled) { scheduled = true; requestAnimationFrame(send); }
-          };
-          const track = () => {
-            new ResizeObserver(schedule).observe(document.documentElement);
-            new MutationObserver(schedule).observe(document.documentElement, {
-              subtree: true, childList: true, attributes: true,
-              attributeFilter: ["data-drag-region", "data-no-drag", "class", "style", "hidden"],
-            });
-            window.addEventListener("resize", schedule);
-            schedule();
-          };
-          if (document.readyState === "loading") {
-            document.addEventListener("DOMContentLoaded", track, { once: true });
-          } else {
-            track();
+          let taken = false;
+          // Where the shell says the button came up once the system had the mouse, for a window or a
+          // file being dragged (ShellWebView.endPress): the end of that press, and never a click.
+          const beside = (e) => e.clientX < 0 && e.clientY < 0;
+          const take = (e) => { e.preventDefault(); e.stopImmediatePropagation(); };
+          window.addEventListener("pointerdown", (e) => {
+            taken = forWindow(e);
+            if (!taken) return;
+            take(e);
+            request("shell.moveWindow").catch(() => {});
+          }, true);
+          for (const type of ["mousedown", "pointerup", "mouseup", "click", "dblclick"]) {
+            // A click from the keyboard or from the page itself belongs to no press.
+            window.addEventListener(type, (e) => {
+              const ends = taken || (type === "click" && beside(e));
+              if (ends && e.isTrusted && (type === "pointerup" || e.detail > 0)) take(e);
+            }, true);
           }
         })();
         """#

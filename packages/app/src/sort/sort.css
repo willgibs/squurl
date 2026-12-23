@@ -9,7 +9,7 @@
   --sq-sort-left: calc(var(--sq-grid-left) + 12px);
 }
 .sq-shell[data-rail-hidden] {
-  --sq-sort-left: 136px;
+  --sq-sort-left: var(--sq-rail-toggle-end);
 }
 
 /* No layer of its own: the stage stands between its ground and its controls. */
