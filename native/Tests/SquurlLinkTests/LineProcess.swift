@@ -30,6 +30,9 @@ final class LineProcess: Sendable {
         var givenUp: Set<Int> = []
         /// stdout reached its end: no line can come any more.
         var closed = false
+        /// stderr did too: its last words can arrive after the process has exited.
+        var errorsClosed = false
+        var ended: Bool { exited && closed && errorsClosed }
         var exited = false
         var endWaiters: [CheckedContinuation<Void, Never>] = []
     }
@@ -69,6 +72,7 @@ final class LineProcess: Sendable {
                 $0.append(chunk)
                 if $0.count > Self.stderrTail { $0.removeFirst($0.count - Self.stderrTail) }
             }
+            if chunk.isEmpty { self?.update { $0.errorsClosed = true } }
         }
         process.terminationHandler = { [weak self] _ in
             self?.update { $0.exited = true }
@@ -137,7 +141,7 @@ final class LineProcess: Sendable {
         return found
     }
 
-    /// Closes stdin and waits until the process has exited and its stdout is read to the end;
+    /// Closes stdin and waits until the process has exited and its output is read to the end;
     /// terminates it after `limit`, and kills it if that is not enough. The exit status.
     @discardableResult
     func finish(within limit: Duration = .seconds(30)) async -> Int32 {
@@ -150,10 +154,11 @@ final class LineProcess: Sendable {
             // A grandchild holding stdout open must not keep this wait alive either.
             try await Task.sleep(for: .seconds(5))
             if self?.state.withLock({ $0.closed }) == false { self?.received(Data()) }
+            self?.update { $0.errorsClosed = true }
         }
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
             let done = state.withLock { state in
-                if state.exited && state.closed { return true }
+                if state.ended { return true }
                 state.endWaiters.append(continuation)
                 return false
             }
@@ -206,11 +211,11 @@ final class LineProcess: Sendable {
         if chunk.isEmpty { update { _ in } }
     }
 
-    /// Changes the state, then wakes `finish` once the process has exited and stdout ended.
+    /// Changes the state, then wakes `finish` once the process has exited and its output ended.
     private func update(_ change: (inout State) -> Void) {
         let endWaiters: [CheckedContinuation<Void, Never>] = state.withLock { state in
             change(&state)
-            guard state.exited && state.closed else { return [] }
+            guard state.ended else { return [] }
             defer { state.endWaiters = [] }
             return state.endWaiters
         }
