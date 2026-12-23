@@ -1,6 +1,7 @@
 /** Words on a board: the contract's three faces and four sizes, as CSS. */
 
 import type { BoardFace, BoardNodeText, BoardTextSize } from "@squurl/api/types";
+import type { Ink } from "./ink.ts";
 
 /** Font size, line height and tracking in the board's px (`BoardTextSize`). */
 export const SIZES: Record<BoardTextSize, { font: number; line: number; tracking: number }> = {
@@ -19,6 +20,15 @@ export const FACES: Record<BoardFace, string> = {
   mono: 'var(--sq-font-mono, ui-monospace, "SF Mono", Menlo, monospace)',
 };
 
+/** The two inks of words on a picture or a color (ink.ts), the same in both appearances. */
+const INKS = { light: "var(--sq-ref-grey-dark-text)", dark: "var(--sq-ref-grey-900)" };
+
+/** The color of words without one of their own; `null` is the appearance's ink. */
+export function inkColor(ink: Ink | null, muted: boolean): string {
+  if (!ink) return muted ? "var(--sq-text-secondary)" : "var(--sq-text-primary)";
+  return muted ? `color-mix(in srgb, ${INKS[ink]} 74%, transparent)` : INKS[ink];
+}
+
 /** Styles the element that holds the words. */
 export function styleWords(el: HTMLElement, t: Omit<BoardNodeText, "text">): void {
   const { font, line, tracking } = SIZES[t.size];
@@ -26,5 +36,5 @@ export function styleWords(el: HTMLElement, t: Omit<BoardNodeText, "text">): voi
   s.font = `${t.bold ? 600 : 400} ${font}px/${line}px ${FACES[t.face]}`;
   s.letterSpacing = `${t.face === "mono" ? 0 : tracking}px`;
   s.textAlign = t.align;
-  s.color = t.color ?? (t.muted ? "var(--sq-text-secondary)" : "var(--sq-text-primary)");
+  s.color = t.color ?? inkColor(null, t.muted);
 }

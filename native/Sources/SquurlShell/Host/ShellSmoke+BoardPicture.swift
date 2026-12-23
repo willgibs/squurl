@@ -42,6 +42,21 @@ extension ShellSmoke {
                     && dark.width == 300 && dark.at(150, 190)[3] == 255
                     && dark.at(150, 190)[0] < 60,
                 "\(bare.width) by \(bare.height), \(bare.at(300, 380)); dark \(dark.at(150, 190))")
+            // Beside words across its dark and its light stripes the light one is darker; below the
+            // picture, under them, it is as it is where there are no words.
+            let clear = try await sample(
+                library, API.BoardsPictureParams(id: board, background: nothing))
+            let beside = (0..<90 * 48).map { clear.at(64 + 402 + $0 % 90, 64 + 482 + $0 / 90)[0] }
+            let below = (2..<40).filter { y in
+                (0..<34).contains { x in
+                    clear.at(64 + 150 + x * 10, 64 + 533 + y) != clear.at(64 + 700, 64 + 533 + y)
+                }
+            }
+            check(
+                "words on a busy picture keep their soft shade, which ends where the picture does",
+                (beside.min() ?? 255) < stripeColors[2][0] - 25 && below.isEmpty,
+                "darkest beside them \(beside.min() ?? 255) of \(stripeColors[2][0]); rows below \(below)"
+            )
             let folder = library.url.appending(path: "tmp/pictures")
             let left = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
             check("a picture taken away leaves nothing behind", left.isEmpty, "\(left)")
@@ -59,7 +74,7 @@ extension ShellSmoke {
         [0x1B, 0x3C, 0x6E], [0x40, 0x73, 0x96], [0xD7, 0xD3, 0xC0], [0xC8, 0x56, 0x2F],
     ]
 
-    /// An 800 by 533 picture in four stripes, and under it a frame of 300 by 200 with a word in it:
+    /// An 800 by 533 picture in four stripes with words along its lower edge, and under it a frame of 300 by 200 with a word in it:
     /// the frame is not below the picture's end, so the picture says how high the board is.
     private static func pictureBoard(_ app: Session) async throws -> (BoardID, NodeID, String) {
         let picture = NSBitmapImageRep(
@@ -97,6 +112,13 @@ extension ShellSmoke {
                 "x": 20, "y": 320, "w": 200, "h": 33, "z": 1, "frameId": frame.rawValue,
                 "text": [
                     "text": "Smoke", "face": "sans", "size": "m", "bold": false, "align": "left",
+                ],
+            ],
+            [
+                "x": 140, "y": 480, "w": 360, "h": 50, "z": 2,
+                "text": [
+                    "text": "Blue, sea, cream.", "face": "sans", "size": "l", "bold": true,
+                    "align": "left",
                 ],
             ],
         ]

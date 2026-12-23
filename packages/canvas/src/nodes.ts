@@ -15,8 +15,9 @@ import {
   visible,
 } from "./geometry.ts";
 import { Glides } from "./glide.ts";
+import { Grounds, groundsOf, type Ink, type Inking, inkOn, PLAIN, runOf } from "./ink.ts";
 import {
-  type BoardDoc,
+  BoardDoc,
   type BoardItem,
   type BoardNode,
   type Box,
@@ -27,8 +28,9 @@ import {
   type NodeID,
   nameOf,
 } from "./model.ts";
+import { Samples } from "./samples.ts";
 import { div, type Lift, svg } from "./stage.ts";
-import { styleWords } from "./text.ts";
+import { inkColor, SIZES, styleWords } from "./text.ts";
 
 export interface Mounted {
   readonly el: HTMLDivElement;
@@ -48,6 +50,9 @@ export interface Mounted {
   lifted: boolean;
   position: number;
   total: number;
+  /** The ink of words (`ink`), and what it was chosen from: null for what is not read yet. */
+  ink: Inking | null;
+  inkFrom: readonly unknown[];
 }
 
 /** A set, or the keys of a map: only asked whether it has one. */
@@ -88,8 +93,10 @@ export interface NodeLayerOptions {
   name?: ((item: BoardItem) => string | undefined) | undefined;
   /** Most things put in the page in one frame. */
   budget: number;
-  /** Words came out taller or shorter than their box said. */
+  /** Words came out taller or shorter than their box said, or what lies under some is known. */
   measured(): void;
+  /** The address of the smallest picture of an item, to see how light it is under words. */
+  small?: ((item: BoardItem) => string | null) | undefined;
   /**
    * The pixels one of the page's px takes, for a picture of the board: each of its pictures is then
    * asked for at just the size it takes. Without it the screen's, in steps.
@@ -138,6 +145,13 @@ export class NodeLayer {
   #groundedFar = false;
   readonly #tall = new Map<NodeID, number>();
   readonly #sizes: ResizeObserver;
+  readonly #samples: Samples;
+  /** Words whose ink is to be looked at, and whether all are. */
+  readonly #uninked = new Set<NodeID>();
+  #inkAll = true;
+  #grounds = new Grounds(new BoardDoc());
+  /** The appearance's own ink. */
+  #own: Ink | null = null;
   #order: { paint: readonly NodeID[]; at: ReadonlyMap<NodeID, number> } | null = null;
 
   constructor(opts: NodeLayerOptions) {
@@ -152,10 +166,18 @@ export class NodeLayer {
         const h = Math.ceil(e.borderBoxSize[0]?.blockSize ?? 0);
         if (h === 0 || this.#tall.get(id) === h) continue;
         this.#tall.set(id, h);
+        this.#uninked.add(id);
         changed = true;
       }
       if (changed) this.#opts.measured();
     });
+    this.#samples = new Samples(
+      (item) => opts.small?.(item) ?? null,
+      () => {
+        for (const [id, m] of this.mounted) if (m.inkFrom.includes(null)) this.#uninked.add(id);
+        opts.measured();
+      },
+    );
   }
 
   destroy(): void {
@@ -298,11 +320,13 @@ export class NodeLayer {
     }
     const item = doc.itemOf(n);
     if (m.node === n && m.item === item && !resized) return;
+    if (n.text) this.#uninked.add(n.id);
     const before = m.node;
     m.node = n;
     m.item = item;
     if (n.item?.itemId) this.#face(n, m, scene.viewport.zoom);
     else if (n.text && before?.text !== n.text) {
+      this.#wash(m);
       styleWords(m.inner, n.text);
       if (this.editing !== n.id) m.inner.textContent = n.text.text;
     } else if (n.color && before?.color !== n.color) {
@@ -363,6 +387,8 @@ export class NodeLayer {
       lifted: false,
       position: -1,
       total: -1,
+      ink: null,
+      inkFrom: [],
     };
     this.mounted.set(n.id, m);
     this.update(n, m, scene);
@@ -376,6 +402,140 @@ export class NodeLayer {
     m.face?.remove();
     m.el.remove();
     this.mounted.delete(id);
+    this.#uninked.delete(id);
+  }
+
+  // --- the ink of words (ink.ts) ---
+
+  /** The appearance changed, or what the host says of its pictures. */
+  inkAgain(): void {
+    this.#own = null;
+    this.#samples.again();
+    this.#inkAll = true;
+  }
+
+  /** What is under words is read once nothing else is to be done; until then its color has to do. */
+  set busy(on: boolean) {
+    this.#samples.waits = on;
+  }
+
+  /** Asks the page how tall words are, where nothing waits to be told. */
+  measure(): void {
+    for (const [id, m] of this.mounted) if (m.node?.text) this.#tall.set(id, m.el.offsetHeight);
+    this.#inkAll = true;
+  }
+
+  /** Pictures under words are still being read. */
+  get reading(): boolean {
+    return this.#samples.busy;
+  }
+
+  /**
+   * Gives words the ink that reads on what is under them in `doc`: all of them when that changed,
+   * else those that did. While something is `held`, only words that have none yet: the ink of what
+   * a hand moves settles once it lets go.
+   */
+  ink(doc: BoardDoc, held: boolean): void {
+    if (doc !== this.#grounds.doc && !held) {
+      this.#grounds = new Grounds(doc);
+      this.#inkAll = true;
+    }
+    if (this.editing) this.#uninked.add(this.editing);
+    const all = this.#inkAll && !held;
+    if (all) this.#inkAll = false;
+    for (const id of all ? this.mounted.keys() : this.#uninked) {
+      const m = this.mounted.get(id);
+      if (!m?.node?.text || (held && m.ink)) continue;
+      this.#uninked.delete(id);
+      this.#inkOne(m, m.node);
+    }
+  }
+
+  #inkOne(m: Mounted, n: BoardNode): void {
+    const t = n.text as NonNullable<BoardNode["text"]>;
+    const typed = this.editing === n.id;
+    const tall = this.boxOf(n);
+    // Words being typed are not in the board yet, and their box is as wide as they are.
+    const box = typed ? tall : runOf(n, tall.h);
+    // One whose file is missing is drawn so faint that the board shows.
+    const faint = (g: BoardNode) => this.mounted.get(g.id)?.inner.hasAttribute("data-missing");
+    const things = t.color ? [] : this.#grounds.under(n.id, box).filter((g) => !faint(g));
+    if (things.length === 0 && (m.ink ?? PLAIN) === PLAIN) {
+      m.ink = PLAIN;
+      return;
+    }
+    const { doc } = this.#grounds;
+    const under = things.flatMap((g) => groundsOf(g, doc, this.#samples.of));
+    const items = things.map((g) => doc.itemOf(g));
+    const samples = items.map((i) => i && this.#samples.of(i));
+    this.#own ??= ownInk(this.world);
+    // While words grow, they keep the ink they have for as long as it is about as good.
+    const own = (typed && (m.ink?.ink ?? m.ink?.parts[0]?.ink)) || this.#own;
+    const from = [n, box.h, own, typed && m.inner.textContent, ...things, ...items, ...samples];
+    if (m.ink && from.length === m.inkFrom.length && from.every((v, i) => v === m.inkFrom[i]))
+      return;
+    // Not where a picture has only now been read: on a full board hundreds would fade at once.
+    const fades = m.ink !== null && !m.inkFrom.includes(null);
+    m.inkFrom = from;
+    const ink = inkOn(box, SIZES[t.size].font, under, own);
+    this.#paintInk(m, n, ink, box.x - n.x, fades);
+  }
+
+  /** `at` is where the words begin in their box. */
+  #paintInk(m: Mounted, n: BoardNode, ink: Inking, at: number, fades: boolean): void {
+    const t = n.text as NonNullable<BoardNode["text"]>;
+    const { inner } = m;
+    const whole = ink.parts.length === 0;
+    const first = m.ink === null;
+    const plain = whole && ink.ink === null && ink.soft.length === 0;
+    if (plain && (first || m.ink === PLAIN)) {
+      m.ink = PLAIN;
+      return;
+    }
+    const s = inner.style;
+    // From one ink to the other, a moment's fade; an ink that ends at an edge has none.
+    inner.toggleAttribute("data-settles", fades && whole && !m.ink?.parts.length);
+    m.ink = plain ? PLAIN : ink;
+    inner.toggleAttribute("data-split", !whole);
+    s.color = whole ? (t.color ?? inkColor(ink.ink, t.muted)) : "transparent";
+    s.backgroundColor = whole ? "" : inkColor(null, t.muted);
+    s.backgroundImage = ink.parts
+      .map((p) => inkColor(p.ink, t.muted))
+      .map((c) => `linear-gradient(${c}, ${c})`)
+      .join();
+    s.backgroundPosition = ink.parts.map((p) => `${p.x + at}px ${p.y}px`).join();
+    s.backgroundSize = ink.parts.map((p) => `${p.w}px ${p.h}px`).join();
+    this.#shade(m, ink, at);
+  }
+
+  /**
+   * The soft shade behind words on a busy picture, only as far as the picture goes. It is the words
+   * once more, in a layer under them that nothing reads aloud, finds or copies.
+   */
+  #shade({ el, inner }: Mounted, { soft }: Inking, at: number): void {
+    const [first] = soft;
+    if (!first) {
+      delete el.dataset.shade;
+      return;
+    }
+    // biome-ignore lint/performance/useDomNodeTextContent: line breaks being typed need rendered text
+    el.dataset.shade = inner.isContentEditable ? inner.innerText : (inner.textContent ?? "");
+    el.dataset.shadeFor = first.ink ?? "";
+    const s = el.style;
+    for (const key of ["font", "letterSpacing", "textAlign"] as const) s[key] = inner.style[key];
+    const edges = soft.map(({ x, y, w, h }) => `M${x + at} ${y}h${w}v${h}h${-w}z`);
+    s.setProperty("--sq-shade-to", `path("${edges.join("")}")`);
+  }
+
+  /** Before words get another style: their ink is chosen anew. */
+  #wash(m: Mounted): void {
+    if (!m.ink) return;
+    m.ink = null;
+    m.inkFrom = [];
+    m.inner.removeAttribute("data-split");
+    m.inner.removeAttribute("data-settles");
+    m.inner.style.background = "";
+    delete m.el.dataset.shade;
   }
 
   // --- kinds ---
@@ -442,6 +602,12 @@ export function pixelsFor(n: BoardNode, item: BoardItem | undefined, scale: numb
 function stepped(need: number, now: number): number {
   const step = PIXEL_STEPS.find((p) => p >= need) ?? (PIXEL_STEPS.at(-1) as number);
   return step * 2 === now ? now : step;
+}
+
+/** Which of the two inks the page writes in. */
+function ownInk(el: HTMLElement): Ink {
+  const [r = 0] = getComputedStyle(el).color.match(/\d+/g)?.map(Number) ?? [];
+  return r > 128 ? "light" : "dark";
 }
 
 /** Whether dark words read better on a color than light ones. */

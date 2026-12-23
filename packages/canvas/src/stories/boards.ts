@@ -292,3 +292,25 @@ export function marks(): SampleBoard {
   }
   return made;
 }
+
+/** Titles where people put them: on a light, a dark and a busy picture, over an edge, on a color. */
+export function titled(): SampleBoard {
+  const title: Style = { size: "l", bold: true };
+  return board("Titles", [
+    ["light", pic("cma-132618", 0, 0, 380)],
+    ["dark", pic("met-436305", 400, 0, 380)],
+    ["busy", pic("aic-1990", 800, 0, 300)],
+    ["snow", pic("met-37193", 200, 340, 380)],
+    ["blue", color(620, 340, 200, 200, "#2f5fd0")],
+    ["yellow", color(840, 340, 200, 200, "#e8c23a")],
+    ["on-light", text(20, 16, 262, 50, "Living room", title)],
+    ["on-dark", text(420, 16, 170, 50, "Supper", title)],
+    ["on-busy", text(830, 150, 232, 50, "Wallpaper", title)],
+    ["small", text(832, 206, 130, 33, "for the hall")],
+    ["over-edge", text(20, 420, 442, 50, "A cabin in the hills", title)],
+    ["on-blue", text(640, 360, 90, 50, "Ink", title)],
+    ["gray", text(640, 416, 150, 23, "a second line", { size: "s", muted: true })],
+    ["own", text(860, 360, 150, 50, "Ochre", { ...title, color: "#ffffff" })],
+    ["bare", text(20, 610, 380, 33, "Quiet, warm, nothing on the floor")],
+  ]);
+}

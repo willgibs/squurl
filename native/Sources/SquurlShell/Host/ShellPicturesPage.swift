@@ -374,6 +374,20 @@ extension ShellPictures {
             ...(picture?.palette ?? []).slice(0, 5).map((c, i) =>
               at(i * 84, 860, 74, { h: 102, color: { color: `#${c.color.toString(16).padStart(6, "0")}` } })),
           ] });
+          // One with titles where people put them: on its pictures, each light or dark in its own way,
+          // and one that reaches past an edge.
+          const { board: titled } = await P.rpc("boards.create", { name: "Living room" });
+          ids.boardTitled = titled.id;
+          const shown = (await P.rpc("items.get", { ids: some.slice(18, 26) })).items;
+          const heights = shown.map((i) => Math.round((340 * i.height) / i.width));
+          await P.rpc("boards.applyOps", { id: titled.id, ops: [
+            ...shown.map((item, i) => at((i % 4) * 360, Math.floor(i / 4) * 460, 340, { item: { itemId: item.id } })),
+            ...["Living room", "Hall", "Kitchen", "Garden", "Study", "Stairs", "Attic", "Porch"].map((text, i) =>
+              at((i % 4) * 360 + 20, Math.floor(i / 4) * 460 + 16 + (i % 2) * (Math.min(heights[i], 440) - 90),
+                300, { h: 50, text: { text, size: "l", bold: true } })),
+            at(1300, 230, 420, { h: 50, text: { text: "and out to the sea", size: "l", bold: true } }),
+            at(0, 960, 420, { h: 33, text: { text: "Quiet, warm, nothing on the floor", size: "m" } }),
+          ] });
           if (forever) {
             await P.rpc("items.trash", { ids: [forever] });
             await P.rpc("items.deleteForever", { ids: [forever] });
@@ -709,6 +723,7 @@ extension ShellPictures {
             return P.done(window.__picsTidied, "Control-T moved nothing");
             """),
         "board-worked-export": worked(export),
+        "board-titled": board("boardTitled"),
         "board-gone-export": board("boardGone", export),
         "board-library": board("board", library()),
         "board-library-added": board(

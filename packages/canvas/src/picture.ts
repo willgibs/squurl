@@ -28,6 +28,8 @@ export interface BoardPictureOptions {
    * seen at, for one of its own.
    */
   far?: { small(item: BoardItem): string | null; shown: number };
+  /** The address of a small picture of an item, to see how light it is under words. */
+  small?(item: BoardItem): string | null;
 }
 
 /** The most texts of a picture shown small: past it only the largest, the rest being mere lines. */
@@ -55,6 +57,7 @@ export class BoardPicture {
   #all = new BoardDoc();
   #doc = new BoardDoc();
   #size: Size;
+  readonly #waiting: (() => void)[] = [];
 
   constructor(host: HTMLElement, opts: BoardPictureOptions) {
     this.#opts = opts;
@@ -68,7 +71,8 @@ export class BoardPicture {
       uid: `sq-picture-${Math.random().toString(36).slice(2, 8)}`,
       draw: opts.draw,
       budget: Number.POSITIVE_INFINITY,
-      measured: () => {},
+      measured: () => this.#ink(),
+      small: (item) => (opts.small ?? opts.far?.small)?.(item) ?? null,
       density: opts.density,
     });
     this.#far = opts.far ? new FarLayer(opts.far.small, () => this.#drawFar()) : null;
@@ -94,6 +98,21 @@ export class BoardPicture {
   refresh(): void {
     this.#far?.refresh();
     this.#drawFar();
+    this.#layer.inkAgain();
+    this.#ink();
+  }
+
+  /** Once every picture under words is read, for one that is taken as soon as it is drawn. */
+  async inked(): Promise<void> {
+    this.#layer.measure();
+    this.#ink();
+    if (this.#layer.reading) await new Promise<void>((done) => this.#waiting.push(done));
+  }
+
+  #ink(): void {
+    this.#layer.ink(this.#all, false);
+    if (this.#layer.reading) return;
+    for (const done of this.#waiting.splice(0)) done();
   }
 
   get #isFar(): boolean {
@@ -140,6 +159,7 @@ export class BoardPicture {
       true,
       true,
     );
+    this.#ink();
     if (!this.#opts.words) return;
     this.#labels.draw(
       {
