@@ -8,7 +8,6 @@
 // in the way: a press, a key, a scroll or a resize ends the flight with the page as it is.
 import type { CollectionID, Item, ItemID } from "@squurl/api/types";
 import { SPRING_RELAYOUT, springEasing } from "@squurl/tokens";
-import { type RefObject, useEffect, useState } from "react";
 import { stillMotion } from "../collections/stillMotion.ts";
 import type { GridHandle } from "../grid/index.ts";
 
@@ -115,6 +114,8 @@ export class ShelfFlight {
     still.className = "sq-flight-still";
     const seen = area.getBoundingClientRect();
     for (const child of area.children) still.append(child.cloneNode(true));
+    // What played on a card (alive.ts) would only be loaded once more.
+    for (const el of still.querySelectorAll(".sq-alive")) el.remove();
     // A copied picture is decoded with the frame that draws it, so none blinks out.
     for (const img of still.querySelectorAll("img")) img.decoding = "sync";
     for (const el of still.querySelectorAll("[id]")) el.removeAttribute("id");
@@ -264,22 +265,6 @@ export class ShelfFlight {
     const all = window.setTimeout(() => this.end(), ease.duration + 20);
     this.stops.push(() => clearTimeout(all));
   }
-}
-
-/** The shell's one flight, over `area`. */
-export function useShelfFlight(
-  area: RefObject<HTMLElement | null>,
-  grid: RefObject<Grid | null>,
-): ShelfFlight {
-  const [flight] = useState(
-    () =>
-      new ShelfFlight(
-        () => area.current,
-        () => grid.current,
-      ),
-  );
-  useEffect(() => () => flight.end(), [flight]);
-  return flight;
 }
 
 interface Places {

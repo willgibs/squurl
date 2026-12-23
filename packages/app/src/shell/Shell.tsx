@@ -97,7 +97,6 @@ import { SettingsPart } from "./SettingsPart.tsx";
 import { ShellToolbar } from "./ShellToolbar.tsx";
 import { StageLayer } from "./StageLayer.tsx";
 import { ErrorState, PageComing } from "./States.tsx";
-import { useShelfFlight } from "./shelfFlight.ts";
 import { showItemView } from "./show-item.ts";
 import { useAppPlace } from "./useAppPlace.ts";
 import { useArrivalNotices } from "./useArrivalNotices.ts";
@@ -120,6 +119,7 @@ import { useSaveEdits } from "./useSaveEdits.ts";
 import { NO_SEARCH, type SearchClockOptions, viewSearch } from "./useSearchConditions.tsx";
 import { useSelection } from "./useSelection.ts";
 import { useSettingsControls } from "./useSettingsControls.ts";
+import { useShelfFlight } from "./useShelfFlight.ts";
 import { useShellKeys } from "./useShellKeys.ts";
 import { useStage } from "./useStage.ts";
 import { useStart } from "./useStart.tsx";
@@ -261,7 +261,7 @@ export function Shell({
   const showMode = useCallback(
     (to: Mode) => {
       // From a board there is no page in sight that the pictures could travel from.
-      if (to === "collections" && !openBoard.current) flight.close();
+      if (to === "collections" && !openBoard.current) flight()?.close();
       go({ mode: to });
     },
     [flight, go],
@@ -272,7 +272,7 @@ export function Shell({
     (id: CollectionID, item?: ItemID) => {
       // Asked for first, so the grid stands where it opens before the flight measures it.
       requestAnimationFrame(() => (item ? grid.current?.startAt(item) : grid.current?.focus()));
-      flight.open(id);
+      flight()?.open(id);
       showView(collectionView(id));
     },
     [flight, showView],

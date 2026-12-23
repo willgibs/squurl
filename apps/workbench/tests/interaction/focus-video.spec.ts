@@ -64,6 +64,8 @@ test("play and pause by click; played to the end, play starts again", async ({ p
   await capsule(page).getByRole("button", { name: "Pause" }).click();
   await expect.poll(() => paused(page)).toBe(true);
   await video(page).evaluate(async (v: HTMLVideoElement) => {
+    // Only a longer clip ends; this one would begin again.
+    v.loop = false;
     v.currentTime = v.duration - 0.05;
     await v.play();
     await new Promise((r) => v.addEventListener("ended", r, { once: true }));

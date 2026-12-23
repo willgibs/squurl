@@ -85,7 +85,7 @@ function Moving({ size = "medium", show }: Setup): ReactElement {
     }
     const mediaUrl: HostServices["mediaUrl"] = (item: Item, use, at) => {
       const clip = plays.get(item.id);
-      if (use === "play") return clip?.url ?? "./no-such-clip.mp4";
+      if (use === "play") return clip?.url ?? (item.kind === "gif" ? loopUrl : "./no-clip.mp4");
       if (clip?.still) return clip.still;
       const file = item.sourceUrl === undefined ? undefined : FILES.get(item.sourceUrl);
       return file === undefined ? undefined : samplePicture(file, use, at);
