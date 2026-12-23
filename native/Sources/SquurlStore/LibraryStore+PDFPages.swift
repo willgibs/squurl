@@ -45,11 +45,16 @@ public struct PDFPages: Sendable, Hashable {
     public var textDone: Bool
     /// How often the process ended while it was open.
     public var deaths: Int
+    /// The build of macOS it last did that on.
+    public var diedOn: String?
 
     /// Whether anything may open the file now.
     public var mayOpen: Bool { state != .aside }
-    /// Whether a person asking for it has it opened once more.
-    public var mayTryAgain: Bool { state == .aside && deaths < 2 }
+    /// Whether a person asking for it has it opened once more: after the first time, and once on
+    /// every other macOS, which may read what this one could not.
+    public var mayTryAgain: Bool {
+        state == .aside && (deaths < 2 || diedOn != OpeningNotes.system)
+    }
 }
 
 /// What opening a PDF said of it.
@@ -91,7 +96,7 @@ extension LibraryStore {
         return PDFPages(
             state: state, count: row["pages"], sizes: runs(row["sizes"]),
             textPages: row["text_pages"], textLength: row["text_length"],
-            textDone: row["text_done"], deaths: row["deaths"])
+            textDone: row["text_done"], deaths: row["deaths"], diedOn: row["died_on"])
     }
 
     /// The words of these pages; a page without words has an empty text, one not kept is absent.
@@ -232,15 +237,16 @@ extension LibraryStore {
     /// The PDFs that were open when the last process ended are set aside, and no job of theirs is
     /// left to open them. Run as the library opens, before anything else can touch a PDF; the
     /// notes go only once this is written.
-    static func setAsideLeftOpen(_ db: Database, _ left: [ItemID]) throws {
-        for id in left {
-            let item = StatementArguments([id.rawValue])
+    static func setAsideLeftOpen(_ db: Database, _ left: [OpeningNotes.Left]) throws {
+        for note in left {
+            let item = StatementArguments([note.id.rawValue])
             try db.execute(
                 sql: """
-                    INSERT INTO item_pages (item_id, state, text_done, deaths)
-                    SELECT id, 'aside', 0, 1 FROM items WHERE id = ?
-                    ON CONFLICT (item_id) DO UPDATE SET state = 'aside', deaths = deaths + 1
-                    """, arguments: item)
+                    INSERT INTO item_pages (item_id, state, text_done, deaths, died_on)
+                    SELECT id, 'aside', 0, 1, ?2 FROM items WHERE id = ?1
+                    ON CONFLICT (item_id) DO UPDATE
+                        SET state = 'aside', deaths = deaths + 1, died_on = ?2
+                    """, arguments: [note.id.rawValue, note.system ?? OpeningNotes.system])
             try db.execute(
                 sql: "DELETE FROM jobs WHERE item_id = ? AND kind LIKE 'ingest.%'", arguments: item)
             // Still without its first picture: a plain card, as for a file that cannot be read.

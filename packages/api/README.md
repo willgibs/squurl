@@ -541,7 +541,9 @@ and not there (`missing`). Of one PDF the words are kept from its first page on 
 whole pages fit in 1,000,000 code points, and a search finds those. `media.ready` or
 `analysis.ready` names the item when its pages are counted, `analysis.ready` when all its words
 are read; refetch its record. The core never opens a PDF twice that ended it the first time: such
-a file is `unreadable`, and only the app itself, asking for its pages, has it tried once more.
+a file is `unreadable`, and only the app itself, asking for its pages, has it tried once more, and
+once again on every other build of macOS. A PDF saved before 1.1.0 is `pending` until it is read;
+the app's asking has it read at once, any other client's when nobody works in Squurl.
 
 **Similar pictures.** `items.similar` takes an item and answers the items whose pictures look
 most like its picture, nearest first: `rows` (layout rows as `items.query` returns them, never the

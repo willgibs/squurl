@@ -193,7 +193,15 @@ extension LibraryStore {
                     facts.width, facts.height, facts.mime, facts.byteSize, facts.duration,
                     facts.kind?.rawValue, state?.rawValue, id.rawValue, path,
                 ])
-            return db.changesCount > 0
+            guard db.changesCount > 0 else { return false }
+            // Another file may stand in a PDF's place by now: its pages are not to be found any more.
+            if facts.mime != "application/pdf" {
+                for table in ["page_text", "item_pages"] {
+                    try db.execute(
+                        sql: "DELETE FROM \(table) WHERE item_id = ?", arguments: [id.rawValue])
+                }
+            }
+            return true
         }
     }
 

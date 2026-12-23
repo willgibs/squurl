@@ -91,6 +91,8 @@ public actor IngestWorker {
     private var starting = false
     private var stopping: Task<Void, Never>?
     private var pause: IngestPauseReason?
+    /// PDFs a program asked for (`readPDFNext`), the first one first.
+    private var asked: [ItemID] = []
 
     public init(store: LibraryStore, configuration: IngestConfiguration = IngestConfiguration()) {
         self.store = store
@@ -145,17 +147,34 @@ public actor IngestWorker {
         progress.wake()
     }
 
-    /// Opens a PDF whose pages someone asked for, before anything else that waits: one saved before
-    /// pages were read, or one that was set aside and is tried again.
+    /// Opens a PDF whose pages the person asked for, before anything else that waits: one saved
+    /// before pages were read, or one that was set aside and is tried again.
     public func readPDF(_ id: ItemID) async throws {
-        // One without its first picture is taken from the start.
-        let failed = try await store.ingestTarget(id)?.state == .failed
-        let step: IngestPipeline.Step = failed ? .probe : .pages
-        var spec = IngestPipeline.spec(step, id, payload: .init(force: step == .probe))
+        var spec = try await pagesSpec(id, .init())
         spec.priority = 40
         try await store.enqueue([spec], replacingQueued: true)
         gate.wake()
         progress.wake()
+    }
+
+    /// Has a PDF a program asked for read before the others nothing is known of, no sooner and no
+    /// faster than they would be: a program that asks for thousands keeps no Mac busy.
+    public func readPDFNext(_ id: ItemID) {
+        guard !asked.contains(id), asked.count < Self.askedMax else { return }
+        asked.append(id)
+        written.wake()
+    }
+
+    static let askedMax = 100
+
+    /// A PDF without its first picture, or one tried again, whose reading was cut short who knows
+    /// where, is taken from the start.
+    private func pagesSpec(_ id: ItemID, _ payload: IngestPipeline.Payload) async throws -> JobSpec
+    {
+        let failed = try await store.ingestTarget(id)?.state == .failed
+        let known = try await store.pdfPages(id)?.pages != nil
+        guard failed || known else { return IngestPipeline.spec(.pages, id, payload: payload) }
+        return IngestPipeline.spec(.probe, id, payload: .init(force: failed))
     }
 
     /// Rebuilds derived files and colours for the given items from their originals.
@@ -332,7 +351,7 @@ public actor IngestWorker {
         try? await Task.sleep(for: configuration.backlogStart)
         while !Task.isCancelled {
             let seen = written.count
-            guard let id = try? await store.nextUnreadPDF() else {
+            guard let id = await nextInBacklog() else {
                 await written.wait(after: seen)
                 try? await Task.sleep(for: configuration.reconcileInterval)
                 continue
@@ -342,8 +361,10 @@ public actor IngestWorker {
                 try? await Task.sleep(for: configuration.backlogPoll)
                 continue
             }
-            let spec = IngestPipeline.spec(.pages, id, payload: .init(calm: true))
-            try? await store.enqueue([spec])
+            asked.removeAll { $0 == id }
+            if let spec = try? await pagesSpec(id, .init(calm: true)) {
+                try? await store.enqueue([spec])
+            }
             gate.wake()
             // Until its words are read, or put off because the person came back.
             while !Task.isCancelled,
@@ -353,6 +374,17 @@ public actor IngestWorker {
             }
             try? await Task.sleep(for: configuration.backlogPause)
         }
+    }
+
+    /// The one asked for longest ago that is still unread, else the newest unread one.
+    private func nextInBacklog() async -> ItemID? {
+        while let id = asked.first {
+            if let known = try? await store.pdfPages(id), known.isPDF, known.pages == nil {
+                return id
+            }
+            asked.removeFirst()
+        }
+        return try? await store.nextUnreadPDF()
     }
 
     /// Queues the first step for items that have a file but no live job.

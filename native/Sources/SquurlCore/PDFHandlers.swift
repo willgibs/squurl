@@ -18,12 +18,17 @@ enum PDFHandlers {
         }
         guard found.isPDF else { return nothing(.none) }
         guard var pages = found.pages else {
-            // Saved before pages were read: its turn comes now.
-            try await call.core.ingest.readPDF(params.id)
+            // Saved before pages were read: the turn of one the person opens comes now, that of one
+            // a program asks for when it is quiet.
+            if call.caller.kind == .app {
+                try await call.core.ingest.readPDF(params.id)
+            } else {
+                await call.core.ingest.readPDFNext(params.id)
+            }
             return nothing(.pending)
         }
-        // One that was open when Squurl ended is opened once more when the person asks for it, and
-        // never because a program does.
+        // One that was open when Squurl ended is opened once more when the person asks for it (and
+        // again on another macOS), and never because a program does.
         if pages.mayTryAgain, call.caller.kind == .app,
             let again = try await call.store.tryPDFAgain(params.id)
         {
