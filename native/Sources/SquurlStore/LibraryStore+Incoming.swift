@@ -172,8 +172,17 @@ extension LibraryStore {
 
     // MARK: After an end in the middle
 
+    /// The notes that are there. A line this cannot read is no note: it must not keep the library
+    /// from opening.
     static func incomingNotes(_ db: Database) throws -> [IncomingNote] {
-        try Row.fetchAll(db, sql: "SELECT path, sha256, byte_size, boot FROM incoming").map {
+        try Row.fetchAll(
+            db,
+            sql: """
+                SELECT path, sha256, byte_size, boot FROM incoming
+                WHERE typeof(path) = 'text' AND typeof(sha256) = 'text'
+                    AND typeof(byte_size) = 'integer' AND typeof(boot) = 'text'
+                """
+        ).map {
             IncomingNote(
                 path: $0["path"], sha256: $0["sha256"], byteSize: $0["byte_size"],
                 boot: $0["boot"])

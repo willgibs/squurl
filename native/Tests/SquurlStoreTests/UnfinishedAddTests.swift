@@ -401,6 +401,20 @@ import Testing
         try await opened.close()
     }
 
+    /// A damaged line of the table is no note, and does not keep the library from opening.
+    @Test func aNoteThatCannotBeReadIsNone() async throws {
+        let dir = try TempDir()
+        let store = try makeStore(dir)
+        try await store.pool.write { db in
+            try db.execute(
+                sql: "INSERT INTO incoming VALUES (x'00ff', 'a', 1, 'b'), ('p', 'a', 'many', 'b')")
+        }
+        try await store.close()
+        let opened = try LibraryStore.open(at: dir.libraryURL, options: TestClock().options)
+        #expect(await opened.removeUnfinishedAdds() == 0)
+        try await opened.close()
+    }
+
     /// An add that fails, or finds what it brought already there, leaves no file and no note.
     @Test func anAddThatEndsByItselfLeavesNothing() async throws {
         let dir = try TempDir()
