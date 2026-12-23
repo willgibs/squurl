@@ -2,8 +2,9 @@ import { expect, type Page, test } from "@playwright/test";
 import { openStory } from "../helpers/story.ts";
 
 // A collection's mark in the sidebar is one picture from it: the cover while it can be shown there,
-// else the newest. Which one, and what it asks of the core, is collectionPictures.test.ts; here is
-// what needs a window: marks load as they come into sight, and what one shows without a picture.
+// else one that is recognized at its size. Which one, and what it asks of the core, is
+// collectionPictures.test.ts; here is what needs a window: marks load as they come into sight, what
+// one shows without a picture, and that it is the same after a launch.
 
 type Answer = {
   collections?: { id: string; name: string }[];
@@ -31,6 +32,8 @@ const mark = (page: Page, name: string) =>
 
 const css = (color: number) => `rgb(${color >> 16}, ${(color >> 8) & 255}, ${color & 255})`;
 
+const literal = (text: string) => text.replaceAll(/[()]/g, "\\$&");
+
 const make = async (page: Page, name: string, itemIds: string[]) => {
   const id = (await call(page, "collections.create", { name })).collection?.id as string;
   if (itemIds.length > 0) await call(page, "collections.addItems", { id, itemIds });
@@ -43,27 +46,38 @@ const pictures = async (page: Page) =>
     r[3] === null ? [] : [{ id: r[0], color: css(r[3]) }],
   );
 
-test("a mark follows its cover, then the newest picture; with none it is a plain tile or lines of text", async ({
+test("a mark follows its cover, then a picture in it; with none it is an outline icon or lines of text", async ({
   page,
 }) => {
   await openStory(page, "app-rail-foot--none");
-  const [newest, older] = await pictures(page);
-  if (!newest || !older) throw new Error("no pictures");
-  const id = await make(page, "Zinc", [newest.id, older.id]);
+  const two = (await pictures(page)).slice(0, 2);
+  const id = await make(
+    page,
+    "Zinc",
+    two.map((x) => x.id),
+  );
   const zinc = mark(page, "Zinc");
   await zinc.scrollIntoViewIfNeeded();
-  await expect(zinc).toHaveCSS("background-color", newest.color);
-  await call(page, "collections.update", { id, coverItemId: older.id });
-  await expect(zinc).toHaveCSS("background-color", older.color);
+  await expect(zinc).toHaveCSS(
+    "background-color",
+    new RegExp(two.map((x) => literal(x.color)).join("|")),
+  );
+  const color = await zinc.evaluate((e) => getComputedStyle(e).backgroundColor);
+  const stands = two.find((x) => x.color === color);
+  const cover = two.find((x) => x.color !== color);
+  if (!stands || !cover) throw new Error("no two pictures of different colors");
+  await call(page, "collections.update", { id, coverItemId: cover.id });
+  await expect(zinc).toHaveCSS("background-color", cover.color);
   // A cover in the Trash or hidden stands for nothing.
-  await call(page, "items.trash", { ids: [older.id] });
-  await expect(zinc).toHaveCSS("background-color", newest.color);
-  await call(page, "items.hide", { ids: [newest.id] });
-  await expect(zinc).not.toHaveCSS("background-color", newest.color);
+  await call(page, "items.trash", { ids: [cover.id] });
+  await expect(zinc).toHaveCSS("background-color", stands.color);
+  await call(page, "items.hide", { ids: [stands.id] });
+  await expect(zinc).not.toHaveCSS("background-color", stands.color);
 
   await make(page, "Yarrow", []);
   await expect(mark(page, "Yarrow")).toBeAttached();
-  await expect(mark(page, "Yarrow").locator("img, svg")).toHaveCount(0);
+  await expect(mark(page, "Yarrow").locator("img")).toHaveCount(0);
+  await expect(mark(page, "Yarrow").locator("svg.lucide-layers")).toHaveCount(1);
   const note = (await call(page, "items.add", { inputs: [{ kind: "note", text: "Warmer red" }] }))
     .outcomes?.[0]?.id as string;
   await make(page, "Xylem", [note]);
@@ -87,4 +101,35 @@ test("a mark far down the list waits until it is near", async ({ page }) => {
   expect(await colored("Shelf 39")).toBe(false);
   await last.scrollIntoViewIfNeeded();
   await expect.poll(() => colored("Shelf 39")).toBe(true);
+});
+
+test("a mark is the same after a launch, whatever was put in since", async ({ page }) => {
+  await openStory(page, "app-boards--library");
+  const add = (from: number, to: number, id?: string) =>
+    page.evaluate(
+      async ([start, end, into]) => {
+        const client = window.__boards?.client;
+        if (!client) throw new Error("no story library");
+        const { rows } = await client.call("items.query", { limit: 60 });
+        const itemIds = rows.slice(start, end).map(([item]) => item);
+        const at =
+          into ?? (await client.call("collections.create", { name: "Zinc" })).collection.id;
+        await client.call("collections.addItems", { id: at as never, itemIds });
+        return at as string;
+      },
+      [from, to, id] as const,
+    );
+  const src = () => mark(page, "Zinc").locator("img").getAttribute("src");
+  const id = await add(0, 5);
+  await mark(page, "Zinc").scrollIntoViewIfNeeded();
+  await expect.poll(src).toBeTruthy();
+  await page.waitForFunction(() => !document.querySelector("[data-settling]"));
+  const learned = await src();
+  // All of them older, as when the Inbox is sorted from the newest on.
+  await add(5, 60, id);
+  await expect(page.locator(".sq-shell-rail-list .sq-rail-row", { hasText: "Zinc" })).toBeVisible();
+  await page.evaluate(() => window.__boards?.again());
+  await mark(page, "Zinc").scrollIntoViewIfNeeded();
+  await page.waitForFunction(() => !document.querySelector("[data-settling]"));
+  expect(await src()).toBe(learned);
 });

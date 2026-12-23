@@ -296,6 +296,19 @@
     stroke: var(--sq-text-secondary);
     stroke-linecap: round;
   }
+  /* Nothing in it: an icon like the others of its list, with nothing round it. */
+  .sq-picture-mark[data-empty] {
+    display: grid;
+    place-items: center;
+    border-radius: 0;
+    background: none;
+  }
+  .sq-picture-mark[data-empty]::after {
+    content: none;
+  }
+  .sq-picture-mark[data-empty] > svg {
+    stroke: currentColor;
+  }
 
   /* §6 and §8 Colour swatches. */
   .sq-swatch {

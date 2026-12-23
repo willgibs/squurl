@@ -2,11 +2,18 @@ import type { Collection, CollectionID, Item, ItemID, ItemKind } from "@squurl/a
 import { type CoreClient, createCoreClient, inProcessTransport } from "@squurl/core-client";
 import { MockLibrary } from "@squurl/core-mock";
 import { describe, expect, it, vi } from "vitest";
-import { type Clock, CollectionPictures, LibraryStore, PICTURES_GAP_MS } from "./index.ts";
+import {
+  type Clock,
+  CollectionPictures,
+  LibraryStore,
+  PICKS_MOST,
+  PICTURES_GAP_MS,
+  type Picks,
+} from "./index.ts";
 
 const POSTERS = "col_posters" as CollectionID;
 const collection = (id: CollectionID, over: Partial<Collection> = {}) =>
-  ({ id, name: id, position: 1, itemCount: 0, rev: 1, ...over }) as Collection;
+  ({ id, name: id, position: 1, itemCount: 1, rev: 1, ...over }) as Collection;
 
 let n = 0;
 /** An item of the fake library, newer than the ones made before it. */
@@ -25,6 +32,11 @@ function item(over: Partial<Item> = {}): Item {
     ...over,
   } as unknown as Item;
 }
+/** Pictures by what is in them: clear color, none, old paper, a white page. */
+const vivid = (over: Partial<Item> = {}) => item({ color: 0xc02a2a, ...over });
+const gray = (over: Partial<Item> = {}) => item({ color: 0x8a8a88, ...over });
+const paper = (over: Partial<Item> = {}) => item({ color: 0xe3cba5, ...over });
+const white = (over: Partial<Item> = {}) => item({ color: 0xffffff, ...over });
 const link = () => item({ kind: "url", mime: undefined, color: undefined, width: 0, height: 0 });
 /** Saved, its thumbnail not made yet. */
 const waiting = (over: Partial<Item> = {}) => item({ color: undefined, ...over });
@@ -42,14 +54,15 @@ function fakeCore(items: Item[]) {
         const { ids } = params as { ids: ItemID[] };
         return { items: items.filter((x) => ids.includes(x.id)), missing: [] };
       }
-      const { filter, limit } = params as {
+      const { filter, limit, sort } = params as {
         filter: { collectionIds: CollectionID[]; kinds: ItemKind[] };
         limit: number;
+        sort: "newest" | "oldest";
       };
       const rows = items
         .filter((x) => !x.trashedAt && !x.hiddenAt && filter.kinds.includes(x.kind))
         .filter((x) => filter.collectionIds.every((id) => x.collectionIds.includes(id)))
-        .sort((a, b) => (a.id < b.id ? 1 : -1));
+        .sort((a, b) => (a.id < b.id === (sort === "oldest") ? -1 : 1));
       return {
         total: rows.length,
         cursor: null,
@@ -82,7 +95,7 @@ function manualClock() {
 const settle = () => new Promise((r) => setTimeout(r, 0));
 
 /** The picture shown for one collection of `items`. */
-async function shown(items: Item[], over: Partial<Collection> = {}) {
+async function shown(items: Item[], over: Partial<Collection> = { itemCount: items.length }) {
   const core = fakeCore(items);
   const p = new CollectionPictures(core.client);
   p.follow([collection(POSTERS, over)]);
@@ -91,15 +104,138 @@ async function shown(items: Item[], over: Partial<Collection> = {}) {
   return { picture: p.get(POSTERS), core };
 }
 
+/** A collection of `items` with its mark in sight; `again` reads it after a change to them. */
+async function started(items: Item[], kept: Picks = []) {
+  const { clock, pass } = manualClock();
+  const core = fakeCore(items);
+  const pictures = new CollectionPictures(core.client, undefined, clock);
+  const save = vi.fn<(picks: Picks) => void>();
+  pictures.remember(kept, save);
+  const list = () => [collection(POSTERS, { itemCount: core.items.length })];
+  pictures.follow(list());
+  pictures.want(POSTERS);
+  await settle();
+  const again = async () => {
+    pass(PICTURES_GAP_MS);
+    pictures.follow(list());
+    await settle();
+    return pictures.get(POSTERS);
+  };
+  return { pictures, core, save, again, pass };
+}
+
+describe("a mark a person has learned", () => {
+  const read = { analysis: "done" } as const;
+  const few = () => [paper(read), gray(read), gray(read), gray(read)];
+
+  it("follows what comes while there are few, then stays", async () => {
+    const { core, again, save } = await started(few());
+    const better = vivid(read);
+    core.items.push(better);
+    expect(await again()).toBe(better);
+    expect(save).toHaveBeenLastCalledWith([[POSTERS, better.id]]);
+    // Older than it, as when the Inbox is sorted from the newest on, and more colorful.
+    core.items.push({ ...vivid({ ...read, color: 0xff0000 }), id: "itm_0000" as ItemID });
+    const asked = core.queries();
+    expect(await again()).toBe(better);
+    expect(core.queries()).toBe(asked);
+    expect(save).toHaveBeenCalledTimes(1);
+  });
+
+  it("changes when its picture leaves", async () => {
+    const [first, next] = [vivid(read), vivid(read)];
+    const { core, again, save } = await started([first, next, ...few()]);
+    core.items[0] = { ...first, collectionIds: [] };
+    expect(await again()).toBe(next);
+    core.items[1] = { ...next, hiddenAt: "2026-12-21T12:00:00.000Z" };
+    expect(await again()).toBe(core.items[2]);
+    expect(save.mock.lastCall).toEqual([[[POSTERS, core.items[2]?.id]]]);
+  });
+
+  it("is the same after a launch, also when the picks come after the first reading", async () => {
+    const items = [vivid(read), ...few()];
+    const kept: Picks = [[POSTERS, items[2]?.id as ItemID]];
+    const early = await started(items, kept);
+    expect(early.pictures.get(POSTERS)).toBe(items[2]);
+    expect(early.core.queries()).toBe(0);
+    const late = await started(items);
+    expect(late.pictures.get(POSTERS)).toBe(items[0]);
+    late.pictures.remember(kept, late.save);
+    await settle();
+    expect(late.pictures.get(POSTERS)).toBe(items[2]);
+  });
+
+  it("waits to stay until every picture before it was read", async () => {
+    const { core, again, save } = await started([gray({ analysis: "pending" }), ...few()]);
+    expect(save).not.toHaveBeenCalled();
+    const [first] = core.items;
+    const red = [{ color: 0xc02a2a, share: 400 }];
+    core.items[0] = { ...(first as Item), ...read, palette: red };
+    expect(await again()).toBe(core.items[0]);
+    expect(save).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps no more than a preference holds", async () => {
+    const many = Array.from({ length: PICKS_MOST + 40 }, (_, i) =>
+      collection(`col_${i}` as CollectionID, { itemCount: 5 }),
+    );
+    const core = fakeCore(many.map((c) => vivid({ ...read, collectionIds: [c.id] })));
+    const p = new CollectionPictures(core.client);
+    const save = vi.fn<(picks: Picks) => void>();
+    p.remember([], save);
+    p.follow(many);
+    for (const c of many) p.want(c.id);
+    await settle();
+    expect(save.mock.lastCall?.[0]).toHaveLength(PICKS_MOST);
+    const id = "itm_01JD7Z0000000000000000000A";
+    expect(PICKS_MOST * JSON.stringify([[id, id]]).length).toBeLessThan(16_384);
+  });
+});
+
 describe("which picture stands for a collection", () => {
-  it("is the newest one in it", async () => {
-    const [, newest] = [item(), item()];
-    expect((await shown([item({ collectionIds: [] }), newest as Item])).picture).toBe(newest);
+  it("is the first with clear color, whatever is newer or more colorful", async () => {
+    const first = vivid();
+    const items = [white(), gray(), first, vivid({ color: 0xff0000 }), white()];
+    expect((await shown(items)).picture).toBe(first);
+    // One of another collection stands for nothing here.
+    expect((await shown([vivid({ collectionIds: [] }), first])).picture).toBe(first);
+  });
+
+  it("is the one with the most color where none has much", async () => {
+    // A green bowl on gray: its main color says nothing of it.
+    const bowl = gray({
+      palette: [
+        { color: 0x8a8a88, share: 800 },
+        { color: 0x2f8f6b, share: 120 },
+      ],
+    });
+    expect((await shown([white(), paper(), bowl, gray()])).picture).toBe(bowl);
+    const tan = paper();
+    expect((await shown([white(), gray(), tan])).picture).toBe(tan);
+  });
+
+  it("is a page only where no picture has any color", async () => {
+    const page = (color: number) => vivid({ kind: "url", mime: undefined, color });
+    const print = paper();
+    expect((await shown([page(0xc02a2a), print, vivid()])).picture).not.toMatchObject({
+      kind: "url",
+    });
+    const colored = page(0xc02a2a);
+    expect((await shown([white(), colored])).picture).toBe(colored);
+    const photograph = gray();
+    expect((await shown([page(0xffffff), photograph])).picture).toBe(photograph);
   });
 
   it("is the cover the person chose, however old", async () => {
     const cover = item();
     expect((await shown([cover, item()], { coverItemId: cover.id })).picture).toBe(cover);
+    // Also over the picture it stayed with before.
+    const { pictures, core, pass } = await started([vivid(), gray(), gray(), gray(), gray()]);
+    const own = core.items[1] as Item;
+    pass(PICTURES_GAP_MS);
+    pictures.follow([collection(POSTERS, { itemCount: 5, coverItemId: own.id })]);
+    await settle();
+    expect(pictures.get(POSTERS)).toBe(own);
   });
 
   it("passes over a cover that is hidden, in the Trash, or no longer in the collection", async () => {
@@ -120,11 +256,11 @@ describe("which picture stands for a collection", () => {
     expect((await shown([waiting()], { itemCount: 1 })).picture).toBe("words");
   });
 
-  it("finds a picture under any number of links, in at most two queries", async () => {
+  it("finds a picture under any number of links, in one query", async () => {
     const picture = item();
     const { picture: found, core } = await shown([picture, ...Array.from({ length: 30 }, link)]);
     expect(found).toBe(picture);
-    expect(core.queries()).toBe(2);
+    expect(core.queries()).toBe(1);
   });
 
   it("takes a PDF's page and a drawing, which has no thumbnail and no color", async () => {
@@ -180,7 +316,7 @@ describe("what it costs", () => {
     pass(PICTURES_GAP_MS);
     await settle();
     expect(core.queries()).toBe(2);
-    expect(p.get(POSTERS)).toBe(core.items.at(-1));
+    expect(p.get(POSTERS)).toBe(core.items[0]);
   });
 
   it("says when a picture is current: not while it is read, nor while a change waits", async () => {
@@ -252,11 +388,12 @@ describe("what it costs", () => {
     await settle();
     expect(core.queries()).toBe(2);
     expect(p.get(POSTERS)).toBe(core.items[0]);
+    core.items.shift();
     core.fail(false);
     pass(PICTURES_GAP_MS);
     p.follow([collection(POSTERS)]);
     await settle();
-    expect(p.get(POSTERS)).toBe(core.items[1]);
+    expect(p.get(POSTERS)).toBe(core.items[0]);
   });
 });
 

@@ -1,9 +1,9 @@
 import { BOARD_NODES_MAX } from "@squurl/api/limits";
-import type { Board, BoardID, BoardNode, ItemID, NodeID } from "@squurl/api/types";
+import type { Board, BoardID, BoardItem, BoardNode, ItemID, NodeID } from "@squurl/api/types";
 import { BoardDoc } from "@squurl/canvas";
 import { describe, expect, it } from "vitest";
 import { BOARD_THINGS_MOST } from "../shell/messages.ts";
-import { markShapes } from "./BoardMark.tsx";
+import { markThings } from "./BoardMark.tsx";
 import { sortedBoards } from "./BoardsView.tsx";
 import { faceOf } from "./bar.ts";
 import { chosenOn, tidyGroups } from "./chosen.ts";
@@ -138,32 +138,63 @@ describe("where the person was looking", () => {
 });
 
 describe("a board's mark", () => {
-  const half = (at: number, side: number) =>
-    Math.min(18, at + side) - Math.max(0, at) >= side / 2 - 0.01;
-  it("shows a small board whole, in the middle", () => {
-    const [one] = markShapes([node("a", 5000, -300, 400)]);
-    expect(one).toMatchObject({ x: 2, y: 2 });
-    expect(markShapes([])).toEqual([]);
+  const RED = 0xc02a2a;
+  const picture = (color: number, over: Partial<BoardItem> = {}) => ({
+    kind: "image",
+    width: 400,
+    height: 300,
+    color,
+    ...over,
   });
-  it("shows the first corner of a large one, with no sliver at its edges", () => {
-    for (const side of [90, 100, 137, 160]) {
-      const many = Array.from({ length: 60 }, (_, i) =>
-        node(`${i}`, (i % 10) * 170, Math.floor(i / 10) * 170, side),
-      );
-      const shapes = markShapes(many);
-      expect(shapes.length).toBeGreaterThan(1);
-      expect(shapes.length).toBeLessThanOrEqual(9);
-      expect(shapes[0]?.node.id).toBe("nod_0");
-      for (const s of shapes) expect(half(s.x, s.w) && half(s.y, s.h)).toBe(true);
-    }
+  /** What the mark shows of things given as side, item (none: the thing is a color). */
+  const shown = (things: Record<string, [side: number, item?: object]>) => {
+    const nodes = Object.entries(things).map(([id, [side, item]]) =>
+      item
+        ? node(id, 0, 0, side)
+        : ({ ...node(id, 0, 0, side), item: undefined, color: { color: "#336699" } } as BoardNode),
+    );
+    const items = Object.entries(things).flatMap(([id, [, item]]) =>
+      item ? [[`itm_${id}`, { id: `itm_${id}`, ...item }] as const] : [],
+    );
+    return markThings(nodes, new Map(items) as never).map((n) => n.id.slice(4));
+  };
+
+  it("is the largest picture and the next two beside it", () => {
+    const all = { a: [100, picture(RED)], b: [300, picture(RED)], c: [200, picture(RED)] } as const;
+    expect(shown({ ...all, d: [250, picture(RED)] } as never)).toEqual(["b", "d", "c"]);
+    expect(shown({})).toEqual([]);
   });
-  it("shows things whose frame the cover left out as it shows any other", () => {
-    const loose = [node("a", 0, 0, 100), node("b", 120, 0, 100), node("c", 0, 120, 100)];
-    const held = loose.map((n) => ({ ...n, frameId: "nod_gone" as NodeID }));
-    const places = (nodes: BoardNode[]) =>
-      markShapes(nodes).map(({ node: n, ...at }) => ({ id: n.id, ...at }));
-    expect(places(held)).toEqual(places(loose));
-    expect(places(held)).toHaveLength(3);
+
+  it("is the largest alone where fewer than two would be recognized beside it", () => {
+    const big = [300, picture(RED)] as [number, object];
+    const next = [280, picture(0x336699)] as [number, object];
+    const beside = {
+      "nearly white": [290, picture(0xf4efe4)],
+      "nearly black": [290, picture(0x1a1a1b)],
+      "a page": [290, picture(RED, { kind: "url" })],
+      "in the Trash": [290, picture(RED, { trashedAt: "2026-11-01T09:00:00.000Z" as never })],
+      "a note": [290, picture(RED, { kind: "note", width: 0, height: 0 })],
+      "much smaller": [60, picture(RED)],
+    } as Record<string, [number, object]>;
+    for (const [what, thing] of Object.entries(beside))
+      expect(shown({ a: big, b: next, c: thing }), what).toEqual(["a"]);
+  });
+
+  it("shows one picture once, however often it is on the board", () => {
+    const nodes = ["a", "b", "c"].map((id) => node(id, 0, 0, 100, "itm_same"));
+    const items = new Map([["itm_same", { id: "itm_same", ...picture(RED) }]]);
+    expect(markThings(nodes, items as never)).toHaveLength(1);
+  });
+
+  it("is the one with the most color of pages and of pale or black pictures, else its colors", () => {
+    expect(
+      shown({
+        a: [300, picture(0xffffff, { kind: "url" })],
+        b: [100, picture(0x7f746a, { kind: "url" })],
+        c: [200, picture(0x101010)],
+      }),
+    ).toEqual(["b"]);
+    expect(shown({ a: [40], b: [60], c: [50] })).toEqual(["b", "c", "a"]);
   });
 });
 

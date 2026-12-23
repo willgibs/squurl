@@ -133,13 +133,21 @@
 
 /* A board's mark, 18 px: a corner of it on the ground of a cover. */
 .sq-board-mark {
+  display: grid;
+  grid-template: 100% / 100%;
   background: var(--sq-surface-raised);
 }
+.sq-board-mark:has(> :nth-child(3)) {
+  grid-template: 1fr 1fr / 11fr 6fr;
+  gap: 1px;
+}
 .sq-board-mark > * {
-  position: absolute;
-  border-radius: 1.5px;
+  min-width: 0;
+  min-height: 0;
   background: var(--sq-fill-control);
-  object-fit: cover;
+}
+.sq-board-mark > :first-child {
+  grid-row: 1 / -1;
 }
 .sq-menu-item > .sq-board-mark {
   margin: 0 -1px;

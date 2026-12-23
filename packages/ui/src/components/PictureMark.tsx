@@ -1,4 +1,4 @@
-import type { ReactElement, Ref } from "react";
+import type { ReactElement, ReactNode, Ref } from "react";
 import { cx } from "./util.tsx";
 
 export interface PictureMarkProps {
@@ -7,6 +7,8 @@ export interface PictureMarkProps {
   color?: string | undefined;
   /** No picture, but words: a few lines of text stand for them. Nothing at all is a plain tile. */
   words?: boolean;
+  /** Nothing in it: the outline icon of what it is, without a tile. */
+  icon?: ReactNode;
   className?: string | undefined;
   ref?: Ref<HTMLSpanElement>;
 }
@@ -16,6 +18,7 @@ export function PictureMark({
   src,
   color,
   words = false,
+  icon,
   className,
   ref,
 }: PictureMarkProps): ReactElement {
@@ -24,9 +27,12 @@ export function PictureMark({
       ref={ref}
       className={cx("sq-picture-mark", className)}
       style={color ? { backgroundColor: color } : undefined}
+      data-empty={icon ? "" : undefined}
       aria-hidden="true"
     >
-      {src ? (
+      {icon ? (
+        icon
+      ) : src ? (
         <img
           src={src}
           alt=""

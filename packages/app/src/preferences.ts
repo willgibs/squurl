@@ -6,6 +6,8 @@ import { type ItemID, ItemKindValues, type ItemSort, type RGB24 } from "@squurl/
 import {
   DATE_RANGES,
   isDay,
+  PICKS_MOST,
+  type Picks,
   RECENT_COLORS_MAX,
   RECENT_MAX,
   type RediscoverKept,
@@ -149,6 +151,16 @@ const seenCounts: Check<Record<string, number> | null> = (v) => {
 const itemIds: Check<ItemID[]> = (v) =>
   Array.isArray(v) && v.every((i) => id(i) !== undefined) ? (v as ItemID[]) : undefined;
 
+const picks: Check<Picks> = (v) =>
+  Array.isArray(v)
+    ? v
+        .filter(
+          (x): x is Picks[number] =>
+            Array.isArray(x) && x.length === 2 && x.every((i) => id(i) !== undefined),
+        )
+        .slice(-PICKS_MOST)
+    : undefined;
+
 const lookedAt: Check<readonly LookedAt[]> = (v) =>
   Array.isArray(v)
     ? v
@@ -189,6 +201,11 @@ export const PREFERENCES = {
   /** Where the person was looking on the boards opened last (boards/lookedAt.ts). */
   boardsLookedAt: entry<readonly LookedAt[]>("boards.lookedAt", lookedAt, []),
   collectionOrder: entry<CollectionSort>("collections.order", oneOf(COLLECTION_SORT_IDS), "custom"),
+  /**
+   * The picture that stands for each collection once it has a few items, so that its mark is the same
+   * after a launch: pairs of ids (`CollectionPictures`). Per library: `perLibrary`.
+   */
+  collectionMarks: entry<Picks>("collections.marks", picks, []),
   /** The line said once over a picture's text (round 12, board 2): true once it was closed. */
   imageTextSeen: entry<boolean>("notes.imageTextSeen", bool, false),
   /**
