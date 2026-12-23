@@ -1,7 +1,17 @@
 import { Tooltip as BaseTooltip } from "@base-ui/react/tooltip";
 import { timing } from "@squurl/tokens";
-import type { ComponentProps, ReactElement, ReactNode } from "react";
-import { KeyCombo } from "./Kbd.tsx";
+import {
+  type ComponentProps,
+  type FocusEvent,
+  type ReactElement,
+  type ReactNode,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
+import { usePart } from "../lazy.ts";
+import { popupPart, usePopups } from "../popupPart.tsx";
 
 /**
  * Wrap the app once. Without it every tooltip waits the full delay; inside it, moving from one
@@ -37,41 +47,62 @@ export interface TooltipProps {
 }
 
 /**
+ * Whether the pointer has rested on a control for `delay`, or the keyboard is on it, while there
+ * is no code yet to open its hint (popupPart.tsx). Once there is, Base UI's trigger sees the rest.
+ */
+function useEarlyHint(delay: number) {
+  const [asked, setAsked] = useState(false);
+  const resting = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(resting.current), []);
+  const leave = () => {
+    clearTimeout(resting.current);
+    setAsked(false);
+  };
+  const early = {
+    onMouseMove: () => {
+      if (popupPart.ready()) return;
+      clearTimeout(resting.current);
+      resting.current = setTimeout(() => setAsked(true), delay);
+    },
+    onFocus: (e: FocusEvent<HTMLElement>) => {
+      if (!popupPart.ready() && e.currentTarget.matches(":focus-visible")) setAsked(true);
+    },
+    onMouseLeave: leave,
+    onPointerDown: leave,
+    onBlur: leave,
+  };
+  return { asked, early };
+}
+
+/**
  * A short label for a control (recipes §14: the overlay surface at caption size). Shown on
  * hover and on keyboard focus, hidden with Escape. It describes; it never holds the only name of
  * a control, so icon buttons still carry their own `label`.
  */
 export function Tooltip({
   children,
-  content,
-  keys,
-  side = "bottom",
-  anchor,
   delay = timing.tooltipDelay,
-  open,
-  defaultOpen,
-  onOpenChange,
+  ...hint
 }: TooltipProps): ReactElement {
+  const popups = usePopups();
+  const [handle] = useState(() => BaseTooltip.createHandle<unknown>());
+  const id = useId();
+  const { asked, early } = useEarlyHint(delay);
+  usePart(popupPart, asked || (hint.open ?? hint.defaultOpen ?? false));
+  // A tooltip that comes when the code is here has nothing to keep.
+  const [first] = useState(popups === null);
   return (
-    <BaseTooltip.Root
-      {...(open === undefined ? {} : { open })}
-      {...(defaultOpen === undefined ? {} : { defaultOpen })}
-      {...(onOpenChange ? { onOpenChange: (next: boolean) => onOpenChange(next) } : {})}
-    >
-      <BaseTooltip.Trigger render={children} delay={delay} />
-      <BaseTooltip.Portal>
-        <BaseTooltip.Positioner
-          className="sq-layer-tooltip"
-          side={side}
-          sideOffset={8}
-          {...(anchor === undefined ? {} : { anchor })}
-        >
-          <BaseTooltip.Popup className="sq-glass sq-tooltip" data-material="overlay">
-            {content}
-            {keys ? <KeyCombo keys={keys} /> : null}
-          </BaseTooltip.Popup>
-        </BaseTooltip.Positioner>
-      </BaseTooltip.Portal>
-    </BaseTooltip.Root>
+    <>
+      <BaseTooltip.Trigger
+        handle={handle}
+        id={id}
+        render={children}
+        delay={delay}
+        {...(first ? early : {})}
+      />
+      {popups ? (
+        <popups.TooltipContent {...hint} handle={handle} asked={asked ? id : null} />
+      ) : null}
+    </>
   );
 }

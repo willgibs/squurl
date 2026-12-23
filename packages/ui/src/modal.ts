@@ -8,9 +8,12 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
+import { usePart } from "./lazy.ts";
+import { popupPart } from "./popupPart.tsx";
 
 /** How far down to look. Each level takes in the levels above it. */
 export type ModalLevel = "consent" | "panel" | "surface";
@@ -161,8 +164,43 @@ export function closeMenus(then: () => void): void {
   nextFrame(whenGone);
 }
 
+/** What Base UI says with a change, for one that is made before its Root is here. */
+function earlyChange<D>(reason: string, event: Event): D {
+  const nothing = () => {};
+  return {
+    reason,
+    event,
+    trigger: undefined,
+    cancel: nothing,
+    allowPropagation: nothing,
+    preventUnmountOnClose: nothing,
+    isCanceled: false,
+    isPropagationAllowed: false,
+  } as D;
+}
+
+/** A menu or a popover as its trigger and its content share it. */
+export interface PopupRoot<D = never, A = unknown> {
+  open: boolean;
+  onOpenChange: (open: boolean, details: D) => void;
+  actionsRef: RefObject<A | null>;
+  /**
+   * Base UI's Root is here. It stands with the content, whose code comes after the first screen
+   * (popupPart.tsx); until then the trigger's presses are `press`ed here, and `open` keeps them.
+   */
+  rooted: boolean;
+  setRooted: (here: boolean) => void;
+  /** Opens it, or takes that back. `key`: from the keyboard, so a menu opens on its first row. */
+  press: (trigger: HTMLElement, event: Event, key?: boolean) => void;
+  /** Whose press is kept. */
+  pressed: RefObject<{ trigger: HTMLElement; key: boolean } | null>;
+  /** It is wanted, and its code could not be fetched so far. */
+  late: boolean;
+  movedOn: MovedOn;
+}
+
 /**
- * For a menu's or a popover's root: follows whether it is open (controlled or not) and closes it
+ * For a menu or a popover: follows whether it is open (controlled or not) and closes it
  * through Base UI's own actions when a modal surface opens over it, so its `onOpenChange` hears
  * of it as of any other close. With `menu`, `closeMenus` closes it the same way. The caller's
  * `actionsRef`, if any, is the one passed on. `movedOn` is for what is in it (`PopupMovedOn`).
@@ -171,13 +209,12 @@ export function usePopupRoot<D, A extends { close: () => void }>(
   props: PopupRootProps<D>,
   actionsRef: RefObject<A | null> | undefined,
   menu = false,
-): {
-  root: { actionsRef: RefObject<A | null>; onOpenChange: (open: boolean, details: D) => void };
-  movedOn: MovedOn;
-} {
+): PopupRoot<D, A> {
   const own = useRef<A | null>(null);
   const actions = actionsRef ?? own;
   const [tracked, setTracked] = useState(props.defaultOpen ?? false);
+  const [rooted, setRooted] = useState(false);
+  const pressed = useRef<{ trigger: HTMLElement; key: boolean } | null>(null);
   const handler = useRef(props.onOpenChange);
   handler.current = props.onOpenChange;
   const onOpenChange = useCallback((next: boolean, details: D) => {
@@ -185,15 +222,54 @@ export function usePopupRoot<D, A extends { close: () => void }>(
     setTracked(next);
   }, []);
   const open = props.open ?? tracked;
-  useCloseOnModal(open, () => actions.current?.close());
+  const now = useRef({ open, rooted });
+  now.current = { open, rooted };
+  const press = useCallback(
+    (trigger: HTMLElement, event: Event, key = false) => {
+      const next = !now.current.open;
+      pressed.current = next ? { trigger, key } : null;
+      onOpenChange(next, earlyChange("trigger-press", event));
+    },
+    [onOpenChange],
+  );
+  const close = useCallback(() => {
+    if (now.current.rooted) actions.current?.close();
+    else onOpenChange(false, earlyChange("imperative-action", new Event("close")));
+  }, [actions, onOpenChange]);
+  useCloseOnModal(open, close);
   useEffect(() => {
     if (!menu || !open) return;
-    const close = () => actions.current?.close();
     openMenus.add(close);
     return () => {
       openMenus.delete(close);
     };
-  }, [menu, open, actions]);
+  }, [menu, open, close]);
+
+  // Asked for before its code is here: that is fetched at once. What would close it if it were
+  // open takes the asking back, so nothing opens over what a person has gone on to.
+  const waiting = open && !rooted;
+  usePart(popupPart, waiting);
+  useEffect(() => {
+    if (!waiting) return;
+    const leave = (reason: string, e: Event) => onOpenChange(false, earlyChange(reason, e));
+    const onPointerDown = (e: PointerEvent) => {
+      if (!pressed.current?.trigger.contains(e.target as Node)) leave("outside-press", e);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Tab") leave("focus-out", e);
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      e.stopPropagation();
+      leave("escape-key", e);
+    };
+    window.addEventListener("pointerdown", onPointerDown, true);
+    window.addEventListener("keydown", onKey, true);
+    return () => {
+      window.removeEventListener("pointerdown", onPointerDown, true);
+      window.removeEventListener("keydown", onKey, true);
+    };
+  }, [waiting, onOpenChange]);
+
   const seen = useRef<{ popups: Set<object>; modals: Set<Element> } | null>(null);
   useEffect(() => {
     if (!open) return;
@@ -213,7 +289,45 @@ export function usePopupRoot<D, A extends { close: () => void }>(
       upAt("surface", document).some((el) => !before.modals.has(el))
     );
   }, []);
-  return { root: { actionsRef: actions, onOpenChange }, movedOn };
+  return {
+    open,
+    onOpenChange,
+    actionsRef: actions,
+    rooted,
+    setRooted,
+    press,
+    pressed,
+    late: waiting && popupPart.failed(),
+    movedOn,
+  };
+}
+
+/**
+ * For whoever draws Base UI's Root, whether that is open. It is closed in its first commit, before
+ * anything is painted, so a menu that was asked for before its code came opens like any other. A
+ * press of the keyboard is given to the trigger again once that hears Base UI: a menu opens on its
+ * first row then, and at once.
+ */
+export function useRootOpen(root: Pick<PopupRoot, "open" | "setRooted" | "pressed">): boolean {
+  const { open, setRooted, pressed } = root;
+  const [step, setStep] = useState<"new" | "pressing" | "here">("new");
+  useLayoutEffect(() => {
+    setRooted(true);
+    return () => setRooted(false);
+  }, [setRooted]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: what is open as the Root comes in
+  useLayoutEffect(() => {
+    if (step === "here") return;
+    const was = open ? pressed.current : null;
+    if (step === "new" && was?.key) {
+      setStep("pressing");
+      return;
+    }
+    pressed.current = null;
+    if (step === "pressing") was?.trigger.click();
+    setStep("here");
+  }, [step]);
+  return step === "here" && open;
 }
 
 /**

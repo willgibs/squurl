@@ -1,90 +1,76 @@
+import { mergeProps } from "@base-ui/react/merge-props";
 import { Popover as BasePopover } from "@base-ui/react/popover";
-import type { ComponentProps, ReactElement, ReactNode } from "react";
 import {
-  type FinalFocus,
-  PopupMovedOn,
-  useFinalFocus,
-  usePopupLayerClass,
-  usePopupRoot,
-} from "../modal.ts";
-import { cx } from "./util.tsx";
+  type ComponentProps,
+  createContext,
+  type MouseEvent,
+  type ReactElement,
+  type ReactNode,
+  useContext,
+  useState,
+} from "react";
+import { PopupMovedOn, type PopupRoot, usePopupRoot } from "../modal.ts";
+import { PopupLate, type Popups, usePopups } from "../popupPart.tsx";
+
+type RootProps = ComponentProps<typeof BasePopover.Root>;
+
+/** What a popover's triggers and its content share: they stand apart (popupPart.tsx). */
+interface PopoverRoot
+  extends PopupRoot<BasePopover.Root.ChangeEventDetails, BasePopover.Root.Actions> {
+  handle: BasePopover.Handle<unknown>;
+  /** The rest of what the popover was given, for Base UI's Root. */
+  props: Omit<RootProps, "children" | "open" | "defaultOpen" | "onOpenChange" | "actionsRef">;
+}
+const PopoverContext = createContext<PopoverRoot | null>(null);
+export function usePopoverRoot(): PopoverRoot {
+  const popover = useContext(PopoverContext);
+  if (!popover) throw new Error("This stands in a <Popover>.");
+  return popover;
+}
 
 /**
  * Root: `open`, `defaultOpen`, `onOpenChange`. Escape and an outside press close it, and so does a
  * modal surface opening over it.
  */
 export function Popover({
+  children,
+  open,
+  defaultOpen,
+  onOpenChange,
   actionsRef,
   ...props
-}: ComponentProps<typeof BasePopover.Root>): ReactElement {
-  const { root, movedOn } = usePopupRoot(props, actionsRef);
+}: Omit<RootProps, "children" | "handle"> & { children?: ReactNode }): ReactElement {
+  const root = usePopupRoot({ open, defaultOpen, onOpenChange }, actionsRef);
+  const [handle] = useState(() => BasePopover.createHandle<unknown>());
   return (
-    <PopupMovedOn value={movedOn}>
-      <BasePopover.Root {...props} {...root} />
-    </PopupMovedOn>
+    <PopoverContext value={{ ...root, handle, props }}>
+      <PopupMovedOn value={root.movedOn}>{children}</PopupMovedOn>
+      {root.late ? <PopupLate /> : null}
+    </PopoverContext>
   );
-}
-/** Pass your button through `render`, e.g. `<PopoverTrigger render={<IconButton …/>} />`. */
-export function PopoverTrigger(props: ComponentProps<typeof BasePopover.Trigger>): ReactElement {
-  return <BasePopover.Trigger {...props} />;
-}
-type HowClosed = Parameters<
-  Extract<ComponentProps<typeof BasePopover.Popup>["finalFocus"], (...a: never[]) => unknown>
->[0];
-export interface PopoverContentProps {
-  children: ReactNode;
-  /** A section label at the top; it also names the popup. */
-  title?: string;
-  side?: "top" | "bottom" | "left" | "right";
-  align?: "start" | "center" | "end";
-  sideOffset?: number;
-  className?: string;
-  /** What to place the popover against instead of its trigger. */
-  anchor?: ComponentProps<typeof BasePopover.Positioner>["anchor"];
-  /** Where focus goes when the popover closes; by default its trigger. As a menu's. */
-  finalFocus?: FinalFocus<HowClosed> | undefined;
-  /** Marks for whoever looks for the popover in the page, on its popup. */
-  [mark: `data-${string}`]: string | undefined;
 }
 
-/**
- * A popover that holds text (recipes §8): the 97% overlay surface with the overlay blur, never
- * the 72% capsule tint. It grows from its trigger with the palette motion.
- */
-export function PopoverContent({
-  children,
-  title,
-  side = "bottom",
-  align = "start",
-  sideOffset = 8,
-  className,
-  anchor,
-  finalFocus,
-  ...marks
-}: PopoverContentProps): ReactElement {
-  const layer = usePopupLayerClass();
-  const focusAfter = useFinalFocus(finalFocus);
+/** Pass your button through `render`, e.g. `<PopoverTrigger render={<IconButton …/>} />`. */
+export function PopoverTrigger(props: ComponentProps<typeof BasePopover.Trigger>): ReactElement {
+  const { handle, rooted, open, press } = usePopoverRoot();
+  if (rooted) return <BasePopover.Trigger {...props} handle={handle} />;
+  // Base UI hears no click yet: it is kept.
+  const early = {
+    "data-popup-open": open ? "" : undefined,
+    onClick: (e: MouseEvent<HTMLElement>) => press(e.currentTarget, e.nativeEvent),
+  };
   return (
-    <BasePopover.Portal>
-      <BasePopover.Positioner
-        className={layer}
-        side={side}
-        align={align}
-        sideOffset={sideOffset}
-        {...(anchor ? { anchor } : {})}
-      >
-        <BasePopover.Popup
-          {...marks}
-          className={cx("sq-glass sq-popover", className)}
-          data-material="overlay"
-          finalFocus={focusAfter}
-        >
-          {title ? (
-            <BasePopover.Title className="sq-popover-title">{title}</BasePopover.Title>
-          ) : null}
-          {children}
-        </BasePopover.Popup>
-      </BasePopover.Positioner>
-    </BasePopover.Portal>
+    <BasePopover.Trigger
+      {...mergeProps<typeof BasePopover.Trigger>(early, props)}
+      handle={handle}
+    />
   );
+}
+
+/** What a popover opens is drawn by its part (PopoverContent.tsx), from the moment that is here. */
+export function PopoverContent(
+  props: ComponentProps<Popups["PopoverContent"]>,
+): ReactElement | null {
+  const popups = usePopups();
+  return popups ? <popups.PopoverContent {...props} /> : null;
 }

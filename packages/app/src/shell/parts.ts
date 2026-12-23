@@ -3,6 +3,7 @@
 // the start says when it wants its part (`usePart`): first-page.spec.ts fails on one that does not.
 // Only types come from these modules here: a value import would pull a part back into the first
 // chunk, which `apps/mac-ui/check-bundle.ts` holds to its budget.
+import { popupPart } from "@squurl/ui";
 import { lazyPart } from "../lazy.ts";
 
 export const palettePart = lazyPart(() => import("../palette/Palette.tsx").then((m) => m.Palette));
@@ -26,7 +27,9 @@ export const smallPart = lazyPart(() => import("./small.ts"));
 /** The Boards page, an open board, the pictures of boards, and the engine under them. */
 export const boardPart = lazyPart(() => import("../boards/part.ts"));
 
+/** All of them, what a person is likeliest to ask for first: the menus, popovers, hints and toasts. */
 export const SHELL_PARTS = [
+  popupPart,
   palettePart,
   settingsPart,
   pairingPromptPart,
