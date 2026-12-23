@@ -148,8 +148,8 @@ export function runOf(n: BoardNode, h: number): Box {
 }
 
 /** The most places looked at under one text. */
-const COLS = 20;
-const ROWS = 8;
+const COLS = 16;
+const ROWS = 6;
 
 /** The ink of words of a size, which run in `box`, on these things from front to back. */
 export function inkOn(box: Box, font: number, under: readonly Ground[], own: Ink): Inking {

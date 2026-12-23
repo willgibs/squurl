@@ -1087,7 +1087,9 @@ export class BoardView {
     if (m) root.setAttribute("aria-activedescendant", m.el.id);
     else root.removeAttribute("aria-activedescendant");
     root.toggleAttribute("data-empty", scene.doc.nodes.size === 0);
-    root.toggleAttribute("data-mounting", d.waiting || this.#far.loading);
+    const mounting = d.waiting || this.#far.loading;
+    root.toggleAttribute("data-mounting", mounting);
+    this.#layer.busy = mounting || this.#camera.moving || this.#gesture !== null;
     root.dataset.mounted = String(this.#layer.mounted.size);
     root.dataset.selected = String(this.#engine.selection.size);
     if (d.waiting || gliding || this.#hand.active) this.#wake();

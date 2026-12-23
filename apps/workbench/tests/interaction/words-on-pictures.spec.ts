@@ -86,6 +86,8 @@ test("it follows what is under words: moved away, another color, gone", async ({
   await reads(page, "on-blue", "light");
   await elsewhere(page, [{ op: "set", id: "light", set: { y: -1200 } }]);
   await reads(page, "on-light", "light");
+  await elsewhere(page, [{ op: "set", id: "light", set: { y: 0 } }]);
+  await reads(page, "on-light", "dark");
 });
 
 test("typed over an edge, words keep their caret and width, and one ink on each side", async ({

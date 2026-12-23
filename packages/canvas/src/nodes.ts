@@ -50,7 +50,7 @@ export interface Mounted {
   lifted: boolean;
   position: number;
   total: number;
-  /** The ink of words (`ink`), and what it was chosen from. */
+  /** The ink of words (`ink`), and what it was chosen from: null for what is not read yet. */
   ink: Inking | null;
   inkFrom: readonly unknown[];
 }
@@ -174,7 +174,7 @@ export class NodeLayer {
     this.#samples = new Samples(
       (item) => opts.small?.(item) ?? null,
       () => {
-        this.#inkAll = true;
+        for (const [id, m] of this.mounted) if (m.inkFrom.includes(null)) this.#uninked.add(id);
         opts.measured();
       },
     );
@@ -414,6 +414,11 @@ export class NodeLayer {
     this.#inkAll = true;
   }
 
+  /** What is under words is read once nothing else is to be done; until then its color has to do. */
+  set busy(on: boolean) {
+    this.#samples.waits = on;
+  }
+
   /** Asks the page how tall words are, where nothing waits to be told. */
   measure(): void {
     for (const [id, m] of this.mounted) if (m.node?.text) this.#tall.set(id, m.el.offsetHeight);
@@ -455,22 +460,29 @@ export class NodeLayer {
     // One whose file is missing is drawn so faint that the board shows.
     const faint = (g: BoardNode) => this.mounted.get(g.id)?.inner.hasAttribute("data-missing");
     const things = t.color ? [] : this.#grounds.under(n.id, box).filter((g) => !faint(g));
+    if (things.length === 0 && (m.ink ?? PLAIN) === PLAIN) {
+      m.ink = PLAIN;
+      return;
+    }
     const { doc } = this.#grounds;
     const under = things.flatMap((g) => groundsOf(g, doc, this.#samples.of));
-    const samples = things.map((g) => doc.itemOf(g)).map((i) => i && this.#samples.of(i));
+    const items = things.map((g) => doc.itemOf(g));
+    const samples = items.map((i) => i && this.#samples.of(i));
     this.#own ??= ownInk(this.world);
     // While words grow, they keep the ink they have for as long as it is about as good.
     const own = (typed && (m.ink?.ink ?? m.ink?.parts[0]?.ink)) || this.#own;
-    const from = [n, box.h, own, typed && m.inner.textContent, ...things, ...samples];
+    const from = [n, box.h, own, typed && m.inner.textContent, ...things, ...items, ...samples];
     if (m.ink && from.length === m.inkFrom.length && from.every((v, i) => v === m.inkFrom[i]))
       return;
+    // Not where a picture has only now been read: on a full board hundreds would fade at once.
+    const fades = m.ink !== null && !m.inkFrom.includes(null);
     m.inkFrom = from;
     const ink = inkOn(box, SIZES[t.size].font, under, own);
-    this.#paintInk(m, n, ink, box.x - n.x);
+    this.#paintInk(m, n, ink, box.x - n.x, fades);
   }
 
   /** `at` is where the words begin in their box. */
-  #paintInk(m: Mounted, n: BoardNode, ink: Inking, at: number): void {
+  #paintInk(m: Mounted, n: BoardNode, ink: Inking, at: number, fades: boolean): void {
     const t = n.text as NonNullable<BoardNode["text"]>;
     const { inner } = m;
     const whole = ink.parts.length === 0;
@@ -482,7 +494,7 @@ export class NodeLayer {
     }
     const s = inner.style;
     // From one ink to the other, a moment's fade; an ink that ends at an edge has none.
-    inner.toggleAttribute("data-settles", !first && whole && !m.ink?.parts.length);
+    inner.toggleAttribute("data-settles", fades && whole && !m.ink?.parts.length);
     m.ink = plain ? PLAIN : ink;
     inner.toggleAttribute("data-split", !whole);
     s.color = whole ? (t.color ?? inkColor(ink.ink, t.muted)) : "transparent";
