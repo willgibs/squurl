@@ -37,6 +37,7 @@ import { glideFrom, type Places, placesOn } from "./glide.ts";
 import { BESIDE_FROM } from "./inspectorPlace.ts";
 import type { Player } from "./player.ts";
 import type { Frame } from "./useStage.ts";
+import { movesWindow } from "./windowPress.ts";
 import {
   clampView,
   fitArea,
@@ -469,6 +470,23 @@ export function FocusStage(props: FocusStageProps): ReactElement {
   // A press that began on the page: a selection let go beside it clicks their shared parent.
   const pressedPage = useRef(false);
   const paged = props.page !== undefined;
+  const itemKey = props.itemKey;
+
+  // The top of the window moves it wherever neither the picture nor a page's words are.
+  useEffect(() => {
+    const el = surface.current;
+    if (!el) return;
+    return movesWindow(el, ({ clientX: x, clientY: y }) => {
+      const L = latest.current;
+      return !!L.props.page || !inside({ x, y }, viewRect(L.v, L.n));
+    });
+  }, []);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: each item has a scroller of its own.
+  useEffect(() => {
+    const el = pageScroll.current;
+    if (!el) return;
+    return movesWindow(el, ({ target }) => !(target as Element).closest(".sq-focus-page"));
+  }, [itemKey, paged]);
   useLayoutEffect(() => {
     const img = props.picture()?.image;
     img?.toggleAttribute("data-page", paged);

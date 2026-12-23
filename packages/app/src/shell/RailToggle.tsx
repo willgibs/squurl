@@ -32,7 +32,6 @@ export function RailToggle({
           type="button"
           className="sq-unbutton sq-glass sq-shell-rail-show"
           data-shape="capsule"
-          data-no-drag=""
           aria-label={label}
           aria-expanded={false}
           onClick={click}

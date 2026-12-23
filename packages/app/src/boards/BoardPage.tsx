@@ -26,6 +26,7 @@ import type { BoardPictureOut } from "../host.ts";
 import { BOARD_THINGS_MOST } from "../shell/messages.ts";
 import type { BoardIntake } from "../shell/useIntake.tsx";
 import type { Toast } from "../shell/useUndoLog.ts";
+import { movesWindow } from "../shell/windowPress.ts";
 import { type BoardAct, BoardControls } from "./BoardControls.tsx";
 import { type BesideLibrary, BoardLibrary, type BoardPanel } from "./BoardLibrary.tsx";
 import { BoardMenu, type MenuPoint } from "./BoardMenu.tsx";
@@ -232,7 +233,9 @@ export function BoardPage(p: BoardPageProps): ReactElement {
       if (!prefersReducedMotion()) backInGrid.current = leave();
     }
     if (!latest.current.open.naming) v.root.focus({ preventScroll: true });
+    const still = movesWindow(v.root, (at) => v.isBare(at));
     return () => {
+      still();
       latest.current.view.current = null;
       backInGrid.current();
       v.destroy();

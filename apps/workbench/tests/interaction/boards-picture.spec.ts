@@ -125,6 +125,53 @@ test("while it is made the panel says so and asks for nothing twice; what went w
   expect((await asked(page)).filter((a) => a.what === "copy" || a.what === "save")).toHaveLength(1);
 });
 
+test("dragged out over its own board, the picture is offered no place there", async ({ page }) => {
+  await open(page, "open-heap");
+  // A file from outside, as the window hears of it: the shell's drag comes in like any other.
+  const over = () =>
+    surface(page).evaluate((el) => {
+      const data = new DataTransfer();
+      data.items.add(new File(["x"], "Poster wall.png", { type: "image/png" }));
+      const at = { clientX: 300, clientY: 300, bubbles: true, cancelable: true };
+      for (const type of ["dragenter", "dragover"])
+        el.dispatchEvent(new DragEvent(type, { dataTransfer: data, ...at }));
+      return data.dropEffect;
+    });
+  const leave = () =>
+    surface(page).evaluate((el) =>
+      el.dispatchEvent(
+        new DragEvent("dragleave", { dataTransfer: new DataTransfer(), bubbles: true }),
+      ),
+    );
+  const places = surface(page).locator(".sq-node[data-kept], .sq-node--empty");
+  await page.evaluate(() => {
+    if (!window.__boards) return;
+    window.__boards.drawing = new Promise((done) => {
+      (window as unknown as { letGo(): void }).letGo = () => done(true);
+    });
+  });
+  const box = await picture(page).boundingBox();
+  if (!box) throw new Error("no picture");
+  await page.mouse.move(box.x + 40, box.y + 40);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 60, box.y + 52, { steps: 3 });
+  await expect.poll(async () => (await asked(page, "dragOut")).length).toBe(1);
+  await over();
+  // Guard: a place would come with the next frame; only its absence can be checked.
+  await page.waitForTimeout(150);
+  await expect(places).toHaveCount(0);
+  await leave();
+  await page.evaluate(() => (window as unknown as { letGo(): void }).letGo());
+  await page.mouse.up();
+  // Someone else's file has a place there as before.
+  await expect
+    .poll(async () => {
+      await over();
+      return places.count();
+    })
+    .toBe(1);
+});
+
 test("the picture is made ahead under the pointer, once for each board as it is", async ({
   page,
 }) => {

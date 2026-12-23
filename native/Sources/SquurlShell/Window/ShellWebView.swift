@@ -2,11 +2,10 @@ import AppKit
 import Quartz
 import WebKit
 
-/// WKWebView with page-reported window drag regions, the mouse events native drags start from,
+/// WKWebView whose page can hand a press to the window, the mouse events native drags start from,
 /// the Quick Look panel controller and the file-drag source.
 @MainActor
 public final class ShellWebView: WKWebView {
-    var dragRegions = DragRegions()
     private(set) var lastMouseDown: NSEvent?
     private(set) var lastMouseDragged: NSEvent?
 
@@ -40,22 +39,49 @@ public final class ShellWebView: WKWebView {
     public override func mouseDown(with event: NSEvent) {
         lastMouseDown = event
         lastMouseDragged = nil
-        guard dragRegions.isDraggable(at: pagePoint(event)) else {
-            super.mouseDown(with: event)
-            return
-        }
+        super.mouseDown(with: event)
+    }
+
+    /// A place no page reaches.
+    private static let beside = CGPoint(x: -10, y: -10)
+
+    /// Whether the mouse button is still down.
+    var buttonHeld: () -> Bool = { NSEvent.pressedMouseButtons & 1 == 1 }
+
+    /// The page has found that the press it was just given is on the bare top of the window
+    /// (BridgeScript.swift): it moves the window, and a double click does what a title bar's does.
+    /// The page answers a moment after the press; one it answers much later is not acted on.
+    func moveWindow() {
+        guard let window, let press = lastMouseDown,
+            ProcessInfo.processInfo.systemUptime - press.timestamp < 2
+        else { return }
         // Full screen has no window to move, and a zoom there would leave it.
-        if window?.styleMask.contains(.fullScreen) == true { return }
-        if event.clickCount == 2 {
+        if window.styleMask.contains(.fullScreen) { return }
+        if press.clickCount == 2 {
             let value = UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick")
             switch TitleBarDoubleClickAction(defaultsValue: value) {
-            case .zoom: window?.performZoom(nil)
-            case .minimize: window?.performMiniaturize(nil)
+            case .zoom: window.performZoom(nil)
+            case .minimize: window.performMiniaturize(nil)
             case .none: break
             }
-        } else {
-            window?.performDrag(with: event)
+        } else if buttonHeld() {
+            window.performDrag(with: press)
+            endPress()
         }
+    }
+
+    /// Tells the page that the button came up. While the system has the mouse, for a window or a
+    /// file being dragged, the page never hears of it, and would spend the next press on that. It
+    /// comes up beside the page, so that it is no click on what was pressed.
+    private func endPress() {
+        guard let press = lastMouseDown,
+            let up = NSEvent.mouseEvent(
+                with: .leftMouseUp, location: convert(viewPoint(fromPage: Self.beside), to: nil),
+                modifierFlags: press.modifierFlags, timestamp: press.timestamp,
+                windowNumber: press.windowNumber, context: nil, eventNumber: press.eventNumber,
+                clickCount: press.clickCount, pressure: 0)
+        else { return }
+        mouseUp(with: up)
     }
 
     public override func mouseDragged(with event: NSEvent) {
@@ -89,6 +115,14 @@ public final class ShellWebView: WKWebView {
 
     var dragEnded: ((NSDragOperation) -> Void)?
 
+    /// The files were let go, wherever that was.
+    func endedDrag(_ operation: NSDragOperation) {
+        endPress()
+        let done = dragEnded
+        dragEnded = nil
+        done?(operation)
+    }
+
     // MARK: File drop-in
 
     /// Called with the drag pasteboard of each drop on the window before WebKit hands the drop
@@ -119,8 +153,6 @@ extension ShellWebView: NSDraggingSource {
     public func draggingSession(
         _ session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation
     ) {
-        let done = dragEnded
-        dragEnded = nil
-        done?(operation)
+        endedDrag(operation)
     }
 }

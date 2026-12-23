@@ -26,8 +26,7 @@ private func nested(_ depth: Int, objects: Bool) -> String {
     @MainActor
     @Test(arguments: [100, 500, 5_000, 100_000], [false, true])
     func pagePayloadsNestedTooDeepAreBadRequests(depth: Int, objects: Bool) {
-        let payload = #"{"drag":[],"noDrag":[],"x":\#(nested(depth, objects: objects))}"#
-        #expect(throws: BridgeError.self) { try DragRegions.decode(payload) }
+        let payload = #"{"items":[],"x":\#(nested(depth, objects: objects))}"#
         #expect(throws: BridgeError.self) {
             try ShellPayload.decode([String: API.JSONValue].self, payload)
         }
@@ -35,8 +34,7 @@ private func nested(_ depth: Int, objects: Bool) -> String {
 
     @MainActor
     @Test func pagePayloadsAtTheLimitStillDecode() throws {
-        let payload = #"{"drag":[],"noDrag":[],"x":\#(nested(63, objects: false))}"#
-        _ = try DragRegions.decode(payload)
+        let payload = #"{"items":[],"x":\#(nested(63, objects: false))}"#
         #expect(try ShellPayload.decode([String: API.JSONValue].self, payload)["x"] != nil)
     }
 }

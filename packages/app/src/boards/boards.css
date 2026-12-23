@@ -179,7 +179,7 @@
   position: absolute;
   top: 0;
   left: 0;
-  width: 84px;
+  width: var(--sq-window-controls-end);
   height: calc(2 * var(--sq-toolbar-top) + var(--sq-control-lg));
 }
 .sq-shell:not([data-window-controls]) .sq-board-drag {

@@ -219,9 +219,8 @@ public final class ShellHost: NSObject {
     private func registerShellCommands() {
         bridge.register("shell.ping") { payload in payload }
         bridge.register("shell.info") { [weak self] _ in self?.info() ?? "null" }
-        bridge.register("shell.setDragRegions") { [weak self] payload in
-            let regions = try DragRegions.decode(payload)
-            self?.windowController?.webView.dragRegions = regions
+        bridge.register("shell.moveWindow") { [weak self] _ in
+            self?.windowController?.webView.moveWindow()
             return "null"
         }
         bridge.register("shell.setMenuItems") { try MainMenu.setMenuItems($0) }
@@ -359,7 +358,6 @@ extension ShellHost: WKNavigationDelegate, WKUIDelegate {
 
     public func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         navigationCount += 1
-        windowController?.webView.dragRegions = DragRegions()
         native?.pageDidReload()
         bridge.reset()
     }

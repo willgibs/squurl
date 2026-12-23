@@ -624,6 +624,14 @@ export function Shell({
     act,
     toast,
   });
+  // A picture of a board that is dragged out over that board is not offered a place on it.
+  const { carry } = dragOut;
+  const boardPicture = useMemo(() => {
+    const out = host.boardPicture;
+    return (
+      out && ({ ...out, dragOut: (...of) => carry(() => out.dragOut(...of)) } satisfies typeof out)
+    );
+  }, [host.boardPicture, carry]);
   const boardIntake = useRef<BoardIntake | null>(null);
   const intake = useIntake({
     real,
@@ -1201,7 +1209,7 @@ export function Shell({
             agents={(back) => (
               <BoardAgents agents={agents} onOpenAgentsPage={openAgentsPage} back={back} />
             )}
-            picture={host.boardPicture}
+            picture={boardPicture}
             toast={toast}
             lookAgain={(size) => (shownBoard ? lookAgain(lookedAt, shownBoard.id, size) : null)}
             onLeftAt={(v, size) =>

@@ -6,7 +6,9 @@
 .sq-shell {
   /* Where the first control after the window's own buttons starts (the Mac app): the hidden
      rail's toggle, and the focused view's counter under `data-window-controls`. */
-  --sq-window-controls-end: 84px;
+  --sq-window-controls-end: 92px;
+  /* Where what stands after the hidden rail's toggle starts: the toolbar, the Sort page's line. */
+  --sq-rail-toggle-end: calc(var(--sq-window-controls-end) + var(--sq-control-lg) + 12px);
 
   position: fixed;
   inset: 0;
@@ -42,8 +44,8 @@
   align-self: stretch;
 }
 /* Round 15, R15-1: the rail hidden by hand. The grid's first card at 16 (the selection bar and the
-   palette follow --sq-grid-left), the toolbar from 136, and the window buttons' place, then a
-   40 px glass toggle at 84, on the toolbar's line. The strip across the window's top left of the
+   palette follow --sq-grid-left), the toolbar after the toggle, and the window buttons' place, then the
+   40 px glass toggle, on the toolbar's line. The strip across the window's top left of the
    toolbar drags the window, as the rail's top row did. */
 .sq-shell[data-rail-hidden] {
   --sq-grid-left: 16px;
@@ -52,7 +54,7 @@
   position: absolute;
   top: 0;
   left: 0;
-  width: 136px;
+  width: var(--sq-rail-toggle-end);
   height: calc(2 * var(--sq-toolbar-top) + var(--sq-control-lg));
   z-index: 2;
 }
@@ -219,9 +221,9 @@
 .sq-shell-toolbar-wrap .sq-glass {
   pointer-events: auto;
 }
-/* The rail hidden by hand (R15-1): the toolbar from 136, after the toggle. */
+/* The rail hidden by hand (R15-1): the toolbar after the toggle. */
 .sq-shell[data-rail-hidden] .sq-shell-toolbar-wrap {
-  left: 136px;
+  left: var(--sq-rail-toggle-end);
 }
 /* The tag the library is narrowed to, as a token in the search field (recipes §6, §8, §14). A
    long name ends in an ellipsis and never pushes the text out of the capsule. */

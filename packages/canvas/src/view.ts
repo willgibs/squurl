@@ -1629,6 +1629,13 @@ export class BoardView {
     return n ? { n } : {};
   }
 
+  /** Whether a press there would be on the bare board, with nothing in hand to put down. */
+  isBare(e: { clientX: number; clientY: number; target: EventTarget | null }): boolean {
+    if (this.#tool !== "select" || this.#space.down) return false;
+    const { handle, n } = this.#under(this.#local(e), e.target as Element | null);
+    return !handle && !n;
+  }
+
   #onDouble = (e: MouseEvent): void => {
     if (this.#typing.id || this.#cropping) return;
     const at = this.#local(e);

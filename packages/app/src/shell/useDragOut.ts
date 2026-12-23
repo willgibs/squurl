@@ -27,6 +27,8 @@ export interface DragOut {
    * press in the page, one that comes back is no drop.
    */
   isOut(): boolean;
+  /** Takes out something of our own that is no card, such as a board's picture. */
+  carry<T>(drag: () => Promise<T>): Promise<T>;
 }
 
 /**
@@ -55,6 +57,12 @@ export function useDragOut(o: {
     };
     window.addEventListener("pointerdown", clear, { capture: true });
     return () => window.removeEventListener("pointerdown", clear, { capture: true });
+  }, []);
+  const carry = useCallback<DragOut["carry"]>((drag) => {
+    out.current = true;
+    return drag().finally(() => {
+      out.current = false;
+    });
   }, []);
   // The collections as they are when the drag passes over them, not as it started.
   const dropOn = useEvent((el: HTMLElement | null) =>
@@ -123,25 +131,22 @@ export function useDragOut(o: {
           }
           const records = known ?? recordsOf(order, readFailed);
           return () => {
-            out.current = true;
-            const clear = () => {
-              out.current = false;
-            };
-            records
-              .then((r) => dragOut({ ...dragOutSaves(order, (id) => r.get(id), info.id), grab }))
-              .then(clear, () => {
-                clear();
-                // The records could not be read and nothing left the window: say so, once.
-                const why = unread;
-                if (why && !saidUnread) toast(`Could not drag: ${errorText(why.error)}`);
-                if (why) saidUnread = true;
-              });
+            carry(() =>
+              records.then((r) =>
+                dragOut({ ...dragOutSaves(order, (id) => r.get(id), info.id), grab }),
+              ),
+            ).catch(() => {
+              // The records could not be read and nothing left the window: say so, once.
+              const why = unread;
+              if (why && !saidUnread) toast(`Could not drag: ${errorText(why.error)}`);
+              if (why) saidUnread = true;
+            });
           };
         },
       });
     },
-    [grid, dropOn, act, addToBoard, idsIn, dragOut, toast, recordsOf, isMissing],
+    [grid, dropOn, act, addToBoard, idsIn, dragOut, toast, recordsOf, isMissing, carry],
   );
   const isOut = useCallback(() => out.current, []);
-  return { onStart, stack, isOut };
+  return { onStart, stack, isOut, carry };
 }
