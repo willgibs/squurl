@@ -54,7 +54,7 @@ const png = (name: string): IngestFile => ({
 
 describe("adding into a collection", () => {
   it("sends the collection with each call, files the duplicates not in the Trash, and returns every activity", async () => {
-    const { client, calls } = fakeCore();
+    const { client, calls, batches } = fakeCore();
     const r = await addPaths(client, ["/a/new.png", "/a/dup.png", "/a/dup-trash.png"], {
       collectionId: COLLECTION,
     });
@@ -65,6 +65,8 @@ describe("adding into a collection", () => {
     });
     expect(r.filed).toBe(1);
     expect(r.activityIds).toEqual(["act_add1", "act_file2"]);
+    expect(batches.size).toBe(1);
+    expect(r.undo).toEqual({ kind: "batch", id: [...batches][0] });
   });
 
   it("does the same for files read in the page, in groups of 200, all in one batch", async () => {
