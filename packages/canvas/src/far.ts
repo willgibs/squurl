@@ -6,7 +6,15 @@
  */
 
 import { isPage, pageFoot } from "@squurl/api/page-card";
-import { ARROW_WIDTH, arrowOf, pieceLines, piecePath, SHADE, shadeOf } from "./arrow.ts";
+import {
+  ARROW_WIDTH,
+  arrowBounds,
+  arrowOf,
+  pieceLines,
+  piecePath,
+  SHADE,
+  shadeOf,
+} from "./arrow.ts";
 import { boxToScreen, intersects, type Size, type Viewport } from "./geometry.ts";
 import type { Ink, Stroke } from "./ink.ts";
 import type { BoardDoc, BoardItem, BoardNode, Box, NodeID } from "./model.ts";
@@ -173,11 +181,14 @@ export class FarLayer {
     for (const id of doc.paint) {
       const n = doc.nodes.get(id) as BoardNode;
       if (n.text) continue;
-      const b = boxToScreen(v, seen(n));
+      const at = seen(n);
       if (n.arrow) {
-        this.#arrow(g, n, v, seen(n), strokes(n), inks);
+        // Its bow may leave its box.
+        const bounds = arrowBounds(arrowOf(at, n.arrow));
+        if (intersects(boxToScreen(v, bounds), view)) this.#arrow(g, n, v, at, strokes(n), inks);
         continue;
       }
+      const b = boxToScreen(v, at);
       if (!intersects(b, view)) continue;
       const item = doc.itemOf(n);
       const key = this.#key(n, doc);

@@ -29,6 +29,11 @@ extension ShellSmoke {
                 light.width == 928 && light.height == 661 && shown
                     && near(ground, [246, 246, 245]),
                 "\(light.width) by \(light.height), stripes \(stripes), ground \(ground)")
+            // Down the dark stripe, in a picture that is light: the board's own ink is lost there.
+            let arrow = light.at(64 + 100, 64 + 130)
+            check(
+                "an arrow on a dark picture is light in the board’s picture",
+                arrow.count == 4 && arrow[0..<3].allSatisfy { $0 > 220 }, "\(arrow)")
             // Written out: on an optional, `.none` is no background asked for, which is light.
             let nothing = API.BoardBackground.none
             let bare = try await sample(
@@ -74,7 +79,8 @@ extension ShellSmoke {
         [0x1B, 0x3C, 0x6E], [0x40, 0x73, 0x96], [0xD7, 0xD3, 0xC0], [0xC8, 0x56, 0x2F],
     ]
 
-    /// An 800 by 533 picture in four stripes with words along its lower edge, and under it a frame of 300 by 200 with a word in it:
+    /// An 800 by 533 picture in four stripes with words along its lower edge and an arrow down its
+    /// first stripe, and under it a frame of 300 by 200 with a word in it:
     /// the frame is not below the picture's end, so the picture says how high the board is.
     private static func pictureBoard(_ app: Session) async throws -> (BoardID, NodeID, String) {
         let picture = NSBitmapImageRep(
@@ -120,6 +126,10 @@ extension ShellSmoke {
                     "text": "Blue, sea, cream.", "face": "sans", "size": "l", "bold": true,
                     "align": "left",
                 ],
+            ],
+            [
+                "x": 95, "y": 60, "w": 10, "h": 140, "z": 3,
+                "arrow": ["start": "top_left", "bend": 0],
             ],
         ]
         _ = try await ask(
