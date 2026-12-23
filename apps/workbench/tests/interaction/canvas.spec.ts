@@ -787,6 +787,40 @@ test.describe("What WebKit works out again whenever the board changes", () => {
     expect(bare).toBe("sq-board__ground");
   });
 
+  // A board opens out of its cover, from where all of it is a speck in the view. A ground as large as
+  // that view made WebKit draw a board of a hundred notes again and again while it was first panned
+  // (`just bench-boards notes-100`).
+  test("is as large as its things need, however far away the board was seen from", async ({
+    page,
+  }) => {
+    await openStory(page, MARKS);
+    const h = await hooks(page);
+    await h.evaluate((c) => c.view.setViewport({ x: 600, y: 350, zoom: 0.03 }));
+    await frame(page);
+    const { ground, things } = await h.evaluate((c) => {
+      const g = (document.querySelector(".sq-board__ground") as HTMLElement).style;
+      const [x = 0, y = 0] = [...g.transform.matchAll(/-?[\d.]+(?=px)/g)].map(Number);
+      const all = [...c.core.doc.nodes.values()];
+      const left = Math.min(...all.map((n) => n.x));
+      const top = Math.min(...all.map((n) => n.y));
+      return {
+        ground: { x, y, w: Number.parseFloat(g.width), h: Number.parseFloat(g.height) },
+        things: {
+          x: left,
+          y: top,
+          w: Math.max(...all.map((n) => n.x + n.w)) - left,
+          h: Math.max(...all.map((n) => n.y + n.h)) - top,
+        },
+      };
+    });
+    expect(ground.x).toBeLessThan(things.x);
+    expect(ground.y).toBeLessThan(things.y);
+    expect(ground.x + ground.w).toBeGreaterThan(things.x + things.w);
+    expect(ground.y + ground.h).toBeGreaterThan(things.y + things.h);
+    expect(ground.w).toBeLessThan(things.w * 1.2 + 1000);
+    expect(ground.h).toBeLessThan(things.h * 1.2 + 1000);
+  });
+
   test("leaves the pointer its shape over the bare board, the things and the handles", async ({
     page,
   }) => {
