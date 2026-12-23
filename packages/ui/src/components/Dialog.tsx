@@ -1,5 +1,5 @@
 import { Dialog as BaseDialog } from "@base-ui/react/dialog";
-import type { ComponentProps, ReactElement, ReactNode } from "react";
+import type { ComponentProps, MouseEvent, ReactElement, ReactNode } from "react";
 import { PopupLayer } from "../modal.ts";
 import { cx } from "./util.tsx";
 
@@ -47,6 +47,16 @@ export function Dialog(props: ComponentProps<typeof BaseDialog.Root>): ReactElem
 export function DialogClose(props: ComponentProps<typeof BaseDialog.Close>): ReactElement {
   return <BaseDialog.Close {...props} />;
 }
+
+/**
+ * The second click of a double click on what opened the dialog ("Delete Forever…" in a menu) can
+ * land on the button that does it: it answers nothing.
+ */
+const firstClickOnly = (e: MouseEvent) => {
+  if (e.detail <= 1) return;
+  e.preventDefault();
+  e.stopPropagation();
+};
 
 export interface DialogContentProps {
   title: string;
@@ -96,7 +106,11 @@ export function DialogContent({
               </BaseDialog.Description>
             ) : null}
             {children}
-            {actions ? <div className="sq-dialog-actions">{actions}</div> : null}
+            {actions ? (
+              <div className="sq-dialog-actions" onClickCapture={firstClickOnly}>
+                {actions}
+              </div>
+            ) : null}
           </BaseDialog.Popup>
         </BaseDialog.Viewport>
       </BaseDialog.Portal>

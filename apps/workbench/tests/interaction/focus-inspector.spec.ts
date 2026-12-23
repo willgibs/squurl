@@ -14,7 +14,8 @@ const ROOM = 304;
 const img = (p: Page) => p.locator(".sq-morph-image");
 const inspector = (p: Page) => p.locator(".sq-shell-inspector");
 const button = (p: Page) => p.locator(".sq-focus-corner [aria-controls]");
-const close = (p: Page) => p.getByRole("button", { name: "Close", exact: true });
+const close = (p: Page) =>
+  p.locator(".sq-focus-corner").getByRole("button", { name: "Close", exact: true });
 const caption = (p: Page) => p.locator(".sq-focus-caption");
 const title = (p: Page) => p.locator(".sq-shell-inspector-title");
 const count = (p: Page) => p.locator(".sq-focus-count");

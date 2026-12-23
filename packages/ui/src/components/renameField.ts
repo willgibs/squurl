@@ -3,6 +3,7 @@
 // (empty, unchanged, in use), losing focus closes the field and the old name stays, with no
 // message left on screen. No field stays open without focus.
 import { type FocusEvent, type KeyboardEvent, useRef, useState } from "react";
+import { swallowHeldReturn } from "./heldReturn.ts";
 
 /** What a name answers: null when the field may close (saved, unchanged, or refused with a
  * notice), or the sentence saying why the name cannot be saved. */
@@ -78,27 +79,6 @@ export function renameSession(rule: () => RenameRule): RenameSession {
       if (!sending) send(text);
     },
   };
-}
-
-/**
- * Until the Return that kept a name is let go, its repeats reach nothing: the field has closed and
- * focus has moved (to the pencil, to the card), which a repeat would press or open.
- */
-function swallowHeldReturn(): void {
-  const stop = (e: globalThis.KeyboardEvent) => {
-    if (e.key !== "Enter" || !e.repeat) return;
-    e.preventDefault();
-    e.stopImmediatePropagation();
-  };
-  const end = (e: Event) => {
-    if (e instanceof globalThis.KeyboardEvent && e.key !== "Enter") return;
-    window.removeEventListener("keydown", stop, true);
-    window.removeEventListener("keyup", end, true);
-    window.removeEventListener("blur", end);
-  };
-  window.addEventListener("keydown", stop, true);
-  window.addEventListener("keyup", end, true);
-  window.addEventListener("blur", end);
 }
 
 export interface RenameField {

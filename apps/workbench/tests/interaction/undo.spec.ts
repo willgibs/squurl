@@ -1,5 +1,6 @@
 import { expect as baseExpect, type Page, test } from "@playwright/test";
 import { FRONT_TOAST } from "../../../../packages/ui/src/components/toastFront.ts";
+import { doubleClick, hold, still } from "../helpers/press.ts";
 import { openStory } from "../helpers/story.ts";
 
 // What a person does in one go is undone in one go, with the toast's button and with Command Z:
@@ -126,4 +127,44 @@ test("an Undo that takes long says so, and a second Command Z starts nothing beh
   await expect(page.locator(".sq-toast")).toHaveCount(0);
   await expect.poll(() => total(page)).toBe(before);
   expect(await sent(page, "history.undo")).toBe(1);
+});
+
+/** Trashes the grid's first item twice, one after another: two toasts, the newer one in front. */
+async function trashTwo(page: Page): Promise<number> {
+  const before = await total(page);
+  for (const gone of [1, 2]) {
+    await page.getByRole("option").first().click();
+    await page.keyboard.press("Delete");
+    await expect.poll(() => total(page)).toBe(before - gone);
+  }
+  await expect(page.locator(".sq-toast")).toHaveCount(2);
+  await expect(front(page)).toHaveCount(1);
+  await still(page, ".sq-toast");
+  return before;
+}
+
+test("a double click on Undo undoes one change, and Command Z goes on at once", async ({
+  page,
+}) => {
+  const before = await trashTwo(page);
+  await doubleClick(page, front(page).getByRole("button", { name: "Undo" }));
+  // The earlier toast does not answer the undo with "Moved 1 item to Trash".
+  await expect(page.locator(".sq-toast")).toHaveCount(0);
+  await expect.poll(() => total(page)).toBe(before - 1);
+  expect(await sent(page, "history.undo")).toBe(1);
+  await page.keyboard.press("Meta+z");
+  await expect.poll(() => total(page)).toBe(before);
+  expect(await sent(page, "history.undo")).toBe(2);
+});
+
+test("a held Command Z undoes one change, a second press the next", async ({ page }) => {
+  const before = await trashTwo(page);
+  await page.keyboard.down("Meta");
+  await hold(page, "z");
+  await expect.poll(() => total(page)).toBe(before - 1);
+  expect(await sent(page, "history.undo")).toBe(1);
+  await page.keyboard.press("z");
+  await page.keyboard.up("Meta");
+  await expect.poll(() => total(page)).toBe(before);
+  expect(await sent(page, "history.undo")).toBe(2);
 });

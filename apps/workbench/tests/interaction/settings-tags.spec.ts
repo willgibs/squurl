@@ -395,15 +395,17 @@ test("an undo the core refuses for good leaves Cmd+Z free for the change before 
   await trash(page, "blue").click();
   await expect.poll(() => tagNames(page)).not.toContain("blue");
   await closeSettings(page);
+  // Its record is gone. (What was changed since could still pass: that is tried once more.)
   await page.evaluate(() =>
     window.__settingsMock?.refuse("history.undo", {
-      code: "CONFLICT",
-      message: "something else changed it since",
-      details: { reason: "changed_since" },
+      code: "NOT_FOUND",
+      message: "no such activity",
     }),
   );
   await pressUndo(page);
-  await expect(page.locator(".sq-toast").filter({ hasText: "Could not undo" })).toBeVisible();
+  await expect(page.locator(".sq-toast").filter({ hasText: "Could not undo" })).toContainText(
+    "The next Undo takes back the change before it.",
+  );
   await pressUndo(page);
   await expect.poll(() => total(page)).toBe(before);
 });

@@ -262,6 +262,32 @@ function ToastDemo({ auto }: { auto: boolean }) {
   );
 }
 
+/** Toasts whose Undo closes them, as the app's do. What it says is how many were undone. */
+function ToastsUndone() {
+  const toast = useToast();
+  const [undone, setUndone] = useState(0);
+  const add = () => {
+    const id = toast.add({
+      title: "Moved 3 items to Trash",
+      actionProps: {
+        children: "Undo",
+        onClick: () => {
+          toast.close(id);
+          setUndone((n) => n + 1);
+        },
+      },
+    });
+  };
+  return (
+    <>
+      <Button variant="glass" onClick={add}>
+        Move to Trash
+      </Button>
+      <output>{undone} undone</output>
+    </>
+  );
+}
+
 function Toasts({
   tone,
   auto,
@@ -284,6 +310,17 @@ function Toasts({
 export const ToastOverPale: Story = { render: () => <Toasts tone="pale" auto /> };
 export const ToastOverDark: Story = { render: () => <Toasts tone="dark" auto /> };
 export const ToastIdle: Story = { render: () => <Toasts tone="pale" auto={false} /> };
+/** One toast after another in the same place, each with its Undo. */
+export const ToastAfterToast: Story = {
+  tags: ["no-snap"],
+  render: () => (
+    <ToastProvider timeout={0}>
+      <Stage tone="pale">
+        <ToastsUndone />
+      </Stage>
+    </ToastProvider>
+  ),
+};
 /** With the selection bar open the toast sits 8 px above it. */
 export const ToastAboveSelectionBar: Story = {
   tags: ["no-snap"],

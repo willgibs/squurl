@@ -1,4 +1,5 @@
 import { expect as baseExpect, type Locator, type Page, test } from "@playwright/test";
+import { doubleClick, still } from "../helpers/press.ts";
 import { openStory } from "../helpers/story.ts";
 
 // The Trash (board R11-1, A, as chosen): Delete Forever and Empty Trash ask first, send one
@@ -199,6 +200,62 @@ test("a double click on Delete Forever sends one command", async ({ page }) => {
   await expect(page.locator(".sq-toast", { hasText: "Deleted 3 items forever" })).toBeVisible();
   expect(await calls(page, "items.deleteForever")).toBe(1);
   await expect(page.locator(".sq-toast")).toHaveCount(1);
+});
+
+test("a double click on Delete Forever… in a card's menu asks, and answers nothing", async ({
+  page,
+}) => {
+  await open(page, "selection");
+  const ask = await askDelete(page);
+  const answer = await ask
+    .getByRole("button", { name: "Delete Forever", exact: true })
+    .boundingBox();
+  await ask.getByRole("button", { name: "Cancel" }).click();
+  await expect(ask).toBeHidden();
+  // The menu is opened so that its row lies where the question's button comes.
+  const card = page.locator(".sq-shell-grid [role='option'][aria-selected='true']").first();
+  const row = page.getByRole("menuitem", { name: "Delete Forever…" });
+  const middle = (b: { x: number; y: number; width: number; height: number } | null) => {
+    if (!b) throw new Error("not on the page");
+    return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+  };
+  const to = middle(answer);
+  const at = { x: to.x - 80, y: to.y - 60 };
+  let off = 0;
+  for (let tries = 0; tries < 4; tries++) {
+    await card.evaluate(
+      (el, { x, y }) =>
+        el.dispatchEvent(
+          new MouseEvent("contextmenu", {
+            clientX: x,
+            clientY: y,
+            button: 2,
+            bubbles: true,
+            cancelable: true,
+          }),
+        ),
+      at,
+    );
+    await expect(row).toBeVisible();
+    await still(page, "[role='menu']");
+    const now = middle(await row.boundingBox());
+    off = Math.hypot(to.x - now.x, to.y - now.y);
+    if (off < 4) break;
+    at.x += to.x - now.x;
+    at.y += to.y - now.y;
+    await page.keyboard.press("Escape");
+    await expect(row).toBeHidden();
+  }
+  expect(off).toBeLessThan(4);
+  await doubleClick(page, row);
+  await expect(ask).toBeVisible();
+  // Guard: the question still stands, and nothing was deleted; only its absence can be checked.
+  await page.waitForTimeout(300);
+  await expect(ask).toBeVisible();
+  expect(await calls(page, "items.deleteForever")).toBe(0);
+  await ask.getByRole("button", { name: "Delete Forever", exact: true }).click();
+  await expect(ask).toBeHidden();
+  await expect.poll(() => calls(page, "items.deleteForever")).toBe(1);
 });
 
 test("Empty Trash asks, deletes everything, says how many and shows the empty Trash", async ({

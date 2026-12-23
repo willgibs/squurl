@@ -1,5 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { tabKey } from "../helpers/keys.ts";
+import { doubleClick } from "../helpers/press.ts";
 import { openStory } from "../helpers/story.ts";
 
 // Sorting the Inbox by keyboard, in WebKit and Chromium: every key of the table, what is on the
@@ -84,6 +85,19 @@ test("twelve quick keys file twelve saves, each once, and Undo brings each back"
   // Nothing before Sort is undone from inside it.
   await page.keyboard.press("Meta+z");
   await shows(page, order[0] as string);
+});
+
+test("a double click on Undo takes back one step", async ({ page }) => {
+  await open(page);
+  await page.keyboard.press("1");
+  await page.keyboard.press("1");
+  await expect(left(page)).toHaveText("14 left");
+  // The words of the step before come in the same place, with their own Undo.
+  await doubleClick(page, page.getByRole("button", { name: "Undo" }));
+  await expect(left(page)).toHaveText("15 left");
+  await expect(last(page)).toHaveText("Added to Posters");
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(left(page)).toHaveText("16 left");
 });
 
 test("a held key acts once", async ({ page }) => {

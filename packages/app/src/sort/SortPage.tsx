@@ -88,7 +88,8 @@ export function SortPage(p: SortPageProps): ReactElement {
                 variant="quiet"
                 size="sm"
                 aria-keyshortcuts="Meta+Z"
-                onClick={() => session.undo()}
+                // The step before takes this one's place here, with its own Undo.
+                {...once(() => session.undo())}
               >
                 Undo
                 <Kbd variant="key" aria-hidden="true">
