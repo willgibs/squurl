@@ -102,6 +102,23 @@ import Testing
         try await store.pool.read { db in try LibraryStore.incomingNotes(db).count }
     }
 
+    /// The note an add in this library writes of a file with these bytes.
+    private static func note(of path: String, _ bytes: Data, _ store: LibraryStore) throws
+        -> IncomingNote
+    {
+        IncomingNote(
+            path: path, sha256: LibraryStore.sha256(bytes), byteSize: Int64(bytes.count),
+            boot: try #require(LibraryStore.boot(store.package)))
+    }
+
+    private static func write(_ note: IncomingNote, _ store: LibraryStore) async throws {
+        try await store.pool.write { db in
+            try db.execute(
+                sql: "INSERT INTO incoming (path, sha256, byte_size, boot) VALUES (?, ?, ?, ?)",
+                arguments: [note.path, note.sha256, note.byteSize, note.boot])
+        }
+    }
+
     /// Opens the library again and checks that all the add left is gone, and nothing else.
     private func opensClean(_ ended: Ended, items: Int = 2) async throws {
         let store = try ended.open()
@@ -255,9 +272,7 @@ import Testing
         try FileManager.default.createDirectory(
             at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         try bytes.write(to: file)
-        var note = IncomingNote(
-            path: path, sha256: LibraryStore.sha256(bytes), byteSize: Int64(bytes.count),
-            boot: try #require(LibraryStore.boot(store.package)))
+        var note = try Self.note(of: path, bytes, store)
         var sql: String?
         switch doubt {
         case .startedSince: note.boot = "another start"
@@ -282,12 +297,8 @@ import Testing
                 at: file, to: dir.libraryURL.appending(path: note.path))
         }
         let (kept, statement) = (note, sql)
-        try await store.pool.write { db in
-            try db.execute(
-                sql: "INSERT INTO incoming (path, sha256, byte_size, boot) VALUES (?, ?, ?, ?)",
-                arguments: [kept.path, kept.sha256, kept.byteSize, kept.boot])
-            if let statement { try db.execute(sql: statement) }
-        }
+        try await Self.write(kept, store)
+        if let statement { try await store.pool.write { try $0.execute(sql: statement) } }
         try await store.close()
 
         let reopened = try LibraryStore.open(at: dir.libraryURL, options: TestClock().options)
@@ -325,6 +336,27 @@ import Testing
         #expect(await restored.removeUnfinishedAdds() == 0)
         #expect(Ended.files(dir.libraryURL) == files)
         try await restored.close()
+    }
+
+    /// Reading a large file takes its time. What somebody writes there meanwhile, into the file or
+    /// in its place, was never read.
+    @Test(arguments: [Data.WritingOptions.atomic, []])
+    func aFileSavedOverWhileItIsReadStays(_ how: Data.WritingOptions) async throws {
+        let ended = try await Ended("over\(how.rawValue)")
+        let store = try ended.open()
+        let path = "originals/2026/11/a--\(ItemID.generate(at: Self.clock).rawValue).png"
+        let file = ended.url.appending(path: path)
+        try Data("left".utf8).write(to: file)
+        try await Self.write(Self.note(of: path, Data("left".utf8), store), store)
+        try await store.close()
+        let opened = try ended.open()
+        opened.atAddStep.withLock {
+            $0 = { if $0 == .read { try? Data("mine".utf8).write(to: file, options: how) } }
+        }
+        #expect(await opened.removeUnfinishedAdds() == 0)
+        #expect(try Data(contentsOf: file) == Data("mine".utf8))
+        #expect(try await Self.notes(opened) == 0)
+        try await opened.close()
     }
 
     /// An add that fails, or finds what it brought already there, leaves no file and no note.

@@ -278,6 +278,31 @@ extension LibraryStore {
             return mine.st_dev == theirs.st_dev && mine.st_ino == theirs.st_ino
         }
 
+        /// Which file it is and when it last changed in any way: two that are equal are one file
+        /// nobody touched in between.
+        struct State: Equatable {
+            private var numbers: [Int64]
+
+            fileprivate init(_ info: stat) {
+                numbers = [
+                    Int64(info.st_dev), Int64(bitPattern: info.st_ino), Int64(info.st_size),
+                    Int64(info.st_mtimespec.tv_sec), Int64(info.st_mtimespec.tv_nsec),
+                    Int64(info.st_ctimespec.tv_sec), Int64(info.st_ctimespec.tv_nsec),
+                ]
+            }
+        }
+
+        var state: State? {
+            var info = stat()
+            return fstat(descriptor, &info) == 0 ? State(info) : nil
+        }
+
+        /// The state of what lies at `path` itself: a link there is not followed.
+        static func state(at path: String) -> State? {
+            var info = stat()
+            return lstat(path, &info) == 0 ? State(info) : nil
+        }
+
         /// Whether the open file lies inside one of `roots` (each resolved the same way).
         func isInside(_ roots: [URL]) -> Bool {
             roots.contains { root in

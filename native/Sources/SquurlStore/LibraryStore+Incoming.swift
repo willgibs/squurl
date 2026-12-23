@@ -46,6 +46,8 @@ enum AddStep: Sendable, CaseIterable {
     /// The rows are written, in the transaction that is about to commit.
     case inserted
     case committed
+    /// Not in an add: a file an earlier one left is read, and about to be removed.
+    case read
 }
 
 extension LibraryStore {
@@ -179,7 +181,8 @@ extension LibraryStore {
     /// opening itself: the core runs it behind everything else.
     ///
     /// A file goes only when everything speaks for it: the Mac has not started since, the file
-    /// holds the very bytes the add wrote, no previews were ever made for it, and no row names it.
+    /// holds the very bytes the add wrote and nobody touched it since they were read, no previews
+    /// were ever made for it, and no row names it.
     /// Otherwise it stays, and nothing asks for it again.
     @discardableResult
     public func removeUnfinishedAdds() async -> Int {
@@ -198,6 +201,7 @@ extension LibraryStore {
         guard note.boot == boot, case .original(let id)? = Self.ownFile(note.path),
             let url = Self.insidePackage(note.path, package)
         else { return strikeOutNow(note) }
+        let looked: SourceFile.State?
         switch SourceFile.openInPlace(url.path) {
         case .failure(let error) where error.code == .ENOENT: return strikeOutNow(note)
         case .failure(let error) where error.code != .EFTYPE: return false
@@ -207,9 +211,11 @@ extension LibraryStore {
             guard file.size == note.byteSize,
                 !FileManager.default.fileExists(atPath: previews.path)
             else { return strikeOutNow(note) }
+            looked = file.state
             guard let sha256 = try? file.sha256() else { return false }
             guard sha256 == note.sha256 else { return strikeOutNow(note) }
         }
+        addStep(.read)
         let removal = try? pool.write { db -> FileRemoval in
             let isNamed = try Bool.fetchOne(
                 db,
@@ -218,7 +224,7 @@ extension LibraryStore {
                         OR EXISTS (SELECT 1 FROM left_pictures WHERE path = ?2)
                     """, arguments: [id, note.path])
             let removal: FileRemoval =
-                isNamed == false
+                isNamed == false && looked != nil && SourceFile.state(at: url.path) == looked
                 ? Self.removeInsideLibrary(note.path, package, accepts: .original(id: id))
                 : .refused
             if removal != .waits { try Self.strikeOut(db, note.path) }
