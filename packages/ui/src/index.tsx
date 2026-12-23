@@ -75,4 +75,6 @@ export {
 } from "./compositions/SidebarRail.tsx";
 export { Divider, Toolbar, ToolbarActions } from "./compositions/Toolbar.tsx";
 
+export { type LazyPart, lazyPart, usePart } from "./lazy.ts";
 export { closeMenus, modalOpen } from "./modal.ts";
+export { popupPart } from "./popupPart.tsx";

@@ -9,7 +9,7 @@ What Squurl has to be fast at, and how it is measured. The numbers live in the c
 | The longest frame in a 5 s scroll, 50,000 items | 16 ms | `just bench window` |
 | A search, 95th percentile, 50,000 items | 50 ms | `just bench` |
 | Memory after 60 idle seconds, 50,000 items | 250 MB | `just bench` |
-| The interface's first JavaScript, gzipped | 260 KB | every build of `mac-ui`, `just bench` |
+| The interface's first JavaScript, gzipped | 228 KB | every build of `mac-ui`, `just bench` |
 | squurl.com's largest contentful paint | 1.5 s | `just bench`, `just site-test` |
 | The answer to a common action: open, step through or close the focused view, a card's menu, the palette, a letter typed in it, another collection, the Inspector, a range of cards, Settings | 50 ms, median | `just bench clicks` |
 | The palette's results for a typed word | 250 ms from the last key, median. 120 ms of it is the wait for typing to pause | `just bench clicks` |

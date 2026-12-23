@@ -9,6 +9,7 @@
 - A single-select ToggleGroup lets the pressed item unpress and never reports a value of "": guard it and use a sentinel.
 - `flushSync` from an effect is deferred; hand the choice to `queueMicrotask`.
 - React StrictMode runs effect cleanups once on mount: release in cleanup, re-acquire in the effect.
+- Only Base UI's triggers are in the first chunk; the Root of a menu, popover or hint comes with its content (`popupPart.tsx`), joined by a `handle`. So a trigger's `elementProps` win over what Base UI's Root gives it: `aria-expanded` passed to it for good would never change. A Root that mounts already open plays no opening: it is closed for its first commit (`useRootOpen`).
 - `.sq-shell` is `position: fixed`, a stacking context: anything inside sits under body-level portals. Layers are tokens (`--sq-layer-*`); a new modal surface provides `PopupLayer` or its menus open under it.
 
 ## Input

@@ -5,10 +5,11 @@ import { readdirSync, readFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import samples from "@squurl/core-mock/sample-library" with { type: "json" };
 
-// What the first frame needs is 255 KB, a quarter of it react-dom. Code for a page, a popover or a
-// question goes in a part (`@squurl/app`'s `shell/parts.ts`), and what only parts call in a file no
-// first module imports: a module comes whole, with everything any later part uses of it.
-const BUDGET = 260_000;
+// What the first frame needs is 224 KB, nearly a third of it react-dom. Code for a page, a popover or
+// a question goes in a part (`@squurl/app`'s `shell/parts.ts`), and what only parts call in a file no
+// first module imports: a module comes whole, with everything any later part uses of it. Of Base UI
+// only the triggers are here; what they open is a part (`@squurl/ui`'s `popupPart.tsx`).
+const BUDGET = 228_000;
 const assets = new URL("./dist/assets/", import.meta.url);
 const files = readdirSync(assets).filter((f) => f.endsWith(".js"));
 const problems: string[] = [];

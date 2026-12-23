@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isShownKey } from "./Menu.tsx";
+import { isShownKey } from "./MenuContent.tsx";
 
 const press = (
   key: string,

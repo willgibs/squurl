@@ -2,7 +2,7 @@ import { Toast as BaseToast } from "@base-ui/react/toast";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { cleanToastText, ToastItem } from "./Toast.tsx";
+import { cleanToastText, ToastItem } from "./ToastStack.tsx";
 
 const RLO = String.fromCharCode(0x202e);
 const draw = (toast: { title?: string; description?: string | string[] }) =>
