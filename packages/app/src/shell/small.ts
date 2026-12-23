@@ -6,6 +6,7 @@ export { NewCollectionDialog } from "../collections/NewCollectionDialog.tsx";
 export { AgentsPanel } from "./AgentsPanel.tsx";
 export { ColorPopover } from "./ColorPopover.tsx";
 export { DatePicker } from "./DatePicker.tsx";
+export { answerTrash } from "./deleting.ts";
 export { pictureCaption } from "./matchCaption.ts";
 export { OpenCopyQuestion } from "./OpenCopyQuestion.tsx";
 export { PictureCaption } from "./PictureCaption.tsx";

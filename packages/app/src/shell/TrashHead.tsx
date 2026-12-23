@@ -9,7 +9,7 @@ const HEAD_GAP = 20;
  * the items. It scrolls away with the grid, whose top inset is its height, as a collection's does.
  */
 export function TrashHead(p: {
-  line: string;
+  line: ReactNode;
   action: ReactNode;
   area: RefObject<HTMLElement | null>;
   onRoom(px: number): void;

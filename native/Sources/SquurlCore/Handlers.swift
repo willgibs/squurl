@@ -452,7 +452,8 @@ enum Handlers {
     static func itemsDeleteForever(_ call: Call, _ params: API.ItemIDsParams) async throws
         -> API.ItemsDeleteForeverResult
     {
-        let outcome = try await call.store.deleteForever(params.ids, context: call.context)
+        let outcome = try await call.store.deleteForever(
+            params.ids, context: call.context, onPart: call.core.tellAsItGoes())
         call.core.logRefusedRemovals(outcome.refusedRemovals)
         call.wrote(outcome.activity)
         return API.ItemsDeleteForeverResult(
@@ -463,7 +464,8 @@ enum Handlers {
     static func itemsEmptyTrash(_ call: Call, _: API.ItemsEmptyTrashParams) async throws
         -> API.ItemsEmptyTrashResult
     {
-        let outcome = try await call.store.emptyTrash(context: call.context)
+        let outcome = try await call.store.emptyTrash(
+            context: call.context, onPart: call.core.tellAsItGoes())
         call.core.logRefusedRemovals(outcome.refusedRemovals)
         call.wrote(outcome.activity)
         return API.ItemsEmptyTrashResult(deleted: outcome.deleted, activityId: outcome.activity)

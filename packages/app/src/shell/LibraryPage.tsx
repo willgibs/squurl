@@ -155,6 +155,8 @@ export interface LibraryPageProps {
   trashCount: number;
   /** The boards there, which stand over its items in one row; null when there are none. */
   trashedBoards: ReactNode | null;
+  /** What the Trash's line says while a long deletion is under way; the action goes meanwhile. */
+  deleting: string | undefined;
   onEmptyTrash(from: HTMLElement): void;
   onLoaded(): void;
   onOpen(id: ItemID): void;
@@ -200,6 +202,7 @@ export function LibraryPage(p: LibraryPageProps): ReactElement {
 
   const { trashedBoards } = p;
   const withBoards = inTrash && trashedBoards !== null;
+  const deleting = inTrash ? p.deleting : undefined;
   const line = withBoards ? TRASH_BOARDS_LINE : inTrash ? TRASH_LINE : viewLine(view);
   // The Trash's line shows once its items have loaded, never in the empty Trash; Empty Trash… is
   // there whenever the Trash holds anything (also while searching or showing some kinds).
@@ -221,7 +224,8 @@ export function LibraryPage(p: LibraryPageProps): ReactElement {
     ...(p.pageRetryMs === undefined ? {} : { pageRetryMs: p.pageRetryMs }),
   };
 
-  const emptyTrash = (
+  const says = deleting ? <span className="sq-shell-deleting">{deleting}</span> : line;
+  const emptyTrash = deleting ? undefined : (
     <Button
       variant="neutral"
       size="sm"
@@ -265,13 +269,13 @@ export function LibraryPage(p: LibraryPageProps): ReactElement {
           ) : null}
         </CollectionHead>
       ) : line && lineShown && withBoards ? (
-        <TrashHead area={area} onRoom={setHeadRoom} line={line} action={emptyTrash}>
+        <TrashHead area={area} onRoom={setHeadRoom} line={says} action={emptyTrash}>
           {trashedBoards}
         </TrashHead>
       ) : line && lineShown ? (
         <ViewLine
           key={view}
-          text={line}
+          text={says}
           area={area}
           action={
             inTrash && p.trashCount > 0 ? (

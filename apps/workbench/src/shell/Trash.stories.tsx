@@ -22,6 +22,11 @@ declare global {
       /** A command whose calls wait until `release()`. */
       hold: string | null;
       release(): void;
+      /**
+       * Deletes this many of the Trash forever while `items.emptyTrash` is held, as the core does
+       * a large one in parts; its answer counts them.
+       */
+      part(count: number): Promise<void>;
       /** A command the mock refuses, as it refuses a client without the destroy scope. */
       refuse: string | null;
       /**
@@ -41,6 +46,8 @@ const IN_TRASH = 13;
 
 interface Setup {
   initial?: InitialState;
+  /** How many items the Trash holds, when not `IN_TRASH`. */
+  inTrash?: number;
   /** An agent of this name moves the story's items to the Trash (board R13-2 w1), not the person. */
   agent?: string;
   /** Steps on the core before the app mounts, after the Trash is filled. */
@@ -85,16 +92,17 @@ async function fill(
   client: CoreClient,
   library: MockLibrary,
   agent: string | undefined,
+  inTrash: number,
 ): Promise<ItemID[]> {
   const { trashCount } = await client.call("library.info");
-  const { rows } = await client.call("items.query", { filter: {}, sort: "newest" });
+  const { rows } = await client.call("items.query", { filter: {}, sort: "newest", limit: 5000 });
   const ids = rows.map((r: LayoutRow) => r[0] as ItemID);
   // One link among them, for the card menu's Copy link address.
   const links = await client.call("items.query", { filter: { kinds: ["url"] }, sort: "newest" });
   const link = links.rows[0]?.[0] as ItemID | undefined;
   const moved = [...(link ? [link] : []), ...ids.filter((id) => id !== link)].slice(
     0,
-    Math.max(0, IN_TRASH - trashCount),
+    Math.max(0, inTrash - trashCount),
   );
   // The agent leaves once it has moved them, as an app that finished its work does.
   const session = agent ? library.connect({ name: agent, kind: "agent" }) : null;
@@ -105,10 +113,10 @@ async function fill(
   return moved;
 }
 
-function TrashStory({ initial, agent, prepare, drive }: Setup): ReactElement {
+function TrashStory({ initial, agent, inTrash = IN_TRASH, prepare, drive }: Setup): ReactElement {
   const [env] = useState(() => {
     const library = new MockLibrary({
-      items: 60,
+      items: Math.max(60, inTrash + 40),
       seed: 3,
       agentAccess: true,
       startTime: Date.now() - AGO,
@@ -121,6 +129,7 @@ function TrashStory({ initial, agent, prepare, drive }: Setup): ReactElement {
       ),
     );
     const held: (() => void)[] = [];
+    let parted = 0;
     const hooks = {
       library,
       moved: [] as ItemID[],
@@ -130,6 +139,14 @@ function TrashStory({ initial, agent, prepare, drive }: Setup): ReactElement {
         hooks.hold = null;
         for (const go of held.splice(0)) go();
       },
+      async part(count: number) {
+        const { rows } = await real.call("items.query", {
+          filter: { scope: "trash" },
+          limit: count,
+        });
+        const ids = rows.map((r) => r[0]);
+        parted += (await real.call("items.deleteForever", { ids })).deleted;
+      },
       refuse: null as string | null,
       fail: null as { command: string; message: string; gone?: ItemID[] } | null,
     };
@@ -138,14 +155,18 @@ function TrashStory({ initial, agent, prepare, drive }: Setup): ReactElement {
     const client: CoreClient = {
       call: ((command: string, ...args: unknown[]) => {
         hooks.calls.push(command);
-        if (hooks.fail?.command === command) {
-          const { message, gone } = hooks.fail;
-          const failed = Object.assign(new Error(message), { code: "INTERNAL" });
-          const first = gone ? real.call("items.deleteForever", { ids: gone }) : Promise.resolve();
-          return first.then(() => Promise.reject(failed));
-        }
-        const go = () =>
-          ((hooks.refuse === command ? refusing : real).call as Call)(command, ...args);
+        const go = async () => {
+          if (hooks.fail?.command === command) {
+            const { message, gone } = hooks.fail;
+            if (gone) await real.call("items.deleteForever", { ids: gone });
+            throw Object.assign(new Error(message), { code: "INTERNAL" });
+          }
+          const core = hooks.refuse === command ? refusing : real;
+          const answer = await (core.call as Call)(command, ...args);
+          if (command !== "items.emptyTrash" || parted === 0) return answer;
+          const { deleted } = answer as { deleted: number };
+          return { ...(answer as object), deleted: deleted + parted };
+        };
         if (hooks.hold === command)
           return new Promise<unknown>((done, fail) => held.push(() => void go().then(done, fail)));
         return go();
@@ -161,7 +182,7 @@ function TrashStory({ initial, agent, prepare, drive }: Setup): ReactElement {
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs once per story.
   useEffect(() => {
     void (async () => {
-      env.hooks.moved = await fill(env.real, env.library, agent);
+      env.hooks.moved = await fill(env.real, env.library, agent, inTrash);
       await prepare?.(env.real);
       env.hooks.calls.length = 0;
       setReady(true);
@@ -284,17 +305,40 @@ export const Empty: Story = {
   },
 };
 
+const confirmEmpty = async () => {
+  await emptyTrash();
+  const action = await until(() =>
+    [...document.querySelectorAll<HTMLButtonElement>("[role='dialog'] button")].find(
+      (b) => b.textContent === "Empty Trash",
+    ),
+  );
+  action.click();
+};
+
+/** A Trash of thousands is being emptied: its line counts down, and the items leave as they go. */
+export const Emptying: Story = {
+  args: {
+    inTrash: 3000,
+    drive: async () => {
+      const mock = window.__trashMock;
+      if (mock) mock.hold = "items.emptyTrash";
+      await confirmEmpty();
+      await until(() => document.querySelector(".sq-shell-deleting"));
+      await mock?.part(1160);
+      await until(() =>
+        document.querySelector(".sq-shell-deleting")?.textContent?.includes("1,840"),
+      );
+      await until(() => window.__squurlShell?.grid?.controller?.rows.count === 1840);
+      await until(() => !document.querySelector(".sq-shell-confirm"));
+    },
+  },
+};
+
 /** w9: after Empty Trash, the toast with the count and no Undo, and the empty Trash. */
 export const AfterEmptying: Story = {
   args: {
     drive: async () => {
-      await emptyTrash();
-      const action = await until(() =>
-        [...document.querySelectorAll<HTMLButtonElement>("[role='dialog'] button")].find(
-          (b) => b.textContent === "Empty Trash",
-        ),
-      );
-      action.click();
+      await confirmEmpty();
       await until(() => document.querySelector(".sq-toast"));
       await until(() => !document.querySelector(".sq-shell-confirm"));
     },

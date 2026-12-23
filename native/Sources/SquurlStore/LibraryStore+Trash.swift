@@ -39,12 +39,14 @@ extension LibraryStore {
     // MARK: Deleting forever
 
     /// Deletes forever the items among `ids` that are in the trash, with everything that hangs
-    /// off them and their files in the library. Other ids are reported and left alone.
-    public func deleteForever(_ ids: [ItemID], context: MutationContext? = nil) async throws
-        -> DeletionOutcome
-    {
+    /// off them and their files in the library. Other ids are reported and left alone. `onPart` is
+    /// called after each part that is gone (`Deletion`).
+    public func deleteForever(
+        _ ids: [ItemID], context: MutationContext? = nil,
+        onPart: @escaping @Sendable () -> Void = {}
+    ) async throws -> DeletionOutcome {
         let wanted = ids.map(\.rawValue)
-        return try await delete(kind: "items.deleteForever", context) { db in
+        return try await delete(kind: "items.deleteForever", context, onPart) { db in
             var trashed: [Deletion.Trashed] = []
             var notInTrash: [ItemID] = []
             var missing: [ItemID] = []
@@ -66,9 +68,12 @@ extension LibraryStore {
         }
     }
 
-    /// Deletes forever everything that is in the trash now, in one activity.
-    public func emptyTrash(context: MutationContext? = nil) async throws -> DeletionOutcome {
-        try await delete(kind: "items.emptyTrash", context) { db in
+    /// Deletes forever everything that is in the trash now, in one activity. `onPart` as for
+    /// `deleteForever`.
+    public func emptyTrash(
+        context: MutationContext? = nil, onPart: @escaping @Sendable () -> Void = {}
+    ) async throws -> DeletionOutcome {
+        try await delete(kind: "items.emptyTrash", context, onPart) { db in
             (try Self.trashed(db, before: .max), [], [])
         }
     }
@@ -82,17 +87,36 @@ extension LibraryStore {
         ).map { Deletion.Trashed(id: $0["id"], since: $0["trashed_at"]) }
     }
 
-    /// Deletes what `choose` picks, part by part, then its files. On the file queue: a large
+    /// How long a deletion goes on with rows before it removes the files of those that are gone.
+    /// Files take twice as long as rows: left to the end, most of a large Trash would still be on
+    /// the disk when nothing is in it any more. Each pass reads what the library's items name.
+    private static let rowsBeforeFiles = Duration.milliseconds(500)
+
+    /// Deletes what `choose` picks, part by part, and its files. On the file queue: a large
     /// Trash takes a while, and Swift's cooperative pool has only one thread per core.
     private func delete(
-        kind: String, _ context: MutationContext?, _ choose: @escaping Deletion.Choice
+        kind: String, _ context: MutationContext?, _ onPart: @escaping @Sendable () -> Void,
+        _ choose: @escaping Deletion.Choice
     ) async throws -> DeletionOutcome {
         try await Self.fileWork {
             var deletion = try Deletion(self, kind: kind, context: context, choose)
-            let parts = Result { while !deletion.isDone { try deletion.deletePart() } }
+            var refused = 0
+            let parts = Result {
+                var since = ContinuousClock.now
+                while !deletion.isDone {
+                    try deletion.deletePart()
+                    if ContinuousClock.now - since > Self.rowsBeforeFiles {
+                        refused += self.removalPass().refused
+                        since = .now
+                    }
+                    onPart()
+                }
+            }
             var outcome = deletion.outcome
             // Also after a part that could not be made: those before it are gone.
-            if outcome.activity != nil { outcome.refusedRemovals = self.removalPass().refused }
+            if outcome.activity != nil {
+                outcome.refusedRemovals = refused + self.removalPass().refused
+            }
             try parts.get()
             return outcome
         }
