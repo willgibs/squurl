@@ -4,8 +4,8 @@ import SquurlStore
 
 /// The boards commands (packages/api/README.md, "Boards"). Each change is worked out on a draft
 /// inside the store's write, so two clients never plan on what the other has just changed.
-/// `boards.arrange` can take a second on a full board: it is worked out beside the write, which it
-/// only reaches if nothing changed meanwhile (`moveOnBoard`).
+/// A layout can take a second on a full board: `boards.arrange` and `boards.addItems` are worked out
+/// beside the write, which they only reach if nothing changed meanwhile (`layOut`).
 enum BoardHandlers {
     // MARK: Reading
 
@@ -48,8 +48,9 @@ enum BoardHandlers {
                 name = name ?? collection.name
                 wanted = collection.items
             }
-            let missing = try put(
+            let (things, missing) = try place(
                 wanted, on: &draft, params.layout, gap: BoardLayout.gap, at: nil, frame: nil)
+            for thing in things { draft.add(thing) }
             return (name ?? "Untitled", missing)
         }
         call.wrote(activity)
@@ -119,11 +120,17 @@ enum BoardHandlers {
     static func addItems(_ call: Call, _ params: API.BoardsAddItemsParams) async throws
         -> API.BoardsAddItemsResult
     {
-        let (change, missing) = try await edit(call, params.id) { draft in
-            try put(
-                params.itemIds, on: &draft, params.layout, gap: params.gap ?? BoardLayout.gap,
-                at: params.at, frame: params.frameId)
+        let (laid, activity, missing) = try await onBoard(params.id) {
+            // Unlike `boards.arrange` it is never refused because the board keeps changing.
+            try await call.store.layOut(
+                params.id, command: call.command, context: call.context, patience: nil
+            ) { draft in
+                try place(
+                    params.itemIds, on: &draft, params.layout, gap: params.gap ?? BoardLayout.gap,
+                    at: params.at, frame: params.frameId)
+            }
         }
+        let change = try answer(call, laid, activity)
         return API.BoardsAddItemsResult(
             board: change.board, previousRev: change.previousRev, nodes: change.nodes,
             removedIds: change.removedIds, items: change.items, activityId: change.activityId,
@@ -173,12 +180,13 @@ enum BoardHandlers {
 
     // MARK: Places
 
-    /// Puts items on the board as one block, each once, in front of what is there. Returns those
-    /// that do not exist.
-    private static func put(
+    /// Items as one block on the board, each once, in front of what is there; with them the frame
+    /// they are in, when it has to grow, and what makes room for it. Then the items that do not
+    /// exist.
+    private static func place(
         _ wanted: [ItemID], on draft: inout BoardDraft, _ layout: API.BoardLayout?, gap: Double,
         at: API.BoardPoint?, frame id: NodeID?
-    ) throws -> [ItemID] {
+    ) throws -> (things: [API.BoardNode], result: [ItemID]) {
         var frame: API.BoardNode?
         if let id {
             guard let found = draft.thing(id) else {
@@ -196,7 +204,7 @@ enum BoardHandlers {
         let found = ids.compactMap { items[$0] }
         let missing = ids.filter { items[$0] == nil }
         guard draft.count + found.count <= API.Limits.boardNodesMax else { throw BoardOps.full() }
-        guard !found.isEmpty else { return missing }
+        guard !found.isEmpty else { return ([], missing) }
 
         let there = draft.boxes
         let placed = BoardLayout.placeNew(
@@ -208,15 +216,15 @@ enum BoardHandlers {
                 BoardLayout.bounds(there.filter { $0.frameId == id }.map(BoardLayout.Box.init))
             })
         try check(placed)
-        for (item, box) in zip(found, placed.boxes) {
-            draft.add(
-                API.BoardNode(
-                    id: draft.newID(), x: box.x, y: box.y, w: box.w, h: box.h,
-                    z: BoardOps.inFront(of: draft.top(in: id)), frameId: id,
-                    item: API.BoardNodeItem(itemId: item.id)))
+        var top = draft.top(in: id)
+        let new = zip(found, placed.boxes).map { item, box -> API.BoardNode in
+            let z = BoardOps.inFront(of: top)
+            top = z
+            return API.BoardNode(
+                id: draft.newID(), x: box.x, y: box.y, w: box.w, h: box.h, z: z, frameId: id,
+                item: API.BoardNodeItem(itemId: item.id))
         }
-        for node in try grow(frame, to: placed.frameHeight, gap, on: &draft) { draft.put(node) }
-        return missing
+        return (new + (try grow(frame, to: placed.frameHeight, gap, on: &draft)), missing)
     }
 
     /// The things as `boards.arrange` puts them: those laid out, the words that go with them, and

@@ -153,6 +153,18 @@ public struct BoardDraft {
         touch(at)
     }
 
+    /// Changes the things that are there and adds the others. False, with nothing done, when an item
+    /// to add no longer exists.
+    mutating func put(all things: [API.BoardNode]) throws -> Bool {
+        let new = things.filter { index[$0.id].map { !entries[$0].isThere } ?? true }
+        let wanted = Set(new.compactMap { $0.item?.itemId })
+        guard try items(Array(wanted)).count == wanted.count else { return false }
+        for thing in things {
+            if let at = index[thing.id], entries[at].isThere { put(thing) } else { add(thing) }
+        }
+        return true
+    }
+
     /// Takes a thing off the board. What it held, when it is a frame, stands on the board itself
     /// from then on.
     public mutating func remove(_ id: NodeID) {
@@ -386,23 +398,37 @@ extension LibraryStore {
         return (same, nil, done.result.0)
     }
 
-    /// Moves things on a board to places that take long to work out, without holding up whoever
-    /// writes meanwhile. `places` looks at a draft and answers with the things as they are to be: it
-    /// changes nothing, and only their boxes and order are written. They are written if the board is
-    /// still as `places` saw it. When it is not, they are worked out again, and the third time while
-    /// nobody else can write: but only if it took less than `patience` before, since everyone waits
-    /// for it then. Otherwise nothing changes, and it is refused as made on an old revision.
+    /// Moves things on a board to places that take long to work out (`layOut`).
     public func moveOnBoard(
         _ id: BoardID, command: String, context: MutationContext? = nil,
         patience: Duration = .milliseconds(250),
         _ places: @escaping @Sendable (inout BoardDraft) throws -> [API.BoardNode]
     ) async throws -> (change: BoardChange, activity: ActivityID?) {
+        let done = try await layOut(id, command: command, context: context, patience: patience) {
+            (try places(&$0), true)
+        }
+        return (done.change, done.activity)
+    }
+
+    /// Puts things on a board, and moves what is there, to places that can take long to work out,
+    /// without holding up whoever writes meanwhile. `places` looks at a draft and answers with the
+    /// things as they are to be: it changes nothing, and of a thing that is there only the box and
+    /// the order are written. They are written if the board is still as `places` saw it, and the
+    /// items of new things still exist. When not, they are worked out again, and the third time
+    /// while nobody else can write: but only if it took less than `patience` before, since everyone
+    /// waits for it then (nil: however long it took). Otherwise nothing changes, and it is refused
+    /// as made on an old revision.
+    public func layOut<T: Sendable>(
+        _ id: BoardID, command: String, context: MutationContext? = nil, patience: Duration?,
+        _ places:
+            @escaping @Sendable (inout BoardDraft) throws -> (things: [API.BoardNode], result: T)
+    ) async throws -> (change: BoardChange, activity: ActivityID?, result: T) {
         let now = clock()
         var longest = Duration.zero
         var seen: Int64 = 0
         for _ in 0..<2 {
-            let (rev, things, took) = try await pool.read {
-                db -> (Int64, [API.BoardNode], Duration) in
+            let (rev, laid, took) = try await pool.read {
+                db -> (Int64, (things: [API.BoardNode], result: T), Duration) in
                 let row = try Row.fetchOne(
                     db, sql: "SELECT rev, trashed_at FROM boards WHERE id = ?",
                     arguments: [id.rawValue])
@@ -412,24 +438,27 @@ extension LibraryStore {
                 }
                 var draft = try BoardDraft(db, id, now: now)
                 let start = ContinuousClock.now
-                let things = try places(&draft)
-                return (row["rev"], things, ContinuousClock.now - start)
+                let laid = try places(&draft)
+                return (row["rev"], laid, ContinuousClock.now - start)
             }
             longest = max(longest, took)
             do {
                 let done = try await editBoard(
                     id, command: command, expectedRev: rev, context: context
                 ) { draft in
-                    for thing in things { draft.put(thing) }
+                    guard try draft.put(all: laid.things) else {
+                        throw StoreError.staleRevision(rev)
+                    }
                 }
-                return (done.change, done.activity)
+                return (done.change, done.activity, laid.result)
             } catch StoreError.staleRevision(let rev) { seen = rev }
         }
-        guard longest < patience else { throw StoreError.staleRevision(seen) }
-        let done = try await editBoard(id, command: command, context: context) { draft in
-            for thing in try places(&draft) { draft.put(thing) }
+        if let patience, longest >= patience { throw StoreError.staleRevision(seen) }
+        return try await editBoard(id, command: command, context: context) { draft in
+            let laid = try places(&draft)
+            _ = try draft.put(all: laid.things)
+            return laid.result
         }
-        return (done.change, done.activity)
     }
 
     /// The board's row, when it may be changed.

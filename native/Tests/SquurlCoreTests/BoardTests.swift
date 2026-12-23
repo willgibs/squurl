@@ -233,6 +233,40 @@ import Testing
         #expect(b?["x"] as? Double == 50 + Double(changes))
     }
 
+    /// Items are placed beside the write too: one deleted meanwhile is not put on the board, though
+    /// the board itself has not changed.
+    @Test func anItemThatGoesWhileItsPlaceIsWorkedOutIsNotAdded() async throws {
+        let h = try Harness()
+        let app = try await h.session()
+        let items = try await app.notes(["stays", "goes"]).map(ItemID.init(unchecked:))
+        let board = BoardID(unchecked: try await make(app).board)
+        let store = h.core.store
+        let turns = Mutex(0)
+        let done = try await store.layOut(
+            board, command: "boards.addItems", patience: nil
+        ) { draft in
+            let there = try draft.items(items)
+            let turn = turns.withLock { count -> Int in
+                count += 1
+                return count
+            }
+            if turn == 1 {
+                try store.pool.write { db in
+                    try db.execute(
+                        sql: "DELETE FROM items WHERE id = ?", arguments: [items[1].rawValue])
+                }
+            }
+            let things = items.filter { there[$0] != nil }.map { item in
+                API.BoardNode(
+                    id: draft.newID(), x: 0, y: 0, w: 10, h: 10, z: 1,
+                    item: API.BoardNodeItem(itemId: item))
+            }
+            return (things, there.count)
+        }
+        #expect(done.result == 1 && done.change.nodes.map(\.item?.itemId) == [items[0]])
+        #expect(turns.withLock { $0 } == 2)
+    }
+
     /// The same for things: a move on a board that holds too many can be taken back.
     @Test func aMoveOnABoardOverItsThingsCanBeUndone() async throws {
         let h = try Harness()

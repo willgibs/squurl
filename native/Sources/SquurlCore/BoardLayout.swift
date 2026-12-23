@@ -750,17 +750,20 @@ enum BoardLayout {
             others.indices.contains(where: { i in others[i].boxes.contains { needed($0, i) > 0 } })
         else { return by }
 
-        // What each arrow's ends are at, where they are at anything; -1 for the frame.
-        let ends: [[Int]] = others.map { other in
-            other.ends.compactMap { end in
-                nearest(to: end, others, frame: end.y < edge - slight ? frame : nil)
-            }
-        }
         var parts: [Part] = []
         func add(_ i: Int) {
             for box in others[i].boxes { parts.append(Part(of: i, box: box, set: i)) }
         }
-        for i in others.indices where ends[i].isEmpty { add(i) }
+        for i in others.indices where others[i].ends.isEmpty { add(i) }
+        parts.sort { $0.box.y < $1.box.y }
+        let tallest = parts.reduce(0) { max($0, $1.box.h) }
+        // What each arrow's ends are at, where they are at anything; -1 for the frame.
+        let ends: [[Int]] = others.map { other in
+            other.ends.compactMap { end in
+                nearest(to: end, parts, tallest, frame: end.y < edge - slight ? frame : nil)
+            }
+        }
+        for i in others.indices where !others[i].ends.isEmpty && ends[i].isEmpty { add(i) }
         parts.sort { $0.box.y < $1.box.y }
 
         var sets = Sets(next: Array(others.indices))
@@ -769,10 +772,11 @@ enum BoardLayout {
             for k in parts.index(after: i)..<parts.endIndex {
                 let b = parts[k].box
                 if b.y >= box.y + box.h + together { break }
+                if sets.next[one] == sets.next[parts[k].of] { continue }
                 if b.x < box.x + box.w + together, box.x < b.x + b.w + together,
                     isUnder[parts[k].of]
                 {
-                    sets.next[sets.of(one)] = sets.of(parts[k].of)
+                    sets.next[sets.of(parts[k].of)] = sets.of(one)
                 }
             }
         }
@@ -791,15 +795,23 @@ enum BoardLayout {
             boxes[parts[i].set, default: []].append(parts[i].box)
         }
         // How far each set goes, as far as is known; of the ones that wait, the farthest is certain.
-        var waiting: [Int: Double] = [:]
+        var isCertain = [Bool](repeating: false, count: others.count)
+        var waiting: [Int] = []
         func push(_ set: Int, _ far: Double) {
-            if by[set] == 0, far > waiting[set] ?? 0 { waiting[set] = far }
+            if isCertain[set] || far <= by[set] { return }
+            if by[set] == 0 { waiting.append(set) }
+            by[set] = far
         }
         for part in parts { push(part.set, needed(part.box, part.of)) }
         var left = boxes.count
-        while let (set, far) = waiting.max(by: { $0.value < $1.value }) {
-            waiting[set] = nil
-            by[set] = far
+        while !waiting.isEmpty {
+            var at = 0
+            for i in waiting.indices where by[waiting[i]] > by[waiting[at]] { at = i }
+            let set = waiting[at]
+            let far = by[set]
+            waiting.swapAt(at, waiting.count - 1)
+            waiting.removeLast()
+            isCertain[set] = true
             left -= 1
             if left == 0 { break }
             for box in boxes[set] ?? [] {
@@ -807,7 +819,7 @@ enum BoardLayout {
                 for k in first(of: parts, from: bottom - slight)..<parts.endIndex {
                     let below = parts[k]
                     if below.box.y >= bottom + gap + far { break }
-                    if below.set != set {
+                    if !isCertain[below.set] {
                         push(below.set, pushed(below.box, by: box, going: far, gap))
                     }
                 }
@@ -840,21 +852,22 @@ enum BoardLayout {
     }
 
     /// What the end of an arrow is at: the nearest thing within `together`, the topmost of several,
-    /// as its place in the list; -1 when that is the `frame`.
+    /// as its place in the list; -1 when that is the `frame`. No part is higher than `tallest`.
     private static func nearest(
-        to end: (x: Double, y: Double), _ others: [Standing], frame: Box?
+        to end: (x: Double, y: Double), _ parts: [Part], _ tallest: Double, frame: Box?
     ) -> Int? {
         var least = together
         var at: Int?
-        func look(_ b: Box, _ i: Int) {
+        func look(_ b: Box, _ of: Int) {
             let off = max(b.x - end.x, end.x - b.x - b.w, b.y - end.y, end.y - b.y - b.h, 0)
-            if off > least || off >= together { return }
+            if off >= together || off > least || (off == least && of < at ?? -1) { return }
             least = off
-            at = i
+            at = of
         }
         if let frame { look(frame, -1) }
-        for (i, other) in others.enumerated() where other.ends.isEmpty {
-            for box in other.boxes { look(box, i) }
+        for k in first(of: parts, from: end.y - together - tallest)..<parts.endIndex {
+            if parts[k].box.y >= end.y + together { break }
+            look(parts[k].box, parts[k].of)
         }
         return at
     }
