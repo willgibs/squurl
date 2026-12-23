@@ -173,7 +173,7 @@ import Testing
         #expect(undone.ok, "\(undone.json)")
     }
 
-    /// Where B was each time a layout was worked out.
+    /// Where B was each time a layout was worked out, or only how many times.
     private final class Seen: Sendable { let places = Mutex<[Double]>([]) }
 
     /// Tidying up is worked out beside the write. When someone changes the board meanwhile it is
@@ -241,14 +241,14 @@ import Testing
         let items = try await app.notes(["stays", "goes"]).map(ItemID.init(unchecked:))
         let board = BoardID(unchecked: try await make(app).board)
         let store = h.core.store
-        let turns = Mutex(0)
+        let seen = Seen()
         let done = try await store.layOut(
             board, command: "boards.addItems", patience: nil
         ) { draft in
             let there = try draft.items(items)
-            let turn = turns.withLock { count -> Int in
-                count += 1
-                return count
+            let turn = seen.places.withLock { places -> Int in
+                places.append(0)
+                return places.count
             }
             if turn == 1 {
                 try store.pool.write { db in
@@ -264,7 +264,7 @@ import Testing
             return (things, there.count)
         }
         #expect(done.result == 1 && done.change.nodes.map(\.item?.itemId) == [items[0]])
-        #expect(turns.withLock { $0 } == 2)
+        #expect(seen.places.withLock { $0.count } == 2)
     }
 
     /// The same for things: a move on a board that holds too many can be taken back.
