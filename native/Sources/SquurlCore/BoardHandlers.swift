@@ -300,7 +300,10 @@ enum BoardHandlers {
             try BoardOps.checkFits([node.x, node.y])
             out.append(node)
         }
-        return out + (try grow(frame, to: placed.frameHeight, gap, changed: out, on: &draft))
+        // An arrow in front of the things can stretch too: then it is that one.
+        let room = try grow(frame, to: placed.frameHeight, gap, changed: out, on: &draft)
+        let ids = Set(room.map(\.id))
+        return out.filter { !ids.contains($0.id) } + room
     }
 
     /// What stands around things that are laid out, on the board itself or in the frame they are in.

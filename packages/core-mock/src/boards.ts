@@ -850,7 +850,10 @@ export const boardHandlers: {
     const room = rows.length > 0 ? growFrame(all, frame, placed.frameHeight, gap, laid) : [];
     onBoard(reached({ ...placed, boxes: [...laid, ...room] }));
     return changed(ctx, p.id, sentence.arrangedBoard, (tx) => {
-      for (const n of [...laid, ...room]) tx.put("board_node", n.id, n);
+      // An arrow in front of the things can stretch too: then it is that one.
+      const again = new Set(room.map(({ id }) => id));
+      const others = laid.filter((n) => !again.has(n.id));
+      for (const n of [...others, ...room]) tx.put("board_node", n.id, n);
     });
   },
 
