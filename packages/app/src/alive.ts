@@ -233,6 +233,8 @@ function followPointer(): void {
 
 /** The sign's box from the card's right and bottom, and a little around it, in px. */
 const CORNER = { from: 21, size: 13 };
+/** On a card too low or too narrow for that it stands in the middle (alive.css). */
+const from = (side: number) => Math.min(CORNER.from, (side + CORNER.size) / 2);
 /** The corner is looked at in so many places a side. */
 const PLACES = 8;
 /** On more places than this share the sign may be lost before it needs an edge. */
@@ -247,7 +249,7 @@ export function cornerIn(
 ): { x: number; y: number; size: number } {
   const scale = Math.max(card.w / picture.w, card.h / picture.h);
   const at = (whole: number, seen: number) =>
-    (whole - CORNER.from - (whole - seen * scale) / 2) / scale;
+    (whole - from(whole) - (whole - seen * scale) / 2) / scale;
   return { x: at(card.w, picture.w), y: at(card.h, picture.h), size: CORNER.size / scale };
 }
 

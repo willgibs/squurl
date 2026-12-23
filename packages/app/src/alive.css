@@ -2,8 +2,9 @@
 
 .sq-plays {
   position: absolute;
-  right: 10px;
-  bottom: 10px;
+  /* In the middle of a side too short for that. */
+  right: min(10px, 50% - 4.5px);
+  bottom: min(10px, 50% - 5px);
   width: 9px;
   height: 10px;
   overflow: visible;
