@@ -195,6 +195,19 @@ import Testing
         try await opensClean(ended)
     }
 
+    @Test func endedInTheAddOfOneFile() async throws {
+        let ended = try await Ended("one")
+        try Data("one file".utf8).write(to: ended.folder.appending(path: "one.png"))
+        await #expect(processExitsWith: .signal(SIGKILL)) {
+            try await Self.end(at: .noted, "one") { store in
+                let file = Self.folder("one", of: getppid()).appending(path: "one.png")
+                _ = try await store.addItem(fromFile: file)
+            }
+        }
+        #expect(ended.left.count == 1)
+        try await opensClean(ended)
+    }
+
     @Test func endedInASync() async throws {
         let ended = try await Ended("sync")
         await #expect(processExitsWith: .signal(SIGKILL)) {
@@ -331,6 +344,11 @@ import Testing
         #expect(noted == 3)
 
         try LibraryStore.restore(libraryAt: dir.libraryURL, from: copy, now: Self.clock)
+        let database = dir.libraryURL.appending(path: "squurl.db")
+        let kept = try await DatabaseQueue(path: database.path).read { db in
+            try LibraryStore.incomingNotes(db).count
+        }
+        #expect(kept == 0)
         let restored = try LibraryStore.open(at: dir.libraryURL, options: TestClock().options)
         #expect(try await restored.counts().library == 0)
         #expect(await restored.removeUnfinishedAdds() == 0)
@@ -413,6 +431,26 @@ import Testing
         let opened = try LibraryStore.open(at: dir.libraryURL, options: TestClock().options)
         #expect(await opened.removeUnfinishedAdds() == 0)
         try await opened.close()
+    }
+
+    /// Each way a row takes a file keeps the file and strikes its note out.
+    @Test func whatARowTookIsNoLongerNoted() async throws {
+        let dir = try TempDir()
+        let store = try makeStore(dir)
+        let one = dir.url.appending(path: "one.png")
+        try Data("one file".utf8).write(to: one)
+        _ = try await store.addItem(fromFile: one)
+        #expect(Ended.files(dir.libraryURL).count == 1)
+        #expect(try await Self.notes(store) == 0)
+        _ = try await store.addItems([NewItem(.url("https://a.example/"))])
+        _ = try await store.addItems([Self.link("https://a.example/")])
+        #expect(Ended.files(dir.libraryURL).count == 2)
+        #expect(try await Self.notes(store) == 0)
+        _ = try await store.upsert(
+            system: "test", [UpsertInput(externalID: "1", item: Self.pictures(1...1)[0])])
+        #expect(Ended.files(dir.libraryURL).count == 3)
+        #expect(try await Self.notes(store) == 0)
+        try await store.close()
     }
 
     /// An add that fails, or finds what it brought already there, leaves no file and no note.
