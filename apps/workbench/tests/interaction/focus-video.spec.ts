@@ -65,14 +65,31 @@ test("play and pause by click; played to the end, play starts again", async ({ p
   await expect.poll(() => paused(page)).toBe(true);
   await video(page).evaluate(async (v: HTMLVideoElement) => {
     // Only a longer clip ends; this one would begin again.
-    v.loop = false;
-    v.currentTime = v.duration - 0.05;
+    const end = v.duration;
+    Object.defineProperty(v, "duration", { configurable: true, get: () => 60 });
+    v.currentTime = end - 0.05;
     await v.play();
     await new Promise((r) => v.addEventListener("ended", r, { once: true }));
   });
   await capsule(page).getByRole("button", { name: "Play" }).click();
   await expect.poll(() => paused(page)).toBe(false);
   expect(await time(page)).toBeLessThan(1);
+});
+
+test("a short clip repeats while it plays, and stays at its end when it is held there", async ({
+  page,
+}) => {
+  await open(page);
+  const loops = () => video(page).evaluate((v: HTMLVideoElement) => v.loop);
+  await expect.poll(loops).toBe(true);
+  await holdAt(page, 1);
+  await expect.poll(loops).toBe(false);
+  await track(page).focus();
+  await page.keyboard.press("End");
+  await expect.poll(() => time(page)).toBeGreaterThan(3.9);
+  await capsule(page).getByRole("button", { name: "Play" }).click();
+  await expect.poll(() => paused(page)).toBe(false);
+  await expect.poll(loops).toBe(true);
 });
 
 test("Shift-arrows move 5 seconds; the plain arrows still step items", async ({ page }) => {

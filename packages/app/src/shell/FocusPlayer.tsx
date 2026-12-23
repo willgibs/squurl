@@ -79,6 +79,12 @@ const once = (act: () => void) => ({
   },
 });
 
+/** A short clip repeats, but only while it plays: held at its end, it would be taken to its start. */
+function goesRound(v: HTMLVideoElement): void {
+  const on = !v.paused && repeats(v.duration);
+  if (v.loop !== on) v.loop = on;
+}
+
 /** Moves `el` as the picture is moving now, and stops with it. */
 function goWith(el: HTMLElement, picture: HTMLElement | null): void {
   for (const flight of picture?.getAnimations() ?? []) {
@@ -154,7 +160,8 @@ export function FocusPlayer(props: FocusPlayerProps): ReactElement | null {
       return away;
     }
     let gone = false;
-    const sync = () =>
+    const sync = () => {
+      goesRound(v);
       setS((was) => ({
         ...was,
         playing: !v.paused && !v.ended,
@@ -163,6 +170,7 @@ export function FocusPlayer(props: FocusPlayerProps): ReactElement | null {
         second: Math.floor(v.currentTime),
         length: Number.isFinite(v.duration) ? v.duration : 0,
       }));
+    };
     // Opened and not playing: no "pause" says so, and the controls may have receded meanwhile.
     const atRest = () => {
       if (gone) return;
@@ -182,17 +190,13 @@ export function FocusPlayer(props: FocusPlayerProps): ReactElement | null {
       latest.current.wake();
     };
     const onError = () => setFailed(true);
-    const onLength = () => {
-      v.loop = repeats(v.duration);
-      sync();
-    };
     const listen: [string, () => void][] = [
       ["loadeddata", onData],
       ["play", sync],
       ["pause", onPause],
       ["ended", onPause],
       ["timeupdate", sync],
-      ["durationchange", onLength],
+      ["durationchange", sync],
       ["volumechange", sync],
       ["progress", () => paint(v)],
       // A seek on a paused video may bring no timeupdate (a busy engine), so it syncs itself.
@@ -207,7 +211,7 @@ export function FocusPlayer(props: FocusPlayerProps): ReactElement | null {
     ];
     for (const [n, f] of listen) v.addEventListener(n, f);
     if (on) {
-      onLength();
+      goesRound(v);
       void show().then(() => gone || sync());
     } else {
       v.muted = true;
@@ -334,6 +338,7 @@ export function FocusPlayer(props: FocusPlayerProps): ReactElement | null {
     const v = video.current;
     if (!v) return null;
     const at = seekTo(to, 0, v.duration);
+    goesRound(v);
     v.currentTime = at;
     // The slider says the new time at once; an engine under load may be slow to send seeked.
     setS((was) => ({ ...was, second: Math.floor(at) }));

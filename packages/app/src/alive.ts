@@ -14,6 +14,8 @@ const PASSING_PX = 48;
 const DRAG_PX = 4;
 /** How long the still takes to come back (alive.css). */
 const LEAVE_MS = 240;
+/** A video that has played for so long shows, also when no frame of it was reported. */
+const SURELY_MS = 200;
 /** How often a card that plays is looked for under the pointer. */
 const LOOK_MS = 250;
 
@@ -135,6 +137,9 @@ function startVideo(
   const go = () => {
     if (!on()) return;
     v.requestVideoFrameCallback(show);
+    // That tells of the next new frame, which a recording of a still screen may not have for
+    // seconds, and WebKit may then leave out. The one it plays from has been there since the seek.
+    v.addEventListener("playing", () => setTimeout(show, SURELY_MS), { once: true });
     v.play().catch(failed);
   };
   const known = () => {
