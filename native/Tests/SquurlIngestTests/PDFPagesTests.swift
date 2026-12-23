@@ -329,7 +329,7 @@ import Testing
         let work = Task {
             try await door.open(id, limit: .seconds(30)) {
                 inside.wake()
-                Thread.sleep(forTimeInterval: 0.3)
+                Thread.sleep(forTimeInterval: 0.2)
             }
         }
         await inside.wait(after: 0, atMost: .seconds(10))
@@ -344,13 +344,19 @@ import Testing
         let h = try Harness()
         let id = try await Self.added(h, Self.pdf(h.scratch.file("a.pdf"), [Page()]))
         let door = PDFDoor(h.store.openings)
-        await #expect(throws: IngestError.timedOut(.milliseconds(50))) {
-            try await door.open(id, limit: .milliseconds(50)) { Thread.sleep(forTimeInterval: 0.5) }
+        let hangs = DispatchSemaphore(value: 0)
+        await #expect(throws: IngestError.timedOut(.seconds(2))) {
+            try await door.open(id, limit: .seconds(2)) { hangs.wait() }
         }
         #expect(h.store.openings.left() == [id])
         // The next one is let in meanwhile.
-        #expect(try await door.open(id, limit: .seconds(5)) { true })
-        try await Task.sleep(for: .seconds(1))
+        #expect(try await door.open(id, limit: .seconds(30)) { true })
+        #expect(h.store.openings.left() == [id])
+        hangs.signal()
+        let end = ContinuousClock.now + .seconds(30)
+        while !h.store.openings.left().isEmpty, ContinuousClock.now < end {
+            try await Task.sleep(for: .milliseconds(10))
+        }
         #expect(h.store.openings.left().isEmpty)
         await h.finish()
     }
