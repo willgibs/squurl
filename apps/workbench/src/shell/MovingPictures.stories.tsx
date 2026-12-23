@@ -130,16 +130,14 @@ export default {
   title: "App/Moving pictures",
   component: Moving,
   parameters: { layout: "fullscreen" },
-  tags: ["snap-wide"],
+  // Photographs make large pictures: the smallest window shows as much of the sign.
+  tags: ["snap-wide", "snap-width-720", "snap-height-500"],
 } satisfies Meta<typeof Moving>;
 type Story = StoryObj<typeof Moving>;
 
 /** Two of three cards move: a small triangle in the ink of its corner. */
 export const Signs: Story = { args: { show: "signs" } };
-export const SignsSmall: Story = {
-  args: { show: "signs", size: "small" },
-  tags: ["snap-width-720", "snap-height-500"],
-};
+export const SignsSmall: Story = { args: { show: "signs", size: "small" } };
 export const OnShelves: Story = { args: { show: "shelves" } };
 /** For interaction tests: clips that play, one that is damaged, one no engine takes, one missing. */
 export const Playground: Story = { args: { show: "plays" }, tags: ["no-snap"] };
