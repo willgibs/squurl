@@ -820,11 +820,11 @@ interface Part {
  * How far each of `others` goes straight down when a frame grows down to `height`: 0 for one that
  * stays. `others` is everything on the board itself but the frame, back to front.
  *
- * Only what begins below the frame's old lower edge can move. Of that, what is under the frame's
- * width and would be covered, or come nearer than a gap (than it was, if that is less), moves by
- * just what is needed. What stands together moves together, by the most that any of it needs, and
- * is in the way of what is further below in the same manner. So nothing comes to lie on anything
- * it did not lie on.
+ * Of what begins below the frame's old lower edge, what is under the frame's width and would be
+ * covered, or come nearer than a gap (than it was, if that is less), moves by just what is needed.
+ * What stands together there moves together, by the most that any of it needs, and pushes what is
+ * further below in the same manner. So nothing comes to lie on anything it did not lie on. What
+ * begins above that edge stays, unless it is a frame and what reaches out of it is met.
  *
  * An end of an arrow is at the nearest thing within TOGETHER. An arrow goes with what its ends are
  * at, by as much as what its head is at when the two differ. With an end at something that stays
@@ -844,16 +844,13 @@ export function roomUnder(
     return others.map(() => 0);
   }
 
-  // What each arrow's ends are at, where they are at anything; -1 for what cannot move.
+  // What each arrow's ends are at, where they are at anything; -1 for the frame.
   const ends = others.map((o) =>
-    o.ends?.flatMap((end) => {
-      const at = nearest(end, others, end.y < edge - SLIGHT ? frame : undefined);
-      return at === undefined ? [] : [isUnder[at] ? at : -1];
-    }),
+    o.ends?.flatMap((end) => nearest(end, others, end.y < edge - SLIGHT ? frame : undefined) ?? []),
   );
   const partsOf = (of: number): Part[] =>
     (others[of] as Standing).boxes.map((box) => ({ of, box, set: of }));
-  const parts = others.flatMap((_, i) => (isUnder[i] && !ends[i]?.length ? partsOf(i) : []));
+  const parts = others.flatMap((_, i) => (ends[i]?.length ? [] : partsOf(i)));
   parts.sort((a, b) => a.box.y - b.box.y);
 
   // Each thing names another it stands together with, and the last of them itself.
@@ -867,17 +864,19 @@ export function roomUnder(
     return at;
   };
   parts.forEach(({ of, box }, i) => {
+    if (!isUnder[of]) return;
     for (let k = i + 1; k < parts.length; k++) {
       const { of: other, box: b } = parts[k] as Part;
       if (b.y >= box.y + box.h + TOGETHER) break;
-      if (b.x < box.x + box.w + TOGETHER && box.x < b.x + b.w + TOGETHER) {
+      const isNear = b.x < box.x + box.w + TOGETHER && box.x < b.x + b.w + TOGETHER;
+      if (isNear && isUnder[other]) {
         next[setOf(of)] = setOf(other);
       }
     }
   });
   ends.forEach((at, i) => {
     const [one, two = one] = at ?? [];
-    if (one === undefined || two === undefined || one < 0 || two < 0) return;
+    if (one === undefined || two === undefined || !isUnder[one] || !isUnder[two]) return;
     if (setOf(one) !== setOf(two)) return;
     next[i] = setOf(one);
     parts.push(...partsOf(i));
@@ -897,7 +896,7 @@ export function roomUnder(
     if (boxes) boxes.push(part.box);
     else together.set(part.set, [part.box]);
   }
-  for (const { set, box } of parts) push(set, needed(box));
+  for (const { of, set, box } of parts) if (isUnder[of]) push(set, needed(box));
   for (let left = together.size; waiting.size > 0; left--) {
     let [set, far] = [0, 0];
     for (const [other, its] of waiting) if (its > far) [set, far] = [other, its];

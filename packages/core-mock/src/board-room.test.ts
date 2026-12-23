@@ -29,8 +29,10 @@ type Box = Pick<BoardNode, "x" | "y" | "w" | "h">;
 const near = 0.03;
 const isOver = (a: Box, b: Box, off = -near) =>
   a.x < b.x + b.w + off && b.x < a.x + a.w + off && a.y < b.y + b.h + off && b.y < a.y + a.h + off;
+const isIn = (at: number, long: number, from: number, room: number) =>
+  at >= from && at + long <= from + room;
 const isBelow = (a: Box, b: Box) => a.y >= b.y + b.h - near;
-const isAcross = (a: Box, b: Box) => a.x < b.x + b.w - near && b.x < a.x + a.w - near;
+const isAcross = (a: Box, b: Box, off = near) => a.x < b.x + b.w - off && b.x < a.x + a.w - off;
 /** Where an arrow starts, and where its head is. */
 const ends = ({ x, y, w, h, arrow }: BoardNode): [Box, Box] => {
   const [left, top] = [arrow?.start.endsWith("left"), arrow?.start.startsWith("top")];
@@ -155,8 +157,14 @@ test("four hundred boards with a frame that grows over what is below it", async 
     const grown = now.get(frame.id) as BoardNode;
     const edge = old.y + old.h;
     const top = (b: BoardNode) => out.find((o) => o.id === b.frameId) ?? b;
+    // What began above the edge stays, but for a frame that something reaches out of.
+    const reaches = (b: BoardNode) =>
+      out.some(
+        (o) => o.frameId === b.id && !(isIn(o.x, o.w, b.x, b.w) && isIn(o.y, o.h, b.y, b.h)),
+      );
     for (const b of out)
-      if (top(b).y < edge - near && !b.arrow) expect(went(b), `board ${n}: beside`).toBe(0);
+      if (top(b).y < edge - near && !b.arrow && !reaches(top(b)))
+        expect(went(b), `board ${n}: beside`).toBe(0);
 
     // An arrow is judged by its ends; every other thing by its box, a frame's title being one more.
     const boxes = out
@@ -207,7 +215,7 @@ test("four hundred boards with a frame that grows over what is below it", async 
       const isPushed = [...mine, ...free.map((b) => ({ was: b, is: now.get(b.id) as Box }))].some(
         (b) =>
           pushers.some((p) => {
-            if (!isAcross(p.was, b.was)) return false;
+            if (!isAcross(p.was, b.was, 0)) return false;
             const was = b.was.y - p.was.y - p.was.h;
             return Math.abs(b.is.y - p.is.y - p.is.h - Math.min(was, gap)) < near;
           }),
