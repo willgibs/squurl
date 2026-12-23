@@ -4,177 +4,1661 @@
     { "name": "Products" },
     { "name": "Packaging", "parent": "Products" },
     { "name": "Interfaces" },
+    { "name": "Components", "parent": "Interfaces" },
     { "name": "Print" },
+    { "name": "Identity", "parent": "Print" },
     { "name": "Letters" },
     { "name": "Materials" },
-    { "name": "Spirals" }
+    { "name": "Spirals" },
+    { "name": "Still life" }
   ],
   "items": [
     {
-      "file": "ui-24",
-      "title": "Fern & Hollow, shopfront",
-      "age": 7678032000,
+      "file": "comp-23",
+      "title": "Sixty-three line icons",
+      "age": 7677243000,
       "width": 2400,
-      "height": 1667,
-      "sourceUrl": "https://squurl.com/#ui-24",
-      "sourceTitle": "Squurl sample library",
-      "collections": ["Interfaces"],
-      "tags": ["interface", "landing page", "ecommerce", "green"],
-      "palette": [
-        { "color": 15264485, "share": 422 },
-        { "color": 13356745, "share": 354 },
-        { "color": 10726819, "share": 103 },
-        { "color": 7374193, "share": 68 },
-        { "color": 4216898, "share": 32 },
-        { "color": 5331023, "share": 21 }
-      ],
-      "text": "Slow water,\ngreen glass\nOils and balms poured in small batches. Send the\nbottle back and we will fill it again, for as long as it\nlasts.\nShop the oils\nHow refills work\nFern & Hollow",
-      "languages": ["en"],
-      "labels": ["bottle", "screenshot"]
-    },
-    {
-      "file": "print-14",
-      "title": "Three plates, multiply letters",
-      "age": 7518913000,
-      "width": 1350,
       "height": 1800,
-      "sourceUrl": "https://squurl.com/#print-14",
+      "sourceUrl": "https://squurl.com/#comp-23",
       "sourceTitle": "Squurl sample library",
-      "collections": ["Print", "Letters"],
-      "tags": ["poster"],
+      "collections": ["Components"],
+      "tags": ["components", "ui kit", "green", "light"],
       "palette": [
-        { "color": 14078666, "share": 644 },
-        { "color": 12984692, "share": 104 },
-        { "color": 2790332, "share": 89 },
-        { "color": 14141472, "share": 88 },
-        { "color": 2099050, "share": 53 },
-        { "color": 12717329, "share": 22 }
+        { "color": 15923185, "share": 653 },
+        { "color": 13229765, "share": 278 },
+        { "color": 4956056, "share": 28 },
+        { "color": 13362819, "share": 22 },
+        { "color": 15517756, "share": 19 }
       ],
-      "text": "THREE PLATES\nCYAN • MAGENTA • YELLOW\nEvery other colour on this sheet is made\nwhere the three overlap.\nN°\n3",
+      "text": "JJb\n*\nw\n人\n（C\n口\n80\nd\nV",
       "languages": ["en"]
     },
     {
-      "file": "ui-21",
-      "title": "Shop page, sage headphones",
-      "age": 7359794000,
-      "width": 2400,
-      "height": 1667,
-      "sourceUrl": "https://squurl.com/#ui-21",
-      "sourceTitle": "Squurl sample library",
-      "collections": ["Interfaces"],
-      "tags": ["interface", "ecommerce", "landing page", "product"],
-      "palette": [
-        { "color": 12636846, "share": 609 },
-        { "color": 15725546, "share": 199 },
-        { "color": 10005380, "share": 137 },
-        { "color": 7570530, "share": 30 },
-        { "color": 1317903, "share": 13 },
-        { "color": 14906186, "share": 12 }
-      ],
-      "text": "halden\nHeadphones\nRadios\nSpeakers\nJournal\nQ\n0 2\n4.8 from 1,204 owners\nOver-Ear\nTwo\nKnit cushions, a sprung steel arm and thirty-\neight hours between charges. Every part\ncomes apart with one screwdriver.\nSage\n38n\n262g\n40mm\nBattery\nWeight\nDrivers\nDelivery\nThu 14 Jan, free\nReturns\n60 days\nRepairs\nParts from $9\nAdd to bag\n$289",
-      "languages": ["en"],
-      "labels": ["headphones"]
-    },
-    {
-      "file": "prod-02",
-      "title": "Pocket radio, cream and orange",
-      "age": 7200675000,
-      "width": 1800,
-      "height": 1350,
-      "sourceUrl": "https://squurl.com/#prod-02",
-      "sourceTitle": "Squurl sample library",
-      "collections": ["Products"],
-      "tags": ["product", "hardware", "industrial design", "cream"],
-      "palette": [
-        { "color": 13815240, "share": 844 },
-        { "color": 10591897, "share": 100 },
-        { "color": 8880761, "share": 29 },
-        { "color": 3682602, "share": 16 },
-        { "color": 14457216, "share": 11 }
-      ],
-      "text": "halden\nTR-7\n88\nFM 98.6\nSTEREO",
-      "languages": ["en"]
-    },
-    {
-      "file": "dith-08",
-      "title": "Dahlia, one-bit",
-      "age": 7041556000,
-      "width": 2000,
-      "height": 2400,
-      "sourceUrl": "https://squurl.com/#dith-08",
-      "sourceTitle": "Squurl sample library",
-      "collections": ["Spirals"],
-      "tags": ["flower", "print"],
-      "palette": [
-        { "color": 3873914, "share": 660 },
-        { "color": 10785198, "share": 88 },
-        { "color": 9139874, "share": 73 },
-        { "color": 12298937, "share": 67 },
-        { "color": 13812932, "share": 58 },
-        { "color": 7494293, "share": 54 }
-      ]
-    },
-    {
-      "file": "brand-11",
-      "title": "Winterhall, hotel identity",
-      "age": 6882437000,
-      "width": 2400,
+      "file": "print-32",
+      "title": "Six paperbacks",
+      "age": 7611539385,
+      "width": 2112,
       "height": 1800,
-      "sourceUrl": "https://squurl.com/#brand-11",
+      "sourceUrl": "https://squurl.com/#print-32",
       "sourceTitle": "Squurl sample library",
       "collections": ["Print"],
-      "tags": ["brand", "identity", "burgundy", "bento"],
+      "tags": ["print", "books", "illustration", "collection"],
       "palette": [
-        { "color": 12828856, "share": 349 },
-        { "color": 4263452, "share": 236 },
-        { "color": 2837821, "share": 154 },
-        { "color": 9474692, "share": 116 },
-        { "color": 7753806, "share": 76 },
-        { "color": 9348022, "share": 69 }
+        { "color": 14541261, "share": 559 },
+        { "color": 8044211, "share": 117 },
+        { "color": 1725232, "share": 95 },
+        { "color": 4355684, "share": 92 },
+        { "color": 6593106, "share": 74 },
+        { "color": 14927960, "share": 63 }
       ],
-      "text": "Winterhall\nWinterhall\nW\nFires lit\nWinterhall\nCellar\nfrom four.\nSupper\nFir\nuntil late.\nFrost\n214\nRoom\nCandle",
+      "text": "The Warm Side\nNight Post\nA Field Guide to\nof the Hill\nUmbrellas\nInes Calder\nT. R. Vale\nOdile Marsh\nFernwork\nSwimming\nSmall\nAgainst the\nRepairs\nClock\nJun Okada\nMarta Lund\nPeter Ashe",
       "languages": ["en"]
     },
     {
-      "file": "glass-23",
-      "title": "Pearl pebbles, balanced",
-      "age": 6723318000,
+      "file": "mat-25",
+      "title": "Impasto, sea colors",
+      "age": 7545835769,
       "width": 1500,
       "height": 1800,
-      "sourceUrl": "https://squurl.com/#glass-23",
+      "sourceUrl": "https://squurl.com/#mat-25",
       "sourceTitle": "Squurl sample library",
-      "tags": ["3d", "light"],
+      "collections": ["Materials"],
+      "tags": ["material", "texture", "abstract", "teal"],
       "palette": [
-        { "color": 11909574, "share": 882 },
-        { "color": 8883874, "share": 104 },
-        { "color": 3883095, "share": 14 }
+        { "color": 998731, "share": 292 },
+        { "color": 2191217, "share": 219 },
+        { "color": 6461842, "share": 150 },
+        { "color": 1060720, "share": 130 },
+        { "color": 10925997, "share": 125 },
+        { "color": 2903673, "share": 84 }
       ]
+    },
+    {
+      "file": "glass-26",
+      "title": "Acrylic, slotted",
+      "age": 7480132154,
+      "width": 1800,
+      "height": 1350,
+      "sourceUrl": "https://squurl.com/#glass-26",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Materials"],
+      "tags": ["3d", "translucent", "color", "geometric"],
+      "palette": [
+        { "color": 15460570, "share": 749 },
+        { "color": 5221688, "share": 103 },
+        { "color": 14863421, "share": 42 },
+        { "color": 4698525, "share": 39 },
+        { "color": 5141544, "share": 37 },
+        { "color": 15620152, "share": 30 }
+      ]
+    },
+    {
+      "file": "pat-05",
+      "title": "Lemon grove, repeat",
+      "age": 7414428538,
+      "width": 2400,
+      "height": 2400,
+      "sourceUrl": "https://squurl.com/#pat-05",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Materials"],
+      "tags": ["pattern", "textile", "botanical", "navy"],
+      "palette": [
+        { "color": 1713236, "share": 622 },
+        { "color": 3753333, "share": 138 },
+        { "color": 6779540, "share": 84 },
+        { "color": 16570938, "share": 77 },
+        { "color": 10199209, "share": 43 },
+        { "color": 13416278, "share": 36 }
+      ]
+    },
+    {
+      "file": "mat-27",
+      "title": "Knit, sunflower",
+      "age": 7348724923,
+      "width": 1500,
+      "height": 1500,
+      "sourceUrl": "https://squurl.com/#mat-27",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Materials"],
+      "tags": ["material", "wool", "textile", "yellow"],
+      "palette": [
+        { "color": 14462758, "share": 663 },
+        { "color": 12028693, "share": 247 },
+        { "color": 9333265, "share": 45 },
+        { "color": 7624206, "share": 31 },
+        { "color": 5651724, "share": 14 }
+      ]
+    },
+    {
+      "file": "brand-17",
+      "title": "Bumbee, same-day bikes",
+      "age": 7283021308,
+      "width": 2400,
+      "height": 1800,
+      "sourceUrl": "https://squurl.com/#brand-17",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Identity"],
+      "tags": ["brand", "identity", "yellow", "bento"],
+      "palette": [
+        { "color": 15591890, "share": 220 },
+        { "color": 2039316, "share": 216 },
+        { "color": 16568349, "share": 204 },
+        { "color": 2068621, "share": 169 },
+        { "color": 10792601, "share": 98 },
+        { "color": 13874218, "share": 93 }
+      ],
+      "text": "Same-day parcels,\nby bike\nbumbee\nBusy,\nso you\nbumbee\nneedn't\nFrom\nTo\nLow Tide Coffee\n#FFD21F\nPollen\n#191710\nStripe\n#OF8F8C\nCanal\n#FFF8DF\nWax\nAda Finch\nbe\n9 Mill Row\n2 Quay Steps\nB-27\nOrder by two, there by six\nAa",
+      "languages": ["en"]
+    },
+    {
+      "file": "pat-03",
+      "title": "Hand-glazed tile, crimson and blush",
+      "age": 7224517692,
+      "width": 1650,
+      "height": 1650,
+      "sourceUrl": "https://squurl.com/#pat-03",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Materials"],
+      "tags": ["pattern", "tile", "ceramic", "burgundy"],
+      "palette": [
+        { "color": 14013393, "share": 329 },
+        { "color": 9250364, "share": 184 },
+        { "color": 7152177, "share": 151 },
+        { "color": 12498612, "share": 141 },
+        { "color": 10784143, "share": 106 },
+        { "color": 9397096, "share": 89 }
+      ]
+    },
+    {
+      "file": "space-10",
+      "title": "Reading room, after hours",
+      "age": 7158814077,
+      "width": 1500,
+      "height": 1800,
+      "sourceUrl": "https://squurl.com/#space-10",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Spaces"],
+      "tags": ["interior", "books", "lamp", "night"],
+      "palette": [
+        { "color": 1448479, "share": 289 },
+        { "color": 3154204, "share": 189 },
+        { "color": 3750974, "share": 182 },
+        { "color": 5190694, "share": 145 },
+        { "color": 6971736, "share": 119 },
+        { "color": 10323565, "share": 76 }
+      ],
+      "labels": ["bookshelf"]
+    },
+    {
+      "file": "prod-15",
+      "title": "Knolled, all blue",
+      "age": 7093110462,
+      "width": 1800,
+      "height": 1350,
+      "sourceUrl": "https://squurl.com/#prod-15",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Products"],
+      "tags": ["product", "stationery", "blue", "collection"],
+      "palette": [
+        { "color": 3892669, "share": 706 },
+        { "color": 1979246, "share": 155 },
+        { "color": 7637424, "share": 91 },
+        { "color": 4339518, "share": 35 },
+        { "color": 12231034, "share": 13 }
+      ]
+    },
+    {
+      "file": "flora-04",
+      "title": "Peony, open",
+      "age": 7027406846,
+      "width": 1500,
+      "height": 1800,
+      "sourceUrl": "https://squurl.com/#flora-04",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Still life"],
+      "tags": ["botanical", "flower", "pink", "macro"],
+      "palette": [
+        { "color": 14651809, "share": 644 },
+        { "color": 10237005, "share": 94 },
+        { "color": 14905996, "share": 92 },
+        { "color": 13781610, "share": 79 },
+        { "color": 2710071, "share": 63 },
+        { "color": 6191711, "share": 28 }
+      ],
+      "labels": ["flower", "plant", "rose"]
+    },
+    {
+      "file": "ui-36",
+      "title": "Barrel Bill, plant care screen",
+      "age": 6961703231,
+      "width": 1107,
+      "height": 2400,
+      "sourceUrl": "https://squurl.com/#ui-36",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Interfaces"],
+      "tags": ["interface", "mobile", "phone screen", "green"],
+      "palette": [
+        { "color": 1787438, "share": 430 },
+        { "color": 8948516, "share": 241 },
+        { "color": 4875853, "share": 130 },
+        { "color": 5661983, "share": 109 },
+        { "color": 7836256, "share": 49 },
+        { "color": 12043899, "share": 41 }
+      ],
+      "text": "9:41\nBarrel Bill\nThriving\nSouth window, eleven years old\nIn 9 days\n7 h\n21°\nWater\nSun today\nRoom\nM\nT\nW\nT\nF\nS\nS\n8\n9\n10\n11\n12\n13\n14\n•\nMark as watered",
+      "languages": ["en"],
+      "labels": ["cactus", "plant", "screenshot"]
+    },
+    {
+      "file": "mat-29",
+      "title": "Plaster relief, late sun",
+      "age": 6895999615,
+      "width": 1500,
+      "height": 1800,
+      "sourceUrl": "https://squurl.com/#mat-29",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Materials"],
+      "tags": ["material", "texture", "neutral", "architecture"],
+      "palette": [{ "color": 11048839, "share": 701 }, { "color": 8813167, "share": 299 }]
+    },
+    {
+      "file": "pat-04",
+      "title": "Houndstooth, woven thread",
+      "age": 6830296000,
+      "width": 1650,
+      "height": 1650,
+      "sourceUrl": "https://squurl.com/#pat-04",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Materials"],
+      "tags": ["pattern", "textile", "wool", "navy"],
+      "palette": [
+        { "color": 3356484, "share": 352 },
+        { "color": 11380638, "share": 341 },
+        { "color": 5592925, "share": 107 },
+        { "color": 9210245, "share": 104 },
+        { "color": 7368817, "share": 96 }
+      ]
+    },
+    {
+      "file": "pack-29",
+      "title": "Low Tide Coffee, three roasts",
+      "age": 6764592385,
+      "width": 1800,
+      "height": 1350,
+      "sourceUrl": "https://squurl.com/#pack-29",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Packaging"],
+      "tags": ["packaging", "coffee", "paper", "neutral"],
+      "palette": [
+        { "color": 12430748, "share": 668 },
+        { "color": 9866364, "share": 116 },
+        { "color": 7036756, "share": 78 },
+        { "color": 5064771, "share": 72 },
+        { "color": 8354399, "share": 66 }
+      ],
+      "text": "Low Tide Coffee\nHouse\nWalnut, dark honey\nSlack water\nPlum, cedar\nNight boat\nCocoa, tar, salt",
+      "languages": ["en"]
+    },
+    {
+      "file": "brand-12",
+      "title": "Twelve marks",
+      "age": 6698888769,
+      "width": 2400,
+      "height": 2400,
+      "sourceUrl": "https://squurl.com/#brand-12",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Identity"],
+      "tags": ["brand", "logo", "geometric", "violet"],
+      "palette": [
+        { "color": 12758780, "share": 575 },
+        { "color": 13944574, "share": 309 },
+        { "color": 10127057, "share": 39 },
+        { "color": 7757743, "share": 29 },
+        { "color": 5586066, "share": 26 },
+        { "color": 3085165, "share": 22 }
+      ],
+      "text": "Petal\nQuarter\nOrgan\nEclipse\nLoom\nHinge\nAlpine\nBeacon\nClover\nTide\nRelay\nPulse",
+      "languages": ["en"]
+    },
+    {
+      "file": "prod-03",
+      "title": "Keycaps, low angle",
+      "age": 6633185154,
+      "width": 1800,
+      "height": 1350,
+      "sourceUrl": "https://squurl.com/#prod-03",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Products"],
+      "tags": ["product", "hardware", "macro", "navy"],
+      "palette": [
+        { "color": 12236466, "share": 335 },
+        { "color": 2305857, "share": 205 },
+        { "color": 9802125, "share": 187 },
+        { "color": 4148321, "share": 145 },
+        { "color": 12753502, "share": 65 },
+        { "color": 12157738, "share": 63 }
+      ],
+      "text": "2 3 4\nQ W E\nA S D\nZ X C\nalt cmd",
+      "languages": ["en"],
+      "labels": ["computer", "computer keyboard", "consumer electronics"]
+    },
+    {
+      "file": "print-20",
+      "title": "Letterpress cards, painted edges",
+      "age": 6574681538,
+      "width": 1800,
+      "height": 1350,
+      "sourceUrl": "https://squurl.com/#print-20",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Print", "Identity"],
+      "tags": ["print", "stationery", "paper", "macro"],
+      "palette": [
+        { "color": 10723488, "share": 425 },
+        { "color": 13682882, "share": 373 },
+        { "color": 15892581, "share": 79 },
+        { "color": 13936281, "share": 44 },
+        { "color": 8683405, "share": 41 },
+        { "color": 14585207, "share": 38 }
+      ],
+      "text": "Ostra Press\nRelief printing\nand binding\nNo. 041",
+      "languages": ["en"]
+    },
+    {
+      "file": "glass-20",
+      "title": "Dispersion, stacked glass",
+      "age": 6508977923,
+      "width": 1500,
+      "height": 1800,
+      "sourceUrl": "https://squurl.com/#glass-20",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Materials", "Spirals"],
+      "tags": ["3d", "glass", "abstract", "geometric"],
+      "palette": [
+        { "color": 7171438, "share": 336 },
+        { "color": 10131350, "share": 334 },
+        { "color": 2697515, "share": 175 },
+        { "color": 4408132, "share": 82 },
+        { "color": 8087126, "share": 39 },
+        { "color": 723215, "share": 34 }
+      ]
+    },
+    {
+      "file": "space-05",
+      "title": "Pool, eleven in the morning",
+      "age": 6443274308,
+      "width": 1500,
+      "height": 1800,
+      "sourceUrl": "https://squurl.com/#space-05",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Spaces"],
+      "tags": ["architecture", "pool", "water", "blue"],
+      "palette": [
+        { "color": 14935511, "share": 464 },
+        { "color": 11858156, "share": 357 },
+        { "color": 8765124, "share": 140 },
+        { "color": 4615025, "share": 28 },
+        { "color": 14665284, "share": 11 }
+      ]
+    },
+    {
+      "file": "print-25",
+      "title": "Clothbound, twelve spines",
+      "age": 6377570692,
+      "width": 1800,
+      "height": 1350,
+      "sourceUrl": "https://squurl.com/#print-25",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Print"],
+      "tags": ["print", "books", "foil", "collection"],
+      "palette": [
+        { "color": 12105650, "share": 353 },
+        { "color": 8949392, "share": 206 },
+        { "color": 5924468, "share": 143 },
+        { "color": 2567476, "share": 137 },
+        { "color": 5265482, "share": 121 },
+        { "color": 5780278, "share": 40 }
+      ],
+      "text": "The Long Field\nSalt\nQuiet Engines\nOrchard Hours\nA Minor Tide\nGlass Country\nNight Botany\nLedger of Birds\nNorthern Rooms\nPaper Weather\nThe Fifth Bell",
+      "languages": ["en"],
+      "labels": ["book"]
+    },
+    {
+      "file": "type-14",
+      "title": "Stretch, a width study",
+      "age": 6311867077,
+      "width": 1043,
+      "height": 2400,
+      "sourceUrl": "https://squurl.com/#type-14",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Letters"],
+      "tags": ["type", "poster", "pink", "specimen"],
+      "palette": [
+        { "color": 16752071, "share": 356 },
+        { "color": 14629466, "share": 249 },
+        { "color": 15226490, "share": 199 },
+        { "color": 16022691, "share": 196 }
+      ],
+      "text": "One word, breathing in and out\nArchivo\nstretch\nstretch\nstretch\nstretch\nstretch\nstretch\nstretch\nstretch\nstretch\nstretch\nstretch\nstretch\nstretch",
+      "languages": ["en"]
+    },
+    {
+      "file": "glass-27",
+      "title": "Smoke and terracotta, three vessels",
+      "age": 6246163462,
+      "width": 1500,
+      "height": 1800,
+      "sourceUrl": "https://squurl.com/#glass-27",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Materials"],
+      "tags": ["3d", "glass", "translucent", "neutral"],
+      "palette": [
+        { "color": 13154473, "share": 832 },
+        { "color": 11113605, "share": 55 },
+        { "color": 11764841, "share": 52 },
+        { "color": 7824473, "share": 30 },
+        { "color": 9264965, "share": 16 },
+        { "color": 4799535, "share": 15 }
+      ]
+    },
+    {
+      "file": "dith-09",
+      "title": "Pocket camera, four inks",
+      "age": 6180459846,
+      "width": 2240,
+      "height": 1680,
+      "sourceUrl": "https://squurl.com/#dith-09",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Spirals"],
+      "tags": ["dither", "camera", "blue", "retro"],
+      "palette": [
+        { "color": 6253963, "share": 478 },
+        { "color": 4543092, "share": 212 },
+        { "color": 12238533, "share": 88 },
+        { "color": 2238781, "share": 79 },
+        { "color": 14408664, "share": 74 },
+        { "color": 10002091, "share": 69 }
+      ],
+      "text": "pip",
+      "languages": ["en"],
+      "labels": ["camera"]
+    },
+    {
+      "file": "print-27",
+      "title": "First issue, twelve stamps",
+      "age": 6114756231,
+      "width": 2400,
+      "height": 1800,
+      "sourceUrl": "https://squurl.com/#print-27",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Print"],
+      "tags": ["print", "collection", "paper", "burgundy"],
+      "palette": [
+        { "color": 5184290, "share": 283 },
+        { "color": 13224648, "share": 221 },
+        { "color": 7681595, "share": 201 },
+        { "color": 10323587, "share": 178 },
+        { "color": 4151628, "share": 76 },
+        { "color": 14994533, "share": 41 }
+      ],
+      "text": "12\n25\n40\n12\nNorrland Post\nNorrland Post\nNorrland Post\n60\n25\n12\nNorrland Post\nNorrland Post\norland Post\nNorrland Post\n40\n25\n80\n60\nNorrland Post\nNorrland Post\nNorrland Post\nNorrland Post",
+      "languages": ["en"]
+    },
+    {
+      "file": "mat-28",
+      "title": "Black satin, side light",
+      "age": 6049052615,
+      "width": 1500,
+      "height": 1800,
+      "sourceUrl": "https://squurl.com/#mat-28",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Materials"],
+      "tags": ["material", "textile", "black", "texture"],
+      "palette": [
+        { "color": 987672, "share": 813 },
+        { "color": 2699065, "share": 96 },
+        { "color": 4146770, "share": 62 },
+        { "color": 1055793, "share": 17 },
+        { "color": 6120817, "share": 12 }
+      ]
+    },
+    {
+      "file": "prod-10",
+      "title": "Pocket radio, lemon",
+      "age": 5983349000,
+      "width": 1800,
+      "height": 1350,
+      "sourceUrl": "https://squurl.com/#prod-10",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Products"],
+      "tags": ["product", "radio", "yellow", "industrial design"],
+      "palette": [
+        { "color": 15850085, "share": 663 },
+        { "color": 15519019, "share": 164 },
+        { "color": 11507744, "share": 109 },
+        { "color": 2892564, "share": 24 },
+        { "color": 13285983, "share": 21 },
+        { "color": 7891491, "share": 19 }
+      ],
+      "text": "halden\nTR-7\nFM 98.6\nSTEREO",
+      "languages": ["en"],
+      "labels": ["music", "stereo"]
+    },
+    {
+      "file": "print-30",
+      "title": "Sit, exhibition poster",
+      "age": 5924845385,
+      "width": 1800,
+      "height": 2400,
+      "sourceUrl": "https://squurl.com/#print-30",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Print"],
+      "tags": ["print", "poster", "chair", "teal"],
+      "palette": [
+        { "color": 12111308, "share": 577 },
+        { "color": 1862514, "share": 150 },
+        { "color": 214862, "share": 119 },
+        { "color": 9417138, "share": 78 },
+        { "color": 5869201, "share": 53 },
+        { "color": 10924188, "share": 23 }
+      ],
+      "text": "Sit\nMuseum of Slow Objects\n3 April to 20 September\nHarbor Street 12\nShoes off",
+      "languages": ["en"]
+    },
+    {
+      "file": "brand-15",
+      "title": "Fan deck, thirty cards",
+      "age": 5859141769,
+      "width": 1800,
+      "height": 1350,
+      "sourceUrl": "https://squurl.com/#brand-15",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Identity"],
+      "tags": ["brand", "color", "collection", "print"],
+      "palette": [
+        { "color": 15591388, "share": 725 },
+        { "color": 15115168, "share": 62 },
+        { "color": 11182486, "share": 59 },
+        { "color": 13546716, "share": 57 },
+        { "color": 13545587, "share": 51 },
+        { "color": 9159895, "share": 46 }
+      ],
+      "text": "Tide 1\nSky 1\nHarbor\nLagoon\nCobalt 1\nInk 1\nJade 1\nIris 1\nPine 1\nViolet 1\nLeaf 1\nTide 2\nSky 2\nHarba\nPlum 1\nTeal 2\nCobal\nFern 1\nLagoo\nInk 2\nJade\nIris 2\nOrchid\nMoss 1\nPine 2\nViolet\nLeaf 2\nPlum:\nMauve\nLime 1\nFern 2\nTide\nSky\nHart\nCob:\nLage\nInk 3\nOrchic\nFuchsia\nButter 1\nMoss\nping\nViole\nPLUM\nMauvr\nHoney 1\nLime ?\nLeaf\nOrcy\nFuchs\nPeony 1\nFern\nTe:\nInk\nButter\nIris\nRose 1\nSaffron\nMOS\nPeony\nHoney\nRose:\nBlush 1\nRust 1\nSaffro\nBlush\nRust 2\nHone\nBrick 1\nEmber 1\nSafti\nsnid\nBrick 2\nCoral 1\nEmber\nBrick 3\nCoral:\nЕть\nBrick 4\nClay 1\nAC\nBrick 6\nBrick 5\nClay 2\nCora\nEn\nBrick 7\nClay\nCo",
+      "languages": ["en"]
+    },
+    {
+      "file": "pack-27",
+      "title": "Tansy, nine soaps",
+      "age": 5793438154,
+      "width": 1800,
+      "height": 1350,
+      "sourceUrl": "https://squurl.com/#pack-27",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Packaging"],
+      "tags": ["packaging", "pattern", "collection", "burgundy"],
+      "palette": [
+        { "color": 12958900, "share": 554 },
+        { "color": 13804691, "share": 157 },
+        { "color": 9799044, "share": 111 },
+        { "color": 14327639, "share": 87 },
+        { "color": 9133631, "share": 53 },
+        { "color": 7104651, "share": 38 }
+      ],
+      "text": "tansy",
+      "languages": ["en"]
+    },
+    {
+      "file": "comp-22",
+      "title": "Twelve small charts",
+      "age": 5727734538,
+      "width": 2400,
+      "height": 1560,
+      "sourceUrl": "https://squurl.com/#comp-22",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Components"],
+      "tags": ["components", "data", "dashboard", "light"],
+      "palette": [
+        { "color": 15856625, "share": 858 },
+        { "color": 7651238, "share": 48 },
+        { "color": 16173015, "share": 34 },
+        { "color": 12372216, "share": 32 },
+        { "color": 6187622, "share": 14 },
+        { "color": 15913597, "share": 14 }
+      ],
+      "text": "Orders\n1,284\nVisitors\n38.2k\nBudget\n72% used\nFocus hours\n26 this week\nPrice against size\n44 homes\nCoffee, two roasts\nAda and Rosa\nEnergy mix\n61% renewable\nRank, before and after\nUp three\n46\n47\n40(\n41\n34\n31\n25\n18\nRoom score\nGood\nNights by city\n312\nExchange\n1.0842\nWhere it goes\nThree paths\nParis\nLisbon\nOslo\n77\nQuito\nKyoto",
+      "languages": ["en"],
+      "labels": ["chart", "diagram"]
+    },
+    {
+      "file": "type-13",
+      "title": "Split-flap board",
+      "age": 5662030923,
+      "width": 1800,
+      "height": 1275,
+      "sourceUrl": "https://squurl.com/#type-13",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Letters"],
+      "tags": ["type", "signage", "black", "travel"],
+      "palette": [
+        { "color": 1250843, "share": 552 },
+        { "color": 3224633, "share": 263 },
+        { "color": 6119005, "share": 67 },
+        { "color": 8488070, "share": 62 },
+        { "color": 3951195, "share": 56 }
+      ],
+      "text": "GO SLOWLY\nARRIVE\nON TIME\nANYWAY\n07",
+      "languages": ["en"]
     },
     {
       "file": "ui-25",
-      "title": "Meridian Optik, lens page",
-      "age": 6564199000,
+      "title": "Orsund Optik, lens page",
+      "age": 5596327308,
       "width": 2400,
       "height": 1500,
       "sourceUrl": "https://squurl.com/#ui-25",
       "sourceTitle": "Squurl sample library",
       "collections": ["Interfaces"],
-      "tags": ["interface", "landing page", "dark", "camera"],
+      "tags": ["interface", "landing page", "camera", "dark"],
       "palette": [
-        { "color": 1121587, "share": 731 },
-        { "color": 855827, "share": 158 },
-        { "color": 4081753, "share": 44 },
-        { "color": 6515836, "share": 34 },
-        { "color": 9739173, "share": 21 },
-        { "color": 12896210, "share": 12 }
+        { "color": 990001, "share": 670 },
+        { "color": 855827, "share": 161 },
+        { "color": 2897482, "share": 99 },
+        { "color": 6055030, "share": 46 },
+        { "color": 9936552, "share": 24 }
       ],
-      "text": "Meridian Optik\nLenses\nBodies\nService\nField notes\nFind a dealer\nMERIDIAN OPTIK\n50\nm m\n1:1.2\nFifty,\nwide open\nThree aspherical elements and a coating\ntuned by hand, so night streets stay sharp\nto the corners.\n1:1.2\nLargest aperture\n11 blades\nRounded iris\n0.38m\nClosest focus\n6400 • 1N0103N09",
+      "text": "Orsund Optik\nLenses\nBodies\nService\nField notes\nORSUND OP TIK\nFind a dealer\nm m\n1:1.2\nFifty,\nwide open\nThree aspherical elements and a coating\ntuned by hand, so night streets stay sharp\nto the corners.\n1\n6400 0 1N0103N08\n1:1.2\n11 blades\n0.38m\nLargest aperture\nRounded iris\nClosest focus",
+      "languages": ["en"]
+    },
+    {
+      "file": "space-03",
+      "title": "Mirror gate, dunes at dusk",
+      "age": 5530623692,
+      "width": 1500,
+      "height": 1800,
+      "sourceUrl": "https://squurl.com/#space-03",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Spaces"],
+      "tags": ["architecture", "landscape", "minimal", "reflection"],
+      "palette": [
+        { "color": 14849912, "share": 213 },
+        { "color": 11040115, "share": 204 },
+        { "color": 12485230, "share": 190 },
+        { "color": 9201532, "share": 145 },
+        { "color": 7626377, "share": 129 },
+        { "color": 5526674, "share": 119 }
+      ]
+    },
+    {
+      "file": "glass-22",
+      "title": "Liquid chrome",
+      "age": 5464920077,
+      "width": 1500,
+      "height": 1800,
+      "sourceUrl": "https://squurl.com/#glass-22",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Materials"],
+      "tags": ["3d", "chrome", "abstract", "reflection"],
+      "palette": [
+        { "color": 10926024, "share": 870 },
+        { "color": 7176856, "share": 49 },
+        { "color": 2766920, "share": 32 },
+        { "color": 5070449, "share": 30 },
+        { "color": 527897, "share": 19 }
+      ]
+    },
+    {
+      "file": "ui-37",
+      "title": "Olmaro, full page",
+      "age": 5399216462,
+      "width": 735,
+      "height": 2400,
+      "sourceUrl": "https://squurl.com/#ui-37",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Interfaces"],
+      "tags": ["interface", "long page", "olive oil", "green"],
+      "palette": [
+        { "color": 15789521, "share": 271 },
+        { "color": 13485485, "share": 183 },
+        { "color": 1786154, "share": 177 },
+        { "color": 16109379, "share": 165 },
+        { "color": 8491125, "share": 105 },
+        { "color": 5927477, "share": 99 }
+      ],
+      "text": "Olmaro\narove\nOlmaro\nBera virgin dive a\nPressed\nbefore\nno havest\nbreakfast\nWe pick at five and\nOne grove, nine hundred trees, one pressing a\nyear. When the tins run out we go back to pruning\npress by eight.\nand tell you about it in the spring.\n5:00\n6:30\n8:00\nPick\nMill\nPress\nBy hand, into shallow crates, so\nStone first, then slow. The paste\nOnce. What is left goes back\nnothing bruises on the way down.\nnever gets warmer than a hand.\nunder the trees that made it.\nGreen, then\npepper, then\nquiet\nThat is the whole tasting note. Put it\non something plain and see if you\nagree.\nThree tins\nOlmaro\nOlmaro\nOlmaro\nQuarter\n$14\nLitre\n$38\nThree litres\n$96\nNext pressing is in\nYour email\nSave me one\nOctober. Want a tin?\nGrove no. 7, the hill road\nLetters, Shipping, Visits\nOlmaro",
+      "languages": ["en"]
+    },
+    {
+      "file": "print-31",
+      "title": "Harbor lines, network map",
+      "age": 5333512846,
+      "width": 1800,
+      "height": 2400,
+      "sourceUrl": "https://squurl.com/#print-31",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Print"],
+      "tags": ["print", "poster", "map", "teal"],
+      "palette": [
+        { "color": 14216425, "share": 861 },
+        { "color": 8960184, "share": 49 },
+        { "color": 10145958, "share": 34 },
+        { "color": 15653516, "share": 23 },
+        { "color": 15052700, "share": 19 },
+        { "color": 7575770, "share": 14 }
+      ],
+      "text": "Harbor lines\nTrams and ferries\nEvery ten minutes\nHeronry\nNorth Light\nSkylark\nBoathouse\nLibrary\nOld Pier\nFern Gate\nObservatory\nGull Point\nTea Rooms\nNet Loft\nGlasshouse\nBaths\nBeacon\nTar Lane\nExchange\nOrchard\nRopewalk\nMews\nMarket\nSalt Yard\nWindmill\nLantern Hill\nSluice\nMarsh End\nMoss Side\nOuter Buoy\nFerry\nShingle\nQuay Steps Customs\nSlipway\nLow Meadow\nSouth Light\n→ Tide\nHeron\n• Moss\nCoral\n• Ink",
+      "languages": ["en"],
+      "labels": ["chart", "diagram", "map"]
+    },
+    {
+      "file": "mat-26",
+      "title": "Terrazzo, five samples",
+      "age": 5275009231,
+      "width": 1500,
+      "height": 1800,
+      "sourceUrl": "https://squurl.com/#mat-26",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Materials"],
+      "tags": ["material", "stone", "collection", "interior"],
+      "palette": [
+        { "color": 15261130, "share": 511 },
+        { "color": 7172454, "share": 206 },
+        { "color": 12170409, "share": 109 },
+        { "color": 13739855, "share": 70 },
+        { "color": 14922674, "share": 55 },
+        { "color": 10266822, "share": 49 }
+      ]
+    },
+    {
+      "file": "ui-41",
+      "title": "Orsund, full page",
+      "age": 5209305615,
+      "width": 675,
+      "height": 2400,
+      "sourceUrl": "https://squurl.com/#ui-41",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Interfaces"],
+      "tags": ["interface", "long page", "watch", "dark"],
+      "palette": [
+        { "color": 855823, "share": 633 },
+        { "color": 3421236, "share": 200 },
+        { "color": 7171178, "share": 74 },
+        { "color": 927518, "share": 43 },
+        { "color": 1988164, "share": 25 },
+        { "color": 10921121, "share": 25 }
+      ],
+      "text": "orsund\nWatches\nNothing\nto charge\nCalibre 9 is two hundred and\ntwelve parts and one long spring. It\nruns because you move.\nSeventeen jewels, because steel on\nsteel wears out and ruby does not.\nBalance\nTrain\nBridges\nFour beats a second one hundred and\nBrase wheels cut and pollshed tooth\nStrned ov hand so liaht has commere to\nThe dial, in\n_one green\norsund\nAUTOMATIC\n200 м\nCase\n39mm, steel\nPower, hours since you last moved\nThickness\n98mm\n72 h\nGlass\nSapphire, both sides\nWater\n200 ml\nWeight\n64 g\nTry one on. We are open Thursday to Sunday\nBook a visit\norsund",
+      "languages": ["en"],
+      "labels": ["screenshot", "wheel", "gears"]
+    },
+    {
+      "file": "space-02",
+      "title": "Lamp, blue hour",
+      "age": 5143602000,
+      "width": 1500,
+      "height": 1800,
+      "sourceUrl": "https://squurl.com/#space-02",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Spaces"],
+      "tags": ["interior", "lamp", "night", "blue"],
+      "palette": [
+        { "color": 2502491, "share": 275 },
+        { "color": 262917, "share": 217 },
+        { "color": 4734813, "share": 175 },
+        { "color": 2498872, "share": 114 },
+        { "color": 5058609, "share": 114 },
+        { "color": 15973793, "share": 105 }
+      ],
+      "labels": ["lamp", "light"]
+    },
+    {
+      "file": "food-02",
+      "title": "Matcha, whisked",
+      "age": 5077898385,
+      "width": 1500,
+      "height": 1800,
+      "sourceUrl": "https://squurl.com/#food-02",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Still life"],
+      "tags": ["food", "tea", "ceramic", "pink"],
+      "palette": [
+        { "color": 13013635, "share": 723 },
+        { "color": 10711650, "share": 106 },
+        { "color": 8098603, "share": 75 },
+        { "color": 12824193, "share": 54 },
+        { "color": 8278083, "share": 27 },
+        { "color": 4009251, "share": 15 }
+      ],
+      "labels": ["utensil", "tableware", "bowl"]
+    },
+    {
+      "file": "ui-35",
+      "title": "Tide watch",
+      "age": 5012194769,
+      "width": 1500,
+      "height": 1800,
+      "sourceUrl": "https://squurl.com/#ui-35",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Interfaces"],
+      "tags": ["interface", "watch", "product", "blue"],
+      "palette": [
+        { "color": 9410466, "share": 836 },
+        { "color": 1514274, "share": 92 },
+        { "color": 4474191, "share": 72 }
+      ],
+      "text": "High at 4:18\n2:36\n3.4 m",
+      "languages": ["en"],
+      "labels": ["dial", "timepiece", "watch"]
+    },
+    {
+      "file": "type-19",
+      "title": "Mono, every glyph",
+      "age": 4946491154,
+      "width": 1920,
+      "height": 2400,
+      "sourceUrl": "https://squurl.com/#type-19",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Letters"],
+      "tags": ["type", "specimen", "monospace", "grid"],
+      "palette": [
+        { "color": 789516, "share": 871 },
+        { "color": 3026733, "share": 40 },
+        { "color": 13618632, "share": 29 },
+        { "color": 15987436, "share": 26 },
+        { "color": 7697778, "share": 18 },
+        { "color": 10592412, "share": 16 }
+      ],
+      "text": "Geist\nMono\n100\nto\n900\ncap\nRg0\nbase\ndesc\nD\nE\nF\nH\nI\nJ\nK\nN\nP\nQ\nS\nV\nW\nY\nZ\na\nC\nd\ne\nf\ng\nh\ni\nm\nO\nS\nW\nX\n0\n3\n5\n6\n]\n(\n)\n1\n@\n#\n$\n%\n*\n=\nEvery letter gets the same I0om\n600 units",
+      "languages": ["en"],
+      "labels": ["screenshot"]
+    },
+    {
+      "file": "print-24",
+      "title": "Invitation, foil and wax",
+      "age": 4880787538,
+      "width": 1500,
+      "height": 1800,
+      "sourceUrl": "https://squurl.com/#print-24",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Print"],
+      "tags": ["print", "stationery", "foil", "green"],
+      "palette": [
+        { "color": 13420735, "share": 692 },
+        { "color": 3558201, "share": 147 },
+        { "color": 7698540, "share": 57 },
+        { "color": 7306329, "share": 46 },
+        { "color": 10855320, "share": 45 },
+        { "color": 6757408, "share": 13 }
+      ],
+      "text": "Winterhall\nW",
+      "languages": ["en"]
+    },
+    {
+      "file": "ui-32",
+      "title": "River loop, bike route",
+      "age": 4815083923,
+      "width": 2400,
+      "height": 1500,
+      "sourceUrl": "https://squurl.com/#ui-32",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Interfaces"],
+      "tags": ["interface", "map", "desktop app", "light"],
+      "palette": [
+        { "color": 15987436, "share": 725 },
+        { "color": 12771058, "share": 144 },
+        { "color": 15395011, "share": 99 },
+        { "color": 12567234, "share": 22 },
+        { "color": 4812261, "share": 10 }
+      ],
+      "text": "Q Search rides and places\nRiver loop,\nthe long way\n《\n12.4km\n48 min\n104m\nDistance\nEasy pace\nClimb\nLow Tide Coffee\n3.1 km\nOpens at seven\nHeron Bridge\n6.4 km\nWalk the bike across\nMill Hill\n9.8 km\nBest at sunrise\nBack at the gate\n12.4 km\nLock up by the elm\nStart ride\n17°, light wind from the west",
+      "languages": ["en"],
+      "labels": ["map"]
+    },
+    {
+      "file": "prod-14",
+      "title": "Gooseneck kettle, forest green",
+      "age": 4749380308,
+      "width": 1500,
+      "height": 1800,
+      "sourceUrl": "https://squurl.com/#prod-14",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Products", "Still life"],
+      "tags": ["product", "kitchen", "green", "yellow"],
+      "palette": [
+        { "color": 15978042, "share": 778 },
+        { "color": 2315043, "share": 96 },
+        { "color": 11965737, "share": 41 },
+        { "color": 6779428, "share": 38 },
+        { "color": 15519356, "share": 27 },
+        { "color": 9213821, "share": 20 }
+      ],
+      "labels": ["utensil", "cookware", "kettle", "teapot"]
+    },
+    {
+      "file": "type-18",
+      "title": "Ag, black on black",
+      "age": 4683676692,
+      "width": 1500,
+      "height": 1800,
+      "sourceUrl": "https://squurl.com/#type-18",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Letters"],
+      "tags": ["type", "3d", "black", "monochrome"],
+      "palette": [
+        { "color": 2501427, "share": 461 },
+        { "color": 592656, "share": 412 },
+        { "color": 2570323, "share": 69 },
+        { "color": 3888252, "share": 58 }
+      ],
+      "text": "Ag",
+      "languages": ["en"]
+    },
+    {
+      "file": "space-06",
+      "title": "Arcade, morning light",
+      "age": 4625173077,
+      "width": 1500,
+      "height": 1800,
+      "sourceUrl": "https://squurl.com/#space-06",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Spaces"],
+      "tags": ["architecture", "light", "white", "minimal"],
+      "palette": [
+        { "color": 11513512, "share": 729 },
+        { "color": 13684681, "share": 212 },
+        { "color": 8159867, "share": 30 },
+        { "color": 4018244, "share": 16 },
+        { "color": 2107686, "share": 13 }
+      ]
+    },
+    {
+      "file": "ui-28",
+      "title": "Long night, sleep screen",
+      "age": 4559469462,
+      "width": 1107,
+      "height": 2400,
+      "sourceUrl": "https://squurl.com/#ui-28",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Interfaces"],
+      "tags": ["interface", "mobile", "phone screen", "violet"],
+      "palette": [
+        { "color": 2363228, "share": 359 },
+        { "color": 6435793, "share": 285 },
+        { "color": 4727717, "share": 123 },
+        { "color": 8674018, "share": 116 },
+        { "color": 4139890, "share": 78 },
+        { "color": 12826081, "share": 39 }
+      ],
+      "text": "9:41\nFriday night\nM\nT\nWT F\nS\nS\n14\n15\n16\n17\n18\n19\n20\n8n 12m\nYour longest sleep in three weeks\nStages\n23:06 to 07:18\n0:08\n3:41\n2:19\n2:04\nAwake\nLight\nDeep\nDream\nSet tonight's alarm",
+      "languages": ["en"],
+      "labels": ["screenshot", "chart", "diagram"]
+    },
+    {
+      "file": "prod-11",
+      "title": "Desk fan, blush",
+      "age": 4493765846,
+      "width": 1500,
+      "height": 1800,
+      "sourceUrl": "https://squurl.com/#prod-11",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Products"],
+      "tags": ["product", "retro", "pink", "industrial design"],
+      "palette": [
+        { "color": 15844556, "share": 874 },
+        { "color": 14643853, "share": 64 },
+        { "color": 15308458, "share": 62 }
+      ],
+      "labels": ["appliance", "electric fan"]
+    },
+    {
+      "file": "comp-24",
+      "title": "Quiet controls, dark",
+      "age": 4428062231,
+      "width": 2400,
+      "height": 1800,
+      "sourceUrl": "https://squurl.com/#comp-24",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Components"],
+      "tags": ["components", "design system", "dark", "monochrome"],
+      "palette": [
+        { "color": 1315606, "share": 904 },
+        { "color": 3092274, "share": 51 },
+        { "color": 5328978, "share": 32 },
+        { "color": 9672091, "share": 13 }
+      ],
+      "text": "Quiet\nQ\nseal\nesc\ncontrols\nQ\nSearch everything\n* Seasonal, saved\n2\n68\n白\nSearch by date\nD\nSearch by place\nContinue\nPreview\nCancel\nGain\n+6.2 dB\nReduce motion\nFollow system\nSlate 7\noklch(0.63 0.08 262)\nOn black\n6.0 to 1\nNight light\nRoom tone, north wall\nOn white\n3.5 to 1\nField recording\n0:42\n/ 1:36\nName this board\nFebruary\n2027\nQ\nW\nE\nWinter references\nM\nW\nF\nS\n17/40\nA\nS\nD\nF\nG\n1\n2\n3\n4\n5\n6\n7\nZ\nX\nC\nV\nB\nGrid\nList\nCanvas\nTimeline\nHold to peek\n8\n9\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\nExposure\n+0.70\nUploading 14 files\n64%\n22\n23\n24\n25\n26\n27\n28\nContrast\n24\nBoard shared\nUndo\nFive days\nWed 10 to Sun 14",
+      "languages": ["en"],
+      "labels": ["screenshot"]
+    },
+    {
+      "file": "print-23",
+      "title": "Risers, magazine cover",
+      "age": 4362358615,
+      "width": 1846,
+      "height": 2400,
+      "sourceUrl": "https://squurl.com/#print-23",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Print", "Letters"],
+      "tags": ["print", "magazine", "editorial", "architecture"],
+      "palette": [
+        { "color": 3431485, "share": 314 },
+        { "color": 15390130, "share": 249 },
+        { "color": 13021839, "share": 164 },
+        { "color": 7374182, "share": 136 },
+        { "color": 1324836, "share": 79 },
+        { "color": 4667932, "share": 58 }
+      ],
+      "text": "Issue 12\nBuildings, and how we move through them\nWinter\nRisers\nSix floors,\nA stairwell in deep green\nno lift\nThe case for landings\nHandrails worth holding",
+      "languages": ["en"]
+    },
+    {
+      "file": "ui-27",
+      "title": "Halden radio, full page",
+      "age": 4296655000,
+      "width": 729,
+      "height": 2400,
+      "sourceUrl": "https://squurl.com/#ui-27",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Interfaces"],
+      "tags": ["interface", "long page", "radio", "yellow"],
+      "palette": [
+        { "color": 15653219, "share": 507 },
+        { "color": 12433584, "share": 182 },
+        { "color": 13220191, "share": 140 },
+        { "color": 2894106, "share": 108 },
+        { "color": 9011007, "share": 44 },
+        { "color": 13541047, "share": 19 }
+      ],
+      "text": "halden\nKodio:\nHeadphones\nBuy, $189\nJust the\nradio\nhalden\nFN 98.6\nNo app, no\nTurn the big knob until you hear something you like.\nThat is the whole manual. The TR-7 finds a station in\naccount, no\nunder a second and holds it all day.\nupdates\nTR-7\n100\n104\n108\nFM 98.6\nSTEREO\nFour more colors\nLagoon\nPeony\nchalk\nBands\nFM, and nothing else\nBattery\nTwo D cells, 200 hours\nWeight\n1.4 kg\nSpeaker\n4 inch paper cone\nAerial\nSteel, 78 cm\nWarranty\nTwenty vears\nMade to be opened. Four screws, no glue.\nRepairs, Stockists, Letters\nhalden",
+      "languages": ["en"],
+      "labels": ["screenshot"]
+    },
+    {
+      "file": "illus-21",
+      "title": "Corner cafe, after rain",
+      "age": 4230951385,
+      "width": 1650,
+      "height": 1650,
+      "sourceUrl": "https://squurl.com/#illus-21",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Spaces"],
+      "tags": ["illustration", "isometric", "night", "3d"],
+      "palette": [
+        { "color": 470388, "share": 537 },
+        { "color": 530241, "share": 136 },
+        { "color": 1315107, "share": 100 },
+        { "color": 5398669, "share": 86 },
+        { "color": 4799310, "share": 85 },
+        { "color": 9993355, "share": 56 }
+      ],
+      "text": "CAFÉ",
+      "languages": ["en"]
+    },
+    {
+      "file": "pack-24",
+      "title": "Tea tins, three blends",
+      "age": 4165247769,
+      "width": 1800,
+      "height": 1350,
+      "sourceUrl": "https://squurl.com/#pack-24",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Packaging"],
+      "tags": ["packaging", "tea", "pattern", "collection"],
+      "palette": [
+        { "color": 11713455, "share": 727 },
+        { "color": 10193800, "share": 86 },
+        { "color": 5137289, "share": 62 },
+        { "color": 7021102, "share": 47 },
+        { "color": 8550207, "share": 46 },
+        { "color": 11244585, "share": 32 }
+      ],
+      "text": "Harbour Grey\nBlack tea with bergamot\nOrchard Rose\nWhite tea with quince\nFirst Light\nGreen tea with lemon balm",
+      "languages": ["en"]
+    },
+    {
+      "file": "space-08",
+      "title": "Oculus, still water",
+      "age": 4099544154,
+      "width": 1500,
+      "height": 1800,
+      "sourceUrl": "https://squurl.com/#space-08",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Spaces"],
+      "tags": ["architecture", "concrete", "water", "light"],
+      "palette": [
+        { "color": 11646135, "share": 439 },
+        { "color": 8619655, "share": 354 },
+        { "color": 6317675, "share": 90 },
+        { "color": 15263201, "share": 88 },
+        { "color": 13095647, "share": 29 }
+      ],
+      "text": "•",
+      "languages": ["en"]
+    },
+    {
+      "file": "ui-40",
+      "title": "Kurvan, motion editor",
+      "age": 4033840538,
+      "width": 2400,
+      "height": 1500,
+      "sourceUrl": "https://squurl.com/#ui-40",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Interfaces", "Components"],
+      "tags": ["interface", "timeline", "desktop app", "dark"],
+      "palette": [
+        { "color": 1052688, "share": 927 },
+        { "color": 2693138, "share": 38 },
+        { "color": 2500133, "share": 35 }
+      ],
+      "text": "kurvan\nDrawer, open\n360 ms\nCopy curve\nEvery 28 ms\nProgress\n0.12, 1\nOC\ncubic-bezier (0.22,\n0\n0.12, 1)\nDuration\nDelay\nPeak speed\n360 ms\n40 ms\n2.9x\nSaved curves\n١٢\nLinear\nEase\nArrive\nLeave\nSwing\nSettle\nTime\n360 ms\n100\n200\n300\n400\n500\n600\n700\n800\n900\n1000\nBackdrop, opacity\nDrawer, position\nDrawer, shadow\nTitle, opacity\nList, stagger\nButton, scale",
+      "languages": ["en"],
+      "labels": ["screenshot", "chart", "diagram"]
+    },
+    {
+      "file": "type-15",
+      "title": "Ampersand, forty sheets",
+      "age": 3975336923,
+      "width": 1500,
+      "height": 1800,
+      "sourceUrl": "https://squurl.com/#type-15",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Letters"],
+      "tags": ["type", "3d", "layers", "pink"],
+      "palette": [
+        { "color": 10784956, "share": 366 },
+        { "color": 13088231, "share": 358 },
+        { "color": 15018338, "share": 180 },
+        { "color": 14967441, "share": 44 },
+        { "color": 9375279, "share": 32 },
+        { "color": 10573806, "share": 20 }
+      ],
+      "text": "&",
+      "languages": ["en"]
+    },
+    {
+      "file": "pack-21",
+      "title": "Perfume, amber by night",
+      "age": 3909633308,
+      "width": 1500,
+      "height": 1800,
+      "sourceUrl": "https://squurl.com/#pack-21",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Packaging"],
+      "tags": ["packaging", "glass", "bottle", "black"],
+      "palette": [
+        { "color": 1709850, "share": 608 },
+        { "color": 4405041, "share": 137 },
+        { "color": 5320224, "share": 106 },
+        { "color": 11028229, "share": 68 },
+        { "color": 8600339, "share": 49 },
+        { "color": 9066571, "share": 32 }
+      ],
+      "text": "ambre\nEAU DE PARFUM\n50 ML",
+      "languages": ["en"],
+      "labels": ["drink", "liquid", "liquor"]
+    },
+    {
+      "file": "flora-05",
+      "title": "Barrel cactus, from above",
+      "age": 3843929692,
+      "width": 1500,
+      "height": 1800,
+      "sourceUrl": "https://squurl.com/#flora-05",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Spirals", "Still life"],
+      "tags": ["botanical", "green", "spiral", "macro"],
+      "palette": [
+        { "color": 13089174, "share": 371 },
+        { "color": 8159519, "share": 170 },
+        { "color": 10788141, "share": 133 },
+        { "color": 8223590, "share": 127 },
+        { "color": 4614680, "share": 110 },
+        { "color": 7181095, "share": 89 }
+      ],
+      "labels": ["plant", "cactus"]
+    },
+    {
+      "file": "print-26",
+      "title": "Still Frequencies, festival banner",
+      "age": 3778226077,
+      "width": 2400,
+      "height": 800,
+      "sourceUrl": "https://squurl.com/#print-26",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Print", "Letters"],
+      "tags": ["print", "banner", "music", "blue"],
+      "palette": [
+        { "color": 989237, "share": 432 },
+        { "color": 2502987, "share": 210 },
+        { "color": 8555941, "share": 113 },
+        { "color": 11122125, "share": 110 },
+        { "color": 5726328, "share": 89 },
+        { "color": 396830, "share": 46 }
+      ],
+      "text": "Still\nFrequencies\nSlow music in\n12 to 15 May\nlarge rooms\nThe Old Turbine Hall",
+      "languages": ["en"]
+    },
+    {
+      "file": "prod-07",
+      "title": "Endgame, marble and onyx",
+      "age": 3712522462,
+      "width": 1500,
+      "height": 1800,
+      "sourceUrl": "https://squurl.com/#prod-07",
+      "sourceTitle": "Squurl sample library",
+      "tags": ["product", "stone", "still life", "black and white"],
+      "palette": [
+        { "color": 1777694, "share": 358 },
+        { "color": 13026752, "share": 180 },
+        { "color": 11053476, "share": 155 },
+        { "color": 8949127, "share": 139 },
+        { "color": 6909801, "share": 100 },
+        { "color": 4606021, "share": 68 }
+      ],
+      "labels": ["chess", "games"]
+    },
+    {
+      "file": "ui-30",
+      "title": "Flower order, three stems",
+      "age": 3646818846,
+      "width": 1107,
+      "height": 2400,
+      "sourceUrl": "https://squurl.com/#ui-30",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Interfaces"],
+      "tags": ["interface", "mobile", "phone screen", "pink"],
+      "palette": [
+        { "color": 16169428, "share": 453 },
+        { "color": 16315638, "share": 379 },
+        { "color": 16551861, "share": 66 },
+        { "color": 16666767, "share": 52 },
+        { "color": 16352046, "share": 29 },
+        { "color": 11827671, "share": 21 }
+      ],
+      "text": "9:41\nGlass\n$36\ntulips\nThree stems, blown by hand. They need no\nwater and never drop a petal.\n3 stems\n5 stems\n9 stems\n• Arrives Thursday morning\nAdd a note and send",
+      "languages": ["en"],
+      "labels": ["candy", "food", "lollipop"]
+    },
+    {
+      "file": "print-28",
+      "title": "Slow Objects, open spread",
+      "age": 3581115231,
+      "width": 1800,
+      "height": 1350,
+      "sourceUrl": "https://squurl.com/#print-28",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Print"],
+      "tags": ["print", "magazine", "editorial", "chair"],
+      "palette": [
+        { "color": 10727091, "share": 520 },
+        { "color": 13684682, "share": 359 },
+        { "color": 8490384, "share": 44 },
+        { "color": 5268073, "share": 30 },
+        { "color": 2965580, "share": 28 },
+        { "color": 6986395, "share": 19 }
+      ],
+      "text": "Things that stay\nSlow Objects\nA chair\nthat waits\nfor you\nWe asked eight people to name the one thing\nThis one was molded in a boat shed in winter,\nthey would carry out of the house. Nobody\nwhen the resin takes all night to set. The\nsaid a screen. Most of them pointed at\nmaker keeps the rejects along the wall and\nsomething with a scratch on it. A chair is a\nsits in them at lunch. Ask which is best and\nslow object. You learn it with your back\nshe shrugs. The teal one, she says, because\nbefore you learn it with your eyes, and by the\nthe light moves across it when the door\ntime you could draw it from memory it has\nopens. She has never sold that one, though\nalready changed shape to suit you.\npeople keep asking her to.\nShell chair, resin and ash",
+      "languages": ["en"],
+      "labels": ["book"]
+    },
+    {
+      "file": "prod-04",
+      "title": "Headphones, bone",
+      "age": 3515411615,
+      "width": 1500,
+      "height": 1800,
+      "sourceUrl": "https://squurl.com/#prod-04",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Products"],
+      "tags": ["product", "music", "neutral", "industrial design"],
+      "palette": [
+        { "color": 13287341, "share": 890 },
+        { "color": 10062968, "share": 45 },
+        { "color": 7957079, "share": 40 },
+        { "color": 4076324, "share": 13 },
+        { "color": 985860, "share": 12 }
+      ],
+      "labels": ["headphones"]
+    },
+    {
+      "file": "ui-31",
+      "title": "Skarv, editing timeline",
+      "age": 3449708000,
+      "width": 2400,
+      "height": 1500,
+      "sourceUrl": "https://squurl.com/#ui-31",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Interfaces"],
+      "tags": ["interface", "desktop app", "timeline", "dark"],
+      "palette": [
+        { "color": 1382169, "share": 559 },
+        { "color": 3157549, "share": 143 },
+        { "color": 5586467, "share": 96 },
+        { "color": 9065764, "share": 75 },
+        { "color": 2314055, "share": 64 },
+        { "color": 2504794, "share": 63 }
+      ],
+      "text": "Skarv\nFile\nEdit\nClip\nView\nQuiet places, cut 5\nSaved\nExport\nClips\nColor\n• 0:14.1\n0:08\nLibrary_night\nDahlia_macro\nShadows\nMids\nHighlights\nExposure\n+12\n0:21\n0:06\nContrast\n+24\nHouse_dusk\nDeck_wide\nWarmth\n-18\nSaturation\n+36\nShadows\n-42\n0:12\n0:17\nThreads\nArcade\nLooks\n0:05\n0:09\n0:16.08\nK\nFit, 100%\nEspresso\nMovement\n0:00\n0:05\n0:10\n0:15\n0:20\n0:25\n0:30\n0:35\n0:40\n0:45\n0:50\n0:55\nT\nTitles\nQuiet places\nAfter hours\nVideo\n丛）\nRoom tone\nMusic",
+      "languages": ["en"],
+      "labels": ["screenshot"]
+    },
+    {
+      "file": "pack-23",
+      "title": "Emerald apothecary glass",
+      "age": 3384004385,
+      "width": 1500,
+      "height": 1800,
+      "sourceUrl": "https://squurl.com/#pack-23",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Packaging"],
+      "tags": ["packaging", "glass", "bottle", "green"],
+      "palette": [
+        { "color": 13751504, "share": 792 },
+        { "color": 6782568, "share": 67 },
+        { "color": 9742229, "share": 65 },
+        { "color": 4543553, "share": 45 },
+        { "color": 2435877, "share": 31 }
+      ],
+      "text": "Fern & Hollow\nBath oil, vetiver and wet stone\n250 ml",
+      "languages": ["en"],
+      "labels": ["bottle"]
+    },
+    {
+      "file": "prod-01",
+      "title": "Watch dial, macro",
+      "age": 3325500769,
+      "width": 1500,
+      "height": 1800,
+      "sourceUrl": "https://squurl.com/#prod-01",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Products"],
+      "tags": ["product", "watch", "green", "macro"],
+      "palette": [
+        { "color": 264456, "share": 565 },
+        { "color": 730397, "share": 143 },
+        { "color": 1657659, "share": 96 },
+        { "color": 1798231, "share": 70 },
+        { "color": 2764845, "share": 63 },
+        { "color": 3972479, "share": 63 }
+      ],
+      "text": "orsund\nAUTOMATIC\n200 M",
+      "languages": ["en"]
+    },
+    {
+      "file": "type-12",
+      "title": "Neon on green tile",
+      "age": 3259797154,
+      "width": 1800,
+      "height": 1275,
+      "sourceUrl": "https://squurl.com/#type-12",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Letters"],
+      "tags": ["type", "signage", "night", "tile"],
+      "palette": [
+        { "color": 133903, "share": 608 },
+        { "color": 336940, "share": 191 },
+        { "color": 2889256, "share": 65 },
+        { "color": 13600917, "share": 63 },
+        { "color": 8407130, "share": 47 },
+        { "color": 1258516, "share": 26 }
+      ],
+      "text": "late",
+      "languages": ["en"]
+    },
+    {
+      "file": "ui-29",
+      "title": "Pennow, money screen",
+      "age": 3194093538,
+      "width": 1107,
+      "height": 2400,
+      "sourceUrl": "https://squurl.com/#ui-29",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Interfaces"],
+      "tags": ["interface", "mobile", "phone screen", "blue"],
+      "palette": [
+        { "color": 13555442, "share": 471 },
+        { "color": 16448252, "share": 364 },
+        { "color": 11516641, "share": 102 },
+        { "color": 6384277, "share": 45 },
+        { "color": 2042731, "share": 18 }
+      ],
+      "text": "9:41\npennow\nQ\nSafe to spend\n$642\nNine days until payday\nF\nS\nS\n个\nSend\n• Request\nLow Tide Coffee\n$4.50\nToday, 08:14\nStudio invoice\n个\n+$1,850\nYesterday\nTransit pass\n$32.00\nThursday",
+      "languages": ["en"],
+      "labels": ["screenshot", "chart", "diagram"]
+    },
+    {
+      "file": "flora-02",
+      "title": "Lemons, hard light",
+      "age": 3128389923,
+      "width": 1500,
+      "height": 1800,
+      "sourceUrl": "https://squurl.com/#flora-02",
+      "sourceTitle": "Squurl sample library",
+      "tags": ["botanical", "still life", "yellow", "sunlight"],
+      "palette": [
+        { "color": 13884379, "share": 709 },
+        { "color": 15977291, "share": 102 },
+        { "color": 10792350, "share": 50 },
+        { "color": 14932923, "share": 49 },
+        { "color": 8753558, "share": 47 },
+        { "color": 15389309, "share": 43 }
+      ],
+      "labels": ["citrus fruit", "food", "fruit", "lemon"]
+    },
+    {
+      "file": "print-33",
+      "title": "The other fifty, section drawing",
+      "age": 3062686308,
+      "width": 2400,
+      "height": 1800,
+      "sourceUrl": "https://squurl.com/#print-33",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Print"],
+      "tags": ["print", "engineering", "camera", "blue"],
+      "palette": [{ "color": 1185309, "share": 950 }, { "color": 2764341, "share": 50 }],
+      "text": "Orsund Optik\nDrawing 14, scale 8 to 1\nSensor\n37.9\n32.5\nFront element\nn 1.77\n2,3\nCemented pair\nn 1.72, 1.67\nThe other\n4\nIris, eleven blades\nf 1.9\nto 16\n5,6\nCemented pair\nn 1.70, 1.77\nfifty\n7\nRear element\nn 1.77\nFocal length\n51.3 mm",
+      "languages": ["en"]
+    },
+    {
+      "file": "dith-08",
+      "title": "Dahlia, one-bit",
+      "age": 2996982692,
+      "width": 2000,
+      "height": 2400,
+      "sourceUrl": "https://squurl.com/#dith-08",
+      "sourceTitle": "Squurl sample library",
+      "tags": ["dither", "flower", "violet", "print"],
+      "palette": [
+        { "color": 3873914, "share": 666 },
+        { "color": 10719149, "share": 80 },
+        { "color": 9271202, "share": 67 },
+        { "color": 12035767, "share": 67 },
+        { "color": 13549763, "share": 63 },
+        { "color": 7691415, "share": 57 }
+      ]
+    },
+    {
+      "file": "food-03",
+      "title": "Espresso, first crema",
+      "age": 2931279077,
+      "width": 1500,
+      "height": 1800,
+      "sourceUrl": "https://squurl.com/#food-03",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Still life"],
+      "tags": ["food", "coffee", "black", "still life"],
+      "palette": [
+        { "color": 2631463, "share": 555 },
+        { "color": 789516, "share": 274 },
+        { "color": 5985355, "share": 106 },
+        { "color": 13218721, "share": 37 },
+        { "color": 11375743, "share": 17 },
+        { "color": 10843989, "share": 11 }
+      ],
+      "labels": ["coffee", "drink", "liquid", "tableware", "utensil", "cup"]
+    },
+    {
+      "file": "pack-26",
+      "title": "Olmaro, first press",
+      "age": 2865575462,
+      "width": 1500,
+      "height": 1800,
+      "sourceUrl": "https://squurl.com/#pack-26",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Packaging"],
+      "tags": ["packaging", "olive oil", "food", "neutral"],
+      "palette": [
+        { "color": 13681318, "share": 802 },
+        { "color": 1586968, "share": 76 },
+        { "color": 5267764, "share": 34 },
+        { "color": 9537891, "share": 33 },
+        { "color": 13019743, "share": 28 },
+        { "color": 6780975, "share": 27 }
+      ],
+      "text": "Olmaro\nExtra virgin olive oil\nFirst press\nOctober harvest\n1 litre\nGrove no. 7",
+      "languages": ["en"]
+    },
+    {
+      "file": "brand-11",
+      "title": "Winterhall, hotel identity",
+      "age": 2799871846,
+      "width": 2400,
+      "height": 1800,
+      "sourceUrl": "https://squurl.com/#brand-11",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Identity"],
+      "tags": ["brand", "identity", "burgundy", "bento"],
+      "palette": [
+        { "color": 13617855, "share": 312 },
+        { "color": 4263452, "share": 236 },
+        { "color": 11118495, "share": 168 },
+        { "color": 2574906, "share": 139 },
+        { "color": 7819342, "share": 76 },
+        { "color": 9348278, "share": 69 }
+      ],
+      "text": "Winterhall\nWinterhall\nW\nFires lit\nWinterhall\nCellar\nfrom four.\nSupper\nFir\nuntil late.\nFrost\n214\nRoom\nCandle",
+      "languages": ["en"]
+    },
+    {
+      "file": "ui-22",
+      "title": "Stays app, three screens",
+      "age": 2734168231,
+      "width": 2400,
+      "height": 1800,
+      "sourceUrl": "https://squurl.com/#ui-22",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Interfaces"],
+      "tags": ["interface", "mobile", "travel", "pool"],
+      "palette": [
+        { "color": 15462385, "share": 359 },
+        { "color": 11716576, "share": 241 },
+        { "color": 8557478, "share": 202 },
+        { "color": 12501956, "share": 112 },
+        { "color": 10673371, "share": 51 },
+        { "color": 3159617, "share": 35 }
+      ],
+      "text": "9:41\n9:41\n9:41\nSomewhere\nFour nights\nquiet\nin April\nF\nS\nQ Where to?\nAny week\n2\n3\n4\n5\nFor you\nLakes\nCoast\nCity\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n25\n26\n27\n28\n29\n30\nCasa Onze\n* 4.93\nCasa Onze\n13 to 17 April\nWhite walls, warm stone and a pool that\n2 guests\ncatches the light from eleven until late.\nLake Hut 9\n$214\nBoat access, 4 guests\n$168 × 4 nights\n$672\n2\n74 m?\n16:00\nCleaning\n$40\nRooms\nInside\nCheck-in\n$168 a night\nReserve\nPay deposit\n$712",
+      "languages": ["en"],
+      "labels": ["consumer electronics"]
+    },
+    {
+      "file": "prod-09",
+      "title": "Fountain pen, practice loops",
+      "age": 2675664615,
+      "width": 1800,
+      "height": 1350,
+      "sourceUrl": "https://squurl.com/#prod-09",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Products"],
+      "tags": ["product", "ink", "gold", "macro"],
+      "palette": [
+        { "color": 13618633, "share": 849 },
+        { "color": 10922413, "share": 85 },
+        { "color": 2370357, "share": 36 },
+        { "color": 6976917, "share": 15 },
+        { "color": 6315610, "share": 15 }
+      ],
+      "labels": ["pen", "tool"]
+    },
+    {
+      "file": "brand-18",
+      "title": "Plumb, identity in graphite",
+      "age": 2609961000,
+      "width": 2400,
+      "height": 1800,
+      "sourceUrl": "https://squurl.com/#brand-18",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Identity"],
+      "tags": ["brand", "identity", "logo", "monochrome"],
+      "palette": [
+        { "color": 1119001, "share": 581 },
+        { "color": 14804461, "share": 209 },
+        { "color": 10007542, "share": 69 },
+        { "color": 3488326, "share": 54 },
+        { "color": 6975096, "share": 50 },
+        { "color": 10462124, "share": 37 }
+      ],
+      "text": "4\nX\nFinds the slow part\nand points at it\n12 *\n24 x\nplumb\n1.24s\nIda Moreau\nSystems\nOne color, kept for the thing to fix\nplumb\nHang it.\np50\n184 ms\nRead it.\np99 1.24 s\nFix it.\nShaft\nLead\nChalk\nSignal\n#0a0c11\n#232a37\n#c9d2e0\n#9db8ff",
+      "languages": ["en"],
+      "labels": ["chart", "diagram"]
+    },
+    {
+      "file": "ui-38",
+      "title": "Damped spring, code editor",
+      "age": 2544257385,
+      "width": 2400,
+      "height": 1500,
+      "sourceUrl": "https://squurl.com/#ui-38",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Interfaces"],
+      "tags": ["interface", "developer tools", "monospace", "dark"],
+      "palette": [{ "color": 1052690, "share": 967 }, { "color": 2106916, "share": 33 }],
+      "text": "springs / settle.ts\nmain, 2 ahead\nsettle.ts\nchain.ts\nsettle.test.ts\n< springs\nPreview\nlive\n♥src\nimport type\n{ Frame } from\n\". /math\"\nmath.ts\n+2\n// A damped spring, solved\nexactly. No\nstep\nsize,\nno drift.\nsettle.ts\n4\nexport type Spring = {\nchain.ts\nstiffness: number\ngesture.ts\ndamping: number\nindex.ts\n7\nmass: number\nbench\nv test\n10\nsettle (s:\nfrom: number,\n0 ms\n1 s\nexport function\nSpring,\nto:\nnumber) {\nsettle.test.ts\n11\nconst\n= Math. sqrt (s. stiffness / s.mass)\nconst\n= s. damping / (2 *s.mass *w0)\nStiffness\n290\nchain.test.ts\n12\nconst\n= s. damping / (2 * Math.sqrt(s. stiffness * s.mass))\nlicense\n13\nx0\n= from - to\nconst\nDamping\n10.4\npackage.json\n14\nreadme.md\n15\nreturn (t: number): Frame => {\nMass\n1.0\n16\nif (z < 1) {\nO\n17\nconst wd = w0 * Math.sqit(1 -z* z)\n18\nconst e = Math.exp(-z * w0 * t)\n19\nconst\nV = (z * w0 * x0)\n/ wd\nDamping ratio\n0.31\n20\nreturn\nto + e * (x0 * Math.cos(wd *t) +v* Math.sin(wd t))|\nOvershoot\n37%\n21\n}\nRests after\n612 ms\n22\n// Past critical, settle\nas if critical.\n23\nconst e = Math. exp(-w0\nt)\n24\nreturn to + e * x0 * (1 + w0 * t)\n25\n26\n}\nsprings pnpm test\nsettle\npass under damped, rings then rests 4 ms\npass critically damped, never crosses 2\nms\npass keeps velocity when the target moves 6 ms\n3 passed,\n0 failed\nType to filter\nsprings\nLn 20,\nCol\n69\nSpaces\nTypeScript\nNo problems",
+      "languages": ["en"],
+      "labels": ["screenshot"]
+    },
+    {
+      "file": "line-21",
+      "title": "Strange attractor, ink on paper",
+      "age": 2478553769,
+      "width": 2000,
+      "height": 2400,
+      "sourceUrl": "https://squurl.com/#line-21",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Spirals"],
+      "tags": ["generative", "abstract", "ink", "light"],
+      "palette": [
+        { "color": 16117475, "share": 688 },
+        { "color": 7553717, "share": 79 },
+        { "color": 12103635, "share": 64 },
+        { "color": 11751847, "share": 59 },
+        { "color": 14443151, "share": 57 },
+        { "color": 9860551, "share": 53 }
+      ]
+    },
+    {
+      "file": "type-16",
+      "title": "Quay, anatomy of a word",
+      "age": 2412850154,
+      "width": 2400,
+      "height": 1200,
+      "sourceUrl": "https://squurl.com/#type-16",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Letters"],
+      "tags": ["type", "specimen", "serif", "black and white"],
+      "palette": [
+        { "color": 15921388, "share": 762 },
+        { "color": 13882063, "share": 63 },
+        { "color": 723723, "share": 57 },
+        { "color": 5460818, "share": 40 },
+        { "color": 8618624, "share": 39 },
+        { "color": 11579052, "share": 39 }
+      ],
+      "text": "Fraunces, 144 pt optical size\nCap height\nQuay\nx-height\nBaseline\nDescender\nA soft old-style serif with a sharp tongue",
       "languages": ["en"]
     },
     {
       "file": "prod-05",
-      "title": "Sampler, graphite",
-      "age": 6412280000,
+      "title": "Sampler, blacked out",
+      "age": 2347146538,
       "width": 1800,
       "height": 1350,
       "sourceUrl": "https://squurl.com/#prod-05",
@@ -182,796 +1666,691 @@
       "collections": ["Products"],
       "tags": ["product", "music", "hardware", "black"],
       "palette": [
-        { "color": 9871272, "share": 364 },
-        { "color": 12238787, "share": 209 },
-        { "color": 6450293, "share": 172 },
-        { "color": 1514272, "share": 129 },
-        { "color": 3686213, "share": 105 },
-        { "color": 13818792, "share": 21 }
+        { "color": 724239, "share": 431 },
+        { "color": 2172201, "share": 191 },
+        { "color": 4278095, "share": 131 },
+        { "color": 11383221, "share": 119 },
+        { "color": 7501692, "share": 102 },
+        { "color": 12437390, "share": 26 }
       ],
-      "text": "124.0\nSAMPLER\nPAT 07\nSEND\nDECAY\nTALLY S4\nPITCH\nTRIM",
+      "text": "ODDEN S4\nSAMPLER\nPAT 07\n124.0\nTRIM\nPITCH\nDECAY\nSEND",
       "languages": ["en"]
     },
     {
-      "file": "mat-21",
-      "title": "Embroidered patch, satin stitch",
-      "age": 6253161000,
-      "width": 1650,
-      "height": 1650,
-      "sourceUrl": "https://squurl.com/#mat-21",
-      "sourceTitle": "Squurl sample library",
-      "collections": ["Materials"],
-      "tags": ["material", "thread"],
-      "palette": [
-        { "color": 2832213, "share": 459 },
-        { "color": 15118726, "share": 190 },
-        { "color": 15114812, "share": 120 },
-        { "color": 3162489, "share": 117 },
-        { "color": 4230264, "share": 64 },
-        { "color": 1925730, "share": 50 }
-      ]
-    },
-    {
-      "file": "space-03",
-      "title": "Mirror gate, dunes at dusk",
-      "age": 6094042000,
-      "width": 1500,
-      "height": 1800,
-      "sourceUrl": "https://squurl.com/#space-03",
-      "sourceTitle": "Squurl sample library",
-      "collections": ["Spaces"],
-      "tags": ["landscape", "architecture"],
-      "palette": [
-        { "color": 14849912, "share": 214 },
-        { "color": 11040115, "share": 201 },
-        { "color": 12485230, "share": 192 },
-        { "color": 9201532, "share": 144 },
-        { "color": 7626377, "share": 126 },
-        { "color": 5592210, "share": 123 }
-      ]
-    },
-    {
-      "file": "type-13",
-      "title": "Split-flap board",
-      "age": 5934923000,
-      "width": 1800,
-      "height": 1275,
-      "sourceUrl": "https://squurl.com/#type-13",
-      "sourceTitle": "Squurl sample library",
-      "collections": ["Letters"],
-      "tags": ["type", "black"],
-      "palette": [
-        { "color": 1316892, "share": 597 },
-        { "color": 3093304, "share": 176 },
-        { "color": 5197389, "share": 76 },
-        { "color": 3819609, "share": 57 },
-        { "color": 6974833, "share": 54 },
-        { "color": 9014156, "share": 40 }
-      ],
-      "text": "GO SLOWLY\nARRIVE\nON TIME\nANYWAY\n07",
-      "languages": ["en"]
-    },
-    {
-      "file": "print-23",
-      "title": "Risers, magazine cover",
-      "age": 5775804000,
-      "width": 1846,
+      "file": "line-23",
+      "title": "Contours, violet to teal",
+      "age": 2281442923,
+      "width": 2000,
       "height": 2400,
-      "sourceUrl": "https://squurl.com/#print-23",
-      "sourceTitle": "Squurl sample library",
-      "collections": ["Print", "Letters"],
-      "tags": ["print", "architecture"],
-      "palette": [
-        { "color": 14929322, "share": 335 },
-        { "color": 3168056, "share": 266 },
-        { "color": 6060635, "share": 153 },
-        { "color": 10853756, "share": 103 },
-        { "color": 5851685, "share": 74 },
-        { "color": 1388832, "share": 69 }
-      ],
-      "text": "Issue 12\nBuildings, and how we move through them\nWinter\nRisers\nSix floors,\nA stairwell in deep green\nno lift\nThe case for landings\nHandrails worth holding",
-      "languages": ["en"]
-    },
-    {
-      "file": "line-22",
-      "title": "Forty thousand threads",
-      "age": 5616685000,
-      "width": 1500,
-      "height": 1800,
-      "sourceUrl": "https://squurl.com/#line-22",
-      "sourceTitle": "Squurl sample library",
-      "collections": ["Materials", "Spirals"],
-      "tags": ["generative", "thread"],
-      "palette": [
-        { "color": 1976899, "share": 504 },
-        { "color": 857640, "share": 172 },
-        { "color": 9675199, "share": 102 },
-        { "color": 4213087, "share": 99 },
-        { "color": 12305880, "share": 68 },
-        { "color": 6781863, "share": 55 }
-      ]
-    },
-    {
-      "file": "print-25",
-      "title": "Clothbound, twelve spines",
-      "age": 5457566000,
-      "width": 1800,
-      "height": 1350,
-      "sourceUrl": "https://squurl.com/#print-25",
-      "sourceTitle": "Squurl sample library",
-      "collections": ["Print"],
-      "tags": ["print", "foil"],
-      "palette": [
-        { "color": 12105650, "share": 354 },
-        { "color": 9015186, "share": 197 },
-        { "color": 6186333, "share": 195 },
-        { "color": 2698286, "share": 129 },
-        { "color": 4018541, "share": 88 },
-        { "color": 5977399, "share": 37 }
-      ],
-      "text": "The Long Field\nSalt\nQuiet Engines\nOrchard Hours\nA Minor Tide\nGlass Country\nNight Botany\nLedger of Birds\nNorthern Rooms\nPaper Weather\nThe Fifth Bell",
-      "languages": ["en"],
-      "labels": ["book"]
-    },
-    {
-      "file": "pack-21",
-      "title": "Perfume, noon shadow",
-      "age": 5298447000,
-      "width": 1500,
-      "height": 1800,
-      "sourceUrl": "https://squurl.com/#pack-21",
-      "sourceTitle": "Squurl sample library",
-      "collections": ["Packaging"],
-      "tags": ["packaging", "glass", "cream"],
-      "palette": [
-        { "color": 15062730, "share": 652 },
-        { "color": 14400421, "share": 168 },
-        { "color": 15379093, "share": 116 },
-        { "color": 10057573, "share": 27 },
-        { "color": 4209985, "share": 22 },
-        { "color": 15171947, "share": 15 }
-      ],
-      "text": "ambre\nEAU DE PARFUM 50 ML",
-      "languages": ["en"],
-      "labels": ["wood processed"]
-    },
-    {
-      "file": "ui-20",
-      "title": "Two phones, two apps",
-      "age": 5139328000,
-      "width": 1800,
-      "height": 1350,
-      "sourceUrl": "https://squurl.com/#ui-20",
-      "sourceTitle": "Squurl sample library",
-      "collections": ["Interfaces"],
-      "tags": ["interface", "music"],
-      "palette": [
-        { "color": 13354991, "share": 550 },
-        { "color": 1906460, "share": 190 },
-        { "color": 5917547, "share": 73 },
-        { "color": 6699836, "share": 73 },
-        { "color": 2956130, "share": 72 },
-        { "color": 12221266, "share": 42 }
-      ],
-      "text": "9:41\n9:41\nPLAYING\nFROM\nThermostat\nNight Shift\nLiving room\n21.5\nHeating to 22°\nHeat\nCool\nAuto\nOff\nSlow Machines\nHollow Pines\n21.5°\n20.0°\nLiving room\nKitchen\n-2:36\n1:12\n18.5°\n19.0°\nBedroom\nStudy\nEco schedule\nCooler overnight, warm by 7 AM\nUP NEXT Paper Lanterns",
-      "languages": ["en"],
-      "labels": ["consumer electronics"]
-    },
-    {
-      "file": "prod-07",
-      "title": "Endgame, marble and onyx",
-      "age": 4980209000,
-      "width": 1500,
-      "height": 1800,
-      "sourceUrl": "https://squurl.com/#prod-07",
-      "sourceTitle": "Squurl sample library",
-      "tags": ["product", "still life"],
-      "palette": [
-        { "color": 1777694, "share": 358 },
-        { "color": 13026752, "share": 180 },
-        { "color": 11053476, "share": 155 },
-        { "color": 8949127, "share": 137 },
-        { "color": 6909801, "share": 101 },
-        { "color": 4606021, "share": 69 }
-      ],
-      "labels": ["chess", "games"]
-    },
-    {
-      "file": "pat-03",
-      "title": "Hand-glazed tile, crimson and blush",
-      "age": 4828290000,
-      "width": 1650,
-      "height": 1650,
-      "sourceUrl": "https://squurl.com/#pat-03",
-      "sourceTitle": "Squurl sample library",
-      "collections": ["Materials"],
-      "tags": ["tile", "ceramic", "burgundy"],
-      "palette": [
-        { "color": 14013136, "share": 349 },
-        { "color": 9250620, "share": 185 },
-        { "color": 7152177, "share": 148 },
-        { "color": 12300720, "share": 137 },
-        { "color": 10520457, "share": 102 },
-        { "color": 9264997, "share": 79 }
-      ]
-    },
-    {
-      "file": "brand-10",
-      "title": "Aranca, soda identity",
-      "age": 4669171000,
-      "width": 2400,
-      "height": 1800,
-      "sourceUrl": "https://squurl.com/#brand-10",
-      "sourceTitle": "Squurl sample library",
-      "collections": ["Packaging", "Print"],
-      "tags": ["brand", "identity", "packaging", "orange"],
-      "palette": [
-        { "color": 16048844, "share": 334 },
-        { "color": 15945004, "share": 156 },
-        { "color": 9314868, "share": 132 },
-        { "color": 2103830, "share": 131 },
-        { "color": 15373964, "share": 125 },
-        { "color": 14442562, "share": 122 }
-      ],
-      "text": "aranca\nCold since 1961\nBlood orange, bitter lemon, fig\nPeel slowly. Drink fast.\nPeel #FFB52E\nPith #FF8FA8\nFoam #FFF3DF",
-      "languages": ["en"]
-    },
-    {
-      "file": "glass-20",
-      "title": "Dispersion, stacked glass",
-      "age": 4510052000,
-      "width": 1500,
-      "height": 1800,
-      "sourceUrl": "https://squurl.com/#glass-20",
-      "sourceTitle": "Squurl sample library",
-      "collections": ["Materials", "Spirals"],
-      "tags": ["3d", "glass", "abstract"],
-      "palette": [
-        { "color": 7171438, "share": 336 },
-        { "color": 10196886, "share": 334 },
-        { "color": 2631721, "share": 161 },
-        { "color": 4276547, "share": 96 },
-        { "color": 8087126, "share": 39 },
-        { "color": 723215, "share": 34 }
-      ]
-    },
-    {
-      "file": "print-21",
-      "title": "Three records, sleeves out",
-      "age": 4350933000,
-      "width": 1800,
-      "height": 1350,
-      "sourceUrl": "https://squurl.com/#print-21",
-      "sourceTitle": "Squurl sample library",
-      "collections": ["Packaging", "Print"],
-      "tags": ["print", "music", "packaging"],
-      "palette": [
-        { "color": 14994087, "share": 406 },
-        { "color": 4149311, "share": 293 },
-        { "color": 15301215, "share": 82 },
-        { "color": 2367259, "share": 80 },
-        { "color": 10591664, "share": 79 },
-        { "color": 15312476, "share": 60 }
-      ],
-      "text": "Slow Machines\nTIDAL ROOM",
-      "languages": ["en"]
-    },
-    {
-      "file": "space-02",
-      "title": "Lamp, blue hour",
-      "age": 4191814000,
-      "width": 1500,
-      "height": 1800,
-      "sourceUrl": "https://squurl.com/#space-02",
-      "sourceTitle": "Squurl sample library",
-      "collections": ["Spaces"],
-      "tags": ["interior", "night", "product"],
-      "palette": [
-        { "color": 2173781, "share": 278 },
-        { "color": 4275036, "share": 224 },
-        { "color": 197381, "share": 218 },
-        { "color": 3679022, "share": 120 },
-        { "color": 16105378, "share": 104 },
-        { "color": 6769997, "share": 56 }
-      ],
-      "labels": ["lamp", "light"]
-    },
-    {
-      "file": "prod-04",
-      "title": "Headphones, sage",
-      "age": 4032695000,
-      "width": 1500,
-      "height": 1800,
-      "sourceUrl": "https://squurl.com/#prod-04",
-      "sourceTitle": "Squurl sample library",
-      "collections": ["Products"],
-      "tags": ["product", "industrial design", "sage"],
-      "palette": [
-        { "color": 12110500, "share": 778 },
-        { "color": 10334087, "share": 114 },
-        { "color": 14084546, "share": 63 },
-        { "color": 8361066, "share": 45 }
-      ],
-      "labels": ["headphones"]
-    },
-    {
-      "file": "mat-22",
-      "title": "Glazed vessels, still life",
-      "age": 3873576000,
-      "width": 1500,
-      "height": 1800,
-      "sourceUrl": "https://squurl.com/#mat-22",
-      "sourceTitle": "Squurl sample library",
-      "collections": ["Materials"],
-      "tags": ["material", "ceramic", "still life"],
-      "palette": [
-        { "color": 12762800, "share": 780 },
-        { "color": 9081229, "share": 70 },
-        { "color": 4155827, "share": 59 },
-        { "color": 10394483, "share": 55 },
-        { "color": 14328693, "share": 19 },
-        { "color": 14184770, "share": 17 }
-      ],
-      "labels": ["vase"]
-    },
-    {
-      "file": "ui-23",
-      "title": "Grid operations dashboard",
-      "age": 3714457000,
-      "width": 2400,
-      "height": 1650,
-      "sourceUrl": "https://squurl.com/#ui-23",
-      "sourceTitle": "Squurl sample library",
-      "collections": ["Interfaces"],
-      "tags": ["interface"],
-      "palette": [
-        { "color": 15921385, "share": 803 },
-        { "color": 11848128, "share": 72 },
-        { "color": 7908511, "share": 58 },
-        { "color": 3501674, "share": 30 },
-        { "color": 15841091, "share": 21 },
-        { "color": 15126942, "share": 16 }
-      ],
-      "text": "Northgrid\nToday\nForecast\nAssets\nTrading\nReports\nA Tue 9 Mar, 16:30\nDemand now\nCarbon intensity\nFrequency\nWholesale price\n38.9 GW\n94g/kwh\n50.02Hz\n41.80/MWh\nGeneration against demand, GW\nSolar\n• Wind\n• Hydro • Demand\nInterconnectors\n50\nNorrland\n+1.9 GW\n16:30 demand\nChannel A\n+1.2 GW\n38.9 GW\n40\nChannel B\n-0.7 GW\nWest Isle\n-1.4 GW\n30\nFiordlink\n+2.1 GW\nNet import\n+3.1 GW\n20\nStorage\n10\nAvailable\n7.4 GWh\n00:00\n04:00\n08:00\n12:00\n16:00\n20:00\nClean share by hour, this week\nDarker is cleaner\nEvents\nMon\n• Evening ramp\n17:10\nTue\n4.8 GW in 90 minutes\nWed\n• Solar falling\n16:24\nThu\nCloud front, south coast\nFri\nSat\n• Storage full\n15:52\nTwo sites at 98%\nSun",
-      "languages": ["en"],
-      "labels": ["chart", "diagram"]
-    },
-    {
-      "file": "space-05",
-      "title": "Pool, eleven in the morning",
-      "age": 3555338000,
-      "width": 1500,
-      "height": 1800,
-      "sourceUrl": "https://squurl.com/#space-05",
-      "sourceTitle": "Squurl sample library",
-      "collections": ["Spaces"],
-      "tags": ["architecture", "water", "blue"],
-      "palette": [
-        { "color": 15001047, "share": 490 },
-        { "color": 11858413, "share": 359 },
-        { "color": 8699845, "share": 137 },
-        { "color": 10199968, "share": 14 }
-      ]
-    },
-    {
-      "file": "print-24",
-      "title": "Invitation, foil and wax",
-      "age": 3396219000,
-      "width": 1500,
-      "height": 1800,
-      "sourceUrl": "https://squurl.com/#print-24",
-      "sourceTitle": "Squurl sample library",
-      "tags": ["print", "stationery", "foil", "green"],
-      "palette": [
-        { "color": 13420735, "share": 691 },
-        { "color": 3558201, "share": 147 },
-        { "color": 7698540, "share": 57 },
-        { "color": 7306329, "share": 47 },
-        { "color": 10855321, "share": 45 },
-        { "color": 6757409, "share": 13 }
-      ],
-      "text": "Winterhall\nW",
-      "languages": ["en"]
-    },
-    {
-      "file": "pack-23",
-      "title": "Emerald apothecary glass",
-      "age": 3244300000,
-      "width": 1500,
-      "height": 1800,
-      "sourceUrl": "https://squurl.com/#pack-23",
-      "sourceTitle": "Squurl sample library",
-      "collections": ["Packaging"],
-      "tags": ["packaging", "glass"],
-      "palette": [
-        { "color": 13751504, "share": 788 },
-        { "color": 6848361, "share": 68 },
-        { "color": 9939352, "share": 67 },
-        { "color": 4609090, "share": 46 },
-        { "color": 2435621, "share": 31 }
-      ],
-      "text": "Fern &\nHollow\nBath oil, vetiver\nand wet stone\n250 ml",
-      "languages": ["en"],
-      "labels": ["bottle"]
-    },
-    {
-      "file": "flora-01",
-      "title": "Paper dahlia",
-      "age": 3085181000,
-      "width": 1500,
-      "height": 1800,
-      "sourceUrl": "https://squurl.com/#flora-01",
+      "sourceUrl": "https://squurl.com/#line-23",
       "sourceTitle": "Squurl sample library",
       "collections": ["Spirals"],
-      "tags": ["botanical", "paper", "flower", "white"],
+      "tags": ["generative", "topography", "violet", "layers"],
       "palette": [
-        { "color": 659470, "share": 625 },
-        { "color": 12237495, "share": 134 },
-        { "color": 6714477, "share": 115 },
-        { "color": 9343628, "share": 80 },
-        { "color": 4608845, "share": 46 }
-      ]
-    },
-    {
-      "file": "print-06",
-      "title": "Riso poster, Open Studio",
-      "age": 2926062000,
-      "width": 1350,
-      "height": 1800,
-      "sourceUrl": "https://squurl.com/#print-06",
-      "sourceTitle": "Squurl sample library",
-      "collections": ["Print", "Letters"],
-      "tags": ["poster", "blue"],
-      "palette": [
-        { "color": 13814973, "share": 431 },
-        { "color": 1652191, "share": 165 },
-        { "color": 13871787, "share": 112 },
-        { "color": 10593213, "share": 111 },
-        { "color": 7305661, "share": 94 },
-        { "color": 3689411, "share": 87 }
+        { "color": 6767295, "share": 231 },
+        { "color": 15323230, "share": 199 },
+        { "color": 2171752, "share": 182 },
+        { "color": 13427116, "share": 152 },
+        { "color": 15439249, "share": 120 },
+        { "color": 15775335, "share": 116 }
       ],
-      "text": "OPEN STUDIO\nSAT 14 DEC\n11 – 6\nPrints, zines\nand one very large press.\nHOLLOW CROWN PRESS\nRISO\n2 INKS\n140 COPIES",
-      "languages": ["en"],
-      "labels": ["screenshot"]
+      "text": "((",
+      "languages": ["en"]
     },
     {
-      "file": "prod-03",
-      "title": "Keycaps, low angle",
-      "age": 2766943000,
-      "width": 1800,
-      "height": 1350,
-      "sourceUrl": "https://squurl.com/#prod-03",
-      "sourceTitle": "Squurl sample library",
-      "collections": ["Products"],
-      "tags": ["product", "macro", "hardware"],
-      "palette": [
-        { "color": 11907501, "share": 417 },
-        { "color": 2766410, "share": 313 },
-        { "color": 9275781, "share": 90 },
-        { "color": 12753501, "share": 66 },
-        { "color": 12091945, "share": 61 },
-        { "color": 6318714, "share": 53 }
-      ],
-      "text": "2 3 4\nQ W E\nA S D\nZ X C\nalt cmd",
-      "languages": ["en"],
-      "labels": ["computer", "computer keyboard", "consumer electronics"]
-    },
-    {
-      "file": "pack-22",
-      "title": "Serum on still water",
-      "age": 2607824000,
+      "file": "space-09",
+      "title": "Rose courtyard, round window",
+      "age": 2215739308,
       "width": 1500,
       "height": 1800,
-      "sourceUrl": "https://squurl.com/#pack-22",
-      "sourceTitle": "Squurl sample library",
-      "collections": ["Packaging"],
-      "tags": ["packaging", "water", "light"],
-      "palette": [
-        { "color": 12494568, "share": 513 },
-        { "color": 14073333, "share": 268 },
-        { "color": 15850484, "share": 118 },
-        { "color": 15051740, "share": 47 },
-        { "color": 13332384, "share": 33 },
-        { "color": 15308474, "share": 21 }
-      ],
-      "text": "halo\npeptide serum 30 ml",
-      "languages": ["en"],
-      "labels": ["bottle"]
-    },
-    {
-      "file": "space-06",
-      "title": "Arcade, morning light",
-      "age": 2448705000,
-      "width": 1500,
-      "height": 1800,
-      "sourceUrl": "https://squurl.com/#space-06",
+      "sourceUrl": "https://squurl.com/#space-09",
       "sourceTitle": "Squurl sample library",
       "collections": ["Spaces"],
-      "tags": ["architecture", "white", "light", "minimal"],
+      "tags": ["architecture", "pink", "sunlight", "minimal"],
       "palette": [
-        { "color": 11513768, "share": 740 },
-        { "color": 13684682, "share": 206 },
-        { "color": 8225404, "share": 29 },
-        { "color": 2173222, "share": 13 },
-        { "color": 3951425, "share": 12 }
+        { "color": 15553148, "share": 417 },
+        { "color": 15773621, "share": 174 },
+        { "color": 3435699, "share": 127 },
+        { "color": 5995958, "share": 113 },
+        { "color": 9348033, "share": 90 },
+        { "color": 15698586, "share": 79 }
       ]
     },
     {
       "file": "mat-23",
       "title": "Malachite, brass inlay",
-      "age": 2289586000,
+      "age": 2150035692,
       "width": 1500,
       "height": 1800,
       "sourceUrl": "https://squurl.com/#mat-23",
       "sourceTitle": "Squurl sample library",
       "collections": ["Materials", "Spirals"],
-      "tags": ["material", "green"],
+      "tags": ["material", "stone", "green", "brass"],
       "palette": [
-        { "color": 2713935, "share": 234 },
-        { "color": 4426601, "share": 193 },
-        { "color": 2510141, "share": 177 },
-        { "color": 7182465, "share": 147 },
-        { "color": 5993318, "share": 136 },
-        { "color": 10134933, "share": 113 }
+        { "color": 1860682, "share": 326 },
+        { "color": 1590068, "share": 261 },
+        { "color": 3771241, "share": 214 },
+        { "color": 4943428, "share": 73 },
+        { "color": 4477489, "share": 71 },
+        { "color": 7312244, "share": 55 }
       ]
     },
     {
-      "file": "type-12",
-      "title": "Neon on green tile",
-      "age": 2130467000,
-      "width": 1800,
-      "height": 1275,
-      "sourceUrl": "https://squurl.com/#type-12",
+      "file": "glass-23",
+      "title": "Chrome pebbles, balanced",
+      "age": 2084332077,
+      "width": 1500,
+      "height": 1800,
+      "sourceUrl": "https://squurl.com/#glass-23",
       "sourceTitle": "Squurl sample library",
-      "collections": ["Letters"],
-      "tags": ["type", "night", "tile"],
+      "tags": ["3d", "chrome", "black", "reflection"],
       "palette": [
-        { "color": 133903, "share": 611 },
-        { "color": 337196, "share": 190 },
-        { "color": 13600917, "share": 63 },
-        { "color": 2955048, "share": 62 },
-        { "color": 8407130, "share": 47 },
-        { "color": 1258516, "share": 27 }
-      ],
-      "text": "late",
-      "languages": ["en"]
+        { "color": 987671, "share": 541 },
+        { "color": 2304307, "share": 268 },
+        { "color": 3948355, "share": 92 },
+        { "color": 6184800, "share": 52 },
+        { "color": 3886181, "share": 47 }
+      ]
     },
     {
-      "file": "illus-21",
-      "title": "Corner cafe, after rain",
-      "age": 1971348000,
-      "width": 1650,
-      "height": 1650,
-      "sourceUrl": "https://squurl.com/#illus-21",
-      "sourceTitle": "Squurl sample library",
-      "collections": ["Spaces"],
-      "tags": ["illustration", "night", "3d"],
-      "palette": [
-        { "color": 273523, "share": 491 },
-        { "color": 464449, "share": 130 },
-        { "color": 1184036, "share": 100 },
-        { "color": 3295355, "share": 98 },
-        { "color": 4732479, "share": 95 },
-        { "color": 8351888, "share": 86 }
-      ],
-      "text": "CAFÉ",
-      "languages": ["en"]
-    },
-    {
-      "file": "print-20",
-      "title": "Letterpress cards, painted edges",
-      "age": 1812229000,
+      "file": "print-34",
+      "title": "The Weir, Thursday edition",
+      "age": 2025828462,
       "width": 1800,
       "height": 1350,
-      "sourceUrl": "https://squurl.com/#print-20",
+      "sourceUrl": "https://squurl.com/#print-34",
       "sourceTitle": "Squurl sample library",
       "collections": ["Print"],
-      "tags": ["print", "stationery", "paper", "macro"],
+      "tags": ["print", "editorial", "grid", "neutral"],
       "palette": [
-        { "color": 10723488, "share": 424 },
-        { "color": 13682882, "share": 373 },
-        { "color": 15892581, "share": 79 },
-        { "color": 13870745, "share": 44 },
-        { "color": 8749198, "share": 41 },
-        { "color": 14585208, "share": 39 }
+        { "color": 4404784, "share": 372 },
+        { "color": 13551293, "share": 234 },
+        { "color": 8542783, "share": 171 },
+        { "color": 11512225, "share": 120 },
+        { "color": 8617852, "share": 72 },
+        { "color": 10583137, "share": 31 }
       ],
-      "text": "Ostra Press\nRelief printing\nand binding\nNo. 041",
+      "text": "The Weir\nThursday\nNo. 1,204\nHe still reads the river twice a day\nThree bridges, one river, eleven dots\nFerry runs late",
+      "languages": ["en"],
+      "labels": ["wood processed", "drink", "liquid", "coffee"]
+    },
+    {
+      "file": "brand-13",
+      "title": "Morrow Tea, shelf banner",
+      "age": 1960124846,
+      "width": 2400,
+      "height": 800,
+      "sourceUrl": "https://squurl.com/#brand-13",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Identity"],
+      "tags": ["brand", "banner", "tea", "yellow"],
+      "palette": [
+        { "color": 15911492, "share": 344 },
+        { "color": 11450027, "share": 336 },
+        { "color": 12034883, "share": 172 },
+        { "color": 8025656, "share": 84 },
+        { "color": 6515846, "share": 39 },
+        { "color": 7944515, "share": 25 }
+      ],
+      "text": "Morrow\nFirst\nTea\nHarbour\nLight\nGrey\nGreen tea with lemon baim\nBlack tea with bergamo\nOrchard\n100 g\nRose\nWhite tea with quinc\nThree blends, one good tin",
       "languages": ["en"]
     },
     {
-      "file": "glass-22",
-      "title": "Liquid chrome",
-      "age": 1660310000,
-      "width": 1500,
-      "height": 1800,
-      "sourceUrl": "https://squurl.com/#glass-22",
-      "sourceTitle": "Squurl sample library",
-      "collections": ["Materials"],
-      "tags": ["3d", "abstract", "metal"],
-      "palette": [
-        { "color": 10926024, "share": 864 },
-        { "color": 7439772, "share": 50 },
-        { "color": 2964043, "share": 37 },
-        { "color": 5465208, "share": 30 },
-        { "color": 527897, "share": 19 }
-      ]
-    },
-    {
-      "file": "line-21",
-      "title": "Strange attractor, ink on paper",
-      "age": 1501191000,
-      "width": 1500,
-      "height": 1800,
-      "sourceUrl": "https://squurl.com/#line-21",
-      "sourceTitle": "Squurl sample library",
-      "collections": ["Spirals"],
-      "tags": ["generative", "light"],
-      "palette": [
-        { "color": 16117476, "share": 665 },
-        { "color": 7883704, "share": 104 },
-        { "color": 12017070, "share": 74 },
-        { "color": 11577042, "share": 71 },
-        { "color": 14507916, "share": 52 },
-        { "color": 15427942, "share": 34 }
-      ]
-    },
-    {
-      "file": "prod-01",
-      "title": "Watch dial, macro",
-      "age": 1342072000,
-      "width": 1500,
-      "height": 1800,
-      "sourceUrl": "https://squurl.com/#prod-01",
+      "file": "prod-02",
+      "title": "Pocket radio, black",
+      "age": 1894421231,
+      "width": 1800,
+      "height": 1350,
+      "sourceUrl": "https://squurl.com/#prod-02",
       "sourceTitle": "Squurl sample library",
       "collections": ["Products"],
-      "tags": ["product", "macro", "green", "metal"],
+      "tags": ["product", "radio", "black", "industrial design"],
       "palette": [
-        { "color": 264455, "share": 561 },
-        { "color": 730396, "share": 143 },
-        { "color": 1656889, "share": 94 },
-        { "color": 1862740, "share": 72 },
-        { "color": 3775357, "share": 69 },
-        { "color": 2764587, "share": 61 }
+        { "color": 2434601, "share": 358 },
+        { "color": 921103, "share": 355 },
+        { "color": 3879210, "share": 164 },
+        { "color": 5198424, "share": 123 }
       ],
-      "text": "meridian\nAUTOMATIC\n200 M",
+      "text": "halden\nTR-7\nFM 98.6\nSTEREO",
       "languages": ["en"]
     },
     {
-      "file": "pack-20",
-      "title": "Cold can, condensation",
-      "age": 1182953000,
-      "width": 1500,
-      "height": 1800,
-      "sourceUrl": "https://squurl.com/#pack-20",
-      "sourceTitle": "Squurl sample library",
-      "collections": ["Packaging"],
-      "tags": ["packaging", "macro", "orange", "water"],
-      "palette": [
-        { "color": 15748658, "share": 583 },
-        { "color": 15953238, "share": 156 },
-        { "color": 15508619, "share": 93 },
-        { "color": 15847354, "share": 78 },
-        { "color": 7951422, "share": 60 },
-        { "color": 11703428, "share": 30 }
-      ],
-      "text": "aranca\nBLOOD ORANGE SODA\n330 ML",
-      "languages": ["en"]
-    },
-    {
-      "file": "ui-22",
-      "title": "Stays app, three screens",
-      "age": 1023834000,
+      "file": "ui-21",
+      "title": "Shop page, bone headphones",
+      "age": 1828717615,
       "width": 2400,
-      "height": 1800,
-      "sourceUrl": "https://squurl.com/#ui-22",
+      "height": 1667,
+      "sourceUrl": "https://squurl.com/#ui-21",
       "sourceTitle": "Squurl sample library",
       "collections": ["Interfaces"],
-      "tags": ["interface"],
+      "tags": ["interface", "landing page", "music", "neutral"],
       "palette": [
-        { "color": 15593714, "share": 336 },
-        { "color": 12373988, "share": 199 },
-        { "color": 12111565, "share": 158 },
-        { "color": 8425117, "share": 152 },
-        { "color": 9809355, "share": 121 },
-        { "color": 3094080, "share": 34 }
+        { "color": 13484722, "share": 648 },
+        { "color": 15987437, "share": 193 },
+        { "color": 10326399, "share": 88 },
+        { "color": 7233871, "share": 40 },
+        { "color": 1906446, "share": 20 },
+        { "color": 11156031, "share": 11 }
       ],
-      "text": "9:41\n9:41\n9:41\nSomewhere\nFour nights\nquiet\nin April\nF\nS\nQ Where to?\nAny week\n2\n3\n4\n5\nFor you\nLakes\nCoast\nCity\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n25\n26\n27\n28\n29\n30\nCasa Onze\n* 4.93\nCasa Onze\n13 to 17 April\nWhite walls, warm stone and a pool that\n2 guests\ncatches the light from eleven until late.\nLake Hut 9\n$214\nBoat access, 4 guests\n$168 × 4 nights\n$672\n2\n74 m?\n16:00\nCleaning\n$40\nRooms\nInside\nCheck-in\n$168 a night\nReserve\nPay deposit\n$712",
+      "text": "halden\nHeadphones\nRadios\nSpeakers\nJournal\nQ\n0 2\n4.8 from 1,204 owners\nOver-Ear\nTwo\nKnit cushions, a sprung steel arm and thirty-\neight hours between charges. Every part\ncomes apart with one screwdriver.\nBone\n38n\n262g\n40mm\nBattery\nWeight\nDrivers\nDelivery\nThu 14 Jan, free\nReturns\n60 days\nRepairs\nParts from $9\nAdd to bag\n$289",
       "languages": ["en"],
-      "labels": ["consumer electronics"]
+      "labels": ["headphones"]
+    },
+    {
+      "file": "space-11",
+      "title": "Oxblood tile room",
+      "age": 1763014000,
+      "width": 1500,
+      "height": 1800,
+      "sourceUrl": "https://squurl.com/#space-11",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Spaces"],
+      "tags": ["interior", "tile", "burgundy", "architecture"],
+      "palette": [
+        { "color": 3874335, "share": 274 },
+        { "color": 5916488, "share": 236 },
+        { "color": 14669771, "share": 195 },
+        { "color": 12039859, "share": 142 },
+        { "color": 9144717, "share": 134 },
+        { "color": 13152401, "share": 19 }
+      ]
+    },
+    {
+      "file": "line-25",
+      "title": "Swell, forty thousand points",
+      "age": 1697310385,
+      "width": 1920,
+      "height": 2400,
+      "sourceUrl": "https://squurl.com/#line-25",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Spirals"],
+      "tags": ["generative", "data", "monochrome", "black"],
+      "palette": [
+        { "color": 723985, "share": 723 },
+        { "color": 3225152, "share": 139 },
+        { "color": 5528165, "share": 47 },
+        { "color": 7764868, "share": 41 },
+        { "color": 10330535, "share": 27 },
+        { "color": 13751253, "share": 23 }
+      ]
+    },
+    {
+      "file": "prod-17",
+      "title": "Main board, matte black",
+      "age": 1631606769,
+      "width": 1800,
+      "height": 1350,
+      "sourceUrl": "https://squurl.com/#prod-17",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Products"],
+      "tags": ["product", "hardware", "gold", "engineering"],
+      "palette": [
+        { "color": 1447447, "share": 577 },
+        { "color": 3878947, "share": 181 },
+        { "color": 6837308, "share": 114 },
+        { "color": 10586218, "share": 77 },
+        { "color": 14074798, "share": 38 },
+        { "color": 4935509, "share": 13 }
+      ],
+      "text": "halden\n2614 008",
+      "languages": ["en"],
+      "labels": ["circuit board"]
+    },
+    {
+      "file": "ui-26",
+      "title": "Fern & Hollow, full page",
+      "age": 1565903154,
+      "width": 665,
+      "height": 2400,
+      "sourceUrl": "https://squurl.com/#ui-26",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Interfaces"],
+      "tags": ["interface", "long page", "landing page", "green"],
+      "palette": [
+        { "color": 14804191, "share": 389 },
+        { "color": 12567997, "share": 205 },
+        { "color": 1262128, "share": 166 },
+        { "color": 9280399, "share": 135 },
+        { "color": 3564364, "share": 59 },
+        { "color": 5463380, "share": 46 }
+      ],
+      "text": "Fern & Hollow\nShor\nKeRs\nBare\nFern &\nHollow\nUne bottle, kept\nand tilled for years\nOils and balms poured in small batches\ncutlast the reciod\nFern &\nHollow\nBath oil\nHand balm\nHow refills\ncome round\nEmpty it\nSend it back\nPour again\ndhahaskahed air manths\nbalm, closer to three.\nlabel is already inside the lid\nweek, for a third less.\nThe long corridor\nThree hundred paper petals\nA letter, four\ntimes a year\nSian ur\nFern & Hollow",
+      "languages": ["en"],
+      "labels": ["bottle"]
+    },
+    {
+      "file": "line-24",
+      "title": "Golden angle, opening",
+      "age": 1500199538,
+      "width": 1920,
+      "height": 2400,
+      "sourceUrl": "https://squurl.com/#line-24",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Spirals"],
+      "tags": ["generative", "spiral", "pink", "violet"],
+      "palette": [
+        { "color": 13661839, "share": 205 },
+        { "color": 14325669, "share": 189 },
+        { "color": 14731980, "share": 176 },
+        { "color": 12472179, "share": 173 },
+        { "color": 14726328, "share": 147 },
+        { "color": 8924238, "share": 110 }
+      ]
+    },
+    {
+      "file": "space-12",
+      "title": "Lemon steps, noon",
+      "age": 1434495923,
+      "width": 1500,
+      "height": 1800,
+      "sourceUrl": "https://squurl.com/#space-12",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Spaces"],
+      "tags": ["architecture", "stairs", "yellow", "sunlight"],
+      "palette": [
+        { "color": 15847220, "share": 410 },
+        { "color": 16182961, "share": 223 },
+        { "color": 15981675, "share": 159 },
+        { "color": 13413903, "share": 106 },
+        { "color": 6134672, "share": 52 },
+        { "color": 8630446, "share": 50 }
+      ]
+    },
+    {
+      "file": "prod-08",
+      "title": "Shell chair, teal",
+      "age": 1375992308,
+      "width": 1500,
+      "height": 1800,
+      "sourceUrl": "https://squurl.com/#prod-08",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Products"],
+      "tags": ["product", "chair", "furniture", "teal"],
+      "palette": [
+        { "color": 12176587, "share": 859 },
+        { "color": 1600628, "share": 88 },
+        { "color": 6854812, "share": 27 },
+        { "color": 11516327, "share": 26 }
+      ]
+    },
+    {
+      "file": "line-22",
+      "title": "Forty thousand threads",
+      "age": 1310288692,
+      "width": 1500,
+      "height": 1800,
+      "sourceUrl": "https://squurl.com/#line-22",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Materials", "Spirals"],
+      "tags": ["generative", "abstract", "navy", "blue"],
+      "palette": [
+        { "color": 1647675, "share": 635 },
+        { "color": 4015709, "share": 119 },
+        { "color": 11779539, "share": 98 },
+        { "color": 8951735, "share": 82 },
+        { "color": 6058658, "share": 49 },
+        { "color": 3166609, "share": 17 }
+      ]
     },
     {
       "file": "illus-20",
       "title": "Paper valley, cut layers",
-      "age": 864715000,
+      "age": 1244585077,
       "width": 1500,
       "height": 1800,
       "sourceUrl": "https://squurl.com/#illus-20",
       "sourceTitle": "Squurl sample library",
-      "tags": ["illustration", "landscape", "night"],
+      "tags": ["illustration", "landscape", "layers", "paper"],
       "palette": [
         { "color": 16104620, "share": 319 },
-        { "color": 788533, "share": 244 },
-        { "color": 2430050, "share": 189 },
+        { "color": 854069, "share": 245 },
+        { "color": 2495587, "share": 191 },
         { "color": 16030872, "share": 95 },
-        { "color": 12736407, "share": 89 },
-        { "color": 7616140, "share": 64 }
+        { "color": 12801943, "share": 87 },
+        { "color": 7878797, "share": 63 }
       ]
     },
     {
-      "file": "space-01",
-      "title": "Late sun, plaster room",
-      "age": 705596000,
+      "file": "prod-12",
+      "title": "Turntable, walnut after dark",
+      "age": 1178881462,
+      "width": 1800,
+      "height": 1350,
+      "sourceUrl": "https://squurl.com/#prod-12",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Products"],
+      "tags": ["product", "music", "black", "hardware"],
+      "palette": [
+        { "color": 657416, "share": 626 },
+        { "color": 2236963, "share": 132 },
+        { "color": 3817544, "share": 81 },
+        { "color": 9076853, "share": 57 },
+        { "color": 5655876, "share": 56 },
+        { "color": 11843515, "share": 48 }
+      ],
+      "text": "halden",
+      "languages": ["en"],
+      "labels": ["music", "musical instrument", "turntable", "media", "record"]
+    },
+    {
+      "file": "comp-21",
+      "title": "Widgets, first light",
+      "age": 1113177846,
+      "width": 2400,
+      "height": 1800,
+      "sourceUrl": "https://squurl.com/#comp-21",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Components"],
+      "tags": ["components", "ui kit", "violet", "light"],
+      "palette": [
+        { "color": 15723247, "share": 403 },
+        { "color": 10988989, "share": 283 },
+        { "color": 8879034, "share": 101 },
+        { "color": 5780676, "share": 87 },
+        { "color": 4344934, "share": 66 },
+        { "color": 15715662, "share": 60 }
+      ],
+      "text": "Pool\nSteps\n26°\nWarm enough\nsince Sunday\n8,204\nTuesday\nClear until evening\n24° at two\n18\n10\n12\n14\n16\n20\n22\n19°\n22°\n24°\n23°\n17°\n15°\nPrint proofs\n10:00, studio\nLunch with Ada\n12:30, the harbor\nType review\n15:00\nNext bus\nNight Garden\nHollow Pines\n4 min",
+      "languages": ["en"]
+    },
+    {
+      "file": "print-29",
+      "title": "Field Day, two-ink poster",
+      "age": 1047474231,
+      "width": 1800,
+      "height": 2400,
+      "sourceUrl": "https://squurl.com/#print-29",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Print"],
+      "tags": ["print", "poster", "flower", "pink"],
+      "palette": [
+        { "color": 948561, "share": 229 },
+        { "color": 16040132, "share": 225 },
+        { "color": 15854303, "share": 205 },
+        { "color": 16140917, "share": 177 },
+        { "color": 14245243, "share": 87 },
+        { "color": 8566171, "share": 77 }
+      ],
+      "text": "Plant swap and picnic\nSunday 6 June\nAllotment 9, all day\nField Day",
+      "languages": ["en"]
+    },
+    {
+      "file": "ui-39",
+      "title": "Plumb, request trace",
+      "age": 981770615,
+      "width": 2400,
+      "height": 1500,
+      "sourceUrl": "https://squurl.com/#ui-39",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Interfaces"],
+      "tags": ["interface", "developer tools", "data", "dark"],
+      "palette": [
+        { "color": 987415, "share": 904 },
+        { "color": 3752540, "share": 67 },
+        { "color": 4141610, "share": 17 },
+        { "color": 4803411, "share": 12 }
+      ],
+      "text": "plumb\nOverview\nTraces\nQueries\nAlerts\nproduction\nlast 24 h\nResponse time, all requests\n95th\n99th\nRequests\nErrors\n184 ms median\n412 ms\n1.24 s\n21 M\n0.02%\n16:00\n20:00\n00:00\n04:00\n08:00\n12:00\nnow\nTrace 7f3a91c2\n•\nEdge\n•\nApp\nDatabase\n•\nCache\n•\nExternal\nSlowest step\n50\n100\n150\n200\n250\n300\n350\n400\nWait for lock\n412 ms\nTwo writers held the items table while this read queued\nGET /library\nbehind them.\nauth.verify\n31 ms\nHeld by\nitems. reorder\nsession.read\n6 ms\nWaited\n151 ms\nlibrary.load\n318 ms\nSeen in\n3.1% of traces\nboards.list\n38 ms\nitems.page\n204 ms\nselect id, palette from items\nwait for lock\n151 ms\nwhere\nboard = $1\norder by position limit 60\nscan 11,204 rows\n46 ms\npalette.lookup\n14 ms\nOpen guery\nCompare\nthumb.sign\n48 ms\nrender\n44 ms\nstream\n30",
+      "languages": ["en"],
+      "labels": ["screenshot", "chart", "diagram"]
+    },
+    {
+      "file": "space-14",
+      "title": "Kitchen, oak and travertine",
+      "age": 916067000,
       "width": 1500,
       "height": 1800,
-      "sourceUrl": "https://squurl.com/#space-01",
+      "sourceUrl": "https://squurl.com/#space-14",
       "sourceTitle": "Squurl sample library",
       "collections": ["Spaces"],
-      "tags": ["interior", "architecture", "sunlight"],
+      "tags": ["interior", "kitchen", "oak", "neutral"],
       "palette": [
-        { "color": 10973531, "share": 277 },
-        { "color": 11035714, "share": 228 },
-        { "color": 15189682, "share": 200 },
-        { "color": 8862490, "share": 173 },
-        { "color": 6708291, "share": 78 },
-        { "color": 7818558, "share": 44 }
+        { "color": 9207927, "share": 494 },
+        { "color": 11511712, "share": 193 },
+        { "color": 11172434, "share": 138 },
+        { "color": 8805948, "share": 61 },
+        { "color": 5457468, "share": 58 },
+        { "color": 6899243, "share": 56 }
       ]
-    },
-    {
-      "file": "flora-02",
-      "title": "Lemons, hard light",
-      "age": 546477000,
-      "width": 1500,
-      "height": 1800,
-      "sourceUrl": "https://squurl.com/#flora-02",
-      "sourceTitle": "Squurl sample library",
-      "tags": ["botanical", "still life", "sunlight"],
-      "palette": [
-        { "color": 13884379, "share": 706 },
-        { "color": 15384378, "share": 99 },
-        { "color": 15847008, "share": 51 },
-        { "color": 8819351, "share": 49 },
-        { "color": 14867391, "share": 49 },
-        { "color": 10792348, "share": 46 }
-      ],
-      "labels": ["citrus fruit", "food", "fruit", "lemon"]
     },
     {
       "file": "prod-06",
       "title": "Coated lens, front element",
-      "age": 387358000,
+      "age": 850363385,
       "width": 1500,
       "height": 1800,
       "sourceUrl": "https://squurl.com/#prod-06",
       "sourceTitle": "Squurl sample library",
       "collections": ["Products"],
-      "tags": ["product", "camera", "macro", "black"],
+      "tags": ["product", "camera", "glass", "macro"],
       "palette": [
-        { "color": 790033, "share": 445 },
-        { "color": 1453642, "share": 247 },
-        { "color": 726822, "share": 176 },
+        { "color": 790033, "share": 439 },
+        { "color": 1519179, "share": 243 },
+        { "color": 726822, "share": 177 },
         { "color": 2698031, "share": 97 },
-        { "color": 4673626, "share": 35 }
+        { "color": 4607577, "share": 33 },
+        { "color": 8751254, "share": 11 }
       ],
-      "text": "MERIDIAN OPTIK\n50mm 1:1.2\nASPHERICAL\nø 72",
+      "text": "ORSUND OPTIK\n50 mm 1:1.2\nASPHERICAL Ø 72",
       "languages": ["en"]
     },
     {
-      "file": "type-10",
-      "title": "Hi, fur lettering",
-      "age": 228239000,
+      "file": "brand-19",
+      "title": "Harrow Weir, stationery in clay",
+      "age": 784659769,
       "width": 1800,
-      "height": 1275,
-      "sourceUrl": "https://squurl.com/#type-10",
+      "height": 1350,
+      "sourceUrl": "https://squurl.com/#brand-19",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Identity"],
+      "tags": ["brand", "stationery", "identity", "neutral"],
+      "palette": [
+        { "color": 12232084, "share": 304 },
+        { "color": 14407117, "share": 298 },
+        { "color": 4604989, "share": 160 },
+        { "color": 9340272, "share": 110 },
+        { "color": 7366237, "share": 70 },
+        { "color": 2500648, "share": 58 }
+      ],
+      "text": "Harrow Weir\nLandscape architects\n4 Sluice Lane\nOdile Marsh\nPartner\nInes Calder\nThe Long House\nLow Meadow\nField notes\n2026",
+      "languages": ["en"]
+    },
+    {
+      "file": "flora-01",
+      "title": "Paper dahlia",
+      "age": 726156154,
+      "width": 1500,
+      "height": 1800,
+      "sourceUrl": "https://squurl.com/#flora-01",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Spirals", "Still life"],
+      "tags": ["botanical", "flower", "paper", "white"],
+      "palette": [
+        { "color": 659470, "share": 625 },
+        { "color": 11974323, "share": 156 },
+        { "color": 6583147, "share": 105 },
+        { "color": 8751748, "share": 69 },
+        { "color": 4543308, "share": 45 }
+      ]
+    },
+    {
+      "file": "illus-25",
+      "title": "Site model, stacked ply",
+      "age": 660452538,
+      "width": 1650,
+      "height": 1650,
+      "sourceUrl": "https://squurl.com/#illus-25",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Spaces"],
+      "tags": ["illustration", "isometric", "architecture", "topography"],
+      "palette": [
+        { "color": 9668983, "share": 666 },
+        { "color": 12162157, "share": 108 },
+        { "color": 8808003, "share": 94 },
+        { "color": 4803144, "share": 51 },
+        { "color": 13350043, "share": 49 },
+        { "color": 2236189, "share": 32 }
+      ]
+    },
+    {
+      "file": "comp-25",
+      "title": "Button, every state",
+      "age": 594748923,
+      "width": 2400,
+      "height": 1800,
+      "sourceUrl": "https://squurl.com/#comp-25",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Components"],
+      "tags": ["components", "design system", "ui kit", "engineering"],
+      "palette": [
+        { "color": 15395044, "share": 825 },
+        { "color": 13419457, "share": 59 },
+        { "color": 1711135, "share": 41 },
+        { "color": 6513767, "share": 40 },
+        { "color": 9539984, "share": 20 },
+        { "color": 2371157, "share": 15 }
+      ],
+      "text": "Button, every state\nOne height, four kinds, six states. If you need a seventh, it is probably a link.\nContrast, label on fill\n156\nI 10\nPrimary\n17.8 to 1\nAa\nSecondary\n17.8 to 1\n40\n+\nNew collection\nAa\nQuiet, hover\n13.0 to 1\nAa\nDanger\n6.5 to 1\n1\nAa\nFocus ring on page\n5.2 to 1\n16\n18\n8\nlabel\n16\nRest\nHover\nPressed\nFocus\nDisabled\nBusy\nPress, in milliseconds\nPrimary\nPublish\nPublish\nPublish\nPublish\nPublish\nSecondary\nPreview\nPreview\nPreview\nPreview\nPreview\n100\n200\n300\n400\nQuiet\nCancel\nCancel\nCancel\nCancel\nCancel\nDown in 60, held, back in 160. It shrinks to 97% and nothing\nbeside it moves.\nDanger\nDelete\nDelete\nDelete\nDelete\nDelete\nSmallest target\n44 by 44",
+      "languages": ["en"],
+      "labels": ["chart", "diagram", "screenshot"]
+    },
+    {
+      "file": "pack-28",
+      "title": "Soot, three inks",
+      "age": 529045308,
+      "width": 1800,
+      "height": 1350,
+      "sourceUrl": "https://squurl.com/#pack-28",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Packaging"],
+      "tags": ["packaging", "ink", "glass", "black"],
+      "palette": [
+        { "color": 1052948, "share": 367 },
+        { "color": 2829102, "share": 232 },
+        { "color": 5131856, "share": 181 },
+        { "color": 2107968, "share": 129 },
+        { "color": 7434095, "share": 47 },
+        { "color": 1263258, "share": 44 }
+      ],
+      "text": "soot\nLamp black\nIron gall\nBlue hour",
+      "languages": ["en"]
+    },
+    {
+      "file": "flora-03",
+      "title": "Glass tulips",
+      "age": 463341692,
+      "width": 1500,
+      "height": 1800,
+      "sourceUrl": "https://squurl.com/#flora-03",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Still life"],
+      "tags": ["botanical", "flower", "glass", "violet"],
+      "palette": [
+        { "color": 13945576, "share": 828 },
+        { "color": 16031664, "share": 57 },
+        { "color": 9347235, "share": 49 },
+        { "color": 14255905, "share": 26 },
+        { "color": 10917616, "share": 22 },
+        { "color": 6375658, "share": 18 }
+      ],
+      "labels": ["plant", "flower", "tulip"]
+    },
+    {
+      "file": "ui-42",
+      "title": "Elmstrand, balance board",
+      "age": 397638077,
+      "width": 2400,
+      "height": 1500,
+      "sourceUrl": "https://squurl.com/#ui-42",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Interfaces"],
+      "tags": ["interface", "dashboard", "data", "neutral"],
+      "palette": [
+        { "color": 13026233, "share": 695 },
+        { "color": 10790554, "share": 161 },
+        { "color": 8554345, "share": 45 },
+        { "color": 12489086, "share": 37 },
+        { "color": 6318440, "share": 36 },
+        { "color": 11620913, "share": 26 }
+      ],
+      "text": "N Elmstrand\nBalance\nAssets\nTrading\nOutages\nTue 9 March, 14:45\nDemand now\nFrom gas\nLow carbon\nFrequency\nEvening peak, forecast\n26.6 GW\n3.7 aw\n86%\n49.94Hz\n32.9 aw\nWhat is meeting demand\n• Hydro 6.1\n• Wind 8.9\nSolar 7.9\nGas 3.7\nInterconnectors, GW\nNorrland\n+1.9\nChannel A\n+1.2\n30\nChannel B\n-0.7\nWest Isle\n-1.4\n20\nFjordlink\n+2.1\nNet import\n+3.1\n10\nEvening ramp in two hours\nSolar falls away as kettles go on. Hold\nstorage above 80% until six.\n00:00\n04:00\n08:00\n12:00\n16:00\n20:00\n00:00\nLow carbon share, by half hour, last seven days\nFrequency, last ten minutes\nStorage\nWe\n50.1\nTh\nFI\nSa\nSu\nMo\n49.9\n49.84, unit 3 tripped\nEight sites\n6.9 of\n8.0\nGWh\nTu",
+      "languages": ["en"],
+      "labels": ["chart", "diagram"]
+    },
+    {
+      "file": "prod-18",
+      "title": "Sling chair, oak and saddle leather",
+      "age": 331934462,
+      "width": 1500,
+      "height": 1800,
+      "sourceUrl": "https://squurl.com/#prod-18",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Products"],
+      "tags": ["product", "chair", "furniture", "oak"],
+      "palette": [
+        { "color": 8224634, "share": 550 },
+        { "color": 11774102, "share": 184 },
+        { "color": 6512728, "share": 94 },
+        { "color": 11628109, "share": 65 },
+        { "color": 12094563, "share": 62 },
+        { "color": 9666666, "share": 45 }
+      ]
+    },
+    {
+      "file": "prod-16",
+      "title": "Movement, seventeen jewels",
+      "age": 266230846,
+      "width": 1500,
+      "height": 1800,
+      "sourceUrl": "https://squurl.com/#prod-16",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Products"],
+      "tags": ["product", "watch", "brass", "engineering"],
+      "palette": [
+        { "color": 723467, "share": 462 },
+        { "color": 5198425, "share": 163 },
+        { "color": 2895153, "share": 141 },
+        { "color": 8421766, "share": 132 },
+        { "color": 12960444, "share": 52 },
+        { "color": 4140054, "share": 50 }
+      ]
+    },
+    {
+      "file": "type-20",
+      "title": "Nine weights, one word",
+      "age": 200527231,
+      "width": 1920,
+      "height": 2400,
+      "sourceUrl": "https://squurl.com/#type-20",
       "sourceTitle": "Squurl sample library",
       "collections": ["Letters"],
-      "tags": ["type", "3d"],
+      "tags": ["type", "specimen", "serif", "neutral"],
       "palette": [
-        { "color": 14802936, "share": 704 },
-        { "color": 5586354, "share": 72 },
-        { "color": 6308810, "share": 69 },
-        { "color": 10988004, "share": 59 },
-        { "color": 4548804, "share": 54 },
-        { "color": 13545020, "share": 42 }
+        { "color": 10919308, "share": 726 },
+        { "color": 8090727, "share": 169 },
+        { "color": 4933439, "share": 78 },
+        { "color": 10251348, "share": 27 }
+      ],
+      "text": "Fraunces\nOne word, nine weights\nThin\n100\nunderstated\nExtralight\n200\nunderstated\nLight\n300\nunderstated\nRegular\n400\nunderstated\nMedium\n500\nunderstated\nSemibold\n600\nunderstated\nBold\n700\nunderstated\nExtrabold\n800\nunderstated\nBlack\n900\nunderstated\nSet at 144 optical size\nThe sixth is the one we used",
+      "languages": ["en"]
+    },
+    {
+      "file": "space-13",
+      "title": "House at the water, blue hour",
+      "age": 134823615,
+      "width": 1800,
+      "height": 1350,
+      "sourceUrl": "https://squurl.com/#space-13",
+      "sourceTitle": "Squurl sample library",
+      "collections": ["Spaces"],
+      "tags": ["architecture", "concrete", "night", "pool"],
+      "palette": [
+        { "color": 1194867, "share": 265 },
+        { "color": 526092, "share": 257 },
+        { "color": 925238, "share": 176 },
+        { "color": 3482392, "share": 119 },
+        { "color": 6110499, "share": 103 },
+        { "color": 9717519, "share": 80 }
       ]
     },
     {
@@ -982,14 +2361,14 @@
       "height": 1800,
       "sourceUrl": "https://squurl.com/#space-04",
       "sourceTitle": "Squurl sample library",
-      "tags": ["architecture", "green", "minimal"],
+      "tags": ["architecture", "stairs", "green", "minimal"],
       "palette": [
-        { "color": 15389615, "share": 415 },
-        { "color": 3037753, "share": 282 },
-        { "color": 13284496, "share": 127 },
-        { "color": 5995098, "share": 85 },
-        { "color": 4799263, "share": 47 },
-        { "color": 8087612, "share": 44 }
+        { "color": 15455152, "share": 412 },
+        { "color": 3037753, "share": 281 },
+        { "color": 13350289, "share": 130 },
+        { "color": 5995098, "share": 86 },
+        { "color": 4799007, "share": 46 },
+        { "color": 8219198, "share": 45 }
       ]
     }
   ],
@@ -1004,27 +2383,49 @@
       ]
     },
     {
+      "name": "Daylight",
+      "age": 259200000,
+      "blocks": [
+        {
+          "layout": "rows",
+          "at": { "x": 0, "y": 0 },
+          "pictures": ["space-14", "print-34", "mat-29", "pack-29", "glass-27", "brand-19"]
+        }
+      ]
+    },
+    {
       "name": "Late light",
       "age": 777600000,
       "blocks": [
         { "layout": "rows", "at": { "x": 0, "y": 0 }, "pictures": ["space-03"] },
-        { "layout": "rows", "at": { "x": 332, "y": 0 }, "scale": 0.5246, "pictures": ["mat-21"] },
+        { "layout": "rows", "at": { "x": 332, "y": 0 }, "scale": 0.5246, "pictures": ["illus-25"] },
         {
           "layout": "rows",
           "at": { "x": 332, "y": 198 },
           "scale": 0.5246,
           "pictures": ["illus-21"]
         },
-        { "layout": "rows", "at": { "x": 530, "y": 0 }, "pictures": ["space-01"] },
+        { "layout": "rows", "at": { "x": 530, "y": 0 }, "pictures": ["prod-18"] },
         { "layout": "rows", "at": { "x": 1194, "y": 0 }, "scale": 0.6052, "pictures": ["type-12"] },
         {
           "layout": "rows",
           "at": { "x": 1194, "y": 192 },
           "scale": 0.6225,
-          "pictures": ["brand-10"]
+          "pictures": ["space-13"]
         },
         { "layout": "rows", "at": { "x": 1459, "y": 0 }, "pictures": ["illus-20"] },
         { "layout": "rows", "at": { "x": 862, "y": 0 }, "pictures": ["space-02"] }
+      ]
+    },
+    {
+      "name": "Black on black",
+      "age": 1209600000,
+      "blocks": [
+        {
+          "layout": "rows",
+          "at": { "x": 0, "y": 0 },
+          "pictures": ["prod-16", "pack-28", "ui-38", "mat-28", "prod-12", "type-18", "brand-18"]
+        }
       ]
     },
     {
@@ -1034,195 +2435,796 @@
         {
           "layout": "rows",
           "at": { "x": 0, "y": 0 },
-          "pictures": ["type-10", "type-12", "type-13", "print-14", "print-06", "print-23"]
+          "pictures": ["type-20", "type-12", "type-13", "type-16", "print-23", "type-19"]
         }
       ]
     }
   ],
   "apart": [
     [],
-    [0.541],
-    [0.398, 0.447],
-    [0.677, 0.628, 0.499],
-    [0.721, 0.539, 0.689, 0.525],
-    [0.465, 0.519, 0.46, 0.621, 0.574],
-    [0.739, 0.73, 0.674, 0.626, 0.529, 0.752],
-    [0.526, 0.368, 0.325, 0.6, 0.596, 0.434, 0.709],
-    [0.578, 0.47, 0.407, 0.446, 0.595, 0.533, 0.647, 0.37],
-    [0.724, 0.582, 0.704, 0.529, 0.405, 0.648, 0.662, 0.693, 0.662],
-    [0.671, 0.458, 0.525, 0.535, 0.501, 0.486, 0.514, 0.518, 0.578, 0.426],
-    [0.657, 0.586, 0.613, 0.56, 0.526, 0.602, 0.622, 0.531, 0.453, 0.602, 0.559],
-    [0.589, 0.469, 0.475, 0.715, 0.584, 0.423, 0.748, 0.419, 0.544, 0.688, 0.57, 0.656],
-    [0.733, 0.588, 0.644, 0.523, 0.381, 0.691, 0.432, 0.639, 0.632, 0.403, 0.522, 0.591, 0.686],
+    [0.514],
+    [0.511, 0.575],
+    [0.454, 0.554, 0.364],
+    [0.507, 0.608, 0.422, 0.557],
+    [0.554, 0.698, 0.309, 0.532, 0.436],
+    [0.51, 0.41, 0.691, 0.59, 0.629, 0.763],
+    [0.538, 0.648, 0.316, 0.427, 0.426, 0.332, 0.673],
+    [0.511, 0.564, 0.45, 0.465, 0.636, 0.547, 0.58, 0.484],
+    [0.412, 0.487, 0.49, 0.405, 0.591, 0.652, 0.458, 0.53, 0.392],
+    [0.57, 0.611, 0.401, 0.405, 0.461, 0.452, 0.666, 0.439, 0.505, 0.541],
+    [0.585, 0.531, 0.651, 0.631, 0.694, 0.67, 0.503, 0.712, 0.626, 0.61, 0.556],
+    [0.543, 0.524, 0.34, 0.475, 0.467, 0.347, 0.665, 0.236, 0.512, 0.572, 0.458, 0.661],
+    [0.519, 0.586, 0.262, 0.522, 0.454, 0.216, 0.683, 0.354, 0.497, 0.576, 0.436, 0.597, 0.332],
     [
-      0.645, 0.589, 0.621, 0.493, 0.515, 0.562, 0.575, 0.585, 0.502, 0.539, 0.536, 0.468, 0.629,
-      0.533
+      0.592, 0.468, 0.545, 0.515, 0.705, 0.641, 0.512, 0.589, 0.497, 0.437, 0.579, 0.619, 0.531,
+      0.565
     ],
     [
-      0.463, 0.621, 0.64, 0.608, 0.644, 0.631, 0.658, 0.699, 0.685, 0.615, 0.584, 0.613, 0.731,
-      0.646, 0.584
+      0.359, 0.396, 0.532, 0.452, 0.441, 0.622, 0.441, 0.491, 0.603, 0.438, 0.525, 0.551, 0.457,
+      0.543, 0.536
     ],
     [
-      0.551, 0.591, 0.418, 0.48, 0.6, 0.562, 0.701, 0.483, 0.501, 0.641, 0.599, 0.588, 0.643, 0.657,
-      0.56, 0.643
+      0.415, 0.642, 0.471, 0.401, 0.656, 0.552, 0.532, 0.539, 0.45, 0.405, 0.509, 0.55, 0.587, 0.51,
+      0.541, 0.583
     ],
     [
-      0.557, 0.504, 0.532, 0.65, 0.621, 0.542, 0.532, 0.484, 0.428, 0.681, 0.516, 0.581, 0.575,
-      0.577, 0.581, 0.592, 0.698
+      0.533, 0.491, 0.53, 0.517, 0.617, 0.666, 0.439, 0.54, 0.553, 0.477, 0.593, 0.644, 0.567,
+      0.579, 0.45, 0.464, 0.499
     ],
     [
-      0.702, 0.541, 0.703, 0.548, 0.421, 0.626, 0.558, 0.625, 0.589, 0.459, 0.524, 0.519, 0.637,
-      0.472, 0.516, 0.581, 0.664, 0.535
+      0.598, 0.724, 0.412, 0.398, 0.591, 0.555, 0.749, 0.461, 0.529, 0.557, 0.443, 0.76, 0.51,
+      0.546, 0.642, 0.625, 0.542, 0.609
     ],
     [
-      0.433, 0.394, 0.447, 0.699, 0.679, 0.44, 0.774, 0.449, 0.493, 0.712, 0.561, 0.613, 0.533,
-      0.767, 0.601, 0.574, 0.563, 0.566, 0.628
+      0.558, 0.61, 0.462, 0.44, 0.527, 0.472, 0.68, 0.441, 0.484, 0.516, 0.481, 0.633, 0.464, 0.478,
+      0.595, 0.583, 0.543, 0.6, 0.524
     ],
     [
-      0.688, 0.538, 0.594, 0.508, 0.438, 0.663, 0.425, 0.61, 0.614, 0.438, 0.464, 0.542, 0.635,
-      0.344, 0.538, 0.468, 0.622, 0.593, 0.457, 0.711
+      0.474, 0.523, 0.443, 0.368, 0.558, 0.575, 0.648, 0.516, 0.368, 0.435, 0.499, 0.662, 0.532,
+      0.538, 0.486, 0.538, 0.514, 0.535, 0.539, 0.484
     ],
     [
-      0.612, 0.454, 0.52, 0.523, 0.544, 0.381, 0.71, 0.449, 0.508, 0.539, 0.413, 0.573, 0.389,
-      0.619, 0.543, 0.646, 0.546, 0.563, 0.574, 0.523, 0.535
+      0.533, 0.532, 0.616, 0.617, 0.719, 0.683, 0.547, 0.597, 0.529, 0.538, 0.571, 0.541, 0.596,
+      0.58, 0.551, 0.564, 0.526, 0.499, 0.685, 0.675, 0.599
     ],
     [
-      0.684, 0.606, 0.616, 0.493, 0.412, 0.543, 0.509, 0.627, 0.541, 0.448, 0.43, 0.535, 0.608,
-      0.498, 0.443, 0.539, 0.61, 0.516, 0.472, 0.65, 0.454, 0.502
+      0.647, 0.614, 0.551, 0.458, 0.63, 0.629, 0.698, 0.525, 0.461, 0.56, 0.429, 0.614, 0.498,
+      0.573, 0.515, 0.595, 0.575, 0.576, 0.494, 0.527, 0.529, 0.618
     ],
     [
-      0.59, 0.556, 0.254, 0.403, 0.535, 0.61, 0.526, 0.538, 0.431, 0.553, 0.482, 0.575, 0.552,
-      0.438, 0.532, 0.589, 0.506, 0.537, 0.559, 0.646, 0.417, 0.542, 0.459
+      0.558, 0.704, 0.528, 0.536, 0.609, 0.606, 0.638, 0.575, 0.559, 0.477, 0.541, 0.661, 0.624,
+      0.552, 0.653, 0.591, 0.552, 0.62, 0.512, 0.535, 0.61, 0.684, 0.614
     ],
     [
-      0.461, 0.471, 0.503, 0.543, 0.524, 0.516, 0.582, 0.575, 0.518, 0.574, 0.454, 0.589, 0.621,
-      0.571, 0.496, 0.492, 0.587, 0.466, 0.571, 0.477, 0.547, 0.532, 0.415, 0.48
+      0.506, 0.529, 0.554, 0.499, 0.528, 0.604, 0.586, 0.539, 0.556, 0.518, 0.539, 0.708, 0.519,
+      0.616, 0.631, 0.409, 0.547, 0.563, 0.611, 0.599, 0.559, 0.707, 0.616, 0.596
     ],
     [
-      0.519, 0.452, 0.424, 0.622, 0.722, 0.553, 0.798, 0.401, 0.399, 0.674, 0.591, 0.57, 0.618,
-      0.751, 0.562, 0.743, 0.541, 0.561, 0.694, 0.424, 0.718, 0.561, 0.716, 0.615, 0.585
+      0.722, 0.728, 0.375, 0.662, 0.605, 0.532, 0.861, 0.539, 0.65, 0.701, 0.583, 0.782, 0.411,
+      0.498, 0.698, 0.681, 0.68, 0.717, 0.576, 0.675, 0.688, 0.708, 0.65, 0.718, 0.697
     ],
     [
-      0.683, 0.652, 0.647, 0.482, 0.499, 0.633, 0.545, 0.635, 0.584, 0.49, 0.484, 0.548, 0.654,
-      0.485, 0.487, 0.614, 0.635, 0.571, 0.433, 0.708, 0.498, 0.62, 0.479, 0.502, 0.49, 0.687
+      0.535, 0.592, 0.565, 0.468, 0.622, 0.589, 0.555, 0.574, 0.527, 0.444, 0.547, 0.537, 0.586,
+      0.61, 0.547, 0.533, 0.479, 0.566, 0.531, 0.51, 0.533, 0.629, 0.503, 0.389, 0.603, 0.76
     ],
     [
-      0.652, 0.65, 0.616, 0.602, 0.526, 0.308, 0.656, 0.585, 0.601, 0.585, 0.499, 0.573, 0.528,
-      0.614, 0.549, 0.654, 0.686, 0.595, 0.601, 0.671, 0.596, 0.436, 0.505, 0.578, 0.627, 0.7, 0.621
+      0.586, 0.54, 0.553, 0.511, 0.685, 0.74, 0.536, 0.605, 0.564, 0.496, 0.505, 0.557, 0.648,
+      0.625, 0.581, 0.553, 0.531, 0.582, 0.568, 0.598, 0.573, 0.473, 0.517, 0.604, 0.658, 0.662,
+      0.565
     ],
     [
-      0.28, 0.617, 0.575, 0.58, 0.58, 0.576, 0.547, 0.654, 0.578, 0.599, 0.586, 0.568, 0.651, 0.575,
-      0.518, 0.302, 0.594, 0.527, 0.591, 0.559, 0.499, 0.593, 0.506, 0.512, 0.42, 0.684, 0.564,
-      0.578
+      0.596, 0.639, 0.426, 0.384, 0.593, 0.566, 0.667, 0.416, 0.499, 0.555, 0.49, 0.677, 0.421,
+      0.515, 0.624, 0.571, 0.578, 0.59, 0.446, 0.46, 0.38, 0.712, 0.577, 0.554, 0.54, 0.658, 0.522,
+      0.623
     ],
     [
-      0.623, 0.511, 0.581, 0.515, 0.13, 0.533, 0.536, 0.497, 0.49, 0.457, 0.534, 0.499, 0.48, 0.402,
-      0.496, 0.617, 0.601, 0.518, 0.413, 0.626, 0.439, 0.5, 0.423, 0.457, 0.475, 0.631, 0.477,
-      0.509, 0.522
+      0.512, 0.47, 0.496, 0.485, 0.5, 0.529, 0.486, 0.448, 0.48, 0.462, 0.49, 0.669, 0.462, 0.459,
+      0.437, 0.488, 0.506, 0.392, 0.529, 0.54, 0.418, 0.582, 0.568, 0.57, 0.478, 0.699, 0.552,
+      0.643, 0.5
     ],
     [
-      0.675, 0.415, 0.643, 0.528, 0.452, 0.625, 0.664, 0.573, 0.618, 0.497, 0.538, 0.558, 0.615,
-      0.548, 0.616, 0.627, 0.636, 0.693, 0.512, 0.59, 0.567, 0.544, 0.537, 0.631, 0.596, 0.688,
-      0.588, 0.68, 0.635, 0.509
+      0.457, 0.388, 0.605, 0.461, 0.747, 0.771, 0.394, 0.657, 0.562, 0.371, 0.675, 0.57, 0.647,
+      0.667, 0.514, 0.376, 0.512, 0.495, 0.682, 0.707, 0.537, 0.565, 0.671, 0.688, 0.595, 0.81,
+      0.529, 0.61, 0.627, 0.568
     ],
     [
-      0.639, 0.529, 0.483, 0.538, 0.564, 0.553, 0.548, 0.488, 0.324, 0.625, 0.516, 0.455, 0.558,
-      0.571, 0.518, 0.678, 0.635, 0.463, 0.55, 0.539, 0.553, 0.537, 0.533, 0.422, 0.512, 0.511,
-      0.55, 0.536, 0.61, 0.483, 0.648
+      0.457, 0.6, 0.55, 0.472, 0.602, 0.632, 0.632, 0.513, 0.53, 0.483, 0.556, 0.6, 0.55, 0.578,
+      0.604, 0.52, 0.461, 0.593, 0.537, 0.545, 0.468, 0.572, 0.609, 0.592, 0.548, 0.679, 0.565,
+      0.56, 0.529, 0.556, 0.607
     ],
     [
-      0.524, 0.689, 0.631, 0.533, 0.538, 0.687, 0.498, 0.728, 0.663, 0.593, 0.559, 0.63, 0.777,
-      0.532, 0.582, 0.373, 0.581, 0.634, 0.574, 0.638, 0.54, 0.681, 0.485, 0.556, 0.493, 0.796,
-      0.502, 0.679, 0.35, 0.563, 0.547, 0.652
+      0.562, 0.5, 0.531, 0.546, 0.725, 0.756, 0.464, 0.625, 0.488, 0.416, 0.604, 0.441, 0.651,
+      0.623, 0.511, 0.47, 0.504, 0.466, 0.615, 0.628, 0.597, 0.463, 0.598, 0.592, 0.666, 0.701,
+      0.495, 0.487, 0.627, 0.627, 0.406, 0.559
     ],
     [
-      0.58, 0.464, 0.499, 0.545, 0.475, 0.445, 0.558, 0.475, 0.493, 0.592, 0.405, 0.526, 0.51,
-      0.506, 0.45, 0.609, 0.605, 0.455, 0.471, 0.544, 0.453, 0.48, 0.406, 0.436, 0.363, 0.56, 0.459,
-      0.538, 0.523, 0.369, 0.588, 0.465, 0.604
+      0.591, 0.556, 0.526, 0.371, 0.596, 0.622, 0.681, 0.513, 0.524, 0.491, 0.457, 0.584, 0.486,
+      0.533, 0.548, 0.526, 0.522, 0.606, 0.459, 0.459, 0.532, 0.592, 0.463, 0.573, 0.557, 0.613,
+      0.502, 0.533, 0.535, 0.562, 0.662, 0.564, 0.544
     ],
     [
-      0.605, 0.519, 0.635, 0.545, 0.332, 0.517, 0.522, 0.594, 0.572, 0.383, 0.418, 0.535, 0.527,
-      0.41, 0.495, 0.577, 0.598, 0.487, 0.358, 0.613, 0.415, 0.459, 0.421, 0.479, 0.453, 0.668,
-      0.419, 0.505, 0.493, 0.344, 0.479, 0.524, 0.544, 0.393
+      0.552, 0.738, 0.396, 0.387, 0.519, 0.498, 0.738, 0.479, 0.577, 0.533, 0.424, 0.675, 0.542,
+      0.49, 0.616, 0.577, 0.491, 0.587, 0.387, 0.45, 0.498, 0.664, 0.497, 0.552, 0.589, 0.545,
+      0.576, 0.489, 0.529, 0.564, 0.716, 0.544, 0.639, 0.524
     ],
     [
-      0.572, 0.38, 0.511, 0.626, 0.551, 0.476, 0.703, 0.443, 0.499, 0.585, 0.498, 0.525, 0.508,
-      0.641, 0.586, 0.619, 0.58, 0.514, 0.532, 0.489, 0.569, 0.492, 0.518, 0.544, 0.544, 0.587,
-      0.564, 0.525, 0.585, 0.515, 0.507, 0.498, 0.591, 0.49, 0.494
+      0.576, 0.506, 0.628, 0.619, 0.622, 0.657, 0.526, 0.696, 0.61, 0.594, 0.611, 0.441, 0.608,
+      0.617, 0.531, 0.556, 0.638, 0.564, 0.721, 0.62, 0.579, 0.592, 0.582, 0.678, 0.674, 0.753,
+      0.594, 0.598, 0.719, 0.548, 0.6, 0.651, 0.535, 0.612, 0.651
     ],
     [
-      0.59, 0.516, 0.544, 0.57, 0.505, 0.5, 0.625, 0.476, 0.472, 0.52, 0.433, 0.552, 0.61, 0.589,
-      0.53, 0.589, 0.588, 0.475, 0.574, 0.567, 0.594, 0.534, 0.37, 0.525, 0.458, 0.543, 0.442,
-      0.536, 0.543, 0.48, 0.59, 0.513, 0.575, 0.399, 0.469, 0.457
+      0.535, 0.5, 0.663, 0.617, 0.774, 0.76, 0.502, 0.703, 0.557, 0.541, 0.694, 0.499, 0.671, 0.636,
+      0.608, 0.577, 0.573, 0.573, 0.726, 0.625, 0.6, 0.486, 0.685, 0.687, 0.689, 0.783, 0.648,
+      0.581, 0.597, 0.678, 0.479, 0.632, 0.42, 0.59, 0.7, 0.612
     ],
     [
-      0.627, 0.501, 0.565, 0.578, 0.598, 0.537, 0.702, 0.483, 0.539, 0.635, 0.6, 0.572, 0.576,
-      0.637, 0.52, 0.601, 0.609, 0.582, 0.534, 0.484, 0.604, 0.525, 0.588, 0.641, 0.538, 0.547,
-      0.592, 0.591, 0.621, 0.556, 0.505, 0.495, 0.679, 0.553, 0.554, 0.508, 0.577
+      0.488, 0.528, 0.418, 0.438, 0.469, 0.487, 0.586, 0.446, 0.487, 0.532, 0.463, 0.68, 0.453,
+      0.448, 0.492, 0.476, 0.529, 0.46, 0.532, 0.486, 0.467, 0.629, 0.496, 0.568, 0.399, 0.659,
+      0.551, 0.641, 0.436, 0.314, 0.576, 0.563, 0.623, 0.584, 0.516, 0.598, 0.665
     ],
     [
-      0.648, 0.539, 0.597, 0.562, 0.413, 0.663, 0.297, 0.582, 0.6, 0.525, 0.502, 0.534, 0.663,
-      0.309, 0.493, 0.586, 0.638, 0.523, 0.478, 0.679, 0.384, 0.634, 0.467, 0.455, 0.493, 0.691,
-      0.442, 0.588, 0.493, 0.433, 0.56, 0.47, 0.487, 0.509, 0.395, 0.554, 0.499, 0.556
+      0.654, 0.634, 0.65, 0.668, 0.764, 0.744, 0.597, 0.711, 0.629, 0.58, 0.695, 0.54, 0.698, 0.647,
+      0.622, 0.653, 0.613, 0.601, 0.681, 0.658, 0.689, 0.571, 0.637, 0.676, 0.743, 0.702, 0.571,
+      0.554, 0.687, 0.699, 0.596, 0.65, 0.437, 0.6, 0.622, 0.48, 0.563, 0.675
     ],
     [
-      0.714, 0.431, 0.592, 0.479, 0.317, 0.604, 0.565, 0.564, 0.581, 0.399, 0.486, 0.537, 0.601,
-      0.279, 0.496, 0.596, 0.567, 0.584, 0.436, 0.617, 0.381, 0.532, 0.419, 0.472, 0.483, 0.671,
-      0.481, 0.595, 0.583, 0.349, 0.503, 0.538, 0.529, 0.47, 0.347, 0.5, 0.512, 0.55, 0.369
+      0.554, 0.622, 0.435, 0.406, 0.462, 0.53, 0.684, 0.472, 0.397, 0.482, 0.376, 0.683, 0.493,
+      0.49, 0.589, 0.568, 0.531, 0.598, 0.453, 0.481, 0.444, 0.667, 0.412, 0.572, 0.485, 0.649,
+      0.522, 0.507, 0.396, 0.517, 0.715, 0.531, 0.636, 0.43, 0.468, 0.657, 0.694, 0.506, 0.676
     ],
     [
-      0.695, 0.664, 0.622, 0.484, 0.521, 0.604, 0.615, 0.518, 0.57, 0.561, 0.606, 0.534, 0.641,
-      0.528, 0.529, 0.612, 0.606, 0.619, 0.542, 0.762, 0.523, 0.589, 0.509, 0.52, 0.612, 0.686,
-      0.555, 0.59, 0.553, 0.488, 0.633, 0.569, 0.632, 0.542, 0.494, 0.647, 0.568, 0.596, 0.479,
-      0.546
+      0.618, 0.699, 0.572, 0.513, 0.659, 0.578, 0.713, 0.527, 0.551, 0.487, 0.463, 0.582, 0.596,
+      0.563, 0.524, 0.61, 0.587, 0.66, 0.578, 0.502, 0.54, 0.693, 0.443, 0.586, 0.659, 0.749, 0.503,
+      0.606, 0.559, 0.532, 0.689, 0.603, 0.655, 0.532, 0.539, 0.57, 0.754, 0.561, 0.639, 0.473
     ],
     [
-      0.449, 0.491, 0.459, 0.613, 0.625, 0.538, 0.709, 0.47, 0.5, 0.661, 0.555, 0.651, 0.581, 0.65,
-      0.551, 0.477, 0.578, 0.526, 0.631, 0.226, 0.625, 0.576, 0.617, 0.524, 0.442, 0.515, 0.645,
-      0.647, 0.492, 0.568, 0.636, 0.553, 0.582, 0.537, 0.599, 0.521, 0.531, 0.552, 0.605, 0.612,
-      0.624
+      0.579, 0.698, 0.507, 0.467, 0.608, 0.619, 0.659, 0.568, 0.527, 0.463, 0.495, 0.648, 0.612,
+      0.538, 0.545, 0.606, 0.477, 0.568, 0.457, 0.527, 0.47, 0.613, 0.555, 0.493, 0.603, 0.672,
+      0.499, 0.595, 0.494, 0.538, 0.572, 0.488, 0.476, 0.513, 0.468, 0.673, 0.596, 0.532, 0.555,
+      0.491, 0.564
     ],
     [
-      0.54, 0.546, 0.411, 0.546, 0.659, 0.512, 0.746, 0.481, 0.47, 0.648, 0.584, 0.584, 0.676, 0.69,
-      0.582, 0.674, 0.304, 0.598, 0.673, 0.52, 0.685, 0.599, 0.619, 0.556, 0.565, 0.433, 0.603,
-      0.701, 0.648, 0.622, 0.632, 0.551, 0.658, 0.578, 0.644, 0.578, 0.541, 0.542, 0.639, 0.622,
-      0.665, 0.568
+      0.448, 0.59, 0.671, 0.629, 0.686, 0.694, 0.488, 0.599, 0.571, 0.5, 0.564, 0.524, 0.584, 0.627,
+      0.587, 0.46, 0.462, 0.536, 0.662, 0.699, 0.69, 0.391, 0.671, 0.639, 0.639, 0.745, 0.606,
+      0.538, 0.72, 0.571, 0.564, 0.471, 0.458, 0.628, 0.691, 0.608, 0.521, 0.628, 0.579, 0.664,
+      0.682, 0.617
     ],
     [
-      0.608, 0.481, 0.535, 0.558, 0.491, 0.504, 0.694, 0.504, 0.521, 0.472, 0.399, 0.587, 0.577,
-      0.604, 0.577, 0.607, 0.515, 0.556, 0.586, 0.525, 0.626, 0.5, 0.429, 0.538, 0.507, 0.523,
-      0.563, 0.56, 0.589, 0.488, 0.529, 0.537, 0.548, 0.455, 0.436, 0.452, 0.38, 0.594, 0.557,
-      0.436, 0.585, 0.534, 0.483
+      0.597, 0.593, 0.593, 0.521, 0.666, 0.642, 0.604, 0.599, 0.573, 0.534, 0.482, 0.59, 0.568,
+      0.621, 0.546, 0.616, 0.538, 0.588, 0.598, 0.614, 0.556, 0.626, 0.58, 0.623, 0.555, 0.773,
+      0.572, 0.543, 0.546, 0.569, 0.681, 0.587, 0.587, 0.499, 0.618, 0.598, 0.646, 0.576, 0.67,
+      0.515, 0.608, 0.603, 0.599
     ],
     [
-      0.595, 0.522, 0.546, 0.532, 0.487, 0.474, 0.578, 0.539, 0.523, 0.534, 0.422, 0.527, 0.519,
-      0.587, 0.461, 0.515, 0.607, 0.483, 0.393, 0.556, 0.524, 0.489, 0.334, 0.465, 0.422, 0.608,
-      0.382, 0.51, 0.485, 0.416, 0.564, 0.505, 0.505, 0.234, 0.389, 0.44, 0.35, 0.532, 0.521, 0.468,
-      0.573, 0.573, 0.582, 0.402
+      0.617, 0.56, 0.682, 0.629, 0.852, 0.78, 0.539, 0.684, 0.606, 0.581, 0.714, 0.484, 0.671, 0.68,
+      0.612, 0.642, 0.593, 0.649, 0.771, 0.589, 0.666, 0.58, 0.684, 0.68, 0.763, 0.835, 0.633,
+      0.643, 0.644, 0.723, 0.481, 0.682, 0.453, 0.596, 0.751, 0.614, 0.272, 0.696, 0.605, 0.748,
+      0.726, 0.59, 0.567, 0.654
     ],
     [
-      0.543, 0.491, 0.534, 0.573, 0.556, 0.567, 0.616, 0.53, 0.499, 0.607, 0.467, 0.601, 0.608,
-      0.601, 0.568, 0.571, 0.61, 0.49, 0.598, 0.481, 0.573, 0.528, 0.534, 0.504, 0.332, 0.615,
-      0.539, 0.633, 0.522, 0.515, 0.618, 0.506, 0.595, 0.468, 0.515, 0.527, 0.494, 0.587, 0.492,
-      0.558, 0.615, 0.458, 0.609, 0.515, 0.521
+      0.61, 0.663, 0.512, 0.502, 0.573, 0.551, 0.649, 0.535, 0.544, 0.512, 0.472, 0.646, 0.568,
+      0.566, 0.519, 0.611, 0.544, 0.67, 0.57, 0.522, 0.547, 0.72, 0.428, 0.533, 0.562, 0.71, 0.466,
+      0.565, 0.54, 0.555, 0.704, 0.628, 0.667, 0.58, 0.536, 0.593, 0.71, 0.548, 0.668, 0.368, 0.376,
+      0.511, 0.683, 0.584, 0.715
     ],
     [
-      0.607, 0.357, 0.453, 0.536, 0.439, 0.515, 0.553, 0.177, 0.395, 0.525, 0.408, 0.458, 0.454,
-      0.483, 0.472, 0.625, 0.512, 0.443, 0.493, 0.523, 0.468, 0.424, 0.499, 0.477, 0.52, 0.522,
-      0.532, 0.534, 0.555, 0.395, 0.51, 0.462, 0.639, 0.417, 0.449, 0.434, 0.445, 0.507, 0.433,
-      0.457, 0.452, 0.482, 0.534, 0.473, 0.478, 0.5
+      0.574, 0.728, 0.463, 0.404, 0.574, 0.556, 0.722, 0.49, 0.487, 0.497, 0.469, 0.741, 0.56,
+      0.519, 0.605, 0.582, 0.494, 0.581, 0.439, 0.584, 0.454, 0.606, 0.558, 0.544, 0.59, 0.525,
+      0.62, 0.554, 0.576, 0.545, 0.692, 0.416, 0.647, 0.565, 0.426, 0.712, 0.77, 0.575, 0.703,
+      0.456, 0.604, 0.472, 0.544, 0.599, 0.81, 0.594
     ],
     [
-      0.735, 0.632, 0.681, 0.549, 0.473, 0.725, 0.549, 0.754, 0.663, 0.523, 0.62, 0.638, 0.735,
-      0.393, 0.572, 0.645, 0.639, 0.697, 0.552, 0.796, 0.521, 0.685, 0.504, 0.496, 0.536, 0.788,
-      0.509, 0.663, 0.566, 0.496, 0.572, 0.597, 0.524, 0.608, 0.521, 0.674, 0.597, 0.666, 0.485,
-      0.45, 0.614, 0.724, 0.693, 0.656, 0.585, 0.591, 0.641
+      0.549, 0.517, 0.41, 0.374, 0.584, 0.559, 0.598, 0.468, 0.409, 0.462, 0.384, 0.551, 0.412,
+      0.49, 0.486, 0.482, 0.471, 0.558, 0.449, 0.45, 0.453, 0.561, 0.42, 0.567, 0.587, 0.578, 0.521,
+      0.544, 0.488, 0.553, 0.545, 0.537, 0.483, 0.417, 0.528, 0.562, 0.542, 0.544, 0.63, 0.411,
+      0.543, 0.509, 0.569, 0.543, 0.566, 0.497, 0.508
     ],
     [
-      0.61, 0.523, 0.541, 0.504, 0.298, 0.503, 0.562, 0.482, 0.524, 0.403, 0.434, 0.514, 0.333,
-      0.448, 0.424, 0.599, 0.572, 0.542, 0.409, 0.609, 0.433, 0.403, 0.39, 0.395, 0.487, 0.636,
-      0.443, 0.408, 0.497, 0.232, 0.538, 0.488, 0.594, 0.392, 0.301, 0.488, 0.495, 0.55, 0.443,
-      0.367, 0.496, 0.572, 0.638, 0.488, 0.372, 0.559, 0.327, 0.552
+      0.484, 0.62, 0.561, 0.5, 0.691, 0.651, 0.536, 0.615, 0.533, 0.513, 0.619, 0.406, 0.641, 0.56,
+      0.558, 0.503, 0.491, 0.565, 0.629, 0.613, 0.577, 0.49, 0.626, 0.569, 0.677, 0.694, 0.467,
+      0.578, 0.642, 0.605, 0.443, 0.527, 0.401, 0.528, 0.576, 0.554, 0.509, 0.656, 0.53, 0.595,
+      0.624, 0.441, 0.562, 0.625, 0.463, 0.628, 0.574, 0.587
+    ],
+    [
+      0.666, 0.683, 0.477, 0.463, 0.479, 0.545, 0.711, 0.418, 0.57, 0.641, 0.349, 0.699, 0.483,
+      0.534, 0.647, 0.586, 0.653, 0.63, 0.367, 0.525, 0.532, 0.686, 0.501, 0.55, 0.566, 0.652,
+      0.506, 0.626, 0.33, 0.545, 0.735, 0.584, 0.64, 0.5, 0.497, 0.717, 0.744, 0.527, 0.706, 0.367,
+      0.543, 0.509, 0.69, 0.563, 0.781, 0.516, 0.522, 0.473, 0.67
+    ],
+    [
+      0.515, 0.474, 0.651, 0.634, 0.703, 0.772, 0.454, 0.672, 0.573, 0.455, 0.66, 0.449, 0.615,
+      0.642, 0.507, 0.411, 0.57, 0.488, 0.693, 0.684, 0.626, 0.476, 0.646, 0.611, 0.667, 0.743,
+      0.462, 0.591, 0.653, 0.581, 0.349, 0.546, 0.312, 0.657, 0.701, 0.591, 0.473, 0.622, 0.493,
+      0.701, 0.652, 0.587, 0.37, 0.659, 0.539, 0.681, 0.695, 0.539, 0.451, 0.697
+    ],
+    [
+      0.646, 0.541, 0.597, 0.58, 0.739, 0.69, 0.513, 0.631, 0.551, 0.549, 0.535, 0.5, 0.576, 0.641,
+      0.598, 0.572, 0.572, 0.567, 0.635, 0.637, 0.631, 0.465, 0.629, 0.638, 0.7, 0.743, 0.603,
+      0.454, 0.622, 0.642, 0.586, 0.678, 0.419, 0.585, 0.703, 0.593, 0.524, 0.658, 0.545, 0.61,
+      0.651, 0.653, 0.444, 0.522, 0.573, 0.635, 0.652, 0.517, 0.598, 0.664, 0.513
+    ],
+    [
+      0.578, 0.437, 0.613, 0.596, 0.704, 0.688, 0.5, 0.648, 0.571, 0.496, 0.63, 0.489, 0.598, 0.613,
+      0.51, 0.522, 0.589, 0.491, 0.659, 0.581, 0.613, 0.535, 0.607, 0.587, 0.678, 0.715, 0.403,
+      0.54, 0.61, 0.527, 0.522, 0.658, 0.445, 0.539, 0.652, 0.395, 0.551, 0.603, 0.408, 0.604,
+      0.562, 0.609, 0.523, 0.66, 0.609, 0.614, 0.721, 0.561, 0.507, 0.67, 0.384, 0.536
+    ],
+    [
+      0.565, 0.55, 0.51, 0.451, 0.586, 0.606, 0.58, 0.566, 0.429, 0.414, 0.457, 0.592, 0.544, 0.499,
+      0.511, 0.551, 0.523, 0.58, 0.59, 0.414, 0.526, 0.608, 0.504, 0.602, 0.595, 0.703, 0.516,
+      0.563, 0.524, 0.508, 0.589, 0.564, 0.496, 0.437, 0.521, 0.584, 0.54, 0.515, 0.591, 0.367,
+      0.533, 0.489, 0.624, 0.539, 0.531, 0.469, 0.552, 0.407, 0.551, 0.521, 0.594, 0.615, 0.557
+    ],
+    [
+      0.591, 0.514, 0.553, 0.527, 0.591, 0.619, 0.564, 0.529, 0.488, 0.516, 0.527, 0.66, 0.532,
+      0.581, 0.414, 0.56, 0.575, 0.481, 0.564, 0.564, 0.447, 0.618, 0.479, 0.615, 0.576, 0.729,
+      0.51, 0.607, 0.587, 0.348, 0.629, 0.595, 0.591, 0.612, 0.601, 0.488, 0.639, 0.461, 0.665,
+      0.517, 0.509, 0.517, 0.618, 0.575, 0.672, 0.464, 0.606, 0.518, 0.62, 0.565, 0.642, 0.64,
+      0.576, 0.513
+    ],
+    [
+      0.508, 0.594, 0.448, 0.48, 0.615, 0.544, 0.637, 0.387, 0.395, 0.501, 0.514, 0.572, 0.407,
+      0.485, 0.544, 0.53, 0.486, 0.534, 0.557, 0.46, 0.503, 0.541, 0.495, 0.6, 0.599, 0.619, 0.492,
+      0.555, 0.517, 0.557, 0.548, 0.529, 0.471, 0.466, 0.564, 0.633, 0.529, 0.522, 0.578, 0.485,
+      0.529, 0.538, 0.495, 0.577, 0.541, 0.575, 0.555, 0.307, 0.541, 0.579, 0.471, 0.547, 0.539,
+      0.484, 0.57
+    ],
+    [
+      0.522, 0.515, 0.603, 0.556, 0.688, 0.707, 0.508, 0.605, 0.524, 0.462, 0.608, 0.436, 0.55,
+      0.613, 0.567, 0.446, 0.552, 0.534, 0.666, 0.614, 0.594, 0.449, 0.545, 0.623, 0.67, 0.675,
+      0.472, 0.571, 0.619, 0.633, 0.338, 0.566, 0.319, 0.555, 0.656, 0.551, 0.437, 0.608, 0.492,
+      0.646, 0.649, 0.56, 0.382, 0.662, 0.443, 0.681, 0.654, 0.519, 0.418, 0.697, 0.219, 0.519,
+      0.45, 0.555, 0.645, 0.402
+    ],
+    [
+      0.574, 0.7, 0.387, 0.336, 0.537, 0.445, 0.691, 0.418, 0.55, 0.537, 0.35, 0.67, 0.505, 0.471,
+      0.605, 0.522, 0.528, 0.56, 0.33, 0.51, 0.503, 0.621, 0.571, 0.473, 0.574, 0.566, 0.531, 0.571,
+      0.465, 0.482, 0.681, 0.532, 0.624, 0.431, 0.363, 0.721, 0.75, 0.543, 0.712, 0.434, 0.569,
+      0.479, 0.635, 0.558, 0.785, 0.557, 0.368, 0.492, 0.539, 0.378, 0.688, 0.633, 0.657, 0.503,
+      0.589, 0.555, 0.655
+    ],
+    [
+      0.695, 0.747, 0.631, 0.586, 0.597, 0.635, 0.704, 0.568, 0.588, 0.637, 0.553, 0.777, 0.622,
+      0.63, 0.648, 0.661, 0.695, 0.642, 0.427, 0.605, 0.568, 0.741, 0.491, 0.61, 0.633, 0.685,
+      0.552, 0.627, 0.615, 0.514, 0.808, 0.578, 0.71, 0.621, 0.511, 0.628, 0.79, 0.587, 0.707,
+      0.505, 0.527, 0.522, 0.723, 0.665, 0.871, 0.528, 0.492, 0.615, 0.689, 0.521, 0.747, 0.739,
+      0.69, 0.597, 0.485, 0.695, 0.722, 0.571
+    ],
+    [
+      0.57, 0.582, 0.325, 0.432, 0.418, 0.356, 0.688, 0.393, 0.545, 0.598, 0.363, 0.465, 0.366,
+      0.334, 0.592, 0.507, 0.546, 0.581, 0.517, 0.43, 0.535, 0.637, 0.536, 0.585, 0.524, 0.579,
+      0.534, 0.637, 0.501, 0.558, 0.677, 0.581, 0.63, 0.516, 0.459, 0.583, 0.697, 0.458, 0.659,
+      0.51, 0.506, 0.592, 0.637, 0.605, 0.696, 0.554, 0.577, 0.443, 0.63, 0.472, 0.647, 0.582,
+      0.613, 0.529, 0.599, 0.464, 0.588, 0.466, 0.65
+    ],
+    [
+      0.621, 0.57, 0.616, 0.6, 0.768, 0.739, 0.553, 0.679, 0.62, 0.543, 0.595, 0.568, 0.665, 0.637,
+      0.594, 0.575, 0.593, 0.584, 0.625, 0.658, 0.645, 0.49, 0.61, 0.689, 0.728, 0.667, 0.612, 0.43,
+      0.729, 0.709, 0.539, 0.639, 0.461, 0.624, 0.574, 0.64, 0.598, 0.672, 0.656, 0.705, 0.721,
+      0.639, 0.599, 0.627, 0.656, 0.724, 0.654, 0.581, 0.568, 0.756, 0.539, 0.531, 0.585, 0.631,
+      0.675, 0.597, 0.533, 0.602, 0.701, 0.652
+    ],
+    [
+      0.562, 0.585, 0.51, 0.499, 0.7, 0.659, 0.662, 0.53, 0.507, 0.539, 0.511, 0.616, 0.556, 0.55,
+      0.575, 0.584, 0.469, 0.579, 0.591, 0.56, 0.591, 0.572, 0.403, 0.666, 0.543, 0.654, 0.583,
+      0.476, 0.679, 0.636, 0.574, 0.608, 0.488, 0.535, 0.556, 0.631, 0.558, 0.537, 0.603, 0.522,
+      0.603, 0.599, 0.566, 0.592, 0.574, 0.55, 0.637, 0.465, 0.608, 0.649, 0.574, 0.577, 0.612,
+      0.488, 0.578, 0.421, 0.482, 0.67, 0.632, 0.549, 0.512
+    ],
+    [
+      0.585, 0.566, 0.646, 0.597, 0.646, 0.696, 0.507, 0.664, 0.581, 0.562, 0.492, 0.384, 0.649,
+      0.622, 0.592, 0.542, 0.541, 0.606, 0.671, 0.695, 0.711, 0.511, 0.56, 0.629, 0.636, 0.742,
+      0.578, 0.508, 0.713, 0.606, 0.579, 0.635, 0.44, 0.559, 0.656, 0.503, 0.507, 0.639, 0.579,
+      0.598, 0.668, 0.619, 0.503, 0.613, 0.532, 0.665, 0.668, 0.573, 0.389, 0.655, 0.517, 0.54,
+      0.514, 0.588, 0.635, 0.591, 0.459, 0.631, 0.726, 0.656, 0.58, 0.541
+    ],
+    [
+      0.554, 0.529, 0.547, 0.516, 0.582, 0.652, 0.628, 0.577, 0.467, 0.452, 0.501, 0.638, 0.598,
+      0.571, 0.506, 0.551, 0.55, 0.557, 0.602, 0.528, 0.49, 0.589, 0.546, 0.597, 0.529, 0.723,
+      0.564, 0.438, 0.579, 0.521, 0.623, 0.593, 0.583, 0.554, 0.533, 0.623, 0.611, 0.505, 0.662,
+      0.463, 0.575, 0.503, 0.589, 0.482, 0.663, 0.553, 0.534, 0.533, 0.569, 0.597, 0.625, 0.554,
+      0.559, 0.54, 0.533, 0.529, 0.602, 0.58, 0.613, 0.604, 0.585, 0.543, 0.528
+    ],
+    [
+      0.553, 0.702, 0.464, 0.417, 0.64, 0.54, 0.69, 0.51, 0.455, 0.502, 0.457, 0.677, 0.52, 0.523,
+      0.514, 0.607, 0.427, 0.626, 0.385, 0.484, 0.492, 0.647, 0.418, 0.433, 0.605, 0.635, 0.363,
+      0.576, 0.488, 0.545, 0.624, 0.555, 0.575, 0.438, 0.447, 0.689, 0.687, 0.507, 0.628, 0.439,
+      0.475, 0.366, 0.65, 0.592, 0.65, 0.399, 0.519, 0.429, 0.528, 0.481, 0.623, 0.571, 0.601,
+      0.523, 0.531, 0.476, 0.582, 0.422, 0.549, 0.533, 0.591, 0.543, 0.64, 0.537
+    ],
+    [
+      0.595, 0.572, 0.66, 0.644, 0.757, 0.744, 0.556, 0.665, 0.41, 0.473, 0.67, 0.493, 0.603, 0.659,
+      0.6, 0.532, 0.604, 0.628, 0.715, 0.627, 0.626, 0.543, 0.565, 0.633, 0.63, 0.767, 0.52, 0.636,
+      0.629, 0.65, 0.465, 0.628, 0.35, 0.604, 0.754, 0.589, 0.466, 0.629, 0.51, 0.596, 0.648, 0.613,
+      0.491, 0.649, 0.459, 0.662, 0.694, 0.543, 0.492, 0.729, 0.345, 0.53, 0.529, 0.443, 0.643,
+      0.442, 0.255, 0.748, 0.717, 0.662, 0.644, 0.483, 0.521, 0.632, 0.611
+    ],
+    [
+      0.633, 0.687, 0.555, 0.519, 0.614, 0.62, 0.701, 0.579, 0.568, 0.575, 0.47, 0.67, 0.57, 0.594,
+      0.558, 0.642, 0.613, 0.63, 0.494, 0.539, 0.512, 0.715, 0.439, 0.646, 0.622, 0.732, 0.556,
+      0.545, 0.592, 0.507, 0.715, 0.564, 0.676, 0.589, 0.496, 0.546, 0.752, 0.546, 0.659, 0.499,
+      0.399, 0.532, 0.674, 0.581, 0.767, 0.454, 0.579, 0.527, 0.676, 0.561, 0.681, 0.662, 0.604,
+      0.541, 0.4, 0.59, 0.661, 0.584, 0.309, 0.549, 0.636, 0.545, 0.658, 0.541, 0.504, 0.68
+    ],
+    [
+      0.606, 0.678, 0.444, 0.509, 0.589, 0.583, 0.629, 0.54, 0.544, 0.495, 0.53, 0.667, 0.613,
+      0.504, 0.622, 0.599, 0.548, 0.555, 0.505, 0.56, 0.545, 0.657, 0.615, 0.579, 0.601, 0.632,
+      0.52, 0.598, 0.538, 0.585, 0.653, 0.525, 0.52, 0.586, 0.479, 0.673, 0.668, 0.592, 0.535,
+      0.495, 0.543, 0.421, 0.631, 0.626, 0.755, 0.517, 0.528, 0.535, 0.56, 0.544, 0.585, 0.608,
+      0.605, 0.554, 0.597, 0.581, 0.645, 0.582, 0.511, 0.523, 0.683, 0.619, 0.708, 0.572, 0.524,
+      0.659, 0.56
+    ],
+    [
+      0.52, 0.522, 0.553, 0.499, 0.601, 0.644, 0.507, 0.526, 0.436, 0.461, 0.48, 0.549, 0.55, 0.56,
+      0.533, 0.518, 0.512, 0.505, 0.57, 0.549, 0.592, 0.451, 0.546, 0.525, 0.663, 0.714, 0.537,
+      0.496, 0.616, 0.524, 0.57, 0.543, 0.448, 0.512, 0.597, 0.546, 0.544, 0.581, 0.587, 0.52,
+      0.569, 0.589, 0.43, 0.521, 0.532, 0.615, 0.514, 0.497, 0.526, 0.583, 0.508, 0.507, 0.499,
+      0.462, 0.501, 0.495, 0.492, 0.524, 0.668, 0.591, 0.537, 0.514, 0.51, 0.523, 0.569, 0.488,
+      0.595, 0.619
+    ],
+    [
+      0.488, 0.509, 0.668, 0.586, 0.737, 0.773, 0.436, 0.691, 0.556, 0.465, 0.66, 0.384, 0.682,
+      0.628, 0.524, 0.498, 0.48, 0.543, 0.715, 0.672, 0.62, 0.481, 0.627, 0.64, 0.739, 0.79, 0.566,
+      0.503, 0.687, 0.587, 0.373, 0.62, 0.382, 0.576, 0.682, 0.502, 0.415, 0.638, 0.516, 0.702,
+      0.674, 0.543, 0.5, 0.652, 0.382, 0.693, 0.677, 0.6, 0.293, 0.781, 0.397, 0.58, 0.455, 0.541,
+      0.645, 0.521, 0.357, 0.666, 0.791, 0.714, 0.518, 0.564, 0.355, 0.591, 0.621, 0.434, 0.681,
+      0.695, 0.502
+    ],
+    [
+      0.648, 0.566, 0.619, 0.476, 0.49, 0.668, 0.547, 0.597, 0.588, 0.537, 0.481, 0.519, 0.62,
+      0.632, 0.584, 0.556, 0.516, 0.578, 0.584, 0.538, 0.577, 0.573, 0.447, 0.654, 0.621, 0.753,
+      0.48, 0.571, 0.64, 0.583, 0.591, 0.624, 0.526, 0.481, 0.531, 0.566, 0.598, 0.579, 0.602,
+      0.548, 0.518, 0.575, 0.571, 0.633, 0.63, 0.513, 0.623, 0.478, 0.633, 0.534, 0.574, 0.605,
+      0.566, 0.506, 0.547, 0.539, 0.512, 0.6, 0.614, 0.49, 0.613, 0.489, 0.564, 0.598, 0.512, 0.583,
+      0.542, 0.616, 0.528, 0.577
+    ],
+    [
+      0.54, 0.564, 0.502, 0.519, 0.569, 0.618, 0.591, 0.6, 0.542, 0.47, 0.495, 0.494, 0.541, 0.507,
+      0.529, 0.452, 0.593, 0.549, 0.568, 0.548, 0.521, 0.524, 0.548, 0.596, 0.634, 0.649, 0.53,
+      0.505, 0.543, 0.599, 0.52, 0.505, 0.392, 0.517, 0.546, 0.554, 0.475, 0.572, 0.534, 0.564,
+      0.641, 0.56, 0.446, 0.56, 0.597, 0.641, 0.576, 0.466, 0.506, 0.574, 0.382, 0.486, 0.502,
+      0.508, 0.641, 0.428, 0.297, 0.554, 0.644, 0.483, 0.536, 0.555, 0.539, 0.514, 0.576, 0.461,
+      0.602, 0.521, 0.526, 0.512, 0.534
+    ],
+    [
+      0.57, 0.64, 0.335, 0.462, 0.461, 0.391, 0.681, 0.419, 0.506, 0.552, 0.263, 0.575, 0.387,
+      0.358, 0.619, 0.496, 0.557, 0.602, 0.438, 0.51, 0.512, 0.596, 0.547, 0.513, 0.49, 0.545,
+      0.535, 0.584, 0.41, 0.505, 0.69, 0.522, 0.604, 0.493, 0.418, 0.669, 0.686, 0.483, 0.668,
+      0.413, 0.557, 0.526, 0.573, 0.528, 0.748, 0.549, 0.472, 0.473, 0.587, 0.317, 0.623, 0.581,
+      0.634, 0.495, 0.569, 0.514, 0.616, 0.338, 0.592, 0.305, 0.644, 0.622, 0.617, 0.562, 0.51,
+      0.662, 0.567, 0.515, 0.548, 0.71, 0.565, 0.445
+    ],
+    [
+      0.671, 0.709, 0.55, 0.549, 0.629, 0.637, 0.684, 0.573, 0.494, 0.506, 0.5, 0.663, 0.622, 0.549,
+      0.449, 0.647, 0.505, 0.594, 0.555, 0.561, 0.622, 0.683, 0.497, 0.592, 0.632, 0.655, 0.566,
+      0.622, 0.666, 0.554, 0.655, 0.659, 0.568, 0.568, 0.497, 0.655, 0.686, 0.555, 0.654, 0.511,
+      0.459, 0.498, 0.624, 0.647, 0.708, 0.391, 0.561, 0.516, 0.643, 0.604, 0.606, 0.659, 0.619,
+      0.481, 0.556, 0.528, 0.633, 0.594, 0.573, 0.54, 0.645, 0.51, 0.668, 0.531, 0.477, 0.63, 0.571,
+      0.528, 0.58, 0.631, 0.52, 0.588, 0.582
+    ],
+    [
+      0.658, 0.657, 0.613, 0.51, 0.546, 0.627, 0.674, 0.616, 0.663, 0.586, 0.529, 0.594, 0.645,
+      0.639, 0.557, 0.616, 0.667, 0.605, 0.589, 0.556, 0.527, 0.767, 0.542, 0.609, 0.596, 0.777,
+      0.552, 0.64, 0.624, 0.54, 0.772, 0.544, 0.738, 0.578, 0.525, 0.439, 0.819, 0.613, 0.671,
+      0.495, 0.427, 0.612, 0.732, 0.574, 0.808, 0.449, 0.587, 0.562, 0.665, 0.575, 0.711, 0.689,
+      0.625, 0.582, 0.467, 0.736, 0.755, 0.541, 0.455, 0.553, 0.721, 0.714, 0.723, 0.619, 0.56,
+      0.78, 0.419, 0.537, 0.647, 0.775, 0.545, 0.624, 0.594, 0.603
+    ],
+    [
+      0.578, 0.374, 0.592, 0.568, 0.668, 0.702, 0.431, 0.62, 0.537, 0.477, 0.549, 0.434, 0.56,
+      0.598, 0.473, 0.462, 0.566, 0.531, 0.663, 0.605, 0.562, 0.493, 0.556, 0.634, 0.55, 0.737,
+      0.533, 0.491, 0.61, 0.558, 0.5, 0.623, 0.438, 0.5, 0.701, 0.457, 0.516, 0.61, 0.556, 0.547,
+      0.595, 0.65, 0.498, 0.304, 0.566, 0.58, 0.668, 0.452, 0.554, 0.635, 0.479, 0.422, 0.432, 0.51,
+      0.507, 0.529, 0.507, 0.66, 0.668, 0.576, 0.498, 0.545, 0.477, 0.489, 0.628, 0.505, 0.586,
+      0.612, 0.481, 0.529, 0.568, 0.487, 0.57, 0.609, 0.598
+    ],
+    [
+      0.541, 0.477, 0.624, 0.589, 0.699, 0.72, 0.527, 0.669, 0.555, 0.507, 0.66, 0.489, 0.66, 0.618,
+      0.541, 0.498, 0.563, 0.549, 0.683, 0.586, 0.577, 0.625, 0.632, 0.588, 0.556, 0.789, 0.498,
+      0.657, 0.617, 0.541, 0.479, 0.589, 0.5, 0.592, 0.656, 0.588, 0.555, 0.584, 0.622, 0.612,
+      0.635, 0.483, 0.604, 0.705, 0.473, 0.609, 0.682, 0.588, 0.397, 0.669, 0.45, 0.687, 0.509,
+      0.545, 0.527, 0.558, 0.496, 0.667, 0.719, 0.652, 0.648, 0.619, 0.501, 0.535, 0.563, 0.47,
+      0.649, 0.63, 0.589, 0.401, 0.622, 0.615, 0.655, 0.656, 0.652, 0.521
+    ],
+    [
+      0.527, 0.701, 0.423, 0.394, 0.533, 0.52, 0.673, 0.461, 0.46, 0.36, 0.425, 0.663, 0.541, 0.503,
+      0.555, 0.606, 0.432, 0.563, 0.441, 0.489, 0.393, 0.623, 0.525, 0.528, 0.608, 0.601, 0.538,
+      0.551, 0.46, 0.522, 0.631, 0.488, 0.61, 0.507, 0.381, 0.646, 0.66, 0.507, 0.655, 0.444, 0.516,
+      0.425, 0.601, 0.442, 0.658, 0.536, 0.405, 0.506, 0.57, 0.534, 0.699, 0.62, 0.634, 0.51, 0.514,
+      0.504, 0.572, 0.44, 0.578, 0.517, 0.609, 0.567, 0.613, 0.47, 0.426, 0.694, 0.533, 0.503, 0.5,
+      0.591, 0.589, 0.484, 0.464, 0.516, 0.579, 0.598, 0.662
+    ],
+    [
+      0.505, 0.438, 0.58, 0.553, 0.659, 0.72, 0.324, 0.59, 0.533, 0.449, 0.596, 0.49, 0.561, 0.565,
+      0.518, 0.418, 0.522, 0.442, 0.688, 0.629, 0.566, 0.494, 0.586, 0.576, 0.655, 0.692, 0.546,
+      0.511, 0.616, 0.541, 0.402, 0.564, 0.369, 0.598, 0.645, 0.521, 0.466, 0.557, 0.551, 0.64,
+      0.671, 0.566, 0.434, 0.608, 0.479, 0.673, 0.613, 0.503, 0.477, 0.713, 0.356, 0.506, 0.458,
+      0.532, 0.583, 0.493, 0.319, 0.67, 0.648, 0.62, 0.483, 0.526, 0.498, 0.554, 0.627, 0.438,
+      0.631, 0.588, 0.48, 0.389, 0.555, 0.419, 0.623, 0.638, 0.705, 0.444, 0.517, 0.6
+    ],
+    [
+      0.549, 0.598, 0.596, 0.581, 0.737, 0.747, 0.572, 0.686, 0.537, 0.499, 0.639, 0.436, 0.654,
+      0.647, 0.596, 0.529, 0.517, 0.605, 0.686, 0.677, 0.618, 0.508, 0.589, 0.655, 0.727, 0.723,
+      0.547, 0.592, 0.685, 0.665, 0.356, 0.599, 0.352, 0.587, 0.69, 0.565, 0.475, 0.647, 0.54,
+      0.679, 0.664, 0.588, 0.448, 0.651, 0.464, 0.697, 0.671, 0.582, 0.409, 0.747, 0.305, 0.571,
+      0.541, 0.558, 0.665, 0.468, 0.163, 0.669, 0.753, 0.654, 0.583, 0.515, 0.509, 0.642, 0.61,
+      0.291, 0.671, 0.661, 0.518, 0.321, 0.579, 0.407, 0.648, 0.603, 0.769, 0.551, 0.521, 0.609,
+      0.425
+    ],
+    [
+      0.565, 0.623, 0.363, 0.339, 0.48, 0.476, 0.648, 0.44, 0.506, 0.515, 0.384, 0.662, 0.5, 0.468,
+      0.601, 0.501, 0.554, 0.573, 0.387, 0.497, 0.49, 0.642, 0.488, 0.505, 0.495, 0.553, 0.532,
+      0.556, 0.406, 0.509, 0.637, 0.542, 0.606, 0.497, 0.374, 0.677, 0.689, 0.469, 0.745, 0.421,
+      0.591, 0.504, 0.645, 0.617, 0.731, 0.535, 0.441, 0.486, 0.589, 0.39, 0.676, 0.63, 0.655,
+      0.518, 0.57, 0.584, 0.619, 0.271, 0.56, 0.435, 0.569, 0.609, 0.595, 0.508, 0.457, 0.69, 0.582,
+      0.54, 0.522, 0.7, 0.593, 0.495, 0.322, 0.56, 0.544, 0.628, 0.632, 0.42, 0.61, 0.677
+    ],
+    [
+      0.57, 0.556, 0.643, 0.608, 0.664, 0.749, 0.461, 0.64, 0.539, 0.496, 0.551, 0.554, 0.646,
+      0.651, 0.559, 0.519, 0.587, 0.55, 0.624, 0.692, 0.637, 0.421, 0.63, 0.618, 0.706, 0.735,
+      0.631, 0.497, 0.72, 0.563, 0.54, 0.554, 0.413, 0.624, 0.661, 0.595, 0.507, 0.653, 0.64, 0.671,
+      0.711, 0.623, 0.336, 0.582, 0.574, 0.701, 0.548, 0.57, 0.555, 0.693, 0.45, 0.522, 0.54, 0.621,
+      0.576, 0.58, 0.448, 0.594, 0.729, 0.703, 0.5, 0.62, 0.448, 0.56, 0.646, 0.562, 0.696, 0.684,
+      0.327, 0.454, 0.579, 0.463, 0.624, 0.634, 0.721, 0.518, 0.633, 0.53, 0.446, 0.544, 0.582
+    ],
+    [
+      0.439, 0.557, 0.55, 0.471, 0.71, 0.69, 0.5, 0.576, 0.429, 0.381, 0.562, 0.506, 0.593, 0.581,
+      0.548, 0.506, 0.337, 0.524, 0.608, 0.577, 0.511, 0.484, 0.536, 0.582, 0.597, 0.725, 0.398,
+      0.518, 0.553, 0.524, 0.4, 0.445, 0.345, 0.554, 0.61, 0.563, 0.49, 0.553, 0.484, 0.55, 0.514,
+      0.524, 0.421, 0.58, 0.511, 0.566, 0.592, 0.494, 0.457, 0.636, 0.322, 0.535, 0.465, 0.473,
+      0.595, 0.422, 0.318, 0.637, 0.678, 0.56, 0.558, 0.413, 0.533, 0.566, 0.479, 0.344, 0.581,
+      0.535, 0.488, 0.427, 0.476, 0.463, 0.592, 0.531, 0.636, 0.515, 0.499, 0.55, 0.423, 0.344,
+      0.613, 0.551
+    ],
+    [
+      0.491, 0.426, 0.294, 0.371, 0.502, 0.442, 0.535, 0.395, 0.436, 0.44, 0.383, 0.503, 0.281,
+      0.398, 0.529, 0.423, 0.459, 0.524, 0.45, 0.51, 0.51, 0.482, 0.502, 0.555, 0.544, 0.391, 0.507,
+      0.506, 0.431, 0.48, 0.497, 0.555, 0.428, 0.384, 0.55, 0.604, 0.498, 0.473, 0.625, 0.467,
+      0.573, 0.575, 0.502, 0.553, 0.548, 0.538, 0.519, 0.345, 0.508, 0.508, 0.508, 0.407, 0.512,
+      0.465, 0.542, 0.381, 0.43, 0.397, 0.678, 0.371, 0.539, 0.468, 0.491, 0.535, 0.482, 0.502,
+      0.628, 0.557, 0.437, 0.493, 0.497, 0.435, 0.367, 0.551, 0.689, 0.471, 0.58, 0.497, 0.454,
+      0.493, 0.378, 0.499, 0.469
+    ],
+    [
+      0.555, 0.549, 0.416, 0.366, 0.486, 0.494, 0.617, 0.365, 0.392, 0.432, 0.319, 0.521, 0.415,
+      0.445, 0.508, 0.475, 0.497, 0.505, 0.432, 0.354, 0.445, 0.515, 0.398, 0.476, 0.537, 0.626,
+      0.449, 0.525, 0.436, 0.432, 0.606, 0.496, 0.482, 0.283, 0.482, 0.542, 0.579, 0.436, 0.62,
+      0.337, 0.428, 0.466, 0.544, 0.519, 0.568, 0.47, 0.462, 0.272, 0.509, 0.403, 0.553, 0.534,
+      0.503, 0.343, 0.476, 0.357, 0.502, 0.401, 0.536, 0.401, 0.609, 0.499, 0.529, 0.486, 0.428,
+      0.505, 0.487, 0.489, 0.398, 0.547, 0.446, 0.475, 0.406, 0.502, 0.534, 0.487, 0.55, 0.451,
+      0.512, 0.541, 0.44, 0.502, 0.496, 0.364
+    ],
+    [
+      0.531, 0.497, 0.221, 0.398, 0.366, 0.334, 0.653, 0.362, 0.487, 0.503, 0.339, 0.56, 0.276,
+      0.314, 0.544, 0.502, 0.534, 0.58, 0.424, 0.428, 0.509, 0.62, 0.491, 0.559, 0.507, 0.372, 0.54,
+      0.55, 0.471, 0.476, 0.66, 0.541, 0.603, 0.408, 0.417, 0.553, 0.655, 0.478, 0.62, 0.425, 0.5,
+      0.568, 0.609, 0.501, 0.689, 0.478, 0.481, 0.408, 0.596, 0.458, 0.629, 0.521, 0.589, 0.468,
+      0.504, 0.48, 0.544, 0.391, 0.545, 0.28, 0.631, 0.496, 0.616, 0.535, 0.472, 0.614, 0.489,
+      0.462, 0.499, 0.682, 0.527, 0.452, 0.331, 0.539, 0.506, 0.513, 0.65, 0.425, 0.577, 0.596,
+      0.362, 0.613, 0.558, 0.239, 0.375
+    ],
+    [
+      0.615, 0.761, 0.456, 0.429, 0.579, 0.523, 0.818, 0.474, 0.547, 0.598, 0.439, 0.742, 0.567,
+      0.513, 0.629, 0.632, 0.546, 0.648, 0.321, 0.525, 0.533, 0.701, 0.464, 0.592, 0.595, 0.502,
+      0.584, 0.555, 0.569, 0.596, 0.769, 0.554, 0.653, 0.509, 0.272, 0.742, 0.766, 0.573, 0.675,
+      0.386, 0.525, 0.51, 0.703, 0.627, 0.809, 0.52, 0.398, 0.465, 0.606, 0.415, 0.704, 0.688,
+      0.706, 0.551, 0.586, 0.57, 0.687, 0.418, 0.445, 0.513, 0.658, 0.478, 0.728, 0.597, 0.473,
+      0.715, 0.501, 0.507, 0.603, 0.765, 0.588, 0.6, 0.448, 0.456, 0.541, 0.705, 0.71, 0.46, 0.691,
+      0.726, 0.432, 0.683, 0.591, 0.526, 0.488, 0.435
+    ],
+    [
+      0.579, 0.484, 0.58, 0.557, 0.66, 0.713, 0.5, 0.598, 0.53, 0.442, 0.607, 0.535, 0.627, 0.598,
+      0.475, 0.572, 0.529, 0.526, 0.681, 0.601, 0.59, 0.551, 0.625, 0.612, 0.648, 0.772, 0.568,
+      0.534, 0.641, 0.569, 0.507, 0.596, 0.451, 0.597, 0.653, 0.562, 0.517, 0.59, 0.656, 0.585,
+      0.671, 0.591, 0.539, 0.523, 0.5, 0.622, 0.653, 0.531, 0.549, 0.663, 0.555, 0.48, 0.497, 0.511,
+      0.575, 0.551, 0.548, 0.658, 0.717, 0.6, 0.561, 0.581, 0.548, 0.425, 0.59, 0.589, 0.68, 0.628,
+      0.507, 0.538, 0.589, 0.455, 0.629, 0.522, 0.643, 0.414, 0.572, 0.539, 0.515, 0.589, 0.584,
+      0.496, 0.539, 0.52, 0.525, 0.588, 0.684
+    ],
+    [
+      0.613, 0.483, 0.69, 0.651, 0.697, 0.747, 0.48, 0.659, 0.581, 0.52, 0.665, 0.606, 0.668, 0.664,
+      0.48, 0.603, 0.58, 0.533, 0.755, 0.687, 0.616, 0.579, 0.599, 0.678, 0.696, 0.824, 0.592,
+      0.583, 0.731, 0.506, 0.572, 0.672, 0.535, 0.68, 0.755, 0.525, 0.56, 0.604, 0.653, 0.659,
+      0.658, 0.652, 0.604, 0.649, 0.626, 0.575, 0.735, 0.612, 0.656, 0.73, 0.62, 0.621, 0.548, 0.59,
+      0.353, 0.626, 0.612, 0.752, 0.698, 0.715, 0.604, 0.576, 0.557, 0.651, 0.671, 0.626, 0.618,
+      0.75, 0.538, 0.528, 0.587, 0.678, 0.715, 0.619, 0.653, 0.492, 0.596, 0.652, 0.501, 0.64,
+      0.702, 0.556, 0.567, 0.588, 0.61, 0.667, 0.785, 0.545
+    ],
+    [
+      0.558, 0.665, 0.579, 0.479, 0.612, 0.619, 0.675, 0.596, 0.513, 0.479, 0.552, 0.592, 0.621,
+      0.598, 0.587, 0.574, 0.518, 0.611, 0.492, 0.525, 0.488, 0.692, 0.495, 0.421, 0.592, 0.666,
+      0.159, 0.635, 0.532, 0.552, 0.605, 0.516, 0.523, 0.493, 0.535, 0.629, 0.687, 0.588, 0.54,
+      0.469, 0.478, 0.407, 0.652, 0.608, 0.702, 0.469, 0.535, 0.514, 0.448, 0.528, 0.474, 0.671,
+      0.489, 0.524, 0.527, 0.522, 0.46, 0.512, 0.475, 0.577, 0.674, 0.598, 0.606, 0.581, 0.346,
+      0.488, 0.527, 0.447, 0.581, 0.624, 0.549, 0.511, 0.561, 0.532, 0.486, 0.57, 0.497, 0.531,
+      0.587, 0.534, 0.5, 0.685, 0.401, 0.576, 0.469, 0.516, 0.482, 0.62, 0.667
+    ],
+    [
+      0.571, 0.579, 0.649, 0.581, 0.785, 0.752, 0.518, 0.666, 0.52, 0.485, 0.609, 0.471, 0.658,
+      0.641, 0.447, 0.553, 0.49, 0.544, 0.595, 0.63, 0.618, 0.515, 0.504, 0.532, 0.712, 0.773,
+      0.391, 0.514, 0.656, 0.608, 0.47, 0.631, 0.33, 0.523, 0.633, 0.536, 0.517, 0.613, 0.487, 0.62,
+      0.57, 0.469, 0.479, 0.612, 0.461, 0.529, 0.666, 0.502, 0.418, 0.666, 0.389, 0.482, 0.438,
+      0.545, 0.548, 0.489, 0.377, 0.616, 0.659, 0.683, 0.484, 0.523, 0.431, 0.547, 0.301, 0.435,
+      0.588, 0.619, 0.506, 0.35, 0.54, 0.488, 0.684, 0.533, 0.642, 0.457, 0.421, 0.584, 0.446,
+      0.416, 0.621, 0.448, 0.421, 0.515, 0.506, 0.642, 0.659, 0.497, 0.54, 0.435
+    ],
+    [
+      0.556, 0.58, 0.452, 0.459, 0.57, 0.546, 0.641, 0.433, 0.367, 0.472, 0.447, 0.57, 0.416, 0.447,
+      0.509, 0.564, 0.507, 0.575, 0.539, 0.316, 0.466, 0.592, 0.449, 0.547, 0.595, 0.663, 0.506,
+      0.547, 0.446, 0.507, 0.597, 0.575, 0.52, 0.415, 0.534, 0.526, 0.528, 0.5, 0.575, 0.392, 0.457,
+      0.493, 0.604, 0.518, 0.518, 0.472, 0.57, 0.268, 0.528, 0.5, 0.567, 0.548, 0.518, 0.316, 0.503,
+      0.279, 0.505, 0.546, 0.563, 0.489, 0.598, 0.457, 0.573, 0.458, 0.428, 0.485, 0.475, 0.562,
+      0.432, 0.555, 0.526, 0.461, 0.525, 0.512, 0.566, 0.452, 0.545, 0.499, 0.509, 0.543, 0.527,
+      0.594, 0.499, 0.446, 0.268, 0.438, 0.557, 0.493, 0.618, 0.501, 0.464
+    ],
+    [
+      0.557, 0.575, 0.3, 0.415, 0.521, 0.43, 0.644, 0.393, 0.479, 0.505, 0.388, 0.587, 0.367, 0.32,
+      0.536, 0.489, 0.487, 0.508, 0.437, 0.475, 0.501, 0.529, 0.475, 0.5, 0.6, 0.358, 0.475, 0.525,
+      0.489, 0.483, 0.604, 0.5, 0.527, 0.448, 0.388, 0.629, 0.652, 0.495, 0.568, 0.491, 0.564, 0.49,
+      0.549, 0.601, 0.696, 0.589, 0.42, 0.414, 0.522, 0.472, 0.56, 0.606, 0.544, 0.49, 0.586, 0.46,
+      0.496, 0.354, 0.56, 0.339, 0.481, 0.492, 0.608, 0.535, 0.483, 0.611, 0.543, 0.465, 0.525,
+      0.605, 0.538, 0.418, 0.316, 0.533, 0.622, 0.586, 0.606, 0.451, 0.496, 0.57, 0.381, 0.572,
+      0.514, 0.329, 0.396, 0.305, 0.428, 0.598, 0.691, 0.487, 0.605, 0.471
+    ],
+    [
+      0.524, 0.535, 0.403, 0.428, 0.546, 0.555, 0.59, 0.474, 0.453, 0.429, 0.475, 0.588, 0.443,
+      0.432, 0.513, 0.505, 0.461, 0.438, 0.474, 0.552, 0.499, 0.553, 0.447, 0.589, 0.586, 0.575,
+      0.422, 0.506, 0.525, 0.412, 0.525, 0.554, 0.422, 0.439, 0.5, 0.551, 0.592, 0.483, 0.506,
+      0.484, 0.53, 0.483, 0.557, 0.529, 0.627, 0.55, 0.49, 0.415, 0.516, 0.548, 0.473, 0.572, 0.477,
+      0.418, 0.521, 0.414, 0.454, 0.517, 0.466, 0.465, 0.579, 0.435, 0.579, 0.527, 0.491, 0.519,
+      0.437, 0.436, 0.478, 0.554, 0.501, 0.429, 0.478, 0.482, 0.598, 0.509, 0.587, 0.506, 0.435,
+      0.457, 0.552, 0.618, 0.404, 0.39, 0.39, 0.38, 0.524, 0.567, 0.636, 0.432, 0.512, 0.398, 0.349
+    ],
+    [
+      0.637, 0.538, 0.615, 0.662, 0.71, 0.734, 0.577, 0.697, 0.639, 0.631, 0.6, 0.575, 0.589, 0.641,
+      0.527, 0.559, 0.671, 0.579, 0.653, 0.684, 0.652, 0.624, 0.605, 0.743, 0.662, 0.728, 0.677,
+      0.593, 0.721, 0.577, 0.591, 0.699, 0.57, 0.659, 0.721, 0.332, 0.692, 0.616, 0.476, 0.675,
+      0.622, 0.694, 0.588, 0.62, 0.692, 0.634, 0.712, 0.544, 0.661, 0.7, 0.591, 0.551, 0.471, 0.602,
+      0.517, 0.635, 0.61, 0.74, 0.596, 0.634, 0.619, 0.585, 0.573, 0.618, 0.705, 0.599, 0.425,
+      0.661, 0.602, 0.573, 0.631, 0.597, 0.643, 0.684, 0.62, 0.468, 0.653, 0.703, 0.547, 0.623,
+      0.716, 0.638, 0.621, 0.604, 0.586, 0.572, 0.741, 0.627, 0.557, 0.71, 0.544, 0.569, 0.602,
+      0.523
+    ],
+    [
+      0.495, 0.517, 0.346, 0.405, 0.526, 0.417, 0.561, 0.324, 0.45, 0.473, 0.306, 0.478, 0.296,
+      0.371, 0.537, 0.445, 0.437, 0.476, 0.505, 0.49, 0.533, 0.471, 0.496, 0.543, 0.573, 0.504,
+      0.463, 0.504, 0.478, 0.455, 0.523, 0.551, 0.425, 0.437, 0.501, 0.557, 0.566, 0.454, 0.593,
+      0.49, 0.561, 0.543, 0.497, 0.524, 0.572, 0.56, 0.527, 0.354, 0.498, 0.466, 0.511, 0.464,
+      0.508, 0.446, 0.547, 0.379, 0.463, 0.407, 0.633, 0.311, 0.55, 0.489, 0.478, 0.527, 0.503,
+      0.532, 0.588, 0.538, 0.439, 0.524, 0.511, 0.447, 0.306, 0.502, 0.653, 0.479, 0.607, 0.489,
+      0.466, 0.508, 0.407, 0.526, 0.436, 0.203, 0.338, 0.354, 0.512, 0.517, 0.575, 0.537, 0.54,
+      0.425, 0.301, 0.353, 0.583
+    ],
+    [
+      0.502, 0.468, 0.511, 0.379, 0.582, 0.579, 0.514, 0.524, 0.432, 0.403, 0.474, 0.503, 0.479,
+      0.51, 0.497, 0.532, 0.471, 0.544, 0.577, 0.436, 0.488, 0.518, 0.506, 0.562, 0.553, 0.69,
+      0.486, 0.518, 0.478, 0.506, 0.547, 0.533, 0.476, 0.311, 0.569, 0.524, 0.465, 0.523, 0.605,
+      0.402, 0.553, 0.533, 0.555, 0.442, 0.48, 0.493, 0.564, 0.336, 0.523, 0.54, 0.561, 0.501,
+      0.509, 0.362, 0.537, 0.412, 0.495, 0.549, 0.666, 0.501, 0.626, 0.487, 0.542, 0.482, 0.498,
+      0.498, 0.583, 0.558, 0.428, 0.5, 0.5, 0.488, 0.509, 0.57, 0.582, 0.447, 0.529, 0.468, 0.493,
+      0.545, 0.538, 0.544, 0.49, 0.372, 0.248, 0.429, 0.583, 0.463, 0.549, 0.547, 0.518, 0.334,
+      0.495, 0.445, 0.625, 0.398
+    ],
+    [
+      0.549, 0.65, 0.401, 0.423, 0.504, 0.532, 0.703, 0.455, 0.469, 0.508, 0.374, 0.669, 0.507,
+      0.477, 0.549, 0.562, 0.508, 0.594, 0.459, 0.438, 0.477, 0.635, 0.458, 0.509, 0.511, 0.579,
+      0.527, 0.404, 0.448, 0.507, 0.715, 0.543, 0.648, 0.491, 0.424, 0.643, 0.703, 0.461, 0.671,
+      0.361, 0.495, 0.437, 0.624, 0.557, 0.717, 0.434, 0.478, 0.463, 0.605, 0.416, 0.688, 0.634,
+      0.607, 0.474, 0.519, 0.487, 0.652, 0.412, 0.539, 0.484, 0.638, 0.552, 0.618, 0.366, 0.432,
+      0.656, 0.477, 0.506, 0.556, 0.673, 0.564, 0.522, 0.418, 0.551, 0.553, 0.604, 0.597, 0.473,
+      0.612, 0.667, 0.412, 0.657, 0.565, 0.478, 0.37, 0.41, 0.44, 0.615, 0.686, 0.532, 0.591, 0.421,
+      0.431, 0.495, 0.645, 0.466, 0.482
+    ],
+    [
+      0.614, 0.738, 0.348, 0.424, 0.592, 0.464, 0.767, 0.474, 0.576, 0.606, 0.423, 0.695, 0.501,
+      0.461, 0.623, 0.607, 0.558, 0.638, 0.343, 0.5, 0.527, 0.695, 0.515, 0.542, 0.591, 0.45, 0.575,
+      0.55, 0.509, 0.625, 0.722, 0.579, 0.642, 0.512, 0.297, 0.752, 0.734, 0.562, 0.718, 0.499,
+      0.594, 0.515, 0.724, 0.62, 0.763, 0.575, 0.449, 0.497, 0.583, 0.491, 0.726, 0.679, 0.706,
+      0.578, 0.66, 0.546, 0.657, 0.277, 0.56, 0.435, 0.423, 0.576, 0.696, 0.59, 0.4, 0.73, 0.562,
+      0.545, 0.636, 0.724, 0.609, 0.514, 0.378, 0.574, 0.605, 0.683, 0.682, 0.471, 0.655, 0.694,
+      0.267, 0.69, 0.621, 0.465, 0.516, 0.418, 0.365, 0.687, 0.817, 0.525, 0.636, 0.558, 0.299,
+      0.54, 0.723, 0.467, 0.627, 0.433
+    ],
+    [
+      0.552, 0.486, 0.505, 0.512, 0.485, 0.603, 0.576, 0.579, 0.498, 0.471, 0.428, 0.535, 0.525,
+      0.503, 0.565, 0.5, 0.553, 0.603, 0.623, 0.542, 0.574, 0.6, 0.543, 0.55, 0.573, 0.633, 0.514,
+      0.597, 0.581, 0.519, 0.588, 0.602, 0.518, 0.406, 0.584, 0.55, 0.562, 0.544, 0.623, 0.429,
+      0.573, 0.543, 0.584, 0.567, 0.585, 0.509, 0.605, 0.463, 0.522, 0.548, 0.565, 0.586, 0.537,
+      0.381, 0.559, 0.552, 0.525, 0.518, 0.623, 0.528, 0.635, 0.571, 0.512, 0.495, 0.53, 0.504,
+      0.591, 0.565, 0.46, 0.564, 0.529, 0.516, 0.484, 0.533, 0.546, 0.514, 0.486, 0.565, 0.528,
+      0.549, 0.44, 0.561, 0.531, 0.397, 0.366, 0.437, 0.6, 0.531, 0.597, 0.494, 0.54, 0.419, 0.464,
+      0.46, 0.646, 0.374, 0.324, 0.521, 0.597
+    ],
+    [
+      0.63, 0.631, 0.627, 0.554, 0.751, 0.678, 0.627, 0.615, 0.469, 0.491, 0.591, 0.61, 0.616,
+      0.627, 0.57, 0.582, 0.548, 0.619, 0.545, 0.566, 0.566, 0.623, 0.459, 0.553, 0.64, 0.731,
+      0.337, 0.563, 0.539, 0.62, 0.558, 0.645, 0.433, 0.542, 0.631, 0.683, 0.551, 0.582, 0.504,
+      0.492, 0.528, 0.533, 0.581, 0.56, 0.58, 0.465, 0.643, 0.517, 0.53, 0.6, 0.468, 0.503, 0.535,
+      0.482, 0.574, 0.444, 0.461, 0.651, 0.555, 0.64, 0.595, 0.435, 0.613, 0.576, 0.425, 0.404,
+      0.588, 0.478, 0.536, 0.564, 0.521, 0.513, 0.592, 0.496, 0.682, 0.54, 0.607, 0.571, 0.53,
+      0.492, 0.629, 0.639, 0.374, 0.506, 0.471, 0.592, 0.547, 0.595, 0.642, 0.341, 0.418, 0.469,
+      0.574, 0.407, 0.66, 0.512, 0.52, 0.589, 0.622, 0.553
+    ],
+    [
+      0.424, 0.362, 0.528, 0.48, 0.573, 0.688, 0.38, 0.564, 0.506, 0.354, 0.553, 0.406, 0.551,
+      0.577, 0.531, 0.357, 0.467, 0.454, 0.606, 0.553, 0.514, 0.506, 0.607, 0.533, 0.453, 0.69,
+      0.448, 0.545, 0.512, 0.458, 0.304, 0.482, 0.339, 0.514, 0.613, 0.525, 0.458, 0.5, 0.525,
+      0.598, 0.618, 0.47, 0.486, 0.585, 0.474, 0.623, 0.604, 0.491, 0.355, 0.577, 0.337, 0.531,
+      0.418, 0.521, 0.545, 0.5, 0.402, 0.544, 0.737, 0.524, 0.553, 0.568, 0.455, 0.514, 0.57, 0.454,
+      0.662, 0.546, 0.482, 0.351, 0.54, 0.463, 0.503, 0.631, 0.659, 0.416, 0.339, 0.586, 0.393,
+      0.458, 0.5, 0.499, 0.373, 0.342, 0.464, 0.511, 0.673, 0.443, 0.54, 0.492, 0.459, 0.511, 0.496,
+      0.493, 0.574, 0.408, 0.459, 0.579, 0.621, 0.463, 0.549
+    ],
+    [
+      0.641, 0.483, 0.659, 0.646, 0.602, 0.693, 0.505, 0.613, 0.616, 0.611, 0.485, 0.495, 0.616,
+      0.605, 0.608, 0.519, 0.672, 0.584, 0.72, 0.668, 0.693, 0.521, 0.608, 0.678, 0.717, 0.764,
+      0.625, 0.481, 0.676, 0.604, 0.633, 0.642, 0.519, 0.622, 0.717, 0.592, 0.557, 0.608, 0.648,
+      0.62, 0.685, 0.703, 0.527, 0.591, 0.623, 0.663, 0.699, 0.542, 0.604, 0.622, 0.571, 0.479,
+      0.579, 0.606, 0.575, 0.639, 0.585, 0.641, 0.703, 0.609, 0.535, 0.656, 0.454, 0.561, 0.682,
+      0.66, 0.664, 0.676, 0.507, 0.56, 0.606, 0.582, 0.612, 0.733, 0.642, 0.503, 0.656, 0.683,
+      0.529, 0.661, 0.651, 0.437, 0.616, 0.51, 0.495, 0.578, 0.726, 0.527, 0.525, 0.701, 0.583,
+      0.591, 0.583, 0.63, 0.613, 0.494, 0.515, 0.654, 0.728, 0.521, 0.651, 0.544
+    ],
+    [
+      0.523, 0.543, 0.513, 0.503, 0.679, 0.678, 0.518, 0.585, 0.466, 0.43, 0.625, 0.491, 0.573,
+      0.565, 0.515, 0.473, 0.476, 0.51, 0.589, 0.593, 0.478, 0.489, 0.546, 0.613, 0.675, 0.649,
+      0.496, 0.573, 0.568, 0.568, 0.297, 0.503, 0.332, 0.511, 0.608, 0.557, 0.452, 0.577, 0.503,
+      0.617, 0.621, 0.485, 0.494, 0.655, 0.419, 0.655, 0.57, 0.505, 0.348, 0.672, 0.305, 0.571,
+      0.51, 0.501, 0.625, 0.424, 0.202, 0.591, 0.688, 0.61, 0.512, 0.513, 0.544, 0.596, 0.531,
+      0.326, 0.63, 0.563, 0.487, 0.336, 0.56, 0.361, 0.581, 0.591, 0.706, 0.534, 0.477, 0.537,
+      0.359, 0.171, 0.593, 0.54, 0.336, 0.464, 0.482, 0.559, 0.624, 0.537, 0.638, 0.456, 0.406,
+      0.482, 0.456, 0.41, 0.585, 0.485, 0.506, 0.604, 0.584, 0.539, 0.479, 0.383, 0.67
+    ],
+    [
+      0.638, 0.615, 0.515, 0.538, 0.571, 0.536, 0.714, 0.518, 0.458, 0.553, 0.534, 0.718, 0.416,
+      0.51, 0.531, 0.58, 0.656, 0.632, 0.634, 0.457, 0.515, 0.689, 0.43, 0.686, 0.641, 0.586, 0.604,
+      0.645, 0.548, 0.575, 0.682, 0.609, 0.676, 0.51, 0.606, 0.624, 0.665, 0.513, 0.663, 0.421,
+      0.514, 0.594, 0.667, 0.649, 0.687, 0.47, 0.583, 0.417, 0.665, 0.597, 0.665, 0.683, 0.596,
+      0.456, 0.553, 0.421, 0.586, 0.633, 0.617, 0.571, 0.752, 0.596, 0.688, 0.578, 0.531, 0.573,
+      0.546, 0.582, 0.607, 0.721, 0.583, 0.505, 0.549, 0.596, 0.626, 0.589, 0.629, 0.595, 0.615,
+      0.665, 0.599, 0.688, 0.601, 0.497, 0.39, 0.482, 0.601, 0.639, 0.704, 0.56, 0.617, 0.307,
+      0.511, 0.487, 0.608, 0.553, 0.472, 0.469, 0.636, 0.514, 0.524, 0.613, 0.684, 0.562
+    ],
+    [
+      0.516, 0.569, 0.39, 0.424, 0.585, 0.605, 0.59, 0.486, 0.447, 0.432, 0.44, 0.504, 0.535, 0.496,
+      0.547, 0.457, 0.469, 0.495, 0.467, 0.521, 0.473, 0.498, 0.501, 0.481, 0.575, 0.582, 0.484,
+      0.466, 0.498, 0.551, 0.538, 0.465, 0.198, 0.435, 0.471, 0.586, 0.492, 0.504, 0.479, 0.497,
+      0.561, 0.387, 0.475, 0.546, 0.54, 0.569, 0.507, 0.43, 0.422, 0.499, 0.391, 0.461, 0.503,
+      0.459, 0.547, 0.392, 0.4, 0.462, 0.625, 0.492, 0.558, 0.466, 0.53, 0.517, 0.468, 0.428, 0.566,
+      0.399, 0.443, 0.479, 0.517, 0.382, 0.44, 0.508, 0.635, 0.529, 0.545, 0.474, 0.435, 0.414,
+      0.475, 0.509, 0.373, 0.362, 0.375, 0.457, 0.487, 0.557, 0.605, 0.455, 0.458, 0.461, 0.409,
+      0.364, 0.605, 0.364, 0.441, 0.479, 0.483, 0.489, 0.426, 0.39, 0.59, 0.374, 0.593
+    ],
+    [
+      0.498, 0.466, 0.508, 0.507, 0.625, 0.604, 0.516, 0.553, 0.473, 0.436, 0.53, 0.503, 0.494,
+      0.498, 0.432, 0.491, 0.504, 0.392, 0.641, 0.527, 0.437, 0.531, 0.514, 0.571, 0.542, 0.68,
+      0.527, 0.547, 0.495, 0.396, 0.557, 0.527, 0.472, 0.5, 0.596, 0.414, 0.563, 0.427, 0.526,
+      0.525, 0.56, 0.511, 0.552, 0.44, 0.594, 0.575, 0.567, 0.529, 0.517, 0.633, 0.48, 0.544, 0.421,
+      0.496, 0.485, 0.521, 0.487, 0.586, 0.605, 0.548, 0.593, 0.542, 0.546, 0.421, 0.569, 0.511,
+      0.505, 0.562, 0.517, 0.471, 0.623, 0.492, 0.551, 0.591, 0.524, 0.409, 0.477, 0.483, 0.456,
+      0.515, 0.547, 0.553, 0.474, 0.474, 0.408, 0.48, 0.659, 0.48, 0.586, 0.526, 0.484, 0.442, 0.5,
+      0.439, 0.477, 0.489, 0.411, 0.514, 0.648, 0.495, 0.551, 0.392, 0.578, 0.467, 0.521, 0.459
+    ],
+    [
+      0.554, 0.595, 0.325, 0.427, 0.521, 0.4, 0.62, 0.416, 0.475, 0.528, 0.195, 0.532, 0.384, 0.371,
+      0.576, 0.493, 0.478, 0.558, 0.441, 0.483, 0.497, 0.56, 0.505, 0.534, 0.521, 0.528, 0.517,
+      0.545, 0.423, 0.504, 0.596, 0.5, 0.5, 0.531, 0.447, 0.633, 0.633, 0.464, 0.619, 0.427, 0.532,
+      0.482, 0.494, 0.509, 0.678, 0.503, 0.446, 0.369, 0.588, 0.343, 0.533, 0.474, 0.597, 0.477,
+      0.537, 0.42, 0.517, 0.386, 0.584, 0.308, 0.584, 0.52, 0.552, 0.531, 0.449, 0.583, 0.517,
+      0.474, 0.511, 0.652, 0.517, 0.42, 0.128, 0.506, 0.615, 0.528, 0.622, 0.441, 0.541, 0.581,
+      0.364, 0.557, 0.481, 0.323, 0.376, 0.347, 0.44, 0.566, 0.686, 0.529, 0.587, 0.459, 0.329,
+      0.464, 0.591, 0.259, 0.478, 0.425, 0.398, 0.486, 0.512, 0.475, 0.543, 0.532, 0.512, 0.396,
+      0.514
+    ],
+    [
+      0.601, 0.559, 0.562, 0.493, 0.701, 0.657, 0.632, 0.638, 0.537, 0.52, 0.515, 0.567, 0.559,
+      0.553, 0.536, 0.572, 0.572, 0.569, 0.647, 0.552, 0.554, 0.56, 0.449, 0.704, 0.623, 0.754,
+      0.553, 0.57, 0.569, 0.539, 0.549, 0.617, 0.512, 0.46, 0.632, 0.602, 0.525, 0.525, 0.584,
+      0.506, 0.541, 0.605, 0.549, 0.53, 0.549, 0.539, 0.659, 0.453, 0.609, 0.609, 0.552, 0.527,
+      0.579, 0.378, 0.636, 0.414, 0.457, 0.587, 0.657, 0.535, 0.627, 0.383, 0.62, 0.559, 0.539,
+      0.455, 0.559, 0.635, 0.538, 0.567, 0.465, 0.44, 0.556, 0.551, 0.634, 0.531, 0.618, 0.604,
+      0.546, 0.489, 0.617, 0.628, 0.415, 0.445, 0.44, 0.507, 0.633, 0.54, 0.662, 0.579, 0.538,
+      0.404, 0.54, 0.376, 0.608, 0.465, 0.425, 0.535, 0.627, 0.512, 0.394, 0.566, 0.629, 0.479,
+      0.488, 0.484, 0.517, 0.491
+    ],
+    [
+      0.501, 0.522, 0.638, 0.584, 0.72, 0.751, 0.446, 0.642, 0.552, 0.473, 0.671, 0.485, 0.654,
+      0.635, 0.552, 0.478, 0.522, 0.501, 0.711, 0.684, 0.574, 0.445, 0.63, 0.659, 0.69, 0.807,
+      0.536, 0.544, 0.631, 0.599, 0.366, 0.572, 0.329, 0.623, 0.695, 0.523, 0.427, 0.613, 0.486,
+      0.687, 0.724, 0.561, 0.447, 0.661, 0.432, 0.713, 0.691, 0.543, 0.451, 0.744, 0.302, 0.533,
+      0.443, 0.577, 0.622, 0.456, 0.248, 0.689, 0.767, 0.693, 0.513, 0.539, 0.468, 0.6, 0.634,
+      0.379, 0.682, 0.656, 0.521, 0.323, 0.573, 0.4, 0.692, 0.673, 0.772, 0.519, 0.486, 0.603,
+      0.345, 0.325, 0.69, 0.447, 0.374, 0.531, 0.533, 0.665, 0.764, 0.512, 0.544, 0.552, 0.379,
+      0.553, 0.606, 0.516, 0.547, 0.533, 0.529, 0.663, 0.74, 0.591, 0.529, 0.399, 0.597, 0.295,
+      0.665, 0.45, 0.487, 0.598, 0.534
+    ],
+    [
+      0.599, 0.722, 0.575, 0.534, 0.597, 0.629, 0.721, 0.593, 0.538, 0.536, 0.596, 0.722, 0.65,
+      0.628, 0.606, 0.62, 0.594, 0.585, 0.465, 0.57, 0.469, 0.78, 0.514, 0.539, 0.604, 0.67, 0.54,
+      0.639, 0.573, 0.51, 0.659, 0.508, 0.649, 0.653, 0.474, 0.671, 0.773, 0.562, 0.653, 0.484,
+      0.499, 0.458, 0.759, 0.675, 0.808, 0.534, 0.473, 0.586, 0.599, 0.584, 0.608, 0.749, 0.659,
+      0.598, 0.513, 0.601, 0.641, 0.51, 0.396, 0.622, 0.722, 0.628, 0.72, 0.619, 0.515, 0.657,
+      0.367, 0.539, 0.694, 0.689, 0.658, 0.607, 0.61, 0.577, 0.478, 0.685, 0.558, 0.528, 0.635,
+      0.65, 0.578, 0.778, 0.546, 0.678, 0.561, 0.581, 0.442, 0.725, 0.733, 0.394, 0.642, 0.594,
+      0.537, 0.502, 0.685, 0.652, 0.663, 0.567, 0.51, 0.64, 0.566, 0.597, 0.775, 0.56, 0.613, 0.531,
+      0.534, 0.582, 0.679, 0.657
+    ],
+    [
+      0.598, 0.611, 0.485, 0.429, 0.508, 0.541, 0.611, 0.521, 0.52, 0.503, 0.277, 0.584, 0.519,
+      0.516, 0.557, 0.505, 0.478, 0.586, 0.51, 0.523, 0.571, 0.581, 0.433, 0.548, 0.504, 0.649,
+      0.539, 0.544, 0.547, 0.49, 0.638, 0.594, 0.569, 0.491, 0.489, 0.604, 0.629, 0.457, 0.716,
+      0.454, 0.544, 0.546, 0.581, 0.561, 0.669, 0.518, 0.578, 0.456, 0.588, 0.508, 0.644, 0.605,
+      0.645, 0.473, 0.519, 0.563, 0.579, 0.465, 0.599, 0.486, 0.575, 0.518, 0.325, 0.531, 0.48,
+      0.626, 0.518, 0.601, 0.484, 0.628, 0.475, 0.544, 0.462, 0.544, 0.594, 0.543, 0.604, 0.48,
+      0.585, 0.632, 0.437, 0.528, 0.555, 0.438, 0.406, 0.463, 0.556, 0.627, 0.6, 0.551, 0.546,
+      0.498, 0.499, 0.517, 0.653, 0.429, 0.497, 0.478, 0.519, 0.444, 0.592, 0.571, 0.488, 0.599,
+      0.572, 0.505, 0.596, 0.416, 0.577, 0.629, 0.618
+    ],
+    [
+      0.535, 0.453, 0.598, 0.505, 0.742, 0.711, 0.46, 0.645, 0.563, 0.469, 0.644, 0.488, 0.607,
+      0.61, 0.52, 0.516, 0.521, 0.541, 0.716, 0.626, 0.533, 0.528, 0.602, 0.71, 0.682, 0.782, 0.555,
+      0.589, 0.631, 0.619, 0.211, 0.602, 0.392, 0.545, 0.685, 0.529, 0.417, 0.61, 0.564, 0.691,
+      0.663, 0.54, 0.535, 0.648, 0.378, 0.698, 0.707, 0.545, 0.443, 0.739, 0.396, 0.575, 0.529,
+      0.54, 0.633, 0.506, 0.273, 0.667, 0.781, 0.638, 0.542, 0.532, 0.544, 0.624, 0.609, 0.447,
+      0.675, 0.663, 0.569, 0.337, 0.547, 0.477, 0.676, 0.633, 0.742, 0.519, 0.499, 0.612, 0.392,
+      0.277, 0.673, 0.543, 0.427, 0.488, 0.52, 0.613, 0.752, 0.479, 0.57, 0.611, 0.448, 0.533,
+      0.569, 0.517, 0.61, 0.494, 0.448, 0.704, 0.701, 0.515, 0.555, 0.366, 0.588, 0.217, 0.607,
+      0.512, 0.476, 0.581, 0.479, 0.311, 0.682, 0.631
+    ],
+    [
+      0.607, 0.656, 0.53, 0.464, 0.612, 0.555, 0.693, 0.501, 0.469, 0.536, 0.504, 0.66, 0.492,
+      0.501, 0.55, 0.62, 0.537, 0.583, 0.591, 0.482, 0.528, 0.593, 0.4, 0.622, 0.606, 0.65, 0.592,
+      0.586, 0.543, 0.543, 0.684, 0.585, 0.652, 0.45, 0.584, 0.628, 0.643, 0.491, 0.672, 0.464,
+      0.517, 0.505, 0.599, 0.59, 0.657, 0.533, 0.539, 0.52, 0.65, 0.525, 0.68, 0.611, 0.635, 0.491,
+      0.558, 0.489, 0.562, 0.57, 0.581, 0.542, 0.698, 0.543, 0.653, 0.47, 0.492, 0.589, 0.547,
+      0.596, 0.577, 0.653, 0.514, 0.522, 0.524, 0.568, 0.607, 0.605, 0.625, 0.515, 0.61, 0.609,
+      0.541, 0.686, 0.532, 0.489, 0.399, 0.502, 0.596, 0.569, 0.673, 0.585, 0.608, 0.423, 0.496,
+      0.497, 0.665, 0.511, 0.456, 0.3, 0.615, 0.544, 0.551, 0.607, 0.673, 0.558, 0.431, 0.545,
+      0.484, 0.508, 0.437, 0.644, 0.613, 0.547, 0.606
+    ],
+    [
+      0.548, 0.548, 0.478, 0.455, 0.624, 0.635, 0.534, 0.511, 0.456, 0.406, 0.521, 0.511, 0.504,
+      0.503, 0.534, 0.524, 0.456, 0.491, 0.526, 0.498, 0.521, 0.478, 0.51, 0.598, 0.605, 0.638,
+      0.447, 0.521, 0.522, 0.569, 0.456, 0.536, 0.31, 0.443, 0.506, 0.571, 0.434, 0.505, 0.369,
+      0.532, 0.588, 0.446, 0.518, 0.52, 0.479, 0.558, 0.588, 0.409, 0.476, 0.566, 0.413, 0.423,
+      0.484, 0.384, 0.584, 0.35, 0.363, 0.563, 0.637, 0.456, 0.527, 0.375, 0.532, 0.547, 0.488,
+      0.395, 0.588, 0.433, 0.454, 0.466, 0.46, 0.369, 0.523, 0.475, 0.658, 0.483, 0.569, 0.468,
+      0.437, 0.428, 0.582, 0.563, 0.335, 0.365, 0.41, 0.453, 0.545, 0.472, 0.578, 0.471, 0.442,
+      0.399, 0.425, 0.285, 0.597, 0.364, 0.379, 0.582, 0.58, 0.465, 0.354, 0.401, 0.577, 0.372,
+      0.559, 0.299, 0.488, 0.449, 0.339, 0.409, 0.582, 0.542, 0.425, 0.521
+    ],
+    [
+      0.507, 0.522, 0.598, 0.598, 0.726, 0.65, 0.512, 0.601, 0.508, 0.529, 0.575, 0.503, 0.574,
+      0.571, 0.498, 0.548, 0.508, 0.525, 0.722, 0.675, 0.563, 0.344, 0.582, 0.674, 0.699, 0.741,
+      0.604, 0.528, 0.692, 0.596, 0.513, 0.588, 0.448, 0.617, 0.671, 0.496, 0.491, 0.617, 0.589,
+      0.635, 0.664, 0.626, 0.391, 0.589, 0.552, 0.688, 0.611, 0.541, 0.516, 0.726, 0.428, 0.495,
+      0.511, 0.559, 0.621, 0.481, 0.401, 0.628, 0.755, 0.617, 0.551, 0.555, 0.511, 0.547, 0.626,
+      0.522, 0.698, 0.653, 0.497, 0.445, 0.576, 0.461, 0.599, 0.634, 0.73, 0.492, 0.593, 0.597,
+      0.408, 0.45, 0.662, 0.412, 0.475, 0.474, 0.52, 0.605, 0.718, 0.509, 0.6, 0.679, 0.477, 0.557,
+      0.552, 0.507, 0.597, 0.462, 0.516, 0.619, 0.701, 0.613, 0.599, 0.488, 0.538, 0.46, 0.628,
+      0.499, 0.467, 0.544, 0.511, 0.39, 0.713, 0.6, 0.398, 0.569, 0.471
+    ],
+    [
+      0.603, 0.564, 0.553, 0.547, 0.624, 0.619, 0.598, 0.559, 0.36, 0.458, 0.56, 0.622, 0.499,
+      0.548, 0.545, 0.574, 0.6, 0.605, 0.63, 0.452, 0.553, 0.606, 0.486, 0.613, 0.604, 0.703, 0.55,
+      0.603, 0.571, 0.555, 0.621, 0.584, 0.499, 0.449, 0.629, 0.601, 0.502, 0.512, 0.594, 0.45,
+      0.594, 0.542, 0.592, 0.575, 0.502, 0.554, 0.619, 0.447, 0.559, 0.633, 0.551, 0.61, 0.573,
+      0.252, 0.545, 0.4, 0.48, 0.653, 0.614, 0.589, 0.671, 0.478, 0.586, 0.533, 0.526, 0.314, 0.58,
+      0.584, 0.454, 0.536, 0.577, 0.503, 0.587, 0.569, 0.704, 0.526, 0.535, 0.558, 0.507, 0.516,
+      0.592, 0.595, 0.468, 0.478, 0.378, 0.51, 0.624, 0.544, 0.621, 0.53, 0.54, 0.294, 0.542, 0.469,
+      0.643, 0.472, 0.36, 0.511, 0.658, 0.372, 0.429, 0.533, 0.647, 0.45, 0.357, 0.464, 0.467,
+      0.537, 0.43, 0.553, 0.636, 0.539, 0.518, 0.437, 0.411, 0.585
+    ],
+    [
+      0.521, 0.591, 0.336, 0.37, 0.515, 0.433, 0.619, 0.4, 0.453, 0.49, 0.291, 0.537, 0.363, 0.444,
+      0.534, 0.507, 0.49, 0.562, 0.426, 0.426, 0.416, 0.615, 0.472, 0.492, 0.537, 0.583, 0.488,
+      0.53, 0.356, 0.487, 0.639, 0.51, 0.507, 0.431, 0.457, 0.562, 0.637, 0.463, 0.6, 0.384, 0.448,
+      0.469, 0.59, 0.413, 0.652, 0.42, 0.488, 0.397, 0.565, 0.35, 0.597, 0.349, 0.582, 0.494, 0.523,
+      0.415, 0.562, 0.385, 0.581, 0.34, 0.637, 0.556, 0.599, 0.509, 0.37, 0.577, 0.487, 0.472,
+      0.499, 0.639, 0.572, 0.432, 0.292, 0.52, 0.503, 0.514, 0.639, 0.374, 0.576, 0.598, 0.372,
+      0.625, 0.531, 0.317, 0.364, 0.294, 0.458, 0.547, 0.665, 0.503, 0.554, 0.403, 0.433, 0.451,
+      0.578, 0.334, 0.388, 0.409, 0.437, 0.493, 0.492, 0.497, 0.574, 0.547, 0.508, 0.334, 0.444,
+      0.231, 0.485, 0.629, 0.55, 0.468, 0.613, 0.488, 0.4, 0.572, 0.54
     ]
   ]
 }

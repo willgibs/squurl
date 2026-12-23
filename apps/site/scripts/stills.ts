@@ -10,7 +10,7 @@
 // again whenever the steps change (`node apps/site/scripts/stills.ts steps` makes only that one).
 //
 // `node apps/site/scripts/stills.ts readme` makes only the README's two pictures, light, at 1x, in
-// docs/pictures/: a picture open with its Inspector, and a search for a blue.
+// docs/pictures/: a picture open with its Inspector, and a search for a color.
 //
 // Playwright's Chromium takes the picture and encodes the WebP (canvas): no other
 // tool is needed. The pictures are our own app drawing the sample library, whose pictures are ours
