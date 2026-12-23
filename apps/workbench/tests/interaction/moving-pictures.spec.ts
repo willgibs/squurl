@@ -70,6 +70,34 @@ test("at rest a video and an animated picture have a sign, and nothing is loaded
   await expect(media(page)).toHaveCount(0);
 });
 
+test("a card that shows something else before its corner is read gets no sign, and no error", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await open(page);
+  // As a card of the grid that is used again for a picture.
+  await card(page, "A clip").evaluate(async (from: HTMLElement) => {
+    const one = document.createElement("div");
+    one.dataset.plays = from.dataset.plays;
+    one.style.cssText = "position: fixed; width: 90px; height: 90px";
+    const img = new Image();
+    one.append(img);
+    document.body.append(one);
+    img.src = `${from.querySelector("img")?.src}#again`;
+    await img.decode();
+    const frame = () => new Promise((r) => requestAnimationFrame(r));
+    await frame();
+    await frame();
+    delete one.dataset.plays;
+    one.id = "used-again";
+    // Longer than corners wait to be read.
+    await new Promise((r) => setTimeout(r, 400));
+  });
+  await expect(page.locator("#used-again .sq-plays")).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
 test("a video plays where the pointer rests, without sound, and its still comes back", async ({
   page,
 }) => {

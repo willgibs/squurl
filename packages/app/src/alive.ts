@@ -345,6 +345,8 @@ function signCards(): void {
       wanted.delete(card);
       if (card.isConnected && card.dataset.plays) cards.push([card, size]);
     }
+    // All of them may have gone, or show something else by now.
+    if (cards.length === 0) return;
     const keys = cards.map(([card, size]) => inkKey(card, size));
     const said = await readInks(cards);
     if (inks.size > MOST_INKS) inks.clear();
