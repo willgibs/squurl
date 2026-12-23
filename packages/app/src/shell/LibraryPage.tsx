@@ -336,10 +336,7 @@ export function LibraryPage(p: LibraryPageProps): ReactElement {
         onVisibleIds={notes.onVisibleIds}
         aria-label={collectionOf(view) ? "Collection" : "Library"}
         onProgress={rows.onProgress}
-        onLoaded={() => {
-          notes.onLoaded();
-          p.onLoaded();
-        }}
+        onLoaded={p.onLoaded}
         onError={rows.onError}
         onSelectionChange={p.selection.onChange}
         onOpen={p.onOpen}

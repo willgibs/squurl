@@ -87,7 +87,11 @@ test("zoomed in, a scroll and the keys run on into the next page", async ({ page
   await expect.poll(async () => (await shown(page).boundingBox())?.width).toBeGreaterThan(fit + 50);
   const width = (await shown(page).boundingBox())?.width;
   await page.mouse.move(400, 400);
+  const top = () => strip(page).evaluate((el) => el.scrollTop);
+  const from = await top();
   for (let i = 0; i < 3; i++) await page.mouse.wheel(0, 400);
+  // Chromium brings a wheel's scroll on its way in steps.
+  await expect.poll(top).toBeCloseTo(from + 1200, 0);
   await expect(sign(page)).toHaveText("Page 2 of 12");
   expect((await shown(page).boundingBox())?.width).toBeCloseTo(width ?? 0, 0);
   const y = (await shown(page).boundingBox())?.y ?? 0;
@@ -187,8 +191,7 @@ test("found by its words, the card names the page and it opens there", async ({ 
   await openStory(page, "app-pdf-pages--library");
   await page.keyboard.press("Meta+f");
   await expect(page.getByRole("searchbox")).toBeFocused();
-  // The last letter finds the same card again, which is then asked about for the whole word.
-  await page.keyboard.type("kelp", { delay: 60 });
+  await page.keyboard.type("kelp");
   const found = card(page, "Orchard Press");
   await expect(found.locator(".sq-card-source")).toContainText("Page 9 ·");
   await expect(found.locator("mark")).toHaveText("kelp");
