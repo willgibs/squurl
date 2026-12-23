@@ -173,7 +173,7 @@ import Testing
         #expect(undone.ok, "\(undone.json)")
     }
 
-    /// Where B was each time a layout was worked out.
+    /// Where B was each time a layout was worked out, or only how many times.
     private final class Seen: Sendable { let places = Mutex<[Double]>([]) }
 
     /// Tidying up is worked out beside the write. When someone changes the board meanwhile it is
@@ -231,6 +231,40 @@ import Testing
                 == seen.places.withLock { $0.indices.map { 50 + Double($0) } })
         let b = try await nodes(app, board).first { $0["id"] as? String == Self.id("B") }
         #expect(b?["x"] as? Double == 50 + Double(changes))
+    }
+
+    /// Items are placed beside the write too: one deleted meanwhile is not put on the board, though
+    /// the board itself has not changed.
+    @Test func anItemThatGoesWhileItsPlaceIsWorkedOutIsNotAdded() async throws {
+        let h = try Harness()
+        let app = try await h.session()
+        let items = try await app.notes(["stays", "goes"]).map(ItemID.init(unchecked:))
+        let board = BoardID(unchecked: try await make(app).board)
+        let store = h.core.store
+        let seen = Seen()
+        let done = try await store.layOut(
+            board, command: "boards.addItems", patience: nil
+        ) { draft in
+            let there = try draft.items(items)
+            let turn = seen.places.withLock { places -> Int in
+                places.append(0)
+                return places.count
+            }
+            if turn == 1 {
+                try store.pool.write { db in
+                    try db.execute(
+                        sql: "DELETE FROM items WHERE id = ?", arguments: [items[1].rawValue])
+                }
+            }
+            let things = items.filter { there[$0] != nil }.map { item in
+                API.BoardNode(
+                    id: draft.newID(), x: 0, y: 0, w: 10, h: 10, z: 1,
+                    item: API.BoardNodeItem(itemId: item))
+            }
+            return (things, there.count)
+        }
+        #expect(done.result == 1 && done.change.nodes.map(\.item?.itemId) == [items[0]])
+        #expect(seen.places.withLock { $0.count } == 2)
     }
 
     /// The same for things: a move on a board that holds too many can be taken back.

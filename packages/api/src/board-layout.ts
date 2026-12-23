@@ -795,3 +795,189 @@ function inFrame(boxes: LayoutBox[], frame: LayoutBox, gap: number): Placed {
   for (const b of boxes) bottom = Math.max(bottom, b.y + b.h - frame.y + gap);
   return { boxes, frameHeight: Math.max(frame.h, hundredth(bottom)) };
 }
+
+/** Things nearer to each other than this stand together, and make room together. */
+const TOGETHER = 48;
+
+/** A thing on the board itself, as far as making room for a frame goes. */
+export interface Standing {
+  /** Its own box; then what goes where it goes: a frame's title, what reaches out of a frame. */
+  boxes: readonly LayoutBox[];
+  /** Of an arrow: where it starts, and where its head is. */
+  ends?: readonly [{ x: number; y: number }, { x: number; y: number }] | undefined;
+}
+
+/** One of a thing's boxes. */
+interface Part {
+  /** The thing, as its place in the list. */
+  of: number;
+  box: LayoutBox;
+  /** The number of what stands together with it. */
+  set: number;
+}
+
+/**
+ * How far each of `others` goes straight down when a frame grows down to `height`: 0 for one that
+ * stays. `others` is everything on the board itself but the frame, back to front.
+ *
+ * Of what begins below the frame's old lower edge, what is under the frame's width and would be
+ * covered, or come nearer than a gap (than it was, if that is less), moves by just what is needed.
+ * What stands together there moves together, by the most that any of it needs, and pushes what is
+ * further below in the same manner. So nothing comes to lie on anything it did not lie on. What
+ * begins above that edge stays, unless it would be covered all the same, as it can be where things
+ * reach out of a frame; and what lies on the frame that grows, or under it, stays.
+ *
+ * An end of an arrow is at the nearest thing within TOGETHER. An arrow goes with what its ends are
+ * at, by as much as what its head is at when the two differ. With an end at something that stays
+ * it stays. With neither end at anything it is a thing like the others.
+ */
+export function roomUnder(
+  frame: LayoutBox,
+  height: number,
+  others: readonly Standing[],
+  gap: number,
+): number[] {
+  const grown = hundredth(height - frame.h);
+  const edge = frame.y + frame.h;
+  const isUnder = others.map(({ boxes }) => (boxes[0] as LayoutBox).y >= edge - SLIGHT);
+  const gives = others.map(({ boxes }, i) => isUnder[i] || !covers(frame, boxes));
+  const needed = (b: LayoutBox, of: number) =>
+    gives[of] && b.y + b.h > edge + SLIGHT ? pushed(frame, grown, b, gap) : 0;
+  if (grown <= 0 || !others.some(({ boxes }, i) => boxes.some((b) => needed(b, i) > 0))) {
+    return others.map(() => 0);
+  }
+
+  const partsOf = (of: number): Part[] =>
+    (others[of] as Standing).boxes.map((box) => ({ of, box, set: of }));
+  const parts = others.flatMap(({ ends }, i) => (ends ? [] : partsOf(i)));
+  parts.sort((a, b) => a.box.y - b.box.y);
+  const tallest = parts.reduce((most, { box }) => Math.max(most, box.h), 0);
+  // What each arrow's ends are at, where they are at anything; -1 for the frame.
+  const ends = others.map((o) =>
+    o.ends?.flatMap(
+      (end) => nearest(end, parts, tallest, end.y < edge - SLIGHT ? frame : undefined) ?? [],
+    ),
+  );
+  ends.forEach((at, i) => {
+    if (at?.length === 0) parts.push(...partsOf(i));
+  });
+  parts.sort((a, b) => a.box.y - b.box.y);
+
+  // Each thing names another it stands together with, and the last of them itself.
+  const next = others.map((_, i) => i);
+  const setOf = (i: number): number => {
+    let at = i;
+    while (next[at] !== at) {
+      next[at] = next[next[at] as number] as number;
+      at = next[at] as number;
+    }
+    return at;
+  };
+  parts.forEach(({ of, box }, i) => {
+    if (!isUnder[of]) return;
+    for (let k = i + 1; k < parts.length; k++) {
+      const { of: other, box: b } = parts[k] as Part;
+      if (b.y >= box.y + box.h + TOGETHER) break;
+      if (next[of] === next[other]) continue;
+      const isNear = b.x < box.x + box.w + TOGETHER && box.x < b.x + b.w + TOGETHER;
+      if (isNear && isUnder[other]) {
+        next[setOf(other)] = setOf(of);
+      }
+    }
+  });
+  ends.forEach((at, i) => {
+    const [one, two = one] = at ?? [];
+    if (one === undefined || two === undefined || !isUnder[one] || !isUnder[two]) return;
+    if (setOf(one) !== setOf(two)) return;
+    next[i] = setOf(one);
+    parts.push(...partsOf(i));
+  });
+  parts.sort((a, b) => a.box.y - b.box.y);
+
+  const together = new Map<number, LayoutBox[]>();
+  for (const part of parts) {
+    part.set = setOf(part.of);
+    const boxes = together.get(part.set);
+    if (boxes) boxes.push(part.box);
+    else together.set(part.set, [part.box]);
+  }
+  // How far each set goes, as far as is known; of the ones that wait, the farthest is certain.
+  const by = others.map(() => 0);
+  const isCertain = others.map(() => false);
+  const waiting: number[] = [];
+  const push = (set: number, far: number) => {
+    if (isCertain[set] || far <= (by[set] as number)) return;
+    if (by[set] === 0) waiting.push(set);
+    by[set] = far;
+  };
+  for (const { of, set, box } of parts) push(set, needed(box, of));
+  for (let left = together.size; waiting.length > 0; left--) {
+    let at = 0;
+    for (let i = 1; i < waiting.length; i++) {
+      if ((by[waiting[i] as number] as number) > (by[waiting[at] as number] as number)) at = i;
+    }
+    const set = waiting[at] as number;
+    const far = by[set] as number;
+    waiting[at] = waiting[waiting.length - 1] as number;
+    waiting.pop();
+    isCertain[set] = true;
+    if (left === 1) break;
+    for (const box of together.get(set) as LayoutBox[]) {
+      const bottom = box.y + box.h;
+      for (let k = firstFrom(parts, bottom - SLIGHT); k < parts.length; k++) {
+        const below = parts[k] as Part;
+        if (below.box.y >= bottom + gap + far) break;
+        if (!isCertain[below.set]) push(below.set, pushed(box, far, below.box, gap));
+      }
+    }
+  }
+  const far = (i: number) => (i < 0 ? 0 : (by[setOf(i)] as number));
+  return others.map((_, i) => {
+    const [one = i, two = one] = ends[i] ?? [];
+    return far(one) > 0 ? far(two) : 0;
+  });
+}
+
+/** How far `below` has to go down once `above` went down by `by`; nothing when 0 or less. */
+function pushed(above: LayoutBox, by: number, below: LayoutBox, gap: number): number {
+  const isBeside = below.x + below.w <= above.x + SLIGHT || above.x + above.w <= below.x + SLIGHT;
+  return isBeside ? 0 : hundredth(by - Math.max(0, below.y - above.y - above.h - gap));
+}
+
+/** The first of the parts, the topmost first, that begins at `y` or below. */
+function firstFrom(parts: readonly Part[], y: number): number {
+  let [low, high] = [0, parts.length];
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2);
+    if ((parts[middle] as Part).box.y < y) low = middle + 1;
+    else high = middle;
+  }
+  return low;
+}
+
+/**
+ * What the end of an arrow is at: the nearest thing within TOGETHER, the topmost of several, as its
+ * place in the list; -1 when that is the `frame`. No part is higher than `tallest`.
+ */
+function nearest(
+  end: { x: number; y: number },
+  parts: readonly Part[],
+  tallest: number,
+  frame: LayoutBox | undefined,
+): number | undefined {
+  let least = TOGETHER;
+  let at: number | undefined;
+  const look = (b: LayoutBox, of: number) => {
+    const off = Math.max(b.x - end.x, end.x - b.x - b.w, b.y - end.y, end.y - b.y - b.h, 0);
+    if (off >= TOGETHER || off > least || (off === least && of < (at ?? -1))) return;
+    least = off;
+    at = of;
+  };
+  if (frame) look(frame, -1);
+  for (let k = firstFrom(parts, end.y - TOGETHER - tallest); k < parts.length; k++) {
+    const { box, of } = parts[k] as Part;
+    if (box.y >= end.y + TOGETHER) break;
+    look(box, of);
+  }
+  return at;
+}

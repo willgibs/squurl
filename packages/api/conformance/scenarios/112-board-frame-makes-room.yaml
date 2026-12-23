@@ -1,0 +1,122 @@
+name: board-frame-makes-room
+description: >-
+  When boards.addItems or boards.arrange makes a frame grow, what lies below it moves straight down
+  by just what is needed, whole, in the same activity. A person's own change to a frame moves
+  nothing. The exact rule is held by layout-pairs.json in each core's own tests.
+covers: [boards.create, boards.applyOps, boards.addItems, boards.arrange, boards.get, history.undo]
+steps:
+  - call: items.add
+    params: { inputs: [{ kind: note, text: what makes the frame grow }] }
+    save: { item: result.outcomes.0.id }
+  - call: boards.create
+    params: { name: Room }
+    save: { board: result.board.id }
+  - call: boards.applyOps
+    note: >-
+      a frame; words across its lower edge and a color under that edge; a row of three with a
+      caption and two arrows, the second to it from the words; and further down a named frame and
+      two colors
+    params:
+      id: "${board}"
+      ops:
+        - { op: add, node: { x: 0, y: 0, w: 432, h: 200, z: 1, frame: { title: Grows } } }
+        - { op: add, node: { x: 300, y: 180, w: 100, h: 40, z: 9, text: { text: across } } }
+        - { op: add, node: { x: -60, y: 150, w: 100, h: 100, z: 0, color: { color: "#101010" } } }
+        - { op: add, node: { x: 0, y: 260, w: 200, h: 100, z: 2, color: { color: "#202020" } } }
+        - { op: add, node: { x: 230, y: 260, w: 200, h: 100, z: 2, color: { color: "#303030" } } }
+        - { op: add, node: { x: 460, y: 260, w: 200, h: 100, z: 2, color: { color: "#404040" } } }
+        - { op: add, node: { x: 0, y: 370, w: 300, h: 30, z: 3, text: { text: a caption } } }
+        - { op: add, node: { x: 180, y: 300, w: 70, h: 20, z: 4, arrow: { start: top_left } } }
+        - { op: add, node: { x: 390, y: 215, w: 80, h: 85, z: 4, arrow: { start: top_left } } }
+        - { op: add, node: { x: 0, y: 500, w: 300, h: 200, z: 5, frame: { title: Below } } }
+        - { op: add, node: { x: 0, y: 750, w: 100, h: 60, z: 6, color: { color: "#505050" } } }
+        - { op: add, node: { x: 200, y: 760, w: 60, h: 60, z: 6, color: { color: "#606060" } } }
+    save:
+      {
+        frame: result.nodes.0.id,
+        one: result.nodes.3.id,
+        two: result.nodes.4.id,
+        three: result.nodes.5.id,
+        caption: result.nodes.6.id,
+        arrow: result.nodes.7.id,
+        below: result.nodes.9.id,
+        last: result.nodes.10.id,
+      }
+  - call: boards.applyOps
+    params:
+      id: "${board}"
+      ops:
+        - op: add
+          node: { x: 20, y: 520, w: 50, h: 50, frameId: "${below}", color: { color: "#707070" } }
+    save: { inside: result.nodes.0.id }
+  - call: boards.addItems
+    note: >-
+      the frame grows by 132. The row stands a gap below it with all that goes with it, the frame
+      with its title a gap below the caption, the first color a gap below that; the second had room
+    params: { id: "${board}", itemIds: ["${item}"], frameId: "${frame}" }
+    expect:
+      result:
+        nodes:
+          - { x: 16, y: 16, w: 400, h: 300, frameId: "${frame}" }
+          - { id: "${frame}", x: 0, y: 0, w: 432, h: 332 }
+          - { id: "${one}", x: 0, y: 348, w: 200, h: 100 }
+          - { id: "${two}", x: 230, y: 348 }
+          - { id: "${three}", x: 460, y: 348 }
+          - { id: "${caption}", x: 0, y: 458 }
+          - { id: "${arrow}", x: 180, y: 388, w: 70, h: 20 }
+          - { id: "${below}", x: 0, y: 538 }
+          - { id: "${inside}", x: 20, y: 558 }
+          - { id: "${last}", x: 0, y: 754 }
+    save: { new: result.nodes.0.id, grew: result.activityId }
+  - call: history.undo
+    note: one undo takes all of it back
+    params: { target: { kind: activity, id: "${grew}" } }
+  - call: boards.get
+    params: { id: "${board}" }
+    expect:
+      result:
+        board: { nodeCount: 13 }
+        nodes:
+          $contains: { id: "${frame}", y: 0, h: 200 }
+  - call: boards.get
+    params: { id: "${board}" }
+    expect: { result: { nodes: { $contains: { id: "${one}", y: 260 } } } }
+  - call: boards.get
+    params: { id: "${board}" }
+    expect: { result: { nodes: { $contains: { id: "${inside}", y: 520 } } } }
+  - call: boards.applyOps
+    note: put there by hand, larger than the frame is high, it moves nothing
+    params:
+      id: "${board}"
+      ops:
+        - op: add
+          node: { x: 40, y: 60, w: 400, frameId: "${frame}", item: { itemId: "${item}" } }
+    expect: { result: { nodes: [{ x: 40, y: 60, w: 400, h: 300 }] } }
+    save: { put: result.nodes.0.id }
+  - call: boards.arrange
+    note: tidied up, the frame grows for it, and the wider gap is the one kept below
+    params: { id: "${board}", nodeIds: ["${put}"], layout: rows, gap: 20 }
+    expect:
+      result:
+        nodes:
+          - { id: "${put}", x: 20, y: 20, w: 392, h: 294 }
+          - { id: "${frame}", h: 334 }
+          - { id: "${one}", y: 354 }
+          - { id: "${two}", y: 354 }
+          - { id: "${three}", y: 354 }
+          - { id: "${caption}", y: 464 }
+          - { id: "${arrow}", y: 394 }
+          - { id: "${below}", y: 548 }
+          - { id: "${inside}", y: 568 }
+          - { id: "${last}", y: 768 }
+          - { x: 200, y: 768 }
+    save: { tidied: result.activityId, rev: result.board.rev }
+  - call: boards.arrange
+    note: asked again it changes nothing
+    params: { id: "${board}", nodeIds: ["${put}"], layout: rows, gap: 20 }
+    expect: { result: { activityId: null, nodes: [], board: { rev: "${rev}" } } }
+  - call: history.undo
+    params: { target: { kind: activity, id: "${tidied}" } }
+  - call: boards.get
+    params: { id: "${board}" }
+    expect: { result: { nodes: { $contains: { id: "${below}", y: 500 } } } }

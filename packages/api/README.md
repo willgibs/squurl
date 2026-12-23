@@ -941,6 +941,23 @@ else:
    wide, where a hundredth of a pixel of width is worth pixels of length, nor where a gap near half
    the width of a frame leaves pictures a few pixels large.)
 
+**What lies below a frame makes room for it.** Where `boards.addItems` or `boards.arrange` makes a
+frame grow, what is below it moves straight down in the same activity, and is in the answer's
+`nodes`; one undo takes all of it back. A frame made higher with `boards.applyOps` moves nothing.
+
+1. In the way is what begins below the frame's old lower edge, under its width, and would be covered
+   or stand nearer than the gap (or than it did, if that was less). It moves by just what is needed.
+2. What stands together, less than 48 apart, moves by the same: a row stays a row and keeps its
+   caption, also where it is wider than the frame.
+3. What that comes too near to further down moves too, by just what is needed there. So nothing comes
+   to lie on anything it did not lie on before. A frame counts with its title and with what reaches
+   out of it, and takes along what it holds.
+4. What lies across the frame's lower edge or on the frame stays, and so does what stands beside it,
+   also when something that stood close to it moves.
+5. An arrow's end is at the nearest thing less than 48 away. The arrow goes with what its ends are
+   at, as far as what its head is at; with an end at something that stays, it stays. With neither end
+   at anything it moves like any other thing.
+
 When the board changes while a long layout is worked out, it is worked out again; a board that keeps
 changing is answered with CONFLICT `stale_rev`, and nothing has moved: ask again.
 

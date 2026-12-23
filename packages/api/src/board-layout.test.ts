@@ -19,6 +19,8 @@ import {
   placeAgain,
   placeNew,
   readingOrder,
+  roomUnder,
+  type Standing,
   sizeOf,
   type WordsEdge,
 } from "./board-layout.ts";
@@ -58,6 +60,14 @@ const list = JSON.parse(
   again: AgainCase[];
   lying: { name: string; words: Four; under: Four[]; lies: number | "across" | "beside" }[];
   carried: { words: Four; from: Four; to: Four; edge?: WordsEdge; at: [number, number] }[];
+  room: {
+    name: string;
+    frame: Four;
+    height: number;
+    gap: number;
+    others: (Four | { boxes: Four[] } | { ends: [[number, number], [number, number]] })[];
+    by: number[];
+  }[];
 };
 
 const box = ([x, y, w, h]: Four): LayoutBox => ({ x, y, w, h });
@@ -67,6 +77,24 @@ const right = (b: LayoutBox) => b.x + b.w;
 const bottom = (b: LayoutBox) => b.y + b.h;
 /** Rounding to a hundredth moves an edge by half of one, so two edges by one. */
 const NEAR = 0.011;
+
+describe("what is below a frame makes room when it grows", () => {
+  test.each(list.room.map((c) => [c.name, c] as const))("%s", (_, c) => {
+    const others = c.others.map((o): Standing => {
+      if (!("ends" in o)) return { boxes: "boxes" in o ? o.boxes.map(box) : [box(o)] };
+      const [[x, y], [toX, toY]] = o.ends;
+      const [w, h] = [Math.abs(x - toX), Math.abs(y - toY)];
+      return {
+        boxes: [{ x: Math.min(x, toX), y: Math.min(y, toY), w, h }],
+        ends: [
+          { x, y },
+          { x: toX, y: toY },
+        ],
+      };
+    });
+    expect(roomUnder(box(c.frame), c.height, others, c.gap)).toEqual(c.by);
+  });
+});
 
 test("a new item is 400 by 300 large, in its own shape", () => {
   for (const [width, height, w, h] of list.sizes) {

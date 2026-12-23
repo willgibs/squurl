@@ -15,6 +15,40 @@ import Testing
         var again: [Again]
         var lying: [Lying]
         var carried: [Carried]
+        var room: [Room]
+    }
+    struct Room: Decodable {
+        var name: String
+        var frame: [Double]
+        var height: Double
+        var gap: Double
+        var others: [Other]
+        /// How far each of the others goes down.
+        var by: [Double]
+
+        /// A box; or several, of which the first is its own; or an arrow's ends.
+        struct Other: Decodable {
+            var standing: BoardLayout.Standing
+
+            enum CodingKeys: CodingKey { case boxes, ends }
+            init(from decoder: any Decoder) throws {
+                if let four = try? decoder.singleValueContainer().decode([Double].self) {
+                    standing = .init(boxes: [box(four)])
+                    return
+                }
+                let c = try decoder.container(keyedBy: CodingKeys.self)
+                if let boxes = try c.decodeIfPresent([[Double]].self, forKey: .boxes) {
+                    standing = .init(boxes: boxes.map(box))
+                    return
+                }
+                let ends = try c.decode([[Double]].self, forKey: .ends)
+                let (x, y) = (ends.map { $0[0] }, ends.map { $0[1] })
+                standing = .init(
+                    boxes: [
+                        box([min(x[0], x[1]), min(y[0], y[1]), abs(x[0] - x[1]), abs(y[0] - y[1])])
+                    ], ends: [(x[0], y[0]), (x[1], y[1])])
+            }
+        }
     }
     struct Lying: Decodable {
         var name: String
@@ -130,6 +164,16 @@ import Testing
                 Self.box(pair.words), from: Self.box(pair.from), to: Self.box(pair.to),
                 edge: pair.edge.flatMap(BoardLayout.Edge.init) ?? .left)
             #expect(box == Self.box(pair.at + pair.words.suffix(2)))
+        }
+    }
+
+    @Test func whatIsBelowAFrameMakesRoomAsTheListSays() {
+        #expect(Self.pairs.room.count >= 15)
+        for pair in Self.pairs.room {
+            let by = BoardLayout.room(
+                under: Self.box(pair.frame), grownTo: pair.height, pair.others.map(\.standing),
+                gap: pair.gap)
+            #expect(by == pair.by, "\(pair.name)")
         }
     }
 

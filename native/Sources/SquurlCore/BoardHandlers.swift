@@ -4,8 +4,8 @@ import SquurlStore
 
 /// The boards commands (packages/api/README.md, "Boards"). Each change is worked out on a draft
 /// inside the store's write, so two clients never plan on what the other has just changed.
-/// `boards.arrange` can take a second on a full board: it is worked out beside the write, which it
-/// only reaches if nothing changed meanwhile (`moveOnBoard`).
+/// A layout can take a second on a full board: `boards.arrange` and `boards.addItems` are worked out
+/// beside the write, which they only reach if nothing changed meanwhile (`layOut`).
 enum BoardHandlers {
     // MARK: Reading
 
@@ -48,8 +48,9 @@ enum BoardHandlers {
                 name = name ?? collection.name
                 wanted = collection.items
             }
-            let missing = try put(
+            let (things, missing) = try place(
                 wanted, on: &draft, params.layout, gap: BoardLayout.gap, at: nil, frame: nil)
+            for thing in things { draft.add(thing) }
             return (name ?? "Untitled", missing)
         }
         call.wrote(activity)
@@ -119,11 +120,17 @@ enum BoardHandlers {
     static func addItems(_ call: Call, _ params: API.BoardsAddItemsParams) async throws
         -> API.BoardsAddItemsResult
     {
-        let (change, missing) = try await edit(call, params.id) { draft in
-            try put(
-                params.itemIds, on: &draft, params.layout, gap: params.gap ?? BoardLayout.gap,
-                at: params.at, frame: params.frameId)
+        let (laid, activity, missing) = try await onBoard(params.id) {
+            // Unlike `boards.arrange` it is never refused because the board keeps changing.
+            try await call.store.layOut(
+                params.id, command: call.command, context: call.context, patience: nil
+            ) { draft in
+                try place(
+                    params.itemIds, on: &draft, params.layout, gap: params.gap ?? BoardLayout.gap,
+                    at: params.at, frame: params.frameId)
+            }
         }
+        let change = try answer(call, laid, activity)
         return API.BoardsAddItemsResult(
             board: change.board, previousRev: change.previousRev, nodes: change.nodes,
             removedIds: change.removedIds, items: change.items, activityId: change.activityId,
@@ -173,12 +180,13 @@ enum BoardHandlers {
 
     // MARK: Places
 
-    /// Puts items on the board as one block, each once, in front of what is there. Returns those
-    /// that do not exist.
-    private static func put(
+    /// Items as one block on the board, each once, in front of what is there; with them the frame
+    /// they are in, when it has to grow, and what makes room for it. Then the items that do not
+    /// exist.
+    private static func place(
         _ wanted: [ItemID], on draft: inout BoardDraft, _ layout: API.BoardLayout?, gap: Double,
         at: API.BoardPoint?, frame id: NodeID?
-    ) throws -> [ItemID] {
+    ) throws -> (things: [API.BoardNode], result: [ItemID]) {
         var frame: API.BoardNode?
         if let id {
             guard let found = draft.thing(id) else {
@@ -196,7 +204,7 @@ enum BoardHandlers {
         let found = ids.compactMap { items[$0] }
         let missing = ids.filter { items[$0] == nil }
         guard draft.count + found.count <= API.Limits.boardNodesMax else { throw BoardOps.full() }
-        guard !found.isEmpty else { return missing }
+        guard !found.isEmpty else { return ([], missing) }
 
         let there = draft.boxes
         let placed = BoardLayout.placeNew(
@@ -208,19 +216,19 @@ enum BoardHandlers {
                 BoardLayout.bounds(there.filter { $0.frameId == id }.map(BoardLayout.Box.init))
             })
         try check(placed)
-        for (item, box) in zip(found, placed.boxes) {
-            draft.add(
-                API.BoardNode(
-                    id: draft.newID(), x: box.x, y: box.y, w: box.w, h: box.h,
-                    z: BoardOps.inFront(of: draft.top(in: id)), frameId: id,
-                    item: API.BoardNodeItem(itemId: item.id)))
+        var top = draft.top(in: id)
+        let new = zip(found, placed.boxes).map { item, box -> API.BoardNode in
+            let z = BoardOps.inFront(of: top)
+            top = z
+            return API.BoardNode(
+                id: draft.newID(), x: box.x, y: box.y, w: box.w, h: box.h, z: z, frameId: id,
+                item: API.BoardNodeItem(itemId: item.id))
         }
-        grow(frame, to: placed.frameHeight, on: &draft)
-        return missing
+        return (new + (try grow(frame, to: placed.frameHeight, gap, on: &draft)), missing)
     }
 
     /// The things as `boards.arrange` puts them: those laid out, the words that go with them, and
-    /// the frame, which may have to grow.
+    /// the frame, which may have to grow, with what makes room for it.
     private static func arrange(_ params: API.BoardsArrangeParams, _ draft: inout BoardDraft) throws
         -> [API.BoardNode]
     {
@@ -258,11 +266,12 @@ enum BoardHandlers {
         let frame = first.frameId.flatMap { draft.thing($0) }
         let laid = things + colors
         let around = around(laid, on: &draft)
+        let gap = params.gap ?? BoardLayout.gap
         var top = draft.top(in: first.frameId)
         let placed = BoardLayout.placeAgain(
             layout,
             things.map { BoardLayout.Thing($0, item: $0.item?.itemId.flatMap { items[$0] }) },
-            now: things.map(BoardLayout.Box.init), gap: params.gap ?? BoardLayout.gap,
+            now: things.map(BoardLayout.Box.init), gap: gap,
             frame: frame.map(BoardLayout.Box.init),
             stays: around.stays, colors: colors.map(BoardLayout.Box.init), beside: around.beside)
         try check(placed)
@@ -290,11 +299,7 @@ enum BoardHandlers {
             try BoardOps.checkFits([node.x, node.y])
             out.append(node)
         }
-        if var frame, let height = placed.frameHeight, height != frame.h {
-            frame.h = height
-            out.append(frame)
-        }
-        return out
+        return out + (try grow(frame, to: placed.frameHeight, gap, on: &draft))
     }
 
     /// What stands around things that are laid out, on the board itself or in the frame they are in.
@@ -373,12 +378,50 @@ enum BoardHandlers {
         try BoardOps.checkFits([placed.frameHeight ?? 0])
     }
 
+    /// A frame as high as what is laid out in it needs, and what makes room for it below: the
+    /// things as they are to be, of all but the frame no more than their box, order and frame.
     private static func grow(
-        _ frame: API.BoardNode?, to height: Double?, on draft: inout BoardDraft
-    ) {
-        guard var frame, let height, height != frame.h else { return }
+        _ frame: API.BoardNode?, to height: Double?, _ gap: Double, on draft: inout BoardDraft
+    ) throws -> [API.BoardNode] {
+        guard var frame, let height, height != frame.h else { return [] }
+        let all = draft.boxes.paintOrder()
+        let told = draft.arrowsAndFrames()
+        var held: [NodeID: [API.BoardNode]] = [:]
+        for node in all { if let id = node.frameId { held[id, default: []].append(node) } }
+        let others = all.filter { $0.frameId == nil && $0.id != frame.id }
+        let by = BoardLayout.room(
+            under: BoardLayout.Box(frame), grownTo: height,
+            others.map { node in
+                let box = BoardLayout.Box(node)
+                var standing = BoardLayout.Standing(boxes: [box])
+                if let title = told[node.id]?.frame?.title, !title.isEmpty {
+                    let room = BoardLayout.titleRoom
+                    standing.boxes.append(
+                        BoardLayout.Box(x: box.x, y: box.y - room, w: box.w, h: room))
+                }
+                for own in (held[node.id] ?? []).map(BoardLayout.Box.init) where !own.isIn(box) {
+                    standing.boxes.append(own)
+                }
+                if let start = told[node.id]?.arrow?.start {
+                    let isLeft = start == .topLeft || start == .bottomLeft
+                    let isTop = start == .topLeft || start == .topRight
+                    func corner(_ left: Bool, _ top: Bool) -> (x: Double, y: Double) {
+                        (left ? box.x : box.x + box.w, top ? box.y : box.y + box.h)
+                    }
+                    standing.ends = [corner(isLeft, isTop), corner(!isLeft, !isTop)]
+                }
+                return standing
+            }, gap: gap)
         frame.h = height
-        draft.put(frame)
+        var out = [frame]
+        for (node, far) in zip(others, by) where far > 0 {
+            for var one in [node] + (held[node.id] ?? []) {
+                one.y = BoardLayout.hundredth(one.y + far)
+                try BoardOps.checkFits([one.y])
+                out.append(one)
+            }
+        }
+        return out
     }
 }
 
@@ -394,6 +437,10 @@ extension BoardLayout.Name {
 
 extension BoardLayout.Box {
     init(_ node: API.BoardNode) { self.init(x: node.x, y: node.y, w: node.w, h: node.h) }
+
+    func isIn(_ b: Self) -> Bool {
+        x >= b.x && y >= b.y && x + w <= b.x + b.w && y + h <= b.y + b.h
+    }
 }
 
 extension API.BoardItem {
