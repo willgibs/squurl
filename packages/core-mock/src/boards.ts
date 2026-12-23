@@ -23,6 +23,7 @@ import {
   placeAgain,
   placeNew,
   readingOrder,
+  roomUnder,
   sizeOf,
 } from "@squurl/api/board-layout";
 import type { CommandName, ParamsOf, ResultOf } from "@squurl/api/commands";
@@ -378,10 +379,46 @@ const reached = ({ boxes, frameHeight }: Placed): LayoutBox[] => [
   { x: 0, y: 0, w: 0, h: frameHeight ?? 0 },
 ];
 
-function growFrame(tx: Tx, frameId: NodeID | undefined, height: number | undefined): void {
-  const frame = frameId && tx.get("board_node", frameId);
-  if (frame && height !== undefined) tx.put("board_node", frame.id, { ...frame, h: height });
+/** A frame as high as what is laid out in it needs, and what makes room for it below. */
+function growFrame(
+  all: readonly BoardNodeRow[],
+  frame: BoardNodeRow | undefined,
+  height: number | undefined,
+  gap: number,
+): BoardNodeRow[] {
+  if (!frame || height === undefined || height === frame.h) return [];
+  const others = all.filter((n) => !n.frameId && n.id !== frame.id);
+  const held = new Map(others.map((n) => [n.id, [] as BoardNodeRow[]]));
+  for (const n of all) if (n.frameId) held.get(n.frameId)?.push(n);
+  const by = roomUnder(
+    boxOf(frame),
+    height,
+    others.map((n) => {
+      const { x, y, w, h } = n;
+      const boxes = [boxOf(n)];
+      if (n.frame?.title) boxes.push({ x, y: y - BOARD_TITLE_ROOM, w, h: BOARD_TITLE_ROOM });
+      for (const own of held.get(n.id) ?? []) if (!isInside(own, n)) boxes.push(boxOf(own));
+      if (!n.arrow) return { boxes };
+      const isLeft = n.arrow.start === "top_left" || n.arrow.start === "bottom_left";
+      const isTop = n.arrow.start === "top_left" || n.arrow.start === "top_right";
+      const corner = (left: boolean, top: boolean) => ({
+        x: left ? x : x + w,
+        y: top ? y : y + h,
+      });
+      return { boxes, ends: [corner(isLeft, isTop), corner(!isLeft, !isTop)] };
+    }),
+    gap,
+  );
+  const moved = others.flatMap((n, i) => {
+    const far = by[i] as number;
+    const whole = far > 0 ? [n, ...(held.get(n.id) ?? [])] : [];
+    return whole.map((m) => ({ ...m, y: hundredth(m.y + far) }));
+  });
+  return [{ ...frame, h: height }, ...moved];
 }
+
+const isInside = (a: LayoutBox, b: LayoutBox): boolean =>
+  a.x >= b.x && a.y >= b.y && a.x + a.w <= b.x + b.w && a.y + a.h <= b.y + b.h;
 
 function full(count: number): void {
   if (count > BOARD_NODES_MAX) {
@@ -673,10 +710,11 @@ export const boardHandlers: {
     }
     const { found, missing } = split(lib, p.itemIds);
     full(nodes.length + found.length);
+    const gap = p.gap ?? BOARD_GAP_DEFAULT;
     const placed = placeNew(
       p.layout ?? "rows",
       found.map((i) => shapeOf(lib, i, undefined)),
-      p.gap ?? BOARD_GAP_DEFAULT,
+      gap,
       {
         at: p.at && { x: hundredth(p.at.x), y: hundredth(p.at.y) },
         bounds: boundsOf(nodes),
@@ -684,14 +722,15 @@ export const boardHandlers: {
         held: boundsOf(nodes.filter((n) => n.frameId && n.frameId === p.frameId)),
       },
     );
-    onBoard(reached(placed));
+    const room = found.length > 0 ? growFrame(nodes, frame, placed.frameHeight, gap) : [];
+    onBoard([...reached(placed), ...room]);
     const change = changed(
       ctx,
       p.id,
       (name) => sentence.addedToBoard(found.length, name),
       (tx) => {
         putItems(lib, tx, p.id, found, placed, p.frameId);
-        if (found.length > 0) growFrame(tx, p.frameId, placed.frameHeight);
+        for (const n of room) tx.put("board_node", n.id, n);
       },
     );
     return { ...change, missing };
@@ -733,11 +772,12 @@ export const boardHandlers: {
     const { stays, beside, over } = around(all, things);
     const frameId = rows[0]?.frameId;
     const frame = frameId && all.find((n) => n.id === frameId);
+    const gap = p.gap ?? BOARD_GAP_DEFAULT;
     const placed = placeAgain(
       p.layout,
       rows.map((n) => thingOf(lib, n)),
       rows.map(boxOf),
-      p.gap ?? BOARD_GAP_DEFAULT,
+      gap,
       frame ? boxOf(frame) : undefined,
       stays,
       colors.map(boxOf),
@@ -762,13 +802,13 @@ export const boardHandlers: {
       if (under) top = inFront(top);
       return { ...node, ...box, ...(under ? { z: top } : {}) };
     });
-    onBoard(reached({ ...placed, boxes: [...boxes, ...inFrontOf.map(boxOf)] }));
+    const room = rows.length > 0 ? growFrame(all, frame, placed.frameHeight, gap) : [];
+    onBoard(reached({ ...placed, boxes: [...boxes, ...inFrontOf, ...room] }));
     return changed(ctx, p.id, sentence.arrangedBoard, (tx) => {
       things.forEach((n, i) => {
         tx.put("board_node", n.id, { ...n, ...(boxes[i] as LayoutBox) });
       });
-      for (const n of inFrontOf) tx.put("board_node", n.id, n);
-      if (rows.length > 0) growFrame(tx, frameId, placed.frameHeight);
+      for (const n of [...inFrontOf, ...room]) tx.put("board_node", n.id, n);
     });
   },
 
