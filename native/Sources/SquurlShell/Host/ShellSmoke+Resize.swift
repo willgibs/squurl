@@ -1,6 +1,25 @@
 import AppKit
 
 extension ShellSmoke {
+    /// Boards and back, as a person comes to the grid: it is made anew then, and its own observer
+    /// of its size comes before the page's. The other order alone once hid a frame laid out late.
+    static let backFromBoards = #"""
+        const go = (mode) => window.squurlBridge._deliver(JSON.stringify(
+          [["shell.menuCommand", JSON.stringify({ command: `mode.${mode}` })]]));
+        const until = async (done) => {
+          for (const end = Date.now() + 5000; !done() && Date.now() < end;) {
+            await new Promise((r) => setTimeout(r, 20));
+          }
+          return done();
+        };
+        const grid = () => document.querySelector(".sq-shell-grid");
+        go("boards");
+        const left = await until(() => !grid());
+        go("library");
+        const back = await until(() => grid()?.querySelector(".sq-grid-card"));
+        return JSON.stringify({ back: left && !!back });
+        """#
+
     /// The grid area's width and the grid's columns at the end of each frame the area changes
     /// size in: an observer made after the page's own runs after theirs in the same frame, so it
     /// reads what that frame paints.
@@ -52,6 +71,8 @@ extension ShellSmoke {
         let before = window.frame
         defer { window.setFrame(before, display: true) }
         do {
+            let trip = try await evaluate(in: host, backFromBoards, [:])
+            guard trip["back"] as? Bool == true else { return (false, "no grid after Boards") }
             let start = try await evaluate(in: host, resizeProbe, [:])
             guard let cols = start["cols"] as? String, let width = start["w"] as? Double else {
                 return (false, "no grid to measure")

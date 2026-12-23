@@ -366,7 +366,11 @@ export class BoardView {
     this.#off = opts.engine.subscribe(this.#onChange);
     this.#resize = new ResizeObserver(([entry]) => {
       const { width: w, height: h } = entry?.contentRect ?? { width: 0, height: 0 };
-      this.#camera.resize({ w, h });
+      // Observers run after the frame's own work: waiting for the next would show the new size
+      // once with the board drawn for the old one.
+      if (!this.#camera.resize({ w, h })) return;
+      cancelAnimationFrame(this.#raf);
+      this.#frame(performance.now());
     });
     this.#resize.observe(root);
     const box = root.getBoundingClientRect();

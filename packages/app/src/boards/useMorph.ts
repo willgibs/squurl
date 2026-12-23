@@ -11,6 +11,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { onResize } from "../resize.ts";
 
 /** How long what goes is still seen. */
 const GONE_MS = 80;
@@ -41,11 +42,7 @@ export function useBarWidth(
   useLayoutEffect(() => {
     const el = room.current;
     if (!el) return;
-    const measure = () => setWide(el.clientWidth);
-    measure();
-    const watch = new ResizeObserver(measure);
-    watch.observe(el);
-    return () => watch.disconnect();
+    return onResize([el], () => setWide(el.clientWidth));
   }, [room]);
 
   const was = useRef(0);

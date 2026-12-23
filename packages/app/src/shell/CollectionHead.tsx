@@ -13,6 +13,7 @@ import {
 } from "react";
 import { CollectionPicture } from "../collections/CollectionPicture.tsx";
 import { displayName, fullName } from "../collections/names.ts";
+import { onResize } from "../resize.ts";
 import { useGridScroll } from "./headScroll.ts";
 import { itemsShown, plural } from "./messages.ts";
 import { collectionView } from "./views.ts";
@@ -47,11 +48,7 @@ export function CollectionHead(p: CollectionHeadProps): ReactElement {
   useLayoutEffect(() => {
     const el = head.current;
     if (!el) return;
-    const measure = () => onRoom(el.offsetTop + el.offsetHeight + HEAD_GAP);
-    measure();
-    const watch = new ResizeObserver(measure);
-    watch.observe(el);
-    return () => watch.disconnect();
+    return onResize([el], () => onRoom(el.offsetTop + el.offsetHeight + HEAD_GAP));
   }, [onRoom]);
 
   // The count last known stays while the grid asks again (each letter typed asks).

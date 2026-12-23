@@ -28,6 +28,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { onResize } from "../resize.ts";
 import { FocusCaption } from "./FocusCaption.tsx";
 import { FocusCorner, type InspectorSwitch } from "./FocusCorner.tsx";
 import {
@@ -348,10 +349,13 @@ export function FocusStage(props: FocusStageProps): ReactElement {
     };
   });
 
+  // By its layer, which is the whole window: the window's own `resize` can come a frame late.
   useEffect(() => {
-    const onResize = () => setWin(windowSize());
-    window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
+    const layer = surface.current?.closest(".sq-morph");
+    return onResize([layer], () => {
+      const now = windowSize();
+      setWin((was) => (was.w === now.w && was.h === now.h ? was : now));
+    });
   }, []);
 
   // ------------------------------------------------------------ a PDF's pages

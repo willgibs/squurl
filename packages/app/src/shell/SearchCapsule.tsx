@@ -58,6 +58,7 @@ import {
   useState,
 } from "react";
 import { usePart } from "../lazy.ts";
+import { onResize } from "../resize.ts";
 import { batchChipTip } from "./messages.ts";
 import { marked, usePickList } from "./PickList.tsx";
 import { smallPart } from "./parts.ts";
@@ -497,9 +498,7 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
   useEffect(() => {
     const cap = input.current?.closest<HTMLElement>(".sq-search");
     if (!cap) return;
-    const ro = new ResizeObserver(() => setSize(cap.clientWidth));
-    ro.observe(cap);
-    return () => ro.disconnect();
+    return onResize([cap], () => setSize(cap.clientWidth));
   }, []);
   // Measured after every render.
   useLayoutEffect(() => {

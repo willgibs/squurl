@@ -14,6 +14,7 @@ import {
 } from "react";
 import { fullName } from "../collections/names.ts";
 import { type GridHandle, MasonryGrid } from "../grid/index.ts";
+import { onResize } from "../resize.ts";
 import { SORT_LABEL } from "../sort/words.ts";
 import { CollectionHead, HEAD_ROOM } from "./CollectionHead.tsx";
 import { CollectionLineContent, type CollectionLineView } from "./CollectionMark.tsx";
@@ -123,11 +124,7 @@ export function useColumns(
   useLayoutEffect(() => {
     const el = area.current;
     if (!el) return;
-    const update = () => setColumns(columnsFor(el.clientWidth - PAD * 2, size, GAP));
-    update();
-    const ro = new ResizeObserver(update);
-    ro.observe(el);
-    return () => ro.disconnect();
+    return onResize([el], () => setColumns(columnsFor(el.clientWidth - PAD * 2, size, GAP)));
   }, [area, size, mode]);
   return columns;
 }

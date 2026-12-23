@@ -19,6 +19,7 @@ import {
 } from "react";
 import { cssColor, type LayoutRow, type Rect } from "../grid/index.ts";
 import type { SampleSession } from "../host.ts";
+import { onResize } from "../resize.ts";
 import { noteHeightOf, plainHeight } from "./cardWords.tsx";
 import { START_TEXT, START_TITLE, TRY_SAMPLES } from "./firstLaunch.ts";
 import { GAP, PAD } from "./gridRoom.ts";
@@ -160,11 +161,7 @@ function Band({
         height: el.clientHeight,
         grid: area.clientWidth - 2 * PAD,
       });
-    read();
-    const watch = new ResizeObserver(read);
-    watch.observe(el);
-    watch.observe(area);
-    return () => watch.disconnect();
+    return onResize([el, area], read);
   }, []);
 
   const { rows, items, mediaUrl } = pictures;

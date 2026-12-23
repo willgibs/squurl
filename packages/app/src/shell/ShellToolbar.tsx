@@ -32,6 +32,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { onResize } from "../resize.ts";
 import { AgentWords, useAtWork } from "./AgentAtWork.tsx";
 import type { AgentsAtWork } from "./AgentsPopover.tsx";
 import { AgentsPopoverContent } from "./AgentsPopover.tsx";
@@ -159,10 +160,8 @@ function useToolbarFold(
   useEffect(() => {
     const bar = probe.current?.closest(".sq-toolbar");
     if (!bar) return;
-    const watch = new ResizeObserver(measure);
-    for (const el of [bar, bar.firstElementChild, probe.current?.closest(".sq-toolbar-actions")])
-      if (el) watch.observe(el);
-    return () => watch.disconnect();
+    const actions = probe.current?.closest(".sq-toolbar-actions");
+    return onResize([bar, bar.firstElementChild, actions], measure);
   }, [measure]);
   return [probe, add, { search: fold.search, add: fold.add && words.current.has(label) }];
 }
@@ -439,10 +438,8 @@ function AgentsEnd({
   useEffect(() => {
     const bar = end.current?.closest(".sq-toolbar");
     if (!shown || !bar) return;
-    const watch = new ResizeObserver(measure);
-    for (const el of [bar, bar.firstElementChild, end.current?.lastElementChild, capsule.current])
-      if (el) watch.observe(el);
-    return () => watch.disconnect();
+    const last = end.current?.lastElementChild;
+    return onResize([bar, bar.firstElementChild, last, capsule.current], measure);
   }, [shown, measure]);
   const folded = shown && fit.folded;
   // The agents button is in the capsule, not standing beside it as the agent capsule.

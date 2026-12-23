@@ -17,6 +17,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { flushSync } from "react-dom";
+import { onResize } from "../resize.ts";
 import { GridController, type GridOptions } from "./controller.ts";
 import { pastViewport } from "./drop.ts";
 import { cardFace, type GridWords } from "./face.ts";
@@ -422,13 +423,16 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
     const layer = layerRef.current;
     if (!el || !layer) return;
     ctl.attach(el, layer);
-    ctl.batch(() => ctl.measure());
-    const ro = new ResizeObserver(() => ctl.measure());
-    ro.observe(el);
+    // With what sets the columns from the page's size (`onResize`): drawn apart, whichever came
+    // second would stop the glide the first had begun, or start it a frame late.
+    let unwatch = () => {};
+    ctl.batch(() => {
+      unwatch = onResize([el], () => ctl.measure());
+    });
     const onScroll = () => ctl.onScroll();
     el.addEventListener("scroll", onScroll, { passive: true });
     return () => {
-      ro.disconnect();
+      unwatch();
       el.removeEventListener("scroll", onScroll);
       ctl.detach();
     };

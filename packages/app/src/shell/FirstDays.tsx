@@ -4,6 +4,7 @@ import { Icon, IconButton } from "@squurl/ui";
 import { ChevronRight, FolderDown, Globe, ImageDown, type LucideIcon, X } from "lucide-react";
 import { type ReactElement, type RefObject, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { onResize } from "../resize.ts";
 import { PAD } from "./gridRoom.ts";
 
 export interface FirstDaysProps {
@@ -25,20 +26,18 @@ export function FirstDays(p: FirstDaysProps): ReactElement | null {
   const self = useRef<HTMLElement>(null);
   // A new grid (another order, a retry) has a new scroller, so this looks at each drawing.
   useLayoutEffect(() => {
-    const el = area.current?.querySelector<HTMLElement>(".sq-shell-grid") ?? null;
-    setScroller(el);
-    const spacer = el?.querySelector<HTMLElement>(":scope > .sq-grid-spacer");
-    const own = self.current;
-    if (!el || !spacer || !own) return;
-    const measure = () =>
-      setTop(
-        Math.max(spacer.offsetHeight - PAD + ABOVE, el.clientHeight - own.offsetHeight - BELOW),
-      );
-    measure();
-    const ro = new ResizeObserver(measure);
-    for (const box of [spacer, el, own]) ro.observe(box);
-    return () => ro.disconnect();
+    setScroller(area.current?.querySelector<HTMLElement>(".sq-shell-grid") ?? null);
   });
+  useLayoutEffect(() => {
+    const spacer = scroller?.querySelector<HTMLElement>(":scope > .sq-grid-spacer");
+    const own = self.current;
+    if (!scroller || !spacer || !own) return;
+    const measure = () => {
+      const foot = scroller.clientHeight - own.offsetHeight - BELOW;
+      setTop(Math.max(spacer.offsetHeight - PAD + ABOVE, foot));
+    };
+    return onResize([spacer, scroller, own], measure);
+  }, [scroller]);
   if (!scroller) return null;
   return createPortal(
     <section

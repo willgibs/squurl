@@ -16,6 +16,7 @@ import {
 import { pictureOnPage } from "../grid/layout.ts";
 import type { MorphHost } from "../grid/morph.ts";
 import { backFromLayer, TabRound } from "../grid/TabRound.tsx";
+import { onResize } from "../resize.ts";
 import { cardWordsOf, pageTile, pageWidthAt } from "../shell/cardWords.tsx";
 import { itemLabel } from "../shell/labels.ts";
 import type { MediaOf } from "../shell/media.ts";
@@ -137,10 +138,7 @@ function End(p: RediscoverPageProps & { end: RediscoverEnd }): ReactElement {
     if (!el) return;
     const measure = () =>
       setRoom({ w: el.clientWidth - 2 * SIDE, h: el.clientHeight - TOP - WORDS });
-    measure();
-    const watch = new ResizeObserver(measure);
-    watch.observe(el);
-    return () => watch.disconnect();
+    return onResize([el], measure);
   }, []);
 
   const pictures = end.items.map((item) => (p.isMissing(item.id) ? null : mediaOf(item, "card")));

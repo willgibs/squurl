@@ -5,6 +5,7 @@ import type { LikeEnd } from "@squurl/data";
 import { Button } from "@squurl/ui";
 import { type ReactElement, type RefObject, useLayoutEffect, useState } from "react";
 import { createPortal } from "react-dom";
+import { onResize } from "../resize.ts";
 
 /** The grid's bottom inset (the shell's PAD): the line's place is measured from the cards. */
 const GRID_PAD = 16;
@@ -22,16 +23,13 @@ export function LikeEndLine({
   const [top, setTop] = useState(0);
   // The grid's spacer is as tall as its cards and insets; the line goes under it.
   useLayoutEffect(() => {
-    const el = area.current?.querySelector<HTMLElement>(".sq-shell-grid") ?? null;
-    setScroller(el);
-    const spacer = el?.querySelector<HTMLElement>(":scope > .sq-grid-spacer");
-    if (!spacer) return;
-    const measure = () => setTop(spacer.offsetHeight - GRID_PAD + 32);
-    measure();
-    const ro = new ResizeObserver(measure);
-    ro.observe(spacer);
-    return () => ro.disconnect();
+    setScroller(area.current?.querySelector<HTMLElement>(".sq-shell-grid") ?? null);
   });
+  useLayoutEffect(() => {
+    const spacer = scroller?.querySelector<HTMLElement>(":scope > .sq-grid-spacer");
+    if (!spacer) return;
+    return onResize([spacer], () => setTop(spacer.offsetHeight - GRID_PAD + 32));
+  }, [scroller]);
   if (!scroller) return null;
   const more = end.more;
   return createPortal(
