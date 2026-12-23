@@ -43,7 +43,7 @@ import {
   licenseText,
   TRASH_KEPT_LINE,
 } from "./settingsWords.ts";
-import { deleteForeverTitle, emptyTrashText } from "./trashWords.ts";
+import { deleteForeverTitle, deletingText, emptyTrashText } from "./trashWords.ts";
 
 describe("itemsShown", () => {
   it("counts what a collection's page shows, and what a search found of it", () => {
@@ -166,6 +166,10 @@ describe("the Trash's words", () => {
     expect(emptyTrashText(0, 2)).toMatch(/^All 2 boards in the Trash will be /);
     expect(deletedForever(13, 1)).toBe("Deleted 13 items and 1 board forever");
     expect(deletedForever(0, 2)).toBe("Deleted 2 boards forever");
+    // While a long one is under way, the Trash's line counts down.
+    expect(deletingText(true, 17_600)).toBe("Emptying the Trash: 17,600 items left.");
+    expect(deletingText(false, 1)).toBe("Deleting forever: 1 item left.");
+    expect(deletingText(true)).toBe("Emptying the Trash.");
     // One that stopped before its end says what is left, where that is known.
     const left = "Not everything could be deleted: ";
     expect(notAllDeleted({ items: 53, boards: 0 })).toBe(`${left}53 items are still in the Trash`);

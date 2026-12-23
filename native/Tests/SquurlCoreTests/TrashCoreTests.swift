@@ -61,6 +61,41 @@ import Testing
         #expect(try await Self.told(h, app) == end)
     }
 
+    /// A long deletion says how far it is while it runs: the same event as at its end, by which the
+    /// count and the rows are read again.
+    @Test func aLongDeletionTellsWhatWentBeforeItsEnd() async throws {
+        let h = try Harness()
+        let app = try await h.session()
+        try await Self.fillTrash(h.core.store, stuck: false)
+        // Each part takes as long as a slow disk would need, until the first word of it is heard.
+        let heard = Doings()
+        h.core.store.onWrite { if heard.count == 0 { Thread.sleep(forTimeInterval: 0.05) } }
+        async let emptying = app.send("items.emptyTrash")
+        var told: [String: Any] = [:]
+        for await data in app.events {
+            told = try JSONSerialization.jsonObject(with: data) as? [String: Any] ?? [:]
+            if told["event"] as? String == "changes" { break }
+        }
+        let left = try await app.send("library.info").result["trashCount"] as? Int
+        heard.note()
+        let reply = try await emptying
+        #expect(try #require(left) > 0 && #require(left) < 3000)
+        #expect(reply.result["deleted"] as? Int == 3000)
+        #expect(told["activityId"] as? String == reply.result["activityId"] as? String)
+        #expect(told["entities"] as? [String] == ["item"])
+        await h.core.stop()
+    }
+
+    @Test func aShortDeletionTellsNothingBeforeItsEnd() {
+        let start = ContinuousClock.now
+        let turns = AsItGoes(from: start)
+        #expect(!turns.isDue(at: start))
+        #expect(!turns.isDue(at: start + .milliseconds(499)))
+        #expect(turns.isDue(at: start + .milliseconds(510)))
+        #expect(!turns.isDue(at: start + .milliseconds(1500)))
+        #expect(turns.isDue(at: start + .milliseconds(1510)))
+    }
+
     /// The thirty-day rules go in parts too, and nobody asked for them.
     @Test func theRulesTellWhatWentWhenTheyStop() async throws {
         let h = try Harness()
@@ -75,8 +110,8 @@ import Testing
         #expect(try await Self.told(h, app) == end)
     }
 
-    /// 3,000 notes trashed long ago, of which the newest cannot be deleted.
-    private static func fillTrash(_ store: LibraryStore) async throws {
+    /// 3,000 notes trashed long ago, of which the newest cannot be deleted when it is `stuck`.
+    private static func fillTrash(_ store: LibraryStore, stuck: Bool = true) async throws {
         try await store.pool.write { db in
             try db.execute(
                 sql: """
@@ -84,6 +119,10 @@ import Testing
                     INSERT INTO items (id, kind, title, width, height, added_at, updated_at,
                                        trashed_at, rev)
                     SELECT printf('itm_01K7%022d', i), 'note', 'n' || i, 1, 1, 0, 0, 1, 0 FROM n;
+                    """)
+            guard stuck else { return }
+            try db.execute(
+                sql: """
                     CREATE TRIGGER stuck BEFORE DELETE ON items WHEN OLD.title = 'n3000' BEGIN
                         SELECT RAISE(ABORT, 'stuck');
                     END

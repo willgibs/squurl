@@ -27,3 +27,12 @@ export function emptyTrashText(items: number, boards = 0): string {
 }
 
 export const CANNOT_UNDO = "This cannot be undone.";
+
+/**
+ * The Trash's line while a long deletion is under way: all of it (`all`) or a selection, and how
+ * many items are left to delete, unless that is not known.
+ */
+export function deletingText(all: boolean, left = 0): string {
+  const what = all ? "Emptying the Trash" : "Deleting forever";
+  return left > 0 ? `${what}: ${plural(left, "item")} left.` : `${what}.`;
+}

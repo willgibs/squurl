@@ -112,7 +112,37 @@ final class Announcer: Sendable {
     }
 }
 
+/// When a command that commits in parts tells what it has done so far, while it runs.
+final class AsItGoes: Sendable {
+    /// One that is done sooner tells it once, at its end, as every command does.
+    static let first = Duration.milliseconds(500)
+    /// Each time, whoever shows the library reads again what the change touches.
+    static let gap = Duration.seconds(1)
+
+    private let next: Mutex<ContinuousClock.Instant>
+
+    init(from start: ContinuousClock.Instant = .now) { next = Mutex(start + Self.first) }
+
+    /// Whether it is time, asked after each part.
+    func isDue(at now: ContinuousClock.Instant = .now) -> Bool {
+        next.withLock { next in
+            guard now >= next else { return false }
+            next = now + Self.gap
+            return true
+        }
+    }
+}
+
 extension Core {
+    /// For a command that commits in parts, to call after each: what is gone or changed by then
+    /// is announced when it is time (`AsItGoes`).
+    func tellAsItGoes() -> @Sendable () -> Void {
+        let turns = AsItGoes()
+        return { [announcer] in
+            if turns.isDue() { announcer.requestFinished(nil) }
+        }
+    }
+
     func broadcastChanges(_ activity: FeedActivity) {
         var entities: [API.ChangeEntity] = []
         for table in activity.tables.sorted() {

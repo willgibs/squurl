@@ -393,6 +393,97 @@ test("a deletion that stops halfway says what is left, and shows it", async ({ p
   await expect.poll(async () => (await grid(page)).rows).toEqual(before.rows.slice(10));
 });
 
+const line = (page: Page) => page.locator(".sq-shell-view-line");
+const release = async (page: Page) => {
+  await page.evaluate(() => window.__trashMock?.release());
+};
+/** Deletes so many of the Trash while Empty Trash is held, as the core does a large one in parts. */
+const part = (page: Page, count: number) =>
+  page.evaluate((n) => window.__trashMock?.part(n), count);
+
+test("a long emptying counts down in the Trash's line, wherever the person is meanwhile", async ({
+  page,
+}) => {
+  await open(page, "open");
+  await setHook(page, "hold", "items.emptyTrash");
+  const dialog = await askEmpty(page);
+  await dialog.getByRole("button", { name: "Empty Trash", exact: true }).click();
+  await expect(line(page)).toHaveText("Emptying the Trash: 13 items left.");
+  // It is under way: there is nothing more to ask for.
+  await expect(page.getByRole("button", { name: "Empty Trash…" })).toHaveCount(0);
+  await part(page, 5);
+  await expect(line(page)).toHaveText("Emptying the Trash: 8 items left.");
+  await expect.poll(async () => (await grid(page)).rows.length).toBe(8);
+
+  await page.locator(".sq-shell-rail a[href='#all']").click();
+  await expect(line(page)).toHaveCount(0);
+  await part(page, 3);
+  await expect(page.locator(".sq-toast")).toHaveCount(0);
+  await page.locator(".sq-shell-rail a[href='#trash']").click();
+  await expect(line(page)).toHaveText("Emptying the Trash: 5 items left.");
+
+  await release(page);
+  await expect(page.locator(".sq-toast", { hasText: "Deleted 13 items forever" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "The Trash is empty" })).toBeVisible();
+  await expect(line(page)).toHaveCount(0);
+});
+
+test("a long deletion of a selection says how much of it is left, and gives the line back", async ({
+  page,
+}) => {
+  await open(page, "selection");
+  await setHook(page, "hold", "items.deleteForever");
+  let dialog = await askDelete(page);
+  await dialog.getByRole("button", { name: "Delete Forever", exact: true }).click();
+  await expect(line(page)).toHaveText("Deleting forever: 3 items left.");
+  await release(page);
+  await expect(page.locator(".sq-toast", { hasText: "Deleted 3 items forever" })).toBeVisible();
+  await expect(line(page)).toContainText("deleted after 30 days");
+
+  // One that fails halfway does too, and says what is left as a short one does.
+  const { rows } = await grid(page);
+  expect(rows).toHaveLength(10);
+  await setHook(page, "hold", "items.emptyTrash");
+  dialog = await askEmpty(page);
+  await dialog.getByRole("button", { name: "Empty Trash", exact: true }).click();
+  await expect(line(page)).toHaveText("Emptying the Trash: 10 items left.");
+  await page.evaluate(
+    (ids) => {
+      const m = window.__trashMock;
+      const gone = ids as never;
+      if (m) m.fail = { command: "items.emptyTrash", message: "stopped", gone };
+    },
+    rows.slice(0, 6),
+  );
+  await release(page);
+  await expect(
+    page.locator(".sq-toast", {
+      hasText: "Not everything could be deleted: 4 items are still in the Trash.",
+    }),
+  ).toBeVisible();
+  await expect(line(page)).toContainText("deleted after 30 days");
+  await expect(page.getByRole("button", { name: "Empty Trash…" })).toBeVisible();
+});
+
+test("a deletion done within half a second shows nothing but its toast", async ({ page }) => {
+  await open(page, "open");
+  await askEmpty(page);
+  const early = await page.evaluate(async () => {
+    const seen = { at: 0 };
+    const look = () => {
+      if (!seen.at && document.querySelector(".sq-shell-deleting")) seen.at = performance.now();
+    };
+    new MutationObserver(look).observe(document.body, { childList: true, subtree: true });
+    const start = performance.now();
+    const buttons = document.querySelectorAll<HTMLButtonElement>("[role='dialog'] button");
+    [...buttons].find((b) => b.textContent === "Empty Trash")?.click();
+    while (!document.querySelector(".sq-toast")) await new Promise(requestAnimationFrame);
+    // A machine that took longer over it may show the line, but not before its time.
+    return seen.at > 0 && seen.at - start < 500;
+  });
+  expect(early).toBe(false);
+});
+
 test("a held Return on either question's action sends one command", async ({ page }) => {
   await open(page, "selection");
   await setHook(page, "hold", "items.deleteForever");

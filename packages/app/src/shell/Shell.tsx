@@ -481,6 +481,7 @@ export function Shell({
     grid,
     selection,
     toast,
+    announce,
     count: trashCount,
     boards: boardList.trashed,
     // The Trash's row in the rail, where the person is; the search field while the rail is hidden.
@@ -1010,6 +1011,7 @@ export function Shell({
         trashedBoards={
           boardsInTrash && BoardPart ? <BoardPart.TrashedBoards boards={boards} /> : null
         }
+        deleting={trash.deleting?.(snap?.info?.trashCount ?? 0)}
         onEmptyTrash={trash.askEmpty}
         onLoaded={onGridLoaded}
         onOpen={open}
