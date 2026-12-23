@@ -128,7 +128,11 @@ test("a mark is the same after a launch, whatever was put in since", async ({ pa
   // All of them older, as when the Inbox is sorted from the newest on.
   await add(5, 60, id);
   await expect(page.locator(".sq-shell-rail-list .sq-rail-row", { hasText: "Zinc" })).toBeVisible();
-  await page.evaluate(() => window.__boards?.again());
+  await page.evaluate(() => {
+    document.querySelector(".sq-shell")?.setAttribute("data-before", "");
+    window.__boards?.again();
+  });
+  await expect(page.locator(".sq-shell[data-before]")).toHaveCount(0);
   await mark(page, "Zinc").scrollIntoViewIfNeeded();
   await page.waitForFunction(() => !document.querySelector("[data-settling]"));
   expect(await src()).toBe(learned);

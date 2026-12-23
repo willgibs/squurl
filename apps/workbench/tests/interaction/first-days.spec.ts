@@ -12,7 +12,14 @@ const add = (page: Page, count: number) =>
     const inputs = Array.from({ length: n }, (_, i) => ({ kind: "note" as const, text: `${i}` }));
     await client.call("items.add", { inputs });
   }, count);
-const again = (page: Page) => page.evaluate(() => window.__firstDays?.again());
+/** The window closed and opened again: the one before has gone before anything is asked of it. */
+const again = async (page: Page) => {
+  await page.evaluate(() => {
+    document.querySelector(".sq-shell")?.setAttribute("data-before", "");
+    window.__firstDays?.again();
+  });
+  await expect(page.locator(".sq-shell[data-before]")).toHaveCount(0);
+};
 
 test("stand under the last card and at the window's foot, and lead to Settings", async ({
   page,

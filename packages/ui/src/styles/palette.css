@@ -132,9 +132,17 @@
     display: none;
   }
   .sq-palette-group {
+    display: flex;
+    justify-content: space-between;
     padding: 12px 12px 4px;
     font: var(--sq-type-label);
     color: var(--sq-text-secondary);
+  }
+  .sq-palette-clear {
+    padding: 0 2px;
+    font: var(--sq-type-caption);
+    font-weight: var(--sq-weight-medium, 500);
+    color: var(--sq-text-primary);
   }
 
   .sq-palette-option {
@@ -229,6 +237,13 @@
   .sq-palette-picture {
     width: 36px;
     height: 36px;
+    border-radius: 7px;
+  }
+
+  /* What was opened last: a picture as large as a command's tile. */
+  .sq-palette-option[data-compact] > .sq-picture-mark {
+    width: 28px;
+    height: 28px;
     border-radius: 7px;
   }
 

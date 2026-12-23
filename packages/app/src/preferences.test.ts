@@ -41,6 +41,7 @@ describe("the table", () => {
       "notes.imageTextSeen",
       "search.recent",
       "search.recentColors",
+      "palette.recent",
       "window.appearance",
       "inbox.sortLater",
       "inbox.arrivalsSeen",
@@ -49,6 +50,8 @@ describe("the table", () => {
     // The picture each collection stays with: what is no pair of ids is dropped.
     const marks = '[["col_1","itm_1"],["col_2"],["col_3",3],"col_4"]';
     expect(readPreference(PREFERENCES.collectionMarks, marks)).toEqual([["col_1", "itm_1"]]);
+    const opened = JSON.stringify(["brd_1", 2, ...Array.from({ length: 9 }, (_, i) => `itm_${i}`)]);
+    expect(readPreference(PREFERENCES.recentOpened, opened)).toHaveLength(8);
     // Where the person looked on a board: an entry that is no place is dropped, the others stay.
     const looked = '[["brd_1",10,-20,0.5],["brd_2",0,0,0],["brd_3",1,2],7]';
     expect(readPreference(PREFERENCES.boardsLookedAt, looked)).toEqual([["brd_1", 10, -20, 0.5]]);

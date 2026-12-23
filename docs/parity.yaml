@@ -341,8 +341,10 @@ features:
       - apps/workbench/tests/interaction/color-chip.spec.ts
   - id: search.palette
     area: search
-    does: "The palette (Command-K) finds items, collections, tags and commands."
+    does: "The palette (Command-K) finds items, collections, tags and commands. Before anything is typed it lists what was opened last, so Command-K and Return go back and forth between two places, then the commands of the page that shows."
     tests:
+      - packages/app/src/palette/recent.test.ts
+      - apps/workbench/tests/interaction/palette-recent.spec.ts
       - apps/workbench/tests/interaction/palette.spec.ts
       - packages/app/src/palette/registry.test.ts
       - packages/data/src/palette.test.ts

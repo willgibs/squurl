@@ -56,7 +56,9 @@ import { browserHost, connectHost, type FirstScreen, type HostServices } from ".
 import { usePart, usePreload } from "../lazy.ts";
 import { type MenuItemTurn, openInTitle, useMenuBar, viewChecks } from "../menuBar.ts";
 import { appearanceCommands, windowCommands } from "../palette/builtins.ts";
+import type { Place } from "../palette/here.ts";
 import { ShellPalette } from "../palette/index.tsx";
+import { useRecent } from "../palette/recent.ts";
 import { paletteCommands, usePaletteCommands } from "../palette/registry.ts";
 import { PREFERENCES, usePreference } from "../preferences.ts";
 import { useRediscover } from "../rediscover/useRediscover.ts";
@@ -575,6 +577,33 @@ export function Shell({
     },
     [leaveSort, leaveRediscover, show],
   );
+  // What is open for the palette's list: an item hidden or in the Trash is not noted, and neither is
+  // one that Sort or Rediscover brings along.
+  const shownItem = stage.item?.id === stage.id ? stage.item : null;
+  const recent = useRecent({
+    libraryId: snap?.info?.id,
+    keep: !samples.session,
+    now:
+      stage.id !== null
+        ? shownItem && !shownItem.hiddenAt && !shownItem.trashedAt && !sorting && !rediscover.on
+          ? shownItem.id
+          : null
+        : (at.board ?? (mode === "library" ? collectionOf(view) : null)),
+  });
+  const palettePlace: Place =
+    stage.id !== null
+      ? "item"
+      : at.board
+        ? "board"
+        : mode !== "library"
+          ? mode
+          : selection.count > 0
+            ? "selection"
+            : view === "inbox"
+              ? "inbox"
+              : collectionOf(view)
+                ? "collection"
+                : "library";
   const firstDays = useFirstDays({
     library: (!samples.session && snap?.info) || undefined,
     inAll:
@@ -1319,6 +1348,10 @@ export function Shell({
           openItem={openSave}
           openCollection={(c) => showView(collectionView(c.id))}
           openTag={(t) => showView(tagView(t.id))}
+          recent={recent}
+          boards={boardList.boards}
+          openBoard={(id) => go({ board: id })}
+          place={palettePlace}
           onFocusLost={focusGrid}
           search={paletteSearch}
           chipContext={searchConditions}
