@@ -9,8 +9,8 @@
 //   pnpm --filter @squurl/site build && pnpm --filter @squurl/extension build:e2e
 //   pnpm --filter @squurl/extension store-pictures
 //
-// Only the sample library's public-domain works appear (brand/PROVENANCE.md), on pages of our own
-// markup served at the site's own address; the saved picture's address is an example one.
+// Only the sample library's pictures appear, which are our own (brand/PROVENANCE.md), on pages of our
+// own markup served at the site's own address; the saved picture's address is an example one.
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

@@ -58,7 +58,7 @@ export const PICKS: Picks = {
   // Every picture of this set is meant for the product.
   leaveOut: [],
   order: list(`
-    space-04 prod-16 type-20 space-13 prod-18 ui-42 flora-03 pack-28 comp-25 illus-25
+    space-04 space-13 type-20 prod-16 prod-18 ui-42 flora-03 pack-28 comp-25 illus-25
     flora-01 brand-19 prod-06 space-14 ui-39 print-29 comp-21 prod-12 illus-20 line-22
     prod-08 space-12 line-24 ui-26 prod-17 line-25 space-11 ui-21 prod-02 brand-13
     print-34 glass-23 mat-23 space-09 line-23 prod-05 type-16 line-21 ui-38 brand-18
