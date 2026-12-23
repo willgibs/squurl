@@ -292,7 +292,7 @@ describe("LibraryStore", () => {
     await vi.waitFor(() => expect(store.getSnapshot().inboxCount).not.toBeNull());
 
     const changes: boolean[] = [];
-    store.onItemsChanged((c) => changes.push(c.own));
+    store.onItemsChanged((c) => changes.push(c.atOnce));
     const agent = connect(lib, "agent");
     await agent.call("collections.create", { name: "From an agent" });
     await vi.waitFor(() =>
@@ -313,7 +313,8 @@ describe("LibraryStore", () => {
     h.hold(true);
     await agent.call("tags.add", { name: "first", itemIds: ids });
     await vi.waitFor(() => expect(h.held.length).toBe(1));
-    await agent.call("tags.add", { name: "second", itemIds: ids });
+    // Another agent's change would wait for this read to end; the person's own does not.
+    await h.client.call("tags.add", { name: "second", itemIds: ids });
     await vi.waitFor(() => expect(h.held.length).toBe(2));
     // The newer load answers first, then the older one.
     h.held[1]?.release();
@@ -359,7 +360,7 @@ describe("LibraryStore", () => {
         itemIds: [a],
         truncated: false,
         entities: ["item_media", "item_color"],
-        own: false,
+        atOnce: false,
         media: true,
       },
     ]);
@@ -396,7 +397,9 @@ describe("LibraryStore", () => {
       itemIds: [a],
       truncated: false,
     });
-    expect(seen).toEqual([{ itemIds: [a], truncated: false, entities: ["item_text"], own: false }]);
+    expect(seen).toEqual([
+      { itemIds: [a], truncated: false, entities: ["item_text"], atOnce: false },
+    ]);
     // A search by text may now match the picture; other views keep their rows.
     expect(affectsQuery({ text: "kiln" }, seen[0]?.entities ?? [])).toBe(true);
     expect(affectsQuery({}, seen[0]?.entities ?? [])).toBe(false);
@@ -422,7 +425,7 @@ describe("LibraryStore", () => {
     });
     await client.call("tags.rename", { id: tag.id, name: "signage" });
     // The event names no item, so any record may hold the old name.
-    expect(seen).toEqual([{ itemIds: [], truncated: true, entities: ["tag"], own: true }]);
+    expect(seen).toEqual([{ itemIds: [], truncated: true, entities: ["tag"], atOnce: true }]);
     await vi.waitFor(() => expect(search.rows()).toEqual([]));
     // A view with no words in it keeps its rows.
     expect(all.affectedBy(["tag"])).toBe(false);
@@ -488,7 +491,7 @@ describe("LibraryStore", () => {
     await tick();
     expect(store.getSnapshot().collections.length).toBe(before + 1);
     expect(changes).toEqual([
-      expect.objectContaining({ truncated: true, itemIds: [], media: true, own: false }),
+      expect.objectContaining({ truncated: true, itemIds: [], media: true, atOnce: true }),
     ]);
     expect(store.mediaVersion(id)).toBeGreaterThan(was);
     store.dispose();

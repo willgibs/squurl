@@ -2,9 +2,10 @@ import type { CollectionID, Event, ItemFilter, ItemID, ItemSort } from "@squurl/
 import { type CoreClient, createCoreClient, inProcessTransport } from "@squurl/core-client";
 import { MockLibrary } from "@squurl/core-mock";
 import { describe, expect, it } from "vitest";
+import { CALM_MS } from "./calm.ts";
 import { LibraryStore, PICTURES_GAP_MS } from "./index.ts";
 import { ItemCount } from "./itemCount.ts";
-import { CALM_MS, ItemQuery, ROWS_WAIT_MS, rowsOf } from "./query.ts";
+import { ItemQuery, ROWS_WAIT_MS, rowsOf } from "./query.ts";
 
 /** Longer than the store waits to join events, and than the mock takes to answer. */
 const quiet = () => new Promise((r) => setTimeout(r, 30));

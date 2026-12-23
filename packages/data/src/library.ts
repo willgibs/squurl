@@ -13,6 +13,7 @@ import type {
   Tag,
 } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
+import { Calm } from "./calm.ts";
 import { CollectionPictures } from "./collectionPictures.ts";
 import { ImageTextStore } from "./imageText.ts";
 import {
@@ -41,8 +42,11 @@ export interface ItemChange {
   itemIds: readonly ItemID[];
   truncated: boolean;
   entities: readonly ChangeEntity[];
-  /** True when this window made the change. */
-  own: boolean;
+  /**
+   * Shown without waiting: this window made the change, or the core was out of reach and any may
+   * have been missed. What others do comes in runs, and is read again at its own pace (`Calm`).
+   */
+  atOnce: boolean;
   /**
    * Derived media (thumbnails, colour, pixel size) became available (`media.ready`): load these
    * items' images again, with `mediaVersion` in the address so an earlier miss is not reused.
@@ -111,12 +115,13 @@ export class LibraryStore {
   private readonly itemListeners = new Set<(change: ItemChange) => void>();
   private unsubscribe: (() => void) | null = null;
   private offReconnect: (() => void) | null = null;
-  private timer: ReturnType<typeof setTimeout> | undefined;
   private dirty = new Set<"info" | "collections" | "tags" | "inbox">();
   private disposed = false;
   private readonly countInbox: boolean;
   private readonly debounceMs: number;
   private readonly clock: Clock;
+  /** When the lists are read again. */
+  private readonly calm: Calm;
   /** Cancels the read of `library.info` that is due after `analysis.ready`, if one is. */
   private infoDue: (() => void) | null = null;
   private lastAnalysisInfo = Number.NEGATIVE_INFINITY;
@@ -152,6 +157,7 @@ export class LibraryStore {
     this.countInbox = options.countInbox ?? true;
     this.debounceMs = options.debounceMs ?? 50;
     this.clock = options.clock ?? systemClock;
+    this.calm = new Calm(this.clock, () => this.flush());
     this.imageTexts = new ImageTextStore(client);
     this.pictures = new CollectionPictures(client, (id) => this.mediaVersion(id), this.clock);
   }
@@ -225,7 +231,7 @@ export class LibraryStore {
       itemIds: [],
       truncated: true,
       entities: [...ITEM_ENTITIES],
-      own: false,
+      atOnce: true,
       media: true,
     };
     for (const l of this.itemListeners) l(change);
@@ -233,7 +239,6 @@ export class LibraryStore {
     for (const d of ["info", "tags"] as const) this.dirty.add(d);
     this.markCollections();
     if (this.countInbox) this.dirty.add("inbox");
-    clearTimeout(this.timer);
     this.flush();
   }
 
@@ -252,7 +257,7 @@ export class LibraryStore {
       itemIds: event.itemIds,
       truncated: event.truncated,
       entities: ["item_media", "item_color"],
-      own: false,
+      atOnce: false,
       media: true,
     };
     for (const l of this.itemListeners) l(change);
@@ -267,7 +272,7 @@ export class LibraryStore {
       itemIds: event.itemIds,
       truncated: event.truncated,
       entities: ["item_text"],
-      own: false,
+      atOnce: false,
     };
     for (const l of this.itemListeners) l(change);
     this.imageTexts.reread(event.truncated ? "all" : event.itemIds);
@@ -305,7 +310,7 @@ export class LibraryStore {
 
   private onChanges(event: ChangesEvent): void {
     const entities = event.entities;
-    const own = this.selfId !== null && event.clientId === this.selfId;
+    const atOnce = event.clientId === this.selfId;
     const items = entities.some((e) => ITEM_ENTITIES.has(e));
     // A renamed tag changes the tag's row alone, so its event names no items; yet the record of
     // every item that carries it holds the old name. A tag put on or taken off items, new or
@@ -316,7 +321,7 @@ export class LibraryStore {
         itemIds: event.itemIds,
         truncated: event.truncated || tagAlone,
         entities,
-        own,
+        atOnce,
       };
       for (const l of this.itemListeners) l(change);
     }
@@ -330,8 +335,7 @@ export class LibraryStore {
     // Trashing an item changes collection counts too.
     if (entities.includes("item")) this.markCollections();
     if (entities.includes("tag") || entities.includes("item_tag")) this.dirty.add("tags");
-    clearTimeout(this.timer);
-    this.timer = setTimeout(() => this.flush(), this.debounceMs);
+    if (this.dirty.size > 0) this.calm[atOnce ? "soon" : "ask"](this.debounceMs);
   }
 
   /** The list is read again soon, and the pictures with it: until then they may be old. */
@@ -341,6 +345,7 @@ export class LibraryStore {
   }
 
   private flush(): void {
+    const ended = this.calm.begin();
     const dirty = this.dirty;
     this.dirty = new Set();
     const jobs: Promise<void>[] = [];
@@ -349,7 +354,7 @@ export class LibraryStore {
     if (dirty.has("tags")) jobs.push(this.loadTags());
     if (dirty.has("inbox")) jobs.push(this.loadInbox());
     // A failed refresh keeps the last good lists; the next event tries again.
-    for (const j of jobs) j.catch(() => {});
+    void Promise.allSettled(jobs).then(ended);
   }
 
   private async loadInfo(): Promise<void> {
@@ -429,7 +434,7 @@ export class LibraryStore {
 
   dispose(): void {
     this.disposed = true;
-    clearTimeout(this.timer);
+    this.calm.stop();
     this.infoDue?.();
     this.infoDue = null;
     this.unsubscribe?.();
