@@ -587,9 +587,10 @@ extension LibraryStore {
             arguments += StatementArguments(sorted)
         }
         if let text = filter.text {
-            if let match = Self.ftsQuery(text) {
-                parts.append("rid IN (SELECT rowid FROM item_search WHERE item_search MATCH ?)")
-                arguments += [match]
+            if let phrases = Self.ftsPhrases(text) {
+                let found = Self.searchClause(phrases)
+                parts.append(found.sql)
+                arguments += found.arguments
             } else if !text.unicodeScalars.allSatisfy(\.properties.isWhitespace) {
                 // Only punctuation: nothing can contain it as a word. Matching everything
                 // instead would turn a search into no filter at all. White space is judged per
@@ -654,6 +655,15 @@ extension LibraryStore {
                     if Self.isAnalysable(row) { analysable.insert(record.id.rawValue) }
                 }
                 try Self.attachAnalysis(db, to: &byID, ids: chunk, analysable: analysable)
+                for row in try Row.fetchAll(
+                    db,
+                    sql: """
+                        SELECT item_id, pages FROM item_pages
+                        WHERE state = 'ready' AND item_id IN (\(marks))
+                        """, arguments: arguments)
+                {
+                    byID[row["item_id"]]?.pageCount = row["pages"]
+                }
                 for row in try Row.fetchAll(
                     db,
                     sql: """

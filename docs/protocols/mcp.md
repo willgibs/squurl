@@ -71,6 +71,7 @@ Annotations (2026-07-28 schema, `ToolAnnotations`; defaults readOnly false, dest
 | `library_colors` | `library.colors` | read | ✓ · · · | `{ colors: [{ color, items }] }`; at most 12, ordered by how much of the library's pictures each fills |
 | `search_items` | `items.query`, then `items.get` for the page | read | ✓ · · · | `{ total, items: ItemSummary[], cursor }`; `limit` ≤ 100 (default 30) |
 | `get_items` | `items.get`, then `items.imageText` (20 ids a call) when `withImageText` is true | read | ✓ · · · | `{ items: Item[], missing }`; ≤ 100 ids; with `withImageText`, an item whose picture holds text also has `imageText` and `imageTextTruncated` |
+| `read_pdf` | `items.pages`, then `items.pageText` | read | ✓ · · · | `{ state, count, pages: [{page, text, truncated}], withoutWords, pending, beyond, missing }`; ≤ 20 pages, by default the first 20 |
 | `view_image` | `items.media`, then a local file read, then `items.get` for the names | read | ✓ · · · | `{ images: [{id, name?, variant, width, height, mime}], missing, pending, unavailable: [{id, reason}] }`, plus `image` content blocks |
 | `find_similar` | `items.similar`, then `items.get` for the rows | read | ✓ · · · | `{ items: ItemSummary[], state }`, each with its `distance`, nearest first; `limit` ≤ 100 (default 24) |
 | `list_collections` | `collections.list` | read | ✓ · · · | `{ collections }` |

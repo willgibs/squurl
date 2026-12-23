@@ -25,6 +25,14 @@ public struct IngestConfiguration: Sendable {
     public var headerProbeLimit: Duration
     /// Non-nil pauses all work. The default watches thermal state and Low Power Mode.
     public var pauseReason: @Sendable () -> IngestPauseReason?
+    /// PDFs that were in the library before their pages were read are read only while this is so
+    /// (the app says no while a person is working in it), the first `backlogStart` after the
+    /// library was opened and each `backlogPause` after the one before. While it is not, it is
+    /// asked again after `backlogPoll`.
+    public var isQuiet: @Sendable () -> Bool = { true }
+    public var backlogStart: Duration = .seconds(60)
+    public var backlogPause: Duration = .seconds(2)
+    public var backlogPoll: Duration = .seconds(15)
 
     public init(
         concurrency: Int = max(2, min(4, ProcessInfo.processInfo.activeProcessorCount / 2)),
@@ -87,7 +95,8 @@ public actor IngestWorker {
     public init(store: LibraryStore, configuration: IngestConfiguration = IngestConfiguration()) {
         self.store = store
         self.configuration = configuration
-        self.pipeline = IngestPipeline(store: store, limit: configuration.decodeLimit)
+        self.pipeline = IngestPipeline(
+            store: store, limit: configuration.decodeLimit, isQuiet: configuration.isQuiet)
         self.conditions = MachineWatch(gate)
         store.onWrite { [written] in written.wake() }
     }
@@ -132,6 +141,19 @@ public actor IngestWorker {
     /// Queues ingest for items already in the library (the first step of the chain).
     public func enqueue(_ ids: [ItemID]) async throws {
         try await store.enqueue(ids.map { IngestPipeline.spec(.probe, $0) })
+        gate.wake()
+        progress.wake()
+    }
+
+    /// Opens a PDF whose pages someone asked for, before anything else that waits: one saved before
+    /// pages were read, or one that was set aside and is tried again.
+    public func readPDF(_ id: ItemID) async throws {
+        // One without its first picture is taken from the start.
+        let failed = try await store.ingestTarget(id)?.state == .failed
+        let step: IngestPipeline.Step = failed ? .probe : .pages
+        var spec = IngestPipeline.spec(step, id, payload: .init(force: step == .probe))
+        spec.priority = 40
+        try await store.enqueue([spec], replacingQueued: true)
         gate.wake()
         progress.wake()
     }
@@ -227,6 +249,7 @@ public actor IngestWorker {
             tasks.append(Task(priority: .utility) { [self] in await workLoop() })
         }
         tasks.append(Task(priority: .utility) { [self] in await reconcileLoop(after: seen) })
+        tasks.append(Task(priority: .utility) { [self] in await backlogLoop() })
     }
 
     /// Stops taking work and waits for the jobs in flight to finish. Whatever is still queued
@@ -302,6 +325,36 @@ public actor IngestWorker {
         }
     }
 
+    /// Takes up, one at a time, the PDFs nothing is known of: those an earlier version saved, and
+    /// one a deletion's undo brought back. Only when nothing else is to be done and it is quiet;
+    /// with none left it sleeps until the library is written to.
+    private func backlogLoop() async {
+        try? await Task.sleep(for: configuration.backlogStart)
+        while !Task.isCancelled {
+            let seen = written.count
+            guard let id = try? await store.nextUnreadPDF() else {
+                await written.wait(after: seen)
+                try? await Task.sleep(for: configuration.reconcileInterval)
+                continue
+            }
+            let busy = (try? await store.hasJobsLeft(prefix: SquurlIngest.jobPrefix)) != false
+            guard configuration.pauseReason() == nil, configuration.isQuiet(), !busy else {
+                try? await Task.sleep(for: configuration.backlogPoll)
+                continue
+            }
+            let spec = IngestPipeline.spec(.pages, id, payload: .init(calm: true))
+            try? await store.enqueue([spec])
+            gate.wake()
+            // Until its words are read, or put off because the person came back.
+            while !Task.isCancelled,
+                (try? await store.hasJobsLeft(prefix: SquurlIngest.jobPrefix)) != false
+            {
+                await progress.wait(after: progress.count, atMost: .seconds(1))
+            }
+            try? await Task.sleep(for: configuration.backlogPause)
+        }
+    }
+
     /// Queues the first step for items that have a file but no live job.
     private func reconcile() async throws {
         while true {
@@ -361,6 +414,14 @@ public actor IngestWorker {
         // Without a first thumbnail the item is a plain tile; a failed large size is not worth
         // flagging, the 256 is enough to show it. Marked before the job is parked, so anything
         // waiting for the queue to drain sees the final state.
+        if job.kind == IngestPipeline.Step.pages.rawValue {
+            // The pages can still be looked at; only their words end here.
+            try? await store.endPageTexts(id)
+            try? await store.failJob(job.id, error: message)
+            hub.send(.pages(id))
+            await announceIdleIfDrained()
+            return
+        }
         if job.kind != IngestPipeline.Step.large.rawValue {
             try? await store.setIngestState(id, .failed)
         }

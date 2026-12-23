@@ -153,6 +153,8 @@ public struct ItemRecord: Hashable, Sendable, Identifiable {
     public var placeholder: UInt32? = nil
     /// Where reading its picture stands; nil for an item that is never analysed.
     public var analysis: AnalysisSummary? = nil
+    /// How many pages a PDF that opens has.
+    public var pageCount: Int? = nil
     /// How much text a note holds (`NoteShape`); nil for every other kind.
     public var textAmount: Int? = nil
 }

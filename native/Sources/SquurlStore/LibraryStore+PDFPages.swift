@@ -1,0 +1,348 @@
+import Foundation
+import GRDB
+import SquurlModels
+
+/// A PDF's page size, for this page and those after it until the next entry's.
+public struct PageSizeRun: Sendable, Hashable {
+    public var page: Int
+    /// Points, as the page is looked at: cropped, and turned if it is turned.
+    public var width: Double
+    public var height: Double
+
+    public init(page: Int, width: Double, height: Double) {
+        self.page = page
+        self.width = width
+        self.height = height
+    }
+}
+
+/// The words of one page, at most `LibraryStore.pageTextMax` code points.
+public struct PageWords: Sendable, Hashable {
+    public var text: String
+    public var truncated: Bool
+
+    public init(text: String, truncated: Bool) {
+        self.text = text
+        self.truncated = truncated
+    }
+}
+
+public struct PDFPages: Sendable, Hashable {
+    public enum State: String, Sendable {
+        case ready, locked, unreadable
+        /// The process ended while this PDF was open: it is not opened again by itself.
+        case aside
+        /// A person asked for one set aside: it is opened once more.
+        case again
+    }
+
+    public var state: State
+    public var count: Int
+    public var sizes: [PageSizeRun]
+    /// The words of pages 1 to this one are kept.
+    public var textPages: Int
+    public var textLength: Int
+    public var textDone: Bool
+    /// How often the process ended while it was open.
+    public var deaths: Int
+
+    /// Whether anything may open the file now.
+    public var mayOpen: Bool { state != .aside }
+    /// Whether a person asking for it has it opened once more.
+    public var mayTryAgain: Bool { state == .aside && deaths < 2 }
+}
+
+/// What opening a PDF said of it.
+public enum PDFFacts: Sendable, Hashable {
+    case ready(count: Int, sizes: [PageSizeRun])
+    case locked
+    case unreadable
+}
+
+extension LibraryStore {
+    /// The contract's PDF_PAGES_MAX, PDF_TEXT_MAX and PAGE_TEXT_MAX.
+    public static let pdfPagesMax = 10_000
+    public static let pdfTextMax = 1_000_000
+    public static let pageTextMax = 20_000
+
+    private static let pdf = "mime = 'application/pdf' AND original_path IS NOT NULL"
+
+    // MARK: Reading
+
+    /// What is known of an item's pages. The outer nil: there is no such item. The inner: nothing yet.
+    public func pdfPages(_ id: ItemID) async throws -> (isPDF: Bool, pages: PDFPages?)? {
+        try await pool.read { db in
+            guard
+                let row = try Row.fetchOne(
+                    db,
+                    sql: """
+                        SELECT i.mime, i.original_path, p.* FROM items i
+                        LEFT JOIN item_pages p ON p.item_id = i.id WHERE i.id = ?
+                        """, arguments: [id.rawValue])
+            else { return nil }
+            let path: String? = row["original_path"]
+            return (row["mime"] == "application/pdf" && path != nil, Self.pages(row))
+        }
+    }
+
+    private static func pages(_ row: Row) -> PDFPages? {
+        guard let state = (row["state"] as String?).flatMap(PDFPages.State.init) else { return nil }
+        return PDFPages(
+            state: state, count: row["pages"], sizes: runs(row["sizes"]),
+            textPages: row["text_pages"], textLength: row["text_length"],
+            textDone: row["text_done"], deaths: row["deaths"])
+    }
+
+    /// The words of these pages; a page without words has an empty text, one not kept is absent.
+    public func pageTexts(_ id: ItemID, pages: [Int]) async throws -> [Int: PageWords] {
+        try await pool.read { db in
+            var found: [Int: PageWords] = [:]
+            for row in try Row.fetchAll(
+                db,
+                sql: """
+                    SELECT page, text, truncated FROM page_text
+                    WHERE item_id = ? AND page IN (SELECT value FROM json_each(?))
+                    """, arguments: [id.rawValue, String(describing: pages)])
+            {
+                found[row["page"]] = PageWords(text: row["text"], truncated: row["truncated"])
+            }
+            return found
+        }
+    }
+
+    /// A PDF nothing is known of yet and no job waits for: one saved before pages were read, or
+    /// one that came back from being deleted. The newest first; the Trash is left alone.
+    public func nextUnreadPDF() async throws -> ItemID? {
+        try await pool.read { db in
+            try String.fetchOne(
+                db,
+                sql: """
+                    SELECT id FROM items
+                    WHERE \(Self.pdf) AND trashed_at IS NULL AND ingest_state <> 'pending'
+                      AND NOT EXISTS (SELECT 1 FROM item_pages p WHERE p.item_id = items.id)
+                      AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.item_id = items.id
+                                      AND j.kind LIKE 'ingest.%')
+                    ORDER BY rid DESC LIMIT 1
+                    """)
+        }.map(ItemID.init(unchecked:))
+    }
+
+    // MARK: Writing (system writes: derived from the stored file, no part of history or the feed)
+
+    /// What opening the file at `path` said. The words of an earlier reading go with it. How often
+    /// the process ended while it was open stays, so a PDF that opens but cannot be drawn is not
+    /// tried for ever. False when the item names another file by now.
+    @discardableResult
+    public func recordPDF(_ id: ItemID, _ facts: PDFFacts, of path: String?) async throws -> Bool {
+        let state: PDFPages.State
+        var count = 0
+        var sizes: [PageSizeRun] = []
+        switch facts {
+        case .ready(let pages, let runs): (state, count, sizes) = (.ready, pages, runs)
+        case .locked: state = .locked
+        case .unreadable: state = .unreadable
+        }
+        let (pages, list) = (count, Self.list(sizes))
+        return try await systemWrite { db in
+            guard try Self.names(db, id, path) else { return false }
+            try db.execute(
+                sql: "DELETE FROM page_text WHERE item_id = ?", arguments: [id.rawValue])
+            try db.execute(
+                sql: """
+                    INSERT INTO item_pages (item_id, state, pages, sizes, text_done)
+                    VALUES (?1, ?2, ?3, ?4, ?5)
+                    ON CONFLICT (item_id) DO UPDATE SET state = ?2, pages = ?3, sizes = ?4,
+                        text_pages = 0, text_length = 0, text_done = ?5
+                    """,
+                arguments: [id.rawValue, state.rawValue, pages, list, state != .ready])
+            return true
+        }
+    }
+
+    /// Adds the words of the pages from `first` on, for as long as whole pages fit in what is kept
+    /// of one PDF. False when there is no more to read, or the item is another by now.
+    public func recordPageTexts(
+        _ id: ItemID, from first: Int, _ words: [PageWords], of path: String?
+    )
+        async throws -> Bool
+    {
+        try await systemWrite { db in
+            guard try Self.names(db, id, path),
+                let row = try Row.fetchOne(
+                    db, sql: "SELECT * FROM item_pages WHERE item_id = ?", arguments: [id.rawValue]),
+                var pages = Self.pages(row), pages.state == .ready, !pages.textDone,
+                pages.textPages == first - 1
+            else { return false }
+            let insert = try db.cachedStatement(
+                sql: """
+                    INSERT INTO page_text (rid, item_id, page, truncated, text)
+                    SELECT rid * \(Schema.pagesApart) + ?2, id, ?2, ?3, ?4 FROM items WHERE id = ?1
+                    """)
+            for page in words where pages.textPages < pages.count {
+                let length = page.text.unicodeScalars.count
+                guard pages.textLength + length <= Self.pdfTextMax else {
+                    pages.textDone = true
+                    break
+                }
+                pages.textPages += 1
+                pages.textLength += length
+                // A page without words has no row: `text_pages` says that it was read.
+                guard length > 0 else { continue }
+                try insert.execute(
+                    arguments: [id.rawValue, pages.textPages, page.truncated, page.text])
+            }
+            if words.isEmpty || pages.textPages == pages.count { pages.textDone = true }
+            try db.execute(
+                sql: """
+                    UPDATE item_pages SET text_pages = ?, text_length = ?, text_done = ?
+                    WHERE item_id = ?
+                    """,
+                arguments: [pages.textPages, pages.textLength, pages.textDone, id.rawValue])
+            return !pages.textDone
+        }
+    }
+
+    /// Gives up on the words that are left (a page that cannot be read in time).
+    public func endPageTexts(_ id: ItemID) async throws {
+        try await systemWrite { db in
+            try db.execute(
+                sql: "UPDATE item_pages SET text_done = 1 WHERE item_id = ?",
+                arguments: [id.rawValue])
+        }
+    }
+
+    /// A person asked for a PDF that was set aside. One whose pages were counted already is ready
+    /// again as it was; any other is to be opened anew. Nil when it may not be tried again.
+    public func tryPDFAgain(_ id: ItemID) async throws -> PDFPages? {
+        try await systemWrite { db in
+            guard
+                let row = try Row.fetchOne(
+                    db, sql: "SELECT * FROM item_pages WHERE item_id = ?", arguments: [id.rawValue]),
+                var pages = Self.pages(row), pages.mayTryAgain
+            else { return nil }
+            pages.state = pages.count > 0 ? .ready : .again
+            try db.execute(
+                sql: "UPDATE item_pages SET state = ? WHERE item_id = ?",
+                arguments: [pages.state.rawValue, id.rawValue])
+            return pages
+        }
+    }
+
+    /// The PDFs that were open when the last process ended are set aside, and no job of theirs is
+    /// left to open them. Run as the library opens, before anything else can touch a PDF; the
+    /// notes go only once this is written.
+    static func setAsideLeftOpen(_ db: Database, _ left: [ItemID]) throws {
+        for id in left {
+            let item = StatementArguments([id.rawValue])
+            try db.execute(
+                sql: """
+                    INSERT INTO item_pages (item_id, state, text_done, deaths)
+                    SELECT id, 'aside', 0, 1 FROM items WHERE id = ?
+                    ON CONFLICT (item_id) DO UPDATE SET state = 'aside', deaths = deaths + 1
+                    """, arguments: item)
+            try db.execute(
+                sql: "DELETE FROM jobs WHERE item_id = ? AND kind LIKE 'ingest.%'", arguments: item)
+            // Still without its first picture: a plain card, as for a file that cannot be read.
+            try db.execute(
+                sql: """
+                    UPDATE items SET ingest_state = 'failed'
+                    WHERE id = ? AND ingest_state = 'pending'
+                    """, arguments: item)
+        }
+    }
+
+    private static func names(_ db: Database, _ id: ItemID, _ path: String?) throws -> Bool {
+        try Bool.fetchOne(
+            db, sql: "SELECT EXISTS (SELECT 1 FROM items WHERE id = ? AND original_path = ?)",
+            arguments: [id.rawValue, path]) ?? false
+    }
+
+    // MARK: Searching
+
+    /// The rows of `items` that hold every phrase: each in the item's own texts or on some page of
+    /// its PDF. The first half alone answers for a library without a PDF's words; the second starts
+    /// from the pages any phrase is on.
+    static func searchClause(_ phrases: [String]) -> (sql: String, arguments: StatementArguments) {
+        let own = "SELECT rowid FROM item_search WHERE item_search MATCH ?"
+        let paged =
+            "SELECT rowid / \(Schema.pagesApart) FROM page_search WHERE page_search MATCH ?"
+        var arguments: StatementArguments = [
+            phrases.joined(separator: " "), phrases.joined(separator: " OR "),
+        ]
+        var each = ""
+        if phrases.count > 1 {
+            for phrase in phrases {
+                each += " AND (i.rid IN (\(own)) OR i.rid IN (\(paged)))"
+                arguments += [phrase, phrase]
+            }
+        }
+        return (
+            "rid IN (\(own) UNION SELECT i.rid FROM items i WHERE i.rid IN (\(paged))\(each))",
+            arguments
+        )
+    }
+
+    /// The page of each PDF a search opens: the first with every phrase, else the first with any.
+    static func matchedPages(_ db: Database, _ phrases: [String], ids: [String]) throws
+        -> [String: PageMatch]
+    {
+        var left: [Int64: String] = [:]
+        for row in try Row.fetchAll(
+            db,
+            sql: """
+                SELECT i.rid, i.id FROM items i JOIN item_pages p ON p.item_id = i.id
+                WHERE p.text_length > 0 AND i.id IN (SELECT value FROM json_each(?))
+                """, arguments: [try jsonList(ids)])
+        {
+            left[row["rid"]] = row["id"]
+        }
+        guard !left.isEmpty else { return [:] }
+        var found: [String: PageMatch] = [:]
+        let any = phrases.joined(separator: " OR ")
+        for query in phrases.count > 1 ? [phrases.joined(separator: " "), any] : [any] {
+            // The first page of each item: its rows stand together, in the order of its pages.
+            let firsts = try Row.fetchAll(
+                db,
+                sql: """
+                    SELECT rowid / \(Schema.pagesApart) AS item, MIN(rowid) AS rid
+                    FROM page_search WHERE page_search MATCH ? GROUP BY item
+                    """, arguments: [query])
+            for row in firsts {
+                guard let id = left.removeValue(forKey: row["item"]) else { continue }
+                let rid: Int64 = row["rid"]
+                let marked = try Row.fetchOne(
+                    db,
+                    sql: """
+                        SELECT highlight(page_search, 0, char(1), char(2)) AS marked, text
+                        FROM page_search WHERE page_search MATCH ? AND rowid = ?
+                        """, arguments: [any, rid])
+                guard let marked,
+                    let snippet = snippet(marked: marked["marked"], text: marked["text"])
+                else { continue }
+                found[id] = PageMatch(page: Int(rid % Int64(Schema.pagesApart)), snippet: snippet)
+            }
+        }
+        return found
+    }
+
+    // MARK: Sizes, kept as [[page, width, height], ...]
+
+    static func list(_ runs: [PageSizeRun]) -> String {
+        let rows = runs.map { "[\($0.page),\($0.width),\($0.height)]" }
+        return "[" + rows.joined(separator: ",") + "]"
+    }
+
+    private static func runs(_ list: String?) -> [PageSizeRun] {
+        let rows = list.flatMap { try? JSONDecoder().decode([[Double]].self, from: Data($0.utf8)) }
+        return (rows ?? []).compactMap { row in
+            guard row.count == 3 else { return nil }
+            return PageSizeRun(page: Int(row[0]), width: row[1], height: row[2])
+        }
+    }
+}
+
+/// The page a search opens a PDF at.
+public struct PageMatch: Sendable, Hashable {
+    public var page: Int
+    public var snippet: String
+}

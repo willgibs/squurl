@@ -45,7 +45,9 @@ public final class LibraryHost: Sendable {
             throw creating ? LibraryNotCreated(underlying: error) : error
         }
         let analysis = reading?.configuration ?? AnalysisConfiguration()
-        let core = Core(store: store, analysis: analysis) { message in
+        var ingest = IngestConfiguration()
+        ingest.isQuiet = { !PersonAtWork.shared.isAtWork }
+        let core = Core(store: store, ingest: ingest, analysis: analysis) { message in
             Self.log.error("core: \(message, privacy: .public)")
         }
         do { try await core.start() } catch {
@@ -100,7 +102,8 @@ public final class LibraryHost: Sendable {
 
     /// Media files by item id and variant, never by a path.
     public var mediaResolver: any MediaResolver {
-        LibraryMediaResolver(locator: MediaLocator(store: store), library: store.package.root)
+        LibraryMediaResolver(
+            locator: MediaLocator(store: store), library: store.package.root, pages: core.pages)
     }
 
     /// Waits until ingest has nothing queued or running. For the smoke check and tests.
@@ -142,6 +145,11 @@ public struct OpeningLibraryMediaResolver: MediaResolver {
         return await host.mediaResolver.resolve(ref)
     }
 
+    public func page(_ ref: MediaRef) async -> Data? {
+        guard let host = try? await library.value else { return nil }
+        return await host.mediaResolver.page(ref)
+    }
+
     /// The open library's package; when the open failed, the place it was tried, if something
     /// is there.
     public func libraryFolder() async -> URL? {
@@ -159,10 +167,12 @@ public struct OpeningLibraryMediaResolver: MediaResolver {
 public struct LibraryMediaResolver: MediaResolver {
     let locator: MediaLocator
     let library: URL?
+    let pages: PageArtist?
 
-    public init(locator: MediaLocator, library: URL? = nil) {
+    public init(locator: MediaLocator, library: URL? = nil, pages: PageArtist? = nil) {
         self.locator = locator
         self.library = library
+        self.pages = pages
     }
 
     public func libraryFolder() async -> URL? { library }
@@ -170,6 +180,11 @@ public struct LibraryMediaResolver: MediaResolver {
     public func resolve(_ ref: MediaRef) async -> URL? {
         guard ref.isValid else { return nil }
         return await locator.locate(item: ref.id, variant: ref.variant)
+    }
+
+    public func page(_ ref: MediaRef) async -> Data? {
+        guard ref.isValid, let ask = PageAsk(item: ref.id, variant: ref.variant) else { return nil }
+        return await pages?.picture(ask)
     }
 }
 

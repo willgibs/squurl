@@ -438,7 +438,8 @@ import UniformTypeIdentifiers
         async let a: Void = h.worker.start()
         async let b: Void = h.worker.start()
         _ = try await (a, b)
-        #expect(await h.worker.taskCount == 3)
+        // Two workers, the look for items left without a job, and the one for older PDFs.
+        #expect(await h.worker.taskCount == 4)
     }
 
     @Test func stopReturnsPromptlyEvenWhilePaused() async throws {

@@ -8,6 +8,8 @@ public struct TextMatch: Sendable, Hashable {
     public var fields: [API.MatchField] = []
     /// Where a word first matched in the picture's text; only when `fields` holds `imageText`.
     public var imageTextSnippet: String?
+    /// The page of a PDF to open; only when `fields` holds `pageText`.
+    public var page: PageMatch?
 }
 
 extension LibraryStore {
@@ -21,7 +23,8 @@ extension LibraryStore {
     public func textMatches(_ text: String, ids: [ItemID]) async throws -> [ItemID: TextMatch] {
         let raw = Array(Set(ids.map(\.rawValue)))
         guard !raw.isEmpty else { return [:] }
-        let query = Self.ftsPhrases(text)?.joined(separator: " OR ")
+        let phrases = Self.ftsPhrases(text)
+        let query = phrases?.joined(separator: " OR ")
         let fields = API.MatchField.allCases
         // The texts read here, in the order of `fields` (a field with no column never matches).
         // Rows are keyed by `perItem`.
@@ -47,7 +50,7 @@ extension LibraryStore {
                     """, arguments: StatementArguments(raw))
             var found: [ItemID: TextMatch] = [:]
             for row in rows { found[ItemID(unchecked: row["id"])] = TextMatch() }
-            guard let query else { return found }
+            guard let query, let phrases else { return found }
             try db.execute(
                 sql: """
                     CREATE VIRTUAL TABLE IF NOT EXISTS temp.item_match
@@ -82,6 +85,11 @@ extension LibraryStore {
                 if let marked: String = hit["marked"], let text: String = row(key)["image_text"] {
                     found[id]?.imageTextSnippet = Self.snippet(marked: marked, text: text)
                 }
+            }
+            // The words on a PDF's pages are asked of their own index, last as in the contract.
+            for (id, page) in try Self.matchedPages(db, phrases, ids: raw) {
+                found[ItemID(unchecked: id)]?.fields.append(.pageText)
+                found[ItemID(unchecked: id)]?.page = page
             }
             return found
         }

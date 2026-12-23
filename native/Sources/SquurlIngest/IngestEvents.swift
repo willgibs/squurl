@@ -15,6 +15,8 @@ public enum IngestEvent: Sendable, Hashable {
     case variant(ItemID, MediaVariant)
     /// Placeholder colour and palette are stored; the item is ready to show.
     case appearance(ItemID)
+    /// A PDF's pages were counted, or the last of their words read.
+    case pages(ItemID)
     /// The file cannot be previewed; it is stored as is.
     case noPreview(ItemID)
     /// The file could not be read. It is kept and marked failed.

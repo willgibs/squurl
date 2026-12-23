@@ -294,6 +294,8 @@ extension API.ItemsQueryResult: RecordedRead { var readItems: Int { rows.count }
 extension API.ItemsGetResult: RecordedRead { var readItems: Int { items.count } }
 extension API.ItemsMediaResult: RecordedRead { var readItems: Int { media.count } }
 extension API.ItemsImageTextResult: RecordedRead { var readItems: Int { texts.count } }
+extension API.ItemsPagesResult: RecordedRead { var readItems: Int { 1 } }
+extension API.ItemsPageTextResult: RecordedRead { var readItems: Int { texts.count } }
 extension API.ItemsMatchesResult: RecordedRead { var readItems: Int { matches.count } }
 extension API.ItemsSimilarResult: RecordedRead { var readItems: Int { rows.count } }
 extension API.BoardsGetResult: RecordedRead { var readItems: Int { items.count } }
