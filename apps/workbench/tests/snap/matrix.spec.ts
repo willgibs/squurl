@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, unlinkSync } from "node:fs";
-import { expect, type Page, test } from "@playwright/test";
-import { samePicture } from "../helpers/same-picture.ts";
+import { expect, type Page, type TestInfo, test } from "@playwright/test";
+import { samePicture, whereDifferent } from "../helpers/same-picture.ts";
 import { listStories, openStory, type Scheme, type StoryEntry } from "../helpers/story.ts";
 
 // Every story x scheme, each drawn with full motion and again with reduced motion. Baselines:
@@ -56,6 +56,26 @@ async function open(page: Page, story: StoryEntry, scheme: Scheme): Promise<void
   if (!story.tags.includes("snap-controls-receded")) await keepControls(page);
 }
 
+/** The check against a baseline, which also says in words where the two differ. */
+async function matches(page: Page, info: TestInfo, name: string, says?: string): Promise<void> {
+  const had = info.attachments.length;
+  try {
+    await expect(page, says).toHaveScreenshot(name, shot);
+  } catch (error) {
+    const file = (kind: string) =>
+      info.attachments.slice(had).find((a) => a.name.endsWith(`-${kind}.png`))?.path;
+    const [actual, expected] = [file("actual"), file("expected")];
+    const where =
+      actual && expected && whereDifferent(readFileSync(actual), readFileSync(expected));
+    if (where && error instanceof Error) {
+      const { message, stack = "" } = error;
+      error.message = `${message}\n\n${where}`;
+      error.stack = stack.replace(message, () => error.message);
+    }
+    throw error;
+  }
+}
+
 // A story that takes long to open (`snap-slow`) runs first, so that it does not end the run alone.
 const slow = (s: StoryEntry) => (s.tags.includes("snap-slow") ? 0 : 1);
 const stories = listStories()
@@ -82,7 +102,7 @@ for (const story of stories) {
         const updating = ["all", "changed"].includes(testInfo.config.updateSnapshots);
 
         await open(page, story, scheme);
-        await expect(page).toHaveScreenshot(full, shot);
+        await matches(page, testInfo, full);
 
         // Opened again, so what reads the preference once on mount reads it too.
         await page.emulateMedia({ reducedMotion: "reduce" });
@@ -98,12 +118,14 @@ for (const story of stories) {
           if (samePicture(readFileSync(reducedPath), readFileSync(fullPath)))
             unlinkSync(reducedPath);
         } else if (existsSync(reducedPath)) {
-          await expect(page).toHaveScreenshot(reduced, shot);
+          await matches(page, testInfo, reduced);
         } else {
-          await expect(
+          await matches(
             page,
+            testInfo,
+            full,
             `reduced motion draws ${story.id} differently from full motion: if that is meant, record ${reduced} with \`just ui-snap update\``,
-          ).toHaveScreenshot(full, shot);
+          );
         }
       });
     });

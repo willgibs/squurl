@@ -396,9 +396,9 @@ export function ItemMenu(p: ItemMenuProps): ReactElement {
           anchor={anchor}
           className="sq-item-menu"
           label={plural(p.selected, "selected item")}
-          finalFocus={() => {
-            if (keepFocus.current) keepFocus.current = false;
-            else grid.current?.focus();
+          finalFocus={(_, movedOn) => {
+            if (!keepFocus.current && !movedOn) grid.current?.focus();
+            keepFocus.current = false;
             return false;
           }}
         >

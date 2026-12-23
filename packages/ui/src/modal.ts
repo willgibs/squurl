@@ -85,6 +85,50 @@ interface PopupRootProps<D> {
 /** The open menus' own ways to close (`usePopupRoot` with `menu`). */
 const openMenus = new Set<() => void>();
 
+/** The menus and popovers that are open, the last one opened at the end. */
+const openPopups = new Set<object>();
+
+/** Whether the person has gone on to something else since the menu or popover around it opened. */
+type MovedOn = () => boolean;
+export const PopupMovedOn = createContext<MovedOn>(() => false);
+
+/** Has the focus, and is not in a popup that is itself on its way out. */
+const isElsewhere = (el: Element | null): el is Element =>
+  !!el && el !== document.body && el.closest("[data-closed], [data-ending-style]") === null;
+const TYPED_IN =
+  "input, textarea, [contenteditable]:not([contenteditable='false']), [role='textbox']";
+
+type FocusTarget = boolean | HTMLElement | null | undefined;
+/**
+ * Where focus goes when a menu or popover closes: an element, or a function that names one. The
+ * function is always asked, once; `movedOn` says that nothing it names will be focused, so one
+ * that moves focus itself must not.
+ */
+export type FinalFocus<How> =
+  | boolean
+  | RefObject<HTMLElement | null>
+  | ((how: How, movedOn: boolean) => FocusTarget);
+
+/**
+ * The `finalFocus` for Base UI's popup. A popup gives focus back when it has left the page, some
+ * 100 ms after it closed. By then the person can have opened the next menu, which closes when it
+ * loses focus, or be typing in a field. Base UI looks where focus has gone only when no target is
+ * named, and does not see a menu that has just opened and has no focus yet, so this does.
+ */
+export function useFinalFocus<How>(
+  target: FinalFocus<How> = true,
+): boolean | ((how: How) => FocusTarget) {
+  const movedOn = useContext(PopupMovedOn);
+  if (target === false) return false;
+  return (how) => {
+    // With no target named, anything that has the focus by then keeps it.
+    const moved = movedOn() || (target === true && isElsewhere(document.activeElement));
+    if (target === true) return !moved;
+    const to = typeof target === "function" ? target(how, moved) : target.current;
+    return moved ? false : to;
+  };
+}
+
 /** `fn` on the next frame, or 100 ms later in a window that gets no frames (covered, out). */
 function nextFrame(fn: () => void): void {
   const run = () => {
@@ -121,13 +165,16 @@ export function closeMenus(then: () => void): void {
  * For a menu's or a popover's root: follows whether it is open (controlled or not) and closes it
  * through Base UI's own actions when a modal surface opens over it, so its `onOpenChange` hears
  * of it as of any other close. With `menu`, `closeMenus` closes it the same way. The caller's
- * `actionsRef`, if any, is the one passed on.
+ * `actionsRef`, if any, is the one passed on. `movedOn` is for what is in it (`PopupMovedOn`).
  */
 export function usePopupRoot<D, A extends { close: () => void }>(
   props: PopupRootProps<D>,
   actionsRef: RefObject<A | null> | undefined,
   menu = false,
-): { actionsRef: RefObject<A | null>; onOpenChange: (open: boolean, details: D) => void } {
+): {
+  root: { actionsRef: RefObject<A | null>; onOpenChange: (open: boolean, details: D) => void };
+  movedOn: MovedOn;
+} {
   const own = useRef<A | null>(null);
   const actions = actionsRef ?? own;
   const [tracked, setTracked] = useState(props.defaultOpen ?? false);
@@ -147,7 +194,26 @@ export function usePopupRoot<D, A extends { close: () => void }>(
       openMenus.delete(close);
     };
   }, [menu, open, actions]);
-  return { actionsRef: actions, onOpenChange };
+  const seen = useRef<{ popups: Set<object>; modals: Set<Element> } | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    const me = {};
+    openPopups.add(me);
+    seen.current = { popups: new Set(openPopups), modals: new Set(upAt("surface", document)) };
+    return () => {
+      openPopups.delete(me);
+    };
+  }, [open]);
+  const movedOn = useCallback(() => {
+    const before = seen.current;
+    if (!before) return false;
+    return (
+      (isElsewhere(document.activeElement) && document.activeElement.matches(TYPED_IN)) ||
+      [...openPopups].some((p) => !before.popups.has(p)) ||
+      upAt("surface", document).some((el) => !before.modals.has(el))
+    );
+  }, []);
+  return { root: { actionsRef: actions, onOpenChange }, movedOn };
 }
 
 /**

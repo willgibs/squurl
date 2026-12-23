@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { pauseAhead } from "../helpers/clock.ts";
 import { narrowUntil } from "../helpers/folds.ts";
 import { atRest, openStory } from "../helpers/story.ts";
 
@@ -41,19 +42,6 @@ async function act(page: Page, app: string, what: "read" | "tag" | "collect"): P
     },
     [app, what] as const,
   );
-}
-
-/** Pauses the page's clock a second ahead (a stall may pass that second: try again). */
-async function pauseAhead(page: Page): Promise<void> {
-  for (let attempt = 0; ; attempt++) {
-    const t0 = await page.evaluate(() => Date.now());
-    try {
-      await page.clock.pauseAt(t0 + 1000);
-      return;
-    } catch (error) {
-      if (attempt >= 5 || !String(error).includes("fast-forward to the past")) throw error;
-    }
-  }
 }
 
 /** Everything the shell's announcer says from now on. */

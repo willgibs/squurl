@@ -8,7 +8,13 @@ import {
   type ReactNode,
   useCallback,
 } from "react";
-import { usePopupLayerClass, usePopupRoot } from "../modal.ts";
+import {
+  type FinalFocus,
+  PopupMovedOn,
+  useFinalFocus,
+  usePopupLayerClass,
+  usePopupRoot,
+} from "../modal.ts";
 import { cx, Icon } from "./util.tsx";
 
 /**
@@ -16,7 +22,12 @@ import { cx, Icon } from "./util.tsx";
  * the menu bar runs a command (`closeMenus`).
  */
 export function Menu({ actionsRef, ...props }: ComponentProps<typeof BaseMenu.Root>): ReactElement {
-  return <BaseMenu.Root {...props} {...usePopupRoot(props, actionsRef, true)} />;
+  const { root, movedOn } = usePopupRoot(props, actionsRef, true);
+  return (
+    <PopupMovedOn value={movedOn}>
+      <BaseMenu.Root {...props} {...root} />
+    </PopupMovedOn>
+  );
 }
 /** Pass your button through `render`. Enter, Space or Down opens the menu on the first item. */
 export function MenuTrigger(props: ComponentProps<typeof BaseMenu.Trigger>): ReactElement {
@@ -26,6 +37,9 @@ export function MenuGroup(props: ComponentProps<typeof BaseMenu.Group>): ReactEl
   return <BaseMenu.Group {...props} />;
 }
 
+type HowClosed = Parameters<
+  Extract<ComponentProps<typeof BaseMenu.Popup>["finalFocus"], (...a: never[]) => unknown>
+>[0];
 export interface MenuContentProps {
   children: ReactNode;
   side?: "top" | "bottom" | "left" | "right";
@@ -38,8 +52,11 @@ export interface MenuContentProps {
    * for it on neither side it moves along, over the anchor, until every row is inside the window.
    */
   anchor?: ComponentProps<typeof BaseMenu.Positioner>["anchor"];
-  /** Where focus goes when the menu closes; by default its trigger. */
-  finalFocus?: ComponentProps<typeof BaseMenu.Popup>["finalFocus"];
+  /**
+   * Where focus goes when the menu closes; by default its trigger. It stays where it is when the
+   * person has gone on to another menu, a field or a dialog by then.
+   */
+  finalFocus?: FinalFocus<HowClosed> | undefined;
   /** The menu's accessible name, when it has no trigger to take one from. */
   label?: string;
   /** Marks for whoever looks for the menu in the page, on its popup. */
@@ -124,6 +141,7 @@ export function MenuContent({
   ...marks
 }: MenuContentProps): ReactElement {
   const layer = usePopupLayerClass();
+  const focusAfter = useFinalFocus(finalFocus);
   // On the window, ahead of the page's own keys, from the moment the menu shows: focus moves into
   // it a frame or more later, and a key pressed before then is still the menu's.
   const shownKeys = useCallback((popup: HTMLDivElement | null) => {
@@ -150,7 +168,7 @@ export function MenuContent({
           ref={shownKeys}
           className={cx("sq-glass sq-menu", className)}
           data-material="overlay"
-          {...(finalFocus !== undefined ? { finalFocus } : {})}
+          finalFocus={focusAfter}
           {...(label ? { "aria-label": label } : {})}
         >
           {children}

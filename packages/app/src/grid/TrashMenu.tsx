@@ -79,8 +79,8 @@ export function TrashMenu(p: TrashMenuProps): ReactElement {
         <MenuContent
           anchor={anchor}
           label={plural(p.selected, "selected item")}
-          finalFocus={() => {
-            grid.current?.focus();
+          finalFocus={(_, movedOn) => {
+            if (!movedOn) grid.current?.focus();
             return false;
           }}
         >

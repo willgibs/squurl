@@ -1,5 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import type { BoardID, BoardNode, ItemID, NodeID } from "@squurl/api/types";
+import { pauseAhead } from "../helpers/clock.ts";
 import { openStory } from "../helpers/story.ts";
 
 // What a person does with boards, measured by what the core was sent and by what is on the board in
@@ -378,6 +379,7 @@ test("the controls leave after two seconds of stillness, and stay while somethin
   await page.clock.install();
   await open(page, "open");
   const controls = board(page).locator(".sq-board-controls");
+  await pauseAhead(page);
   await page.mouse.move(640, 700);
   await expect(controls).not.toHaveAttribute("data-idle");
   await page.clock.runFor(1500);
