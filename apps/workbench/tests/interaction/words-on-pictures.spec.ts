@@ -180,3 +180,60 @@ async function middle(page: Page, id: string): Promise<[number, number]> {
   if (!b) throw new Error(`no ${id}`);
   return [Math.round(b.x + b.width / 2), Math.round(b.y + b.height / 2)];
 }
+
+// --- the titles of frames, which lie over everything ---
+
+const FRAMES = "canvas-board--frames-on-pictures";
+const title = (page: Page, id: string) =>
+  page.locator(`.sq-board__title[data-node-id="${id}"] .sq-board__title-words`);
+const titleInk = (page: Page, id: string) =>
+  title(page, id).evaluate((el) => {
+    const { color } = getComputedStyle(el);
+    const [r = 0, , , a = 1] = color.match(/[\d.]+/g)?.map(Number) ?? [];
+    const light = (color.startsWith("color(") ? r * 255 : r) > 128;
+    const ink = el.hasAttribute("data-split") && a === 0 ? "edge" : light ? "light" : "dark";
+    return (el.parentElement as HTMLElement).dataset.shade ? `${ink}, shaded` : ink;
+  });
+const titleReads = (page: Page, id: string, ink: string) =>
+  expect.poll(() => titleInk(page, id), { message: id }).toBe(ink);
+
+for (const scheme of ["light", "dark"] as const) {
+  test(`a frame's title reads on what it lies on, in ${scheme}`, async ({ page }) => {
+    await openStory(page, FRAMES, scheme);
+    await titleReads(page, "on-light", "dark");
+    await titleReads(page, "on-dark", "light");
+    await titleReads(page, "on-busy", "light, shaded");
+    await titleReads(page, "over-edge", "edge");
+    await titleReads(page, "on-blue", "light");
+    await titleReads(page, "bare", scheme === "light" ? "dark" : "light");
+    // On the bare board it is styled as ever, by nothing of its own.
+    await expect(title(page, "bare")).toHaveJSProperty("style.color", "");
+  });
+}
+
+test("a title follows its frame to other ground, and what is under it", async ({ page }) => {
+  await openStory(page, FRAMES, "dark");
+  await titleReads(page, "on-light", "dark");
+  await elsewhere(page, [{ op: "set", id: "on-light", set: { x: 440, y: 120 } }]);
+  await titleReads(page, "on-light", "light");
+  await elsewhere(page, [{ op: "set", id: "on-light", set: { x: 20, y: 60 } }]);
+  await titleReads(page, "on-light", "dark");
+  await elsewhere(page, [{ op: "remove", id: "light" }]);
+  await titleReads(page, "on-light", "light");
+  await expect(title(page, "on-light")).toHaveJSProperty("style.color", "");
+});
+
+test("a title that is typed reads as well, and is typed as before", async ({ page }) => {
+  await openStory(page, FRAMES, "dark");
+  await titleReads(page, "on-light", "dark");
+  await title(page, "on-light").dblclick();
+  const field = page.getByRole("textbox", { name: "Frame title" });
+  await expect(field).toBeFocused();
+  await titleReads(page, "on-light", "dark");
+  await page.keyboard.press("Meta+a");
+  await page.keyboard.type("Hall");
+  await titleReads(page, "on-light", "dark");
+  await page.keyboard.press("Enter");
+  await expect(title(page, "on-light")).toHaveText("Hall");
+  await titleReads(page, "on-light", "dark");
+});

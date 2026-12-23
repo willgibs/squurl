@@ -224,8 +224,11 @@ export class Grounds {
     this.doc = doc;
   }
 
-  /** What lies under a text whose words run in `box`, front to back. New words are in front. */
-  under(id: NodeID, box: Box): BoardNode[] {
+  /**
+   * What lies under a text whose words run in `box`, front to back. New words are in front, and so
+   * is what stands over the whole board (`null`).
+   */
+  under(id: NodeID | null, box: Box): BoardNode[] {
     if (this.#places === undefined) this.#places = placesOn(this.doc);
     const places = this.#places;
     if (!places) return [];
@@ -233,7 +236,7 @@ export class Grounds {
     const near = new Set(places.wide);
     for (const key of cellsOf(box) ?? []) for (const n of places.cells.get(key) ?? []) near.add(n);
     return [...near]
-      .filter((n) => at(n) < at(id))
+      .filter((n) => id === null || at(n) < at(id))
       .sort((a, b) => at(b) - at(a))
       .map((n) => this.doc.get(n) as BoardNode)
       .filter((n) => intersects(n, box));

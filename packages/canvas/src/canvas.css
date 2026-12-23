@@ -248,7 +248,7 @@
 /* Where words leave one thing for another and no one ink reads on both, each part has its own: they
    are cut out of the inks lying behind them. What reaches past the box, as the foot of a g may, is
    painted too. */
-.sq-node__words[data-split] {
+:is(.sq-node__words, .sq-board__title-words)[data-split] {
   margin: -0.2em;
   padding: 0.2em;
   background-origin: content-box;
@@ -257,17 +257,17 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .sq-node__words[data-settles] {
+  :is(.sq-node__words, .sq-board__title-words)[data-settles] {
     transition: color var(--sq-dur-image-fade) var(--sq-ease-standard);
   }
 }
 
 /* On a busy picture words stand off from it by a soft shade, which ends where the picture does. */
-.sq-node--text[data-shade] > .sq-node__words {
+:is(.sq-node--text, .sq-board__title)[data-shade] > * {
   position: relative;
 }
 
-.sq-node--text[data-shade]::before {
+:is(.sq-node--text, .sq-board__title)[data-shade]::before {
   content: attr(data-shade) / "";
   position: absolute;
   inset: 0;
@@ -283,7 +283,7 @@
     0 0 0.06em rgb(0 0 0 / 0.3);
 }
 
-.sq-node--text[data-shade-for="dark"]::before {
+:is(.sq-node--text, .sq-board__title)[data-shade-for="dark"]::before {
   text-shadow:
     0 0 0.7em rgb(255 255 255 / 0.7),
     0 0 0.28em rgb(255 255 255 / 0.55),
@@ -398,21 +398,33 @@
   position: absolute;
   left: 0;
   top: 0;
-  overflow: hidden;
   font-family: var(--sq-font-ui);
   font-weight: var(--sq-weight-semibold);
   line-height: 1.375;
   color: var(--sq-text-secondary);
   white-space: nowrap;
-  text-overflow: ellipsis;
   pointer-events: auto;
+}
+
+/* What the words leave out at the end has no shade either. */
+.sq-board__title[data-shade] {
+  overflow-x: clip;
+}
+
+.sq-board__title[data-shade]::before {
+  white-space: pre;
+}
+
+.sq-board__title-words {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .sq-board__title[data-unnamed] {
   color: var(--sq-text-tertiary);
 }
 
-.sq-board__title[data-editing] {
+.sq-board__title-words[data-editing] {
   overflow: visible;
   min-width: 24px;
   outline: none;

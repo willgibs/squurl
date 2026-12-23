@@ -111,6 +111,7 @@ export class BoardPicture {
 
   #ink(): void {
     this.#layer.ink(this.#all, false);
+    this.#labels.ink({ doc: this.#doc, viewport: this.#viewport }, this.#layer);
     if (this.#layer.reading) return;
     for (const done of this.#waiting.splice(0)) done();
   }
@@ -159,8 +160,10 @@ export class BoardPicture {
       true,
       true,
     );
-    this.#ink();
-    if (!this.#opts.words) return;
+    if (!this.#opts.words) {
+      this.#ink();
+      return;
+    }
     this.#labels.draw(
       {
         ...scene,
@@ -177,6 +180,7 @@ export class BoardPicture {
       },
       [],
     );
+    this.#ink();
   }
 
   destroy(): void {

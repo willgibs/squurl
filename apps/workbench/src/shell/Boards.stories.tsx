@@ -49,6 +49,8 @@ declare global {
       pictures: { what: keyof BoardPictureOut; picture: BoardPictureWanted | null }[];
       /** What each of those waits for, and what it answers: false for a save given up, an error. */
       drawing?: Promise<boolean>;
+      /** The Mac's save panel: open until this is answered, false when it was given up. */
+      askingWhere?: Promise<boolean>;
     };
   }
 }
@@ -91,7 +93,8 @@ const standInPicture: BoardPictureOut = (() => {
   };
   return {
     ready: async (picture) => void (await ask("ready", picture)),
-    save: (picture) => ask("save", picture),
+    save: async (picture) =>
+      (await ask("save", picture)) && ((await window.__boards?.askingWhere) ?? true),
     copy: async (picture) => void (await ask("copy", picture)),
     dragOut: async (picture) => ((await ask("dragOut", picture)) ? "copy" : "none"),
   };

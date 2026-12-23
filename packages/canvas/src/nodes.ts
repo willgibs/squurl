@@ -30,7 +30,7 @@ import {
 } from "./model.ts";
 import { Samples } from "./samples.ts";
 import { div, type Lift, svg } from "./stage.ts";
-import { inkColor, SIZES, styleWords } from "./text.ts";
+import { inkColor, SIZES, styleWords, writeInk } from "./text.ts";
 
 export interface Mounted {
   readonly el: HTMLDivElement;
@@ -149,6 +149,8 @@ export class NodeLayer {
   /** Words whose ink is to be looked at, and whether all are. */
   readonly #uninked = new Set<NodeID>();
   #inkAll = true;
+  /** Another number whenever the ink of something may have become another. */
+  inkTurn = 0;
   #grounds = new Grounds(new BoardDoc());
   /** The appearance's own ink. */
   #own: Ink | null = null;
@@ -175,6 +177,7 @@ export class NodeLayer {
       (item) => opts.small?.(item) ?? null,
       () => {
         for (const [id, m] of this.mounted) if (m.inkFrom.includes(null)) this.#uninked.add(id);
+        this.inkTurn += 1;
         opts.measured();
       },
     );
@@ -412,6 +415,7 @@ export class NodeLayer {
     this.#own = null;
     this.#samples.again();
     this.#inkAll = true;
+    this.inkTurn += 1;
   }
 
   /** What is under words is read once nothing else is to be done; until then its color has to do. */
@@ -439,6 +443,7 @@ export class NodeLayer {
     if (doc !== this.#grounds.doc && !held) {
       this.#grounds = new Grounds(doc);
       this.#inkAll = true;
+      this.inkTurn += 1;
     }
     if (this.editing) this.#uninked.add(this.editing);
     const all = this.#inkAll && !held;
@@ -457,9 +462,7 @@ export class NodeLayer {
     const tall = this.boxOf(n);
     // Words being typed are not in the board yet, and their box is as wide as they are.
     const box = typed ? tall : runOf(n, tall.h);
-    // One whose file is missing is drawn so faint that the board shows.
-    const faint = (g: BoardNode) => this.mounted.get(g.id)?.inner.hasAttribute("data-missing");
-    const things = t.color ? [] : this.#grounds.under(n.id, box).filter((g) => !faint(g));
+    const things = t.color ? [] : this.#under(n.id, box);
     if (things.length === 0 && (m.ink ?? PLAIN) === PLAIN) {
       m.ink = PLAIN;
       return;
@@ -481,6 +484,26 @@ export class NodeLayer {
     this.#paintInk(m, n, ink, box.x - n.x, fades);
   }
 
+  #under(id: NodeID | null, box: Box): BoardNode[] {
+    // One whose file is missing is drawn so faint that the board shows.
+    const faint = (g: BoardNode) => this.mounted.get(g.id)?.inner.hasAttribute("data-missing");
+    return this.#grounds.under(id, box).filter((g) => !faint(g));
+  }
+
+  /**
+   * The ink for words over the whole board (a frame's title) of a size, which run in `box`, both in
+   * the board's px. `now` is what they have, kept for as long as it is about as good. The answer
+   * can be another once `inkTurn` is.
+   */
+  inkOver(box: Box, font: number, now?: Ink | null): Inking {
+    const things = this.#under(null, box);
+    if (things.length === 0) return PLAIN;
+    const { doc } = this.#grounds;
+    this.#own ??= ownInk(this.world);
+    const under = things.flatMap((g) => groundsOf(g, doc, this.#samples.of));
+    return inkOn(box, font, under, now ?? this.#own);
+  }
+
   /** `at` is where the words begin in their box. */
   #paintInk(m: Mounted, n: BoardNode, ink: Inking, at: number, fades: boolean): void {
     const t = n.text as NonNullable<BoardNode["text"]>;
@@ -492,39 +515,13 @@ export class NodeLayer {
       m.ink = PLAIN;
       return;
     }
-    const s = inner.style;
     // From one ink to the other, a moment's fade; an ink that ends at an edge has none.
     inner.toggleAttribute("data-settles", fades && whole && !m.ink?.parts.length);
     m.ink = plain ? PLAIN : ink;
-    inner.toggleAttribute("data-split", !whole);
-    s.color = whole ? (t.color ?? inkColor(ink.ink, t.muted)) : "transparent";
-    s.backgroundColor = whole ? "" : inkColor(null, t.muted);
-    s.backgroundImage = ink.parts
-      .map((p) => inkColor(p.ink, t.muted))
-      .map((c) => `linear-gradient(${c}, ${c})`)
-      .join();
-    s.backgroundPosition = ink.parts.map((p) => `${p.x + at}px ${p.y}px`).join();
-    s.backgroundSize = ink.parts.map((p) => `${p.w}px ${p.h}px`).join();
-    this.#shade(m, ink, at);
-  }
-
-  /**
-   * The soft shade behind words on a busy picture, only as far as the picture goes. It is the words
-   * once more, in a layer under them that nothing reads aloud, finds or copies.
-   */
-  #shade({ el, inner }: Mounted, { soft }: Inking, at: number): void {
-    const [first] = soft;
-    if (!first) {
-      delete el.dataset.shade;
-      return;
-    }
-    // biome-ignore lint/performance/useDomNodeTextContent: line breaks being typed need rendered text
-    el.dataset.shade = inner.isContentEditable ? inner.innerText : (inner.textContent ?? "");
-    el.dataset.shadeFor = first.ink ?? "";
-    const s = el.style;
-    for (const key of ["font", "letterSpacing", "textAlign"] as const) s[key] = inner.style[key];
-    const edges = soft.map(({ x, y, w, h }) => `M${x + at} ${y}h${w}v${h}h${-w}z`);
-    s.setProperty("--sq-shade-to", `path("${edges.join("")}")`);
+    if (ink.soft.length > 0)
+      for (const key of ["font", "letterSpacing", "textAlign"] as const)
+        m.el.style[key] = inner.style[key];
+    writeInk(m.el, inner, ink, { as: (i) => t.color ?? inkColor(i, t.muted), at });
   }
 
   /** Before words get another style: their ink is chosen anew. */

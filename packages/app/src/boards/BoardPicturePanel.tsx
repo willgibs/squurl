@@ -124,24 +124,50 @@ export function BoardPicturePanel(p: BoardPicturePanelProps): ReactElement | nul
   // ------------------------------------------------------------------ out
 
   const [doing, setDoing] = useState<Doing | null>(null);
+  const [making, setMaking] = useState(false);
   const [copied, setCopied] = useState(false);
   useEffect(() => {
     if (!copied) return;
     const timer = setTimeout(() => setCopied(false), COPIED_MS);
     return () => clearTimeout(timer);
   }, [copied]);
+  // The picture being made or made last: whatever is done with it waits for the same one.
+  const last = useRef<{ picture: string; made: Promise<void>; done: boolean } | null>(null);
+  const make = (wanted: BoardPictureWanted) => {
+    const picture = JSON.stringify(wanted);
+    if (last.current?.picture === picture) return last.current;
+    const made = out.ready(wanted).then(
+      () => {
+        it.done = true;
+      },
+      () => {
+        // The next to ask tries again; whoever does something with it hears why.
+        if (last.current === it) last.current = null;
+      },
+    );
+    const it = { picture, made, done: false };
+    last.current = it;
+    return it;
+  };
   const run = async (what: Doing, act: (picture: BoardPictureWanted) => Promise<void>) => {
     if (doing || !wanted) return;
     setDoing(what);
+    setMaking(!last.current?.done || last.current.picture !== JSON.stringify(wanted));
     setCopied(false);
     try {
       // The core draws what it has: what was just moved has to be there first.
       await engine.settled();
-      await act(wanted);
+      // Once it is made, the Mac's save panel may still be open or the drag under way.
+      let over = false;
+      void make(wanted).made.then(() => over || setMaking(false));
+      await act(wanted).finally(() => {
+        over = true;
+      });
     } catch (e) {
       toast(`Could not ${SAID[what]} the picture: ${errorText(e)}`);
     } finally {
       setDoing(null);
+      setMaking(false);
     }
   };
   const copy = () =>
@@ -165,7 +191,7 @@ export function BoardPicturePanel(p: BoardPicturePanelProps): ReactElement | nul
   const wants = JSON.stringify(wanted);
   const ready = useEvent(async () => {
     await engine.settled();
-    if (wanted) await out.ready(wanted).catch(() => {});
+    if (wanted) await make(wanted).made;
   });
   // biome-ignore lint/correctness/useExhaustiveDependencies: again for every other picture.
   useEffect(() => {
@@ -226,7 +252,7 @@ export function BoardPicturePanel(p: BoardPicturePanelProps): ReactElement | nul
       >
         <p className="sq-board-export-facts">
           <span aria-live="polite">
-            {doing ? "Making the picture…" : pictureSize(width, height)}
+            {making ? "Making the picture…" : pictureSize(width, height)}
           </span>
           {missing > 0 ? <span>{missingInPicture(missing)}</span> : null}
         </p>

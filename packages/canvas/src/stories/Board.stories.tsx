@@ -20,6 +20,7 @@ import {
   marks,
   type SampleBoard,
   titled,
+  titledFrames,
   vessels,
 } from "./boards.ts";
 import { srcOf, titleOf } from "./samples.ts";
@@ -424,6 +425,11 @@ export const VeryLarge = story({ board: () => everything(1204), controls: true }
 
 /** Words with no color of their own, on pictures, colors and the bare board. */
 export const OnPictures = story({ board: titled, viewport: { zoom: 1, x: 20, y: 90 } });
+/** The titles of frames that lie on pictures and on a color. */
+export const FramesOnPictures = story({
+  board: titledFrames,
+  viewport: { zoom: 1, x: 20, y: 90 },
+});
 
 // --- what a hand does ---
 

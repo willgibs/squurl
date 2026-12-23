@@ -28,17 +28,30 @@ import { collectionOf, KINDS, type ViewId } from "./views.ts";
 /** The preference store's limit for one value, in bytes of UTF-8. */
 const VALUE_MAX = 16_384;
 
-/** A number that changes at each midnight while `on`: a date range is worked out again. */
-function useDay(on: boolean): number {
-  const [day, setDay] = useState(0);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: each new day waits for the next.
+/** How often the day is looked at. */
+const LOOK_MS = 60_000;
+/** The day it is here, and where that is: "Wed Dec 23 2026 Europe/Paris". */
+const dayHere = () =>
+  `${new Date().toDateString()} ${new Intl.DateTimeFormat().resolvedOptions().timeZone}`;
+
+/**
+ * What `dayHere` says, followed for as long as the window stands open. Looked at each minute and
+ * when the person comes back to the window, not waited for until midnight: a wait stands still
+ * while the Mac sleeps, and another time zone has its midnight elsewhere.
+ */
+function useDay(): string {
+  const [day, setDay] = useState(dayHere);
   useEffect(() => {
-    if (!on) return;
-    const now = new Date();
-    const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime();
-    const t = setTimeout(() => setDay((d) => d + 1), next - now.getTime() + 1000);
-    return () => clearTimeout(t);
-  }, [on, day]);
+    const look = () => setDay(dayHere());
+    const timer = setInterval(look, LOOK_MS);
+    window.addEventListener("focus", look);
+    document.addEventListener("visibilitychange", look);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("focus", look);
+      document.removeEventListener("visibilitychange", look);
+    };
+  }, []);
   return day;
 }
 
@@ -115,7 +128,7 @@ export function useSearchConditions(o: {
   const [kinds, setKinds] = useState(o.initial.kinds);
   const [chips, setChipsNow] = useState(o.initial.chips);
   const [dismissed, setDismissed] = useState<string | null>(null);
-  const day = useDay(chips.some((c) => c.type === "added"));
+  const day = useDay();
   const c = o.clock;
   // biome-ignore lint/correctness/useExhaustiveDependencies: `day` reads the clock again.
   const clock = useMemo<SearchClock>(
@@ -126,7 +139,7 @@ export function useSearchConditions(o: {
     }),
     [c, day],
   );
-  // `day` works the ranges out again: the clock is read again at each midnight.
+  // `day` works the ranges out again: the clock is read again on each new one.
   const filter = useMemo(() => conditionsFilter(chips, clock), [chips, clock]);
   const catalog = useMemo<Catalog>(
     () => ({

@@ -1,7 +1,7 @@
 /** Words on a board: the contract's three faces and four sizes, as CSS. */
 
 import type { BoardFace, BoardNodeText, BoardTextSize } from "@squurl/api/types";
-import type { Ink } from "./ink.ts";
+import type { Ink, Inking } from "./ink.ts";
 
 /** Font size, line height and tracking in the board's px (`BoardTextSize`). */
 export const SIZES: Record<BoardTextSize, { font: number; line: number; tracking: number }> = {
@@ -27,6 +27,53 @@ const INKS = { light: "var(--sq-ref-grey-dark-text)", dark: "var(--sq-ref-grey-9
 export function inkColor(ink: Ink | null, muted: boolean): string {
   if (!ink) return muted ? "var(--sq-text-secondary)" : "var(--sq-text-primary)";
   return muted ? `color-mix(in srgb, ${INKS[ink]} 74%, transparent)` : INKS[ink];
+}
+
+/**
+ * Writes `words` in their ink, and the soft shade behind them on a busy picture, only as far as the
+ * picture goes. The shade is the words once more, in a layer of `holder` under them that nothing
+ * reads aloud, finds or copies. `as` is the color for an ink, `at` where the words begin in their
+ * box, `scale` the page's px to one of the ink's.
+ */
+export function writeInk(
+  holder: HTMLElement,
+  words: HTMLElement,
+  { ink, parts, soft }: Inking,
+  o: { as(ink: Ink | null): string; at?: number; scale?: number },
+): void {
+  const { as, at = 0, scale = 1 } = o;
+  const whole = parts.length === 0;
+  const s = words.style;
+  words.toggleAttribute("data-split", !whole);
+  s.color = whole ? as(ink) : "transparent";
+  s.backgroundColor = whole ? "" : as(null);
+  s.backgroundImage = parts
+    .map((p) => as(p.ink))
+    .map((c) => `linear-gradient(${c}, ${c})`)
+    .join();
+  s.backgroundPosition = parts.map((p) => `${(p.x + at) * scale}px ${p.y * scale}px`).join();
+  s.backgroundSize = parts.map((p) => `${p.w * scale}px ${p.h * scale}px`).join();
+  const [first] = soft;
+  if (!first) {
+    delete holder.dataset.shade;
+    return;
+  }
+  // biome-ignore lint/performance/useDomNodeTextContent: line breaks being typed need rendered text
+  holder.dataset.shade = words.isContentEditable ? words.innerText : (words.textContent ?? "");
+  holder.dataset.shadeFor = first.ink ?? "";
+  const edges = soft.map((p) => {
+    const [x, y, w, h] = [p.x + at, p.y, p.w, p.h].map((v) => v * scale);
+    return `M${x} ${y}h${w}v${h}h${-(w as number)}z`;
+  });
+  holder.style.setProperty("--sq-shade-to", `path("${edges.join("")}")`);
+}
+
+/** Back to the color the words have by their style. */
+export function clearInk(holder: HTMLElement, words: HTMLElement): void {
+  for (const mark of ["data-split", "data-settles"]) words.removeAttribute(mark);
+  words.style.background = "";
+  words.style.color = "";
+  delete holder.dataset.shade;
 }
 
 /** Styles the element that holds the words. */

@@ -42,3 +42,5 @@
 - The palette's `role="dialog"` stays in the page once it has opened; "is the palette open" is `[data-palette][data-open]`.
 - Between a task and the frame that follows, the page can hold what nobody is shown: a board writes new places at once and fits its view in the frame after. To assert what is seen, read in a `ResizeObserver` on a probe whose size changes each frame; it runs after the frame's own callbacks (`drawn` in `boards-agent.spec.ts`).
 - To test what happens while a popup leaves, lengthen its fade and `finish()` it when ready (`menu-after-menu.spec.ts`). One that has not come in yet (`atRest`) has nothing to fade from and goes at once.
+- A video's frame has the colors of the machine that decodes it: GitHub's Macs have no hardware decoder, and one frame of `dusk.mp4` differed there in 440,652 pixels, two of them past the check's threshold. A story shows a still from a file.
+- When a picture differs, the test's own message names the place and the colors (`whereDifferent`): read it in the log first.

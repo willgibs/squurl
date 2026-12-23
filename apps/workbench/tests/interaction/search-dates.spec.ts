@@ -232,3 +232,48 @@ test("Choose dates… stays while its own name is typed", async ({ page }) => {
   await input(page).press("Enter");
   await expect(from(page)).toBeFocused();
 });
+
+// --- a window that stays open ---
+
+/** The day the calendar opens on with none chosen: today, in a window whose clock no story pins. */
+async function todayIs(page: Page, name: string): Promise<void> {
+  const field = input(page);
+  await field.focus();
+  await field.fill("added:");
+  await page.locator(".sq-shell-suggest").getByRole("option", { name: "Choose Dates…" }).click();
+  await expect(picker(page).locator(".sq-shell-dates-grid [tabindex='0']")).toHaveAccessibleName(
+    name,
+  );
+  await page.keyboard.press("Escape");
+  await field.fill("");
+}
+
+test("today is the day it is: past midnight, and after a sleep over it", async ({ page }) => {
+  await page.clock.install({ time: new Date("2026-03-09T23:50:00") });
+  await openStory(page, "app-shell--populated");
+  await todayIs(page, "Monday, March 9, 2026");
+  await page.clock.runFor(12 * 60_000);
+  await todayIs(page, "Tuesday, March 10, 2026");
+  // Asleep, the clock goes on and no timer does.
+  await page.clock.setSystemTime(new Date("2026-03-12T08:00:00"));
+  await page.clock.runFor(61_000);
+  await todayIs(page, "Thursday, March 12, 2026");
+  // Back at the window it is looked at at once.
+  await page.clock.setSystemTime(new Date("2026-03-13T08:00:00"));
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await todayIs(page, "Friday, March 13, 2026");
+});
+
+test("today is the day it is where the Mac is now", async ({ page, browserName }) => {
+  test.skip(browserName !== "chromium", "only Chromium can be told of another time zone");
+  const devtools = await page.context().newCDPSession(page);
+  const zone = (timezoneId: string) =>
+    devtools.send("Emulation.setTimezoneOverride", { timezoneId });
+  await zone("Europe/Paris");
+  await page.clock.install({ time: new Date("2026-03-09T20:00:00Z") });
+  await openStory(page, "app-shell--populated");
+  await todayIs(page, "Monday, March 9, 2026");
+  await zone("Asia/Tokyo");
+  await page.clock.runFor(61_000);
+  await todayIs(page, "Tuesday, March 10, 2026");
+});

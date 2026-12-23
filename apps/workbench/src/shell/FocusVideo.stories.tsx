@@ -11,7 +11,9 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type ReactElement, useEffect, useState } from "react";
 import loopUrl from "./media/bounce.gif?url";
 import clipUrl from "./media/dusk.mp4?url";
+import clipStill from "./media/dusk.png?inline";
 import longUrl from "./media/dusk-long.mp4?url";
+import longStill from "./media/dusk-long.png?inline";
 
 interface Sample {
   url: string;
@@ -21,6 +23,11 @@ interface Sample {
   height: number;
   duration?: number;
   fileName: string;
+  /**
+   * A video's still: its first frame, kept as a file. One decoded here would have the colors of the
+   * machine that decodes it, and no two of them agree to the last pixel.
+   */
+  still?: string;
   /** Cannot be played: its bytes are damaged, or its type is one the engine refuses. Shown only
    * in the stories that open it, so the other stories' grids are as they were. */
   broken?: "bytes" | "type";
@@ -28,6 +35,7 @@ interface Sample {
 const SAMPLES = {
   "Dusk over the bay": {
     url: clipUrl,
+    still: clipStill,
     kind: "video",
     mime: "video/mp4",
     width: 1920,
@@ -37,6 +45,7 @@ const SAMPLES = {
   },
   "Harbor, one long take": {
     url: longUrl,
+    still: longStill,
     kind: "video",
     mime: "video/mp4",
     width: 1920,
@@ -54,6 +63,7 @@ const SAMPLES = {
   },
   "A damaged reel": {
     url: clipUrl,
+    still: clipStill,
     kind: "video",
     mime: "video/mp4",
     width: 1920,
@@ -63,6 +73,7 @@ const SAMPLES = {
   },
   "A reel in an odd format": {
     url: clipUrl,
+    still: clipStill,
     kind: "video",
     mime: "video/x-squurl-unplayable",
     width: 1920,
@@ -101,8 +112,6 @@ async function until<T>(get: () => T | null | undefined | false): Promise<T> {
 }
 /** Waits for a promise, but no longer than `ms`. */
 const within = (p: Promise<unknown>, ms: number) => Promise.race([p, wait(ms)]);
-const once = (el: EventTarget, name: string) =>
-  new Promise<void>((r) => el.addEventListener(name, () => r(), { once: true }));
 const settled = () =>
   !document.querySelector(".sq-shell [data-settling]:not([data-story-driving])") &&
   !document.querySelector(".sq-shell[data-settling]");
@@ -115,7 +124,6 @@ function move(x: number, y: number): void {
   window.dispatchEvent(new PointerEvent("pointermove", { clientX: x, clientY: y, bubbles: true }));
 }
 
-/** A poster for the grid and the morph: the clip's first frame, drawn once. */
 /** A GIF's first frame as a still: a moving thumbnail (the Inspector's Similar) never settles. */
 async function firstFrameOf(src: string): Promise<string> {
   const img = new Image();
@@ -127,28 +135,6 @@ async function firstFrameOf(src: string): Promise<string> {
   c.getContext("2d")?.drawImage(img, 0, 0);
   const blob = await new Promise<Blob | null>((r) => c.toBlob(r, "image/png"));
   return blob ? URL.createObjectURL(blob) : src;
-}
-
-async function posterOf(src: string): Promise<string> {
-  const v = document.createElement("video");
-  v.muted = true;
-  v.preload = "auto";
-  v.src = src;
-  await once(v, "loadeddata");
-  const c = document.createElement("canvas");
-  c.width = v.videoWidth;
-  c.height = v.videoHeight;
-  const g = c.getContext("2d", { willReadFrequently: true });
-  // WebKit can answer loadeddata before the first frame can be drawn: an empty poster would show
-  // nothing where the still frame stands, so it is drawn again until the frame is there.
-  for (let tries = 0; g && tries < 120; tries++) {
-    g.drawImage(v, 0, 0);
-    if ((g.getImageData(c.width >> 1, c.height >> 1, 1, 1).data[3] ?? 0) > 0) break;
-    await frame();
-  }
-  v.removeAttribute("src");
-  v.load();
-  return c.toDataURL("image/png");
 }
 
 /** Holds every animated picture on its first frame, so a picture of a playing loop is steady. */
@@ -318,8 +304,7 @@ function VideoStory(setup: Setup): ReactElement {
       for (const title of titles) {
         const s: Sample = SAMPLES[title];
         const blob = URL.createObjectURL(await (await fetch(s.url)).blob());
-        const still =
-          s.kind === "video" ? await posterOf(blob) : s.broken ? blob : await firstFrameOf(blob);
+        const still = s.still ?? (s.broken ? blob : await firstFrameOf(blob));
         // A few bytes no engine plays, made here: no damaged file is kept in git.
         const play =
           s.broken === "bytes"
@@ -338,7 +323,7 @@ function VideoStory(setup: Setup): ReactElement {
       });
       for (const row of library.tables.item.values()) {
         const s: Sample | undefined = SAMPLES[row.title as Title];
-        if (s) Object.assign(row, { ...s, url: undefined });
+        if (s) Object.assign(row, { ...s, url: undefined, still: undefined });
       }
       setReady(true);
     })();
