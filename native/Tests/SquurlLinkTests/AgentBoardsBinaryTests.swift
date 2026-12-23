@@ -16,7 +16,8 @@ struct AgentBoardsBinaryTests {
     static let notAllowed =
         "The user has not allowed this agent to use boards. They can: Squurl Settings › Agents, Allow Boards in this agent’s menu."
 
-    @Test func aBoardOfEverythingGreenBiggestFirstWithANoteWhy() async throws {
+    @Test(.timeLimit(.minutes(5)))
+    func aBoardOfEverythingGreenBiggestFirstWithANoteWhy() async throws {
         let rig = try await ServiceRig()
         defer { rig.stop() }
         try await rig.turnAgentsOn()
@@ -40,13 +41,14 @@ struct AgentBoardsBinaryTests {
 
         // What an agent does: find, sort by size, make the board, say why.
         var found: [[String: Any]] = []
-        for _ in 0..<200 {
+        // Colors are read behind everything else: on a busy Mac long after the pictures are there.
+        while found.count < greens.count {
+            try await Task.sleep(for: .milliseconds(250))
             let page = try await agent.call(
                 "search_items",
                 ["collectionId": collection, "color": Self.green, "limit": 100])
+            try #require(!page.isError, "\(page.structured)")
             found = page.structured["items"] as? [[String: Any]] ?? []
-            if found.count == greens.count { break }
-            try await Task.sleep(for: .milliseconds(100))
         }
         try #require(found.count == greens.count, "\(found)")
         let area = { (item: [String: Any]) in
