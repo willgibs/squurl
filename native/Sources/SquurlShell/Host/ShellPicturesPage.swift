@@ -388,21 +388,27 @@ extension ShellPictures {
             at(1300, 230, 420, { h: 50, text: { text: "and out to the sea", size: "l", bold: true } }),
             at(0, 960, 420, { h: 33, text: { text: "Quiet, warm, nothing on the floor", size: "m" } }),
           ] });
-          // A frame with a row below it, wider than the frame, and words under that; beside them a
-          // picture and a column of colors. `boardFrame` is what an agent puts into the frame.
+          // A frame with a row below it, wider than the frame, and words under that; an arrow from
+          // the frame to the row; beside them a picture with its caption and a column of colors.
+          // `boardFrame` is what an agent puts into the frame.
           const { board: framed } = await P.rpc("boards.create", { name: "Poster wall" });
           ids.boardFramed = framed.id;
-          const { nodes: [frame] } = await P.rpc("boards.applyOps", { id: framed.id, ops: [
+          const { nodes: [frame, , , , beside] } = await P.rpc("boards.applyOps", { id: framed.id, ops: [
             at(0, 0, 640, { h: 300, frame: { title: "Covers" } }),
             ...some.slice(26, 29).map((itemId, i) => at(i * 330, 340, 300, { item: { itemId } })),
-            at(760, 0, 200, { item: { itemId: some[29] } }),
+            at(990, 0, 200, { item: { itemId: some[29] } }),
             at(0, 800, 600, { h: 46, text: { text: "Flat color, big lettering", size: "m" } }),
             ...["#132038", "#3c4e49", "#a35e33", "#d99010", "#f4c989"].map((color, i) =>
-              at(1040, i * 100, 80, { h: 80, color: { color } })),
+              at(1250, i * 100, 80, { h: 80, color: { color } })),
           ] });
           ids.boardFrame = { frameId: frame.id, itemIds: some.slice(32, 36) };
-          await P.rpc("boards.applyOps", { id: framed.id, ops: some.slice(30, 32).map((itemId, i) =>
-            at(24 + i * 190, 24, 170, { item: { itemId }, frameId: frame.id })) });
+          await P.rpc("boards.applyOps", { id: framed.id, ops: [
+            ...some.slice(30, 32).map((itemId, i) =>
+              at(24 + i * 190, 24, 170, { item: { itemId }, frameId: frame.id })),
+            { op: "set", id: beside.id, set: { y: 330 - beside.h } },
+            at(990, 340, 200, { h: 30, text: { text: "From the second round", size: "s" } }),
+            at(120, 100, 300, { h: 260, frameId: frame.id, arrow: { start: "top_left", bend: 0.15 } }),
+          ] });
           if (forever) {
             await P.rpc("items.trash", { ids: [forever] });
             await P.rpc("items.deleteForever", { ids: [forever] });

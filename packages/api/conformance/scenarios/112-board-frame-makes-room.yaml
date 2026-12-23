@@ -14,8 +14,8 @@ steps:
   - call: boards.applyOps
     note: >-
       a frame; words across its lower edge and a color under that edge; a row of three with a
-      caption and two arrows, the second to it from the words; and further down a named frame and
-      two colors
+      caption and two arrows, the second to it from the words, which stay; and further down a named
+      frame and two colors
     params:
       id: "${board}"
       ops:
@@ -39,6 +39,7 @@ steps:
         three: result.nodes.5.id,
         caption: result.nodes.6.id,
         arrow: result.nodes.7.id,
+        drawn: result.nodes.8.id,
         below: result.nodes.9.id,
         last: result.nodes.10.id,
       }
@@ -63,10 +64,11 @@ steps:
           - { id: "${two}", x: 230, y: 348 }
           - { id: "${three}", x: 460, y: 348 }
           - { id: "${caption}", x: 0, y: 458 }
-          - { id: "${arrow}", x: 180, y: 388, w: 70, h: 20 }
           - { id: "${below}", x: 0, y: 538 }
           - { id: "${inside}", x: 20, y: 558 }
           - { id: "${last}", x: 0, y: 754 }
+          - { id: "${arrow}", x: 180, y: 388, w: 70, h: 20 }
+          - { id: "${drawn}", x: 390, y: 215, w: 80, h: 173, arrow: { start: top_left } }
     save: { new: result.nodes.0.id, grew: result.activityId }
   - call: history.undo
     note: one undo takes all of it back
@@ -105,11 +107,12 @@ steps:
           - { id: "${two}", y: 354 }
           - { id: "${three}", y: 354 }
           - { id: "${caption}", y: 464 }
-          - { id: "${arrow}", y: 394 }
           - { id: "${below}", y: 548 }
           - { id: "${inside}", y: 568 }
           - { id: "${last}", y: 768 }
           - { x: 200, y: 768 }
+          - { id: "${arrow}", y: 394 }
+          - { id: "${drawn}", y: 215, h: 179 }
     save: { tidied: result.activityId, rev: result.board.rev }
   - call: boards.arrange
     note: asked again it changes nothing
@@ -120,3 +123,67 @@ steps:
   - call: boards.get
     params: { id: "${board}" }
     expect: { result: { nodes: { $contains: { id: "${below}", y: 500 } } } }
+  - call: boards.get
+    note: the arrow is as long as it was
+    params: { id: "${board}" }
+    expect: { result: { nodes: { $contains: { id: "${drawn}", y: 215, h: 85 } } } }
+  - call: boards.create
+    params: { name: Arrows }
+    save: { arrows: result.board.id }
+  - call: boards.applyOps
+    note: >-
+      a frame, a picture's place in it, one below and one beside; a caption under the one beside,
+      nearer to it than to the one below
+    params:
+      id: "${arrows}"
+      ops:
+        - { op: add, node: { x: 0, y: 0, w: 432, h: 120, z: 1, frame: { title: Holds } } }
+        - { op: add, node: { x: 0, y: 160, w: 440, h: 100, z: 2, color: { color: "#111111" } } }
+        - { op: add, node: { x: 470, y: 60, w: 100, h: 90, z: 2, color: { color: "#222222" } } }
+        - { op: add, node: { x: 470, y: 160, w: 100, h: 20, z: 3, text: { text: beside } } }
+    save:
+      {
+        holds: result.nodes.0.id,
+        under: result.nodes.1.id,
+        beside: result.nodes.2.id,
+        said: result.nodes.3.id,
+      }
+  - call: boards.applyOps
+    note: >-
+      three arrows: one the frame holds, from its middle to the one below; one up from the one below
+      to the one beside; one level, from the caption to the one below
+    params:
+      id: "${arrows}"
+      ops:
+        - op: add
+          node: { x: 100, y: 60, w: 50, h: 120, frameId: "${holds}", arrow: { start: top_left } }
+        - op: add
+          node: { x: 420, y: 130, w: 80, h: 100, z: 9, arrow: { start: bottom_left, bend: 0.2 } }
+        - { op: add, node: { x: 400, y: 170, w: 80, h: 0, z: 9, arrow: { start: bottom_right } } }
+    save: { out: result.nodes.0.id, up: result.nodes.1.id, level: result.nodes.2.id }
+  - call: boards.addItems
+    note: >-
+      the frame grows by 392 and the one below goes down by 368. Each arrow keeps both its ends where
+      they are at: the first comes in front of the new item, the level one points down now
+    params: { id: "${arrows}", itemIds: ["${item}"], frameId: "${holds}" }
+    expect:
+      result:
+        nodes:
+          - { y: 196, h: 300, z: 2 }
+          - { id: "${holds}", h: 512 }
+          - { id: "${under}", y: 528 }
+          - { id: "${out}", y: 60, h: 488, z: 3, arrow: { start: top_left } }
+          - { id: "${up}", y: 130, h: 468, arrow: { start: bottom_left, bend: 0.2 } }
+          - { id: "${level}", x: 400, y: 170, w: 80, h: 368, arrow: { start: top_right } }
+    save: { stretched: result.activityId }
+  - call: history.undo
+    note: one undo gives back their sizes, and which way they point
+    params: { target: { kind: activity, id: "${stretched}" } }
+  - call: boards.get
+    params: { id: "${arrows}" }
+    expect:
+      result:
+        nodes: { $contains: { id: "${level}", y: 170, h: 0, arrow: { start: bottom_right } } }
+  - call: boards.get
+    params: { id: "${arrows}" }
+    expect: { result: { nodes: { $contains: { id: "${out}", y: 60, h: 120, z: 1 } } } }

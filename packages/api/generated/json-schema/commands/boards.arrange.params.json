@@ -31,7 +31,7 @@
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "Lay out items and colors that are on a board in even rows, columns or a grid, every picture whole. The core works out the places.",
+  "description": "Lay out items and colors that are on a board in even rows, columns or a grid, every picture whole. The core works out the places. What lies below a frame that grows moves down.",
   "properties": {
     "gap": {
       "maximum": 400,

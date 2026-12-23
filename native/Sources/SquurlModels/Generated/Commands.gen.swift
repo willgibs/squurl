@@ -327,14 +327,14 @@ extension API {
             public static let info = CommandInfo(name: "boards.applyOps", scope: .canvas, mutates: true, mcp: true, layer: .core)
         }
 
-        /// Put items on a board as one tidy block, beside what is there or inside a frame. The core works out the places.
+        /// Put items on a board as one tidy block, beside what is there or inside a frame. The core works out the places. What lies below a frame that grows moves down.
         public enum BoardsAddItems: APICommand {
             public typealias Params = API.BoardsAddItemsParams
             public typealias Result = API.BoardsAddItemsResult
             public static let info = CommandInfo(name: "boards.addItems", scope: .canvas, mutates: true, mcp: true, layer: .core)
         }
 
-        /// Lay out items and colors that are on a board in even rows, columns or a grid, every picture whole. The core works out the places.
+        /// Lay out items and colors that are on a board in even rows, columns or a grid, every picture whole. The core works out the places. What lies below a frame that grows moves down.
         public enum BoardsArrange: APICommand {
             public typealias Params = API.BoardsArrangeParams
             public typealias Result = API.BoardChangeResult

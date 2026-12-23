@@ -23,30 +23,32 @@ import Testing
         var height: Double
         var gap: Double
         var others: [Other]
+        var arrows: [Arrow]?
         /// How far each of the others goes down.
         var by: [Double]
+        /// The heights each arrow then starts and ends at.
+        var ends: [[Double]]?
 
-        /// A box; or several, of which the first is its own; or an arrow's ends.
+        /// A box; or several, of which the first is its own.
         struct Other: Decodable {
-            var standing: BoardLayout.Standing
+            var boxes: [BoardLayout.Box]
 
-            enum CodingKeys: CodingKey { case boxes, ends }
             init(from decoder: any Decoder) throws {
-                if let four = try? decoder.singleValueContainer().decode([Double].self) {
-                    standing = .init(boxes: [box(four)])
-                    return
+                let c = try decoder.singleValueContainer()
+                if let four = try? c.decode([Double].self) {
+                    boxes = [box(four)]
+                } else {
+                    boxes = try c.decode([[Double]].self).map(box)
                 }
-                let c = try decoder.container(keyedBy: CodingKeys.self)
-                if let boxes = try c.decodeIfPresent([[Double]].self, forKey: .boxes) {
-                    standing = .init(boxes: boxes.map(box))
-                    return
-                }
-                let ends = try c.decode([[Double]].self, forKey: .ends)
-                let (x, y) = (ends.map { $0[0] }, ends.map { $0[1] })
-                standing = .init(
-                    boxes: [
-                        box([min(x[0], x[1]), min(y[0], y[1]), abs(x[0] - x[1]), abs(y[0] - y[1])])
-                    ], ends: [(x[0], y[0]), (x[1], y[1])])
+            }
+        }
+        struct Arrow: Decodable {
+            var ends: [[Double]]
+            var held: Int?
+
+            var line: BoardLayout.Line {
+                BoardLayout.Line(
+                    from: (ends[0][0], ends[0][1]), to: (ends[1][0], ends[1][1]), held: held)
             }
         }
     }
@@ -168,12 +170,13 @@ import Testing
     }
 
     @Test func whatIsBelowAFrameMakesRoomAsTheListSays() {
-        #expect(Self.pairs.room.count >= 15)
+        #expect(Self.pairs.room.count >= 27)
         for pair in Self.pairs.room {
-            let by = BoardLayout.room(
-                under: Self.box(pair.frame), grownTo: pair.height, pair.others.map(\.standing),
-                gap: pair.gap)
-            #expect(by == pair.by, "\(pair.name)")
+            let room = BoardLayout.room(
+                under: Self.box(pair.frame), grownTo: pair.height, pair.others.map(\.boxes),
+                (pair.arrows ?? []).map(\.line), gap: pair.gap)
+            #expect(room.by == pair.by, "\(pair.name)")
+            #expect(room.ends.map { [$0.from, $0.to] } == pair.ends ?? [], "\(pair.name)")
         }
     }
 
