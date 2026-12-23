@@ -3,7 +3,7 @@
  * each written only when something about it changed.
  */
 
-import { arrowBounds, arrowOf, arrowPath } from "./arrow.ts";
+import { arrowBounds, arrowOf, arrowPath, pieceLines, piecePath, SHADE, shadeOf } from "./arrow.ts";
 import type { DrawItem, ItemFace, ItemPlace } from "./faces.ts";
 import {
   containsBox,
@@ -15,7 +15,18 @@ import {
   visible,
 } from "./geometry.ts";
 import { Glides } from "./glide.ts";
-import { Grounds, groundsOf, type Ink, type Inking, inkOn, PLAIN, runOf } from "./ink.ts";
+import {
+  Grounds,
+  groundsOf,
+  type Ink,
+  type Inking,
+  inkAlong,
+  inkOn,
+  PLAIN,
+  runOf,
+  type Stroke,
+  WHOLE,
+} from "./ink.ts";
 import {
   BoardDoc,
   type BoardItem,
@@ -53,6 +64,8 @@ export interface Mounted {
   /** The ink of words (`ink`), and what it was chosen from: null for what is not read yet. */
   ink: Inking | null;
   inkFrom: readonly unknown[];
+  /** An arrow's pieces, each in its ink. */
+  strokes: readonly Stroke[];
 }
 
 /** A set, or the keys of a map: only asked whether it has one. */
@@ -154,6 +167,8 @@ export class NodeLayer {
   #grounds = new Grounds(new BoardDoc());
   /** The appearance's own ink. */
   #own: Ink | null = null;
+  /** The inks of arrows, and in which turn they were chosen. */
+  readonly #strokes = new WeakMap<BoardNode, { turn: number; strokes: readonly Stroke[] }>();
   #order: { paint: readonly NodeID[]; at: ReadonlyMap<NodeID, number> } | null = null;
 
   constructor(opts: NodeLayerOptions) {
@@ -176,7 +191,8 @@ export class NodeLayer {
     this.#samples = new Samples(
       (item) => opts.small?.(item) ?? null,
       () => {
-        for (const [id, m] of this.mounted) if (m.inkFrom.includes(null)) this.#uninked.add(id);
+        for (const [id, m] of this.mounted)
+          if (m.inkFrom.includes(null) || m.node?.arrow) this.#uninked.add(id);
         this.inkTurn += 1;
         opts.measured();
       },
@@ -338,8 +354,9 @@ export class NodeLayer {
       m.inner.style.color = isPale(color) ? "rgb(0 0 0 / 0.72)" : "rgb(255 255 255 / 0.88)";
       m.inner.textContent = color.slice(1).toUpperCase();
     } else if (n.arrow) {
-      const d = arrowPath(arrowOf(n, n.arrow), n);
-      for (const path of el.querySelectorAll("path")) path.setAttribute("d", d);
+      // In the hand it keeps its inks, each at its share of the line, until they are looked at.
+      drawArrow(m, n, m.strokes);
+      this.#uninked.add(n.id);
     }
     const held = n.frameId && doc.get(n.frameId)?.frame?.title.trim();
     const own = scene.kept.has(n.id) ? "Being saved" : nameOf(n, item && this.#opts.name?.(item));
@@ -370,7 +387,10 @@ export class NodeLayer {
     if (look === "unknown") inner.textContent = "From a newer Squurl";
     if (n.arrow) {
       const lines = svg("svg", "sq-node__lines");
-      lines.append(...["halo", "line"].map((c) => svg("path", `sq-node__${c}`)));
+      lines.append(
+        svg("path", "sq-node__halo"),
+        ...["shade", "line"].map((c) => svg("g", `sq-node__${c}`)),
+      );
       el.append(lines);
     } else if (!n.frame) el.append(inner);
     const m: Mounted = {
@@ -392,6 +412,7 @@ export class NodeLayer {
       total: -1,
       ink: null,
       inkFrom: [],
+      strokes: WHOLE,
     };
     this.mounted.set(n.id, m);
     this.update(n, m, scene);
@@ -450,6 +471,12 @@ export class NodeLayer {
     if (all) this.#inkAll = false;
     for (const id of all ? this.mounted.keys() : this.#uninked) {
       const m = this.mounted.get(id);
+      if (m?.node?.arrow) {
+        this.#uninked.delete(id);
+        const strokes = this.strokesOf(m.node);
+        if (strokes !== m.strokes) drawArrow(m, m.node, strokes);
+        continue;
+      }
       if (!m?.node?.text || (held && m.ink)) continue;
       this.#uninked.delete(id);
       this.#inkOne(m, m.node);
@@ -483,6 +510,24 @@ export class NodeLayer {
     const ink = inkOn(box, SIZES[t.size].font, under, own);
     this.#paintInk(m, n, ink, box.x - n.x, fades);
   }
+
+  /**
+   * An arrow's pieces in the inks that read on what is under them. The answer can be another once
+   * `inkTurn` is.
+   */
+  readonly strokesOf = (n: BoardNode): readonly Stroke[] => {
+    if (!n.arrow) return WHOLE;
+    const had = this.#strokes.get(n);
+    if (had?.turn === this.inkTurn) return had.strokes;
+    const { doc } = this.#grounds;
+    const under = this.#under(n.id, drawnBox(n)).flatMap((g) =>
+      groundsOf(g, doc, this.#samples.of),
+    );
+    this.#own ??= ownInk(this.world);
+    const strokes = inkAlong(arrowOf(n, n.arrow), under, this.#own);
+    this.#strokes.set(n, { turn: this.inkTurn, strokes });
+    return strokes;
+  };
 
   #under(id: NodeID | null, box: Box): BoardNode[] {
     // One whose file is missing is drawn so faint that the board shows.
@@ -566,6 +611,38 @@ export class NodeLayer {
     m.pixels = pixels;
     this.#face(n, m, zoom);
   }
+}
+
+/** Draws an arrow in its element: what shows that it is chosen, the shades, and the line itself. */
+function drawArrow(m: Mounted, n: BoardNode, strokes: readonly Stroke[]): void {
+  m.strokes = strokes;
+  const a = arrowOf(n, n.arrow as NonNullable<BoardNode["arrow"]>);
+  const [halo, shade, line] = m.el.querySelectorAll<SVGElement>(".sq-node__lines > *");
+  halo?.setAttribute("d", arrowPath(a, n));
+  const path = (d: string, stroke: string, cap: string) => {
+    const el = svg("path");
+    el.setAttribute("d", d);
+    el.style.stroke = stroke;
+    el.style.strokeLinecap = cap;
+    return el;
+  };
+  shade?.replaceChildren(
+    ...strokes.flatMap((s) =>
+      (s.soft ? SHADE : []).map(({ width, alpha }) => {
+        const el = path(piecePath(a, s, n), shadeOf(s.ink), "butt");
+        el.style.strokeWidth = `${width}`;
+        el.style.strokeOpacity = `${alpha}`;
+        return el;
+      }),
+    ),
+  );
+  line?.replaceChildren(
+    ...strokes.flatMap((s) =>
+      pieceLines(a, s, n).map(({ d, round }) =>
+        path(d, inkColor(s.ink, false), round ? "round" : "butt"),
+      ),
+    ),
+  );
 }
 
 /** The view with a share of its size more on every side. */

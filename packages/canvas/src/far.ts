@@ -6,8 +6,9 @@
  */
 
 import { isPage, pageFoot } from "@squurl/api/page-card";
-import { arrowOf, controlOf } from "./arrow.ts";
+import { ARROW_WIDTH, arrowOf, pieceLines, piecePath, SHADE, shadeOf } from "./arrow.ts";
 import { boxToScreen, intersects, type Size, type Viewport } from "./geometry.ts";
+import type { Ink, Stroke } from "./ink.ts";
 import type { BoardDoc, BoardItem, BoardNode, Box, NodeID } from "./model.ts";
 
 /** More things than this in view are drawn from far; with fewer than NEAR, once the view is still,
@@ -81,13 +82,15 @@ class Sheets {
   }
 }
 
-type Inks = Record<"raised" | "fill" | "line" | "ink" | "accent", string>;
+type Inks = Record<"raised" | "fill" | "line" | "ink" | "accent" | Ink, string>;
 
 export interface FarScene {
   doc: BoardDoc;
   viewport: Viewport;
   size: Size;
   seen(n: BoardNode): Box;
+  /** The pieces of an arrow, each in its ink. */
+  strokes(n: BoardNode): readonly Stroke[];
   /** The view is still and nothing is in the hand. */
   still: boolean;
   /** Seen for a while and never moved: the larger pictures are to be sharp as well. */
@@ -149,7 +152,7 @@ export class FarLayer {
     this.#doc = null;
   }
 
-  draw({ doc, viewport: v, size, seen, still, fine, rings }: FarScene): void {
+  draw({ doc, viewport: v, size, seen, strokes, still, fine, rings }: FarScene): void {
     const g = this.#g;
     if (!g) return;
     const { canvas } = this;
@@ -172,7 +175,7 @@ export class FarLayer {
       if (n.text) continue;
       const b = boxToScreen(v, seen(n));
       if (n.arrow) {
-        this.#arrow(g, n, v, seen(n), inks.ink);
+        this.#arrow(g, n, v, seen(n), strokes(n), inks);
         continue;
       }
       if (!intersects(b, view)) continue;
@@ -290,23 +293,41 @@ export class FarLayer {
     g.stroke();
   }
 
-  #arrow(g: CanvasRenderingContext2D, n: BoardNode, v: Viewport, b: Box, ink: string): void {
+  #arrow(
+    g: CanvasRenderingContext2D,
+    n: BoardNode,
+    v: Viewport,
+    b: Box,
+    strokes: readonly Stroke[],
+    inks: Inks,
+  ): void {
     if (!n.arrow) return;
     const a = arrowOf(b, n.arrow);
-    const c = controlOf(a);
-    const at = (p: { x: number; y: number }) => [p.x * v.zoom + v.x, p.y * v.zoom + v.y] as const;
-    const angle = Math.atan2(a.to.y - c.y, a.to.x - c.x);
-    const [x, y] = at(a.to);
-    g.strokeStyle = ink;
-    g.lineWidth = Math.max(0.75, 2.5 * v.zoom);
-    g.beginPath();
-    g.moveTo(...at(a.from));
-    g.quadraticCurveTo(...at(c), x, y);
-    const head = 15 * v.zoom;
-    g.moveTo(x - head * Math.cos(angle + 0.5), y - head * Math.sin(angle + 0.5));
-    g.lineTo(x, y);
-    g.lineTo(x - head * Math.cos(angle - 0.5), y - head * Math.sin(angle - 0.5));
-    g.stroke();
+    g.save();
+    g.translate(b.x * v.zoom + v.x, b.y * v.zoom + v.y);
+    g.scale(v.zoom, v.zoom);
+    g.lineJoin = "round";
+    g.lineCap = "butt";
+    for (const s of strokes) {
+      if (!s.soft) continue;
+      const path = new Path2D(piecePath(a, s, b));
+      g.strokeStyle = shadeOf(s.ink);
+      for (const { width, alpha } of SHADE) {
+        g.globalAlpha = alpha;
+        g.lineWidth = width;
+        g.stroke(path);
+      }
+    }
+    g.globalAlpha = 1;
+    g.lineWidth = Math.max(0.75 / v.zoom, ARROW_WIDTH);
+    for (const s of strokes) {
+      g.strokeStyle = inks[s.ink ?? "ink"];
+      for (const { d, round } of pieceLines(a, s, b)) {
+        g.lineCap = round ? "round" : "butt";
+        g.stroke(new Path2D(d));
+      }
+    }
+    g.restore();
   }
 
   #rings(
@@ -339,6 +360,8 @@ export class FarLayer {
       line: read("--sq-line-outline"),
       ink: read("--sq-text-primary"),
       accent: read("--sq-accent"),
+      light: read("--sq-ref-grey-dark-text"),
+      dark: read("--sq-ref-grey-900"),
     };
     return this.#inks;
   }
