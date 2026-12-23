@@ -17,7 +17,16 @@ export interface OfferRule {
  * what comes then is of a new kind, and little is there to tell it by. An offer that is wrong
  * costs more than no offer: a wrong one is taken with Return before it is read.
  *
- * NUMBERS
+ * With 50 in the Inbox and the rest filed, by the real core, it offers for 33 in 100 of the museum's
+ * pictures and for 10 in 100 of the sample library's, and is right 88 times in 100 on both (give or
+ * take 6 and 10: they are few). A vote of the nearest eight, without asking whether they are near,
+ * is right as often on the museum's and 69 times on the samples; and where the right collection
+ * does not exist yet it offers one 25 times in 100 there, this 9 times.
+ *
+ * The two numbers were chosen on each set and tried on the other: 0.30 and 1.3 on the museum's,
+ * 0.34 and 1.25 on the samples. Tried beside them, and no better on the set they were not chosen
+ * on: what the Mac says a picture shows, its colors, how much text is in it, what was filed last,
+ * what was offered wrongly, and how near a collection's pictures are to each other.
  */
 export const OFFER: OfferRule = { near: 0.33, apart: 1.25, backing: 2, collections: 3 };
 
