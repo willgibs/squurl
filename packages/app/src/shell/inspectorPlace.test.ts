@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { inspectorShown, pictureRoom, toggledChoice } from "./inspectorPlace.ts";
+import { inspectorShown, pictureRoom, turned } from "./inspectorPlace.ts";
 
 describe("whether the Inspector's label is there", () => {
   it("goes by the view's width until the person chooses", () => {
@@ -9,21 +9,28 @@ describe("whether the Inspector's label is there", () => {
     expect(inspectorShown(720, null)).toBe(false);
   });
 
-  it("holds the person's choice at every width", () => {
-    for (const width of [720, 832, 1680]) {
-      expect(inspectorShown(width, "hidden")).toBe(false);
-      expect(inspectorShown(width, "shown")).toBe(true);
+  it("stays hidden at every width once it was hidden where there is room", () => {
+    for (const width of [720, 832, 1680]) expect(inspectorShown(width, "hidden")).toBe(false);
+  });
+
+  it("keeps a wide view's choice, and none made in a narrow one", () => {
+    expect(turned(1280, null, false)).toEqual({ choice: "hidden", once: false });
+    expect(turned(1280, "hidden", false)).toEqual({ choice: null, once: false });
+    for (const choice of [null, "hidden"] as const) {
+      expect(turned(720, choice, false)).toEqual({ choice, once: true });
+      expect(turned(720, choice, true)).toEqual({ choice, once: false });
     }
   });
 
-  it("remembers only a choice that overrules the width", () => {
-    expect(toggledChoice(1280, null)).toBe("hidden");
-    expect(toggledChoice(1280, "hidden")).toBe(null);
-    expect(toggledChoice(720, null)).toBe("shown");
-    expect(toggledChoice(720, "shown")).toBe(null);
-    // Chosen at one width, pressed at the other: always the other state than the one on screen.
-    expect(toggledChoice(720, "hidden")).toBe("shown");
-    expect(toggledChoice(1280, "shown")).toBe("hidden");
+  it("always leaves the other state than the one on screen", () => {
+    for (const width of [720, 831.5, 832, 1280])
+      for (const choice of [null, "hidden"] as const)
+        for (const once of [false, true]) {
+          const next = turned(width, choice, once);
+          expect(next.once || inspectorShown(width, next.choice)).toBe(
+            !(once || inspectorShown(width, choice)),
+          );
+        }
   });
 
   it("leaves the label's 304 to the picture only while it is not there", () => {

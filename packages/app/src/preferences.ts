@@ -173,12 +173,12 @@ export const PREFERENCES = {
    */
   railHidden: entry<boolean>("rail.hidden", bool, false),
   /**
-   * The focused view's Inspector shown or hidden by hand (⌘I); null while the view's width decides
-   * (shell/inspectorPlace.ts).
+   * "hidden" once the focused view's Inspector was hidden by hand (⌘I) where there is room for it;
+   * null while the view's width decides (shell/inspectorPlace.ts).
    */
   inspector: entry<InspectorChoice>(
     "focus.inspector",
-    (v) => (v === null ? null : oneOf(["shown", "hidden"])(v)),
+    (v) => (v === null ? null : oneOf(["hidden"])(v)),
     null,
   ),
   /** The library's order, one choice for every view (the View menu): the contract's `ItemSort`. */
