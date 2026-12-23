@@ -383,7 +383,7 @@ public final class MediaFetcher: Sendable {
         do { try FileManager.default.moveItem(at: file, to: named) } catch {
             return .failure(.notMedia)
         }
-        let probe = try? await MediaProbe.probe(named, limit: limits.probeTimeout)
+        let probe = try? await MediaProbe.probe(named, limit: limits.probeTimeout, asPDF: false)
         switch probe?.mediaClass {
         case .image?, .video?:
             return .success(FetchedMedia(file: named, mime: mime, finalURL: finalURL))
@@ -396,10 +396,7 @@ public final class MediaFetcher: Sendable {
     /// The MIME type and extension the bytes show, for the image and video types ingest
     /// handles. ImageIO reads the image signature; video is an ISO media file (`ftyp`).
     static func sniff(_ file: URL) -> (mime: String, ext: String)? {
-        let options = [kCGImageSourceShouldCache: false] as CFDictionary
-        if let source = CGImageSourceCreateWithURL(file as CFURL, options),
-            let type = CGImageSourceGetType(source) as String?
-        {
+        if let (_, type) = MediaProbe.imageSource(file) {
             guard imageTypes.contains(type), let ut = UTType(type),
                 let mime = ut.preferredMIMEType, let ext = ut.preferredFilenameExtension
             else { return nil }

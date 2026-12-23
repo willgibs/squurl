@@ -177,6 +177,27 @@ import Testing
         #expect(try red(image, x: 375, y: 25) && red(image, x: 25, y: 25) == false)
     }
 
+    /// ImageIO would open a PDF as well: nothing hands it one, whatever the file is called.
+    @Test func theImageReaderNeverGetsAPDF() async throws {
+        let scratch = try Scratch()
+        let pdf = Self.pdf(scratch.file("a.pdf"), [Page()])
+        let named = scratch.file("a.png")
+        try FileManager.default.copyItem(at: pdf, to: named)
+        // A PDF may begin with a little junk.
+        let late = scratch.file("late.png")
+        try (Data("junk\n".utf8) + Data(contentsOf: pdf)).write(to: late)
+        for url in [pdf, named, late] {
+            #expect(MediaProbe.imageSource(url) == nil, "\(url.lastPathComponent)")
+            #expect(await MediaProbe.imageHeaderSize(url) == nil)
+            #expect(throws: (any Error).self) { try Rendering.thumbnail(of: url, maxPixel: 64) }
+        }
+        #expect(
+            try MediaProbe.imageSource(
+                Fixtures.write(
+                    Fixtures.image(width: 8, height: 8), to: scratch.file("b.png"), type: .png))
+                != nil)
+    }
+
     // MARK: Drawing
 
     private func ask(_ id: ItemID, _ variant: String) -> PageAsk? {
@@ -250,8 +271,10 @@ import Testing
     /// What a process that was killed while the item's PDF was open leaves: its note.
     private func reopened(_ h: Harness, killedAt id: ItemID) async throws -> Harness {
         await h.worker.stop()
-        try h.store.openings.begin(id)
         try await h.store.close()
+        let notes = h.store.openings.folder
+        try FileManager.default.createDirectory(at: notes, withIntermediateDirectories: true)
+        try Data().write(to: notes.appending(path: id.rawValue))
         return Harness(scratch: h.scratch, store: try LibraryStore.open(at: h.scratch.libraryURL))
     }
 
@@ -330,6 +353,18 @@ import Testing
         try await Task.sleep(for: .seconds(1))
         #expect(h.store.openings.left().isEmpty)
         await h.finish()
+    }
+
+    @Test func aLibraryThatClosesTakesItsNotesBackAndOpensNoPDFAnyMore() async throws {
+        let h = try Harness()
+        let id = try await Self.added(h, Self.pdf(h.scratch.file("a.pdf"), [Page()]))
+        let notes = h.store.openings
+        try notes.begin(id)
+        #expect(notes.left() == [id])
+        try await h.store.close()
+        #expect(notes.left().isEmpty)
+        #expect(throws: CancellationError.self) { try notes.begin(id) }
+        #expect(notes.left().isEmpty)
     }
 
     // MARK: PDFs that were there before
