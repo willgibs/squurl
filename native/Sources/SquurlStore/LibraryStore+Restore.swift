@@ -67,6 +67,8 @@ extension LibraryStore {
             try queue.write { db in
                 try renewFeedEpoch(db)
                 try makePicturesReadyAgain(db)
+                // A copy made during an add holds the notes of files that were saved right after.
+                if try db.tableExists("incoming") { try db.execute(sql: "DELETE FROM incoming") }
             }
             // Everything in the one file, so one rename moves all of it.
             let mode = try queue.writeWithoutTransaction { db in

@@ -27,6 +27,8 @@ import Testing
         var pages: [Page]?
         /// The activity that took a link's picture away.
         var takenAway: TakenAway?
+        /// Files an add had brought in when the build was killed, which no row names.
+        var unfinished: [String]?
         struct Page: Decodable {
             var id: ItemID
             /// The width and height of its picture.
@@ -57,7 +59,7 @@ import Testing
     static let fixtures = URL(filePath: #filePath).deletingLastPathComponent()
         .appending(path: "../Fixtures/libraries", directoryHint: .isDirectory).standardized
 
-    @Test(arguments: ["main-2026-12", "boards-2026-12", "pages-2026-12"])
+    @Test(arguments: ["main-2026-12", "boards-2026-12", "pages-2026-12", "ended-2026-12"])
     func aLibraryAnEarlierBuildWroteOpensWhole(_ name: String) async throws {
         let folder = Self.fixtures.appending(path: name, directoryHint: .isDirectory)
         let expected = try JSONDecoder().decode(
@@ -211,6 +213,12 @@ import Testing
             try await store.undo(gone.activity)
             try await picture(gone.id, gone.side)
         }
+        // The Mac was started since they were left, so nothing proves whose they are.
+        #expect(await store.removeUnfinishedAdds() == 0)
+        for path in expected.unfinished ?? [] {
+            #expect(FileManager.default.fileExists(atPath: url.appending(path: path).path))
+        }
+        #expect(try await store.pool.read { try LibraryStore.incomingNotes($0) } == [])
         // And what an earlier build did can still be taken back.
         if let undo = expected.undo {
             try await store.undo(undo.activity)

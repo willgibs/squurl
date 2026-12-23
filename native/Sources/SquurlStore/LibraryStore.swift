@@ -42,6 +42,11 @@ public final class LibraryStore: Sendable {
     let openingExpiry = Mutex<ExpiryOutcome?>(nil)
     /// Test seam: run by a put-back between its read of the row and its rename. Internal only.
     let putBackWillRename = Mutex<(@Sendable () async -> Void)?>(nil)
+    /// Test seam: run at each step of an add, where a test ends the process.
+    let atAddStep = Mutex<(@Sendable (AddStep) -> Void)?>(nil)
+    func addStep(_ step: AddStep) { atAddStep.withLock { $0 }?(step) }
+    /// The files adds were bringing in when Squurl last ended, until they are looked at.
+    let unfinishedAdds: Mutex<[IncomingNote]>
     let clock: @Sendable () -> Date
     let lock: LibraryLock
     /// When the last write was committed, so the periodic daily snapshot can wait out a burst.
@@ -64,8 +69,10 @@ public final class LibraryStore: Sendable {
 
     private init(
         package: LibraryPackage, manifest: LibraryManifest, pool: DatabasePool,
-        appClientID: ClientID, options: OpenOptions, lock: LibraryLock, ranIntegrityCheck: Bool
+        appClientID: ClientID, options: OpenOptions, lock: LibraryLock, ranIntegrityCheck: Bool,
+        unfinishedAdds: [IncomingNote]
     ) {
+        self.unfinishedAdds = Mutex(unfinishedAdds)
         self.lock = lock
         self.ranIntegrityCheck = ranIntegrityCheck
         self.package = package
@@ -217,9 +224,12 @@ public final class LibraryStore: Sendable {
                 }
                 return try bootstrapAppClient(db, now: options.clock())
             }
+            // Before anything can be added: what is noted now is of an earlier run.
+            let unfinished = try pool.read { db in try incomingNotes(db) }
             let store = LibraryStore(
                 package: package, manifest: manifest, pool: pool, appClientID: appClientID,
-                options: options, lock: lock, ranIntegrityCheck: checkDue)
+                options: options, lock: lock, ranIntegrityCheck: checkDue,
+                unfinishedAdds: unfinished)
             // The thirty-day rules, and files a deletion could not remove last time.
             let opening = try? store.expire()
             store.openingExpiry.withLock { $0 = opening }

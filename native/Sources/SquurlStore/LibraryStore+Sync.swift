@@ -35,8 +35,8 @@ extension LibraryStore {
         putBacks: [(id: ItemID, result: PutBack)], pictures: [API.AddPicture?]
     ) {
         var prepared: [Result<PreparedItem, StoreError>] = []
-        for record in records { prepared.append(await prepare(record.item, measure: measure)) }
-        let ready = prepared
+        for record in records { prepared.append(await prepare(record.item)) }
+        let ready = try await placeFiles(of: prepared, measure: measure)
         var inserted = Set<ItemID>()
         do {
             let summarize: @Sendable ([UpsertOutcome]) -> String? = { outcomes in
@@ -72,23 +72,23 @@ extension LibraryStore {
                 return outcomes
             }
             for case .created(let id) in outcomes { inserted.insert(id) }
-            for case .success(let item) in ready where !inserted.contains(item.id) {
-                if let copied = item.copied { try? FileManager.default.removeItem(at: copied) }
-            }
             let pictures = ready.map { entry -> API.AddPicture? in
                 guard case .success(let item) = entry, inserted.contains(item.id) else {
                     return nil
                 }
                 return Self.pictureOutcome(ofNew: item)
             }
-            Self.removeUnused(zip(ready, pictures).map { ((try? $0.get())?.picture, $1) })
+            await discard(
+                zip(ready, pictures).flatMap { entry, picture -> [IncomingFile] in
+                    guard case .success(let item) = entry else { return [] }
+                    let isTaken =
+                        item.picture == nil ? inserted.contains(item.id) : picture == .added
+                    return isTaken ? [] : item.files
+                })
             let putBacks = ready.compactMap { try? $0.get().putBack }
             return (outcomes, activity, putBacks, pictures)
         } catch {
-            for case .success(let item) in ready {
-                if let copied = item.copied { try? FileManager.default.removeItem(at: copied) }
-                Self.removeUnused([(item.picture, nil)])
-            }
+            await discard(ready.flatMap { (try? $0.get())?.files ?? [] })
             throw error
         }
     }

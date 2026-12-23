@@ -119,6 +119,10 @@ public final class Core: Sendable {
     public func start() async throws {
         // First, since the rest can fail: a library whose ingest did not start is copied too.
         startCopies()
+        Task(priority: .utility) { [store, log] in
+            let count = await store.removeUnfinishedAdds()
+            if count > 0 { log("Removed \(count) files that adds cut short had left.") }
+        }
         // Downloads left by a session that died are never used.
         store.package.removeTemporary("fetch")
         pictures.removeAll(closing: false)

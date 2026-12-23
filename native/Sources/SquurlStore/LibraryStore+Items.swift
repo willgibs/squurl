@@ -36,8 +36,13 @@ extension LibraryStore {
         let relativePath = Self.originalPath(
             for: id, slug: Self.slug(options.title ?? stem), ext: Self.diskExtension(ext),
             date: now)
-        let destination = package.url(forRelativePath: relativePath)
-        try await Self.fileWork { try file.copy(to: destination) }
+        let incoming = try await bring(relativePath, sha256: digest, byteSize: file.size) {
+            try file.write(to: $0)
+        }
+        guard try await place([incoming]).isEmpty else {
+            throw StoreError.invalid("the input could not be read")
+        }
+        let destination = incoming.url(package)
         var width = options.width ?? 0
         var height = options.height ?? 0
         if options.width == nil || options.height == nil, kind == .image || kind == .gif,
@@ -64,13 +69,14 @@ extension LibraryStore {
             let existing = try await write("items.add", context) { tx -> AddItemResult? in
                 if let existing = try Self.duplicate(tx.db, ofSHA256: digest) { return existing }
                 try tx.insert("items", row)
+                try Self.strikeOut(tx.db, incoming.path)
                 return nil
             }
             guard let existing else { return .added(id) }
-            try? FileManager.default.removeItem(at: destination)
+            await discard([incoming])
             return existing
         } catch {
-            try? FileManager.default.removeItem(at: destination)
+            await discard([incoming])
             throw error
         }
     }
@@ -301,25 +307,6 @@ extension LibraryStore {
                 if count == 0 { return }
                 try body(UnsafeRawBufferPointer(start: buffer, count: count))
                 offset += off_t(count)
-            }
-        }
-
-        /// Copies the open file to `destination` (an APFS clone when the volume supports it),
-        /// through a temporary name in the destination folder, so the final name never holds a
-        /// partial copy.
-        func copy(to destination: URL) throws {
-            let files = FileManager.default
-            let folder = destination.deletingLastPathComponent()
-            try files.createDirectory(at: folder, withIntermediateDirectories: true)
-            let partial = PartialFiles.begin()
-            defer { PartialFiles.finished(partial) }
-            let temporary = folder.appending(path: partial)
-            do {
-                try write(to: temporary)
-                try files.moveItem(at: temporary, to: destination)
-            } catch {
-                try? files.removeItem(at: temporary)
-                throw error
             }
         }
 
