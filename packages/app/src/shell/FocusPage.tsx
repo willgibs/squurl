@@ -2,8 +2,9 @@
 // ground: a note's words, a link's address with Open Link, a file's type and name with the host's
 // verbs. Each says only what the Inspector's label beside it does not; `alone`, with the label
 // hidden, it says its title and facts too. The words come from focusPage.ts.
-import { Button } from "@squurl/ui";
-import { type ReactElement, useEffect, useState } from "react";
+import { Button, Glass, Icon } from "@squurl/ui";
+import { FileText } from "lucide-react";
+import { type CSSProperties, type ReactElement, useEffect, useState } from "react";
 import type { FocusPage } from "./focusPage.ts";
 import { AddressLink } from "./InspectorSource.tsx";
 import { cleanName } from "./labels.ts";
@@ -104,16 +105,8 @@ export function LinkPage(p: {
   );
 }
 
-/** A file with no preview: its type large, its name, and the host's verbs. */
-export function FilePage(p: {
-  page: Extract<FocusPage, { kind: "file" }>;
-  alone: boolean;
-  file: PageFile;
-  /** Why there is nothing to see, where that is known. */
-  why?: string | undefined;
-}): ReactElement {
-  const { open, app: appOf, reveal } = p.file;
-  // The app's name arrives after `defaultApp` answers: "Open in Default App" until then.
+/** "Open in Preview", or "Open in Default App" until the app's name has come; null without the verb. */
+function useOpenWords({ open, app: appOf }: PageFile): string | null {
   const [app, setApp] = useState<string | null | undefined>(undefined);
   useEffect(() => {
     let gone = false;
@@ -125,7 +118,38 @@ export function FilePage(p: {
       gone = true;
     };
   }, [appOf]);
-  const words = openFileWords(!!open, app);
+  return openFileWords(!!open, app);
+}
+
+/** Over a PDF's first picture, where the PDF itself does not open: that, and the way to it. */
+export function PdfPanel(p: { why: string; file: PageFile; style: CSSProperties }): ReactElement {
+  const { open } = p.file;
+  const words = useOpenWords(p.file);
+  return (
+    <Glass material="overlay" shape="float" className="sq-focus-failed" style={p.style}>
+      <div className="sq-focus-failed-said" role="status">
+        <Icon icon={FileText} size={24} />
+        <p className="sq-focus-failed-title">{p.why}.</p>
+      </div>
+      {words && open ? (
+        <Button variant="neutral" size="sm" onClick={once(open)}>
+          {words}
+        </Button>
+      ) : null}
+    </Glass>
+  );
+}
+
+/** A file with no preview: its type large, its name, and the host's verbs. */
+export function FilePage(p: {
+  page: Extract<FocusPage, { kind: "file" }>;
+  alone: boolean;
+  file: PageFile;
+  /** Why there is nothing to see, where that is known. */
+  why?: string | undefined;
+}): ReactElement {
+  const { open, reveal } = p.file;
+  const words = useOpenWords(p.file);
   const { name, type, facts } = p.page;
   return (
     <article className="sq-focus-page" data-kind="file">

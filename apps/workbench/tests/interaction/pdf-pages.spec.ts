@@ -110,8 +110,13 @@ test("looked at closely, only the part on screen is asked for, once nothing move
   await read(page);
   await atRest(page, 1);
   await forget(page);
-  await page.keyboard.press("Meta+1");
-  for (let i = 0; i < 5; i++) await page.keyboard.press("Meta+=");
+  // At once, so that nothing rests between two steps however busy the machine is.
+  await page.evaluate(() => {
+    for (const key of ["1", "=", "=", "=", "=", "="])
+      document.activeElement?.dispatchEvent(
+        new KeyboardEvent("keydown", { key, metaKey: true, bubbles: true }),
+      );
+  });
   const part = shown(page).locator("div:nth-of-type(2) > img");
   await expect(part).toBeAttached();
   const close = (await asks(page)).filter((a) => a.includes(" z"));
@@ -123,12 +128,9 @@ test("looked at closely, only the part on screen is asked for, once nothing move
     expect(w).toBeLessThanOrEqual(size.width * dpr + 128);
     expect(h).toBeLessThanOrEqual(size.height * dpr + 128);
   }
-  // One screen pixel for each of its own, over the same place of the page.
-  const box = await part.boundingBox();
-  expect(box?.width).toBeCloseTo(
-    (await part.evaluate((i: HTMLImageElement) => i.naturalWidth)) / dpr,
-    0,
-  );
+  // One screen pixel for each of its own.
+  const own = await part.evaluate((i: HTMLImageElement) => i.naturalWidth);
+  expect((await part.boundingBox())?.width).toBeCloseTo(own / dpr, 0);
 });
 
 test("nine hundred pages ask for no more than is near", async ({ page }) => {
@@ -283,6 +285,11 @@ test("one that does not open is tried once for each opening, whatever changes", 
   await open(page, "Broken leaflet");
   const opened = () => page.evaluate(() => window.__pdfOpened);
   await expect.poll(opened).toBe(1);
+  // Its first page's picture stays, with why there is no more and the way to it.
+  await expect(sign(page)).toHaveCount(0);
+  const panel = page.locator(".sq-focus-failed");
+  await expect(panel).toContainText("This PDF cannot be opened here.");
+  await expect(panel.getByRole("button")).toHaveText(/^Open in /);
   await page.locator(".sq-shell-inspector-title").click();
   await page.keyboard.press("Meta+a");
   await page.keyboard.type("Torn leaflet");
@@ -290,6 +297,37 @@ test("one that does not open is tried once for each opening, whatever changes", 
   await expect(page.locator(".sq-morph")).toHaveAttribute("aria-label", /Torn leaflet/);
   expect(await opened()).toBe(1);
   await expect(strip(page)).toHaveCount(0);
+  // Under its new name the story has no picture for it: the file's card says the same.
+  await expect(page.locator(".sq-focus-page")).toContainText("This PDF cannot be opened here");
+});
+
+test("a file replaced outside Squurl is counted and drawn anew where it is open", async ({
+  page,
+}) => {
+  await read(page);
+  await page.keyboard.press("End");
+  await atRest(page, 12);
+  await forget(page);
+  await page.evaluate(() => window.__pdfReplace?.());
+  await expect(sign(page)).toHaveText("Page 4 of 4");
+  const box = async () => (await shown(page).boundingBox()) ?? { width: 0, height: 1 };
+  await expect
+    .poll(async () => (await box()).width / (await box()).height)
+    .toBeCloseTo(792 / 612, 1);
+  await expect.poll(async () => (await asks(page)).some((a) => a.startsWith("4 w"))).toBe(true);
+});
+
+test("one opened while it is being added is read as soon as it can be", async ({ page }) => {
+  await open(page, "Arriving zine");
+  await expect(page.locator(".sq-focus-page[data-kind='file']")).toBeVisible();
+  await expect(strip(page)).toHaveCount(0);
+  await page.evaluate(() => window.__pdfArrive?.());
+  await expect(strip(page)).toHaveAttribute("data-up", "true");
+  await expect(page.locator(".sq-focus-page")).toHaveCount(0);
+  await page.keyboard.press("ArrowDown");
+  await atRest(page, 2, 6);
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".sq-morph[data-open]")).toHaveCount(0);
 });
 
 test("the card stands on the edges of more pages, which take no room", async ({ page }) => {

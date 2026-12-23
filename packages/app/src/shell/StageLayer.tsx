@@ -12,7 +12,6 @@ import {
 } from "react";
 import { FocusMorphLayer, type GridHandle } from "../grid/index.ts";
 import type { MorphOptions } from "../grid/morph.ts";
-import type { HostServices } from "../host.ts";
 import { usePart } from "../lazy.ts";
 import { openAddress } from "./address.ts";
 import type { InspectorSwitch } from "./FocusCorner.tsx";
@@ -20,7 +19,7 @@ import type { PageFile, PageNote } from "./FocusPage.tsx";
 import type { StagePage } from "./FocusStage.tsx";
 import { type FocusPage, pageOf } from "./focusPage.ts";
 import { itemLabel } from "./labels.ts";
-import type { MediaOf } from "./media.ts";
+import type { MediaOf, PageMedia } from "./media.ts";
 import { FILE_MISSING_PANEL } from "./messages.ts";
 import { focusStagePart } from "./parts.ts";
 import { playerOf } from "./player.ts";
@@ -34,7 +33,7 @@ export interface StageLayerProps {
   grid: RefObject<GridHandle<ItemID, Item> | null>;
   mediaOf: MediaOf;
   /** The host's pictures of a PDF's pages. */
-  pageUrl: HostServices["pageUrl"];
+  pageMedia: PageMedia | undefined;
   /** The page of a PDF a search found it by. */
   foundOn: ((id: ItemID) => number | undefined) | undefined;
   size: CardSize;
@@ -128,8 +127,10 @@ export function StageLayer(p: StageLayerProps): ReactElement {
 
   // A save with no picture opens as what it is: a note's words, a link's address, a file's type and
   // name. A missing file's panel wins over every page.
+  // A PDF whose pages are counted is read, also where its own picture had not come as it opened.
+  const read = !!paper && p.pageMedia !== undefined;
   const page =
-    item && !missing
+    item && !missing && !read
       ? pageOf(
           item,
           !mediaOf(item, "card", p.size) ||
@@ -218,7 +219,11 @@ export function StageLayer(p: StageLayerProps): ReactElement {
           ref={stage.controls}
           itemKey={id}
           natural={{ ...statedSize(id), paper }}
-          pages={way.pages && p.pageUrl ? { of: stage.pagesOf, url: p.pageUrl } : undefined}
+          pages={
+            way.pages && p.pageMedia
+              ? { of: stage.pagesOf, url: p.pageMedia.url, version: p.pageMedia.version(id) }
+              : undefined
+          }
           foundOn={p.foundOn}
           overviewSrc={item ? mediaOf(item, "card") : undefined}
           place={way.place?.(id)}
@@ -234,6 +239,7 @@ export function StageLayer(p: StageLayerProps): ReactElement {
               ? playerOf(item, mediaOf(item, "play"), { openFile, defaultApp })
               : undefined
           }
+          file={file}
           missing={missing ? { title: FILE_MISSING_PANEL, onTrash: p.onTrash } : undefined}
           page={stagePage}
           announce={p.announce}

@@ -42,20 +42,24 @@ const KEEP = 2;
 export interface PagesSource {
   of(id: ItemID, from: number): Promise<ItemsPagesResult>;
   url: NonNullable<HostServices["pageUrl"]>;
+  /** Goes up when the file may be another: its pages are counted and drawn anew. */
+  version: number;
 }
 
-/** What the core says of a PDF: its pages, that it opens with a password, or nothing (yet). */
-export function usePdf(
-  item: Item | null,
-  source: PagesSource | undefined,
-): PdfDoc | "locked" | null {
-  const [known, setKnown] = useState<{ id: ItemID; is: PdfDoc | "locked" | null } | null>(null);
+/** What the core says of a PDF: its pages, why it does not open, or nothing (yet). */
+export type PdfKnown = PdfDoc | "locked" | "unreadable" | null;
+
+export function usePdf(item: Item | null, source: PagesSource | undefined): PdfKnown {
+  const [known, setKnown] = useState<{ id: ItemID; is: PdfKnown } | null>(null);
   const [turn, setTurn] = useState(0);
   const wanted = source && item?.mime === "application/pdf" ? item : null;
   const id = wanted?.id;
   const of = source?.of;
   /** The record it was asked with, while the answer is that the PDF is still to be read. */
   const pending = useRef<{ id: ItemID; with: Item | null } | null>(null);
+  /** The version of the media its pages were counted at. */
+  const version = source?.version ?? 0;
+  const counted = useRef(version);
   const record = useRef(wanted);
   record.current = wanted;
   // Asked once for each opening: asking is what tries a PDF once more that was set aside after a
@@ -65,11 +69,12 @@ export function usePdf(
     pending.current = null;
     if (!of || !id) return;
     const asked = record.current;
+    counted.current = version;
     let gone = false;
     void (async () => {
       const first = await of(id, 1);
       if (first.state === "pending") return "pending";
-      if (first.state === "locked") return "locked";
+      if (first.state === "locked" || first.state === "unreadable") return first.state;
       const sizes = [...first.sizes];
       for (let next = first.next; next && !gone; ) {
         const more = await of(id, next);
@@ -94,6 +99,12 @@ export function usePdf(
     const p = pending.current;
     if (wanted && p?.id === wanted.id && p.with !== wanted) setTurn((n) => n + 1);
   }, [wanted]);
+  // The file was replaced: what is shown stays until the new pages are known. Not for one that does
+  // not open, which a person tries again by opening it again.
+  const read = known?.id === id && known?.is !== null && typeof known?.is !== "string";
+  useEffect(() => {
+    if (read && counted.current !== version) setTurn((n) => n + 1);
+  }, [read, version]);
   return known && known.id === id ? known.is : null;
 }
 
@@ -120,6 +131,7 @@ export interface PdfPagesProps {
   item: Item;
   name: string;
   url: PagesSource["url"];
+  version: number;
   stage: Stage;
   /** The zoom, null at Fit. */
   zoom: number | null;
@@ -148,7 +160,8 @@ export function PdfPages(p: PdfPagesProps): ReactElement {
     () => stripOf(doc, s, zoom),
     [doc, zoom, s.w, s.h, s.inspector, s.left, s.margin?.side, s.margin?.foot],
   );
-  const [page, setPage] = useState(p.start);
+  const [at, setPage] = useState(p.start);
+  const page = Math.min(at, doc.count);
   /** The pages in the window, first and last. */
   const [seen, setSeen] = useState<readonly [number, number]>([p.start, p.start]);
   const [loaded, setLoaded] = useState<ReadonlySet<number>>(new Set());
@@ -233,7 +246,8 @@ export function PdfPages(p: PdfPagesProps): ReactElement {
     const el = box.current;
     if (!el) return;
     const { strip, zoom } = now.current;
-    const to = aim.current ?? { page: now.current.page, view: null };
+    // A file replaced by a shorter one ends sooner.
+    const to = aim.current ?? { page: Math.min(now.current.page, doc.count), view: null };
     const r = strip.rect(to.page);
     const was = last.current;
     last.current = strip;
@@ -253,7 +267,7 @@ export function PdfPages(p: PdfPagesProps): ReactElement {
     el.scrollTop = top;
     now.current.page = to.page;
     look();
-  }, [look, s]);
+  }, [look, s, doc.count]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new strip is what moves the pages.
   useLayoutEffect(settle, [strip]);
   useLayoutEffect(() => {
@@ -387,7 +401,7 @@ export function PdfPages(p: PdfPagesProps): ReactElement {
   // ------------------------------------------------------------ the pictures
 
   const dpr = window.devicePixelRatio || 1;
-  const [a, b] = seen;
+  const [a, b] = [Math.min(seen[0], doc.count), Math.min(seen[1], doc.count)];
   // The page shown, what else is in the window, then the neighbor on each side.
   const wanted = [page];
   for (let n = a; n <= b; n++) if (n !== page) wanted.push(n);
@@ -395,6 +409,7 @@ export function PdfPages(p: PdfPagesProps): ReactElement {
   const until = wanted.findIndex((n) => !loaded.has(n));
   const asked = new Set(until < 0 ? wanted : wanted.slice(0, until + 1));
   const kept = [...new Set([...wanted, ...loaded])]
+    .filter((n) => n <= doc.count)
     .filter((n) => wanted.includes(n) || Math.abs(n - page) <= KEEP)
     .sort((x, y) => x - y);
   const onLoaded = useCallback((n: number, on: boolean) => {
@@ -466,6 +481,7 @@ export function PdfPages(p: PdfPagesProps): ReactElement {
               cover={n === 1 ? p.cover : undefined}
               item={item}
               url={url}
+              version={p.version}
               width={asked.has(n) || loaded.has(n) ? widthOf(n) : null}
               part={zoom === null ? undefined : parts.get(n)}
               onLoaded={onLoaded}
@@ -506,17 +522,18 @@ function PdfPage(p: {
   cover: string | undefined;
   item: Item;
   url: PagesSource["url"];
+  version: number;
   /** How many pixels wide it is asked for; null while others come first. */
   width: number | null;
   part: Part | undefined;
   onLoaded(page: number, on: boolean): void;
 }): ReactElement {
-  const { page, onLoaded, item, url, width } = p;
+  const { page, onLoaded, item, url, version, width } = p;
   const { id } = item;
   // biome-ignore lint/correctness/useExhaustiveDependencies: a newer record is the same file.
   const src = useMemo(
     () => (width === null ? undefined : url(item, page, { width })),
-    [url, id, page, width],
+    [url, id, page, version, width],
   );
   const whole = useRef<HTMLDivElement>(null);
   const close = useRef<HTMLDivElement>(null);
