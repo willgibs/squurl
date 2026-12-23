@@ -141,7 +141,8 @@ export function runOf(n: BoardNode, h: number): Box {
   const { font } = SIZES[t.size];
   let longest = 0;
   for (const line of t.text.split("\n")) longest = Math.max(longest, line.length);
-  const w = Math.min(n.w, (longest + 1) * font * 0.56);
+  // Rather short than long: what lies beside the words says nothing of how they read.
+  const w = Math.min(n.w, longest * font * 0.47);
   const share = { left: 0, center: 0.5, right: 1 }[t.align];
   return { x: n.x + (n.w - w) * share, y: n.y, w, h };
 }

@@ -275,7 +275,8 @@
   white-space: pre-wrap;
   overflow-wrap: break-word;
   pointer-events: none;
-  color: transparent;
+  /* Not transparent: the Mac's WebKit then leaves out the shadow too, and Playwright's does not. */
+  color: rgb(0 0 0 / 0.01);
   text-shadow:
     0 0 0.7em rgb(0 0 0 / 0.55),
     0 0 0.28em rgb(0 0 0 / 0.4),

@@ -138,6 +138,11 @@ test("the shade follows what is typed, and is not a second text", async ({ page,
   await page.keyboard.press("ArrowRight");
   await page.keyboard.type("s");
   await expect(node(page, "on-busy")).toHaveAttribute("data-shade", "Wallpapers");
+  // Fully transparent, it would have no shadow in the Mac's own WebKit (docs/notes).
+  const alpha = await node(page, "on-busy").evaluate((el) =>
+    Number(getComputedStyle(el, "::before").color.split(",")[3]?.replace(")", "") ?? 1),
+  );
+  expect(alpha).toBeGreaterThan(0);
   await page.keyboard.press("Escape");
   await reads(page, "on-busy", "light, shaded");
   // Read aloud once, and there once for find and copy.
