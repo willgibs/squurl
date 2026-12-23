@@ -1,29 +1,34 @@
 // Changes to collections themselves (create, rename, recolour, cover, reorder, delete), each
-// undoable through `history.undo` with the activities it returns. Membership changes (add and
+// undoable through `history.undo` with the `undo` it returns. Membership changes (add and
 // remove items) are in actions.ts, split into runs like every other item change.
 import type {
   ActivityID,
+  BatchID,
   Collection,
   CollectionID,
   CollectionsUpdateParams,
   HexColor,
+  UndoTarget,
 } from "@squurl/api/types";
 import { type CoreClient, CoreError } from "@squurl/core-client";
 
 export interface CollectionResult {
   collection: Collection;
-  /** Activities to pass to `undo`; empty when nothing changed. */
-  activityIds: ActivityID[];
+  /** What takes it back; absent when nothing changed. */
+  undo?: UndoTarget;
 }
 
-const ids = (id: ActivityID | null | undefined): ActivityID[] => (id ? [id] : []);
+const wrote = (id: ActivityID | null | undefined): { undo?: UndoTarget } =>
+  id ? { undo: { kind: "activity", id } } : {};
 
+/** `batchId`: the action this begins, when items go into the new collection too. */
 export async function createCollection(
   client: CoreClient,
   params: { name: string; color?: HexColor },
+  batchId?: BatchID,
 ): Promise<CollectionResult> {
-  const r = await client.call("collections.create", params);
-  return { collection: r.collection, activityIds: ids(r.activityId) };
+  const r = await client.call("collections.create", params, batchId ? { batchId } : {});
+  return { collection: r.collection, ...wrote(r.activityId) };
 }
 
 export type CollectionPatch = Omit<CollectionsUpdateParams, "id" | "expectedRev">;
@@ -34,16 +39,16 @@ export async function updateCollection(
   patch: CollectionPatch,
 ): Promise<CollectionResult> {
   const r = await client.call("collections.update", { id, ...patch });
-  return { collection: r.collection, activityIds: ids(r.activityId) };
+  return { collection: r.collection, ...wrote(r.activityId) };
 }
 
 /** Deletes a collection (and any inside it). Items are never deleted. */
 export async function deleteCollection(
   client: CoreClient,
   id: CollectionID,
-): Promise<{ deletedIds: CollectionID[]; activityIds: ActivityID[] }> {
+): Promise<{ deletedIds: CollectionID[]; undo?: UndoTarget }> {
   const r = await client.call("collections.delete", { id });
-  return { deletedIds: r.deletedIds, activityIds: [r.activityId] };
+  return { deletedIds: r.deletedIds, ...wrote(r.activityId) };
 }
 
 /** The collections that share a parent with `c`, in the core's order (position). */
@@ -99,9 +104,9 @@ export function applyReorder(list: readonly Collection[], plan: ReorderPlan): Co
 export async function reorderCollections(
   client: CoreClient,
   plan: ReorderPlan,
-): Promise<{ activityIds: ActivityID[] }> {
+): Promise<{ undo?: UndoTarget }> {
   const r = await client.call("collections.reorder", plan);
-  return { activityIds: ids(r.activityId) };
+  return wrote(r.activityId);
 }
 
 /**

@@ -1,7 +1,17 @@
 // Getting files in: dropped, pasted or picked files become `items.add` data inputs, sent in as
-// few calls as the contract allows (200 inputs and 32 MiB per request, about 20 MB per file).
-import type { ActivityID, AddDataInput, AddInput, CollectionID, ItemID } from "@squurl/api/types";
-import type { CoreClient } from "@squurl/core-client";
+// few calls as the contract allows (200 inputs and 32 MiB per request, about 20 MB per file). All of
+// one drop's calls are one batch, so one Undo takes them back together.
+import type {
+  ActivityID,
+  AddDataInput,
+  AddInput,
+  BatchID,
+  CollectionID,
+  ItemID,
+  UndoTarget,
+} from "@squurl/api/types";
+import { type CoreClient, newBatchId } from "@squurl/core-client";
+import { undoOf } from "./actions.ts";
 import { chunk, LIMITS } from "./limits.ts";
 
 /** What the shell hands in: a `File` satisfies it. */
@@ -26,7 +36,10 @@ export interface AddReport {
     reason: "too_large" | "unsupported" | "unreadable" | "refused";
     message?: string;
   }[];
+  /** The activities it wrote, in the order they happened. */
   activityIds: ActivityID[];
+  /** What takes the whole add back in one call; absent when nothing was written. */
+  undo?: UndoTarget;
   /** Duplicates put into the collection afterwards (`collections.addItems`); 0 without one. */
   filed?: number;
 }
@@ -43,6 +56,8 @@ export interface AddOptions {
   collectionId?: CollectionID | undefined;
   /** The address the files came from (a picture dragged out of a browser). */
   source?: IngestLink | null | undefined;
+  /** The action this add is a part of, when there is more to it. */
+  batchId?: BatchID | undefined;
 }
 
 const newReport = (given: number): AddReport => ({
@@ -109,6 +124,7 @@ export async function addPaths(
   options: AddOptions = {},
 ): Promise<AddReport> {
   const report = newReport(paths.length);
+  const batchId = options.batchId ?? newBatchId();
   const media: { path: string; at: number }[] = [];
   for (const [at, path] of paths.entries()) {
     if (mediaType({ name: baseName(path), type: "" })) media.push({ path, at });
@@ -116,10 +132,12 @@ export async function addPaths(
   }
   for (const group of chunk(media, LIMITS.addInputs)) {
     try {
-      const res = await client.call("items.add", {
-        inputs: group.map(({ path }) => ({ kind: "file" as const, path, ...sourceOf(options) })),
-        ...into(options),
-      });
+      const inputs = group.map(({ path }) => ({
+        kind: "file" as const,
+        path,
+        ...sourceOf(options),
+      }));
+      const res = await client.call("items.add", { inputs, ...into(options) }, { batchId });
       if (res.activityId) report.activityIds.push(res.activityId);
       for (const o of res.outcomes) {
         const given = group[o.index];
@@ -136,7 +154,7 @@ export async function addPaths(
       }
     }
   }
-  return fileDuplicates(client, report, options.collectionId);
+  return finish(client, report, batchId, options.collectionId);
 }
 
 /** Adds media files to the library. Never throws for one bad file; see the report. */
@@ -146,6 +164,7 @@ export async function addFiles(
   options: AddFilesOptions = {},
 ): Promise<AddReport> {
   const report = newReport(files.length);
+  const batchId = options.batchId ?? newBatchId();
   let batch: { input: AddDataInput; file: IngestFile; at: number }[] = [];
   let bytes = OVERHEAD;
 
@@ -155,10 +174,8 @@ export async function addFiles(
     batch = [];
     bytes = OVERHEAD;
     try {
-      const res = await client.call("items.add", {
-        inputs: sent.map((b) => b.input),
-        ...into(options),
-      });
+      const inputs = sent.map((b) => b.input);
+      const res = await client.call("items.add", { inputs, ...into(options) }, { batchId });
       if (res.activityId) report.activityIds.push(res.activityId);
       for (const o of res.outcomes) {
         const given = sent[o.index];
@@ -208,7 +225,7 @@ export async function addFiles(
     options.onInput?.(input, file);
   }
   await send();
-  return fileDuplicates(client, report, options.collectionId);
+  return finish(client, report, batchId, options.collectionId);
 }
 
 /**
@@ -218,9 +235,10 @@ export async function addFiles(
 export async function addLinks(
   client: CoreClient,
   links: readonly IngestLink[],
-  options: Pick<AddOptions, "collectionId"> = {},
+  options: Pick<AddOptions, "collectionId" | "batchId"> = {},
 ): Promise<AddReport> {
   const report = newReport(links.length);
+  const batchId = options.batchId ?? newBatchId();
   for (const group of chunk([...links.entries()], LIMITS.addInputs)) {
     const name = (l: IngestLink | undefined) => l?.title || l?.url || "";
     try {
@@ -229,7 +247,7 @@ export async function addLinks(
         url: l.url,
         ...(l.title ? { title: l.title } : {}),
       }));
-      const res = await client.call("items.add", { inputs, ...into(options) });
+      const res = await client.call("items.add", { inputs, ...into(options) }, { batchId });
       if (res.activityId) report.activityIds.push(res.activityId);
       for (const o of res.outcomes) {
         const [at, link] = group[o.index] ?? [];
@@ -246,7 +264,7 @@ export async function addLinks(
       }
     }
   }
-  return fileDuplicates(client, report, options.collectionId);
+  return finish(client, report, batchId, options.collectionId);
 }
 
 const into = (o: AddOptions) => (o.collectionId ? { collectionId: o.collectionId } : {});
@@ -256,6 +274,17 @@ const sourceOf = (o: AddOptions) =>
     ? { sourceUrl: o.source.url, ...(o.source.title ? { sourceTitle: o.source.title } : {}) }
     : {};
 
+/** The report once its duplicates are filed, with the one Undo of all that was written. */
+async function finish(
+  client: CoreClient,
+  report: AddReport,
+  batchId: BatchID,
+  collectionId: CollectionID | undefined,
+): Promise<AddReport> {
+  if (collectionId) await fileDuplicates(client, report, batchId, collectionId);
+  return { ...report, ...undoOf(batchId, report.activityIds) };
+}
+
 /**
  * Neither core puts a duplicate into the call's collection, so the duplicates not in the Trash
  * are filed by `collections.addItems` (its activity joins the report's, for one Undo). A failed
@@ -264,33 +293,19 @@ const sourceOf = (o: AddOptions) =>
 async function fileDuplicates(
   client: CoreClient,
   report: AddReport,
-  collectionId: CollectionID | undefined,
-): Promise<AddReport> {
-  if (!collectionId) return report;
+  batchId: BatchID,
+  collectionId: CollectionID,
+): Promise<void> {
   report.filed = 0;
   const ids = report.duplicates.filter((d) => !d.trashed).map((d) => d.id);
   for (const part of chunk(ids, LIMITS.ids)) {
     try {
-      const res = await client.call("collections.addItems", { id: collectionId, itemIds: part });
+      const params = { id: collectionId, itemIds: part };
+      const res = await client.call("collections.addItems", params, { batchId });
       if (res.activityId) report.activityIds.push(res.activityId);
       report.filed += part.length - res.missing.length;
     } catch {
       // Left unfiled: the duplicate line says they are already in the library.
     }
   }
-  return report;
-}
-
-/** Two reports as one (a drop that carried files and links). */
-export function joinReports(a: AddReport, b: AddReport): AddReport {
-  return {
-    ids: [...a.ids, ...b.ids],
-    added: [...a.added, ...b.added],
-    duplicates: [...a.duplicates, ...b.duplicates],
-    failed: [...a.failed, ...b.failed],
-    activityIds: [...a.activityIds, ...b.activityIds],
-    ...(a.filed !== undefined || b.filed !== undefined
-      ? { filed: (a.filed ?? 0) + (b.filed ?? 0) }
-      : {}),
-  };
 }

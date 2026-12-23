@@ -2,8 +2,8 @@
 // recolour, set a cover, reorder and delete collections, and make one for a selection. Every change
 // goes through the Core API, shows at once (optimistically) and offers Undo through the shell's
 // toast, which also puts it on the session's Cmd+Z list.
-import type { ActivityID, Collection, CollectionID, HexColor, ItemID } from "@squurl/api/types";
-import type { CoreClient } from "@squurl/core-client";
+import type { Collection, CollectionID, HexColor, ItemID, UndoTarget } from "@squurl/api/types";
+import { type CoreClient, newBatchId } from "@squurl/core-client";
 import {
   addToCollection,
   applyReorder,
@@ -25,7 +25,7 @@ import type { CollectionSort } from "../shell/views.ts";
 import { displayName, typedName } from "./names.ts";
 import { type Shelves, useShelves } from "./shelves.ts";
 
-export type Toast = (title: string, activityIds?: readonly ActivityID[]) => void;
+export type Toast = (title: string, undoable?: UndoTarget) => void;
 
 export interface CollectionsController {
   /** The page's shelves, kept while another page shows. */
@@ -88,12 +88,12 @@ export function useCollections({
     async (
       failure: string,
       apply: ((list: readonly Collection[]) => readonly Collection[]) | null,
-      run: () => Promise<{ activityIds: ActivityID[] }>,
+      run: () => Promise<{ undo?: UndoTarget }>,
       done: string,
     ) => {
       try {
         const r = apply ? await withOptimisticCollections(store, apply, run) : await run();
-        if (r.activityIds.length > 0) toast(done, r.activityIds);
+        if (r.undo) toast(done, r.undo);
       } catch (e) {
         toast(`${failure}: ${message(e)}`);
       }
@@ -116,7 +116,7 @@ export function useCollections({
       try {
         const r = await createCollection(client, { name: clean });
         setCreated(r.collection.id);
-        toast(`Created the collection ${displayName(r.collection)}`, r.activityIds);
+        toast(`Created the collection ${displayName(r.collection)}`, r.undo);
       } catch (e) {
         toast(`Could not create the collection: ${message(e)}`);
       }
@@ -128,27 +128,24 @@ export function useCollections({
     async (name: string, ids: readonly ItemID[]) => {
       const clean = typedName(name);
       if (!clean || ids.length === 0) return;
-      let made: { collection: Collection; activityIds: ActivityID[] };
+      const batchId = newBatchId();
+      let c: Collection;
       try {
-        made = await createCollection(client, { name: clean });
+        c = (await createCollection(client, { name: clean }, batchId)).collection;
       } catch (e) {
         toast(`Could not create the collection: ${message(e)}`);
         return;
       }
-      const c = made.collection;
+      const undo: UndoTarget = { kind: "batch", id: batchId };
       const done = (n: number) =>
         `Added ${plural(n, "item")} to the new collection ${displayName(c)}`;
       try {
-        const r = await addToCollection(client, c.id, ids);
-        toast(done(r.changed), [...made.activityIds, ...r.activityIds]);
+        const r = await addToCollection(client, c.id, ids, batchId);
+        toast(done(r.changed), undo);
       } catch (e) {
-        const partial = e instanceof PartialChangeError ? e : null;
-        const n = partial?.doneIds.length ?? 0;
+        const n = e instanceof PartialChangeError ? e.doneIds.length : 0;
         const rest = plural(ids.length - n, "item");
-        toast(`${done(n)}. ${rest} could not be added: ${message(e)}`, [
-          ...made.activityIds,
-          ...(partial?.done.activityIds ?? []),
-        ]);
+        toast(`${done(n)}. ${rest} could not be added: ${message(e)}`, undo);
       }
     },
     [client, toast],
@@ -229,7 +226,7 @@ export function useCollections({
           (list) => applyReorder(list, plan),
           () => reorderCollections(client, plan),
         );
-        if (r.activityIds.length > 0) toast(`Moved ${displayName(c)}`, r.activityIds);
+        if (r.undo) toast(`Moved ${displayName(c)}`, r.undo);
       } catch (e) {
         // Nothing moved. The list shown may be behind the core (another client added, removed
         // or moved one, or a collection here has gone: NOT_FOUND), so read the real order.

@@ -181,11 +181,11 @@ describe("ActivityStore", () => {
     expect(store.getSnapshot().undoing.has(`activity:${id}`)).toBe(true);
     expect(store.getSnapshot().sessions[0]?.changes[0]?.undone).toBeUndefined();
     release();
-    const ids = await a;
+    const back = await a;
     expect(undos()).toBe(1);
-    // The activity that records the undo, for the shell's undo log (undoing it redoes the change).
+    // What takes the undo back, for the shell's undo log (undoing it redoes the change).
     const log = await store.client.call("history.list", { limit: 1 });
-    expect(ids).toEqual([log.activities[0]?.id]);
+    expect(back).toEqual({ kind: "batch", id: log.activities[0]?.batchId });
     const s = store.getSnapshot();
     expect(s.undoing.size).toBe(0);
     expect(s.sessions).toHaveLength(1);

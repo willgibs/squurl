@@ -44,6 +44,7 @@ import type {
   UndoTarget,
 } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
+import { undo } from "./actions.ts";
 import { isAgentClient } from "./clients.ts";
 import { REFRESH_RETRY_MOST_MS, REFRESH_RETRY_MS } from "./query.ts";
 import { type AgentClock, systemClock } from "./working.ts";
@@ -144,7 +145,7 @@ export class ActivityStore {
   private hasMore = false;
   private loadingMore = false;
   private filter: ClientID | null = null;
-  private readonly inFlight = new Map<string, Promise<readonly ActivityID[]>>();
+  private readonly inFlight = new Map<string, Promise<UndoTarget | null>>();
   private snap: ActivitySnapshot;
   private readonly listeners = new Set<() => void>();
   private off: (() => void)[] = [];
@@ -373,17 +374,18 @@ export class ActivityStore {
   /**
    * Undoes one change or every change of a session not yet undone. Pending until the core answers
    * and the history is read again; a second call for the same target returns the first. Resolves
-   * with the activities that record the undo (undoing them redoes the change: the shell's Cmd+Z).
+   * with what takes the undo back (the shell's Cmd+Z), or null when nothing changed. `batchId`: the
+   * one that several undos of a single press share.
    */
-  undo(target: ActivityUndoTarget): Promise<readonly ActivityID[]> {
+  undo(target: ActivityUndoTarget, batchId?: BatchID): Promise<UndoTarget | null> {
     const key = undoKey(target);
     const running = this.inFlight.get(key);
     if (running) return running;
     const done = (async () => {
       try {
-        const r = await this.client.call("history.undo", { target });
+        const back = await undo(this.client, target, batchId);
         await this.refresh();
-        return r.activityIds;
+        return back;
       } finally {
         this.inFlight.delete(key);
         this.emit();

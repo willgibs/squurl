@@ -4,7 +4,7 @@
 //
 // Undo and Redo keep to what is on screen. On an open board they go through what was done to that
 // board; everywhere else they pass over the gestures made on boards, which nobody would see undone.
-import type { ActivityID, BoardID } from "@squurl/api/types";
+import type { ActivityID, BoardID, UndoTarget } from "@squurl/api/types";
 import { type CoreClient, CoreError } from "@squurl/core-client";
 import { undo } from "@squurl/data";
 import type { createToastManager } from "@squurl/ui";
@@ -27,18 +27,24 @@ export interface ToastMore {
 /** Runs a change's undo where the change is shown, and gives the words that say it was undone. */
 export type Undoing = (undo: () => Promise<void>) => Promise<string | undefined>;
 
-/** Says what happened. With the change's activities it offers Undo and is on the log for Cmd+Z. */
-export type Toast = (title: string, activityIds?: readonly ActivityID[], more?: ToastMore) => void;
+/**
+ * What takes a change back: a person's action whole, by its batch or its one activity, or several
+ * activities one after another, the last first.
+ */
+export type Undoable = UndoTarget | readonly ActivityID[];
+
+/** Says what happened. With what takes it back it offers Undo and is on the log for Cmd+Z. */
+export type Toast = (title: string, undoable?: Undoable, more?: ToastMore) => void;
 
 export interface UndoLog {
   toast: Toast;
   /** Puts a change of the person's own library on the log without a toast. */
-  record(activityIds: readonly ActivityID[], onUndone?: () => void): void;
+  record(undoable: Undoable, onUndone?: () => void): void;
   /**
    * Puts a change of the library that shows on the log as it is asked for, without a toast, so
    * Cmd+Z right after the key that made it undoes it. One the core refuses leaves the log.
    */
-  begin(change: Promise<readonly ActivityID[]>, undoing?: Undoing): void;
+  begin(change: Promise<Undoable | undefined>, undoing?: Undoing): void;
   /** The latest change of the library that shows, or none: to tell one from another. */
   latest(): object | undefined;
   /** Puts a gesture on a board of the library that shows on the log. */
@@ -84,17 +90,17 @@ export function useUndoLog(o: {
   const toast = useCallback<Toast>(
     (
       title,
-      activityIds = [],
+      undoable = [],
       { on = shown, description, onUndone, board = openBoard() ?? undefined } = {},
     ) => {
-      const change = session.record(on, activityIds, { onUndone, board });
+      const change = session.record(on, undoable, { onUndone, board });
       if (change) session.offer(change, title, "Undo", description);
       else toasts.add({ title, ...(description ? { description } : {}) });
     },
     [toasts, session, shown, openBoard],
   );
   const record = useCallback<UndoLog["record"]>(
-    (activityIds, onUndone) => void session.record(real, activityIds, { onUndone }),
+    (undoable, onUndone) => void session.record(real, undoable, { onUndone }),
     [session, real],
   );
   return useMemo(
@@ -121,6 +127,11 @@ export function useUndoLog(o: {
 /** How many of a library's changes Cmd+Z can reach back through. */
 const LIMIT = 100;
 
+/** An undo that takes longer than this says that it is on its way. */
+export const LONG_MS = 500;
+/** What Undo and Redo answer while one of them says so: they do not queue behind it unseen. */
+const NOT_YET = "Try again once this is done";
+
 /** What a change says about itself beside its activities. */
 export interface About {
   onUndone?: (() => void) | undefined;
@@ -132,13 +143,15 @@ export interface About {
 export interface Change extends About {
   on: CoreClient;
   /** Oldest first; each leaves as it is undone, so trying again sends only the rest. */
-  activityIds: ActivityID[];
-  /** The activities of its undo, oldest first: undoing them does it again. */
-  undos: ActivityID[];
+  targets: UndoTarget[];
+  /** What takes its undo back, oldest first: undoing them does it again. */
+  undos: UndoTarget[];
   /** Undone, or on its way: nothing sends it again. */
   undone: boolean;
   /** Counts up with each undo, for the order Redo goes in; 0 for what cannot be done again. */
   undoneAt: number;
+  /** The core refused its undo last time because of what happened to it since. */
+  refused?: boolean;
   /** The toast that offers it, closed once it is sent. */
   toastId?: string;
   /** Not answered by the core yet: its undo waits for this, which never rejects. */
@@ -151,15 +164,39 @@ export interface Change extends About {
 const reachable = (c: Change, board: BoardID | null): boolean =>
   board === null ? !c.gesture : c.board === board;
 
+const targetsOf = (undoable: Undoable): UndoTarget[] =>
+  "kind" in undoable ? [undoable] : undoable.map((id) => ({ kind: "activity", id }));
+
+/** What was done to a change since, which can be taken back: after that it can be undone again. */
+const PASSES: ReadonlySet<unknown> = new Set(["changed_since", "depends_on_later"]);
+
+/** Why the core refused, after "Could not undo: " or "Could not redo: ". */
+const why = (e: unknown, what: "undo" | "redo"): string =>
+  e instanceof CoreError && e.code === "NOT_FOUND" ? `nothing is left to ${what}` : refusalText(e);
+
 /**
- * The core will not undo this change however often it is asked (something changed since, or its
- * record is gone). Kept on the log, it would stand before every earlier change. A full board is no
- * such reason: there can be room on it again.
+ * Whether a refused change leaves the log. Kept there, it stands before every earlier change, so one
+ * the core will never undo (its record is gone, an item was deleted forever) leaves at once. What
+ * happened to it since may pass: Undo tries it once more, and only a second refusal in a row lets
+ * Undo reach what came before. A gesture on a board leaves at the first. A full board is no reason:
+ * there can be room on it again.
  */
-const refusedForGood = (e: unknown) =>
-  e instanceof CoreError &&
-  (e.code === "CONFLICT" || e.code === "NOT_FOUND") &&
-  e.error.details?.reason !== "board_full";
+function leavesLog(change: Change, e: unknown): boolean {
+  if (!(e instanceof CoreError) || (e.code !== "CONFLICT" && e.code !== "NOT_FOUND")) return false;
+  const reason = e.error.details?.reason;
+  if (reason === "board_full") return false;
+  if (change.gesture || change.refused || !PASSES.has(reason)) return true;
+  change.refused = true;
+  return false;
+}
+
+/** What is on its way in one library. */
+interface Busy {
+  /** How many undos and redos, the ones that wait for their turn included. */
+  count: number;
+  /** The toast that says so, once one has taken long. */
+  long?: { id: string; title: string };
+}
 
 export class UndoSession {
   /** Oldest first. Each change is undone once, from its toast or from the keyboard. */
@@ -169,6 +206,7 @@ export class UndoSession {
    * left while it ran, and their core ended) never holds up one in the person's own.
    */
   private readonly chains = new WeakMap<CoreClient, Promise<void>>();
+  private readonly busy = new WeakMap<CoreClient, Busy>();
   private readonly ended = new WeakSet<CoreClient>();
   private readonly listeners = new Set<() => void>();
   private readonly watchers = new Set<() => void>();
@@ -182,30 +220,31 @@ export class UndoSession {
   ) {}
 
   /** Null for a change of samples already left: it has no log. */
-  record(on: CoreClient, activityIds: readonly ActivityID[], about: About): Change | null {
-    if (activityIds.length === 0 || this.ended.has(on)) return null;
+  record(on: CoreClient, undoable: Undoable, about: About): Change | null {
+    const targets = targetsOf(undoable);
+    if (targets.length === 0 || this.ended.has(on)) return null;
     return this.log({
       ...about,
       on,
-      activityIds: [...activityIds],
+      targets,
       undos: [],
       undone: false,
       undoneAt: 0,
     });
   }
 
-  begin(on: CoreClient, made: Promise<readonly ActivityID[]>, undoing: Undoing | undefined): void {
+  begin(on: CoreClient, made: Promise<Undoable | undefined>, undoing: Undoing | undefined): void {
     if (this.ended.has(on)) return;
     const change: Change = {
       on,
-      activityIds: [],
+      targets: [],
       undos: [],
       undone: false,
       undoneAt: 0,
       undoing,
     };
     change.made = made.then(
-      (ids) => void change.activityIds.push(...ids),
+      (undoable) => void change.targets.push(...targetsOf(undoable ?? [])),
       () => {
         change.undone = true;
         change.undoneAt = 0;
@@ -231,7 +270,7 @@ export class UndoSession {
   join(on: CoreClient, board: BoardID, activityIds: readonly ActivityID[]): boolean {
     const change = this.logs.get(on)?.findLast((c) => c.board === board && !c.gesture);
     if (!change || change.undone) return false;
-    change.activityIds.push(...activityIds);
+    change.targets.push(...targetsOf(activityIds));
     return true;
   }
 
@@ -248,11 +287,13 @@ export class UndoSession {
   }
 
   undoLatest(on: CoreClient, board: BoardID | null): void {
+    if (this.notYet(on)) return;
     const change = this.latest(on, board);
     if (change) this.run(change);
   }
 
   redoLatest(on: CoreClient, board: BoardID | null): void {
+    if (this.notYet(on)) return;
     const change = this.latestUndone(on, board);
     if (change) this.redo(change);
   }
@@ -286,6 +327,34 @@ export class UndoSession {
     return () => this.listeners.delete(listener);
   };
 
+  /** Counts `done` as on its way until it settles, and says so in a toast when it takes long. */
+  private follow(on: CoreClient, title: string, done: Promise<void>): void {
+    const busy = this.busy.get(on) ?? { count: 0 };
+    this.busy.set(on, busy);
+    busy.count++;
+    const timer = setTimeout(() => {
+      if (!this.ended.has(on)) busy.long ??= { id: this.toasts.add({ title, timeout: 0 }), title };
+    }, LONG_MS);
+    const settled = () => {
+      clearTimeout(timer);
+      if (--busy.count === 0) this.quiet(on);
+    };
+    void done.then(settled, settled);
+  }
+
+  private quiet(on: CoreClient): void {
+    const busy = this.busy.get(on);
+    if (busy?.long) this.toasts.close(busy.long.id);
+    delete busy?.long;
+  }
+
+  /** While one that takes long is on its way, says so again and starts nothing behind it. */
+  private notYet(on: CoreClient): boolean {
+    const long = this.busy.get(on)?.long;
+    if (long) this.toasts.add({ ...long, description: [NOT_YET], timeout: 0 });
+    return long !== undefined;
+  }
+
   private run(change: Change): void {
     if (change.undone) return;
     change.undone = true;
@@ -296,28 +365,28 @@ export class UndoSession {
     const sent = async () => {
       await before;
       await change.made;
-      await this.send(change.on, change.activityIds, change.undos);
+      await this.send(change.on, change.targets, change.undos);
     };
-    this.chains.set(
-      change.on,
-      (change.undoing?.(sent) ?? sent().then(() => undefined)).then(
-        (said) => {
-          change.onUndone?.();
-          this.announce(said ?? "Undone");
-        },
-        (e: unknown) => {
-          change.undoneAt = 0;
-          const title = `Could not undo: ${refusalText(e)}`;
-          if (refusedForGood(e)) this.toasts.add({ title });
-          else {
-            // Still on the log in its own place: Cmd+Z or the toast sends it again.
-            change.undone = false;
-            this.offer(change, title, "Try Again");
-          }
-          this.changed();
-        },
-      ),
+    const done = (change.undoing?.(sent) ?? sent().then(() => undefined)).then(
+      (said) => {
+        change.refused = false;
+        change.onUndone?.();
+        this.announce(said ?? "Undone");
+      },
+      (e: unknown) => {
+        change.undoneAt = 0;
+        const title = `Could not undo: ${why(e, "undo")}`;
+        if (leavesLog(change, e)) this.toasts.add({ title });
+        else {
+          // Still on the log in its own place: Cmd+Z or the toast sends it again.
+          change.undone = false;
+          this.offer(change, title, "Try Again");
+        }
+        this.changed();
+      },
     );
+    this.chains.set(change.on, done);
+    this.follow(change.on, "Undoing…", done);
   }
 
   /** The undo of an undo, after which the change is on the log again in its own place. */
@@ -326,29 +395,30 @@ export class UndoSession {
     change.undoneAt = 0;
     this.changed();
     const before = this.chains.get(change.on) ?? Promise.resolve();
-    this.chains.set(
-      change.on,
-      before
-        .then(() => this.send(change.on, change.undos, change.activityIds))
-        .then(
-          () => {
-            change.undone = false;
-            this.changed();
-            this.announce("Redone");
-          },
-          (e: unknown) => {
-            if (!refusedForGood(e)) change.undoneAt = at;
-            this.changed();
-            this.toasts.add({ title: `Could not redo: ${refusalText(e)}` });
-          },
-        ),
-    );
+    const done = before
+      .then(() => this.send(change.on, change.undos, change.targets))
+      .then(
+        () => {
+          change.refused = false;
+          change.undone = false;
+          this.changed();
+          this.announce("Redone");
+        },
+        (e: unknown) => {
+          if (!leavesLog(change, e)) change.undoneAt = at;
+          this.changed();
+          this.toasts.add({ title: `Could not redo: ${why(e, "redo")}` });
+        },
+      );
+    this.chains.set(change.on, done);
+    this.follow(change.on, "Redoing…", done);
   }
 
-  /** Undoes `from`, the last first; what records that goes to `to`. */
-  private async send(on: CoreClient, from: ActivityID[], to: ActivityID[]): Promise<void> {
-    for (let id = from.at(-1); id; id = from.at(-1)) {
-      to.push(...(await undo(on, [id])));
+  /** Undoes `from`, the last first; what takes that back goes to `to`. */
+  private async send(on: CoreClient, from: UndoTarget[], to: UndoTarget[]): Promise<void> {
+    for (let target = from.at(-1); target; target = from.at(-1)) {
+      const back = await undo(on, target);
+      if (back) to.push(back);
       from.pop();
     }
   }
@@ -356,6 +426,7 @@ export class UndoSession {
   /** The library has gone: nothing of it can be undone, and its toasts go. */
   end(on: CoreClient): void {
     this.ended.add(on);
+    this.quiet(on);
     for (const change of this.logs.get(on) ?? []) {
       change.undone = true;
       change.undoneAt = 0;

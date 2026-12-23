@@ -1,5 +1,5 @@
 import { LAYOUT_PAGE_DEFAULT, MAX_IDS, MAX_REQUEST_BYTES } from "@squurl/api";
-import type { Event, ItemID } from "@squurl/api/types";
+import type { Event, ItemID, UndoTarget } from "@squurl/api/types";
 import {
   type CoreClient,
   CoreError,
@@ -205,7 +205,7 @@ describe("ItemQuery", () => {
       // The first ten went to the Trash and stay out of the view; the other twenty are back.
       expect(q.rows().map((r) => r[0])).toEqual(ids.slice(10));
       await vi.waitFor(async () => expect((await real.call("library.info")).trashCount).toBe(10));
-      await undo(real, partial.done.activityIds);
+      await undo(real, partial.done.undo as UndoTarget);
       expect((await real.call("library.info")).trashCount).toBe(0);
     } finally {
       (LIMITS as { ids: number }).ids = original;
@@ -429,7 +429,7 @@ describe("LibraryStore", () => {
 
     // Undone, the search finds it again.
     const last = (await client.call("history.list", { limit: 1 })).activities[0];
-    await undo(client, [last?.id as never]);
+    await undo(client, { kind: "activity", id: last?.id as never });
     await vi.waitFor(() => expect(search.rows().map((r) => r[0])).toEqual([id]));
     store.dispose();
   });
@@ -512,7 +512,8 @@ describe("LibraryStore", () => {
 });
 
 describe("actions", () => {
-  it("splits large selections and undoes every part", async () => {
+  /** 120 notes, hidden in one action that takes three calls. */
+  async function hiddenInThree() {
     const lib = new MockLibrary({ items: 0 });
     const client = connect(lib);
     const inputs = Array.from({ length: 120 }, (_, i) => ({
@@ -525,15 +526,53 @@ describe("actions", () => {
     const original = LIMITS.ids;
     (LIMITS as { ids: number }).ids = 50;
     try {
-      const r = await changeState(client, "hide", ids);
-      expect(r.changed).toBe(120);
-      expect(r.activityIds).toHaveLength(3);
-      expect(spy.mock.calls.filter(([c]) => c === "items.hide")).toHaveLength(3);
-      await undo(client, r.activityIds);
-      expect((await client.call("library.info")).hiddenCount).toBe(0);
+      const done = await changeState(client, "hide", ids);
+      return {
+        client,
+        ids,
+        done,
+        sent: (command: string) => spy.mock.calls.filter(([c]) => c === command),
+        hidden: async () => (await client.call("library.info")).hiddenCount,
+      };
     } finally {
       (LIMITS as { ids: number }).ids = original;
     }
+  }
+
+  it("splits large selections, which one call undoes and one does again", async () => {
+    const { client, done, sent, hidden } = await hiddenInThree();
+    expect(done.changed).toBe(120);
+    expect(done.activityIds).toHaveLength(3);
+    expect(sent("items.hide")).toHaveLength(3);
+    const back = await undo(client, done.undo as UndoTarget);
+    expect(await hidden()).toBe(0);
+    const again = await undo(client, back as UndoTarget);
+    expect(await hidden()).toBe(120);
+    await undo(client, again as UndoTarget);
+    expect(await hidden()).toBe(0);
+    expect(sent("history.undo")).toHaveLength(3);
+  });
+
+  it("undoes nothing of an action when one part of it cannot be, and all of it once it can", async () => {
+    const { client, ids, done, hidden } = await hiddenInThree();
+    // One of the first call's, so the later two would be undone before it is reached.
+    const since = await changeState(client, "unhide", [ids[0] as ItemID]);
+    const before = await client.call("history.list", { limit: 500 });
+    await expect(undo(client, done.undo as UndoTarget)).rejects.toMatchObject({
+      code: "CONFLICT",
+      error: { details: { reason: "changed_since" } },
+    });
+    expect(await hidden()).toBe(119);
+    expect(await client.call("history.list", { limit: 500 })).toEqual(before);
+    await undo(client, since.undo as UndoTarget);
+    await undo(client, done.undo as UndoTarget);
+    expect(await hidden()).toBe(0);
+  });
+
+  it("offers no undo for what changed nothing", async () => {
+    const { client, ids } = await hiddenInThree();
+    const nothing = await changeState(client, "hide", ids);
+    expect(nothing).toEqual({ changed: 0, activityIds: [] });
   });
 
   it("removeTag takes a tag off items through tags.remove, and one undo puts it back", async () => {
@@ -558,7 +597,7 @@ describe("actions", () => {
     expect(r.changed).toBe(1);
     expect(r.activityIds).toHaveLength(1);
     expect(await tagsOf()).toEqual([[], ["poster"]]);
-    await undo(client, r.activityIds);
+    await undo(client, r.undo as UndoTarget);
     expect(await tagsOf()).toEqual([["poster"], ["poster"]]);
     expect(added.changed).toBe(2);
   });
@@ -626,6 +665,8 @@ describe("addFiles", () => {
     const r = await addFiles(client, files);
     expect(spy.mock.calls.filter(([c]) => c === "items.add")).toHaveLength(2);
     expect(r.added.length + r.duplicates.length).toBe(205);
+    await undo(client, r.undo as UndoTarget);
+    expect((await client.call("library.info")).itemCount).toBe(0);
   });
 });
 

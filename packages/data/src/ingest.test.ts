@@ -1,18 +1,20 @@
 import type { CollectionID, ItemID } from "@squurl/api/types";
-import type { CoreClient } from "@squurl/core-client";
+import type { CallOptions, CoreClient } from "@squurl/core-client";
 import { describe, expect, it } from "vitest";
-import { addFiles, addLinks, addPaths, type IngestFile, joinReports } from "./ingest.ts";
+import { addFiles, addLinks, addPaths, type IngestFile } from "./ingest.ts";
 
 const COLLECTION = "col_interiors" as CollectionID;
 
 /** A core that marks inputs naming "dup" as duplicates ("trash" in the Trash) and records calls. */
 function fakeCore() {
   const calls: { method: string; params: Record<string, unknown> }[] = [];
+  const batches = new Set<string | undefined>();
   let n = 0;
   const client: CoreClient = {
     subscribe: () => () => {},
-    call: (async (method: string, params: Record<string, unknown>) => {
+    call: (async (method: string, params: Record<string, unknown>, options?: CallOptions) => {
       calls.push({ method, params });
+      batches.add(options?.batchId);
       n++;
       if (method === "collections.addItems") {
         const ids = params.itemIds as ItemID[];
@@ -40,7 +42,7 @@ function fakeCore() {
       };
     }) as CoreClient["call"],
   };
-  return { client, calls };
+  return { client, calls, batches };
 }
 
 const png = (name: string): IngestFile => ({
@@ -65,14 +67,16 @@ describe("adding into a collection", () => {
     expect(r.activityIds).toEqual(["act_add1", "act_file2"]);
   });
 
-  it("does the same for files read in the page, in groups of 200", async () => {
-    const { client, calls } = fakeCore();
+  it("does the same for files read in the page, in groups of 200, all in one batch", async () => {
+    const { client, calls, batches } = fakeCore();
     const files = Array.from({ length: 201 }, (_, i) => png(i === 0 ? "dup.png" : `f${i}.png`));
     const r = await addFiles(client, files, { collectionId: COLLECTION });
     expect(calls.map((c) => c.method)).toEqual(["items.add", "items.add", "collections.addItems"]);
     expect(calls.slice(0, 2).every((c) => c.params.collectionId === COLLECTION)).toBe(true);
     expect(r.added).toHaveLength(200);
     expect(r.activityIds).toHaveLength(3);
+    expect(r.undo).toEqual({ kind: "batch", id: [...batches][0] });
+    expect(batches.size).toBe(1);
   });
 
   it("files nothing and sends no collection without one", async () => {
@@ -155,15 +159,5 @@ describe("addLinks", () => {
     ]);
     expect(r.duplicates[0]).toMatchObject({ name: "Seen", trashed: false });
     expect(r.failed).toEqual([{ name: "https://bad.com/", reason: "refused", message: "no" }]);
-  });
-
-  it("joins two reports, counting what was filed", async () => {
-    const { client } = fakeCore();
-    const a = await addLinks(client, [{ url: "https://e.com/dup" }], { collectionId: COLLECTION });
-    const b = await addPaths(client, ["/a/n.png"], { collectionId: COLLECTION });
-    const j = joinReports(a, b);
-    expect(j.filed).toBe(1);
-    expect(j.activityIds).toHaveLength(3);
-    expect(j.added).toHaveLength(1);
   });
 });

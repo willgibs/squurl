@@ -103,7 +103,6 @@ export {
   addPaths,
   type IngestFile,
   type IngestLink,
-  joinReports,
   mediaType,
   toBase64,
 } from "./ingest.ts";

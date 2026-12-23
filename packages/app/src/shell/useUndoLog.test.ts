@@ -1,7 +1,7 @@
-import type { ActivityID, BoardID } from "@squurl/api/types";
+import type { ActivityID, BatchID, BoardID } from "@squurl/api/types";
 import { type CoreClient, CoreError } from "@squurl/core-client";
-import { expect, it } from "vitest";
-import { type Toasts, UndoSession } from "./useUndoLog.ts";
+import { expect, it, vi } from "vitest";
+import { LONG_MS, type Toasts, UndoSession } from "./useUndoLog.ts";
 
 /**
  * A core that keeps numbers by name. Each change says what it was before; undoing one is a change
@@ -10,8 +10,12 @@ import { type Toasts, UndoSession } from "./useUndoLog.ts";
 function setup() {
   const values = new Map<string, number>();
   const changes = new Map<string, { key: string; from: number; to: number }>();
+  /** The changes of each undo, by the batch it was sent with. */
+  const batches = new Map<string, string[]>();
   /** Whether the board has no room for what an undo would bring back. */
   const full = { now: false };
+  /** What an undo waits for before it is answered. */
+  const slow: { until?: Promise<void> } = {};
   const set = (key: string, to: number): ActivityID => {
     const id = `act_${changes.size + 1}`;
     changes.set(id, { key, from: values.get(key) ?? 0, to });
@@ -19,9 +23,14 @@ function setup() {
     return id as ActivityID;
   };
   const client = {
-    call: async (command: string, { target }: { target: { id: string } }) => {
+    call: async (
+      command: string,
+      { target }: { target: { id: string } },
+      { batchId }: { batchId: string },
+    ) => {
       if (command !== "history.undo") throw new Error(command);
-      const c = changes.get(target.id);
+      await slow.until;
+      const parts = (batches.get(target.id) ?? [target.id]).map((id) => changes.get(id));
       if (full.now)
         throw new CoreError({
           code: "CONFLICT",
@@ -29,20 +38,24 @@ function setup() {
           details: { reason: "board_full", of: "words", limit: 1_000_000 },
           retryable: false,
         });
-      if (!c || values.get(c.key) !== c.to)
+      if (parts.some((c) => !c || values.get(c.key) !== c.to))
         throw new CoreError({
           code: "CONFLICT",
           message: "changed since",
           details: { reason: "changed_since" },
           retryable: false,
         });
-      return { undone: true, activityIds: [set(c.key, c.from)] };
+      const activityIds = parts.reverse().flatMap((c) => (c ? [set(c.key, c.from)] : []));
+      batches.set(batchId, activityIds);
+      return { undone: [], activityIds };
     },
   } as unknown as CoreClient;
   const said: string[] = [];
+  const closed: string[] = [];
   const toasts = {
-    add: ({ title }: { title: string }) => `t${said.push(title)}`,
-    close() {},
+    add: ({ title, description }: { title: string; description?: string[] }) =>
+      `t${said.push([title, ...(description ?? [])].join(" / "))}`,
+    close: (id: string) => closed.push(said[Number(id.slice(1)) - 1] as string),
   } as unknown as Toasts;
   const session = new UndoSession(toasts, (text) => said.push(text));
   const board = "brd_a" as BoardID;
@@ -54,8 +67,18 @@ function setup() {
     client,
     session,
     said,
+    closed,
     board,
     set,
+    /** One action of several changes, as one batch. */
+    action: (id: string, parts: Record<string, number>) => {
+      batches.set(
+        id,
+        Object.entries(parts).map(([key, to]) => set(key, to)),
+      );
+      session.record(client, { kind: "batch", id: id as BatchID }, {});
+    },
+    slow,
     move,
     full,
     at: (key: string) => values.get(key),
@@ -164,4 +187,81 @@ it("tells the menu bar when there is something to undo or redo", async () => {
   session.redoLatest(client, board);
   await settled();
   expect(heard).toEqual(["true false", "false true", "false false", "true false"]);
+});
+
+it("undoes an action of several calls whole and does it again whole", async () => {
+  const { client, session, said, action, at, settled } = setup();
+  action("bat_a", { a: 1, b: 2, c: 3 });
+  const all = () => [at("a"), at("b"), at("c")];
+  session.undoLatest(client, null);
+  await settled();
+  expect(all()).toEqual([0, 0, 0]);
+  session.redoLatest(client, null);
+  await settled();
+  expect(all()).toEqual([1, 2, 3]);
+  session.undoLatest(client, null);
+  await settled();
+  expect(all()).toEqual([0, 0, 0]);
+  expect(said).toEqual(["Undone", "Redone", "Undone"]);
+});
+
+it("leaves a refused action as it was, and Undo tries it again once what stood before it is gone", async () => {
+  const { client, session, said, action, set, at, settled } = setup();
+  action("bat_a", { a: 1, b: 2 });
+  set("a", 9);
+  session.undoLatest(client, null);
+  await settled();
+  expect([at("a"), at("b")]).toEqual([9, 2]);
+  expect(said).toEqual(["Could not undo: it was changed again since"]);
+  set("a", 1);
+  session.undoLatest(client, null);
+  await settled();
+  expect([at("a"), at("b")]).toEqual([0, 0]);
+});
+
+it("reaches what came before an action that was refused twice in a row", async () => {
+  const { client, session, action, set, at, settled } = setup();
+  action("bat_a", { a: 1 });
+  action("bat_b", { b: 1 });
+  set("b", 9);
+  for (let press = 0; press < 3; press++) {
+    session.undoLatest(client, null);
+    await settled();
+  }
+  expect([at("a"), at("b")]).toEqual([0, 9]);
+  expect(session.latest(client, null)).toBeUndefined();
+});
+
+it("says that a long undo is on its way, and starts nothing behind it", async () => {
+  vi.useFakeTimers();
+  try {
+    const { client, session, said, closed, action, at, slow } = setup();
+    action("bat_a", { a: 1 });
+    action("bat_b", { b: 1 });
+    action("bat_c", { c: 1 });
+    let answer = () => {};
+    slow.until = new Promise((r) => {
+      answer = r;
+    });
+    // Two presses at once are two undos, as ever.
+    session.undoLatest(client, null);
+    session.undoLatest(client, null);
+    await vi.advanceTimersByTimeAsync(LONG_MS - 1);
+    expect(said).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(said).toEqual(["Undoing…"]);
+    session.undoLatest(client, null);
+    session.redoLatest(client, null);
+    expect(said.slice(1)).toEqual(Array(2).fill("Undoing… / Try again once this is done"));
+    answer();
+    await vi.advanceTimersByTimeAsync(LONG_MS);
+    expect([at("a"), at("b"), at("c")]).toEqual([1, 0, 0]);
+    expect(closed).toEqual(["Undoing…"]);
+    session.undoLatest(client, null);
+    await vi.advanceTimersByTimeAsync(LONG_MS);
+    expect(at("a")).toBe(0);
+    expect(said.at(-1)).toBe("Undone");
+  } finally {
+    vi.useRealTimers();
+  }
 });

@@ -1,10 +1,17 @@
-// Changes the shell makes to items, each undoable through `history.undo`. Large selections go in
-// several calls within the contract's id limit; every call's activity is kept so one Undo
-// reverses all of them. (A shared batchId would make them one activity, but the Mac bridge does
-// not carry batch ids yet.) When a later call fails, the earlier ones have still happened: the
-// error says which ids changed and carries their activities, so they can be shown and undone.
-import type { ActivityID, CollectionID, ItemID, TagID } from "@squurl/api/types";
-import type { CoreClient } from "@squurl/core-client";
+// Changes the shell makes to items, each undoable through `history.undo`. A person's action may take
+// several calls (a selection beyond the contract's id limit, a new collection and what goes into
+// it). Whoever starts it makes one batch for it, and every call carries that, so the core undoes the
+// action in one call: all of it, or nothing. When a later call fails, the earlier ones have still
+// happened: the error says which ids changed and carries their Undo.
+import type {
+  ActivityID,
+  BatchID,
+  CollectionID,
+  ItemID,
+  TagID,
+  UndoTarget,
+} from "@squurl/api/types";
+import { type CoreClient, newBatchId } from "@squurl/core-client";
 import { chunk, LIMITS } from "./limits.ts";
 
 export type StateChange = "trash" | "restore" | "hide" | "unhide";
@@ -12,9 +19,18 @@ export type StateChange = "trash" | "restore" | "hide" | "unhide";
 export interface ActionResult {
   /** Items the core changed (others were already in that state, or are gone). */
   changed: number;
-  /** Activities to pass to `undo`, in the order they happened. */
+  /** The activities it wrote, in the order they happened. */
   activityIds: ActivityID[];
+  /** What takes all of it back in one call; absent when nothing changed. */
+  undo?: UndoTarget;
 }
+
+/** The one Undo of an action whose calls carried `batchId`; none when they wrote nothing. */
+export const undoOf = (
+  batchId: BatchID,
+  activityIds: readonly ActivityID[],
+): { undo?: UndoTarget } =>
+  activityIds.length > 0 ? { undo: { kind: "batch", id: batchId } } : {};
 
 /** Some calls of a split change succeeded before one failed. */
 export class PartialChangeError extends Error {
@@ -34,25 +50,30 @@ export class PartialChangeError extends Error {
 }
 
 /**
- * Runs `call` once per run of ids. Throws the first error as is when nothing changed yet, or as
- * a `PartialChangeError` when earlier runs went through.
+ * Runs `call` once per run of ids, all in one batch. Throws the first error as is when nothing
+ * changed yet, or as a `PartialChangeError` when earlier runs went through.
  */
 async function inRuns(
   ids: readonly ItemID[],
-  call: (part: ItemID[]) => Promise<{ changed: number; activityId?: ActivityID | null }>,
+  call: (
+    part: ItemID[],
+    options: { batchId: BatchID },
+  ) => Promise<{ changed: number; activityId?: ActivityID | null }>,
+  batchId = newBatchId(),
 ): Promise<ActionResult> {
   const result: ActionResult = { changed: 0, activityIds: [] };
   const doneIds: ItemID[] = [];
   for (const part of chunk(ids, LIMITS.ids)) {
     let res: { changed: number; activityId?: ActivityID | null };
     try {
-      res = await call(part);
+      res = await call(part, { batchId });
     } catch (error) {
       if (doneIds.length === 0) throw error;
       throw new PartialChangeError(error, result, doneIds, ids.length);
     }
     result.changed += res.changed;
     if (res.activityId) result.activityIds.push(res.activityId);
+    Object.assign(result, undoOf(batchId, result.activityIds));
     for (const id of part) doneIds.push(id);
   }
   return result;
@@ -65,7 +86,7 @@ export function changeState(
   ids: readonly ItemID[],
 ): Promise<ActionResult> {
   const command = `items.${change}` as const;
-  return inRuns(ids, (part) => client.call(command, { ids: part }));
+  return inRuns(ids, (part, options) => client.call(command, { ids: part }, options));
 }
 
 /** What a deletion forever did. It cannot be undone, so it carries no activity to undo. */
@@ -95,15 +116,22 @@ export async function emptyTrash(client: CoreClient): Promise<number> {
   return (await client.call("items.emptyTrash", {})).deleted;
 }
 
+/** `batchId`: the action this is a part of, when there is more to it. */
 export function addToCollection(
   client: CoreClient,
   collectionId: CollectionID,
   ids: readonly ItemID[],
+  batchId?: BatchID,
 ): Promise<ActionResult> {
-  return inRuns(ids, async (part) => {
-    const res = await client.call("collections.addItems", { id: collectionId, itemIds: part });
-    return { changed: res.added, activityId: res.activityId };
-  });
+  return inRuns(
+    ids,
+    async (part, options) => {
+      const params = { id: collectionId, itemIds: part };
+      const res = await client.call("collections.addItems", params, options);
+      return { changed: res.added, activityId: res.activityId };
+    },
+    batchId,
+  );
 }
 
 /** Takes items out of a collection; the items themselves stay in the library. */
@@ -112,8 +140,9 @@ export function removeFromCollection(
   collectionId: CollectionID,
   ids: readonly ItemID[],
 ): Promise<ActionResult> {
-  return inRuns(ids, async (part) => {
-    const res = await client.call("collections.removeItems", { id: collectionId, itemIds: part });
+  return inRuns(ids, async (part, options) => {
+    const params = { id: collectionId, itemIds: part };
+    const res = await client.call("collections.removeItems", params, options);
     return { changed: res.removed, activityId: res.activityId };
   });
 }
@@ -124,8 +153,8 @@ export function addTag(
   name: string,
   ids: readonly ItemID[],
 ): Promise<ActionResult> {
-  return inRuns(ids, async (part) => {
-    const res = await client.call("tags.add", { name, itemIds: part });
+  return inRuns(ids, async (part, options) => {
+    const res = await client.call("tags.add", { name, itemIds: part }, options);
     return { changed: res.added, activityId: res.activityId };
   });
 }
@@ -136,27 +165,30 @@ export function removeTag(
   id: TagID,
   ids: readonly ItemID[],
 ): Promise<ActionResult> {
-  return inRuns(ids, async (part) => {
-    const res = await client.call("tags.remove", { id, itemIds: part });
+  return inRuns(ids, async (part, options) => {
+    const res = await client.call("tags.remove", { id, itemIds: part }, options);
     return { changed: res.removed, activityId: res.activityId };
   });
 }
 
 /** Takes away the picture a link carries of its page. The link stays. */
-export async function removePicture(client: CoreClient, id: ItemID): Promise<ActionResult> {
-  const { activityId } = await client.call("items.update", { id, picture: null });
-  return { changed: activityId ? 1 : 0, activityIds: activityId ? [activityId] : [] };
+export function removePicture(client: CoreClient, id: ItemID): Promise<ActionResult> {
+  return inRuns([id], async (_, options) => {
+    const { activityId } = await client.call("items.update", { id, picture: null }, options);
+    return { changed: activityId ? 1 : 0, activityId: activityId ?? null };
+  });
 }
 
-/** Undoes activities, newest first. Undoing what it answers, the undos' own activities, is the redo. */
+/**
+ * Undoes an activity or a batch in one call: all of it, or nothing. Answers what does it again (the
+ * undo's own batch, to undo in turn), or null when there was nothing left to change. `batchId`: the
+ * one that several undos of a single press share.
+ */
 export async function undo(
   client: CoreClient,
-  activityIds: readonly ActivityID[],
-): Promise<ActivityID[]> {
-  const undos: ActivityID[] = [];
-  for (const id of [...activityIds].reverse()) {
-    const r = await client.call("history.undo", { target: { kind: "activity", id } });
-    undos.push(...r.activityIds);
-  }
-  return undos;
+  target: UndoTarget,
+  batchId = newBatchId(),
+): Promise<UndoTarget | null> {
+  const { activityIds } = await client.call("history.undo", { target }, { batchId });
+  return undoOf(batchId, activityIds).undo ?? null;
 }

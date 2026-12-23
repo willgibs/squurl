@@ -1,4 +1,4 @@
-import type { ActivityID, ItemID } from "@squurl/api/types";
+import type { ItemID, UndoTarget } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
 import {
   addTag,
@@ -33,10 +33,10 @@ export function useItemActions(o: {
   return useCallback(
     async (action, ids) => {
       if (ids.length === 0) return false;
-      const leaving = (run: () => Promise<{ activityIds: ActivityID[] }>) =>
+      const leaving = (run: () => Promise<{ undo?: UndoTarget }>) =>
         withOptimisticRemoval(items, ids, run);
       try {
-        let r: { activityIds: ActivityID[] };
+        let r: { undo?: UndoTarget };
         switch (action.kind) {
           case "trash":
           case "restore":
@@ -54,7 +54,7 @@ export function useItemActions(o: {
                   ? `Already in ${action.name}`
                   : `${plural(ids.length, "item")} are already in ${action.name}`,
               );
-            else toast(done(action, added.changed), added.activityIds);
+            else toast(done(action, added.changed), added.undo);
             return true;
           }
           case "uncollect":
@@ -70,7 +70,7 @@ export function useItemActions(o: {
             r = await addTag(client, action.name, ids);
             break;
         }
-        toast(done(action, ids.length), r.activityIds);
+        toast(done(action, ids.length), r.undo);
         return true;
       } catch (e) {
         if (e instanceof PartialChangeError) {
@@ -78,7 +78,7 @@ export function useItemActions(o: {
           const rest = plural(e.requested - e.doneIds.length, "item");
           toast(
             `${done(action, e.doneIds.length)}. ${rest} could not be changed: ${errorText(e)}`,
-            e.done.activityIds,
+            e.done.undo,
           );
         } else toast(`Could not change ${plural(ids.length, "item")}: ${errorText(e)}`);
         return false;

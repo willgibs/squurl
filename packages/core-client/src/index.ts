@@ -1,3 +1,4 @@
+export { newBatchId } from "./batch.ts";
 export {
   type CallArgs,
   type CallOptions,

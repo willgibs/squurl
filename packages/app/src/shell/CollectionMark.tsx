@@ -7,14 +7,15 @@
 // person looks at it; it goes when they leave, and after its Undo. That Undo is the Agents page
 // feed's own (one `history.undo` per activity counted), on the shell's undo log, so Cmd+Z takes it
 // back; nothing shows as undone before the core confirms.
-import type { ActivityID, Collection, CollectionID } from "@squurl/api/types";
-import type { CoreClient } from "@squurl/core-client";
+import type { Collection, CollectionID, UndoTarget } from "@squurl/api/types";
+import { type CoreClient, newBatchId } from "@squurl/core-client";
 import {
   type AgentWatch,
   type CollectionMark,
   CollectionMarks,
   type CollectionMarksSnapshot,
   type Condition,
+  undoKey,
   undoRefusal,
 } from "@squurl/data";
 import { AgentMark, Button, cleanUntrustedText } from "@squurl/ui";
@@ -64,8 +65,8 @@ export function useCollectionMarks(
     current: CollectionID | null;
     collections: readonly Collection[];
     announce: (text: string) => void;
-    /** The activities that record the undo: the shell's undo log. */
-    onUndone: (activityIds: readonly ActivityID[]) => void;
+    /** What takes the undo back: the shell's undo log. */
+    onUndone: (back: UndoTarget) => void;
     /** A refusal, said once. */
     notice: (text: string) => void;
     /** The line goes with focus on its Undo: where focus goes instead. */
@@ -122,7 +123,7 @@ export function useCollectionMarks(
     }
   }, [snap, announce]);
 
-  // The feed's undo, once per click: every activity counted, each by its id.
+  // The feed's undo, once per click: every activity counted, each by its id, as one batch.
   const activity = useActivity(client, line !== null);
   const history = activity.store;
   const [undoing, setUndoing] = useState(false);
@@ -133,27 +134,28 @@ export function useCollectionMarks(
     sending.current = true;
     setUndoing(true);
     const at = opened.current;
-    void Promise.allSettled(ids.map((id) => history.undo({ kind: "activity", id }))).then(
-      (outcomes) => {
-        sending.current = false;
-        setUndoing(false);
-        const records: ActivityID[] = [];
-        let refused: unknown = null;
-        for (const o of outcomes) {
-          if (o.status === "fulfilled") records.push(...o.value);
-          else refused ??= o.reason;
-        }
-        if (records.length > 0) onUndone(records);
-        if (refused !== null) {
-          const why = undoRefusal(refused) ?? cleanUntrustedText(message(refused), 200);
-          notice(`Could not undo. ${why}`.trim());
-        } else if (opened.current === at) {
-          if (document.activeElement?.closest(".sq-shell-view-line")) onFocusLeaving();
-          at.shown = false;
-          setTick((n) => n + 1);
-        }
-      },
-    );
+    const batchId = newBatchId();
+    const each = ids.map((id) => history.undo({ kind: "activity", id }, batchId));
+    void Promise.allSettled(each).then((outcomes) => {
+      sending.current = false;
+      setUndoing(false);
+      // One, unless the feed had already sent the undo of one of them by itself.
+      const backs = new Map<string, UndoTarget>();
+      let refused: unknown = null;
+      for (const o of outcomes) {
+        if (o.status === "rejected") refused ??= o.reason;
+        else if (o.value) backs.set(undoKey(o.value), o.value);
+      }
+      for (const back of backs.values()) onUndone(back);
+      if (refused !== null) {
+        const why = undoRefusal(refused) ?? cleanUntrustedText(message(refused), 200);
+        notice(`Could not undo. ${why}`.trim());
+      } else if (opened.current === at) {
+        if (document.activeElement?.closest(".sq-shell-view-line")) onFocusLeaving();
+        at.shown = false;
+        setTick((n) => n + 1);
+      }
+    });
   }, [history, ids, onUndone, notice, onFocusLeaving]);
 
   const now = watch?.now() ?? Date.now();
