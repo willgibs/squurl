@@ -23,7 +23,8 @@ import { PREFERENCES, usePreference } from "../preferences.ts";
 import { plural } from "../shell/messages.ts";
 import type { CollectionSort } from "../shell/views.ts";
 import { displayName, typedName } from "./names.ts";
-import { type Shelves, useShelves } from "./shelves.ts";
+import type { Shelves } from "./shelves.ts";
+import { useShelves } from "./useShelves.ts";
 
 export type Toast = (title: string, undoable?: UndoTarget) => void;
 
