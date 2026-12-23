@@ -20,6 +20,8 @@ const CELLS = [32, 64, 128, 256] as const;
 /** Pictures being fetched and made small at once: more while nothing moves that could stutter. */
 const AT_ONCE = 12;
 const AT_ONCE_STILL = 48;
+/** Those that come are shown together this often: to draw a full board takes as long as twenty. */
+const SHOW_MS = 50;
 
 interface Slot {
   sheet: HTMLCanvasElement;
@@ -105,6 +107,12 @@ export class FarLayer {
   #before: Sheets | null = null;
   readonly #failed = new Set<string>();
   readonly #loading = new Set<string>();
+  /** What the last frame drawn still lacked, and how far it has been asked for. */
+  #wanted: readonly { n: BoardNode; key: string }[] = [];
+  #asked = 0;
+  #doc: BoardDoc | null = null;
+  #most = AT_ONCE;
+  #show: ReturnType<typeof setTimeout> | undefined;
   #inks: Inks | null = null;
 
   constructor(small: (item: BoardItem) => string | null, redraw: () => void) {
@@ -137,6 +145,8 @@ export class FarLayer {
     this.canvas.hidden = true;
     this.#sheets = null;
     this.#before = null;
+    this.#wanted = [];
+    this.#doc = null;
   }
 
   draw({ doc, viewport: v, size, seen, still, fine, rings }: FarScene): void {
@@ -192,7 +202,7 @@ export class FarLayer {
     if (rings) this.#rings(g, rings, doc, v, seen, inks.accent);
     if (pictures > 0) {
       const side = (sides / pictures) * dpr * (fine ? 2.5 : 1);
-      this.#fetch(wanted, doc, side, still ? AT_ONCE_STILL : AT_ONCE);
+      this.#fetch(wanted, doc, side, still);
     }
   }
 
@@ -208,18 +218,35 @@ export class FarLayer {
   }
 
   /** Gets what is missing, a few at a time, at the size things have now. */
-  #fetch(wanted: { n: BoardNode; key: string }[], doc: BoardDoc, side: number, most: number): void {
+  #fetch(
+    wanted: { n: BoardNode; key: string }[],
+    doc: BoardDoc,
+    side: number,
+    still: boolean,
+  ): void {
     const cell = CELLS.find((c) => c >= side * 0.8) ?? 256;
-    // A size up is needed at once to look right; a size down only saves room.
-    if (!this.#sheets || cell > this.#sheets.cell || cell * 2 < this.#sheets.cell) {
+    // A size up is needed at once to look right; a size down only saves room, and new sheets hold
+    // up a frame or two: that waits until nothing moves.
+    if (!this.#sheets || cell > this.#sheets.cell || (still && cell * 2 < this.#sheets.cell)) {
       if (this.#sheets?.slots.size) this.#before = this.#sheets;
       this.#sheets = new Sheets(cell);
     }
-    const sheets = this.#sheets;
     if (wanted.length === 0) this.#before = null;
-    for (const { n, key } of wanted) {
-      if (this.#loading.size >= most) return;
-      const item = doc.itemOf(n);
+    this.#wanted = wanted;
+    this.#asked = 0;
+    this.#doc = doc;
+    this.#most = still ? AT_ONCE_STILL : AT_ONCE;
+    this.#next();
+  }
+
+  /** The next pictures as soon as there is room for them: a frame may be a long time off. */
+  #next(): void {
+    const sheets = this.#sheets;
+    if (!sheets) return;
+    for (; this.#asked < this.#wanted.length; this.#asked++) {
+      if (this.#loading.size >= this.#most) return;
+      const { n, key } = this.#wanted[this.#asked] as { n: BoardNode; key: string };
+      const item = this.#doc?.itemOf(n);
       const src = item && this.#small(item);
       if (!src || this.#loading.has(key) || this.#failed.has(key) || sheets.slots.has(key))
         continue;
@@ -236,19 +263,27 @@ export class FarLayer {
         )
         .finally(() => {
           this.#loading.delete(key);
-          if (!this.canvas.hidden) this.#redraw();
+          if (this.canvas.hidden) return;
+          this.#next();
+          this.#show ??= setTimeout(() => {
+            this.#show = undefined;
+            if (!this.canvas.hidden) this.#redraw();
+          }, SHOW_MS);
         });
     }
   }
 
   #plain(g: CanvasRenderingContext2D, b: Box, fill: string, r: number, line: string | null): void {
     g.fillStyle = fill;
-    if (r < 1.5) g.fillRect(b.x, b.y, b.w, b.h);
-    else {
-      g.beginPath();
-      g.roundRect(b.x, b.y, b.w, b.h, Math.min(r, b.w / 2, b.h / 2));
-      g.fill();
+    if (r < 1.5) {
+      // Too small for an edge to show. A stroke here would draw the last path made once more: with
+      // everything chosen that is all the rings, again for each thing.
+      g.fillRect(b.x, b.y, b.w, b.h);
+      return;
     }
+    g.beginPath();
+    g.roundRect(b.x, b.y, b.w, b.h, Math.min(r, b.w / 2, b.h / 2));
+    g.fill();
     if (!line) return;
     g.strokeStyle = line;
     g.lineWidth = 0.5;

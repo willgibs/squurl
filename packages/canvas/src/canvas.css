@@ -91,6 +91,11 @@
   will-change: transform;
 }
 
+/* A picture of a board never moves. As a layer each cover would keep all of the ground around its
+   things in memory, many times its own size. */
+.sq-board--still .sq-board__world {
+  will-change: auto;
+}
 /* Other engines keep the scale a layer was first drawn at: there it is flat at rest. */
 .sq-board[data-flattens]:not([data-moving]) .sq-board__world {
   will-change: auto;
@@ -110,11 +115,13 @@
   display: none;
 }
 
+/* It can be pressed, like the things on it, on purpose. WebKit keeps the area of a layer that hears
+   the pointer and puts it together again, box by box, each time the layer changes: over 5,000 apart
+   that took a second a frame. One box under them all has all of theirs in it, and nothing to add. */
 .sq-board__ground {
   position: absolute;
   left: 0;
   top: 0;
-  pointer-events: none;
 }
 
 .sq-node {
@@ -260,6 +267,11 @@
   stroke-opacity: 0.28;
 }
 
+/* What is in the hand is painted once, not again in every frame: each thing is a layer meanwhile.
+   Seen from far there may be thousands, too many for that, and all but words are drawn anyway. */
+.sq-board[data-moves]:not([data-far]) .sq-node[data-lifted] {
+  will-change: transform;
+}
 /* Something in the hand stands over the rest. */
 .sq-board[data-moves] .sq-node--color[data-lifted] {
   box-shadow: var(--sq-drag-shadow);
@@ -600,7 +612,6 @@
 .sq-board--still {
   background: transparent;
 }
-
 .sq-board[data-at-once] .sq-picture {
   transition: none;
 }
