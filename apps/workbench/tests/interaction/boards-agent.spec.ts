@@ -67,28 +67,38 @@ test("one call is played under the agent's hand while the capsule says who arran
 
 test("the controls leave together, and only the capsule stays", async ({ page }) => {
   await open(page);
+  // Their fade is held as it begins and gone through step by step: a machine too busy to draw more
+  // than one frame of it is asked the same.
+  const fade = controls(page).evaluate(
+    (el) =>
+      new Promise<number[][]>((done) => {
+        const parts = [".sq-board-name", ".sq-board-zoom", ".sq-board-add"].map(
+          (s) => el.querySelector(s) as Element,
+        );
+        const watch = new MutationObserver(() => {
+          if (!el.hasAttribute("data-idle") || !el.querySelector(".sq-agent-capsule")) return;
+          watch.disconnect();
+          const fades = parts.flatMap((part) => part.getAnimations());
+          for (const f of fades) f.pause();
+          const end = Math.max(...fades.map((f) => Number(f.effect?.getComputedTiming().endTime)));
+          const seen: number[][] = [];
+          for (let step = 0; step <= 10; step += 1) {
+            for (const f of fades) f.currentTime = (end * step) / 10;
+            seen.push(parts.map((part) => Number(getComputedStyle(part).opacity)));
+          }
+          for (const f of fades) f.finish();
+          done(seen);
+        });
+        watch.observe(el, { attributes: true, attributeFilter: ["data-idle"] });
+      }),
+  );
   await page.mouse.move(640, 500);
   await arrange(page, "grid");
-  await expect(capsule(page)).toBeVisible();
-  // From the first frame in which one of them fades to the last.
-  const seen = await controls(page).evaluate(async (el) => {
-    const of = (s: string) => {
-      const c = el.querySelector(s);
-      return c ? Number(getComputedStyle(c).opacity) : -1;
-    };
-    const frames: number[][] = [];
-    const end = performance.now() + 8000;
-    while (performance.now() < end) {
-      await new Promise((r) => requestAnimationFrame(r));
-      const now = [".sq-board-name", ".sq-board-zoom", ".sq-board-add"].map(of);
-      if (now.some((o) => o < 1)) frames.push(now);
-      if (now.every((o) => o === 0)) break;
-    }
-    return frames;
-  });
-  expect(seen.length).toBeGreaterThan(2);
+  const seen = await fade;
+  expect(seen[0]).toEqual([1, 1, 1]);
   expect(seen.at(-1)).toEqual([0, 0, 0]);
   for (const f of seen) expect(Math.max(...f) - Math.min(...f)).toBeLessThan(0.05);
+  await expect(controls(page)).toHaveAttribute("data-idle", "true");
   await expect(board(page).locator(".sq-board-agents")).toHaveCSS("opacity", "1");
 });
 
@@ -151,23 +161,47 @@ test("the person goes on while the agent works", async ({ page }) => {
   expect(sent).toBe(1);
 });
 
+/**
+ * What each frame draws from now on, one entry for each change. Asked for once a frame's own
+ * callbacks have run, just before it is drawn (when a size that changed is reported): between two
+ * frames the page can hold what nobody is shown.
+ */
+const drawn = (page: Page) =>
+  board(page).evaluateHandle((el) => {
+    const states: string[] = [];
+    const probe = document.body.appendChild(document.createElement("div"));
+    probe.style.cssText = "position: fixed; height: 0; visibility: hidden";
+    new ResizeObserver(() => {
+      const now = JSON.stringify(
+        [...el.querySelectorAll("[data-node-id]")].map((thing) => {
+          const { x, y, width } = thing.getBoundingClientRect();
+          const { opacity } = getComputedStyle(thing);
+          return [thing.getAttribute("data-node-id"), x, y, width, opacity];
+        }),
+      );
+      if (now !== states.at(-1)) states.push(now);
+    }).observe(probe);
+    let wide = false;
+    const next = () => {
+      wide = !wide;
+      probe.style.width = wide ? "2px" : "1px";
+      requestAnimationFrame(next);
+    };
+    next();
+    return states;
+  });
+
 test("with Reduce Motion only the result is seen", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await open(page);
+  const states = await drawn(page);
+  await expect.poll(() => states.evaluate((s) => s.length)).toBe(1);
   await arrange(page, "grid");
   await expect(capsule(page)).toContainText("is arranging");
-  // Every thing is in its place from the first moment, and none is on its way there.
-  const seen = () =>
-    board(page)
-      .locator("[data-node-id]")
-      .evaluateAll((all) =>
-        all.map((el) => {
-          const { x, y, width } = el.getBoundingClientRect();
-          return [el.getAttribute("data-node-id"), x, y, width, getComputedStyle(el).opacity];
-        }),
-      );
-  const first = await seen();
-  // A picture may still fade in within its thing as its file arrives.
+  // The view is fitted to the new places in the frame that first shows them.
+  await still(page);
+  // Every thing is in its place from the first moment, and none is on its way there. A picture may
+  // still fade in within its thing as its file arrives.
   const underWay = await board(page)
     .locator("[data-node-id]")
     .evaluateAll(
@@ -175,7 +209,8 @@ test("with Reduce Motion only the result is seen", async ({ page }) => {
     );
   expect(underWay).toBe(0);
   await page.waitForTimeout(700);
-  expect(await seen()).toEqual(first);
+  // The board before, and the result: nothing between them, and nothing after.
+  expect(await states.evaluate((s) => s.length)).toBe(2);
 });
 
 const box = async (l: Locator) => {

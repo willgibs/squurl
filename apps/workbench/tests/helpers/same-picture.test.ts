@@ -1,6 +1,6 @@
 import { crc32, deflateSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
-import { samePicture } from "./same-picture.ts";
+import { samePicture, whereDifferent } from "./same-picture.ts";
 
 function chunk(type: string, data: Buffer): Buffer {
   const length = Buffer.alloc(4);
@@ -55,5 +55,23 @@ describe("samePicture", () => {
   it("is another picture when one pixel differs past the threshold, or the size differs", () => {
     expect(samePicture(png(width, changed(5, [255, 0, 0, 255])), png(width, picture))).toBe(false);
     expect(samePicture(png(width / 2, picture), png(width, picture))).toBe(false);
+  });
+});
+
+describe("whereDifferent", () => {
+  it("says how many pixels differ, where, and the colors of those furthest apart", () => {
+    const two = changed(12, [255, 0, 0, 255]).map((p, i) => (i === 22 ? [0, 0, 0, 255] : p));
+    expect(whereDifferent(png(width, two), png(width, picture))).toBe(
+      [
+        "2 pixels differ, in a box of 3 by 2 at 4,1 (image pixels):",
+        "  at 4,1: #ff0000, in the baseline #5c78c8",
+        "  at 6,2: #000000, in the baseline #7e78c8",
+      ].join("\n"),
+    );
+  });
+
+  it("says nothing of a picture that is the same, or of another size", () => {
+    expect(whereDifferent(png(width, picture, 0), png(width, picture))).toBeNull();
+    expect(whereDifferent(png(width / 2, picture), png(width, picture))).toBeNull();
   });
 });
