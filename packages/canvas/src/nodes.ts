@@ -105,6 +105,8 @@ const AROUND_LEAST = 0.1;
 const MOVING_MOST = 300;
 /** Things put in the page in a frame while the far drawing shows them anyway. */
 const BUDGET_UNDER = 20;
+/** How far the ground reaches past the things on it at least, in the board's px. */
+const GROUND_ROOM = 320;
 const PIXEL_STEPS = [128, 256, 512, 1024, 2048, 4096];
 
 /** What an arrow draws on, kept per node: nodes are never changed, only replaced. */
@@ -133,6 +135,7 @@ export class NodeLayer {
    */
   readonly #ground = div("sq-board__ground");
   #grounded: Box = { x: 0, y: 0, w: 0, h: 0 };
+  #groundedFar = false;
   readonly #tall = new Map<NodeID, number>();
   readonly #sizes: ResizeObserver;
   #order: { paint: readonly NodeID[]; at: ReadonlyMap<NodeID, number> } | null = null;
@@ -176,11 +179,19 @@ export class NodeLayer {
     return tall ? { x: n.x, y: n.y, w: n.w, h: tall } : boxOf(n);
   }
 
-  /** Keeps the ground under what is on the board and what is in view, with room to spare. */
-  #layGround(all: Box | null, view: Box): void {
-    const need = union(all ? [all, view] : [view]) as Box;
-    if (containsBox(this.#grounded, need)) return;
-    const b = inflate(need, Math.max(2000, need.w / 2, need.h / 2));
+  /**
+   * Keeps the ground under what is on the board, with some room for what is put beside it. Not
+   * under all that is in view: a board opens out of its small cover, from where a hundred things are
+   * a speck, and over a ground as large as that view WebKit draws the things again and again while
+   * they are panned. Seen from far only words are in the layer, and they come and go as it moves:
+   * there the large ground is the quicker one.
+   */
+  #layGround(all: Box | null, view: Box, far: boolean): void {
+    const need = far ? union(all ? [all, view] : [view]) : all;
+    if (!need || (far === this.#groundedFar && containsBox(this.#grounded, need))) return;
+    const [least, share] = far ? [2000, 2] : [GROUND_ROOM, 10];
+    const b = inflate(need, Math.max(least, need.w / share, need.h / share));
+    this.#groundedFar = far;
     this.#grounded = b;
     const s = this.#ground.style;
     s.transform = `translate(${b.x}px, ${b.y}px)`;
@@ -200,7 +211,7 @@ export class NodeLayer {
     const view = visible(viewport, size);
     const near = widened(view, AROUND);
     const stays = scene.moving && !far && this.mounted.size <= MOVING_MOST;
-    this.#layGround(union(doc.nodes.values()), view);
+    this.#layGround(union(doc.nodes.values()), view, far !== null);
     const waiting: BoardNode[] = [];
     let kept = 0;
     for (const n of doc.nodes.values()) {
