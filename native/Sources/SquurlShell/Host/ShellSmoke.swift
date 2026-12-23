@@ -882,6 +882,7 @@ public enum ShellSmoke {
     /// launch each must draw within two frames of its first ask, as the menu or a key asks.
     private static let partChecks = #"""
         const out = { timedOut: [] };
+        \#(cardShows)
         const until = async (done, name) => {
           for (const end = Date.now() + ceiling; !done() && Date.now() < end;) {
             await new Promise((r) => setTimeout(r, 50));
@@ -905,11 +906,8 @@ public enum ShellSmoke {
           queue.port1.onmessage = r;
           queue.port2.postMessage(null);
         });
-        const fetched = (name) => performance.getEntriesByType("resource")
-          .some((e) => e.name.includes(`/assets/${name}-`));
         const atOnce = async (name, ask, shown) => {
           if (shown()) return "already on show before the ask";
-          const chunk = fetched(name) ? "fetched before" : "no fetch seen";
           const from = performance.now();
           ask();
           await taken();
@@ -917,7 +915,7 @@ public enum ShellSmoke {
           const ms = Math.round(performance.now() - from);
           if (shown()) return "at once";
           await until(shown, name);
-          return `not within two frames (${ms} ms; ${shown() ? "drawn later" : "never drawn"}; ${chunk})`;
+          return `not within two frames (${ms} ms; ${shown() ? "drawn later" : "never drawn"})`;
         };
         await until(() => !document.querySelector("[data-settling]"), "the shell settled");
 
@@ -946,7 +944,11 @@ public enum ShellSmoke {
         if (!reel || reel.startsWith("not added")) out.video = `no video: ${reel}`;
         else {
           emit("shell.showItem", { id: reel });
-          await until(() => document.querySelector(".sq-grid [aria-selected='true']"), "the video selected");
+          // A person opens a card they see. The grid came back a moment ago: a row is selected as
+          // soon as it is laid out, but shows nothing before its record is read, and what is opened
+          // before that has to be asked for first.
+          const card = () => document.querySelector(".sq-grid [aria-selected='true']");
+          await until(() => card() && shows(card()), "the video's card shown");
           out.video = await atOnce("FocusStage",
             () => emit("shell.menuCommand", { command: "item.openFocused" }),
             () => document.querySelector(".sq-focus-stage") && document.querySelector("video"));
@@ -1014,6 +1016,18 @@ public enum ShellSmoke {
         } finally {
           clearTimeout(timer);
         }
+        """#
+
+    /// Whether a card of the grid shows what it is: its picture, or its words. Both come from the
+    /// save's record.
+    private static let cardShows = #"""
+        const shows = (card) => {
+          const img = card.querySelector("img[data-loaded]");
+          if (img && img.complete && img.naturalWidth > 0) return true;
+          const words = card.querySelector(".sq-grid-words");
+          return !!words && words.innerText.trim() !== "" && words.offsetHeight > 0
+            && Number(getComputedStyle(words).opacity) > 0;
+        };
         """#
 
     private static let mediaChecks = #"""
@@ -1091,13 +1105,7 @@ public enum ShellSmoke {
         // Every card in the grid shows a loaded picture or visible words: a note, a link and a
         // file with no picture are never a blank tile (lane KC1). Polled until it holds (the
         // file's picture must fail first); `ceiling` only bounds a failure.
-        const shows = (card) => {
-          const img = card.querySelector("img[data-loaded]");
-          if (img && img.complete && img.naturalWidth > 0) return true;
-          const words = card.querySelector(".sq-grid-words");
-          return !!words && words.innerText.trim() !== "" && words.offsetHeight > 0
-            && Number(getComputedStyle(words).opacity) > 0;
-        };
+        \#(cardShows)
         const cardFor = (id) => {
           const ctl = window.__squurlShell?.grid?.controller;
           const idx = ctl?.rows.indexOf(id) ?? -1;

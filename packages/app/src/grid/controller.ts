@@ -146,6 +146,10 @@ export interface Entrance {
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
+/** Two rows of one save that are laid out alike. */
+const sameShape = <Id>(a: LayoutRow<Id>, b: LayoutRow<Id>): boolean =>
+  a[0] === b[0] && a[1] === b[1] && a[2] === b[2] && a[4] === b[4] && a[5] === b[5];
+
 export class GridController<Id, R> {
   opts: GridOptions;
   callbacks: GridCallbacks<Id> = {};
@@ -659,14 +663,33 @@ export class GridController<Id, R> {
     return true;
   }
 
+  /**
+   * Some rows of the current query as they are now, each still in its place: their pictures were
+   * read. Colors cost those rows and move nothing; a size lays the grid out again, as
+   * `replaceRows` does. A no-op while pages are loading.
+   */
+  changeRows(changed: readonly LayoutRow<Id>[]): boolean {
+    if (!this.source || this.loading) return false;
+    const { rows } = this.rows;
+    const at = changed
+      .map((row) => [this.rows.indexOf(row[0]), row] as const)
+      .filter(([idx]) => idx >= 0);
+    if (at.every(([idx, row]) => sameShape(rows[idx] as LayoutRow<Id>, row))) {
+      for (const [idx, row] of at) rows[idx] = row;
+      const shown = new Set(this.visible);
+      if (at.some(([idx]) => shown.has(idx))) this.emit();
+      return true;
+    }
+    const next = [...rows];
+    for (const [idx, row] of at) next[idx] = row;
+    return this.replaceRows(next, this.total);
+  }
+
   /** The rows are the ones laid out, in their order and at their sizes. */
   private sameShapes(rows: readonly LayoutRow<Id>[]): boolean {
     return (
       rows.length === this.rows.count &&
-      rows.every(([id, w, h, , text], i) => {
-        const now = this.rows.rows[i] as LayoutRow<Id>;
-        return now[0] === id && now[1] === w && now[2] === h && now[4] === text;
-      })
+      rows.every((row, i) => sameShape(this.rows.rows[i] as LayoutRow<Id>, row))
     );
   }
 

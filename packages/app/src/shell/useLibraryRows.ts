@@ -70,12 +70,15 @@ export function useLibraryRows(o: {
     if (!items) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const apply = () => {
+      timer = undefined;
       const ctl = grid.current?.controller;
       if (!ctl) return;
       // Still laying out the first load: try again shortly with the latest rows.
       if (!ctl.replaceRows(items.rows(), items.total)) timer = setTimeout(apply, 100);
     };
-    const off = items.subscribe(() => {
+    const off = items.subscribe((_rows, _total, only) => {
+      // A few rows in their places, unless the grid still waits for every row.
+      if (only && timer === undefined && grid.current?.controller.changeRows(only)) return;
       clearTimeout(timer);
       apply();
     });
@@ -85,11 +88,11 @@ export function useLibraryRows(o: {
     };
   }, [items, grid]);
 
-  // Changes from any client: refresh the view if they can touch it, refetch changed records.
+  // Changes from any client: the view reads what they can have touched, the grid the records.
   useEffect(() => {
     if (!store || !items) return;
     return store.onItemsChanged((c) => {
-      if (items.affectedBy(c.entities)) void items.refresh();
+      items.changed(c);
       // A truncated change lists only some of the items it touched: any record may be stale.
       grid.current?.controller.invalidateRecords(c.truncated ? "all" : c.itemIds);
     });

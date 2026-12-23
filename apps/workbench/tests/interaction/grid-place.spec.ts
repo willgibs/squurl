@@ -144,3 +144,77 @@ test("new saves show at the top of a grid at its top, and wait above a grid scro
   expect(Math.abs(((await yOf(page, before.id)) as number) - before.y)).toBeLessThanOrEqual(2);
   expect(after.top).toBeGreaterThan(500);
 });
+
+test("while pictures are read in, the grid reads those saves and no page, and nothing jumps", async ({
+  page,
+}) => {
+  await openStory(page, "app-capture--playground");
+  await expect(page.locator(".sq-shell")).not.toHaveAttribute("data-settling");
+  await page.waitForFunction(() => (window.__squurlShell?.grid?.controller.total ?? 0) > 0);
+  await scrollGrid(page, 500);
+  const idx = await page.evaluate(() => {
+    const c = window.__squurlShell?.grid?.controller;
+    const whole = c?.visible.find((i) => {
+      const r = c.viewportRect(i);
+      return r && r.y > c.box.top + 120 && r.y + r.h < c.box.top + c.viewportH - 120;
+    });
+    if (whole === undefined) throw new Error("no card is whole on screen");
+    return whole;
+  });
+  const card = page.locator(`.sq-grid [role='option'][data-idx='${idx}']`);
+  await card.click();
+  await expect(card).toHaveAttribute("aria-selected", "true");
+  await still(page);
+  const before = await place(page);
+  const id = await page.evaluate(
+    (i) => String(window.__squurlShell?.grid?.controller.rows.idAt(i)),
+    idx,
+  );
+  const y = (await yOf(page, id)) ?? 0;
+  const asked = await page.evaluate(async () => {
+    const mock = window.__captureMock;
+    const c = window.__squurlShell?.grid?.controller;
+    if (!mock || !c) throw new Error("no mock");
+    // The grid's own pages; the counts and the collections' pictures ask for a few rows at most.
+    let pages = 0;
+    const call = mock.client.call as (...args: unknown[]) => Promise<unknown>;
+    mock.client.call = ((command: string, params?: { limit?: number }, ...rest: unknown[]) => {
+      if (command === "items.query" && (params?.limit ?? 0) > 100) pages++;
+      return call(command, params, ...rest);
+    }) as typeof mock.client.call;
+    // Three seconds of an import: a color for one far below, one on screen and one above, whose
+    // size comes with it.
+    const ids = c.rows.rows.map((row) => row[0]);
+    const seen = [...c.visible];
+    for (let i = 0; i < 12; i++) {
+      const at = [ids.length - 1 - i, seen[i % seen.length] ?? 0, i % 4];
+      const named = at.map((idx) => ids[idx] as (typeof ids)[number]);
+      for (const [k, id] of named.entries()) {
+        const row = mock.library.tables.item.get(id as never);
+        if (row)
+          Object.assign(row, { color: 0x102030 + i }, k === 2 ? { height: 400 + 40 * i } : {});
+      }
+      mock.library.mediaReady(named as never, ["thumbnail"]);
+      await new Promise((r) => setTimeout(r, 250));
+    }
+    mock.client.call = call as typeof mock.client.call;
+    return pages;
+  });
+  expect(asked).toBe(0);
+  await still(page);
+  // The card in hand is where it was, chosen and focused, though what is above it grew.
+  const after = await place(page);
+  expect(after.total).toBe(before.total);
+  expect(after.focus).toBe(idx);
+  expect(await yOf(page, id)).toBeCloseTo(y, 0);
+  await expect(card).toHaveAttribute("aria-selected", "true");
+  await expect(card).toBeFocused();
+  await expect(page.locator(".sq-grid [aria-selected='true']")).toHaveCount(1);
+  // Every row is as the core has it.
+  const differ = await page.evaluate(async () => {
+    const rows = (await window.__captureMock?.client.call("items.query", { limit: 2000 }))?.rows;
+    const shown = window.__squurlShell?.grid?.controller.rows.rows ?? [];
+    return rows?.filter((r, i) => String(r) !== String(shown[i]?.slice(0, 4))).length;
+  });
+  expect(differ).toBe(0);
+});

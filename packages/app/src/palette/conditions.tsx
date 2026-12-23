@@ -115,9 +115,7 @@ export function usePaletteConditions(client: CoreClient, open: boolean, p: Palet
       live.page(null, left.signal).then(show, () => {});
     }, DEBOUNCE_MS);
     live.subscribe(show);
-    const off = store?.onItemsChanged((change) => {
-      if (live.affectedBy(change.entities)) void live.refresh();
-    });
+    const off = store?.onItemsChanged((change) => live.changed(change));
     return () => {
       left.abort();
       clearTimeout(t);

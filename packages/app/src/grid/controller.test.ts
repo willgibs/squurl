@@ -734,6 +734,59 @@ describe("a row shown once loading is over", () => {
   });
 });
 
+describe("changeRows", () => {
+  const read = (id: number, h = 100): LayoutRow<number> => [id, 100, h, 0x123456];
+
+  async function loaded(rows: LayoutRow<number>[]) {
+    const ctl = new GridController<number, { id: number }>({ columns: 2, padding: 0, gap: 10 });
+    ctl.setViewport(210, 400);
+    const a = manualSource(rows.length);
+    ctl.setSource(a.source);
+    await a.deliver(rows, null);
+    return ctl;
+  }
+
+  it("puts a color in its row: nothing is laid out, and only cards on screen are drawn", async () => {
+    const ctl = await loaded(rowsFor(0, 500));
+    const { layout, version } = ctl;
+    expect(ctl.changeRows([read(400), read(401)])).toBe(true);
+    expect(ctl.rows.colorAt(400)).toBe(0x123456);
+    expect(ctl.version).toBe(version);
+    expect(ctl.changeRows([read(1)])).toBe(true);
+    expect(ctl.rows.colorAt(1)).toBe(0x123456);
+    expect(ctl.version).toBe(version + 1);
+    expect(ctl.layout).toBe(layout);
+    expect(ctl.rows.count).toBe(500);
+  });
+
+  it("a size that comes above keeps the first card in view, the selection and the focus", async () => {
+    const ctl = await loaded(
+      rowsFor(0, 100).map((r): LayoutRow<number> => (r[0] < 6 ? [r[0], 0, 0, null] : r)),
+    );
+    const yOf = (idx: number) => (ctl.layout.rects[idx * 4 + 1] as number) - ctl.viewTop;
+    ctl.handleScroll(1500);
+    // Focused and selected far above, so the first card in view is the one that is held.
+    ctl.click(8, { toggle: false, shift: false });
+    const first = ctl.firstOnScreen();
+    const at = yOf(first);
+    expect(ctl.changeRows([read(0, 300), read(3, 40)])).toBe(true);
+    expect(ctl.layout.rects[3]).toBe(300);
+    expect(yOf(first)).toBe(at);
+    expect(ctl.selection.has(8)).toBe(true);
+    expect(ctl.focusIdx).toBe(8);
+  });
+
+  it("leaves out a row the grid does not have, and waits while pages are loading", async () => {
+    const ctl = await loaded(rowsFor(0, 5));
+    expect(ctl.changeRows([read(77)])).toBe(true);
+    expect(ctl.rows.count).toBe(5);
+    const b = manualSource(20);
+    ctl.setSource(b.source);
+    await b.deliver(rowsFor(0, 10), "more");
+    expect(ctl.changeRows([read(1)])).toBe(false);
+  });
+});
+
 describe("replaceRows with select all", () => {
   it("does not select items another client adds after Select All", async () => {
     const ctl = new GridController<number, { id: number }>({ columns: 2, padding: 0, gap: 0 });

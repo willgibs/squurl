@@ -4,7 +4,6 @@
 import type { CollectionID, Item, ItemID } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
 import { chunk, LIMITS, type LibraryStore, ShelfStore } from "@squurl/data";
-import { useEffect, useState } from "react";
 import { RecordCache } from "../grid/source.ts";
 
 /** Records and shown pictures remembered: many screens of shelves, never the whole library. */
@@ -117,19 +116,4 @@ function drop<T>(keys: Iterable<T>, n: number, forget: (key: T) => void): void {
     if (over-- <= 0) return;
     forget(key);
   }
-}
-
-/** The window's shelves: made again for another library (the samples), null before the first. */
-export function useShelves(client: CoreClient, library: LibraryStore | null): Shelves | null {
-  const [shelves, setShelves] = useState<Shelves | null>(null);
-  useEffect(() => {
-    if (!library) return;
-    const made = new Shelves(client, library);
-    setShelves(made);
-    return () => {
-      made.dispose();
-      setShelves(null);
-    };
-  }, [client, library]);
-  return shelves;
 }
