@@ -69,7 +69,7 @@ import Testing
 
     @Test(arguments: [
         "main-2026-12", "boards-2026-12", "pages-2026-12", "ended-2026-12",
-        "pdfs-unread-2026-12",
+        "pdfs-unread-2026-12", "pdfs-2026-12",
     ])
     func aLibraryAnEarlierBuildWroteOpensWhole(_ name: String) async throws {
         let folder = Self.fixtures.appending(path: name, directoryHint: .isDirectory)
