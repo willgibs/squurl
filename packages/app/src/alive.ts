@@ -253,64 +253,115 @@ export function cornerIn(
   return { x: at(card.w, picture.w), y: at(card.h, picture.h), size: CORNER.size / scale };
 }
 
-/** What was read, by the still and the card's size. */
-const inks = new Map<string, Promise<{ ink: Ink; soft: boolean }>>();
-const MOST_INKS = 2000;
-
-async function inkIn(small: string, w: number, h: number, ground: string) {
-  const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = PLACES;
-  const g = canvas.getContext("2d", { willReadFrequently: true });
-  if (!g) return { ink: "light" as const, soft: true };
-  const pixels = () => {
-    const { data } = g.getImageData(0, 0, PLACES, PLACES);
-    return inkOver(data, "light", POOR);
-  };
-  g.imageSmoothingQuality = "high";
-  g.fillStyle = ground || "#808080";
-  g.fillRect(0, 0, PLACES, PLACES);
-  const plain = pixels();
-  try {
-    const img = new Image();
-    // The app serves pictures from an address of their own, whose pixels a page may read only so.
-    img.crossOrigin = "anonymous";
-    img.src = small;
-    await img.decode();
-    const { x, y, size } = cornerIn({ w, h }, { w: img.naturalWidth, h: img.naturalHeight });
-    g.drawImage(img, x, y, size, size, 0, 0, PLACES, PLACES);
-    return pixels();
-  } catch {
-    // The picture's own color has to do.
-    return plain;
-  }
+interface Size {
+  w: number;
+  h: number;
 }
 
-async function sign(card: HTMLElement, w: number, h: number): Promise<void> {
-  const { plays } = card.dataset;
-  if (!plays) return;
-  const { small } = read(card);
-  const key = `${small} ${Math.round(w)} ${Math.round(h)}`;
-  if (inks.size > MOST_INKS) inks.clear();
-  let ink = inks.get(key);
-  if (!ink) {
-    ink = inkIn(small, w, h, card.style.backgroundColor);
-    inks.set(key, ink);
+interface Said {
+  ink: Ink;
+  soft: boolean;
+}
+
+/** What was read, by the still and the card's size. */
+const inks = new Map<string, Said>();
+const MOST_INKS = 2000;
+/** Corners are read once the page has not scrolled for so long, and so many at a time. */
+const QUIET_MS = 120;
+const AT_ONCE = 12;
+
+const inkKey = (card: HTMLElement, { w, h }: Size) =>
+  `${read(card).small} ${Math.round(w)} ${Math.round(h)}`;
+
+function sign(card: HTMLElement, { ink, soft }: Said): void {
+  if (!card.querySelector(":scope > .sq-plays"))
+    stillOf(card)?.insertAdjacentHTML("afterend", SIGN);
+  const it = card.querySelector(":scope > .sq-plays");
+  it?.setAttribute("data-ink", ink);
+  it?.toggleAttribute("data-soft", soft);
+}
+
+async function loaded(small: string): Promise<HTMLImageElement | null> {
+  const img = new Image();
+  // The app serves pictures from an address of their own, whose pixels a page may read only so.
+  img.crossOrigin = "anonymous";
+  img.src = small;
+  return img.decode().then(
+    () => img,
+    () => null,
+  );
+}
+
+/** Reads the corners of `cards` in one go: each reading waits for all the page has to draw. */
+async function readInks(cards: readonly (readonly [HTMLElement, Size])[]): Promise<Said[]> {
+  const pictures = await Promise.all(cards.map(([card]) => loaded(read(card).small)));
+  const strip = document.createElement("canvas");
+  strip.width = PLACES;
+  strip.height = PLACES * cards.length;
+  const g = strip.getContext("2d", { willReadFrequently: true });
+  if (!g) return [];
+  g.imageSmoothingQuality = "high";
+  const paint = (drawn: boolean) => {
+    for (const [i, [card, size]] of cards.entries()) {
+      // A picture that cannot be read has its own color still.
+      g.fillStyle = card.style.backgroundColor || "#808080";
+      g.fillRect(0, i * PLACES, PLACES, PLACES);
+      const img = drawn && pictures[i];
+      if (!img) continue;
+      const at = cornerIn(size, { w: img.naturalWidth, h: img.naturalHeight });
+      g.drawImage(img, at.x, at.y, at.size, at.size, 0, i * PLACES, PLACES, PLACES);
+    }
+    const { data } = g.getImageData(0, 0, PLACES, strip.height);
+    const each = PLACES * PLACES * 4;
+    return cards.map((_, i) => inkOver(data.subarray(i * each, (i + 1) * each), "light", POOR));
+  };
+  try {
+    return paint(true);
+  } catch {
+    // Kept from the page: a canvas drawn on by it says nothing more.
+    strip.width = PLACES;
+    return paint(false);
   }
-  const said = await ink;
-  const still = stillOf(card);
-  if (!still || card.dataset.plays !== plays) return;
-  if (!card.querySelector(":scope > .sq-plays")) still.insertAdjacentHTML("afterend", SIGN);
-  card.querySelector(":scope > .sq-plays")?.setAttribute("data-ink", said.ink);
-  card.querySelector(":scope > .sq-plays")?.toggleAttribute("data-soft", said.soft);
 }
 
 function signCards(): void {
+  const wanted = new Map<HTMLElement, Size>();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const soon = (ms: number) => {
+    clearTimeout(timer);
+    if (wanted.size > 0) timer = setTimeout(readSome, ms);
+  };
+  const readSome = async () => {
+    const cards: [HTMLElement, Size][] = [];
+    for (const [card, size] of wanted) {
+      if (cards.length === AT_ONCE) break;
+      wanted.delete(card);
+      if (card.isConnected && card.dataset.plays) cards.push([card, size]);
+    }
+    const keys = cards.map(([card, size]) => inkKey(card, size));
+    const said = await readInks(cards);
+    if (inks.size > MOST_INKS) inks.clear();
+    for (const [i, [card, size]] of cards.entries()) {
+      const [key = "", ink] = [keys[i], said[i]];
+      if (!ink) continue;
+      inks.set(key, ink);
+      // It may say something else by now.
+      if (card.dataset.plays && inkKey(card, size) === key) sign(card, ink);
+    }
+    soon(0);
+  };
   // Tells a card's size without asking for it, once it is watched and each time it changes.
   const sizes = new ResizeObserver((entries) => {
     for (const { target, contentRect: r } of entries) {
-      if (r.width > 0) void sign(target as HTMLElement, r.width, r.height);
-      else sizes.unobserve(target);
+      const card = target as HTMLElement;
+      const size = { w: r.width, h: r.height };
+      const known = inks.get(inkKey(card, size));
+      wanted.delete(card);
+      if (r.width === 0) sizes.unobserve(card);
+      else if (known) sign(card, known);
+      else wanted.set(card, size);
     }
+    soon(QUIET_MS);
   });
   const drawn = (img: Element | EventTarget | null) => {
     const card = img instanceof HTMLImageElement ? img.parentElement : null;
@@ -324,6 +375,7 @@ function signCards(): void {
     const still = stillOf(card);
     if (still?.complete && still.naturalWidth) drawn(still);
   }
+  document.addEventListener("scroll", () => soon(QUIET_MS), { capture: true, passive: true });
 }
 
 /** Once for the page. */
