@@ -162,15 +162,19 @@ export class Typing {
       : BOARD_TEXT_MAX;
   }
 
-  /** How wide the words run by themselves, in the board's px, up to a line's usual length. */
+  /**
+   * How wide the words run by themselves, in the board's px, up to a line's usual length. Read from
+   * the words and not from their box: while a letter is typed, WebKit still gives a box of
+   * `max-content` the width its words had before that letter. A style changed on the words
+   * themselves makes it work the width out anew.
+   */
   #natural(el: HTMLElement, most: number): number {
-    const box = el.parentElement as HTMLElement;
-    const { width } = box.style;
-    box.style.width = "max-content";
-    box.style.maxWidth = `${most}px`;
-    const wide = Math.ceil(box.getBoundingClientRect().width / this.#host.zoom + 0.5);
-    box.style.width = width;
-    box.style.maxWidth = "";
+    const s = el.style;
+    s.width = "max-content";
+    s.maxWidth = `${most}px`;
+    const wide = Math.ceil(el.getBoundingClientRect().width / this.#host.zoom + 0.5);
+    s.width = "";
+    s.maxWidth = "";
     return Math.max(2, wide);
   }
 

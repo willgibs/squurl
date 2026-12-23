@@ -313,6 +313,47 @@ test.describe("A board", () => {
     expect(await sent(page)).toHaveLength(count);
   });
 
+  // What this holds: the width follows every letter, whatever came before it. What it cannot: in the
+  // app's own web view a box measured while a letter is typed has the width from before it, and no
+  // browser here does that. The smoke check types into a board there (ShellSmoke+Boards.swift).
+  test("the box is as wide as its words after every letter", async ({ page }) => {
+    const words = page.getByRole("textbox", { name: "Text" });
+    /** Types, and tells after which letters the words were not as wide as they run by themselves. */
+    const type = async (text: string) => {
+      const wrong: string[] = [];
+      for (const letter of text) {
+        if (letter === "\n") await page.keyboard.press("Enter");
+        else await page.keyboard.type(letter);
+        const [is, runs] = await words.evaluate((el) => {
+          const copy = el.cloneNode(true) as HTMLElement;
+          for (const name of ["contenteditable", "role"]) copy.removeAttribute(name);
+          copy.style.cssText += "position: absolute; width: max-content; max-width: 360px";
+          el.parentElement?.parentElement?.append(copy);
+          const wide = copy.getBoundingClientRect().width;
+          copy.remove();
+          return [el.getBoundingClientRect().width, wide] as const;
+        });
+        if (is < runs || is > runs + 3) wrong.push(`${letter}: ${is} for ${runs}`);
+      }
+      return wrong;
+    };
+    await page.mouse.dblclick(480, 690);
+    await expect(words).toBeFocused();
+    expect(await type("Living room")).toEqual([]);
+    await page.keyboard.press("Meta+b");
+    expect(await type("s\nand a kitchen")).toEqual([]);
+    await page.keyboard.press("Escape");
+    const [id] = (await chosen(page)) as [string];
+    // Words that were there, with more typed after them.
+    await page.keyboard.press("Enter");
+    await expect(words).toBeFocused();
+    await page.keyboard.press("ArrowRight");
+    expect(await type(" and hall")).toEqual([]);
+    await page.keyboard.press("Escape");
+    expect((await thing(page, id)).text?.text).toBe("Living rooms\nand a kitchen and hall");
+    expect((await thing(page, id)).h).toBe(66);
+  });
+
   test("words typed into a text that someone removes are kept", async ({ page }) => {
     await node(page, "l").dblclick();
     const editor = page.getByRole("textbox", { name: "Text" });
