@@ -101,6 +101,10 @@ const ITEM_ENTITIES = new Set<ChangeEntity>([
   "collection_item",
 ]);
 
+/** Whether two answers of `collections.list` say the same: what shows the first can keep it. */
+const sameList = (a: readonly Collection[], b: readonly Collection[]): boolean =>
+  a.length === b.length && JSON.stringify(a) === JSON.stringify(b);
+
 export class LibraryStore {
   private snap: LibrarySnapshot = INITIAL;
   private readonly listeners = new Set<() => void>();
@@ -242,8 +246,8 @@ export class LibraryStore {
     if (event.truncated) this.mediaAll++;
     for (const id of event.itemIds) this.mediaReady.set(id, (this.mediaReady.get(id) ?? 0) + 1);
     // Derived media is not in the change feed: the rows (size, colour), records and images of
-    // these items are refetched as for a change to them. A picture that
-    // stands for a collection may be one of them.
+    // these items are refetched as for a change to them. One of them may stand for a collection, and
+    // the pictures have their own pace; the list of collections says nothing of media.
     const change: ItemChange = {
       itemIds: event.itemIds,
       truncated: event.truncated,
@@ -252,9 +256,7 @@ export class LibraryStore {
       media: true,
     };
     for (const l of this.itemListeners) l(change);
-    this.markCollections();
-    clearTimeout(this.timer);
-    this.timer = setTimeout(() => this.flush(), this.debounceMs);
+    this.pictures.mediaReady();
   }
 
   private onAnalysisReady(event: AnalysisReadyEvent): void {
@@ -400,11 +402,12 @@ export class LibraryStore {
     }
     if (n !== this.started.collections) return;
     // The core's order: parents before their children, each level by position.
-    this.baseCollections = collections;
+    if (!sameList(this.baseCollections, collections)) this.baseCollections = collections;
     for (const [token, o] of this.overlays) {
       if (o.committedAt > 0 && o.committedAt <= n) this.overlays.delete(token);
     }
-    this.set({ collections: this.shownCollections() });
+    const shown = this.shownCollections();
+    if (shown !== this.snap.collections) this.set({ collections: shown });
     this.pictures.follow(collections);
   }
 
