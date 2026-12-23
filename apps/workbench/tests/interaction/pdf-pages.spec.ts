@@ -240,7 +240,7 @@ test("the sign moves neither the counter nor the zoom, however long its numbers"
 test("opened from a board it is read the same, and goes back to the board", async ({ page }) => {
   await openStory(page, "app-pdf-pages--on-a-board");
   await page.getByRole("link", { name: /^Orchard, 2 things/ }).click();
-  const node = page.locator(".sq-node--item").first();
+  const node = page.locator(".sq-board-page:not([data-leaving])").locator(".sq-node--item").first();
   await node.dblclick();
   await expect(strip(page)).toHaveAttribute("data-up", "true");
   await page.keyboard.press("ArrowDown");
