@@ -38,7 +38,14 @@ import Testing
     ) async throws {
         let url = folder(name, of: getppid()).appending(path: "Test.squurllibrary")
         let store = try LibraryStore.open(at: url, options: TestClock(clock).options)
-        store.atAddStep.withLock { $0 = { if $0 == step { kill(getpid(), SIGKILL) } } }
+        store.atAddStep.withLock {
+            $0 = { reached in
+                guard reached == step else { return }
+                kill(getpid(), SIGKILL)
+                // It can return before the process is gone, and the add would go on.
+                while true { pause() }
+            }
+        }
         try await add(store)
     }
 
