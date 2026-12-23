@@ -60,7 +60,7 @@ import {
 import { usePart } from "../lazy.ts";
 import { batchChipTip } from "./messages.ts";
 import { marked, usePickList } from "./PickList.tsx";
-import { colorPopoverPart, datePickerPart } from "./parts.ts";
+import { smallPart } from "./parts.ts";
 import {
   type ChipContext,
   chipIcon,
@@ -169,10 +169,10 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
   // The picker of chosen dates (round 13, w1), open in place of the list; `words` are the words
   // with the `added:` form it took out of them (Back puts them back), absent when a chip opened it.
   const [dates, setDates] = useState<{ span: DateSpan; words?: string } | null>(null);
-  const DatePicker = usePart(datePickerPart, dates !== null);
+  const DatePicker = usePart(smallPart, dates !== null)?.DatePicker;
   // The color popover (round 14) in the same place; `words` as for the dates.
   const [colors, setColors] = useState<{ words?: string } | null>(null);
-  const ColorPopover = usePart(colorPopoverPart, colors !== null);
+  const ColorPopover = usePart(smallPart, colors !== null)?.ColorPopover;
   // Round 15: folded, the search is a button until it is opened across the toolbar.
   const folded = p.folded === true;
   const [opened, setOpened] = useState(false);
@@ -309,7 +309,7 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
       e.preventDefault();
       e.stopPropagation();
     };
-    // Opened across, Escape folds it (after closing its list); its conditions and words stay.
+    // Small across, Escape folds it (after closing its list); its conditions and words stay.
     if (folded && opened && e.key === "Escape" && !open && dates === null && colors === null) {
       take();
       refocus.current = true;
@@ -430,7 +430,7 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
   useEffect(() => {
     if (!folded) setOpened(false);
   }, [folded]);
-  // Opened, a click outside or Tab out folds it. Its own menus ("+N") are not outside.
+  // Small, a click outside or Tab out folds it. Its own menus ("+N") are not outside.
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = root.current;

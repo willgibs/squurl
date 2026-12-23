@@ -9,7 +9,7 @@ import { Type } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { GridNote } from "../grid/MasonryGrid.tsx";
 import { usePart } from "../lazy.ts";
-import { captionPart } from "./parts.ts";
+import { smallPart } from "./parts.ts";
 
 const EMPTY: ReadonlyMap<ItemID, string> = new Map();
 const none = () => () => {};
@@ -29,7 +29,7 @@ export function usePictureCaptions(
     store ? store.subscribe : none,
     store ? store.getSnapshot : () => EMPTY,
   );
-  const Caption = usePart(captionPart, snippets.size > 0);
+  const Caption = usePart(smallPart, snippets.size > 0);
   const onScreen = useRef<readonly ItemID[]>([]);
   // New words ask nothing yet: the grid's new result tells its own cards once it has arrived.
   useEffect(() => {

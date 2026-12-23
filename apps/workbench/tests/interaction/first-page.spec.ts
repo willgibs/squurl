@@ -96,7 +96,7 @@ test("Settings opens while the library is still loading, and brings its own part
 
 test("a page whose part cannot be fetched says so, and opens once it can", async ({ page }) => {
   let refused = 0;
-  const part = /\/CollectionsView-[^/]*\.js/;
+  const part = /\/small-[^/]*\.js/;
   await page.route(part, (route) => {
     refused += 1;
     return route.abort();

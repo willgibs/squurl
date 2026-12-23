@@ -8,7 +8,7 @@ import { type LazyPart, usePart } from "../lazy.ts";
 import { useGridScroll } from "./headScroll.ts";
 import { onlyFirstReturn } from "./keys.ts";
 import { copyLoss, TRASH_EMPTY_TEXT, unreadColorText } from "./messages.ts";
-import { questionsPart } from "./parts.ts";
+import { smallPart } from "./parts.ts";
 import type { FixedView } from "./views.ts";
 
 export function Message({
@@ -209,7 +209,7 @@ export function ErrorState({
   copy,
 }: ErrorStateProps): ReactElement {
   const [asking, setAsking] = useState(false);
-  const Questions = usePart(questionsPart, asking);
+  const Small = usePart(smallPart, asking);
   const retry = (
     <Button
       variant="neutral"
@@ -260,12 +260,8 @@ export function ErrorState({
           <>
             <p className="sq-shell-state-text">{copyLoss(copy.when)}</p>
             {actions}
-            {Questions ? (
-              <Questions.OpenCopyQuestion
-                copy={copy}
-                open={asking}
-                onClose={() => setAsking(false)}
-              />
+            {Small ? (
+              <Small.OpenCopyQuestion copy={copy} open={asking} onClose={() => setAsking(false)} />
             ) : null}
           </>
         ) : (

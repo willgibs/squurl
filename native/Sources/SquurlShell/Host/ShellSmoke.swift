@@ -932,7 +932,7 @@ public enum ShellSmoke {
 
         // Each page with something on it or its own words for nothing; "Loading" is neither.
         const page = (mode) => emit("shell.menuCommand", { command: `mode.${mode}` });
-        out.collections = await atOnce("CollectionsView", () => page("collections"),
+        out.collections = await atOnce("small", () => page("collections"),
           () => document.querySelector(".sq-collections, .sq-collections-none"));
         out.boards = await atOnce("part", () => page("boards"),
           () => document.querySelector(".sq-boards, .sq-boards-none"));

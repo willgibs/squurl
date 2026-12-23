@@ -80,11 +80,10 @@ import { useAppPlace } from "./PlaceNote.tsx";
 import { usePairingStore } from "./pairingStore.ts";
 import {
   boardPart,
-  collectionsPart,
   pairingPromptPart,
-  questionsPart,
   rediscoverPart,
   SHELL_PARTS,
+  smallPart,
   sortPart,
 } from "./parts.ts";
 import { Rail } from "./Rail.tsx";
@@ -958,8 +957,7 @@ export function Shell({
   );
   const boardsInTrash = inTrash && boardList.trashed.length > 0;
   const BoardPart = usePart(boardPart, mode === "boards" || at.board !== null || boardsInTrash);
-  const CollectionsPage = usePart(collectionsPart, mode === "collections");
-  const Questions = usePart(questionsPart, newFor.length > 0);
+  const Small = usePart(smallPart, mode === "collections" || newFor.length > 0);
   const shownBoard = boards.open?.session;
   const { left: letBoardGo } = boards;
   const boardLeft = useCallback(
@@ -1024,10 +1022,10 @@ export function Shell({
     collections: () =>
       libraryError ? (
         <ErrorState {...failure} message={errorText(libraryError)} onRetry={retry} />
-      ) : !CollectionsPage ? (
-        <PageComing part={collectionsPart} />
+      ) : !Small ? (
+        <PageComing part={smallPart} />
       ) : (
-        <CollectionsPage
+        <Small.CollectionsView
           collections={collections}
           status={snap?.status ?? "loading"}
           ctl={collectionsPage}
@@ -1183,8 +1181,8 @@ export function Shell({
           />
         ) : null}
         {trash.question}
-        {Questions ? (
-          <Questions.NewCollectionDialog
+        {Small ? (
+          <Small.NewCollectionDialog
             count={newFor.length}
             onCreate={(name) => void collectionsPage.createWith(name, newFor)}
             onClose={() => setNewFor([])}

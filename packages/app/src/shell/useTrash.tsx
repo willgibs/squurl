@@ -8,7 +8,7 @@ import type { GridHandle } from "../grid/index.ts";
 import { usePart } from "../lazy.ts";
 import { itemName } from "./labels.ts";
 import { deletedForever, errorText, notAllDeleted, plural } from "./messages.ts";
-import { questionsPart } from "./parts.ts";
+import { smallPart } from "./parts.ts";
 import type { TrashAsk } from "./Trash.tsx";
 import type { GridSelection } from "./useSelection.ts";
 import type { Toast } from "./useUndoLog.ts";
@@ -35,7 +35,7 @@ export function useTrash(o: {
 }): TrashActions {
   const { client, items, grid, selection, toast, count, boards } = o;
   const [ask, setAsk] = useState<TrashAsk | null>(null);
-  const Questions = usePart(questionsPart, ask !== null);
+  const Small = usePart(smallPart, ask !== null);
   const opener = useRef<HTMLElement | null>(null);
   const emptied = useRef(false);
 
@@ -95,8 +95,8 @@ export function useTrash(o: {
       opener.current = from;
       setAsk({ kind: "empty", count, boards: boards.length });
     },
-    question: Questions ? (
-      <Questions.TrashQuestion
+    question: Small ? (
+      <Small.TrashQuestion
         ask={ask}
         onConfirm={(a) => {
           emptied.current = a.kind === "empty" || a.ids.length >= count;

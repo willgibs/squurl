@@ -34,7 +34,7 @@ import { usePart } from "../lazy.ts";
 import type { AgentsPanelProps } from "./AgentsPanel.tsx";
 import { useActivity } from "./agentStores.ts";
 import { AGENTS_PAUSED, agentAgo, agentName, agentRowWords, agentsWorking } from "./messages.ts";
-import { agentsPanelPart } from "./parts.ts";
+import { smallPart } from "./parts.ts";
 
 export interface AgentsAtWorkOptions {
   /** Time for "how long ago" and the five seconds after a command (stories pass their own). */
@@ -264,6 +264,6 @@ export function useAgentsAtWork(
 
 /** The popover's content: a part of its own (parts.ts), here before anyone opens it. */
 export function AgentsPopoverContent(props: AgentsPanelProps): ReactElement | null {
-  const AgentsPanel = usePart(agentsPanelPart, props.agents.open);
+  const AgentsPanel = usePart(smallPart, props.agents.open)?.AgentsPanel;
   return AgentsPanel ? <AgentsPanel {...props} /> : null;
 }

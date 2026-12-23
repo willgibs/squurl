@@ -1,0 +1,12 @@
+// What opens from the first screen and is small: the Collections page, the toolbar's popovers, the
+// words found inside a picture, and the questions with the dialog they stand in. One chunk
+// (./parts.ts), because each file more is a request more where the demo runs.
+export { CollectionsView } from "../collections/CollectionsView.tsx";
+export { NewCollectionDialog } from "../collections/NewCollectionDialog.tsx";
+export { AgentsPanel } from "./AgentsPanel.tsx";
+export { ColorPopover } from "./ColorPopover.tsx";
+export { DatePicker } from "./DatePicker.tsx";
+export { pictureCaption } from "./matchCaption.ts";
+export { OpenCopyQuestion } from "./OpenCopyQuestion.tsx";
+export { PictureCaption } from "./PictureCaption.tsx";
+export { TrashQuestion } from "./Trash.tsx";

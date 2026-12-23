@@ -19,27 +19,8 @@ export const rediscoverPart = lazyPart(() => import("../rediscover/part.ts"));
 /** Sorting the Inbox: its session and its page. */
 export const sortPart = lazyPart(() => import("../sort/index.ts"));
 
-/** What the toolbar's agents button opens. */
-export const agentsPanelPart = lazyPart(() =>
-  import("./AgentsPanel.tsx").then((m) => m.AgentsPanel),
-);
-
-/** The words a search found inside a picture, on its card. */
-export const captionPart = lazyPart(() => import("./PictureCaption.tsx"));
-
-/** The two dates and the month under the search field; and the colors there. */
-export const datePickerPart = lazyPart(() => import("./DatePicker.tsx").then((m) => m.DatePicker));
-export const colorPopoverPart = lazyPart(() =>
-  import("./ColorPopover.tsx").then((m) => m.ColorPopover),
-);
-
-/** The Collections page: its shelves, and what is done on them. */
-export const collectionsPart = lazyPart(() =>
-  import("../collections/CollectionsView.tsx").then((m) => m.CollectionsView),
-);
-
-/** The questions: to delete forever, to name a new collection, to open an earlier copy. */
-export const questionsPart = lazyPart(() => import("./questions.ts"));
+/** The Collections page, the toolbar's popovers, and the questions. */
+export const smallPart = lazyPart(() => import("./small.ts"));
 
 /** The Boards page, an open board, the pictures of boards, and the engine under them. */
 export const boardPart = lazyPart(() => import("../boards/part.ts"));
@@ -52,11 +33,6 @@ export const SHELL_PARTS = [
   inspectorPart,
   rediscoverPart,
   sortPart,
-  agentsPanelPart,
-  captionPart,
-  datePickerPart,
-  colorPopoverPart,
-  collectionsPart,
-  questionsPart,
+  smallPart,
   boardPart,
 ] as const;

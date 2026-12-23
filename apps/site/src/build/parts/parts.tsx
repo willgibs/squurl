@@ -8,7 +8,6 @@ import {
   boardDrawing,
   CollectionPicturesContext,
   ColorPopover,
-  captionPart,
   Inspector,
   type InspectorProps,
   itemLabel,
@@ -17,6 +16,7 @@ import {
   SearchCapsule,
   SortPage,
   type SortPageProps,
+  smallPart,
   startPlaces,
   usePictureCaptions,
 } from "@squurl/app/parts";
@@ -29,7 +29,7 @@ import { type Facts, fileOf, hex, NOW, readFacts, type Sorted } from "./facts.ts
 
 // The build loads no module once this one has run (worker.ts), so what the app would fetch as it is
 // first shown is fetched here.
-await captionPart.load();
+await smallPart.load();
 
 /** What stands around a part in the app, by whose rules it is drawn; on the page it has no box. */
 const TOOLBAR = [
