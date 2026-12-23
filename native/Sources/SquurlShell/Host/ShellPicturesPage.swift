@@ -407,7 +407,7 @@ extension ShellPictures {
               at(24 + i * 190, 24, 170, { item: { itemId }, frameId: frame.id })),
             { op: "set", id: beside.id, set: { y: 330 - beside.h } },
             at(990, 340, 200, { h: 30, text: { text: "From the second round", size: "s" } }),
-            at(120, 100, 300, { h: 260, frameId: frame.id, arrow: { start: "top_left", bend: 0.15 } }),
+            at(120, 100, 300, { h: 232, frameId: frame.id, arrow: { start: "top_left", bend: 0.15 } }),
           ] });
           if (forever) {
             await P.rpc("items.trash", { ids: [forever] });
