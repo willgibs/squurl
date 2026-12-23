@@ -120,6 +120,8 @@ export interface PagesHandle {
   key(e: KeyboardEvent): boolean;
   /** To the next page or the one before. */
   turn(dir: 1 | -1): void;
+  /** To a page, or the last one if there are fewer: a neighbor glides in, any other is there. */
+  to(page: number): void;
   /** Draws `page` at a view; null, at rest at its Fit. */
   show(view: View | null, page: number): void;
   /** Moves by a wheel that turned over a control on the stage. */
@@ -292,6 +294,7 @@ export function PdfPages(p: PdfPagesProps): ReactElement {
 
   useImperativeHandle(p.ref, () => ({
     turn: (dir) => go(now.current.page + dir, false),
+    to: (page) => go(page, false),
     show(view, n) {
       const from = drawn(n);
       aim.current = { page: n, view };

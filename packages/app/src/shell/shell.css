@@ -1471,12 +1471,49 @@ button.sq-first-days-way:hover {
   display: flex;
   align-items: center;
   height: 28px;
-  padding: 0 12px;
   border-radius: var(--sq-radius-capsule);
   font: var(--sq-type-caption);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   color: var(--sq-text-on-glass);
+}
+.sq-focus-pages > span,
+.sq-focus-pages-sign {
+  display: block;
+  border-radius: inherit;
+}
+.sq-focus-pages-sign {
+  padding: 6px 12px;
+  transition: background-color var(--sq-dur-hover-out) var(--sq-ease-standard);
+}
+button.sq-focus-pages-sign:hover {
+  background: var(--sq-fill-control-on-glass);
+  transition-duration: var(--sq-dur-hover-in);
+}
+button.sq-focus-pages-sign:focus-visible {
+  outline: none;
+  box-shadow: var(--sq-focus-ring);
+}
+/* The number typed over: as wide as the last page's, and as high as the line it stands in. */
+.sq-focus-pages-field,
+.sq-focus-pages[data-widest] .sq-focus-pages-number {
+  display: inline-block;
+  box-sizing: border-box;
+  width: calc(var(--sq-digits) * 1ch + 8px);
+}
+.sq-focus-pages-field {
+  height: 20px;
+  margin: -2px 0;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--sq-fill-control-on-glass);
+  font: inherit;
+  font-variant-numeric: inherit;
+  color: inherit;
+  outline: none;
+  caret-color: var(--sq-accent);
+  box-shadow: var(--sq-focus-ring);
 }
 .sq-focus-pages[data-room="less"] .sq-focus-pages-word {
   display: none;

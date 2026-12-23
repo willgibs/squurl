@@ -337,3 +337,124 @@ test("the card stands on the edges of more pages, which take no room", async ({ 
   await card(page, "Orchard Press").hover();
   await expect(card(page, "Orchard Press").locator(".sq-grid-caption")).toHaveText("12 pages");
 });
+
+const field = (p: Page) => p.getByRole("textbox", { name: /^Go to Page/ });
+const signButton = (p: Page) => p.getByRole("button", { name: /, Go to Page$/ });
+
+test("the sign pressed takes a page's number, and Return goes there", async ({ page }) => {
+  await read(page, "Winter catalog");
+  await atRest(page, 1, 900);
+  await forget(page);
+  await signButton(page).click();
+  await expect(field(page)).toBeFocused();
+  await expect(field(page)).toHaveAccessibleName("Go to Page, 1 to 900");
+  // The page's own number is there to be typed over, and only digits are.
+  await expect(field(page)).toHaveValue("1");
+  await page.keyboard.type("6a4,0");
+  await expect(field(page)).toHaveValue("640");
+  await page.keyboard.press("Enter");
+  await atRest(page, 640, 900);
+  await expect(field(page)).toHaveCount(0);
+  // It is there at once: nothing on the way was drawn or asked for.
+  const near = [639, 640, 641].map(String);
+  for (const ask of await asks(page)) expect(["1", "2", ...near]).toContain(ask.split(" ")[0]);
+  // The keys are the view's again.
+  await page.keyboard.press("ArrowDown");
+  await atRest(page, 641, 900);
+  // Too large a number is the last page, and none the first.
+  for (const [typed, n] of [
+    ["1000", 900],
+    ["0", 1],
+  ] as const) {
+    await signButton(page).click();
+    await page.keyboard.type(typed);
+    await page.keyboard.press("Enter");
+    await atRest(page, n, 900);
+  }
+});
+
+test("Escape, an empty field and leaving it change nothing", async ({ page }) => {
+  await read(page);
+  await page.keyboard.press("ArrowDown");
+  await atRest(page, 2);
+  const typed = async (keys: string, end: () => Promise<unknown>) => {
+    await signButton(page).click();
+    await expect(field(page)).toBeFocused();
+    await page.keyboard.type(keys);
+    await end();
+    await expect(field(page)).toHaveCount(0);
+    await atRest(page, 2);
+    await expect(page.locator(".sq-morph[data-open]")).toBeAttached();
+  };
+  await typed("9", () => page.keyboard.press("Escape"));
+  await typed("9", () => page.keyboard.press("Tab"));
+  await typed("9", async () => {
+    await page.keyboard.press("Backspace");
+    await page.keyboard.press("Enter");
+  });
+  // The view's own Escape is the next one.
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".sq-morph[data-open]")).toHaveCount(0);
+});
+
+test("Option Command G opens it from anywhere in the view, and the focus goes back", async ({
+  page,
+}) => {
+  await read(page);
+  await page.keyboard.press("Alt+Meta+g");
+  await expect(field(page)).toBeFocused();
+  await page.keyboard.type("7");
+  await page.keyboard.press("Enter");
+  await atRest(page, 7);
+  await expect(page.locator(".sq-morph")).toBeFocused();
+  // From a field of the Inspector, which keeps what is typed in it.
+  const title = page.locator(".sq-shell-inspector-title");
+  await title.click();
+  await page.keyboard.press("Alt+Meta+g");
+  await expect(field(page)).toBeFocused();
+  await page.keyboard.type("3");
+  await page.keyboard.press("Enter");
+  await atRest(page, 3);
+  await expect(title).toBeFocused();
+  // By keyboard on the sign itself, held or not, the focus stays with it.
+  await signButton(page).focus();
+  await page.keyboard.down("Enter");
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect(field(page)).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(signButton(page)).toBeFocused();
+  await atRest(page, 3);
+});
+
+test("zoomed in, the page gone to is as large", async ({ page }) => {
+  await read(page);
+  await page.keyboard.press("Meta+=");
+  await page.keyboard.press("Meta+=");
+  await expect(page.locator(".sq-pdf[data-stops]")).toHaveCount(0);
+  const width = async () => Math.round((await shown(page).boundingBox())?.width ?? 0);
+  const was = await width();
+  await page.keyboard.press("Alt+Meta+g");
+  await page.keyboard.type("9");
+  await page.keyboard.press("Enter");
+  await expect(sign(page)).toHaveText("Page 9 of 12");
+  expect(await width()).toBe(was);
+});
+
+test("pressed, the sign stays where it is at every width", async ({ page }) => {
+  await read(page, "Winter catalog");
+  await atRest(page, 1, 900);
+  const at = () => page.locator(".sq-focus-pages").boundingBox();
+  for (let width = 720; width <= 1000; width += 20) {
+    await page.setViewportSize({ width, height: 700 });
+    const [was, zoom] = [await at(), await page.locator(".sq-focus-zoom").boundingBox()];
+    await signButton(page).click();
+    await expect(field(page)).toBeFocused();
+    const is = await at();
+    expect([is?.x, is?.y, is?.height]).toEqual([was?.x, was?.y, was?.height]);
+    const [right, top] = [(is?.x ?? 0) + (is?.width ?? 0), is?.y ?? 0];
+    const clear = right <= (zoom?.x ?? 0) || top >= (zoom?.y ?? 0) + (zoom?.height ?? 0);
+    expect(clear, `at ${width}`).toBe(true);
+    await page.keyboard.press("Escape");
+  }
+});
