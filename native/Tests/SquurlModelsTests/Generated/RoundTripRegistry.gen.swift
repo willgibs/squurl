@@ -15,6 +15,8 @@ func withAPIType<R>(named name: String, _ body: (any APIPayload.Type) throws -> 
     case "ApiError": return try body(API.ApiError.self)
     case "AppInfoParams": return try body(API.AppInfoParams.self)
     case "AppInfoResult": return try body(API.AppInfoResult.self)
+    case "BackupFailure": return try body(API.BackupFailure.self)
+    case "BackupState": return try body(API.BackupState.self)
     case "Board": return try body(API.Board.self)
     case "BoardArrowInput": return try body(API.BoardArrowInput.self)
     case "BoardArrowPatch": return try body(API.BoardArrowPatch.self)

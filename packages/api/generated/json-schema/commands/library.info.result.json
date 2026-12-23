@@ -1,5 +1,45 @@
 {
   "$defs": {
+    "BackupFailure": {
+      "properties": {
+        "bytesNeeded": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "reason": {
+          "$ref": "#/$defs/BackupFailureReason"
+        },
+        "since": {
+          "$ref": "#/$defs/Timestamp"
+        }
+      },
+      "required": [
+        "since",
+        "reason"
+      ],
+      "type": "object"
+    },
+    "BackupFailureReason": {
+      "enum": [
+        "no_room",
+        "no_access",
+        "failed"
+      ],
+      "type": "string"
+    },
+    "BackupState": {
+      "description": "How the daily copy of the library's database is doing.",
+      "properties": {
+        "failing": {
+          "$ref": "#/$defs/BackupFailure"
+        },
+        "lastAt": {
+          "$ref": "#/$defs/Timestamp"
+        }
+      },
+      "type": "object"
+    },
     "CallerInfo": {
       "description": "The client making the request, as the core sees it.",
       "properties": {
@@ -101,6 +141,9 @@
     "apiVersion": {
       "maxLength": 32,
       "type": "string"
+    },
+    "backup": {
+      "$ref": "#/$defs/BackupState"
     },
     "caller": {
       "$ref": "#/$defs/CallerInfo"

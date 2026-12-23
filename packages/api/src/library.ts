@@ -20,6 +20,41 @@ export const CallerInfo = named(
   { description: "The client making the request, as the core sees it." },
 );
 
+/**
+ * Why the copies fail. no_room: the disk has not enough room for one. no_access: the folder they
+ * go to cannot be written to. failed: any other reason.
+ */
+export const BackupFailureReason = named(
+  "BackupFailureReason",
+  z.enum(["no_room", "no_access", "failed"]),
+);
+
+export const BackupFailure = named(
+  "BackupFailure",
+  z.object({
+    /** When the first of the copies that failed did: the same for as long as none works. */
+    since: Timestamp,
+    /** Why the latest one did. */
+    reason: BackupFailureReason,
+    /** With no_room: how much has to be free for one. */
+    bytesNeeded: z.int().nonnegative().optional(),
+  }),
+);
+
+export const BackupState = named(
+  "BackupState",
+  z.object({
+    /** When the newest daily copy was made; absent when there is none. */
+    lastAt: Timestamp.optional(),
+    /**
+     * Present once copies have failed for three days with none that worked, and until one does.
+     * Days on which none was tried (the Mac was off) do not count.
+     */
+    failing: BackupFailure.optional(),
+  }),
+  { description: "How the daily copy of the library's database is doing." },
+);
+
 export const LibraryInfoResult = named(
   "LibraryInfoResult",
   z.object({
@@ -39,6 +74,8 @@ export const LibraryInfoResult = named(
     /** The newest position in the change feed; pass it to sync.changes to see only later changes. */
     latestCursor: SyncCursor,
     caller: CallerInfo,
+    /** How the daily copies of the database are doing (contract 1.1.0). Only the app is told. */
+    backup: BackupState.optional(),
   }),
 );
 

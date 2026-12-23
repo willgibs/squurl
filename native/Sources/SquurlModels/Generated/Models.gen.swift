@@ -956,6 +956,84 @@ extension API {
         }
     }
 
+    public struct BackupFailure: APIPayload {
+        public var since: Date
+        public var reason: BackupFailureReason
+        public var bytesNeeded: Int?
+
+        public init(since: Date, reason: BackupFailureReason, bytesNeeded: Int? = nil) {
+            self.since = since
+            self.reason = reason
+            self.bytesNeeded = bytesNeeded
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case since
+            case reason
+            case bytesNeeded
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.since = try c.decode(Date.self, forKey: .since)
+            self.reason = try c.decode(BackupFailureReason.self, forKey: .reason)
+            self.bytesNeeded = try c.decodeAbsentOrValue(Int.self, forKey: .bytesNeeded)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(since, forKey: .since)
+            try c.encode(reason, forKey: .reason)
+            try c.encodeIfPresent(bytesNeeded, forKey: .bytesNeeded)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            if let v = self.bytesNeeded {
+                APICheck.number(Double(v), at: path + ".bytesNeeded", min: 0, max: 9007199254740991, into: &issues)
+            }
+        }
+    }
+
+    public enum BackupFailureReason: String, Codable, Hashable, Sendable, CaseIterable {
+        case noRoom = "no_room"
+        case noAccess = "no_access"
+        case failed = "failed"
+    }
+
+    /// How the daily copy of the library's database is doing.
+    public struct BackupState: APIPayload {
+        public var lastAt: Date?
+        public var failing: BackupFailure?
+
+        public init(lastAt: Date? = nil, failing: BackupFailure? = nil) {
+            self.lastAt = lastAt
+            self.failing = failing
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case lastAt
+            case failing
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.lastAt = try c.decodeAbsentOrValue(Date.self, forKey: .lastAt)
+            self.failing = try c.decodeAbsentOrValue(BackupFailure.self, forKey: .failing)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encodeIfPresent(lastAt, forKey: .lastAt)
+            try c.encodeIfPresent(failing, forKey: .failing)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            if let v = self.failing {
+                v.validate(at: path + ".failing", into: &issues)
+            }
+        }
+    }
+
     public struct Board: APIPayload {
         public var id: BoardID
         public var name: String
@@ -6117,8 +6195,9 @@ extension API {
         public var analysisPendingCount: Int
         public var latestCursor: SyncCursor
         public var caller: CallerInfo
+        public var backup: BackupState?
 
-        public init(id: LibraryID, name: String, createdAt: Date, apiVersion: String, itemCount: Int, hiddenCount: Int, trashCount: Int, collectionCount: Int, tagCount: Int, analysisPendingCount: Int, latestCursor: SyncCursor, caller: CallerInfo) {
+        public init(id: LibraryID, name: String, createdAt: Date, apiVersion: String, itemCount: Int, hiddenCount: Int, trashCount: Int, collectionCount: Int, tagCount: Int, analysisPendingCount: Int, latestCursor: SyncCursor, caller: CallerInfo, backup: BackupState? = nil) {
             self.id = id
             self.name = name
             self.createdAt = createdAt
@@ -6131,6 +6210,57 @@ extension API {
             self.analysisPendingCount = analysisPendingCount
             self.latestCursor = latestCursor
             self.caller = caller
+            self.backup = backup
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case id
+            case name
+            case createdAt
+            case apiVersion
+            case itemCount
+            case hiddenCount
+            case trashCount
+            case collectionCount
+            case tagCount
+            case analysisPendingCount
+            case latestCursor
+            case caller
+            case backup
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.id = try c.decode(LibraryID.self, forKey: .id)
+            self.name = try c.decode(String.self, forKey: .name)
+            self.createdAt = try c.decode(Date.self, forKey: .createdAt)
+            self.apiVersion = try c.decode(String.self, forKey: .apiVersion)
+            self.itemCount = try c.decode(Int.self, forKey: .itemCount)
+            self.hiddenCount = try c.decode(Int.self, forKey: .hiddenCount)
+            self.trashCount = try c.decode(Int.self, forKey: .trashCount)
+            self.collectionCount = try c.decode(Int.self, forKey: .collectionCount)
+            self.tagCount = try c.decode(Int.self, forKey: .tagCount)
+            self.analysisPendingCount = try c.decode(Int.self, forKey: .analysisPendingCount)
+            self.latestCursor = try c.decode(SyncCursor.self, forKey: .latestCursor)
+            self.caller = try c.decode(CallerInfo.self, forKey: .caller)
+            self.backup = try c.decodeAbsentOrValue(BackupState.self, forKey: .backup)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(id, forKey: .id)
+            try c.encode(name, forKey: .name)
+            try c.encode(createdAt, forKey: .createdAt)
+            try c.encode(apiVersion, forKey: .apiVersion)
+            try c.encode(itemCount, forKey: .itemCount)
+            try c.encode(hiddenCount, forKey: .hiddenCount)
+            try c.encode(trashCount, forKey: .trashCount)
+            try c.encode(collectionCount, forKey: .collectionCount)
+            try c.encode(tagCount, forKey: .tagCount)
+            try c.encode(analysisPendingCount, forKey: .analysisPendingCount)
+            try c.encode(latestCursor, forKey: .latestCursor)
+            try c.encode(caller, forKey: .caller)
+            try c.encodeIfPresent(backup, forKey: .backup)
         }
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
@@ -6144,6 +6274,9 @@ extension API {
             APICheck.number(Double(self.analysisPendingCount), at: path + ".analysisPendingCount", min: 0, max: 9007199254740991, into: &issues)
             self.latestCursor.validate(at: path + ".latestCursor", into: &issues)
             self.caller.validate(at: path + ".caller", into: &issues)
+            if let v = self.backup {
+                v.validate(at: path + ".backup", into: &issues)
+            }
         }
     }
 
