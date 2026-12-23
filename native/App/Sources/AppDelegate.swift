@@ -408,7 +408,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// the bench to quit it. `--bench-window` first puts the window at 1280 by 800 on the main
     /// screen, in front without taking the focus.
     private func runBench(_ host: ShellHost, _ options: ShellBench.Options) {
-        let limit = ShellBench.watchdogSeconds
+        let limit = options.watchdogSeconds
         DispatchQueue.global().asyncAfter(deadline: .now() + .seconds(limit)) {
             print("bench: FAIL timed out after \(limit) s")
             exit(2)

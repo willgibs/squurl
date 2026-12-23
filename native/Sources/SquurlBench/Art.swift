@@ -36,7 +36,7 @@ public enum BenchArt {
         public var drawSeed: UInt64
     }
 
-    public static func spec(_ index: Int, seed: UInt64 = 1) -> Spec {
+    public static func spec(_ index: Int, seed: UInt64 = 1, width: Int = width) -> Spec {
         var random = Random(seed: seed &+ UInt64(index) &* 0x1_0000_0001)
         var pick = random.next() * ratios.reduce(0) { $0 + $1.weight }
         var ratio = 1.0

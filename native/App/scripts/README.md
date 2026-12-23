@@ -56,7 +56,28 @@ finding. It is not part of `just verify`, and it runs under `scripts/slot`.
   `just bench` and `just bench report` run it too, after the site, and it writes
   `bench/clicks.json`.
 
-The library: procedural pictures 540 px wide (squurl-bench `BenchArt`, fixed seed 1, generated
+## `just bench-boards`
+
+How large boards feel in the Release app on the real core (`bench-boards.sh`, whose head says what
+can be asked for; `ShellBoardsBench.swift` holds the steps). It shows nothing: the window is ordered
+in clear, touching one corner of the fastest screen by one point (`UnseenWindow`), so its frames run
+at that screen's rate, and the app never takes the focus. The displays must be awake.
+
+- `just bench-boards` takes about a minute once the library is made (three minutes): a mixed board
+  of 500 things and one of 5,000, three rounds. `just bench-boards all` takes about fifteen.
+- Look at the still page first: it must run at the screen's rate, or the rest does not count. A
+  number taken at a load above about 6 is worth less; the load stands beside each board.
+- Now and then one frame takes 230 to 350 ms, on a still page too. It is not the board's.
+- A board of 500 and more is made of elements at "about 75" and "drag 50". With more in view it
+  draws itself on one canvas (`far.ts`), which costs little.
+- `just bench-boards photos-5000,mix-5000 memory` counts the page's own caches too, which the first
+  round fills: read the later ones, on a library without other boards.
+- `SQUURL_BENCH_BOARDS_LIBRARY=<folder>` keeps the library for the next run, and
+  `SQUURL_BENCH_BOARDS_LINES=<file>` every round as it came.
+
+## The library of `just bench`
+
+Procedural pictures 540 px wide (squurl-bench `BenchArt`, fixed seed 1, generated
 by us), filled by `squurl-bench fill`, which adds each picture through the real ingest worker
 for its thumbnails and writes its analysis row directly, because Vision on 50,000 pictures takes
 hours. The searches come from a command-line client made as Settings makes one, paced under the

@@ -17,7 +17,30 @@ import WebKit
         public var frames = false
         /// A folder of pictures to add through the socket, timing ingest and analysis.
         public var ingest: URL?
+        /// Large boards, and nothing else (`ShellBoardsBench`).
+        var boards: ShellBoardsBench.Options?
         public init() {}
+        public var watchdogSeconds: Int {
+            boards == nil ? ShellBench.watchdogSeconds : ShellBench.boardsWatchdogSeconds
+        }
+
+        /// `--bench-boards <board,board…>`, with `--bench-rounds <n>`, `--bench-pictures` or
+        /// `--bench-memory <folder>`.
+        public mutating func readBoards(_ arguments: [String]) {
+            func value(_ name: String) -> String? {
+                arguments.firstIndex(of: name).flatMap {
+                    $0 + 1 < arguments.count ? arguments[$0 + 1] : nil
+                }
+            }
+            guard let names = value("--bench-boards") else { return }
+            boards = ShellBoardsBench.Options(
+                boards: names.split(separator: ",").map(String.init),
+                rounds: value("--bench-rounds").flatMap(Int.init) ?? 3,
+                pictures: arguments.contains("--bench-pictures"),
+                memory: value("--bench-memory").map {
+                    URL(fileURLWithPath: $0, isDirectory: true)
+                })
+        }
     }
 
     /// Printed after the figures when the app has idled 60 seconds: bench.sh reads the memory of
@@ -25,11 +48,17 @@ import WebKit
     public static let memoryNow = "bench: idle 60 s, measure the memory now"
 
     /// The bench copy's whole run, longer than every wait below at its limit.
-    public static let watchdogSeconds = 900
+    nonisolated public static let watchdogSeconds = 900
+    /// Large boards take longer: every kind at every size, three rounds of each.
+    nonisolated public static let boardsWatchdogSeconds = 3600
 
     public static func run(host: ShellHost, service: AppService?, options: Options) async
         -> [String]
     {
+        if let boards = options.boards {
+            await ShellBoardsBench.run(host: host, options: boards)
+            return []
+        }
         var out: [String] = []
         func line(_ kind: String, _ key: String, _ value: String, _ note: String = "") {
             out.append(

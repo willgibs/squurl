@@ -32,6 +32,39 @@ enum UnseenWindow {
         }
     }
 
+    /// The same past the edge of the fastest screen, for a run that times frames: a window gets the
+    /// rate of the screen it touches. Says which screen that is.
+    static func orderInOnFastest(_ window: NSWindow, size: NSSize) -> String {
+        orderIn(window, size: size)
+        let screens = NSScreen.screens
+        for screen in screens.sorted(by: { $0.maximumFramesPerSecond > $1.maximumFramesPerSecond })
+        {
+            guard
+                let frame = place(size, past: screen.frame, among: screens.map(\.frame))
+            else { continue }
+            window.setFrame(frame, display: false)
+            return "\(screen.maximumFramesPerSecond) Hz"
+        }
+        return "\(window.screen?.maximumFramesPerSecond ?? 0) Hz"
+    }
+
+    /// Where a window touches only a corner of `screen`, by one point, and no other screen.
+    nonisolated static func place(_ size: CGSize, past screen: CGRect, among screens: [CGRect])
+        -> CGRect?
+    {
+        for (x, y) in [
+            (screen.maxX - 1, screen.maxY - 1), (screen.maxX - 1, screen.minY + 1 - size.height),
+            (screen.minX + 1 - size.width, screen.minY + 1 - size.height),
+            (screen.minX + 1 - size.width, screen.maxY - 1),
+        ] {
+            let frame = CGRect(origin: CGPoint(x: x, y: y), size: size)
+            if screens.allSatisfy({ $0 == screen || $0.intersection(frame).isEmpty }) {
+                return frame
+            }
+        }
+        return nil
+    }
+
     static func isCovered(_ window: NSWindow) -> Bool { !window.occlusionState.contains(.visible) }
 
     /// Before the window is ordered in.
