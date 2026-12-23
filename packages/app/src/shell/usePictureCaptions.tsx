@@ -21,6 +21,8 @@ export function usePictureCaptions(
 ): {
   noteOf(id: ItemID): GridNote | null;
   onVisibleIds(ids: readonly ItemID[]): void;
+  /** A result has arrived: a card that stayed through the change of words is asked about again. */
+  onLoaded(): void;
   /** The page of a PDF that its card quotes. */
   foundOn(id: ItemID): number | undefined;
 } {
@@ -51,6 +53,7 @@ export function usePictureCaptions(
     },
     [store],
   );
+  const onLoaded = useCallback(() => store?.want(onScreen.current), [store]);
   // One note per snippet, kept while the answers stand, so a card redraws only when its own changes.
   const notes = useMemo(() => {
     const out = new Map<ItemID, GridNote>();
@@ -75,5 +78,5 @@ export function usePictureCaptions(
     [notes, text],
   );
   const foundOn = useCallback((id: ItemID) => snippets.get(id)?.page, [snippets]);
-  return { noteOf, onVisibleIds, foundOn };
+  return { noteOf, onVisibleIds, onLoaded, foundOn };
 }

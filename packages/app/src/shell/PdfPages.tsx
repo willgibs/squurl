@@ -422,7 +422,6 @@ export function PdfPages(p: PdfPagesProps): ReactElement {
       if (n <= doc.count) stopsAt.push(n);
 
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: the ground, as the stage's own is.
     <div
       ref={box}
       className="sq-focus-stage sq-pdf"

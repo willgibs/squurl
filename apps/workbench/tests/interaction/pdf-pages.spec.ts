@@ -94,7 +94,6 @@ test("zoomed in, a scroll and the keys run on into the next page", async ({ page
   await page.keyboard.press("ArrowDown");
   await expect.poll(async () => (await shown(page).boundingBox())?.y).toBeCloseTo(y - 80, 0);
   await page.keyboard.press("PageDown");
-  await page.keyboard.press("PageDown");
   await expect(sign(page)).toHaveText("Page 3 of 12");
   // Escape goes back to Fit, on the page looked at.
   await page.keyboard.press("Escape");
@@ -162,7 +161,9 @@ test("each page has its own Fit, and the sign goes with the other controls", asy
   await page.keyboard.press("End");
   // A page of 298 by 420 points fills the stage all the same.
   await atRest(page, 5, 5);
-  expect((await shown(page).boundingBox())?.height).toBe(688);
+  // (less 64 at its top and 48 at its foot).
+  const room = (page.viewportSize()?.height ?? 0) - 112;
+  expect((await shown(page).boundingBox())?.height).toBe(room);
   const controls = page.locator(".sq-focus-controls");
   await expect(controls).toHaveAttribute("data-idle", "true", { timeout: 6000 });
   await page.keyboard.press("ArrowUp");
@@ -185,7 +186,8 @@ test("closed on a later page, the first page's picture goes back to the card", a
 test("found by its words, the card names the page and it opens there", async ({ page }) => {
   await openStory(page, "app-pdf-pages--library");
   await page.keyboard.press("Meta+f");
-  await page.keyboard.type("kelp");
+  // The last letter finds the same card again, which is then asked about for the whole word.
+  await page.keyboard.type("kelp", { delay: 60 });
   const found = card(page, "Orchard Press");
   await expect(found.locator(".sq-card-source")).toContainText("Page 9 ·");
   await expect(found.locator("mark")).toHaveText("kelp");
