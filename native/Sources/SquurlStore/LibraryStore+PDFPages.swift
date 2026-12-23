@@ -80,8 +80,9 @@ extension LibraryStore {
                         LEFT JOIN item_pages p ON p.item_id = i.id WHERE i.id = ?
                         """, arguments: [id.rawValue])
             else { return nil }
-            let path: String? = row["original_path"]
-            return (row["mime"] == "application/pdf" && path != nil, Self.pages(row))
+            // A note has neither, and a link no file of its own.
+            let (mime, path): (String?, String?) = (row["mime"], row["original_path"])
+            return (mime == "application/pdf" && path != nil, Self.pages(row))
         }
     }
 
