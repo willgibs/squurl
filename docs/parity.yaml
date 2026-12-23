@@ -201,6 +201,14 @@ features:
       - packages/app/src/grid/window.test.ts
       - packages/app/src/grid/controller.test.ts
       - packages/app/src/grid/source.test.ts
+  - id: view.moving
+    area: view
+    does: "A video or an animated picture has a small sign on its card and plays there, without sound, while the pointer rests on it."
+    by_hand: "A real pointer: that crossing the grid starts nothing, and how the picture comes and goes."
+    tests:
+      - apps/workbench/tests/interaction/moving-pictures.spec.ts
+      - packages/app/src/alive.test.ts
+      - packages/app/src/shell/playback.test.ts
   - id: view.focused
     area: view
     does: "Open an item large: zoom and pan, step with J and K or the arrows, play, seek and mute a video, and hide or show the Inspector beside it."

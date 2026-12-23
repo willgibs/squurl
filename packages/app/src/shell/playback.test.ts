@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clock, clockOf, playbackKey, seekTo } from "./playback.ts";
+import { clock, clockOf, playbackKey, repeats, seekTo } from "./playback.ts";
 
 const key = (
   k: string,
@@ -34,6 +34,14 @@ describe("clock", () => {
   });
   it("names a place in a length", () => {
     expect(clockOf(2892, 8045)).toBe("48:12 of 2:14:05");
+  });
+});
+
+describe("repeats", () => {
+  it("a clip of up to 15 seconds, and never one of unknown length", () => {
+    for (const s of [0.4, 3, 15, 15.4]) expect(repeats(s)).toBe(true);
+    for (const s of [16, 3900, 0, Number.NaN, Number.POSITIVE_INFINITY])
+      expect(repeats(s)).toBe(false);
   });
 });
 

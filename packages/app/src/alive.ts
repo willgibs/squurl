@@ -140,7 +140,8 @@ function startVideo(
   const known = () => {
     if (!on()) return;
     // The still is the key frame nearest to this moment (the core's `Rendering.videoFrame`), and
-    // so is where a fast seek lands: what plays goes on from what is seen.
+    // a fast seek lands on the same one, or now and then on the one before: what plays goes on
+    // from what is seen.
     const moment = Math.min(1, v.duration * 0.1);
     if (!v.fastSeek || !(moment > 0)) return go();
     v.addEventListener("seeked", go, { once: true });
