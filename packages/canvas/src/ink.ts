@@ -48,6 +48,12 @@ const POOR = 0.24;
  * the line under it seldom part.
  */
 const CLEARLY = 0.05;
+/**
+ * Lighter than this, a ground carries the dark ink well and the light one badly, at less than 3 to
+ * 1. Where so much of it is, the words are dark and need no help.
+ */
+const PALE = 0.64;
+const MOSTLY = 0.8;
 /** Where neither ink reads well everywhere, the light one is taken up to so much worse. */
 const LEAN_SOFT = 1.8;
 
@@ -64,6 +70,8 @@ export function judge(
   own: Ink,
   poor: number,
 ): { ink: Ink; soft: boolean } {
+  const pale = places.filter((l) => l > PALE).length;
+  if (pale > 0 && pale >= places.length * MOSTLY) return { ink: "dark", soft: false };
   const read = (ink: Ink) => {
     let lack = 0;
     let hard = 0;
@@ -154,8 +162,8 @@ const ROWS = 6;
 /** The ink of words of a size, which run in `box`, on these things from front to back. */
 export function inkOn(box: Box, font: number, under: readonly Ground[], own: Ink): Inking {
   if (under.length === 0) return PLAIN;
-  const cols = Math.min(COLS, Math.max(2, Math.round(box.w / (font / 2))));
-  const rows = Math.min(ROWS, Math.max(2, Math.round(box.h / (font / 2))));
+  const cols = Math.min(COLS, Math.max(2, Math.round(box.w / (font / 4))));
+  const rows = Math.min(ROWS, Math.max(2, Math.round(box.h / (font / 4))));
   // What shows at each place is the thing in front.
   const seen = under.map(() => ({ places: [] as number[], own: 0 }));
   let bare = 0;
