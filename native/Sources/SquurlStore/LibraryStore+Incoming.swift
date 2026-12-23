@@ -51,17 +51,21 @@ enum AddStep: Sendable, CaseIterable {
 }
 
 extension LibraryStore {
-    /// The start of this Mac, when what is written into the library now cannot be lost before the
-    /// next one: nil on a volume that can go away while the Mac runs.
+    /// The start of this Mac and the database file, when what is written into the library now
+    /// cannot be lost before the next start: nil on a volume that can go away while the Mac runs.
     ///
     /// SQLite does not wait for the disk at each commit. When the power goes, or a disk is pulled
     /// out, the last commits can be lost, though the person was told of them and the files are
     /// there; the notes the commits struck out are then back. Only while the Mac has run on, with
     /// the library on a volume it runs from, does a note mean what it says.
+    ///
+    /// Nor does a note say anything in another file than the one it was written into: a copy of
+    /// the database, or of the whole library, made during an add has the notes and not the rows
+    /// that followed. APFS gives no file the number of an earlier one.
     static func boot(_ package: LibraryPackage) -> String? {
-        var (library, system) = (stat(), stat())
-        guard stat(package.root.path, &library) == 0, stat("/private/var/tmp", &system) == 0,
-            library.st_dev == system.st_dev
+        var (database, system) = (stat(), stat())
+        guard stat(package.databaseURL.path, &database) == 0,
+            stat("/private/var/tmp", &system) == 0, database.st_dev == system.st_dev
         else { return nil }
         var size = 0
         guard sysctlbyname("kern.bootsessionuuid", nil, &size, nil, 0) == 0, size > 1 else {
@@ -69,7 +73,7 @@ extension LibraryStore {
         }
         var id = [UInt8](repeating: 0, count: size)
         guard sysctlbyname("kern.bootsessionuuid", &id, &size, nil, 0) == 0 else { return nil }
-        return String(decoding: id.prefix { $0 != 0 }, as: UTF8.self)
+        return String(decoding: id.prefix { $0 != 0 }, as: UTF8.self) + " \(database.st_ino)"
     }
 
     // MARK: Bringing files in

@@ -338,6 +338,48 @@ import Testing
         try await restored.close()
     }
 
+    enum Copied: CaseIterable { case database, library }
+
+    /// The same without Squurl's own restore: a copy of the database put in place by hand, or a
+    /// copy of the whole library whose files were copied after the database. The files are of a
+    /// kind that gets no previews.
+    @Test(arguments: Copied.allCases)
+    func filesSavedSinceACopyMadeByHandStay(_ copied: Copied) async throws {
+        let dir = try TempDir()
+        let store = try makeStore(dir)
+        let copy = dir.url.appending(path: "Copy.squurllibrary", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: copy, withIntermediateDirectories: true)
+        let names = ["squurl.db", "squurl.db-wal", "library.json"]
+        @Sendable func bring(_ names: [String], from: URL, to: URL) throws {
+            for name in names {
+                try? FileManager.default.removeItem(at: to.appending(path: name))
+                try FileManager.default.copyItem(
+                    at: from.appending(path: name), to: to.appending(path: name))
+            }
+        }
+        let library = dir.libraryURL
+        store.atAddStep.withLock {
+            $0 = { if $0 == .placed { try? bring(names, from: library, to: copy) } }
+        }
+        _ = try await store.addItems([
+            NewItem(.data(Data("a".utf8), mime: "application/zip", fileName: "a.zip")),
+            NewItem(.data(Data("b".utf8), mime: "application/zip", fileName: "b.zip")),
+        ])
+        let files = Ended.files(library)
+        #expect(files.count == 2)
+        try await store.close()
+        switch copied {
+        case .database: try bring(names, from: copy, to: library)
+        case .library: try bring(["originals"], from: library, to: copy)
+        }
+        let url = copied == .database ? library : copy
+        let opened = try LibraryStore.open(at: url, options: TestClock().options)
+        #expect(try await opened.counts().library == 0)
+        #expect(await opened.removeUnfinishedAdds() == 0)
+        #expect(Ended.files(url) == files)
+        try await opened.close()
+    }
+
     /// Reading a large file takes its time. What somebody writes there meanwhile, into the file or
     /// in its place, was never read.
     @Test(arguments: [Data.WritingOptions.atomic, []])
@@ -390,8 +432,13 @@ import Testing
     /// A disk that can go away while the Mac runs may take the last commits with it.
     @Test func onlyAVolumeTheMacRunsFromProvesAnything() throws {
         let dir = try TempDir()
-        #expect(LibraryStore.boot(LibraryPackage(root: dir.url)) != nil)
-        #expect(LibraryStore.boot(LibraryPackage(root: URL(filePath: "/dev"))) == nil)
+        let store = try makeStore(dir)
+        #expect(LibraryStore.boot(store.package) != nil)
+        let away = dir.url.appending(path: "Away.squurllibrary", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: away, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(
+            at: away.appending(path: "squurl.db"), withDestinationURL: URL(filePath: "/dev/null"))
+        #expect(LibraryStore.boot(LibraryPackage(root: away)) == nil)
     }
 }
 
