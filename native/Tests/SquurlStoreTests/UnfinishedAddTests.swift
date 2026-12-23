@@ -112,11 +112,13 @@ import Testing
     }
 
     private static func write(_ note: IncomingNote, _ store: LibraryStore) async throws {
-        try await store.pool.write { db in
-            try db.execute(
-                sql: "INSERT INTO incoming (path, sha256, byte_size, boot) VALUES (?, ?, ?, ?)",
-                arguments: [note.path, note.sha256, note.byteSize, note.boot])
-        }
+        try await store.pool.write { db in try write(note, db) }
+    }
+
+    private static func write(_ note: IncomingNote, _ db: Database) throws {
+        try db.execute(
+            sql: "INSERT INTO incoming (path, sha256, byte_size, boot) VALUES (?, ?, ?, ?)",
+            arguments: [note.path, note.sha256, note.byteSize, note.boot])
     }
 
     /// Opens the library again and checks that all the add left is gone, and nothing else.
@@ -322,9 +324,35 @@ import Testing
         try await reopened.close()
     }
 
-    /// A copy made during an add holds its notes. Restored later, the library names none of the
-    /// files, which were saved right after and which the copy the restore made still needs.
-    @Test func filesSavedSinceARestoredCopyStay() async throws {
+    /// A copy made during an add holds none of its notes: the files are saved right after.
+    @Test(arguments: Snapshot.Reason.allCases)
+    func aCopyHasNoNotes(_ reason: Snapshot.Reason) async throws {
+        let dir = try TempDir()
+        let store = try makeStore(dir)
+        let taken = Taken()
+        store.atAddStep.withLock {
+            $0 = { [weak store] step in
+                guard step == .placed, let store else { return }
+                taken.snapshot.withLock { $0 = try? store.snapshot(reason: reason) }
+                taken.notes.withLock {
+                    $0 = (try? store.pool.read { try LibraryStore.incomingNotes($0) }) ?? []
+                }
+            }
+        }
+        _ = try await store.addItems(Self.pictures(1...3))
+        let copy = try #require(taken.snapshot.withLock { $0 })
+        #expect(taken.notes.withLock { $0.count } == 3, "the library's own stay")
+        #expect(try Self.notes(in: copy.url).isEmpty)
+        #expect(LibraryStore.snapshotPassesCheck(copy))
+        #expect(
+            try FileManager.default.contentsOfDirectory(atPath: store.package.snapshotsURL.path)
+                == [copy.url.lastPathComponent])
+        try await store.close()
+    }
+
+    /// Such a copy written over the library's database by hand, as `cp` does: the same file, under
+    /// the same start of the Mac, with files that have no previews.
+    @Test func filesSavedSinceACopyWrittenOverTheDatabaseStay() async throws {
         let dir = try TempDir()
         let store = try makeStore(dir)
         let taken = Taken()
@@ -333,22 +361,67 @@ import Testing
                 if step == .placed { taken.snapshot.withLock { $0 = try? store?.snapshot() } }
             }
         }
+        _ = try await store.addItems([
+            NewItem(.data(Data("a".utf8), mime: "application/zip", fileName: "a.zip")),
+            NewItem(.data(Data("b".utf8), mime: "application/zip", fileName: "b.zip")),
+        ])
+        let files = Ended.files(dir.libraryURL)
+        #expect(files.count == 2)
+        try await store.close()
+        let copy = try #require(taken.snapshot.withLock { $0 })
+        let database = store.package.databaseURL
+        let number = LibraryStore.boot(store.package)
+        let handle = try FileHandle(forWritingTo: database)
+        try handle.truncate(atOffset: 0)
+        try handle.write(contentsOf: Data(contentsOf: copy.url))
+        try handle.close()
+        for suffix in ["-wal", "-shm"] { unlink(database.path + suffix) }
+        #expect(LibraryStore.boot(store.package) == number)
+
+        let opened = try LibraryStore.open(at: dir.libraryURL, options: TestClock().options)
+        #expect(try await opened.counts().library == 0)
+        #expect(await opened.removeUnfinishedAdds() == 0)
+        #expect(Ended.files(dir.libraryURL) == files)
+        try await opened.close()
+    }
+
+    private static func notes(in database: URL) throws -> [IncomingNote] {
+        let queue = try DatabaseQueue(path: database.path)
+        defer { try? queue.close() }
+        return try queue.read { db in try LibraryStore.incomingNotes(db) }
+    }
+
+    /// A copy an earlier version made during an add holds its notes. Restored later, the library
+    /// names none of the files, which were saved right after and which the copy the restore made
+    /// still needs.
+    @Test func filesSavedSinceARestoredCopyStay() async throws {
+        let dir = try TempDir()
+        let store = try makeStore(dir)
+        let taken = Taken()
+        store.atAddStep.withLock {
+            $0 = { [weak store] step in
+                guard step == .placed, let store else { return }
+                taken.snapshot.withLock { $0 = try? store.snapshot() }
+                taken.notes.withLock {
+                    $0 = (try? store.pool.read { try LibraryStore.incomingNotes($0) }) ?? []
+                }
+            }
+        }
         _ = try await store.addItems(Self.pictures(1...3))
         let files = Ended.files(dir.libraryURL)
         #expect(files.count == 3)
         try await store.close()
         let copy = try #require(taken.snapshot.withLock { $0 })
-        let noted = try await DatabaseQueue(path: copy.url.path).read { db in
-            try LibraryStore.incomingNotes(db).count
+        let earlier = try DatabaseQueue(path: copy.url.path)
+        try await earlier.write { [notes = taken.notes.withLock { $0 }] db in
+            for note in notes { try Self.write(note, db) }
         }
-        #expect(noted == 3)
+        try earlier.close()
+        #expect(try Self.notes(in: copy.url).count == 3)
 
         try LibraryStore.restore(libraryAt: dir.libraryURL, from: copy, now: Self.clock)
         let database = dir.libraryURL.appending(path: "squurl.db")
-        let kept = try await DatabaseQueue(path: database.path).read { db in
-            try LibraryStore.incomingNotes(db).count
-        }
-        #expect(kept == 0)
+        #expect(try Self.notes(in: database).isEmpty)
         let restored = try LibraryStore.open(at: dir.libraryURL, options: TestClock().options)
         #expect(try await restored.counts().library == 0)
         #expect(await restored.removeUnfinishedAdds() == 0)
@@ -496,4 +569,5 @@ import Testing
 
 private final class Taken: Sendable {
     let snapshot = Mutex<Snapshot?>(nil)
+    let notes = Mutex<[IncomingNote]>([])
 }

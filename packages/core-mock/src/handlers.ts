@@ -1249,6 +1249,8 @@ export const handlers: Handlers = {
         kind: ctx.client.kind,
         scopes: [...ctx.client.scopes],
       },
+      // For the app alone: nobody else can do anything about it.
+      ...(ctx.client.kind === "app" ? { backup: lib.backup } : {}),
     };
   },
 

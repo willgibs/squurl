@@ -84,7 +84,8 @@ enum Handlers {
             trashCount: counts.trashed, collectionCount: counts.collections, tagCount: counts.tags,
             analysisPendingCount: try await call.store.analysisPendingCount(),
             latestCursor: API.SyncCursor(epoch: cursor.epoch, seq: Int(cursor.seq)),
-            caller: call.caller)
+            caller: call.caller,
+            backup: call.caller.kind == .app ? call.core.backupState() : nil)
     }
 
     /// The library's most common colors (`Colors.libraryColors`), from the palettes of every

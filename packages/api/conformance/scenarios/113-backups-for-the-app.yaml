@@ -1,0 +1,25 @@
+name: backups-for-the-app
+description: >-
+  The library's database is copied once a day, and library.info says when it last was: to the app,
+  and to nobody else.
+covers: [library.info]
+clients:
+  agent: { kind: agent, scopes: [read] }
+  tool: { kind: cli, scopes: [read] }
+steps:
+  - call: library.info
+    expect: { result: { backup: { failing: { $absent: true } } } }
+  - advanceDays: 1
+  - call: library.info
+    expect: { result: { backup: { lastAt: { $type: string }, failing: { $absent: true } } } }
+    save: { first: result.backup.lastAt }
+  - call: library.info
+    as: agent
+    expect: { result: { backup: { $absent: true } } }
+  - call: library.info
+    as: tool
+    expect: { result: { backup: { $absent: true } } }
+  - advanceDays: 1
+  - call: library.info
+    note: the next day's
+    expect: { result: { backup: { lastAt: { $not: { $eq: "${first}" } } } } }

@@ -13,6 +13,7 @@ import {
 import type { ResultOf } from "@squurl/api/commands";
 import type {
   ActivityID,
+  BackupState,
   BatchID,
   ClientID,
   ClientKind,
@@ -218,6 +219,13 @@ export class MockLibrary {
   readonly createdAt: number;
   epoch: string;
   locked = false;
+  /**
+   * How the daily copies are doing, as the app is told (`library.info`): one is made when the
+   * library opens and one a day after that. A story or a test says how else they are doing.
+   */
+  backup: BackupState = {};
+  /** When the last daily copy was due (mock clock). */
+  private lastCopy = 0;
   /** The newest deletion marker removed from the feed: an older cursor has missed it. */
   feedFloor = 0;
   private clock: number;
@@ -266,6 +274,7 @@ export class MockLibrary {
     this.analysis = new MockAnalysis(this.tables, manual, read);
     this.pages = new MockPages(manual, read);
     this.analysis.seed(given);
+    this.copyIfDue();
     // Opening the library runs the thirty-day rules.
     this.expire();
   }
@@ -323,6 +332,14 @@ export class MockLibrary {
   /** The daily check: runs `expire` once a day of mock clock has passed since the last run. */
   private expireIfDue(): void {
     if (this.time() - this.lastExpiry >= DAY_MS) this.expire();
+  }
+
+  /** Makes the daily copy when one is due. One that fails goes on failing until a test says so. */
+  private copyIfDue(): void {
+    const now = this.time();
+    if (now - this.lastCopy < DAY_MS) return;
+    this.lastCopy = now;
+    if (!this.backup.failing) this.backup = { lastAt: this.iso(now) };
   }
 
   /** Finishes every pending picture analysis now (and emits analysis.ready); returns the ids. */
@@ -590,6 +607,7 @@ export class MockLibrary {
       return fail("LIBRARY_LOCKED", "The library is busy; try again shortly.", { retryable: true });
     }
     this.expireIfDue();
+    this.copyIfDue();
     const batchId = parsed.data.batchId ?? this.makeId<BatchID>("bat");
     const ctx: Context = {
       lib: this,

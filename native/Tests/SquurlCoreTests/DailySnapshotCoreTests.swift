@@ -33,6 +33,16 @@ import Testing
             core = Core(store: store, expiryClock: { clock.now })
         }
 
+        /// The same library at its next launch.
+        init(again last: Open) throws {
+            (dir, clock) = (last.dir, last.clock)
+            let clock = clock
+            store = try LibraryStore.open(
+                at: dir.url.appending(path: "Test.squurllibrary"),
+                options: .init(dailySnapshot: false, clock: { clock.now }))
+            core = Core(store: store, expiryClock: { clock.now })
+        }
+
         var daily: [Snapshot] { (try? store.snapshots().filter { $0.reason == .daily }) ?? [] }
     }
 
@@ -87,6 +97,17 @@ import Testing
         o.core.copyIfDue(now: o.clock.now)
         #expect(o.daily.isEmpty)
         o.clock.advance(60)
+        o.core.copyIfDue(now: o.clock.now)
+        #expect(o.daily.count == 1)
+        try await o.store.close()
+    }
+
+    /// The last write was made while the clock was ahead: it puts nothing off.
+    @Test func aClockSetBackPutsNothingOff() async throws {
+        let o = try Open()
+        o.clock.advance(400 * 86_400)
+        _ = try await o.store.createCollection(named: "Ahead")
+        o.clock.advance(-400 * 86_400)
         o.core.copyIfDue(now: o.clock.now)
         #expect(o.daily.count == 1)
         try await o.store.close()

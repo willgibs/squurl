@@ -59,6 +59,10 @@ public final class LibraryStore: Sendable {
     let copies = CopyWork()
     /// What the check said of each snapshot it did not find broken, by path.
     let verdicts = Mutex<[String: Snapshots.Verdict]>([:])
+    /// How the daily copies are doing.
+    let backup: Mutex<BackupRecord>
+    /// Test seam: the room on the library's volume.
+    let givenRoom = Mutex<Room?>(nil)
     /// What each write did to the boards, kept until the core has announced it.
     let boardNews = BoardNews()
     /// How much each agent may still change on boards.
@@ -72,9 +76,10 @@ public final class LibraryStore: Sendable {
     private init(
         package: LibraryPackage, manifest: LibraryManifest, pool: DatabasePool,
         appClientID: ClientID, options: OpenOptions, lock: LibraryLock, ranIntegrityCheck: Bool,
-        unfinishedAdds: [IncomingNote]
+        unfinishedAdds: [IncomingNote], backup: BackupRecord
     ) {
         self.unfinishedAdds = Mutex(unfinishedAdds)
+        self.backup = Mutex(backup)
         self.lock = lock
         self.openings = OpeningNotes(package: package)
         self.ranIntegrityCheck = ranIntegrityCheck
@@ -232,12 +237,16 @@ public final class LibraryStore: Sendable {
                 return try bootstrapAppClient(db, now: options.clock())
             }
             // Before anything can be added: what is noted now is of an earlier run.
-            let unfinished = try pool.read { db in try incomingNotes(db) }
+            let (unfinished, failing) = try pool.read { db in
+                (try incomingNotes(db), BackupRecord.Failure.remembered(db))
+            }
+            let copied = try? Snapshots.newestDaily(in: package, now: now)
             openings.forget(leftOpen)
             let store = LibraryStore(
                 package: package, manifest: manifest, pool: pool, appClientID: appClientID,
                 options: options, lock: lock, ranIntegrityCheck: checkDue,
-                unfinishedAdds: unfinished)
+                unfinishedAdds: unfinished,
+                backup: BackupRecord(lastAt: copied, remembered: failing))
             // The thirty-day rules, and files a deletion could not remove last time.
             let opening = try? store.expire()
             store.openingExpiry.withLock { $0 = opening }
