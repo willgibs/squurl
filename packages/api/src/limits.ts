@@ -177,6 +177,17 @@ function requestOfBytesTooLarge(bytes: number): ApiError | null {
 /** The most text `items.imageText` returns for one item, in code points (cut at a line end). */
 export const IMAGE_TEXT_MAX = 20_000;
 
+/** The most pages of a PDF the core knows of: a longer one is taken as its first 10,000. */
+export const PDF_PAGES_MAX = 10_000;
+/** The most text kept of one PDF, in code points: whole pages from the first, then no more. */
+export const PDF_TEXT_MAX = 1_000_000;
+/** The most text kept of one page, in code points (cut at a line end). */
+export const PAGE_TEXT_MAX = 20_000;
+/** The most pages `items.pageText` takes in one call. */
+export const PAGE_TEXT_PAGES_MAX = 20;
+/** The most runs of page sizes in one answer of `items.pages`. */
+export const PAGE_SIZES_MAX = 1000;
+
 /** Rows `items.similar` returns when no limit is given, and the most it returns. */
 export const SIMILAR_LIMIT_DEFAULT = 50;
 export const SIMILAR_LIMIT_MAX = 200;

@@ -1,0 +1,77 @@
+{
+  "$defs": {
+    "PageText": {
+      "properties": {
+        "page": {
+          "maximum": 10000,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "text": {
+          "maxLength": 20000,
+          "minLength": 1,
+          "type": "string"
+        },
+        "truncated": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "page",
+        "text",
+        "truncated"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "beyond": {
+      "items": {
+        "maximum": 10000,
+        "minimum": 1,
+        "type": "integer"
+      },
+      "type": "array"
+    },
+    "missing": {
+      "items": {
+        "maximum": 10000,
+        "minimum": 1,
+        "type": "integer"
+      },
+      "type": "array"
+    },
+    "none": {
+      "items": {
+        "maximum": 10000,
+        "minimum": 1,
+        "type": "integer"
+      },
+      "type": "array"
+    },
+    "pending": {
+      "items": {
+        "maximum": 10000,
+        "minimum": 1,
+        "type": "integer"
+      },
+      "type": "array"
+    },
+    "texts": {
+      "items": {
+        "$ref": "#/$defs/PageText"
+      },
+      "maxItems": 20,
+      "type": "array"
+    }
+  },
+  "required": [
+    "texts",
+    "none",
+    "pending",
+    "beyond",
+    "missing"
+  ],
+  "type": "object"
+}

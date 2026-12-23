@@ -4046,7 +4046,7 @@ extension API {
         case rateLimited = "RATE_LIMITED"
     }
 
-    /// changes: the change feed moved. job.progress: background work advanced. agent.activity: an agent or a command-line tool ran a command. board.changed: a board or something on it changed (the interface only, never agents: it carries what is on the board); when truncated call boards.get; else apply it when previousRev is the rev you hold, ignore it when rev is not above it, and otherwise call boards.get. media.ready: derived media for items became available. analysis.ready: items' palette, picture text and labels were read. client.presence: a client other than the app connected or disconnected (the interface only). client.pairingRequested and client.pairingResolved: a pairing request arrived or left pending (the interface only, never agents). inbox.arrived: a watched folder or the iPhone's folder finished a batch of arrivals (the interface only, never agents; no replay: what arrived while the window was closed is read from inbox.folders' added). Events are hints: a client must stay correct if it misses one.
+    /// changes: the change feed moved. job.progress: background work advanced. agent.activity: an agent or a command-line tool ran a command. board.changed: a board or something on it changed (the interface only, never agents: it carries what is on the board); when truncated call boards.get; else apply it when previousRev is the rev you hold, ignore it when rev is not above it, and otherwise call boards.get. media.ready: derived media for items became available. analysis.ready: items' palette, picture text and labels were read, or a PDF's pages counted or their words read. client.presence: a client other than the app connected or disconnected (the interface only). client.pairingRequested and client.pairingResolved: a pairing request arrived or left pending (the interface only, never agents). inbox.arrived: a watched folder or the iPhone's folder finished a batch of arrivals (the interface only, never agents; no replay: what arrived while the window was closed is read from inbox.folders' added). Events are hints: a client must stay correct if it misses one.
     /// Discriminated by `event`.
     public enum Event: APIPayload {
         case changes(ChangesEvent)
@@ -4717,6 +4717,7 @@ extension API {
         public var analysis: AnalysisState?
         public var imageTextLength: Int?
         public var labels: [String]?
+        public var pageCount: Int?
         public var capturedAt: Date?
         public var addedAt: Date
         public var updatedAt: Date
@@ -4728,7 +4729,7 @@ extension API {
         public var tags: [ItemTag]
         public var collectionIds: [CollectionID]
 
-        public init(id: ItemID, kind: ItemKind, title: String? = nil, note: String? = nil, url: HttpUrl? = nil, sourceUrl: HttpUrl? = nil, sourceTitle: String? = nil, author: String? = nil, textAmount: Int? = nil, fileName: String? = nil, mime: String? = nil, byteSize: Int? = nil, width: Int, height: Int, duration: Double? = nil, color: RGB24? = nil, palette: [PaletteEntry]? = nil, analysis: AnalysisState? = nil, imageTextLength: Int? = nil, labels: [String]? = nil, capturedAt: Date? = nil, addedAt: Date, updatedAt: Date, viewCount: Int, hiddenAt: Date? = nil, trashedAt: Date? = nil, trashedBy: ClientStamp? = nil, rev: Int, tags: [ItemTag], collectionIds: [CollectionID]) {
+        public init(id: ItemID, kind: ItemKind, title: String? = nil, note: String? = nil, url: HttpUrl? = nil, sourceUrl: HttpUrl? = nil, sourceTitle: String? = nil, author: String? = nil, textAmount: Int? = nil, fileName: String? = nil, mime: String? = nil, byteSize: Int? = nil, width: Int, height: Int, duration: Double? = nil, color: RGB24? = nil, palette: [PaletteEntry]? = nil, analysis: AnalysisState? = nil, imageTextLength: Int? = nil, labels: [String]? = nil, pageCount: Int? = nil, capturedAt: Date? = nil, addedAt: Date, updatedAt: Date, viewCount: Int, hiddenAt: Date? = nil, trashedAt: Date? = nil, trashedBy: ClientStamp? = nil, rev: Int, tags: [ItemTag], collectionIds: [CollectionID]) {
             self.id = id
             self.kind = kind
             self.title = title
@@ -4749,6 +4750,7 @@ extension API {
             self.analysis = analysis
             self.imageTextLength = imageTextLength
             self.labels = labels
+            self.pageCount = pageCount
             self.capturedAt = capturedAt
             self.addedAt = addedAt
             self.updatedAt = updatedAt
@@ -4782,6 +4784,7 @@ extension API {
             case analysis
             case imageTextLength
             case labels
+            case pageCount
             case capturedAt
             case addedAt
             case updatedAt
@@ -4816,6 +4819,7 @@ extension API {
             self.analysis = try c.decodeAbsentOrValue(AnalysisState.self, forKey: .analysis)
             self.imageTextLength = try c.decodeAbsentOrValue(Int.self, forKey: .imageTextLength)
             self.labels = try c.decodeAbsentOrValue([String].self, forKey: .labels)
+            self.pageCount = try c.decodeAbsentOrValue(Int.self, forKey: .pageCount)
             self.capturedAt = try c.decodeAbsentOrValue(Date.self, forKey: .capturedAt)
             self.addedAt = try c.decode(Date.self, forKey: .addedAt)
             self.updatedAt = try c.decode(Date.self, forKey: .updatedAt)
@@ -4850,6 +4854,7 @@ extension API {
             try c.encodeIfPresent(analysis, forKey: .analysis)
             try c.encodeIfPresent(imageTextLength, forKey: .imageTextLength)
             try c.encodeIfPresent(labels, forKey: .labels)
+            try c.encodeIfPresent(pageCount, forKey: .pageCount)
             try c.encodeIfPresent(capturedAt, forKey: .capturedAt)
             try c.encode(addedAt, forKey: .addedAt)
             try c.encode(updatedAt, forKey: .updatedAt)
@@ -4915,6 +4920,9 @@ extension API {
                 for (i0, e0) in v.enumerated() {
                     APICheck.string(e0, at: path + ".labels" + "[\(i0)]", min: 1, max: 64, into: &issues)
                 }
+            }
+            if let v = self.pageCount {
+                APICheck.number(Double(v), at: path + ".pageCount", min: 1, max: 10000, into: &issues)
             }
             APICheck.number(Double(self.viewCount), at: path + ".viewCount", min: 0, max: 9007199254740991, into: &issues)
             if let v = self.trashedBy {
@@ -5043,17 +5051,20 @@ extension API {
         public var id: ItemID
         public var fields: [MatchField]
         public var imageTextSnippet: String?
+        public var page: PageMatch?
 
-        public init(id: ItemID, fields: [MatchField], imageTextSnippet: String? = nil) {
+        public init(id: ItemID, fields: [MatchField], imageTextSnippet: String? = nil, page: PageMatch? = nil) {
             self.id = id
             self.fields = fields
             self.imageTextSnippet = imageTextSnippet
+            self.page = page
         }
 
         private enum CodingKeys: String, CodingKey {
             case id
             case fields
             case imageTextSnippet
+            case page
         }
 
         public init(from decoder: any Decoder) throws {
@@ -5061,6 +5072,7 @@ extension API {
             self.id = try c.decode(ItemID.self, forKey: .id)
             self.fields = try c.decode([MatchField].self, forKey: .fields)
             self.imageTextSnippet = try c.decodeAbsentOrValue(String.self, forKey: .imageTextSnippet)
+            self.page = try c.decodeAbsentOrValue(PageMatch.self, forKey: .page)
         }
 
         public func encode(to encoder: any Encoder) throws {
@@ -5068,12 +5080,16 @@ extension API {
             try c.encode(id, forKey: .id)
             try c.encode(fields, forKey: .fields)
             try c.encodeIfPresent(imageTextSnippet, forKey: .imageTextSnippet)
+            try c.encodeIfPresent(page, forKey: .page)
         }
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
-            APICheck.count(self.fields.count, at: path + ".fields", max: 9, into: &issues)
+            APICheck.count(self.fields.count, at: path + ".fields", max: 10, into: &issues)
             if let v = self.imageTextSnippet {
                 APICheck.string(v, at: path + ".imageTextSnippet", min: 1, max: 120, into: &issues)
+            }
+            if let v = self.page {
+                v.validate(at: path + ".page", into: &issues)
             }
         }
     }
@@ -5418,6 +5434,150 @@ extension API {
             for (i0, e0) in self.media.enumerated() {
                 e0.validate(at: path + ".media" + "[\(i0)]", into: &issues)
             }
+        }
+    }
+
+    public struct ItemsPageTextParams: APIPayload {
+        public var id: ItemID
+        public var pages: [Int]
+
+        public init(id: ItemID, pages: [Int]) {
+            self.id = id
+            self.pages = pages
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.count(self.pages.count, at: path + ".pages", min: 1, max: 20, into: &issues)
+            for (i0, e0) in self.pages.enumerated() {
+                APICheck.number(Double(e0), at: path + ".pages" + "[\(i0)]", min: 1, max: 10000, into: &issues)
+            }
+        }
+    }
+
+    public struct ItemsPageTextResult: APIPayload {
+        public var texts: [PageText]
+        public var none: [Int]
+        public var pending: [Int]
+        public var beyond: [Int]
+        public var missing: [Int]
+
+        public init(texts: [PageText], none: [Int], pending: [Int], beyond: [Int], missing: [Int]) {
+            self.texts = texts
+            self.none = none
+            self.pending = pending
+            self.beyond = beyond
+            self.missing = missing
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.count(self.texts.count, at: path + ".texts", max: 20, into: &issues)
+            for (i0, e0) in self.texts.enumerated() {
+                e0.validate(at: path + ".texts" + "[\(i0)]", into: &issues)
+            }
+            for (i0, e0) in self.none.enumerated() {
+                APICheck.number(Double(e0), at: path + ".none" + "[\(i0)]", min: 1, max: 10000, into: &issues)
+            }
+            for (i0, e0) in self.pending.enumerated() {
+                APICheck.number(Double(e0), at: path + ".pending" + "[\(i0)]", min: 1, max: 10000, into: &issues)
+            }
+            for (i0, e0) in self.beyond.enumerated() {
+                APICheck.number(Double(e0), at: path + ".beyond" + "[\(i0)]", min: 1, max: 10000, into: &issues)
+            }
+            for (i0, e0) in self.missing.enumerated() {
+                APICheck.number(Double(e0), at: path + ".missing" + "[\(i0)]", min: 1, max: 10000, into: &issues)
+            }
+        }
+    }
+
+    public struct ItemsPagesParams: APIPayload {
+        public var id: ItemID
+        public var from: Int?
+
+        public init(id: ItemID, from: Int? = nil) {
+            self.id = id
+            self.from = from
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case id
+            case from
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.id = try c.decode(ItemID.self, forKey: .id)
+            self.from = try c.decodeAbsentOrValue(Int.self, forKey: .from)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(id, forKey: .id)
+            try c.encodeIfPresent(from, forKey: .from)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            if let v = self.from {
+                APICheck.number(Double(v), at: path + ".from", min: 1, max: 10000, into: &issues)
+            }
+        }
+    }
+
+    public struct ItemsPagesResult: APIPayload {
+        public var state: PagesState
+        public var count: Int
+        public var sizes: [PageSize]
+        public var next: Int?
+        public var textPages: Int
+        public var textDone: Bool
+
+        public init(state: PagesState, count: Int, sizes: [PageSize], next: Int? = nil, textPages: Int, textDone: Bool) {
+            self.state = state
+            self.count = count
+            self.sizes = sizes
+            self.next = next
+            self.textPages = textPages
+            self.textDone = textDone
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case state
+            case count
+            case sizes
+            case next
+            case textPages
+            case textDone
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.state = try c.decode(PagesState.self, forKey: .state)
+            self.count = try c.decode(Int.self, forKey: .count)
+            self.sizes = try c.decode([PageSize].self, forKey: .sizes)
+            self.next = try c.decodeAbsentOrValue(Int.self, forKey: .next)
+            self.textPages = try c.decode(Int.self, forKey: .textPages)
+            self.textDone = try c.decode(Bool.self, forKey: .textDone)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(state, forKey: .state)
+            try c.encode(count, forKey: .count)
+            try c.encode(sizes, forKey: .sizes)
+            try c.encodeIfPresent(next, forKey: .next)
+            try c.encode(textPages, forKey: .textPages)
+            try c.encode(textDone, forKey: .textDone)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.number(Double(self.count), at: path + ".count", min: 0, max: 10000, into: &issues)
+            APICheck.count(self.sizes.count, at: path + ".sizes", max: 1000, into: &issues)
+            for (i0, e0) in self.sizes.enumerated() {
+                e0.validate(at: path + ".sizes" + "[\(i0)]", into: &issues)
+            }
+            if let v = self.next {
+                APICheck.number(Double(v), at: path + ".next", min: 1, max: 10000, into: &issues)
+            }
+            APICheck.number(Double(self.textPages), at: path + ".textPages", min: 0, max: 10000, into: &issues)
         }
     }
 
@@ -6043,7 +6203,7 @@ extension API {
         }
     }
 
-    /// One of an item's texts: source is the source's title and address, url a link's own address, tag the names of its tags, imageText the text read from its picture, label what its picture shows.
+    /// One of an item's texts: source is the source's title and address, url a link's own address, tag the names of its tags, imageText the text read from its picture, label what its picture shows, pageText the words on a PDF's pages (contract 1.1.0).
     public enum MatchField: String, Codable, Hashable, Sendable, CaseIterable {
         case title = "title"
         case note = "note"
@@ -6054,6 +6214,7 @@ extension API {
         case tag = "tag"
         case imageText = "imageText"
         case label = "label"
+        case pageText = "pageText"
     }
 
     public struct MediaFile: APIPayload {
@@ -6143,6 +6304,65 @@ extension API {
         case thumbnail = "thumbnail"
         case large = "large"
         case original = "original"
+    }
+
+    public struct PageMatch: APIPayload {
+        public var page: Int
+        public var snippet: String
+
+        public init(page: Int, snippet: String) {
+            self.page = page
+            self.snippet = snippet
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.number(Double(self.page), at: path + ".page", min: 1, max: 10000, into: &issues)
+            APICheck.string(self.snippet, at: path + ".snippet", min: 1, max: 120, into: &issues)
+        }
+    }
+
+    public struct PageSize: APIPayload {
+        public var page: Int
+        public var width: Double
+        public var height: Double
+
+        public init(page: Int, width: Double, height: Double) {
+            self.page = page
+            self.width = width
+            self.height = height
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.number(Double(self.page), at: path + ".page", min: 1, max: 10000, into: &issues)
+            APICheck.number(Double(self.width), at: path + ".width", min: 0.01, into: &issues)
+            APICheck.number(Double(self.height), at: path + ".height", min: 0.01, into: &issues)
+        }
+    }
+
+    public struct PageText: APIPayload {
+        public var page: Int
+        public var text: String
+        public var truncated: Bool
+
+        public init(page: Int, text: String, truncated: Bool) {
+            self.page = page
+            self.text = text
+            self.truncated = truncated
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.number(Double(self.page), at: path + ".page", min: 1, max: 10000, into: &issues)
+            APICheck.string(self.text, at: path + ".text", min: 1, max: 20000, into: &issues)
+        }
+    }
+
+    /// ready: the PDF opens and its pages are counted. pending: not opened yet; a media.ready or analysis.ready event names the item when it is. locked: it opens only with a password. unreadable: it is damaged, or Squurl ended unexpectedly while opening it and has set it aside: asked for by the app itself, one set aside is tried once more. none: the item is not a PDF.
+    public enum PagesState: String, Codable, Hashable, Sendable, CaseIterable {
+        case ready = "ready"
+        case pending = "pending"
+        case locked = "locked"
+        case unreadable = "unreadable"
+        case none = "none"
     }
 
     /// How a pairing request left pending. approved and denied: the app answered it. expired: nobody answered in time. cancelled: the asking program disconnected first.

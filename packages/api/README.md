@@ -2,9 +2,9 @@
 
 The Core API contract. The Zod schemas in `src/` are the single source of truth; everything else is
 generated from them or tested against them. The contract's version is `API_VERSION` in `src/index.ts`.
-It was frozen at 1.0.0 and has only grown since: 1.1.0 adds boards (see "Boards") and
-how much text a note holds (`textAmount` and `textAmounts`, see "Windowed queries"), and lets a link
-carry a picture of its page (see "Links").
+It was frozen at 1.0.0 and has only grown since: 1.1.0 adds boards (see "Boards"), the
+pages of a PDF (see "The pages of a PDF") and how much text a note holds (`textAmount` and
+`textAmounts`, see "Windowed queries"), and lets a link carry a picture of its page (see "Links").
 
 ## Versions
 
@@ -269,8 +269,10 @@ does not: a fragment from inside a word never matches), and words typed together
 (see the scripts written without spaces, below). An item's searchable text is its title,
 note (a note's text), author, file name, source title, source address (`sourceUrl`), a link's own
 `url`, the names of its tags (a tag added, removed or renamed changes what a search finds at once)
-the text read from its picture and what its picture shows (its `labels`; see "Picture analysis";
-an item whose analysis is pending is not found by that text yet).
+the text read from its picture, what its picture shows (its `labels`; see "Picture analysis";
+an item whose analysis is pending is not found by that text yet) and the words on a PDF's pages
+(see "The pages of a PDF"). Each word may stand in another of these texts, and on another page;
+words typed together stand together on one page.
 Nothing in the text is query syntax: `title:x`, `OR`, quotes and `*` are words or separators like
 any others. Text that is empty or only white space (Unicode White_Space) is no filter; other text
 with no words, such as `?!.`, matches nothing. The filter takes at most 500 characters, and
@@ -319,7 +321,8 @@ to `서울`) does not match until the next keystroke.
 items too), and `missing`. Each match lists in `fields` the item's texts in which at least one of
 the words matched by the rule above, in this order: `title`, `note`, `author`, `fileName`,
 `source` (the source's title and address), `url` (a link's own address), `tag` (its tags' names),
-`imageText` (the text read from its picture) and `label` (what its picture shows). An item none
+`imageText` (the text read from its picture), `label` (what its picture shows) and `pageText`
+(the words on a PDF's pages, since 1.1.0). An item none
 of whose texts match has empty `fields`, and so has every item when the text has no words (white
 space or punctuation only).
 With `imageText` comes `imageTextSnippet`: the first place in the picture's text where a word
@@ -333,6 +336,9 @@ or end inside such a run loses that part of the run (never the matched word). Li
 spaces, and white space at either end is dropped. The Swift core asks a full-text table of its own
 built with the index's tokenizer, with the same words the search asks; the mock runs its one
 matcher over each text, so the two cores agree as the search does (`text-pairs.json`).
+With `pageText` comes `page`: the number of the page to open and a snippet of it, cut as above.
+It is the first page that holds every word of the text; when no page does, the first that holds
+any of them.
 
 **Page size: 2,000 rows by default, 5,000 at most.** Measured on the generated Swift types
 (release build, `APICoders.encoder()`, whole response envelope, median of 15, load average about
@@ -514,6 +520,24 @@ pending; refetch their records. `library.info` counts items still pending in
 yet), newest first and one at a time, after their thumbnails; its palette is the one ingest
 works out for the thumbnail.
 
+**The pages of a PDF** (since 1.1.0). A PDF is opened on this Mac, its pages are counted
+(`pageCount` on the item) and the words each page holds are read in the background.
+`items.pages` answers for one item: `state` (`ready`, `pending`, `locked` behind a password,
+`unreadable`, `none` for what is not a PDF), `count`, and `sizes`, in points as each page is looked
+at, cropped and turned, with an entry only where the size changes: pages of one size have one
+entry, and a page's size is the last entry's at or before it. One answer holds at most 1,000
+entries; `next` is the page to ask `from` for the rest. A PDF of more than 10,000 pages is taken
+as its first 10,000. `textPages` says how far the words are read, and `textDone` that no more will
+be.
+`items.pageText` takes up to 20 page numbers and answers each page's words (at most 20,000 code
+points, cut as `items.imageText` cuts), and lists apart pages with no words of their own (`none`:
+words in a scan or a picture are not read), not read yet (`pending`), past what is kept (`beyond`)
+and not there (`missing`). Of one PDF the words are kept from its first page on for as long as
+whole pages fit in 1,000,000 code points, and a search finds those. `media.ready` or
+`analysis.ready` names the item when its pages are counted, `analysis.ready` when all its words
+are read; refetch its record. The core never opens a PDF twice that ended it the first time: such
+a file is `unreadable`, and only the app itself, asking for its pages, has it tried once more.
+
 **Similar pictures.** `items.similar` takes an item and answers the items whose pictures look
 most like its picture, nearest first: `rows` (layout rows as `items.query` returns them, never the
 item itself, at most `limit`: default 50, up to 200) and `distances` (one per row, in the same
@@ -593,11 +617,13 @@ before (nothing is filled in afterwards: activity is removed after `ACTIVITY_KEE
 `touched` of the activity it names.
 
 **Reads.** A read by a client of kind `agent` or `cli` is recorded when the command returns a
-person's items: `items.query`, `items.get`, `items.media`, `items.imageText`, `items.matches`,
+person's items: `items.query`, `items.get`, `items.media`, `items.imageText`, `items.pages`,
+`items.pageText`, `items.matches`,
 `items.similar`, `boards.get`, `boards.picture` and `sync.changes` (not `library.info`,
 `collections.list`, `tags.list`, `boards.list` or `history.list`, which show names and counts). Such an activity has `read`: `calls`, how many
 commands were merged into it, and `items`, how many items they returned, added up call by call
-(`sync.changes`: the distinct items its changes name); it has no `touched`. Counts only: nothing
+(`sync.changes`: the distinct items its changes name; `items.pageText`: the pages whose words it
+returned); it has no `touched`. Counts only: nothing
 says which items were read, and the words of a search are not kept. A read joins the client's
 newest read of the same command, whatever its batch and whatever reads of other commands came
 after it, when that read is less than 60 seconds old and the client has changed nothing since
@@ -652,6 +678,8 @@ names, then "and 2 more"; never an item's title, address, note or file name.
 | `items.get` (a read) | Read 24 items (Read 1 item) |
 | `items.media` (a read) | Looked at 8 pictures (Looked at 1 picture) |
 | `items.imageText` (a read) | Read the text in 8 pictures (Read the text in 1 picture) |
+| `items.pages` (a read) | Looked up the pages of a PDF; from the second call: Looked up the pages of PDFs 3 times |
+| `items.pageText` (a read) | Read 5 pages of PDFs (Read 1 page of a PDF) |
 | `items.matches` (a read) | Checked what matched in 24 items (Checked what matched in 1 item) |
 | `boards.get` (a read) | Read a board; from the second call: Read boards 3 times |
 | `boards.picture` (a read) | Looked at a board; Looked at boards 3 times |

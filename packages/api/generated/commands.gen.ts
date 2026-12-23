@@ -22,6 +22,8 @@ export const commandNames = [
   "items.get",
   "items.media",
   "items.imageText",
+  "items.pages",
+  "items.pageText",
   "items.matches",
   "items.similar",
   "items.add",
@@ -134,9 +136,25 @@ export const commandTable = {
     mcp: true,
     layer: "core",
   },
+  "items.pages": {
+    name: "items.pages",
+    summary: "Say how many pages a saved PDF has, how large each is, and how far its words are read. The state says why a PDF has none to show: still to be opened, locked with a password, or unreadable.",
+    scope: "read",
+    mutates: false,
+    mcp: true,
+    layer: "core",
+  },
+  "items.pageText": {
+    name: "items.pageText",
+    summary: "Get the words of up to 20 pages of a saved PDF (at most 20,000 characters a page), as the PDF itself holds them; words in scans and pictures are not read. Lists apart pages without words, pages still to be read, pages past the 1,000,000 characters kept of one PDF, and pages it does not have.",
+    scope: "read",
+    mutates: false,
+    mcp: true,
+    layer: "core",
+  },
   "items.matches": {
     name: "items.matches",
-    summary: "Say, for up to 200 items, in which of their texts the words of a search match (title, note, author, file name, source, a link's own address, tag names, the text read in the picture, what the picture shows), with the place in the picture's text where a word matched. Lists apart ids that do not exist.",
+    summary: "Say, for up to 200 items, in which of their texts the words of a search match (title, note, author, file name, source, a link's own address, tag names, the text read in the picture, what the picture shows, the words on a PDF's pages), with the place in the picture's text where a word matched, and the page of a PDF to open. Lists apart ids that do not exist.",
     scope: "read",
     mutates: false,
     mcp: false,
@@ -626,6 +644,8 @@ export interface CommandMap {
   "items.get": { params: T.ItemsGetParams; result: T.ItemsGetResult };
   "items.media": { params: T.ItemsMediaParams; result: T.ItemsMediaResult };
   "items.imageText": { params: T.ItemsImageTextParams; result: T.ItemsImageTextResult };
+  "items.pages": { params: T.ItemsPagesParams; result: T.ItemsPagesResult };
+  "items.pageText": { params: T.ItemsPageTextParams; result: T.ItemsPageTextResult };
   "items.matches": { params: T.ItemsMatchesParams; result: T.ItemsMatchesResult };
   "items.similar": { params: T.ItemsSimilarParams; result: T.ItemsSimilarResult };
   "items.add": { params: T.ItemsAddParams; result: T.ItemsAddResult };

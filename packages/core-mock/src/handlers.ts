@@ -2,7 +2,7 @@
 
 import { commandsByName } from "@squurl/api";
 import type { CommandName, ParamsOf, ResultOf } from "@squurl/api/commands";
-import { SIMILAR_LIMIT_DEFAULT } from "@squurl/api/limits";
+import { PAGE_SIZES_MAX, SIMILAR_LIMIT_DEFAULT } from "@squurl/api/limits";
 import { isPage } from "@squurl/api/page-card";
 import { firstMatch, queryWords, snippet, textMatches } from "@squurl/api/text-search";
 import type {
@@ -118,6 +118,7 @@ function itemView(lib: MockLibrary, row: ItemRow): Item {
     ...rest
   } = row;
   const amount = textAmount(row);
+  const pages = lib.pages.of(row)?.sizes.length;
   return {
     ...rest,
     ...layoutSize(row),
@@ -129,6 +130,7 @@ function itemView(lib: MockLibrary, row: ItemRow): Item {
     ...(trashedAt !== undefined ? { trashedAt: iso(trashedAt) } : {}),
     ...(trashedBy !== undefined ? { trashedBy: { ...trashedBy } } : {}),
     ...lib.analysis.fields(row),
+    ...(pages ? { pageCount: pages } : {}),
     tags,
     collectionIds,
   };
@@ -240,7 +242,9 @@ function matches(
     const own = [row.title, row.note, row.sourceTitle, row.sourceUrl, row.url, row.author];
     const read = lib.analysis.searchText(row.id);
     const labels = lib.analysis.searchLabels(row.id);
-    if (!textMatches(text, [...own, row.fileName, ...tagNames, read, ...labels])) return false;
+    const pages = lib.pages.words(row);
+    const texts = [...own, row.fileName, ...tagNames, read, ...labels, ...pages];
+    if (!textMatches(text, texts)) return false;
   }
   return true;
 }
@@ -554,6 +558,7 @@ function insertItem(ctx: Context, tx: Tx, input: AddInput): ItemRow {
   });
   const bytes = input.kind === "data" ? base64Bytes(input.base64) : pictureBytes(input);
   ctx.lib.analysis.begin(row, bytes);
+  ctx.lib.pages.begin(row, bytes);
   return row;
 }
 
@@ -640,6 +645,15 @@ function itemsAdd(ctx: Context, p: ParamsOf<"items.add">): ResultOf<"items.add">
   }
   if (back.length) lib.mediaReady(back, ["original"]);
   return { outcomes, activityId };
+}
+
+/** The page to open for a search: the first with every word of it, else the first with any. */
+function pageToOpen(query: string[], words: string[]): ItemMatch["page"] {
+  const every = words.findIndex((text) => textMatches(query, [text]));
+  const at = every >= 0 ? every : words.findIndex((text) => firstMatch(query, text));
+  const text = words[at];
+  const first = firstMatch(query, text);
+  return text && first ? { page: at + 1, snippet: snippet(text, first) } : undefined;
 }
 
 // items.media ----------------------------------------------------------------------
@@ -1277,6 +1291,50 @@ export const handlers: Handlers = {
     return result;
   },
 
+  "items.pages": (ctx, p) => {
+    const kept = ctx.lib.pages.of(mustGet(ctx.lib.tables.item.get(p.id), "item", p.id));
+    const count = kept?.sizes.length ?? 0;
+    const from = p.from ?? 1;
+    const result: ResultOf<"items.pages"> = {
+      state: kept?.state ?? "none",
+      count,
+      sizes: [],
+      textPages: kept?.textDone ? kept.words.length : 0,
+      textDone: kept?.textDone ?? true,
+    };
+    for (let page = from; page <= count; page++) {
+      const size = kept?.sizes[page - 1];
+      const last = result.sizes.at(-1);
+      if (!size || (last?.width === size.width && last.height === size.height)) continue;
+      if (result.sizes.length === PAGE_SIZES_MAX) {
+        result.next = page;
+        break;
+      }
+      result.sizes.push({ page, ...size });
+    }
+    return result;
+  },
+
+  "items.pageText": (ctx, p) => {
+    const kept = ctx.lib.pages.of(mustGet(ctx.lib.tables.item.get(p.id), "item", p.id));
+    const result: ResultOf<"items.pageText"> = {
+      texts: [],
+      none: [],
+      pending: [],
+      beyond: [],
+      missing: [],
+    };
+    for (const page of p.pages) {
+      const words = kept?.words[page - 1];
+      if (!kept || page > kept.sizes.length) result.missing.push(page);
+      else if (!kept.textDone) result.pending.push(page);
+      else if (!words) result.beyond.push(page);
+      else if (!words.text) result.none.push(page);
+      else result.texts.push({ page, ...words });
+    }
+    return result;
+  },
+
   "items.matches": (ctx, p) => {
     const lib = ctx.lib;
     const query = queryWords(p.text) ?? [];
@@ -1299,6 +1357,7 @@ export const handlers: Handlers = {
         ["tag", tags.map((t) => (lib.tables.tag.get(t.tagId) as TagRow).name)],
         ["imageText", [read]],
         ["label", lib.analysis.searchLabels(row.id)],
+        ["pageText", lib.pages.words(row)],
       ];
       const match: ItemMatch = { id, fields: [] };
       for (const [field, own] of texts) {
@@ -1306,6 +1365,8 @@ export const handlers: Handlers = {
         match.fields.push(field);
         const at = field === "imageText" && read ? firstMatch(query, read) : undefined;
         if (read && at) match.imageTextSnippet = snippet(read, at);
+        const page = field === "pageText" ? pageToOpen(query, lib.pages.words(row)) : undefined;
+        if (page) match.page = page;
       }
       result.matches.push(match);
     }

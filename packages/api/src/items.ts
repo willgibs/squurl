@@ -1,7 +1,15 @@
 import { z } from "zod";
 import { ApiError } from "./envelope.ts";
 import { ClientStamp } from "./history.ts";
-import { IMAGE_TEXT_MAX, LINK_PICTURE_MAX_BASE64, SIMILAR_LIMIT_MAX } from "./limits.ts";
+import {
+  IMAGE_TEXT_MAX,
+  LINK_PICTURE_MAX_BASE64,
+  PAGE_SIZES_MAX,
+  PAGE_TEXT_MAX,
+  PAGE_TEXT_PAGES_MAX,
+  PDF_PAGES_MAX,
+  SIMILAR_LIMIT_MAX,
+} from "./limits.ts";
 
 export {
   COLOR_MATCH_DISTANCE,
@@ -127,6 +135,13 @@ export const Item = named(
      * Search reads them; they are not tags.
      */
     labels: z.array(z.string().min(1).max(64)).max(12).optional(),
+    /**
+     * How many pages a PDF has, at most 10,000 (contract 1.1.0). Absent on everything else, on a
+     * PDF not opened yet and on one that does not open; items.pages says which. A media.ready or
+     * analysis.ready event names the item when it is known. Derived like palette: not in the
+     * change feed, never changes rev.
+     */
+    pageCount: z.int().min(1).max(PDF_PAGES_MAX).optional(),
     capturedAt: Timestamp.optional(),
     addedAt: Timestamp,
     updatedAt: Timestamp,
@@ -630,6 +645,101 @@ export const ItemsImageTextResult = named(
   }),
 );
 
+// items.pages --------------------------------------------------------------
+
+export const ItemsPagesParams = named(
+  "ItemsPagesParams",
+  z.object({
+    id: ItemID,
+    /** The page the sizes begin at, from 1; default 1. For what one answer did not hold (next). */
+    from: z.int().min(1).max(PDF_PAGES_MAX).optional(),
+  }),
+);
+
+export const PagesState = named(
+  "PagesState",
+  z.enum(["ready", "pending", "locked", "unreadable", "none"]),
+  {
+    description:
+      "ready: the PDF opens and its pages are counted. pending: not opened yet; a media.ready or analysis.ready event names the item when it is. locked: it opens only with a password. unreadable: it is damaged, or Squurl ended unexpectedly while opening it and has set it aside: asked for by the app itself, one set aside is tried once more. none: the item is not a PDF.",
+  },
+);
+
+export const PageSize = named(
+  "PageSize",
+  z.object({
+    /** The first page of this size: it holds to the page before the next entry's, or the last. */
+    page: z.int().min(1).max(PDF_PAGES_MAX),
+    /** In points (72 to the inch), as the page is looked at: cropped, and turned if it is turned. */
+    width: z.number().min(0.01),
+    height: z.number().min(0.01),
+  }),
+);
+
+export const ItemsPagesResult = named(
+  "ItemsPagesResult",
+  z.object({
+    state: PagesState,
+    /** How many pages it has, at most 10,000; 0 unless the state is ready. */
+    count: z.int().nonnegative().max(PDF_PAGES_MAX),
+    /**
+     * The pages' sizes, an entry only where the size changes, so a PDF whose pages are all alike
+     * has one. The first is for the page asked for (from). Empty unless the state is ready.
+     */
+    sizes: z.array(PageSize).max(PAGE_SIZES_MAX),
+    /** Present when sizes stops short of the last page: the page to ask from for the rest. */
+    next: z.int().min(1).max(PDF_PAGES_MAX).optional(),
+    /** The words of pages 1 to this one are kept, for search and items.pageText. */
+    textPages: z.int().nonnegative().max(PDF_PAGES_MAX),
+    /**
+     * The words are all read that will be. With textPages below count the PDF held more than is
+     * kept: at most 1,000,000 characters of one PDF.
+     */
+    textDone: z.boolean(),
+  }),
+);
+
+// items.pageText -----------------------------------------------------------
+
+export const ItemsPageTextParams = named(
+  "ItemsPageTextParams",
+  z.object({
+    id: ItemID,
+    /** The pages' numbers, from 1. */
+    pages: z.array(z.int().min(1).max(PDF_PAGES_MAX)).min(1).max(PAGE_TEXT_PAGES_MAX),
+  }),
+);
+
+export const PageText = named(
+  "PageText",
+  z.object({
+    page: z.int().min(1).max(PDF_PAGES_MAX),
+    /**
+     * The words the page itself holds, lines joined by "\n"; words in a picture on it are not
+     * among them. At most 20,000 code points: longer text is cut at the end of the last whole
+     * line that fits (or at 20,000 when its first line is longer), and truncated is true.
+     */
+    text: z.string().min(1).max(PAGE_TEXT_MAX),
+    truncated: z.boolean(),
+  }),
+);
+
+export const ItemsPageTextResult = named(
+  "ItemsPageTextResult",
+  z.object({
+    /** The pages that hold words, in the order asked for. */
+    texts: z.array(PageText).max(PAGE_TEXT_PAGES_MAX),
+    /** Pages with no words of their own: a scan, a picture, an empty page. */
+    none: z.array(z.int().min(1).max(PDF_PAGES_MAX)),
+    /** Not read yet; an analysis.ready event names the item when all its pages are. */
+    pending: z.array(z.int().min(1).max(PDF_PAGES_MAX)),
+    /** Past what is kept of a very long PDF: their words are not read. */
+    beyond: z.array(z.int().min(1).max(PDF_PAGES_MAX)),
+    /** Pages the item does not have; all of them when it is not a PDF or does not open. */
+    missing: z.array(z.int().min(1).max(PDF_PAGES_MAX)),
+  }),
+);
+
 // items.matches ------------------------------------------------------------
 
 export const ItemsMatchesParams = named(
@@ -643,11 +753,32 @@ export const ItemsMatchesParams = named(
 
 export const MatchField = named(
   "MatchField",
-  z.enum(["title", "note", "author", "fileName", "source", "url", "tag", "imageText", "label"]),
+  z.enum([
+    "title",
+    "note",
+    "author",
+    "fileName",
+    "source",
+    "url",
+    "tag",
+    "imageText",
+    "label",
+    "pageText",
+  ]),
   {
     description:
-      "One of an item's texts: source is the source's title and address, url a link's own address, tag the names of its tags, imageText the text read from its picture, label what its picture shows.",
+      "One of an item's texts: source is the source's title and address, url a link's own address, tag the names of its tags, imageText the text read from its picture, label what its picture shows, pageText the words on a PDF's pages (contract 1.1.0).",
   },
+);
+
+export const PageMatch = named(
+  "PageMatch",
+  z.object({
+    /** The page's number, from 1. */
+    page: z.int().min(1).max(PDF_PAGES_MAX),
+    /** The first place on the page where a word matched, cut as imageTextSnippet is. */
+    snippet: z.string().min(1).max(120),
+  }),
 );
 
 export const ItemMatch = named(
@@ -659,7 +790,7 @@ export const ItemMatch = named(
      * in the order of MatchField. Empty when none matched, and for every item when the text has
      * no words.
      */
-    fields: z.array(MatchField).max(9),
+    fields: z.array(MatchField).max(10),
     /**
      * Only when fields holds imageText: the first place in the picture's text where a word
      * matched, as the matched word or phrase with up to 40 characters before and after it, cut at word
@@ -667,6 +798,11 @@ export const ItemMatch = named(
      * matched").
      */
     imageTextSnippet: z.string().min(1).max(120).optional(),
+    /**
+     * Only when fields holds pageText: the page to open, and its words (contract 1.1.0). It is
+     * the first page that holds every word of the text, or the first that holds any.
+     */
+    page: PageMatch.optional(),
   }),
 );
 

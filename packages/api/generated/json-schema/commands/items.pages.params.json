@@ -1,0 +1,27 @@
+{
+  "$defs": {
+    "ItemID": {
+      "description": "A saved item: \"itm_\" and a 26-character ULID.",
+      "pattern": "^itm_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "itm"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Say how many pages a saved PDF has, how large each is, and how far its words are read. The state says why a PDF has none to show: still to be opened, locked with a password, or unreadable.",
+  "properties": {
+    "from": {
+      "maximum": 10000,
+      "minimum": 1,
+      "type": "integer"
+    },
+    "id": {
+      "$ref": "#/$defs/ItemID"
+    }
+  },
+  "required": [
+    "id"
+  ],
+  "title": "items.pages",
+  "type": "object"
+}

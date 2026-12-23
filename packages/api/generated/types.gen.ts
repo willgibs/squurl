@@ -821,7 +821,7 @@ export type Cursor = string;
 export type ErrorCode = "INVALID" | "UNKNOWN_COMMAND" | "NOT_FOUND" | "CONFLICT" | "SCOPE_DENIED" | "CURSOR_EXPIRED" | "LIBRARY_LOCKED" | "APP_NOT_RUNNING" | "INTERNAL" | "ACCESS_DENIED" | "FETCH_FAILED" | "RATE_LIMITED";
 export const ErrorCodeValues = ["INVALID", "UNKNOWN_COMMAND", "NOT_FOUND", "CONFLICT", "SCOPE_DENIED", "CURSOR_EXPIRED", "LIBRARY_LOCKED", "APP_NOT_RUNNING", "INTERNAL", "ACCESS_DENIED", "FETCH_FAILED", "RATE_LIMITED"] as const;
 
-/** changes: the change feed moved. job.progress: background work advanced. agent.activity: an agent or a command-line tool ran a command. board.changed: a board or something on it changed (the interface only, never agents: it carries what is on the board); when truncated call boards.get; else apply it when previousRev is the rev you hold, ignore it when rev is not above it, and otherwise call boards.get. media.ready: derived media for items became available. analysis.ready: items' palette, picture text and labels were read. client.presence: a client other than the app connected or disconnected (the interface only). client.pairingRequested and client.pairingResolved: a pairing request arrived or left pending (the interface only, never agents). inbox.arrived: a watched folder or the iPhone's folder finished a batch of arrivals (the interface only, never agents; no replay: what arrived while the window was closed is read from inbox.folders' added). Events are hints: a client must stay correct if it misses one. */
+/** changes: the change feed moved. job.progress: background work advanced. agent.activity: an agent or a command-line tool ran a command. board.changed: a board or something on it changed (the interface only, never agents: it carries what is on the board); when truncated call boards.get; else apply it when previousRev is the rev you hold, ignore it when rev is not above it, and otherwise call boards.get. media.ready: derived media for items became available. analysis.ready: items' palette, picture text and labels were read, or a PDF's pages counted or their words read. client.presence: a client other than the app connected or disconnected (the interface only). client.pairingRequested and client.pairingResolved: a pairing request arrived or left pending (the interface only, never agents). inbox.arrived: a watched folder or the iPhone's folder finished a batch of arrivals (the interface only, never agents; no replay: what arrived while the window was closed is read from inbox.folders' added). Events are hints: a client must stay correct if it misses one. */
 export type Event = ChangesEvent | JobProgressEvent | AgentActivityEvent | BoardChangedEvent | MediaReadyEvent | AnalysisReadyEvent | ClientPresenceEvent | ClientPairingRequestedEvent | ClientPairingResolvedEvent | InboxArrivedEvent;
 
 /** Why no browser can be turned on or off: transient_place, the app runs from a place that will vanish. */
@@ -991,6 +991,7 @@ export interface Item {
   analysis?: AnalysisState | undefined;
   imageTextLength?: number | undefined;
   labels?: string[] | undefined;
+  pageCount?: number | undefined;
   capturedAt?: Timestamp | undefined;
   addedAt: Timestamp;
   updatedAt: Timestamp;
@@ -1031,6 +1032,7 @@ export interface ItemMatch {
   id: ItemID;
   fields: MatchField[];
   imageTextSnippet?: string | undefined;
+  page?: PageMatch | undefined;
 }
 
 /** library: not hidden and not trashed. unsorted: library items in no collection. hidden, trash: only those. all: everything not trashed. */
@@ -1112,6 +1114,33 @@ export interface ItemsMediaResult {
   media: MediaFile[];
   missing: ItemID[];
   pending: ItemID[];
+}
+
+export interface ItemsPageTextParams {
+  id: ItemID;
+  pages: number[];
+}
+
+export interface ItemsPageTextResult {
+  texts: PageText[];
+  none: number[];
+  pending: number[];
+  beyond: number[];
+  missing: number[];
+}
+
+export interface ItemsPagesParams {
+  id: ItemID;
+  from?: number | undefined;
+}
+
+export interface ItemsPagesResult {
+  state: PagesState;
+  count: number;
+  sizes: PageSize[];
+  next?: number | undefined;
+  textPages: number;
+  textDone: boolean;
 }
 
 export interface ItemsQueryParams {
@@ -1235,9 +1264,9 @@ export interface LinkPictureInput {
   base64: string;
 }
 
-/** One of an item's texts: source is the source's title and address, url a link's own address, tag the names of its tags, imageText the text read from its picture, label what its picture shows. */
-export type MatchField = "title" | "note" | "author" | "fileName" | "source" | "url" | "tag" | "imageText" | "label";
-export const MatchFieldValues = ["title", "note", "author", "fileName", "source", "url", "tag", "imageText", "label"] as const;
+/** One of an item's texts: source is the source's title and address, url a link's own address, tag the names of its tags, imageText the text read from its picture, label what its picture shows, pageText the words on a PDF's pages (contract 1.1.0). */
+export type MatchField = "title" | "note" | "author" | "fileName" | "source" | "url" | "tag" | "imageText" | "label" | "pageText";
+export const MatchFieldValues = ["title", "note", "author", "fileName", "source", "url", "tag", "imageText", "label", "pageText"] as const;
 
 export interface MediaFile {
   id: ItemID;
@@ -1263,6 +1292,27 @@ export const MediaVariantValues = ["thumbnail", "large", "original"] as const;
 
 /** A thing on a board: "nod_" and a 26-character ULID. */
 export type NodeID = string & z.$brand<"NodeID">;
+
+export interface PageMatch {
+  page: number;
+  snippet: string;
+}
+
+export interface PageSize {
+  page: number;
+  width: number;
+  height: number;
+}
+
+export interface PageText {
+  page: number;
+  text: string;
+  truncated: boolean;
+}
+
+/** ready: the PDF opens and its pages are counted. pending: not opened yet; a media.ready or analysis.ready event names the item when it is. locked: it opens only with a password. unreadable: it is damaged, or Squurl ended unexpectedly while opening it and has set it aside: asked for by the app itself, one set aside is tried once more. none: the item is not a PDF. */
+export type PagesState = "ready" | "pending" | "locked" | "unreadable" | "none";
+export const PagesStateValues = ["ready", "pending", "locked", "unreadable", "none"] as const;
 
 /** How a pairing request left pending. approved and denied: the app answered it. expired: nobody answered in time. cancelled: the asking program disconnected first. */
 export type PairingOutcome = "approved" | "denied" | "expired" | "cancelled";

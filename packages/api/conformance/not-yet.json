@@ -1,4 +1,4 @@
 {
   "mock": [],
-  "swift": []
+  "swift": ["items.pages", "items.pageText"]
 }

@@ -1,0 +1,33 @@
+{
+  "$defs": {
+    "ItemID": {
+      "description": "A saved item: \"itm_\" and a 26-character ULID.",
+      "pattern": "^itm_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "itm"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Get the words of up to 20 pages of a saved PDF (at most 20,000 characters a page), as the PDF itself holds them; words in scans and pictures are not read. Lists apart pages without words, pages still to be read, pages past the 1,000,000 characters kept of one PDF, and pages it does not have.",
+  "properties": {
+    "id": {
+      "$ref": "#/$defs/ItemID"
+    },
+    "pages": {
+      "items": {
+        "maximum": 10000,
+        "minimum": 1,
+        "type": "integer"
+      },
+      "maxItems": 20,
+      "minItems": 1,
+      "type": "array"
+    }
+  },
+  "required": [
+    "id",
+    "pages"
+  ],
+  "title": "items.pageText",
+  "type": "object"
+}

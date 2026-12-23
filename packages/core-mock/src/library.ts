@@ -30,6 +30,7 @@ import { type BoardChange, boardChanges, boardEvent, deleteBoardRows } from "./b
 import { type GivenLibrary, seedGiven, seedLibrary } from "./fixtures.ts";
 import { type Handlers, handlers } from "./handlers.ts";
 import { rng, UlidFactory } from "./ids.ts";
+import { MockPages } from "./pdf.ts";
 import { sentence, touchedBy } from "./sentences.ts";
 import {
   BOARDS_NOT_ALLOWED,
@@ -145,6 +146,8 @@ const READS: Partial<Record<string, (result: never) => number>> = {
   "items.get": (r: ResultOf<"items.get">) => r.items.length,
   "items.media": (r: ResultOf<"items.media">) => r.media.length,
   "items.imageText": (r: ResultOf<"items.imageText">) => r.texts.length,
+  "items.pages": () => 1,
+  "items.pageText": (r: ResultOf<"items.pageText">) => r.texts.length,
   "items.matches": (r: ResultOf<"items.matches">) => r.matches.length,
   "items.similar": (r: ResultOf<"items.similar">) => r.rows.length,
   "boards.get": (r: ResultOf<"boards.get">) => r.items.length,
@@ -202,6 +205,8 @@ export class MockLibrary {
   readonly tables = new Tables();
   /** The stand-in for picture analysis; derived data, outside the tables and the feed. */
   readonly analysis: MockAnalysis;
+  /** The pages of saved PDFs and their words. */
+  readonly pages: MockPages;
   /** The app-level service: client registry, pairing and the Inbox. */
   readonly service: MockService;
   /** How much each agent may still change on boards. */
@@ -250,14 +255,16 @@ export class MockLibrary {
       : undefined;
     if (!given)
       seedLibrary(this.tables, this.ids, { seed, items: options.items ?? 200, now: this.clock });
-    this.analysis = new MockAnalysis(this.tables, options.analysis === "manual", (itemIds) =>
+    const read = (itemIds: ItemID[]) =>
       this.emit({
         event: "analysis.ready",
         at: this.iso(this.now()),
         itemIds: itemIds.slice(0, 1000),
         truncated: itemIds.length > 1000,
-      }),
-    );
+      });
+    const manual = options.analysis === "manual";
+    this.analysis = new MockAnalysis(this.tables, manual, read);
+    this.pages = new MockPages(manual, read);
     this.analysis.seed(given);
     // Opening the library runs the thirty-day rules.
     this.expire();
@@ -320,7 +327,7 @@ export class MockLibrary {
 
   /** Finishes every pending picture analysis now (and emits analysis.ready); returns the ids. */
   finishAnalysis(): ItemID[] {
-    return this.analysis.finish();
+    return [...this.analysis.finish(), ...this.pages.finish()];
   }
 
   /** Sends media.ready for these items (the first 1000 named), as the real core's announcer does. */
