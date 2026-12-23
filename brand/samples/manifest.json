@@ -1,716 +1,1593 @@
 {
   "tools": [
-    "three.js (MIT) for the 3D and packaging renders; numpy, OpenCV, SciPy and matplotlib for the gradient, dither, line-art and material pictures; Playwright and Chrome to draw the HTML pictures; Tesseract (Apache-2.0) to read the words in the interface, type and brand pictures into `text`.",
-    "Fonts the generators draw into the Type, Interface and Brand pictures, all SIL Open Font License 1.1 via fontsource: Hanken Grotesk, Geist, Geist Mono, Bricolage Grotesque, Manrope, Sora, Big Shoulders Display, Archivo, Fraunces, Unbounded, Doto, JetBrains Mono, Instrument Serif, Instrument Sans, DM Serif Display, DM Mono, Space Mono, Space Grotesk, Syne, Inter, Anton.",
-    "Blender 5.3 (GPL; used as a tool through its Python module, nothing from it is in the images) for the path-traced pictures. No external models, textures or HDRIs: every mesh, material and light is built in the scripts."
+    "Blender 5.3 (GPL; used as a tool through its Python module, nothing from it is in the images) for the path-traced pictures. No external models, textures or HDRIs: every mesh, material and light is built in the scripts. numpy, OpenCV and SciPy for the generative and dithered ones; Playwright and Chrome to draw the HTML and SVG pictures.",
+    "Fonts drawn into the pictures, all SIL Open Font License 1.1 via fontsource: Hanken Grotesk, Geist, Geist Mono, Fraunces, Instrument Serif, Instrument Sans, Inter, JetBrains Mono, Anton, Archivo."
   ],
   "pictures": [
-    {
-      "id": "brand-10",
-      "title": "Aranca, soda identity",
-      "category": "Brand",
-      "tags": ["brand", "identity", "packaging", "orange", "bento"],
-      "width": 2400,
-      "height": 1800,
-      "made": "Generated for Squurl samples by source/flat.py (HTML and SVG drawn in headless Chrome, using this library's own renders as imagery). Original work, no third-party content.",
-      "palette": [
-        { "color": 16048844, "share": 334 },
-        { "color": 15945004, "share": 156 },
-        { "color": 9314868, "share": 132 },
-        { "color": 2103830, "share": 131 },
-        { "color": 15373964, "share": 125 },
-        { "color": 14442562, "share": 122 }
-      ],
-      "text": "Cold since 1961\nBlood orange, bitter lemon, fig\nrana aranca ranca\narramca\nBLOOD ORANGE SODA\n330 ML\nORANGE SODA\n330 ML\nBLOOD ORANGE\nSODA\n330ML\nPeel\nslowly.\nPeel\n#FFB52E\nDrink\nfast.\nPith\n#FF8FA8\nFoam\n#FFF3DF",
-      "labels": [],
-      "apart": []
-    },
     {
       "id": "brand-11",
       "title": "Winterhall, hotel identity",
       "category": "Brand",
-      "tags": ["brand", "identity", "hotel", "burgundy", "bento"],
+      "tags": ["brand", "identity", "burgundy", "bento"],
       "width": 2400,
       "height": 1800,
       "made": "Generated for Squurl samples by source/flat.py (HTML and SVG drawn in headless Chrome, using this library's own renders as imagery). Original work, no third-party content.",
       "palette": [
-        { "color": 12828856, "share": 349 },
+        { "color": 13617855, "share": 312 },
         { "color": 4263452, "share": 236 },
-        { "color": 2837821, "share": 154 },
-        { "color": 9474692, "share": 116 },
-        { "color": 7753806, "share": 76 },
-        { "color": 9348022, "share": 69 }
+        { "color": 11118495, "share": 168 },
+        { "color": 2574906, "share": 139 },
+        { "color": 7819342, "share": 76 },
+        { "color": 9348278, "share": 69 }
       ],
       "text": "Winterhall\nWinterhall\nW\nFires lit\nWinterhall\nCellar\nfrom four.\nSupper\nFir\nuntil late.\nFrost\n214\nRoom\nCandle",
       "labels": [],
-      "apart": [0.44]
+      "apart": []
+    },
+    {
+      "id": "brand-12",
+      "title": "Twelve marks",
+      "category": "Brand",
+      "tags": ["brand", "logo", "geometric", "violet"],
+      "width": 2400,
+      "height": 2400,
+      "made": "Generated for Squurl samples by source/flat2.py (HTML and SVG drawn in headless Chrome). Original work, no third-party content.",
+      "palette": [
+        { "color": 12758780, "share": 575 },
+        { "color": 13944574, "share": 309 },
+        { "color": 10127057, "share": 39 },
+        { "color": 7757743, "share": 29 },
+        { "color": 5586066, "share": 26 },
+        { "color": 3085165, "share": 22 }
+      ],
+      "text": "Petal\nQuarter\nOrgan\nEclipse\nLoom\nHinge\nAlpine\nBeacon\nClover\nTide\nRelay\nPulse",
+      "labels": [],
+      "apart": [0.462]
+    },
+    {
+      "id": "brand-13",
+      "title": "Morrow Tea, shelf banner",
+      "category": "Brand",
+      "tags": ["brand", "banner", "tea", "yellow"],
+      "width": 2400,
+      "height": 800,
+      "made": "Generated for Squurl samples by source/flat2.py (HTML and SVG drawn in headless Chrome, using this library's own renders as imagery). Original work, no third-party content.",
+      "palette": [
+        { "color": 15911492, "share": 344 },
+        { "color": 11450027, "share": 336 },
+        { "color": 12034883, "share": 172 },
+        { "color": 8025656, "share": 84 },
+        { "color": 6515846, "share": 39 },
+        { "color": 7944515, "share": 25 }
+      ],
+      "text": "Morrow\nFirst\nTea\nHarbour\nLight\nGrey\nGreen tea with lemon baim\nBlack tea with bergamo\nOrchard\n100 g\nRose\nWhite tea with quinc\nThree blends, one good tin",
+      "labels": [],
+      "apart": [0.492, 0.603]
+    },
+    {
+      "id": "brand-15",
+      "title": "Fan deck, thirty cards",
+      "category": "Brand",
+      "tags": ["brand", "color", "collection", "print"],
+      "width": 1800,
+      "height": 1350,
+      "made": "Generated for Squurl samples by source/b3d/s_i.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "palette": [
+        { "color": 15591388, "share": 725 },
+        { "color": 15115168, "share": 62 },
+        { "color": 11182486, "share": 59 },
+        { "color": 13546716, "share": 57 },
+        { "color": 13545587, "share": 51 },
+        { "color": 9159895, "share": 46 }
+      ],
+      "text": "Tide 1\nSky 1\nHarbor\nLagoon\nCobalt 1\nInk 1\nJade 1\nIris 1\nPine 1\nViolet 1\nLeaf 1\nTide 2\nSky 2\nHarba\nPlum 1\nTeal 2\nCobal\nFern 1\nLagoo\nInk 2\nJade\nIris 2\nOrchid\nMoss 1\nPine 2\nViolet\nLeaf 2\nPlum:\nMauve\nLime 1\nFern 2\nTide\nSky\nHart\nCob:\nLage\nInk 3\nOrchic\nFuchsia\nButter 1\nMoss\nping\nViole\nPLUM\nMauvr\nHoney 1\nLime ?\nLeaf\nOrcy\nFuchs\nPeony 1\nFern\nTe:\nInk\nButter\nIris\nRose 1\nSaffron\nMOS\nPeony\nHoney\nRose:\nBlush 1\nRust 1\nSaffro\nBlush\nRust 2\nHone\nBrick 1\nEmber 1\nSafti\nsnid\nBrick 2\nCoral 1\nEmber\nBrick 3\nCoral:\nЕть\nBrick 4\nClay 1\nAC\nBrick 6\nBrick 5\nClay 2\nCora\nEn\nBrick 7\nClay\nCo",
+      "labels": [],
+      "apart": [0.61, 0.571, 0.731]
+    },
+    {
+      "id": "brand-17",
+      "title": "Bumbee, same-day bikes",
+      "category": "Brand",
+      "tags": ["brand", "identity", "yellow", "bento"],
+      "width": 2400,
+      "height": 1800,
+      "made": "Generated for Squurl samples by source/flat4.py (HTML and SVG drawn in headless Chrome). Original work, no third-party content.",
+      "palette": [
+        { "color": 15591890, "share": 220 },
+        { "color": 2039316, "share": 216 },
+        { "color": 16568349, "share": 204 },
+        { "color": 2068621, "share": 169 },
+        { "color": 10792601, "share": 98 },
+        { "color": 13874218, "share": 93 }
+      ],
+      "text": "Same-day parcels,\nby bike\nbumbee\nBusy,\nso you\nbumbee\nneedn't\nFrom\nTo\nLow Tide Coffee\n#FFD21F\nPollen\n#191710\nStripe\n#OF8F8C\nCanal\n#FFF8DF\nWax\nAda Finch\nbe\n9 Mill Row\n2 Quay Steps\nB-27\nOrder by two, there by six\nAa",
+      "labels": [],
+      "apart": [0.431, 0.441, 0.48, 0.667]
+    },
+    {
+      "id": "brand-18",
+      "title": "Plumb, identity in graphite",
+      "category": "Brand",
+      "tags": ["brand", "identity", "logo", "monochrome"],
+      "width": 2400,
+      "height": 1800,
+      "made": "Generated for Squurl samples by source/flat5.py (HTML and SVG drawn in headless Chrome). Original work, no third-party content.",
+      "palette": [
+        { "color": 1119001, "share": 581 },
+        { "color": 14804461, "share": 209 },
+        { "color": 10007542, "share": 69 },
+        { "color": 3488326, "share": 54 },
+        { "color": 6975096, "share": 50 },
+        { "color": 10462124, "share": 37 }
+      ],
+      "text": "4\nX\nFinds the slow part\nand points at it\n12 *\n24 x\nplumb\n1.24s\nIda Moreau\nSystems\nOne color, kept for the thing to fix\nplumb\nHang it.\np50\n184 ms\nRead it.\np99 1.24 s\nFix it.\nShaft\nLead\nChalk\nSignal\n#0a0c11\n#232a37\n#c9d2e0\n#9db8ff",
+      "labels": ["chart", "diagram"],
+      "apart": [0.444, 0.418, 0.501, 0.616, 0.324]
+    },
+    {
+      "id": "brand-19",
+      "title": "Harrow Weir, stationery in clay",
+      "category": "Brand",
+      "tags": ["brand", "stationery", "identity", "neutral"],
+      "width": 1800,
+      "height": 1350,
+      "made": "Generated for Squurl samples by source/b3d/s_l.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "palette": [
+        { "color": 12232084, "share": 304 },
+        { "color": 14407117, "share": 298 },
+        { "color": 4604989, "share": 160 },
+        { "color": 9340272, "share": 110 },
+        { "color": 7366237, "share": 70 },
+        { "color": 2500648, "share": 58 }
+      ],
+      "text": "Harrow Weir\nLandscape architects\nHarrow Weir\n4 Sluice Lane\n4 Sluice Lane\nInes Calder\nThe Long House\nLow Meadow\nDear Ms Calder,\nThank you for walking the site with us on Thursday. The\nlower field floods because the old weir was moved forty\n2026\nyears ago and nobody told the river. We would like to put\nit back.\nThe first drawing enclosed keeps every tree above the\nwall. The second loses two alders and gains a path that\nstays dry all winter. We prefer the second, and we think\nyou will too once you have stood where the bench goes.\nPlanting would start in November, when the ground is soft\nand the prices are kinder.\nWith thanks,\nOdile Marsh\nPartner\nOdile Marsh\nField\nGardens, weirs, walls\n4 Sluice Lane\nHarrow Weir\nnotes\nHarrow Weir\n4 Stuice Lane\nOdile Marsh\nPartner",
+      "labels": [],
+      "apart": [0.409, 0.491, 0.586, 0.495, 0.516, 0.456]
+    },
+    {
+      "id": "comp-21",
+      "title": "Widgets, first light",
+      "category": "Components",
+      "tags": ["components", "ui kit", "violet", "light"],
+      "width": 2400,
+      "height": 1800,
+      "made": "Generated for Squurl samples by source/flat2.py (HTML and SVG drawn in headless Chrome, using this library's own renders as imagery). Original work, no third-party content.",
+      "palette": [
+        { "color": 15723247, "share": 403 },
+        { "color": 10988989, "share": 283 },
+        { "color": 8879034, "share": 101 },
+        { "color": 5780676, "share": 87 },
+        { "color": 4344934, "share": 66 },
+        { "color": 15715662, "share": 60 }
+      ],
+      "text": "Pool\nSteps\n26°\nWarm enough\nsince Sunday\n8,204\nTuesday\nClear until evening\n24° at two\n18\n10\n12\n14\n16\n20\n22\n19°\n22°\n24°\n23°\n17°\n15°\nPrint proofs\n10:00, studio\nLunch with Ada\n12:30, the harbor\nType review\n15:00\nNext bus\nNight Garden\nHollow Pines\n4 min",
+      "labels": [],
+      "apart": [0.416, 0.357, 0.54, 0.512, 0.38, 0.393, 0.392]
+    },
+    {
+      "id": "comp-22",
+      "title": "Twelve small charts",
+      "category": "Components",
+      "tags": ["components", "data", "dashboard", "light"],
+      "width": 2400,
+      "height": 1560,
+      "made": "Generated for Squurl samples by source/flat3.py (HTML and SVG drawn in headless Chrome). Original work, no third-party content.",
+      "palette": [
+        { "color": 15856625, "share": 858 },
+        { "color": 7651238, "share": 48 },
+        { "color": 16173015, "share": 34 },
+        { "color": 12372216, "share": 32 },
+        { "color": 6187622, "share": 14 },
+        { "color": 15913597, "share": 14 }
+      ],
+      "text": "Orders\n1,284\nVisitors\n38.2k\nBudget\n72% used\nFocus hours\n26 this week\nPrice against size\n44 homes\nCoffee, two roasts\nAda and Rosa\nEnergy mix\n61% renewable\nRank, before and after\nUp three\n46\n47\n40(\n41\n34\n31\n25\n18\nRoom score\nGood\nNights by city\n312\nExchange\n1.0842\nWhere it goes\nThree paths\nParis\nLisbon\nOslo\n77\nQuito\nKyoto",
+      "labels": ["chart", "diagram"],
+      "apart": [0.5, 0.376, 0.572, 0.627, 0.394, 0.402, 0.557, 0.304]
+    },
+    {
+      "id": "comp-23",
+      "title": "Sixty-three line icons",
+      "category": "Components",
+      "tags": ["components", "ui kit", "green", "light"],
+      "width": 2400,
+      "height": 1800,
+      "made": "Generated for Squurl samples by source/flat4.py (HTML and SVG drawn in headless Chrome). Original work, no third-party content.",
+      "palette": [
+        { "color": 15923185, "share": 653 },
+        { "color": 13229765, "share": 278 },
+        { "color": 4956056, "share": 28 },
+        { "color": 13362819, "share": 22 },
+        { "color": 15517756, "share": 19 }
+      ],
+      "text": "JJb\n*\nw\n人\n（C\n口\n80\nd\nV",
+      "labels": [],
+      "apart": [0.578, 0.359, 0.613, 0.596, 0.51, 0.505, 0.498, 0.424, 0.457]
+    },
+    {
+      "id": "comp-24",
+      "title": "Quiet controls, dark",
+      "category": "Components",
+      "tags": ["components", "design system", "dark", "monochrome"],
+      "width": 2400,
+      "height": 1800,
+      "made": "Generated for Squurl samples by source/flat5.py (HTML and SVG drawn in headless Chrome). Original work, no third-party content.",
+      "palette": [
+        { "color": 1315606, "share": 904 },
+        { "color": 3092274, "share": 51 },
+        { "color": 5328978, "share": 32 },
+        { "color": 9672091, "share": 13 }
+      ],
+      "text": "Quiet\nQ\nseal\nesc\ncontrols\nQ\nSearch everything\n* Seasonal, saved\n2\n68\n白\nSearch by date\nD\nSearch by place\nContinue\nPreview\nCancel\nGain\n+6.2 dB\nReduce motion\nFollow system\nSlate 7\noklch(0.63 0.08 262)\nOn black\n6.0 to 1\nNight light\nRoom tone, north wall\nOn white\n3.5 to 1\nField recording\n0:42\n/ 1:36\nName this board\nFebruary\n2027\nQ\nW\nE\nWinter references\nM\nW\nF\nS\n17/40\nA\nS\nD\nF\nG\n1\n2\n3\n4\n5\n6\n7\nZ\nX\nC\nV\nB\nGrid\nList\nCanvas\nTimeline\nHold to peek\n8\n9\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\nExposure\n+0.70\nUploading 14 files\n64%\n22\n23\n24\n25\n26\n27\n28\nContrast\n24\nBoard shared\nUndo\nFive days\nWed 10 to Sun 14",
+      "labels": ["screenshot"],
+      "apart": [0.479, 0.411, 0.62, 0.653, 0.454, 0.356, 0.48, 0.337, 0.349, 0.515]
+    },
+    {
+      "id": "comp-25",
+      "title": "Button, every state",
+      "category": "Components",
+      "tags": ["components", "design system", "ui kit", "engineering"],
+      "width": 2400,
+      "height": 1800,
+      "made": "Generated for Squurl samples by source/flat7.py (HTML and SVG drawn in headless Chrome). Original work, no third-party content.",
+      "palette": [
+        { "color": 15395044, "share": 825 },
+        { "color": 13419457, "share": 59 },
+        { "color": 1711135, "share": 41 },
+        { "color": 6513767, "share": 40 },
+        { "color": 9539984, "share": 20 },
+        { "color": 2371157, "share": 15 }
+      ],
+      "text": "Button, every state\nOne height, four kinds, six states. If you need a seventh, it is probably a link.\nContrast, label on fill\n156\nI 10\nPrimary\n17.8 to 1\nAa\nSecondary\n17.8 to 1\n40\n+\nNew collection\nAa\nQuiet, hover\n13.0 to 1\nAa\nDanger\n6.5 to 1\n1\nAa\nFocus ring on page\n5.2 to 1\n16\n18\n8\nlabel\n16\nRest\nHover\nPressed\nFocus\nDisabled\nBusy\nPress, in milliseconds\nPrimary\nPublish\nPublish\nPublish\nPublish\nPublish\nSecondary\nPreview\nPreview\nPreview\nPreview\nPreview\n100\n200\n300\n400\nQuiet\nCancel\nCancel\nCancel\nCancel\nCancel\nDown in 60, held, back in 160. It shrinks to 97% and nothing\nbeside it moves.\nDanger\nDelete\nDelete\nDelete\nDelete\nDelete\nSmallest target\n44 by 44",
+      "labels": ["chart", "diagram", "screenshot"],
+      "apart": [0.519, 0.478, 0.544, 0.631, 0.446, 0.345, 0.487, 0.399, 0.366, 0.501, 0.302]
     },
     {
       "id": "dith-08",
       "title": "Dahlia, one-bit",
       "category": "Dither",
-      "tags": ["dither", "flower", "one-bit", "violet", "print"],
+      "tags": ["dither", "flower", "violet", "print"],
       "width": 2000,
       "height": 2400,
       "made": "Generated for Squurl samples by source/dahlia_dither.py (Floyd-Steinberg dither of flora-01). Original work, no third-party content.",
       "palette": [
-        { "color": 3873914, "share": 660 },
-        { "color": 10785198, "share": 88 },
-        { "color": 9139874, "share": 73 },
-        { "color": 12298937, "share": 67 },
-        { "color": 13812932, "share": 58 },
-        { "color": 7494293, "share": 54 }
+        { "color": 3873914, "share": 666 },
+        { "color": 10719149, "share": 80 },
+        { "color": 9271202, "share": 67 },
+        { "color": 12035767, "share": 67 },
+        { "color": 13549763, "share": 63 },
+        { "color": 7691415, "share": 57 }
       ],
       "labels": [],
-      "apart": [0.679, 0.574]
+      "apart": [0.57, 0.496, 0.715, 0.41, 0.681, 0.623, 0.551, 0.503, 0.69, 0.57, 0.623, 0.692]
+    },
+    {
+      "id": "dith-09",
+      "title": "Pocket camera, four inks",
+      "category": "Dither",
+      "tags": ["dither", "camera", "blue", "retro"],
+      "width": 2240,
+      "height": 1680,
+      "made": "Generated for Squurl samples by source/camera_dither.py (an ordered dither in four greens of a camera path-traced by source/b3d/s_j.py). Original work, no third-party content.",
+      "palette": [
+        { "color": 6253963, "share": 478 },
+        { "color": 4543092, "share": 212 },
+        { "color": 12238533, "share": 88 },
+        { "color": 2238781, "share": 79 },
+        { "color": 14408664, "share": 74 },
+        { "color": 10002091, "share": 69 }
+      ],
+      "text": "pip",
+      "labels": ["camera"],
+      "apart": [
+        0.634, 0.591, 0.678, 0.554, 0.638, 0.576, 0.571, 0.533, 0.688, 0.558, 0.611, 0.659, 0.513
+      ]
     },
     {
       "id": "flora-01",
       "title": "Paper dahlia",
       "category": "Botanical",
-      "tags": ["botanical", "paper", "flower", "white", "macro", "dark"],
+      "tags": ["botanical", "flower", "paper", "white"],
       "width": 1500,
       "height": 1800,
       "made": "Generated for Squurl samples by source/b3d/s_f.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
       "palette": [
         { "color": 659470, "share": 625 },
-        { "color": 12237495, "share": 134 },
-        { "color": 6714477, "share": 115 },
-        { "color": 9343628, "share": 80 },
-        { "color": 4608845, "share": 46 }
+        { "color": 11974323, "share": 156 },
+        { "color": 6583147, "share": 105 },
+        { "color": 8751748, "share": 69 },
+        { "color": 4543308, "share": 45 }
       ],
       "labels": [],
-      "apart": [0.626, 0.533, 0.13]
+      "apart": [
+        0.528, 0.493, 0.686, 0.423, 0.62, 0.541, 0.514, 0.475, 0.596, 0.554, 0.533, 0.598, 0.128,
+        0.534
+      ]
     },
     {
       "id": "flora-02",
       "title": "Lemons, hard light",
       "category": "Botanical",
-      "tags": ["botanical", "fruit", "still life", "yellow", "sunlight"],
+      "tags": ["botanical", "still life", "yellow", "sunlight"],
       "width": 1500,
       "height": 1800,
       "made": "Generated for Squurl samples by source/b3d/s_f.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
       "palette": [
-        { "color": 13884379, "share": 706 },
-        { "color": 15384378, "share": 99 },
-        { "color": 15847008, "share": 51 },
-        { "color": 8819351, "share": 49 },
-        { "color": 14867391, "share": 49 },
-        { "color": 10792348, "share": 46 }
+        { "color": 13884379, "share": 709 },
+        { "color": 15977291, "share": 102 },
+        { "color": 10792350, "share": 50 },
+        { "color": 14932923, "share": 49 },
+        { "color": 8753558, "share": 47 },
+        { "color": 15389309, "share": 43 }
       ],
       "labels": ["citrus fruit", "food", "fruit", "lemon"],
-      "apart": [0.481, 0.567, 0.556, 0.515]
+      "apart": [
+        0.568, 0.556, 0.587, 0.64, 0.547, 0.555, 0.623, 0.54, 0.591, 0.648, 0.574, 0.573, 0.565,
+        0.654, 0.517
+      ]
+    },
+    {
+      "id": "flora-03",
+      "title": "Glass tulips",
+      "category": "Botanical",
+      "tags": ["botanical", "flower", "glass", "violet"],
+      "width": 1500,
+      "height": 1800,
+      "made": "Generated for Squurl samples by source/b3d/s_g.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "palette": [
+        { "color": 13945576, "share": 828 },
+        { "color": 16031664, "share": 57 },
+        { "color": 9347235, "share": 49 },
+        { "color": 14255905, "share": 26 },
+        { "color": 10917616, "share": 22 },
+        { "color": 6375658, "share": 18 }
+      ],
+      "labels": ["plant", "flower", "tulip"],
+      "apart": [
+        0.543, 0.505, 0.6, 0.547, 0.611, 0.585, 0.596, 0.571, 0.638, 0.598, 0.644, 0.629, 0.462,
+        0.548, 0.416, 0.475
+      ]
+    },
+    {
+      "id": "flora-04",
+      "title": "Peony, open",
+      "category": "Botanical",
+      "tags": ["botanical", "flower", "pink", "macro"],
+      "width": 1500,
+      "height": 1800,
+      "made": "Generated for Squurl samples by source/b3d/s_i.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "palette": [
+        { "color": 14651809, "share": 644 },
+        { "color": 10237005, "share": 94 },
+        { "color": 14905996, "share": 92 },
+        { "color": 13781610, "share": 79 },
+        { "color": 2710071, "share": 63 },
+        { "color": 6191711, "share": 28 }
+      ],
+      "labels": ["flower", "plant", "rose"],
+      "apart": [
+        0.549, 0.525, 0.665, 0.49, 0.666, 0.596, 0.53, 0.553, 0.675, 0.57, 0.66, 0.671, 0.263,
+        0.541, 0.195, 0.481, 0.277
+      ]
+    },
+    {
+      "id": "flora-05",
+      "title": "Barrel cactus, from above",
+      "category": "Botanical",
+      "tags": ["botanical", "green", "spiral", "macro"],
+      "width": 1500,
+      "height": 1800,
+      "made": "Generated for Squurl samples by source/b3d/s_j.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "palette": [
+        { "color": 13089174, "share": 371 },
+        { "color": 8159519, "share": 170 },
+        { "color": 10788141, "share": 133 },
+        { "color": 8223590, "share": 127 },
+        { "color": 4614680, "share": 110 },
+        { "color": 7181095, "share": 89 }
+      ],
+      "labels": ["plant", "cactus"],
+      "apart": [
+        0.576, 0.507, 0.715, 0.501, 0.688, 0.62, 0.548, 0.524, 0.677, 0.57, 0.647, 0.693, 0.305,
+        0.585, 0.308, 0.49, 0.486, 0.363
+      ]
+    },
+    {
+      "id": "food-02",
+      "title": "Matcha, whisked",
+      "category": "Food",
+      "tags": ["food", "tea", "ceramic", "pink"],
+      "width": 1500,
+      "height": 1800,
+      "made": "Generated for Squurl samples by source/b3d/s_j.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "palette": [
+        { "color": 13013635, "share": 723 },
+        { "color": 10711650, "share": 106 },
+        { "color": 8098603, "share": 75 },
+        { "color": 12824193, "share": 54 },
+        { "color": 8278083, "share": 27 },
+        { "color": 4009251, "share": 15 }
+      ],
+      "labels": ["utensil", "tableware", "bowl"],
+      "apart": [
+        0.595, 0.61, 0.658, 0.559, 0.713, 0.671, 0.56, 0.618, 0.689, 0.618, 0.652, 0.724, 0.557,
+        0.586, 0.532, 0.518, 0.544, 0.463, 0.506
+      ]
+    },
+    {
+      "id": "food-03",
+      "title": "Espresso, first crema",
+      "category": "Food",
+      "tags": ["food", "coffee", "black", "still life"],
+      "width": 1500,
+      "height": 1800,
+      "made": "Generated for Squurl samples by source/b3d/s_k.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "palette": [
+        { "color": 2631463, "share": 555 },
+        { "color": 789516, "share": 274 },
+        { "color": 5985355, "share": 106 },
+        { "color": 13218721, "share": 37 },
+        { "color": 11375743, "share": 17 },
+        { "color": 10843989, "share": 11 }
+      ],
+      "labels": ["coffee", "drink", "liquid", "tableware", "utensil", "cup"],
+      "apart": [
+        0.609, 0.647, 0.619, 0.666, 0.684, 0.638, 0.591, 0.631, 0.655, 0.671, 0.606, 0.673, 0.582,
+        0.592, 0.506, 0.52, 0.544, 0.5, 0.54, 0.459
+      ]
     },
     {
       "id": "glass-20",
       "title": "Dispersion, stacked glass",
       "category": "3D",
-      "tags": ["3d", "glass", "dispersion", "rainbow", "abstract"],
+      "tags": ["3d", "glass", "abstract", "geometric"],
       "width": 1500,
       "height": 1800,
       "made": "Generated for Squurl samples by source/b3d/s_b.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
       "palette": [
         { "color": 7171438, "share": 336 },
-        { "color": 10196886, "share": 334 },
-        { "color": 2631721, "share": 161 },
-        { "color": 4276547, "share": 96 },
+        { "color": 10131350, "share": 334 },
+        { "color": 2697515, "share": 175 },
+        { "color": 4408132, "share": 82 },
         { "color": 8087126, "share": 39 },
         { "color": 723215, "share": 34 }
       ],
       "labels": [],
-      "apart": [0.711, 0.663, 0.438, 0.439, 0.573]
+      "apart": [
+        0.663, 0.625, 0.755, 0.446, 0.749, 0.688, 0.641, 0.606, 0.682, 0.598, 0.693, 0.711, 0.438,
+        0.512, 0.441, 0.584, 0.51, 0.443, 0.517, 0.578, 0.555
+      ]
     },
     {
       "id": "glass-22",
       "title": "Liquid chrome",
       "category": "3D",
-      "tags": ["3d", "chrome", "liquid", "abstract", "metal"],
+      "tags": ["3d", "chrome", "abstract", "reflection"],
       "width": 1500,
       "height": 1800,
       "made": "Generated for Squurl samples by source/b3d/s_d.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
       "palette": [
-        { "color": 10926024, "share": 864 },
-        { "color": 7439772, "share": 50 },
-        { "color": 2964043, "share": 37 },
-        { "color": 5465208, "share": 30 },
+        { "color": 10926024, "share": 870 },
+        { "color": 7176856, "share": 49 },
+        { "color": 2766920, "share": 32 },
+        { "color": 5070449, "share": 30 },
         { "color": 527897, "share": 19 }
       ],
       "labels": [],
-      "apart": [0.679, 0.663, 0.413, 0.433, 0.492, 0.384]
+      "apart": [
+        0.701, 0.577, 0.755, 0.529, 0.738, 0.645, 0.596, 0.613, 0.716, 0.552, 0.701, 0.695, 0.418,
+        0.552, 0.447, 0.531, 0.489, 0.424, 0.459, 0.539, 0.497, 0.387
+      ]
     },
     {
       "id": "glass-23",
-      "title": "Pearl pebbles, balanced",
+      "title": "Chrome pebbles, balanced",
       "category": "3D",
-      "tags": ["3d", "pearl", "iridescent", "balance", "light"],
+      "tags": ["3d", "chrome", "black", "reflection"],
       "width": 1500,
       "height": 1800,
-      "made": "Generated for Squurl samples by source/b3d/s_f.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "made": "Generated for Squurl samples by source/b3d/s_k.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
       "palette": [
-        { "color": 11909574, "share": 882 },
-        { "color": 8883874, "share": 104 },
-        { "color": 3883095, "share": 14 }
+        { "color": 987671, "share": 541 },
+        { "color": 2304307, "share": 268 },
+        { "color": 3948355, "share": 92 },
+        { "color": 6184800, "share": 52 },
+        { "color": 3886181, "share": 47 }
       ],
       "labels": [],
-      "apart": [0.774, 0.752, 0.529, 0.536, 0.616, 0.425, 0.297]
+      "apart": [
+        0.705, 0.632, 0.785, 0.569, 0.818, 0.691, 0.659, 0.673, 0.769, 0.615, 0.704, 0.764, 0.448,
+        0.592, 0.44, 0.588, 0.556, 0.439, 0.513, 0.525, 0.456, 0.321, 0.272
+      ]
+    },
+    {
+      "id": "glass-26",
+      "title": "Acrylic, slotted",
+      "category": "3D",
+      "tags": ["3d", "translucent", "color", "geometric"],
+      "width": 1800,
+      "height": 1350,
+      "made": "Generated for Squurl samples by source/b3d/s_j.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "palette": [
+        { "color": 15460570, "share": 749 },
+        { "color": 5221688, "share": 103 },
+        { "color": 14863421, "share": 42 },
+        { "color": 4698525, "share": 39 },
+        { "color": 5141544, "share": 37 },
+        { "color": 15620152, "share": 30 }
+      ],
+      "labels": [],
+      "apart": [
+        0.568, 0.452, 0.651, 0.384, 0.59, 0.553, 0.507, 0.48, 0.461, 0.454, 0.634, 0.584, 0.462,
+        0.536, 0.427, 0.476, 0.429, 0.405, 0.432, 0.513, 0.549, 0.398, 0.387, 0.429
+      ]
+    },
+    {
+      "id": "glass-27",
+      "title": "Smoke and terracotta, three vessels",
+      "category": "3D",
+      "tags": ["3d", "glass", "translucent", "neutral"],
+      "width": 1500,
+      "height": 1800,
+      "made": "Generated for Squurl samples by source/b3d/s_l.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "palette": [
+        { "color": 13154473, "share": 832 },
+        { "color": 11113605, "share": 55 },
+        { "color": 11764841, "share": 52 },
+        { "color": 7824473, "share": 30 },
+        { "color": 9264965, "share": 16 },
+        { "color": 4799535, "share": 15 }
+      ],
+      "labels": [],
+      "apart": [
+        0.556, 0.595, 0.599, 0.577, 0.698, 0.586, 0.514, 0.607, 0.671, 0.647, 0.646, 0.63, 0.547,
+        0.614, 0.505, 0.447, 0.433, 0.429, 0.536, 0.443, 0.497, 0.494, 0.497, 0.464, 0.458
+      ]
     },
     {
       "id": "illus-20",
       "title": "Paper valley, cut layers",
       "category": "Illustration",
-      "tags": ["illustration", "papercut", "landscape", "layers", "night"],
+      "tags": ["illustration", "landscape", "layers", "paper"],
       "width": 1500,
       "height": 1800,
       "made": "Generated for Squurl samples by source/b3d/s_c.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
       "palette": [
         { "color": 16104620, "share": 319 },
-        { "color": 788533, "share": 244 },
-        { "color": 2430050, "share": 189 },
+        { "color": 854069, "share": 245 },
+        { "color": 2495587, "share": 191 },
         { "color": 16030872, "share": 95 },
-        { "color": 12736407, "share": 89 },
-        { "color": 7616140, "share": 64 }
+        { "color": 12801943, "share": 87 },
+        { "color": 7878797, "share": 63 }
       ],
       "labels": [],
-      "apart": [0.525, 0.504, 0.491, 0.488, 0.515, 0.626, 0.557, 0.694]
+      "apart": [
+        0.514, 0.5, 0.597, 0.581, 0.576, 0.528, 0.495, 0.463, 0.588, 0.552, 0.565, 0.591, 0.484,
+        0.55, 0.486, 0.529, 0.444, 0.428, 0.528, 0.573, 0.533, 0.623, 0.584, 0.6, 0.512, 0.543
+      ]
     },
     {
       "id": "illus-21",
       "title": "Corner cafe, after rain",
       "category": "Illustration",
-      "tags": ["illustration", "isometric", "diorama", "night", "miniature", "3d"],
+      "tags": ["illustration", "isometric", "night", "3d"],
       "width": 1650,
       "height": 1650,
       "made": "Generated for Squurl samples by source/b3d/s_e.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
       "palette": [
-        { "color": 273523, "share": 491 },
-        { "color": 464449, "share": 130 },
-        { "color": 1184036, "share": 100 },
-        { "color": 3295355, "share": 98 },
-        { "color": 4732479, "share": 95 },
-        { "color": 8351888, "share": 86 }
+        { "color": 470388, "share": 537 },
+        { "color": 530241, "share": 136 },
+        { "color": 1315107, "share": 100 },
+        { "color": 5398669, "share": 86 },
+        { "color": 4799310, "share": 85 },
+        { "color": 9993355, "share": 56 }
       ],
       "text": "[\nCAFE",
       "labels": [],
-      "apart": [0.567, 0.5, 0.505, 0.48, 0.494, 0.594, 0.499, 0.625, 0.38]
+      "apart": [
+        0.51, 0.551, 0.59, 0.524, 0.58, 0.532, 0.496, 0.521, 0.589, 0.565, 0.594, 0.577, 0.495,
+        0.602, 0.477, 0.506, 0.473, 0.457, 0.529, 0.533, 0.481, 0.59, 0.521, 0.551, 0.451, 0.504,
+        0.381
+      ]
+    },
+    {
+      "id": "illus-25",
+      "title": "Site model, stacked ply",
+      "category": "Illustration",
+      "tags": ["illustration", "isometric", "architecture", "topography"],
+      "width": 1650,
+      "height": 1650,
+      "made": "Generated for Squurl samples by source/b3d/s_l.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "palette": [
+        { "color": 9668983, "share": 666 },
+        { "color": 12162157, "share": 108 },
+        { "color": 8808003, "share": 94 },
+        { "color": 4803144, "share": 51 },
+        { "color": 13350043, "share": 49 },
+        { "color": 2236189, "share": 32 }
+      ],
+      "labels": [],
+      "apart": [
+        0.531, 0.572, 0.662, 0.569, 0.632, 0.546, 0.517, 0.566, 0.549, 0.601, 0.552, 0.534, 0.556,
+        0.704, 0.491, 0.465, 0.577, 0.515, 0.535, 0.541, 0.551, 0.647, 0.632, 0.633, 0.493, 0.449,
+        0.512, 0.378
+      ]
     },
     {
       "id": "line-21",
       "title": "Strange attractor, ink on paper",
       "category": "Generative",
-      "tags": ["generative", "attractor", "ink", "math", "light"],
-      "width": 1500,
-      "height": 1800,
-      "made": "Generated for Squurl samples by source/attractor.c and source/attractor.py (C and numpy, Clifford attractor, 700 million points). Original work, no third-party content.",
+      "tags": ["generative", "abstract", "ink", "light"],
+      "width": 2000,
+      "height": 2400,
+      "made": "Generated for Squurl samples by source/attractor.c and source/attractor.py (a strange attractor, counted point by point). Original work, no third-party content.",
       "palette": [
-        { "color": 16117476, "share": 665 },
-        { "color": 7883704, "share": 104 },
-        { "color": 12017070, "share": 74 },
-        { "color": 11577042, "share": 71 },
-        { "color": 14507916, "share": 52 },
-        { "color": 15427942, "share": 34 }
+        { "color": 16117475, "share": 688 },
+        { "color": 7553717, "share": 79 },
+        { "color": 12103635, "share": 64 },
+        { "color": 11751847, "share": 59 },
+        { "color": 14443151, "share": 57 },
+        { "color": 9860551, "share": 53 }
       ],
       "labels": [],
-      "apart": [0.617, 0.604, 0.317, 0.349, 0.558, 0.381, 0.369, 0.565, 0.436, 0.512]
+      "apart": [
+        0.628, 0.501, 0.702, 0.406, 0.648, 0.61, 0.547, 0.5, 0.637, 0.565, 0.676, 0.69, 0.322,
+        0.505, 0.364, 0.593, 0.437, 0.384, 0.435, 0.591, 0.56, 0.387, 0.374, 0.432, 0.339, 0.488,
+        0.44, 0.518, 0.617
+      ]
     },
     {
       "id": "line-22",
       "title": "Forty thousand threads",
       "category": "Generative",
-      "tags": ["generative", "flow field", "thread", "silver", "navy"],
+      "tags": ["generative", "abstract", "navy", "blue"],
       "width": 1500,
       "height": 1800,
       "made": "Generated for Squurl samples by source/b3d/s_f.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
       "palette": [
-        { "color": 1976899, "share": 504 },
-        { "color": 857640, "share": 172 },
-        { "color": 9675199, "share": 102 },
-        { "color": 4213087, "share": 99 },
-        { "color": 12305880, "share": 68 },
-        { "color": 6781863, "share": 55 }
+        { "color": 1647675, "share": 635 },
+        { "color": 4015709, "share": 119 },
+        { "color": 11779539, "share": 98 },
+        { "color": 8951735, "share": 82 },
+        { "color": 6058658, "share": 49 },
+        { "color": 3166609, "share": 17 }
       ],
       "labels": [],
-      "apart": [0.767, 0.691, 0.381, 0.402, 0.601, 0.344, 0.309, 0.432, 0.604, 0.589, 0.279]
-    },
-    {
-      "id": "mat-21",
-      "title": "Embroidered patch, satin stitch",
-      "category": "Material",
-      "tags": ["material", "embroidery", "thread", "patch", "textile"],
-      "width": 1650,
-      "height": 1650,
-      "made": "Generated for Squurl samples by source/b3d/s_c.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
-      "palette": [
-        { "color": 2832213, "share": 459 },
-        { "color": 15118726, "share": 190 },
-        { "color": 15114812, "share": 120 },
-        { "color": 3162489, "share": 117 },
-        { "color": 4230264, "share": 64 },
-        { "color": 1925730, "share": 50 }
-      ],
-      "labels": [],
-      "apart": [0.712, 0.648, 0.405, 0.457, 0.607, 0.438, 0.525, 0.662, 0.472, 0.52, 0.399, 0.403]
-    },
-    {
-      "id": "mat-22",
-      "title": "Glazed vessels, still life",
-      "category": "Material",
-      "tags": ["material", "ceramic", "still life", "glaze", "craft"],
-      "width": 1500,
-      "height": 1800,
-      "made": "Generated for Squurl samples by source/b3d/s_d.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
-      "palette": [
-        { "color": 12762800, "share": 780 },
-        { "color": 9081229, "share": 70 },
-        { "color": 4155827, "share": 59 },
-        { "color": 10394483, "share": 55 },
-        { "color": 14328693, "share": 19 },
-        { "color": 14184770, "share": 17 }
-      ],
-      "labels": ["vase"],
       "apart": [
-        0.477, 0.516, 0.524, 0.475, 0.332, 0.547, 0.493, 0.582, 0.507, 0.458, 0.483, 0.571, 0.574
+        0.683, 0.607, 0.817, 0.509, 0.767, 0.655, 0.648, 0.621, 0.722, 0.614, 0.726, 0.74, 0.378,
+        0.542, 0.398, 0.609, 0.519, 0.423, 0.435, 0.594, 0.574, 0.343, 0.297, 0.365, 0.424, 0.515,
+        0.597, 0.578, 0.627, 0.267
+      ]
+    },
+    {
+      "id": "line-23",
+      "title": "Contours, violet to teal",
+      "category": "Generative",
+      "tags": ["generative", "topography", "violet", "layers"],
+      "width": 2000,
+      "height": 2400,
+      "made": "Generated for Squurl samples by source/loops2d.py (contours of a noise field, numpy and OpenCV). Original work, no third-party content.",
+      "palette": [
+        { "color": 6767295, "share": 231 },
+        { "color": 15323230, "share": 199 },
+        { "color": 2171752, "share": 182 },
+        { "color": 13427116, "share": 152 },
+        { "color": 15439249, "share": 120 },
+        { "color": 15775335, "share": 116 }
+      ],
+      "text": "((",
+      "labels": [],
+      "apart": [
+        0.471, 0.423, 0.588, 0.431, 0.535, 0.454, 0.474, 0.342, 0.497, 0.491, 0.508, 0.531, 0.367,
+        0.555, 0.323, 0.497, 0.438, 0.383, 0.371, 0.573, 0.551, 0.45, 0.55, 0.526, 0.371, 0.502,
+        0.397, 0.465, 0.445, 0.378, 0.465
+      ]
+    },
+    {
+      "id": "line-24",
+      "title": "Golden angle, opening",
+      "category": "Generative",
+      "tags": ["generative", "spiral", "pink", "violet"],
+      "width": 1920,
+      "height": 2400,
+      "made": "Generated for Squurl samples by source/loops2e.py (petals at the golden angle, numpy and OpenCV). Original work, no third-party content.",
+      "palette": [
+        { "color": 13661839, "share": 205 },
+        { "color": 14325669, "share": 189 },
+        { "color": 14731980, "share": 176 },
+        { "color": 12472179, "share": 173 },
+        { "color": 14726328, "share": 147 },
+        { "color": 8924238, "share": 110 }
+      ],
+      "labels": [],
+      "apart": [
+        0.479, 0.445, 0.575, 0.478, 0.561, 0.466, 0.489, 0.408, 0.523, 0.495, 0.511, 0.533, 0.306,
+        0.543, 0.259, 0.511, 0.429, 0.306, 0.311, 0.561, 0.502, 0.505, 0.501, 0.512, 0.405, 0.496,
+        0.374, 0.446, 0.465, 0.407, 0.467, 0.203
+      ]
+    },
+    {
+      "id": "line-25",
+      "title": "Swell, forty thousand points",
+      "category": "Generative",
+      "tags": ["generative", "data", "monochrome", "black"],
+      "width": 1920,
+      "height": 2400,
+      "made": "Generated for Squurl samples by source/flat5.py (points on a sum of waves, numpy and OpenCV). Original work, no third-party content.",
+      "palette": [
+        { "color": 723985, "share": 723 },
+        { "color": 3225152, "share": 139 },
+        { "color": 5528165, "share": 47 },
+        { "color": 7764868, "share": 41 },
+        { "color": 10330535, "share": 27 },
+        { "color": 13751253, "share": 23 }
+      ],
+      "labels": [],
+      "apart": [
+        0.586, 0.489, 0.691, 0.489, 0.644, 0.496, 0.5, 0.496, 0.604, 0.557, 0.56, 0.606, 0.316, 0.5,
+        0.329, 0.538, 0.499, 0.388, 0.339, 0.564, 0.533, 0.437, 0.388, 0.428, 0.415, 0.475, 0.464,
+        0.49, 0.54, 0.381, 0.299, 0.329, 0.301
       ]
     },
     {
       "id": "mat-23",
       "title": "Malachite, brass inlay",
       "category": "Material",
-      "tags": ["material", "stone", "malachite", "green", "brass"],
+      "tags": ["material", "stone", "green", "brass"],
       "width": 1500,
       "height": 1800,
       "made": "Generated for Squurl samples by source/b3d/s_f.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
       "palette": [
-        { "color": 2713935, "share": 234 },
-        { "color": 4426601, "share": 193 },
-        { "color": 2510141, "share": 177 },
-        { "color": 7182465, "share": 147 },
-        { "color": 5993318, "share": 136 },
-        { "color": 10134933, "share": 113 }
+        { "color": 1860682, "share": 326 },
+        { "color": 1590068, "share": 261 },
+        { "color": 3771241, "share": 214 },
+        { "color": 4943428, "share": 73 },
+        { "color": 4477489, "share": 71 },
+        { "color": 7312244, "share": 55 }
       ],
       "labels": [],
       "apart": [
-        0.613, 0.517, 0.332, 0.344, 0.515, 0.415, 0.395, 0.522, 0.436, 0.469, 0.347, 0.41, 0.383,
-        0.453
+        0.513, 0.502, 0.667, 0.471, 0.653, 0.577, 0.48, 0.511, 0.66, 0.531, 0.629, 0.665, 0.331,
+        0.559, 0.347, 0.527, 0.463, 0.339, 0.28, 0.5, 0.539, 0.424, 0.417, 0.435, 0.398, 0.491,
+        0.437, 0.468, 0.507, 0.362, 0.418, 0.239, 0.354, 0.305
       ]
     },
     {
-      "id": "pack-20",
-      "title": "Cold can, condensation",
-      "category": "Packaging",
-      "tags": ["packaging", "can", "drink", "macro", "orange", "water"],
+      "id": "mat-25",
+      "title": "Impasto, sea colors",
+      "category": "Material",
+      "tags": ["material", "texture", "abstract", "teal"],
       "width": 1500,
       "height": 1800,
-      "made": "Generated for Squurl samples by source/b3d/s_b.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "made": "Generated for Squurl samples by source/b3d/s_g.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
       "palette": [
-        { "color": 15748658, "share": 583 },
-        { "color": 15953238, "share": 156 },
-        { "color": 15508619, "share": 93 },
-        { "color": 15847354, "share": 78 },
-        { "color": 7951422, "share": 60 },
-        { "color": 11703428, "share": 30 }
+        { "color": 998731, "share": 292 },
+        { "color": 2191217, "share": 219 },
+        { "color": 6461842, "share": 150 },
+        { "color": 1060720, "share": 130 },
+        { "color": 10925997, "share": 125 },
+        { "color": 2903673, "share": 84 }
       ],
-      "text": "trana aromoa ranco\nBLOOD ORANGE\nSODA\n330 ML\nOOD\nORANGE SODA\n330 ML\nBiL\nOỢP\nORANGE\n330 ML",
       "labels": [],
       "apart": [
-        0.226, 0.538, 0.625, 0.568, 0.458, 0.625, 0.605, 0.709, 0.534, 0.531, 0.612, 0.65, 0.661,
-        0.442, 0.599
+        0.592, 0.532, 0.69, 0.426, 0.691, 0.58, 0.508, 0.528, 0.605, 0.511, 0.651, 0.638, 0.335,
+        0.528, 0.325, 0.619, 0.485, 0.401, 0.325, 0.572, 0.55, 0.412, 0.396, 0.456, 0.364, 0.551,
+        0.505, 0.51, 0.562, 0.363, 0.348, 0.294, 0.346, 0.3, 0.221
+      ]
+    },
+    {
+      "id": "mat-26",
+      "title": "Terrazzo, five samples",
+      "category": "Material",
+      "tags": ["material", "stone", "collection", "interior"],
+      "width": 1500,
+      "height": 1800,
+      "made": "Generated for Squurl samples by source/b3d/s_i.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "palette": [
+        { "color": 15261130, "share": 511 },
+        { "color": 7172454, "share": 206 },
+        { "color": 12170409, "share": 109 },
+        { "color": 13739855, "share": 70 },
+        { "color": 14922674, "share": 55 },
+        { "color": 10266822, "share": 49 }
+      ],
+      "labels": [],
+      "apart": [
+        0.61, 0.476, 0.604, 0.436, 0.586, 0.557, 0.427, 0.5, 0.576, 0.488, 0.622, 0.613, 0.483,
+        0.568, 0.464, 0.579, 0.457, 0.463, 0.458, 0.561, 0.555, 0.532, 0.516, 0.573, 0.438, 0.496,
+        0.544, 0.515, 0.525, 0.469, 0.562, 0.473, 0.454, 0.495, 0.478, 0.418
+      ]
+    },
+    {
+      "id": "mat-27",
+      "title": "Knit, sunflower",
+      "category": "Material",
+      "tags": ["material", "wool", "textile", "yellow"],
+      "width": 1500,
+      "height": 1500,
+      "made": "Generated for Squurl samples by source/b3d/s_j.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "palette": [
+        { "color": 14462758, "share": 663 },
+        { "color": 12028693, "share": 247 },
+        { "color": 9333265, "share": 45 },
+        { "color": 7624206, "share": 31 },
+        { "color": 5651724, "share": 14 }
+      ],
+      "labels": [],
+      "apart": [
+        0.702, 0.622, 0.747, 0.566, 0.763, 0.72, 0.604, 0.688, 0.771, 0.554, 0.772, 0.751, 0.391,
+        0.606, 0.4, 0.668, 0.541, 0.452, 0.356, 0.578, 0.637, 0.555, 0.498, 0.523, 0.532, 0.629,
+        0.603, 0.606, 0.657, 0.476, 0.464, 0.442, 0.417, 0.43, 0.334, 0.309, 0.487
+      ]
+    },
+    {
+      "id": "mat-28",
+      "title": "Black satin, side light",
+      "category": "Material",
+      "tags": ["material", "textile", "black", "texture"],
+      "width": 1500,
+      "height": 1800,
+      "made": "Generated for Squurl samples by source/b3d/s_k.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "palette": [
+        { "color": 987672, "share": 813 },
+        { "color": 2699065, "share": 96 },
+        { "color": 4146770, "share": 62 },
+        { "color": 1055793, "share": 17 },
+        { "color": 6120817, "share": 12 }
+      ],
+      "labels": [],
+      "apart": [
+        0.737, 0.681, 0.824, 0.658, 0.861, 0.692, 0.68, 0.69, 0.81, 0.722, 0.743, 0.807, 0.545,
+        0.718, 0.528, 0.753, 0.649, 0.583, 0.579, 0.749, 0.655, 0.576, 0.545, 0.502, 0.662, 0.65,
+        0.633, 0.703, 0.754, 0.553, 0.45, 0.391, 0.504, 0.358, 0.372, 0.375, 0.659, 0.532
+      ]
+    },
+    {
+      "id": "mat-29",
+      "title": "Plaster relief, late sun",
+      "category": "Material",
+      "tags": ["material", "texture", "neutral", "architecture"],
+      "width": 1500,
+      "height": 1800,
+      "made": "Generated for Squurl samples by source/b3d/s_l.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "palette": [{ "color": 11048839, "share": 701 }, { "color": 8813167, "share": 299 }],
+      "labels": [],
+      "apart": [
+        0.56, 0.457, 0.668, 0.421, 0.665, 0.561, 0.494, 0.551, 0.647, 0.543, 0.615, 0.654, 0.387,
+        0.624, 0.384, 0.62, 0.519, 0.458, 0.366, 0.596, 0.622, 0.51, 0.542, 0.567, 0.475, 0.498,
+        0.525, 0.544, 0.559, 0.5, 0.501, 0.281, 0.296, 0.367, 0.276, 0.34, 0.453, 0.347, 0.411
       ]
     },
     {
       "id": "pack-21",
-      "title": "Perfume, noon shadow",
+      "title": "Perfume, amber by night",
       "category": "Packaging",
-      "tags": ["packaging", "glass", "perfume", "caustics", "cream"],
+      "tags": ["packaging", "glass", "bottle", "black"],
       "width": 1500,
       "height": 1800,
-      "made": "Generated for Squurl samples by source/b3d/s_b.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "made": "Generated for Squurl samples by source/b3d/s_k.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
       "palette": [
-        { "color": 15062730, "share": 652 },
-        { "color": 14400421, "share": 168 },
-        { "color": 15379093, "share": 116 },
-        { "color": 10057573, "share": 27 },
-        { "color": 4209985, "share": 22 },
-        { "color": 15171947, "share": 15 }
+        { "color": 1709850, "share": 608 },
+        { "color": 4405041, "share": 137 },
+        { "color": 5320224, "share": 106 },
+        { "color": 11028229, "share": 68 },
+        { "color": 8600339, "share": 49 },
+        { "color": 9066571, "share": 32 }
       ],
       "text": "ambre\nEAU DE PARFUM 50 ML",
-      "labels": ["wood processed"],
+      "labels": ["drink", "liquid", "liquor"],
       "apart": [
-        0.574, 0.631, 0.644, 0.617, 0.571, 0.468, 0.586, 0.658, 0.607, 0.589, 0.596, 0.646, 0.615,
-        0.492, 0.577, 0.477
-      ]
-    },
-    {
-      "id": "pack-22",
-      "title": "Serum on still water",
-      "category": "Packaging",
-      "tags": ["packaging", "skincare", "water", "lilac", "light"],
-      "width": 1500,
-      "height": 1800,
-      "made": "Generated for Squurl samples by source/b3d/s_e.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
-      "palette": [
-        { "color": 12494568, "share": 513 },
-        { "color": 14073333, "share": 268 },
-        { "color": 15850484, "share": 118 },
-        { "color": 15051740, "share": 47 },
-        { "color": 13332384, "share": 33 },
-        { "color": 15308474, "share": 21 }
-      ],
-      "text": "halo\npeptide serum 30 ml",
-      "labels": ["bottle"],
-      "apart": [
-        0.638, 0.687, 0.538, 0.563, 0.595, 0.54, 0.487, 0.498, 0.548, 0.575, 0.529, 0.532, 0.593,
-        0.493, 0.544, 0.582, 0.373
+        0.668, 0.661, 0.698, 0.615, 0.704, 0.648, 0.605, 0.737, 0.808, 0.695, 0.747, 0.767, 0.592,
+        0.61, 0.584, 0.614, 0.599, 0.553, 0.65, 0.527, 0.573, 0.427, 0.511, 0.445, 0.586, 0.491,
+        0.623, 0.597, 0.657, 0.56, 0.56, 0.678, 0.633, 0.56, 0.545, 0.631, 0.587, 0.635, 0.685,
+        0.622
       ]
     },
     {
       "id": "pack-23",
       "title": "Emerald apothecary glass",
       "category": "Packaging",
-      "tags": ["packaging", "glass", "emerald", "bottle", "cosmetic"],
+      "tags": ["packaging", "glass", "bottle", "green"],
       "width": 1500,
       "height": 1800,
       "made": "Generated for Squurl samples by source/b3d/s_f.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
       "palette": [
-        { "color": 13751504, "share": 788 },
-        { "color": 6848361, "share": 68 },
-        { "color": 9939352, "share": 67 },
-        { "color": 4609090, "share": 46 },
-        { "color": 2435621, "share": 31 }
+        { "color": 13751504, "share": 792 },
+        { "color": 6782568, "share": 67 },
+        { "color": 9742229, "share": 65 },
+        { "color": 4543553, "share": 45 },
+        { "color": 2435877, "share": 31 }
       ],
       "text": "Fern &\nHollow\nBath oil, vetiver\nand wet stone\n250 ml",
       "labels": ["bottle"],
       "apart": [
-        0.559, 0.576, 0.58, 0.522, 0.522, 0.499, 0.493, 0.547, 0.589, 0.543, 0.583, 0.575, 0.599,
-        0.42, 0.493, 0.492, 0.302, 0.35
+        0.586, 0.642, 0.618, 0.592, 0.701, 0.631, 0.505, 0.662, 0.715, 0.633, 0.681, 0.682, 0.567,
+        0.646, 0.517, 0.542, 0.518, 0.47, 0.549, 0.399, 0.571, 0.494, 0.496, 0.501, 0.519, 0.439,
+        0.591, 0.541, 0.559, 0.582, 0.562, 0.628, 0.588, 0.543, 0.489, 0.555, 0.546, 0.62, 0.732,
+        0.57, 0.309
+      ]
+    },
+    {
+      "id": "pack-24",
+      "title": "Tea tins, three blends",
+      "category": "Packaging",
+      "tags": ["packaging", "tea", "pattern", "collection"],
+      "width": 1800,
+      "height": 1350,
+      "made": "Generated for Squurl samples by source/b3d/s_g.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "palette": [
+        { "color": 11713455, "share": 727 },
+        { "color": 10193800, "share": 86 },
+        { "color": 5137289, "share": 62 },
+        { "color": 7021102, "share": 47 },
+        { "color": 8550207, "share": 46 },
+        { "color": 11244585, "share": 32 }
+      ],
+      "text": "First\nHarbour\nGrey\nGreen tea with lemon balm\nBlack tea with bergamot\nOrchard\n100 g\n100 g\nRose\nWhite tea with quince\n75 g",
+      "labels": [],
+      "apart": [
+        0.507, 0.56, 0.353, 0.587, 0.564, 0.583, 0.485, 0.545, 0.629, 0.591, 0.642, 0.622, 0.569,
+        0.615, 0.537, 0.547, 0.519, 0.527, 0.599, 0.509, 0.556, 0.564, 0.601, 0.586, 0.527, 0.479,
+        0.559, 0.513, 0.636, 0.57, 0.66, 0.542, 0.547, 0.586, 0.504, 0.553, 0.461, 0.619, 0.729,
+        0.532, 0.485, 0.4
+      ]
+    },
+    {
+      "id": "pack-26",
+      "title": "Olmaro, first press",
+      "category": "Packaging",
+      "tags": ["packaging", "olive oil", "food", "neutral"],
+      "width": 1500,
+      "height": 1800,
+      "made": "Generated for Squurl samples by source/b3d/s_j.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "palette": [
+        { "color": 13681318, "share": 802 },
+        { "color": 1586968, "share": 76 },
+        { "color": 5267764, "share": 34 },
+        { "color": 9537891, "share": 33 },
+        { "color": 13019743, "share": 28 },
+        { "color": 6780975, "share": 27 }
+      ],
+      "text": "Olmaro\nExtra virgin olive oil\n1 litre\nFirst press\nGrove no. 7\nOctober harvest",
+      "labels": [],
+      "apart": [
+        0.598, 0.616, 0.653, 0.624, 0.674, 0.705, 0.524, 0.659, 0.772, 0.658, 0.711, 0.772, 0.594,
+        0.609, 0.615, 0.545, 0.594, 0.529, 0.553, 0.427, 0.603, 0.589, 0.525, 0.541, 0.51, 0.542,
+        0.546, 0.582, 0.634, 0.544, 0.605, 0.689, 0.653, 0.622, 0.506, 0.613, 0.613, 0.627, 0.777,
+        0.645, 0.455, 0.419, 0.467
+      ]
+    },
+    {
+      "id": "pack-27",
+      "title": "Tansy, nine soaps",
+      "category": "Packaging",
+      "tags": ["packaging", "pattern", "collection", "burgundy"],
+      "width": 1800,
+      "height": 1350,
+      "made": "Generated for Squurl samples by source/b3d/s_j.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "palette": [
+        { "color": 12958900, "share": 554 },
+        { "color": 13804691, "share": 157 },
+        { "color": 9799044, "share": 111 },
+        { "color": 14327639, "share": 87 },
+        { "color": 9133631, "share": 53 },
+        { "color": 7104651, "share": 38 }
+      ],
+      "text": "tansy\nLemon balm\ntansy\ntansy\nNight stock\nWild tansy\ntansy\nSea fennel\ntansy\ntansy\nOat milk\nGreen fig\ntansy\nRock samphire\ntansy\nYuzu",
+      "labels": [],
+      "apart": [
+        0.558, 0.488, 0.506, 0.5, 0.486, 0.541, 0.396, 0.458, 0.568, 0.512, 0.581, 0.599, 0.505,
+        0.57, 0.504, 0.583, 0.49, 0.49, 0.558, 0.532, 0.554, 0.529, 0.564, 0.596, 0.485, 0.568,
+        0.519, 0.508, 0.539, 0.509, 0.625, 0.48, 0.455, 0.483, 0.476, 0.496, 0.314, 0.529, 0.699,
+        0.462, 0.514, 0.507, 0.348, 0.54
+      ]
+    },
+    {
+      "id": "pack-28",
+      "title": "Soot, three inks",
+      "category": "Packaging",
+      "tags": ["packaging", "ink", "glass", "black"],
+      "width": 1800,
+      "height": 1350,
+      "made": "Generated for Squurl samples by source/b3d/s_k.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "palette": [
+        { "color": 1052948, "share": 367 },
+        { "color": 2829102, "share": 232 },
+        { "color": 5131856, "share": 181 },
+        { "color": 2107968, "share": 129 },
+        { "color": 7434095, "share": 47 },
+        { "color": 1263258, "share": 44 }
+      ],
+      "text": "soot\nsoot\nSoot\nIron gall\n80 ml\n50 ml\nBlue hour\nLamp black\n50 ml",
+      "labels": [],
+      "apart": [
+        0.685, 0.62, 0.733, 0.573, 0.721, 0.635, 0.534, 0.597, 0.659, 0.599, 0.608, 0.657, 0.61,
+        0.539, 0.582, 0.658, 0.618, 0.596, 0.622, 0.499, 0.577, 0.465, 0.474, 0.442, 0.534, 0.514,
+        0.64, 0.598, 0.679, 0.578, 0.51, 0.678, 0.652, 0.537, 0.581, 0.575, 0.562, 0.629, 0.67,
+        0.65, 0.396, 0.367, 0.513, 0.478, 0.51
+      ]
+    },
+    {
+      "id": "pack-29",
+      "title": "Low Tide Coffee, three roasts",
+      "category": "Packaging",
+      "tags": ["packaging", "coffee", "paper", "neutral"],
+      "width": 1800,
+      "height": 1350,
+      "made": "Generated for Squurl samples by source/b3d/s_l.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "palette": [
+        { "color": 12430748, "share": 668 },
+        { "color": 9866364, "share": 116 },
+        { "color": 7036756, "share": 78 },
+        { "color": 5064771, "share": 72 },
+        { "color": 8354399, "share": 66 }
+      ],
+      "text": "Low Tide\nLow Tide\nLow Tide\nCoffee\nCoffee\nCoffee\nSlack water\nNo. 7\nNo. 3\nPlum, cedar\nHouse\n250 g\nNight boat\nWalnut, dark honey\n250 g\nCocoa, tar, salt\nNo. 9\n250 g",
+      "labels": [],
+      "apart": [
+        0.473, 0.536, 0.48, 0.624, 0.512, 0.518, 0.432, 0.531, 0.514, 0.592, 0.507, 0.552, 0.619,
+        0.653, 0.576, 0.584, 0.557, 0.579, 0.592, 0.524, 0.449, 0.642, 0.616, 0.629, 0.515, 0.515,
+        0.565, 0.511, 0.536, 0.601, 0.623, 0.529, 0.537, 0.536, 0.544, 0.545, 0.492, 0.641, 0.698,
+        0.531, 0.648, 0.558, 0.414, 0.557, 0.437, 0.606
       ]
     },
     {
       "id": "pat-03",
       "title": "Hand-glazed tile, crimson and blush",
       "category": "Pattern",
-      "tags": ["pattern", "tile", "ceramic", "burgundy", "geometric"],
+      "tags": ["pattern", "tile", "ceramic", "burgundy"],
       "width": 1650,
       "height": 1650,
       "made": "Generated for Squurl samples by source/b3d/s_f.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
       "palette": [
-        { "color": 14013136, "share": 349 },
-        { "color": 9250620, "share": 185 },
-        { "color": 7152177, "share": 148 },
-        { "color": 12300720, "share": 137 },
-        { "color": 10520457, "share": 102 },
-        { "color": 9264997, "share": 79 }
+        { "color": 14013393, "share": 329 },
+        { "color": 9250364, "share": 184 },
+        { "color": 7152177, "share": 151 },
+        { "color": 12498612, "share": 141 },
+        { "color": 10784143, "share": 106 },
+        { "color": 9397096, "share": 89 }
       ],
       "labels": [],
       "apart": [
-        0.628, 0.626, 0.421, 0.413, 0.598, 0.457, 0.478, 0.558, 0.586, 0.574, 0.436, 0.472, 0.459,
-        0.571, 0.358, 0.631, 0.581, 0.574, 0.591
+        0.62, 0.491, 0.659, 0.416, 0.673, 0.59, 0.553, 0.564, 0.657, 0.538, 0.672, 0.642, 0.419,
+        0.575, 0.416, 0.597, 0.521, 0.439, 0.393, 0.527, 0.573, 0.461, 0.479, 0.474, 0.427, 0.525,
+        0.579, 0.566, 0.638, 0.44, 0.474, 0.395, 0.324, 0.393, 0.362, 0.316, 0.446, 0.332, 0.539,
+        0.236, 0.568, 0.579, 0.529, 0.616, 0.448, 0.593, 0.589
       ]
     },
     {
-      "id": "print-06",
-      "title": "Riso poster, Open Studio",
-      "category": "Print",
-      "tags": ["riso", "poster", "halftone", "pink", "blue"],
-      "width": 1350,
-      "height": 1800,
-      "made": "Generated for Squurl samples by source/gdoc.py + source/doc/print.js (HTML, CSS and SVG filters, drawn in headless Chrome). Original work, no third-party content.",
+      "id": "pat-04",
+      "title": "Houndstooth, woven thread",
+      "category": "Pattern",
+      "tags": ["pattern", "textile", "wool", "navy"],
+      "width": 1650,
+      "height": 1650,
+      "made": "Generated for Squurl samples by source/b3d/s_g.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
       "palette": [
-        { "color": 13814973, "share": 431 },
-        { "color": 1652191, "share": 165 },
-        { "color": 13871787, "share": 112 },
-        { "color": 10593213, "share": 111 },
-        { "color": 7305661, "share": 94 },
-        { "color": 3689411, "share": 87 }
+        { "color": 3356484, "share": 352 },
+        { "color": 11380638, "share": 341 },
+        { "color": 5592925, "share": 107 },
+        { "color": 9210245, "share": 104 },
+        { "color": 7368817, "share": 96 }
       ],
-      "text": "SAT 14 DEC\nTho\n1ー6\nPrints, zines\nHOLLOW CROWN PRESS\nand one very large press.\nRISO\n2\nINKS\n140\nCOPIES",
-      "labels": ["screenshot"],
-      "apart": [
-        0.59, 0.625, 0.452, 0.509, 0.618, 0.567, 0.56, 0.664, 0.529, 0.59, 0.503, 0.548, 0.497,
-        0.596, 0.479, 0.636, 0.627, 0.547, 0.635, 0.512
-      ]
-    },
-    {
-      "id": "print-14",
-      "title": "Three plates, multiply letters",
-      "category": "Print",
-      "tags": ["multiply", "cmy", "overprint", "letters", "poster"],
-      "width": 1350,
-      "height": 1800,
-      "made": "Generated for Squurl samples by source/gdoc.py + source/doc/r3.js (HTML, CSS and SVG filters, drawn in headless Chrome). Original work, no third-party content.",
-      "palette": [
-        { "color": 14078666, "share": 644 },
-        { "color": 12984692, "share": 104 },
-        { "color": 2790332, "share": 89 },
-        { "color": 14141472, "share": 88 },
-        { "color": 2099050, "share": 53 },
-        { "color": 12717329, "share": 22 }
-      ],
-      "text": "THREE PLATES\nCYAN • MAGENTA • YELLOW\nEvery other colour on this sheet is made\nwhere the three overlap.\nN°\n3",
       "labels": [],
       "apart": [
-        0.394, 0.519, 0.539, 0.511, 0.491, 0.538, 0.539, 0.73, 0.481, 0.516, 0.431, 0.588, 0.582,
-        0.471, 0.519, 0.491, 0.621, 0.689, 0.617, 0.541, 0.415
+        0.598, 0.543, 0.664, 0.515, 0.683, 0.565, 0.498, 0.577, 0.667, 0.519, 0.642, 0.635, 0.358,
+        0.552, 0.371, 0.632, 0.516, 0.436, 0.334, 0.563, 0.549, 0.546, 0.49, 0.513, 0.522, 0.573,
+        0.503, 0.499, 0.553, 0.468, 0.461, 0.398, 0.371, 0.32, 0.314, 0.262, 0.448, 0.216, 0.498,
+        0.332, 0.63, 0.594, 0.581, 0.639, 0.459, 0.628, 0.565, 0.354
+      ]
+    },
+    {
+      "id": "pat-05",
+      "title": "Lemon grove, repeat",
+      "category": "Pattern",
+      "tags": ["pattern", "textile", "botanical", "navy"],
+      "width": 2400,
+      "height": 2400,
+      "made": "Generated for Squurl samples by source/flat4.py (HTML and SVG drawn in headless Chrome). Original work, no third-party content.",
+      "palette": [
+        { "color": 1713236, "share": 622 },
+        { "color": 3753333, "share": 138 },
+        { "color": 6779540, "share": 84 },
+        { "color": 16570938, "share": 77 },
+        { "color": 10199209, "share": 43 },
+        { "color": 13416278, "share": 36 }
+      ],
+      "labels": [],
+      "apart": [
+        0.668, 0.441, 0.697, 0.593, 0.629, 0.659, 0.625, 0.573, 0.747, 0.507, 0.703, 0.72, 0.461,
+        0.609, 0.521, 0.49, 0.508, 0.461, 0.418, 0.659, 0.629, 0.591, 0.519, 0.579, 0.557, 0.63,
+        0.485, 0.586, 0.701, 0.48, 0.592, 0.502, 0.526, 0.521, 0.366, 0.422, 0.469, 0.436, 0.605,
+        0.467, 0.597, 0.614, 0.591, 0.546, 0.5, 0.597, 0.705, 0.426, 0.454
       ]
     },
     {
       "id": "print-20",
       "title": "Letterpress cards, painted edges",
       "category": "Print",
-      "tags": ["print", "stationery", "letterpress", "paper", "macro"],
+      "tags": ["print", "stationery", "paper", "macro"],
       "width": 1800,
       "height": 1350,
       "made": "Generated for Squurl samples by source/b3d/s_a.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
       "palette": [
-        { "color": 10723488, "share": 424 },
+        { "color": 10723488, "share": 425 },
         { "color": 13682882, "share": 373 },
         { "color": 15892581, "share": 79 },
-        { "color": 13870745, "share": 44 },
-        { "color": 8749198, "share": 41 },
-        { "color": 14585208, "share": 39 }
+        { "color": 13936281, "share": 44 },
+        { "color": 8683405, "share": 41 },
+        { "color": 14585207, "share": 38 }
       ],
-      "text": "1のx\nRelter printing\nand\nbinding\nNo.\n041\nRelief printing\nand binding\nOstra\nNo. 041\nPress\nPress\nOstra\nRelief prir\nand bin\nNo.",
+      "text": "O5x.\nRetter printing\nand\nbinding\nNo.\n041\nRelief printing\nand binding\nOstra\nNo. 041\nPress\nPress\nOstra\nRelief prir\nand bin\nNo.",
       "labels": [],
       "apart": [
-        0.484, 0.537, 0.598, 0.556, 0.587, 0.604, 0.556, 0.702, 0.594, 0.577, 0.55, 0.637, 0.635,
-        0.538, 0.554, 0.552, 0.601, 0.679, 0.621, 0.534, 0.505, 0.501
-      ]
-    },
-    {
-      "id": "print-21",
-      "title": "Three records, sleeves out",
-      "category": "Print",
-      "tags": ["print", "vinyl", "music", "packaging", "flat lay"],
-      "width": 1800,
-      "height": 1350,
-      "made": "Generated for Squurl samples by source/b3d/s_d.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
-      "palette": [
-        { "color": 14994087, "share": 406 },
-        { "color": 4149311, "share": 293 },
-        { "color": 15301215, "share": 82 },
-        { "color": 2367259, "share": 80 },
-        { "color": 10591664, "share": 79 },
-        { "color": 15312476, "share": 60 }
-      ],
-      "text": "Slow Machines\nTIDAL ROOM",
-      "labels": [],
-      "apart": [
-        0.523, 0.381, 0.544, 0.5, 0.528, 0.535, 0.634, 0.71, 0.5, 0.534, 0.532, 0.619, 0.539, 0.532,
-        0.459, 0.576, 0.646, 0.681, 0.593, 0.574, 0.544, 0.454, 0.525
+        0.531, 0.464, 0.533, 0.59, 0.439, 0.442, 0.392, 0.454, 0.495, 0.533, 0.488, 0.501, 0.602,
+        0.62, 0.558, 0.578, 0.586, 0.593, 0.581, 0.66, 0.594, 0.609, 0.587, 0.648, 0.517, 0.576,
+        0.603, 0.58, 0.569, 0.573, 0.638, 0.524, 0.476, 0.508, 0.58, 0.53, 0.46, 0.666, 0.717,
+        0.567, 0.642, 0.63, 0.481, 0.605, 0.392, 0.585, 0.45, 0.54, 0.579, 0.617
       ]
     },
     {
       "id": "print-23",
       "title": "Risers, magazine cover",
       "category": "Print",
-      "tags": ["print", "magazine", "cover", "editorial", "architecture"],
+      "tags": ["print", "magazine", "editorial", "architecture"],
       "width": 1846,
       "height": 2400,
       "made": "Generated for Squurl samples by source/flat.py (HTML and SVG drawn in headless Chrome, using this library's own renders as imagery). Original work, no third-party content.",
       "palette": [
-        { "color": 14929322, "share": 335 },
-        { "color": 3168056, "share": 266 },
-        { "color": 6060635, "share": 153 },
-        { "color": 10853756, "share": 103 },
-        { "color": 5851685, "share": 74 },
-        { "color": 1388832, "share": 69 }
+        { "color": 3431485, "share": 314 },
+        { "color": 15390130, "share": 249 },
+        { "color": 13021839, "share": 164 },
+        { "color": 7374182, "share": 136 },
+        { "color": 1324836, "share": 79 },
+        { "color": 4667932, "share": 58 }
       ],
       "text": "Issue 12\nBuildings, and how we move through them\nWinter\nRisers\nSix floors,\nA stairwell in deep green\nno lift\nThe case for landings\nHandrails worth holding",
       "labels": [],
       "apart": [
-        0.533, 0.423, 0.584, 0.48, 0.608, 0.635, 0.663, 0.748, 0.577, 0.61, 0.601, 0.686, 0.688,
-        0.621, 0.527, 0.581, 0.731, 0.777, 0.651, 0.637, 0.615, 0.469, 0.576, 0.389
+        0.422, 0.572, 0.621, 0.622, 0.513, 0.506, 0.544, 0.531, 0.586, 0.646, 0.513, 0.533, 0.581,
+        0.638, 0.474, 0.605, 0.605, 0.535, 0.582, 0.651, 0.659, 0.635, 0.703, 0.688, 0.58, 0.629,
+        0.586, 0.615, 0.527, 0.63, 0.679, 0.407, 0.464, 0.606, 0.521, 0.597, 0.658, 0.69, 0.743,
+        0.576, 0.739, 0.662, 0.64, 0.689, 0.642, 0.749, 0.598, 0.631, 0.641, 0.739, 0.567
       ]
     },
     {
       "id": "print-24",
       "title": "Invitation, foil and wax",
       "category": "Print",
-      "tags": ["print", "stationery", "foil", "wax seal", "green"],
+      "tags": ["print", "stationery", "foil", "green"],
       "width": 1500,
       "height": 1800,
       "made": "Generated for Squurl samples by source/b3d/s_f.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
       "palette": [
-        { "color": 13420735, "share": 691 },
+        { "color": 13420735, "share": 692 },
         { "color": 3558201, "share": 147 },
         { "color": 7698540, "share": 57 },
-        { "color": 7306329, "share": 47 },
-        { "color": 10855321, "share": 45 },
-        { "color": 6757409, "share": 13 }
+        { "color": 7306329, "share": 46 },
+        { "color": 10855320, "share": 45 },
+        { "color": 6757408, "share": 13 }
       ],
       "text": "Winterhall\nW",
       "labels": [],
       "apart": [
-        0.671, 0.308, 0.526, 0.509, 0.633, 0.596, 0.588, 0.656, 0.56, 0.536, 0.595, 0.614, 0.585,
-        0.627, 0.505, 0.647, 0.654, 0.679, 0.578, 0.601, 0.68, 0.65, 0.591, 0.436, 0.528
+        0.304, 0.616, 0.649, 0.546, 0.604, 0.608, 0.44, 0.585, 0.681, 0.597, 0.659, 0.661, 0.528,
+        0.623, 0.509, 0.633, 0.561, 0.482, 0.605, 0.608, 0.647, 0.598, 0.618, 0.627, 0.521, 0.58,
+        0.567, 0.539, 0.53, 0.617, 0.62, 0.553, 0.524, 0.601, 0.501, 0.593, 0.576, 0.642, 0.773,
+        0.568, 0.665, 0.581, 0.575, 0.574, 0.569, 0.675, 0.546, 0.599, 0.621, 0.666, 0.588, 0.522
       ]
     },
     {
       "id": "print-25",
       "title": "Clothbound, twelve spines",
       "category": "Print",
-      "tags": ["print", "books", "cloth", "foil", "collection"],
+      "tags": ["print", "books", "foil", "collection"],
       "width": 1800,
       "height": 1350,
       "made": "Generated for Squurl samples by source/b3d/s_f.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
       "palette": [
-        { "color": 12105650, "share": 354 },
-        { "color": 9015186, "share": 197 },
-        { "color": 6186333, "share": 195 },
-        { "color": 2698286, "share": 129 },
-        { "color": 4018541, "share": 88 },
-        { "color": 5977399, "share": 37 }
+        { "color": 12105650, "share": 353 },
+        { "color": 8949392, "share": 206 },
+        { "color": 5924468, "share": 143 },
+        { "color": 2567476, "share": 137 },
+        { "color": 5265482, "share": 121 },
+        { "color": 5780278, "share": 40 }
       ],
-      "text": "이\nThe Long Field\nSalt\nQuiet Engines\nOrchard Hours\nA Minor Tide\nGlass Country\nNight Botany\nLedger of Birds\nNorthern Rooms\nPaper Weather\nThe Fifth Bell\nBrandt\nHale\nHaddad\nRowe\nMorrow\nVane\nOakes\nSato\nAdair\nQuill\nLund",
+      "text": "아이.\nThe Long Field\nSalt\nQuiet Engines\nOrchard Hours\nA Minor Tide\nGlass Country\nNight Botany\nLedger of Birds\nNorthern Rooms\nPaper Weather\nThe Fifth Bell\nMorrow\nBrandt\nHale\nLund\nHaddad\nRowe\nVane\nOakes\nSato\nAdair\nQuill",
       "labels": ["book"],
       "apart": [
-        0.601, 0.562, 0.515, 0.496, 0.568, 0.538, 0.493, 0.575, 0.577, 0.53, 0.496, 0.533, 0.539,
-        0.496, 0.495, 0.551, 0.584, 0.582, 0.518, 0.516, 0.616, 0.589, 0.52, 0.543, 0.629, 0.549
+        0.562, 0.538, 0.616, 0.38, 0.648, 0.566, 0.437, 0.514, 0.537, 0.474, 0.626, 0.574, 0.512,
+        0.61, 0.497, 0.577, 0.571, 0.499, 0.535, 0.54, 0.622, 0.539, 0.498, 0.533, 0.368, 0.529,
+        0.574, 0.526, 0.554, 0.49, 0.527, 0.51, 0.533, 0.501, 0.509, 0.443, 0.467, 0.575, 0.688,
+        0.532, 0.568, 0.512, 0.447, 0.527, 0.418, 0.469, 0.486, 0.516, 0.538, 0.558, 0.535, 0.631,
+        0.556
+      ]
+    },
+    {
+      "id": "print-26",
+      "title": "Still Frequencies, festival banner",
+      "category": "Print",
+      "tags": ["print", "banner", "music", "blue"],
+      "width": 2400,
+      "height": 800,
+      "made": "Generated for Squurl samples by source/flat2.py (HTML and SVG drawn in headless Chrome, using this library's own renders as imagery). Original work, no third-party content.",
+      "palette": [
+        { "color": 989237, "share": 432 },
+        { "color": 2502987, "share": 210 },
+        { "color": 8555941, "share": 113 },
+        { "color": 11122125, "share": 110 },
+        { "color": 5726328, "share": 89 },
+        { "color": 396830, "share": 46 }
+      ],
+      "text": "Still\nFrequencies\nSlow music in\n12 to 15 May\nlarge rooms\nThe Old Turbine Hall",
+      "labels": [],
+      "apart": [
+        0.498, 0.575, 0.604, 0.729, 0.553, 0.483, 0.593, 0.553, 0.539, 0.621, 0.539, 0.513, 0.644,
+        0.689, 0.584, 0.613, 0.575, 0.595, 0.652, 0.721, 0.645, 0.625, 0.574, 0.658, 0.6, 0.61,
+        0.635, 0.631, 0.627, 0.569, 0.423, 0.539, 0.55, 0.481, 0.631, 0.616, 0.672, 0.739, 0.667,
+        0.665, 0.701, 0.636, 0.675, 0.721, 0.709, 0.722, 0.594, 0.679, 0.637, 0.768, 0.584, 0.531,
+        0.627, 0.645
+      ]
+    },
+    {
+      "id": "print-27",
+      "title": "First issue, twelve stamps",
+      "category": "Print",
+      "tags": ["print", "collection", "paper", "burgundy"],
+      "width": 2400,
+      "height": 1800,
+      "made": "Generated for Squurl samples by source/flat2.py (HTML and SVG drawn in headless Chrome, using this library's own renders as imagery). Original work, no third-party content.",
+      "palette": [
+        { "color": 5184290, "share": 283 },
+        { "color": 13224648, "share": 221 },
+        { "color": 7681595, "share": 201 },
+        { "color": 10323587, "share": 178 },
+        { "color": 4151628, "share": 76 },
+        { "color": 14994533, "share": 41 }
+      ],
+      "text": "12\n25\n40\n12\nNorrland Post\nNorrland Post\nNorrland Post\n60\n25\n12\nNorrland Post\nNorrland Post\norland Post\nNorrland Post\n40\n25\n80\n60\nNorrland Post\nNorrland Post\nNorrland Post\nNorrland Post",
+      "labels": [],
+      "apart": [
+        0.55, 0.409, 0.696, 0.54, 0.586, 0.655, 0.542, 0.453, 0.595, 0.506, 0.667, 0.69, 0.49,
+        0.596, 0.521, 0.621, 0.504, 0.539, 0.524, 0.659, 0.632, 0.611, 0.589, 0.595, 0.499, 0.616,
+        0.573, 0.595, 0.623, 0.495, 0.591, 0.544, 0.573, 0.6, 0.507, 0.554, 0.399, 0.604, 0.697,
+        0.519, 0.633, 0.622, 0.576, 0.596, 0.478, 0.604, 0.631, 0.539, 0.616, 0.528, 0.563, 0.7,
+        0.555, 0.559, 0.728
+      ]
+    },
+    {
+      "id": "print-28",
+      "title": "Slow Objects, open spread",
+      "category": "Print",
+      "tags": ["print", "magazine", "editorial", "chair"],
+      "width": 1800,
+      "height": 1350,
+      "made": "Generated for Squurl samples by source/b3d/s_i.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "palette": [
+        { "color": 10727091, "share": 520 },
+        { "color": 13684682, "share": 359 },
+        { "color": 8490384, "share": 44 },
+        { "color": 5268073, "share": 30 },
+        { "color": 2965580, "share": 28 },
+        { "color": 6986395, "share": 19 }
+      ],
+      "text": "Things that stay\nSlow Objects\nA chair\nthat waits\nfor you\nWe asked eight people to name the one thing\nThis one was molded in a boat shed in winter,\nthey would carry out of the house. Nobody\nwhen the resin takes all night to set. The\nsaid a screen. Most of them pointed at\nmaker keeps the rejects along the wall and\nsomething with a scratch on it. A chair is a\nsits in them at lunch. Ask which is best and\nslow object. You learn it with your back\nshe shrugs. The teal one, she says, because\nbefore you learn it with your eyes, and by the\nthe light moves across it when the door\ntime you could draw it from memory it has\nopens. She has never sold that one, though\nalready changed shape to suit you.\npeople keep asking her to.\nShell chair, resin and ash",
+      "labels": ["book"],
+      "apart": [
+        0.489, 0.551, 0.651, 0.579, 0.628, 0.554, 0.421, 0.514, 0.623, 0.554, 0.625, 0.6, 0.562,
+        0.597, 0.531, 0.598, 0.531, 0.501, 0.604, 0.575, 0.531, 0.602, 0.533, 0.597, 0.516, 0.546,
+        0.495, 0.54, 0.559, 0.508, 0.59, 0.535, 0.527, 0.535, 0.535, 0.547, 0.505, 0.652, 0.723,
+        0.598, 0.613, 0.541, 0.533, 0.619, 0.521, 0.619, 0.506, 0.577, 0.571, 0.582, 0.557, 0.554,
+        0.482, 0.49, 0.585, 0.529
+      ]
+    },
+    {
+      "id": "print-29",
+      "title": "Field Day, two-ink poster",
+      "category": "Print",
+      "tags": ["print", "poster", "flower", "pink"],
+      "width": 1800,
+      "height": 2400,
+      "made": "Generated for Squurl samples by source/flat3.py (HTML and SVG drawn in headless Chrome). Original work, no third-party content.",
+      "palette": [
+        { "color": 948561, "share": 229 },
+        { "color": 16040132, "share": 225 },
+        { "color": 15854303, "share": 205 },
+        { "color": 16140917, "share": 177 },
+        { "color": 14245243, "share": 87 },
+        { "color": 8566171, "share": 77 }
+      ],
+      "text": "Plant swap and picnic\nSunday 6 June\nAllotment 9, all day\nField Day",
+      "labels": [],
+      "apart": [
+        0.503, 0.519, 0.525, 0.676, 0.505, 0.529, 0.578, 0.544, 0.633, 0.641, 0.571, 0.597, 0.612,
+        0.678, 0.543, 0.606, 0.488, 0.485, 0.609, 0.685, 0.733, 0.72, 0.717, 0.726, 0.646, 0.608,
+        0.521, 0.606, 0.629, 0.651, 0.728, 0.51, 0.494, 0.583, 0.578, 0.659, 0.608, 0.693, 0.764,
+        0.616, 0.703, 0.664, 0.575, 0.642, 0.604, 0.775, 0.608, 0.613, 0.605, 0.602, 0.584, 0.479,
+        0.591, 0.693, 0.535, 0.717, 0.561
+      ]
+    },
+    {
+      "id": "print-30",
+      "title": "Sit, exhibition poster",
+      "category": "Print",
+      "tags": ["print", "poster", "chair", "teal"],
+      "width": 1800,
+      "height": 2400,
+      "made": "Generated for Squurl samples by source/flat3.py (HTML and SVG drawn in headless Chrome, using this library's own renders as imagery). Original work, no third-party content.",
+      "palette": [
+        { "color": 12111308, "share": 577 },
+        { "color": 1862514, "share": 150 },
+        { "color": 214862, "share": 119 },
+        { "color": 9417138, "share": 78 },
+        { "color": 5869201, "share": 53 },
+        { "color": 10924188, "share": 23 }
+      ],
+      "text": "Sit\nMuseum of Slow Objects\n3 April to 20 September\nHarbor Street 12\nShoes off",
+      "labels": [],
+      "apart": [
+        0.491, 0.553, 0.583, 0.623, 0.536, 0.511, 0.547, 0.545, 0.61, 0.586, 0.591, 0.544, 0.584,
+        0.604, 0.545, 0.571, 0.544, 0.505, 0.637, 0.606, 0.622, 0.568, 0.489, 0.555, 0.511, 0.517,
+        0.597, 0.563, 0.57, 0.556, 0.55, 0.506, 0.504, 0.525, 0.55, 0.553, 0.641, 0.74, 0.662,
+        0.648, 0.627, 0.545, 0.607, 0.64, 0.643, 0.639, 0.581, 0.605, 0.625, 0.685, 0.582, 0.454,
+        0.543, 0.573, 0.43, 0.658, 0.438, 0.481
+      ]
+    },
+    {
+      "id": "print-31",
+      "title": "Harbor lines, network map",
+      "category": "Print",
+      "tags": ["print", "poster", "map", "teal"],
+      "width": 1800,
+      "height": 2400,
+      "made": "Generated for Squurl samples by source/flat4.py (HTML and SVG drawn in headless Chrome). Original work, no third-party content.",
+      "palette": [
+        { "color": 14216425, "share": 861 },
+        { "color": 8960184, "share": 49 },
+        { "color": 10145958, "share": 34 },
+        { "color": 15653516, "share": 23 },
+        { "color": 15052700, "share": 19 },
+        { "color": 7575770, "share": 14 }
+      ],
+      "text": "Harbor lines\nTrams and ferries\nEvery ten minutes\nHeronry\nNorth Light\nSkylark\nBoathouse\nLibrary\nOld Pier\nFern Gate\nObservatory\nGull Point\nTea Rooms\nNet Loft\nGlasshouse\nBaths\nBeacon\nTar Lane\nExchange\nOrchard\nRopewalk\nMews\nMarket\nSalt Yard\nWindmill\nLantern Hill\nSluice\nMarsh End\nMoss Side\nOuter Buoy\nFerry\nShingle\nQuay Steps Customs\nSlipway\nLow Meadow\nSouth Light\n→ Tide\nHeron\n• Moss\nCoral\n• Ink",
+      "labels": ["chart", "diagram", "map"],
+      "apart": [
+        0.516, 0.577, 0.56, 0.597, 0.502, 0.466, 0.563, 0.458, 0.479, 0.535, 0.473, 0.427, 0.686,
+        0.687, 0.633, 0.598, 0.629, 0.694, 0.697, 0.754, 0.686, 0.726, 0.7, 0.766, 0.617, 0.685,
+        0.562, 0.54, 0.525, 0.689, 0.734, 0.498, 0.566, 0.652, 0.655, 0.663, 0.665, 0.76, 0.783,
+        0.671, 0.79, 0.752, 0.639, 0.819, 0.678, 0.773, 0.608, 0.703, 0.636, 0.774, 0.573, 0.524,
+        0.646, 0.6, 0.598, 0.689, 0.611, 0.557, 0.581
+      ]
+    },
+    {
+      "id": "print-32",
+      "title": "Six paperbacks",
+      "category": "Print",
+      "tags": ["print", "books", "illustration", "collection"],
+      "width": 2112,
+      "height": 1800,
+      "made": "Generated for Squurl samples by source/flat4.py (HTML and SVG drawn in headless Chrome). Original work, no third-party content.",
+      "palette": [
+        { "color": 14541261, "share": 559 },
+        { "color": 8044211, "share": 117 },
+        { "color": 1725232, "share": 95 },
+        { "color": 4355684, "share": 92 },
+        { "color": 6593106, "share": 74 },
+        { "color": 14927960, "share": 63 }
+      ],
+      "text": "The Warm Side\nNight Post\nA Field Guide to\nof the Hill\nUmbrellas\nInes Calder\nT. R. Vale\nOdile Marsh\nFernwork\nSwimming\nSmall\nAgainst the\nRepairs\nClock\nJun Okada\nMarta Lund\nPeter Ashe",
+      "labels": [],
+      "apart": [
+        0.374, 0.396, 0.483, 0.639, 0.41, 0.438, 0.466, 0.362, 0.388, 0.514, 0.474, 0.522, 0.64,
+        0.704, 0.595, 0.566, 0.611, 0.611, 0.582, 0.699, 0.709, 0.724, 0.738, 0.761, 0.554, 0.614,
+        0.486, 0.55, 0.559, 0.623, 0.738, 0.426, 0.517, 0.575, 0.497, 0.575, 0.528, 0.698, 0.728,
+        0.524, 0.747, 0.687, 0.514, 0.657, 0.47, 0.722, 0.468, 0.648, 0.586, 0.608, 0.491, 0.541,
+        0.593, 0.523, 0.57, 0.529, 0.529, 0.483, 0.54, 0.5
+      ]
+    },
+    {
+      "id": "print-33",
+      "title": "The other fifty, section drawing",
+      "category": "Print",
+      "tags": ["print", "engineering", "camera", "blue"],
+      "width": 2400,
+      "height": 1800,
+      "made": "Generated for Squurl samples by source/flat5.py (HTML and SVG drawn in headless Chrome). Original work, no third-party content.",
+      "palette": [{ "color": 1185309, "share": 950 }, { "color": 2764341, "share": 50 }],
+      "text": "Orsund Optik\nDrawing 14, scale 8 to 1\nSensor\n37.9\n32.5\nFront element\nn 1.77\n2,3\nCemented pair\nn 1.72, 1.67\nThe other\n4\nIris, eleven blades\nf 1.9\nto 16\n5,6\nCemented pair\nn 1.70, 1.77\nfifty\n7\nRear element\nn 1.77\nFocal length\n51.3 mm",
+      "labels": [],
+      "apart": [
+        0.487, 0.452, 0.678, 0.543, 0.591, 0.419, 0.492, 0.463, 0.52, 0.54, 0.382, 0.4, 0.445,
+        0.596, 0.42, 0.534, 0.544, 0.495, 0.483, 0.641, 0.588, 0.568, 0.546, 0.6, 0.519, 0.548,
+        0.516, 0.508, 0.44, 0.495, 0.514, 0.435, 0.447, 0.418, 0.452, 0.502, 0.572, 0.618, 0.649,
+        0.541, 0.644, 0.602, 0.641, 0.624, 0.599, 0.607, 0.529, 0.6, 0.507, 0.569, 0.549, 0.486,
+        0.56, 0.521, 0.536, 0.634, 0.514, 0.582, 0.505, 0.475, 0.564
+      ]
+    },
+    {
+      "id": "print-34",
+      "title": "The Weir, Thursday edition",
+      "category": "Print",
+      "tags": ["print", "editorial", "grid", "neutral"],
+      "width": 1800,
+      "height": 1350,
+      "made": "Generated for Squurl samples by source/b3d/s_l.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "palette": [
+        { "color": 4404784, "share": 372 },
+        { "color": 13551293, "share": 234 },
+        { "color": 8542783, "share": 171 },
+        { "color": 11512225, "share": 120 },
+        { "color": 8617852, "share": 72 },
+        { "color": 10583137, "share": 31 }
+      ],
+      "text": "The Weir\nThursday\nNo. 1,204\nThursday\nThe Weir\nNo. 1,204\ndges,\nThree bridges,\nS\non the new\nHe still reads the\none river,\nrawings in\neleven dots\n›st people\ned one is\nriver twice a day\nOn Friday the town votes on the new\nlain one.\ncrossing. There are three drawings in\nmended\nthe library window and most people\n›dy has\nhave a favourite. The curved one is\nwinning by eleven dots.\nowner\nThe engineers prefer the plain one.\nthere\nIt costs a third less and can be mended\nlat it\nby two people with a van. Nobody has\nput a dot on it since Monday.\nA letter has arrived from the owner\nof the ferry, who points out that there\nis already a way across and that it\nleaves every ten minutes.\njerry runs",
+      "labels": ["wood processed", "drink", "liquid", "coffee"],
+      "apart": [
+        0.414, 0.572, 0.545, 0.641, 0.5, 0.515, 0.48, 0.443, 0.507, 0.579, 0.555, 0.512, 0.629,
+        0.612, 0.566, 0.589, 0.627, 0.607, 0.6, 0.671, 0.522, 0.681, 0.653, 0.684, 0.557, 0.625,
+        0.531, 0.511, 0.54, 0.584, 0.687, 0.52, 0.517, 0.598, 0.588, 0.58, 0.59, 0.713, 0.772,
+        0.627, 0.717, 0.68, 0.575, 0.643, 0.569, 0.725, 0.475, 0.598, 0.598, 0.66, 0.526, 0.48,
+        0.523, 0.59, 0.561, 0.648, 0.425, 0.527, 0.534, 0.517, 0.484, 0.455
       ]
     },
     {
       "id": "prod-01",
       "title": "Watch dial, macro",
       "category": "Product",
-      "tags": ["product", "watch", "macro", "green", "metal"],
+      "tags": ["product", "watch", "green", "macro"],
       "width": 1500,
       "height": 1800,
       "made": "Generated for Squurl samples by source/b3d/s_a.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
       "palette": [
-        { "color": 264455, "share": 561 },
-        { "color": 730396, "share": 143 },
-        { "color": 1656889, "share": 94 },
-        { "color": 1862740, "share": 72 },
-        { "color": 3775357, "share": 69 },
-        { "color": 2764587, "share": 61 }
+        { "color": 264456, "share": 565 },
+        { "color": 730397, "share": 143 },
+        { "color": 1657659, "share": 96 },
+        { "color": 1798231, "share": 70 },
+        { "color": 2764845, "share": 63 },
+        { "color": 3972479, "share": 63 }
       ],
-      "text": "\"'''''''\nmeridian\nAUTOMATIC\n200 м",
+      "text": "('''p'\norsund\nAUTOMATIC\n200 м",
       "labels": [],
       "apart": [
-        0.762, 0.604, 0.521, 0.488, 0.615, 0.523, 0.479, 0.615, 0.585, 0.568, 0.546, 0.528, 0.561,
-        0.612, 0.494, 0.624, 0.612, 0.632, 0.553, 0.542, 0.633, 0.664, 0.596, 0.589, 0.641, 0.59,
-        0.529
+        0.612, 0.599, 0.75, 0.538, 0.629, 0.588, 0.562, 0.546, 0.653, 0.606, 0.585, 0.656, 0.515,
+        0.579, 0.474, 0.616, 0.601, 0.53, 0.523, 0.543, 0.528, 0.505, 0.479, 0.507, 0.509, 0.615,
+        0.565, 0.554, 0.635, 0.54, 0.545, 0.557, 0.538, 0.465, 0.462, 0.444, 0.592, 0.583, 0.632,
+        0.613, 0.511, 0.56, 0.597, 0.537, 0.585, 0.539, 0.622, 0.54, 0.504, 0.589, 0.555, 0.608,
+        0.626, 0.545, 0.683, 0.601, 0.572, 0.676, 0.598, 0.668, 0.678, 0.521, 0.628
       ]
     },
     {
       "id": "prod-02",
-      "title": "Pocket radio, cream and orange",
+      "title": "Pocket radio, black",
       "category": "Product",
-      "tags": ["product", "radio", "hardware", "industrial design", "cream"],
+      "tags": ["product", "radio", "black", "industrial design"],
       "width": 1800,
       "height": 1350,
-      "made": "Generated for Squurl samples by source/b3d/s_b.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "made": "Generated for Squurl samples by source/b3d/s_k.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
       "palette": [
-        { "color": 13815240, "share": 844 },
-        { "color": 10591897, "share": 100 },
-        { "color": 8880761, "share": 29 },
-        { "color": 3682602, "share": 16 },
-        { "color": 14457216, "share": 11 }
+        { "color": 2434601, "share": 358 },
+        { "color": 921103, "share": 355 },
+        { "color": 3879210, "share": 164 },
+        { "color": 5198424, "share": 123 }
       ],
-      "text": "halden\nTR-7\n88\nFM 98.6\nSTEREO",
+      "text": "halden\nTR-7\n88\n100\n104\n108\nhammalmmnnlm ahmmnlmmmnl\nFM 98.6\nSTEREO",
       "labels": [],
       "apart": [
-        0.699, 0.621, 0.525, 0.515, 0.573, 0.508, 0.562, 0.626, 0.558, 0.57, 0.479, 0.523, 0.529,
-        0.543, 0.545, 0.613, 0.608, 0.533, 0.58, 0.548, 0.528, 0.628, 0.578, 0.523, 0.715, 0.602,
-        0.493, 0.484
+        0.57, 0.574, 0.667, 0.532, 0.675, 0.587, 0.526, 0.492, 0.605, 0.558, 0.474, 0.552, 0.561,
+        0.421, 0.529, 0.549, 0.551, 0.552, 0.577, 0.478, 0.532, 0.492, 0.535, 0.482, 0.479, 0.495,
+        0.494, 0.524, 0.579, 0.5, 0.525, 0.576, 0.537, 0.487, 0.516, 0.579, 0.588, 0.619, 0.666,
+        0.621, 0.475, 0.527, 0.527, 0.486, 0.552, 0.394, 0.587, 0.596, 0.598, 0.612, 0.611, 0.671,
+        0.608, 0.488, 0.674, 0.592, 0.581, 0.701, 0.635, 0.687, 0.665, 0.511, 0.62, 0.447
       ]
     },
     {
       "id": "prod-03",
       "title": "Keycaps, low angle",
       "category": "Product",
-      "tags": ["product", "keyboard", "keycaps", "macro", "hardware"],
+      "tags": ["product", "hardware", "macro", "navy"],
       "width": 1800,
       "height": 1350,
       "made": "Generated for Squurl samples by source/b3d/s_c.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
       "palette": [
-        { "color": 11907501, "share": 417 },
-        { "color": 2766410, "share": 313 },
-        { "color": 9275781, "share": 90 },
-        { "color": 12753501, "share": 66 },
-        { "color": 12091945, "share": 61 },
-        { "color": 6318714, "share": 53 }
+        { "color": 12236466, "share": 335 },
+        { "color": 2305857, "share": 205 },
+        { "color": 9802125, "share": 187 },
+        { "color": 4148321, "share": 145 },
+        { "color": 12753502, "share": 65 },
+        { "color": 12157738, "share": 63 }
       ],
-      "text": "N\nS\nP\nCTO\nalt",
+      "text": "S\nCTO\nalt",
       "labels": ["computer", "computer keyboard", "consumer electronics"],
       "apart": [
-        0.539, 0.553, 0.564, 0.483, 0.506, 0.553, 0.47, 0.548, 0.537, 0.513, 0.538, 0.571, 0.625,
-        0.512, 0.524, 0.553, 0.678, 0.652, 0.61, 0.55, 0.648, 0.529, 0.495, 0.537, 0.558, 0.536,
-        0.518, 0.569, 0.538
+        0.566, 0.583, 0.58, 0.578, 0.532, 0.522, 0.504, 0.467, 0.512, 0.415, 0.57, 0.522, 0.557,
+        0.552, 0.478, 0.516, 0.478, 0.509, 0.546, 0.587, 0.505, 0.542, 0.491, 0.546, 0.401, 0.575,
+        0.553, 0.523, 0.572, 0.554, 0.558, 0.459, 0.437, 0.487, 0.534, 0.471, 0.529, 0.552, 0.68,
+        0.587, 0.695, 0.613, 0.575, 0.667, 0.506, 0.594, 0.541, 0.539, 0.51, 0.656, 0.499, 0.572,
+        0.538, 0.514, 0.593, 0.547, 0.55, 0.672, 0.531, 0.573, 0.642, 0.593, 0.529, 0.548, 0.518
       ]
     },
     {
       "id": "prod-04",
-      "title": "Headphones, sage",
+      "title": "Headphones, bone",
       "category": "Product",
-      "tags": ["product", "headphones", "industrial design", "sage", "studio"],
+      "tags": ["product", "music", "neutral", "industrial design"],
       "width": 1500,
       "height": 1800,
       "made": "Generated for Squurl samples by source/b3d/s_e.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
       "palette": [
-        { "color": 12110500, "share": 778 },
-        { "color": 10334087, "share": 114 },
-        { "color": 14084546, "share": 63 },
-        { "color": 8361066, "share": 45 }
+        { "color": 13287341, "share": 890 },
+        { "color": 10062968, "share": 45 },
+        { "color": 7957079, "share": 40 },
+        { "color": 4076324, "share": 13 },
+        { "color": 985860, "share": 12 }
       ],
       "labels": ["headphones"],
       "apart": [
-        0.646, 0.61, 0.535, 0.457, 0.504, 0.417, 0.455, 0.526, 0.538, 0.525, 0.472, 0.438, 0.553,
-        0.48, 0.479, 0.524, 0.589, 0.556, 0.512, 0.559, 0.631, 0.556, 0.641, 0.542, 0.552, 0.578,
-        0.532, 0.52, 0.403, 0.422
+        0.628, 0.607, 0.671, 0.488, 0.69, 0.627, 0.569, 0.57, 0.624, 0.553, 0.623, 0.634, 0.51,
+        0.433, 0.449, 0.512, 0.48, 0.457, 0.533, 0.475, 0.477, 0.385, 0.447, 0.473, 0.417, 0.418,
+        0.53, 0.523, 0.539, 0.457, 0.4, 0.482, 0.503, 0.483, 0.472, 0.464, 0.507, 0.54, 0.635, 0.52,
+        0.549, 0.504, 0.531, 0.56, 0.545, 0.515, 0.514, 0.51, 0.523, 0.64, 0.626, 0.571, 0.592,
+        0.492, 0.591, 0.605, 0.537, 0.682, 0.576, 0.687, 0.702, 0.576, 0.59, 0.524, 0.346, 0.427
       ]
     },
     {
       "id": "prod-05",
-      "title": "Sampler, graphite",
+      "title": "Sampler, blacked out",
       "category": "Product",
-      "tags": ["product", "music", "hardware", "black", "industrial design"],
+      "tags": ["product", "music", "hardware", "black"],
       "width": 1800,
       "height": 1350,
-      "made": "Generated for Squurl samples by source/b3d/s_f.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "made": "Generated for Squurl samples by source/b3d/s_k.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
       "palette": [
-        { "color": 9871272, "share": 364 },
-        { "color": 12238787, "share": 209 },
-        { "color": 6450293, "share": 172 },
-        { "color": 1514272, "share": 129 },
-        { "color": 3686213, "share": 105 },
-        { "color": 13818792, "share": 21 }
+        { "color": 724239, "share": 431 },
+        { "color": 2172201, "share": 191 },
+        { "color": 4278095, "share": 131 },
+        { "color": 11383221, "share": 119 },
+        { "color": 7501692, "share": 102 },
+        { "color": 12437390, "share": 26 }
       ],
-      "text": "124.0\nSAMPLER\nPAT 07\nSEND\nDECAY\nTALLY S4\nPITCH\nTRIM",
+      "text": "124.0\nSAMPLER\nPAT\nSEND\nDECAY\nODDEN S4\nPITCH\nTRIM",
       "labels": [],
       "apart": [
-        0.493, 0.533, 0.595, 0.49, 0.499, 0.614, 0.6, 0.647, 0.521, 0.472, 0.581, 0.632, 0.662,
-        0.518, 0.572, 0.5, 0.685, 0.663, 0.578, 0.589, 0.618, 0.47, 0.539, 0.508, 0.544, 0.601,
-        0.502, 0.57, 0.446, 0.324, 0.431
+        0.515, 0.506, 0.567, 0.553, 0.5, 0.423, 0.474, 0.373, 0.4, 0.439, 0.322, 0.374, 0.592,
+        0.582, 0.481, 0.476, 0.555, 0.562, 0.56, 0.514, 0.531, 0.608, 0.61, 0.591, 0.471, 0.536,
+        0.531, 0.473, 0.415, 0.613, 0.621, 0.469, 0.436, 0.514, 0.558, 0.55, 0.553, 0.69, 0.725,
+        0.593, 0.678, 0.581, 0.595, 0.636, 0.524, 0.546, 0.548, 0.576, 0.581, 0.71, 0.524, 0.535,
+        0.58, 0.511, 0.558, 0.597, 0.566, 0.616, 0.518, 0.49, 0.557, 0.463, 0.539, 0.535, 0.401,
+        0.337, 0.479
       ]
     },
     {
       "id": "prod-06",
       "title": "Coated lens, front element",
       "category": "Product",
-      "tags": ["product", "camera", "lens", "macro", "black", "glass"],
+      "tags": ["product", "camera", "glass", "macro"],
       "width": 1500,
       "height": 1800,
       "made": "Generated for Squurl samples by source/b3d/s_f.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
       "palette": [
-        { "color": 790033, "share": 445 },
-        { "color": 1453642, "share": 247 },
-        { "color": 726822, "share": 176 },
+        { "color": 790033, "share": 439 },
+        { "color": 1519179, "share": 243 },
+        { "color": 726822, "share": 177 },
         { "color": 2698031, "share": 97 },
-        { "color": 4673626, "share": 35 }
+        { "color": 4607577, "share": 33 },
+        { "color": 8751254, "share": 11 }
       ],
-      "text": "MERIDIAN OPTIK\n50mm 1:1.2\nASPHERICAL\nø 72",
+      "text": "ORSUND OPTIK\n50mm 1:1.2\n1\nASPHERICAL\nø 72",
       "labels": [],
       "apart": [
-        0.523, 0.515, 0.439, 0.395, 0.5, 0.468, 0.433, 0.553, 0.473, 0.445, 0.457, 0.483, 0.525,
-        0.52, 0.449, 0.482, 0.625, 0.639, 0.555, 0.493, 0.51, 0.357, 0.507, 0.424, 0.454, 0.534,
-        0.472, 0.452, 0.536, 0.462, 0.477, 0.395
+        0.529, 0.457, 0.605, 0.498, 0.59, 0.435, 0.459, 0.39, 0.538, 0.516, 0.391, 0.45, 0.44,
+        0.481, 0.396, 0.517, 0.505, 0.44, 0.492, 0.561, 0.508, 0.467, 0.471, 0.487, 0.424, 0.501,
+        0.489, 0.459, 0.484, 0.475, 0.483, 0.362, 0.364, 0.409, 0.457, 0.39, 0.504, 0.605, 0.582,
+        0.535, 0.625, 0.566, 0.547, 0.635, 0.551, 0.531, 0.547, 0.486, 0.496, 0.585, 0.495, 0.461,
+        0.546, 0.473, 0.558, 0.575, 0.517, 0.59, 0.466, 0.492, 0.569, 0.382, 0.557, 0.399, 0.455,
+        0.469, 0.468, 0.373
       ]
     },
     {
       "id": "prod-07",
       "title": "Endgame, marble and onyx",
       "category": "Product",
-      "tags": ["product", "chess", "marble", "black and white", "still life"],
+      "tags": ["product", "stone", "still life", "black and white"],
       "width": 1500,
       "height": 1800,
       "made": "Generated for Squurl samples by source/b3d/s_f.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
@@ -718,375 +1595,1338 @@
         { "color": 1777694, "share": 358 },
         { "color": 13026752, "share": 180 },
         { "color": 11053476, "share": 155 },
-        { "color": 8949127, "share": 137 },
-        { "color": 6909801, "share": 101 },
-        { "color": 4606021, "share": 69 }
+        { "color": 8949127, "share": 139 },
+        { "color": 6909801, "share": 100 },
+        { "color": 4606021, "share": 68 }
       ],
       "labels": ["chess", "games"],
       "apart": [
-        0.566, 0.542, 0.621, 0.518, 0.49, 0.593, 0.523, 0.532, 0.556, 0.475, 0.584, 0.577, 0.681,
-        0.466, 0.487, 0.526, 0.592, 0.634, 0.527, 0.535, 0.693, 0.504, 0.582, 0.563, 0.575, 0.595,
-        0.581, 0.619, 0.65, 0.463, 0.537, 0.428, 0.443
+        0.545, 0.584, 0.576, 0.679, 0.662, 0.526, 0.542, 0.568, 0.574, 0.562, 0.574, 0.539, 0.622,
+        0.666, 0.52, 0.489, 0.518, 0.511, 0.549, 0.603, 0.51, 0.591, 0.556, 0.478, 0.499, 0.403,
+        0.571, 0.488, 0.383, 0.609, 0.576, 0.468, 0.489, 0.492, 0.496, 0.51, 0.537, 0.659, 0.654,
+        0.556, 0.632, 0.545, 0.578, 0.714, 0.636, 0.628, 0.575, 0.53, 0.55, 0.7, 0.579, 0.577,
+        0.592, 0.591, 0.512, 0.543, 0.543, 0.656, 0.476, 0.558, 0.585, 0.555, 0.581, 0.619, 0.598,
+        0.469, 0.543, 0.413, 0.466
       ]
     },
     {
-      "id": "space-01",
-      "title": "Late sun, plaster room",
-      "category": "Architecture",
-      "tags": ["interior", "architecture", "sunlight", "plaster", "warm"],
+      "id": "prod-08",
+      "title": "Shell chair, teal",
+      "category": "Product",
+      "tags": ["product", "chair", "furniture", "teal"],
       "width": 1500,
       "height": 1800,
-      "made": "Generated for Squurl samples by source/b3d/s_a.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "made": "Generated for Squurl samples by source/b3d/s_g.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
       "palette": [
-        { "color": 10973531, "share": 277 },
-        { "color": 11035714, "share": 228 },
-        { "color": 15189682, "share": 200 },
-        { "color": 8862490, "share": 173 },
-        { "color": 6708291, "share": 78 },
-        { "color": 7818558, "share": 44 }
+        { "color": 12176587, "share": 859 },
+        { "color": 1600628, "share": 88 },
+        { "color": 6854812, "share": 27 },
+        { "color": 11516327, "share": 26 }
       ],
       "labels": [],
       "apart": [
-        0.556, 0.474, 0.487, 0.416, 0.521, 0.524, 0.521, 0.578, 0.402, 0.35, 0.468, 0.587, 0.534,
-        0.422, 0.389, 0.573, 0.515, 0.505, 0.485, 0.393, 0.564, 0.522, 0.532, 0.489, 0.519, 0.51,
-        0.461, 0.573, 0.532, 0.505, 0.465, 0.523, 0.478, 0.483
+        0.604, 0.562, 0.686, 0.448, 0.703, 0.612, 0.514, 0.579, 0.715, 0.549, 0.688, 0.663, 0.418,
+        0.509, 0.425, 0.564, 0.478, 0.374, 0.484, 0.495, 0.551, 0.459, 0.424, 0.44, 0.423, 0.458,
+        0.521, 0.474, 0.535, 0.412, 0.433, 0.478, 0.466, 0.431, 0.41, 0.401, 0.461, 0.532, 0.579,
+        0.507, 0.539, 0.477, 0.519, 0.553, 0.507, 0.567, 0.549, 0.455, 0.477, 0.504, 0.594, 0.634,
+        0.557, 0.477, 0.638, 0.511, 0.366, 0.654, 0.404, 0.703, 0.65, 0.522, 0.615, 0.506, 0.532,
+        0.508, 0.432, 0.565, 0.479, 0.552
+      ]
+    },
+    {
+      "id": "prod-09",
+      "title": "Fountain pen, practice loops",
+      "category": "Product",
+      "tags": ["product", "ink", "gold", "macro"],
+      "width": 1800,
+      "height": 1350,
+      "made": "Generated for Squurl samples by source/b3d/s_g.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "palette": [
+        { "color": 13618633, "share": 849 },
+        { "color": 10922413, "share": 85 },
+        { "color": 2370357, "share": 36 },
+        { "color": 6976917, "share": 15 },
+        { "color": 6315610, "share": 15 }
+      ],
+      "labels": ["pen", "tool"],
+      "apart": [
+        0.598, 0.606, 0.652, 0.46, 0.673, 0.6, 0.483, 0.586, 0.631, 0.527, 0.699, 0.603, 0.464,
+        0.528, 0.441, 0.589, 0.48, 0.425, 0.517, 0.516, 0.516, 0.441, 0.381, 0.46, 0.394, 0.525,
+        0.565, 0.51, 0.604, 0.42, 0.471, 0.497, 0.489, 0.451, 0.425, 0.423, 0.507, 0.52, 0.601,
+        0.541, 0.578, 0.533, 0.514, 0.579, 0.522, 0.528, 0.555, 0.461, 0.503, 0.533, 0.563, 0.62,
+        0.442, 0.393, 0.609, 0.608, 0.47, 0.683, 0.551, 0.66, 0.701, 0.484, 0.539, 0.503, 0.531,
+        0.432, 0.426, 0.55, 0.474, 0.567, 0.473
+      ]
+    },
+    {
+      "id": "prod-10",
+      "title": "Pocket radio, lemon",
+      "category": "Product",
+      "tags": ["product", "radio", "yellow", "industrial design"],
+      "width": 1800,
+      "height": 1350,
+      "made": "Generated for Squurl samples by source/b3d/s_h.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "palette": [
+        { "color": 15850085, "share": 663 },
+        { "color": 15519019, "share": 164 },
+        { "color": 11507744, "share": 109 },
+        { "color": 2892564, "share": 24 },
+        { "color": 13285983, "share": 21 },
+        { "color": 7891491, "share": 19 }
+      ],
+      "text": "halden\nTR-7\n88\n92\n96\n100\n104\n108\nFM 98.6\nSTEREO",
+      "labels": ["music", "stereo"],
+      "apart": [
+        0.533, 0.533, 0.592, 0.522, 0.555, 0.546, 0.527, 0.448, 0.529, 0.535, 0.462, 0.536, 0.535,
+        0.389, 0.517, 0.48, 0.539, 0.547, 0.534, 0.503, 0.566, 0.531, 0.576, 0.584, 0.468, 0.503,
+        0.514, 0.516, 0.553, 0.532, 0.575, 0.507, 0.463, 0.475, 0.54, 0.565, 0.551, 0.589, 0.76,
+        0.586, 0.552, 0.556, 0.51, 0.552, 0.552, 0.54, 0.547, 0.574, 0.61, 0.622, 0.566, 0.603,
+        0.572, 0.533, 0.612, 0.603, 0.564, 0.625, 0.565, 0.648, 0.592, 0.53, 0.568, 0.52, 0.159,
+        0.479, 0.363, 0.398, 0.484, 0.583, 0.527, 0.538
+      ]
+    },
+    {
+      "id": "prod-11",
+      "title": "Desk fan, blush",
+      "category": "Product",
+      "tags": ["product", "retro", "pink", "industrial design"],
+      "width": 1500,
+      "height": 1800,
+      "made": "Generated for Squurl samples by source/b3d/s_i.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "palette": [
+        { "color": 15844556, "share": 874 },
+        { "color": 14643853, "share": 64 },
+        { "color": 15308458, "share": 62 }
+      ],
+      "labels": ["appliance", "electric fan"],
+      "apart": [
+        0.635, 0.586, 0.73, 0.33, 0.711, 0.713, 0.633, 0.577, 0.735, 0.666, 0.697, 0.744, 0.317,
+        0.55, 0.343, 0.534, 0.508, 0.349, 0.472, 0.543, 0.604, 0.367, 0.497, 0.415, 0.463, 0.501,
+        0.548, 0.521, 0.609, 0.39, 0.491, 0.508, 0.466, 0.472, 0.458, 0.477, 0.527, 0.545, 0.652,
+        0.483, 0.521, 0.561, 0.565, 0.575, 0.545, 0.584, 0.647, 0.418, 0.534, 0.479, 0.63, 0.664,
+        0.563, 0.532, 0.756, 0.566, 0.597, 0.622, 0.626, 0.744, 0.683, 0.574, 0.663, 0.544, 0.528,
+        0.653, 0.481, 0.636, 0.499, 0.649, 0.416, 0.534, 0.506
+      ]
+    },
+    {
+      "id": "prod-12",
+      "title": "Turntable, walnut after dark",
+      "category": "Product",
+      "tags": ["product", "music", "black", "hardware"],
+      "width": 1800,
+      "height": 1350,
+      "made": "Generated for Squurl samples by source/b3d/s_k.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "palette": [
+        { "color": 657416, "share": 626 },
+        { "color": 2236963, "share": 132 },
+        { "color": 3817544, "share": 81 },
+        { "color": 9076853, "share": 57 },
+        { "color": 5655876, "share": 56 },
+        { "color": 11843515, "share": 48 }
+      ],
+      "text": "halden",
+      "labels": ["music", "musical instrument", "turntable", "media", "record"],
+      "apart": [
+        0.54, 0.582, 0.642, 0.539, 0.627, 0.53, 0.551, 0.549, 0.558, 0.63, 0.468, 0.529, 0.592,
+        0.553, 0.512, 0.521, 0.592, 0.591, 0.64, 0.528, 0.496, 0.545, 0.631, 0.547, 0.554, 0.459,
+        0.553, 0.482, 0.394, 0.629, 0.622, 0.506, 0.512, 0.574, 0.592, 0.627, 0.582, 0.678, 0.731,
+        0.616, 0.555, 0.588, 0.574, 0.682, 0.62, 0.566, 0.57, 0.615, 0.627, 0.751, 0.619, 0.503,
+        0.56, 0.566, 0.595, 0.64, 0.576, 0.651, 0.563, 0.551, 0.631, 0.513, 0.595, 0.478, 0.341,
+        0.548, 0.425, 0.374, 0.426, 0.435, 0.589, 0.571, 0.337, 0.6
+      ]
+    },
+    {
+      "id": "prod-14",
+      "title": "Gooseneck kettle, forest green",
+      "category": "Product",
+      "tags": ["product", "kitchen", "green", "yellow"],
+      "width": 1500,
+      "height": 1800,
+      "made": "Generated for Squurl samples by source/b3d/s_j.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "palette": [
+        { "color": 15978042, "share": 778 },
+        { "color": 2315043, "share": 96 },
+        { "color": 11965737, "share": 41 },
+        { "color": 6779428, "share": 38 },
+        { "color": 15519356, "share": 27 },
+        { "color": 9213821, "share": 20 }
+      ],
+      "labels": ["utensil", "cookware", "kettle", "teapot"],
+      "apart": [
+        0.58, 0.611, 0.575, 0.54, 0.649, 0.673, 0.575, 0.623, 0.704, 0.61, 0.681, 0.713, 0.549,
+        0.533, 0.503, 0.513, 0.518, 0.472, 0.554, 0.376, 0.391, 0.57, 0.536, 0.52, 0.502, 0.428,
+        0.509, 0.469, 0.539, 0.535, 0.575, 0.538, 0.56, 0.589, 0.478, 0.512, 0.548, 0.551, 0.71,
+        0.568, 0.528, 0.454, 0.464, 0.449, 0.555, 0.534, 0.519, 0.535, 0.566, 0.573, 0.67, 0.635,
+        0.584, 0.547, 0.724, 0.562, 0.553, 0.663, 0.565, 0.71, 0.663, 0.641, 0.622, 0.517, 0.469,
+        0.544, 0.399, 0.566, 0.569, 0.55, 0.434, 0.536, 0.466, 0.516, 0.465
+      ]
+    },
+    {
+      "id": "prod-15",
+      "title": "Knolled, all blue",
+      "category": "Product",
+      "tags": ["product", "stationery", "blue", "collection"],
+      "width": 1800,
+      "height": 1350,
+      "made": "Generated for Squurl samples by source/b3d/s_j.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "palette": [
+        { "color": 3892669, "share": 706 },
+        { "color": 1979246, "share": 155 },
+        { "color": 7637424, "share": 91 },
+        { "color": 4339518, "share": 35 },
+        { "color": 12231034, "share": 13 }
+      ],
+      "text": "0\n2\n3\n5\n7\n8\n9\n10",
+      "labels": [],
+      "apart": [
+        0.477, 0.438, 0.52, 0.555, 0.458, 0.449, 0.436, 0.354, 0.371, 0.412, 0.455, 0.473, 0.552,
+        0.477, 0.528, 0.537, 0.503, 0.541, 0.598, 0.487, 0.506, 0.557, 0.533, 0.598, 0.405, 0.56,
+        0.471, 0.414, 0.52, 0.515, 0.606, 0.44, 0.473, 0.505, 0.503, 0.49, 0.532, 0.652, 0.701,
+        0.572, 0.637, 0.575, 0.516, 0.586, 0.462, 0.536, 0.437, 0.53, 0.576, 0.591, 0.477, 0.549,
+        0.534, 0.435, 0.543, 0.518, 0.452, 0.611, 0.496, 0.541, 0.487, 0.47, 0.442, 0.495, 0.479,
+        0.405, 0.502, 0.381, 0.432, 0.539, 0.508, 0.36, 0.444, 0.641, 0.491, 0.512
+      ]
+    },
+    {
+      "id": "prod-16",
+      "title": "Movement, seventeen jewels",
+      "category": "Product",
+      "tags": ["product", "watch", "brass", "engineering"],
+      "width": 1500,
+      "height": 1800,
+      "made": "Generated for Squurl samples by source/b3d/s_k.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "palette": [
+        { "color": 723467, "share": 462 },
+        { "color": 5198425, "share": 163 },
+        { "color": 2895153, "share": 141 },
+        { "color": 8421766, "share": 132 },
+        { "color": 12960444, "share": 52 },
+        { "color": 4140054, "share": 50 }
+      ],
+      "labels": [],
+      "apart": [
+        0.483, 0.524, 0.578, 0.522, 0.534, 0.437, 0.488, 0.401, 0.456, 0.548, 0.413, 0.409, 0.523,
+        0.598, 0.449, 0.46, 0.542, 0.521, 0.456, 0.588, 0.475, 0.526, 0.506, 0.545, 0.455, 0.51,
+        0.465, 0.384, 0.339, 0.582, 0.58, 0.365, 0.364, 0.425, 0.453, 0.478, 0.505, 0.635, 0.638,
+        0.504, 0.637, 0.588, 0.584, 0.658, 0.569, 0.582, 0.534, 0.511, 0.503, 0.624, 0.491, 0.423,
+        0.52, 0.521, 0.527, 0.605, 0.547, 0.577, 0.521, 0.434, 0.548, 0.369, 0.472, 0.433, 0.471,
+        0.456, 0.488, 0.335, 0.299, 0.375, 0.582, 0.468, 0.447, 0.566, 0.354, 0.558, 0.406
+      ]
+    },
+    {
+      "id": "prod-17",
+      "title": "Main board, matte black",
+      "category": "Product",
+      "tags": ["product", "hardware", "gold", "engineering"],
+      "width": 1800,
+      "height": 1350,
+      "made": "Generated for Squurl samples by source/b3d/s_k.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "palette": [
+        { "color": 1447447, "share": 577 },
+        { "color": 3878947, "share": 181 },
+        { "color": 6837308, "share": 114 },
+        { "color": 10586218, "share": 77 },
+        { "color": 14074798, "share": 38 },
+        { "color": 4935509, "share": 13 }
+      ],
+      "text": "halden\n008\n2624",
+      "labels": ["circuit board"],
+      "apart": [
+        0.509, 0.505, 0.636, 0.525, 0.59, 0.435, 0.439, 0.493, 0.525, 0.524, 0.473, 0.516, 0.478,
+        0.589, 0.464, 0.501, 0.517, 0.475, 0.465, 0.53, 0.482, 0.474, 0.5, 0.524, 0.428, 0.447,
+        0.46, 0.418, 0.376, 0.552, 0.54, 0.39, 0.353, 0.349, 0.38, 0.403, 0.483, 0.555, 0.575,
+        0.443, 0.466, 0.437, 0.521, 0.598, 0.412, 0.502, 0.513, 0.474, 0.432, 0.546, 0.438, 0.572,
+        0.529, 0.499, 0.579, 0.586, 0.527, 0.63, 0.506, 0.592, 0.535, 0.429, 0.567, 0.436, 0.432,
+        0.461, 0.491, 0.404, 0.364, 0.435, 0.495, 0.506, 0.422, 0.548, 0.407, 0.55, 0.429, 0.285
+      ]
+    },
+    {
+      "id": "prod-18",
+      "title": "Sling chair, oak and saddle leather",
+      "category": "Product",
+      "tags": ["product", "chair", "furniture", "oak"],
+      "width": 1500,
+      "height": 1800,
+      "made": "Generated for Squurl samples by source/b3d/s_l.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "palette": [
+        { "color": 8224634, "share": 550 },
+        { "color": 11774102, "share": 184 },
+        { "color": 6512728, "share": 94 },
+        { "color": 11628109, "share": 65 },
+        { "color": 12094563, "share": 62 },
+        { "color": 9666666, "share": 45 }
+      ],
+      "labels": [],
+      "apart": [
+        0.605, 0.62, 0.673, 0.543, 0.693, 0.61, 0.484, 0.607, 0.684, 0.607, 0.68, 0.644, 0.524,
+        0.622, 0.508, 0.514, 0.547, 0.504, 0.542, 0.517, 0.568, 0.591, 0.584, 0.596, 0.464, 0.4,
+        0.544, 0.491, 0.437, 0.541, 0.615, 0.489, 0.511, 0.496, 0.502, 0.53, 0.491, 0.555, 0.65,
+        0.492, 0.581, 0.547, 0.558, 0.607, 0.543, 0.613, 0.55, 0.501, 0.501, 0.612, 0.583, 0.611,
+        0.59, 0.528, 0.698, 0.606, 0.47, 0.673, 0.586, 0.643, 0.656, 0.522, 0.569, 0.596, 0.585,
+        0.537, 0.492, 0.532, 0.545, 0.543, 0.3, 0.515, 0.592, 0.525, 0.551, 0.533, 0.536, 0.521,
+        0.497
       ]
     },
     {
       "id": "space-02",
       "title": "Lamp, blue hour",
       "category": "Architecture",
-      "tags": ["interior", "lamp", "night", "glow", "product"],
+      "tags": ["interior", "lamp", "night", "blue"],
       "width": 1500,
       "height": 1800,
       "made": "Generated for Squurl samples by source/b3d/s_c.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
       "palette": [
-        { "color": 2173781, "share": 278 },
-        { "color": 4275036, "share": 224 },
-        { "color": 197381, "share": 218 },
-        { "color": 3679022, "share": 120 },
-        { "color": 16105378, "share": 104 },
-        { "color": 6769997, "share": 56 }
+        { "color": 2502491, "share": 275 },
+        { "color": 262917, "share": 217 },
+        { "color": 4734813, "share": 175 },
+        { "color": 2498872, "share": 114 },
+        { "color": 5058609, "share": 114 },
+        { "color": 15973793, "share": 105 }
       ],
       "labels": ["lamp", "light"],
       "apart": [
-        0.65, 0.543, 0.412, 0.423, 0.534, 0.454, 0.467, 0.509, 0.429, 0.37, 0.419, 0.498, 0.448,
-        0.415, 0.421, 0.617, 0.539, 0.485, 0.506, 0.472, 0.537, 0.606, 0.588, 0.502, 0.608, 0.505,
-        0.443, 0.509, 0.493, 0.533, 0.459, 0.541, 0.499, 0.516, 0.334
+        0.547, 0.568, 0.659, 0.396, 0.684, 0.64, 0.525, 0.598, 0.715, 0.554, 0.701, 0.687, 0.413,
+        0.572, 0.427, 0.548, 0.454, 0.376, 0.51, 0.473, 0.511, 0.453, 0.468, 0.386, 0.406, 0.412,
+        0.429, 0.367, 0.506, 0.421, 0.499, 0.467, 0.49, 0.491, 0.425, 0.435, 0.506, 0.53, 0.649,
+        0.493, 0.505, 0.499, 0.517, 0.495, 0.517, 0.484, 0.589, 0.472, 0.49, 0.462, 0.598, 0.61,
+        0.515, 0.444, 0.705, 0.485, 0.463, 0.62, 0.507, 0.694, 0.622, 0.564, 0.585, 0.495, 0.469,
+        0.531, 0.439, 0.55, 0.497, 0.522, 0.361, 0.444, 0.522, 0.367, 0.492, 0.368, 0.482, 0.532,
+        0.484, 0.464
       ]
     },
     {
       "id": "space-03",
-      "title": "Mirror gate, white dunes",
+      "title": "Mirror gate, dunes at dusk",
       "category": "Architecture",
-      "tags": ["landscape", "architecture", "desert", "mirror", "surreal"],
+      "tags": ["architecture", "landscape", "minimal", "reflection"],
       "width": 1500,
       "height": 1800,
       "made": "Generated for Squurl samples by source/b3d/s_d.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
       "palette": [
-        { "color": 14849912, "share": 214 },
-        { "color": 11040115, "share": 201 },
-        { "color": 12485230, "share": 192 },
-        { "color": 9201532, "share": 144 },
-        { "color": 7626377, "share": 126 },
-        { "color": 5592210, "share": 123 }
+        { "color": 14849912, "share": 213 },
+        { "color": 11040115, "share": 204 },
+        { "color": 12485230, "share": 190 },
+        { "color": 9201532, "share": 145 },
+        { "color": 7626377, "share": 129 },
+        { "color": 5526674, "share": 119 }
       ],
       "labels": [],
       "apart": [
-        0.561, 0.486, 0.501, 0.534, 0.467, 0.464, 0.502, 0.514, 0.399, 0.433, 0.486, 0.522, 0.426,
-        0.454, 0.418, 0.555, 0.584, 0.559, 0.586, 0.524, 0.538, 0.458, 0.6, 0.413, 0.57, 0.499,
-        0.536, 0.606, 0.535, 0.516, 0.482, 0.578, 0.408, 0.516, 0.422, 0.43
+        0.5, 0.526, 0.68, 0.535, 0.681, 0.598, 0.5, 0.514, 0.662, 0.591, 0.657, 0.623, 0.493, 0.573,
+        0.531, 0.481, 0.491, 0.457, 0.516, 0.532, 0.568, 0.459, 0.524, 0.509, 0.371, 0.463, 0.406,
+        0.437, 0.46, 0.497, 0.512, 0.384, 0.437, 0.448, 0.408, 0.526, 0.584, 0.622, 0.613, 0.486,
+        0.621, 0.589, 0.612, 0.578, 0.562, 0.653, 0.548, 0.513, 0.533, 0.596, 0.606, 0.585, 0.499,
+        0.532, 0.624, 0.557, 0.554, 0.622, 0.533, 0.59, 0.556, 0.517, 0.597, 0.586, 0.493, 0.522,
+        0.438, 0.554, 0.435, 0.535, 0.491, 0.507, 0.502, 0.5, 0.542, 0.58, 0.491, 0.443, 0.439,
+        0.45, 0.43
       ]
     },
     {
       "id": "space-04",
       "title": "Spiral stair, looking down",
       "category": "Architecture",
-      "tags": ["architecture", "stairs", "concrete", "spiral", "minimal"],
+      "tags": ["architecture", "stairs", "green", "minimal"],
       "width": 1500,
       "height": 1800,
       "made": "Generated for Squurl samples by source/b3d/s_d.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
       "palette": [
-        { "color": 15389615, "share": 415 },
-        { "color": 3037753, "share": 282 },
-        { "color": 13284496, "share": 127 },
-        { "color": 5995098, "share": 85 },
-        { "color": 4799263, "share": 47 },
-        { "color": 8087612, "share": 44 }
+        { "color": 15455152, "share": 412 },
+        { "color": 3037753, "share": 281 },
+        { "color": 13350289, "share": 130 },
+        { "color": 5995098, "share": 86 },
+        { "color": 4799007, "share": 46 },
+        { "color": 8219198, "share": 45 }
       ],
       "labels": [],
       "apart": [
-        0.609, 0.503, 0.298, 0.232, 0.559, 0.433, 0.443, 0.562, 0.488, 0.495, 0.367, 0.448, 0.403,
-        0.487, 0.301, 0.572, 0.599, 0.594, 0.497, 0.409, 0.538, 0.523, 0.55, 0.403, 0.333, 0.408,
-        0.424, 0.496, 0.504, 0.488, 0.395, 0.524, 0.327, 0.542, 0.372, 0.39, 0.434
+        0.514, 0.507, 0.665, 0.356, 0.619, 0.576, 0.444, 0.497, 0.639, 0.521, 0.597, 0.629, 0.292,
+        0.492, 0.231, 0.572, 0.468, 0.291, 0.34, 0.448, 0.52, 0.426, 0.457, 0.458, 0.37, 0.472,
+        0.493, 0.494, 0.485, 0.372, 0.437, 0.317, 0.334, 0.433, 0.294, 0.336, 0.463, 0.433, 0.583,
+        0.363, 0.581, 0.487, 0.523, 0.503, 0.487, 0.55, 0.534, 0.4, 0.444, 0.515, 0.562, 0.349,
+        0.413, 0.416, 0.637, 0.537, 0.509, 0.574, 0.53, 0.637, 0.591, 0.432, 0.547, 0.472, 0.503,
+        0.49, 0.37, 0.531, 0.334, 0.556, 0.409, 0.374, 0.488, 0.35, 0.492, 0.42, 0.49, 0.4, 0.451,
+        0.488, 0.384, 0.431
       ]
     },
     {
       "id": "space-05",
       "title": "Pool, eleven in the morning",
       "category": "Architecture",
-      "tags": ["architecture", "pool", "water", "blue", "summer"],
+      "tags": ["architecture", "pool", "water", "blue"],
       "width": 1500,
       "height": 1800,
       "made": "Generated for Squurl samples by source/b3d/s_f.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
       "palette": [
-        { "color": 15001047, "share": 490 },
-        { "color": 11858413, "share": 359 },
-        { "color": 8699845, "share": 137 },
-        { "color": 10199968, "share": 14 }
+        { "color": 14935511, "share": 464 },
+        { "color": 11858156, "share": 357 },
+        { "color": 8765124, "share": 140 },
+        { "color": 4615025, "share": 28 },
+        { "color": 14665284, "share": 11 }
       ],
-      "text": "F5",
       "labels": [],
       "apart": [
-        0.708, 0.633, 0.499, 0.477, 0.539, 0.498, 0.442, 0.545, 0.563, 0.442, 0.481, 0.485, 0.49,
-        0.49, 0.419, 0.645, 0.614, 0.502, 0.564, 0.433, 0.588, 0.652, 0.592, 0.62, 0.654, 0.621,
-        0.487, 0.555, 0.482, 0.55, 0.502, 0.584, 0.532, 0.571, 0.382, 0.479, 0.484, 0.443
+        0.605, 0.583, 0.687, 0.46, 0.68, 0.629, 0.527, 0.553, 0.707, 0.558, 0.684, 0.684, 0.51,
+        0.535, 0.483, 0.538, 0.523, 0.481, 0.43, 0.502, 0.561, 0.524, 0.45, 0.525, 0.44, 0.527,
+        0.542, 0.414, 0.552, 0.497, 0.5, 0.51, 0.49, 0.475, 0.428, 0.462, 0.486, 0.472, 0.675,
+        0.464, 0.605, 0.539, 0.564, 0.556, 0.54, 0.57, 0.595, 0.441, 0.478, 0.527, 0.6, 0.637,
+        0.614, 0.484, 0.658, 0.599, 0.528, 0.668, 0.598, 0.625, 0.61, 0.548, 0.601, 0.56, 0.525,
+        0.543, 0.484, 0.577, 0.521, 0.56, 0.438, 0.489, 0.51, 0.525, 0.566, 0.522, 0.516, 0.498,
+        0.552, 0.482, 0.481, 0.459, 0.426
       ]
     },
     {
       "id": "space-06",
       "title": "Arcade, morning light",
       "category": "Architecture",
-      "tags": ["architecture", "arches", "white", "light", "minimal"],
+      "tags": ["architecture", "light", "white", "minimal"],
       "width": 1500,
       "height": 1800,
       "made": "Generated for Squurl samples by source/b3d/s_f.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
       "palette": [
-        { "color": 11513768, "share": 740 },
-        { "color": 13684682, "share": 206 },
-        { "color": 8225404, "share": 29 },
-        { "color": 2173222, "share": 13 },
-        { "color": 3951425, "share": 12 }
+        { "color": 11513512, "share": 729 },
+        { "color": 13684681, "share": 212 },
+        { "color": 8159867, "share": 30 },
+        { "color": 4018244, "share": 16 },
+        { "color": 2107686, "share": 13 }
       ],
       "labels": [],
       "apart": [
-        0.544, 0.445, 0.475, 0.369, 0.468, 0.453, 0.509, 0.558, 0.455, 0.399, 0.47, 0.506, 0.592,
-        0.363, 0.393, 0.537, 0.609, 0.604, 0.523, 0.471, 0.588, 0.464, 0.553, 0.48, 0.51, 0.538,
-        0.45, 0.542, 0.545, 0.465, 0.436, 0.493, 0.417, 0.455, 0.234, 0.406, 0.405, 0.392, 0.459
+        0.452, 0.482, 0.612, 0.488, 0.598, 0.503, 0.529, 0.491, 0.545, 0.549, 0.539, 0.543, 0.473,
+        0.567, 0.369, 0.478, 0.456, 0.384, 0.443, 0.543, 0.516, 0.449, 0.528, 0.465, 0.374, 0.42,
+        0.463, 0.407, 0.453, 0.486, 0.497, 0.345, 0.354, 0.414, 0.408, 0.41, 0.544, 0.559, 0.578,
+        0.412, 0.615, 0.527, 0.518, 0.562, 0.553, 0.586, 0.486, 0.468, 0.49, 0.584, 0.558, 0.517,
+        0.543, 0.453, 0.581, 0.587, 0.533, 0.542, 0.544, 0.542, 0.517, 0.466, 0.531, 0.535, 0.514,
+        0.471, 0.429, 0.494, 0.43, 0.465, 0.463, 0.506, 0.521, 0.473, 0.517, 0.497, 0.462, 0.409,
+        0.415, 0.52, 0.411, 0.417, 0.397, 0.45
       ]
     },
     {
-      "id": "type-10",
-      "title": "Hi, fur lettering",
-      "category": "Type",
-      "tags": ["type", "3d", "fur", "playful", "pink"],
-      "width": 1800,
-      "height": 1275,
-      "made": "Generated for Squurl samples by source/b3d/s_a.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "id": "space-08",
+      "title": "Oculus, still water",
+      "category": "Architecture",
+      "tags": ["architecture", "concrete", "water", "light"],
+      "width": 1500,
+      "height": 1800,
+      "made": "Generated for Squurl samples by source/b3d/s_g.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
       "palette": [
-        { "color": 14802936, "share": 704 },
-        { "color": 5586354, "share": 72 },
-        { "color": 6308810, "share": 69 },
-        { "color": 10988004, "share": 59 },
-        { "color": 4548804, "share": 54 },
-        { "color": 13545020, "share": 42 }
+        { "color": 11646135, "share": 439 },
+        { "color": 8619655, "share": 354 },
+        { "color": 6317675, "share": 90 },
+        { "color": 15263201, "share": 88 },
+        { "color": 13095647, "share": 29 }
+      ],
+      "text": "•",
+      "labels": [],
+      "apart": [
+        0.529, 0.53, 0.626, 0.517, 0.637, 0.493, 0.521, 0.5, 0.548, 0.508, 0.471, 0.456, 0.514, 0.6,
+        0.42, 0.539, 0.563, 0.514, 0.464, 0.529, 0.528, 0.557, 0.564, 0.57, 0.48, 0.495, 0.552,
+        0.484, 0.414, 0.584, 0.546, 0.381, 0.379, 0.46, 0.48, 0.448, 0.522, 0.544, 0.619, 0.407,
+        0.695, 0.59, 0.57, 0.736, 0.557, 0.601, 0.544, 0.387, 0.485, 0.615, 0.534, 0.547, 0.577,
+        0.503, 0.597, 0.599, 0.529, 0.639, 0.555, 0.529, 0.594, 0.428, 0.551, 0.581, 0.522, 0.486,
+        0.476, 0.422, 0.392, 0.421, 0.487, 0.504, 0.492, 0.579, 0.444, 0.575, 0.501, 0.35, 0.414,
+        0.489, 0.485, 0.466, 0.415, 0.46, 0.307
+      ]
+    },
+    {
+      "id": "space-09",
+      "title": "Rose courtyard, round window",
+      "category": "Architecture",
+      "tags": ["architecture", "pink", "sunlight", "minimal"],
+      "width": 1500,
+      "height": 1800,
+      "made": "Generated for Squurl samples by source/b3d/s_i.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "palette": [
+        { "color": 15553148, "share": 417 },
+        { "color": 15773621, "share": 174 },
+        { "color": 3435699, "share": 127 },
+        { "color": 5995958, "share": 113 },
+        { "color": 9348033, "share": 90 },
+        { "color": 15698586, "share": 79 }
       ],
       "labels": [],
       "apart": [
-        0.796, 0.725, 0.473, 0.496, 0.591, 0.521, 0.485, 0.549, 0.656, 0.597, 0.45, 0.393, 0.523,
-        0.536, 0.521, 0.724, 0.645, 0.524, 0.566, 0.552, 0.572, 0.632, 0.666, 0.685, 0.735, 0.663,
-        0.572, 0.614, 0.549, 0.597, 0.496, 0.663, 0.641, 0.697, 0.585, 0.504, 0.62, 0.552, 0.509,
-        0.608
+        0.487, 0.475, 0.61, 0.436, 0.617, 0.512, 0.408, 0.464, 0.606, 0.555, 0.553, 0.533, 0.406,
+        0.476, 0.376, 0.446, 0.406, 0.319, 0.401, 0.428, 0.502, 0.432, 0.482, 0.488, 0.366, 0.398,
+        0.366, 0.343, 0.44, 0.44, 0.516, 0.364, 0.338, 0.396, 0.375, 0.416, 0.436, 0.494, 0.626,
+        0.415, 0.536, 0.487, 0.476, 0.534, 0.432, 0.561, 0.508, 0.365, 0.445, 0.486, 0.505, 0.534,
+        0.519, 0.445, 0.609, 0.537, 0.486, 0.495, 0.525, 0.579, 0.549, 0.475, 0.525, 0.489, 0.469,
+        0.497, 0.428, 0.496, 0.375, 0.499, 0.37, 0.451, 0.449, 0.403, 0.471, 0.47, 0.432, 0.41,
+        0.39, 0.399, 0.337, 0.283, 0.364, 0.354, 0.272, 0.357
+      ]
+    },
+    {
+      "id": "space-10",
+      "title": "Reading room, after hours",
+      "category": "Architecture",
+      "tags": ["interior", "books", "lamp", "night"],
+      "width": 1500,
+      "height": 1800,
+      "made": "Generated for Squurl samples by source/b3d/s_i.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "palette": [
+        { "color": 1448479, "share": 289 },
+        { "color": 3154204, "share": 189 },
+        { "color": 3750974, "share": 182 },
+        { "color": 5190694, "share": 145 },
+        { "color": 6971736, "share": 119 },
+        { "color": 10323565, "share": 76 }
+      ],
+      "labels": ["bookshelf"],
+      "apart": [
+        0.537, 0.603, 0.581, 0.499, 0.58, 0.533, 0.473, 0.506, 0.562, 0.511, 0.573, 0.552, 0.506,
+        0.559, 0.475, 0.588, 0.52, 0.505, 0.545, 0.551, 0.494, 0.529, 0.577, 0.547, 0.465, 0.461,
+        0.498, 0.429, 0.537, 0.506, 0.576, 0.436, 0.45, 0.479, 0.487, 0.45, 0.487, 0.547, 0.65,
+        0.512, 0.588, 0.568, 0.488, 0.663, 0.48, 0.538, 0.497, 0.484, 0.497, 0.636, 0.553, 0.551,
+        0.573, 0.368, 0.62, 0.556, 0.467, 0.616, 0.564, 0.557, 0.564, 0.542, 0.53, 0.544, 0.513,
+        0.45, 0.455, 0.429, 0.447, 0.507, 0.469, 0.46, 0.527, 0.57, 0.469, 0.544, 0.392, 0.456,
+        0.453, 0.469, 0.397, 0.524, 0.453, 0.484, 0.409, 0.395, 0.392
+      ]
+    },
+    {
+      "id": "space-11",
+      "title": "Oxblood tile room",
+      "category": "Architecture",
+      "tags": ["interior", "tile", "burgundy", "architecture"],
+      "width": 1500,
+      "height": 1800,
+      "made": "Generated for Squurl samples by source/b3d/s_j.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "palette": [
+        { "color": 3874335, "share": 274 },
+        { "color": 5916488, "share": 236 },
+        { "color": 14669771, "share": 195 },
+        { "color": 12039859, "share": 142 },
+        { "color": 9144717, "share": 134 },
+        { "color": 13152401, "share": 19 }
+      ],
+      "labels": [],
+      "apart": [
+        0.452, 0.564, 0.618, 0.446, 0.641, 0.509, 0.442, 0.511, 0.597, 0.556, 0.567, 0.553, 0.525,
+        0.547, 0.459, 0.526, 0.498, 0.447, 0.489, 0.457, 0.512, 0.539, 0.534, 0.557, 0.459, 0.449,
+        0.419, 0.316, 0.404, 0.527, 0.558, 0.446, 0.425, 0.471, 0.438, 0.452, 0.5, 0.546, 0.663,
+        0.416, 0.563, 0.475, 0.503, 0.566, 0.507, 0.594, 0.509, 0.433, 0.447, 0.57, 0.575, 0.548,
+        0.518, 0.466, 0.598, 0.595, 0.458, 0.591, 0.547, 0.528, 0.58, 0.461, 0.493, 0.562, 0.501,
+        0.507, 0.428, 0.499, 0.461, 0.457, 0.421, 0.499, 0.506, 0.5, 0.469, 0.472, 0.472, 0.399,
+        0.398, 0.423, 0.392, 0.415, 0.403, 0.316, 0.268, 0.279, 0.268, 0.367
+      ]
+    },
+    {
+      "id": "space-12",
+      "title": "Lemon steps, noon",
+      "category": "Architecture",
+      "tags": ["architecture", "stairs", "yellow", "sunlight"],
+      "width": 1500,
+      "height": 1800,
+      "made": "Generated for Squurl samples by source/b3d/s_j.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "palette": [
+        { "color": 15847220, "share": 410 },
+        { "color": 16182961, "share": 223 },
+        { "color": 15981675, "share": 159 },
+        { "color": 13413903, "share": 106 },
+        { "color": 6134672, "share": 52 },
+        { "color": 8630446, "share": 50 }
+      ],
+      "labels": [],
+      "apart": [
+        0.447, 0.532, 0.549, 0.478, 0.514, 0.493, 0.411, 0.459, 0.547, 0.502, 0.561, 0.529, 0.509,
+        0.562, 0.478, 0.5, 0.497, 0.474, 0.501, 0.553, 0.57, 0.577, 0.569, 0.583, 0.379, 0.506,
+        0.324, 0.362, 0.425, 0.538, 0.627, 0.372, 0.398, 0.495, 0.429, 0.511, 0.523, 0.579, 0.69,
+        0.479, 0.666, 0.583, 0.537, 0.582, 0.506, 0.663, 0.497, 0.524, 0.51, 0.582, 0.544, 0.501,
+        0.442, 0.488, 0.626, 0.553, 0.482, 0.515, 0.518, 0.465, 0.468, 0.488, 0.463, 0.558, 0.547,
+        0.471, 0.498, 0.49, 0.441, 0.487, 0.482, 0.468, 0.486, 0.54, 0.52, 0.493, 0.403, 0.379,
+        0.445, 0.456, 0.402, 0.311, 0.388, 0.436, 0.336, 0.412, 0.248, 0.432, 0.334
+      ]
+    },
+    {
+      "id": "space-13",
+      "title": "House at the water, blue hour",
+      "category": "Architecture",
+      "tags": ["architecture", "concrete", "night", "pool"],
+      "width": 1800,
+      "height": 1350,
+      "made": "Generated for Squurl samples by source/b3d/s_k.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "palette": [
+        { "color": 1194867, "share": 265 },
+        { "color": 526092, "share": 257 },
+        { "color": 925238, "share": 176 },
+        { "color": 3482392, "share": 119 },
+        { "color": 6110499, "share": 103 },
+        { "color": 9717519, "share": 80 }
+      ],
+      "labels": [],
+      "apart": [
+        0.526, 0.574, 0.621, 0.571, 0.598, 0.507, 0.467, 0.533, 0.621, 0.603, 0.551, 0.553, 0.587,
+        0.613, 0.537, 0.577, 0.539, 0.56, 0.589, 0.594, 0.569, 0.63, 0.629, 0.624, 0.547, 0.486,
+        0.372, 0.252, 0.43, 0.592, 0.658, 0.478, 0.472, 0.542, 0.51, 0.553, 0.512, 0.619, 0.703,
+        0.499, 0.614, 0.58, 0.545, 0.704, 0.555, 0.636, 0.545, 0.559, 0.548, 0.624, 0.605, 0.61,
+        0.575, 0.553, 0.671, 0.604, 0.533, 0.647, 0.603, 0.502, 0.564, 0.503, 0.544, 0.584, 0.53,
+        0.6, 0.526, 0.468, 0.464, 0.478, 0.511, 0.558, 0.55, 0.633, 0.429, 0.554, 0.458, 0.411,
+        0.469, 0.437, 0.45, 0.449, 0.54, 0.452, 0.447, 0.4, 0.378, 0.36, 0.294, 0.36
+      ]
+    },
+    {
+      "id": "space-14",
+      "title": "Kitchen, oak and travertine",
+      "category": "Architecture",
+      "tags": ["interior", "kitchen", "oak", "neutral"],
+      "width": 1500,
+      "height": 1800,
+      "made": "Generated for Squurl samples by source/b3d/s_l.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "palette": [
+        { "color": 9207927, "share": 494 },
+        { "color": 11511712, "share": 193 },
+        { "color": 11172434, "share": 138 },
+        { "color": 8805948, "share": 61 },
+        { "color": 5457468, "share": 58 },
+        { "color": 6899243, "share": 56 }
+      ],
+      "labels": [],
+      "apart": [
+        0.589, 0.58, 0.704, 0.548, 0.714, 0.615, 0.521, 0.613, 0.682, 0.638, 0.665, 0.665, 0.549,
+        0.686, 0.512, 0.583, 0.572, 0.534, 0.571, 0.514, 0.596, 0.634, 0.606, 0.601, 0.538, 0.43,
+        0.514, 0.456, 0.488, 0.599, 0.636, 0.497, 0.553, 0.511, 0.482, 0.515, 0.513, 0.536, 0.586,
+        0.416, 0.617, 0.546, 0.553, 0.626, 0.575, 0.613, 0.531, 0.518, 0.51, 0.571, 0.632, 0.683,
+        0.649, 0.515, 0.752, 0.641, 0.578, 0.684, 0.645, 0.665, 0.615, 0.505, 0.639, 0.582, 0.56,
+        0.656, 0.531, 0.601, 0.593, 0.596, 0.469, 0.595, 0.604, 0.597, 0.524, 0.47, 0.553, 0.559,
+        0.487, 0.431, 0.421, 0.51, 0.508, 0.457, 0.417, 0.421, 0.39, 0.458, 0.307, 0.472, 0.357
       ]
     },
     {
       "id": "type-12",
       "title": "Neon on green tile",
       "category": "Type",
-      "tags": ["type", "neon", "sign", "night", "tile"],
+      "tags": ["type", "signage", "night", "tile"],
       "width": 1800,
       "height": 1275,
       "made": "Generated for Squurl samples by source/b3d/s_b.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
       "palette": [
-        { "color": 133903, "share": 611 },
-        { "color": 337196, "share": 190 },
+        { "color": 133903, "share": 608 },
+        { "color": 336940, "share": 191 },
+        { "color": 2889256, "share": 65 },
         { "color": 13600917, "share": 63 },
-        { "color": 2955048, "share": 62 },
         { "color": 8407130, "share": 47 },
-        { "color": 1258516, "share": 27 }
+        { "color": 1258516, "share": 26 }
       ],
       "text": "late",
       "labels": [],
       "apart": [
-        0.489, 0.476, 0.551, 0.515, 0.527, 0.569, 0.554, 0.703, 0.452, 0.457, 0.5, 0.641, 0.585,
-        0.544, 0.494, 0.521, 0.619, 0.591, 0.585, 0.532, 0.507, 0.38, 0.508, 0.492, 0.508, 0.525,
-        0.586, 0.647, 0.626, 0.498, 0.544, 0.499, 0.434, 0.514, 0.44, 0.518, 0.498, 0.488, 0.564,
-        0.49, 0.674
+        0.481, 0.518, 0.538, 0.616, 0.507, 0.48, 0.517, 0.482, 0.57, 0.52, 0.508, 0.521, 0.548,
+        0.525, 0.511, 0.528, 0.484, 0.48, 0.591, 0.569, 0.58, 0.57, 0.597, 0.603, 0.499, 0.546,
+        0.46, 0.462, 0.538, 0.522, 0.636, 0.437, 0.439, 0.525, 0.499, 0.553, 0.581, 0.644, 0.714,
+        0.55, 0.668, 0.595, 0.501, 0.647, 0.524, 0.694, 0.533, 0.526, 0.56, 0.601, 0.505, 0.507,
+        0.521, 0.592, 0.537, 0.663, 0.523, 0.507, 0.496, 0.544, 0.522, 0.526, 0.507, 0.619, 0.581,
+        0.512, 0.569, 0.488, 0.443, 0.514, 0.556, 0.5, 0.537, 0.583, 0.536, 0.615, 0.461, 0.454,
+        0.478, 0.577, 0.52, 0.512, 0.499, 0.549, 0.497, 0.495, 0.398, 0.436, 0.432, 0.428, 0.454,
+        0.607
       ]
     },
     {
       "id": "type-13",
       "title": "Split-flap board",
       "category": "Type",
-      "tags": ["type", "signage", "split flap", "black", "mechanical"],
+      "tags": ["type", "signage", "black", "travel"],
       "width": 1800,
       "height": 1275,
       "made": "Generated for Squurl samples by source/b3d/s_f.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
       "palette": [
-        { "color": 1316892, "share": 597 },
-        { "color": 3093304, "share": 176 },
-        { "color": 5197389, "share": 76 },
-        { "color": 3819609, "share": 57 },
-        { "color": 6974833, "share": 54 },
-        { "color": 9014156, "share": 40 }
+        { "color": 1250843, "share": 552 },
+        { "color": 3224633, "share": 263 },
+        { "color": 6119005, "share": 67 },
+        { "color": 8488070, "share": 62 },
+        { "color": 3951195, "share": 56 }
       ],
-      "text": "GO SLOWLY\nARRIVE\nON TI\n-ME\nANYWAY\n7",
+      "text": "GOSLOWLY\nARR\nVE\nON TIME\nANYWAY\n7",
       "labels": [],
       "apart": [
-        0.613, 0.602, 0.526, 0.499, 0.601, 0.542, 0.534, 0.622, 0.587, 0.552, 0.537, 0.591, 0.602,
-        0.589, 0.535, 0.651, 0.613, 0.63, 0.568, 0.519, 0.558, 0.586, 0.572, 0.573, 0.656, 0.573,
-        0.468, 0.534, 0.56, 0.455, 0.575, 0.453, 0.458, 0.581, 0.527, 0.535, 0.559, 0.514, 0.548,
-        0.526, 0.638, 0.525
+        0.623, 0.52, 0.672, 0.529, 0.632, 0.564, 0.527, 0.482, 0.607, 0.457, 0.546, 0.572, 0.522,
+        0.592, 0.5, 0.624, 0.594, 0.556, 0.581, 0.603, 0.659, 0.537, 0.544, 0.554, 0.472, 0.609,
+        0.602, 0.564, 0.617, 0.542, 0.579, 0.555, 0.551, 0.5, 0.541, 0.55, 0.563, 0.632, 0.679,
+        0.55, 0.578, 0.564, 0.595, 0.544, 0.556, 0.508, 0.604, 0.513, 0.578, 0.602, 0.593, 0.678,
+        0.587, 0.468, 0.639, 0.548, 0.593, 0.642, 0.56, 0.632, 0.6, 0.505, 0.596, 0.525, 0.516,
+        0.461, 0.555, 0.445, 0.465, 0.608, 0.543, 0.488, 0.565, 0.584, 0.645, 0.628, 0.483, 0.536,
+        0.554, 0.585, 0.531, 0.564, 0.51, 0.545, 0.537, 0.529, 0.496, 0.53, 0.575, 0.533, 0.584,
+        0.609, 0.543
       ]
     },
     {
-      "id": "ui-20",
-      "title": "Two phones, two apps",
-      "category": "Interface",
-      "tags": ["interface", "mockup", "phone", "music", "smart home"],
-      "width": 1800,
-      "height": 1350,
-      "made": "Generated for Squurl samples by source/b3d/s_d.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "id": "type-14",
+      "title": "Stretch, a width study",
+      "category": "Type",
+      "tags": ["type", "poster", "pink", "specimen"],
+      "width": 1043,
+      "height": 2400,
+      "made": "Generated for Squurl samples by source/flat2.py (HTML and SVG drawn in headless Chrome). Original work, no third-party content.",
       "palette": [
-        { "color": 13354991, "share": 550 },
-        { "color": 1906460, "share": 190 },
-        { "color": 5917547, "share": 73 },
-        { "color": 6699836, "share": 73 },
-        { "color": 2956130, "share": 72 },
-        { "color": 12221266, "share": 42 }
+        { "color": 16752071, "share": 356 },
+        { "color": 14629466, "share": 249 },
+        { "color": 15226490, "share": 199 },
+        { "color": 16022691, "share": 196 }
       ],
-      "text": "9:41\n9:41\nPLAYING\nFROM\nThermostat\nNight Shift\nLiving room\n21.5\nHeating to 22°\nHeat\nCool\nAuto\nOff\nSlow Machines\nHollow Pines\n21.5°\n20.0°\nLiving room\nKitchen\n-2:36\n1:12\n18.5°\n19.0°\nBedroom\nStudy\nEco schedule\nCooler overnight, warm by 7 AM\nUP NEXT Paper Lanterns",
-      "labels": ["consumer electronics"],
+      "text": "One word, breathing in and out\nArchivo\nstretch\nstretch\nstretch\nstretch\nstretch\nstretch\nstretch\nstretch\nstretch\nstretch\nstretch\nstretch\nstretch",
+      "labels": [],
       "apart": [
-        0.563, 0.562, 0.6, 0.601, 0.61, 0.622, 0.638, 0.701, 0.515, 0.588, 0.567, 0.657, 0.641,
-        0.587, 0.598, 0.578, 0.643, 0.581, 0.594, 0.664, 0.636, 0.591, 0.609, 0.546, 0.643, 0.686,
-        0.56, 0.606, 0.48, 0.635, 0.506, 0.501, 0.512, 0.698, 0.607, 0.61, 0.599, 0.572, 0.635,
-        0.605, 0.639, 0.58, 0.588
+        0.493, 0.564, 0.579, 0.712, 0.547, 0.494, 0.531, 0.506, 0.565, 0.533, 0.476, 0.445, 0.596,
+        0.684, 0.56, 0.573, 0.581, 0.571, 0.637, 0.693, 0.683, 0.685, 0.664, 0.701, 0.617, 0.618,
+        0.6, 0.608, 0.56, 0.642, 0.695, 0.482, 0.471, 0.529, 0.62, 0.616, 0.629, 0.683, 0.708,
+        0.596, 0.741, 0.715, 0.618, 0.767, 0.582, 0.78, 0.551, 0.597, 0.58, 0.719, 0.499, 0.465,
+        0.626, 0.599, 0.49, 0.707, 0.589, 0.521, 0.473, 0.486, 0.532, 0.524, 0.551, 0.657, 0.692,
+        0.526, 0.647, 0.484, 0.498, 0.572, 0.635, 0.623, 0.629, 0.686, 0.623, 0.72, 0.538, 0.478,
+        0.553, 0.593, 0.667, 0.592, 0.615, 0.675, 0.561, 0.541, 0.515, 0.529, 0.592, 0.518, 0.606,
+        0.689, 0.451, 0.572
+      ]
+    },
+    {
+      "id": "type-15",
+      "title": "Ampersand, forty sheets",
+      "category": "Type",
+      "tags": ["type", "3d", "layers", "pink"],
+      "width": 1500,
+      "height": 1800,
+      "made": "Generated for Squurl samples by source/b3d/s_i.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "palette": [
+        { "color": 10784956, "share": 366 },
+        { "color": 13088231, "share": 358 },
+        { "color": 15018338, "share": 180 },
+        { "color": 14967441, "share": 44 },
+        { "color": 9375279, "share": 32 },
+        { "color": 10573806, "share": 20 }
+      ],
+      "labels": [],
+      "apart": [
+        0.66, 0.522, 0.752, 0.465, 0.691, 0.67, 0.586, 0.544, 0.681, 0.574, 0.688, 0.689, 0.338,
+        0.473, 0.386, 0.6, 0.465, 0.35, 0.466, 0.569, 0.594, 0.33, 0.363, 0.418, 0.336, 0.571,
+        0.518, 0.503, 0.587, 0.271, 0.277, 0.397, 0.407, 0.354, 0.391, 0.387, 0.543, 0.445, 0.566,
+        0.505, 0.571, 0.584, 0.589, 0.541, 0.482, 0.51, 0.605, 0.418, 0.471, 0.537, 0.56, 0.633,
+        0.558, 0.503, 0.602, 0.574, 0.58, 0.641, 0.571, 0.75, 0.7, 0.554, 0.658, 0.582, 0.512,
+        0.528, 0.422, 0.637, 0.462, 0.67, 0.412, 0.44, 0.531, 0.378, 0.651, 0.557, 0.537, 0.563,
+        0.517, 0.57, 0.434, 0.431, 0.385, 0.51, 0.492, 0.555, 0.401, 0.55, 0.546, 0.549, 0.653,
+        0.633, 0.524, 0.532, 0.621
+      ]
+    },
+    {
+      "id": "type-16",
+      "title": "Quay, anatomy of a word",
+      "category": "Type",
+      "tags": ["type", "specimen", "serif", "black and white"],
+      "width": 2400,
+      "height": 1200,
+      "made": "Generated for Squurl samples by source/flat3.py (HTML and SVG drawn in headless Chrome). Original work, no third-party content.",
+      "palette": [
+        { "color": 15921388, "share": 762 },
+        { "color": 13882063, "share": 63 },
+        { "color": 723723, "share": 57 },
+        { "color": 5460818, "share": 40 },
+        { "color": 8618624, "share": 39 },
+        { "color": 11579052, "share": 39 }
+      ],
+      "text": "Fraunces, 144 pt optical size\nCap height\nQuay\nx-height\nBaseline\nDescender\nA soft old-style serif with a sharp tongue",
+      "labels": [],
+      "apart": [
+        0.518, 0.519, 0.556, 0.72, 0.461, 0.446, 0.553, 0.499, 0.54, 0.57, 0.45, 0.447, 0.624,
+        0.618, 0.557, 0.579, 0.528, 0.551, 0.703, 0.711, 0.634, 0.624, 0.661, 0.683, 0.608, 0.63,
+        0.561, 0.621, 0.628, 0.582, 0.69, 0.499, 0.526, 0.572, 0.613, 0.643, 0.653, 0.749, 0.735,
+        0.646, 0.729, 0.696, 0.576, 0.721, 0.563, 0.778, 0.559, 0.64, 0.651, 0.664, 0.55, 0.522,
+        0.582, 0.637, 0.5, 0.706, 0.56, 0.437, 0.497, 0.507, 0.556, 0.463, 0.496, 0.684, 0.685,
+        0.587, 0.646, 0.551, 0.509, 0.62, 0.657, 0.53, 0.631, 0.693, 0.639, 0.701, 0.496, 0.563,
+        0.618, 0.686, 0.671, 0.624, 0.625, 0.692, 0.57, 0.58, 0.502, 0.539, 0.594, 0.544, 0.595,
+        0.688, 0.327, 0.554, 0.421, 0.594
+      ]
+    },
+    {
+      "id": "type-18",
+      "title": "Ag, black on black",
+      "category": "Type",
+      "tags": ["type", "3d", "black", "monochrome"],
+      "width": 1500,
+      "height": 1800,
+      "made": "Generated for Squurl samples by source/b3d/s_k.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "palette": [
+        { "color": 2501427, "share": 461 },
+        { "color": 592656, "share": 412 },
+        { "color": 2570323, "share": 69 },
+        { "color": 3888252, "share": 58 }
+      ],
+      "labels": [],
+      "apart": [
+        0.668, 0.582, 0.735, 0.576, 0.722, 0.613, 0.567, 0.604, 0.692, 0.574, 0.695, 0.691, 0.472,
+        0.544, 0.446, 0.623, 0.578, 0.469, 0.577, 0.604, 0.561, 0.439, 0.426, 0.398, 0.404, 0.558,
+        0.605, 0.552, 0.659, 0.441, 0.449, 0.519, 0.527, 0.42, 0.481, 0.463, 0.575, 0.556, 0.525,
+        0.56, 0.492, 0.579, 0.606, 0.587, 0.545, 0.473, 0.605, 0.49, 0.519, 0.574, 0.581, 0.652,
+        0.599, 0.454, 0.654, 0.59, 0.534, 0.699, 0.554, 0.77, 0.728, 0.576, 0.653, 0.528, 0.535,
+        0.494, 0.519, 0.592, 0.507, 0.637, 0.478, 0.405, 0.62, 0.522, 0.643, 0.594, 0.497, 0.588,
+        0.49, 0.539, 0.456, 0.565, 0.488, 0.584, 0.508, 0.555, 0.462, 0.487, 0.57, 0.564, 0.619,
+        0.583, 0.514, 0.416, 0.606, 0.368, 0.548
+      ]
+    },
+    {
+      "id": "type-19",
+      "title": "Mono, every glyph",
+      "category": "Type",
+      "tags": ["type", "specimen", "monospace", "grid"],
+      "width": 1920,
+      "height": 2400,
+      "made": "Generated for Squurl samples by source/flat5.py (HTML and SVG drawn in headless Chrome). Original work, no third-party content.",
+      "palette": [
+        { "color": 789516, "share": 871 },
+        { "color": 3026733, "share": 40 },
+        { "color": 13618632, "share": 29 },
+        { "color": 15987436, "share": 26 },
+        { "color": 7697778, "share": 18 },
+        { "color": 10592412, "share": 16 }
+      ],
+      "text": "Geist\nMono\n100\nto\n900\ncap\nRg0\nbase\ndesc\nD\nE\nF\nH\nI\nJ\nK\nN\nP\nQ\nS\nV\nW\nY\nZ\na\nC\nd\ne\nf\ng\nh\ni\nm\nO\nS\nW\nX\n0\n3\n5\n6\n]\n(\n)\n1\n@\n#\n$\n%\n*\n=\nEvery letter gets the same I0om\n600 units",
+      "labels": ["screenshot"],
+      "apart": [
+        0.498, 0.46, 0.604, 0.72, 0.488, 0.434, 0.552, 0.486, 0.564, 0.448, 0.37, 0.447, 0.573,
+        0.639, 0.494, 0.571, 0.581, 0.564, 0.637, 0.682, 0.624, 0.662, 0.691, 0.703, 0.629, 0.671,
+        0.584, 0.624, 0.549, 0.645, 0.724, 0.502, 0.497, 0.549, 0.609, 0.671, 0.628, 0.694, 0.745,
+        0.584, 0.723, 0.674, 0.618, 0.732, 0.571, 0.759, 0.587, 0.599, 0.627, 0.686, 0.536, 0.444,
+        0.599, 0.69, 0.599, 0.639, 0.589, 0.527, 0.538, 0.521, 0.59, 0.446, 0.539, 0.631, 0.652,
+        0.462, 0.65, 0.421, 0.475, 0.566, 0.624, 0.601, 0.606, 0.69, 0.581, 0.683, 0.5, 0.518,
+        0.557, 0.599, 0.664, 0.628, 0.59, 0.699, 0.569, 0.495, 0.544, 0.571, 0.604, 0.555, 0.592,
+        0.667, 0.43, 0.471, 0.391, 0.635, 0.336, 0.544
+      ]
+    },
+    {
+      "id": "type-20",
+      "title": "Nine weights, one word",
+      "category": "Type",
+      "tags": ["type", "specimen", "serif", "neutral"],
+      "width": 1920,
+      "height": 2400,
+      "made": "Generated for Squurl samples by source/flat6.py (HTML and SVG drawn in headless Chrome). Original work, no third-party content.",
+      "palette": [
+        { "color": 10919308, "share": 726 },
+        { "color": 8090727, "share": 169 },
+        { "color": 4933439, "share": 78 },
+        { "color": 10251348, "share": 27 }
+      ],
+      "text": "Fraunces\nOne word, nine weights\nThin\n100\nunderstated\nExtralight\n200\nunderstated\nLight\n300\nunderstated\nRegular\n400\nunderstated\nMedium\n500\nunderstated\nSemibold\n600\nunderstated\nBold\n700\nunderstated\nExtrabold\n800\nunderstated\nBlack\n900\nunderstated\nSet at 144 optical size\nThe sixth is the one we used",
+      "labels": [],
+      "apart": [
+        0.492, 0.548, 0.6, 0.692, 0.512, 0.408, 0.467, 0.488, 0.513, 0.507, 0.428, 0.39, 0.599,
+        0.674, 0.544, 0.576, 0.6, 0.575, 0.617, 0.664, 0.634, 0.722, 0.671, 0.718, 0.598, 0.582,
+        0.613, 0.559, 0.511, 0.662, 0.701, 0.474, 0.462, 0.552, 0.605, 0.598, 0.617, 0.65, 0.741,
+        0.574, 0.755, 0.698, 0.621, 0.73, 0.596, 0.713, 0.498, 0.601, 0.571, 0.726, 0.525, 0.495,
+        0.589, 0.563, 0.551, 0.699, 0.547, 0.538, 0.528, 0.491, 0.522, 0.461, 0.509, 0.653, 0.679,
+        0.508, 0.626, 0.475, 0.499, 0.555, 0.619, 0.597, 0.604, 0.726, 0.599, 0.688, 0.529, 0.471,
+        0.507, 0.569, 0.635, 0.617, 0.572, 0.675, 0.541, 0.481, 0.52, 0.508, 0.557, 0.516, 0.585,
+        0.628, 0.497, 0.588, 0.344, 0.628, 0.412, 0.611, 0.391
       ]
     },
     {
       "id": "ui-21",
-      "title": "Shop page, sage headphones",
+      "title": "Shop page, bone headphones",
       "category": "Interface",
-      "tags": ["interface", "ecommerce", "landing page", "product", "sage"],
+      "tags": ["interface", "landing page", "music", "neutral"],
       "width": 2400,
       "height": 1667,
       "made": "Generated for Squurl samples by source/flat.py (HTML and SVG drawn in headless Chrome, using this library's own renders as imagery). Original work, no third-party content.",
       "palette": [
-        { "color": 12636846, "share": 609 },
-        { "color": 15725546, "share": 199 },
-        { "color": 10005380, "share": 137 },
-        { "color": 7570530, "share": 30 },
-        { "color": 1317903, "share": 13 },
-        { "color": 14906186, "share": 12 }
+        { "color": 13484722, "share": 648 },
+        { "color": 15987437, "share": 193 },
+        { "color": 10326399, "share": 88 },
+        { "color": 7233871, "share": 40 },
+        { "color": 1906446, "share": 20 },
+        { "color": 11156031, "share": 11 }
       ],
-      "text": "halden\nHeadphones\nRadios\nSpeakers\nJournal\nQ\n0 2\n4.8 from 1,204 owners\nOver-Ear\nTwo\nKnit cushions, a sprung steel arm and thirty-\neight hours between charges. Every part\ncomes apart with one screwdriver.\nSage\n38n\n262g\n40mm\nBattery\nWeight\nDrivers\nDelivery\nThu 14 Jan, free\nReturns\n60 days\nRepairs\nParts from $9\nAdd to bag\n$289",
+      "text": "halden\nHeadphones\nRadios\nSpeakers\nJournal\nQ\n0 2\n4.8 from 1,204 owners\nOver-Ear\nTwo\nKnit cushions, a sprung steel arm and thirty-\neight hours between charges. Every part\ncomes apart with one screwdriver.\nBone\n38n\n262g\n40mm\nBattery\nWeight\nDrivers\nDelivery\nThu 14 Jan, free\nReturns\n60 days\nRepairs\nParts from $9\nAdd to bag\n$289",
       "labels": ["headphones"],
       "apart": [
-        0.447, 0.46, 0.689, 0.581, 0.534, 0.594, 0.597, 0.674, 0.535, 0.544, 0.592, 0.644, 0.704,
-        0.503, 0.635, 0.459, 0.64, 0.631, 0.575, 0.703, 0.643, 0.447, 0.565, 0.52, 0.475, 0.616,
-        0.621, 0.622, 0.499, 0.483, 0.254, 0.407, 0.453, 0.532, 0.546, 0.616, 0.525, 0.541, 0.647,
-        0.499, 0.681, 0.511, 0.613, 0.418
+        0.457, 0.553, 0.54, 0.656, 0.518, 0.446, 0.484, 0.459, 0.47, 0.571, 0.389, 0.379, 0.684,
+        0.532, 0.587, 0.54, 0.546, 0.609, 0.683, 0.57, 0.533, 0.595, 0.633, 0.659, 0.581, 0.504,
+        0.54, 0.545, 0.538, 0.621, 0.636, 0.515, 0.54, 0.605, 0.642, 0.649, 0.613, 0.752, 0.773,
+        0.658, 0.659, 0.588, 0.548, 0.642, 0.608, 0.642, 0.447, 0.666, 0.641, 0.785, 0.544, 0.482,
+        0.612, 0.618, 0.484, 0.712, 0.547, 0.583, 0.514, 0.517, 0.579, 0.488, 0.497, 0.619, 0.435,
+        0.49, 0.301, 0.421, 0.458, 0.523, 0.591, 0.584, 0.391, 0.666, 0.418, 0.529, 0.485, 0.442,
+        0.512, 0.608, 0.62, 0.523, 0.554, 0.63, 0.502, 0.489, 0.506, 0.52, 0.464, 0.518, 0.54,
+        0.617, 0.506, 0.631, 0.515, 0.616, 0.448, 0.666, 0.479, 0.477
       ]
     },
     {
       "id": "ui-22",
       "title": "Stays app, three screens",
       "category": "Interface",
-      "tags": ["interface", "mobile", "travel", "app", "booking"],
+      "tags": ["interface", "mobile", "travel", "pool"],
       "width": 2400,
       "height": 1800,
       "made": "Generated for Squurl samples by source/flat.py (HTML and SVG drawn in headless Chrome, using this library's own renders as imagery). Original work, no third-party content.",
       "palette": [
-        { "color": 15593714, "share": 336 },
-        { "color": 12373988, "share": 199 },
-        { "color": 12111565, "share": 158 },
-        { "color": 8425117, "share": 152 },
-        { "color": 9809355, "share": 121 },
-        { "color": 3094080, "share": 34 }
+        { "color": 15462385, "share": 359 },
+        { "color": 11716576, "share": 241 },
+        { "color": 8557478, "share": 202 },
+        { "color": 12501956, "share": 112 },
+        { "color": 10673371, "share": 51 },
+        { "color": 3159617, "share": 35 }
       ],
       "text": "9:41\n9:41\n9:41\nSomewhere\nFour nights\nquiet\nin April\nF\nS\nQ Where to?\nAny week\n2\n3\n4\n5\nFor you\nLakes\nCoast\nCity\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n25\n26\n27\n28\n29\n30\nCasa Onze\n* 4.93\nCasa Onze\n13 to 17 April\nWhite walls, warm stone and a pool that\n2 guests\ncatches the light from eleven until late.\nLake Hut 9\n$214\nBoat access, 4 guests\n$168 × 4 nights\n$672\n2\n74 m?\n16:00\nCleaning\n$40\nRooms\nInside\nCheck-in\n$168 a night\nReserve\nPay deposit\n$712",
       "labels": ["consumer electronics"],
       "apart": [
-        0.52, 0.512, 0.659, 0.622, 0.609, 0.685, 0.639, 0.746, 0.483, 0.541, 0.622, 0.69, 0.648,
-        0.565, 0.644, 0.568, 0.674, 0.658, 0.648, 0.673, 0.632, 0.546, 0.542, 0.599, 0.676, 0.701,
-        0.582, 0.665, 0.546, 0.551, 0.556, 0.47, 0.534, 0.598, 0.582, 0.619, 0.584, 0.638, 0.603,
-        0.578, 0.693, 0.578, 0.584, 0.304, 0.411
-      ]
-    },
-    {
-      "id": "ui-23",
-      "title": "Grid operations dashboard",
-      "category": "Interface",
-      "tags": ["interface", "dashboard", "data", "energy", "charts"],
-      "width": 2400,
-      "height": 1650,
-      "made": "Generated for Squurl samples by source/flat.py (HTML and SVG drawn in headless Chrome). Original work, no third-party content.",
-      "palette": [
-        { "color": 15921385, "share": 803 },
-        { "color": 11848128, "share": 72 },
-        { "color": 7908511, "share": 58 },
-        { "color": 3501674, "share": 30 },
-        { "color": 15841091, "share": 21 },
-        { "color": 15126942, "share": 16 }
-      ],
-      "text": "Northgrid\nToday\nForecast\nAssets\nTrading\nReports\nA Tue 9 Mar, 16:30\nDemand now\nCarbon intensity\nFrequency\nWholesale price\n38.9 GW\n94g/kwh\n50.02Hz\n41.80/MWh\nGeneration against demand, GW\nSolar\n• Wind\n• Hydro • Demand\nInterconnectors\n50\nNorrland\n+1.9 GW\n16:30 demand\nChannel A\n+1.2 GW\n38.9 GW\n40\nChannel B\n-0.7 GW\nWest Isle\n-1.4 GW\n30\nFiordlink\n+2.1 GW\nNet import\n+3.1 GW\n20\nStorage\n10\nAvailable\n7.4 GWh\n00:00\n04:00\n08:00\n12:00\n16:00\n20:00\nClean share by hour, this week\nDarker is cleaner\nEvents\nMon\n• Evening ramp\n17:10\nTue\n4.8 GW in 90 minutes\nWed\n• Solar falling\n16:24\nThu\nCloud front, south coast\nFri\nSat\n• Storage full\n15:52\nTwo sites at 98%\nSun",
-      "labels": ["chart", "diagram"],
-      "apart": [
-        0.424, 0.553, 0.722, 0.631, 0.615, 0.718, 0.691, 0.798, 0.523, 0.543, 0.671, 0.751, 0.674,
-        0.585, 0.668, 0.515, 0.743, 0.796, 0.684, 0.694, 0.688, 0.452, 0.547, 0.561, 0.618, 0.7,
-        0.562, 0.686, 0.622, 0.511, 0.615, 0.399, 0.522, 0.561, 0.608, 0.716, 0.591, 0.636, 0.687,
-        0.56, 0.788, 0.587, 0.57, 0.541, 0.424, 0.433
-      ]
-    },
-    {
-      "id": "ui-24",
-      "title": "Fern & Hollow, shopfront",
-      "category": "Interface",
-      "tags": ["interface", "landing page", "ecommerce", "cosmetics", "green"],
-      "width": 2400,
-      "height": 1667,
-      "made": "Generated for Squurl samples by source/flat.py (HTML and SVG drawn in headless Chrome, using this library's own renders as imagery). Original work, no third-party content.",
-      "palette": [
-        { "color": 15264485, "share": 422 },
-        { "color": 13356745, "share": 354 },
-        { "color": 10726819, "share": 103 },
-        { "color": 7374193, "share": 68 },
-        { "color": 4216898, "share": 32 },
-        { "color": 5331023, "share": 21 }
-      ],
-      "text": "Fern & Hollow\nShop\nRefills\nWorkshop\nBag, 1\nSlow water,\ngreen glass\nOils and balms poured in small batches. Send the\nbottle back and we will fill it again, for as long as it\nlasts.\nFern &\nHollow\nShop the oils\nHow refills work\nBath oil votiver\nand wet etand\nFern &\nHollow\nBath oil\n$48\nHand balm\n$32\nPaper flower\n$75",
-      "labels": ["bottle", "screenshot"],
-      "apart": [
-        0.433, 0.465, 0.721, 0.623, 0.543, 0.688, 0.648, 0.739, 0.608, 0.59, 0.714, 0.733, 0.724,
-        0.461, 0.605, 0.449, 0.463, 0.524, 0.28, 0.702, 0.675, 0.541, 0.627, 0.612, 0.589, 0.652,
-        0.645, 0.695, 0.677, 0.639, 0.59, 0.578, 0.607, 0.557, 0.595, 0.684, 0.671, 0.61, 0.683,
-        0.58, 0.735, 0.572, 0.657, 0.551, 0.398, 0.54, 0.519
+        0.521, 0.498, 0.596, 0.617, 0.527, 0.517, 0.477, 0.339, 0.479, 0.541, 0.45, 0.486, 0.655,
+        0.588, 0.622, 0.622, 0.604, 0.66, 0.652, 0.635, 0.656, 0.683, 0.656, 0.71, 0.589, 0.632,
+        0.486, 0.545, 0.618, 0.632, 0.682, 0.58, 0.607, 0.606, 0.65, 0.624, 0.584, 0.72, 0.789,
+        0.66, 0.719, 0.649, 0.527, 0.652, 0.541, 0.558, 0.541, 0.669, 0.618, 0.699, 0.549, 0.687,
+        0.705, 0.577, 0.648, 0.556, 0.535, 0.656, 0.657, 0.555, 0.477, 0.615, 0.572, 0.63, 0.497,
+        0.563, 0.563, 0.499, 0.545, 0.619, 0.597, 0.662, 0.498, 0.669, 0.607, 0.609, 0.507, 0.569,
+        0.587, 0.625, 0.612, 0.592, 0.639, 0.586, 0.588, 0.558, 0.55, 0.555, 0.545, 0.529, 0.535,
+        0.629, 0.589, 0.589, 0.625, 0.667, 0.633, 0.682, 0.604, 0.593, 0.421
       ]
     },
     {
       "id": "ui-25",
-      "title": "Meridian Optik, lens page",
+      "title": "Orsund Optik, lens page",
       "category": "Interface",
-      "tags": ["interface", "landing page", "dark", "camera", "product"],
+      "tags": ["interface", "landing page", "camera", "dark"],
       "width": 2400,
       "height": 1500,
       "made": "Generated for Squurl samples by source/flat.py (HTML and SVG drawn in headless Chrome, using this library's own renders as imagery). Original work, no third-party content.",
       "palette": [
-        { "color": 1121587, "share": 731 },
-        { "color": 855827, "share": 158 },
-        { "color": 4081753, "share": 44 },
-        { "color": 6515836, "share": 34 },
-        { "color": 9739173, "share": 21 },
-        { "color": 12896210, "share": 12 }
+        { "color": 990001, "share": 670 },
+        { "color": 855827, "share": 161 },
+        { "color": 2897482, "share": 99 },
+        { "color": 6055030, "share": 46 },
+        { "color": 9936552, "share": 24 }
       ],
-      "text": "Meridian Optik\nLenses\nBodies\nService\nField notes\nFind a dealer\nMERIDIAN OPTIK\n50\nm m\n1:1.2\nFifty,\nwide open\nThree aspherical elements and a coating\ntuned by hand, so night streets stay sharp\nto the corners.\n1:1.2\nLargest aperture\n11 blades\nRounded iris\n0.38m\nClosest focus\n6400 • 1N0103N09",
+      "text": "Orsund Optik\nLenses\nBodies\nService\nField notes\nORSUND OP TIK\nFind a dealer\nm m\n1:1.2\nFifty,\nwide open\nThree aspherical elements and a coating\ntuned by hand, so night streets stay sharp\nto the corners.\n1\n6400 0 1N0103N08\n1:1.2\n11 blades\n0.38m\nLargest aperture\nRounded iris\nClosest focus",
       "labels": [],
       "apart": [
-        0.449, 0.434, 0.596, 0.497, 0.53, 0.61, 0.582, 0.709, 0.504, 0.476, 0.564, 0.639, 0.693,
-        0.575, 0.594, 0.47, 0.699, 0.728, 0.654, 0.625, 0.573, 0.368, 0.483, 0.449, 0.419, 0.585,
-        0.585, 0.518, 0.6, 0.488, 0.538, 0.37, 0.177, 0.484, 0.539, 0.627, 0.518, 0.482, 0.635,
-        0.475, 0.754, 0.443, 0.531, 0.483, 0.325, 0.481, 0.401, 0.526
+        0.438, 0.47, 0.535, 0.627, 0.464, 0.369, 0.472, 0.339, 0.406, 0.562, 0.312, 0.329, 0.604,
+        0.592, 0.5, 0.526, 0.569, 0.604, 0.63, 0.655, 0.568, 0.615, 0.639, 0.653, 0.546, 0.598,
+        0.518, 0.496, 0.512, 0.606, 0.642, 0.428, 0.425, 0.527, 0.603, 0.531, 0.623, 0.756, 0.701,
+        0.651, 0.71, 0.676, 0.591, 0.738, 0.627, 0.649, 0.511, 0.625, 0.623, 0.725, 0.466, 0.419,
+        0.587, 0.597, 0.461, 0.666, 0.583, 0.519, 0.487, 0.42, 0.5, 0.392, 0.451, 0.52, 0.523,
+        0.504, 0.575, 0.345, 0.198, 0.488, 0.648, 0.61, 0.495, 0.64, 0.433, 0.667, 0.416, 0.31,
+        0.422, 0.652, 0.636, 0.544, 0.507, 0.628, 0.483, 0.471, 0.482, 0.488, 0.52, 0.476, 0.499,
+        0.676, 0.448, 0.559, 0.463, 0.624, 0.413, 0.647, 0.458, 0.448, 0.33, 0.5
+      ]
+    },
+    {
+      "id": "ui-26",
+      "title": "Fern & Hollow, full page",
+      "category": "Interface",
+      "tags": ["interface", "long page", "landing page", "green"],
+      "width": 665,
+      "height": 2400,
+      "made": "Generated for Squurl samples by source/flat2.py (HTML and SVG drawn in headless Chrome, using this library's own renders as imagery). Original work, no third-party content.",
+      "palette": [
+        { "color": 14804191, "share": 389 },
+        { "color": 12567997, "share": 205 },
+        { "color": 1262128, "share": 166 },
+        { "color": 9280399, "share": 135 },
+        { "color": 3564364, "share": 59 },
+        { "color": 5463380, "share": 46 }
+      ],
+      "text": "Fern & Hollow\nShor\nKeRs\nBare\nFern &\nHollow\nUne bottle, kept\nand tilled for years\nOils and balms poured in small batches\ncutlast the reciod\nFern &\nHollow\nBath oil\nHand balm\nHow refills\ncome round\nEmpty it\nSend it back\nPour again\ndhahaskahed air manths\nbalm, closer to three.\nlabel is already inside the lid\nweek, for a third less.\nThe long corridor\nThree hundred paper petals\nA letter, four\ntimes a year\nSian ur\nFern & Hollow",
+      "labels": ["bottle"],
+      "apart": [
+        0.468, 0.559, 0.557, 0.721, 0.577, 0.547, 0.477, 0.574, 0.591, 0.637, 0.591, 0.547, 0.643,
+        0.743, 0.591, 0.631, 0.653, 0.6, 0.634, 0.622, 0.684, 0.653, 0.721, 0.741, 0.662, 0.605,
+        0.646, 0.602, 0.608, 0.716, 0.723, 0.604, 0.583, 0.602, 0.572, 0.615, 0.616, 0.734, 0.728,
+        0.589, 0.596, 0.425, 0.517, 0.62, 0.577, 0.685, 0.527, 0.697, 0.641, 0.71, 0.579, 0.551,
+        0.62, 0.652, 0.619, 0.662, 0.618, 0.613, 0.593, 0.692, 0.538, 0.597, 0.627, 0.661, 0.71,
+        0.671, 0.705, 0.621, 0.605, 0.585, 0.645, 0.703, 0.677, 0.7, 0.66, 0.634, 0.631, 0.597,
+        0.523, 0.665, 0.675, 0.659, 0.578, 0.684, 0.544, 0.635, 0.586, 0.639, 0.569, 0.625, 0.643,
+        0.608, 0.602, 0.699, 0.624, 0.74, 0.638, 0.712, 0.588, 0.597, 0.544, 0.653, 0.57
+      ]
+    },
+    {
+      "id": "ui-27",
+      "title": "Halden radio, full page",
+      "category": "Interface",
+      "tags": ["interface", "long page", "radio", "yellow"],
+      "width": 729,
+      "height": 2400,
+      "made": "Generated for Squurl samples by source/flat2.py (HTML and SVG drawn in headless Chrome, using this library's own renders as imagery). Original work, no third-party content.",
+      "palette": [
+        { "color": 15653219, "share": 507 },
+        { "color": 12433584, "share": 182 },
+        { "color": 13220191, "share": 140 },
+        { "color": 2894106, "share": 108 },
+        { "color": 9011007, "share": 44 },
+        { "color": 13541047, "share": 19 }
+      ],
+      "text": "halden\nKodio:\nHeadphones\nBuy, $189\nJust the\nradio\nhalden\nFN 98.6\nNo app, no\nTurn the big knob until you hear something you like.\nThat is the whole manual. The TR-7 finds a station in\naccount, no\nunder a second and holds it all day.\nupdates\nTR-7\n100\n104\n108\nFM 98.6\nSTEREO\nFour more colors\nLagoon\nPeony\nchalk\nBands\nFM, and nothing else\nBattery\nTwo D cells, 200 hours\nWeight\n1.4 kg\nSpeaker\n4 inch paper cone\nAerial\nSteel, 78 cm\nWarranty\nTwenty vears\nMade to be opened. Four screws, no glue.\nRepairs, Stockists, Letters\nhalden",
+      "labels": ["screenshot"],
+      "apart": [
+        0.432, 0.522, 0.548, 0.61, 0.5, 0.458, 0.421, 0.418, 0.522, 0.578, 0.384, 0.443, 0.634,
+        0.587, 0.597, 0.566, 0.645, 0.63, 0.613, 0.562, 0.619, 0.659, 0.652, 0.706, 0.596, 0.607,
+        0.537, 0.557, 0.579, 0.655, 0.706, 0.512, 0.508, 0.544, 0.589, 0.613, 0.603, 0.688, 0.715,
+        0.598, 0.69, 0.604, 0.576, 0.625, 0.527, 0.659, 0.51, 0.648, 0.613, 0.704, 0.491, 0.536,
+        0.66, 0.613, 0.585, 0.678, 0.559, 0.579, 0.54, 0.551, 0.437, 0.502, 0.497, 0.605, 0.489,
+        0.589, 0.601, 0.465, 0.503, 0.612, 0.607, 0.634, 0.403, 0.67, 0.535, 0.614, 0.496, 0.484,
+        0.477, 0.635, 0.604, 0.539, 0.582, 0.581, 0.561, 0.539, 0.503, 0.571, 0.518, 0.509, 0.573,
+        0.596, 0.499, 0.658, 0.535, 0.657, 0.54, 0.721, 0.523, 0.511, 0.438, 0.509, 0.445, 0.471
+      ]
+    },
+    {
+      "id": "ui-28",
+      "title": "Long night, sleep screen",
+      "category": "Interface",
+      "tags": ["interface", "mobile", "phone screen", "violet"],
+      "width": 1107,
+      "height": 2400,
+      "made": "Generated for Squurl samples by source/flat2.py (HTML and SVG drawn in headless Chrome). Original work, no third-party content.",
+      "palette": [
+        { "color": 2363228, "share": 359 },
+        { "color": 6435793, "share": 285 },
+        { "color": 4727717, "share": 123 },
+        { "color": 8674018, "share": 116 },
+        { "color": 4139890, "share": 78 },
+        { "color": 12826081, "share": 39 }
+      ],
+      "text": "9:41\nFriday night\nM\nT\nWT F\nS\nS\n14\n15\n16\n17\n18\n19\n20\n8n 12m\nYour longest sleep in three weeks\nStages\n23:06 to 07:18\n0:08\n3:41\n2:19\n2:04\nAwake\nLight\nDeep\nDream\nSet tonight's alarm",
+      "labels": ["screenshot", "chart", "diagram"],
+      "apart": [
+        0.554, 0.503, 0.656, 0.642, 0.536, 0.477, 0.517, 0.355, 0.443, 0.484, 0.451, 0.451, 0.587,
+        0.569, 0.588, 0.633, 0.588, 0.619, 0.63, 0.624, 0.643, 0.629, 0.576, 0.606, 0.5, 0.626,
+        0.522, 0.551, 0.609, 0.589, 0.583, 0.508, 0.498, 0.522, 0.596, 0.561, 0.656, 0.651, 0.694,
+        0.641, 0.689, 0.676, 0.62, 0.665, 0.605, 0.599, 0.558, 0.615, 0.56, 0.691, 0.565, 0.598,
+        0.625, 0.577, 0.568, 0.677, 0.569, 0.604, 0.578, 0.509, 0.62, 0.506, 0.549, 0.56, 0.448,
+        0.491, 0.528, 0.457, 0.422, 0.608, 0.605, 0.57, 0.467, 0.67, 0.53, 0.628, 0.513, 0.476,
+        0.516, 0.65, 0.595, 0.528, 0.565, 0.613, 0.587, 0.541, 0.509, 0.533, 0.528, 0.523, 0.559,
+        0.665, 0.526, 0.527, 0.49, 0.539, 0.555, 0.574, 0.562, 0.516, 0.418, 0.397, 0.401, 0.661,
+        0.507
+      ]
+    },
+    {
+      "id": "ui-29",
+      "title": "Pennow, money screen",
+      "category": "Interface",
+      "tags": ["interface", "mobile", "phone screen", "blue"],
+      "width": 1107,
+      "height": 2400,
+      "made": "Generated for Squurl samples by source/flat2.py (HTML and SVG drawn in headless Chrome). Original work, no third-party content.",
+      "palette": [
+        { "color": 13555442, "share": 471 },
+        { "color": 16448252, "share": 364 },
+        { "color": 11516641, "share": 102 },
+        { "color": 6384277, "share": 45 },
+        { "color": 2042731, "share": 18 }
+      ],
+      "text": "9:41\npennow\nQ\nSafe to spend\n$642\nNine days until payday\nF\nS\nS\n个\nSend\n• Request\nLow Tide Coffee\n$4.50\nToday, 08:14\nStudio invoice\n个\n+$1,850\nYesterday\nTransit pass\n$32.00\nThursday",
+      "labels": ["screenshot", "chart", "diagram"],
+      "apart": [
+        0.529, 0.498, 0.528, 0.687, 0.436, 0.389, 0.471, 0.351, 0.373, 0.488, 0.397, 0.323, 0.71,
+        0.64, 0.652, 0.577, 0.628, 0.66, 0.714, 0.674, 0.631, 0.715, 0.682, 0.765, 0.586, 0.627,
+        0.564, 0.541, 0.567, 0.7, 0.724, 0.493, 0.524, 0.605, 0.682, 0.668, 0.638, 0.773, 0.79,
+        0.682, 0.791, 0.681, 0.645, 0.775, 0.587, 0.689, 0.524, 0.691, 0.628, 0.737, 0.543, 0.58,
+        0.652, 0.62, 0.518, 0.739, 0.591, 0.56, 0.503, 0.415, 0.509, 0.512, 0.538, 0.695, 0.624,
+        0.48, 0.621, 0.427, 0.479, 0.564, 0.673, 0.591, 0.566, 0.781, 0.564, 0.693, 0.465, 0.466,
+        0.554, 0.653, 0.702, 0.576, 0.639, 0.672, 0.6, 0.521, 0.547, 0.556, 0.555, 0.5, 0.536,
+        0.721, 0.502, 0.62, 0.481, 0.666, 0.454, 0.677, 0.5, 0.445, 0.35, 0.401, 0.382, 0.573,
+        0.455, 0.293
+      ]
+    },
+    {
+      "id": "ui-30",
+      "title": "Flower order, three stems",
+      "category": "Interface",
+      "tags": ["interface", "mobile", "phone screen", "pink"],
+      "width": 1107,
+      "height": 2400,
+      "made": "Generated for Squurl samples by source/flat2.py (HTML and SVG drawn in headless Chrome, using this library's own renders as imagery). Original work, no third-party content.",
+      "palette": [
+        { "color": 16169428, "share": 453 },
+        { "color": 16315638, "share": 379 },
+        { "color": 16551861, "share": 66 },
+        { "color": 16666767, "share": 52 },
+        { "color": 16352046, "share": 29 },
+        { "color": 11827671, "share": 21 }
+      ],
+      "text": "9:41\nGlass\n$36\ntulips\nThree stems, blown by hand. They need no\nwater and never drop a petal.\n3 stems\n5 stems\n9 stems\n• Arrives Thursday morning\nAdd a note and send",
+      "labels": ["candy", "food", "lollipop"],
+      "apart": [
+        0.477, 0.542, 0.557, 0.713, 0.507, 0.498, 0.546, 0.455, 0.579, 0.585, 0.517, 0.468, 0.617,
+        0.629, 0.552, 0.564, 0.325, 0.492, 0.656, 0.668, 0.668, 0.671, 0.656, 0.728, 0.597, 0.56,
+        0.512, 0.588, 0.62, 0.595, 0.696, 0.491, 0.478, 0.608, 0.616, 0.646, 0.639, 0.696, 0.742,
+        0.649, 0.726, 0.658, 0.635, 0.723, 0.606, 0.72, 0.592, 0.664, 0.622, 0.646, 0.606, 0.54,
+        0.613, 0.711, 0.58, 0.636, 0.528, 0.454, 0.508, 0.507, 0.566, 0.539, 0.548, 0.708, 0.606,
+        0.541, 0.64, 0.533, 0.53, 0.541, 0.618, 0.613, 0.578, 0.655, 0.613, 0.665, 0.562, 0.532,
+        0.579, 0.653, 0.598, 0.559, 0.599, 0.695, 0.573, 0.591, 0.529, 0.581, 0.573, 0.542, 0.586,
+        0.688, 0.51, 0.635, 0.511, 0.631, 0.448, 0.668, 0.503, 0.511, 0.431, 0.501, 0.44, 0.573,
+        0.514, 0.389, 0.355
+      ]
+    },
+    {
+      "id": "ui-31",
+      "title": "Skarv, editing timeline",
+      "category": "Interface",
+      "tags": ["interface", "desktop app", "timeline", "dark"],
+      "width": 2400,
+      "height": 1500,
+      "made": "Generated for Squurl samples by source/flat3.py (HTML and SVG drawn in headless Chrome, using this library's own renders as imagery). Original work, no third-party content.",
+      "palette": [
+        { "color": 1382169, "share": 559 },
+        { "color": 3157549, "share": 143 },
+        { "color": 5586467, "share": 96 },
+        { "color": 9065764, "share": 75 },
+        { "color": 2314055, "share": 64 },
+        { "color": 2504794, "share": 63 }
+      ],
+      "text": "Skarv\nFile\nEdit\nClip\nView\nQuiet places, cut 5\nSaved\nExport\nClips\nColor\n• 0:14.1\n0:08\nLibrary_night\nDahlia_macro\nShadows\nMids\nHighlights\nExposure\n+12\n0:21\n0:06\nContrast\n+24\nHouse_dusk\nDeck_wide\nWarmth\n-18\nSaturation\n+36\nShadows\n-42\n0:12\n0:17\nThreads\nArcade\nLooks\n0:05\n0:09\n0:16.08\nK\nFit, 100%\nEspresso\nMovement\n0:00\n0:05\n0:10\n0:15\n0:20\n0:25\n0:30\n0:35\n0:40\n0:45\n0:50\n0:55\nT\nTitles\nQuiet places\nAfter hours\nVideo\n丛）\nRoom tone\nMusic",
+      "labels": ["screenshot"],
+      "apart": [
+        0.505, 0.532, 0.626, 0.629, 0.556, 0.438, 0.511, 0.454, 0.465, 0.595, 0.345, 0.379, 0.662,
+        0.633, 0.583, 0.583, 0.626, 0.67, 0.662, 0.648, 0.63, 0.715, 0.754, 0.715, 0.644, 0.565,
+        0.504, 0.443, 0.455, 0.69, 0.73, 0.502, 0.532, 0.611, 0.614, 0.66, 0.629, 0.744, 0.767,
+        0.603, 0.717, 0.68, 0.643, 0.78, 0.65, 0.657, 0.6, 0.665, 0.659, 0.757, 0.628, 0.53, 0.649,
+        0.626, 0.644, 0.63, 0.632, 0.66, 0.636, 0.466, 0.572, 0.461, 0.589, 0.659, 0.488, 0.604,
+        0.611, 0.344, 0.428, 0.483, 0.656, 0.694, 0.52, 0.729, 0.404, 0.662, 0.473, 0.395, 0.519,
+        0.589, 0.596, 0.604, 0.577, 0.627, 0.543, 0.442, 0.505, 0.41, 0.485, 0.498, 0.314, 0.573,
+        0.488, 0.628, 0.543, 0.748, 0.562, 0.694, 0.491, 0.522, 0.435, 0.47, 0.35, 0.599, 0.529,
+        0.492, 0.434, 0.521
+      ]
+    },
+    {
+      "id": "ui-32",
+      "title": "River loop, bike route",
+      "category": "Interface",
+      "tags": ["interface", "map", "desktop app", "light"],
+      "width": 2400,
+      "height": 1500,
+      "made": "Generated for Squurl samples by source/flat3.py (HTML and SVG drawn in headless Chrome). Original work, no third-party content.",
+      "palette": [
+        { "color": 15987436, "share": 725 },
+        { "color": 12771058, "share": 144 },
+        { "color": 15395011, "share": 99 },
+        { "color": 12567234, "share": 22 },
+        { "color": 4812261, "share": 10 }
+      ],
+      "text": "Q Search rides and places\nRiver loop,\nthe long way\n《\n12.4km\n48 min\n104m\nDistance\nEasy pace\nClimb\nLow Tide Coffee\n3.1 km\nOpens at seven\nHeron Bridge\n6.4 km\nWalk the bike across\nMill Hill\n9.8 km\nBest at sunrise\nBack at the gate\n12.4 km\nLock up by the elm\nStart ride\n17°, light wind from the west",
+      "labels": ["map"],
+      "apart": [
+        0.566, 0.642, 0.626, 0.644, 0.539, 0.479, 0.594, 0.474, 0.481, 0.617, 0.539, 0.432, 0.748,
+        0.68, 0.678, 0.63, 0.669, 0.714, 0.696, 0.726, 0.708, 0.771, 0.751, 0.809, 0.629, 0.684,
+        0.585, 0.531, 0.549, 0.731, 0.763, 0.548, 0.572, 0.696, 0.689, 0.682, 0.696, 0.78, 0.835,
+        0.671, 0.871, 0.767, 0.672, 0.808, 0.723, 0.808, 0.612, 0.684, 0.68, 0.852, 0.649, 0.573,
+        0.654, 0.666, 0.656, 0.763, 0.663, 0.623, 0.643, 0.272, 0.56, 0.597, 0.5, 0.755, 0.702,
+        0.593, 0.65, 0.511, 0.54, 0.574, 0.717, 0.658, 0.633, 0.781, 0.58, 0.715, 0.581, 0.479,
+        0.627, 0.657, 0.748, 0.596, 0.652, 0.589, 0.566, 0.541, 0.568, 0.606, 0.518, 0.48, 0.502,
+        0.687, 0.532, 0.682, 0.58, 0.785, 0.574, 0.81, 0.567, 0.552, 0.461, 0.473, 0.453, 0.692,
+        0.609, 0.463, 0.382, 0.532, 0.459
+      ]
+    },
+    {
+      "id": "ui-35",
+      "title": "Tide watch",
+      "category": "Interface",
+      "tags": ["interface", "watch", "product", "blue"],
+      "width": 1500,
+      "height": 1800,
+      "made": "Generated for Squurl samples by source/b3d/s_j.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "palette": [
+        { "color": 9410466, "share": 836 },
+        { "color": 1514274, "share": 92 },
+        { "color": 4474191, "share": 72 }
+      ],
+      "text": "High at 4:18\n2:36\n3.4 m",
+      "labels": ["dial", "timepiece", "watch"],
+      "apart": [
+        0.65, 0.606, 0.652, 0.494, 0.659, 0.566, 0.511, 0.47, 0.572, 0.579, 0.587, 0.561, 0.526,
+        0.493, 0.482, 0.575, 0.546, 0.495, 0.592, 0.564, 0.498, 0.457, 0.468, 0.51, 0.467, 0.555,
+        0.543, 0.489, 0.605, 0.504, 0.515, 0.575, 0.543, 0.49, 0.568, 0.507, 0.532, 0.619, 0.672,
+        0.612, 0.522, 0.532, 0.517, 0.612, 0.538, 0.458, 0.545, 0.568, 0.538, 0.608, 0.568, 0.653,
+        0.603, 0.47, 0.639, 0.603, 0.503, 0.703, 0.595, 0.596, 0.698, 0.56, 0.591, 0.421, 0.407,
+        0.477, 0.366, 0.524, 0.387, 0.599, 0.437, 0.425, 0.499, 0.509, 0.533, 0.511, 0.463, 0.446,
+        0.483, 0.505, 0.491, 0.513, 0.469, 0.527, 0.509, 0.538, 0.466, 0.527, 0.493, 0.533, 0.542,
+        0.594, 0.589, 0.488, 0.613, 0.479, 0.623, 0.472, 0.617, 0.626, 0.469, 0.483, 0.476, 0.694,
+        0.609, 0.441, 0.543, 0.619, 0.613, 0.59
+      ]
+    },
+    {
+      "id": "ui-36",
+      "title": "Barrel Bill, plant care screen",
+      "category": "Interface",
+      "tags": ["interface", "mobile", "phone screen", "green"],
+      "width": 1107,
+      "height": 2400,
+      "made": "Generated for Squurl samples by source/flat4.py (HTML and SVG drawn in headless Chrome, using this library's own renders as imagery). Original work, no third-party content.",
+      "palette": [
+        { "color": 1787438, "share": 430 },
+        { "color": 8948516, "share": 241 },
+        { "color": 4875853, "share": 130 },
+        { "color": 5661983, "share": 109 },
+        { "color": 7836256, "share": 49 },
+        { "color": 12043899, "share": 41 }
+      ],
+      "text": "9:41\nBarrel Bill\nThriving\nSouth window, eleven years old\nIn 9 days\n7 h\n21°\nWater\nSun today\nRoom\nM\nT\nW\nT\nF\nS\nS\n8\n9\n10\n11\n12\n13\n14\n•\nMark as watered",
+      "labels": ["cactus", "plant", "screenshot"],
+      "apart": [
+        0.434, 0.551, 0.606, 0.677, 0.503, 0.49, 0.503, 0.406, 0.57, 0.585, 0.449, 0.485, 0.575,
+        0.661, 0.532, 0.519, 0.584, 0.556, 0.465, 0.582, 0.663, 0.76, 0.675, 0.742, 0.631, 0.614,
+        0.535, 0.592, 0.567, 0.662, 0.695, 0.503, 0.478, 0.587, 0.56, 0.651, 0.68, 0.67, 0.782,
+        0.661, 0.777, 0.67, 0.66, 0.594, 0.669, 0.722, 0.619, 0.712, 0.597, 0.694, 0.644, 0.5, 0.59,
+        0.662, 0.568, 0.708, 0.638, 0.495, 0.557, 0.499, 0.531, 0.494, 0.535, 0.667, 0.592, 0.55,
+        0.677, 0.506, 0.504, 0.616, 0.669, 0.663, 0.537, 0.699, 0.61, 0.646, 0.61, 0.511, 0.588,
+        0.66, 0.683, 0.584, 0.537, 0.633, 0.551, 0.572, 0.521, 0.626, 0.57, 0.503, 0.622, 0.718,
+        0.549, 0.6, 0.541, 0.67, 0.554, 0.741, 0.524, 0.503, 0.471, 0.489, 0.441, 0.575, 0.489,
+        0.406, 0.384, 0.384, 0.493, 0.484, 0.648
+      ]
+    },
+    {
+      "id": "ui-37",
+      "title": "Olmaro, full page",
+      "category": "Interface",
+      "tags": ["interface", "long page", "olive oil", "green"],
+      "width": 735,
+      "height": 2400,
+      "made": "Generated for Squurl samples by source/flat4.py (HTML and SVG drawn in headless Chrome, using this library's own renders as imagery). Original work, no third-party content.",
+      "palette": [
+        { "color": 15789521, "share": 271 },
+        { "color": 13485485, "share": 183 },
+        { "color": 1786154, "share": 177 },
+        { "color": 16109379, "share": 165 },
+        { "color": 8491125, "share": 105 },
+        { "color": 5927477, "share": 99 }
+      ],
+      "text": "Olmaro\narove\nOlmaro\nBera virgin dive a\nPressed\nbefore\nno havest\nbreakfast\nWe pick at five and\nOne grove, nine hundred trees, one pressing a\nyear. When the tins run out we go back to pruning\npress by eight.\nand tell you about it in the spring.\n5:00\n6:30\n8:00\nPick\nMill\nPress\nBy hand, into shallow crates, so\nStone first, then slow. The paste\nOnce. What is left goes back\nnothing bruises on the way down.\nnever gets warmer than a hand.\nunder the trees that made it.\nGreen, then\npepper, then\nquiet\nThat is the whole tasting note. Put it\non something plain and see if you\nagree.\nThree tins\nOlmaro\nOlmaro\nOlmaro\nQuarter\n$14\nLitre\n$38\nThree litres\n$96\nNext pressing is in\nYour email\nSave me one\nOctober. Want a tin?\nGrove no. 7, the hill road\nLetters, Shipping, Visits\nOlmaro",
+      "labels": [],
+      "apart": [
+        0.457, 0.556, 0.525, 0.719, 0.526, 0.521, 0.414, 0.525, 0.6, 0.576, 0.591, 0.523, 0.669,
+        0.678, 0.633, 0.566, 0.604, 0.611, 0.583, 0.57, 0.655, 0.721, 0.651, 0.742, 0.619, 0.582,
+        0.55, 0.584, 0.602, 0.677, 0.752, 0.604, 0.557, 0.629, 0.553, 0.628, 0.598, 0.657, 0.753,
+        0.608, 0.628, 0.546, 0.488, 0.439, 0.548, 0.671, 0.531, 0.696, 0.617, 0.622, 0.564, 0.593,
+        0.598, 0.579, 0.64, 0.674, 0.623, 0.592, 0.598, 0.612, 0.506, 0.554, 0.562, 0.673, 0.629,
+        0.638, 0.689, 0.563, 0.586, 0.631, 0.643, 0.646, 0.594, 0.717, 0.683, 0.593, 0.594, 0.571,
+        0.551, 0.628, 0.657, 0.612, 0.562, 0.62, 0.562, 0.633, 0.542, 0.61, 0.526, 0.524, 0.601,
+        0.624, 0.546, 0.651, 0.592, 0.721, 0.595, 0.712, 0.608, 0.496, 0.536, 0.588, 0.535, 0.332,
+        0.395, 0.554, 0.502, 0.503, 0.589, 0.614, 0.673, 0.441
+      ]
+    },
+    {
+      "id": "ui-38",
+      "title": "Damped spring, code editor",
+      "category": "Interface",
+      "tags": ["interface", "developer tools", "monospace", "dark"],
+      "width": 2400,
+      "height": 1500,
+      "made": "Generated for Squurl samples by source/flat5.py (HTML and SVG drawn in headless Chrome). Original work, no third-party content.",
+      "palette": [{ "color": 1052690, "share": 967 }, { "color": 2106916, "share": 33 }],
+      "text": "springs / settle.ts\nmain, 2 ahead\nsettle.ts\nchain.ts\nsettle.test.ts\n< springs\nPreview\nlive\n♥src\nimport type\n{ Frame } from\n\". /math\"\nmath.ts\n+2\n// A damped spring, solved\nexactly. No\nstep\nsize,\nno drift.\nsettle.ts\n4\nexport type Spring = {\nchain.ts\nstiffness: number\ngesture.ts\ndamping: number\nindex.ts\n7\nmass: number\nbench\nv test\n10\nsettle (s:\nfrom: number,\n0 ms\n1 s\nexport function\nSpring,\nto:\nnumber) {\nsettle.test.ts\n11\nconst\n= Math. sqrt (s. stiffness / s.mass)\nconst\n= s. damping / (2 *s.mass *w0)\nStiffness\n290\nchain.test.ts\n12\nconst\n= s. damping / (2 * Math.sqrt(s. stiffness * s.mass))\nlicense\n13\nx0\n= from - to\nconst\nDamping\n10.4\npackage.json\n14\nreadme.md\n15\nreturn (t: number): Frame => {\nMass\n1.0\n16\nif (z < 1) {\nO\n17\nconst wd = w0 * Math.sqit(1 -z* z)\n18\nconst e = Math.exp(-z * w0 * t)\n19\nconst\nV = (z * w0 * x0)\n/ wd\nDamping ratio\n0.31\n20\nreturn\nto + e * (x0 * Math.cos(wd *t) +v* Math.sin(wd t))|\nOvershoot\n37%\n21\n}\nRests after\n612 ms\n22\n// Past critical, settle\nas if critical.\n23\nconst e = Math. exp(-w0\nt)\n24\nreturn to + e * x0 * (1 + w0 * t)\n25\n26\n}\nsprings pnpm test\nsettle\npass under damped, rings then rests 4 ms\npass critically damped, never crosses 2\nms\npass keeps velocity when the target moves 6 ms\n3 passed,\n0 failed\nType to filter\nsprings\nLn 20,\nCol\n69\nSpaces\nTypeScript\nNo problems",
+      "labels": ["screenshot"],
+      "apart": [
+        0.551, 0.529, 0.64, 0.685, 0.572, 0.425, 0.515, 0.458, 0.356, 0.549, 0.305, 0.325, 0.648,
+        0.655, 0.581, 0.579, 0.632, 0.639, 0.654, 0.664, 0.603, 0.686, 0.69, 0.726, 0.581, 0.589,
+        0.549, 0.558, 0.489, 0.677, 0.694, 0.493, 0.508, 0.57, 0.596, 0.596, 0.647, 0.747, 0.723,
+        0.654, 0.753, 0.671, 0.665, 0.769, 0.665, 0.65, 0.596, 0.686, 0.647, 0.737, 0.605, 0.571,
+        0.651, 0.618, 0.583, 0.727, 0.642, 0.661, 0.592, 0.475, 0.598, 0.407, 0.589, 0.661, 0.534,
+        0.517, 0.61, 0.344, 0.414, 0.515, 0.667, 0.609, 0.547, 0.747, 0.492, 0.697, 0.499, 0.428,
+        0.457, 0.609, 0.679, 0.587, 0.598, 0.677, 0.582, 0.468, 0.541, 0.537, 0.543, 0.545, 0.516,
+        0.665, 0.518, 0.599, 0.508, 0.669, 0.544, 0.671, 0.448, 0.45, 0.416, 0.521, 0.352, 0.623,
+        0.541, 0.409, 0.321, 0.509, 0.291, 0.464, 0.588, 0.436, 0.565
+      ]
+    },
+    {
+      "id": "ui-39",
+      "title": "Plumb, request trace",
+      "category": "Interface",
+      "tags": ["interface", "developer tools", "data", "dark"],
+      "width": 2400,
+      "height": 1500,
+      "made": "Generated for Squurl samples by source/flat5.py (HTML and SVG drawn in headless Chrome). Original work, no third-party content.",
+      "palette": [
+        { "color": 987415, "share": 904 },
+        { "color": 3752540, "share": 67 },
+        { "color": 4141610, "share": 17 },
+        { "color": 4803411, "share": 12 }
+      ],
+      "text": "plumb\nOverview\nTraces\nQueries\nAlerts\nproduction\nlast 24 h\nResponse time, all requests\n95th\n99th\nRequests\nErrors\n184 ms median\n412 ms\n1.24 s\n21 M\n0.02%\n16:00\n20:00\n00:00\n04:00\n08:00\n12:00\nnow\nTrace 7f3a91c2\n•\nEdge\n•\nApp\nDatabase\n•\nCache\n•\nExternal\nSlowest step\n50\n100\n150\n200\n250\n300\n350\n400\nWait for lock\n412 ms\nTwo writers held the items table while this read queued\nGET /library\nbehind them.\nauth.verify\n31 ms\nHeld by\nitems. reorder\nsession.read\n6 ms\nWaited\n151 ms\nlibrary.load\n318 ms\nSeen in\n3.1% of traces\nboards.list\n38 ms\nitems.page\n204 ms\nselect id, palette from items\nwait for lock\n151 ms\nwhere\nboard = $1\norder by position limit 60\nscan 11,204 rows\n46 ms\npalette.lookup\n14 ms\nOpen guery\nCompare\nthumb.sign\n48 ms\nrender\n44 ms\nstream\n30",
+      "labels": ["screenshot", "chart", "diagram"],
+      "apart": [
+        0.534, 0.473, 0.638, 0.568, 0.518, 0.359, 0.467, 0.383, 0.297, 0.523, 0.305, 0.295, 0.581,
+        0.613, 0.532, 0.56, 0.599, 0.625, 0.61, 0.621, 0.591, 0.589, 0.608, 0.624, 0.503, 0.546,
+        0.539, 0.501, 0.479, 0.593, 0.584, 0.464, 0.485, 0.456, 0.559, 0.513, 0.577, 0.678, 0.649,
+        0.573, 0.688, 0.63, 0.625, 0.706, 0.568, 0.56, 0.515, 0.585, 0.565, 0.679, 0.51, 0.571,
+        0.655, 0.478, 0.512, 0.675, 0.596, 0.67, 0.573, 0.452, 0.543, 0.361, 0.537, 0.563, 0.456,
+        0.476, 0.531, 0.336, 0.374, 0.513, 0.604, 0.537, 0.496, 0.672, 0.479, 0.655, 0.43, 0.372,
+        0.41, 0.558, 0.617, 0.511, 0.547, 0.593, 0.505, 0.424, 0.482, 0.466, 0.482, 0.506, 0.45,
+        0.562, 0.487, 0.503, 0.489, 0.591, 0.54, 0.57, 0.494, 0.46, 0.406, 0.477, 0.332, 0.585,
+        0.51, 0.348, 0.336, 0.544, 0.326, 0.419, 0.485, 0.491, 0.557, 0.171
+      ]
+    },
+    {
+      "id": "ui-40",
+      "title": "Kurvan, motion editor",
+      "category": "Interface",
+      "tags": ["interface", "timeline", "desktop app", "dark"],
+      "width": 2400,
+      "height": 1500,
+      "made": "Generated for Squurl samples by source/flat5.py (HTML and SVG drawn in headless Chrome). Original work, no third-party content.",
+      "palette": [
+        { "color": 1052688, "share": 927 },
+        { "color": 2693138, "share": 38 },
+        { "color": 2500133, "share": 35 }
+      ],
+      "text": "kurvan\nDrawer, open\n360 ms\nCopy curve\nEvery 28 ms\nProgress\n0.12, 1\nOC\ncubic-bezier (0.22,\n0\n0.12, 1)\nDuration\nDelay\nPeak speed\n360 ms\n40 ms\n2.9x\nSaved curves\n١٢\nLinear\nEase\nArrive\nLeave\nSwing\nSettle\nTime\n360 ms\n100\n200\n300\n400\n500\n600\n700\n800\n900\n1000\nBackdrop, opacity\nDrawer, position\nDrawer, shadow\nTitle, opacity\nList, stagger\nButton, scale",
+      "labels": ["screenshot", "chart", "diagram"],
+      "apart": [
+        0.507, 0.446, 0.612, 0.619, 0.508, 0.319, 0.487, 0.402, 0.338, 0.522, 0.219, 0.248, 0.616,
+        0.623, 0.517, 0.512, 0.579, 0.608, 0.588, 0.649, 0.633, 0.666, 0.656, 0.687, 0.556, 0.545,
+        0.525, 0.555, 0.457, 0.619, 0.657, 0.43, 0.463, 0.496, 0.544, 0.603, 0.608, 0.707, 0.675,
+        0.55, 0.722, 0.661, 0.645, 0.755, 0.633, 0.641, 0.567, 0.605, 0.613, 0.688, 0.534, 0.519,
+        0.662, 0.594, 0.533, 0.67, 0.602, 0.585, 0.571, 0.437, 0.515, 0.297, 0.548, 0.645, 0.46,
+        0.552, 0.582, 0.318, 0.4, 0.482, 0.652, 0.572, 0.472, 0.697, 0.461, 0.681, 0.462, 0.363,
+        0.454, 0.562, 0.646, 0.555, 0.562, 0.614, 0.519, 0.402, 0.502, 0.524, 0.505, 0.495, 0.48,
+        0.586, 0.492, 0.566, 0.449, 0.655, 0.448, 0.654, 0.382, 0.401, 0.377, 0.496, 0.319, 0.61,
+        0.45, 0.418, 0.357, 0.459, 0.255, 0.443, 0.56, 0.436, 0.551, 0.163, 0.202
+      ]
+    },
+    {
+      "id": "ui-41",
+      "title": "Orsund, full page",
+      "category": "Interface",
+      "tags": ["interface", "long page", "watch", "dark"],
+      "width": 675,
+      "height": 2400,
+      "made": "Generated for Squurl samples by source/flat5.py (HTML and SVG drawn in headless Chrome, using this library's own renders as imagery). Original work, no third-party content.",
+      "palette": [
+        { "color": 855823, "share": 633 },
+        { "color": 3421236, "share": 200 },
+        { "color": 7171178, "share": 74 },
+        { "color": 927518, "share": 43 },
+        { "color": 1988164, "share": 25 },
+        { "color": 10921121, "share": 25 }
+      ],
+      "text": "orsund\nWatches\nNothing\nto charge\nCalibre 9 is two hundred and\ntwelve parts and one long spring. It\nruns because you move.\nSeventeen jewels, because steel on\nsteel wears out and ruby does not.\nBalance\nTrain\nBridges\nFour beats a second one hundred and\nBrase wheels cut and pollshed tooth\nStrned ov hand so liaht has commere to\nThe dial, in\n_one green\norsund\nAUTOMATIC\n200 м\nCase\n39mm, steel\nPower, hours since you last moved\nThickness\n98mm\n72 h\nGlass\nSapphire, both sides\nWater\n200 ml\nWeight\n64 g\nTry one on. We are open Thursday to Sunday\nBook a visit\norsund",
+      "labels": ["screenshot", "wheel", "gears"],
+      "apart": [
+        0.556, 0.653, 0.653, 0.687, 0.597, 0.551, 0.526, 0.525, 0.596, 0.654, 0.493, 0.486, 0.668,
+        0.676, 0.619, 0.602, 0.716, 0.695, 0.659, 0.639, 0.654, 0.681, 0.622, 0.675, 0.668, 0.637,
+        0.623, 0.591, 0.584, 0.745, 0.718, 0.625, 0.593, 0.568, 0.62, 0.65, 0.675, 0.744, 0.702,
+        0.698, 0.707, 0.659, 0.665, 0.671, 0.699, 0.653, 0.622, 0.711, 0.647, 0.764, 0.601, 0.545,
+        0.67, 0.689, 0.656, 0.743, 0.662, 0.648, 0.554, 0.563, 0.634, 0.534, 0.656, 0.535, 0.54,
+        0.613, 0.628, 0.484, 0.479, 0.603, 0.671, 0.655, 0.571, 0.706, 0.504, 0.668, 0.58, 0.369,
+        0.506, 0.672, 0.676, 0.6, 0.6, 0.658, 0.63, 0.578, 0.62, 0.629, 0.575, 0.605, 0.594, 0.663,
+        0.587, 0.65, 0.571, 0.712, 0.64, 0.703, 0.579, 0.589, 0.487, 0.622, 0.437, 0.476, 0.408,
+        0.53, 0.516, 0.579, 0.51, 0.605, 0.555, 0.54, 0.48, 0.54, 0.503, 0.492
+      ]
+    },
+    {
+      "id": "ui-42",
+      "title": "Elmstrand, balance board",
+      "category": "Interface",
+      "tags": ["interface", "dashboard", "data", "neutral"],
+      "width": 2400,
+      "height": 1500,
+      "made": "Generated for Squurl samples by source/flat6.py (HTML and SVG drawn in headless Chrome). Original work, no third-party content.",
+      "palette": [
+        { "color": 13026233, "share": 695 },
+        { "color": 10790554, "share": 161 },
+        { "color": 8554345, "share": 45 },
+        { "color": 12489086, "share": 37 },
+        { "color": 6318440, "share": 36 },
+        { "color": 11620913, "share": 26 }
+      ],
+      "text": "N Elmstrand\nBalance\nAssets\nTrading\nOutages\nTue 9 March, 14:45\nDemand now\nFrom gas\nLow carbon\nFrequency\nEvening peak, forecast\n26.6 GW\n3.7 aw\n86%\n49.94Hz\n32.9 aw\nWhat is meeting demand\n• Hydro 6.1\n• Wind 8.9\nSolar 7.9\nGas 3.7\nInterconnectors, GW\nNorrland\n+1.9\nChannel A\n+1.2\n30\nChannel B\n-0.7\nWest Isle\n-1.4\n20\nFjordlink\n+2.1\nNet import\n+3.1\n10\nEvening ramp in two hours\nSolar falls away as kettles go on. Hold\nstorage above 80% until six.\n00:00\n04:00\n08:00\n12:00\n16:00\n20:00\n00:00\nLow carbon share, by half hour, last seven days\nFrequency, last ten minutes\nStorage\nWe\n50.1\nTh\nFI\nSa\nSu\nMo\n49.9\n49.84, unit 3 tripped\nEight sites\n6.9 of\n8.0\nGWh\nTu",
+      "labels": ["chart", "diagram"],
+      "apart": [
+        0.519, 0.516, 0.57, 0.631, 0.46, 0.392, 0.476, 0.366, 0.211, 0.535, 0.396, 0.311, 0.676,
+        0.71, 0.581, 0.547, 0.631, 0.644, 0.638, 0.663, 0.633, 0.716, 0.685, 0.752, 0.505, 0.602,
+        0.515, 0.54, 0.479, 0.673, 0.701, 0.488, 0.494, 0.569, 0.613, 0.598, 0.61, 0.711, 0.782,
+        0.607, 0.781, 0.675, 0.633, 0.742, 0.619, 0.682, 0.52, 0.645, 0.61, 0.742, 0.541, 0.575,
+        0.648, 0.533, 0.542, 0.682, 0.624, 0.588, 0.589, 0.417, 0.453, 0.477, 0.479, 0.663, 0.611,
+        0.521, 0.609, 0.427, 0.512, 0.532, 0.704, 0.612, 0.555, 0.739, 0.555, 0.698, 0.469, 0.425,
+        0.517, 0.606, 0.691, 0.545, 0.613, 0.626, 0.545, 0.506, 0.52, 0.563, 0.533, 0.448, 0.518,
+        0.607, 0.569, 0.602, 0.528, 0.667, 0.543, 0.707, 0.535, 0.398, 0.448, 0.499, 0.392, 0.61,
+        0.529, 0.443, 0.337, 0.544, 0.447, 0.378, 0.54, 0.488, 0.529, 0.277, 0.217, 0.273, 0.564
       ]
     }
   ]

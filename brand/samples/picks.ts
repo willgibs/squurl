@@ -55,77 +55,115 @@ const DAY = 86_400_000;
 const list = (ids: string) => ids.trim().split(/\s+/);
 
 export const PICKS: Picks = {
-  // The set's own notes call these its weakest.
-  leaveOut: list(`
-    comp-14 glass-21 line-11 mat-20 print-03 print-08 space-07 type-11 ui-12 ui-13
-  `),
+  // Every picture of this set is meant for the product.
+  leaveOut: [],
   order: list(`
-    space-04 type-10 prod-06 flora-02 space-01 illus-20 ui-22 pack-20 prod-01 line-21
-    glass-22 print-20 illus-21 type-12 mat-23 space-06 pack-22 prod-03 print-06 flora-01
-    pack-23 print-24 space-05 ui-23 mat-22 prod-04 space-02 print-21 glass-20 brand-10
-    pat-03 prod-07 ui-20 pack-21 print-25 line-22 print-23 type-13 space-03 mat-21
-    prod-05 ui-25 glass-23 brand-11 dith-08 prod-02 ui-21 print-14 ui-24
+    space-04 prod-16 type-20 space-13 prod-18 ui-42 mat-23 pack-28 comp-25 illus-25
+    flora-01 brand-19 prod-06 space-14 ui-39 print-29 comp-21 prod-12 illus-20 line-22
+    prod-08 space-12 line-24 ui-26 prod-17 line-25 flora-03 space-11 ui-21 prod-02
+    brand-13 print-34 glass-23 space-09 line-23 prod-05 type-16 line-21 ui-38 brand-18
+    prod-09 ui-22 brand-11 pack-26 food-03 dith-08 print-33 flora-02 ui-29 type-12
+    prod-01 pack-23 ui-31 prod-04 print-28 ui-30 prod-07 print-26 flora-05 pack-21
+    type-15 ui-40 space-08 pack-24 illus-21 ui-27 print-23 comp-24 prod-11 ui-28
+    space-06 type-18 prod-14 ui-32 print-24 type-19 ui-35 food-02 space-02 ui-41
+    mat-26 print-31 ui-37 glass-22 space-03 ui-25 type-13 comp-22 pack-27 brand-15
+    print-30 prod-10 mat-28 print-27 dith-09 glass-27 type-14 print-25 space-05 glass-20
+    print-20 prod-03 brand-12 pack-29 pat-04 mat-29 ui-36 flora-04 prod-15 space-10
+    pat-03 brand-17 mat-27 pat-05 glass-26 mat-25 print-32 comp-23
   `),
   related: [
+    ["prod-16", "prod-01", "ui-41"],
+    ["prod-16", "ui-31"],
+    ["space-13", "ui-31"],
+    ["prod-12", "ui-31"],
+    ["print-34", "space-08"],
+    ["prod-18", "print-34"],
+    ["ui-39", "brand-18"],
+    ["prod-06", "ui-25", "print-33"],
+    ["pack-26", "ui-37"],
+    ["flora-05", "ui-36"],
+    ["line-24", "flora-05"],
+    ["ui-26", "ui-37"],
+    ["prod-08", "print-30", "print-28"],
+    ["pack-23", "ui-26"],
+    ["prod-02", "prod-10", "ui-27"],
     ["prod-04", "ui-21"],
     ["space-04", "print-23"],
-    ["pack-20", "brand-10"],
-    ["pack-23", "ui-24"],
-    ["prod-06", "ui-25"],
+    ["pack-24", "brand-13"],
     ["print-24", "brand-11"],
     ["space-06", "brand-11"],
     ["flora-01", "dith-08"],
-    ["space-05", "ui-22"],
+    ["flora-03", "ui-30"],
+    ["line-22", "print-26"],
+    ["space-05", "ui-22", "comp-21"],
+    ["comp-24", "ui-38"],
+    ["print-27", "ui-26"],
   ],
   collections: [
-    { name: "Spaces", categories: ["Architecture"], also: ["illus-21"] },
+    { name: "Spaces", categories: ["Architecture"], also: ["illus-21", "illus-25"] },
     { name: "Products", categories: ["Product"] },
-    {
-      name: "Packaging",
-      in: "Products",
-      categories: ["Packaging"],
-      also: ["brand-10", "print-21"],
-    },
+    { name: "Packaging", in: "Products", categories: ["Packaging"], also: ["brand-13"] },
     { name: "Interfaces", categories: ["Interface"] },
+    { name: "Components", in: "Interfaces", categories: ["Components"], also: ["ui-40"] },
     { name: "Print", categories: ["Print", "Brand"] },
-    { name: "Letters", categories: ["Type"], also: ["print-06", "print-14", "print-23"] },
-    {
-      name: "Materials",
-      categories: ["Material", "Pattern", "3D"],
-      also: ["line-22"],
-    },
+    { name: "Identity", in: "Print", categories: ["Brand"], also: ["print-20"] },
+    { name: "Letters", categories: ["Type"], also: ["print-23", "print-26"] },
+    { name: "Materials", categories: ["Material", "Pattern", "3D"], also: ["line-22"] },
     {
       name: "Spirals",
       categories: ["Generative", "Dither"],
-      also: ["flora-01", "mat-23", "glass-20"],
+      also: ["flora-01", "flora-05", "mat-23", "glass-20"],
     },
+    { name: "Still life", categories: ["Botanical", "Food"], also: ["prod-14"] },
   ],
   // The stair, the newest of all, is not filed yet: the home page tells of it being sorted.
-  // Sort then goes to the invitation, the one that looks most like it, and has a place for both.
-  inbox: ["space-04", "flora-02", "illus-20", "prod-07", "print-24", "glass-23"],
+  // Sort then goes to the one-bit dahlia, the one of these that looks most like it, and offers
+  // Spirals for both.
+  inbox: ["space-04", "dith-08", "flora-02", "illus-20", "prod-07", "glass-23"],
+  // The words as they are lettered in the scenes, where glass, metal, cloth or an angle hides them.
   fix: {
-    "type-10": { tags: ["type", "3d", "playful"] },
-    "space-03": { title: "Mirror gate, dunes at dusk" },
-    "space-04": { tags: ["architecture", "stairs", "green", "minimal"] },
-    "space-05": { text: "" },
+    "brand-19": {
+      text: "Harrow Weir\nLandscape architects\n4 Sluice Lane\nOdile Marsh\nPartner\nInes Calder\nThe Long House\nLow Meadow\nField notes\n2026",
+    },
+    "dith-09": { text: "pip" },
     "illus-21": { text: "CAFÉ" },
-    "pack-20": { text: "aranca\nBLOOD ORANGE SODA\n330 ML" },
-    "prod-01": { text: "meridian\nAUTOMATIC\n200 M" },
-    "prod-03": { text: "2 3 4\nQ W E\nA S D\nZ X C\nalt cmd" },
-    "print-06": {
-      text: "OPEN STUDIO\nSAT 14 DEC\n11 – 6\nPrints, zines\nand one very large press.\nHOLLOW CROWN PRESS\nRISO\n2 INKS\n140 COPIES",
+    "pack-21": { text: "ambre\nEAU DE PARFUM\n50 ML" },
+    "pack-23": { text: "Fern & Hollow\nBath oil, vetiver and wet stone\n250 ml" },
+    "pack-24": {
+      text: "Harbour Grey\nBlack tea with bergamot\nOrchard Rose\nWhite tea with quince\nFirst Light\nGreen tea with lemon balm",
+    },
+    "pack-26": {
+      text: "Olmaro\nExtra virgin olive oil\nFirst press\nOctober harvest\n1 litre\nGrove no. 7",
+    },
+    "pack-27": { text: "tansy" },
+    "pack-28": { text: "soot\nLamp black\nIron gall\nBlue hour" },
+    "pack-29": {
+      text: "Low Tide Coffee\nHouse\nWalnut, dark honey\nSlack water\nPlum, cedar\nNight boat\nCocoa, tar, salt",
     },
     "print-20": { text: "Ostra Press\nRelief printing\nand binding\nNo. 041" },
+    "print-24": { text: "Winterhall\nW" },
     "print-25": {
       text: "The Long Field\nSalt\nQuiet Engines\nOrchard Hours\nA Minor Tide\nGlass Country\nNight Botany\nLedger of Birds\nNorthern Rooms\nPaper Weather\nThe Fifth Bell",
     },
+    "print-34": {
+      text: "The Weir\nThursday\nNo. 1,204\nHe still reads the river twice a day\nThree bridges, one river, eleven dots\nFerry runs late",
+    },
+    "prod-01": { text: "orsund\nAUTOMATIC\n200 M" },
+    "prod-02": { text: "halden\nTR-7\nFM 98.6\nSTEREO" },
+    "prod-03": { text: "2 3 4\nQ W E\nA S D\nZ X C\nalt cmd" },
+    "prod-05": { text: "ODDEN S4\nSAMPLER\nPAT 07\n124.0\nTRIM\nPITCH\nDECAY\nSEND" },
+    "prod-06": { text: "ORSUND OPTIK\n50 mm 1:1.2\nASPHERICAL Ø 72" },
+    "prod-07": { text: "" },
+    "prod-10": { text: "halden\nTR-7\nFM 98.6\nSTEREO" },
+    "prod-12": { text: "halden" },
+    "prod-15": { text: "" },
+    "prod-17": { text: "halden\n2614 008" },
+    "space-05": { text: "" },
+    "space-10": { text: "" },
+    "type-12": { text: "late" },
     "type-13": { text: "GO SLOWLY\nARRIVE\nON TIME\nANYWAY\n07" },
-    "ui-24": {
-      text: "Slow water,\ngreen glass\nOils and balms poured in small batches. Send the\nbottle back and we will fill it again, for as long as it\nlasts.\nShop the oils\nHow refills work\nFern & Hollow",
-    },
-    "brand-10": {
-      text: "aranca\nCold since 1961\nBlood orange, bitter lemon, fig\nPeel slowly. Drink fast.\nPeel #FFB52E\nPith #FF8FA8\nFoam #FFF3DF",
-    },
+    "type-15": { text: "&" },
+    "type-18": { text: "Ag" },
   },
   // Pictures only: the app has no way yet to put words, colors or arrows on a board.
   boards: [
@@ -136,10 +174,17 @@ export const PICKS: Picks = {
         // The stair as tall as the two rows beside it.
         { layout: "rows", at: { x: 0, y: 0 }, scale: 2.0389, pictures: ["space-04"] },
         { layout: "columns", at: { x: 661, y: 0 }, pictures: ["mat-23", "prod-01"] },
+        { layout: "columns", at: { x: 661, y: 395 }, pictures: ["pack-23", "print-24"] },
+      ],
+    },
+    {
+      name: "Daylight, real materials",
+      age: 3 * DAY,
+      blocks: [
         {
-          layout: "columns",
-          at: { x: 661, y: 395 },
-          pictures: ["pack-23", "print-24"],
+          layout: "rows",
+          at: { x: 0, y: 0 },
+          pictures: ["space-14", "print-34", "mat-29", "pack-29", "glass-27", "brand-19"],
         },
       ],
     },
@@ -150,13 +195,24 @@ export const PICKS: Picks = {
       // lamp into it, so it is the last put down and lies on top.
       blocks: [
         { layout: "rows", at: { x: 0, y: 0 }, pictures: ["space-03"] },
-        { layout: "rows", at: { x: 332, y: 0 }, scale: 0.5246, pictures: ["mat-21"] },
+        { layout: "rows", at: { x: 332, y: 0 }, scale: 0.5246, pictures: ["illus-25"] },
         { layout: "rows", at: { x: 332, y: 198 }, scale: 0.5246, pictures: ["illus-21"] },
-        { layout: "rows", at: { x: 530, y: 0 }, pictures: ["space-01"] },
+        { layout: "rows", at: { x: 530, y: 0 }, pictures: ["prod-18"] },
         { layout: "rows", at: { x: 1194, y: 0 }, scale: 0.6052, pictures: ["type-12"] },
-        { layout: "rows", at: { x: 1194, y: 192 }, scale: 0.6225, pictures: ["brand-10"] },
+        { layout: "rows", at: { x: 1194, y: 192 }, scale: 0.6225, pictures: ["space-13"] },
         { layout: "rows", at: { x: 1459, y: 0 }, pictures: ["illus-20"] },
         { layout: "rows", at: { x: 862, y: 0 }, pictures: ["space-02"] },
+      ],
+    },
+    {
+      name: "Black on black",
+      age: 14 * DAY,
+      blocks: [
+        {
+          layout: "rows",
+          at: { x: 0, y: 0 },
+          pictures: ["prod-16", "pack-28", "ui-38", "mat-28", "prod-12", "type-18", "brand-18"],
+        },
       ],
     },
     {
@@ -166,7 +222,7 @@ export const PICKS: Picks = {
         {
           layout: "rows",
           at: { x: 0, y: 0 },
-          pictures: ["type-10", "type-12", "type-13", "print-14", "print-06", "print-23"],
+          pictures: ["type-20", "type-12", "type-13", "type-16", "print-23", "type-19"],
         },
       ],
     },
