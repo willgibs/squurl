@@ -186,7 +186,7 @@ describe("RecordCache invalidation", () => {
   });
 });
 
-it("invalidating everything refetches what is wanted and drops answers in flight", async () => {
+it("invalidating everything keeps what shows until it is read again, and drops answers in flight", async () => {
   let version = 1;
   const answers: (() => void)[] = [];
   const source: GridSource<number, { id: number; v: number }> = {
@@ -219,6 +219,15 @@ it("invalidating everything refetches what is wanted and drops answers in flight
   answers.shift()?.();
   await Promise.resolve();
   await Promise.resolve();
-  expect(cache.get(1)).toBeUndefined();
+  // A card that shows 1 keeps its picture; nothing acts on what 1 was, and 2 never came.
+  expect(cache.get(1)).toEqual({ id: 1, v: 1 });
+  expect(cache.current(1)).toBeUndefined();
   expect(cache.get(2)).toBeUndefined();
+  cache.request([1]);
+  frames.shift()?.();
+  answers.shift()?.();
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(cache.current(1)).toEqual({ id: 1, v: 2 });
+  expect(cache.get(2)).toEqual({ id: 2, v: 2 });
 });

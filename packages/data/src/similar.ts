@@ -147,6 +147,12 @@ export class SimilarQuery extends ItemQuery {
     return super.affectedBy(entities);
   }
 
+  /** What was read then can come into the list: likeness goes by the picture's analysis alone. */
+  protected override decidedBy(entities: readonly ChangeEntity[]): boolean {
+    if (this.state === "pending" && entities.includes("item_text")) return true;
+    return super.decidedBy(entities);
+  }
+
   /** Called after each answer of the core (the end line follows its state and rows). */
   subscribeState(listener: () => void): () => void {
     this.stateListeners.add(listener);

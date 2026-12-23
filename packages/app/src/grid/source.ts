@@ -113,17 +113,12 @@ export class RecordCache<Id, R> {
   }
 
   /**
-   * These records changed: the next request fetches them again, and until then they are the old ones.
-   * With `all`, any may have changed or gone, and every one is forgotten.
+   * These records changed, or with `all` any of them may have: the next request fetches them again,
+   * and until then they are the old ones. A card on screen keeps its picture, and what it shows can
+   * be opened at once; a save that has gone is forgotten when the answer lacks it.
    */
   invalidate(ids: Iterable<Id> | "all"): void {
-    if (ids === "all") {
-      this.cache.clear();
-      this.old.clear();
-      for (const id of this.inflight) this.stale.add(id);
-      return;
-    }
-    for (const id of ids) {
+    for (const id of ids === "all" ? new Set([...this.cache.keys(), ...this.inflight]) : ids) {
       if (this.cache.has(id)) this.old.add(id);
       if (this.inflight.has(id)) this.stale.add(id);
     }

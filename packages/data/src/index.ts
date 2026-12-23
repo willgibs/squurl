@@ -134,7 +134,6 @@ export {
 } from "./palette.ts";
 export {
   affectsQuery,
-  ItemCount,
   ItemQuery,
   type ItemQueryOptions,
   type RowPage,
@@ -197,6 +196,7 @@ export {
   type SearchClock,
   today,
 } from "./days.ts";
+export { ItemCount } from "./itemCount.ts";
 export {
   type FoundWords,
   foundWords,

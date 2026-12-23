@@ -1,7 +1,9 @@
 // One windowed `items.query` as a live list of layout rows. The grid pulls the first load page by
-// page (it lays out as pages arrive); after that the query refreshes itself when the core says
-// something changed and hands the grid whole new row lists. Optimistic removals (trash, hide)
+// page (it lays out as pages arrive); after that the query follows what the core says has changed
+// (`changed`): it reads its pages again and hands the grid whole new row lists, or reads only the
+// saves named, where nothing but their own rows can be different. Optimistic removals (trash, hide)
 // are applied on top until the core confirms or refuses them.
+import { isPage } from "@squurl/api/page-card";
 import type {
   ChangeEntity,
   Item,
@@ -13,6 +15,7 @@ import type {
 } from "@squurl/api/types";
 import { type CoreClient, CoreError } from "@squurl/core-client";
 import { PartialChangeError } from "./actions.ts";
+import type { ItemChange } from "./library.ts";
 import { chunk, LIMITS } from "./limits.ts";
 import { type Clock, systemClock } from "./reading.ts";
 
@@ -23,6 +26,20 @@ import { type Clock, systemClock } from "./reading.ts";
  */
 export const REFRESH_RETRY_MS = 1000;
 export const REFRESH_RETRY_MOST_MS = 30_000;
+
+/**
+ * While files are being read the core says so several times a second. A view whose answer that can
+ * decide reads its pages again at once, and then no sooner than this after the last read has ended:
+ * the read at the end of the wait shows the final state. A read that takes long (a large library)
+ * is waited for ten times as long, up to the most, so that it keeps the core busy a tenth of the time.
+ */
+export const CALM_MS = 1000;
+export const CALM_MOST_MS = 5000;
+/**
+ * How long a save named by an event waits for the grid to ask for its record, whose answer holds its
+ * row too. Those the grid does not ask for (they are off screen) are then read together.
+ */
+export const ROWS_WAIT_MS = 50;
 
 export interface ViewQuery {
   filter: ItemFilter;
@@ -47,6 +64,13 @@ export function rowsOf(
   );
 }
 
+/** The row of a save as its record gives it, the same as `rowsOf` gives it. */
+export function rowOf(item: Item): ViewRow {
+  const row: LayoutRow = [item.id, item.width, item.height, item.color ?? null];
+  if (isPage(item)) return [...row, 0, true];
+  return item.textAmount ? [...row, item.textAmount] : row;
+}
+
 /** Shaped like the grid's `LayoutPage`. */
 export interface RowPage {
   total: number;
@@ -54,7 +78,12 @@ export interface RowPage {
   nextCursor: string | null;
 }
 
-export type RowsListener = (rows: readonly ViewRow[], total: number) => void;
+/** `only`: nothing but these rows is different, each where it was. Without it anything may be. */
+export type RowsListener = (
+  rows: readonly ViewRow[],
+  total: number,
+  only?: readonly ViewRow[],
+) => void;
 
 export interface ItemQueryOptions {
   /** Rows per `items.query` page. Default 2,000 (the contract's default). */
@@ -63,23 +92,42 @@ export interface ItemQueryOptions {
   clock?: Clock;
 }
 
-const sameRows = (a: readonly ViewRow[], b: readonly ViewRow[]): boolean => {
-  if (a.length !== b.length) return false;
-  for (let i = 0; i < a.length; i++) {
-    const x = a[i] as ViewRow;
-    const y = b[i] as ViewRow;
-    if (
-      x[0] !== y[0] ||
-      x[1] !== y[1] ||
-      x[2] !== y[2] ||
-      x[3] !== y[3] ||
-      x[4] !== y[4] ||
-      x[5] !== y[5]
-    )
-      return false;
-  }
-  return true;
-};
+const sameRow = (x: ViewRow, y: ViewRow): boolean =>
+  x[0] === y[0] &&
+  x[1] === y[1] &&
+  x[2] === y[2] &&
+  x[3] === y[3] &&
+  x[4] === y[4] &&
+  x[5] === y[5];
+
+const sameRows = (a: readonly ViewRow[], b: readonly ViewRow[]): boolean =>
+  a.length === b.length && a.every((row, i) => sameRow(row, b[i] as ViewRow));
+
+/**
+ * What is read from a save's own file: its size, kind and colors (`media.ready`), then its palette
+ * and words (`analysis.ready`). It is not in the change feed, and events for it come in bursts.
+ */
+const FROM_FILES: ReadonlySet<ChangeEntity> = new Set(["item_media", "item_color", "item_text"]);
+
+/**
+ * Whether what was read from a file can put its save in or out of a query, or in another place.
+ * By the contract and the core only four conditions ask for any of it:
+ * - `kinds`: a save's kind is taken from its name until its file is read.
+ * - `picture`: so is whether it has a picture of its own.
+ * - `color`: found by the palette, and ordered by it (`nearest_color` exists only beside a color).
+ * - `text`: finds the words in a picture and what it shows, which come with `item_text` alone.
+ * Everything else is a person's or an app's doing and in the change feed: where a save is filed, its
+ * tags, its batch, and what the other orders go by (`addedAt`, `viewCount`). The size, which changes
+ * how a row is laid out, orders and filters nothing.
+ */
+export function filesDecide(filter: ItemFilter, entities: readonly ChangeEntity[]): boolean {
+  const read = entities.filter((e) => FROM_FILES.has(e));
+  if (read.length === 0) return false;
+  if (filter.color !== undefined) return true;
+  if (read.includes("item_text") && filter.text) return true;
+  const media = read.some((e) => e !== "item_text");
+  return media && (Boolean(filter.kinds?.length) || filter.picture !== undefined);
+}
 
 /** Which change entities can alter the rows of a query with this filter. */
 export function affectsQuery(filter: ItemFilter, entities: readonly ChangeEntity[]): boolean {
@@ -104,6 +152,10 @@ export function affectsQuery(filter: ItemFilter, entities: readonly ChangeEntity
   return false;
 }
 
+/** The core does not know a cursor any more: the query has to start again. */
+const expired = (error: unknown): boolean =>
+  error instanceof CoreError && error.code === "CURSOR_EXPIRED";
+
 export class ItemQuery {
   private base: ViewRow[] = [];
   private baseTotal = 0;
@@ -123,6 +175,15 @@ export class ItemQuery {
   private refreshSeq = 0;
   private readonly listeners = new Set<RowsListener>();
   private disposed = false;
+  /** Saves named by an event whose rows wait to be read. */
+  private readonly due = new Set<ItemID>();
+  private cancelDue: (() => void) | null = null;
+  /** Where each save stands in `base`; made when first asked for, and good until rows move. */
+  private places: Map<ItemID, number> | null = null;
+  /** When the last read of every page ended, how long it took, and the calm one that waits. */
+  private readAt = Number.NEGATIVE_INFINITY;
+  private readTook = 0;
+  private cancelCalm: (() => void) | null = null;
   private readonly pageSize: number;
   private readonly clock: Clock;
   /** Counts first-page loads, so a refresh that overlaps a reload is not applied. */
@@ -151,14 +212,32 @@ export class ItemQuery {
       this.generation++;
       this.loaded = false;
     }
-    const res = await this.fetchPage(cursor);
+    let res: Pick<ItemsQueryResult, "total" | "cursor">;
+    let rows: readonly ViewRow[];
+    try {
+      const answer = await this.fetchPage(cursor);
+      res = answer;
+      rows = rowsOf(answer);
+    } catch (error) {
+      // The core was replaced, or its feed restarted, between two pages: it knows none of the
+      // cursors given out before. Everything is read again and the load ends with what is left.
+      if (cursor === null || !expired(error)) throw error;
+      const fresh = await this.fetchAll();
+      signal.throwIfAborted();
+      const had = this.base;
+      // The pages the grid has came from the core before: it gets every row again if they differ.
+      if (!sameRows(fresh.rows.slice(0, had.length), had)) this.unsaid = true;
+      this.base = fresh.rows.slice(0, had.length);
+      rows = fresh.rows.slice(had.length);
+      res = { total: fresh.total, cursor: null };
+    }
     signal.throwIfAborted();
     if (cursor === null) {
       this.base = [];
       this.unsaid = false;
     }
-    const rows = rowsOf(res);
     for (const row of rows) this.base.push(row);
+    this.places = null;
     this.baseTotal = res.total;
     this.failures = 0;
     const page = { total: this.total, rows: this.shown(rows), nextCursor: res.cursor };
@@ -166,21 +245,45 @@ export class ItemQuery {
       this.loaded = true;
       // Earlier pages were handed over with other removals: say the rows again as they are now.
       if (this.unsaid) this.emit();
+      this.readRowsSoon();
       void this.run();
     }
     return page;
   }
 
-  /** Full records for what is on screen, 500 per call. */
+  /**
+   * Full records for what is on screen, 500 per call. An answer holds the rows too: a save an event
+   * named is not read a second time for its row.
+   */
   async records(ids: readonly ItemID[], signal: AbortSignal): Promise<Map<ItemID, Item>> {
-    const out = new Map<ItemID, Item>();
-    const calls = chunk(ids, LIMITS.getIds).map((part) =>
-      this.client.call("items.get", { ids: part }),
-    );
-    for (const res of await Promise.all(calls)) {
-      for (const item of res.items) out.set(item.id, item);
-    }
+    const rows = this.takeDue((id) => ids.includes(id));
+    const out = await this.readRecords(ids, rows);
     signal.throwIfAborted();
+    return out;
+  }
+
+  /** Reads the records of `ids` and puts what they say of the saves in `rows` in their rows. */
+  private async readRecords(
+    ids: readonly ItemID[],
+    rows: readonly ItemID[],
+  ): Promise<Map<ItemID, Item>> {
+    const { generation, refreshSeq } = this;
+    const out = new Map<ItemID, Item>();
+    try {
+      const calls = chunk(ids, LIMITS.getIds).map((part) =>
+        this.client.call("items.get", { ids: part }),
+      );
+      for (const res of await Promise.all(calls)) {
+        for (const item of res.items) out.set(item.id, item);
+      }
+    } catch (error) {
+      // Every page is read instead, which has a rule for a core that goes on failing.
+      if (rows.length > 0) void this.refresh();
+      throw error;
+    }
+    // Beside a read of every page it cannot be told which of the two is newer.
+    if (generation === this.generation && refreshSeq === this.refreshSeq) this.putRows(rows, out);
+    else this.addDue(rows);
     return out;
   }
 
@@ -194,9 +297,98 @@ export class ItemQuery {
     );
   }
 
-  /** Whether a change of these entities can alter the rows (the shell refreshes on it). */
+  /** Whether a change of these entities can alter the rows. */
   affectedBy(entities: readonly ChangeEntity[]): boolean {
     return affectsQuery(this.query.filter, entities);
+  }
+
+  /** Whether what was read from a file can alter which saves the rows are, or their order. */
+  protected decidedBy(entities: readonly ChangeEntity[]): boolean {
+    return filesDecide(this.query.filter, entities);
+  }
+
+  // ------------------------------------------------------------ what changed
+
+  /**
+   * Something changed in the library: reads again what that can have altered here, and no more. A
+   * change in the feed, or a gap in which any may have been missed, can alter which saves these
+   * are: every page is read. What was read from the files of saves the event names alters their
+   * own rows only, so those saves are read; where it can decide the answer, or some are not named,
+   * it is every page again, calmly.
+   */
+  changed(change: Pick<ItemChange, "itemIds" | "truncated" | "entities">): void {
+    const { entities } = change;
+    if (!this.affectedBy(entities)) return;
+    if (!entities.every((e) => FROM_FILES.has(e))) void this.refresh();
+    else if (change.truncated || this.decidedBy(entities)) this.refreshCalmly();
+    else this.addDue(change.itemIds);
+  }
+
+  private refreshCalmly(): void {
+    if (this.cancelCalm || this.disposed) return;
+    const now = this.clock.now();
+    const calm = Math.min(Math.max(CALM_MS, 10 * this.readTook), CALM_MOST_MS);
+    const wait = (this.running ? now : this.readAt) + calm - now;
+    if (wait <= 0) {
+      void this.refresh();
+      return;
+    }
+    this.cancelCalm = this.clock.after(wait, () => {
+      this.cancelCalm = null;
+      void this.refresh();
+    });
+  }
+
+  private addDue(ids: readonly ItemID[]): void {
+    for (const id of ids) this.due.add(id);
+    this.readRowsSoon();
+  }
+
+  /** Takes saves whose rows wait off the list, those that have a row here. */
+  private takeDue(wanted: (id: ItemID) => boolean = () => true): ItemID[] {
+    if (this.due.size === 0 || !this.loaded || this.running) return [];
+    this.places ??= new Map(this.base.map((row, i) => [row[0], i]));
+    const taken: ItemID[] = [];
+    for (const id of this.due) {
+      if (!wanted(id)) continue;
+      this.due.delete(id);
+      if (this.places.has(id)) taken.push(id);
+    }
+    return taken;
+  }
+
+  /** The rows that wait are read soon; after the first load or a read of every page, if one runs. */
+  private readRowsSoon(): void {
+    if (this.due.size === 0 || this.cancelDue || this.disposed) return;
+    this.cancelDue = this.clock.after(ROWS_WAIT_MS, () => {
+      this.cancelDue = null;
+      const ids = this.takeDue();
+      if (ids.length === 0) return;
+      // So many that every page is fewer calls (a small library, or a great import).
+      if (ids.length / LIMITS.getIds > Math.ceil(this.base.length / this.pageSize)) {
+        this.refreshCalmly();
+      } else void this.readRecords(ids, ids).catch(() => {});
+    });
+  }
+
+  /** Puts what the records say in the rows of `ids`, and says which rows are different now. */
+  private putRows(ids: readonly ItemID[], items: ReadonlyMap<ItemID, Item>): void {
+    if (this.disposed) return;
+    const only: ViewRow[] = [];
+    let base: ViewRow[] | null = null;
+    for (const id of ids) {
+      const at = this.places?.get(id);
+      const item = items.get(id);
+      if (at === undefined || !item) continue;
+      const row = rowOf(item);
+      if (sameRow(row, this.base[at] as ViewRow)) continue;
+      base ??= [...this.base];
+      base[at] = row;
+      only.push(row);
+    }
+    if (!base) return;
+    this.base = base;
+    this.emit(only);
   }
 
   // ------------------------------------------------------------ live rows
@@ -211,19 +403,19 @@ export class ItemQuery {
     return this.baseTotal - (this.base.length - this.rows().length);
   }
 
-  /** Called with whole new row lists after the first load (a refresh, an optimistic change). */
+  /** Called with the rows as they are now after the first load: a read, an optimistic change. */
   subscribe(listener: RowsListener): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
   }
 
-  private emit(): void {
+  private emit(only?: readonly ViewRow[]): void {
     if (this.disposed) return;
     this.unsaid = !this.loaded;
     if (this.unsaid) return;
     const rows = this.rows();
     const total = this.total;
-    for (const l of this.listeners) l(rows, total);
+    for (const l of this.listeners) l(rows, total, only);
   }
 
   /** `rows` minus the pending optimistic removals. */
@@ -268,6 +460,7 @@ export class ItemQuery {
         }
       } finally {
         this.running = null;
+        this.readRowsSoon();
       }
     })();
     return this.running;
@@ -285,11 +478,21 @@ export class ItemQuery {
   private async read(): Promise<boolean> {
     const seq = ++this.refreshSeq;
     const generation = this.generation;
+    // It answers what was asked for before it: the calm read and the rows that wait.
+    this.cancelCalm?.();
+    this.cancelCalm = null;
+    const answered = [...this.due];
+    this.due.clear();
+    const from = this.clock.now();
     let fresh: { rows: ViewRow[]; total: number };
     try {
       fresh = await this.fetchAll();
     } catch {
+      for (const id of answered) this.due.add(id);
       return false;
+    } finally {
+      this.readAt = this.clock.now();
+      this.readTook = this.readAt - from;
     }
     this.failures = 0;
     if (this.disposed) return true;
@@ -308,6 +511,7 @@ export class ItemQuery {
     }
     const changed = !sameRows(fresh.rows, this.base) || fresh.total !== this.baseTotal;
     this.base = fresh.rows;
+    this.places = null;
     this.baseTotal = fresh.total;
     if (changed || dropped) this.emit();
     return true;
@@ -328,8 +532,7 @@ export class ItemQuery {
         return { rows, total };
       } catch (error) {
         // The feed restarted under us: start the query again, once.
-        if (error instanceof CoreError && error.code === "CURSOR_EXPIRED" && attempt === 0)
-          continue;
+        if (expired(error) && attempt === 0) continue;
         throw error;
       }
     }
@@ -367,21 +570,8 @@ export class ItemQuery {
 
   dispose(): void {
     this.disposed = true;
-    this.cancelRetry?.();
-    this.cancelRetry = null;
+    for (const cancel of [this.cancelRetry, this.cancelCalm, this.cancelDue]) cancel?.();
     this.listeners.clear();
-  }
-}
-
-/**
- * A search's total alone, kept as the core has it: read, refreshed and compared as the grid's rows
- * are, so a count shown beside a search changes when that search's rows would.
- */
-export class ItemCount extends ItemQuery {
-  protected override async fetchPage(): Promise<ItemsQueryResult> {
-    const { filter } = this.query;
-    const { total } = await this.client.call("items.query", { filter, limit: 1 });
-    return { rows: [], total, cursor: null };
   }
 }
 

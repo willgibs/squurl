@@ -77,6 +77,7 @@ function setup(items: number, pageSize?: number) {
   );
   return {
     ...time,
+    lib,
     q,
     real,
     reads: () => reads,
@@ -343,5 +344,49 @@ describe("how much text a note holds", () => {
     expect(told).toHaveLength(1);
     expect(amounts()).toEqual([2013, undefined, 1005]);
     q.dispose();
+  });
+});
+
+describe("a core that is replaced while the grid loads", () => {
+  it("knows no cursor from before: the load ends with every row, once each", async () => {
+    const t = setup(23, 5);
+    const g = grid(t.q);
+    await g.load((page) => {
+      if (page === 2) t.lib.restartFeed();
+    });
+    expect(g.ids()).toEqual(await t.held());
+    expect(g.total()).toBe(23);
+    // The two pages, the dead cursor, and every page again.
+    expect(t.reads()).toBe(2 + 1 + 5);
+    expect(t.q.complete).toBe(true);
+  });
+
+  it("gives the grid every row again when the ones it has are others now", async () => {
+    const t = setup(23, 5);
+    const g = grid(t.q);
+    let added: ItemID | undefined;
+    const load = g.load((page) => {
+      if (page !== 2) return;
+      void t.add("new").then((id) => {
+        added = id;
+      });
+      t.lib.restartFeed();
+    });
+    await load;
+    expect(g.ids()).toEqual(await t.held());
+    expect(g.ids()[0]).toBe(added);
+    expect(g.total()).toBe(24);
+  });
+
+  it("is waited for: the same cursor is good for another try", async () => {
+    const t = setup(12, 5);
+    const first = await t.q.page(null, signal);
+    t.lib.restartFeed();
+    t.failing(true, 1);
+    await expect(t.q.page(first.nextCursor, signal)).rejects.toThrow("boom");
+    t.failing(false);
+    const rest = await t.q.page(first.nextCursor, signal);
+    expect([...first.rows, ...rest.rows].map((r) => r[0])).toEqual(await t.held());
+    expect(rest.nextCursor).toBeNull();
   });
 });
