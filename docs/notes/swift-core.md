@@ -7,6 +7,7 @@
 - An FTS5 table cannot add a column: drop and rebuild it in a migration, recreating its triggers.
 - Apple's SQLite does not rewrite a table's reference to itself when the table is renamed: a table built again under a temporary name must name itself by its final name in `REFERENCES`.
 - A query plan that says `SEARCH … (rowid<?)`, or walks an index in order under a condition few rows meet, reads the whole table all the same. `QueryWorkTests` counts the steps instead; a statement that grows with the library names its reason there, and none may while it holds the writer.
+- FTS5 asked for one row of a word (`MATCH ? AND rowid = ?`) reads all that is written of the word, each time. To mark words in many rows, put their texts into the scratch table (`matchedPages`): 0.2 s instead of 15 s for 200 PDFs.
 - GRDB's async `read` commits what its block wrote even when the block throws (temp tables included): empty scratch tables in a `defer`.
 
 ## Text, paths and JSON
@@ -16,6 +17,7 @@
 - APFS ignores case and Unicode composition: match files by device and inode, never by name.
 - A trailing slash makes `O_NOFOLLOW` follow a link. Open anything a client names with `O_NONBLOCK` (a planted FIFO blocks a plain open forever).
 - JSONSerialization overflows a non-main thread's stack at a few hundred nested levels and accepts UTF-16 without a BOM: run `JSONGuard` on outside bytes first.
+- PDFKit and CGPDF overflow a dispatch thread's stack (SIGBUS) on a page tree 100,000 levels deep or 20,000 filters on a stream, which makes a small file that really ends the process. ImageIO names a PDF's type without parsing it; asking it for the count of images parses it.
 - ImageIO decodes truncated files without failing, and decodes BMP whole: check the declared pixel size before any decode.
 
 ## Concurrency and timing

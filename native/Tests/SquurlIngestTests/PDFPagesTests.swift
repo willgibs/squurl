@@ -148,6 +148,9 @@ import Testing
                 id, from: 31, Array(repeating: full, count: 30), of: path))
         let pages = try #require(try await h.store.pdfPages(id)?.pages)
         #expect(pages.textPages == 50 && pages.textDone && pages.textLength == 1_000_000)
+        // What was read of another file than the item names by now is not kept.
+        #expect(try await !h.store.recordPDF(id, .unreadable, of: "originals/other.pdf"))
+        #expect(try await h.store.pdfPages(id)?.pages == pages)
     }
 
     @Test func wordsAreCutAtALineAndCleaned() {
@@ -207,7 +210,10 @@ import Testing
         // A PDF may begin with a little junk.
         let late = scratch.file("late.png")
         try (Data("junk\n".utf8) + Data(contentsOf: pdf)).write(to: late)
-        for url in [pdf, named, late] {
+        // After an empty line ImageIO still takes it for one.
+        let line = scratch.file("line.png")
+        try (Data("\n".utf8) + Data(contentsOf: pdf)).write(to: line)
+        for url in [pdf, named, late, line] {
             #expect(MediaProbe.imageSource(url) == nil, "\(url.lastPathComponent)")
             #expect(await MediaProbe.imageHeaderSize(url) == nil)
             #expect(throws: (any Error).self) { try Rendering.thumbnail(of: url, maxPixel: 64) }
@@ -269,6 +275,20 @@ import Testing
         #expect(tall.height <= PageAsk.sideMax && tall.width * tall.height <= PageAsk.pixelsMax)
         #expect(await artist.picture(try #require(ask(id, "page.4.w100"))) == nil)
         #expect(h.store.openings.left().isEmpty)
+    }
+
+    /// A PDF replaced outside Squurl: the same address shows the new file's page.
+    @Test func aReplacedFileShowsItsOwnPages() async throws {
+        let h = try Harness()
+        defer { Task { await h.finish() } }
+        try await h.worker.start()
+        let id = try await Self.added(h, Self.pdf(h.scratch.file("a.pdf"), [Page()]))
+        #expect(await h.worker.waitUntilIdle())
+        let artist = PageArtist(store: h.store)
+        #expect(try await drawn(artist, id, "page.1.w400").height == 518)
+        let original = try #require(try await h.store.originalFileURL(for: id))
+        Self.pdf(original, [Page(size: CGSize(width: 400, height: 300))])
+        #expect(try await drawn(artist, id, "page.1.w400").height == 300)
     }
 
     @Test func onlyTheTwoFormsOfAnAddressAreRead() {
