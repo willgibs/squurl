@@ -144,6 +144,16 @@ export class CollectionPictures {
     }
     // One not read before (a new collection, or the first list) waits for nothing.
     this.queue();
+    this.soon();
+  }
+
+  /** Media is ready, which can give a collection its picture. No collection itself has changed. */
+  mediaReady(): void {
+    this.soon();
+  }
+
+  /** Reads the pictures in sight again, once the gap since the last time has passed. */
+  private soon(): void {
     if (this.turnDue) return;
     const wait = this.lastTurn + PICTURES_GAP_MS - this.clock.now();
     if (wait <= 0) this.turn();
