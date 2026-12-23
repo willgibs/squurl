@@ -4,13 +4,19 @@ import { addToCollection, changeState, undo } from "./actions.ts";
 import { type Given, given, held, quiet, type Save } from "./given.fixture.ts";
 import { Sorting } from "./sorting.ts";
 
-/** Six dark pictures in Posters and six light ones in Vessels, 6 greys apart. */
-const FILED: Record<string, Save> = Object.fromEntries(
-  Array.from({ length: 6 }, (_, i) => [
-    [`dark${i}`, { look: 6 * i, days: 40 + i, in: ["Posters"] }],
-    [`light${i}`, { look: 200 + 6 * i, days: 50 + i, in: ["Vessels"] }],
-  ]).flat(),
-);
+/**
+ * Six dark pictures in Posters and six light ones in Vessels, 6 greys apart; and a note in
+ * Lettering, as nothing is offered with only two collections in use.
+ */
+const FILED: Record<string, Save> = {
+  ...Object.fromEntries(
+    Array.from({ length: 6 }, (_, i) => [
+      [`dark${i}`, { look: 6 * i, days: 40 + i, in: ["Posters"] }],
+      [`light${i}`, { look: 200 + 6 * i, days: 50 + i, in: ["Vessels"] }],
+    ]).flat(),
+  ),
+  words: { kind: "note", days: 60, in: ["Lettering"] },
+};
 const COLLECTIONS = ["Posters", "Vessels", "Lettering"];
 
 async function sorting(g: Given, later?: readonly ItemID[]): Promise<Sorting> {
@@ -153,6 +159,28 @@ describe("what is offered", () => {
     const g = await given({ ...inbox, ...FILED }, COLLECTIONS, { wrap: h.wrap });
     const s = await sorting(g);
     expect(stage(g, s)).toBe("in0: Posters");
+  });
+
+  it("finds a second collection behind hundreds of the first, before it offers that", async () => {
+    const posters = Object.fromEntries(
+      Array.from({ length: 230 }, (_, i) => [`p${i}`, { look: 20, days: 9, in: ["Posters"] }]),
+    );
+    const at = async (look: number) => {
+      const vessels = { v1: { look, days: 9, in: ["Vessels"] }, v2: { look, in: ["Vessels"] } };
+      const words: Save = { kind: "note", days: 60, in: ["Lettering"] };
+      const g = await given({ one: { look: 30 }, ...posters, ...vessels, words }, COLLECTIONS);
+      return stage(g, await sorting(g));
+    };
+    // The Posters are 10 greys away, so many that the core's 200 nearest hold nothing else.
+    expect(await at(41)).toBe("one: [Posters, Vessels]");
+    expect(await at(80)).toBe("one: Posters");
+  });
+
+  it("offers nothing while only two collections are in use", async () => {
+    const { words, ...pictures } = FILED;
+    const g = await given({ dark: { look: 14 }, ...pictures }, COLLECTIONS);
+    const s = await sorting(g);
+    expect(stage(g, s)).toBe("dark: [Posters]");
   });
 });
 
@@ -360,7 +388,8 @@ describe("what others change meanwhile", () => {
   it("does not change what is offered under the person's finger, but does for the next", async () => {
     const g = await given(saves, COLLECTIONS);
     const s = await sorting(g);
-    const itemIds = Array.from({ length: 6 }, (_, i) => g.id(`dark${i}`));
+    // All but the lightest, which keeps Posters in use.
+    const itemIds = Array.from({ length: 5 }, (_, i) => g.id(`dark${i}`));
     await g.other.call("collections.removeItems", { id: g.collection("Posters"), itemIds });
     await g.other.call("collections.addItems", { id: g.collection("Lettering"), itemIds });
     await quiet();

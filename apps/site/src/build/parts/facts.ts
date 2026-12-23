@@ -92,8 +92,9 @@ export async function readFacts(home: typeof choices = choices) {
   };
 
   const all = await find({});
-  const newest = all[0] as Item;
-  const name = fileOf(newest);
+  // The picture the page follows from step to step.
+  const followed = (all.find((i) => fileOf(i) === home.picture) ?? all[0]) as Item;
+  const name = fileOf(followed);
 
   // By color: those the library offers, and the one the page starts with.
   const start = Number.parseInt(home.color.slice(1), 16);
@@ -115,19 +116,19 @@ export async function readFacts(home: typeof choices = choices) {
   look(found.length >= LEAST_FOUND, `"${home.word}" finds ${found.length} pictures (home.word)`);
   look(readIn, `no picture has "${home.word}" only in the words read from it (home.word, fix)`);
 
-  // By likeness to the newest.
-  const near = await core.call("items.similar", { id: newest.id, limit: 200 });
+  // By likeness to that picture.
+  const near = await core.call("items.similar", { id: followed.id, limit: 200 });
   const alike = await read(near.rows.map(([id]) => id));
   look(alike.length >= LEAST_FOUND, `${alike.length} pictures are like ${name}`);
 
-  // Sort, as the app does it: the newest first, then whichever it brings next.
+  // Sort, as the app does it: the newest in the Inbox first, then whichever it brings next.
   const { collections } = store.getSnapshot();
   const shelves: Shelf[] = [];
   const first: Sorted = { core, store, state: await sorted(store) };
   const second = { ...first };
   look(
-    first.state.current?.id === newest.id,
-    `the newest picture, ${name}, is not in the Inbox, so it cannot be sorted (inbox)`,
+    first.state.current?.id === followed.id,
+    `${name} is not the newest in the Inbox, so Sort does not start with it (home.picture, inbox, order)`,
   );
   const offer = first.state.current?.offer;
   look(offer, `the app offers no collection for ${name} (inbox, collections)`);
@@ -176,7 +177,7 @@ export async function readFacts(home: typeof choices = choices) {
     store,
     collections,
     all,
-    newest,
+    followed,
     start,
     offered,
     colors,

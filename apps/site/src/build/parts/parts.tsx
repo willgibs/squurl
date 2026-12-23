@@ -114,7 +114,7 @@ function settle(drawn: HTMLElement): HTMLElement {
 }
 
 function search(f: Facts, words: string, chips: Condition[]): ReactElement {
-  const { newest } = f;
+  const { followed } = f;
   return (
     <SearchCapsule
       search={words}
@@ -141,9 +141,9 @@ function search(f: Facts, words: string, chips: Condition[]): ReactElement {
       catalog={{ tags: [], collections: [], kinds: [] }}
       clock={{ now: new Date(NOW), timeZone: "UTC", locale: "en-US" }}
       like={{
-        title: itemLabel(newest),
-        src: mediaOf(newest, "mark"),
-        color: hex(newest.color ?? 0),
+        title: itemLabel(followed),
+        src: mediaOf(followed, "mark"),
+        color: hex(followed.color ?? 0),
       }}
     />
   );
@@ -318,7 +318,7 @@ export async function renderParts() {
 
   const inspector = await drawn(
     <Inspector
-      item={f.newest}
+      item={f.followed}
       collections={f.collections}
       tags={f.store.getSnapshot().tags}
       onRename={never}
@@ -337,7 +337,7 @@ export async function renderParts() {
   );
   // A field's words are no part of what is written of it.
   for (const title of inspector.querySelectorAll("textarea"))
-    title.textContent = itemLabel(f.newest);
+    title.textContent = itemLabel(f.followed);
 
   const steps = [];
   for (const sorted of f.sort) {
@@ -358,13 +358,13 @@ export async function renderParts() {
   before.querySelector(".sq-activity-row")?.after(undone.cloneNode(true));
 
   return {
-    newest: pictureOf(f.newest),
+    followed: pictureOf(f.followed),
     ratios: Object.fromEntries(f.all.map((i) => [fileOf(i), i.height / i.width])),
     rise: rise(f.all),
     search: {
       color: await capsule("", [{ type: "color", color: f.start }]),
       word: await capsule(f.word, []),
-      like: await capsule("", [{ type: "like", id: f.newest.id }]),
+      like: await capsule("", [{ type: "like", id: f.followed.id }]),
     },
     colors: within([...TOOLBAR, 'class="up sq-shell-search"'], colors),
     readIn: pictureOf(f.readIn),

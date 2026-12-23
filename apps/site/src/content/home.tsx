@@ -302,7 +302,7 @@ function Step(props: {
   );
 }
 
-/** Three pictures and the newest, side by side: a tall one over a wide one, and two at the right. */
+/** Three pictures and the one the page follows, side by side: a tall one over a wide one, and two at the right. */
 function SmallBoard({ parts }: { parts: Parts }): ReactElement {
   const [tall = "", wide = "", high = ""] = samples.beside;
   const lying = (file: string, className = "tall") => (
@@ -317,7 +317,7 @@ function SmallBoard({ parts }: { parts: Parts }): ReactElement {
       <div>
         {lying(high)}
         <figure className="placed">
-          <Saved picture={parts.newest} />
+          <Saved picture={parts.followed} />
           <i className="grip" />
           <i className="grip" />
           <i className="grip" />
@@ -329,7 +329,7 @@ function SmallBoard({ parts }: { parts: Parts }): ReactElement {
 }
 
 function Steps({ parts }: { parts: Parts }): ReactElement {
-  const { newest, shelves } = parts;
+  const { followed, shelves } = parts;
   const picture = (file: string) => ({ file, ratio: parts.ratios[file] ?? 1 });
   return (
     <section className="steps">
@@ -342,7 +342,7 @@ function Steps({ parts }: { parts: Parts }): ReactElement {
           says="Right-click a picture in Chrome, or drop or paste it."
         >
           <figure className="web">
-            <Saved picture={newest} />
+            <Saved picture={followed} />
           </figure>
           <ul className="menu">
             <li>Open Image in New Tab</li>
@@ -389,7 +389,7 @@ function Steps({ parts }: { parts: Parts }): ReactElement {
               <div key={name}>
                 <p>
                   <b>{name}</b>
-                  {/* The newest has just been filed on the first. */}
+                  {/* The picture has just been filed on the first. */}
                   {i === 0 ? (
                     <>
                       <span className="with">{files.length + 1}</span>
@@ -402,7 +402,7 @@ function Steps({ parts }: { parts: Parts }): ReactElement {
                   )}
                 </p>
                 <div className="shelf">
-                  {i === 0 ? <Saved picture={newest} className="new" /> : null}
+                  {i === 0 ? <Saved picture={followed} className="new" /> : null}
                   {files.slice(0, 4).map((file) => (
                     <Saved key={file} picture={picture(file)} />
                   ))}

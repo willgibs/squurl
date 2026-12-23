@@ -6,9 +6,9 @@ it("reads what the page shows from the sample library as it is", async () => {
   const facts = await readFacts();
   const [first, second] = facts.sort;
   // The picture that is saved in the first step is the one that is sorted, shelved and placed.
-  expect(first?.state.current?.id).toBe(facts.newest.id);
+  expect(first?.state.current?.id).toBe(facts.followed.id);
   expect(facts.shelves[0]?.name).toBe(first?.state.current?.offer?.name);
-  expect(facts.shelves[0]?.files).not.toContain(fileOf(facts.newest));
+  expect(facts.shelves[0]?.files).not.toContain(fileOf(facts.followed));
   expect(second?.state.left).toBe((first?.state.left ?? 0) - 1);
   // The change an agent made is there twice: as it was, and taken back.
   expect(facts.before[0]?.changes[0]?.undoneAt).toBeUndefined();

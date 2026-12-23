@@ -28,14 +28,7 @@ import {
 } from "./alike.ts";
 import type { ItemChange, LibraryStore } from "./library.ts";
 import { chunk } from "./limits.ts";
-import {
-  type FiledNear,
-  NO_SUGGESTION,
-  OFFER,
-  type Suggestion,
-  suggestByLook,
-  suggestBySite,
-} from "./offers.ts";
+import { ByLook, NO_SUGGESTION, OFFER, type Suggestion, suggestBySite } from "./offers.ts";
 import { REFRESH_RETRY_MOST_MS, REFRESH_RETRY_MS } from "./query.ts";
 import { type Clock, systemClock } from "./reading.ts";
 
@@ -47,7 +40,7 @@ const INBOX_ROWS = 500;
 const NEAREST = 200;
 /** Records read at a time while looking for the nearest filed pictures. */
 const RECORDS = 50;
-/** Asked one by one when the nearest 200 hold too few filed pictures; more collections are not. */
+/** Asked one by one when the nearest 200 do not say enough; more collections than this are not. */
 const COLLECTIONS_ASKED = 40;
 const ASKED_AT_ONCE = 4;
 /** The newest links of a site that say where the site's links go. */
@@ -100,7 +93,11 @@ export interface SortingSnapshot {
 
 /** What a card's suggestion rests on. */
 type Basis =
-  | { by: "look"; near: readonly Near[]; whole: boolean }
+  /**
+   * `reach`: of the filed pictures, those farther than this may be missing from `near`. `asked`:
+   * no more can be learned.
+   */
+  | { by: "look"; near: readonly Near[]; reach: number; asked: boolean }
   | { by: "site"; site: string; ids: readonly ItemID[] }
   | { by: "unread" }
   | { by: "nothing" };
@@ -503,7 +500,9 @@ export class Sorting {
     if (item.analysis === "pending") return { by: "unread" };
     const look = await lookOf(this.library.client, item.id, PICTURES, NEAREST);
     if (look.state !== "ready") return { by: look.state === "unread" ? "unread" : "nothing" };
-    return { by: "look", near: look.near, whole: look.near.length < NEAREST };
+    const last = look.near.length < NEAREST ? undefined : look.near.at(-1);
+    const reach = last?.distance ?? Number.POSITIVE_INFINITY;
+    return { by: "look", near: look.near, reach, asked: false };
   }
 
   /** Whether one of these is a link of the site and in a collection. */
@@ -523,28 +522,35 @@ export class Sorting {
   }
 
   /**
-   * The nearest 200 are nearly all in the Inbox, as after a large import: each collection is asked
-   * for its own nearest, which together hold the nearest filed ones.
+   * The nearest 200 are nearly all in the Inbox, as after a large import, or all in one
+   * collection: each collection is asked for its own nearest, which say where it stands.
    */
   private async askCollections(card: Card, basis: Extract<Basis, { by: "look" }>): Promise<void> {
     const near = new Map(basis.near.map((n) => [n.id, n]));
-    const full = this.collections.filter((c) => c.itemCount > 0);
-    for (const group of full.length > COLLECTIONS_ASKED ? [] : chunk(full, ASKED_AT_ONCE)) {
+    const full = this.inUse();
+    const all = full.length <= COLLECTIONS_ASKED;
+    for (const group of all ? chunk(full, ASKED_AT_ONCE) : []) {
       const asked = group.map((c) => {
         const filter = { ...PICTURES, collectionIds: [c.id] };
-        return lookOf(this.library.client, card.id, filter, OFFER.nearest);
+        return lookOf(this.library.client, card.id, filter, OFFER.backing);
       });
       for (const look of await Promise.all(asked)) {
         if (look.state === "ready") for (const n of look.near) near.set(n.id, n);
       }
     }
     const sorted = [...near.values()].sort((a, b) => a.distance - b.distance);
-    card.basis = { by: "look", near: sorted, whole: true };
+    const reach = all ? Number.POSITIVE_INFINITY : basis.reach;
+    card.basis = { by: "look", near: sorted, reach, asked: true };
+  }
+
+  /** The collections that hold anything. */
+  private inUse(): Collection[] {
+    return this.collections.filter((c) => c.itemCount > 0);
   }
 
   /**
    * The suggestion, from what is known; or the ids whose collections must be read first; or "more"
-   * when the pictures asked for hold too few filed ones.
+   * when a filed picture that is not among those asked for could change it.
    */
   private weigh(card: Card, basis: Basis): Suggestion | ItemID[] | "more" {
     if (basis.by === "nothing" || basis.by === "unread") return NO_SUGGESTION;
@@ -554,19 +560,20 @@ export class Sorting {
       const ofSite = basis.ids.filter((id) => this.facts.get(id)?.site === basis.site);
       return suggestBySite(ofSite.map((id) => this.filedIn(id)).filter((ids) => ids.length > 0));
     }
-    const filed: FiledNear[] = [];
+    const look = new ByLook(new Map(this.inUse().map((c) => [c.id, c.itemCount])));
     for (const [i, n] of basis.near.entries()) {
+      if (n.distance > look.horizon) break;
       if (n.id === card.id) continue;
       if (!this.facts.has(n.id)) {
         const rest = basis.near.slice(i, i + RECORDS).map((m) => m.id);
         return rest.filter((id) => !this.facts.has(id));
       }
       const collectionIds = this.filedIn(n.id);
-      if (collectionIds.length > 0) filed.push({ distance: n.distance, collectionIds });
-      if (filed.length === OFFER.nearest) break;
+      if (collectionIds.length > 0) look.add({ distance: n.distance, collectionIds });
     }
-    if (filed.length < OFFER.least && !basis.whole) return "more";
-    return suggestByLook(filed);
+    const known = look.horizon <= basis.reach;
+    if (!known && !basis.asked) return "more";
+    return known ? look.suggestion : { ...look.suggestion, offer: null };
   }
 
   /** The collections a neighbor is in, with what was done here a moment ago. */

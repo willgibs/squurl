@@ -34,17 +34,22 @@ export interface Picks {
   /**
    * What the site's home page looks for in this library, and what it shows of it. The answers, the
    * counts and the order are the library's own: the page is built from it, and the build stops and
-   * says why when they no longer make the page. The newest picture is the one the page follows.
+   * says why when they no longer make the page.
    */
   home: {
+    /**
+     * The picture the page follows: saved, sorted, shelved and laid on a board. The newest of
+     * those in the Inbox, as Sort starts with that one, and one the app offers a collection for.
+     */
+    picture: string;
     /** The color looked for first, and the color the satin behind it takes on. */
     color: string;
     satin: { color: string; word: string; like: string };
     /** Found in titles, in tags, and in one picture only by the text read in it. */
     word: string;
-    /** The collections shown as shelves, under the one the app offers for the newest picture. */
+    /** The collections shown as shelves, under the one the app offers for `picture`. */
     shelves: string[];
-    /** Three pictures that lie on a small board with the newest: a tall one and two beside it. */
+    /** Three pictures that lie on a small board with `picture`: a tall one and two beside it. */
     beside: string[];
     /** The board shown large. Its last picture is put into the first row, between two others. */
     board: string;
@@ -122,14 +127,15 @@ export const PICKS: Picks = {
     {
       name: "Spirals",
       categories: ["Generative", "Dither"],
-      also: ["flora-01", "flora-05", "mat-23", "glass-20"],
+      also: ["flora-01", "flora-05", "mat-23", "glass-20", "space-04"],
     },
     { name: "Still life", categories: ["Botanical", "Food"], also: ["prod-14"] },
   ],
-  // The stair, the newest of all, is not filed yet: the home page tells of it being sorted.
-  // Sort then goes to the one-bit dahlia, the one of these that looks most like it, and offers
-  // Spirals for both.
-  inbox: ["space-04", "dith-08", "flora-02", "illus-20", "prod-07", "glass-23"],
+  // The paper dahlia is not filed yet: the home page tells of it being sorted (home.picture).
+  // Sort offers Spirals for it and goes on to the rose courtyard, the one of these that looks most
+  // like it, with Spaces. For the other four it offers nothing: they stand as near to one
+  // collection as to another, as many pictures do.
+  inbox: ["flora-01", "space-09", "flora-02", "illus-20", "prod-07", "glass-23"],
   // The words as they are lettered in the scenes, where glass, metal, cloth or an angle hides them.
   fix: {
     "brand-19": {
@@ -279,8 +285,9 @@ export const PICKS: Picks = {
     },
   ],
   home: {
+    picture: "flora-01",
     color: "#e1b809",
-    satin: { color: "#b0a78f", word: "#7592b2", like: "#bfa57f" },
+    satin: { color: "#b0a78f", word: "#7592b2", like: "#9aa89f" },
     word: "glass",
     shelves: ["Spaces", "Products"],
     beside: ["mat-23", "brand-11", "prod-01"],

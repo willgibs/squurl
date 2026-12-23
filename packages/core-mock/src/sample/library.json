@@ -1469,6 +1469,7 @@
       "height": 2400,
       "sourceUrl": "https://squurl.com/#dith-08",
       "sourceTitle": "Squurl sample library",
+      "collections": ["Spirals"],
       "tags": ["dither", "flower", "violet", "print"],
       "palette": [
         { "color": 3873914, "share": 666 },
@@ -1709,7 +1710,6 @@
       "height": 1800,
       "sourceUrl": "https://squurl.com/#space-09",
       "sourceTitle": "Squurl sample library",
-      "collections": ["Spaces"],
       "tags": ["architecture", "pink", "sunlight", "minimal"],
       "palette": [
         { "color": 15553148, "share": 417 },
@@ -2169,7 +2169,6 @@
       "height": 1800,
       "sourceUrl": "https://squurl.com/#flora-01",
       "sourceTitle": "Squurl sample library",
-      "collections": ["Spirals", "Still life"],
       "tags": ["botanical", "flower", "paper", "white"],
       "palette": [
         { "color": 659470, "share": 625 },
@@ -2367,6 +2366,7 @@
       "height": 1800,
       "sourceUrl": "https://squurl.com/#space-04",
       "sourceTitle": "Squurl sample library",
+      "collections": ["Spaces", "Spirals"],
       "tags": ["architecture", "stairs", "green", "minimal"],
       "palette": [
         { "color": 15455152, "share": 412 },
