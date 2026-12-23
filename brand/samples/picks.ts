@@ -58,10 +58,10 @@ export const PICKS: Picks = {
   // Every picture of this set is meant for the product.
   leaveOut: [],
   order: list(`
-    space-04 prod-16 type-20 space-13 prod-18 ui-42 mat-23 pack-28 comp-25 illus-25
+    space-04 prod-16 type-20 space-13 prod-18 ui-42 flora-03 pack-28 comp-25 illus-25
     flora-01 brand-19 prod-06 space-14 ui-39 print-29 comp-21 prod-12 illus-20 line-22
-    prod-08 space-12 line-24 ui-26 prod-17 line-25 flora-03 space-11 ui-21 prod-02
-    brand-13 print-34 glass-23 space-09 line-23 prod-05 type-16 line-21 ui-38 brand-18
+    prod-08 space-12 line-24 ui-26 prod-17 line-25 space-11 ui-21 prod-02 brand-13
+    print-34 glass-23 mat-23 space-09 line-23 prod-05 type-16 line-21 ui-38 brand-18
     prod-09 ui-22 brand-11 pack-26 food-03 dith-08 print-33 flora-02 ui-29 type-12
     prod-01 pack-23 ui-31 prod-04 print-28 ui-30 prod-07 print-26 flora-05 pack-21
     type-15 ui-40 space-08 pack-24 illus-21 ui-27 print-23 comp-24 prod-11 ui-28
@@ -86,6 +86,7 @@ export const PICKS: Picks = {
     ["ui-26", "ui-37"],
     ["prod-08", "print-30", "print-28"],
     ["pack-23", "ui-26"],
+    ["mat-23", "ui-26"],
     ["prod-02", "prod-10", "ui-27"],
     ["prod-04", "ui-21"],
     ["space-04", "print-23"],
@@ -102,10 +103,10 @@ export const PICKS: Picks = {
   collections: [
     { name: "Spaces", categories: ["Architecture"], also: ["illus-21", "illus-25"] },
     { name: "Products", categories: ["Product"] },
-    { name: "Packaging", in: "Products", categories: ["Packaging"], also: ["brand-13"] },
+    { name: "Packaging", in: "Products", categories: ["Packaging"] },
     { name: "Interfaces", categories: ["Interface"] },
     { name: "Components", in: "Interfaces", categories: ["Components"], also: ["ui-40"] },
-    { name: "Print", categories: ["Print", "Brand"] },
+    { name: "Print", categories: ["Print"] },
     { name: "Identity", in: "Print", categories: ["Brand"], also: ["print-20"] },
     { name: "Letters", categories: ["Type"], also: ["print-23", "print-26"] },
     { name: "Materials", categories: ["Material", "Pattern", "3D"], also: ["line-22"] },
@@ -178,7 +179,7 @@ export const PICKS: Picks = {
       ],
     },
     {
-      name: "Daylight, real materials",
+      name: "Daylight",
       age: 3 * DAY,
       blocks: [
         {
@@ -228,12 +229,12 @@ export const PICKS: Picks = {
     },
   ],
   home: {
-    color: "#3c624a",
+    color: "#1c6e4a",
     satin: { color: "#5b8c70", word: "#7592b2", like: "#bfa57f" },
     word: "glass",
     shelves: ["Spaces", "Products"],
     beside: ["mat-23", "brand-11", "prod-01"],
     board: "Late light",
   },
-  readme: { open: "space-04", color: "#2440c8" },
+  readme: { open: "space-04", color: "#e8b820" },
 };
