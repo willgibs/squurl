@@ -15,6 +15,8 @@ export interface UpdateNoteView {
   /** "Restart to Update" or "Try Again". */
   act: string;
   onAct: () => void;
+  /** What puts it away reads "Later", unless it does not come back. */
+  later?: string;
   onLater: () => void;
 }
 

@@ -206,6 +206,8 @@ export const PREFERENCES = {
   /** The order of the Collections page's shelves, one choice in its View menu. */
   /** The Boards page's order (its View menu). */
   boardOrder: entry<BoardSort>("boards.order", oneOf(BOARD_SORT_IDS), "edited"),
+  /** For each library: since when its backups failed as the person was last told (BackupNote.tsx). */
+  backupsTold: entry<string>("backups.told", (v) => (typeof v === "string" ? v : undefined), ""),
   /** Where the person was looking on the boards opened last (boards/lookedAt.ts). */
   boardsLookedAt: entry<readonly LookedAt[]>("boards.lookedAt", lookedAt, []),
   collectionOrder: entry<CollectionSort>("collections.order", oneOf(COLLECTION_SORT_IDS), "custom"),

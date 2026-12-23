@@ -70,6 +70,7 @@ import type { HostServices, SettingsControls } from "../host.ts";
 import { openAddress } from "./address.ts";
 import { useActivity, useClients } from "./agentStores.ts";
 import { useAppearance } from "./appearance.ts";
+import { backupLine } from "./backupWords.ts";
 import { folderLine, LIMIT_TIP, MAX_FOLDERS, phoneLines } from "./capture.ts";
 import { copyText as copyToClipboard } from "./clipboard.ts";
 import { tagName } from "./labels.ts";
@@ -101,6 +102,8 @@ import { checkRename, findTags, orderTags, tagShownName, useTagList } from "./ta
 import { useUpdateState } from "./updates.ts";
 import { noUpdates, type UpdateAction, updatesWords } from "./updateWords.ts";
 import type { Undoable } from "./useUndoLog.ts";
+
+export { StayingNote } from "./StayingNote.tsx";
 
 /** The Connect panel says a refused copy in its own line: no toast as well. */
 const copySayingItself = (text: string) => copyToClipboard(text, { saysItself: true });
@@ -197,9 +200,10 @@ function useSettingsFacts(
       live = false;
     };
   }, [client, active]);
-  // About's Copy details reads the library's counts once when About opens (never on a timer).
+  // How the backups are doing, for General; and About's Copy details reads the library's counts. Once
+  // when either opens (never on a timer).
   useEffect(() => {
-    if (!active || !about) return;
+    if (!active || !(general || about)) return;
     let live = true;
     client.call("library.info").then(
       (r) => live && setLibrary(r),
@@ -208,7 +212,7 @@ function useSettingsFacts(
     return () => {
       live = false;
     };
-  }, [client, active, about]);
+  }, [client, active, general, about]);
   useEffect(() => {
     if (!active || !(general || about)) return;
     let live = true;
@@ -678,7 +682,7 @@ export function Settings({
         snap.status === "loading" ||
         !activity.snap ||
         activity.snap.status === "loading" ||
-        (page === "general" && facts.storage === undefined) ||
+        (page === "general" && (facts.storage === undefined || facts.library === undefined)) ||
         (page === "general" && !!host.updates && update === undefined) ||
         (page === "about" && facts.info === undefined) ||
         (page === "browser" && (!browsers.snap || browsers.snap.status === "loading")) ||
@@ -698,6 +702,7 @@ export function Settings({
           appearance={{ value: appearance, onChange: chooseAppearance }}
           trashLine={TRASH_KEPT_LINE}
           activityLine={ACTIVITY_KEPT_LINE}
+          backupLine={backupLine(facts.library?.backup, now ?? Date.now(), timeZone)}
           updates={updatesGroup}
         />
       ) : page === "capture" ? (

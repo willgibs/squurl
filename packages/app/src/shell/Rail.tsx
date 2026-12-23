@@ -21,18 +21,23 @@ import {
   type LucideIcon,
   Trash2,
 } from "lucide-react";
-import { memo, type ReactElement, type RefObject, useLayoutEffect, useRef, useState } from "react";
+import {
+  memo,
+  type ReactElement,
+  type ReactNode,
+  type RefObject,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { BoardMark } from "../boards/BoardMark.tsx";
 import { CollectionPicture } from "../collections/CollectionPicture.tsx";
 import { displayName, fullName } from "../collections/names.ts";
 import { collectionDot, plural } from "./messages.ts";
-import { PlaceNote } from "./PlaceNote.tsx";
 import { RailToggle } from "./RailToggle.tsx";
 import { ReadingNote } from "./ReadingNote.tsx";
 import { SampleNote } from "./SampleNote.tsx";
 import type { BarAction } from "./SelectionBar.tsx";
-import { UpdateNote } from "./UpdateNote.tsx";
-import type { UpdateNoteView } from "./updates.ts";
 import {
   collectionOf,
   collectionView,
@@ -61,12 +66,8 @@ export interface RailProps {
   sample: boolean;
   /** The note while many pictures wait to be read; none when null or absent. */
   reading?: ReadingProgress | null;
-  /** The app runs from a temporary place: the card that asks to move it (R11-4, w4). */
-  temporaryPlace?: boolean;
-  /** The card's "Show in Finder"; absent where the host cannot show the app. */
-  onShowApp?: (() => void) | undefined;
-  /** The note when an update is ready or was not installed (round 18, R18-3 B). */
-  update?: UpdateNoteView | null;
+  /** The note that stays until it was read (StayingNote.tsx), the same element while it is the same. */
+  staying?: ReactNode;
   /** The sample library opened at run time (round 14, R14-2 w7): its note and Leave. */
   onLeaveSamples?: (() => void) | undefined;
   /** Collections an agent app changed (round 12, board 1, w7 and w8): a dot on their rows. */
@@ -381,12 +382,10 @@ export const Rail = memo(function Rail(props: RailProps): ReactElement {
           ) : null}
         </div>
         <div className="sq-shell-rail-foot" ref={footRef}>
-          {/* The note that passes sits above the one that stays (the update, or the place; the
-              two never show together): a note that appears never moves one already there. */}
+          {/* The note that passes sits above the one that stays: it never moves one already there. */}
           {props.reading ? <ReadingNote reading={props.reading} folded={folded} /> : null}
           {props.onLeaveSamples ? <SampleNote onLeave={props.onLeaveSamples} /> : null}
-          {props.temporaryPlace ? <PlaceNote onShow={props.onShowApp} /> : null}
-          {props.update ? <UpdateNote key={props.update.key} note={props.update} /> : null}
+          {props.staying}
           {FOOT_VIEWS.map(row)}
         </div>
       </RailNav>

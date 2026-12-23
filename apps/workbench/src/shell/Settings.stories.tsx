@@ -1,7 +1,7 @@
 // Settings on the mock core: Agents, one story per state the boards draw (R4-AgentSettings), plus
 // long and hostile names; General, Browser and About (R11-4). The page is rendered on its own (it fills the window), with the clock
 // and time zone pinned so "last used" never drifts. The interaction tests use App/Settings in app.
-import type { ClientID, Event } from "@squurl/api/types";
+import type { BackupFailure, BackupState, ClientID, Event } from "@squurl/api/types";
 import { type HostServices, PreferencesProvider, type UpdateState } from "@squurl/app";
 import { Settings } from "@squurl/app/settings";
 import "@squurl/app/styles.css";
@@ -62,6 +62,8 @@ interface Setup {
   page?: SettingsPage;
   /** library.storage: the longest path, or no size measured yet. */
   storage?: "long-path" | "not-measured";
+  /** How the daily copies are doing (General's Backups row); absent, one was made this morning. */
+  backup?: BackupState;
   /** extension.browsers: one browser in each state (R11-4 w2), or none found. */
   browsers?: "each" | "none" | "long-name" | "unnamed";
   /** The app runs from a temporary place: no browser can be turned on or off (w6). */
@@ -214,6 +216,7 @@ function SettingsStory({
   helperPath,
   page = "agents",
   storage,
+  backup,
   browsers,
   blocked = false,
   setBrowser,
@@ -295,6 +298,7 @@ function SettingsStory({
       displayPath: storage === "long-path" ? MOCK_LONG_LIBRARY_PATH : "~/Pictures/Squurl Library",
       ...(storage === "not-measured" ? {} : { bytes: 4_200_000_000 }),
     };
+    if (backup) lib.backup = backup;
     lib.service.appInfo = { version: "1.0.0", build: "214" };
     lib.service.agentAccess = access;
     lib.service.agentsPaused = paused;
@@ -658,6 +662,33 @@ export const GeneralNarrow: Story = { args: { page: "general" }, tags: ["snap-wi
 export const GeneralNotMeasured: Story = { args: { page: "general", storage: "not-measured" } };
 /** General with the longest path library.storage gives (1,024 characters). */
 export const GeneralLongPath: Story = { args: { page: "general", storage: "long-path" } };
+/** The Backups row before the first copy. */
+export const GeneralNeverBackedUp: Story = { args: { page: "general", backup: {} } };
+/** The last copy is some days old: the Mac was off, or copies fail and it is too soon to say. */
+export const GeneralBackedUpEarlier: Story = {
+  args: { page: "general", backup: { lastAt: "2026-11-02T14:12:00.000Z" } },
+};
+const failing = (reason: BackupFailure["reason"], bytesNeeded?: number): BackupState => ({
+  lastAt: "2026-11-09T14:12:00.000Z",
+  failing: {
+    since: "2026-11-10T14:13:00.000Z",
+    reason,
+    ...(bytesNeeded === undefined ? {} : { bytesNeeded }),
+  },
+});
+/** Copies have failed for three days: the disk is too full. */
+export const GeneralBackupNoRoom: Story = {
+  args: { page: "general", backup: failing("no_room", 214_300_000) },
+};
+/** They cannot be written: the longest words, in the narrowest window. */
+export const GeneralBackupNoAccess: Story = {
+  args: { page: "general", backup: failing("no_access") },
+  tags: ["snap-width-640"],
+};
+/** They fail, and nothing says why. */
+export const GeneralBackupFailed: Story = {
+  args: { page: "general", backup: failing("failed") },
+};
 /** R11-4 w3: About, as far as it is built, with What's new (R13-3 A). */
 export const About: Story = { args: { page: "about" } };
 /** R13-3 A w2: About's list of what changed, in place (release/changes.json as shipped). */

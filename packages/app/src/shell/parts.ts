@@ -6,7 +6,8 @@
 import { lazyPart } from "../lazy.ts";
 
 export const palettePart = lazyPart(() => import("../palette/Palette.tsx").then((m) => m.Palette));
-export const settingsPart = lazyPart(() => import("./Settings.tsx").then((m) => m.Settings));
+/** Settings, and the notes that stay at the rail's foot: one leads there, in the same words. */
+export const settingsPart = lazyPart(() => import("./Settings.tsx"));
 export const pairingPromptPart = lazyPart(() =>
   import("./Pairing.tsx").then((m) => m.PairingPrompt),
 );
