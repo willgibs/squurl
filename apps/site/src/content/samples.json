@@ -1,6 +1,6 @@
 {
   "color": "#e1b809",
-  "satin": { "color": "#b0a78f", "word": "#7592b2", "like": "#bfa57f" },
+  "satin": { "color": "#b0a78f", "word": "#7592b2", "like": "#9aa89f" },
   "word": "glass",
   "shelves": ["Spaces", "Products"],
   "beside": ["mat-23", "brand-11", "prod-01"],

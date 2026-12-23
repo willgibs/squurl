@@ -67,8 +67,8 @@ export const PICKS: Picks = {
   // Three are enough to show that a video is kept and plays; the smallest of the ten.
   loops: { "loop-02": "prod-02", "loop-04": "type-14", "loop-06": "prod-11" },
   order: list(`
-    space-04 space-13 type-20 prod-16 prod-18 ui-42 flora-03 pack-28 comp-25 illus-25
-    flora-01 brand-19 prod-06 space-14 ui-39 print-29 comp-21 loop-02 illus-20 line-22
+    flora-01 space-13 type-20 prod-16 prod-18 ui-42 flora-03 pack-28 comp-25 illus-25
+    space-04 brand-19 prod-06 space-14 ui-39 print-29 comp-21 loop-02 illus-20 line-22
     prod-08 space-12 line-24 ui-26 prod-17 line-25 space-11 ui-21 prod-12 brand-13
     print-34 glass-23 mat-23 space-09 line-23 prod-05 type-16 line-21 ui-38 brand-18
     prod-09 ui-22 brand-11 pack-26 food-03 dith-08 print-33 flora-02 ui-29 type-12
@@ -122,14 +122,15 @@ export const PICKS: Picks = {
     {
       name: "Spirals",
       categories: ["Generative", "Dither"],
-      also: ["flora-01", "flora-05", "mat-23", "glass-20"],
+      also: ["flora-01", "flora-05", "mat-23", "glass-20", "space-04"],
     },
     { name: "Still life", categories: ["Botanical", "Food"], also: ["prod-14"] },
   ],
-  // The stair, the newest of all, is not filed yet: the home page tells of it being sorted.
-  // Sort then goes to the one-bit dahlia, the one of these that looks most like it, and offers
-  // Spirals for both.
-  inbox: ["space-04", "dith-08", "flora-02", "illus-20", "prod-07", "glass-23"],
+  // The paper dahlia, the newest of all, is not filed yet: the home page tells of it being sorted.
+  // Sort offers Spirals for it and goes on to the rose courtyard, the one of these that looks most
+  // like it, with Spaces. For the other four it offers nothing: they stand as near to one
+  // collection as to another, as many pictures do.
+  inbox: ["flora-01", "space-09", "flora-02", "illus-20", "prod-07", "glass-23"],
   // The words as they are lettered in the scenes, where glass, metal, cloth or an angle hides them.
   fix: {
     "brand-19": {
@@ -280,7 +281,7 @@ export const PICKS: Picks = {
   ],
   home: {
     color: "#e1b809",
-    satin: { color: "#b0a78f", word: "#7592b2", like: "#bfa57f" },
+    satin: { color: "#b0a78f", word: "#7592b2", like: "#9aa89f" },
     word: "glass",
     shelves: ["Spaces", "Products"],
     beside: ["mat-23", "brand-11", "prod-01"],
