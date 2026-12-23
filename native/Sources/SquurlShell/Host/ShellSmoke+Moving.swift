@@ -14,7 +14,7 @@ extension ShellSmoke {
         let moving = try await evaluate(in: host, movingChecks, ["ceiling": movingMilliseconds])
         func text(_ key: String) -> String { moving[key].map { "\($0)" } ?? "?" }
         let late = (moving["timedOut"] as? [String] ?? []).joined(separator: ", ")
-        let note = late.isEmpty ? "" : "; timed out: \(late)"
+        let note = late.isEmpty ? "" : "; timed out: \(late); \(text("why"))"
         check(
             "a saved video has its sign, in the ink that reads on its still",
             moving["ink"] as? String == "light", text("ink") + note)
@@ -36,6 +36,23 @@ extension ShellSmoke {
           if (!done()) out.timedOut.push(name);
           return !!done();
         };
+        // The Mac this runs on may ask for less motion, and then nothing plays by itself. That it
+        // does not is tested in the browsers; here it is the playing.
+        const media = window.matchMedia;
+        const still = media.call(window, "(prefers-reduced-motion: reduce)").matches;
+        window.matchMedia = (query) => query.includes("prefers-reduced-motion")
+          ? { matches: false, media: query, addEventListener() {}, removeEventListener() {} }
+          : media.call(window, query);
+        // What the videos say, for when one does not play.
+        const said = [];
+        const hear = (e) => {
+          const v = e.target;
+          if (v instanceof HTMLVideoElement && said.length < 40)
+            said.push(e.type + (v.error ? ` ${v.error.code} ${v.error.message}` : ""));
+        };
+        const kinds = ["loadstart", "loadedmetadata", "loadeddata", "seeking", "seeked", "play",
+          "playing", "pause", "stalled", "error", "emptied"];
+        for (const kind of kinds) document.addEventListener(kind, hear, true);
         // One of the app's own sample loops, saved as any other video.
         const bytes = new Uint8Array(await (await fetch("./samples/play/loop-02.mp4")).arrayBuffer());
         let binary = "";
@@ -87,6 +104,14 @@ extension ShellSmoke {
         press();
         await until(() => !document.querySelector(".sq-focus-stage") && !video(), "it is closed");
         out.left = document.querySelectorAll("video, .sq-alive").length;
+        const over = document.elementFromPoint(x, y);
+        out.why = [`less motion ${still}`,
+          `mp4 "${document.createElement("video").canPlayType("video/mp4")}"`,
+          `under the pointer ${over?.tagName}.${over?.className} in ${over?.closest("[data-plays]") ? "a" : "no"} card`,
+          `the page ${document.visibilityState}, ${document.hasFocus() ? "with" : "without"} focus`,
+          `heard ${said.join(" ") || "nothing"}`].join(", ");
+        for (const kind of kinds) document.removeEventListener(kind, hear, true);
+        window.matchMedia = media;
         return JSON.stringify(out);
         """#
 }
