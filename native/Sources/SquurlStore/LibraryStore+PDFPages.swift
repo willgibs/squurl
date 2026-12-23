@@ -290,6 +290,9 @@ extension LibraryStore {
     }
 
     /// The page of each PDF a search opens: the first with every phrase, else the first with any.
+    /// The texts of those pages go through the scratch table of `textMatches`, which marks the words
+    /// in all of them at once: asked of the index page by page, each would read all that is written
+    /// there of a common word.
     static func matchedPages(_ db: Database, _ phrases: [String], ids: [String]) throws
         -> [String: PageMatch]
     {
@@ -304,30 +307,40 @@ extension LibraryStore {
             left[row["rid"]] = row["id"]
         }
         guard !left.isEmpty else { return [:] }
-        var found: [String: PageMatch] = [:]
+        var first: [Int64: String] = [:]
         let any = phrases.joined(separator: " OR ")
         for query in phrases.count > 1 ? [phrases.joined(separator: " "), any] : [any] {
-            // The first page of each item: its rows stand together, in the order of its pages.
-            let firsts = try Row.fetchAll(
+            for row in try Row.fetchAll(
                 db,
                 sql: """
                     SELECT rowid / \(Schema.pagesApart) AS item, MIN(rowid) AS rid
                     FROM page_search WHERE page_search MATCH ? GROUP BY item
                     """, arguments: [query])
-            for row in firsts {
-                guard let id = left.removeValue(forKey: row["item"]) else { continue }
-                let rid: Int64 = row["rid"]
-                let marked = try Row.fetchOne(
-                    db,
-                    sql: """
-                        SELECT highlight(page_search, 0, char(1), char(2)) AS marked, text
-                        FROM page_search WHERE page_search MATCH ? AND rowid = ?
-                        """, arguments: [any, rid])
-                guard let marked,
-                    let snippet = snippet(marked: marked["marked"], text: marked["text"])
-                else { continue }
-                found[id] = PageMatch(page: Int(rid % Int64(Schema.pagesApart)), snippet: snippet)
+            {
+                if let id = left.removeValue(forKey: row["item"]) { first[row["rid"]] = id }
             }
+            if left.isEmpty { break }
+        }
+        try db.execute(sql: "DELETE FROM temp.item_match")
+        try db.execute(
+            sql: """
+                INSERT INTO temp.item_match (rowid, text)
+                SELECT rid, text FROM page_text WHERE rid IN (SELECT value FROM json_each(?))
+                """, arguments: [String(describing: Array(first.keys))])
+        var found: [String: PageMatch] = [:]
+        for row in try Row.fetchAll(
+            db,
+            sql: """
+                SELECT p.rid, p.text, highlight(item_match, 0, char(1), char(2)) AS marked
+                FROM temp.item_match JOIN page_text p ON p.rid = item_match.rowid
+                WHERE item_match MATCH ?
+                """, arguments: [any])
+        {
+            let rid: Int64 = row["rid"]
+            guard let id = first[rid],
+                let snippet = snippet(marked: row["marked"], text: row["text"])
+            else { continue }
+            found[id] = PageMatch(page: Int(rid % Int64(Schema.pagesApart)), snippet: snippet)
         }
         return found
     }
