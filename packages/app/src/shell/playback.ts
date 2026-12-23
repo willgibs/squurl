@@ -4,6 +4,10 @@
 /** Shift-← and Shift-→ (and ↑ and ↓ on the track) move this many seconds. */
 export const SEEK_STEP = 5;
 
+/** A clip shorter than this repeats, as the loops people save are meant to; a longer one ends. */
+const REPEATS_UNDER = 16;
+export const repeats = (seconds: number): boolean => seconds > 0 && seconds < REPEATS_UNDER;
+
 /** A time as the capsule reads it: m:ss, and h:mm:ss from an hour. Unknown reads 0:00. */
 export function clock(seconds: number): string {
   const t = Number.isFinite(seconds) && seconds > 0 ? Math.floor(seconds) : 0;

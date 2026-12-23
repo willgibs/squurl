@@ -1,0 +1,332 @@
+// A video or an animated picture on a card: the small sign that it moves, and its playing in its
+// place while the pointer rests on it. A card takes part by its `data-plays` (plays.ts), wherever
+// it stands; this listens on the page for all of them. Nothing is asked for and nothing decoded
+// until the pointer rests, but the small still whose corner decides the sign's ink.
+
+import { type Ink, inkOver } from "@squurl/canvas/ink";
+import { stillMotion } from "./collections/stillMotion.ts";
+
+/** How long the pointer rests before a card plays. */
+const REST_MS = 280;
+/** Moved further than this in that time, it is only passing. */
+const PASSING_PX = 48;
+/** A press that moves so far is a drag (the grid's own measure). */
+const DRAG_PX = 4;
+/** How long the still takes to come back (alive.css). */
+const LEAVE_MS = 240;
+/** How often a card that plays is looked for under the pointer. */
+const LOOK_MS = 250;
+
+const CARD = "[data-plays]";
+
+interface Point {
+  x: number;
+  y: number;
+}
+
+interface Playing {
+  card: HTMLElement;
+  src: string;
+  media: HTMLVideoElement | HTMLImageElement;
+  /** Its first frame has been drawn, and it covers the still. */
+  shown: boolean;
+  look: ReturnType<typeof setInterval>;
+}
+
+function read(card: HTMLElement): { small: string; src: string; mime: string } {
+  const [small = "", src = "", ...mime] = (card.dataset.plays ?? "").split(" ");
+  return { small, src, mime: mime.join(" ") };
+}
+
+const stillOf = (card: HTMLElement) => card.querySelector<HTMLImageElement>(":scope > img");
+
+// ------------------------------------------------------------------ playing
+
+let playing: Playing | null = null;
+/** Ends at once the one whose still is coming back. */
+let gone: (() => void) | null = null;
+
+function release(media: Playing["media"]): void {
+  media.remove();
+  if (media instanceof HTMLImageElement) return;
+  // Frees the decoder and stops the loading.
+  media.pause();
+  media.removeAttribute("src");
+  media.load();
+}
+
+function stop(): void {
+  const was = playing;
+  if (!was) return;
+  playing = null;
+  clearInterval(was.look);
+  delete was.card.dataset.alive;
+  if (!was.shown) {
+    release(was.media);
+    return;
+  }
+  delete was.media.dataset.shown;
+  gone?.();
+  const over = () => {
+    clearTimeout(timer);
+    gone = null;
+    release(was.media);
+  };
+  const timer = setTimeout(over, LEAVE_MS);
+  gone = over;
+}
+
+function play(card: HTMLElement, at: Point): void {
+  const still = stillOf(card);
+  const { src, mime } = read(card);
+  const under = () => card.contains(document.elementFromPoint(at.x, at.y));
+  if (!src || !still?.complete || !still.naturalWidth || stillMotion() || !under()) return;
+  gone?.();
+  const media = mime.startsWith("video/") ? document.createElement("video") : new Image();
+  media.className = "sq-alive";
+  media.setAttribute("aria-hidden", "true");
+  // Whatever comes over the card, or takes it away, ends it.
+  const look = setInterval(() => under() || stop(), LOOK_MS);
+  const mine: Playing = { card, src, media, shown: false, look };
+  playing = mine;
+  const on = () => playing === mine;
+  // A file that is gone, or one the Mac cannot play, stays the still it is.
+  const failed = () => {
+    if (on()) stop();
+  };
+  const show = () => {
+    if (!on()) return;
+    mine.shown = true;
+    media.dataset.shown = "";
+    card.dataset.alive = "";
+  };
+  media.addEventListener("error", failed);
+  if (media instanceof HTMLVideoElement) {
+    if (media.canPlayType(mime) === "") failed();
+    else {
+      still.after(media);
+      startVideo(media, src, on, show, failed);
+    }
+  } else {
+    media.draggable = false;
+    media.src = src;
+    media.decode().then(() => {
+      if (!on()) return;
+      still.after(media);
+      // Drawn once unseen, or it would come without its fade.
+      requestAnimationFrame(() => requestAnimationFrame(show));
+    }, failed);
+  }
+}
+
+function startVideo(
+  v: HTMLVideoElement,
+  src: string,
+  on: () => boolean,
+  show: () => void,
+  failed: () => void,
+): void {
+  v.muted = true;
+  v.loop = true;
+  v.playsInline = true;
+  v.disablePictureInPicture = true;
+  v.disableRemotePlayback = true;
+  v.preload = "metadata";
+  const go = () => {
+    if (!on()) return;
+    v.requestVideoFrameCallback(show);
+    v.play().catch(failed);
+  };
+  const known = () => {
+    if (!on()) return;
+    // The still is the key frame nearest to this moment (the core's `Rendering.videoFrame`), and
+    // so is where a fast seek lands: what plays goes on from what is seen.
+    const moment = Math.min(1, v.duration * 0.1);
+    if (!v.fastSeek || !(moment > 0)) return go();
+    v.addEventListener("seeked", go, { once: true });
+    v.fastSeek(moment);
+  };
+  v.addEventListener("loadedmetadata", known, { once: true });
+  v.src = src;
+}
+
+/**
+ * Hands over the video that plays `src` on a card, still playing: the focused view opens on it and
+ * goes on with it. Null when none does.
+ */
+export function takePlaying(src: string): HTMLVideoElement | null {
+  const it = playing;
+  if (!it?.shown || it.src !== src || it.media instanceof HTMLImageElement) return null;
+  playing = null;
+  clearInterval(it.look);
+  delete it.card.dataset.alive;
+  delete it.media.dataset.shown;
+  return it.media;
+}
+
+// ------------------------------------------------------------------ the pointer
+
+function followPointer(): void {
+  const at: Point = { x: Number.NaN, y: Number.NaN };
+  let over: HTMLElement | null = null;
+  let press: Point | null = null;
+  let away = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  const leave = () => {
+    over = null;
+    clearTimeout(timer);
+    stop();
+  };
+  const rest = (card: HTMLElement) => {
+    clearTimeout(timer);
+    const from = { ...at };
+    timer = setTimeout(() => {
+      if (Math.hypot(at.x - from.x, at.y - from.y) > PASSING_PX) rest(card);
+      else play(card, at);
+    }, REST_MS);
+  };
+  const onMove = (e: PointerEvent) => {
+    // The page moved under the pointer, which itself did not: nothing has been pointed at.
+    if (e.clientX === at.x && e.clientY === at.y) return;
+    at.x = e.clientX;
+    at.y = e.clientY;
+    if (e.pointerType === "touch" || away) return;
+    if (e.buttons !== 0) {
+      if (!press || Math.hypot(at.x - press.x, at.y - press.y) > DRAG_PX) leave();
+      return;
+    }
+    const card = e.target instanceof Element ? e.target.closest<HTMLElement>(CARD) : null;
+    if (card === over) return;
+    leave();
+    over = card;
+    if (card) rest(card);
+  };
+
+  const quiet = { capture: true, passive: true };
+  document.addEventListener("pointermove", onMove, quiet);
+  document.addEventListener(
+    "pointerdown",
+    (e) => {
+      press = { x: e.clientX, y: e.clientY };
+    },
+    quiet,
+  );
+  document.addEventListener("pointerout", (e) => e.relatedTarget === null && leave(), quiet);
+  document.addEventListener(
+    "scroll",
+    (e) => over && e.target instanceof Node && e.target.contains(over) && leave(),
+    quiet,
+  );
+  document.addEventListener("contextmenu", leave, quiet);
+  document.addEventListener("visibilitychange", leave);
+  window.addEventListener("blur", () => {
+    away = true;
+    leave();
+  });
+  window.addEventListener("focus", () => {
+    away = false;
+  });
+}
+
+// ------------------------------------------------------------------ the sign
+
+/** The sign's box from the card's right and bottom, and a little around it, in px. */
+const CORNER = { from: 21, size: 13 };
+/** The corner is looked at in so many places a side. */
+const PLACES = 8;
+/** On more places than this share the sign may be lost before it needs an edge. */
+const POOR = 0.06;
+const SIGN =
+  '<svg class="sq-plays" viewBox="0 0 9 10" aria-hidden="true"><path d="M1.2.4 8.4 4.3Q9 5 8.4 5.7L1.2 9.6Q0 10 0 8.8V1.2Q0 0 1.2.4Z"/></svg>';
+
+/** Where the sign's corner of a card is in its picture, which is cut evenly to fill the card. */
+export function cornerIn(
+  card: { w: number; h: number },
+  picture: { w: number; h: number },
+): { x: number; y: number; size: number } {
+  const scale = Math.max(card.w / picture.w, card.h / picture.h);
+  const at = (whole: number, seen: number) =>
+    (whole - CORNER.from - (whole - seen * scale) / 2) / scale;
+  return { x: at(card.w, picture.w), y: at(card.h, picture.h), size: CORNER.size / scale };
+}
+
+/** What was read, by the still and the card's size. */
+const inks = new Map<string, Promise<{ ink: Ink; soft: boolean }>>();
+const MOST_INKS = 2000;
+
+async function inkIn(small: string, w: number, h: number, ground: string) {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = PLACES;
+  const g = canvas.getContext("2d", { willReadFrequently: true });
+  if (!g) return { ink: "light" as const, soft: true };
+  const pixels = () => {
+    const { data } = g.getImageData(0, 0, PLACES, PLACES);
+    return inkOver(data, "light", POOR);
+  };
+  g.imageSmoothingQuality = "high";
+  g.fillStyle = ground || "#808080";
+  g.fillRect(0, 0, PLACES, PLACES);
+  const plain = pixels();
+  try {
+    const img = new Image();
+    // The app serves pictures from an address of their own, whose pixels a page may read only so.
+    img.crossOrigin = "anonymous";
+    img.src = small;
+    await img.decode();
+    const { x, y, size } = cornerIn({ w, h }, { w: img.naturalWidth, h: img.naturalHeight });
+    g.drawImage(img, x, y, size, size, 0, 0, PLACES, PLACES);
+    return pixels();
+  } catch {
+    // The picture's own color has to do.
+    return plain;
+  }
+}
+
+async function sign(card: HTMLElement, w: number, h: number): Promise<void> {
+  const { plays } = card.dataset;
+  if (!plays) return;
+  const { small } = read(card);
+  const key = `${small} ${Math.round(w)} ${Math.round(h)}`;
+  if (inks.size > MOST_INKS) inks.clear();
+  let ink = inks.get(key);
+  if (!ink) {
+    ink = inkIn(small, w, h, card.style.backgroundColor);
+    inks.set(key, ink);
+  }
+  const said = await ink;
+  const still = stillOf(card);
+  if (!still || card.dataset.plays !== plays) return;
+  if (!card.querySelector(":scope > .sq-plays")) still.insertAdjacentHTML("afterend", SIGN);
+  card.querySelector(":scope > .sq-plays")?.setAttribute("data-ink", said.ink);
+  card.querySelector(":scope > .sq-plays")?.toggleAttribute("data-soft", said.soft);
+}
+
+function signCards(): void {
+  // Tells a card's size without asking for it, once it is watched and each time it changes.
+  const sizes = new ResizeObserver((entries) => {
+    for (const { target, contentRect: r } of entries) {
+      if (r.width > 0) void sign(target as HTMLElement, r.width, r.height);
+      else sizes.unobserve(target);
+    }
+  });
+  const drawn = (img: Element | EventTarget | null) => {
+    const card = img instanceof HTMLImageElement ? img.parentElement : null;
+    if (!card?.matches(CARD) || img !== stillOf(card)) return;
+    sizes.unobserve(card);
+    sizes.observe(card);
+  };
+  // Every still that is drawn from here on, and those that have been.
+  document.addEventListener("load", (e) => drawn(e.target), { capture: true });
+  for (const card of document.querySelectorAll<HTMLElement>(CARD)) {
+    const still = stillOf(card);
+    if (still?.complete && still.naturalWidth) drawn(still);
+  }
+}
+
+/** Once for the page. */
+export function bringAlive(): true {
+  signCards();
+  followPointer();
+  return true;
+}

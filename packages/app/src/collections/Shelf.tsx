@@ -19,9 +19,11 @@ import {
 } from "react";
 import { cardFace } from "../grid/face.ts";
 import { cssColor } from "../grid/rows.ts";
+import { playsOf } from "../plays.ts";
 import { cardWordsOf, pageTile, pageWidthAt, WORDS_MEDIUM } from "../shell/cardWords.tsx";
+import type { MediaOf } from "../shell/media.ts";
 import { collectionDot, plural } from "../shell/messages.ts";
-import { CARD_WIDTH, type CardSize } from "../shell/views.ts";
+import { CARD_WIDTH } from "../shell/views.ts";
 import { NameField } from "./NameField.tsx";
 import { displayName, fullName } from "./names.ts";
 import { colorName } from "./palette.ts";
@@ -47,8 +49,7 @@ const pointAt = (x: number, y: number): MenuAnchor => ({
 /** What every shelf is drawn with. */
 export interface ShelfDrawing {
   shelves: Shelves;
-  /** An item's picture for a card of a size. */
-  pictureOf(item: Item, size: CardSize): string | undefined;
+  mediaOf: MediaOf;
 }
 
 export interface ShelfActions {
@@ -177,7 +178,7 @@ function ShelfImpl(p: ShelfProps): ReactElement {
           width={p.width}
           items={items}
           shelves={p.shelves}
-          pictureOf={p.pictureOf}
+          mediaOf={p.mediaOf}
           onOpen={(item) => actions.onOpen(c, item)}
           onPointerDown={(e) => actions.onPointerDown(e, c)}
         />
@@ -314,7 +315,7 @@ function Strip(p: StripProps): ReactElement {
               h={h}
               record={shelves.record(row[0])}
               shelves={shelves}
-              pictureOf={p.pictureOf}
+              mediaOf={p.mediaOf}
             />
           ))}
           {laid.more && laid.more.x < left + width + NEAR ? (
@@ -348,7 +349,7 @@ const Picture = memo(function Picture(p: PictureProps): ReactElement {
   const words = record ? cardWordsOf(record, h < WORDS_MEDIUM ? "small" : "medium") : null;
   // A picture is as sharp as it is wide here, whatever the size chosen for the grid's cards.
   const drawnAt = at.w > CARD_WIDTH.medium ? "large" : "medium";
-  const picture = record ? p.pictureOf(record, drawnAt) : undefined;
+  const picture = record ? p.mediaOf(record, "card", drawnAt) : undefined;
   const face = cardFace(words, picture, failed, true);
   const src = face.src;
   const page = pageTile(face.words ? undefined : record, h);
@@ -357,6 +358,7 @@ const Picture = memo(function Picture(p: PictureProps): ReactElement {
       className="sq-shelf-picture sq-page-tile"
       data-item={p.id}
       data-words={face.words ? "" : undefined}
+      data-plays={src && record ? playsOf(record, p.mediaOf) : undefined}
       {...page.at}
       style={{
         ...page.style,

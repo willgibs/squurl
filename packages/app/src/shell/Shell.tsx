@@ -127,15 +127,7 @@ import { useTrash } from "./useTrash.tsx";
 import { useUndoLog } from "./useUndoLog.ts";
 import { useUpdateNotice } from "./useUpdateNotice.ts";
 import { useWholeWindow } from "./useWholeWindow.ts";
-import {
-  type CardSize,
-  collectionOf,
-  collectionView,
-  type Mode,
-  tagOf,
-  tagView,
-  type ViewId,
-} from "./views.ts";
+import { collectionOf, collectionView, type Mode, tagOf, tagView, type ViewId } from "./views.ts";
 
 /** Where the shell starts; for stories, tests and deep links. */
 export interface InitialState {
@@ -367,7 +359,6 @@ export function Shell({
     () => ({ sort: shelfOrder, onSort: setShelfOrder }),
     [shelfOrder, setShelfOrder],
   );
-  const pictureOf = useCallback((item: Item, at: CardSize) => mediaOf(item, "card", at), [mediaOf]);
   // The saves a new collection is being named for.
   const [newFor, setNewFor] = useState<ItemID[]>([]);
   const newCollectionForSelection = useCallback(() => setNewFor(selectedIds()), [selectedIds]);
@@ -1120,7 +1111,7 @@ export function Shell({
           // The samples' collections take nothing.
           receiving={intake.dragging !== null && !samples.session}
           marks={changed.marks}
-          pictureOf={pictureOf}
+          mediaOf={mediaOf}
           onNewBoard={(collectionId) => createBoard({ collectionId })}
           onOpen={openShelf}
         />

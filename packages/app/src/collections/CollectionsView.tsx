@@ -4,7 +4,7 @@
 //
 // Every shelf's place is worked out, never measured (shelfLayout.ts), and only the shelves in
 // view have elements and are read from the core.
-import type { Collection, CollectionID, Item, ItemID } from "@squurl/api/types";
+import type { Collection, CollectionID, ItemID } from "@squurl/api/types";
 import {
   applyReorder,
   type CollectionMark,
@@ -28,6 +28,7 @@ import {
 import { autoscrollVelocity, scrollSpeed } from "../grid/window.ts";
 import { PREFERENCES, usePreference } from "../preferences.ts";
 import { onResize } from "../resize.ts";
+import type { MediaOf } from "../shell/media.ts";
 import { LoadingState } from "../shell/States.tsx";
 import type { CardSize } from "../shell/views.ts";
 import { CollectionMenu, ColorPicker } from "./CollectionMenu.tsx";
@@ -67,8 +68,7 @@ export interface CollectionsViewProps {
   receiving: boolean;
   /** Collections an agent app changed: a dot by their names. */
   marks: ReadonlyMap<CollectionID, CollectionMark>;
-  /** An item's picture for a card of a size. */
-  pictureOf(item: Item, size: CardSize): string | undefined;
+  mediaOf: MediaOf;
   /** A new board of everything in a collection. */
   onNewBoard(id: CollectionID): void;
   /** Opens a collection's own page, at the item that was pressed. */
@@ -495,7 +495,7 @@ function ShelvesPage(p: CollectionsViewProps & { shelves: Shelves }): ReactEleme
                   lifted={drag?.id === c.id ? drag.y - place.y : null}
                   actions={actions}
                   shelves={shelves}
-                  pictureOf={p.pictureOf}
+                  mediaOf={p.mediaOf}
                   version={version}
                 />
               );

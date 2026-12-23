@@ -22,7 +22,6 @@ import { itemLabel } from "./labels.ts";
 import type { MediaOf, PageMedia } from "./media.ts";
 import { FILE_MISSING_PANEL } from "./messages.ts";
 import { focusStagePart } from "./parts.ts";
-import { playerOf } from "./player.ts";
 import type { FileCheck } from "./useMissingFiles.ts";
 import { paperOf, type Stage } from "./useStage.ts";
 import type { CardSize } from "./views.ts";
@@ -234,11 +233,7 @@ export function StageLayer(p: StageLayerProps): ReactElement {
           picture={() => morph.current}
           onStep={stage.step}
           onDismiss={frame ? undefined : close}
-          player={
-            item && !missing
-              ? playerOf(item, mediaOf(item, "play"), { openFile, defaultApp })
-              : undefined
-          }
+          plays={item && !missing ? mediaOf(item, "play") : undefined}
           file={file}
           missing={missing ? { title: FILE_MISSING_PANEL, onTrash: p.onTrash } : undefined}
           page={stagePage}
