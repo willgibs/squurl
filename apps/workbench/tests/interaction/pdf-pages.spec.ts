@@ -186,6 +186,7 @@ test("closed on a later page, the first page's picture goes back to the card", a
 test("found by its words, the card names the page and it opens there", async ({ page }) => {
   await openStory(page, "app-pdf-pages--library");
   await page.keyboard.press("Meta+f");
+  await expect(page.getByRole("searchbox")).toBeFocused();
   // The last letter finds the same card again, which is then asked about for the whole word.
   await page.keyboard.type("kelp", { delay: 60 });
   const found = card(page, "Orchard Press");

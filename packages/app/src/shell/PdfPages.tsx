@@ -50,20 +50,26 @@ export function usePdf(
   source: PagesSource | undefined,
 ): PdfDoc | "locked" | null {
   const [known, setKnown] = useState<{ id: ItemID; is: PdfDoc | "locked" | null } | null>(null);
+  const [turn, setTurn] = useState(0);
   const wanted = source && item?.mime === "application/pdf" ? item : null;
-  const have = wanted !== null && known?.id === wanted.id;
+  const id = wanted?.id;
   const of = source?.of;
-  // Asked again with each new record while the answer is `pending`: an event brings one when the PDF
-  // has been read. Any other answer stands until the save is opened again, for asking is what tries
-  // a PDF once more that was set aside after a crash.
+  /** The record it was asked with, while the answer is that the PDF is still to be read. */
+  const pending = useRef<{ id: ItemID; with: Item | null } | null>(null);
+  const record = useRef(wanted);
+  record.current = wanted;
+  // Asked once for each opening: asking is what tries a PDF once more that was set aside after a
+  // crash.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a turn is what asks again.
   useEffect(() => {
-    if (!of || !wanted || have) return;
-    const { id } = wanted;
+    pending.current = null;
+    if (!of || !id) return;
+    const asked = record.current;
     let gone = false;
     void (async () => {
       const first = await of(id, 1);
+      if (first.state === "pending") return "pending";
       if (first.state === "locked") return "locked";
-      if (first.state === "pending") return undefined;
       const sizes = [...first.sizes];
       for (let next = first.next; next && !gone; ) {
         const more = await of(id, next);
@@ -71,16 +77,24 @@ export function usePdf(
         next = more.next;
       }
       return first.state === "ready" ? pdfDoc(first.count, sizes) : null;
-    })().then(
-      (is) => !gone && is !== undefined && setKnown({ id, is }),
+    })()
       // A core that knows nothing of pages: the first page's picture stays, as before.
-      () => !gone && setKnown({ id, is: null }),
-    );
+      .catch(() => null)
+      .then((is) => {
+        if (gone) return;
+        if (is !== "pending") setKnown({ id, is });
+        else pending.current = { id, with: asked };
+      });
     return () => {
       gone = true;
     };
-  }, [of, wanted, have]);
-  return have ? (known?.is ?? null) : null;
+  }, [of, id, turn]);
+  // An event brings a new record once a PDF that was still to be read has been.
+  useEffect(() => {
+    const p = pending.current;
+    if (wanted && p?.id === wanted.id && p.with !== wanted) setTurn((n) => n + 1);
+  }, [wanted]);
+  return known && known.id === id ? known.is : null;
 }
 
 /** Where the strip is: the page shown, and where that page is drawn in the window. */
