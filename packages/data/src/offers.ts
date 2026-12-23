@@ -19,7 +19,7 @@ export interface OfferRule {
  *
  * NUMBERS
  */
-export const OFFER: OfferRule = { near: 0.32, apart: 1.25, backing: 2, collections: 3 };
+export const OFFER: OfferRule = { near: 0.33, apart: 1.25, backing: 2, collections: 3 };
 
 /**
  * A link's rule: the collection that holds most of its site's filed links, when there are two or
