@@ -76,6 +76,9 @@ extension ShellPictures {
         const searchInput = () => all("input").find((i) => i.closest("[class*=search]"));
         const done = async (reached = true, reason = "") =>
           reached ? { ok: true, settled: await settle() } : { ok: false, reason };
+        // A move in the page (never the system's pointer), clear of the stage's edges, as a person's.
+        const stir = () => window.dispatchEvent(
+          new PointerEvent("pointermove", { clientX: 200, clientY: innerHeight / 2, bubbles: true }));
         // How far the grid is from its top.
         const scrolled = () => {
           let most = 0;
@@ -185,6 +188,10 @@ extension ShellPictures {
           cmd("item.openFocused");
           const opened = await until(() => document.querySelector(".sq-focus-stage"), 5000);
           if (!opened) return done(false, "the focused view did not open (item.openFocused found no focused card)");
+          // Its controls recede after 2 s without a move, which a slow opening can take: one move brings
+          // them back, so the picture is the same each time.
+          await settle();
+          stir();
           const r = await done();
           // Is it on show? Its box, and the least opacity on the way up to the page.
           const stage = document.querySelector(".sq-focus-stage");
@@ -218,7 +225,7 @@ extension ShellPictures {
           await sleep(400);
           return r;
         };
-        window.__pics = { emit, cmd, rpc, until, all, named, key, press, popped, setValue, settle, home, focus,
+        window.__pics = { stir, emit, cmd, rpc, until, all, named, key, press, popped, setValue, settle, home, focus,
           done, searchInput, place, scrolled, grid, keeps, toTop, nth, rediscover };
         return "{}";
         """#
@@ -665,6 +672,22 @@ extension ShellPictures {
             """)
     }
 
+    /// The PDF in the focused view, turned to its second page; `then` is waited for before the picture.
+    private static func pdfPage(_ then: String) -> String {
+        body(
+            """
+            const r = await P.focus(I.pdf);
+            if (!r.ok) return r;
+            const at = (n) => P.all(`.sq-pdf[data-up] .sq-pdf-page[data-shown][data-page="${n}"] > div:first-of-type > img`).length;
+            if (!(await P.until(() => at(1), 8000))) return P.done(false, "the PDF's pages did not come");
+            P.key("ArrowDown");
+            if (!(await P.until(() => at(2), 4000))) return P.done(false, "its second page did not come");
+            if (!(await \(then))) return P.done(false, "what was asked of the pages did not come");
+            P.stir();
+            return P.done();
+            """)
+    }
+
     /// The states after the seed, in the order they are drawn.
     static let states: KeyValuePairs<String, String> = [
         "grid-small": cards("small"),
@@ -685,7 +708,7 @@ extension ShellPictures {
             const read = await P.until(() => !P.all(".sq-shell-inspector [aria-busy=true]").length, 30000);
             // The view's controls recede after 2 s without a move: one move in the page (never the
             // system's pointer), clear of the stage's edges, brings them back as a person's would.
-            window.dispatchEvent(new PointerEvent("pointermove", { clientX: 200, clientY: innerHeight / 2, bubbles: true }));
+            P.stir();
             const done = await P.done();
             if (!read) done.note = "the Inspector was still working out the palette or the similar pictures after 30 s";
             return done;
@@ -697,6 +720,17 @@ extension ShellPictures {
         "focus-page": body("return P.focus(I.page);"),
         "focus-page-white": body("return P.focus(I.pageWhite);"),
         "focus-pdf": body("return P.focus(I.pdf);"),
+        // Its second page, the third, which lies on its side, and the second looked at closely.
+        "focus-pdf-page": pdfPage("true"),
+        "focus-pdf-sideways": pdfPage("(P.key(\"ArrowDown\"), P.until(() => at(3), 4000))"),
+        "focus-pdf-close": pdfPage(
+            """
+            (() => {
+              for (const key of ["1", "=", "=", "="]) document.activeElement.dispatchEvent(
+                new KeyboardEvent("keydown", { key, metaKey: true, bubbles: true, cancelable: true }));
+              return P.until(() => P.all(".sq-pdf-page[data-shown] > div:nth-of-type(2) > img").length, 4000);
+            })()
+            """),
         "focus-file": body("return P.focus(I.file);"),
         "focus-missing": body("return P.focus(I.removed);"),
         // A few old saves a day, one at a time: the first, one at rest (its buttons have left), the

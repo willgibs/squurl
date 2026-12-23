@@ -62,7 +62,7 @@ words = collections.Counter(w.lower() for i in chosen for w in re.findall(r"[A-Z
 # seven), the least tall of the pictures, so the saves without a picture added just before them
 # still sit inside the default window's first screen.
 lead = sorted(chosen[1:], key=lambda i: i["height"] / i["width"])[:7]
-# A one-page brief drawn here, original (brand/PROVENANCE.md): a sketch, a palette and notes.
+# A brief of three pages drawn here, original (brand/PROVENANCE.md): a sketch, a palette and notes.
 pdf = os.path.join(fixtures, "Spring poster brief.pdf")
 def text(x, y, size, words, font="F1", grey=0.12, spacing=0):
     words = words.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)").encode("cp1252")
@@ -106,11 +106,25 @@ for n, line in enumerate(["Two colours and the paper, risograph.", "Try the wood
                           "before the swatch book.", "A2 and a square for the newsletter."]):
     page += text(330, 240 - 14 * n, 10, line, grey=0.25)
 page += rect(54, 70, 504, 0.6, (0.75, 0.75, 0.75)) + text(54, 54, 8, "Draft 2 \xb7 for the 14 March review", grey=0.45)
+second = rect(0, 0, 612, 792, cream) + text(54, 740, 8, "TYPE", grey=0.45, spacing=1.2)
+second += text(46, 520, 220, "Aa", "F2") + text(54, 480, 13, "Set large for the street, small for the hand.", grey=0.35)
+for n, line in enumerate(["ABCDEFGHIJKLM", "NOPQRSTUVWXYZ", "0123456789"]):
+    second += text(54, 410 - 48 * n, 40, line, "F2")
+for n, line in enumerate(["The words stand on one line under the flower and are never set over it.",
+                          "Dates take the bold, hours the regular; nothing is set in capitals but the title.",
+                          "Leave the width of one letter free on every side."]):
+    second += text(54, 250 - 16 * n, 11, line, grey=0.25)
+third = text(54, 552, 8, "COLOR", grey=0.45, spacing=1.2)
+for n, (name, rgb) in enumerate([("Brick", brick), ("Vermilion", vermilion), ("Paper", cream), ("Leaf", leaf), ("Ink", ink)]):
+    third += rect(54 + 138 * n, 120, 126, 400, rgb) + text(54 + 138 * n, 100, 11, name, grey=0.35)
 font = b"<< /Type /Font /Subtype /Type1 /BaseFont /%s /Encoding /WinAnsiEncoding >>"
-objs = [b"<< /Type /Catalog /Pages 2 0 R >>", b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+objs = [b"<< /Type /Catalog /Pages 2 0 R >>", b"<< /Type /Pages /Kids [3 0 R 7 0 R 9 0 R] /Count 3 >>",
         b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R /F2 6 0 R >> >> >>",
         b"<< /Length %d >>\nstream\n" % len(page) + page + b"\nendstream",
         font % b"Helvetica", font % b"Helvetica-Bold"]
+for body, box in [(second, b"612 792"), (third, b"792 612")]:
+    objs += [b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %s] /Contents %d 0 R /Resources << /Font << /F1 5 0 R /F2 6 0 R >> >> >>" % (box, len(objs) + 2),
+             b"<< /Length %d >>\nstream\n" % len(body) + body + b"\nendstream"]
 data, offsets = b"%PDF-1.4\n", []
 for n, o in enumerate(objs, 1):
     offsets.append(len(data))
