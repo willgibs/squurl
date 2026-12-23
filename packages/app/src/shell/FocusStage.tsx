@@ -784,7 +784,7 @@ export function FocusStage(props: FocusStageProps): ReactElement {
 
   // At twice the overview's own width.
   const overviewSrc =
-    page > 1 && item ? props.pages?.url(item, page, { width: 192 }) : props.overviewSrc;
+    over && page > 1 && item ? props.pages?.url(item, page, { width: 192 }) : props.overviewSrc;
   const o = overviewSize(n);
   const f = overviewFrame(v, n, s);
   const frameDrag = useRef<{ id: number; from: Point; v: View } | null>(null);

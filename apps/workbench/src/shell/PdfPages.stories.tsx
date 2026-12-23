@@ -71,7 +71,7 @@ function draw(pdf: Pdf, n: number, ask: PageAsk): string {
 
 const file = (p: Pdf) =>
   btoa(
-    `%PDF-1.4\n1 0 obj<</Type/Page/MediaBox[0 0 ${p.pages[0]?.width} ${p.pages[0]?.height}]>>endobj\n${p.locked ? "trailer<</Encrypt 2 0 R>>\n" : ""}%%EOF`,
+    `%PDF-1.4\n%${p.title}\n1 0 obj<</Type/Page/MediaBox[0 0 ${p.pages[0]?.width} ${p.pages[0]?.height}]>>endobj\n${p.locked ? "trailer<</Encrypt 2 0 R>>\n" : ""}%%EOF`,
   );
 const pdfOf = (item: Item) => PDFS.find((p) => p.title === item.title);
 
@@ -103,7 +103,7 @@ function PdfStory(): ReactElement {
   useEffect(() => {
     void (async () => {
       for (const pdf of PDFS) {
-        const { results } = await client.call("items.add", {
+        const { outcomes } = await client.call("items.add", {
           inputs: [
             {
               kind: "data",
@@ -114,7 +114,8 @@ function PdfStory(): ReactElement {
             },
           ],
         });
-        const id = results[0] && "itemId" in results[0] ? results[0].itemId : undefined;
+        const [added] = outcomes;
+        const id = added && "id" in added ? added.id : undefined;
         if (!id || pdf.locked) continue;
         if (pdf.uncounted) library.pages.set(id, { state: "pending", pages: [] });
         else library.pages.set(id, { pages: pdf.pages });

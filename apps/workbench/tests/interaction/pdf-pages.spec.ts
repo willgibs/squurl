@@ -1,0 +1,225 @@
+import { expect, type Page, test } from "@playwright/test";
+import { openStory } from "../helpers/story.ts";
+
+// A saved PDF read page by page (PdfPages.stories.tsx), in WebKit and Chromium: the keys, a scroll
+// that comes to rest on a page, looking closer, what is asked of the host and when, a PDF found by
+// its words, and the ones that are not read: one page, a password, one not counted.
+
+const sign = (p: Page) => p.locator(".sq-focus-pages > span");
+const strip = (p: Page) => p.locator(".sq-pdf");
+const shown = (p: Page) => p.locator(".sq-pdf-page[data-shown]");
+const counter = (p: Page) => p.locator(".sq-focus-count");
+const card = (p: Page, title: string) =>
+  p.locator(`.sq-grid [role="option"][aria-label*="${title}"]`).first();
+const asks = (p: Page) => p.evaluate(() => window.__pdfAsks ?? []);
+const forget = (p: Page) =>
+  p.evaluate(() => {
+    window.__pdfAsks = [];
+  });
+
+async function open(page: Page, title: string) {
+  await openStory(page, "app-pdf-pages--library");
+  await card(page, title).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".sq-morph[data-open]")).toBeAttached();
+}
+async function read(page: Page, title = "Orchard Press") {
+  await open(page, title);
+  await expect(strip(page)).toHaveAttribute("data-up", "true");
+}
+/** The page shown stands whole in the stage, its own picture drawn. */
+async function atRest(page: Page, n: number, of = 12) {
+  await expect(sign(page)).toHaveText(`Page ${n} of ${of}`);
+  await expect(shown(page)).toHaveAttribute("data-page", String(n));
+  await expect.poll(async () => Math.round((await shown(page).boundingBox())?.y ?? 0)).toBe(64);
+  await expect(shown(page).locator("div:first-of-type > img")).toBeAttached();
+}
+
+test("down goes deeper into a save, across goes to the next one", async ({ page }) => {
+  await read(page);
+  await atRest(page, 1);
+  const at = await counter(page).textContent();
+  await page.keyboard.press("ArrowDown");
+  await atRest(page, 2);
+  await page.keyboard.press("PageDown");
+  await atRest(page, 3);
+  await page.keyboard.press("ArrowUp");
+  await atRest(page, 2);
+  await page.keyboard.press("End");
+  await atRest(page, 12);
+  await expect(shown(page)).toHaveAttribute(
+    "aria-label",
+    "Page 12 of 12, Orchard Press brand book",
+  );
+  // The last page is the end: nothing slips into the next save.
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("PageDown");
+  await atRest(page, 12);
+  expect(await counter(page).textContent()).toBe(at);
+  await page.keyboard.press("Home");
+  await atRest(page, 1);
+  await page.keyboard.press("ArrowUp");
+  await atRest(page, 1);
+  expect(await counter(page).textContent()).toBe(at);
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowRight");
+  await expect(counter(page)).not.toHaveText(at ?? "");
+  await page.keyboard.press("k");
+  await expect(counter(page)).toHaveText(at ?? "");
+  await atRest(page, 1);
+});
+
+test("a scroll at Fit comes to rest on a whole page", async ({ page }) => {
+  await read(page);
+  await page.mouse.move(400, 400);
+  for (const by of [420, 500, 610]) {
+    const from = Number((await sign(page).textContent())?.split(" ")[1]);
+    await page.mouse.wheel(0, by);
+    await expect(sign(page)).toHaveText(`Page ${from + 1} of 12`);
+    await atRest(page, from + 1);
+  }
+});
+
+test("zoomed in, a scroll and the keys run on into the next page", async ({ page }) => {
+  await read(page);
+  const fit = (await shown(page).boundingBox())?.width ?? 0;
+  await page.keyboard.press("Meta+=");
+  await expect.poll(async () => (await shown(page).boundingBox())?.width).toBeGreaterThan(fit + 50);
+  const width = (await shown(page).boundingBox())?.width;
+  await page.mouse.move(400, 400);
+  for (let i = 0; i < 3; i++) await page.mouse.wheel(0, 400);
+  await expect(sign(page)).toHaveText("Page 2 of 12");
+  expect((await shown(page).boundingBox())?.width).toBeCloseTo(width ?? 0, 0);
+  const y = (await shown(page).boundingBox())?.y ?? 0;
+  await page.keyboard.press("ArrowDown");
+  await expect.poll(async () => (await shown(page).boundingBox())?.y).toBeCloseTo(y - 80, 0);
+  await page.keyboard.press("PageDown");
+  await page.keyboard.press("PageDown");
+  await expect(sign(page)).toHaveText("Page 3 of 12");
+  // Escape goes back to Fit, on the page looked at.
+  await page.keyboard.press("Escape");
+  await atRest(page, 3);
+});
+
+test("looked at closely, only the part on screen is asked for, once nothing moves", async ({
+  page,
+}) => {
+  await read(page);
+  await atRest(page, 1);
+  await forget(page);
+  await page.keyboard.press("Meta+1");
+  for (let i = 0; i < 5; i++) await page.keyboard.press("Meta+=");
+  const part = shown(page).locator("div:nth-of-type(2) > img");
+  await expect(part).toBeAttached();
+  const close = (await asks(page)).filter((a) => a.includes(" z"));
+  expect(close.length).toBeLessThanOrEqual(2);
+  const size = page.viewportSize() ?? { width: 0, height: 0 };
+  const dpr = await page.evaluate(() => devicePixelRatio);
+  for (const ask of close) {
+    const [, , , w, h] = (ask.split(" z")[1] ?? "").split(".").map(Number);
+    expect(w).toBeLessThanOrEqual(size.width * dpr + 128);
+    expect(h).toBeLessThanOrEqual(size.height * dpr + 128);
+  }
+  // One screen pixel for each of its own, over the same place of the page.
+  const box = await part.boundingBox();
+  expect(box?.width).toBeCloseTo(
+    (await part.evaluate((i: HTMLImageElement) => i.naturalWidth)) / dpr,
+    0,
+  );
+});
+
+test("nine hundred pages ask for no more than is near", async ({ page }) => {
+  await read(page, "Winter catalog");
+  await atRest(page, 1, 900);
+  await expect.poll(async () => (await asks(page)).map((a) => a.split(" ")[0])).toEqual(["1", "2"]);
+  await page.keyboard.press("End");
+  await atRest(page, 900, 900);
+  await forget(page);
+  await page.evaluate(async () => {
+    for (let i = 0; i < 60; i++) {
+      document.activeElement?.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true, repeat: i > 0 }),
+      );
+      await new Promise(requestAnimationFrame);
+    }
+  });
+  await atRest(page, 840, 900);
+  expect(await page.locator(".sq-pdf-page").count()).toBeLessThanOrEqual(5);
+  // Never a page's picture in another's place.
+  for (const el of await page.locator(".sq-pdf-page").all()) {
+    const n = await el.getAttribute("data-page");
+    for (const img of await el.locator("div > img").all())
+      expect(decodeURIComponent((await img.getAttribute("src")) ?? "")).toContain(`>${n}</text>`);
+  }
+});
+
+test("each page has its own Fit, and the sign goes with the other controls", async ({ page }) => {
+  await read(page, "Harbor deck");
+  await page.keyboard.press("PageDown");
+  await expect(sign(page)).toHaveText("Page 2 of 5");
+  await page.keyboard.press("PageDown");
+  await atRest(page, 3, 5);
+  await page.keyboard.press("End");
+  // A page of 298 by 420 points fills the stage all the same.
+  await atRest(page, 5, 5);
+  expect((await shown(page).boundingBox())?.height).toBe(688);
+  const controls = page.locator(".sq-focus-controls");
+  await expect(controls).toHaveAttribute("data-idle", "true", { timeout: 6000 });
+  await page.keyboard.press("ArrowUp");
+  await expect(controls).not.toHaveAttribute("data-idle", "true");
+  await page.getByRole("button", { name: "Next Page" }).dispatchEvent("click");
+  await atRest(page, 5, 5);
+});
+
+test("closed on a later page, the first page's picture goes back to the card", async ({ page }) => {
+  await read(page);
+  await page.keyboard.press("End");
+  await atRest(page, 12);
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".sq-morph[data-open]")).toHaveCount(0);
+  await expect(page.locator(".sq-morph-image")).not.toHaveAttribute("data-away", "");
+  await expect(page.locator(".sq-morph > .sq-pdf-page")).toHaveCount(0);
+  await expect(card(page, "Orchard Press")).toBeFocused();
+});
+
+test("found by its words, the card names the page and it opens there", async ({ page }) => {
+  await openStory(page, "app-pdf-pages--library");
+  await page.keyboard.press("Meta+f");
+  await page.keyboard.type("kelp");
+  const found = card(page, "Orchard Press");
+  await expect(found.locator(".sq-card-source")).toContainText("Page 9 ·");
+  await expect(found.locator("mark")).toHaveText("kelp");
+  await expect(found).toHaveAttribute("aria-description", /^Page 9: “.*kelp.*”$/);
+  await found.dblclick();
+  await expect(strip(page)).toHaveAttribute("data-up", "true");
+  await atRest(page, 9);
+});
+
+test("a PDF of one page keeps the keys it has, and shows no sign", async ({ page }) => {
+  await read(page, "Single sheet");
+  await expect(sign(page)).toHaveCount(0);
+  const at = await counter(page).textContent();
+  await page.keyboard.press("ArrowRight");
+  await expect(counter(page)).not.toHaveText(at ?? "");
+});
+
+test("a password is said, and one not counted is shown as before", async ({ page }) => {
+  await open(page, "Sealed contract");
+  await expect(page.getByText("This PDF opens with a password")).toBeVisible();
+  await expect(page.locator(".sq-focus-page-verbs button").first()).toBeVisible();
+  await expect(strip(page)).toHaveCount(0);
+  await open(page, "Uncounted report");
+  await expect(page.locator(".sq-morph-image")).toBeVisible();
+  await expect(strip(page)).toHaveCount(0);
+  await expect(sign(page)).toHaveCount(0);
+  // As every picture: never larger than its own size.
+  expect((await page.locator(".sq-morph-image").boundingBox())?.width).toBeLessThanOrEqual(612);
+});
+
+test("the card stands on the edges of more pages, which take no room", async ({ page }) => {
+  await openStory(page, "app-pdf-pages--library");
+  await expect(card(page, "Orchard Press").locator(".sq-grid-pages")).toHaveCount(1);
+  await expect(card(page, "Single sheet").locator(".sq-grid-pages")).toHaveCount(0);
+  await card(page, "Orchard Press").hover();
+  await expect(card(page, "Orchard Press").locator(".sq-grid-caption")).toHaveText("12 pages");
+});

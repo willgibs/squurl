@@ -151,21 +151,21 @@
 }
 
 /* The edges of two more pages under a PDF's card. They hang below it, over the gap between cards. */
-.sq-grid-pages,
-.sq-grid-pages::after {
+.sq-grid-pages {
   position: absolute;
   z-index: -1;
-  height: 12px;
-  border-radius: 0 0 var(--sq-card-radius) var(--sq-card-radius);
-  pointer-events: none;
-}
-.sq-grid-pages {
   inset: auto 7px -4px;
+  height: 14px;
+  border-radius: 0 0 var(--sq-card-radius) var(--sq-card-radius);
   background: color-mix(in srgb, var(--sq-ground) 80%, var(--sq-text-primary));
+  pointer-events: none;
 }
 .sq-grid-pages::after {
   content: "";
-  inset: auto 7px -4px;
+  position: absolute;
+  inset: 100% 7px auto;
+  height: 4px;
+  border-radius: 0 0 4px 4px;
   background: color-mix(in srgb, var(--sq-ground) 88%, var(--sq-text-primary));
 }
 

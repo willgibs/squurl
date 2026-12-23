@@ -449,7 +449,9 @@ export function PdfPages(p: PdfPagesProps): ReactElement {
               at={r}
               label={n === page ? `${pageWords(n, doc.count)}, ${p.name}` : null}
               cover={n === 1 ? p.cover : undefined}
-              src={asked.has(n) || loaded.has(n) ? url(item, n, { width: widthOf(n) }) : undefined}
+              item={item}
+              url={url}
+              width={asked.has(n) || loaded.has(n) ? widthOf(n) : null}
               part={zoom === null ? undefined : parts.get(n)}
               onLoaded={onLoaded}
             />
@@ -487,11 +489,20 @@ function PdfPage(p: {
   /** What a screen reader says; null for a page that is not the one shown. */
   label: string | null;
   cover: string | undefined;
-  src: string | undefined;
+  item: Item;
+  url: PagesSource["url"];
+  /** How many pixels wide it is asked for; null while others come first. */
+  width: number | null;
   part: Part | undefined;
   onLoaded(page: number, on: boolean): void;
 }): ReactElement {
-  const { page, onLoaded } = p;
+  const { page, onLoaded, item, url, width } = p;
+  const { id } = item;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a newer record is the same file.
+  const src = useMemo(
+    () => (width === null ? undefined : url(item, page, { width })),
+    [url, id, page, width],
+  );
   const whole = useRef<HTMLDivElement>(null);
   const close = useRef<HTMLDivElement>(null);
   const place = useEffectEvent((img: HTMLImageElement) => {
@@ -501,7 +512,7 @@ function PdfPage(p: {
       img.style[side] = `${part[side]}%`;
   });
   // A page that does not draw counts as come: its neighbors are not to wait for it.
-  useArrival(whole, p.src, () => onLoaded(page, true));
+  useArrival(whole, src, () => onLoaded(page, true));
   useArrival(close, p.part?.src, undefined, place);
   useEffect(() => () => onLoaded(page, false), [page, onLoaded]);
   return (
