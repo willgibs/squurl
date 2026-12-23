@@ -11,7 +11,7 @@ export { Inspector, type InspectorProps } from "./shell/Inspector.tsx";
 export { itemLabel } from "./shell/labels.ts";
 export type { MediaOf } from "./shell/media.ts";
 export { SearchCapsule } from "./shell/SearchCapsule.tsx";
-export { ROW_ASKS } from "./shell/similarRow.ts";
+export { ROW_ASKS } from "./shell/similarAsks.ts";
 export { startPlaces } from "./shell/startLayout.ts";
 export { usePictureCaptions } from "./shell/usePictureCaptions.tsx";
 export { SortPage, type SortPageProps } from "./sort/SortPage.tsx";

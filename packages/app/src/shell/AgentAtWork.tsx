@@ -9,7 +9,8 @@ import {
   useRef,
   useState,
 } from "react";
-import { type AgentsAtWork, AgentsPopoverContent } from "./AgentsPopover.tsx";
+import type { AgentsAtWork } from "./AgentsPopover.tsx";
+import { AgentsPopoverContent } from "./AgentsPopover.tsx";
 import { agentIsVerb, agentsWorking } from "./messages.ts";
 
 /** The capsule stays through its fade out, with the words it had. */

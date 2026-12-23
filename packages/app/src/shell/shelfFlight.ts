@@ -9,7 +9,7 @@
 import type { CollectionID, Item, ItemID } from "@squurl/api/types";
 import { SPRING_RELAYOUT, springEasing } from "@squurl/tokens";
 import { type RefObject, useEffect, useState } from "react";
-import { stillMotion } from "../collections/useShelfGlide.ts";
+import { stillMotion } from "../collections/stillMotion.ts";
 import type { GridHandle } from "../grid/index.ts";
 
 /** What was left fades this fast; what is new comes in this much later, over this long. */

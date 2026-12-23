@@ -3,6 +3,8 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { type CaptionPart, captionParts, snippetText, textDirection } from "./matchCaption.ts";
 
+export { pictureCaption } from "./matchCaption.ts";
+
 /** The chip's distance from the card's right edge (grid.css, .sq-card-source). */
 const EDGE = 10;
 

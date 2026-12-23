@@ -8,8 +8,6 @@
 export const ROW_MOST = 80;
 /** Between two pictures. */
 export const ROW_GAP = 6;
-/** The most the line asks for: the narrowest pictures it draws, side by side. */
-export const ROW_ASKS = 6;
 /** Beyond these shapes a picture is cut, from its foot or its sides: whole, it would be a line. */
 const NARROWEST = 0.4;
 const WIDEST = 3;

@@ -58,10 +58,9 @@ import {
   useState,
 } from "react";
 import { usePart } from "../lazy.ts";
-import { ColorPopover } from "./ColorPopover.tsx";
 import { batchChipTip } from "./messages.ts";
 import { marked, usePickList } from "./PickList.tsx";
-import { datePickerPart } from "./parts.ts";
+import { colorPopoverPart, datePickerPart } from "./parts.ts";
 import {
   type ChipContext,
   chipIcon,
@@ -173,6 +172,7 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
   const DatePicker = usePart(datePickerPart, dates !== null);
   // The color popover (round 14) in the same place; `words` as for the dates.
   const [colors, setColors] = useState<{ words?: string } | null>(null);
+  const ColorPopover = usePart(colorPopoverPart, colors !== null);
   // Round 15: folded, the search is a button until it is opened across the toolbar.
   const folded = p.folded === true;
   const [opened, setOpened] = useState(false);
@@ -701,7 +701,7 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
             input.current?.focus();
           }}
         />
-      ) : colors ? (
+      ) : colors && ColorPopover ? (
         <ColorPopover
           current={colorOf(p.chips)}
           recent={p.recentColors}

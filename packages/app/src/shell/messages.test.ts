@@ -23,8 +23,6 @@ import {
   collectionDot,
   daysLeft,
   deletedForever,
-  deleteForeverTitle,
-  emptyTrashText,
   failureMessage,
   notAllDeleted,
   openFileWords,
@@ -45,6 +43,7 @@ import {
   licenseText,
   TRASH_KEPT_LINE,
 } from "./settingsWords.ts";
+import { deleteForeverTitle, emptyTrashText } from "./trashWords.ts";
 
 describe("itemsShown", () => {
   it("counts what a collection's page shows, and what a search found of it", () => {

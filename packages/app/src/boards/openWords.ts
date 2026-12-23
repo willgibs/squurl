@@ -1,4 +1,4 @@
-// What an open board says. The toasts and the Boards page have words.ts.
+// What the Boards page and an open board say. The toasts have words.ts.
 import { BOARD_TEXT_MAX, BOARD_WORDS_MAX } from "@squurl/api/limits";
 import type { Board } from "@squurl/api/types";
 import { daysLeft, plural } from "../shell/messages.ts";
@@ -60,3 +60,31 @@ export const pictureSize = (width: number, height: number): string =>
 
 export const boardWait = (board: Board, now: number): string =>
   daysLeft(board.trashedAt, now) ?? "In the Trash";
+
+export const NO_BOARDS_TITLE = "No boards yet";
+
+export const NO_BOARDS_TEXT =
+  "Arrange items together on a board. Start with an empty one, or select items and choose Add to Board.";
+
+/** What a cover's accessible name says after the board's own. */
+export const thingsOn = (board: Pick<Board, "nodeCount">): string =>
+  board.nodeCount === 0 ? "empty" : plural(board.nodeCount, "thing");
+
+const DAY = 86_400_000;
+
+/**
+ * When a board was changed last, as short as a cover has room for: "now", "5 min ago", "3 hr ago",
+ * "yesterday", "Dec 18", and with its year once that is another one.
+ */
+export function editedWhen(at: string, now: Date): string {
+  const then = new Date(at);
+  const ms = now.getTime() - then.getTime();
+  const min = Math.floor(ms / 60_000);
+  if (min < 1) return "now";
+  if (min < 60) return `${min} min ago`;
+  const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  if (then.getTime() >= midnight) return `${Math.floor(min / 60)} hr ago`;
+  if (then.getTime() >= midnight - DAY) return "yesterday";
+  const year = then.getFullYear() === now.getFullYear() ? {} : { year: "numeric" as const };
+  return then.toLocaleDateString("en-US", { month: "short", day: "numeric", ...year });
+}

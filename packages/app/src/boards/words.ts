@@ -1,13 +1,9 @@
-// What Boards says in toasts and on its pages, kept apart so the wording is tested without a DOM.
+// What Boards says in toasts, kept apart so the wording is tested without a DOM.
 import type { Board } from "@squurl/api/types";
 import { displayName } from "../collections/names.ts";
 import { BOARD_THINGS_MOST, plural } from "../shell/messages.ts";
 
 type Named = Pick<Board, "name">;
-
-export const NO_BOARDS_TITLE = "No boards yet";
-export const NO_BOARDS_TEXT =
-  "Arrange items together on a board. Start with an empty one, or select items and choose Add to Board.";
 
 export const createdBoard = (count: number): string =>
   count === 0 ? "Created a board" : `Added ${plural(count, "item")} to a new board`;
@@ -28,26 +24,3 @@ export const TOO_MANY = `A board holds at most ${BOARD_THINGS_MOST.toLocaleStrin
 
 /** Someone else changed a text while it was typed in here. */
 export const TEXT_PARTED = "Someone changed this text too, so yours is below it";
-
-/** What a cover's accessible name says after the board's own. */
-export const thingsOn = (board: Pick<Board, "nodeCount">): string =>
-  board.nodeCount === 0 ? "empty" : plural(board.nodeCount, "thing");
-
-const DAY = 86_400_000;
-
-/**
- * When a board was changed last, as short as a cover has room for: "now", "5 min ago", "3 hr ago",
- * "yesterday", "Dec 18", and with its year once that is another one.
- */
-export function editedWhen(at: string, now: Date): string {
-  const then = new Date(at);
-  const ms = now.getTime() - then.getTime();
-  const min = Math.floor(ms / 60_000);
-  if (min < 1) return "now";
-  if (min < 60) return `${min} min ago`;
-  const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-  if (then.getTime() >= midnight) return `${Math.floor(min / 60)} hr ago`;
-  if (then.getTime() >= midnight - DAY) return "yesterday";
-  const year = then.getFullYear() === now.getFullYear() ? {} : { year: "numeric" as const };
-  return then.toLocaleDateString("en-US", { month: "short", day: "numeric", ...year });
-}

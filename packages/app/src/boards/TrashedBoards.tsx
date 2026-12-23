@@ -13,7 +13,7 @@ import {
 import { type ReactElement, useCallback, useRef, useState } from "react";
 import { displayName, fullName } from "../collections/names.ts";
 import { onlyFirstReturn } from "../shell/keys.ts";
-import { CANNOT_UNDO } from "../shell/messages.ts";
+import { CANNOT_UNDO } from "../shell/trashWords.ts";
 import { BoardCover } from "./BoardCover.tsx";
 import { boardWait } from "./openWords.ts";
 import type { Boards } from "./useBoards.ts";

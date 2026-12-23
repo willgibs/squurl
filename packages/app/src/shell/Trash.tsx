@@ -11,7 +11,7 @@ import {
   DELETE_FOREVER_TEXT,
   deleteForeverTitle,
   emptyTrashText,
-} from "./messages.ts";
+} from "./trashWords.ts";
 
 /** What the person is asked: to delete some items forever, or to empty the Trash. */
 export type TrashAsk =

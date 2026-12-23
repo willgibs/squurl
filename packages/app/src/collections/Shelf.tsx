@@ -33,7 +33,7 @@ import {
   shelfPage,
 } from "./shelfLayout.ts";
 import type { Shelves } from "./shelves.ts";
-import { stillMotion } from "./useShelfGlide.ts";
+import { stillMotion } from "./stillMotion.ts";
 
 /** Pictures this far past the shelf's edges have elements, so a scroll finds them drawn. */
 const NEAR = 300;

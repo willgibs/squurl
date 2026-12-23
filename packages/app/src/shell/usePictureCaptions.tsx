@@ -8,8 +8,8 @@ import { Icon } from "@squurl/ui";
 import { Type } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { GridNote } from "../grid/MasonryGrid.tsx";
-import { pictureCaption } from "./matchCaption.ts";
-import { PictureCaption } from "./PictureCaption.tsx";
+import { usePart } from "../lazy.ts";
+import { captionPart } from "./parts.ts";
 
 const EMPTY: ReadonlyMap<ItemID, string> = new Map();
 const none = () => () => {};
@@ -29,6 +29,7 @@ export function usePictureCaptions(
     store ? store.subscribe : none,
     store ? store.getSnapshot : () => EMPTY,
   );
+  const Caption = usePart(captionPart, snippets.size > 0);
   const onScreen = useRef<readonly ItemID[]>([]);
   // New words ask nothing yet: the grid's new result tells its own cards once it has arrived.
   useEffect(() => {
@@ -48,21 +49,22 @@ export function usePictureCaptions(
   // One note per snippet, kept while the answers stand, so a card redraws only when its own changes.
   const notes = useMemo(() => {
     const out = new Map<ItemID, GridNote>();
+    if (!Caption) return out;
     for (const [id, snippet] of snippets) {
-      const label = pictureCaption(snippet);
+      const label = Caption.pictureCaption(snippet);
       if (!label) continue;
       out.set(id, {
         label,
         content: (
           <>
             <Icon icon={Type} size={14} />
-            <PictureCaption snippet={snippet} search={text} />
+            <Caption.PictureCaption snippet={snippet} search={text} />
           </>
         ),
       });
     }
     return out;
-  }, [snippets, text]);
+  }, [Caption, snippets, text]);
   const noteOf = useCallback(
     (id: ItemID) => (text ? (notes.get(id) ?? null) : null),
     [notes, text],
