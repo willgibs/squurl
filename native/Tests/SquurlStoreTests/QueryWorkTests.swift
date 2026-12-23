@@ -101,6 +101,19 @@ import Testing
             let left = try await $0.itemsAwaitingIngest()
             #expect(claimed.isEmpty && due == nil && left.isEmpty)
         },
+        Work("a PDF's pages and words, kept as they are read, and found") {
+            let id = Library.id(40)
+            let path = try await $0.ingestTarget(id)?.originalPath
+            try await $0.recordPDF(id, .ready(count: 2, sizes: []), of: path)
+            let words = ["a wombat", "asleep"].map { PageWords(text: $0, truncated: false) }
+            _ = try await $0.recordPageTexts(id, from: 1, words, of: path)
+            #expect(try await $0.pageTexts(id, pages: [1, 2]).count == 2)
+            #expect(try await $0.textMatches("wombat", ids: [id])[id]?.page?.page == 1)
+        },
+        Work("the next PDF to read, with none left") {
+            let next = try await $0.nextUnreadPDF()
+            #expect(next == nil)
+        },
         Work("the next picture to read, and one just added") {
             let next = try await $0.analysisCandidate(1, .reading)
             let added = try await $0.unreadRows(among: Library.ids(1...3))
