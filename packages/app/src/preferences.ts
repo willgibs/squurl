@@ -22,6 +22,7 @@ import {
   useCallback,
   useContext,
   useMemo,
+  useState,
   useSyncExternalStore,
 } from "react";
 import { LOOKED_AT_MOST, type LookedAt } from "./boards/lookedAt.ts";
@@ -161,6 +162,13 @@ const picks: Check<Picks> = (v) =>
         .slice(-PICKS_MOST)
     : undefined;
 
+/** Ids of things opened last that a library keeps: the palette shows six, without the one open. */
+export const RECENT_OPENED_MAX = 8;
+const recentOpened: Check<readonly string[]> = (v) =>
+  Array.isArray(v)
+    ? v.filter((x): x is string => id(x) !== undefined).slice(0, RECENT_OPENED_MAX)
+    : undefined;
+
 const lookedAt: Check<readonly LookedAt[]> = (v) =>
   Array.isArray(v)
     ? v
@@ -223,6 +231,11 @@ export const PREFERENCES = {
    * at most three. Per library, beside the recent searches: read and write it through `perLibrary`.
    */
   recentColors: entry<RGB24[]>("search.recentColors", recentColors, []),
+  /**
+   * What was opened last in a library, for the palette (palette/recent.ts): ids, newest first. Per
+   * library, beside the recent searches: `perLibrary`.
+   */
+  recentOpened: entry<readonly string[]>("palette.recent", recentOpened, []),
   /**
    * Settings → General's Appearance: the whole app's (`HostServices.setAppearance`). A value a
    * newer build wrote shows "System" and is kept until the person chooses again.
@@ -341,4 +354,16 @@ export function usePreference<T>(preference: Preference<T>): [T, (value: T) => v
     [store, preference],
   );
   return [value, set];
+}
+
+/**
+ * A library's recents: kept on this Mac, or (the samples opened at run time) held in memory only,
+ * for that library, and never stored.
+ */
+export function useRecents<T>(pref: Preference<T>, keep: boolean): [T, (value: T) => void] {
+  const [stored, store] = usePreference(pref);
+  const [held, setHeld] = useState<{ key: string; value: T } | null>(null);
+  const hold = useCallback((value: T) => setHeld({ key: pref.key, value }), [pref.key]);
+  if (keep) return [stored, store];
+  return [held?.key === pref.key ? held.value : pref.fallback, hold];
 }

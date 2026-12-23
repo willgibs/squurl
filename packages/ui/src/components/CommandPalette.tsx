@@ -20,6 +20,8 @@ export interface PaletteOption {
   title: string;
   /** The quiet second line (saves, collections, tags). */
   subtitle?: string;
+  /** What kind of thing it is, at the end of its row until the row is chosen. */
+  detail?: string;
   /** The 36 px thumbnail or icon tile at the start of the row. */
   leading?: ReactNode;
   /** Key caps at the end of the row (commands), e.g. ["⌘", "1"]. */
@@ -38,6 +40,8 @@ export interface PaletteGroup {
   id: string;
   label: string;
   options: readonly PaletteOption[];
+  /** Empties a list the app keeps, from a quiet button at the end of the label's line. */
+  clear?: { label: string; onClear(): void };
 }
 
 export interface CommandPaletteProps {
@@ -364,6 +368,20 @@ export function CommandPalette({
               <div key={g.id} role="group" aria-labelledby={`${uid}-g-${g.id}`}>
                 <div id={`${uid}-g-${g.id}`} className="sq-palette-group" role="presentation">
                   {g.label}
+                  {g.clear ? (
+                    <button
+                      type="button"
+                      className="sq-unbutton sq-palette-clear"
+                      aria-label={g.clear.label}
+                      tabIndex={-1}
+                      // The field keeps the focus.
+                      onPointerDown={(e) => e.preventDefault()}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={(e) => e.detail <= 1 && g.clear?.onClear()}
+                    >
+                      Clear
+                    </button>
+                  ) : null}
                 </div>
                 {g.options.map((o) => {
                   const on = o === active;
@@ -411,6 +429,8 @@ export function CommandPalette({
                             ))}
                           </span>
                         </span>
+                      ) : o.detail ? (
+                        <span className="sq-palette-end">{o.detail}</span>
                       ) : on && o.hint ? (
                         <span className="sq-palette-end" aria-hidden="true">
                           {o.hint}

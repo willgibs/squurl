@@ -2,7 +2,7 @@
 // whether it is open). It finds saves (a few rows of a windowed
 // `items.query` with the text filter), collections and tags (already in memory) and the
 // registered commands. Nothing is asked of the core until the person types.
-import type { Collection, Item, ItemID, RGB24, Tag } from "@squurl/api/types";
+import type { Board, BoardID, Collection, Item, ItemID, RGB24, Tag } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
 import {
   type LibrarySnapshot,
@@ -21,6 +21,7 @@ import {
   type PaletteOption,
   PaletteThumb,
   PaletteTile,
+  PictureMark,
 } from "@squurl/ui";
 import { Tag as TagIcon } from "lucide-react";
 import {
@@ -34,11 +35,15 @@ import {
   useSyncExternalStore,
 } from "react";
 import { flushSync } from "react-dom";
+import { BoardMark } from "../boards/BoardMark.tsx";
 import { CollectionPicture } from "../collections/CollectionPicture.tsx";
+import { displayName } from "../collections/names.ts";
 import type { MediaUse } from "../host.ts";
 import { itemName } from "../shell/labels.ts";
 import { unreadColorText } from "../shell/messages.ts";
 import { type PaletteConditionsProps, usePaletteConditions } from "./conditions.tsx";
+import { hereFirst, type Place } from "./here.ts";
+import type { Recent } from "./recent.ts";
 import { type PaletteCommand, paletteCommands } from "./registry.ts";
 import { type ShellCommandActions, useShellCommands } from "./shellCommands.ts";
 
@@ -46,6 +51,8 @@ import { type ShellCommandActions, useShellCommands } from "./shellCommands.ts";
 const SAVES = 5;
 const NAMED = 4;
 const COMMANDS = 6;
+/** Rows of what was opened last, before anything is typed. */
+const RECENT_SHOWN = 6;
 /** Untrusted names are cut here; the row's ellipsis does the rest. */
 const NAME_MAX = 200;
 
@@ -57,6 +64,12 @@ export interface PaletteProps extends PaletteConditionsProps {
   openItem(id: ItemID): void;
   openCollection(collection: Collection): void;
   openTag(tag: Tag): void;
+  /** What was opened last, without what is on screen; and the boards it may name. */
+  recent: Recent;
+  boards: readonly Board[];
+  openBoard(id: BoardID): void;
+  /** What is on screen: its commands come first. */
+  place: Place;
   open: boolean;
   onOpenChange(open: boolean): void;
   /** The shell's own commands, registered while the palette is mounted. */
@@ -104,6 +117,10 @@ export function Palette({
   openItem,
   openCollection,
   openTag,
+  recent,
+  boards,
+  openBoard,
+  place,
   open,
   onOpenChange,
   actions: shellActions,
@@ -138,6 +155,29 @@ export function Palette({
   }, [open, search, coreWords]);
   const onValueChange = cond.setWords;
 
+  // The records of the items opened last, read anew at each opening: one may be hidden by now.
+  // Until they are here a row has no name, and Return waits.
+  const recentIds = recent.ids;
+  const [records, setRecords] = useState<ReadonlyMap<string, Item> | null>(null);
+  if (!open && records) setRecords(null);
+  useEffect(() => {
+    if (!open) return;
+    const ids = recentIds.filter((id) => id.startsWith("itm_")) as ItemID[];
+    let wanted = true;
+    const got = (items: readonly Item[]) => {
+      if (wanted) setRecords(new Map(items.map((i) => [i.id, i])));
+    };
+    if (ids.length === 0) got([]);
+    else
+      client.call("items.get", { ids }).then(
+        (answer) => got(answer.items),
+        () => got([]),
+      );
+    return () => {
+      wanted = false;
+    };
+  }, [client, open, recentIds]);
+
   // What the list shows answers `saves.text`: names and commands are matched against the same
   // text as the saves, so the whole list changes at once when the core answers.
   const text = saves.text;
@@ -149,6 +189,52 @@ export function Palette({
     const run = new Map<string, () => void>();
     const out: PaletteGroup[] = cond.rows(run);
     const names = new Map((collections ?? []).map((c) => [c.id, clean(c.name)]));
+    if (!text && !cond.hasChips) {
+      const row = (id: string, title: string, detail: string, leading: ReactElement) => ({
+        id: `recent:${id}`,
+        title,
+        detail,
+        compact: true,
+        leading,
+      });
+      const options = recentIds.flatMap((id): PaletteOption[] => {
+        const c = collections?.find((x) => x.id === id);
+        if (c) {
+          run.set(`recent:${id}`, () => openCollection(c));
+          return [row(id, clean(c.name), "Collection", <CollectionPicture id={c.id} />)];
+        }
+        const b = boards.find((x) => x.id === id);
+        if (b) {
+          run.set(`recent:${id}`, () => openBoard(b.id));
+          return [row(id, displayName(b), "Board", <BoardMark board={b} />)];
+        }
+        if (!id.startsWith("itm_")) return [];
+        if (!records) return [row(id, "", "", <PictureMark />)];
+        const item = records.get(id);
+        if (!item || item.trashedAt !== undefined || item.hiddenAt !== undefined) return [];
+        run.set(`recent:${id}`, () => {
+          recent.leap();
+          openItem(item.id);
+        });
+        const kind = KIND[item.kind];
+        const src = item.kind === "note" ? undefined : mediaOf(item, "mark");
+        return [
+          row(
+            id,
+            clean(itemName(item)) || kind,
+            `${kind[0]?.toUpperCase()}${kind.slice(1)}`,
+            <PictureMark src={src} color={hex(item.color)} words={!src} />,
+          ),
+        ];
+      });
+      if (options.length > 0)
+        out.push({
+          id: "recent",
+          label: "Recent",
+          options: options.slice(0, RECENT_SHOWN),
+          clear: { label: "Clear Recent", onClear: recent.forget },
+        });
+    }
     if (text && saves.items && saves.items.length > 0) {
       out.push({
         id: "saves",
@@ -222,7 +308,7 @@ export function Palette({
     const all = paletteCommands.list();
     const cmds: PaletteCommand[] = text
       ? matchByName(all, text, (c) => [c.label, ...(c.keywords ?? [])], COMMANDS)
-      : all;
+      : hereFirst(all, place);
     const clear = cond.clearRow(run);
     if (cmds.length > 0 || clear) {
       out.push({
@@ -267,6 +353,12 @@ export function Palette({
     openItem,
     openCollection,
     openTag,
+    recent,
+    recentIds,
+    records,
+    boards,
+    openBoard,
+    place,
   ]);
 
   const onChoose = useCallback(
@@ -293,7 +385,7 @@ export function Palette({
       onValueChange={onValueChange}
       groups={groups}
       match={text}
-      pending={paletteText(coreWords) !== text || cond.pending}
+      pending={paletteText(coreWords) !== text || cond.pending || (!text && !records)}
       onChoose={onChoose}
       onClose={onClose}
       {...(onFocusLost ? { onFocusLost } : {})}

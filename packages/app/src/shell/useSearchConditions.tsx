@@ -19,7 +19,7 @@ import {
 } from "@squurl/data";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { fullName } from "../collections/names.ts";
-import { PREFERENCES, type Preference, perLibrary, usePreference } from "../preferences.ts";
+import { PREFERENCES, perLibrary, useRecents } from "../preferences.ts";
 import { useDebounced } from "./hooks.ts";
 import { tagName } from "./labels.ts";
 import type { SearchConditions } from "./SearchCapsule.tsx";
@@ -97,18 +97,6 @@ export interface SearchState extends ViewSearch {
   remove(chip: Condition): void;
   /** What the toolbar's search field is given. */
   props: SearchConditions;
-}
-
-/**
- * A library's recents: kept on this Mac, or (the samples opened at run time) held in memory only,
- * for that library, and never stored.
- */
-function useRecents<T>(pref: Preference<T>, keep: boolean): [T, (value: T) => void] {
-  const [stored, store] = usePreference(pref);
-  const [held, setHeld] = useState<{ key: string; value: T } | null>(null);
-  const hold = useCallback((value: T) => setHeld({ key: pref.key, value }), [pref.key]);
-  if (keep) return [stored, store];
-  return [held?.key === pref.key ? held.value : pref.fallback, hold];
 }
 
 export function useSearchConditions(o: {
@@ -211,7 +199,15 @@ export function useSearchConditions(o: {
     (s: Search) => store(stored.filter((x) => !sameSearch(x, s))),
     [stored, store],
   );
-  const onForgetAll = useCallback(() => store([]), [store]);
+  // What was opened last (palette/recent.ts) goes with them: both say what the person was at.
+  const [, storeOpened] = useRecents(
+    useMemo(() => perLibrary(PREFERENCES.recentOpened, o.libraryId ?? "none"), [o.libraryId]),
+    o.keepRecents !== false,
+  );
+  const onForgetAll = useCallback(() => {
+    store([]);
+    storeOpened([]);
+  }, [store, storeOpened]);
   const props = useMemo<SearchConditions>(
     () => ({
       chips,
