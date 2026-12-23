@@ -2,7 +2,7 @@
 // which save shows and the verbs that change it; StageLayer.tsx draws it, stageKeys.ts has its
 // keys, and a `Way` says what comes next. The focused view steps through the grid behind it, which
 // is the way unless `open` is given another.
-import type { Item, ItemID } from "@squurl/api/types";
+import type { Item, ItemID, ItemsPagesResult } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
 import type { LibraryStore } from "@squurl/data";
 import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -15,7 +15,7 @@ import type { MediaOf } from "./media.ts";
 import { focusStagePart, inspectorPart } from "./parts.ts";
 import type { FileCheck } from "./useMissingFiles.ts";
 import type { CardSize } from "./views.ts";
-import type { Margin, Size } from "./zoom.ts";
+import { MAX_ZOOM, type Margin, type Size } from "./zoom.ts";
 
 type Grid = RefObject<GridHandle<ItemID, Item> | null>;
 
@@ -45,6 +45,8 @@ export interface Way {
    * close. Absent, their cards in the grid. Null, nowhere: the stage fades, and the grid stays put.
    */
   cards?(): MorphHost<ItemID> | null;
+  /** A PDF's pages can all be read here; absent, it shows its first. */
+  pages?: boolean;
   /** The layer's name and what a step says; the save's own label when absent. */
   label?(item: Item): string;
   /** The stage has closed, whatever closed it. */
@@ -63,6 +65,10 @@ export interface Frame {
   margin?: Margin;
 }
 
+/** What makes a save's picture a page to read (zoom.ts): only a PDF whose pages are counted. */
+export const paperOf = (item: Item, way: Way): Size["paper"] =>
+  way.pages && item.pageCount ? { most: MAX_ZOOM, pages: item.pageCount } : undefined;
+
 const NOWHERE: MorphHost<ItemID> = {
   sourceRect: () => null,
   naturalSize: () => null,
@@ -77,6 +83,7 @@ type How = "open" | "rename" | "go";
 /** The grid's order, its focus following along, so closing lands on the save shown last. */
 function throughGrid(grid: Grid): Way {
   return {
+    pages: true,
     step(id, dir) {
       const ctl = grid.current?.controller;
       const at = ctl ? ctl.rows.indexOf(id) : -1;
@@ -112,6 +119,8 @@ export interface Stage {
   cards(): MorphHost<ItemID> | null;
   /** The size of the save shown as its record states it, as of the call. */
   stated(id: ItemID): Size | null;
+  /** What the core says of a PDF's pages, their sizes from page `from` on. */
+  pagesOf(id: ItemID, from: number): Promise<ItemsPagesResult>;
   /** Opens on a save, from its card where it has one; `known` is its record, as for `show`. */
   open(id: ItemID, on?: { way?: Way; rename?: boolean; known?: Item }): void;
   /**
@@ -291,8 +300,10 @@ export function useStage(o: {
       },
       stated: (of: ItemID) => {
         const rec = drawn.current;
-        return rec?.id === of ? { w: rec.width, h: rec.height } : null;
+        if (rec?.id !== of) return null;
+        return { w: rec.width, h: rec.height, paper: paperOf(rec, stepping.current) };
       },
+      pagesOf: (of: ItemID, from: number) => client.call("items.pages", { id: of, from }),
       takeLanding: () => {
         const at = landing.current;
         landing.current = null;
@@ -304,7 +315,7 @@ export function useStage(o: {
         return back;
       },
     }),
-    [grid],
+    [grid, client],
   );
   return {
     id,

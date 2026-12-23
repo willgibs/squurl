@@ -1,0 +1,564 @@
+// The pages of a saved PDF, one under the other, scrolled by the web view itself so that the
+// trackpad's own momentum carries them. The stage (FocusStage.tsx) keeps the zoom and asks for a
+// view of the page shown; this places the pages, asks for their pictures and says where they are.
+// The host draws one page at a time, in the order asked, so the page looked at is asked for first, a
+// neighbor only once that has come, and what has gone by is dropped.
+import type { Item, ItemID, ItemsPagesResult } from "@squurl/api/types";
+import { duration, ease, prefersReducedMotion } from "@squurl/tokens";
+import {
+  type HTMLAttributes,
+  type ReactElement,
+  type Ref,
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useImperativeHandle,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import type { HostServices } from "../host.ts";
+import { pageNumber } from "./matchCaption.ts";
+import { type PagePart, type PdfDoc, partOf, pdfDoc, sizeOf, stripOf } from "./pdfPages.ts";
+import { fitArea, type Rect, type Size, type Stage, type View } from "./zoom.ts";
+
+/**
+ * A scroll at Fit comes to rest on a whole page. False lets it rest anywhere; the keys still go
+ * from page to page.
+ */
+const RESTS_ON_A_PAGE = true;
+/** The stops a flick can come to rest on: this many pages each way are laid out, no more. */
+const STOPS = 30;
+/** Movement is over once nothing has moved for this long: then the part on screen is asked for. */
+const REST_MS = 140;
+/** This close to its place a page is at rest. */
+const CLOSE = 4;
+/** A push of the wheel over a control turns the page from here, in px. */
+const PUSH = 30;
+/** Pages this far from the one shown keep their pictures. */
+const KEEP = 2;
+
+export interface PagesSource {
+  of(id: ItemID, from: number): Promise<ItemsPagesResult>;
+  url: NonNullable<HostServices["pageUrl"]>;
+}
+
+/** What the core says of a PDF: its pages, that it opens with a password, or nothing (yet). */
+export function usePdf(
+  item: Item | null,
+  source: PagesSource | undefined,
+): PdfDoc | "locked" | null {
+  const [known, setKnown] = useState<{ id: ItemID; is: PdfDoc | "locked" } | null>(null);
+  const wanted = source && item?.mime === "application/pdf" ? item : null;
+  const have = wanted !== null && known?.id === wanted.id;
+  const of = source?.of;
+  // Asked again with each new record until it is known: an event brings one when a PDF not read yet
+  // has been.
+  useEffect(() => {
+    if (!of || !wanted || have) return;
+    const { id } = wanted;
+    let gone = false;
+    void (async () => {
+      const first = await of(id, 1);
+      if (first.state === "locked") return "locked";
+      const sizes = [...first.sizes];
+      for (let next = first.next; next && !gone; ) {
+        const more = await of(id, next);
+        sizes.push(...more.sizes);
+        next = more.next;
+      }
+      return first.state === "ready" ? pdfDoc(first.count, sizes) : null;
+    })().then(
+      (is) => !gone && is && setKnown({ id, is }),
+      // A core that knows nothing of pages: the first page's picture stays, as before.
+      () => {},
+    );
+    return () => {
+      gone = true;
+    };
+  }, [of, wanted, have]);
+  return have ? (known?.is ?? null) : null;
+}
+
+/** Where the strip is: the page shown, and where that page is drawn in the window. */
+export interface PagesAt {
+  page: number;
+  view: View;
+  /** Between two pages, or moving to one. */
+  between: boolean;
+}
+
+export interface PagesHandle {
+  key(e: KeyboardEvent): boolean;
+  /** To the next page or the one before. */
+  turn(dir: 1 | -1): void;
+  /** Draws `page` at a view; null, at rest at its Fit. */
+  show(view: View | null, page: number): void;
+  /** Moves by a wheel that turned over a control on the stage. */
+  wheel(dx: number, dy: number): void;
+}
+
+export interface PdfPagesProps {
+  doc: PdfDoc;
+  item: Item;
+  name: string;
+  url: PagesSource["url"];
+  stage: Stage;
+  /** The zoom, null at Fit. */
+  zoom: number | null;
+  /** The page it opens at. */
+  start: number;
+  /** The first page's picture from the card, until its own has come. */
+  cover: string | undefined;
+  /** The picture still flies in from its card. */
+  busy(): boolean;
+  /** The pages stand where the picture stood, which can go. */
+  onUp(up: boolean): void;
+  onAt(at: PagesAt): void;
+  /** The ground's own handlers: a press beside a page closes, one on it drags. */
+  surface: HTMLAttributes<HTMLDivElement>;
+  movable: boolean;
+  dragging: boolean;
+  ref: Ref<PagesHandle>;
+}
+
+export function PdfPages(p: PdfPagesProps): ReactElement {
+  const { doc, item, stage: s, zoom, url } = p;
+  const box = useRef<HTMLDivElement>(null);
+  const layer = useRef<HTMLDivElement>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the stage is a new object each render.
+  const strip = useMemo(
+    () => stripOf(doc, s, zoom),
+    [doc, zoom, s.w, s.h, s.inspector, s.left, s.margin?.side, s.margin?.foot],
+  );
+  const [page, setPage] = useState(p.start);
+  /** The pages in the window, first and last. */
+  const [seen, setSeen] = useState<readonly [number, number]>([p.start, p.start]);
+  const [loaded, setLoaded] = useState<ReadonlySet<number>>(new Set());
+  const now = useRef({ strip, page, zoom });
+  now.current.strip = strip;
+  now.current.zoom = zoom;
+
+  // -------------------------------------------------------------- where it is
+
+  const [resting, setResting] = useState(true);
+  const rest = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const onRest = useRef(() => {});
+  const gliding = useRef<Animation | null>(null);
+  const look = useCallback(() => {
+    const el = box.current;
+    if (!el) return;
+    const { strip, zoom } = now.current;
+    const [top, height] = [el.scrollTop, el.clientHeight];
+    const at = strip.at(top + height / 2);
+    now.current.page = at;
+    setPage(at);
+    const a = strip.at(top);
+    const b = strip.at(top + height);
+    const first = strip.rect(a).y + strip.rect(a).h > top ? a : Math.min(a + 1, at);
+    const last = strip.rect(b).y < top + height ? b : Math.max(b - 1, at);
+    setSeen((was) => (was[0] === first && was[1] === last ? was : [first, last]));
+    const r = strip.rect(at);
+    p.onAt({
+      page: at,
+      view: { k: strip.scale(at), x: r.x - el.scrollLeft, y: r.y - top },
+      between:
+        gliding.current !== null || (zoom === null && Math.abs(top - strip.rest(at)) > CLOSE),
+    });
+    setResting(false);
+    clearTimeout(rest.current);
+    rest.current = setTimeout(() => onRest.current(), REST_MS);
+  }, [p.onAt]);
+  useEffect(() => () => clearTimeout(rest.current), []);
+
+  /** Where `n` is drawn in the window, on its way or not. */
+  const drawn = (n: number): Rect => {
+    const r = now.current.strip.rect(n);
+    const l = layer.current?.getBoundingClientRect();
+    return { ...r, x: r.x + (l?.x ?? 0), y: r.y + (l?.y ?? 0) };
+  };
+  /** Brings `n` from where it was drawn to where it stands. Only the drawing travels: the strip is
+   * there already, so a next key or a scroll starts from the right place. */
+  const glide = useCallback(
+    (n: number, from: Rect) => {
+      const el = box.current;
+      gliding.current?.cancel();
+      gliding.current = null;
+      if (!el || !layer.current || prefersReducedMotion()) return;
+      const r = now.current.strip.rect(n);
+      const by = from.w / r.w;
+      const x = from.x + el.scrollLeft - r.x;
+      const y = from.y + el.scrollTop - r.y;
+      if (Math.abs(x) < 1 && Math.abs(y) < 1 && Math.abs(by - 1) < 1e-3) return;
+      layer.current.style.transformOrigin = `${r.x}px ${r.y}px`;
+      const anim = layer.current.animate(
+        [{ transform: `translate(${x}px, ${y}px) scale(${by})` }, { transform: "none" }],
+        { duration: duration.barIn, easing: ease.travel },
+      );
+      gliding.current = anim;
+      anim.finished.then(
+        () => {
+          if (gliding.current !== anim) return;
+          gliding.current = null;
+          look();
+        },
+        () => {},
+      );
+      look();
+    },
+    [look],
+  );
+
+  /** What the next layout is to show; without it the page shown stays where it was. */
+  const aim = useRef<{ page: number; view: View | null } | null>({ page: p.start, view: null });
+  const last = useRef(strip);
+  const settle = useCallback(() => {
+    const el = box.current;
+    if (!el) return;
+    const { strip, zoom } = now.current;
+    const to = aim.current ?? { page: now.current.page, view: null };
+    const r = strip.rect(to.page);
+    const was = last.current;
+    last.current = strip;
+    let [left, top] = [r.x - fitArea(s).x, strip.rest(to.page)];
+    if (to.view) [left, top] = [r.x - to.view.x, r.y - to.view.y];
+    else if (!aim.current && zoom !== null) {
+      // The window changed: what was in the middle stays there.
+      const o = was.rect(to.page);
+      const middle = el.clientHeight / 2;
+      top = r.y + ((el.scrollTop + middle - o.y) / o.h) * r.h - middle;
+      left = el.scrollLeft;
+    }
+    aim.current = null;
+    // The stops about the new place are not laid out yet, and a scroll is held to those that are.
+    el.style.scrollSnapType = "none";
+    el.scrollLeft = left;
+    el.scrollTop = top;
+    now.current.page = to.page;
+    look();
+  }, [look, s]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new strip is what moves the pages.
+  useLayoutEffect(settle, [strip]);
+  useLayoutEffect(() => {
+    if (resting) box.current?.style.removeProperty("scroll-snap-type");
+  }, [resting]);
+
+  const go = (to: number, quick: boolean) => {
+    const from = now.current.page;
+    const n = Math.min(doc.count, Math.max(1, to));
+    if (n === from) return;
+    // From where it is drawn now, and never from further than the neighbor's place.
+    const at = drawn(n);
+    const stride = Math.abs(now.current.strip.rect(n).y - now.current.strip.rect(from).y);
+    gliding.current?.cancel();
+    gliding.current = null;
+    aim.current = { page: n, view: null };
+    settle();
+    if (quick || Math.abs(n - from) > 1) return;
+    const end = now.current.strip.rect(n).y - (box.current?.scrollTop ?? 0);
+    glide(n, { ...at, y: end + Math.max(-stride, Math.min(stride, at.y - end)) });
+  };
+
+  useImperativeHandle(p.ref, () => ({
+    turn: (dir) => go(now.current.page + dir, false),
+    show(view, n) {
+      const from = drawn(n);
+      aim.current = { page: n, view };
+      const same = view ? view.k === now.current.zoom : now.current.zoom === null;
+      // The zoom's own layout, once it is drawn, takes it from here.
+      if (same) settle();
+      else if (!view) landing.current = { page: n, from };
+    },
+    wheel(dx, dy) {
+      if (now.current.zoom !== null) return box.current?.scrollBy(dx, dy);
+      // At Fit one push turns one page, its momentum included.
+      const w = wheeled.current;
+      clearTimeout(w.over);
+      w.over = setTimeout(() => {
+        wheeled.current = { by: 0, turned: false };
+      }, REST_MS);
+      w.by += dy;
+      if (w.turned || Math.abs(w.by) < PUSH) return;
+      w.turned = true;
+      go(now.current.page + Math.sign(w.by), false);
+    },
+    key(e) {
+      const el = box.current;
+      if (!el || doc.count === 1) return false;
+      if (e.key === "Home") go(1, true);
+      else if (e.key === "End") go(doc.count, true);
+      else if (now.current.zoom === null) {
+        const dir = { ArrowDown: 1, PageDown: 1, ArrowUp: -1, PageUp: -1 }[e.key];
+        if (!dir) return false;
+        go(now.current.page + dir, e.repeat);
+      } else {
+        const view = fitArea(s).h;
+        const by = {
+          ArrowDown: [0, 80],
+          ArrowUp: [0, -80],
+          ArrowRight: [80, 0],
+          ArrowLeft: [-80, 0],
+          PageDown: [0, view],
+          PageUp: [0, -view],
+        }[e.key];
+        if (!by) return false;
+        el.scrollBy(by[0] as number, by[1] as number);
+      }
+      return true;
+    },
+  }));
+  const wheeled = useRef<{ by: number; turned: boolean; over?: ReturnType<typeof setTimeout> }>({
+    by: 0,
+    turned: false,
+  });
+  // Back at Fit the page glides to its rest: a pinch can end anywhere, between two pages too.
+  const landing = useRef<{ page: number; from: Rect } | null>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: after the layout of a new zoom only.
+  useLayoutEffect(() => {
+    const l = landing.current;
+    landing.current = null;
+    if (l && zoom === null) glide(l.page, l.from);
+  }, [strip]);
+
+  // -------------------------------------------------------- the first moment
+
+  // The picture flies in from the card; the pages take its place once it has landed, and one opened
+  // further in once it can be drawn. A person who turns a page does not wait for either.
+  const [up, setUp] = useState(false);
+  const ready = p.start === 1 || loaded.has(p.start) || page !== p.start || zoom !== null;
+  const { busy, onUp } = p;
+  useEffect(() => {
+    if (up || !ready) return;
+    let frame = 0;
+    const wait = () => {
+      if (busy() && now.current.page === p.start && now.current.zoom === null)
+        frame = requestAnimationFrame(wait);
+      else setUp(true);
+    };
+    wait();
+    return () => cancelAnimationFrame(frame);
+  }, [up, ready, busy, p.start]);
+  useLayoutEffect(() => {
+    if (!up) return;
+    onUp(true);
+    return () => onUp(false);
+  }, [up, onUp]);
+
+  // Closed on another page than the first, that page fades over the picture that flies home.
+  useLayoutEffect(() => {
+    const el = box.current;
+    const root = el?.closest<HTMLElement>(".sq-morph");
+    return () => {
+      const shown = el?.querySelector<HTMLElement>(".sq-pdf-page[data-shown]");
+      if (!shown || !root || root.dataset.open || now.current.page === 1) return;
+      const r = shown.getBoundingClientRect();
+      const ghost = shown.cloneNode(true) as HTMLElement;
+      ghost.removeAttribute("role");
+      ghost.setAttribute("aria-hidden", "true");
+      Object.assign(ghost.style, { left: `${r.x}px`, top: `${r.y}px` });
+      root.append(ghost);
+      ghost
+        .animate([{ opacity: 1 }, { opacity: 0 }], {
+          duration: duration.crossfade,
+          easing: ease.standard,
+          fill: "both",
+        })
+        .finished.finally(() => ghost.remove());
+    };
+  }, []);
+
+  // ------------------------------------------------------------ the pictures
+
+  const dpr = window.devicePixelRatio || 1;
+  const [a, b] = seen;
+  // The page shown, what else is in the window, then the neighbor on each side.
+  const wanted = [page];
+  for (let n = a; n <= b; n++) if (n !== page) wanted.push(n);
+  for (const n of [b + 1, a - 1]) if (n >= 1 && n <= doc.count) wanted.push(n);
+  const until = wanted.findIndex((n) => !loaded.has(n));
+  const asked = new Set(until < 0 ? wanted : wanted.slice(0, until + 1));
+  const kept = [...new Set([...wanted, ...loaded])]
+    .filter((n) => wanted.includes(n) || Math.abs(n - page) <= KEEP)
+    .sort((x, y) => x - y);
+  const onLoaded = useCallback((n: number, on: boolean) => {
+    setLoaded((was) => {
+      if (was.has(n) === on) return was;
+      const next = new Set(was);
+      if (on) next.add(n);
+      else next.delete(n);
+      return next;
+    });
+  }, []);
+
+  // Both wait until nothing moves: a window being resized asks for new pictures once, and looked at
+  // closely the part on screen is drawn again. The last part stays until then, stretched with its
+  // page.
+  const [fit, setFit] = useState(strip);
+  const [parts, setParts] = useState<ReadonlyMap<number, Part>>(new Map());
+  const widthOf = (n: number) => Math.min(8192, Math.max(1, Math.round(fit.rect(n).w * dpr)));
+  onRest.current = () => {
+    setResting(true);
+    if (zoom === null) setFit(strip);
+    const el = box.current;
+    const next = new Map<number, Part>();
+    for (let n = a; el && zoom !== null && n <= b; n++) {
+      const [r, size] = [strip.rect(n), sizeOf(doc, n)];
+      const at = { ...r, x: r.x - el.scrollLeft, y: r.y - el.scrollTop };
+      const part = partOf(size, strip.scale(n), at, s, dpr, widthOf(n));
+      const src = part && url(item, n, part);
+      if (src) next.set(n, { src, ...within(part, size) });
+    }
+    setParts(next);
+  };
+
+  // The stops stay as they are while a flick runs: only one near their end brings the next ones.
+  const stops = useRef(page);
+  if (resting || Math.abs(stops.current - page) > STOPS - 10) stops.current = page;
+  const stopping = RESTS_ON_A_PAGE && zoom === null && doc.count > 1;
+  const stopsAt: number[] = [];
+  if (stopping)
+    for (let n = Math.max(1, stops.current - STOPS); n <= stops.current + STOPS; n++)
+      if (n <= doc.count) stopsAt.push(n);
+
+  return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: the ground, as the stage's own is.
+    <div
+      ref={box}
+      className="sq-focus-stage sq-pdf"
+      data-up={up || undefined}
+      data-late={p.start > 1 || undefined}
+      data-stops={stopping || undefined}
+      data-movable={p.movable || undefined}
+      data-dragging={p.dragging || undefined}
+      tabIndex={-1}
+      onScroll={look}
+      {...p.surface}
+    >
+      <div style={{ width: strip.width, height: strip.height }} />
+      {stopsAt.map((n) => (
+        <i key={n} className="sq-pdf-stop" style={{ top: strip.rest(n) }} />
+      ))}
+      <div ref={layer} className="sq-pdf-layer">
+        {kept.map((n) => {
+          const r = strip.rect(n);
+          return (
+            <PdfPage
+              key={n}
+              page={n}
+              at={r}
+              label={n === page ? `${pageWords(n, doc.count)}, ${p.name}` : null}
+              cover={n === 1 ? p.cover : undefined}
+              src={asked.has(n) || loaded.has(n) ? url(item, n, { width: widthOf(n) }) : undefined}
+              part={zoom === null ? undefined : parts.get(n)}
+              onLoaded={onLoaded}
+            />
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/** A part's place in its page, in hundredths, so that it is stretched with the page. */
+const within = (part: PagePart, size: Size) => {
+  const across = (size.w * part.scale) / 100_000;
+  const down = (size.h * part.scale) / 100_000;
+  return {
+    left: part.x / across,
+    top: part.y / down,
+    width: part.w / across,
+    height: part.h / down,
+  };
+};
+
+interface Part {
+  src: string;
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+/** One page: its picture, and over it the part looked at closely. */
+function PdfPage(p: {
+  page: number;
+  at: Rect;
+  /** What a screen reader says; null for a page that is not the one shown. */
+  label: string | null;
+  cover: string | undefined;
+  src: string | undefined;
+  part: Part | undefined;
+  onLoaded(page: number, on: boolean): void;
+}): ReactElement {
+  const { page, onLoaded } = p;
+  const whole = useRef<HTMLDivElement>(null);
+  const close = useRef<HTMLDivElement>(null);
+  const place = useEffectEvent((img: HTMLImageElement) => {
+    const { part } = p;
+    if (!part) return;
+    for (const side of ["left", "top", "width", "height"] as const)
+      img.style[side] = `${part[side]}%`;
+  });
+  // A page that does not draw counts as come: its neighbors are not to wait for it.
+  useArrival(whole, p.src, () => onLoaded(page, true));
+  useArrival(close, p.part?.src, undefined, place);
+  useEffect(() => () => onLoaded(page, false), [page, onLoaded]);
+  return (
+    <div
+      className="sq-pdf-page"
+      data-shown={p.label ? "" : undefined}
+      data-page={page}
+      style={{ left: p.at.x, top: p.at.y, width: p.at.w, height: p.at.h }}
+      {...(p.label ? { role: "img", "aria-label": p.label } : { "aria-hidden": true })}
+    >
+      {p.cover ? <img className="sq-pdf-picture" src={p.cover} alt="" draggable={false} /> : null}
+      <div ref={whole} />
+      <div ref={close} />
+    </div>
+  );
+}
+
+/**
+ * Puts the picture at `src` into `into` once it is ready to be drawn, in place of the one before it,
+ * so nothing flashes. One no longer wanted is dropped, and the host stops drawing it.
+ */
+function useArrival(
+  into: { readonly current: HTMLElement | null },
+  src: string | undefined,
+  done?: () => void,
+  place?: (img: HTMLImageElement) => void,
+): void {
+  const said = useEffectEvent(() => done?.());
+  const placed = useEffectEvent((img: HTMLImageElement) => place?.(img));
+  useEffect(() => {
+    if (!src) {
+      into.current?.replaceChildren();
+      return;
+    }
+    const img = new Image();
+    let here = false;
+    let gone = false;
+    img.className = "sq-pdf-picture";
+    img.alt = "";
+    img.draggable = false;
+    img.src = src;
+    placed(img);
+    img.decode().then(
+      () => {
+        if (gone) return;
+        here = true;
+        into.current?.replaceChildren(img);
+        said();
+      },
+      () => !gone && said(),
+    );
+    return () => {
+      gone = true;
+      if (!here) img.removeAttribute("src");
+    };
+  }, [src, into]);
+}
+
+export const pageWords = (page: number, count: number): string =>
+  `Page ${pageNumber(page)} of ${pageNumber(count)}`;

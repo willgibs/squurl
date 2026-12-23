@@ -197,5 +197,11 @@ export {
   type SearchClock,
   today,
 } from "./days.ts";
-export { MATCHES_MAX_IDS, PictureTextMatches, pictureTextOnly } from "./matches.ts";
+export {
+  type FoundWords,
+  foundWords,
+  MATCHES_MAX_IDS,
+  PictureTextMatches,
+  pictureTextOnly,
+} from "./matches.ts";
 export { keptAsFile, type Later, MEDIA_MAX_IDS, MissingFiles } from "./missingFiles.ts";

@@ -150,6 +150,25 @@
   pointer-events: none;
 }
 
+/* The edges of two more pages under a PDF's card. They hang below it, over the gap between cards. */
+.sq-grid-pages,
+.sq-grid-pages::after {
+  position: absolute;
+  z-index: -1;
+  height: 12px;
+  border-radius: 0 0 var(--sq-card-radius) var(--sq-card-radius);
+  pointer-events: none;
+}
+.sq-grid-pages {
+  inset: auto 7px -4px;
+  background: color-mix(in srgb, var(--sq-ground) 80%, var(--sq-text-primary));
+}
+.sq-grid-pages::after {
+  content: "";
+  inset: auto 7px -4px;
+  background: color-mix(in srgb, var(--sq-ground) 88%, var(--sq-text-primary));
+}
+
 /* A save whose file is missing (lane MF1, board R14-3): its thumbnail faded and gray over the
  * window, not over the placeholder color, and the missing glyph in a round glass mark at rest. */
 /* A missing file shown by its words (lane CD1) keeps the fill of every card without a picture. */
@@ -274,7 +293,10 @@
 /* The words read in a picture, quoted: PictureCaption.tsx cuts them to the card. The found ones
  * are the ones in full ink and weight. */
 @layer components {
-  .sq-card-source > .sq-card-quote {
+  .sq-card-quote-page {
+    flex: none;
+  }
+  .sq-card-source > :is(.sq-card-quote, .sq-card-quote-page) {
     min-width: 0;
     color: var(--sq-text-on-glass-muted);
   }

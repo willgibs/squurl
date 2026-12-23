@@ -1,10 +1,24 @@
 import type { ItemID, ItemMatch } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
 import { describe, expect, it } from "vitest";
-import { MATCHES_MAX_IDS, PictureTextMatches, pictureTextOnly } from "./matches.ts";
+import { foundWords, MATCHES_MAX_IDS, PictureTextMatches, pictureTextOnly } from "./matches.ts";
 
 const m = (fields: string[], imageTextSnippet?: string) =>
   ({ id: "itm_1", fields, ...(imageTextSnippet ? { imageTextSnippet } : {}) }) as ItemMatch;
+
+describe("foundWords", () => {
+  const page = { page: 9, snippet: "named for the kelp" };
+  it("names the page of a PDF found by its pages, its picture's text included", () => {
+    expect(foundWords({ fields: ["pageText"], page })).toEqual(page);
+    expect(foundWords({ fields: ["imageText", "pageText"], imageTextSnippet: "k", page })).toEqual(
+      page,
+    );
+    expect(foundWords({ fields: ["imageText"], imageTextSnippet: "k" })).toEqual({ snippet: "k" });
+  });
+  it("is nothing where another text explains the match", () => {
+    expect(foundWords({ fields: ["title", "pageText"], page })).toBeNull();
+  });
+});
 
 describe("pictureTextOnly", () => {
   it("gives the snippet when the picture's text is the only field", () => {
@@ -73,7 +87,7 @@ describe("PictureTextMatches", () => {
     expect(s.getSnapshot().size).toBe(0);
     calls[1]?.resolve(["imageText"]);
     await tick();
-    expect([...s.getSnapshot()]).toEqual([["itm_0", "ferry in itm_0"]]);
+    expect([...s.getSnapshot()]).toEqual([["itm_0", { snippet: "ferry in itm_0" }]]);
     s.setText("");
     expect(s.getSnapshot().size).toBe(0);
   });

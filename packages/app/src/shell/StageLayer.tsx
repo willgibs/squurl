@@ -12,6 +12,7 @@ import {
 } from "react";
 import { FocusMorphLayer, type GridHandle } from "../grid/index.ts";
 import type { MorphOptions } from "../grid/morph.ts";
+import type { HostServices } from "../host.ts";
 import { usePart } from "../lazy.ts";
 import { openAddress } from "./address.ts";
 import type { InspectorSwitch } from "./FocusCorner.tsx";
@@ -24,7 +25,7 @@ import { FILE_MISSING_PANEL } from "./messages.ts";
 import { focusStagePart } from "./parts.ts";
 import { playerOf } from "./player.ts";
 import type { FileCheck } from "./useMissingFiles.ts";
-import type { Stage } from "./useStage.ts";
+import { paperOf, type Stage } from "./useStage.ts";
 import type { CardSize } from "./views.ts";
 import { openingRect, type Size } from "./zoom.ts";
 
@@ -32,6 +33,10 @@ export interface StageLayerProps {
   stage: Stage;
   grid: RefObject<GridHandle<ItemID, Item> | null>;
   mediaOf: MediaOf;
+  /** The host's pictures of a PDF's pages. */
+  pageUrl: HostServices["pageUrl"];
+  /** The page of a PDF a search found it by. */
+  foundOn(id: ItemID): number | undefined;
   size: CardSize;
   files: FileCheck;
   /** The room at the right that the picture leaves for what stands beside it. */
@@ -87,7 +92,9 @@ export function StageLayer(p: StageLayerProps): ReactElement {
     if (id) morph.current?.image?.toggleAttribute("data-missing", missing);
   }, [id, missing, morph]);
   // A saved page can be as white as the ground it stands on: its picture keeps the card's edge.
-  const webpage = item !== undefined && item !== null && isPage(item);
+  const { way } = stage;
+  const paper = item ? paperOf(item, way) : undefined;
+  const webpage = !!item && (isPage(item) || !!paper);
   useLayoutEffect(() => {
     if (id) morph.current?.image?.toggleAttribute("data-webpage", webpage);
   }, [id, webpage, morph]);
@@ -166,7 +173,8 @@ export function StageLayer(p: StageLayerProps): ReactElement {
     (of: ItemID): Size => {
       const rows = grid.current?.controller.rows;
       const row = rows?.rows[rows.indexOf(of)];
-      return row ? { w: row[1], h: row[2] } : (stated(of) ?? { w: 0, h: 0 });
+      const own = stated(of);
+      return row ? { w: row[1], h: row[2], paper: own?.paper } : (own ?? { w: 0, h: 0 });
     },
     [grid, stated],
   );
@@ -193,7 +201,6 @@ export function StageLayer(p: StageLayerProps): ReactElement {
     }),
     [statedSize, framed, openingRoom, takeReturn, grid],
   );
-  const { way } = stage;
   const frame = way.frame?.();
 
   return (
@@ -210,7 +217,9 @@ export function StageLayer(p: StageLayerProps): ReactElement {
         <FocusStage
           ref={stage.controls}
           itemKey={id}
-          natural={statedSize(id)}
+          natural={{ ...statedSize(id), paper }}
+          pages={way.pages && p.pageUrl ? { of: stage.pagesOf, url: p.pageUrl } : undefined}
+          foundOn={p.foundOn}
           overviewSrc={item ? mediaOf(item, "card") : undefined}
           place={way.place?.(id)}
           frame={frame}

@@ -3,6 +3,10 @@
 import type { BoardBackground, BoardID, Item, ItemID, NodeID, RGB24 } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
 import type { SettingsPage } from "@squurl/ui";
+import type { PageAsk } from "./shell/pdfPages.ts";
+
+export type { PageAsk };
+
 import type { CardSize } from "./shell/views.ts";
 /** What an image is for: a mark the size of an icon (a collection's), a card in the grid, a picture
  * on a board seen from near (about 1,500 px at most: a board may show a hundred of them), the
@@ -78,6 +82,11 @@ export interface HostServices {
    * card picture is soft at Large may serve a larger file for it, and every other host ignores it.
    */
   mediaUrl(item: Item, use: MediaUse, size?: CardSize): string | undefined;
+  /**
+   * URL of a page of a saved PDF, from 1: the whole page at a width, or a part of it. Absent, or
+   * undefined for one, the focused view shows the first page's picture alone.
+   */
+  pageUrl?(item: Item, page: number, ask: PageAsk): string | undefined;
   /** Opens Quick Look on items (Space in the grid). Absent: Space opens the focused view. */
   quickLook?(ids: readonly ItemID[], index: number): void;
   /** Closes Quick Look if it is open. */

@@ -534,6 +534,12 @@ export function Shell({
     },
     [go, moreLike],
   );
+  // The page a search found a PDF by: the grid's cards know, and the stage asks as it opens.
+  const foundBy = useRef<(id: ItemID) => number | undefined>(() => undefined);
+  const foundOn = useCallback((id: ItemID) => foundBy.current(id), []);
+  const onFoundOn = useCallback((is: typeof foundOn) => {
+    foundBy.current = is;
+  }, []);
   const { open, show } = stage;
   const { records } = selection;
   const { showOnce: showInspectorOnce } = inspector;
@@ -1038,6 +1044,7 @@ export function Shell({
       <LibraryPage
         firstDays={firstDays}
         client={client}
+        onFoundOn={onFoundOn}
         snap={snap}
         view={at}
         rows={rows}
@@ -1283,6 +1290,8 @@ export function Shell({
           grid={grid}
           mediaOf={mediaOf}
           size={size}
+          pageUrl={host.pageUrl}
+          foundOn={foundOn}
           files={files}
           room={pictureRoom(inspector.shown)}
           openingRoom={inspector.room}

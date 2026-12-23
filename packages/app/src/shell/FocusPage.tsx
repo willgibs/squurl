@@ -109,6 +109,8 @@ export function FilePage(p: {
   page: Extract<FocusPage, { kind: "file" }>;
   alone: boolean;
   file: PageFile;
+  /** Why there is nothing to see, where that is known. */
+  why?: string | undefined;
 }): ReactElement {
   const { open, app: appOf, reveal } = p.file;
   // The app's name arrives after `defaultApp` answers: "Open in Default App" until then.
@@ -133,6 +135,7 @@ export function FilePage(p: {
         </p>
       ) : null}
       <h2 className="sq-focus-page-title">{name}</h2>
+      {p.why ? <p className="sq-focus-page-facts">{p.why}</p> : null}
       {p.alone && facts ? <p className="sq-focus-page-facts">{facts}</p> : null}
       {(words && open) || reveal ? (
         <div className="sq-focus-page-verbs">

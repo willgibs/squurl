@@ -141,18 +141,18 @@ export function stripOf(doc: PdfDoc, s: Stage, zoom: number | null): Strip {
   };
 }
 
-/** What is asked of the host for a page: all of it, or the part on screen when looked at closely. */
-export type PageAsk =
-  | { readonly width: number }
-  | {
-      /** Thousandths of a screen pixel to the point. */
-      readonly scale: number;
-      /** Pixels of the whole page at that scale, from its top left. */
-      readonly x: number;
-      readonly y: number;
-      readonly w: number;
-      readonly h: number;
-    };
+/** The part of a page on screen, looked at closely. */
+export interface PagePart {
+  /** Thousandths of a screen pixel to the point. */
+  readonly scale: number;
+  /** Pixels of the whole page at that scale, from its top left. */
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
+}
+/** What is asked of the host for a page: all of it, that many pixels wide, or a part. */
+export type PageAsk = { readonly width: number } | PagePart;
 
 /** Whole steps, so that a small move asks for the same part again. */
 const STEP = 64;
@@ -169,7 +169,7 @@ export function partOf(
   win: Size,
   dpr: number,
   width: number,
-): Extract<PageAsk, { scale: number }> | null {
+): PagePart | null {
   const scale = Math.round(k * dpr * 1000);
   const [W, H] = [Math.ceil((size.w * scale) / 1000), Math.ceil((size.h * scale) / 1000)];
   if (W <= width) return null;

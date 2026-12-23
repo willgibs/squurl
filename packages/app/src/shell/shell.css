@@ -1386,6 +1386,82 @@ button.sq-first-days-way:hover {
 .sq-focus-stage[data-dragging] {
   cursor: grabbing;
 }
+/* The pages of a PDF (PdfPages.tsx), scrolled by the web view. */
+.sq-pdf {
+  overflow: auto;
+  overflow-anchor: none;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  outline: none;
+  visibility: hidden;
+}
+.sq-pdf::-webkit-scrollbar {
+  display: none;
+}
+.sq-pdf[data-up] {
+  visibility: visible;
+}
+.sq-pdf[data-up][data-late] {
+  animation: sq-fade-in var(--sq-dur-crossfade) var(--sq-ease-standard);
+}
+.sq-shell .sq-morph-image[data-away] {
+  visibility: hidden;
+}
+/* At Fit a scroll comes to rest on a whole page (RESTS_ON_A_PAGE). */
+.sq-pdf[data-stops] {
+  scroll-snap-type: y mandatory;
+}
+.sq-pdf-stop {
+  position: absolute;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  scroll-snap-align: start;
+}
+.sq-pdf-layer {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+.sq-pdf-page {
+  position: absolute;
+  overflow: hidden;
+  border-radius: var(--sq-radius-card);
+  background: var(--sq-card-placeholder-fallback);
+}
+.sq-pdf-page > div {
+  position: absolute;
+  inset: 0;
+}
+.sq-pdf-picture {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  image-rendering: optimizeQuality;
+}
+/* A white page keeps its edge on the light ground. */
+.sq-pdf-page::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 0.5px var(--sq-line-outline);
+}
+.sq-focus-pages {
+  position: absolute;
+  top: 18px;
+  display: flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: var(--sq-radius-capsule);
+  font: var(--sq-type-caption);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--sq-text-on-glass);
+}
 .sq-focus-controls {
   position: absolute;
   top: 0;

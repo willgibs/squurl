@@ -1,7 +1,7 @@
 // The focused view's stage (round 10, boards R10-1 and R10-4): zoom and moving around a picture,
 // the corner overview, next and previous, and controls that recede. The picture is the morph's own
 // image; the stage only moves it with a transform (FocusMorph.setView), never with layout.
-import type { Item } from "@squurl/api/types";
+import type { Item, ItemID } from "@squurl/api/types";
 import {
   Button,
   Glass,
@@ -35,16 +35,28 @@ import { FocusPlayer, type PlayerHandle } from "./FocusPlayer.tsx";
 import type { FocusPage } from "./focusPage.ts";
 import { glideFrom, type Places, placesOn } from "./glide.ts";
 import { BESIDE_FROM } from "./inspectorPlace.ts";
+import { cleanName, itemLabel, itemName } from "./labels.ts";
+import {
+  type PagesAt,
+  type PagesHandle,
+  type PagesSource,
+  PdfPages,
+  pageWords,
+  usePdf,
+} from "./PdfPages.tsx";
+import { sizeOf } from "./pdfPages.ts";
 import type { Player } from "./player.ts";
 import type { Frame } from "./useStage.ts";
 import { movesWindow } from "./windowPress.ts";
 import {
   clampView,
+  clampZoom,
   fitArea,
   fitScale,
   footMargin,
   MARGIN,
   MARGIN_SIDE,
+  maxZoom,
   openingRect,
   openingView,
   type Point,
@@ -71,6 +83,9 @@ import {
 
 /** The controls recede this long after the pointer stops. */
 export const IDLE_MS = 2000;
+/** Which page it is is said once pages have stopped going by. */
+const TOLD_MS = 300;
+const PDF_LOCKED = "This PDF opens with a password";
 /** An edge arrow shows while the pointer is this close to the stage's left or right edge. */
 const EDGE = 120;
 /** An arrow key moves a zoomed picture this far. */
@@ -95,7 +110,7 @@ export interface StagePicture {
 
 export interface FocusStageProps {
   /** Changes with the item shown: the view returns to where the item opens. */
-  itemKey: string;
+  itemKey: ItemID;
   natural: Size;
   /** A small picture of the whole item for the overview (the card's image). */
   overviewSrc?: string | undefined;
@@ -121,6 +136,10 @@ export interface FocusStageProps {
   /** The save's file is missing (lane MF1): one panel over the stage says so, and there is no
    * zoom (no full size to zoom into): the zoom capsule is not drawn. */
   missing?: { title: string; onTrash(): void } | undefined;
+  /** Where the pages of a PDF come from; absent, it shows its first page's picture. */
+  pages?: PagesSource | undefined;
+  /** The page a search found it by, asked as it opens. */
+  foundOn?(id: ItemID): number | undefined;
   /** The save has no picture (lane KC2): a note's words, a link's address or a file's name stand
    * in its place, and there is no zoom, as for a missing file. */
   page?: StagePage | undefined;
@@ -135,6 +154,47 @@ export interface StagePage {
   onOpenLink(url: string): void;
   /** A note's words, edited on its page (lane IN1); absent, the page only shows them. */
   note?: PageNote | undefined;
+}
+
+/** Beside the counter: which page this is; and for VoiceOver, the way to the others. */
+function PageSign(p: {
+  page: number;
+  count: number;
+  turn: ((dir: 1 | -1) => void) | undefined;
+  hold: { onPointerEnter(): void; onPointerLeave(): void };
+}): ReactElement {
+  const sign = useRef<HTMLElement>(null);
+  // After the counter, whose width is its words'.
+  useLayoutEffect(() => {
+    const el = sign.current;
+    const counter = el?.parentElement?.querySelector<HTMLElement>(".sq-focus-counter");
+    if (el && counter) el.style.left = `${counter.offsetLeft + counter.offsetWidth + 8}px`;
+  });
+  const way = (label: string, dir: 1 | -1, on: boolean) => (
+    <button
+      type="button"
+      className="sq-visually-hidden"
+      tabIndex={-1}
+      aria-disabled={!on || undefined}
+      onClick={() => on && p.turn?.(dir)}
+    >
+      {label}
+    </button>
+  );
+  return (
+    <Glass
+      ref={sign}
+      className="sq-focus-pages"
+      material="chip"
+      role="group"
+      aria-label="Pages"
+      {...p.hold}
+    >
+      {way("Previous Page", -1, p.page > 1)}
+      <span>{pageWords(p.page, p.count)}</span>
+      {way("Next Page", 1, p.page < p.count)}
+    </Glass>
+  );
 }
 
 /** Where the picture is drawn for a view (null: where it opens), on whole pixels so a picture
@@ -152,7 +212,16 @@ const inside = (p: Point, r: Rect) =>
 const count = (n: number) => n.toLocaleString("en-US");
 
 export function FocusStage(props: FocusStageProps): ReactElement {
-  const { natural: n, inspector, frame } = props;
+  const { inspector, frame } = props;
+  // A PDF's pages, once the core has counted them; until then it is the picture it was.
+  const item = props.item?.id === props.itemKey ? props.item : null;
+  const known = usePdf(item, props.missing ? undefined : props.pages);
+  const doc = known === "locked" || props.page ? null : known;
+  const pages = useRef<PagesHandle>(null);
+  const [where, setWhere] = useState<(PagesAt & { key: string }) | null>(null);
+  const seen = doc && where?.key === props.itemKey ? where : null;
+  const page = seen?.page ?? 1;
+  const n = doc ? sizeOf(doc, page) : props.natural;
   const [win, setWin] = useState(windowSize);
   const s: Stage = {
     w: win.w,
@@ -164,18 +233,27 @@ export function FocusStage(props: FocusStageProps): ReactElement {
   // Null: where the item opens. Kept as given; clamped to the window as it is when read.
   const [held, setHeld] = useState<View | null>(null);
   const opening = openingView(n, s);
-  const v = held ? clampView(held, n, s) : opening;
+  const v = seen?.view ?? (held ? clampView(held, n, s) : opening);
 
-  const latest = useRef({ v, n, s, held, props });
-  latest.current = { v, n, s, held, props };
+  const latest = useRef({ v, n, s, held, props, doc, page });
+  latest.current = { v, n, s, held, props, doc, page };
 
   // ------------------------------------------------------------------ the picture
 
   // While it moves the picture is its own layer; at rest it is drawn again at its scale, sharp.
   const moving = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const show = useCallback((next: View | null) => {
+  const show = useCallback((next: View | null, of?: number) => {
     const L = latest.current;
     if (next && (L.props.missing || L.props.page)) return;
+    if (L.doc) {
+      // The pages move themselves, and say where they came to.
+      const to = next && !near(next.k, openingView(L.n, L.s).k) ? next : null;
+      pages.current?.show(to, of ?? L.page);
+      L.v = next ?? L.v;
+      L.held = to;
+      setHeld(to);
+      return;
+    }
     const at = next ?? openingView(L.n, L.s);
     L.v = at;
     L.held = next;
@@ -208,7 +286,7 @@ export function FocusStage(props: FocusStageProps): ReactElement {
     placedFor.current = { key: props.itemKey, sides, size, sw: s.w };
     const from = before.current;
     before.current = null;
-    if (was.key !== props.itemKey) return;
+    if (was.key !== props.itemKey || isUp.current) return;
     if (was.sides === sides && was.size === size) return;
     // Its room alone changed: it glides, and what stands with it. A window being resized does not.
     props.picture()?.setView(placed(held, n, s), from !== null);
@@ -224,8 +302,9 @@ export function FocusStage(props: FocusStageProps): ReactElement {
 
   // Sharp pixels from 200% (the file's pixels drawn as squares), and a hairline at the file's
   // edge for an item smaller than the stage.
-  const pixels = v.k >= 2 - 1e-6;
-  const small = fitScale(n, s) >= 1;
+  // A page has no pixels of its own to show.
+  const pixels = !n.paper && v.k >= 2 - 1e-6;
+  const small = !n.paper && fitScale(n, s) >= 1;
   useLayoutEffect(() => {
     const img = props.picture()?.image;
     if (!img) return;
@@ -245,6 +324,35 @@ export function FocusStage(props: FocusStageProps): ReactElement {
     return () => window.removeEventListener("resize", onResize);
   }, []);
 
+  // ------------------------------------------------------------ a PDF's pages
+
+  /** The pages stand in the picture's place. The picture stays the first page's, for the flights: it
+   * goes from where that page is drawn, or from where it rests under the page shown. */
+  const isUp = useRef(false);
+  const onUp = useCallback((up: boolean) => {
+    isUp.current = up;
+    latest.current.props.picture()?.image?.toggleAttribute("data-away", up);
+  }, []);
+  const itemId = props.itemKey;
+  const onAt = useCallback((at: PagesAt) => setWhere({ ...at, key: itemId }), [itemId]);
+  useLayoutEffect(() => {
+    if (!isUp.current || !doc) return;
+    const first = sizeOf(doc, 1);
+    props.picture()?.setView(page === 1 && held ? viewRect(v, first) : openingRect(first, s));
+  });
+  const pageCount = doc?.count ?? n.paper?.pages ?? 0;
+  const { announce } = props;
+  const told = useRef({ key: itemId, page: 1 });
+  useEffect(() => {
+    if (told.current.key !== itemId) told.current = { key: itemId, page: 1 };
+    if (!doc || told.current.page === page) return;
+    const t = setTimeout(() => {
+      told.current.page = page;
+      announce(pageWords(page, doc.count));
+    }, TOLD_MS);
+    return () => clearTimeout(t);
+  }, [doc, itemId, page, announce]);
+
   // --------------------------------------------------------------- zoom actions
 
   const pointer = useRef<Point | null>(null);
@@ -254,10 +362,16 @@ export function FocusStage(props: FocusStageProps): ReactElement {
     const p = pointer.current;
     return p && inside(p, r) ? p : { x: r.x + r.w / 2, y: r.y + r.h / 2 };
   };
-  const zoomTo = (k: number, p: Point = focal()): void => {
+  /** `from` zoomed to `k` about `p`. The strip of pages runs on past a page's edges, so its view is
+   * not held to them. */
+  const zoomed = (from: View, k: number, p: Point): View => {
     const L = latest.current;
-    show(zoomAbout(L.v, k, p, L.n, L.s));
+    if (!L.doc) return zoomAbout(from, k, p, L.n, L.s);
+    const k2 = clampZoom(k, L.n, L.s);
+    const f = k2 / from.k;
+    return { k: k2, x: p.x - (p.x - from.x) * f, y: p.y - (p.y - from.y) * f };
   };
+  const zoomTo = (k: number, p: Point = focal()): void => show(zoomed(latest.current.v, k, p));
   const toFit = (): void => {
     const L = latest.current;
     const f = fitView(L.n, L.s);
@@ -348,7 +462,7 @@ export function FocusStage(props: FocusStageProps): ReactElement {
   useEffect(() => {
     const root = surface.current?.closest<HTMLElement>(".sq-morph");
     if (!root) return;
-    let gesture: { v: View; p: Point } | null = null;
+    let gesture: { v: View; p: Point; page: number } | null = null;
     const onWheel = (e: WheelEvent) => {
       const t = e.target as Element | null;
       const zoom = e.ctrlKey || e.metaKey;
@@ -363,16 +477,20 @@ export function FocusStage(props: FocusStageProps): ReactElement {
         if (zoom) e.preventDefault();
         return;
       }
-      e.preventDefault();
       wake();
       const L = latest.current;
+      // The pages scroll by themselves, with the trackpad's own momentum.
+      if (L.doc && !zoom && t?.closest?.(".sq-pdf")) return;
+      e.preventDefault();
       const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? L.s.h : 1;
       if (zoom) {
         // WebKit's pinch comes as gesture events; Chromium's, and Cmd-scroll, as a wheel.
         if (gesture) return;
         const d = Math.max(-50, Math.min(50, e.deltaY * unit));
         pointer.current = { x: e.clientX, y: e.clientY };
-        show(zoomAbout(L.v, L.v.k * Math.exp(-d / 100), pointer.current, L.n, L.s));
+        show(zoomed(L.v, L.v.k * Math.exp(-d / 100), pointer.current));
+      } else if (L.doc) {
+        pages.current?.wheel(e.deltaX * unit, e.deltaY * unit);
       } else if (movable(L.v, L.n, L.s)) {
         show(moveBy(L.v, -e.deltaX * unit, -e.deltaY * unit, L.n, L.s));
       }
@@ -385,13 +503,12 @@ export function FocusStage(props: FocusStageProps): ReactElement {
         typeof e.clientX === "number" && typeof e.clientY === "number"
           ? { x: e.clientX, y: e.clientY }
           : focal();
-      gesture = { v: latest.current.v, p };
+      gesture = { v: latest.current.v, p, page: latest.current.page };
     };
     const onGestureChange = (e: Gesture) => {
       e.preventDefault();
-      const L = latest.current;
       if (!gesture || typeof e.scale !== "number") return;
-      show(zoomAbout(gesture.v, gesture.v.k * e.scale, gesture.p, L.n, L.s));
+      show(zoomed(gesture.v, gesture.v.k * e.scale, gesture.p), gesture.page);
     };
     const onGestureEnd = (e: Event) => {
       e.preventDefault();
@@ -411,15 +528,20 @@ export function FocusStage(props: FocusStageProps): ReactElement {
 
   // ------------------------------------------------------------ drag and click
 
-  const drag = useRef<{ id: number; from: Point; v: View; moved: boolean; on: boolean } | null>(
-    null,
-  );
+  const drag = useRef<{
+    id: number;
+    from: Point;
+    v: View;
+    page: number;
+    moved: boolean;
+    on: boolean;
+  } | null>(null);
   const onPointerDown = (e: ReactPointerEvent) => {
     if (e.button !== 0) return;
     const L = latest.current;
     const p = { x: e.clientX, y: e.clientY };
     const on = inside(p, viewRect(L.v, L.n)) && movable(L.v, L.n, L.s);
-    drag.current = { id: e.pointerId, from: p, v: L.v, moved: false, on };
+    drag.current = { id: e.pointerId, from: p, v: L.v, page: L.page, moved: false, on };
     if (on) {
       try {
         e.currentTarget.setPointerCapture(e.pointerId);
@@ -438,7 +560,8 @@ export function FocusStage(props: FocusStageProps): ReactElement {
     if (!d.on) return;
     setDragging(true);
     const L = latest.current;
-    show(moveBy(d.v, dx, dy, L.n, L.s));
+    if (L.doc) show({ k: d.v.k, x: d.v.x + dx, y: d.v.y + dy }, d.page);
+    else show(moveBy(d.v, dx, dy, L.n, L.s));
   };
   const endDrag = (e: ReactPointerEvent) => {
     if (drag.current?.id !== e.pointerId) return;
@@ -536,6 +659,7 @@ export function FocusStage(props: FocusStageProps): ReactElement {
           el.scrollTop += by;
           return true;
         }
+        if (pages.current?.key(e)) return true;
         if (!movable(L.v, L.n, L.s)) return false;
         // One view's height: the stage below the controls, less the margin at its foot.
         const page = fitArea(L.s).h;
@@ -561,8 +685,8 @@ export function FocusStage(props: FocusStageProps): ReactElement {
   const fit = fitScale(n, s);
   const stage = stageRect(s);
   const capsule = useRef<HTMLDivElement>(null);
-  const over = overflows(v, n, s);
-  const at = placed(held, n, s);
+  const over = (!doc || held !== null) && overflows(v, n, s);
+  const at = seen ? viewRect(v, n) : placed(held, n, s);
   const { place } = props;
   const first = !place || place.index <= 0;
   const last = !place || (place.index >= place.count - 1 && !place.more);
@@ -658,6 +782,9 @@ export function FocusStage(props: FocusStageProps): ReactElement {
     to?.focus({ preventScroll: true });
   });
 
+  // At twice the overview's own width.
+  const overviewSrc =
+    page > 1 && item ? props.pages?.url(item, page, { width: 192 }) : props.overviewSrc;
   const o = overviewSize(n);
   const f = overviewFrame(v, n, s);
   const frameDrag = useRef<{ id: number; from: Point; v: View } | null>(null);
@@ -691,6 +818,14 @@ export function FocusStage(props: FocusStageProps): ReactElement {
   };
 
   const foot = footMargin(s);
+  const ground = {
+    onPointerDown,
+    onPointerMove,
+    onPointerUp: endDrag,
+    onPointerCancel: endDrag,
+    onClick,
+    onDoubleClick,
+  };
   return (
     <>
       {props.player ? (
@@ -726,14 +861,29 @@ export function FocusStage(props: FocusStageProps): ReactElement {
         className="sq-focus-stage"
         data-movable={movable(v, n, s) || undefined}
         data-dragging={dragging || undefined}
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={endDrag}
-        onPointerCancel={endDrag}
-        onClick={onClick}
-        onDoubleClick={onDoubleClick}
+        {...ground}
         aria-hidden="true"
       />
+      {doc && item && props.pages ? (
+        <PdfPages
+          key={props.itemKey}
+          ref={pages}
+          doc={doc}
+          item={item}
+          name={cleanName(itemName(item)) || itemLabel(item)}
+          url={props.pages.url}
+          stage={s}
+          zoom={held?.k ?? null}
+          start={Math.min(doc.count, props.foundOn?.(props.itemKey) ?? 1)}
+          cover={props.overviewSrc}
+          busy={() => props.picture()?.busy ?? false}
+          onUp={onUp}
+          onAt={onAt}
+          surface={ground}
+          movable={held !== null && movable(v, n, s)}
+          dragging={dragging}
+        />
+      ) : null}
       {props.page ? (
         // A click beside the page closes, as the ground does.
         // biome-ignore lint/a11y/useKeyWithClickEvents: Escape and Space close from the keyboard.
@@ -757,7 +907,12 @@ export function FocusStage(props: FocusStageProps): ReactElement {
           ) : props.page.page.kind === "link" ? (
             <LinkPage page={props.page.page} alone={!inspector} onOpen={props.page.onOpenLink} />
           ) : (
-            <FilePage page={props.page.page} alone={!inspector} file={props.page.file} />
+            <FilePage
+              page={props.page.page}
+              alone={!inspector}
+              file={props.page.file}
+              why={known === "locked" ? PDF_LOCKED : undefined}
+            />
           )}
         </div>
       ) : null}
@@ -803,6 +958,14 @@ export function FocusStage(props: FocusStageProps): ReactElement {
             </Tooltip>
           </Glass>
         ) : null}
+        {pageCount > 1 ? (
+          <PageSign
+            page={page}
+            count={pageCount}
+            turn={doc ? (dir) => pages.current?.turn(dir) : undefined}
+            hold={hold}
+          />
+        ) : null}
         {zooms ? (
           <Glass
             ref={capsule as Ref<HTMLElement>}
@@ -836,7 +999,7 @@ export function FocusStage(props: FocusStageProps): ReactElement {
               <IconButton
                 label="Zoom In"
                 tone="on-glass"
-                aria-disabled={v.k >= 8 - 1e-6 || undefined}
+                aria-disabled={v.k >= maxZoom(n, s) - 1e-6 || undefined}
                 onClick={said(() => step(1))}
               >
                 <Icon icon={Plus} />
@@ -844,7 +1007,7 @@ export function FocusStage(props: FocusStageProps): ReactElement {
             </Tooltip>
           </Glass>
         ) : null}
-        {inspector === 0 && zooms && !held && !over && props.item ? (
+        {inspector === 0 && zooms && !held && !over && !seen?.between && props.item ? (
           <FocusCaption item={props.item} at={at} stageWidth={stage.w} margin={MARGIN_SIDE} />
         ) : null}
         {first ? null : (
@@ -885,10 +1048,10 @@ export function FocusStage(props: FocusStageProps): ReactElement {
               onPointerUp={onOverviewUp}
               onPointerCancel={onOverviewUp}
             >
-              {props.overviewSrc ? (
+              {overviewSrc ? (
                 <img
                   className="sq-focus-overview-image"
-                  src={props.overviewSrc}
+                  src={overviewSrc}
                   alt=""
                   draggable={false}
                 />
