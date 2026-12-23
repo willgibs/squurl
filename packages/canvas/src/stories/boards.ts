@@ -47,6 +47,14 @@ const color = (x: number, y: number, w: number, h: number, c: string): Extra => 
   color: { color: c },
 });
 
+const frame = (x: number, y: number, w: number, h: number, title: string): Extra => ({
+  x,
+  y,
+  w,
+  h,
+  frame: { title },
+});
+
 const INKS = ["#1b3c6e", "#407396", "#91a5a2", "#d7d3c0", "#c8562f"];
 
 /** Pictures at different scales, words in the space they leave, an arrow and a frame. */
@@ -312,5 +320,22 @@ export function titled(): SampleBoard {
     ["gray", text(640, 416, 150, 23, "a second line", { size: "s", muted: true })],
     ["own", text(860, 360, 150, 50, "Ochre", { ...title, color: "#ffffff" })],
     ["bare", text(20, 610, 380, 33, "Quiet, warm, nothing on the floor")],
+  ]);
+}
+
+/** Frames laid over pictures and a color, so that their titles lie there. */
+export function titledFrames(): SampleBoard {
+  return board("Frames on pictures", [
+    ["light", pic("cma-132618", 0, 0, 380)],
+    ["dark", pic("met-436305", 400, 0, 380)],
+    ["busy", pic("aic-1990", 800, 0, 300)],
+    ["snow", pic("met-37193", 200, 340, 380)],
+    ["blue", color(620, 340, 200, 200, "#2f5fd0")],
+    ["on-light", frame(20, 60, 200, 120, "Living room")],
+    ["on-dark", frame(420, 60, 200, 120, "Supper")],
+    ["on-busy", frame(830, 180, 220, 120, "Wallpaper for the hall")],
+    ["over-edge", frame(130, 420, 240, 120, "A cabin in the hills")],
+    ["on-blue", frame(640, 400, 160, 100, "Ink")],
+    ["bare", frame(860, 640, 200, 60, "Nothing here yet")],
   ]);
 }

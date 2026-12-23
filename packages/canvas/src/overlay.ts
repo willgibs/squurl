@@ -17,8 +17,10 @@ import {
   union,
   type Viewport,
 } from "./geometry.ts";
+import { type Ink, type Inking, PLAIN } from "./ink.ts";
 import type { BoardDoc, BoardNode, Box, NodeID, Point } from "./model.ts";
 import { div, type Guides, svg } from "./stage.ts";
+import { clearInk, inkColor, SIZES, writeInk } from "./text.ts";
 
 /** An arrow's own handles: its ends and the middle of its line. */
 export type ArrowHandle = "from" | "to" | "bend";
@@ -294,6 +296,22 @@ function path(el: SVGPathElement, d: string): void {
   if ((el.getAttribute("d") ?? "") !== d) el.setAttribute("d", d);
 }
 
+/** What says the ink for words over the board (`NodeLayer`). */
+export interface InkOver {
+  readonly inkTurn: number;
+  inkOver(box: Box, font: number, now?: Ink | null): Inking;
+}
+interface Title {
+  /** Where it stands; its shade is in this one, under the words. */
+  el: HTMLDivElement;
+  words: HTMLDivElement;
+  ink: Inking;
+  /** What its ink was chosen from. */
+  from: readonly unknown[];
+}
+/** How wide a letter of a title runs, at the least, as a share of its font size. */
+const TITLE_LETTER = 0.5;
+
 /** The width a frame's title may take on a frame narrower than that, in screen px. */
 const TITLE_LEAST = 48;
 /** The line height of a title (`.sq-board__title`), as a share of its font size. */
@@ -315,13 +333,50 @@ export function titleBox(n: BoardNode, zoom: number): Box | null {
 /** Frame titles and the marks items carry: words that keep a readable size at any zoom. */
 export class Labels {
   readonly root = div("sq-board__labels");
-  readonly #titles = new Map<NodeID, HTMLDivElement>();
+  readonly #titles = new Map<NodeID, Title>();
   readonly #marks = new Map<NodeID, HTMLElement>();
   /** The title being typed. */
   editing: NodeID | null = null;
 
+  /** The words of a frame's title. */
   titleOf(id: NodeID): HTMLDivElement | undefined {
-    return this.#titles.get(id);
+    return this.#titles.get(id)?.words;
+  }
+
+  /** Gives titles the ink that reads on what they lie on, at the zoom they are drawn at. */
+  ink({ doc, viewport: { zoom } }: Pick<OverlayScene, "doc" | "viewport">, over: InkOver): void {
+    const { font, gap } = titleType(zoom);
+    for (const [id, title] of this.#titles) {
+      const n = doc.get(id);
+      if (!n) continue;
+      const { el, words } = title;
+      const typed = this.editing === id;
+      const text = words.textContent ?? "";
+      const from = [n, zoom, text, typed, over.inkTurn];
+      if (from.every((v, i) => v === title.from[i])) continue;
+      const first = title.from.length === 0;
+      title.from = from;
+      const h = font * TITLE_LINE;
+      const w = Math.min(Math.max(TITLE_LEAST, n.w * zoom), text.length * font * TITLE_LETTER);
+      const box = { x: n.x, y: n.y - (h + gap) / zoom, w: w / zoom, h: h / zoom };
+      const was = title.ink;
+      const ink = over.inkOver(
+        box,
+        Math.min(font / zoom, SIZES.m.font),
+        typed ? (was.ink ?? was.parts[0]?.ink) : null,
+      );
+      title.ink = ink;
+      if (ink === PLAIN) {
+        if (was !== PLAIN) clearInk(el, words);
+        continue;
+      }
+      words.toggleAttribute(
+        "data-settles",
+        !first && ink.parts.length === 0 && was.parts.length === 0,
+      );
+      // Small type, quiet on the board itself, needs all of its ink on anything else.
+      writeInk(el, words, ink, { as: (i) => inkColor(i, i === null && !typed), scale: zoom });
+    }
   }
 
   draw(s: OverlayScene, marks: Iterable<[NodeID, HTMLElement]>): void {
@@ -336,26 +391,29 @@ export class Labels {
       const chosen = s.selection.has(n.id);
       if (!intersects(b, view) || (!title && !chosen && this.editing !== n.id)) continue;
       seen.add(n.id);
-      let el = this.#titles.get(n.id);
-      if (!el) {
-        el = div("sq-board__title");
+      let t = this.#titles.get(n.id);
+      if (!t) {
+        const [el, words] = [div("sq-board__title"), div("sq-board__title-words")];
         el.dataset.nodeId = n.id;
         el.dataset.title = "";
         // The frame itself says its title; only one being typed is there to be read.
-        el.setAttribute("aria-hidden", "true");
-        this.#titles.set(n.id, el);
+        words.setAttribute("aria-hidden", "true");
+        el.append(words);
+        t = { el, words, ink: PLAIN, from: [] };
+        this.#titles.set(n.id, t);
         this.root.append(el);
       }
+      const { el, words } = t;
       el.style.transform = `translate(${b.x}px, ${b.y - gap}px) translateY(-100%)`;
-      el.style.maxWidth = `${Math.max(TITLE_LEAST, b.w)}px`;
+      words.style.maxWidth = `${Math.max(TITLE_LEAST, b.w)}px`;
       const px = `${font}px`;
       if (el.style.fontSize !== px) el.style.fontSize = px;
       if (this.editing === n.id) continue;
       el.toggleAttribute("data-unnamed", !title);
       const text = title || "Untitled";
-      if (el.textContent !== text) el.textContent = text;
+      if (words.textContent !== text) words.textContent = text;
     }
-    for (const [id, el] of this.#titles) {
+    for (const [id, { el }] of this.#titles) {
       if (seen.has(id)) continue;
       el.remove();
       this.#titles.delete(id);

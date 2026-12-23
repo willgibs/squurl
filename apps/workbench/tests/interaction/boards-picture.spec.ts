@@ -99,6 +99,36 @@ test("saving closes the panel, and a save given up leaves it open", async ({ pag
   await expect(toast(page)).toContainText("Saved the picture");
 });
 
+test("with the Mac's save panel open it says that the picture is made only while it is", async ({
+  page,
+}) => {
+  await open(page, "open-heap");
+  await page.evaluate(() => {
+    const m = window.__boards;
+    if (!m) return;
+    const w = window as unknown as { made(on: boolean): void; answer(where: boolean): void };
+    m.drawing = new Promise((done) => {
+      w.made = done;
+    });
+    m.askingWhere = new Promise((done) => {
+      w.answer = done;
+    });
+  });
+  await choose(page, "Save…");
+  await expect(facts(page)).toHaveText("Making the picture…");
+  await page.evaluate(() => (window as unknown as { made(on: boolean): void }).made(true));
+  // The person is still deciding where: nothing is being made, and nothing is asked for twice.
+  await expect(facts(page)).toHaveText(/^PNG/);
+  await expect(panel(page).getByRole("button", { name: "Save…" })).toHaveAttribute(
+    "aria-disabled",
+    "true",
+  );
+  await page.evaluate(() => (window as unknown as { answer(on: boolean): void }).answer(true));
+  await expect(toast(page)).toContainText("Saved the picture");
+  // Drawn once, for the pointer that came near and for the save.
+  expect((await asked(page, "ready")).filter((a) => a.picture !== null)).toHaveLength(1);
+});
+
 test("while it is made the panel says so and asks for nothing twice; what went wrong is said", async ({
   page,
 }) => {

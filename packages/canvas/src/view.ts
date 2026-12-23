@@ -1077,7 +1077,8 @@ export class BoardView {
     this.#behind.show(this.#showing.behind ?? this.#cropping, scene.doc, scene.viewport.zoom);
     this.#drawFar(scene, now);
     const gliding = this.#layer.glides.active;
-    if (d.over || d.view || d.all || gliding || this.#hand.active) this.#drawOver(scene, now);
+    if (d.over || d.view || d.all || gliding || this.#hand.active)
+      this.#drawOver(scene, now, inHand);
     d.view = false;
     d.all = false;
     d.over = false;
@@ -1142,7 +1143,7 @@ export class BoardView {
     return el ? null : id;
   }
 
-  #drawOver(scene: NodeScene, now: number): void {
+  #drawOver(scene: NodeScene, now: number, inHand: boolean): void {
     const showing = this.#showing;
     const still = prefersReducedMotion();
     const seenByID = (id: NodeID) => {
@@ -1181,6 +1182,8 @@ export class BoardView {
     const marks: [NodeID, HTMLElement][] = [];
     for (const [id, m] of this.#layer.mounted) if (m.face?.mark) marks.push([id, m.face.mark]);
     this.#labels.draw(over, marks);
+    // What a hand moves keeps its ink until it lets go, as words do.
+    if (!inHand) this.#labels.ink(over, this.#layer);
   }
 
   #stateChanged(): void {
