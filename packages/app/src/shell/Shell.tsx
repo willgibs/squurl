@@ -76,7 +76,7 @@ import { pictureRoom } from "./inspectorPlace.ts";
 import { isTextField } from "./keys.ts";
 import { LibraryPage, narrowed, useColumns } from "./LibraryPage.tsx";
 import { tagName } from "./labels.ts";
-import { useMedia } from "./media.ts";
+import { useMedia, usePageMedia } from "./media.ts";
 import { AT_ONCE, errorText, foundWords } from "./messages.ts";
 import { useAppPlace } from "./PlaceNote.tsx";
 import { usePairingStore } from "./pairingStore.ts";
@@ -221,6 +221,7 @@ export function Shell({
   const libraryError = snap?.status === "error" ? snap.error : null;
   const closed = snap?.status === "error";
   const mediaOf = useMedia(host, store);
+  const pageMedia = usePageMedia(host, store);
   const collectionPictures = useMemo(
     () => ({ pictures: store?.pictures ?? null, mediaOf }),
     [store, mediaOf],
@@ -1290,7 +1291,7 @@ export function Shell({
           grid={grid}
           mediaOf={mediaOf}
           size={size}
-          pageUrl={host.pageUrl}
+          pageMedia={pageMedia}
           // The search is the library's: a save opened on a board was not found by it.
           foundOn={at.board === null ? foundOn : undefined}
           files={files}

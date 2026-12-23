@@ -902,6 +902,7 @@ export function FocusStage(props: FocusStageProps): ReactElement {
           item={item}
           name={cleanName(itemName(item)) || itemLabel(item)}
           url={props.pages.url}
+          version={props.pages.version}
           stage={s}
           zoom={held?.k ?? null}
           start={Math.min(doc.count, props.foundOn?.(props.itemKey) ?? 1)}

@@ -14,6 +14,8 @@ declare global {
   interface Window {
     /** Test hook: the PDF still being added has been read. */
     __pdfArrive?: () => void;
+    /** Test hook: the brand book's file is replaced by one of four sideways pages. */
+    __pdfReplace?: () => void;
     /** Test hook: how often a PDF's pages were counted (`items.pages`). */
     __pdfOpened?: number;
     /** Test hook: every page picture asked of the host, in order ("3 w1032", "3 z6000.0.64.10.10"). */
@@ -141,6 +143,11 @@ function PdfStory({ items = 14, board = false }: Setup): ReactElement {
         const id = added && "id" in added ? added.id : undefined;
         if (id) saved.push(id);
         if (!id || pdf.locked) continue;
+        if (pdf === PDFS[0])
+          window.__pdfReplace = () => {
+            library.pages.set(id, { pages: many(4, 792, 612) });
+            library.mediaReady([id], ["thumbnail"]);
+          };
         if (pdf.arriving)
           window.__pdfArrive = () => {
             library.pages.set(id, { pages: pdf.pages });

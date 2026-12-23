@@ -1,6 +1,6 @@
-import type { Item } from "@squurl/api/types";
+import type { Item, ItemID } from "@squurl/api/types";
 import type { LibraryStore } from "@squurl/data";
-import { useCallback } from "react";
+import { useCallback, useMemo } from "react";
 import type { HostServices, MediaUse } from "../host.ts";
 import type { CardSize } from "./views.ts";
 
@@ -13,6 +13,28 @@ export function useMedia(host: HostServices, store: LibraryStore | null): MediaO
     (item, use, at) => withVersion(host.mediaUrl(item, use, at), store?.mediaVersion(item.id) ?? 0),
     [host, store],
   );
+}
+
+/** The host's pictures of a PDF's pages, new ones once its file has been read anew. */
+export interface PageMedia {
+  url: NonNullable<HostServices["pageUrl"]>;
+  /** Goes up when a PDF's media has become ready again: its pages may be others. */
+  version(id: ItemID): number;
+}
+
+export function usePageMedia(
+  host: HostServices,
+  store: LibraryStore | null,
+): PageMedia | undefined {
+  return useMemo(() => {
+    const { pageUrl } = host;
+    if (!pageUrl) return undefined;
+    const version = (id: ItemID) => store?.mediaVersion(id) ?? 0;
+    return {
+      url: (item, page, ask) => withVersion(pageUrl(item, page, ask), version(item.id)),
+      version,
+    };
+  }, [host, store]);
 }
 
 /** Adds `v=<version>` to an image address once the item's media has become ready. */

@@ -301,6 +301,22 @@ test("one that does not open is tried once for each opening, whatever changes", 
   await expect(page.locator(".sq-focus-page")).toContainText("This PDF cannot be opened here");
 });
 
+test("a file replaced outside Squurl is counted and drawn anew where it is open", async ({
+  page,
+}) => {
+  await read(page);
+  await page.keyboard.press("End");
+  await atRest(page, 12);
+  await forget(page);
+  await page.evaluate(() => window.__pdfReplace?.());
+  await expect(sign(page)).toHaveText("Page 4 of 4");
+  const box = async () => (await shown(page).boundingBox()) ?? { width: 0, height: 1 };
+  await expect
+    .poll(async () => (await box()).width / (await box()).height)
+    .toBeCloseTo(792 / 612, 1);
+  await expect.poll(async () => (await asks(page)).some((a) => a.startsWith("4 w"))).toBe(true);
+});
+
 test("one opened while it is being added is read as soon as it can be", async ({ page }) => {
   await open(page, "Arriving zine");
   await expect(page.locator(".sq-focus-page[data-kind='file']")).toBeVisible();
