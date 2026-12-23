@@ -228,8 +228,8 @@ it("leaves a refused action as it was, and Undo tries it again once what stood b
   expect([at("a"), at("b")]).toEqual([0, 0]);
 });
 
-it("reaches what came before an action that was refused twice in a row", async () => {
-  const { client, session, action, set, at, settled } = setup();
+it("reaches what came before an action that was refused twice in a row, and says so first", async () => {
+  const { client, session, said, closed, action, set, at, settled } = setup();
   action("bat_a", { a: 1 });
   action("bat_b", { b: 1 });
   set("b", 9);
@@ -238,7 +238,26 @@ it("reaches what came before an action that was refused twice in a row", async (
     await settled();
   }
   expect([at("a"), at("b")]).toEqual([0, 9]);
+  const refusal = "Could not undo: it was changed again since";
+  expect(said).toEqual([
+    refusal,
+    `${refusal} / The next Undo takes back the change before it`,
+    "Undone",
+  ]);
+  // Neither stands there once it is no longer so.
+  expect(closed).toEqual(said.slice(0, 2));
   expect(session.latest(client, null)).toBeUndefined();
+});
+
+it("promises no change before a refused one when there is none", async () => {
+  const { client, session, said, action, set, settled } = setup();
+  action("bat_a", { a: 1 });
+  set("a", 9);
+  for (let press = 0; press < 2; press++) {
+    session.undoLatest(client, null);
+    await settled();
+  }
+  expect(said).toEqual(Array(2).fill("Could not undo: it was changed again since"));
 });
 
 it("starts counting refusals anew once an action was undone or done again", async () => {
@@ -271,7 +290,9 @@ it("goes on at once to what came before an action whose record is gone", async (
   gone.add("bat_b");
   session.undoLatest(client, null);
   await settled();
-  expect(said).toEqual(["Could not undo: nothing is left to undo"]);
+  expect(said).toEqual([
+    "Could not undo: nothing is left to undo / The next Undo takes back the change before it",
+  ]);
   expect([at("a"), at("b")]).toEqual([1, 1]);
   session.undoLatest(client, null);
   await settled();

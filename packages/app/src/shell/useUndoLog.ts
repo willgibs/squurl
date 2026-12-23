@@ -80,7 +80,7 @@ export function useUndoLog(o: {
   announce(text: string): void;
 }): UndoLog {
   const { toasts, real, shown, board: openBoard, announce } = o;
-  const [session] = useState(() => new UndoSession(toasts, announce));
+  const [session] = useState(() => new UndoSession(toasts, announce, openBoard));
   // Before the next frame, so no toast of the samples outlives them.
   useLayoutEffect(() => {
     if (shown === real) return;
@@ -131,6 +131,8 @@ const LIMIT = 100;
 export const LONG_MS = 500;
 /** What Undo and Redo answer while one of them says so: they do not queue behind it unseen. */
 const NOT_YET = "Try again once this is done";
+/** Under a refusal after which Undo passes over the change: the next press is not one more try. */
+const GOES_ON = "The next Undo takes back the change before it";
 
 /** What a change says about itself beside its activities. */
 export interface About {
@@ -210,6 +212,8 @@ export class UndoSession {
   private readonly ended = new WeakSet<CoreClient>();
   private readonly listeners = new Set<() => void>();
   private readonly watchers = new Set<() => void>();
+  /** The refusal that says what the next Undo takes back, closed once that is no longer so. */
+  private goesOn: string | undefined;
   /** How many Undo toasts are showing. */
   private offered = 0;
   private undos = 0;
@@ -217,6 +221,8 @@ export class UndoSession {
   constructor(
     private readonly toasts: Toasts,
     private readonly announce: (text: string) => void,
+    /** The board that is open, as of the call. */
+    private readonly openBoard: () => BoardID | null = () => null,
   ) {}
 
   /** Null for a change of samples already left: it has no log. */
@@ -262,6 +268,7 @@ export class UndoSession {
       if (c.undoneAt > 0 && (change.gesture ? c.board === change.board : true)) c.undoneAt = 0;
     }
     log.push(change);
+    this.outdate();
     this.changed();
     if (log.length > LIMIT) log.splice(0, log.length - LIMIT);
     return change;
@@ -296,6 +303,11 @@ export class UndoSession {
     if (this.notYet(on)) return;
     const change = this.latestUndone(on, board);
     if (change) this.redo(change);
+  }
+
+  private outdate(): void {
+    if (this.goesOn) this.toasts.close(this.goesOn);
+    this.goesOn = undefined;
   }
 
   /** A toast whose button undoes `change`. */
@@ -361,6 +373,7 @@ export class UndoSession {
     if (!change.undoing) change.undoneAt = ++this.undos;
     this.changed();
     if (change.toastId) this.toasts.close(change.toastId);
+    this.outdate();
     const before = this.chains.get(change.on) ?? Promise.resolve();
     const sent = async () => {
       await before;
@@ -376,8 +389,11 @@ export class UndoSession {
       (e: unknown) => {
         change.undoneAt = 0;
         const title = `Could not undo: ${why(e, "undo")}`;
-        if (leavesLog(change, e)) this.toasts.add({ title });
-        else {
+        if (leavesLog(change, e)) {
+          if (!change.gesture && this.latest(change.on, this.openBoard()))
+            this.goesOn = this.toasts.add({ title, description: [GOES_ON] });
+          else this.toasts.add({ title });
+        } else {
           // Still on the log in its own place: Cmd+Z or the toast sends it again.
           change.undone = false;
           this.offer(change, title, "Try Again");
