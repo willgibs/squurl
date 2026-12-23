@@ -65,6 +65,17 @@ public struct BoardDraft {
         }
     }
 
+    /// The arrows and the frames, whose place says more than their box: which way an arrow points,
+    /// whether a title stands above a frame. To read what everything is takes long on a full board.
+    public mutating func arrowsAndFrames() -> [NodeID: API.BoardNode] {
+        let kinds = [BoardThing.Kind.arrow.rawValue, BoardThing.Kind.frame.rawValue]
+        var found: [NodeID: API.BoardNode] = [:]
+        for id in entries.filter({ $0.isThere && kinds.contains($0.thing.kind) }).map(\.thing.id) {
+            found[id] = thing(id)
+        }
+        return found
+    }
+
     /// Whether an id is taken, here or on another board.
     public func isTaken(_ id: NodeID) throws -> Bool {
         if let at = index[id] { return entries[at].isThere }

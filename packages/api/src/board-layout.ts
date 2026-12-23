@@ -824,7 +824,8 @@ interface Part {
  * covered, or come nearer than a gap (than it was, if that is less), moves by just what is needed.
  * What stands together there moves together, by the most that any of it needs, and pushes what is
  * further below in the same manner. So nothing comes to lie on anything it did not lie on. What
- * begins above that edge stays, unless it is a frame and what reaches out of it is met.
+ * begins above that edge stays, unless it would be covered all the same, as it can be where things
+ * reach out of a frame; and what lies on the frame that grows, or under it, stays.
  *
  * An end of an arrow is at the nearest thing within TOGETHER. An arrow goes with what its ends are
  * at, by as much as what its head is at when the two differ. With an end at something that stays
@@ -839,8 +840,10 @@ export function roomUnder(
   const grown = hundredth(height - frame.h);
   const edge = frame.y + frame.h;
   const isUnder = others.map(({ boxes }) => (boxes[0] as LayoutBox).y >= edge - SLIGHT);
-  const needed = (b: LayoutBox) => (b.y + b.h > edge + SLIGHT ? pushed(frame, grown, b, gap) : 0);
-  if (grown <= 0 || !others.some((o, i) => isUnder[i] && o.boxes.some((b) => needed(b) > 0))) {
+  const gives = others.map(({ boxes }, i) => isUnder[i] || !covers(frame, boxes));
+  const needed = (b: LayoutBox, of: number) =>
+    gives[of] && b.y + b.h > edge + SLIGHT ? pushed(frame, grown, b, gap) : 0;
+  if (grown <= 0 || !others.some(({ boxes }, i) => boxes.some((b) => needed(b, i) > 0))) {
     return others.map(() => 0);
   }
 
@@ -896,7 +899,7 @@ export function roomUnder(
     if (boxes) boxes.push(part.box);
     else together.set(part.set, [part.box]);
   }
-  for (const { of, set, box } of parts) if (isUnder[of]) push(set, needed(box));
+  for (const { of, set, box } of parts) push(set, needed(box, of));
   for (let left = together.size; waiting.size > 0; left--) {
     let [set, far] = [0, 0];
     for (const [other, its] of waiting) if (its > far) [set, far] = [other, its];

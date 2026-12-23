@@ -215,12 +215,12 @@ enum BoardHandlers {
                     z: BoardOps.inFront(of: draft.top(in: id)), frameId: id,
                     item: API.BoardNodeItem(itemId: item.id)))
         }
-        grow(frame, to: placed.frameHeight, on: &draft)
+        for node in try grow(frame, to: placed.frameHeight, gap, on: &draft) { draft.put(node) }
         return missing
     }
 
     /// The things as `boards.arrange` puts them: those laid out, the words that go with them, and
-    /// the frame, which may have to grow.
+    /// the frame, which may have to grow, with what makes room for it.
     private static func arrange(_ params: API.BoardsArrangeParams, _ draft: inout BoardDraft) throws
         -> [API.BoardNode]
     {
@@ -258,11 +258,12 @@ enum BoardHandlers {
         let frame = first.frameId.flatMap { draft.thing($0) }
         let laid = things + colors
         let around = around(laid, on: &draft)
+        let gap = params.gap ?? BoardLayout.gap
         var top = draft.top(in: first.frameId)
         let placed = BoardLayout.placeAgain(
             layout,
             things.map { BoardLayout.Thing($0, item: $0.item?.itemId.flatMap { items[$0] }) },
-            now: things.map(BoardLayout.Box.init), gap: params.gap ?? BoardLayout.gap,
+            now: things.map(BoardLayout.Box.init), gap: gap,
             frame: frame.map(BoardLayout.Box.init),
             stays: around.stays, colors: colors.map(BoardLayout.Box.init), beside: around.beside)
         try check(placed)
@@ -290,11 +291,7 @@ enum BoardHandlers {
             try BoardOps.checkFits([node.x, node.y])
             out.append(node)
         }
-        if var frame, let height = placed.frameHeight, height != frame.h {
-            frame.h = height
-            out.append(frame)
-        }
-        return out
+        return out + (try grow(frame, to: placed.frameHeight, gap, on: &draft))
     }
 
     /// What stands around things that are laid out, on the board itself or in the frame they are in.
@@ -373,12 +370,50 @@ enum BoardHandlers {
         try BoardOps.checkFits([placed.frameHeight ?? 0])
     }
 
+    /// A frame as high as what is laid out in it needs, and what makes room for it below: the
+    /// things as they are to be, of all but the frame no more than their box, order and frame.
     private static func grow(
-        _ frame: API.BoardNode?, to height: Double?, on draft: inout BoardDraft
-    ) {
-        guard var frame, let height, height != frame.h else { return }
+        _ frame: API.BoardNode?, to height: Double?, _ gap: Double, on draft: inout BoardDraft
+    ) throws -> [API.BoardNode] {
+        guard var frame, let height, height != frame.h else { return [] }
+        let all = draft.boxes.paintOrder()
+        let told = draft.arrowsAndFrames()
+        var held: [NodeID: [API.BoardNode]] = [:]
+        for node in all { if let id = node.frameId { held[id, default: []].append(node) } }
+        let others = all.filter { $0.frameId == nil && $0.id != frame.id }
+        let by = BoardLayout.room(
+            under: BoardLayout.Box(frame), grownTo: height,
+            others.map { node in
+                let box = BoardLayout.Box(node)
+                var standing = BoardLayout.Standing(boxes: [box])
+                if let title = told[node.id]?.frame?.title, !title.isEmpty {
+                    let room = BoardLayout.titleRoom
+                    standing.boxes.append(
+                        BoardLayout.Box(x: box.x, y: box.y - room, w: box.w, h: room))
+                }
+                for own in (held[node.id] ?? []).map(BoardLayout.Box.init) where !own.isIn(box) {
+                    standing.boxes.append(own)
+                }
+                if let start = told[node.id]?.arrow?.start {
+                    let isLeft = start == .topLeft || start == .bottomLeft
+                    let isTop = start == .topLeft || start == .topRight
+                    func corner(_ left: Bool, _ top: Bool) -> (x: Double, y: Double) {
+                        (left ? box.x : box.x + box.w, top ? box.y : box.y + box.h)
+                    }
+                    standing.ends = [corner(isLeft, isTop), corner(!isLeft, !isTop)]
+                }
+                return standing
+            }, gap: gap)
         frame.h = height
-        draft.put(frame)
+        var out = [frame]
+        for (node, far) in zip(others, by) where far > 0 {
+            for var one in [node] + (held[node.id] ?? []) {
+                one.y = BoardLayout.hundredth(one.y + far)
+                try BoardOps.checkFits([one.y])
+                out.append(one)
+            }
+        }
+        return out
     }
 }
 
@@ -394,6 +429,10 @@ extension BoardLayout.Name {
 
 extension BoardLayout.Box {
     init(_ node: API.BoardNode) { self.init(x: node.x, y: node.y, w: node.w, h: node.h) }
+
+    func isIn(_ b: Self) -> Bool {
+        x >= b.x && y >= b.y && x + w <= b.x + b.w && y + h <= b.y + b.h
+    }
 }
 
 extension API.BoardItem {

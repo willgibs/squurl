@@ -157,13 +157,13 @@ test("four hundred boards with a frame that grows over what is below it", async 
     const grown = now.get(frame.id) as BoardNode;
     const edge = old.y + old.h;
     const top = (b: BoardNode) => out.find((o) => o.id === b.frameId) ?? b;
-    // What began above the edge stays, but for a frame that something reaches out of.
-    const reaches = (b: BoardNode) =>
-      out.some(
-        (o) => o.frameId === b.id && !(isIn(o.x, o.w, b.x, b.w) && isIn(o.y, o.h, b.y, b.h)),
-      );
+    // What began above the edge stays, but for what something that reaches out of a frame meets.
+    const isReaching = out.some((o) => {
+      const on = top(o);
+      return !(isIn(o.x, o.w, on.x, on.w) && isIn(o.y, o.h, on.y, on.h));
+    });
     for (const b of out)
-      if (top(b).y < edge - near && !b.arrow && !reaches(top(b)))
+      if (top(b).y < edge - near && !b.arrow && !isReaching)
         expect(went(b), `board ${n}: beside`).toBe(0);
 
     // An arrow is judged by its ends; every other thing by its box, a frame's title being one more.
@@ -181,18 +181,17 @@ test("four hundred boards with a frame that grows over what is below it", async 
       });
     const least = (a: number) => Math.min(a, gap) - near;
     for (const b of boxes) {
-      if (b.of === top(b.of) && b.of.y >= edge) {
-        expect(isOver(b.was, old) || !isOver(b.is, grown), `board ${n}: covered`).toBe(true);
-      }
+      // A frame that lay on this one, or under it, stays with all that it holds.
+      const lay = boxes.some((c) => top(c.of) === top(b.of) && isOver(c.was, old));
+      expect(lay || !isOver(b.is, grown), `board ${n}: covered`).toBe(true);
       for (const a of boxes) {
         if (a.by === b.by) continue;
-        // Lay one on the other before, with its title or without?
+        // Did one lie on the other before, or on the frame that holds it, or on what is in that?
+        const boxesOf = (n: BoardNode) => boxes.filter((c) => top(c.of) === top(n));
         const lay = () =>
-          boxes.some(
-            (c) => c.of === a.of && boxes.some((d) => d.of === b.of && isOver(c.was, d.was)),
-          );
+          boxesOf(a.of).some((c) => boxesOf(b.of).some((d) => isOver(c.was, d.was)));
         if (isOver(a.is, b.is)) expect(lay(), `board ${n}: newly over`).toBe(true);
-        if (isAcross(a.was, b.was) && isBelow(b.was, a.was) && b.by > 0) {
+        if (isAcross(a.was, b.was) && isBelow(b.was, a.was) && b.by > 0 && !lay()) {
           const off = b.is.y - a.is.y - a.is.h;
           expect(off, `board ${n}: too near`).toBeGreaterThan(least(b.was.y - a.was.y - a.was.h));
         }
