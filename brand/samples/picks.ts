@@ -139,7 +139,7 @@ export const PICKS: Picks = {
     "illus-21": { text: "CAFÉ" },
     "loop-02": {
       tags: ["product", "radio", "black", "industrial design"],
-      text: "halden\nTR-7\nFM 98.6\nSTEREO",
+      text: "halden\nTR-7\nFM 97.8\nSTEREO",
     },
     "loop-04": { tags: ["type", "poster", "pink", "specimen"] },
     "loop-06": { tags: ["product", "retro", "pink", "industrial design"], text: "" },
@@ -179,6 +179,18 @@ export const PICKS: Picks = {
     "type-13": { text: "GO SLOWLY\nARRIVE\nON TIME\nANYWAY\n07" },
     "type-15": { text: "&" },
     "type-18": { text: "Ag" },
+    "ui-26": {
+      text: "Fern & Hollow\nShop\nRefills\nJournal\nOne bottle, kept\nand filled for years\nBath oil\nHand balm\nHow refills\ncome round\nEmpty it\nSend it back\nPour again\nThree hundred paper petals\nThe long corridor\nA letter, four\ntimes a year",
+    },
+    "ui-27": {
+      text: "halden\nRadios\nHeadphones\nRepairs\nJust the\nradio\nNo app, no\naccount, no\nupdates\nTurn the big knob until you hear something you like. That is the whole manual.\nFour more colors\nLagoon\nPeony\nIris\nChalk\nFM, and nothing else\nTwo D cells, 200 hours\nMade to be opened. Four screws, no glue.",
+    },
+    "ui-37": {
+      text: "Olmaro\nOil\nGrove\nKitchen\nPressed\nbefore\nbreakfast\nWe pick at five and\npress by eight.\nPick\nMill\nPress\nGreen, then\npepper, then\nquiet\nThree tins\nQuarter\nLitre\nThree litres\nNext pressing is in\nOctober. Want a tin?",
+    },
+    "ui-41": {
+      text: "orsund\nWatches\nMovement\nService\nVisit\nNothing\nto charge\nSeventeen jewels, because steel on\nsteel wears out and ruby does not.\nBalance\nTrain\nBridges\nThe dial, in\none green\n39 mm, steel\nGlass\nSapphire, both sides\n200 m\n72 h\nBook a visit",
+    },
   },
   // A few words, colors and an arrow on two of them, as a designer would add. The home page moves
   // the lamp about on "Late light" and shows its pictures only.
@@ -195,12 +207,13 @@ export const PICKS: Picks = {
       words: [
         // On the bare foot of the stair's picture.
         { x: 34, y: 648, w: 580, h: 100, text: "Going round", size: "xl", face: "serif" },
-        { x: 661, y: 798, w: 270, h: 33, text: "Green wants a little brass." },
+        { x: 661, y: -84, w: 270, h: 33, text: "Green wants a little brass." },
       ],
       // The stair's own.
       colors: down(["#ebd3b0", "#2e5a39", "#5b7a5a", "#7d6a3e"], { x: -96, h: 774 }),
-      // Up through the pale ground to the bottle's brass stopper.
-      arrows: [{ x: 900, y: 564, w: 36, h: 250, start: "bottom_right", bend: 0.2 }],
+      // To the brass in the malachite's corner. It stays on the bare board, where its line takes
+      // the ink that reads by day and by night: over a picture it would keep the board's.
+      arrows: [{ x: 936, y: -67, w: 24, h: 59, start: "top_left", bend: -0.35 }],
     },
     {
       name: "Daylight",
@@ -273,5 +286,5 @@ export const PICKS: Picks = {
     beside: ["mat-23", "brand-11", "prod-01"],
     board: "Late light",
   },
-  readme: { open: "space-04", color: "#e94466" },
+  readme: { open: "space-04", color: "#f72652" },
 };

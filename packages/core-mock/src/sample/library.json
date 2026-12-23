@@ -725,7 +725,7 @@
         { "color": 7176250, "share": 106 },
         { "color": 8491125, "share": 104 }
       ],
-      "text": "Olmaro\narove\nArchen\nOlmaro\nExtra virgin oüve of\nPressed\nbefore\nbreakfast\nWe pick at five and\nOne grove, nine hundred trees, one pressing a\nyear. When the tins run out we go back to pruning\npress by eight.\nand tell you about it in the spring.\n5:00\n6:30\n8:00\nPick\nMill\nPress\nBy hand, into shallow crates, so\nStone first, then slow. The paste\nOnce. What is left goes back\nnothing bruises on the way down.\nnever gets warmer than a hand.\nunder the trees that made it.\nGreen, then\npepper, then\nquiet\nThat is the whole tasting note. Put it\non something plain and see if you\nagree.\nThree tins\nOlmaro\nOlmaro\nOlmaro\nQuarter\n$14\nLitre\n$38\nThree litres\n$96\nNext pressing is in\nYour email\nSave me one\nOctober. Want a tin?\nGrove no. 7, the hill road\nLetters, Shipping, Visits\nOlmaro",
+      "text": "Olmaro\nOil\nGrove\nKitchen\nPressed\nbefore\nbreakfast\nWe pick at five and\npress by eight.\nPick\nMill\nPress\nGreen, then\npepper, then\nquiet\nThree tins\nQuarter\nLitre\nThree litres\nNext pressing is in\nOctober. Want a tin?",
       "languages": ["en"]
     },
     {
@@ -787,7 +787,7 @@
         { "color": 2118465, "share": 30 },
         { "color": 10921121, "share": 25 }
       ],
-      "text": "orsund\nNothing\nto charge\nCalibre 9 is two hundred and\ntwelve parts and one long spring. It\nruns because you move.\nSeventeen jewels, because steel on\nsteel wears out and ruby does not.\nBalance\nTrain\nBridges\nFour beats a second one hundred and\nStrned by hand so liaht has somewhere to\ntwenty six mallon svest\nThe dial, in\none green\norsund\nAUTOMATIC\n200 м\nCase\n39mm, steel\nPower, hours since you last moved\nThinknoco\n98mml\n72 h\nGlass\nSapphire both sides\nWater\n200ml\nWeight\n64 g\nTry one on. We are open Thursday to Sunday.\nBook a visit\norsund",
+      "text": "orsund\nWatches\nMovement\nService\nVisit\nNothing\nto charge\nSeventeen jewels, because steel on\nsteel wears out and ruby does not.\nBalance\nTrain\nBridges\nThe dial, in\none green\n39 mm, steel\nGlass\nSapphire, both sides\n200 m\n72 h\nBook a visit",
       "languages": ["en"],
       "labels": ["screenshot", "wheel", "gears"]
     },
@@ -1071,7 +1071,7 @@
         { "color": 14931860, "share": 53 },
         { "color": 13541047, "share": 18 }
       ],
-      "text": "halden\nKadios\nHeadphones\nBuy, $189\nJust the\nradio\nhalden\nFM 98.€\nNo app, no\nTurn the big knob until you hear something you like.\nThat is the whole manual. The TR-7 finds a station in\naccount, no\nunder a second and holds it all day.\nupdates\nTR-7\n100\n104\n108\nImml\nFM 98.6\nFour more colors\nLagoon\nPeony\nIris\n(chalk\nBands\nFM, and nothing else\nBattery\nTwo D cells, 200 hours\nWeight\n1.4 kg\nSpeaker\n4 inch paper cone\nAerial\nSteel, 78cm\nWarranty\nTwenty vears\nMade to be opened. Four screws, no glue.\nRepairs, Stockists, Letters\nhalden",
+      "text": "halden\nRadios\nHeadphones\nRepairs\nJust the\nradio\nNo app, no\naccount, no\nupdates\nTurn the big knob until you hear something you like. That is the whole manual.\nFour more colors\nLagoon\nPeony\nIris\nChalk\nFM, and nothing else\nTwo D cells, 200 hours\nMade to be opened. Four screws, no glue.",
       "languages": ["en"],
       "labels": ["screenshot"]
     },
@@ -1921,7 +1921,7 @@
         { "color": 3564364, "share": 59 },
         { "color": 5528916, "share": 46 }
       ],
-      "text": "Fern & Hollow\nSho:\nBar\nFern &\nHollow\nUne bottle, kept\nand filled for years\nOils and balms poured in small batches\nno nowy oece ass tss mane\nOast top racioe\nFern &\nHollow\nKath ol\nHand balm\nHow refills\ncome round\nEmpty it\nSend it back\nPour again\ndhathsk aPtur moathA\nWo wach rofll and robura # wobin th\nbolm, closer to three.\nlabel is already inside the lid\nweek, for a third less.\nThe long corridor\n//wewneteimswnt\nThree hundred paper petals\nA letter, four\ntimes a year\nSion ur\nFern & Hollow",
+      "text": "Fern & Hollow\nShop\nRefills\nJournal\nOne bottle, kept\nand filled for years\nBath oil\nHand balm\nHow refills\ncome round\nEmpty it\nSend it back\nPour again\nThree hundred paper petals\nThe long corridor\nA letter, four\ntimes a year",
       "languages": ["en"],
       "labels": ["bottle"]
     },
@@ -2034,7 +2034,7 @@
         { "color": 3747881, "share": 173 },
         { "color": 5198423, "share": 125 }
       ],
-      "text": "halden\nTR-7\nFM 98.6\nSTEREO",
+      "text": "halden\nTR-7\nFM 97.8\nSTEREO",
       "languages": ["en"],
       "labels": ["music", "stereo"]
     },
@@ -2397,7 +2397,7 @@
           "size": "xl",
           "face": "serif"
         },
-        { "x": 661, "y": 798, "w": 270, "h": 33, "text": "Green wants a little brass." }
+        { "x": 661, "y": -84, "w": 270, "h": 33, "text": "Green wants a little brass." }
       ],
       "colors": [
         { "x": -96, "y": 0, "w": 80, "h": 182, "color": "#ebd3b0" },
@@ -2405,7 +2405,7 @@
         { "x": -96, "y": 396, "w": 80, "h": 182, "color": "#5b7a5a" },
         { "x": -96, "y": 594, "w": 80, "h": 182, "color": "#7d6a3e" }
       ],
-      "arrows": [{ "x": 900, "y": 564, "w": 36, "h": 250, "start": "bottom_right", "bend": 0.2 }]
+      "arrows": [{ "x": 936, "y": -67, "w": 24, "h": 59, "start": "top_left", "bend": -0.35 }]
     },
     {
       "name": "Daylight",
