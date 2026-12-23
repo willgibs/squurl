@@ -19,9 +19,9 @@ export interface OfferRule {
  *
  * With 50 in the Inbox and the rest filed, by the real core, it offers for 33 in 100 of the museum's
  * pictures and for 10 in 100 of the sample library's, and is right 88 times in 100 on both (give or
- * take 6 and 10: they are few). A vote of the nearest eight, without asking whether they are near,
- * is right as often on the museum's and 69 times on the samples; and where the right collection
- * does not exist yet it offers one 25 times in 100 there, this 9 times.
+ * take 6 and 12: they are few). A vote of the nearest eight, without asking whether they are near,
+ * is right as often on the museum's and 70 times on the samples; and where the right collection
+ * does not exist yet it offers one 27 times in 100 there, this 9 times.
  *
  * The two numbers were chosen on each set and tried on the other: 0.30 and 1.3 on the museum's,
  * 0.34 and 1.25 on the samples. Tried beside them, and no better on the set they were not chosen
