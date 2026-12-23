@@ -118,6 +118,12 @@ enum ActivitySentence {
         case "sync.changes": return "Read changes to the library\(times)"
         case "items.get": return "Read \(items(read.items))"
         case "items.media": return "Looked at \(pictures)"
+        case "items.pages":
+            return read.calls == 1
+                ? "Looked up the pages of a PDF"
+                : "Looked up the pages of PDFs \(read.calls) times"
+        case "items.pageText":
+            return read.items == 1 ? "Read 1 page of a PDF" : "Read \(read.items) pages of PDFs"
         case "items.imageText": return "Read the text in \(pictures)"
         case "boards.get":
             return read.calls == 1 ? "Read a board" : "Read boards \(read.calls) times"

@@ -224,6 +224,50 @@ enum ReadTools {
             structured: ["items": .array(items), "missing": .array(missing)])
     }
 
+    static let readPDF = Tool(
+        name: "read_pdf", title: "Read a PDF",
+        description:
+            "Read the words on the pages of a saved PDF, as the PDF itself holds them; words in scans and pictures are not read. Give up to 20 page numbers, or none for the first 20. Returns count, the number of pages, and the words of each page asked for that has any (at most 20,000 characters a page; truncated says when they were cut). withoutWords lists pages that hold none, pending pages still to be read, beyond pages past the 1,000,000 characters kept of one PDF, missing pages it does not have. When state is not ready there is nothing to read: pending (ask again in a few seconds), locked (it opens only with a password), unreadable, or none (not a PDF). To see the first page, use view_image. \(dataNotice)",
+        inputSchema: Schema.object(
+            [
+                "id": Schema.described(Schema.contract("ItemID"), "The PDF."),
+                "pages": Schema.described(
+                    Schema.array(Schema.integer(min: 1, max: 10_000), min: 1, max: batch),
+                    "Page numbers, from 1. Default: the first 20."),
+            ], required: ["id"]),
+        outputSchema: Schema.object(
+            [
+                "state": Schema.contract("PagesState"), "count": Schema.count,
+                "pages": Schema.objects,
+                "withoutWords": Schema.array(Schema.count), "pending": Schema.array(Schema.count),
+                "beyond": Schema.array(Schema.count), "missing": Schema.array(Schema.count),
+            ], required: ["state", "count", "pages"]),
+        annotations: .read, scope: .read
+    ) { context, args in
+        let id = args["id"] ?? .null
+        let known = try await context.call("items.pages", ["id": id])
+        let state = known["state"] ?? "none"
+        let count = known["count"]?.int ?? 0
+        guard state == "ready" else {
+            return ToolOutput(
+                summary: "This PDF has no pages to read; see state.",
+                structured: ["state": state, "count": 0, "pages": []])
+        }
+        let asked = args["pages"]?.array ?? (1...min(batch, max(1, count))).map { JSON.int($0) }
+        let read = try await context.call("items.pageText", ["id": id, "pages": .array(asked)])
+        let pages = read["texts"]?.array ?? []
+        return ToolOutput(
+            summary: "Returning the words of \(counted(pages.count, "page")) of \(count).",
+            structured: [
+                "state": state, "count": .int(count), "pages": .array(pages),
+                "withoutWords": read["none"] ?? [], "pending": read["pending"] ?? [],
+                "beyond": read["beyond"] ?? [], "missing": read["missing"] ?? [],
+            ])
+    }
+
+    /// The most pages one `items.pageText` call takes.
+    private static let batch = 20
+
     static let findSimilar = Tool(
         name: "find_similar", title: "Find similar",
         description:

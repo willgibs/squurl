@@ -16,6 +16,8 @@ public final class Core: Sendable {
     public let store: LibraryStore
     /// Thumbnails, palettes and media facts for added files.
     let ingest: IngestWorker
+    /// Draws the pages of saved PDFs for whoever looks at them.
+    public let pages: PageArtist
     /// Where the core reports internal errors (never sent to clients). Hosts send it to stderr
     /// or the unified log.
     let log: @Sendable (String) -> Void
@@ -88,6 +90,7 @@ public final class Core: Sendable {
         self.copyCheckInterval = copyCheckInterval
         self.lastCopyCheck = Mutex(expiryClock?())
         self.ingest = IngestWorker(store: store, configuration: configuration)
+        self.pages = PageArtist(store: store)
         self.fetcher = fetcher
         self.pictures = BoardPictureFiles(package: store.package)
         self.log = log
@@ -109,6 +112,7 @@ public final class Core: Sendable {
             guard let self else { return }
             switch event {
             case .appearance(let id), .failed(let id, _): self.analysis.arrived([id])
+            case .pages(let id): self.analysisAnnouncer.note(id)
             default: break
             }
             self.mediaAnnouncer.note(event)

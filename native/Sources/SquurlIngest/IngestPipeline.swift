@@ -3,13 +3,15 @@ import Foundation
 import SquurlModels
 import SquurlStore
 
-/// The three steps every file goes through, each its own persistent job so the interface sees
+/// The steps every file goes through, each its own persistent job so the interface sees
 /// results as they land:
 ///
 /// 1. `ingest.probe`: type, size, duration. Cheap; queued first for the whole batch.
 /// 2. `ingest.small`: poster (video), 256-pixel thumbnail, placeholder colour and palette. This
 ///    is what the grid needs.
 /// 3. `ingest.large`: the 768 and 1536 thumbnails (and a static poster for animated images).
+/// 4. `ingest.pages`, for a PDF: the words of its pages, `pagesAtOnce` at a time, each time from
+///    the back of the queue, so a catalog of a thousand pages holds nothing up.
 ///
 /// A step finishes by queueing the next in the same transaction, so a crash never loses the
 /// chain.
@@ -18,12 +20,14 @@ struct IngestPipeline: Sendable {
         case probe = "ingest.probe"
         case small = "ingest.small"
         case large = "ingest.large"
+        case pages = "ingest.pages"
 
         var priority: Int {
             switch self {
             case .probe: 30
             case .small: 20
             case .large: 10
+            case .pages: 5
             }
         }
     }
@@ -35,7 +39,13 @@ struct IngestPipeline: Sendable {
         /// `image`, `animated`, `video` or `pdf`, set by the probe.
         var media: String?
         var duration: Double?
+        /// Taken up because it was there before pages were read: only while it is quiet.
+        var calm: Bool?
     }
+
+    /// How many pages' words are read in one go, and how long one that waits for quiet waits.
+    static let pagesAtOnce = 50
+    static let quietWait: TimeInterval = 30
 
     struct Outcome: Sendable {
         var events: [IngestEvent] = []
@@ -46,8 +56,15 @@ struct IngestPipeline: Sendable {
     let layout: DerivedLayout
     /// The longest any one decode may take.
     let limit: Duration
+    let isQuiet: @Sendable () -> Bool
+    let door: PDFDoor
 
-    init(store: LibraryStore, limit: Duration = IngestExecutor.defaultLimit) {
+    init(
+        store: LibraryStore, limit: Duration = IngestExecutor.defaultLimit,
+        isQuiet: @escaping @Sendable () -> Bool = { true }
+    ) {
+        self.isQuiet = isQuiet
+        self.door = PDFDoor(store.openings)
         self.store = store
         self.layout = DerivedLayout(package: store.package)
         self.limit = limit
@@ -84,6 +101,7 @@ struct IngestPipeline: Sendable {
                 case .probe: try await probe(id, target, url, payload)
                 case .small: try await small(id, target, url, payload)
                 case .large: try await large(id, target, url, payload)
+                case .pages: try await pages(id, target, url, payload)
                 }
             if let outcome { return outcome }
         } catch {
@@ -112,7 +130,15 @@ struct IngestPipeline: Sendable {
     private func probe(_ id: ItemID, _ target: IngestTarget, _ url: URL, _ payload: Payload)
         async throws -> Outcome?
     {
-        let result = try await MediaProbe.probe(url, limit: limit)
+        // A link's picture is never a PDF.
+        if target.kind != .url, target.kind != .post, MediaProbe.mayBePDF(url) {
+            let facts = try await facts(id, url)
+            // Something else that merely begins like one goes on as what it is.
+            if facts != .unreadable || MediaProbe.isNamedPDF(url) {
+                return try await record(facts, id, target, url, payload)
+            }
+        }
+        let result = try await MediaProbe.probe(url, limit: limit, asPDF: false)
         var next = payload
         var kind: ItemKind?
         var preview = true
@@ -142,6 +168,86 @@ struct IngestPipeline: Sendable {
         else { return nil }
         guard preview else { return Outcome(events: [.metadata(id), .noPreview(id)]) }
         return Outcome(events: [.metadata(id)], next: [Self.spec(.small, id, payload: next)])
+    }
+
+    // MARK: PDFs
+
+    /// Opens the item's PDF through the door, unless it was set aside.
+    private func open<T: Sendable>(_ id: ItemID, _ body: @escaping @Sendable () throws -> T)
+        async throws -> T
+    {
+        if let known = try await store.pdfPages(id)?.pages, !known.mayOpen {
+            throw IngestError.unreadable("Squurl ended while this PDF was open")
+        }
+        return try await door.open(id, limit: limit, body)
+    }
+
+    private func facts(_ id: ItemID, _ url: URL) async throws -> PDFFacts {
+        do { return try await open(id) { PDFFile.facts(of: url) } } catch IngestError.timedOut {
+            // It would hang the next time too.
+            return .unreadable
+        }
+    }
+
+    private func record(
+        _ facts: PDFFacts, _ id: ItemID, _ target: IngestTarget, _ url: URL, _ payload: Payload
+    ) async throws -> Outcome? {
+        guard try await store.recordPDF(id, facts, of: target.originalPath) else { return nil }
+        var media = MediaFacts(
+            mime: "application/pdf",
+            byteSize: Int64(try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0),
+            width: 0, height: 0, duration: nil)
+        guard case .ready(_, let sizes) = facts, let first = sizes.first else {
+            guard facts == .locked else { throw IngestError.unreadable("not a valid PDF") }
+            // Whole, but closed to us: kept as a file is that has no preview.
+            guard
+                try await store.recordMediaFacts(
+                    id, media, state: .noPreview, of: target.originalPath)
+            else { return nil }
+            return Outcome(events: [.metadata(id), .noPreview(id)])
+        }
+        (media.width, media.height) = (Int(first.width.rounded()), Int(first.height.rounded()))
+        guard try await store.recordMediaFacts(id, media, of: target.originalPath) else {
+            return nil
+        }
+        var next = payload
+        next.media = "pdf"
+        next.duration = nil
+        return Outcome(
+            events: [.metadata(id)],
+            next: [Self.spec(.small, id, payload: next), Self.spec(.pages, id)])
+    }
+
+    /// Counts the pages of a PDF nothing is known of, then reads the next words.
+    private func pages(_ id: ItemID, _ target: IngestTarget, _ url: URL, _ payload: Payload)
+        async throws -> Outcome?
+    {
+        var again = Self.spec(.pages, id, payload: payload)
+        if payload.calm == true, !isQuiet() {
+            again.delay = Self.quietWait
+            return Outcome(next: [again])
+        }
+        guard let known = try await store.pdfPages(id), known.isPDF else { return Outcome() }
+        guard let pages = known.pages else {
+            let facts = try await facts(id, url)
+            guard try await store.recordPDF(id, facts, of: target.originalPath) else { return nil }
+            guard case .ready = facts else { return Outcome(events: [.pages(id)]) }
+            return Outcome(events: [.pages(id)], next: [again])
+        }
+        guard pages.state == .ready, !pages.textDone else { return Outcome() }
+        let first = pages.textPages + 1
+        let last = min(pages.count, pages.textPages + Self.pagesAtOnce)
+        var words: [PageWords] = []
+        if first <= last {
+            do {
+                words = try await open(id) { try PDFFile.words(of: url, pages: first...last) }
+            } catch IngestError.timedOut {
+                try await store.endPageTexts(id)
+                return Outcome(events: [.pages(id)])
+            }
+        }
+        let more = try await store.recordPageTexts(id, from: first, words, of: target.originalPath)
+        return more ? Outcome(next: [again]) : Outcome(events: [.pages(id)])
     }
 
     // MARK: Small: poster, 256, colours
@@ -176,11 +282,12 @@ struct IngestPipeline: Sendable {
                 try Rendering.scaled(frame, longEdge: 256)
             }
         } else {
-            thumb = try await IngestExecutor.run(limit: limit) {
+            thumb =
                 media == "pdf"
-                    ? try Rendering.pdfPage(of: url, longEdge: 256)
-                    : try Rendering.thumbnail(of: url, maxPixel: 256)
-            }
+                ? try await open(id) { try PDFFile.firstPage(of: url, longEdge: 256) }
+                : try await IngestExecutor.run(limit: limit) {
+                    try Rendering.thumbnail(of: url, maxPixel: 256)
+                }
         }
         let appearance = try await IngestExecutor.run(limit: limit) {
             try Self.write(thumb, id, .thumb256, layout: layout, quality: 0.7)
@@ -221,11 +328,12 @@ struct IngestPipeline: Sendable {
                 }
             }
         } else {
-            big = try await IngestExecutor.run(limit: limit) {
+            big =
                 media == "pdf"
-                    ? try Rendering.pdfPage(of: url, longEdge: 1536)
-                    : try Rendering.thumbnail(of: url, maxPixel: 1536)
-            }
+                ? try await open(id) { try PDFFile.firstPage(of: url, longEdge: 1536) }
+                : try await IngestExecutor.run(limit: limit) {
+                    try Rendering.thumbnail(of: url, maxPixel: 1536)
+                }
         }
         var events: [IngestEvent] = []
         let animated = media == "animated"

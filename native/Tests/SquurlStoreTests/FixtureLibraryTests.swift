@@ -29,10 +29,18 @@ import Testing
         var takenAway: TakenAway?
         /// Files an add had brought in when the build was killed, which no row names.
         var unfinished: [String]?
+        /// Its PDFs, with the pages each has; no pages for one behind a password.
+        var pdfs: [PDF]?
         struct Page: Decodable {
             var id: ItemID
             /// The width and height of its picture.
             var side: Int
+        }
+        struct PDF: Decodable {
+            let id: ItemID
+            let count: Int
+            let word: String?
+            let page: Int?
         }
         struct TakenAway: Decodable {
             var activity: ActivityID
@@ -59,7 +67,10 @@ import Testing
     static let fixtures = URL(filePath: #filePath).deletingLastPathComponent()
         .appending(path: "../Fixtures/libraries", directoryHint: .isDirectory).standardized
 
-    @Test(arguments: ["main-2026-12", "boards-2026-12", "pages-2026-12", "ended-2026-12"])
+    @Test(arguments: [
+        "main-2026-12", "boards-2026-12", "pages-2026-12", "ended-2026-12",
+        "pdfs-unread-2026-12",
+    ])
     func aLibraryAnEarlierBuildWroteOpensWhole(_ name: String) async throws {
         let folder = Self.fixtures.appending(path: name, directoryHint: .isDirectory)
         let expected = try JSONDecoder().decode(
@@ -219,6 +230,16 @@ import Testing
             #expect(FileManager.default.fileExists(atPath: url.appending(path: path).path))
         }
         #expect(try await store.pool.read { try LibraryStore.incomingNotes($0) } == [])
+        // A PDF says its pages and is found by its words, once a build has read them.
+        for pdf in expected.pdfs ?? [] where name != "pdfs-unread-2026-12" {
+            #expect(
+                try await store.items([pdf.id]).first?.pageCount
+                    == (pdf.count > 0 ? pdf.count : nil))
+            guard let word = pdf.word else { continue }
+            #expect(try await store.queryLayout(ItemFilter(text: word)).rows.map(\.id) == [pdf.id])
+            #expect(
+                try await store.textMatches(word, ids: [pdf.id])[pdf.id]?.page?.page == pdf.page)
+        }
         // And what an earlier build did can still be taken back.
         if let undo = expected.undo {
             try await store.undo(undo.activity)

@@ -16,7 +16,8 @@ enum Catalog {
     static let tools: [Tool] = [
         ReadTools.libraryInfo, ReadTools.libraryColors, ReadTools.searchItems, ReadTools.getItems,
         ImageTools.viewImage,
-        ReadTools.findSimilar, ReadTools.listCollections, ReadTools.listTags, WriteTools.addItems,
+        ReadTools.readPDF, ReadTools.findSimilar, ReadTools.listCollections, ReadTools.listTags,
+        WriteTools.addItems,
         WriteTools.updateItem,
         WriteTools.organizeItems, WriteTools.editCollection, WriteTools.editTag,
         WriteTools.trashItems, WriteTools.restoreItems, WriteTools.syncUpsert,

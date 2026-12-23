@@ -85,7 +85,7 @@ public enum MediaProbe {
     /// whatever its name; a file named as an image or video that is neither fails; anything
     /// else (SVG, HTML, text, archives) is stored with no preview and never handed to a
     /// decoder it was not made for. Each decoder runs off the cooperative pool, within `limit`.
-    public static func probe(_ url: URL, limit: Duration = .seconds(60))
+    public static func probe(_ url: URL, limit: Duration = .seconds(60), asPDF: Bool = true)
         async throws -> ProbeResult
     {
         let size = Int64(try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0)
@@ -106,7 +106,7 @@ public enum MediaProbe {
         if let result = try await IngestExecutor.run(
             limit: limit,
             { () throws -> ProbeResult? in
-                if namedPDF || Self.hasPDFMagic(url) {
+                if asPDF, namedPDF || Self.hasPDFMagic(url) {
                     if let result = pdf(url, size: size) { return result }
                     if namedPDF { throw IngestError.unreadable("not a valid PDF") }
                 }
@@ -212,23 +212,20 @@ public enum MediaProbe {
         return head.range(of: Data("%PDF-".utf8)) != nil
     }
 
-    static func pdfPageSize(_ url: URL) -> (CGPDFPage, CGSize)? {
-        guard let document = CGPDFDocument(url as CFURL), document.numberOfPages > 0,
-            !document.isEncrypted || document.unlockWithPassword(""),
-            let page = document.page(at: 1)
-        else { return nil }
-        let rect = page.getBoxRect(.cropBox)
-        let rotated = page.rotationAngle % 180 != 0
-        let size = rotated ? CGSize(width: rect.height, height: rect.width) : rect.size
-        guard size.width >= 1, size.height >= 1 else { return nil }
-        return (page, size)
+    /// Whether the name or the first kilobyte says PDF. Reads nothing further.
+    static func mayBePDF(_ url: URL) -> Bool { isNamedPDF(url) || hasPDFMagic(url) }
+
+    static func isNamedPDF(_ url: URL) -> Bool {
+        UTType(filenameExtension: url.pathExtension.lowercased())?.conforms(to: .pdf) == true
     }
 
     private static func pdf(_ url: URL, size: Int64) -> ProbeResult? {
-        guard let (_, pageSize) = pdfPageSize(url) else { return nil }
+        guard case .ready(_, let sizes) = PDFFile.facts(of: url), let first = sizes.first else {
+            return nil
+        }
         return ProbeResult(
             mediaClass: .pdf, mime: "application/pdf", byteSize: size,
-            width: Int(pageSize.width.rounded()), height: Int(pageSize.height.rounded()),
+            width: Int(first.width.rounded()), height: Int(first.height.rounded()),
             duration: nil, frameCount: 1)
     }
 

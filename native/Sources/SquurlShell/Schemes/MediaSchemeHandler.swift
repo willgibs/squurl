@@ -7,6 +7,9 @@ public protocol MediaResolver: Sendable {
     /// The file for `ref`, or nil if there is none. Must never return a file the library does
     /// not own.
     func resolve(_ ref: MediaRef) async -> URL?
+    /// The JPEG of a PDF's page for a variant that names one (`page.…`, BRIDGE.md), drawn now and in
+    /// no file; nil when there is none.
+    func page(_ ref: MediaRef) async -> Data?
     /// The folder every file it returns lies in (the library), or nil when it has none. Checked
     /// again before a file is shown in Finder.
     func libraryFolder() async -> URL?
@@ -14,6 +17,7 @@ public protocol MediaResolver: Sendable {
 
 extension MediaResolver {
     public func libraryFolder() async -> URL? { nil }
+    public func page(_ ref: MediaRef) async -> Data? { nil }
 }
 
 /// Resolves `<root>/<item id>/<variant>.<ext>`. For tests and the demo until the store lands.
@@ -70,6 +74,18 @@ public final class MediaSchemeHandler: NSObject, WKURLSchemeHandler {
         let resolver = self.resolver
         work[token] = Task {
             defer { work[token] = nil }
+            if ref.variant.hasPrefix("page.") {
+                guard let page = await resolver.page(ref) else {
+                    registry.complete(token, status: 404, headers: MediaResponseHead.commonHeaders)
+                    return
+                }
+                let head = MediaResponseHead.make(
+                    range: .full, fileSize: page.count, mimeType: "image/jpeg")
+                registry.respond(token, status: head.status, headers: head.headers)
+                if !isHead { registry.send(token, page) }
+                registry.finish(token)
+                return
+            }
             guard let file = await resolver.resolve(ref), let info = await SchemeFileIO.info(file)
             else {
                 registry.complete(token, status: 404, headers: MediaResponseHead.commonHeaders)

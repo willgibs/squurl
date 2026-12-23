@@ -49,6 +49,8 @@ public final class LibraryStore: Sendable {
     let unfinishedAdds: Mutex<[IncomingNote]>
     let clock: @Sendable () -> Date
     let lock: LibraryLock
+    /// Which PDFs this process has open.
+    public let openings: OpeningNotes
     /// When the last write was committed, so the periodic daily snapshot can wait out a burst.
     let lastWrite: LastWrite
     /// `OpenOptions.dailySnapshot`, for the core.
@@ -74,6 +76,7 @@ public final class LibraryStore: Sendable {
     ) {
         self.unfinishedAdds = Mutex(unfinishedAdds)
         self.lock = lock
+        self.openings = OpeningNotes(package: package)
         self.ranIntegrityCheck = ranIntegrityCheck
         self.package = package
         self.manifest = manifest
@@ -208,7 +211,11 @@ public final class LibraryStore: Sendable {
                 }
             }
 
+            // PDFs that were open when the last process ended, before anything can open one again.
+            let openings = OpeningNotes(package: package)
+            let leftOpen = openings.left()
             let appClientID = try pool.write { db in
+                try setAsideLeftOpen(db, leftOpen)
                 if try String.fetchOne(
                     db, sql: "SELECT value FROM settings WHERE key = 'feed.epoch'") == nil
                 {
@@ -226,6 +233,7 @@ public final class LibraryStore: Sendable {
             }
             // Before anything can be added: what is noted now is of an earlier run.
             let unfinished = try pool.read { db in try incomingNotes(db) }
+            openings.forget(leftOpen)
             let store = LibraryStore(
                 package: package, manifest: manifest, pool: pool, appClientID: appClientID,
                 options: options, lock: lock, ranIntegrityCheck: checkDue,

@@ -37,32 +37,6 @@ enum Rendering {
         return image
     }
 
-    /// The first page of a PDF on white, with its long edge at `longEdge` pixels (vector art
-    /// has no native pixel size, so it is rendered to the size asked for).
-    static func pdfPage(of url: URL, longEdge: Int) throws -> CGImage {
-        guard let (page, size) = MediaProbe.pdfPageSize(url) else {
-            throw IngestError.unreadable("not a valid PDF")
-        }
-        let scale = Double(longEdge) / Double(max(size.width, size.height))
-        let width = max(1, Int((size.width * scale).rounded()))
-        let height = max(1, Int((size.height * scale).rounded()))
-        guard let context = bitmapContext(width: width, height: height, space: srgb) else {
-            throw IngestError.encodeFailed("cannot allocate \(width)x\(height) bitmap")
-        }
-        context.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
-        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
-        context.interpolationQuality = .high
-        let transform = page.getDrawingTransform(
-            .cropBox, rect: CGRect(x: 0, y: 0, width: width, height: height), rotate: 0,
-            preserveAspectRatio: true)
-        context.concatenate(transform)
-        context.drawPDFPage(page)
-        guard let image = context.makeImage() else {
-            throw IngestError.encodeFailed("PDF render failed")
-        }
-        return image
-    }
-
     /// A representative frame, oriented, at most `maxPixel` on its long edge.
     static func videoFrame(of url: URL, duration: Double?, maxPixel: Int) async throws -> CGImage {
         let asset = MediaProbe.isolatedAsset(url)

@@ -43,6 +43,7 @@ import Testing
                 "v12_activity_reads", "v13_who_and_twins", "v14_search_scripts",
                 "v15_search_composed", "v16_boards", "v17_link_pictures",
                 "v18_incoming",
+                "v19_pdf_pages",
             ])
         #expect(appKind == "app")
         let expected: Set<String> = [
