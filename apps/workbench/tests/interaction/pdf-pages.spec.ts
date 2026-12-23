@@ -110,8 +110,13 @@ test("looked at closely, only the part on screen is asked for, once nothing move
   await read(page);
   await atRest(page, 1);
   await forget(page);
-  await page.keyboard.press("Meta+1");
-  for (let i = 0; i < 5; i++) await page.keyboard.press("Meta+=");
+  // At once, so that nothing rests between two steps however busy the machine is.
+  await page.evaluate(() => {
+    for (const key of ["1", "=", "=", "=", "=", "="])
+      document.activeElement?.dispatchEvent(
+        new KeyboardEvent("keydown", { key, metaKey: true, bubbles: true }),
+      );
+  });
   const part = shown(page).locator("div:nth-of-type(2) > img");
   await expect(part).toBeAttached();
   const close = (await asks(page)).filter((a) => a.includes(" z"));
@@ -123,12 +128,9 @@ test("looked at closely, only the part on screen is asked for, once nothing move
     expect(w).toBeLessThanOrEqual(size.width * dpr + 128);
     expect(h).toBeLessThanOrEqual(size.height * dpr + 128);
   }
-  // One screen pixel for each of its own, over the same place of the page.
-  const box = await part.boundingBox();
-  expect(box?.width).toBeCloseTo(
-    (await part.evaluate((i: HTMLImageElement) => i.naturalWidth)) / dpr,
-    0,
-  );
+  // One screen pixel for each of its own.
+  const own = await part.evaluate((i: HTMLImageElement) => i.naturalWidth);
+  expect((await part.boundingBox())?.width).toBeCloseTo(own / dpr, 0);
 });
 
 test("nine hundred pages ask for no more than is near", async ({ page }) => {
