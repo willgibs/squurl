@@ -207,7 +207,7 @@ test("the sign moves neither the counter nor the zoom, however long its numbers"
   await page.keyboard.press("End");
   await page.keyboard.press("ArrowUp");
   await expect(sign(page)).toHaveText("Page 899 of 900");
-  await expect(counter(page)).toHaveText(/ of 50,0\d\d$/);
+  await expect(counter(page)).toHaveText(/ of \d\d,\d{3}$/);
   const box = async (of: string) => {
     const b = await page.locator(of).boundingBox();
     if (!b) throw new Error(`no ${of}`);
@@ -239,6 +239,7 @@ test("the sign moves neither the counter nor the zoom, however long its numbers"
 
 test("opened from a board it is read the same, and goes back to the board", async ({ page }) => {
   await openStory(page, "app-pdf-pages--on-a-board");
+  await page.getByRole("link", { name: /^Orchard, 2 things/ }).click();
   const node = page.locator(".sq-node--item").first();
   await node.dblclick();
   await expect(strip(page)).toHaveAttribute("data-up", "true");

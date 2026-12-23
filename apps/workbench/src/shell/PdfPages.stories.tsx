@@ -78,7 +78,7 @@ const pdfOf = (item: Item) => PDFS.find((p) => p.title === item.title);
 interface Setup {
   /** What stands in the library beside the PDFs. */
   items?: number;
-  /** Two of the PDFs on a board, which is open. */
+  /** Two of the PDFs on a board. */
   board?: boolean;
 }
 
@@ -133,7 +133,7 @@ function PdfStory({ items = 14, board = false }: Setup): ReactElement {
       const made = (await client.call("boards.create", { name: "Orchard" })).board;
       const id = made.id as BoardID;
       await client.call("boards.addItems", { id, itemIds: saved.slice(0, 2), layout: "rows" });
-      setInitial({ mode: "boards", board: id });
+      setInitial({ mode: "boards" });
     })();
   }, [client, library, board]);
   return initial ? <App client={client} host={host} initial={initial} /> : <div data-settling="" />;
