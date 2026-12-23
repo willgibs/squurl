@@ -27,6 +27,8 @@ import Testing
         .notAllowed:
             "Squurl is not allowed to use the folder that holds your library. Check the folder\u{2019}s permissions in Finder, then try again.",
         .notCreated: "Squurl could not make a library in your Pictures folder.",
+        .diskFull:
+            "The disk your library is on is full. Make some room on it, then try again. Your items are still in the library\u{2019}s folder.",
         .other:
             "Your items are still in the library’s folder. Try again, or look at the folder in Finder.",
     ]
@@ -192,12 +194,89 @@ import Testing
             (StoreError.folderNotUsable("derived"), .notAllowed),
             (StoreError.integrityCheckFailed(["x"]), .damaged),
             (LibraryNotCreated(underlying: posix(EACCES)), .notCreated),
+            (StoreError.diskFull, .diskFull),
+            (LibraryNotCreated(underlying: StoreError.diskFull), .notCreated),
         ]
         for (error, reason) in cases {
             let failure = LibraryOpenFailure(error)
             #expect(failure.reason == reason, "\(error)")
             #expect(failure.folder == nil)
         }
+    }
+
+    /// A full disk is told as that, from what the error says or from what the disk says when SQLite
+    /// only could not write; and nothing else is.
+    @Test func aFullDiskIsToldAsThat() {
+        typealias Room = LibraryStore.Room
+        let (full, roomy) = (
+            Room(free: 1_150_976, total: 24 << 20), Room(free: 1 << 40, total: 1 << 41)
+        )
+        let silent = Room(free: 0, total: 0)
+        let posix = { (code: Int32) in NSError(domain: NSPOSIXErrorDomain, code: Int(code)) }
+        let wrapped = NSError(
+            domain: NSCocoaErrorDomain, code: 512, userInfo: [NSUnderlyingErrorKey: posix(ENOSPC)])
+        for error in [
+            DatabaseError(resultCode: .SQLITE_FULL), posix(ENOSPC), posix(EDQUOT),
+            CocoaError(.fileWriteOutOfSpace), wrapped,
+        ] as [any Error] {
+            #expect(LibraryStore.diskIsFull(after: error, room: roomy), "\(error)")
+        }
+        for code in [ResultCode.SQLITE_IOERR, .SQLITE_IOERR_SHMSIZE, .SQLITE_CANTOPEN] {
+            let error = DatabaseError(resultCode: code)
+            #expect(LibraryStore.diskIsFull(after: error, room: full), "\(code)")
+            for room in [roomy, silent, Room()] {
+                #expect(!LibraryStore.diskIsFull(after: error, room: room), "\(code)")
+            }
+        }
+        for error in [
+            StoreError.integrityCheckFailed(["x"]), StoreError.libraryLocked, posix(EACCES),
+            DatabaseError(resultCode: .SQLITE_CORRUPT), DatabaseError(resultCode: .SQLITE_READONLY),
+        ] as [any Error] {
+            #expect(!LibraryStore.diskIsFull(after: error, room: full), "\(error)")
+        }
+    }
+
+    /// No older copy is offered for it, however good: nothing in the library is damaged.
+    @Test func aFullDiskOffersNoCopy() async throws {
+        let root = try AppServiceTests.folder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let url = try await Self.made(in: root)
+        let store = try LibraryStore.open(at: url, options: .init(dailySnapshot: false))
+        try store.snapshot()
+        try await store.close()
+        for (error, reason, copies) in [
+            (DatabaseError(resultCode: .SQLITE_FULL), .diskFull, 0),
+            (StoreError.integrityCheckFailed(["x"]), .damaged, 1),
+        ] as [(any Error, Reason, Int)] {
+            let library = Task { try await LibraryHost.open(at: url) { _ in throw error } }
+            #expect(await LibraryCopies(url: url, library: library).offered().count == copies)
+            let (failure, message) = try await Self.answers(library)
+            #expect(failure == ["reason": reason.rawValue])
+            Self.expectPlain(message, reason, root: root)
+        }
+    }
+
+    /// A library that could not be made for want of room: no items are promised, and nothing stays
+    /// in its place that would keep the next try from making it.
+    @Test func aFullDiskAtTheFirstLaunch() async throws {
+        let root = try AppServiceTests.folder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let url = root.appending(path: "T.squurllibrary", directoryHint: .isDirectory)
+        let library = Task {
+            try await LibraryHost.open(at: url) { url in
+                var options = LibraryStore.OpenOptions(dailySnapshot: false)
+                options.prepare = { _ in throw DatabaseError(resultCode: .SQLITE_FULL) }
+                return try LibraryStore.create(at: url, name: "T", options: options)
+            }
+        }
+        let (failure, message) = try await Self.answers(library)
+        #expect(failure == ["reason": "not-created"])
+        #expect(
+            message
+                == "Squurl could not make a library, since the disk is full. Make some room on it, then try again."
+        )
+        #expect(!FileManager.default.fileExists(atPath: url.path(percentEncoded: false)))
+        await (try LibraryHost.open(at: url)).close()
     }
 
     @Test func showInFinderShowsThePlaceTried() async throws {

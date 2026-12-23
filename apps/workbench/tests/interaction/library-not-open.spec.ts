@@ -45,6 +45,11 @@ const CASES: [string, string, string[]][] = [
     ["Try Again", "Show in Finder"],
   ],
   [
+    "disk-full",
+    "The disk your library is on is full. Make some room on it, then try again. Your items are still in the library’s folder.",
+    ["Try Again", "Show in Finder"],
+  ],
+  [
     "other",
     "Your items are still in the library’s folder. Try again, or look at the folder in Finder.",
     ["Try Again", "Show in Finder"],
