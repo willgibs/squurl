@@ -686,30 +686,48 @@ enum BoardLayout {
 
     // MARK: Room for a frame that grows
 
-    /// Things nearer to each other than this stand together, and make room together.
+    /// Things nearer to each other than this stand together.
     private static let together: Double = 48
+    /// No arrow is made shorter than this by what it joins coming together, or than it was.
+    private static let arrowLeast: Double = 24
 
-    /// A thing on the board itself, as far as making room for a frame goes.
-    struct Standing {
-        /// Its own box; then what goes where it goes: a frame's title, what reaches out of a frame.
-        var boxes: [Box]
-        /// Of an arrow: where it starts, then where its head is.
-        var ends: [(x: Double, y: Double)] = []
+    /// An arrow, wherever it is held, as far as making room for a frame goes.
+    struct Line {
+        /// Where it starts.
+        var from: (x: Double, y: Double)
+        /// Where its head is.
+        var to: (x: Double, y: Double)
+        /// The frame that holds it, as its place among the others; -1 for the frame that grows.
+        var held: Int?
     }
 
-    /// One of a thing's boxes.
+    /// What makes room for a frame that grows.
+    struct Room {
+        /// How far each of the others goes straight down: 0 for one that stays.
+        var by: [Double]
+        /// The heights at which each arrow then starts and ends.
+        var ends: [(from: Double, to: Double)]
+    }
+
+    /// One of a thing's boxes. For an arrow's end also the frame that grows.
     private struct Part {
-        /// The thing, as its place in the list.
+        /// The thing, as its place in the list, or one of the two below.
         var of: Int
         var box: Box
-        /// The number of what stands together with it.
-        var set: Int
+
+        /// The frame that grows, or something in it: it stays.
+        static let inFrame = -1
+        /// That frame's lower edge, which goes down as the frame grows.
+        static let atEdge = -2
     }
 
-    /// Things that stand together: each names another it stands with, and the last of them itself.
+    /// Numbers in sets that can be joined.
     private struct Sets {
-        var next: [Int]
+        private var next: [Int]
 
+        init(_ count: Int) { next = Array(0..<count) }
+
+        /// The set a number is in, as one of its numbers.
         mutating func of(_ i: Int) -> Int {
             var at = i
             while next[at] != at {
@@ -718,92 +736,230 @@ enum BoardLayout {
             }
             return at
         }
+
+        mutating func join(_ a: Int, _ b: Int) {
+            let set = of(a)
+            next[of(b)] = set
+        }
+
+        /// Whether two are known to be in one set without a look: often, and never wrongly.
+        func isKnown(_ a: Int, _ b: Int) -> Bool { next[a] == next[b] }
     }
 
-    /// How far each of `others` goes straight down when a frame grows down to `height`: 0 for one
-    /// that stays. `others` is everything on the board itself but the frame, back to front.
+    /// What goes straight down when a frame grows down to `height`. `others` is everything on the
+    /// board itself but that frame and the arrows, back to front: of each its own box, then those of
+    /// what goes where it goes, a frame's title and what reaches out of a frame.
     ///
-    /// Of what begins below the frame's old lower edge, what is under the frame's width and would be
-    /// covered, or come nearer than a gap (than it was, if that is less), moves by just what is
-    /// needed. What stands together there moves together, by the most that any of it needs, and
-    /// pushes what is further below in the same manner. So nothing comes to lie on anything it did
-    /// not lie on. What begins above that edge stays, unless it would be covered all the same, as it
-    /// can be where things reach out of a frame; and what lies on the frame that grows, or under it,
-    /// stays.
+    /// In the way is what begins below the frame's old lower edge, under its width, and would be
+    /// covered or come nearer than a gap (than it was, if that is less). It moves by just what is
+    /// needed, and pushes what is further below in the same manner. So nothing comes to lie on
+    /// anything it did not lie on. What begins above that edge stays, unless it would be covered all
+    /// the same, as it can be where things reach out of a frame; and what lies on the frame that
+    /// grows, or under it, stays.
     ///
-    /// An end of an arrow is at the nearest thing within `together`. An arrow goes with what its
-    /// ends are at, by as much as what its head is at when the two differ. With an end at something
-    /// that stays it stays. With neither end at anything it is a thing like the others.
-    static func room(under frame: Box, grownTo height: Double, _ others: [Standing], gap: Double)
-        -> [Double]
-    {
-        let grown = hundredth(height - frame.h)
+    /// What else begins below that edge belongs to what it is nearest to, if that is within
+    /// `together`: to something that moves, or to something that stays, or to a thing that itself
+    /// belongs to one of them; to what moves when they are as near (`belonging`). Things that move
+    /// and stand together move by the same, the most that any of them needs.
+    ///
+    /// Each end of an arrow goes with the nearest thing within `together`, so the arrow stretches
+    /// when the two go differently (`stretched`). An end at nothing goes with the other end. With
+    /// neither end at anything an arrow goes with the frame that holds it, or is a thing like the
+    /// others.
+    static func room(
+        under frame: Box, grownTo height: Double, _ others: [[Box]], _ lines: [Line], gap: Double
+    ) -> Room {
+        let grown = max(0, hundredth(height - frame.h))
         let edge = frame.y + frame.h
-        let isUnder = others.map { $0.boxes[0].y >= edge - slight }
-        let gives = zip(others, isUnder).map { $1 || !covers(frame, $0.boxes) }
-        func needed(_ b: Box, _ of: Int) -> Double {
-            gives[of] && b.y + b.h > edge + slight
-                ? pushed(b, by: frame, going: grown, gap) : 0
-        }
-        var by = [Double](repeating: 0, count: others.count)
-        guard grown > 0,
-            others.indices.contains(where: { i in others[i].boxes.contains { needed($0, i) > 0 } })
-        else { return by }
 
-        var parts: [Part] = []
-        func add(_ i: Int) {
-            for box in others[i].boxes { parts.append(Part(of: i, box: box, set: i)) }
+        // What the arrows are at. One at nothing, on the board itself, is a thing like the others;
+        // one with an end at nothing goes where the thing at its other end goes, and pushes as that
+        // does.
+        var things: [Part] = []
+        for (i, boxes) in others.enumerated() {
+            for box in boxes { things.append(Part(of: i, box: box)) }
         }
-        for i in others.indices where others[i].ends.isEmpty { add(i) }
-        parts.sort { $0.box.y < $1.box.y }
-        let tallest = parts.reduce(0) { max($0, $1.box.h) }
-        // What each arrow's ends are at, where they are at anything; -1 for the frame.
-        let ends: [[Int]] = others.map { other in
-            other.ends.compactMap { end in
-                nearest(to: end, parts, tallest, frame: end.y < edge - slight ? frame : nil)
+        things.sort { $0.box.y < $1.box.y }
+        let tallest = things.reduce(0) { max($0, $1.box.h) }
+        let ends = lines.map { line -> (from: Part?, to: Part?) in
+            let from = nearest(to: line.from, things, tallest, frame, edge)
+            let to = nearest(to: line.to, things, tallest, frame, edge)
+            // The frame's lower edge counts for an arrow between the frame and something outside.
+            func or(_ at: Part?, _ other: Part?) -> Part? {
+                at?.of == Part.atEdge && (other?.of ?? -1) < 0 ? nil : at
+            }
+            return (or(from, to), or(to, from))
+        }
+        var all = others.map { $0[0] }
+        var carried: [Part] = []
+        let alone = zip(lines, ends).map { line, ends -> Int? in
+            if ends.from != nil, ends.to != nil { return nil }
+            let (a, b) = (line.from, line.to)
+            let box = Box(
+                x: min(a.x, b.x), y: min(a.y, b.y), w: abs(a.x - b.x), h: abs(a.y - b.y))
+            guard let of = (ends.from ?? ends.to)?.of ?? line.held else {
+                things.append(Part(of: all.count, box: box))
+                all.append(box)
+                return all.count - 1
+            }
+            if of >= 0 { carried.append(Part(of: of, box: box)) }
+            return of
+        }
+        things.sort { $0.box.y < $1.box.y }
+
+        let isUnder = all.map { $0.y >= edge - slight }
+        let parts = (things + carried.filter { isUnder[$0.of] }).sorted { $0.box.y < $1.box.y }
+        var lies = [Bool](repeating: false, count: all.count)
+        for part in things where !isUnder[part.of] && covers(part.box, frame) {
+            lies[part.of] = true
+        }
+        let needed = parts.map { part -> Double in
+            !lies[part.of] && part.box.y + part.box.h > edge + slight
+                ? pushed(part.box, by: frame, going: grown, gap) : 0
+        }
+
+        // What is below and near to nothing that stays goes as a whole. Of the rest each is for
+        // itself.
+        var whole = Sets(all.count)
+        var isBeside = [Bool](repeating: false, count: all.count)
+        neighbors(things, &whole) { a, b, whole in
+            if isUnder[a], isUnder[b] {
+                whole.join(a, b)
+            } else if isUnder[a] || isUnder[b] {
+                (isBeside[a], isBeside[b]) = (true, true)
             }
         }
-        for i in others.indices where !others[i].ends.isEmpty && ends[i].isEmpty { add(i) }
-        parts.sort { $0.box.y < $1.box.y }
+        var isHeld = [Bool](repeating: false, count: all.count)
+        for i in all.indices where isBeside[i] { isHeld[whole.of(i)] = true }
+        let inDoubt = all.indices.map { isHeld[whole.of($0)] }
+        let isLoose = zip(isUnder, inDoubt).map { !$0 || $1 }
+        let doubtful = things.filter { inDoubt[$0.of] }
 
-        var sets = Sets(next: Array(others.indices))
-        for i in parts.indices where isUnder[parts[i].of] {
-            let (one, box) = (parts[i].of, parts[i].box)
+        var moves = [Bool](repeating: false, count: all.count)
+        for (part, far) in zip(parts, needed) where far > 0 && isLoose[part.of] {
+            moves[part.of] = true
+        }
+        var by: [Double] = []
+        var isKnown = false
+        while !isKnown {
+            if moves.contains(true) { belonging(doubtful, tallest, isUnder, &moves) }
+            var sets = Sets(all.count)
+            for i in all.indices where !isLoose[i] { sets.join(whole.of(i), i) }
+            let moving = things.filter { moves[$0.of] }
+            neighbors(moving, &sets) { a, b, sets in sets.join(a, b) }
+            by = settle(parts, all.count, &sets, needed, gap)
+            // What was met on the way moves too, and what belongs to that.
+            isKnown = true
+            for i in all.indices where by[i] > 0 && isLoose[i] && !moves[i] {
+                moves[i] = true
+                isKnown = false
+            }
+        }
+
+        func far(_ of: Int) -> Double {
+            of == Part.atEdge ? grown : of == Part.inFrame ? 0 : by[of]
+        }
+        return Room(
+            by: Array(by.prefix(others.count)),
+            ends: lines.indices.map { i -> (from: Double, to: Double) in
+                let line = lines[i]
+                if let from = ends[i].from, let to = ends[i].to {
+                    return stretched(line, from.box, far(from.of), to.box, far(to.of))
+                }
+                let down = far(alone[i] ?? Part.inFrame)
+                return (hundredth(line.from.y + down), hundredth(line.to.y + down))
+            })
+    }
+
+    /// Calls `each` with every two things that stand together, but for those already in one of the
+    /// `sets`. `parts` come the topmost first.
+    private static func neighbors(
+        _ parts: [Part], _ sets: inout Sets, _ each: (Int, Int, inout Sets) -> Void
+    ) {
+        for i in parts.indices {
+            let (of, box) = (parts[i].of, parts[i].box)
             for k in parts.index(after: i)..<parts.endIndex {
-                let b = parts[k].box
-                if b.y >= box.y + box.h + together { break }
-                if sets.next[one] == sets.next[parts[k].of] { continue }
-                if b.x < box.x + box.w + together, box.x < b.x + b.w + together,
-                    isUnder[parts[k].of]
-                {
-                    sets.next[sets.of(parts[k].of)] = sets.of(one)
+                let other = parts[k]
+                if other.box.y >= box.y + box.h + together { break }
+                if sets.isKnown(of, other.of) { continue }
+                if between(box, other.box) < together { each(of, other.of, &sets) }
+            }
+        }
+    }
+
+    /// How far two boxes are apart: 0 when they touch or one lies on the other.
+    private static func between(_ a: Box, _ b: Box) -> Double {
+        let x = max(b.x - a.x - a.w, a.x - b.x - b.w, 0)
+        let y = max(b.y - a.y - a.h, a.y - b.y - b.h, 0)
+        return (x * x + y * y).squareRoot()
+    }
+
+    /// Adds to what `moves` the things below that belong to it. What moves and what stays both
+    /// spread from thing to thing, over the shortest distances first, to whole pixels; over one
+    /// distance what moves goes first. A thing belongs to what reaches it first and passes only that
+    /// on, so a piece holds on to a piece that holds on to one that stays, and the order of the
+    /// things says nothing.
+    private static func belonging(
+        _ parts: [Part], _ tallest: Double, _ isUnder: [Bool], _ moves: inout [Bool]
+    ) {
+        var boxes = [[Box]](repeating: [], count: isUnder.count)
+        for part in parts { boxes[part.of].append(part.box) }
+        // By twice the distance, and one more for what stays.
+        var waiting = [[Int]](repeating: [], count: Int(together) * 2 + 2)
+        var first = [Int](repeating: waiting.count, count: isUnder.count)
+        func reach(_ of: Int, _ turn: Int) {
+            if turn >= first[of] { return }
+            first[of] = turn
+            waiting[turn].append(of)
+        }
+        let isAnchor = zip(isUnder, moves).map { !$0 || $1 }
+        for of in boxes.indices where !boxes[of].isEmpty && isAnchor[of] {
+            reach(of, moves[of] ? 0 : 1)
+        }
+        var isDone = [Bool](repeating: false, count: isUnder.count)
+        for turn in waiting.indices {
+            var at = 0
+            while at < waiting[turn].count {
+                let of = waiting[turn][at]
+                at += 1
+                if isDone[of] { continue }
+                isDone[of] = true
+                if turn % 2 == 0 { moves[of] = true }
+                for box in boxes[of] {
+                    for k in firstPart(of: parts, from: box.y - together - tallest)..<parts.endIndex
+                    {
+                        let other = parts[k]
+                        if other.box.y >= box.y + box.h + together { break }
+                        if isAnchor[other.of] || isDone[other.of] { continue }
+                        let off = between(box, other.box)
+                        if off >= together { continue }
+                        reach(
+                            other.of, max(turn / 2, Int((off + 0.5).rounded(.down))) * 2 + turn % 2)
+                    }
                 }
             }
         }
-        for i in others.indices {
-            guard let one = ends[i].first, let two = ends[i].last, one >= 0, two >= 0,
-                isUnder[one], isUnder[two], sets.of(one) == sets.of(two)
-            else { continue }
-            sets.next[i] = sets.of(one)
-            add(i)
-        }
-        parts.sort { $0.box.y < $1.box.y }
+    }
 
-        var boxes: [Int: [Box]] = [:]
-        for i in parts.indices {
-            parts[i].set = sets.of(parts[i].of)
-            boxes[parts[i].set, default: []].append(parts[i].box)
-        }
+    /// How far each thing goes: by what it needs, what stands in one set by the same. `needed` is
+    /// how far the frame pushes each of the parts.
+    private static func settle(
+        _ parts: [Part], _ count: Int, _ sets: inout Sets, _ needed: [Double], _ gap: Double
+    ) -> [Double] {
+        let setOf = parts.map { sets.of($0.of) }
+        var together = [[Box]](repeating: [], count: count)
+        for (part, set) in zip(parts, setOf) { together[set].append(part.box) }
         // How far each set goes, as far as is known; of the ones that wait, the farthest is certain.
-        var isCertain = [Bool](repeating: false, count: others.count)
+        var by = [Double](repeating: 0, count: count)
+        var isCertain = [Bool](repeating: false, count: count)
         var waiting: [Int] = []
         func push(_ set: Int, _ far: Double) {
             if isCertain[set] || far <= by[set] { return }
             if by[set] == 0 { waiting.append(set) }
             by[set] = far
         }
-        for part in parts { push(part.set, needed(part.box, part.of)) }
-        var left = boxes.count
+        for (set, far) in zip(setOf, needed) { push(set, far) }
+        var left = together.count { !$0.isEmpty }
         while !waiting.isEmpty {
             var at = 0
             for i in waiting.indices where by[waiting[i]] > by[waiting[at]] { at = i }
@@ -814,21 +970,18 @@ enum BoardLayout {
             isCertain[set] = true
             left -= 1
             if left == 0 { break }
-            for box in boxes[set] ?? [] {
+            for box in together[set] {
                 let bottom = box.y + box.h
-                for k in first(of: parts, from: bottom - slight)..<parts.endIndex {
-                    let below = parts[k]
-                    if below.box.y >= bottom + gap + far { break }
-                    if !isCertain[below.set] {
-                        push(below.set, pushed(below.box, by: box, going: far, gap))
+                for k in firstPart(of: parts, from: bottom - slight)..<parts.endIndex {
+                    let below = parts[k].box
+                    if below.y >= bottom + gap + far { break }
+                    if !isCertain[setOf[k]] {
+                        push(setOf[k], pushed(below, by: box, going: far, gap))
                     }
                 }
             }
         }
-        func far(_ i: Int) -> Double { i < 0 ? 0 : by[sets.of(i)] }
-        return others.indices.map { i in
-            far(ends[i].first ?? i) > 0 ? far(ends[i].last ?? i) : 0
-        }
+        return by.indices.map { by[sets.of($0)] }
     }
 
     /// How far a box has to go down once the one above it went down by `far`; nothing when 0 or
@@ -842,7 +995,7 @@ enum BoardLayout {
     }
 
     /// The first of the parts, the topmost first, that begins at `y` or below.
-    private static func first(of parts: [Part], from y: Double) -> Int {
+    private static func firstPart(of parts: [Part], from y: Double) -> Int {
         var (low, high) = (0, parts.count)
         while low < high {
             let middle = (low + high) / 2
@@ -851,24 +1004,58 @@ enum BoardLayout {
         return low
     }
 
-    /// What the end of an arrow is at: the nearest thing within `together`, the topmost of several,
-    /// as its place in the list; -1 when that is the `frame`. No part is higher than `tallest`.
+    /// What an end of an arrow is at: the nearest of `parts` within `together`, the topmost of
+    /// several, or the frame that grows. No part is higher than `tallest`.
     private static func nearest(
-        to end: (x: Double, y: Double), _ parts: [Part], _ tallest: Double, frame: Box?
-    ) -> Int? {
-        var least = together
-        var at: Int?
-        func look(_ b: Box, _ of: Int) {
-            let off = max(b.x - end.x, end.x - b.x - b.w, b.y - end.y, end.y - b.y - b.h, 0)
-            if off >= together || off > least || (off == least && of < at ?? -1) { return }
-            least = off
-            at = of
+        to end: (x: Double, y: Double), _ parts: [Part], _ tallest: Double, _ frame: Box,
+        _ edge: Double
+    ) -> Part? {
+        let point = Box(x: end.x, y: end.y, w: 0, h: 0)
+        var least = between(point, frame)
+        var at: Part?
+        if least < together {
+            at = Part(of: end.y < edge - slight ? Part.inFrame : Part.atEdge, box: frame)
+        } else {
+            least = together
         }
-        if let frame { look(frame, -1) }
-        for k in first(of: parts, from: end.y - together - tallest)..<parts.endIndex {
-            if parts[k].box.y >= end.y + together { break }
-            look(parts[k].box, parts[k].of)
+        for k in firstPart(of: parts, from: end.y - together - tallest)..<parts.endIndex {
+            let part = parts[k]
+            if part.box.y >= end.y + together { break }
+            let off = between(point, part.box)
+            if off >= together || off > least { continue }
+            if let at, off == least, part.of < at.of { continue }
+            least = off
+            at = part
         }
         return at
+    }
+
+    /// The heights an arrow starts and ends at when the box at its start goes down by `down`, and
+    /// the one at its head by `headDown`: each end keeps its place at its box, and where one box
+    /// comes past the other the arrow turns over with them. When the boxes only come together, one
+    /// above the other as before, the ends can pass each other in the room between, or nearly meet.
+    /// Then the arrow fills that room, no longer than it was. It is never shorter than `arrowLeast`,
+    /// unless it was.
+    private static func stretched(
+        _ line: Line, _ at: Box, _ down: Double, _ headAt: Box, _ headDown: Double
+    ) -> (from: Double, to: Double) {
+        let (start, head) = (hundredth(line.from.y + down), hundredth(line.to.y + headDown))
+        if down == headDown { return (start, head) }
+        let (wide, was, now) = (line.to.x - line.from.x, line.to.y - line.from.y, head - start)
+        let least = min(arrowLeast, (wide * wide + was * was).squareRoot())
+        let high = max(0, least * least - wide * wide).squareRoot()
+        let (upper, upperBy, lower, lowerBy) =
+            was > 0 ? (at, down, headAt, headDown) : (headAt, headDown, at, down)
+        let top = upper.y + upper.h + upperBy
+        let room = lower.y + lowerBy - top
+        let isStacked = was != 0 && lower.y >= upper.y + upper.h - slight && room >= -slight
+        let isPassed = isStacked && was * now < 0
+        if !isPassed, abs(now) >= high - slight { return (start, head) }
+        let long = max(high, isStacked ? min(abs(was), room) : 0) / 2
+        let middle = isStacked ? top + room / 2 : (start + head) / 2
+        let isDown = isStacked || now == 0 ? was >= 0 : now > 0
+        return (
+            hundredth(middle + (isDown ? -long : long)), hundredth(middle + (isDown ? long : -long))
+        )
     }
 }

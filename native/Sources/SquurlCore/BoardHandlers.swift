@@ -224,7 +224,8 @@ enum BoardHandlers {
                 id: draft.newID(), x: box.x, y: box.y, w: box.w, h: box.h, z: z, frameId: id,
                 item: API.BoardNodeItem(itemId: item.id))
         }
-        return (new + (try grow(frame, to: placed.frameHeight, gap, on: &draft)), missing)
+        let room = try grow(frame, to: placed.frameHeight, gap, changed: new, on: &draft)
+        return (new + room, missing)
     }
 
     /// The things as `boards.arrange` puts them: those laid out, the words that go with them, and
@@ -299,7 +300,10 @@ enum BoardHandlers {
             try BoardOps.checkFits([node.x, node.y])
             out.append(node)
         }
-        return out + (try grow(frame, to: placed.frameHeight, gap, on: &draft))
+        // An arrow in front of the things can stretch too: then it is that one.
+        let room = try grow(frame, to: placed.frameHeight, gap, changed: out, on: &draft)
+        let ids = Set(room.map(\.id))
+        return out.filter { !ids.contains($0.id) } + room
     }
 
     /// What stands around things that are laid out, on the board itself or in the frame they are in.
@@ -338,8 +342,14 @@ enum BoardHandlers {
         let painted = nodes.filter { $0.item != nil || $0.color != nil }.map {
             Painted(index: laid[$0.id], z: $0.z, id: $0.id, box: BoardLayout.Box($0))
         }
+        let frame = first.frameId.flatMap { draft.thing($0) }.map(BoardLayout.Box.init)
         for node in nodes where laid[node.id] == nil {
             let box = BoardLayout.Box(node)
+            // An arrow out of the frame is in nobody's way: its other end goes with what is outside.
+            if node.arrow != nil, let frame, !box.isIn(frame) {
+                out.over.append((node, nil))
+                continue
+            }
             let under =
                 node.text != nil || node.arrow != nil
                 ? painted.filter { BoardLayout.covers(box, $0.box) && $0.isBehind(node) } : []
@@ -379,49 +389,107 @@ enum BoardHandlers {
     }
 
     /// A frame as high as what is laid out in it needs, and what makes room for it below: the
-    /// things as they are to be, of all but the frame no more than their box, order and frame.
+    /// things as they are to be, of all but the frame and arrows no more than their box, order and
+    /// frame. `changed` are the things in the frame as the same command leaves them, new ones too.
+    /// An arrow that comes to lie under one of what the frame holds goes in front of it all.
     private static func grow(
-        _ frame: API.BoardNode?, to height: Double?, _ gap: Double, on draft: inout BoardDraft
+        _ frame: API.BoardNode?, to height: Double?, _ gap: Double, changed: [API.BoardNode],
+        on draft: inout BoardDraft
     ) throws -> [API.BoardNode] {
         guard var frame, let height, height != frame.h else { return [] }
         let all = draft.boxes.paintOrder()
         let told = draft.arrowsAndFrames()
-        var held: [NodeID: [API.BoardNode]] = [:]
-        for node in all { if let id = node.frameId { held[id, default: []].append(node) } }
-        let others = all.filter { $0.frameId == nil && $0.id != frame.id }
-        let by = BoardLayout.room(
+        let arrows = all.compactMap { node in told[node.id].flatMap { $0.arrow == nil ? nil : $0 } }
+        let plain = all.filter { told[$0.id]?.arrow == nil }
+        let others = plain.filter { $0.frameId == nil && $0.id != frame.id }
+        let places = Dictionary(
+            zip(others.map(\.id), others.indices), uniquingKeysWith: { first, _ in first })
+        var held = [[API.BoardNode]](repeating: [], count: others.count)
+        for node in plain {
+            if let at = node.frameId.flatMap({ places[$0] }) { held[at].append(node) }
+        }
+        let room = BoardLayout.room(
             under: BoardLayout.Box(frame), grownTo: height,
-            others.map { node in
-                let box = BoardLayout.Box(node)
-                var standing = BoardLayout.Standing(boxes: [box])
-                if let title = told[node.id]?.frame?.title, !title.isEmpty {
+            others.indices.map { i -> [BoardLayout.Box] in
+                let box = BoardLayout.Box(others[i])
+                var boxes = [box]
+                if let title = told[others[i].id]?.frame?.title, !title.isEmpty {
                     let room = BoardLayout.titleRoom
-                    standing.boxes.append(
-                        BoardLayout.Box(x: box.x, y: box.y - room, w: box.w, h: room))
+                    boxes.append(BoardLayout.Box(x: box.x, y: box.y - room, w: box.w, h: room))
                 }
-                for own in (held[node.id] ?? []).map(BoardLayout.Box.init) where !own.isIn(box) {
-                    standing.boxes.append(own)
-                }
-                if let start = told[node.id]?.arrow?.start {
-                    let isLeft = start == .topLeft || start == .bottomLeft
-                    let isTop = start == .topLeft || start == .topRight
-                    func corner(_ left: Bool, _ top: Bool) -> (x: Double, y: Double) {
-                        (left ? box.x : box.x + box.w, top ? box.y : box.y + box.h)
-                    }
-                    standing.ends = [corner(isLeft, isTop), corner(!isLeft, !isTop)]
-                }
-                return standing
+                return boxes + held[i].map(BoardLayout.Box.init).filter { !$0.isIn(box) }
+            },
+            arrows.map { node -> BoardLayout.Line in
+                BoardLayout.Line(
+                    node, held: node.frameId == frame.id ? -1 : node.frameId.flatMap { places[$0] })
             }, gap: gap)
-        frame.h = height
-        var out = [frame]
-        for (node, far) in zip(others, by) where far > 0 {
-            for var one in [node] + (held[node.id] ?? []) {
+        var out: [API.BoardNode] = []
+        for (i, far) in zip(others.indices, room.by) where far > 0 {
+            for var one in [others[i]] + held[i] {
                 one.y = BoardLayout.hundredth(one.y + far)
-                try BoardOps.checkFits([one.y])
                 out.append(one)
             }
         }
-        return out
+        var inside: [NodeID: API.BoardNode] = [:]
+        for node in all where node.frameId == frame.id { inside[node.id] = told[node.id] ?? node }
+        for node in changed { inside[node.id] = node }
+        var top = inside.values.reduce(0) { max($0, $1.z.rounded(.down)) }
+        for (node, ends) in zip(arrows, room.ends) {
+            let was = BoardLayout.Line(node, held: nil)
+            if ends.from == BoardLayout.hundredth(was.from.y),
+                ends.to == BoardLayout.hundredth(was.to.y)
+            {
+                continue
+            }
+            var arrow = inside[node.id] ?? node
+            arrow.y = min(ends.from, ends.to)
+            arrow.h = BoardLayout.hundredth(abs(ends.to - ends.from))
+            if ends.from != ends.to, let start = node.arrow?.start {
+                arrow.arrow?.start = start.at(top: ends.from < ends.to)
+            }
+            let box = BoardLayout.Box(arrow)
+            if node.frameId == frame.id,
+                inside.values.contains(where: { other in
+                    other.arrow == nil && arrow.isBehind(other)
+                        && BoardLayout.covers(box, BoardLayout.Box(other))
+                })
+            {
+                top = BoardOps.inFront(of: top)
+                arrow.z = top
+            }
+            out.append(arrow)
+        }
+        try BoardOps.checkFits(out.flatMap { [$0.y, $0.h] })
+        frame.h = height
+        return [frame] + out
+    }
+}
+
+extension API.BoardCorner {
+    var isLeft: Bool { self == .topLeft || self == .bottomLeft }
+    var isTop: Bool { self == .topLeft || self == .topRight }
+
+    /// The corner on the same side, at the top or at the bottom.
+    func at(top: Bool) -> Self {
+        isLeft ? (top ? .topLeft : .bottomLeft) : (top ? .topRight : .bottomRight)
+    }
+}
+
+extension API.BoardNode {
+    /// Whether it is painted before another that shares its frame.
+    fileprivate func isBehind(_ other: Self) -> Bool {
+        z != other.z ? z < other.z : id < other.id
+    }
+}
+
+extension BoardLayout.Line {
+    init(_ node: API.BoardNode, held: Int?) {
+        let start = node.arrow?.start ?? .topLeft
+        let (left, right) = (node.x, node.x + node.w)
+        let (top, bottom) = (node.y, node.y + node.h)
+        self.init(
+            from: (start.isLeft ? left : right, start.isTop ? top : bottom),
+            to: (start.isLeft ? right : left, start.isTop ? bottom : top), held: held)
     }
 }
 

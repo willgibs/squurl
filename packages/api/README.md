@@ -937,7 +937,8 @@ else:
    edge its words are aligned to (centered: the middle) as far inside as it was, one too tall its
    top, but with half of the box still on it. When it is not laid out, they stay as it does.
 4. Words in front of several things that only together have half of them stay where they are, and so
-   does an arrow in front of anything: they come to the front if something would lie over them.
+   does an arrow in front of anything, or out of the frame: they come to the front if something would
+   lie over them.
 5. Colors laid out together with items are a palette: they keep their size and stand in a strip under
    the items, from the same left edge, a gap apart, wrapped at the items' width. Colors by themselves
    are laid out as items are.
@@ -951,17 +952,23 @@ frame grow, what is below it moves straight down in the same activity, and is in
 `nodes`; one undo takes all of it back. A frame made higher with `boards.applyOps` moves nothing.
 
 1. In the way is what begins below the frame's old lower edge, under its width, and would be covered
-   or stand nearer than the gap (or than it did, if that was less). It moves by just what is needed.
-2. What stands together, less than 48 apart, moves by the same: a row stays a row and keeps its
-   caption, also where it is wider than the frame.
-3. What that comes too near to further down moves too, by just what is needed there. So nothing comes
-   to lie on anything it did not lie on before. A frame counts with its title and with what reaches
-   out of it, and takes along what it holds.
-4. What lies across the frame's lower edge or on the frame stays, and so does what stands beside it,
-   also when something that stood close to it moves.
-5. An arrow's end is at the nearest thing less than 48 away. The arrow goes with what its ends are
-   at, as far as what its head is at; with an end at something that stays, it stays. With neither end
-   at anything it moves like any other thing.
+   or stand nearer than the gap (or than it did, if that was less). It moves by just what is needed,
+   and what it would come too near to further down moves too, by just what is needed there. So nothing
+   comes to lie on anything it did not lie on before. A frame counts with its title and with what
+   reaches out of it, and takes along what it holds.
+2. Whatever else is below belongs to what it is nearest to, if that is less than 48 away: it moves
+   with what moves and stays with what stays. It holds on through others: a piece of a column that is
+   nearest to a piece that stays, stays. As near to both, to the pixel, it moves. So a row stays a row
+   and keeps its caption, and a caption beside the frame stays under its picture; but where one gap is
+   everywhere, a column beside the frame goes with the row next to it.
+3. What moves and stands less than 48 apart moves by the same, the most that any of it needs.
+4. What lies across the frame's lower edge or on the frame stays, and so does what stands beside it.
+5. Each end of an arrow goes with the nearest thing less than 48 away, so the arrow stretches when
+   the two go differently, and turns over where one comes past the other. An end in the frame stays.
+   Where two things only come together, the arrow fills the room between them; it gets no shorter than
+   24, unless it was. An end at nothing goes with the other end. With neither end at anything it goes
+   with the frame that holds it, or moves like any other thing. An arrow the growing frame holds comes
+   to the front of the frame when it would lie under something there.
 
 When the board changes while a long layout is worked out, it is worked out again; a board that keeps
 changing is answered with CONFLICT `stale_rev`, and nothing has moved: ask again.

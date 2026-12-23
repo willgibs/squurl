@@ -588,7 +588,7 @@ export const commands = [
   command({
     name: "boards.addItems",
     summary:
-      "Put items on a board as one tidy block, beside what is there or inside a frame. The core works out the places.",
+      "Put items on a board as one tidy block, beside what is there or inside a frame. The core works out the places. What lies below a frame that grows moves down.",
     params: BoardsAddItemsParams,
     result: BoardsAddItemsResult,
     scope: "canvas",
@@ -599,7 +599,7 @@ export const commands = [
   command({
     name: "boards.arrange",
     summary:
-      "Lay out items and colors that are on a board in even rows, columns or a grid, every picture whole. The core works out the places.",
+      "Lay out items and colors that are on a board in even rows, columns or a grid, every picture whole. The core works out the places. What lies below a frame that grows moves down.",
     params: BoardsArrangeParams,
     result: BoardChangeResult,
     scope: "canvas",

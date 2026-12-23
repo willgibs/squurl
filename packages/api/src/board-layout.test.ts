@@ -12,6 +12,7 @@ import {
   hundredth,
   type LayoutBox,
   type LayoutThing,
+  type Line,
   layoutBoxes,
   lying,
   newItem,
@@ -20,7 +21,6 @@ import {
   placeNew,
   readingOrder,
   roomUnder,
-  type Standing,
   sizeOf,
   type WordsEdge,
 } from "./board-layout.ts";
@@ -65,8 +65,10 @@ const list = JSON.parse(
     frame: Four;
     height: number;
     gap: number;
-    others: (Four | { boxes: Four[] } | { ends: [[number, number], [number, number]] })[];
+    others: (Four | Four[])[];
+    arrows?: { ends: [[number, number], [number, number]]; held?: number }[];
     by: number[];
+    ends?: [number, number][];
   }[];
 };
 
@@ -79,20 +81,39 @@ const bottom = (b: LayoutBox) => b.y + b.h;
 const NEAR = 0.011;
 
 describe("what is below a frame makes room when it grows", () => {
-  test.each(list.room.map((c) => [c.name, c] as const))("%s", (_, c) => {
-    const others = c.others.map((o): Standing => {
-      if (!("ends" in o)) return { boxes: "boxes" in o ? o.boxes.map(box) : [box(o)] };
-      const [[x, y], [toX, toY]] = o.ends;
-      const [w, h] = [Math.abs(x - toX), Math.abs(y - toY)];
+  const read = (c: (typeof list.room)[number]) => ({
+    others: c.others.map((o) => (Array.isArray(o[0]) ? (o as Four[]) : [o as Four]).map(box)),
+    arrows: (c.arrows ?? []).map(({ ends: [[x, y], [toX, toY]], held }): Line => {
       return {
-        boxes: [{ x: Math.min(x, toX), y: Math.min(y, toY), w, h }],
         ends: [
           { x, y },
           { x: toX, y: toY },
         ],
+        held,
       };
-    });
-    expect(roomUnder(box(c.frame), c.height, others, c.gap)).toEqual(c.by);
+    }),
+  });
+  test.each(list.room.map((c) => [c.name, c] as const))("%s", (_, c) => {
+    const { others, arrows } = read(c);
+    const room = roomUnder(box(c.frame), c.height, others, arrows, c.gap);
+    expect(room).toEqual({ by: c.by, ends: c.ends ?? [] });
+  });
+
+  // Which of two things on one spot an arrow is at is the one thing their order says.
+  test.each(list.room.map((c) => [c.name, c] as const))("in any order: %s", (_, c) => {
+    const { others } = read(c);
+    const turned = others.map((_, i) => (i * 7 + 3) % others.length);
+    const isTurned = new Set(turned).size === others.length;
+    const order = isTurned ? turned : others.map((_, i) => others.length - 1 - i);
+    const by = roomUnder(
+      box(c.frame),
+      c.height,
+      order.map((i) => others[i] as LayoutBox[]),
+      [],
+      c.gap,
+    ).by;
+    const plain = roomUnder(box(c.frame), c.height, others, [], c.gap).by;
+    expect(by).toEqual(order.map((i) => plain[i]));
   });
 });
 

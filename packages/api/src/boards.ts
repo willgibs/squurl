@@ -516,7 +516,10 @@ export const BoardsAddItemsParams = named(
      * what is in the frame, never on top of anything there.
      */
     at: BoardPoint.optional(),
-    /** Put them in this frame, across its width; the frame grows down when they need it. */
+    /**
+     * Put them in this frame, across its width; the frame grows down when they need it, and what
+     * lies below it moves down.
+     */
     frameId: NodeID.optional(),
     /** Default rows. */
     layout: BoardLayout.optional(),
@@ -542,7 +545,8 @@ export const BoardsArrangeParams = named(
     /**
      * What to arrange: items and colors. Words, arrows and frames among them stay where they are,
      * but words that lie on a thing go with it. Whatever is not arranged is not covered.
-     * All on the board itself or all in one frame. Left out: everything on the board itself.
+     * All on the board itself or all in one frame, which grows down when they need it: what lies
+     * below it moves down. Left out: everything on the board itself.
      */
     nodeIds: z.array(NodeID).min(1).max(BOARD_NODES_MAX).optional(),
     layout: BoardLayout,

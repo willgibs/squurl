@@ -160,6 +160,8 @@ public struct BoardDraft {
         let wanted = Set(new.compactMap { $0.item?.itemId })
         guard try items(Array(wanted)).count == wanted.count else { return false }
         for thing in things {
+            // Which way an arrow points is written too, where it is another than it was.
+            if thing.arrow != nil { _ = self.thing(thing.id) }
             if let at = index[thing.id], entries[at].isThere { put(thing) } else { add(thing) }
         }
         return true
@@ -412,12 +414,12 @@ extension LibraryStore {
 
     /// Puts things on a board, and moves what is there, to places that can take long to work out,
     /// without holding up whoever writes meanwhile. `places` looks at a draft and answers with the
-    /// things as they are to be: it changes nothing, and of a thing that is there only the box and
-    /// the order are written. They are written if the board is still as `places` saw it, and the
-    /// items of new things still exist. When not, they are worked out again, and the third time
-    /// while nobody else can write: but only if it took less than `patience` before, since everyone
-    /// waits for it then (nil: however long it took). Otherwise nothing changes, and it is refused
-    /// as made on an old revision.
+    /// things as they are to be: it changes nothing, and of a thing that is there only the box, the
+    /// order and which way an arrow points are written. They are written if the board is still as
+    /// `places` saw it, and the items of new things still exist. When not, they are worked out
+    /// again, and the third time while nobody else can write: but only if it took less than
+    /// `patience` before, since everyone waits for it then (nil: however long it took). Otherwise
+    /// nothing changes, and it is refused as made on an old revision.
     public func layOut<T: Sendable>(
         _ id: BoardID, command: String, context: MutationContext? = nil, patience: Duration?,
         _ places:

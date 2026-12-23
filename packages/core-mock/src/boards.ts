@@ -15,6 +15,7 @@ import {
   covers,
   hundredth,
   type LayoutBox,
+  type LayoutPoint,
   type LayoutThing,
   lying,
   newItem,
@@ -348,20 +349,19 @@ function split(lib: MockLibrary, ids: readonly ItemID[]) {
   return { found, missing };
 }
 
-function putItems(
+/** New places for items, in front of what is there. */
+function newPlaces(
   lib: MockLibrary,
-  tx: Tx,
   id: BoardID,
   ids: readonly ItemID[],
   placed: Placed,
   frameId: NodeID | undefined,
-): void {
+): BoardNodeRow[] {
   let z = topOf(lib, id, frameId);
-  ids.forEach((itemId, i) => {
-    const nodeId = lib.makeId<NodeID>("nod");
+  return ids.map((itemId, i) => {
     z = inFront(z);
-    tx.put("board_node", nodeId, {
-      id: nodeId,
+    return {
+      id: lib.makeId<NodeID>("nod"),
       boardId: id,
       ...(placed.boxes[i] as LayoutBox),
       z,
@@ -369,7 +369,7 @@ function putItems(
       itemId,
       item: {},
       rev: 0,
-    });
+    };
   });
 }
 
@@ -379,42 +379,80 @@ const reached = ({ boxes, frameHeight }: Placed): LayoutBox[] => [
   { x: 0, y: 0, w: 0, h: frameHeight ?? 0 },
 ];
 
-/** A frame as high as what is laid out in it needs, and what makes room for it below. */
+/**
+ * A frame as high as what is laid out in it needs, and what makes room for it below. `changed` are
+ * the things in the frame as the same command leaves them, new ones too. An arrow that comes to lie
+ * under one of what the frame holds goes in front of it all.
+ */
 function growFrame(
   all: readonly BoardNodeRow[],
   frame: BoardNodeRow | undefined,
   height: number | undefined,
   gap: number,
+  changed: readonly BoardNodeRow[],
 ): BoardNodeRow[] {
   if (!frame || height === undefined || height === frame.h) return [];
-  const others = all.filter((n) => !n.frameId && n.id !== frame.id);
-  const held = new Map(others.map((n) => [n.id, [] as BoardNodeRow[]]));
-  for (const n of all) if (n.frameId) held.get(n.frameId)?.push(n);
-  const by = roomUnder(
+  const others = all.filter((n) => !n.frameId && !n.arrow && n.id !== frame.id);
+  const places = new Map(others.map((n, i) => [n.id, i]));
+  const held = others.map((): BoardNodeRow[] => []);
+  for (const n of all) {
+    if (n.frameId && !n.arrow) held[places.get(n.frameId) ?? -1]?.push(n);
+  }
+  const arrows = all.filter((n) => n.arrow);
+  const { by, ends } = roomUnder(
     boxOf(frame),
     height,
-    others.map((n) => {
-      const { x, y, w, h } = n;
-      const boxes = [boxOf(n)];
-      if (n.frame?.title) boxes.push({ x, y: y - BOARD_TITLE_ROOM, w, h: BOARD_TITLE_ROOM });
-      for (const own of held.get(n.id) ?? []) if (!isInside(own, n)) boxes.push(boxOf(own));
-      if (!n.arrow) return { boxes };
-      const isLeft = n.arrow.start === "top_left" || n.arrow.start === "bottom_left";
-      const isTop = n.arrow.start === "top_left" || n.arrow.start === "top_right";
-      const corner = (left: boolean, top: boolean) => ({
-        x: left ? x : x + w,
-        y: top ? y : y + h,
-      });
-      return { boxes, ends: [corner(isLeft, isTop), corner(!isLeft, !isTop)] };
+    others.map((n, i) => {
+      const { x, y, w } = n;
+      const title = { x, y: y - BOARD_TITLE_ROOM, w, h: BOARD_TITLE_ROOM };
+      const out = (held[i] as BoardNodeRow[]).filter((own) => !isInside(own, n));
+      return [boxOf(n), ...(n.frame?.title ? [title] : []), ...out.map(boxOf)];
     }),
+    arrows.map((n) => ({
+      ends: endsOf(n),
+      held: n.frameId === frame.id ? -1 : n.frameId && places.get(n.frameId),
+    })),
     gap,
   );
   const moved = others.flatMap((n, i) => {
     const far = by[i] as number;
-    const whole = far > 0 ? [n, ...(held.get(n.id) ?? [])] : [];
+    const whole = far > 0 ? [n, ...(held[i] as BoardNodeRow[])] : [];
     return whole.map((m) => ({ ...m, y: hundredth(m.y + far) }));
   });
-  return [{ ...frame, h: height }, ...moved];
+  const inside = new Map(all.filter((n) => n.frameId === frame.id).map((n) => [n.id, n]));
+  for (const n of changed) inside.set(n.id, n);
+  let top = [...inside.values()].reduce((most, { z }) => Math.max(most, Math.floor(z)), 0);
+  const drawn = arrows.flatMap((n, i) => {
+    const [from, to] = ends[i] as [number, number];
+    const [was, wasTo] = endsOf(n).map(({ y }) => hundredth(y));
+    if (from === was && to === wasTo) return [];
+    const now = inside.get(n.id) ?? n;
+    const { start } = n.arrow as NonNullable<BoardNodeRow["arrow"]>;
+    const side = start.endsWith("left") ? "left" : "right";
+    const isTop = from === to ? start.startsWith("top") : from < to;
+    const arrow = {
+      ...now,
+      y: Math.min(from, to),
+      h: hundredth(Math.abs(to - from)),
+      arrow: { ...n.arrow, start: `${isTop ? "top" : "bottom"}_${side}` },
+    } as BoardNodeRow;
+    const isUnder = (o: BoardNodeRow) =>
+      !o.arrow && byPaint(arrow, o) < 0 && covers(boxOf(arrow), [boxOf(o)]);
+    if (n.frameId !== frame.id || ![...inside.values()].some(isUnder)) return [arrow];
+    top = inFront(top);
+    return [{ ...arrow, z: top }];
+  });
+  return [{ ...frame, h: height }, ...moved, ...drawn];
+}
+
+/** Where an arrow starts, and where its head is. */
+function endsOf({ x, y, w, h, arrow }: BoardNodeRow): [LayoutPoint, LayoutPoint] {
+  const isLeft = arrow?.start.endsWith("left");
+  const isTop = arrow?.start.startsWith("top");
+  return [
+    { x: isLeft ? x : x + w, y: isTop ? y : y + h },
+    { x: isLeft ? x + w : x, y: isTop ? y + h : y },
+  ];
 }
 
 const isInside = (a: LayoutBox, b: LayoutBox): boolean =>
@@ -483,6 +521,9 @@ function around(all: readonly BoardNodeRow[], things: readonly BoardNodeRow[]): 
   const laid = new Map(things.map((n, at) => [n.id, at]));
   const beside = all.filter((n) => n.frameId === things[0]?.frameId);
   const painted = beside.filter((n) => n.item || n.color).sort(byPaint);
+  // An arrow out of the frame is in nobody's way: its other end goes with what is outside.
+  const frame = all.find((n) => n.id === things[0]?.frameId);
+  const isOut = (n: BoardNodeRow) => n.arrow && frame && !isInside(n, frame);
   for (const node of beside) {
     if (laid.has(node.id)) continue;
     const box = boxOf(node);
@@ -491,7 +532,7 @@ function around(all: readonly BoardNodeRow[], things: readonly BoardNodeRow[]): 
         ? painted.filter((n) => byPaint(n, node) < 0 && covers(box, [boxOf(n)]))
         : [];
     const mine = under.filter((n) => laid.has(n.id));
-    if (mine.length > 0 && node.arrow) out.over.push({ node });
+    if (isOut(node) || (mine.length > 0 && node.arrow)) out.over.push({ node });
     else if (mine.length > 0 && node.text) {
       // What they are the caption of may be one that stays: then they stay as it does.
       const how = lying(box, under.map(boxOf));
@@ -635,7 +676,7 @@ export const boardHandlers: {
         stamp: 0,
         rev: 0,
       });
-      putItems(lib, tx, id, found, placed, undefined);
+      for (const n of newPlaces(lib, id, found, placed, undefined)) tx.put("board_node", n.id, n);
       if (found.length > 0) touch(tx, id);
     });
     const nodes = nodesOf(lib, id).map(nodeView);
@@ -722,15 +763,15 @@ export const boardHandlers: {
         held: boundsOf(nodes.filter((n) => n.frameId && n.frameId === p.frameId)),
       },
     );
-    const room = found.length > 0 ? growFrame(nodes, frame, placed.frameHeight, gap) : [];
+    const added = newPlaces(lib, p.id, found, placed, p.frameId);
+    const room = added.length > 0 ? growFrame(nodes, frame, placed.frameHeight, gap, added) : [];
     onBoard([...reached(placed), ...room]);
     const change = changed(
       ctx,
       p.id,
       (name) => sentence.addedToBoard(found.length, name),
       (tx) => {
-        putItems(lib, tx, p.id, found, placed, p.frameId);
-        for (const n of room) tx.put("board_node", n.id, n);
+        for (const n of [...added, ...room]) tx.put("board_node", n.id, n);
       },
     );
     return { ...change, missing };
@@ -802,13 +843,17 @@ export const boardHandlers: {
       if (under) top = inFront(top);
       return { ...node, ...box, ...(under ? { z: top } : {}) };
     });
-    const room = rows.length > 0 ? growFrame(all, frame, placed.frameHeight, gap) : [];
-    onBoard(reached({ ...placed, boxes: [...boxes, ...inFrontOf, ...room] }));
+    const laid = [
+      ...things.map((n, i): BoardNodeRow => ({ ...n, ...(boxes[i] as LayoutBox) })),
+      ...inFrontOf,
+    ];
+    const room = rows.length > 0 ? growFrame(all, frame, placed.frameHeight, gap, laid) : [];
+    onBoard(reached({ ...placed, boxes: [...laid, ...room] }));
     return changed(ctx, p.id, sentence.arrangedBoard, (tx) => {
-      things.forEach((n, i) => {
-        tx.put("board_node", n.id, { ...n, ...(boxes[i] as LayoutBox) });
-      });
-      for (const n of [...inFrontOf, ...room]) tx.put("board_node", n.id, n);
+      // An arrow in front of the things can stretch too: then it is that one.
+      const again = new Set(room.map(({ id }) => id));
+      const others = laid.filter((n) => !again.has(n.id));
+      for (const n of [...others, ...room]) tx.put("board_node", n.id, n);
     });
   },
 

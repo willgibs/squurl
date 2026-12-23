@@ -48,7 +48,7 @@
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "Put items on a board as one tidy block, beside what is there or inside a frame. The core works out the places.",
+  "description": "Put items on a board as one tidy block, beside what is there or inside a frame. The core works out the places. What lies below a frame that grows moves down.",
   "properties": {
     "at": {
       "$ref": "#/$defs/BoardPoint"
