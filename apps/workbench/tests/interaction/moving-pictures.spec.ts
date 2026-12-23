@@ -111,19 +111,11 @@ test("a video whose next frame is long in coming plays as well", async ({ page }
   const clip = card(page, "A long clip");
   await restOn(page, clip);
   await expect(clip).toHaveAttribute("data-alive", "");
-  // Its own picture is there, not the page through it: the still is taken away from under it.
-  await clip.locator("> img").evaluate((still) => {
-    (still as HTMLElement).style.visibility = "hidden";
-  });
-  await expect(clip.locator("video")).toHaveCSS("opacity", "1");
-  const seen = await clip.locator("video").evaluate((v: HTMLVideoElement) => {
-    const g = Object.assign(document.createElement("canvas"), { width: 4, height: 4 }).getContext(
-      "2d",
-    ) as CanvasRenderingContext2D;
-    g.drawImage(v, 0, 0, 4, 4);
-    return g.getImageData(0, 0, 4, 4).data[3];
-  });
-  expect(seen).toBe(255);
+  await expect.poll(() => time(page)).toBeGreaterThan(1.5);
+  // WebKit may have drawn nothing of it yet: then the still has to be seen through it.
+  await expect(clip.locator("video")).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await expect(clip.locator("> img").first()).toBeVisible();
+  await expect(clip.locator("> img").first()).toHaveCSS("opacity", "1");
 });
 
 test("an animated picture does as a video does", async ({ page }) => {

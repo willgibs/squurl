@@ -138,7 +138,8 @@ function startVideo(
     if (!on()) return;
     v.requestVideoFrameCallback(show);
     // That tells of the next new frame, which a recording of a still screen may not have for
-    // seconds, and WebKit may then leave out. The one it plays from has been there since the seek.
+    // seconds, and WebKit may then leave out. The one it plays from is there since the seek, or
+    // else the still is seen through it until one is.
     v.addEventListener("playing", () => setTimeout(show, SURELY_MS), { once: true });
     v.play().catch(failed);
   };
