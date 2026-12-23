@@ -82,6 +82,26 @@ import Testing
         #expect(h.store.openings.left().isEmpty)
     }
 
+    @Test func whatIsNoPDFHasNoPages() async throws {
+        let h = try Harness()
+        defer { Task { await h.finish() } }
+        try await h.worker.start()
+        let picture = try await Self.added(
+            h,
+            Fixtures.write(
+                Fixtures.image(width: 8, height: 8), to: h.scratch.file("a.png"), type: .png))
+        #expect(await h.worker.waitUntilIdle())
+        // A note has no type at all; the read must take that for an answer.
+        try await h.store.pool.write { db in
+            try db.execute(
+                sql: "UPDATE items SET mime = NULL, original_path = NULL WHERE id = ?",
+                arguments: [picture.rawValue])
+        }
+        let known = try #require(try await h.store.pdfPages(picture))
+        #expect(!known.isPDF && known.pages == nil)
+        #expect(try await h.store.pdfPages(ItemID.generate()) == nil)
+    }
+
     @Test func deletingAPDFTakesItsWordsOutOfTheIndex() async throws {
         let h = try Harness()
         defer { Task { await h.finish() } }
