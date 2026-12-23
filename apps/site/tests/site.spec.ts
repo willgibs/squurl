@@ -642,7 +642,14 @@ test("the app cannot take the keys back on its own: a view still closing as the 
     });
   });
   await page.evaluate(() => scrollTo(0, 0));
-  await page.keyboard.press("Escape");
+  // Both in one task: on a busy machine the view has long settled when a pointer sent after the key
+  // arrives, and there is nothing left to see.
+  await frame.evaluate(() => {
+    (document.activeElement ?? document.body).dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+    );
+    frameElement?.closest("#live")?.dispatchEvent(new PointerEvent("pointerleave"));
+  });
   await page.mouse.move(box.x + box.width / 2, Math.max(4, box.y - 40), { steps: 2 });
   await expect(yours(page)).toHaveCount(0);
   await expect
