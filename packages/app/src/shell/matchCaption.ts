@@ -18,10 +18,13 @@ export function snippetText(snippet: string): string {
 }
 
 /** The caption's whole sentence (also the card's accessible description), or null. */
-export function pictureCaption(snippet: string): string | null {
+export function pictureCaption(snippet: string, page?: number): string | null {
   const text = snippetText(snippet);
-  return text ? `Text in the picture: “${text}”` : null;
+  const where = page ? `Page ${pageNumber(page)}` : "Text in the picture";
+  return text ? `${where}: “${text}”` : null;
 }
+
+export const pageNumber = (page: number): string => page.toLocaleString("en-US");
 
 /** "rtl" when the first letter with a direction is written right to left. */
 export function textDirection(text: string): "ltr" | "rtl" {

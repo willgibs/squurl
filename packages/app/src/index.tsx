@@ -22,6 +22,7 @@ export {
   type HostUpdates,
   type LicensePackage,
   type MediaUse,
+  type PageAsk,
   type SampleSession,
   type SettingsControls,
   type UpdateState,

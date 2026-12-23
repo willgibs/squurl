@@ -8,6 +8,7 @@ import {
   type ReactNode,
   type RefObject,
   useCallback,
+  useEffect,
   useLayoutEffect,
   useState,
 } from "react";
@@ -28,6 +29,7 @@ import {
   daysLeft,
   errorText,
   missingLabel,
+  plural,
   TRASH_BOARDS_LINE,
   TRASH_LINE,
   trashedByLine,
@@ -71,6 +73,8 @@ const LINED_GRID_OPTIONS = { ...GRID_OPTIONS, paddingTop: PAD_TOP + 48 };
 /** The missing glyph in a missing file's mark. */
 const MISSING_MARK = <Icon icon={FileQuestion} size={14} />;
 /** A trashed card's hover caption: its days left, after a clock. */
+const pagesOf = (item: Item): string | null =>
+  item.pageCount && item.pageCount > 1 ? plural(item.pageCount, "page") : null;
 const trashCaption = (item: Item): string | null => daysLeft(item.trashedAt, Date.now());
 /** Over the days, the agent that moved it there, after the agents' icon. */
 const trashedByOf = (item: Item): string | null => trashedByLine(item.trashedBy);
@@ -162,6 +166,8 @@ export interface LibraryPageProps {
   onEmptyTrash(from: HTMLElement): void;
   onLoaded(): void;
   onOpen(id: ItemID): void;
+  /** Hands over what says the page a PDF was found by. */
+  onFoundOn(foundOn: (id: ItemID) => number | undefined): void;
   onDragStart: DragOut["onStart"];
   /** Moves the focus to the grid as what held it goes. */
   focusGrid(): void;
@@ -185,6 +191,11 @@ export function LibraryPage(p: LibraryPageProps): ReactElement {
   // The card size goes with the address: a host may serve Large a larger file (the samples).
   const imageOf = useCallback((r: Item) => mediaOf(r, "card", size), [mediaOf, size]);
   const { missing } = files;
+  const { onFoundOn } = p;
+  useEffect(() => {
+    onFoundOn(notes.foundOn);
+    return () => onFoundOn(() => undefined);
+  }, [onFoundOn, notes.foundOn]);
   const isMissing = useCallback((id: ItemID) => missing.has(id), [missing]);
   const labelOf = useCallback(
     (r: Item, id: ItemID) => (missing.has(id) ? missingLabel(itemLabel(r)) : itemLabel(r)),
@@ -321,6 +332,7 @@ export function LibraryPage(p: LibraryPageProps): ReactElement {
             }
           : {})}
         noteOf={notes.noteOf}
+        pagesOf={pagesOf}
         onVisibleIds={notes.onVisibleIds}
         aria-label={collectionOf(view) ? "Collection" : "Library"}
         onProgress={rows.onProgress}

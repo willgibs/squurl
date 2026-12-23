@@ -40,6 +40,7 @@ export function throughBoard(session: BoardSession, view: BoardView, start: Node
     setHidden: (id) => view.setHidden((id && nodeOf(id)) ?? null),
   };
   return {
+    pages: true,
     step(id, dir) {
       if (typeof dir !== "number") return null;
       const items = session.items();

@@ -16,6 +16,7 @@ export function samplesHost(host: HostServices, session: SampleSession): HostSer
     closeQuickLook: _closeQuickLook,
     dragOut: _dragOut,
     boardPicture: _boardPicture,
+    pageUrl: _pageUrl,
     reveal: _reveal,
     revealItems: _revealItems,
     copyPicture: _copyPicture,

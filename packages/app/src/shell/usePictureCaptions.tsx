@@ -3,7 +3,7 @@
 // carries the caption at rest. The grid never waits for it.
 import type { ItemID } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
-import { PictureTextMatches } from "@squurl/data";
+import { type FoundWords, PictureTextMatches } from "@squurl/data";
 import { Icon } from "@squurl/ui";
 import { Type } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -11,14 +11,19 @@ import type { GridNote } from "../grid/MasonryGrid.tsx";
 import { usePart } from "../lazy.ts";
 import { smallPart } from "./parts.ts";
 
-const EMPTY: ReadonlyMap<ItemID, string> = new Map();
+const EMPTY: ReadonlyMap<ItemID, FoundWords> = new Map();
 const none = () => () => {};
 
 export function usePictureCaptions(
   client: CoreClient,
   /** The words of the grid's query (`filter.text`), "" without words. */
   text: string,
-): { noteOf(id: ItemID): GridNote | null; onVisibleIds(ids: readonly ItemID[]): void } {
+): {
+  noteOf(id: ItemID): GridNote | null;
+  onVisibleIds(ids: readonly ItemID[]): void;
+  /** The page of a PDF that its card quotes. */
+  foundOn(id: ItemID): number | undefined;
+} {
   const [store, setStore] = useState<PictureTextMatches | null>(null);
   useEffect(() => {
     const s = new PictureTextMatches(client);
@@ -50,15 +55,15 @@ export function usePictureCaptions(
   const notes = useMemo(() => {
     const out = new Map<ItemID, GridNote>();
     if (!Caption) return out;
-    for (const [id, snippet] of snippets) {
-      const label = Caption.pictureCaption(snippet);
+    for (const [id, { snippet, page }] of snippets) {
+      const label = Caption.pictureCaption(snippet, page);
       if (!label) continue;
       out.set(id, {
         label,
         content: (
           <>
-            <Icon icon={Type} size={14} />
-            <Caption.PictureCaption snippet={snippet} search={text} />
+            {page ? null : <Icon icon={Type} size={14} />}
+            <Caption.PictureCaption snippet={snippet} search={text} page={page} />
           </>
         ),
       });
@@ -69,5 +74,6 @@ export function usePictureCaptions(
     (id: ItemID) => (text ? (notes.get(id) ?? null) : null),
     [notes, text],
   );
-  return { noteOf, onVisibleIds };
+  const foundOn = useCallback((id: ItemID) => snippets.get(id)?.page, [snippets]);
+  return { noteOf, onVisibleIds, foundOn };
 }

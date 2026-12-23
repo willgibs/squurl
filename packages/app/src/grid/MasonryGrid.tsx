@@ -89,6 +89,9 @@ export interface MasonryGridProps<Id, R> {
    * w8: the search matched only the text read in the picture). Null draws none.
    */
   noteOf?(id: Id): GridNote | null;
+  /** "12 pages" for a PDF of several: the card stands on the edges of two more, which take no room,
+   * and says it on hover where it has no other caption. */
+  pagesOf?(record: R): string | null;
   /** The ids of the mounted cards, after each change: what the core is asked about. */
   onVisibleIds?(ids: readonly Id[]): void;
   /**
@@ -198,6 +201,8 @@ interface CardProps<Id, R> {
   captionLead: string | null | undefined;
   captionLeadIcon: ReactNode;
   note: GridNote | null;
+  /** The edges of the pages under it show. */
+  paged: boolean;
   /** The query total, for aria-setsize. */
   setSize: number;
   /** Being dragged: the card stays as a faded place. */
@@ -261,6 +266,7 @@ function CardImpl<Id, R>(p: CardProps<Id, R>): ReactElement {
         visibility: p.hidden && !p.foot ? "hidden" : undefined,
       }}
     >
+      {p.paged ? <i className="sq-grid-pages" aria-hidden="true" /> : null}
       {p.src ? (
         <img
           src={p.src}
@@ -804,7 +810,8 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
               ctl.imageFailed.get(id),
               allowImages || loaded,
             );
-            const caption = rec !== undefined ? captionOf?.(rec) : null;
+            const pages = rec !== undefined && !face.words ? props.pagesOf?.(rec) : null;
+            const caption = (rec !== undefined ? captionOf?.(rec) : null) ?? pages;
             const missing = missingOf?.(id) ?? false;
             const note = noteOf?.(id) ?? null;
             return (
@@ -828,6 +835,7 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
                 captionLead={rec !== undefined ? captionLeadOf?.(rec) : null}
                 captionLeadIcon={props.captionLeadIcon}
                 note={note}
+                paged={!!pages}
                 setSize={ctl.total}
                 held={held?.has(id) ?? false}
                 missing={missing}

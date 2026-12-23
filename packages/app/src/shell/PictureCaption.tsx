@@ -1,7 +1,13 @@
 // What the picture-text caption draws: the quote cut to the card it stands on, which is measured,
 // the found words marked.
 import { useLayoutEffect, useRef, useState } from "react";
-import { type CaptionPart, captionParts, snippetText, textDirection } from "./matchCaption.ts";
+import {
+  type CaptionPart,
+  captionParts,
+  pageNumber,
+  snippetText,
+  textDirection,
+} from "./matchCaption.ts";
 
 /** The chip's distance from the card's right edge (grid.css, .sq-card-source). */
 const EDGE = 10;
@@ -24,7 +30,8 @@ function measure(span: HTMLElement, room: number) {
   };
 }
 
-export function PictureCaption({ snippet, search }: { snippet: string; search: string }) {
+export function PictureCaption(p: { snippet: string; search: string; page?: number | undefined }) {
+  const { snippet, search, page } = p;
   const ref = useRef<HTMLSpanElement>(null);
   const [parts, setParts] = useState<CaptionPart[]>([]);
   useLayoutEffect(() => {
@@ -45,9 +52,9 @@ export function PictureCaption({ snippet, search }: { snippet: string; search: s
     watch.observe(card);
     return () => watch.disconnect();
   }, [snippet, search]);
-  return (
+  const quote = (
     <span ref={ref} className="sq-card-quote">
-      “
+      {page ? null : "“"}
       <bdi dir={textDirection(snippetText(snippet))}>
         {parts.map((p, i) =>
           p.found ? (
@@ -58,7 +65,15 @@ export function PictureCaption({ snippet, search }: { snippet: string; search: s
           ),
         )}
       </bdi>
-      ”
+      {page ? null : "”"}
     </span>
+  );
+  return page ? (
+    <>
+      <span className="sq-card-quote-page">Page {pageNumber(page)} ·</span>
+      {quote}
+    </>
+  ) : (
+    quote
   );
 }

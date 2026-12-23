@@ -6,7 +6,7 @@
 // they settle, this function is the only thing in the interface to change.
 
 import type { Item } from "@squurl/api/types";
-import type { MediaUse } from "@squurl/app";
+import type { MediaUse, PageAsk } from "@squurl/app";
 
 /** A mark (a collection's in the sidebar, 18 px) decodes no more than it needs. */
 const MARK_VARIANT = "thumb256";
@@ -58,4 +58,11 @@ export function macMediaUrl(item: Item, use: MediaUse): string | undefined {
               ? "original"
               : LARGE_VARIANT;
   return `squurl-media://media/${encodeURIComponent(item.id)}/${variant}`;
+}
+
+/** A page of a saved PDF, drawn by the shell when it is asked for (BRIDGE.md, media). */
+export function macPageUrl(item: Item, page: number, ask: PageAsk): string {
+  const what =
+    "width" in ask ? `w${ask.width}` : `z${ask.scale}.${ask.x}.${ask.y}.${ask.w}.${ask.h}`;
+  return `squurl-media://media/${encodeURIComponent(item.id)}/page.${page}.${what}`;
 }

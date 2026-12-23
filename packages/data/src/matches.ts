@@ -1,5 +1,6 @@
 // Why a search's results matched (round 11, board 3, w8): `items.matches` for the cards on screen.
-// A card whose match came only from the text read in its picture carries a caption quoting it.
+// A card whose match came only from the text read in its picture, or from a PDF's own pages, carries a
+// caption quoting it.
 import type { ItemID, ItemMatch } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
 
@@ -19,6 +20,23 @@ export function pictureTextOnly(
   return match.imageTextSnippet ?? null;
 }
 
+/** What a card found by its picture's words quotes; `page` for a PDF's, the page to open it at. */
+export interface FoundWords {
+  readonly snippet: string;
+  readonly page?: number | undefined;
+}
+
+/** The words of a PDF's pages explain a match as a picture's text does, and before it: they name the
+ * page, and a first page's picture says the same words. */
+export function foundWords(
+  match: Pick<ItemMatch, "fields" | "imageTextSnippet" | "page">,
+): FoundWords | null {
+  const { page } = match;
+  if (page && match.fields.every((f) => f === "pageText" || f === "imageText")) return page;
+  const snippet = pictureTextOnly(match);
+  return snippet === null ? null : { snippet };
+}
+
 /**
  * The snippets of the cards on screen for one search's words. `setText` when the words change;
  * `want` with the ids on screen (asked once each, in groups of at most 200). An answer for words
@@ -27,8 +45,8 @@ export function pictureTextOnly(
 export class PictureTextMatches {
   private text = "";
   private asked = new Set<ItemID>();
-  private snippets = new Map<ItemID, string>();
-  private snap: ReadonlyMap<ItemID, string> = this.snippets;
+  private snippets = new Map<ItemID, FoundWords>();
+  private snap: ReadonlyMap<ItemID, FoundWords> = this.snippets;
   private readonly listeners = new Set<() => void>();
   private disposed = false;
 
@@ -38,8 +56,8 @@ export class PictureTextMatches {
     this.listeners.add(fn);
     return () => this.listeners.delete(fn);
   };
-  /** The snippet for each id whose match came only from its picture's text. */
-  getSnapshot = (): ReadonlyMap<ItemID, string> => this.snap;
+  /** The words for each id whose match came only from its picture's text or its pages. */
+  getSnapshot = (): ReadonlyMap<ItemID, FoundWords> => this.snap;
 
   private changed(): void {
     if (this.disposed) return;
@@ -80,9 +98,9 @@ export class PictureTextMatches {
     if (text !== this.text) return;
     let any = false;
     for (const m of found) {
-      const snippet = pictureTextOnly(m);
-      if (snippet !== null) {
-        this.snippets.set(m.id, snippet);
+      const found = foundWords(m);
+      if (found !== null) {
+        this.snippets.set(m.id, found);
         any = true;
       }
     }

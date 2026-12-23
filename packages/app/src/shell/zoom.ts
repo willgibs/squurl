@@ -4,6 +4,11 @@
 export interface Size {
   readonly w: number;
   readonly h: number;
+  /**
+   * A page of a PDF, in points: it has no pixels of its own, so Fit fills the stage also above
+   * 100%. `most` is the closest zoom; `pages`, how many the PDF has.
+   */
+  readonly paper?: { readonly most: number; readonly pages: number } | undefined;
 }
 export interface Point {
   readonly x: number;
@@ -83,24 +88,32 @@ function containScale(n: Size, s: Stage): number {
   return Math.min(a.w / m.w, a.h / m.h);
 }
 
-/** Fit shows the whole item, never above 100%. */
+const most = (n: Size) => (n.paper ? Number.POSITIVE_INFINITY : 1);
+
+/** Fit shows the whole item, never above 100%; a page fills the stage. */
 export function fitScale(n: Size, s: Stage): number {
-  return Math.min(1, containScale(n, s));
+  return Math.min(most(n), containScale(n, s));
 }
 
-/** The width that fits, never above 100%. */
+/** The width that fits, never above 100%, a page excepted. */
 export function fitWidthScale(n: Size, s: Stage): number {
-  return Math.min(1, fitArea(s).w / usable(n).w);
+  return Math.min(most(n), fitArea(s).w / usable(n).w);
 }
 
+/** Among other pages a tall one is shown whole, as they are. */
 export function isTall(n: Size): boolean {
   const m = usable(n);
-  return m.h > TALL * m.w;
+  return m.h > TALL * m.w && (m.paper?.pages ?? 1) === 1;
+}
+
+/** The closest zoom; a small page can fill the stage from further in. */
+export function maxZoom(n: Size, s: Stage): number {
+  return n.paper ? Math.max(n.paper.most, fitScale(n, s)) : MAX_ZOOM;
 }
 
 export function clampZoom(k: number, n: Size, s: Stage): number {
   const lo = fitScale(n, s);
-  return Number.isFinite(k) ? Math.min(MAX_ZOOM, Math.max(lo, k)) : lo;
+  return Number.isFinite(k) ? Math.min(maxZoom(n, s), Math.max(lo, k)) : lo;
 }
 
 // An axis that fits the stage less its margins is centered; a larger one moves until its edge is
@@ -138,7 +151,8 @@ export function clampView(v: View, n: Size, s: Stage): View {
 export function openingView(n: Size, s: Stage): View {
   const m = usable(n);
   const c = containScale(m, s);
-  if (c >= 1) return clampView({ k: Math.min(MAX_ZOOM, Math.floor(c)), x: 0, y: 0 }, m, s);
+  if (c >= 1 && !m.paper)
+    return clampView({ k: Math.min(MAX_ZOOM, Math.floor(c)), x: 0, y: 0 }, m, s);
   if (isTall(m)) return clampView({ k: fitWidthScale(m, s), x: 0, y: fitArea(s).y }, m, s);
   return clampView({ k: fitScale(m, s), x: 0, y: 0 }, m, s);
 }
