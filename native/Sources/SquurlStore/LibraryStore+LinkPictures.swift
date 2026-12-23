@@ -34,7 +34,7 @@ public struct LinkPictureFacts: Sendable, Hashable {
 /// A link's picture on its way into the library.
 enum PreparedPicture: Sendable {
     /// Written, for the link its file's name ends with. `columns` is what its row then holds.
-    case written(for: ItemID, file: URL, columns: SQLRow)
+    case written(for: ItemID, file: IncomingFile, columns: SQLRow)
     /// Not written: the link has one already.
     case notNeeded
     case unreadable
@@ -108,18 +108,9 @@ extension LibraryStore {
                 name += "-" + String(ActivityID.generate().rawValue.suffix(8)).lowercased()
             }
             let path = Self.originalPath(for: link, slug: name, ext: facts.fileExtension, date: now)
-            let file = package.url(forRelativePath: path)
-            try await Self.fileWork {
-                try FileManager.default.createDirectory(
-                    at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-                do {
-                    try bytes.write(to: file, options: .withoutOverwriting)
-                } catch {
-                    // A disk that filled up leaves the part that fitted.
-                    if (error as? CocoaError)?.code != .fileWriteFileExists { unlink(file.path) }
-                    throw error
-                }
-            }
+            let file = try await bring(
+                path, sha256: Self.sha256(bytes), byteSize: Int64(bytes.count)
+            ) { try bytes.write(to: $0, options: .withoutOverwriting) }
             return .written(
                 for: link, file: file,
                 columns: [
@@ -159,20 +150,12 @@ extension LibraryStore {
         switch picture {
         case .unreadable: return .unreadable
         case .failed, .notNeeded: return .failed
-        case .written(let link, _, var columns):
+        case .written(let link, let file, var columns):
             guard link == id else { return .failed }
             columns["updated_at"] = .int(tx.now)
             try tx.update("items", key: key, set: columns)
+            try strikeOut(tx.db, file.path)
             return .added
-        }
-    }
-
-    /// Removes the written pictures no link took.
-    static func removeUnused(
-        _ pictures: some Sequence<(picture: PreparedPicture?, outcome: API.AddPicture?)>
-    ) {
-        for case (.written(_, let file, _)?, let outcome) in pictures where outcome != .added {
-            try? FileManager.default.removeItem(at: file)
         }
     }
 

@@ -41,20 +41,26 @@ extension LibraryStore {
 
     // MARK: Adds
 
-    /// An input made ready to insert: hashed, keyed and (for bytes) copied into `originals/`.
+    /// An input made ready to insert: hashed, keyed and (for bytes) written into `originals/`.
     struct PreparedItem: Sendable {
         var id: ItemID
         var row: SQLRow
         var sha256: String?
         var contentKey: String?
-        /// The copy in `originals/`, removed again if the item is not inserted.
-        var copied: URL?
+        /// Its file in `originals/`, removed again if the item is not inserted.
+        var file: IncomingFile?
         /// A duplicate was found before copying, so there is no file.
         var skippedCopy: Bool
         /// A save named these bytes but its original no longer held them.
         var putBack: (id: ItemID, result: PutBack)? = nil
         /// A link's picture, when one came with it.
         var picture: PreparedPicture? = nil
+
+        /// Every file it brings: its own, or a link's picture.
+        var files: [IncomingFile] {
+            if case .written(_, let file, _)? = picture { return [file] }
+            return file.map { [$0] } ?? []
+        }
     }
 
     /// Adds items in one activity, so one undo removes them all. `measure` reads the pixel
@@ -95,13 +101,13 @@ extension LibraryStore {
         // brings its picture for that link.
         var links: [String: ItemID] = [:]
         for item in items {
-            let one = await prepare(item, measure: measure, links: links)
+            let one = await prepare(item, links: links)
             if case .success(let made) = one, let key = made.contentKey, links[key] == nil {
                 links[key] = made.id
             }
             prepared.append(one)
         }
-        let ready = prepared
+        let ready = try await placeFiles(of: prepared, measure: measure)
         do {
             let ((outcomes, pictures), activity) = try await recordedWrite("items.add", context) {
                 tx -> ([ItemAddOutcome], [API.AddPicture?]) in
@@ -163,34 +169,62 @@ extension LibraryStore {
                     if case .duplicate = $0 { $1 == .added } else { false }
                 }.count
                 tx.summary = ActivitySentence.added(added, pictures: given, to: into)
+                self.addStep(.inserted)
                 return (outcomes, pictures)
             }
-            Self.removeUnused(
-                zip(ready, pictures).lazy.map { ((try? $0.get())?.picture, $1) })
-            // Copies made for inputs that turned out to be duplicates go again.
-            for (entry, outcome) in zip(ready, outcomes) {
-                if case .success(let item) = entry, let copied = item.copied {
-                    if case .added = outcome { continue }
-                    try? FileManager.default.removeItem(at: copied)
-                }
-            }
+            addStep(.committed)
+            // The files of inputs that turned out to be duplicates go again, and the pictures no
+            // link took.
+            await discard(
+                zip(ready, zip(outcomes, pictures)).flatMap { entry, became -> [IncomingFile] in
+                    guard case .success(let item) = entry else { return [] }
+                    if item.picture != nil { return became.1 == .added ? [] : item.files }
+                    if case .added = became.0 { return [] }
+                    return item.files
+                })
             return (outcomes, activity, ready.compactMap { try? $0.get().putBack }, pictures)
         } catch {
-            for case .success(let item) in ready {
-                if let copied = item.copied { try? FileManager.default.removeItem(at: copied) }
-                Self.removeUnused([(item.picture, nil)])
-            }
+            await discard(ready.flatMap { (try? $0.get())?.files ?? [] })
             throw error
         }
+    }
+
+    /// Gives the files of prepared inputs their names (`place`), and reads the size of each
+    /// picture. An input whose file could not have its name fails on its own; a link is then saved
+    /// without its picture.
+    func placeFiles(
+        of prepared: [Result<PreparedItem, StoreError>], measure: MediaMeasure?
+    ) async throws -> [Result<PreparedItem, StoreError>] {
+        let failed = try await place(prepared.flatMap { (try? $0.get())?.files ?? [] })
+        var ready: [Result<PreparedItem, StoreError>] = []
+        for entry in prepared {
+            guard case .success(var item) = entry, let file = item.files.first else {
+                ready.append(entry)
+                continue
+            }
+            if item.picture != nil {
+                if failed.contains(file) { item.picture = .failed }
+            } else if failed.contains(file) {
+                ready.append(.failure(.invalid("the input could not be read")))
+                continue
+            } else {
+                await Self.measure(&item.row, file.url(package), measure)
+            }
+            ready.append(.success(item))
+        }
+        addStep(.placed)
+        return ready
     }
 
     /// Inserts a prepared item (and its collection membership) through the write path.
     static func insert(_ tx: inout WriteTx, _ item: PreparedItem, collection: CollectionID?) throws
     {
         var row = item.row
-        if case .written(item.id, _, let columns)? = item.picture {
+        if case .written(item.id, let file, let columns)? = item.picture {
             row.merge(columns) { _, picture in picture }
+            try strikeOut(tx.db, file.path)
         }
+        if let file = item.file { try strikeOut(tx.db, file.path) }
         row["added_at"] = .int(tx.now)
         row["updated_at"] = .int(tx.now)
         try tx.insert("items", row)
@@ -217,9 +251,10 @@ extension LibraryStore {
             hidden: (row["hidden_at"] as Int64?) != nil)
     }
 
-    /// Reads, hashes and copies one input. Never throws: a bad input fails on its own.
+    /// Reads and hashes one input, and writes its file beside its place (`placeFiles`). Never
+    /// throws: a bad input fails on its own.
     func prepare(
-        _ item: NewItem, measure: MediaMeasure?, links: [String: ItemID] = [:]
+        _ item: NewItem, links: [String: ItemID] = [:]
     ) async -> Result<PreparedItem, StoreError> {
         let now = clock()
         let id = ItemID.generate(at: now)
@@ -243,7 +278,7 @@ extension LibraryStore {
                 row["content_key"] = .text(key)
                 return .success(
                     PreparedItem(
-                        id: id, row: row, contentKey: key, copied: nil, skippedCopy: false))
+                        id: id, row: row, contentKey: key, file: nil, skippedCopy: false))
             case .url(let url):
                 row["kind"] = .text(ItemKind.url.rawValue)
                 row["url"] = .text(url)
@@ -263,7 +298,7 @@ extension LibraryStore {
                 }
                 return .success(
                     PreparedItem(
-                        id: id, row: row, contentKey: key, copied: nil, skippedCopy: false,
+                        id: id, row: row, contentKey: key, file: nil, skippedCopy: false,
                         picture: picture))
             case .data(let data, let mime, let fileName):
                 let digest = Self.sha256(data)
@@ -281,25 +316,20 @@ extension LibraryStore {
                 if match.save != nil {
                     return .success(
                         PreparedItem(
-                            id: id, row: row, sha256: digest, copied: nil, skippedCopy: true,
+                            id: id, row: row, sha256: digest, file: nil, skippedCopy: true,
                             putBack: match.putBack))
                 }
                 let stem = fileName.map { ($0 as NSString).deletingPathExtension } ?? "item"
                 let path = Self.originalPath(
                     for: id, slug: Self.slug(details.title ?? stem),
                     ext: Self.diskExtension(ext), date: now)
-                let destination = package.url(forRelativePath: path)
-                try await Self.fileWork {
-                    try FileManager.default.createDirectory(
-                        at: destination.deletingLastPathComponent(),
-                        withIntermediateDirectories: true)
-                    try data.write(to: destination, options: .withoutOverwriting)
+                let incoming = try await bring(path, sha256: digest, byteSize: Int64(data.count)) {
+                    try data.write(to: $0, options: .withoutOverwriting)
                 }
                 row["original_path"] = .text(path)
-                await Self.measure(&row, destination, measure)
                 return .success(
                     PreparedItem(
-                        id: id, row: row, sha256: digest, copied: destination, skippedCopy: false,
+                        id: id, row: row, sha256: digest, file: incoming, skippedCopy: false,
                         putBack: match.putBack))
             case .file(let url):
                 // Opened once: the root check, the hash and the copy all use this descriptor.
@@ -325,20 +355,20 @@ extension LibraryStore {
                 if match.save != nil {
                     return .success(
                         PreparedItem(
-                            id: id, row: row, sha256: digest, copied: nil, skippedCopy: true,
+                            id: id, row: row, sha256: digest, file: nil, skippedCopy: true,
                             putBack: match.putBack))
                 }
                 let stem = url.deletingPathExtension().lastPathComponent
                 let path = Self.originalPath(
                     for: id, slug: Self.slug(details.title ?? stem),
                     ext: Self.diskExtension(ext), date: now)
-                let destination = package.url(forRelativePath: path)
-                try await Self.fileWork { try file.copy(to: destination) }
+                let incoming = try await bring(path, sha256: digest, byteSize: file.size) {
+                    try file.write(to: $0)
+                }
                 row["original_path"] = .text(path)
-                await Self.measure(&row, destination, measure)
                 return .success(
                     PreparedItem(
-                        id: id, row: row, sha256: digest, copied: destination, skippedCopy: false,
+                        id: id, row: row, sha256: digest, file: incoming, skippedCopy: false,
                         putBack: match.putBack))
             }
         } catch let error as StoreError {

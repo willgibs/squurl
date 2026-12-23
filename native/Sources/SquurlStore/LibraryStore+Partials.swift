@@ -3,7 +3,7 @@ import Foundation
 import Synchronization
 
 /// Temporary copies an add writes into `originals/YYYY/MM/` before renaming them into place
-/// (`cloneFile`, `SourceFile.copy`). A crash between the two leaves one behind; opening the
+/// (`cloneFile`, `LibraryStore.bring`). A crash between the two leaves one behind; opening the
 /// library sweeps them.
 enum PartialFiles {
     static let prefix = ".partial-"
