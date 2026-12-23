@@ -35,7 +35,7 @@ if pictures != nil, !ShellPictures.supportNamed {
 // `--bench`, `--bench-launch`, `--bench-ingest <folder>` and `--bench-window`: the app's half of
 // `just bench` (ShellBench), on a temporary support folder and the library the bench made
 // (`--library`). An accessory app like the smoke run; only `--bench-window`, which a person runs
-// by hand, puts the window on the screen.
+// by hand, puts the window on the screen. `--bench-boards` is `just bench-boards` (ShellBoardsBench).
 let arguments = CommandLine.arguments
 var bench: ShellBench.Options?
 if arguments.contains(where: { $0.hasPrefix("--bench") }) {
@@ -45,6 +45,7 @@ if arguments.contains(where: { $0.hasPrefix("--bench") }) {
     if let at = arguments.firstIndex(of: "--bench-ingest"), at + 1 < arguments.count {
         options.ingest = URL(fileURLWithPath: arguments[at + 1], isDirectory: true)
     }
+    options.readBoards(arguments)
     bench = options
 }
 let quiet = smoke || offScreen || bench != nil

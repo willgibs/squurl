@@ -3,7 +3,8 @@ import SquurlBench
 
 // The bench's helper (native/App/scripts/bench.sh runs it; never shipped in the app):
 //   squurl-bench art <folder> <count>              the first <count> pictures as JPEG files
-//   squurl-bench fill <library> <count>            fill a library to <count> items (BenchWriter)
+//   squurl-bench fill <library> <count> [large]    fill a library to <count> items (BenchWriter),
+//                                                  the first [large] of them large pictures
 //   squurl-bench boards <folder>                   times the core with boards of 5,000 things and
 //                                                  with 200 boards, on a library it makes there
 //   squurl-bench report <mode> <lines> <json>      the table, the JSON, and the exit code
@@ -28,12 +29,15 @@ case ("art", 3):
         let title = BenchArt.text(index).title
         try data.write(to: folder.appending(path: "\(title).jpg"))
     }
-case ("fill", 3):
-    guard let count = Int(arguments[2]) else { fail("count is not a number") }
+case ("fill", 3), ("fill", 4):
+    guard let count = Int(arguments[2]), let large = Int(arguments.count > 3 ? arguments[3] : "0")
+    else { fail("count is not a number") }
     let library = URL(fileURLWithPath: arguments[1], isDirectory: true)
     let scratch = library.deletingLastPathComponent().appending(path: "fill-scratch")
     let started = ContinuousClock.now
-    let added = try await BenchWriter.fill(library: library, count: count, scratch: scratch) {
+    let added = try await BenchWriter.fill(
+        library: library, count: count, large: large, scratch: scratch
+    ) {
         FileHandle.standardError.write(Data("squurl-bench: \($0) items\n".utf8))
     }
     try? FileManager.default.removeItem(at: scratch)

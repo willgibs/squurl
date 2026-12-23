@@ -196,6 +196,12 @@ extension-package:
 bench mode="judge":
     @native/App/scripts/bench.sh {{ mode }}
 
+# How large boards feel in the real app, without showing it: `just bench-boards`, or with the boards
+# (`mix-5000`, `all`), what to time (`feel`, `picture`, `memory`) and the rounds.
+bench-boards boards="mix-500,mix-5000" what="feel" rounds="3":
+    @if scripts/built-tree.sh check release; then echo "bench-boards: the Release app is built from this tree"; else just build; fi
+    @native/App/scripts/bench-boards.sh {{ boards }} {{ what }} {{ rounds }}
+
 # Every file of a release under dist/<version>/, signed with SQUURL_SIGN_IDENTITY and
 # SQUURL_UPDATE_KEY_FILE; publishes nothing (docs/adr/0012-release-files-and-where-they-are-served.md).
 # `just release --rehearsal <version>` makes them signed ad hoc in a temporary folder and checks them.

@@ -15,9 +15,10 @@ import SquurlStore
 /// open, and no bytes of its own. The 768 and 256 px thumbnails stay what the real ingest made.
 public enum BenchWriter {
     /// Adds pictures `existing..<count` to the library at `url`, creating it if needed. Returns
-    /// how many were added.
+    /// how many were added. The first `large` are 2,400 px wide and keep all of their files: a board
+    /// draws the 1536 px ones.
     public static func fill(
-        library url: URL, count: Int, seed: UInt64 = 1, scratch: URL,
+        library url: URL, count: Int, large: Int = 0, seed: UInt64 = 1, scratch: URL,
         progress: @Sendable (Int) -> Void = { _ in }
     ) async throws -> Int {
         let store =
@@ -27,14 +28,15 @@ public enum BenchWriter {
         do {
             added = .success(
                 try await fill(
-                    store, count: count, seed: seed, scratch: scratch, progress: progress))
+                    store, count: count, large: large, seed: seed, scratch: scratch,
+                    progress: progress))
         } catch { added = .failure(error) }
         try? await store.close()
         return try added.get()
     }
 
     private static func fill(
-        _ store: LibraryStore, count: Int, seed: UInt64, scratch: URL,
+        _ store: LibraryStore, count: Int, large: Int, seed: UInt64, scratch: URL,
         progress: @Sendable (Int) -> Void
     ) async throws -> Int {
         let worker = IngestWorker(store: store)
@@ -47,12 +49,13 @@ public enum BenchWriter {
             _ = await worker.waitUntilIdle(timeout: .seconds(600))
             for (id, index) in batch {
                 _ = try await store.recordAnalysis(id, analysis(index, seed: seed))
-                try await slim(id, locator: locator)
+                if index >= large { try await slim(id, locator: locator) }
             }
             batch.removeAll()
         }
         for index in start..<max(start, count) {
-            let spec = BenchArt.spec(index, seed: seed)
+            let spec = BenchArt.spec(
+                index, seed: seed, width: index < large ? 2400 : BenchArt.width)
             guard let data = BenchArt.jpeg(spec) else {
                 throw StoreError.invalid("picture \(index)")
             }
