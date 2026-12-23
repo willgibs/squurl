@@ -234,6 +234,8 @@ const LEAST_PIECE = 14;
 /** A line may read poorly on this share of its places, and its head on this, before they need help. */
 const POOR_LINE = 0.12;
 const POOR_HEAD = 0.2;
+/** A head that would be lost on more of its places than this leaves the ink of its line. */
+const LOST_HEAD = 0.75;
 
 /**
  * The inks of an arrow on these things from front to back, from its beginning to its tip. As words
@@ -253,8 +255,8 @@ export function inkAlong(a: Arrow, under: readonly Ground[], own: Ink): readonly
   const steps = Math.min(MOST_STEPS, Math.max(2, Math.ceil((long * tip) / STEP)));
   const at = (i: number) => (i / steps) * tip;
   const places = Array.from({ length: steps }, (_, i) => seen(pointOn(a, at(i + 0.5))));
-  const head = headPlaces(a, tip).map((p) => seen(p).light);
-  if ([...places.map((p) => p.light), ...head].every((l) => l === null)) return WHOLE;
+  const head = headPlaces(a, tip).map(seen);
+  if ([...places, ...head].every((p) => p.light === null)) return WHOLE;
 
   const runs = runsOf(places, LEAST_PIECE / Math.max(0.01, (long * tip) / steps));
   // One thing is one ink, however often the line comes back to it.
@@ -276,19 +278,39 @@ export function inkAlong(a: Arrow, under: readonly Ground[], own: Ink): readonly
     if (last) last.t1 = t0;
     strokes.push({ t0, t1: at(run.to), head: false, ...said });
   }
-  // Where the bare board is among them, it is as far from the appearance's ink as can be.
-  const bare = own === "dark" ? 1 : 0;
-  const said = head.every((l) => l === null)
-    ? AS_BOARD
-    : judge(
-        head.map((l) => l ?? bare),
-        own,
-        POOR_HEAD,
-      );
-  const last = strokes.at(-1);
-  if (last?.ink === said.ink && last.soft === said.soft)
-    return [...strokes.slice(0, -1), { ...last, t1: 1, head: true }];
+  const line = strokes.at(-1);
+  const on = runs.at(-1)?.on;
+  const said = headInk(
+    head.map((p) => p.light),
+    own,
+    // The line comes to it over the same thing.
+    head.every((p) => p.on === on) ? (line?.ink ?? null) : null,
+  );
+  if (line?.ink === said.ink && line.soft === said.soft)
+    return [...strokes.slice(0, -1), { ...line, t1: 1, head: true }];
   return [...strokes, { t0: tip, t1: 1, head: true, ...said }];
+}
+
+/**
+ * One ink for all of a head, `null` being a place on the bare board: that of its line where both lie
+ * on one thing, unless the head would be lost in it.
+ */
+function headInk(places: readonly (number | null)[], own: Ink, line: Ink | null): Said {
+  const here = places.filter((l) => l !== null);
+  if (here.length === 0) return AS_BOARD;
+  if (line) {
+    const hard = here.filter((l) => farFrom(l, line) < POOR).length / here.length;
+    if (hard <= LOST_HEAD) return { ink: line, soft: hard > POOR_HEAD };
+  }
+  if (here.length === places.length) return judge(here, own, POOR_HEAD);
+  // The bare board is as far from the appearance's ink as can be. A shade would show on it.
+  const bare = own === "dark" ? 1 : 0;
+  const { ink } = judge(
+    places.map((l) => l ?? bare),
+    own,
+    POOR_HEAD,
+  );
+  return ink === own ? AS_BOARD : { ink, soft: false };
 }
 
 const holds = (b: Box, p: Point) =>

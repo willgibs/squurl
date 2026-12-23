@@ -1,5 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { Grounds, groundsOf, type Ink, inkOn, judge, PLAIN, runOf, SAMPLE } from "./ink.ts";
+import { arrowOf, boxOfArrow } from "./arrow.ts";
+import {
+  Grounds,
+  groundsOf,
+  type Ink,
+  inkAlong,
+  inkOn,
+  judge,
+  PLAIN,
+  runOf,
+  SAMPLE,
+  WHOLE,
+} from "./ink.ts";
 import { BoardDoc, type BoardItem, type BoardNode, type NodeID } from "./model.ts";
 
 const node = (id: string, z: number, more: Partial<BoardNode>): BoardNode =>
@@ -179,5 +191,94 @@ describe("the ink of words", () => {
     const wide = words("Hi", { x: 300, w: 600 });
     const color = node("a", 1, { color: { color: "#ffffff" } } as Partial<BoardNode>);
     expect(look([color, wide], [])).toMatchObject({ ink: "dark", parts: [] });
+  });
+});
+
+describe("the ink of an arrow", () => {
+  /** The inks along an arrow over these things, each as "ink from-to" in its x, "~" for a shade. */
+  const along = (
+    from: [number, number],
+    to: [number, number],
+    things: BoardNode[],
+    own: Ink = "dark",
+    light?: (x: number, y: number) => number,
+    bend = 0,
+  ) => {
+    const { box, start } = boxOfArrow({ x: from[0], y: from[1] }, { x: to[0], y: to[1] });
+    const n = node("arrow", 9, { ...box, arrow: { start, bend } });
+    const items = things.flatMap((t) => (t.item ? [item(t.id)] : []));
+    const doc = BoardDoc.of([...things, n], items);
+    const sample = light && sampled(light);
+    const under = new Grounds(doc)
+      .under(n.id, box)
+      .flatMap((g) => groundsOf(g, doc, () => sample ?? null));
+    const strokes = inkAlong(arrowOf(n, { start, bend }), under, own);
+    const x = (t: number) => Math.round(from[0] + (to[0] - from[0]) * t);
+    return strokes.map(
+      (s) => `${s.ink ?? "own"}${s.soft ? "~" : ""} ${x(s.t0)}-${x(s.t1)}${s.head ? " head" : ""}`,
+    );
+  };
+  const blue = (more: Partial<BoardNode>) =>
+    node("blue", 1, { color: { color: "#1b3c6e" }, ...more });
+  const pale = (more: Partial<BoardNode>) =>
+    node("pale", 2, { color: { color: "#f0e6c8" }, ...more });
+
+  it("is the appearance's on the bare board and on a frame", () => {
+    const frame = node("frame", 1, { frame: { title: "" } });
+    expect(along([20, 100], [380, 100], [frame])).toEqual(["own 20-380 head"]);
+    expect(inkAlong({ from: { x: 0, y: 0 }, to: { x: 9, y: 9 }, bend: 0 }, [], "dark")).toBe(WHOLE);
+  });
+
+  it("changes where its line goes from one thing to another, and is whole again on one", () => {
+    expect(along([-200, 100], [900, 100], [blue({})])).toEqual([
+      "own -200-0",
+      "light 0-400",
+      "own 400-900 head",
+    ]);
+    expect(along([20, 100], [380, 100], [blue({})])).toEqual(["light 20-380 head"]);
+    expect(along([100, 100], [700, 100], [blue({}), pale({ x: 400 })], "light")).toEqual([
+      "light 100-400",
+      "dark 400-700 head",
+    ]);
+  });
+
+  it("has its head in one ink, that of what most of it lies on", () => {
+    // Its tip is only just on the blue.
+    expect(along([-300, 100], [2, 100], [blue({})])).toEqual(["own -300-2 head"]);
+    expect(along([-300, 100], [20, 100], [blue({})]).at(-1)).toMatch(/^light \d+-20 head$/);
+  });
+
+  it("does not change for a corner it only cuts", () => {
+    expect(along([-300, 100], [300, 100], [blue({ w: 8 })])).toEqual(["own -300-300 head"]);
+  });
+
+  it("goes by the places under the line, not by those in its box", () => {
+    const left = (x: number) => (x < 0.5 ? 0.9 : 0.1);
+    const down = along([60, 20], [70, 280], [picture("photo", 1)], "dark", left);
+    expect(down).toEqual(["dark 60-70 head"]);
+    // Bowed far enough, it runs over the dark half.
+    const bowed = along([150, 20], [150, 280], [picture("photo", 1)], "dark", left, -0.9);
+    expect(bowed.join()).toContain("light");
+  });
+
+  it("has a soft shade where the picture is light and dark by turns", () => {
+    const checks = (x: number, y: number) =>
+      (Math.floor(x * 16) + Math.floor(y * 16)) % 2 ? 0.95 : 0.1;
+    // Its head lies over a corner where four of them meet.
+    const on = along([-100, 30], [355, 249], [picture("photo", 1)], "dark", checks);
+    expect(on[0]).toMatch(/^own -100/);
+    expect(on.slice(1).every((s) => s.startsWith("light~"))).toBe(true);
+  });
+
+  it("keeps its head in the ink of its line on one thing, unless it would be lost there", () => {
+    const lamp = (at: number) => (x: number) => (x > at ? 0.97 : 0.1);
+    const photo = [picture("photo", 1)];
+    expect(along([20, 100], [300, 100], photo, "dark", lamp(0.76))).toEqual(["light 20-300 head"]);
+    const lost = along([20, 100], [340, 100], photo, "dark", lamp(0.76));
+    expect(lost.map((s) => s.split(" ")[0])).toEqual(["light", "dark"]);
+  });
+
+  it("survives an arrow without a length", () => {
+    expect(along([50, 50], [50, 50], [blue({})]).at(-1)).toMatch(/^light .*head$/);
   });
 });
