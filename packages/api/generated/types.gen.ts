@@ -167,6 +167,21 @@ export interface AppInfoResult {
   transientPlace?: TransientPlace | undefined;
 }
 
+export interface BackupFailure {
+  since: Timestamp;
+  reason: BackupFailureReason;
+  bytesNeeded?: number | undefined;
+}
+
+export type BackupFailureReason = "no_room" | "no_access" | "failed";
+export const BackupFailureReasonValues = ["no_room", "no_access", "failed"] as const;
+
+/** How the daily copy of the library's database is doing. */
+export interface BackupState {
+  lastAt?: Timestamp | undefined;
+  failing?: BackupFailure | undefined;
+}
+
 /** A group of activities that undo together: "bat_" and a 26-character ULID. */
 export type BatchID = string & z.$brand<"BatchID">;
 
@@ -1250,6 +1265,7 @@ export interface LibraryInfoResult {
   analysisPendingCount: number;
   latestCursor: SyncCursor;
   caller: CallerInfo;
+  backup?: BackupState | undefined;
 }
 
 export type LibraryStorageParams = Record<string, never>;

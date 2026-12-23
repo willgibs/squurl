@@ -363,6 +363,11 @@ own writes. `entities` keeps only changes to those entities; left out, every ent
 The returned cursor moves past skipped rows too. `library.info` gives the current
 position. Query cursors expire the same way when the core cannot honor them.
 
+**Backups.** The core copies the library's database once a day into the library folder. For the app
+alone, `library.info` says how that is going (`backup`, since 1.1.0): when the newest copy was made,
+and, once copies have failed for three days with none that worked, since when and why. A single
+failure is not told, and days on which none was tried do not count.
+
 **Links.** An item of kind `url` or `post` carries `url`, the address it is; no other kind does.
 A `url` input that becomes a link sets it to the input's `url`, whatever `sourceUrl` says, and
 `items.update` never changes it. `sourceUrl` and `sourceTitle` say where the item was found; a
