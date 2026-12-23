@@ -215,6 +215,8 @@ export interface GivenItem {
   age: number;
   width: number;
   height: number;
+  /** A video's length. Absent: a still picture. */
+  seconds?: number;
   sourceUrl?: string;
   sourceTitle?: string;
   /** Names of the collections it is in. */
@@ -292,7 +294,9 @@ export function seedGiven(
     if (item.file) pictures.set(item.file, { id, width: item.width, height: item.height });
     tables.item.set(id, {
       id,
-      kind: "image",
+      ...(item.seconds
+        ? { kind: "video", mime: "video/mp4", duration: item.seconds }
+        : { kind: "image" }),
       title: item.title,
       ...(item.author ? { author: item.author } : {}),
       ...(item.sourceUrl ? { sourceUrl: item.sourceUrl } : {}),

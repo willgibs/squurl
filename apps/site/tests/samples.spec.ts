@@ -53,6 +53,30 @@ test("the demo shows the sample pictures and says where each is from", async ({ 
   await expect(source).toHaveText("Squurl sample library");
 });
 
+test("a sample that is a video plays when it is opened, from the site's own file", async ({
+  page,
+}) => {
+  const refused: string[] = [];
+  page.on("console", (m) => {
+    if (/Content Security Policy|Refused to/i.test(m.text())) refused.push(m.text());
+  });
+  const loop = samples.items.findLast((item) => "seconds" in item);
+  expect(loop).toBeDefined();
+  await page.goto("/demo");
+  const search = page.locator("input[aria-label='Search this view']");
+  await search.fill(loop?.title ?? "");
+  await search.press("Enter");
+  const card = page.getByRole("option", { name: loop?.title ?? "" }).first();
+  await expect(card).toBeVisible();
+  await card.dblclick();
+  const video = page.locator("video");
+  await expect(video).toHaveAttribute("src", `./samples/play/${loop?.file}.mp4`);
+  await expect
+    .poll(() => video.evaluate((v) => (v as HTMLVideoElement).currentTime))
+    .toBeGreaterThan(0.2);
+  expect(refused).toEqual([]);
+});
+
 test("the demo opens with small cards when it is asked to", async ({ page }) => {
   const wide = async (address: string) => {
     await page.goto(address);

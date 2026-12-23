@@ -14,7 +14,9 @@ It reads the folder and never writes in it. It takes about two minutes once the 
 |---|---|
 | `manifest.json` | A list with one record for each picture: `id` (a-z, 0-9 and "-"; the same picture keeps its id in the next set), `title`, `category`, `tags` (a list, most telling first) and `full` (the picture's path in the folder). Anything else in a record is ignored. |
 | The pictures | One file each, WebP, PNG or JPEG. The long side at least 1,500 pixels; 2,400 is the most that shows. |
-| `PROVENANCE-lines.md` | One line for each picture: ``- `…/full/<id>.webp`: "Title" (Category). How it was made. Original work, no third-party content.`` The last sentence is required. Other lines that start with "- " are kept as notes on tools and fonts. |
+| `long/` | May be missing. Pages much taller than wide, `<id>.webp`, at the width they are read at (1,290 pixels) and under 400 KB: taken for the opened picture instead of `full`, whose small words would be soft. |
+| `loops.json` | May be missing. Short silent loops: `id`, `title`, `category`, `tags`, `video` (an MP4, H.264, under 1.5 MB, its index before its pictures), `poster` (the picture it shows before it plays) and `seconds`. Only those `picks.ts` names in `loops` are taken. |
+| `PROVENANCE-lines.md` | One line for each picture: ``- `…/full/<id>.webp`: "Title" (Category). How it was made. Original work, no third-party content.`` The last sentence is required. A loop's line is ``* `…/loops/<id>.mp4`: "Title". How it was made. Original work, no third-party content.`` Other lines that start with "- " are kept as notes on tools and fonts. |
 
 And, of the set as a whole:
 
@@ -28,8 +30,8 @@ The command stops, and changes nothing, when a record, a picture or a line is mi
 
 ## What the command does
 
-1. Leaves out what `picks.ts` says.
-2. Makes three files of each picture in `apps/site/src/static/samples/`: `grid/`, 640 pixels wide, for a card on a Retina screen; `small/`, 320 wide, for the site's home page; and `full/` for the opened picture. That one is the set's own file when it is under 400 KB, and else drawn again to fit 2,400 by 1,800.
+1. Leaves out what `picks.ts` says, and puts each loop it names in the place of the still picture of the same thing.
+2. Makes three files of each picture in `apps/site/src/static/samples/`: `grid/`, 640 pixels wide, for a card on a Retina screen; `small/`, 320 wide, for the site's home page; and `full/` for the opened picture. That one is the set's own file when it is under 400 KB, and else drawn again to fit 2,400 by 1,800. A page in `long/` is taken as it is. A loop has the same three, made of its poster, and its own file in `play/`.
 3. Has the Mac's own core read every picture, on a scratch library: its colors, its words, what it shows, and how far apart each two look. Search and More Like This in the sample library then answer as they would in the app.
 4. Writes `manifest.json` here, the record of all that. Never edit it.
 5. Writes what the product reads (`scripts/samples.ts`): the library with its collections, boards and distances, the home page's choices, and the samples block of `brand/PROVENANCE.md`.
@@ -37,7 +39,7 @@ The command stops, and changes nothing, when a record, a picture or a line is mi
 
 ## Arranging it
 
-`picks.ts` holds every choice: what is left out, the order, the collections, the Inbox, the boards, what the home page and the README show, and a few titles, tags and words that needed help. All of it goes by id, and none of it has to be changed for the command to work:
+`picks.ts` holds every choice: what is left out, which loops are taken, the order, the collections, the Inbox, the boards with their words, colors and arrows, what the home page and the README show, and a few titles, tags and words that needed help. All of it goes by id, and none of it has to be changed for the command to work:
 
 - A picture `picks.ts` does not name comes after the ones it does, each as unlike the last few as can be, and goes into the collections of its category.
 - A name the set no longer has is passed over. A board left with fewer than three pictures goes.

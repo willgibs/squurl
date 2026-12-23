@@ -16,6 +16,8 @@ export interface Collection {
 export interface Picks {
   /** Not taken into the product. */
   leaveOut: string[];
+  /** Loops taken as videos, each with the still picture of the same thing, which it stands in for. */
+  loops: Record<string, string>;
   /** Newest first: the first launch shows the first few, the grid's first rows the next. */
   order: string[];
   /** Pictures that show the same thing, which never stand near each other. */
@@ -53,21 +55,28 @@ export interface Picks {
 
 const DAY = 86_400_000;
 const list = (ids: string) => ids.trim().split(/\s+/);
+/** Colors under each other beside pictures that are `h` tall. */
+const down = (colors: string[], { x, h }: { x: number; h: number }) => {
+  const each = Math.round((h - 16 * (colors.length - 1)) / colors.length);
+  return colors.map((color, i) => ({ x, y: i * (each + 16), w: 80, h: each, color }));
+};
 
 export const PICKS: Picks = {
   // Every picture of this set is meant for the product.
   leaveOut: [],
+  // Three are enough to show that a video is kept and plays; the smallest of the ten.
+  loops: { "loop-02": "prod-02", "loop-04": "type-14", "loop-06": "prod-11" },
   order: list(`
     space-04 space-13 type-20 prod-16 prod-18 ui-42 flora-03 pack-28 comp-25 illus-25
-    flora-01 brand-19 prod-06 space-14 ui-39 print-29 comp-21 prod-12 illus-20 line-22
-    prod-08 space-12 line-24 ui-26 prod-17 line-25 space-11 ui-21 prod-02 brand-13
+    flora-01 brand-19 prod-06 space-14 ui-39 print-29 comp-21 loop-02 illus-20 line-22
+    prod-08 space-12 line-24 ui-26 prod-17 line-25 space-11 ui-21 prod-12 brand-13
     print-34 glass-23 mat-23 space-09 line-23 prod-05 type-16 line-21 ui-38 brand-18
     prod-09 ui-22 brand-11 pack-26 food-03 dith-08 print-33 flora-02 ui-29 type-12
     prod-01 pack-23 ui-31 prod-04 print-28 ui-30 prod-07 print-26 flora-05 pack-21
-    type-15 ui-40 space-08 pack-24 illus-21 ui-27 print-23 comp-24 prod-11 ui-28
+    type-15 ui-40 space-08 pack-24 illus-21 ui-27 print-23 comp-24 loop-06 ui-28
     space-06 type-18 prod-14 ui-32 print-24 type-19 ui-35 food-02 space-02 ui-41
     mat-26 print-31 ui-37 glass-22 space-03 ui-25 type-13 comp-22 pack-27 brand-15
-    print-30 prod-10 mat-28 print-27 dith-09 glass-27 type-14 print-25 space-05 glass-20
+    print-30 prod-10 mat-28 print-27 dith-09 glass-27 loop-04 print-25 space-05 glass-20
     print-20 prod-03 brand-12 pack-29 pat-04 mat-29 ui-36 flora-04 prod-15 space-10
     pat-03 brand-17 mat-27 pat-05 glass-26 mat-25 print-32 comp-23
   `),
@@ -87,7 +96,7 @@ export const PICKS: Picks = {
     ["prod-08", "print-30", "print-28"],
     ["pack-23", "ui-26"],
     ["mat-23", "ui-26"],
-    ["prod-02", "prod-10", "ui-27"],
+    ["loop-02", "prod-10", "ui-27"],
     ["prod-04", "ui-21"],
     ["space-04", "print-23"],
     ["pack-24", "brand-13"],
@@ -128,6 +137,12 @@ export const PICKS: Picks = {
     },
     "dith-09": { text: "pip" },
     "illus-21": { text: "CAFÉ" },
+    "loop-02": {
+      tags: ["product", "radio", "black", "industrial design"],
+      text: "halden\nTR-7\nFM 97.8\nSTEREO",
+    },
+    "loop-04": { tags: ["type", "poster", "pink", "specimen"] },
+    "loop-06": { tags: ["product", "retro", "pink", "industrial design"], text: "" },
     "pack-21": { text: "ambre\nEAU DE PARFUM\n50 ML" },
     "pack-23": { text: "Fern & Hollow\nBath oil, vetiver and wet stone\n250 ml" },
     "pack-24": {
@@ -150,7 +165,6 @@ export const PICKS: Picks = {
       text: "The Weir\nThursday\nNo. 1,204\nHe still reads the river twice a day\nThree bridges, one river, eleven dots\nFerry runs late",
     },
     "prod-01": { text: "orsund\nAUTOMATIC\n200 M" },
-    "prod-02": { text: "halden\nTR-7\nFM 98.6\nSTEREO" },
     "prod-03": { text: "2 3 4\nQ W E\nA S D\nZ X C\nalt cmd" },
     "prod-05": { text: "ODDEN S4\nSAMPLER\nPAT 07\n124.0\nTRIM\nPITCH\nDECAY\nSEND" },
     "prod-06": { text: "ORSUND OPTIK\n50 mm 1:1.2\nASPHERICAL Ø 72" },
@@ -165,8 +179,21 @@ export const PICKS: Picks = {
     "type-13": { text: "GO SLOWLY\nARRIVE\nON TIME\nANYWAY\n07" },
     "type-15": { text: "&" },
     "type-18": { text: "Ag" },
+    "ui-26": {
+      text: "Fern & Hollow\nShop\nRefills\nJournal\nOne bottle, kept\nand filled for years\nBath oil\nHand balm\nHow refills\ncome round\nEmpty it\nSend it back\nPour again\nThree hundred paper petals\nThe long corridor\nA letter, four\ntimes a year",
+    },
+    "ui-27": {
+      text: "halden\nRadios\nHeadphones\nRepairs\nJust the\nradio\nNo app, no\naccount, no\nupdates\nTurn the big knob until you hear something you like. That is the whole manual.\nFour more colors\nLagoon\nPeony\nIris\nChalk\nFM, and nothing else\nTwo D cells, 200 hours\nMade to be opened. Four screws, no glue.",
+    },
+    "ui-37": {
+      text: "Olmaro\nOil\nGrove\nKitchen\nPressed\nbefore\nbreakfast\nWe pick at five and\npress by eight.\nPick\nMill\nPress\nGreen, then\npepper, then\nquiet\nThree tins\nQuarter\nLitre\nThree litres\nNext pressing is in\nOctober. Want a tin?",
+    },
+    "ui-41": {
+      text: "orsund\nWatches\nMovement\nService\nVisit\nNothing\nto charge\nSeventeen jewels, because steel on\nsteel wears out and ruby does not.\nBalance\nTrain\nBridges\nThe dial, in\none green\n39 mm, steel\nGlass\nSapphire, both sides\n200 m\n72 h\nBook a visit",
+    },
   },
-  // Pictures only: the app has no way yet to put words, colors or arrows on a board.
+  // A few words, colors and an arrow on two of them, as a designer would add. The home page moves
+  // the lamp about on "Late light" and shows its pictures only.
   boards: [
     {
       name: "Green, going round",
@@ -177,6 +204,16 @@ export const PICKS: Picks = {
         { layout: "columns", at: { x: 661, y: 0 }, pictures: ["mat-23", "prod-01"] },
         { layout: "columns", at: { x: 661, y: 395 }, pictures: ["pack-23", "print-24"] },
       ],
+      words: [
+        // On the bare foot of the stair's picture.
+        { x: 34, y: 648, w: 580, h: 100, text: "Going round", size: "xl", face: "serif" },
+        { x: 661, y: -84, w: 270, h: 33, text: "Green wants a little brass." },
+      ],
+      // The stair's own.
+      colors: down(["#ebd3b0", "#2e5a39", "#5b7a5a", "#7d6a3e"], { x: -96, h: 774 }),
+      // To the brass in the malachite's corner. It stays on the bare board, where its line takes
+      // the ink that reads by day and by night: over a picture it would keep the board's.
+      arrows: [{ x: 936, y: -67, w: 24, h: 59, start: "top_left", bend: -0.35 }],
     },
     {
       name: "Daylight",
@@ -188,6 +225,19 @@ export const PICKS: Picks = {
           pictures: ["space-14", "print-34", "mat-29", "pack-29", "glass-27", "brand-19"],
         },
       ],
+      words: [
+        {
+          x: 0,
+          y: -78,
+          w: 720,
+          h: 50,
+          text: "Real materials, plain light",
+          size: "l",
+          face: "serif",
+        },
+      ],
+      // The vase's plaster, the kitchen's oak, the coffee's green and the desk.
+      colors: down(["#c8b8a9", "#aa7a52", "#7f7a5f", "#433630"], { x: 1126, h: 683 }),
     },
     {
       name: "Late light",
@@ -236,5 +286,5 @@ export const PICKS: Picks = {
     beside: ["mat-23", "brand-11", "prod-01"],
     board: "Late light",
   },
-  readme: { open: "space-04", color: "#e94466" },
+  readme: { open: "space-04", color: "#f72652" },
 };

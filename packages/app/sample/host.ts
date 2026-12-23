@@ -36,6 +36,9 @@ export function samplePicture(file: string, use: MediaUse, size?: CardSize): str
   return `./samples/${full ? "full" : "grid"}/${file}.webp`;
 }
 
+/** The loop of a sample that is a video, beside its pictures. */
+const sampleLoop = (file: string): string => `./samples/play/${file}.mp4`;
+
 /**
  * Wraps a client of the mock core: items added through it keep an object URL of their bytes, so
  * a dropped image shows at once. (In the Mac app's sample mode the CSP refuses `blob:` images,
@@ -81,7 +84,9 @@ export function sampleHost(
       if (own) return own;
       if (options.pictureOf) {
         const file = options.pictureOf(item);
-        return file === undefined ? undefined : samplePicture(file, use, size);
+        if (file === undefined) return undefined;
+        const plays = use === "play" && item.kind === "video";
+        return plays ? sampleLoop(file) : samplePicture(file, use, size);
       }
       if (options.noArt) return undefined;
       return `${base}/${hash(item.id) % POOL}.png`;
