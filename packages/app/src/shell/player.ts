@@ -1,5 +1,6 @@
 // What plays in the focused view (./FocusPlayer.tsx).
 import type { Item } from "@squurl/api/types";
+import type { PageFile } from "./FocusPage.tsx";
 
 export type PlayerKind = "video" | "animated";
 
@@ -19,11 +20,7 @@ export interface Player {
 
 /** What plays for an item, if anything: a video, or an animated picture (kind gif). The address is
  * the one the host gives for the focused view, and `file` its verbs for the original. */
-export function playerOf(
-  item: Item,
-  url: string | undefined,
-  file: { [K in keyof PlayerFile]: PlayerFile[K] | undefined },
-): Player | undefined {
+export function playerOf(item: Item, url: string | undefined, file: PageFile): Player | undefined {
   if (!url) return undefined;
   if (item.kind === "gif") return { kind: "animated", src: url, mime: item.mime ?? "image/gif" };
   if (item.kind !== "video") return undefined;
