@@ -56,6 +56,7 @@ enum Snapshots {
         try work.read(library) { db in
             try db.execute(sql: "VACUUM INTO ?", arguments: [partial.path])
         }
+        try strikeOutNotes(in: partial, work: work)
         work.willCheck.withLock { $0 }?()
         let verdict = verdict(partial, work: work)
         try work.checkOpen()
@@ -65,6 +66,22 @@ enum Snapshots {
         try FileManager.default.moveItem(at: partial, to: url)
         DatabaseFiles.syncFolder(package.snapshotsURL)
         return Snapshot(url: url, date: now, reason: reason)
+    }
+
+    /// Empties `incoming` in a copy. One made during an add has the notes of files that were saved
+    /// right after, and not the rows that name them: put in the library's place by hand, it would
+    /// take those files for leftovers.
+    private static func strikeOutNotes(in copy: URL, work: CopyWork) throws {
+        var configuration = Configuration.searchWords
+        configuration.label = "squurl.snapshot-notes"
+        // Nothing beside the copy: it is a temporary file still, and starts over when it is cut
+        // short.
+        configuration.prepareDatabase { try $0.execute(sql: "PRAGMA journal_mode = MEMORY") }
+        try work.read(DatabaseQueue(path: copy.path, configuration: configuration)) { db in
+            // A library on its way from an earlier version has no such table yet.
+            guard try db.tableExists("incoming") else { return }
+            try db.execute(sql: "DELETE FROM incoming")
+        }
     }
 
     /// Keeps the files of a database SQLite cannot copy (a damaged one) as they are, under a
@@ -140,6 +157,17 @@ enum Snapshots {
         .sorted { $0.date > $1.date }
     }
 
+    /// When the newest daily snapshot that `counts` was made, by its name; nil when there is none.
+    /// One of a time still to come was made while the clock was ahead, and is passed over as a new
+    /// one is due.
+    static func newestDaily(
+        in package: LibraryPackage, now: Date, counts: (Snapshot) -> Bool = { _ in true }
+    ) throws -> Date? {
+        try list(in: package).first {
+            $0.reason == .daily && $0.date.timeIntervalSince(now) < dailyInterval && counts($0)
+        }?.date
+    }
+
     // MARK: Judging one
 
     enum Verdict {
@@ -201,6 +229,7 @@ enum Snapshots {
 
     /// How long after the newest daily snapshot the next one is due.
     static let dailyInterval: TimeInterval = 24 * 3600
+    static let dailyMillis = Int64(dailyInterval * 1000)
 
     /// How many premigration and how many prerestore snapshots are kept.
     static let keptPerSafetyReason = 3
@@ -363,17 +392,20 @@ extension LibraryStore {
 
     /// Takes a daily snapshot when one is due (`dailySnapshotDue`), then prunes: daily snapshots
     /// to 7 daily and 4 weekly, premigration and prerestore to the newest 3 each, manual never.
-    /// Returns the new snapshot, if one was taken. `leftInPlace` hears how many old ones could
-    /// not be deleted.
+    /// Returns the new snapshot, if one was taken; throws `noRoomForCopy` before anything is
+    /// written when the disk cannot take one. `leftInPlace` hears how many old ones could not be
+    /// deleted.
     @discardableResult
     public func snapshotIfDue(
         at now: Date? = nil, calendar: Calendar = .current, leftInPlace: (Int) -> Void = { _ in }
     ) throws -> Snapshot? {
         let now = now ?? clock()
         return try copies.inTurn {
-            let taken: Snapshot? =
-                try dailySnapshotDue(at: now)
-                ? Snapshots.take(package, reason: .daily, now: now, work: copies) : nil
+            let isDue = try dailySnapshotDue(at: now)
+            if isDue { try checkRoomForCopy() }
+            let taken =
+                isDue
+                ? try Snapshots.take(package, reason: .daily, now: now, work: copies) : nil
             let whole = { [self] in verdict($0).isWhole }
             let all = try snapshots()
             let expired =
@@ -391,7 +423,7 @@ extension LibraryStore {
 
     /// `Snapshots.verdict`, remembered while the store is open when the copy is whole (the check
     /// reads the whole file).
-    private func verdict(_ snapshot: Snapshot) -> Snapshots.Verdict {
+    func verdict(_ snapshot: Snapshot) -> Snapshots.Verdict {
         let path = snapshot.url.path
         if let known = verdicts.withLock({ $0[path] }) { return known }
         let verdict = Snapshots.verdict(snapshot.url, work: copies)

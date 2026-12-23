@@ -214,10 +214,14 @@ public final class Core: Sendable {
             min(copyCheckInterval, .seconds(max(1, seconds)))
         }
         do {
-            if let wait = try store.untilDailySnapshot(at: now) { return within(wait) }
+            if let wait = try store.untilDailySnapshot(at: now) {
+                store.noteBackup(at: now)
+                return within(wait)
+            }
             let sinceWrite = atStart ? nil : store.lastWriteAt.map { now.timeIntervalSince($0) }
             let putOff = copyPutOffSince.withLock { since in
-                guard let sinceWrite, sinceWrite < Self.copyQuietPeriod else {
+                // A write of a time still to come was made before the clock was set back.
+                guard let sinceWrite, (0..<Self.copyQuietPeriod).contains(sinceWrite) else {
                     since = nil
                     return false
                 }
@@ -233,9 +237,11 @@ public final class Core: Sendable {
             try store.snapshotIfDue(at: now) { [log] count in
                 log("Left \(count) old copies of the library in place: they could not be deleted.")
             }
+            store.noteBackup(at: now)
         } catch is CancellationError {
             // The library is closing; the next launch takes it.
         } catch {
+            store.noteBackup(failed: error, at: now)
             // Without the error's own words where they may hold a path: hosts log this in public.
             let error = error as NSError
             log(
@@ -243,6 +249,23 @@ public final class Core: Sendable {
             )
         }
         return copyCheckInterval
+    }
+
+    /// How long daily copies must have failed, with none that worked, before anybody is told.
+    static let backupsFailedFor: Duration = .seconds(3 * 86_400)
+
+    /// How the daily copies are doing, for the app. A first failure says nothing: the next look is
+    /// an hour later, and most clear themselves.
+    func backupState() -> API.BackupState {
+        let record = store.backupRecord
+        let failing = record.failure.flatMap { failure -> API.BackupFailure? in
+            guard .milliseconds(failure.lasted) >= Self.backupsFailedFor else { return nil }
+            return API.BackupFailure(
+                since: Date(timeIntervalSince1970: Double(failure.since) / 1000),
+                reason: API.BackupFailureReason(rawValue: failure.reason.rawValue) ?? .failed,
+                bytesNeeded: failure.bytesNeeded.map(Int.init))
+        }
+        return API.BackupState(lastAt: record.lastAt, failing: failing)
     }
 
     /// The one line about queued paths a pass left in place (the store has no logger).

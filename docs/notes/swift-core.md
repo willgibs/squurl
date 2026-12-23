@@ -48,3 +48,4 @@
 - A test that loops `for await` on a session's events hangs forever when the event never comes; race it against a sleep in a task group (`PutBackCoreTests.restoredEvent`).
 - The newest fixture's ledger ends at v16, so a migration inserted after it passes `aLibraryAnEarlierBuildWroteOpensWhole`; only a change inside a ledger fails it.
 - `API.BoardBackground` has a case `none`: given to an optional parameter, `.none` is Swift's own nil, and the picture comes with its default ground. Write `API.BoardBackground.none`.
+- A `URL` keeps what `resourceValues` first answered. Off the main thread nothing clears it, so free room asked of a kept URL never changes: make a new one each time. `volumeAvailableCapacityForImportantUsage` counts what the Mac would clear away, which can be ten times what is free.
