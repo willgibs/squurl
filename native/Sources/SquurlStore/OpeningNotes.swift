@@ -13,17 +13,20 @@ import Synchronization
 /// person asks for it.
 public final class OpeningNotes: Sendable {
     let folder: URL
-    /// How often each item is open: two readers of one PDF share its note.
-    private let open = Mutex<[String: Int]>([:])
+    /// How often each item is open: two readers of one PDF share its note. Nil once closed.
+    private let open = Mutex<[String: Int]?>([:])
 
     init(package: LibraryPackage) {
         folder = package.derivedURL.appending(path: ".opening", directoryHint: .isDirectory)
     }
 
-    /// Notes the item. Throws when that cannot be written down: then its PDF is not to be opened.
+    /// Notes the item. Throws when that cannot be written down, or the library is closed: then its
+    /// PDF is not to be opened.
     public func begin(_ id: ItemID) throws {
         guard let id = ItemID(id.rawValue) else { throw StoreError.notFound(id.rawValue) }
-        try open.withLock { open in
+        try open.withLock { notes in
+            guard var open = notes else { throw CancellationError() }
+            defer { notes = open }
             if open[id.rawValue] == nil {
                 try FileManager.default.createDirectory(
                     at: folder, withIntermediateDirectories: true)
@@ -36,7 +39,7 @@ public final class OpeningNotes: Sendable {
                         userInfo: [NSUnderlyingErrorKey: POSIXError(.init(rawValue: errno) ?? .EIO)]
                     )
                 }
-                close(file)
+                Darwin.close(file)
             }
             open[id.rawValue, default: 0] += 1
         }
@@ -44,14 +47,23 @@ public final class OpeningNotes: Sendable {
 
     /// The PDF was closed, whatever came of it.
     public func end(_ id: ItemID) {
-        open.withLock { open in
-            guard let count = open[id.rawValue] else { return }
+        open.withLock { notes in
+            guard let count = notes?[id.rawValue] else { return }
             if count > 1 {
-                open[id.rawValue] = count - 1
+                notes?[id.rawValue] = count - 1
             } else {
-                open[id.rawValue] = nil
+                notes?[id.rawValue] = nil
                 unlink(folder.appending(path: id.rawValue).path)
             }
+        }
+    }
+
+    /// The library closes as it should: whatever is still being drawn at that moment has not brought
+    /// the process down, so every note goes, and no PDF is opened any more.
+    func close() {
+        open.withLock { notes in
+            for id in (notes ?? [:]).keys { unlink(folder.appending(path: id).path) }
+            notes = nil
         }
     }
 

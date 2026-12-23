@@ -15,13 +15,11 @@ enum Rendering {
     /// with orientation applied. Blocking.
     static func thumbnail(of url: URL, maxPixel: Int) throws -> CGImage {
         guard
-            let source = CGImageSourceCreateWithURL(
-                url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary),
+            let (source, type) = MediaProbe.imageSource(url),
             let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil)
                 as? [CFString: Any],
             let width = properties[kCGImagePropertyPixelWidth] as? Int,
-            let height = properties[kCGImagePropertyPixelHeight] as? Int, width > 0, height > 0,
-            let type = CGImageSourceGetType(source) as String?
+            let height = properties[kCGImagePropertyPixelHeight] as? Int, width > 0, height > 0
         else { throw IngestError.unreadable("image header is damaged") }
         try MediaProbe.checkPixelBudget(type: type, width: width, height: height)
         let target = min(maxPixel, max(width, height))

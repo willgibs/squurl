@@ -179,12 +179,25 @@ public enum MediaProbe {
         }
     }
 
+    /// ImageIO's reader for a file, with its type; nil for bytes it does not know and for a PDF.
+    /// ImageIO opens those too, and a saved PDF is opened through `PDFDoor` alone: one that begins
+    /// as a PDF does never gets to it, and one it takes for a PDF all the same is let go unread.
+    public static func imageSource(_ url: URL) -> (source: CGImageSource, type: String)? {
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
+        let head = try? handle.read(upToCount: 5)
+        try? handle.close()
+        let options = [kCGImageSourceShouldCache: false] as CFDictionary
+        guard head != Data("%PDF-".utf8),
+            let source = CGImageSourceCreateWithURL(url as CFURL, options),
+            let type = CGImageSourceGetType(source) as String?, type != UTType.pdf.identifier
+        else { return nil }
+        return (source, type)
+    }
+
     /// Nil when the bytes are not an image ImageIO knows.
     private static func image(_ url: URL, size: Int64) throws -> ProbeResult? {
         let options = [kCGImageSourceShouldCache: false] as CFDictionary
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, options),
-            let type = CGImageSourceGetType(source) as String?
-        else { return nil }
+        guard let (source, type) = imageSource(url) else { return nil }
         guard
             let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, options)
                 as? [CFString: Any],

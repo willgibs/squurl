@@ -313,6 +313,7 @@ public final class LibraryStore: Sendable {
     @available(*, noasync, message: "From a task, use `try await close()`.")
     public func close() throws {
         copies.close()
+        openings.close()
         try pool.close()
         // Lets the next open skip `quick_check` if one ran in the last day.
         FileManager.default.createFile(atPath: package.cleanCloseURL.path, contents: nil)

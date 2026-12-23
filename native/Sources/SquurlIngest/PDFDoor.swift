@@ -30,6 +30,10 @@ struct PDFDoor: Sendable {
                 defer { note.close() }
                 return try body()
             }
+        } catch IngestError.timedOut(let limit) {
+            // At work, it keeps its note until it ends. One that never got to begin has none to keep.
+            note.giveUpWaiting()
+            throw IngestError.timedOut(limit)
         } catch let error as CancellationError {
             // The app is quitting, or nobody wants the page any more. What is at work gets a moment
             // to end; a PDF is not set aside because of a quit.
@@ -59,6 +63,14 @@ private final class OpenNote: Sendable {
             state = .entered
             return true
         }
+    }
+
+    func giveUpWaiting() {
+        let waiting = state.withLock { state in
+            if case .waiting = state { return true }
+            return false
+        }
+        if waiting { close() }
     }
 
     func close() {
