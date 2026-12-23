@@ -3,12 +3,13 @@
 // are invented, drawn from the museum pictures (media/pages); no real site is shown.
 import { App, type BoardPictureOut, type HostServices, type InitialState } from "@squurl/app";
 import "@squurl/app/styles.css";
-import type { BoardID, ItemID } from "@squurl/api/types";
+import type { BoardID, Item, ItemID, NodeID } from "@squurl/api/types";
+import { layStill, type StillBoard } from "@squurl/app/board-still";
 import { samplePicture } from "@squurl/app/sample";
 import { createCoreClient, inProcessTransport } from "@squurl/core-client";
 import { MockLibrary } from "@squurl/core-mock";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { type ReactElement, useEffect, useState } from "react";
+import { type ReactElement, useEffect, useRef, useState } from "react";
 import museum from "../../museum/library.json";
 import { storyHost } from "./fakeHost.ts";
 import almanac from "./media/pages/almanac.jpg";
@@ -332,6 +333,55 @@ function SavedPages({ size, show }: Setup): ReactElement {
   );
 }
 
+const MANY = 600;
+
+/** A board of many pages laid out for its picture, as the Mac app does it, with the number of those
+ * that were drawn at the moment it said it was done. */
+function ManyInAPicture(): ReactElement {
+  const host = useRef<HTMLDivElement>(null);
+  const [drawn, setDrawn] = useState<number | null>(null);
+  useEffect(() => {
+    const el = host.current;
+    if (!el) return;
+    const { src, url, title } = PAGES.almanac as Page;
+    const size = { width: 1200, height: 800 };
+    const records = [
+      { id: "itm_page", kind: "url", url, title, mime: "image/jpeg", ...size } as unknown as Item,
+      { id: "itm_note", kind: "note", note: "Two colors.", width: 0, height: 0 } as unknown as Item,
+    ];
+    const nodes = Array.from({ length: MANY }, (_, i) => ({
+      id: `nod_${i}` as NodeID,
+      x: (i % 30) * 300,
+      y: Math.floor(i / 30) * 240,
+      w: 270,
+      h: 200,
+      z: i,
+      item: { itemId: (records[i === 0 ? 1 : 0] as Item).id },
+    }));
+    const items = records.map(({ id, kind, width, height }) => ({ id, kind, width, height }));
+    const board: StillBoard = {
+      nodes,
+      items,
+      records,
+      missing: [],
+      scale: 1,
+      maxSide: 1200,
+      background: "light",
+    };
+    void layStill(el, board, (item) => (item.width > 0 ? src : undefined)).then(() =>
+      setDrawn(el.querySelectorAll(".sq-node__face > *").length),
+    );
+    return () => el.replaceChildren();
+  }, []);
+  return (
+    <div
+      ref={host}
+      data-drawn={drawn ?? undefined}
+      data-settling={drawn === null ? "" : undefined}
+    />
+  );
+}
+
 export default {
   title: "App/Saved pages",
   component: SavedPages,
@@ -354,3 +404,4 @@ export const OnShelves: Story = { args: { show: "collections" } };
 /** Open Sort and Rediscover from their tabs. */
 export const ToSort: Story = { args: { show: "sort" } };
 export const ToRediscover: Story = { args: { show: "rediscover" } };
+export const ManyInPicture: Story = { render: () => <ManyInAPicture /> };

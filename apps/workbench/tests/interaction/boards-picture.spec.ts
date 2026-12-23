@@ -273,3 +273,11 @@ test("where nothing can be handed out there is no button for it", async ({ page 
   await expect(surface(page)).toBeFocused();
   await expect(button(page)).toHaveCount(0);
 });
+
+test("every card is in the picture by the time the board is said to be laid out", async ({
+  page,
+}) => {
+  // The shell takes the picture at once. Cards that were drawn in turns of their own came out white.
+  await openStory(page, "app-saved-pages--many-in-picture");
+  await expect(page.locator("[data-drawn]")).toHaveAttribute("data-drawn", "600");
+});

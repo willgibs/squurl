@@ -121,7 +121,6 @@ export async function layStill(
     density: laid.density,
     words: true,
   }).show(laid.nodes, items);
-  await wordsDrawn(el);
   const { size: page, density, width, height, scale } = laid;
   return { page, density, ratio: window.devicePixelRatio || 1, width, height, scale };
 }
@@ -150,17 +149,4 @@ function load(address: string): Promise<HTMLImageElement | null> {
     img.onerror = () => done(null);
     img.src = address;
   });
-}
-
-/** React draws the cards of words in turns of its own. */
-async function wordsDrawn(el: HTMLElement): Promise<void> {
-  const waits = () =>
-    [...el.querySelectorAll("[data-words]")].some((card) => card.childElementCount === 0);
-  while (waits()) {
-    await new Promise((next) => {
-      const { port1, port2 } = new MessageChannel();
-      port1.onmessage = next;
-      port2.postMessage(null);
-    });
-  }
 }

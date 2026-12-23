@@ -9,6 +9,7 @@ import type { ItemRecords } from "@squurl/data";
 import { Icon } from "@squurl/ui";
 import { FileQuestion, Trash2 } from "lucide-react";
 import type { ReactElement } from "react";
+import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { cardWordsOf, PageFoot } from "../shell/cardWords.tsx";
 import { itemLabel } from "../shell/labels.ts";
@@ -111,10 +112,25 @@ export function boardDrawing(o: BoardDrawingOptions): BoardDrawing {
     return words && (words.always || !hasPicture(rec)) ? words : null;
   };
 
+  const pressed = o.atOnce ? press() : null;
   const draw: DrawItem = (el, first) => {
     let place = first;
     let face: ItemFace | null = null;
     let words: Root | null = null;
+    /** Draws a card in the place: words, or a page's picture with its foot. */
+    const card = (drawn: ReactElement) => {
+      face?.remove();
+      face = null;
+      if (pressed) {
+        el.replaceChildren(...pressed(drawn));
+        return;
+      }
+      if (!words) {
+        el.replaceChildren();
+        words = createRoot(el);
+      }
+      words.render(drawn);
+    };
     let soft = !o.atOnce && place.pixels > CARD_PIXELS;
     let sharpen: ReturnType<typeof setTimeout> | undefined;
 
@@ -124,18 +140,12 @@ export function boardDrawing(o: BoardDrawingOptions): BoardDrawing {
       if (again && place.item) place = { ...place, item: { ...place.item } };
       const rec = records.get(place.itemId);
       if (rec && isPage(rec) && !o.isMissing(rec.id) && hasPicture(rec)) {
-        face?.remove();
-        face = null;
-        if (!words) {
-          el.replaceChildren();
-          words = createRoot(el);
-        }
         delete el.dataset.words;
         el.dataset.page = "";
         el.toggleAttribute("data-trashed", place.item?.trashedAt !== undefined);
         const k = Math.sqrt(place.w * place.h) / PAGE_SIDE;
         const address = src(rec, place.pixels) ?? "";
-        words.render(
+        card(
           <div
             className="sq-board-webpage"
             style={{ width: place.w / k, height: place.h / k, transform: `scale(${k})` }}
@@ -149,15 +159,9 @@ export function boardDrawing(o: BoardDrawingOptions): BoardDrawing {
       delete el.dataset.page;
       const says = wordsOf(rec);
       if (says) {
-        face?.remove();
-        face = null;
-        if (!words) {
-          el.replaceChildren();
-          words = createRoot(el);
-        }
         el.dataset.words = "";
         el.toggleAttribute("data-trashed", place.item?.trashedAt !== undefined);
-        words.render(<div className="sq-grid-words">{says.render(place.w, place.h, false)}</div>);
+        card(<div className="sq-grid-words">{says.render(place.w, place.h, false)}</div>);
         return;
       }
       if (words) {
@@ -258,6 +262,20 @@ export function boardDrawing(o: BoardDrawingOptions): BoardDrawing {
       faces.clear();
       failed.clear();
     },
+  };
+}
+
+/**
+ * One root that draws card after card and gives a copy of each. A root listens for every event there
+ * is, which for the five thousand cards of a picture took longer than to draw them; nobody presses
+ * anything in a picture.
+ */
+function press(): (card: ReactElement) => Node[] {
+  const el = document.createElement("div");
+  const root = createRoot(el);
+  return (card) => {
+    flushSync(() => root.render(card));
+    return [...el.cloneNode(true).childNodes];
   };
 }
 
