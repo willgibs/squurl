@@ -49,12 +49,13 @@ export function usePdf(
   item: Item | null,
   source: PagesSource | undefined,
 ): PdfDoc | "locked" | null {
-  const [known, setKnown] = useState<{ id: ItemID; is: PdfDoc | "locked" } | null>(null);
+  const [known, setKnown] = useState<{ id: ItemID; is: PdfDoc | "locked" | null } | null>(null);
   const wanted = source && item?.mime === "application/pdf" ? item : null;
   const have = wanted !== null && known?.id === wanted.id;
   const of = source?.of;
-  // Asked again with each new record until it is known: an event brings one when a PDF not read yet
-  // has been.
+  // Asked again with each new record while the answer is `pending`: an event brings one when the PDF
+  // has been read. Any other answer stands until the save is opened again, for asking is what tries
+  // a PDF once more that was set aside after a crash.
   useEffect(() => {
     if (!of || !wanted || have) return;
     const { id } = wanted;
@@ -62,6 +63,7 @@ export function usePdf(
     void (async () => {
       const first = await of(id, 1);
       if (first.state === "locked") return "locked";
+      if (first.state === "pending") return undefined;
       const sizes = [...first.sizes];
       for (let next = first.next; next && !gone; ) {
         const more = await of(id, next);
@@ -70,9 +72,9 @@ export function usePdf(
       }
       return first.state === "ready" ? pdfDoc(first.count, sizes) : null;
     })().then(
-      (is) => !gone && is && setKnown({ id, is }),
+      (is) => !gone && is !== undefined && setKnown({ id, is }),
       // A core that knows nothing of pages: the first page's picture stays, as before.
-      () => {},
+      () => !gone && setKnown({ id, is: null }),
     );
     return () => {
       gone = true;

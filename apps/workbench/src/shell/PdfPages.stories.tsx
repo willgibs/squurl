@@ -12,6 +12,8 @@ import { storyHost } from "./fakeHost.ts";
 
 declare global {
   interface Window {
+    /** Test hook: how often a PDF's pages were counted (`items.pages`). */
+    __pdfOpened?: number;
     /** Test hook: every page picture asked of the host, in order ("3 w1032", "3 z6000.0.64.10.10"). */
     __pdfAsks?: string[];
   }
@@ -23,6 +25,8 @@ interface Pdf {
   locked?: boolean;
   /** Left as a core without pages has it: no count. */
   uncounted?: boolean;
+  /** Damaged, or set aside after a crash. */
+  broken?: boolean;
 }
 
 const many = (n: number, width = 612, height = 792) =>
@@ -41,6 +45,7 @@ const PDFS: Pdf[] = [
   { title: "Long receipt", pages: many(1, 300, 1800) },
   { title: "Winter catalog", pages: many(900) },
   { title: "Sealed contract", pages: many(1), locked: true },
+  { title: "Broken leaflet", pages: many(1), broken: true },
   { title: "Uncounted report", pages: many(1), uncounted: true },
 ];
 
@@ -100,11 +105,14 @@ function PdfStory({ items = 14, board = false }: Setup): ReactElement {
         return draw(pdf, page, ask);
       },
     };
-    return {
-      library,
-      host: storyHost(host, true),
-      client: createCoreClient(inProcessTransport(library.connect())),
+    const client = createCoreClient(inProcessTransport(library.connect()));
+    window.__pdfOpened = 0;
+    const call = client.call.bind(client);
+    client.call = (name, ...rest) => {
+      if (name === "items.pages") window.__pdfOpened = (window.__pdfOpened ?? 0) + 1;
+      return call(name, ...rest);
     };
+    return { library, host: storyHost(host, true), client };
   });
   const [initial, setInitial] = useState<InitialState | null>(null);
   useEffect(() => {
@@ -127,6 +135,7 @@ function PdfStory({ items = 14, board = false }: Setup): ReactElement {
         if (id) saved.push(id);
         if (!id || pdf.locked) continue;
         if (pdf.uncounted) library.pages.set(id, { state: "pending", pages: [] });
+        else if (pdf.broken) library.pages.set(id, { state: "unreadable", pages: [] });
         else library.pages.set(id, { pages: pdf.pages });
       }
       if (!board) return setInitial({ view: "all" });

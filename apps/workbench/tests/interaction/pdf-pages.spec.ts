@@ -273,6 +273,21 @@ test("a password is said, and one not counted is shown as before", async ({ page
   expect((await page.locator(".sq-morph-image").boundingBox())?.width).toBeLessThanOrEqual(612);
 });
 
+test("one that does not open is tried once for each opening, whatever changes", async ({
+  page,
+}) => {
+  await open(page, "Broken leaflet");
+  const opened = () => page.evaluate(() => window.__pdfOpened);
+  await expect.poll(opened).toBe(1);
+  await page.locator(".sq-shell-inspector-title").click();
+  await page.keyboard.press("Meta+a");
+  await page.keyboard.type("Torn leaflet");
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".sq-morph")).toHaveAttribute("aria-label", /Torn leaflet/);
+  expect(await opened()).toBe(1);
+  await expect(strip(page)).toHaveCount(0);
+});
+
 test("the card stands on the edges of more pages, which take no room", async ({ page }) => {
   await openStory(page, "app-pdf-pages--library");
   await expect(card(page, "Orchard Press").locator(".sq-grid-pages")).toHaveCount(1);
