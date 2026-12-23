@@ -128,8 +128,10 @@ export function StageLayer(p: StageLayerProps): ReactElement {
 
   // A save with no picture opens as what it is: a note's words, a link's address, a file's type and
   // name. A missing file's panel wins over every page.
+  // A PDF whose pages are counted is read, also where its own picture had not come as it opened.
+  const read = !!paper && p.pageUrl !== undefined;
   const page =
-    item && !missing
+    item && !missing && !read
       ? pageOf(
           item,
           !mediaOf(item, "card", p.size) ||
@@ -234,6 +236,7 @@ export function StageLayer(p: StageLayerProps): ReactElement {
               ? playerOf(item, mediaOf(item, "play"), { openFile, defaultApp })
               : undefined
           }
+          file={file}
           missing={missing ? { title: FILE_MISSING_PANEL, onTrash: p.onTrash } : undefined}
           page={stagePage}
           announce={p.announce}

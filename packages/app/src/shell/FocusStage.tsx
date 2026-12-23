@@ -30,7 +30,14 @@ import {
 } from "react";
 import { FocusCaption } from "./FocusCaption.tsx";
 import { FocusCorner, type InspectorSwitch } from "./FocusCorner.tsx";
-import { FilePage, LinkPage, NotePage, type PageFile, type PageNote } from "./FocusPage.tsx";
+import {
+  FilePage,
+  LinkPage,
+  NotePage,
+  type PageFile,
+  type PageNote,
+  PdfPanel,
+} from "./FocusPage.tsx";
 import { FocusPlayer, type PlayerHandle } from "./FocusPlayer.tsx";
 import type { FocusPage } from "./focusPage.ts";
 import { glideFrom, type Places, placesOn } from "./glide.ts";
@@ -88,7 +95,11 @@ export const IDLE_MS = 2000;
 const TOLD_MS = 300;
 /** Between the counter, the page's sign and the zoom capsule. */
 const SIGN_GAP = 8;
-const PDF_LOCKED = "This PDF opens with a password";
+const PDF_SHUT = {
+  locked: "This PDF opens with a password",
+  // Damaged, or set aside because Squurl ended while it was opening it.
+  unreadable: "This PDF cannot be opened here",
+};
 /** An edge arrow shows while the pointer is this close to the stage's left or right edge. */
 const EDGE = 120;
 /** An arrow key moves a zoomed picture this far. */
@@ -139,6 +150,8 @@ export interface FocusStageProps {
   /** The save's file is missing (lane MF1): one panel over the stage says so, and there is no
    * zoom (no full size to zoom into): the zoom capsule is not drawn. */
   missing?: { title: string; onTrash(): void } | undefined;
+  /** The host's verbs for the save's file. */
+  file: PageFile;
   /** Where the pages of a PDF come from; absent, it shows its first page's picture. */
   pages?: PagesSource | undefined;
   /** The page a search found it by, asked as it opens. */
@@ -232,7 +245,8 @@ export function FocusStage(props: FocusStageProps): ReactElement {
   // A PDF's pages, once the core has counted them; until then it is the picture it was.
   const item = props.item?.id === props.itemKey ? props.item : null;
   const known = usePdf(item, props.missing ? undefined : props.pages);
-  const doc = known === "locked" || props.page ? null : known;
+  const shut = typeof known === "string" ? PDF_SHUT[known] : undefined;
+  const doc = typeof known === "string" || props.page ? null : known;
   const pages = useRef<PagesHandle>(null);
   const [where, setWhere] = useState<(PagesAt & { key: string }) | null>(null);
   const seen = doc && where?.key === props.itemKey ? where : null;
@@ -356,7 +370,7 @@ export function FocusStage(props: FocusStageProps): ReactElement {
     const first = sizeOf(doc, 1);
     props.picture()?.setView(page === 1 && held ? viewRect(v, first) : openingRect(first, s));
   });
-  const pageCount = doc?.count ?? n.paper?.pages ?? 0;
+  const pageCount = shut ? 0 : (doc?.count ?? n.paper?.pages ?? 0);
   const { announce } = props;
   const told = useRef({ key: itemId, page: 1 });
   useEffect(() => {
@@ -923,12 +937,7 @@ export function FocusStage(props: FocusStageProps): ReactElement {
           ) : props.page.page.kind === "link" ? (
             <LinkPage page={props.page.page} alone={!inspector} onOpen={props.page.onOpenLink} />
           ) : (
-            <FilePage
-              page={props.page.page}
-              alone={!inspector}
-              file={props.page.file}
-              why={known === "locked" ? PDF_LOCKED : undefined}
-            />
+            <FilePage page={props.page.page} alone={!inspector} file={props.page.file} why={shut} />
           )}
         </div>
       ) : null}
@@ -1082,6 +1091,13 @@ export function FocusStage(props: FocusStageProps): ReactElement {
               />
             </div>
           </Glass>
+        ) : null}
+        {shut && !props.page ? (
+          <PdfPanel
+            why={shut}
+            file={props.file}
+            style={{ left: stage.x + stage.w / 2, maxWidth: stage.w - 24 }}
+          />
         ) : null}
         {props.missing ? (
           // FV1's panel (R10-5 w2), centered in the stage on the plain card's grey fill (lane LF2).

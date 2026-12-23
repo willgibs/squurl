@@ -44,12 +44,11 @@ export interface PagesSource {
   url: NonNullable<HostServices["pageUrl"]>;
 }
 
-/** What the core says of a PDF: its pages, that it opens with a password, or nothing (yet). */
-export function usePdf(
-  item: Item | null,
-  source: PagesSource | undefined,
-): PdfDoc | "locked" | null {
-  const [known, setKnown] = useState<{ id: ItemID; is: PdfDoc | "locked" | null } | null>(null);
+/** What the core says of a PDF: its pages, why it does not open, or nothing (yet). */
+export type PdfKnown = PdfDoc | "locked" | "unreadable" | null;
+
+export function usePdf(item: Item | null, source: PagesSource | undefined): PdfKnown {
+  const [known, setKnown] = useState<{ id: ItemID; is: PdfKnown } | null>(null);
   const [turn, setTurn] = useState(0);
   const wanted = source && item?.mime === "application/pdf" ? item : null;
   const id = wanted?.id;
@@ -69,7 +68,7 @@ export function usePdf(
     void (async () => {
       const first = await of(id, 1);
       if (first.state === "pending") return "pending";
-      if (first.state === "locked") return "locked";
+      if (first.state === "locked" || first.state === "unreadable") return first.state;
       const sizes = [...first.sizes];
       for (let next = first.next; next && !gone; ) {
         const more = await of(id, next);

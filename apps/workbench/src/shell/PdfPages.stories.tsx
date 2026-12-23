@@ -12,6 +12,8 @@ import { storyHost } from "./fakeHost.ts";
 
 declare global {
   interface Window {
+    /** Test hook: the PDF still being added has been read. */
+    __pdfArrive?: () => void;
     /** Test hook: how often a PDF's pages were counted (`items.pages`). */
     __pdfOpened?: number;
     /** Test hook: every page picture asked of the host, in order ("3 w1032", "3 z6000.0.64.10.10"). */
@@ -27,6 +29,8 @@ interface Pdf {
   uncounted?: boolean;
   /** Damaged, or set aside after a crash. */
   broken?: boolean;
+  /** Just added: it has no picture and no pages until `__pdfArrive`. */
+  arriving?: boolean;
 }
 
 const many = (n: number, width = 612, height = 792) =>
@@ -45,6 +49,7 @@ const PDFS: Pdf[] = [
   { title: "Long receipt", pages: many(1, 300, 1800) },
   { title: "Winter catalog", pages: many(900) },
   { title: "Sealed contract", pages: many(1), locked: true },
+  { title: "Arriving zine", pages: many(6), arriving: true },
   { title: "Broken leaflet", pages: many(1), broken: true },
   { title: "Uncounted report", pages: many(1), uncounted: true },
 ];
@@ -93,7 +98,9 @@ function PdfStory({ items = 14, board = false }: Setup): ReactElement {
     const host: HostServices = {
       mediaUrl: (item) => {
         const pdf = pdfOf(item);
-        return pdf && !pdf.locked ? draw(pdf, 1, { width: 768 }) : undefined;
+        return pdf && !pdf.locked && !(pdf.arriving && !item.pageCount)
+          ? draw(pdf, 1, { width: 768 })
+          : undefined;
       },
       pageUrl: (item, page, ask) => {
         const pdf = pdfOf(item);
@@ -134,7 +141,12 @@ function PdfStory({ items = 14, board = false }: Setup): ReactElement {
         const id = added && "id" in added ? added.id : undefined;
         if (id) saved.push(id);
         if (!id || pdf.locked) continue;
-        if (pdf.uncounted) library.pages.set(id, { state: "pending", pages: [] });
+        if (pdf.arriving)
+          window.__pdfArrive = () => {
+            library.pages.set(id, { pages: pdf.pages });
+            library.mediaReady([id], ["thumbnail"]);
+          };
+        if (pdf.uncounted || pdf.arriving) library.pages.set(id, { state: "pending", pages: [] });
         else if (pdf.broken) library.pages.set(id, { state: "unreadable", pages: [] });
         else library.pages.set(id, { pages: pdf.pages });
       }

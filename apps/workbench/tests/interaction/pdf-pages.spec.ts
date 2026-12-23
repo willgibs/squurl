@@ -283,6 +283,11 @@ test("one that does not open is tried once for each opening, whatever changes", 
   await open(page, "Broken leaflet");
   const opened = () => page.evaluate(() => window.__pdfOpened);
   await expect.poll(opened).toBe(1);
+  // Its first page's picture stays, with why there is no more and the way to it.
+  await expect(sign(page)).toHaveCount(0);
+  const panel = page.locator(".sq-focus-failed");
+  await expect(panel).toContainText("This PDF cannot be opened here.");
+  await expect(panel.getByRole("button")).toHaveText(/^Open in /);
   await page.locator(".sq-shell-inspector-title").click();
   await page.keyboard.press("Meta+a");
   await page.keyboard.type("Torn leaflet");
@@ -290,6 +295,21 @@ test("one that does not open is tried once for each opening, whatever changes", 
   await expect(page.locator(".sq-morph")).toHaveAttribute("aria-label", /Torn leaflet/);
   expect(await opened()).toBe(1);
   await expect(strip(page)).toHaveCount(0);
+  // Under its new name the story has no picture for it: the file's card says the same.
+  await expect(page.locator(".sq-focus-page")).toContainText("This PDF cannot be opened here");
+});
+
+test("one opened while it is being added is read as soon as it can be", async ({ page }) => {
+  await open(page, "Arriving zine");
+  await expect(page.locator(".sq-focus-page[data-kind='file']")).toBeVisible();
+  await expect(strip(page)).toHaveCount(0);
+  await page.evaluate(() => window.__pdfArrive?.());
+  await expect(strip(page)).toHaveAttribute("data-up", "true");
+  await expect(page.locator(".sq-focus-page")).toHaveCount(0);
+  await page.keyboard.press("ArrowDown");
+  await atRest(page, 2, 6);
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".sq-morph[data-open]")).toHaveCount(0);
 });
 
 test("the card stands on the edges of more pages, which take no room", async ({ page }) => {
