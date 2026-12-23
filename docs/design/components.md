@@ -204,7 +204,7 @@ Words without a color of their own, frame titles and arrows are in the appearanc
 - **Over an edge** the ink changes where one thing ends and the next begins, to the pixel. An arrow is looked at along its line, not in its box. A piece of it under 14 px keeps the ink beside it.
 - **An arrow's head** is one piece in one ink: that of its line where both lie on one thing, unless it would be lost there.
 - **A soft shade** lies under words and lines only on a picture that is light and dark by turns, never on a plain color or the bare board.
-- **In the hand** they keep their inks, and settle when they are let go. From far, on covers and in a board's picture they are the same.
+- **In the hand** they keep their inks, and settle when they are let go. An arrow being drawn, or turned by one of its ends, reads at every moment. From far, on covers and in a board's picture they are the same.
 
 ## 6. Inspector (Focus)
 
