@@ -17,14 +17,13 @@
 //                           many right
 //     --keep <folder>       keeps the library there, and uses it the next time: reading the pictures
 //                           takes minutes, the rest does not
+//     --cost <library>      only what each step costs on that library, which is CHANGED (items are
+//                           filed): give it a scratch one, such as `squurl-bench fill <it> 50000`
 //
 // The two sets a number is chosen on, each checked on the other: the museum's pictures (the default)
 // and the sample library's:
 //     --pictures "$PWD/apps/site/src/static/samples/full" \
 //     --manifest packages/core-mock/src/sample/library.json
-//
-//     --cost <library>      only what each step costs on that library, which is CHANGED (items are
-//                           filed): give it a scratch one, such as `squurl-bench fill <it> 50000`
 import {
   existsSync,
   mkdirSync,
@@ -466,7 +465,7 @@ function offers(pictures: readonly Picture[], near: ReadonlyMap<ItemID, readonly
   console.log("\nSettings around it (made / right, all six together, each counting the same)");
   const aparts = [1.05, 1.1, 1.15, 1.2, 1.25, 1.3, 1.35, 1.4, 1.5];
   console.log(`  apart     ${aparts.map((a) => a.toFixed(2).padStart(10)).join("")}`);
-  for (const within of [0.26, 0.28, 0.3, 0.32, 0.34, 0.36, 0.38]) {
+  for (const within of [0.27, 0.3, 0.33, 0.36, 0.39]) {
     const cells = aparts.map((apart) => {
       const decide = byLook({ ...OFFER, near: within, apart });
       const each = TRIALS.map((trial) => {
