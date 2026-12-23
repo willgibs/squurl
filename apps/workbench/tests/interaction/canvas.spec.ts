@@ -746,6 +746,51 @@ test.describe("What WebKit works out again whenever the board changes", () => {
     expect(bare).toBe("sq-board__ground");
   });
 
+  test("leaves the pointer its shape over the bare board, the things and the handles", async ({
+    page,
+  }) => {
+    await openStory(page, MARKS);
+    const thing = await center(node(page, "c0"));
+    const box = (await root(page).boundingBox()) as { x: number; y: number; height: number };
+    const bare = { x: Math.round(box.x + 3), y: Math.round(box.y + box.height / 2) };
+    const shapes = async (points: readonly At[]) => {
+      const out: string[] = [];
+      for (const { x, y } of points) {
+        await page.mouse.move(x, y);
+        await frame(page);
+        out.push(
+          await page.evaluate(
+            (at) => getComputedStyle(document.elementFromPoint(at.x, at.y) as Element).cursor,
+            { x, y },
+          ),
+        );
+      }
+      return out;
+    };
+    expect(await shapes([bare, thing])).toEqual(["default", "default"]);
+    await page.mouse.click(thing.x, thing.y);
+    const corner = await center(handle(page, "se"));
+    expect(await shapes([corner])).toEqual(["nwse-resize"]);
+    for (const [key, shape] of [
+      ["t", "text"],
+      ["l", "crosshair"],
+      ["f", "crosshair"],
+      ["c", "crosshair"],
+      ["v", "default"],
+    ] as const) {
+      await page.keyboard.press(key);
+      expect(await shapes([bare, thing]), key).toEqual([shape, shape]);
+    }
+    await page.keyboard.down("Space");
+    expect(await shapes([bare, thing])).toEqual(["grab", "grab"]);
+    await page.mouse.down();
+    await page.mouse.move(thing.x + 40, thing.y + 20, { steps: 3 });
+    await frame(page);
+    expect(await shapes([{ x: thing.x + 42, y: thing.y + 20 }])).toEqual(["grabbing"]);
+    await page.mouse.up();
+    await page.keyboard.up("Space");
+  });
+
   test("is left alone while the view moves: what goes out of sight goes once it rests", async ({
     page,
   }) => {
