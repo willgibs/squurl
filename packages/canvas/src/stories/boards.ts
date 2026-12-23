@@ -345,7 +345,7 @@ export function arrowsOnPictures(): SampleBoard {
     arrow("to-edge", 560, 660, 640, 565, -0.2),
     arrow("on-colors", 700, 520, 930, 470, 0.25),
     arrow("across", 120, 330, 1180, 640, -0.12),
-    arrow("bare", 1080, 420, 1180, 500, 0),
+    arrow("bare", 1080, 480, 1180, 560, 0),
   ]);
 }
 
