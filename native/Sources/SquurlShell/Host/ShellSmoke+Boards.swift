@@ -28,6 +28,9 @@ extension ShellSmoke {
             "a picture’s own colors go under it from the bar, Tidy Up brings a stray one back, and"
                 + " each is one Undo",
             board["made"] as? String == "colors, tidied, astray, gone", text("made") + note)
+        check(
+            "words typed on a board a letter at a time stand on one line",
+            board["words"] as? String == "Living room, 1 line", text("words") + note)
         try await checkBoardDrop(host, check)
     }
 
@@ -229,6 +232,25 @@ extension ShellSmoke {
             menu("history.undo");
             made.push(await until(async () => (await taken()).length === 0, "the undo of the colors") ? "gone" : "not gone");
             out.made = made.join(", ");
+
+            // Letters put in as keys put them, each measured in its own `input`: only the app's own
+            // web view is known to measure them wrong (`Typing.#natural`).
+            const bare = () => {
+              const r = open().getBoundingClientRect();
+              for (let y = r.bottom - 20; y > r.top; y -= 40) for (let x = r.left + 20; x < r.right; x += 40)
+                if (document.elementFromPoint(x, y)?.matches(".sq-board, .sq-board__ground")) return { clientX: x, clientY: y };
+              return null;
+            };
+            const editor = () => open()?.querySelector(".sq-node__words[data-editing]");
+            open().dispatchEvent(new MouseEvent("dblclick", { ...bare(), bubbles: true, cancelable: true }));
+            if (await until(editor, "the place for words")) {
+              const el = editor();
+              for (const letter of "Living room") document.execCommand("insertText", false, letter);
+              const lines = Math.round(el.offsetHeight / parseFloat(getComputedStyle(el).lineHeight));
+              out.words = `${el.textContent}, ${lines} line${lines === 1 ? "" : "s"}`;
+              el.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+              await until(async () => (await things()).some((n) => n.text?.text === "Living room"), "the words in the core");
+            }
 
             menu("mode.library");
             await until(() => !document.querySelector(".sq-board-page"), "the board closed");
