@@ -69,7 +69,7 @@ test("a sample that is a video plays when it is opened, from the site's own file
   const card = page.getByRole("option", { name: loop?.title ?? "" }).first();
   await expect(card).toBeVisible();
   await card.dblclick();
-  const video = page.locator(".sq-focus-stage video");
+  const video = page.locator("video");
   await expect(video).toHaveAttribute("src", `./samples/play/${loop?.file}.mp4`);
   await expect
     .poll(() => video.evaluate((v) => (v as HTMLVideoElement).currentTime))
