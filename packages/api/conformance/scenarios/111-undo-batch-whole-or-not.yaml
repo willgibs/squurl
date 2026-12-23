@@ -1,0 +1,68 @@
+name: undo-batch-whole-or-not
+description: >-
+  One action of the app sent as several calls in one batch. While one part of it cannot be undone,
+  undoing the batch changes nothing at all, though the parts written after that one could be undone
+  and come first. Once what stands in the way is taken back, the whole batch undoes in one call, and
+  the batch that undo was sent in does the whole action again.
+covers: [history.undo, history.list]
+clients:
+  agent: { kind: agent }
+steps:
+  - call: items.add
+    params: { inputs: { $repeat: 3, each: { kind: note, text: "part ${i}" } } }
+    save: { a: result.outcomes.0.id, b: result.outcomes.1.id, c: result.outcomes.2.id }
+  - call: items.trash
+    batch: bat_01JD3R5V8Q2W6Y9Z0A1B2C3D7A
+    params: { ids: ["${a}"] }
+    save: { first: result.activityId }
+  - call: items.trash
+    batch: bat_01JD3R5V8Q2W6Y9Z0A1B2C3D7A
+    params: { ids: ["${b}"] }
+    save: { second: result.activityId }
+  - call: items.trash
+    batch: bat_01JD3R5V8Q2W6Y9Z0A1B2C3D7A
+    params: { ids: ["${c}"] }
+    save: { third: result.activityId }
+  - call: items.restore
+    as: agent
+    note: what the first call changed is changed again, and the undo reaches that call last
+    params: { ids: ["${a}"] }
+    save: { since: result.activityId }
+  - call: history.undo
+    batch: bat_01JD3R5V8Q2W6Y9Z0A1B2C3D7B
+    params: { target: { kind: batch, id: bat_01JD3R5V8Q2W6Y9Z0A1B2C3D7A } }
+    expect: { error: { code: CONFLICT, details: { reason: changed_since } } }
+  - call: items.get
+    note: nothing came back
+    params: { ids: ["${a}", "${b}", "${c}"] }
+    expect:
+      result:
+        items:
+          - { trashedAt: { $absent: true } }
+          - { trashedAt: { $type: string } }
+          - { trashedAt: { $type: string } }
+  - call: history.list
+    note: and no part reads as undone, nor is an undo recorded
+    params: { limit: 4 }
+    expect:
+      result:
+        activities:
+          - { id: "${since}" }
+          - { id: "${third}", undoneBy: { $absent: true } }
+          - { id: "${second}", undoneBy: { $absent: true } }
+          - { id: "${first}", undoneBy: { $absent: true } }
+  - call: history.undo
+    params: { target: { kind: activity, id: "${since}" } }
+  - call: history.undo
+    note: the same call again
+    batch: bat_01JD3R5V8Q2W6Y9Z0A1B2C3D7B
+    params: { target: { kind: batch, id: bat_01JD3R5V8Q2W6Y9Z0A1B2C3D7A } }
+    expect: { result: { undone: ["${third}", "${second}", "${first}"], activityIds: { $len: 3 } } }
+  - call: items.query
+    expect: { result: { total: 3 } }
+  - call: history.undo
+    note: the whole action again, by the batch the undo was sent in
+    params: { target: { kind: batch, id: bat_01JD3R5V8Q2W6Y9Z0A1B2C3D7B } }
+    expect: { result: { activityIds: { $len: 3 } } }
+  - call: items.query
+    expect: { result: { total: 0 } }

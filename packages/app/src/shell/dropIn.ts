@@ -1,7 +1,7 @@
 // Saves that come in by hand (round 17, R17-2 a and b): what a paste or a drop from outside the
 // window carries, which collection it goes into, and what the toasts then say. Kept apart from
 // the shell so the rules and the words are tested without a window.
-import type { ActivityID, Collection, CollectionID, ItemID } from "@squurl/api/types";
+import type { Collection, CollectionID, ItemID, UndoTarget } from "@squurl/api/types";
 import type { AddReport, IngestLink } from "@squurl/data";
 import { addedToYourLibrary } from "./firstLaunch.ts";
 import {
@@ -102,12 +102,12 @@ export interface AddedToast {
   title: string;
   /** Each line under the title, in order: duplicates, failed files, a refused address. */
   description?: string[];
-  activityIds?: ActivityID[];
+  undo?: UndoTarget;
   show?: ItemID[];
 }
 
 /**
- * The one toast for one paste or drop: what was added (with every activity, or Show with the
+ * The one toast for one paste or drop: what was added (with its Undo, or Show with the
  * samples open) as its title and the rest as its lines; with nothing added, the first of the rest
  * is the title. Null when there is nothing to say.
  */
@@ -145,10 +145,12 @@ export function addedToasts(
       show: [...(files?.added ?? []), ...(links?.added ?? [])],
     };
   }
+  // Files and links of one drop are saved in one batch, so either's Undo is the drop's.
+  const undo = files?.undo ?? links?.undo;
   return {
     title: addedTitle(fileCount, linkCount, into?.name),
     ...under(lines),
-    activityIds: [...(files?.activityIds ?? []), ...(links?.activityIds ?? [])],
+    ...(undo ? { undo } : {}),
   };
 }
 

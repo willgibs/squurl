@@ -7,7 +7,7 @@
 // from the activity store, as the Agents page's feed has them, read while the popover is open. An
 // undo made here is the person's own change: it goes on the shell's undo log (no toast), as the
 // feed's does. A change of state (an app starts working, agents are paused) is announced once.
-import type { ActivityID } from "@squurl/api/types";
+import type { ActivityID, UndoTarget } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
 import {
   type ActivityChange,
@@ -108,8 +108,8 @@ export function useAgentsAtWork(
   client: CoreClient,
   options: AgentsAtWorkOptions & {
     announce: (text: string) => void;
-    /** The activities that record an undo made here: the shell's undo log. */
-    onUndone: (activityIds: readonly ActivityID[]) => void;
+    /** What takes an undo made here back: the shell's undo log. */
+    onUndone: (back: UndoTarget) => void;
     /** A refusal, said once. */
     notice: (text: string) => void;
   },
@@ -234,8 +234,8 @@ export function useAgentsAtWork(
         .undo({ kind: "activity", id })
         .finally(() => sending.current.delete(key))
         .then(
-          (ids) => {
-            if (ids.length > 0) onUndone(ids);
+          (back) => {
+            if (back) onUndone(back);
           },
           (e: unknown) => {
             const why = undoRefusal(e) ?? cleanUntrustedText(message(e), 200);

@@ -1,4 +1,4 @@
-import type { Collection, CollectionID, HexColor, ItemID } from "@squurl/api/types";
+import type { Collection, CollectionID, HexColor, ItemID, UndoTarget } from "@squurl/api/types";
 import {
   type CoreClient,
   CoreError,
@@ -56,15 +56,15 @@ describe("collection commands", () => {
 
     const made = await createCollection(client, { name: "Posters" });
     expect(made.collection.name).toBe("Posters");
-    expect(made.activityIds).toHaveLength(1);
+    expect(made.undo).toBeDefined();
 
     const renamed = await updateCollection(client, made.collection.id, { name: "Prints" });
     expect(renamed.collection.name).toBe("Prints");
     const colored = await updateCollection(client, made.collection.id, { color: "#e4422b" });
     expect(colored.collection.color).toBe("#e4422b");
 
-    await undo(client, colored.activityIds);
-    await undo(client, renamed.activityIds);
+    await undo(client, colored.undo as UndoTarget);
+    await undo(client, renamed.undo as UndoTarget);
     const list = (await client.call("collections.list")).collections;
     const back = list.find((c) => c.id === made.collection.id);
     expect(back?.name).toBe("Posters");
@@ -73,7 +73,7 @@ describe("collection commands", () => {
     const gone = await deleteCollection(client, made.collection.id);
     expect(gone.deletedIds).toEqual([made.collection.id]);
     expect((await client.call("collections.list")).collections).toHaveLength(before);
-    await undo(client, gone.activityIds);
+    await undo(client, gone.undo as UndoTarget);
     expect((await client.call("collections.list")).collections).toHaveLength(before + 1);
   });
 
@@ -85,7 +85,7 @@ describe("collection commands", () => {
     await addToCollection(client, collection.id, ids);
     const gone = await deleteCollection(client, collection.id);
     expect((await client.call("items.get", { ids })).items).toHaveLength(3);
-    await undo(client, gone.activityIds);
+    await undo(client, gone.undo as UndoTarget);
     const res = await client.call("items.query", { filter: { collectionIds: [collection.id] } });
     expect(res.total).toBe(3);
   });
@@ -103,7 +103,7 @@ describe("collection commands", () => {
     expect(removed.changed).toBe(1);
     const item = (await client.call("items.get", { ids: [id as ItemID] })).items[0];
     expect(item?.collectionIds).toEqual([b.id]);
-    await undo(client, removed.activityIds);
+    await undo(client, removed.undo as UndoTarget);
     const again = (await client.call("items.get", { ids: [id as ItemID] })).items[0];
     expect(new Set(again?.collectionIds)).toEqual(new Set([a.id, b.id]));
   });
@@ -136,7 +136,7 @@ describe("collection commands", () => {
       expect(partial.requested).toBe(25);
       const left = await real.call("items.query", { filter: { collectionIds: [collection.id] } });
       expect(left.total).toBe(15);
-      await undo(real, partial.done.activityIds);
+      await undo(real, partial.done.undo as UndoTarget);
       const all = await real.call("items.query", { filter: { collectionIds: [collection.id] } });
       expect(all.total).toBe(25);
     } finally {
@@ -232,7 +232,7 @@ describe("review: nothing lost, nothing drifts", () => {
     await addToCollection(client, child.id, ids.slice(2, 4));
     const gone = await deleteCollection(client, parent.id);
     expect(new Set(gone.deletedIds)).toEqual(new Set([parent.id, child.id]));
-    await undo(client, gone.activityIds);
+    await undo(client, gone.undo as UndoTarget);
     const list = (await client.call("collections.list")).collections;
     expect(list.find((c) => c.id === child.id)?.parentId).toBe(parent.id);
     const inChild = await client.call("items.query", { filter: { collectionIds: [child.id] } });
@@ -249,7 +249,7 @@ describe("review: nothing lost, nothing drifts", () => {
     await addToCollection(client, c.id, ids);
     await updateCollection(client, c.id, { coverItemId: ids[0] as ItemID });
     const replaced = await updateCollection(client, c.id, { coverItemId: ids[1] as ItemID });
-    await undo(client, replaced.activityIds);
+    await undo(client, replaced.undo as UndoTarget);
     const list = (await client.call("collections.list")).collections;
     expect(list.find((x) => x.id === c.id)?.coverItemId).toBe(ids[0]);
   });
@@ -268,9 +268,9 @@ describe("review: nothing lost, nothing drifts", () => {
     const plan = reorderPlan(shown, find("D").id, shown.indexOf(find("A")) + 1);
     expect(plan).not.toBeNull();
     const r = await reorderCollections(client, plan as NonNullable<typeof plan>);
-    expect(r.activityIds).toHaveLength(1);
+    expect(r.undo).toBeDefined();
     expect((await mine()).map((c) => c.name)).toEqual(["A", "D", "B", "C"]);
-    await undo(client, r.activityIds);
+    await undo(client, r.undo as UndoTarget);
     expect((await mine()).map((c) => c.name)).toEqual(["A", "B", "C", "D"]);
   });
 

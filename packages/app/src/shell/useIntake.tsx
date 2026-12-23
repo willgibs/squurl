@@ -1,7 +1,7 @@
 // Saves that come in by hand: a drop from outside the window, a paste, Add, and files opened with
 // the app. Whatever the way, `add` sends them to the person's own library and says so once.
 import type { Collection, CollectionID } from "@squurl/api/types";
-import type { CoreClient } from "@squurl/core-client";
+import { type CoreClient, newBatchId } from "@squurl/core-client";
 import {
   type AddReport,
   addFiles,
@@ -155,17 +155,19 @@ export function useIntake(o: {
           named?.done?.();
           return null;
         }
+        const batchId = newBatchId();
         if (named && named.paths.length > 0) {
           try {
-            fromFiles = await addPaths(real, named.paths, { collectionId, source: named.source });
+            const { paths, source } = named;
+            fromFiles = await addPaths(real, paths, { collectionId, source, batchId });
           } finally {
             named.done?.();
           }
         } else if (dropped.length > 0) {
-          fromFiles = await addFiles(real, dropped, { collectionId });
+          fromFiles = await addFiles(real, dropped, { collectionId, batchId });
         }
         if (links.length > 0 && !fromFiles)
-          fromLinks = await addLinks(real, links, { collectionId });
+          fromLinks = await addLinks(real, links, { collectionId, batchId });
         fromFiles = withMissing(fromFiles, named?.missing);
       } catch (e) {
         toast(`Could not add: ${errorText(e)}`);
@@ -199,8 +201,7 @@ export function useIntake(o: {
         offerShow(toasts, said.title, said.description, () =>
           showOwn("all", { show: ids[0], select: ids }),
         );
-      } else if (said)
-        toast(said.title, said.activityIds, { on: real, description: said.description });
+      } else if (said) toast(said.title, said.undo, { on: real, description: said.description });
     },
     [real, samplesOpen, save, toast, toasts, showOwn],
   );

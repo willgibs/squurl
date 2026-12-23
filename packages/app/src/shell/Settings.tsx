@@ -6,7 +6,6 @@
 // show that request in the panel, the one consent surface. And it never shows an access change
 // as done before the core confirms it; a refusal leaves an error on the page until dismissed.
 import type {
-  ActivityID,
   AppInfoResult,
   ClientRecord,
   LibraryInfoResult,
@@ -100,6 +99,7 @@ import {
 import { checkRename, findTags, orderTags, tagShownName, useTagList } from "./tagsPage.ts";
 import { useUpdateState } from "./updates.ts";
 import { noUpdates, type UpdateAction, updatesWords } from "./updateWords.ts";
+import type { Undoable } from "./useUndoLog.ts";
 
 /** The Connect panel says a refused copy in its own line: no toast as well. */
 const copySayingItself = (text: string) => copyToClipboard(text, { saysItself: true });
@@ -293,14 +293,11 @@ export interface SettingsProps {
   inboxCount?: number | null;
   /**
    * The person changed something here (an undo made in the activity feed, a tag renamed or
-   * deleted), by the activities that record it. The shell puts it on its undo log, so Cmd+Z takes
+   * deleted), by what takes it back. The shell puts it on its undo log, so Cmd+Z takes
    * it back like any other change; with `said` it also shows a toast, whose Undo is that same
    * entry. `onUndone` runs once the change has been undone, whichever of the two did it.
    */
-  onChanged?: (
-    activityIds: readonly ActivityID[],
-    said?: { title: string; onUndone: () => void },
-  ) => void;
+  onChanged?: (undoable: Undoable, said?: { title: string; onUndone: () => void }) => void;
   /**
    * The shell's library store: the Tags page lists its tags, read again on the core's change
    * events. Without it (Settings shown on its own) the page keeps a store of its own.
@@ -514,8 +511,8 @@ export function Settings({
       .undo(target as Parameters<ActivityStore["undo"]>[0])
       .finally(() => sending.current.delete(key))
       .then(
-        (ids) => {
-          if (ids.length > 0) onChanged?.(ids);
+        (back) => {
+          if (back) onChanged?.(back);
         },
         (e: unknown) => {
           const why = undoRefusal(e) ?? cleanUntrustedText(message(e), 200);

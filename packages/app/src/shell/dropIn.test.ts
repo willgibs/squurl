@@ -1,4 +1,4 @@
-import type { ActivityID, CollectionID, ItemID } from "@squurl/api/types";
+import type { CollectionID, ItemID, UndoTarget } from "@squurl/api/types";
 import type { AddReport } from "@squurl/data";
 import { describe, expect, it } from "vitest";
 import {
@@ -168,51 +168,51 @@ describe("the words of a save by hand", () => {
       trashed: where === "trash",
       hidden: where === "hidden",
     });
-    const act = ["act_5"] as ActivityID[];
+    const act = { kind: "batch", id: "bat_5" } as UndoTarget;
 
     it("added with one duplicate: the added line, the duplicate under it", () => {
       const files = report({
         added: ids(1),
-        activityIds: act,
+        undo: act,
         duplicates: [dup("library", "b.png")],
       });
       expect(addedToasts(files, null, null)).toEqual({
         title: "Added 1 item",
         description: ["b.png is already in your library"],
-        activityIds: ["act_5"],
+        undo: act,
       });
     });
 
     it("added with a mix of places: the one line of numbers under it", () => {
       const files = report({
         added: ids(1),
-        activityIds: act,
+        undo: act,
         duplicates: [dup("trash"), dup("library", "b.png"), dup("trash")],
       });
       expect(addedToasts(files, null, null)).toEqual({
         title: "Added 1 item",
         description: ["Already in Squurl: 1 in your library, 2 in the Trash"],
-        activityIds: ["act_5"],
+        undo: act,
       });
     });
 
     it("added with failures: the failure's line under it", () => {
       const files = report({
         added: ids(2),
-        activityIds: act,
+        undo: act,
         failed: [{ name: "a.psd", reason: "unsupported" }],
       });
       expect(addedToasts(files, null, null)).toEqual({
         title: "Added 2 items",
         description: [failureMessage(files.failed)],
-        activityIds: ["act_5"],
+        undo: act,
       });
     });
 
     it("added with all three: duplicates, failures, then the refused address", () => {
       const files = report({
         added: ids(1),
-        activityIds: act,
+        undo: act,
         duplicates: [dup("hidden", "c.png")],
         failed: [{ name: "a.psd", reason: "unsupported" }],
       });
@@ -224,7 +224,7 @@ describe("the words of a save by hand", () => {
           failureMessage(files.failed),
           "This address cannot be saved.",
         ],
-        activityIds: ["act_5"],
+        undo: act,
       });
     });
 
@@ -243,7 +243,7 @@ describe("the words of a save by hand", () => {
     it("with the samples open: to your library with Show, the rest under it", () => {
       const files = report({
         added: ids(2),
-        activityIds: act,
+        undo: act,
         duplicates: [dup("trash", "e.png")],
       });
       expect(addedToasts(files, null, null, true)).toEqual({
@@ -254,21 +254,22 @@ describe("the words of a save by hand", () => {
     });
   });
 
-  it("gives one toast with every activity, then duplicates and refusals", () => {
+  const undo = { kind: "batch", id: "bat_1" } as UndoTarget;
+
+  it("gives one toast with the drop's Undo, then duplicates and refusals", () => {
     const files = report({
       added: ids(2),
       filed: 1,
-      activityIds: ["act_1", "act_2"] as ActivityID[],
+      undo,
     });
     const links = report({
       added: ids(0),
       failed: [{ name: "https://x.com/", reason: "refused" }],
-      activityIds: [],
     });
     expect(addedToasts(files, links, INTERIORS)).toEqual({
       title: "Added 3 items to Interiors",
       description: ["This address cannot be saved."],
-      activityIds: ["act_1", "act_2"],
+      undo,
     });
   });
 
@@ -279,12 +280,12 @@ describe("the words of a save by hand", () => {
         { id: "itm_2" as ItemID, name: "b.png", trashed: true, hidden: false },
       ],
       filed: 1,
-      activityIds: ["act_3"] as ActivityID[],
+      undo,
     });
     expect(addedToasts(files, null, INTERIORS)).toEqual({
       title: "Added 1 item to Interiors",
       description: ["b.png is already in the Trash"],
-      activityIds: ["act_3"],
+      undo,
     });
   });
 
@@ -299,9 +300,10 @@ describe("the words of a save by hand", () => {
   });
 
   it("a pasted link: added, or already saved", () => {
-    expect(
-      addedToasts(null, report({ added: ids(1), activityIds: ["act_4"] as ActivityID[] }), null),
-    ).toEqual({ title: "Added a link", activityIds: ["act_4"] });
+    expect(addedToasts(null, report({ added: ids(1), undo }), null)).toEqual({
+      title: "Added a link",
+      undo,
+    });
     const seen = report({
       duplicates: [{ id: "itm_1" as ItemID, name: "x", trashed: false, hidden: false }],
     });
@@ -326,10 +328,10 @@ describe("the words of a save by hand", () => {
 });
 
 describe("a promised file that never arrived", () => {
-  const act = ["act_7" as ActivityID];
+  const act = { kind: "batch", id: "bat_7" } as UndoTarget;
 
   it("no file missing: the report is as it was, and nothing added says nothing", () => {
-    const files = report({ added: ids(1), activityIds: act });
+    const files = report({ added: ids(1), undo: act });
     expect(withMissing(files, 0)).toBe(files);
     expect(withMissing(files)).toBe(files);
     expect(addedToasts(withMissing(null, 0), null, null)).toBeNull();
@@ -355,11 +357,11 @@ describe("a promised file that never arrived", () => {
   });
 
   it("beside files that were added: a line of the one toast", () => {
-    const files = report({ added: ids(2), activityIds: act });
+    const files = report({ added: ids(2), undo: act });
     expect(addedToasts(withMissing(files, 1), null, INTERIORS)).toEqual({
       title: "Added 2 items to Interiors",
       description: ["Could not add 1 file: the file could not be read"],
-      activityIds: act,
+      undo: act,
     });
   });
 

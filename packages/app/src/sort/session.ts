@@ -2,7 +2,7 @@
 // stage on the save that `Sorting` (@squurl/data) names next, and puts every step on the window's
 // undo log. It draws nothing: SortPage.tsx, SortBar.tsx and the rail read its view.
 import type { Collection, CollectionID, Item, ItemID } from "@squurl/api/types";
-import type { CoreClient } from "@squurl/core-client";
+import { type CoreClient, newBatchId } from "@squurl/core-client";
 import {
   type ActionResult,
   addToCollection,
@@ -168,9 +168,10 @@ export class SortSession {
     if (!this.save()) return;
     const { client } = this.win();
     const change = async (item: ItemID): Promise<ActionResult> => {
-      const made = await createCollection(client, { name });
-      const r = await addToCollection(client, made.collection.id, [item]);
-      return { changed: r.changed, activityIds: [...made.activityIds, ...r.activityIds] };
+      const batchId = newBatchId();
+      const { collection } = await createCollection(client, { name }, batchId);
+      const r = await addToCollection(client, collection.id, [item], batchId);
+      return { ...r, undo: { kind: "batch", id: batchId } };
     };
     this.step(`Added to ${displayName({ name })}`, () =>
       this.fly("new", () => this.sorting.settle(null, change)),
@@ -276,7 +277,7 @@ export class SortSession {
       this.emit();
     };
     this.win().undo.begin(
-      change.then((r) => r?.activityIds ?? []),
+      change.then((r) => r?.undo),
       async (undo) => {
         drop();
         if (this.over) return void (await undo());

@@ -702,9 +702,9 @@ export function Shell({
     onFocusLeaving: focusGridAsItGoes,
   });
   const settingsChanged = useCallback<NonNullable<SettingsProps["onChanged"]>>(
-    (activityIds, said) => {
-      if (said) toast(said.title, activityIds, { on: real, onUndone: said.onUndone });
-      else record(activityIds);
+    (undoable, said) => {
+      if (said) toast(said.title, undoable, { on: real, onUndone: said.onUndone });
+      else record(undoable);
     },
     [toast, record, real],
   );

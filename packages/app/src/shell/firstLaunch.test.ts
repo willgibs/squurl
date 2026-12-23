@@ -1,4 +1,4 @@
-import type { ActivityID, ItemID } from "@squurl/api/types";
+import type { ActivityID, ItemID, UndoTarget } from "@squurl/api/types";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
@@ -73,12 +73,14 @@ describe("adding while the samples are open", () => {
   it("says the person's library and offers Show, not Undo", () => {
     expect(addedToYourLibrary(1)).toBe("Added 1 item to your library");
     expect(addedToYourLibrary(3)).toBe("Added 3 items to your library");
+    const undo = { kind: "batch", id: "bat_1" } as UndoTarget;
     const report = (added: string[]) => ({
       ids: [],
       added: added as ItemID[],
       duplicates: [],
       failed: [],
       activityIds: ["a1" as ActivityID],
+      undo,
     });
     expect(addedToasts(report(["i1", "i2"]), report(["i3"]), null, true)).toEqual({
       title: "Added 3 items to your library",
@@ -86,7 +88,7 @@ describe("adding while the samples are open", () => {
     });
     expect(addedToasts(report(["i1"]), null, null)).toEqual({
       title: "Added 1 item",
-      activityIds: ["a1"],
+      undo,
     });
   });
 });

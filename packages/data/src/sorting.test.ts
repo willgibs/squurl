@@ -1,4 +1,4 @@
-import type { ItemID } from "@squurl/api/types";
+import type { ItemID, UndoTarget } from "@squurl/api/types";
 import { describe, expect, it } from "vitest";
 import { addToCollection, changeState, undo } from "./actions.ts";
 import { type Given, given, held, quiet, type Save } from "./given.fixture.ts";
@@ -260,7 +260,7 @@ describe("going back", () => {
     const done = await add(g, s, "Vessels");
     await quiet();
     expect(s.getSnapshot().left).toBe(1);
-    const undone = s.undo(g.id("p1"), () => undo(g.client, done?.activityIds ?? []));
+    const undone = s.undo(g.id("p1"), () => undo(g.client, done?.undo as UndoTarget));
     // As it was, at once and all the while: never for a moment as the save that was filed.
     const now = () => ({ left: s.getSnapshot().left, place: s.getSnapshot().current?.place });
     expect([stage(g, s), now()]).toEqual(["p1: []", { left: 2, place: "inbox" }]);

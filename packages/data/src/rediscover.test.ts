@@ -1,3 +1,4 @@
+import type { UndoTarget } from "@squurl/api/types";
 import { describe, expect, it } from "vitest";
 import { changeState, undo } from "./actions.ts";
 import { MET_DAYS, SET_MOST } from "./chain.ts";
@@ -343,7 +344,7 @@ describe("what changes meanwhile", () => {
     const { g, p } = await setup();
     p.r.next();
     const id = p.r.getSnapshot().current?.id as never;
-    const { activityIds } = await changeState(g.client, "trash", [id]);
+    const trashed = await changeState(g.client, "trash", [id]);
     p.r.next();
     await quiet();
     // The person did just see the one it is like.
@@ -354,7 +355,7 @@ describe("what changes meanwhile", () => {
     p.r.back();
     expect(p.r.getSnapshot().current).toMatchObject({ from: null });
     expect(p.r.getSnapshot().current?.line).toMatch(/^From \w+ 20\d\d$/);
-    await undo(g.client, activityIds);
+    await undo(g.client, trashed.undo as UndoTarget);
     await quiet();
     expect(p.r.getSnapshot()).toMatchObject({ of: 7, current: { id, number: 2 } });
   });
