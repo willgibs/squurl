@@ -59,13 +59,10 @@ test("a menu pressed before its code is here opens when it comes, once, under it
   await expect(more(page)).toHaveAttribute("aria-expanded", "false");
   const buttons = await markButtons(page);
   await page.evaluate(() => {
-    const opened: string[] = [];
+    const opened = new Set<Element>();
     Object.assign(window, { __opened: opened });
-    new MutationObserver((all) => {
-      for (const { addedNodes } of all)
-        for (const n of addedNodes)
-          if (n instanceof Element && (n.matches("[role=menu]") || n.querySelector("[role=menu]")))
-            opened.push("menu");
+    new MutationObserver(() => {
+      for (const m of document.querySelectorAll("[role=menu]")) opened.add(m);
     }).observe(document.body, { childList: true, subtree: true });
   });
   await more(page).click();
@@ -80,9 +77,9 @@ test("a menu pressed before its code is here opens when it comes, once, under it
   const [b, m] = [await more(page).boundingBox(), await menu(page).boundingBox()];
   expect(m?.y).toBeGreaterThanOrEqual((b?.y ?? 0) + (b?.height ?? 0));
   expect((m?.y ?? 0) - (b?.y ?? 0) - (b?.height ?? 0)).toBeLessThan(12);
-  expect(await page.evaluate(() => (window as unknown as { __opened: string[] }).__opened)).toEqual(
-    ["menu"],
-  );
+  expect(
+    await page.evaluate(() => (window as unknown as { __opened: Set<Element> }).__opened.size),
+  ).toBe(1);
   const { kept, were } = await buttons();
   expect(kept).toBe(were);
 
@@ -174,8 +171,9 @@ test("a hint asked for before its code is here shows when it comes, and goes wit
   await openStory(page, "ui-overlays--tooltip-closed");
   const button = page.getByRole("button", { name: "Search by color" });
   const hint = page.locator(".sq-tooltip");
+  const asked = page.waitForRequest(PART);
   await button.hover();
-  await page.waitForRequest(PART);
+  await asked;
   await expect(hint).toHaveCount(0);
   letGo();
   await expect(hint).toBeVisible();
@@ -194,8 +192,9 @@ test("a hint asked for with the keyboard before its code is here shows when it c
 }) => {
   const letGo = await hold(page);
   await openStory(page, "ui-overlays--tooltip-closed");
+  const asked = page.waitForRequest(PART);
   await page.getByRole("button", { name: "Search by color" }).focus();
-  await page.waitForRequest(PART);
+  await asked;
   letGo();
   await expect(page.locator(".sq-tooltip")).toBeVisible();
   await page.keyboard.press("Escape");

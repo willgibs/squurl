@@ -492,6 +492,9 @@ public enum ShellSmoke {
                 "the palette opens at once on its first open after launch",
                 parts["palette"] as? String == "at once", text(parts["palette"]))
             check(
+                "a menu opens at once on its first open after launch",
+                parts["menu"] as? String == "at once", text(parts["menu"]))
+            check(
                 "the Collections page opens at once on its first open after launch",
                 parts["collections"] as? String == "at once", text(parts["collections"]))
             check(
@@ -887,9 +890,10 @@ public enum ShellSmoke {
 
     /// The five host commands, the two preference commands and the appearance through the bridge, as the page
     /// sends them.
-    /// The parts of the interface its first frame does not draw (Settings, the palette, the pages of
-    /// Collections and Boards, the focused view and its player) are fetched in the background just after that frame: on this cold
-    /// launch each must draw within two frames of its first ask, as the menu or a key asks.
+    /// The parts of the interface its first frame does not draw (Settings, the palette, the menus,
+    /// the pages of Collections and Boards, the focused view and its player) are fetched in the
+    /// background just after that frame: on this cold launch each must draw within two frames of its
+    /// first ask, as the menu bar, a key or a button asks.
     private static let partChecks = #"""
         const out = { timedOut: [] };
         \#(cardShows)
@@ -940,6 +944,13 @@ public enum ShellSmoke {
         // Escape at the layer: a window off screen never focuses its field.
         key("Escape", false, palette());
         await until(() => !palette(), "the palette closed");
+
+        // The View button's, as a key or VoiceOver presses it; Escape at the menu, as above.
+        const menu = () => document.querySelector("[role='menu'][data-open]");
+        out.menu = await atOnce("popups",
+          () => document.querySelector(".sq-shell-toolbar [aria-label='View']")?.click(), menu);
+        key("Escape", false, menu());
+        await until(() => !document.querySelector("[role='menu']"), "the menu closed");
 
         // Each page with something on it or its own words for nothing; "Loading" is neither.
         const page = (mode) => emit("shell.menuCommand", { command: `mode.${mode}` });

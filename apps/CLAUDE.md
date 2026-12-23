@@ -13,7 +13,7 @@ Deployable surfaces. Libraries live in `packages/`.
 
 - Apps compose packages and hold no product logic, so every host shares the same behavior: logic goes in `packages/*`.
 - In the Mac app, `mac-ui` reaches the real core through core-client's `bridgeTransport` (whole envelopes over `core.request`); the mock core runs only in a browser, the workbench and the sample library.
-- `mac-ui` builds with a relative `base` so the bundle loads inside the app shell. Keep its initial JavaScript under 260 KB gzipped (`check-bundle.ts` fails the build above it).
+- `mac-ui` builds with a relative `base` so the bundle loads inside the app shell. Keep its initial JavaScript under 228 KB gzipped (`check-bundle.ts` fails the build above it).
 - Workspace packages are consumed as TypeScript source through `exports`; there is no per-package build step.
 
 ## Commands

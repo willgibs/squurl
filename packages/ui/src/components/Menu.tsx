@@ -8,6 +8,7 @@ import {
   type ReactElement,
   type ReactNode,
   useContext,
+  useRef,
   useState,
 } from "react";
 import { PopupMovedOn, type PopupRoot, usePopupRoot } from "../modal.ts";
@@ -53,21 +54,28 @@ export function Menu({
 /** Pass your button through `render`. Enter, Space or Down opens the menu on the first item. */
 export function MenuTrigger(props: ComponentProps<typeof BaseMenu.Trigger>): ReactElement {
   const { handle, rooted, open, press } = useMenuRoot();
+  const down = useRef(false);
   if (rooted) return <BaseMenu.Trigger {...props} handle={handle} />;
-  // Base UI opens a menu as the button goes down, and on the click a key makes. Neither is heard
-  // yet, so they are kept; that click is given again (`useRootOpen`), and goes no further now.
+  // Base UI opens a menu as the button goes down, and on a click that comes alone, from a key or a
+  // screen reader. Neither is heard yet, so they are kept; that click is given again
+  // (`useRootOpen`), and goes no further now.
   const early = {
     "aria-expanded": false,
     "data-popup-open": open ? "" : undefined,
     onMouseDown: (e: MouseEvent<HTMLElement>) => {
-      if (e.button === 0 && e.detail > 0) press(e.currentTarget, e.nativeEvent);
+      if (e.button !== 0) return;
+      down.current = true;
+      press(e.currentTarget, e.nativeEvent);
     },
     onClick: (e: MouseEvent<HTMLElement>) => {
-      if (e.detail > 0) return;
+      const pressed = down.current;
+      down.current = false;
+      if (pressed) return;
       e.stopPropagation();
       press(e.currentTarget, e.nativeEvent, true);
     },
     onKeyDown: (e: KeyboardEvent<HTMLElement>) => {
+      down.current = false;
       if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
       e.preventDefault();
       if (!open) press(e.currentTarget, e.nativeEvent, true);
