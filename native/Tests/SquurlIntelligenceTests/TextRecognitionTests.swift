@@ -1,4 +1,5 @@
 import CoreGraphics
+import CoreText
 import Foundation
 import Testing
 
@@ -37,6 +38,25 @@ private func squashed(_ text: String) -> String {
         let result = try await VisionTextRecognizer().recognize(image)
         #expect(squashed(result.text).contains("мягких"))
         #expect(result.languages.contains("ru"))
+    }
+
+    /// A wordmark cut out of its ground, in black as in white: Vision takes what is clear for black.
+    @Test(arguments: [0.05, 1.0]) func readsAWordOnNothing(_ level: Double) async throws {
+        let context = try #require(
+            CGContext(
+                data: nil, width: 900, height: 300, bitsPerComponent: 8, bytesPerRow: 0,
+                space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        let ink = CGColor(srgbRed: level, green: level, blue: level, alpha: 1)
+        let font = CTFontCreateWithName("Helvetica-Bold" as CFString, 110, nil)
+        let word = CFAttributedStringCreate(
+            nil, "Harbor Coffee" as CFString,
+            [kCTFontAttributeName: font, kCTForegroundColorAttributeName: ink] as CFDictionary)
+        context.textPosition = CGPoint(x: 70, y: 110)
+        CTLineDraw(CTLineCreateWithAttributedString(try #require(word)), context)
+        let image = try #require(context.makeImage())
+        let result = try await VisionTextRecognizer().recognize(image)
+        #expect(squashed(result.text) == "harborcoffee")
     }
 
     @Test func blankImageHasNoText() async throws {
