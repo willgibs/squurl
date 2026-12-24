@@ -7,11 +7,14 @@ import WebKit
 @testable import SquurlShell
 
 @MainActor @Suite struct FileIntakeTests {
-    func makeIntake() -> (FileIntake, ShellWebView, URL) {
+    func makeIntake(onQuestion: @escaping @MainActor () -> Void = {}) -> (
+        FileIntake, ShellWebView, URL
+    ) {
         let webView = ShellWebView(frame: .zero, configuration: WKWebViewConfiguration())
         let root = FileManager.default.temporaryDirectory.appending(
             path: "squurl-intake-\(UUID().uuidString)", directoryHint: .isDirectory)
-        return (FileIntake(webView: webView, temporaryRoot: root), webView, root)
+        let intake = FileIntake(webView: webView, temporaryRoot: root, onQuestion: onQuestion)
+        return (intake, webView, root)
     }
 
     /// The real panel is a hand check (it would reach the screen): without a window there is none.
@@ -37,6 +40,54 @@ import WebKit
         intake.received(board)
         intake.now = { ProcessInfo.processInfo.systemUptime + 60 }
         #expect(try json(await intake.takeDrop())["paths"] as? [String] == [])
+    }
+
+    /// A stand-in hears what brings the window forward in the app; nothing here is in front.
+    @Test func onlyADropThatEndsInAQuestionBringsTheWindowForward() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(
+            path: "squurl-question-\(UUID().uuidString)", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        func put(_ name: String, _ bytes: [UInt8]) throws -> URL {
+            let file = folder.appending(path: name)
+            try Data(bytes).write(to: file)
+            return file
+        }
+        let picture = try put("Poster.pdf", Array("%PDF-1.7".utf8))
+        let refused = try put("Fonts.zip", [0x50, 0x4B, 3, 4])
+        let collection = try put("Smart ring.squurl", [0x50, 0x4B, 3, 4])
+
+        var questions = 0
+        let (intake, webView, _) = makeIntake { questions += 1 }
+        let board = NSPasteboard(name: NSPasteboard.Name("squurl-test-\(UUID().uuidString)"))
+        defer { board.releaseGlobally() }
+        intake.pasteboard = board
+        func drop(_ files: [URL]) {
+            board.clearContents()
+            board.writeObjects(files.map { $0 as NSURL })
+            webView.dropped?(board)
+        }
+        // Added, or refused in a toast: the person goes on in the app they dragged from.
+        drop([picture, refused])
+        _ = await intake.takeDrop()
+        #expect(questions == 0)
+        // Dropped, and never asked about by the page.
+        drop([collection])
+        #expect(questions == 0)
+        intake.now = { ProcessInfo.processInfo.systemUptime + 60 }
+        _ = await intake.takeDrop()
+        #expect(questions == 0)
+        intake.now = { ProcessInfo.processInfo.systemUptime }
+        // A paste is made in the window that is in front already.
+        _ = try await intake.pasteFiles()
+        #expect(questions == 0)
+
+        drop([picture, collection])
+        let taken = try json(await intake.takeDrop())
+        #expect(taken["collections"] as? [String] == [collection.path(percentEncoded: false)])
+        #expect(questions == 1)
+        _ = await intake.takeDrop()
+        #expect(questions == 1)
     }
 
     @Test func pastedImageDataGoesThroughATemporaryFile() async throws {

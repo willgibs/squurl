@@ -29,6 +29,11 @@ final class FileIntake {
 
     private weak var webView: ShellWebView?
     private let pasted: PastedFiles
+    /// Runs as the page takes a drop that it is going to ask about: one with a collection saved as a
+    /// file, which this Squurl does not open. The app the drag came from is still in front, and the
+    /// first click on an answer would only bring Squurl forward. Any other drop ends in a toast,
+    /// which leaves the person where they are.
+    private let onQuestion: @MainActor () -> Void
     private var panelOpen = false
     /// The last drop on the window, being made ready for `shell.takeDrop`.
     private var pendingDrop: (taken: Task<TakenDrop, Never>, uptime: TimeInterval)?
@@ -38,8 +43,11 @@ final class FileIntake {
     var pasteboard = NSPasteboard.general
     private let log = Logger(subsystem: "com.squurl.app", category: "intake")
 
-    init(webView: ShellWebView, temporaryRoot: URL) {
+    init(
+        webView: ShellWebView, temporaryRoot: URL, onQuestion: @escaping @MainActor () -> Void
+    ) {
         self.webView = webView
+        self.onQuestion = onQuestion
         pasted = PastedFiles.at(temporaryRoot)
         webView.dropped = { [weak self] board in self?.received(board) }
     }
@@ -248,6 +256,7 @@ final class FileIntake {
             return Self.paths([])
         }
         taken.kinds = await GivenFile.look(at: Array(taken.files.prefix(Self.maxFiles)))
+        if taken.kinds.contains(.collection) { onQuestion() }
         return taken.json
     }
 

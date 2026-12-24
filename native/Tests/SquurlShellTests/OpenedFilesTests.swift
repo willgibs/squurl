@@ -127,7 +127,8 @@ import UniformTypeIdentifiers
 
         // Released as a paste is: by the intake's `shell.releasePasted` on the same folder.
         let intake = FileIntake(
-            webView: ShellWebView(frame: .zero, configuration: .init()), temporaryRoot: root)
+            webView: ShellWebView(frame: .zero, configuration: .init()), temporaryRoot: root,
+            onQuestion: {})
         try intake.releasePasted(#"{"release":"\#(token)"}"#)
         #expect(!FileManager.default.fileExists(atPath: path))
     }
@@ -193,7 +194,8 @@ import UniformTypeIdentifiers
         let (opened, root) = makeOpened()
         defer { try? FileManager.default.removeItem(at: root) }
         let intake = FileIntake(
-            webView: ShellWebView(frame: .zero, configuration: .init()), temporaryRoot: root)
+            webView: ShellWebView(frame: .zero, configuration: .init()), temporaryRoot: root,
+            onQuestion: {})
         let board = NSPasteboard(name: NSPasteboard.Name("squurl-test-\(UUID().uuidString)"))
         defer { board.releaseGlobally() }
         intake.pasteboard = board
