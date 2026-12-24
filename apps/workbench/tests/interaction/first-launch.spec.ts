@@ -309,7 +309,9 @@ test("the focus stays in the window as Try and Leave go; a double click on Try o
   await note(page).getByRole("button", { name: "Leave" }).focus();
   await page.keyboard.press("Enter");
   await expect(start(page)).toBeVisible();
-  await expect.poll(() => focusInWindow(page)).toBe(true);
+  // The sidebar is seen for a moment more as it leaves, and must not take the focus with it.
+  await expect(sidebar(page)).toBeHidden();
+  await expect(start(page)).toBeFocused();
   await page.getByRole("button", { name: "Try the Sample Library" }).dblclick();
   await expect(note(page)).toBeVisible();
   expect(await page.evaluate(() => window.__firstLaunch?.samples.length)).toBe(2);

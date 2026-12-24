@@ -39,6 +39,8 @@ const PATIENCE = { samples: 1200, saves: 2500 } as const;
 const FEW = 4;
 /** The start is out of the page this long after it goes, ms: when its last part has gone. */
 const GONE = 400;
+/** What is away while the start has the whole window (start.css, `data-start="whole"`). */
+const LEAVING = ".sq-shell-rail, .sq-shell-rail-hidden, .sq-shell-toolbar > :not(:last-child)";
 /**
  * The very first save of all, about a second: it stands large where the words were until it has
  * been recognized, then travels, and the window arrives round it (start.css, `data-first`). It
@@ -243,16 +245,17 @@ export function useStart(o: {
     return () => clearTimeout(timer);
   }, [now, exit, first, grid]);
 
-  // The control that brought the start back (Leave) went with the sidebar: the focus comes along.
+  // The control that brought the start back (Leave) goes with the sidebar: the focus comes along,
+  // also from the sidebar's foot, which took it over and is seen for a moment more as it leaves.
   useLayoutEffect(() => {
     if (now !== "here" || !back) return;
     const frame = requestAnimationFrame(() => {
       const a = document.activeElement;
-      if (!a || a === document.body || getComputedStyle(a).visibility === "hidden")
+      if (!a || a === document.body || (whole && a.closest(LEAVING)))
         layer.current?.focus({ preventScroll: true });
     });
     return () => cancelAnimationFrame(frame);
-  }, [now, back]);
+  }, [now, back, whole]);
 
   const showing = now === "here" || now === "held";
   return {
