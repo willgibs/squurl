@@ -405,6 +405,9 @@ body:has(.sq-board-show) .sq-toast-viewport {
 .sq-board-export-picture[data-held] {
   opacity: 0.5;
 }
+.sq-board-export-picture[data-fixed] {
+  cursor: default;
+}
 /* Nothing behind it: the squares that say so, light in both appearances as the ink on them is.
    White under them too, or the panel shows through where two squares meet. */
 .sq-board-export-picture[data-bare] {
@@ -424,6 +427,20 @@ body:has(.sq-board-show) .sq-toast-viewport {
 }
 .sq-board-export-row > span {
   flex: none;
+}
+/* The title of a page, which a person wrote. */
+.sq-board-export-row > span:has(+ .sq-board-export-pages) {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sq-board-export-pages {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  font-variant-numeric: tabular-nums;
 }
 .sq-board-export-of {
   min-width: 0;
@@ -454,6 +471,9 @@ body:has(.sq-board-show) .sq-toast-viewport {
 /* The numbers change with every choice, and the word before them stays where it is. */
 .sq-board-export-facts > :first-child {
   font-variant-numeric: tabular-nums;
+}
+.sq-board-export-facts > :last-child {
+  text-wrap: balance;
 }
 
 /* What floats over the board keeps to the part the panel leaves. */

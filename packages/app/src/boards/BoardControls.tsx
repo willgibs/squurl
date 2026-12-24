@@ -22,11 +22,12 @@ import { ChevronDown, ChevronLeft, Minus, Play, Plus, Share } from "lucide-react
 import { type ReactElement, useRef, useState, useSyncExternalStore } from "react";
 import { NameField } from "../collections/NameField.tsx";
 import { displayName, fullName } from "../collections/names.ts";
-import type { BoardPictureOut } from "../host.ts";
+import type { BoardPDFOut, BoardPictureOut } from "../host.ts";
 import type { Toast } from "../shell/useUndoLog.ts";
 import { BoardBar } from "./BoardBar.tsx";
 import { BoardPicturePopover, type PictureChoice } from "./BoardPicturePanel.tsx";
 import type { BoardDrawing } from "./draw.tsx";
+import { usePDF } from "./usePDF.ts";
 import { useStillness } from "./useStillness.ts";
 
 export type BoardAct = (
@@ -71,6 +72,8 @@ export interface BoardControlsProps {
   agents: ReactElement | null;
   /** How a picture of the board leaves the app; absent where it cannot. */
   picture?: BoardPictureOut | undefined;
+  /** And a PDF of it. */
+  pdf?: BoardPDFOut | undefined;
   drawing: BoardDrawing;
   isMissing(id: ItemID): boolean;
   toast: Toast;
@@ -87,6 +90,9 @@ export function BoardControls(p: BoardControlsProps): ReactElement {
   );
   const [renaming, setRenaming] = useState(p.naming);
   const [choice, setChoice] = useState<PictureChoice | null>(null);
+  // Not the panel's: one that is being saved goes on when the panel closes, and is there to be
+  // stopped when it is opened again.
+  const pdf = usePDF(p.pdf, engine, p.toast);
   const menu = (which: "name" | "zoom" | "picture") => ({
     open: p.open === which,
     onOpenChange: (on: boolean) => p.onOpen(on ? which : null),
@@ -208,11 +214,11 @@ export function BoardControls(p: BoardControlsProps): ReactElement {
           </Tooltip>
           {p.picture ? (
             <Popover {...menu("picture")}>
-              <Tooltip content="Export Picture">
+              <Tooltip content="Export">
                 <PopoverTrigger
                   render={
                     <IconButton
-                      label="Export Picture"
+                      label="Export"
                       tone="on-glass"
                       disabled={engine.doc.nodes.size === 0}
                     >
@@ -227,6 +233,7 @@ export function BoardControls(p: BoardControlsProps): ReactElement {
                 drawing={p.drawing}
                 isMissing={p.isMissing}
                 out={p.picture}
+                pdf={pdf}
                 choice={choice ?? firstChoice(view)}
                 onChoice={setChoice}
                 onClose={() => p.onOpen(null)}
@@ -265,6 +272,7 @@ function firstChoice({ engine }: BoardView): PictureChoice {
   return {
     frameId: frame && id ? id : null,
     size: 2,
+    as: "picture",
     background: dark ? "dark" : "light",
   };
 }

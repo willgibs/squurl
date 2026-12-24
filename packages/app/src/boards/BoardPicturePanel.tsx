@@ -1,19 +1,31 @@
-// The board as a picture to take out of the app: all of it or one frame, at a size, on a ground.
-// What the panel shows is the picture itself, laid out by the code that draws the file and made
-// small, so a choice is seen at once and what is seen is what comes out. It is a handle too: from
-// here the picture is dragged into another app, as it can be saved or copied.
+// The board on its way out of the app: as a picture, all of it or one frame, at a size, on a ground,
+// or as a PDF with a page for each frame. What the panel shows is the picture or the page itself, laid
+// out by the code that draws the file and made small, so a choice is seen at once and what is seen is
+// what comes out. A picture is a handle too: from here it is dragged into another app, as it can be
+// saved or copied.
+import { BOARD_PDF_PAGES_MAX } from "@squurl/api/limits";
 import type { Board, BoardBackground, ItemID, NodeID } from "@squurl/api/types";
-import { BoardPicture, type BoardView, type Still, wordHeights } from "@squurl/canvas";
+import {
+  BoardPicture,
+  type BoardView,
+  boxOf,
+  pagesOf,
+  type Still,
+  still,
+  wordHeights,
+} from "@squurl/canvas";
 import {
   Button,
+  cleanUntrustedText,
   Icon,
+  IconButton,
   Menu,
   MenuContent,
   MenuTrigger,
   PopoverContent,
   SegmentedControl,
 } from "@squurl/ui";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import {
   type ReactElement,
   type ReactNode,
@@ -26,15 +38,23 @@ import {
   useSyncExternalStore,
 } from "react";
 import { fullName } from "../collections/names.ts";
-import type { BoardPictureOut, BoardPictureWanted } from "../host.ts";
+import type { BoardPDFWanted, BoardPictureOut, BoardPictureWanted } from "../host.ts";
 import { useEvent } from "../shell/hooks.ts";
 import { errorText } from "../shell/messages.ts";
 import type { Toast } from "../shell/useUndoLog.ts";
 import { Choice } from "./BarParts.tsx";
 import type { BoardDrawing } from "./draw.tsx";
-import { missingInPicture, pictureSize } from "./openWords.ts";
-import { itemsAtRest, setGround } from "./still.ts";
+import {
+  makingPDF,
+  missingInPicture,
+  outsideFrames,
+  pdfSize,
+  pictureSize,
+  tooManyPages,
+} from "./openWords.ts";
+import { itemsAtRest, PAGE_LONGEST, setGround } from "./still.ts";
 import { type FrameChoice, frameChoices, pictureSizes } from "./stillChoices.ts";
+import { keyOf, type PDFWork } from "./usePDF.ts";
 
 /** The most room the small picture takes. */
 const ROOM = { w: 320, h: 240 };
@@ -50,6 +70,7 @@ const WHOLE = "board";
 
 /** What was chosen last on this board, kept while it is open. */
 export interface PictureChoice {
+  as: "picture" | "pdf";
   frameId: NodeID | null;
   size: number;
   background: BoardBackground;
@@ -61,6 +82,8 @@ export interface BoardPicturePanelProps {
   drawing: BoardDrawing;
   isMissing(id: ItemID): boolean;
   out: BoardPictureOut;
+  /** Null where no PDF can be made: then nothing says that one could. */
+  pdf: PDFWork | null;
   choice: PictureChoice;
   onChoice(choice: PictureChoice): void;
   onClose(): void;
@@ -69,11 +92,15 @@ export interface BoardPicturePanelProps {
 
 type Doing = "copy" | "save" | "drag";
 const SAID: Record<Doing, string> = { copy: "copy", save: "save", drag: "drag out" };
-const BACKGROUNDS = [
+const FORMATS = [
+  { value: "picture", label: "Picture" },
+  { value: "pdf", label: "PDF" },
+];
+const GROUNDS = [
   { value: "light", label: "Light" },
   { value: "dark", label: "Dark" },
-  { value: "none", label: "None" },
 ];
+const BACKGROUNDS = [...GROUNDS, { value: "none", label: "None" }];
 
 /** The panel in its popover; what opens it is the caller's. */
 export function BoardPicturePopover(
@@ -87,8 +114,27 @@ export function BoardPicturePopover(
   );
 }
 
-export function BoardPicturePanel(p: BoardPicturePanelProps): ReactElement | null {
-  const { view, board, drawing, isMissing, out, choice, onChoice, toast } = p;
+export function BoardPicturePanel(p: BoardPicturePanelProps): ReactElement {
+  const { choice, onChoice, pdf } = p;
+  const format = pdf ? (
+    <Row label="Format">
+      <SegmentedControl
+        label="Format"
+        options={FORMATS}
+        value={choice.as}
+        onValueChange={(v) => onChoice({ ...choice, as: v as PictureChoice["as"] })}
+      />
+    </Row>
+  ) : null;
+  return pdf && choice.as === "pdf" ? (
+    <PDFPanel {...p} pdf={pdf} format={format} />
+  ) : (
+    <PicturePanel {...p} format={format} />
+  );
+}
+
+/** The board as it is now, with another `version` after every change of it or of its files. */
+function useBoard({ view, drawing }: BoardPicturePanelProps) {
   const { engine } = view;
   const doc = useSyncExternalStore(
     (fn) => engine.subscribe(fn),
@@ -98,10 +144,33 @@ export function BoardPicturePanel(p: BoardPicturePanelProps): ReactElement | nul
   const files = useSyncExternalStore(drawing.subscribe, () => drawing.version);
   const nodes = useMemo(() => [...doc.nodes.values()], [doc.nodes]);
   const items = useMemo(() => itemsAtRest(doc.items.values()), [doc.items]);
-  const frames = useMemo(() => frameChoices(nodes, fullName(board)), [nodes, board]);
-  const frame = frames.find((f) => f.id === choice.frameId) ?? null;
   // Words are as tall as they are drawn, which their boxes on the board may not say yet.
   const tall = useMemo(() => wordHeights(document.body, nodes), [nodes]);
+  const version = useVersion([nodes, items, files]);
+  return { doc, nodes, items, tall, files, version };
+}
+
+/** Has the file made ahead, by `ready`, once the pointer stays where it is taken. */
+function useNear(wants: string, ready: () => void): (near: boolean) => void {
+  const [near, setNear] = useState(false);
+  const run = useEvent(ready);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: again for every other file.
+  useEffect(() => {
+    if (!near) return;
+    const timer = setTimeout(run, NEAR_MS);
+    return () => clearTimeout(timer);
+  }, [near, wants, run]);
+  return setNear;
+}
+
+type Formatted = BoardPicturePanelProps & { format: ReactElement | null };
+
+function PicturePanel(p: Formatted): ReactElement | null {
+  const { view, board, drawing, isMissing, out, choice, onChoice, toast } = p;
+  const { engine } = view;
+  const { nodes, items, tall, files, version } = useBoard(p);
+  const frames = useMemo(() => frameChoices(nodes, fullName(board)), [nodes, board]);
+  const frame = frames.find((f) => f.id === choice.frameId) ?? null;
   const sizes = useMemo(() => pictureSizes(nodes, frame?.id, tall), [nodes, frame, tall]);
   const size = sizes.findLast((s) => s.offered && s.size <= choice.size) ?? sizes[0];
   const missing = useMemo(() => {
@@ -109,7 +178,6 @@ export function BoardPicturePanel(p: BoardPicturePanelProps): ReactElement | nul
     return files >= 0 ? [...ids].filter(isMissing).length : 0;
   }, [size, files, isMissing]);
 
-  const version = useVersion([nodes, items, files]);
   const wanted: BoardPictureWanted | null = size
     ? {
         id: board.id,
@@ -186,19 +254,10 @@ export function BoardPicturePanel(p: BoardPicturePanelProps): ReactElement | nul
       await out.dragOut(picture, grab);
     });
 
-  // Drawn ahead once the pointer stays where the picture is taken, and let go of at the end.
-  const [near, setNear] = useState(false);
-  const wants = JSON.stringify(wanted);
-  const ready = useEvent(async () => {
+  const setNear = useNear(JSON.stringify(wanted), async () => {
     await engine.settled();
     if (wanted) await make(wanted).made;
   });
-  // biome-ignore lint/correctness/useExhaustiveDependencies: again for every other picture.
-  useEffect(() => {
-    if (!near) return;
-    const timer = setTimeout(ready, NEAR_MS);
-    return () => clearTimeout(timer);
-  }, [near, wants, ready]);
   useEffect(() => () => void out.ready(null).catch(() => {}), [out]);
 
   if (!size) return null;
@@ -216,6 +275,7 @@ export function BoardPicturePanel(p: BoardPicturePanelProps): ReactElement | nul
         onNear={setNear}
         onDrag={drag}
       />
+      {p.format}
       {frames.length > 0 ? (
         <Row label="Picture of">
           <FramePicker
@@ -262,6 +322,120 @@ export function BoardPicturePanel(p: BoardPicturePanelProps): ReactElement | nul
         <Button variant="ink" aria-disabled={doing !== null} onClick={save}>
           Save…
         </Button>
+      </div>
+    </>
+  );
+}
+
+function PDFPanel(p: Formatted & { pdf: PDFWork }): ReactElement | null {
+  const { board, drawing, choice, onChoice, pdf } = p;
+  const { doc, items, tall, version } = useBoard(p);
+  const { pages, outside } = useMemo(
+    () => pagesOf(doc, (n) => ({ ...boxOf(n), h: tall.get(n.id) ?? n.h })),
+    [doc, tall],
+  );
+  // It begins at the frame that was chosen.
+  const [shown, setShown] = useState(choice.frameId);
+  const at = Math.max(
+    0,
+    pages.findIndex((page) => page.frame?.id === shown),
+  );
+  const page = pages[at];
+  const laid = useMemo(
+    () => page && still(page.nodes, { box: page.box, scale: 1, maxSide: PAGE_LONGEST, tall }),
+    [page, tall],
+  );
+  // As tall as the tallest of them all along, so that the arrows stay under the pointer.
+  const tallest = Math.max(
+    ...pages.map(({ box }) => (box ? box.h * Math.min(1, ROOM.w / box.w, ROOM.h / box.h) : 0)),
+  );
+  const background = choice.background === "dark" ? "dark" : "light";
+  const wanted: BoardPDFWanted = { id: board.id, background, name: fullName(board), version };
+  const key = keyOf(wanted);
+  const tooMany = pages.length > BOARD_PDF_PAGES_MAX;
+  const setNear = useNear(key, () => {
+    if (!tooMany) pdf.ready(wanted);
+  });
+  const { letGo } = pdf;
+  useEffect(() => letGo, [letGo]);
+  const save = async () => {
+    if (!tooMany && (await pdf.save(wanted))) p.onClose();
+  };
+  if (!page || !laid) return null;
+  const title = cleanUntrustedText(page.frame?.frame?.title ?? "").trim() || `Frame ${at + 1}`;
+  const flip = (by: number) => {
+    const next = pages[at + by];
+    if (next) setShown(next.frame?.id ?? null);
+  };
+  const made = pdf.made?.key === key ? pdf.made.bytes : undefined;
+  return (
+    <>
+      <SmallPicture
+        still={laid}
+        items={items}
+        drawing={drawing}
+        background={background}
+        frame={page.frame !== null}
+        label={page.frame ? `Page ${at + 1}, ${title}` : `Page 1, ${fullName(board)}`}
+        presented
+        least={tallest}
+      />
+      {p.format}
+      {pages.length > 1 ? (
+        <Row label={title}>
+          <span className="sq-board-export-pages">
+            <IconButton
+              label="Previous Page"
+              size={28}
+              aria-disabled={at === 0 || undefined}
+              onClick={() => flip(-1)}
+            >
+              <Icon icon={ChevronLeft} size={14} />
+            </IconButton>
+            <span role="status">{`${at + 1} of ${pages.length}`}</span>
+            <IconButton
+              label="Next Page"
+              size={28}
+              aria-disabled={at === pages.length - 1 || undefined}
+              onClick={() => flip(1)}
+            >
+              <Icon icon={ChevronRight} size={14} />
+            </IconButton>
+          </span>
+        </Row>
+      ) : null}
+      <Row label="Background">
+        <SegmentedControl
+          label="Background"
+          options={GROUNDS}
+          value={background}
+          onValueChange={(v) => onChoice({ ...choice, background: v as BoardBackground })}
+        />
+      </Row>
+      <div
+        className="sq-board-export-end"
+        onPointerEnter={() => setNear(true)}
+        onPointerLeave={() => setNear(false)}
+      >
+        <p className="sq-board-export-facts">
+          <span aria-live="polite">
+            {pdf.saving && pdf.making
+              ? makingPDF(pdf.making === "begun" ? null : pdf.making)
+              : pdfSize(pages.length, made)}
+          </span>
+          {tooMany ? (
+            <span>{tooManyPages(pages.length, BOARD_PDF_PAGES_MAX)}</span>
+          ) : outside > 0 ? (
+            <span>{outsideFrames(outside)}</span>
+          ) : null}
+        </p>
+        {pdf.saving && pdf.making ? (
+          <Button onClick={pdf.stop}>Stop</Button>
+        ) : (
+          <Button variant="ink" aria-disabled={pdf.saving || tooMany} onClick={save}>
+            Save…
+          </Button>
+        )}
       </div>
     </>
   );
@@ -329,11 +503,15 @@ function SmallPicture(p: {
   background: BoardBackground;
   frame: boolean;
   label: string;
-  held: boolean;
-  onNear(near: boolean): void;
-  onDrag(grab: { x: number; y: number }): void;
+  /** A page of a PDF: as Present shows it, and not to be dragged. */
+  presented?: boolean;
+  /** Its place is at least so tall. */
+  least?: number;
+  held?: boolean;
+  onNear?(near: boolean): void;
+  onDrag?(grab: { x: number; y: number }): void;
 }): ReactElement {
-  const { still, items, drawing, background, frame } = p;
+  const { still, items, drawing, background, frame, presented = false } = p;
   const page = useRef<HTMLDivElement>(null);
   const w = still.width / still.density;
   const h = still.height / still.density;
@@ -349,12 +527,13 @@ function SmallPicture(p: {
       // Files good for what is seen of them here, not for what the file is drawn from.
       density: shrink * (window.devicePixelRatio || 1),
       words: true,
+      presented,
       far: { small: drawing.small, whole: drawing.whole, shown: shrink },
     });
     drawn.current = picture;
     picture.show(still.nodes, items);
     return () => picture.destroy();
-  }, [still, items, drawing, shrink]);
+  }, [still, items, drawing, shrink, presented]);
   useLayoutEffect(() => {
     if (page.current) setGround(page.current, background, frame);
     drawn.current?.refresh();
@@ -369,10 +548,13 @@ function SmallPicture(p: {
     if (!from || Math.hypot(e.clientX - from.x, e.clientY - from.y) < DRAG_PX) return;
     letGo();
     const r = e.currentTarget.getBoundingClientRect();
-    p.onDrag({ x: (from.x - r.left) / r.width, y: (from.y - r.top) / r.height });
+    p.onDrag?.({ x: (from.x - r.left) / r.width, y: (from.y - r.top) / r.height });
   };
   return (
-    <div className="sq-board-export-place">
+    <div
+      className="sq-board-export-place"
+      style={p.least && p.least > LEAST ? { minHeight: p.least } : undefined}
+    >
       <div
         role="img"
         aria-label={p.label}
@@ -380,11 +562,12 @@ function SmallPicture(p: {
         data-bare={background === "none" || undefined}
         data-page={frame || w * shrink < ROOM.w - 1 || h * shrink < LEAST || undefined}
         data-held={p.held || undefined}
+        data-fixed={!p.onDrag || undefined}
         style={{ width: w * shrink, height: h * shrink }}
-        onPointerEnter={() => p.onNear(true)}
-        onPointerLeave={() => p.onNear(false)}
+        onPointerEnter={() => p.onNear?.(true)}
+        onPointerLeave={() => p.onNear?.(false)}
         onPointerDown={(e) => {
-          if (e.button !== 0) return;
+          if (e.button !== 0 || !p.onDrag) return;
           e.preventDefault();
           e.currentTarget.setPointerCapture(e.pointerId);
           press.current = { x: e.clientX, y: e.clientY };

@@ -630,6 +630,7 @@ enum ShellSmoke {
             begin("files given to the window by their paths")
             try await checkGivenFiles(host, library, check)
             await checkBoardPicture(host, library, check)
+            await checkBoardPDF(library, check)
 
             // MF1: a file removed from the library while the page runs. The core notices it and
             // says so; the card shows the mark without being opened or the page reloaded, and

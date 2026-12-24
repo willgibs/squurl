@@ -89,6 +89,7 @@ final class NativeCommands {
     var dragFiles = DragOutFiles(root: DragOutFiles.defaultRoot())
     /// The picture of a board that is on its way out.
     var boardPictures = BoardPictureDesk(root: DragOutFiles.defaultRoot())
+    var boardPDFs = BoardPDFDesk(root: DragOutFiles.defaultRoot())
     /// Asks where a picture is to be saved; a stand-in in every test.
     var askWhere: @MainActor (String, NSWindow?) async throws -> URL? = BoardPictureSheet.ask
     var boardPictureWindow: NSWindow? { webView?.window }

@@ -49,12 +49,40 @@ public struct DrawnBoard: Sendable, Equatable {
     }
 }
 
+/// A board as a PDF.
+public struct DrawnPages: Sendable, Equatable {
+    public var pages: Int
+    public var bytes: Int
+
+    public init(pages: Int, bytes: Int) {
+        self.pages = pages
+        self.bytes = bytes
+    }
+}
+
+/// How far a PDF is: so many of its pages are drawn.
+public struct PagesDrawn: Sendable, Equatable {
+    public var done: Int
+    public var of: Int
+
+    public init(done: Int, of: Int) {
+        self.done = done
+        self.of = of
+    }
+}
+
 /// Draws boards. Only the app can: the interface's own code draws them, and the core has none of it.
 public protocol BoardArtist: Sendable {
     /// Draws the board as a PNG at `file`. Never waits without end; what it leaves at `file` when it
     /// throws is the caller's to remove. `person`: someone at the Mac waits for it, so it comes before
     /// what programs asked for.
     func draw(_ sheet: BoardSheet, to file: URL, person: Bool) async throws -> DrawnBoard
+    /// Draws the board as a PDF at `file`, a page for each frame in the order Present shows them, under
+    /// `title`. Only a person asks for one. `drawn` hears of every page.
+    func drawPages(
+        _ sheet: BoardSheet, title: String, to file: URL,
+        drawn: @escaping @Sendable (PagesDrawn) -> Void
+    ) async throws -> DrawnPages
 }
 
 /// Why a board was not drawn.
@@ -62,6 +90,8 @@ public enum BoardArtistError: Error, Equatable, Sendable {
     /// Enough others wait already.
     case busy
     case tookTooLong
+    /// It would have so many pages, more than a PDF may have.
+    case tooManyPages(Int)
     /// What went wrong, for the log alone.
     case failed(String)
 }
@@ -180,18 +210,60 @@ extension Core {
             }
             nodes = nodes.filter { $0.id == id || $0.frameId == id }
         }
+        var sheet = try await sheet(nodes, found.items, for: "boards.picture")
+        sheet.frameId = params.frameId
+        sheet.scale = params.scale ?? 1
+        sheet.maxSide = params.maxSide ?? API.Limits.boardPictureMaxSide
+        sheet.background = params.background ?? .light
+        return try await drawn("boards.picture", "png") { [sheet] artist, file in
+            try await artist.draw(sheet, to: file, person: person)
+        }
+    }
+
+    /// The whole board as a PDF, into a file of the library's own, as `drawBoard` does it.
+    func drawBoardPages(
+        _ params: API.BoardsPdfParams, drawn: @escaping @Sendable (PagesDrawn) -> Void
+    ) async throws -> (drawn: DrawnPages, file: URL) {
+        guard let found = try await store.board(params.id) else {
+            throw CoreError.notFound("board", params.id.rawValue)
+        }
+        var sheet = try await sheet(found.nodes, found.items, for: "boards.pdf")
+        sheet.background = params.background == .dark ? .dark : .light
+        return try await self.drawn("boards.pdf", "pdf") { [sheet] artist, file in
+            try await artist.drawPages(sheet, title: found.board.name, to: file, drawn: drawn)
+        }
+    }
+
+    /// What `draw` made, in a new file; none is left when it failed.
+    private func drawn<Drawn: Sendable>(
+        _ command: String, _ type: String,
+        _ draw: @escaping @Sendable (any BoardArtist, URL) async throws -> Drawn
+    ) async throws -> (drawn: Drawn, file: URL) {
+        guard let artist = artist.withLock({ $0 }) else {
+            throw CoreError(.internal, "boards are drawn by the app, which is not here")
+        }
+        let file = try pictures.place(type)
+        do {
+            return (try await whileAllowed { try await draw(artist, file) }, file)
+        } catch {
+            pictures.remove(file)
+            throw notDrawn(error, command)
+        }
+    }
+
+    /// These things of a board, with all that is needed to draw them.
+    private func sheet(
+        _ nodes: [API.BoardNode], _ items: [API.BoardItem], for command: String
+    ) async throws -> BoardSheet {
         guard !nodes.isEmpty else {
             throw CoreError(
                 .conflict, "nothing on this board to draw",
                 details: ["reason": .string("board_empty")])
         }
-        guard let artist = artist.withLock({ $0 }) else {
-            throw CoreError(.internal, "boards are drawn by the app, which is not here")
-        }
         let shown = Set(nodes.compactMap { $0.item?.itemId })
         let records = try await store.items(Array(shown))
         guard Self.letters(nodes, records) <= Self.mostLetters else {
-            throw notDrawn(BoardArtistError.tookTooLong)
+            throw notDrawn(BoardArtistError.tookTooLong, command)
         }
         let locator = MediaLocator(store: store)
         var missing: [ItemID] = []
@@ -200,21 +272,9 @@ extension Core {
         where record.originalPath != nil && record.kind != .url && record.kind != .post {
             if await locator.locate(record.id, .original) == nil { missing.append(record.id) }
         }
-        let sheet = BoardSheet(
-            nodes: nodes, items: found.items.filter { shown.contains($0.id) },
-            records: records.map(API.Item.init), missing: missing, frameId: params.frameId,
-            scale: params.scale ?? 1, maxSide: params.maxSide ?? API.Limits.boardPictureMaxSide,
-            background: params.background ?? .light)
-        let file = try pictures.place()
-        do {
-            let drawn = try await whileAllowed {
-                try await artist.draw(sheet, to: file, person: person)
-            }
-            return (drawn, file)
-        } catch {
-            pictures.remove(file)
-            throw notDrawn(error)
-        }
+        return BoardSheet(
+            nodes: nodes, items: items.filter { shown.contains($0.id) },
+            records: records.map(API.Item.init), missing: missing)
     }
 }
 
@@ -256,20 +316,28 @@ extension Core {
     }
 
     /// What a client is told of a board that was not drawn; what happened is for the log.
-    private func notDrawn(_ error: any Error) -> CoreError {
+    private func notDrawn(_ error: any Error, _ command: String) -> CoreError {
         switch error as? BoardArtistError {
         case .busy?:
             return CoreError(
                 .libraryLocked, "other boards are being drawn; try again shortly",
                 details: ["reason": .string("busy")], retryable: true)
         case .tookTooLong?:
-            log("boards.picture: gave up on a board that took too long to draw")
+            log("\(command): gave up on a board that took too long to draw")
             return CoreError(
                 .internal,
                 "the board took too long to draw; ask for a smaller picture, or for one frame",
                 retryable: true)
-        case .failed(let reason)?: log("boards.picture: not drawn: \(reason)")
-        case nil: log("boards.picture: not drawn: \(String(reflecting: error))")
+        case .tooManyPages(let pages)?:
+            let most = API.Limits.boardPdfPagesMax
+            return CoreError(
+                .conflict, "a PDF has \(most) pages at most, and this board would have \(pages)",
+                details: [
+                    "reason": .string("board_too_large"), "pages": .number(Double(pages)),
+                    "most": .number(Double(most)),
+                ])
+        case .failed(let reason)?: log("\(command): not drawn: \(reason)")
+        case nil: log("\(command): not drawn: \(String(reflecting: error))")
         }
         return CoreError(.internal, "the board could not be drawn", retryable: true)
     }
@@ -291,9 +359,31 @@ extension Core {
             throw BoardPictureError(error: apiError(error, command: "boards.picture"))
         }
     }
+
+    /// `boards.pdf` for the app's own hands, which put it where the person says. `drawn` hears how
+    /// far it is.
+    public func pdfForApp(
+        _ params: API.BoardsPdfParams, drawn: @escaping @Sendable (PagesDrawn) -> Void
+    ) async throws(BoardPictureError) -> (drawn: DrawnPages, file: URL) {
+        do { return try await drawBoardPages(params, drawn: drawn) } catch {
+            throw BoardPictureError(error: apiError(error, command: "boards.pdf"))
+        }
+    }
 }
 
 extension BoardHandlers {
+    static func pdf(_ call: Call, _ params: API.BoardsPdfParams) async throws
+        -> API.BoardsPdfResult
+    {
+        guard call.caller.kind == .app else {
+            throw CoreError.scopeDenied(
+                "only the app makes a PDF of a board", reason: "app_only")
+        }
+        let (drawn, file) = try await call.core.drawBoardPages(params) { _ in }
+        call.core.pictures.remove(file)
+        return API.BoardsPdfResult(pages: drawn.pages, bytes: drawn.bytes)
+    }
+
     /// The path goes only to agent and cli sessions, programs on this Mac that read the file
     /// themselves, as in `items.media`; for anyone else there is nothing to keep it for.
     static func picture(_ call: Call, _ params: API.BoardsPictureParams) async throws

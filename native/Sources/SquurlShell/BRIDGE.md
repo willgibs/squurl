@@ -105,6 +105,9 @@ Coordinates are CSS pixels in the viewport, origin top-left (the web view's magn
 | `shell.readyBoardPicture` | a board's picture (below), or `null` | `{width, height}` once it is made; `null` for `null`, which lets go of the one that waits |
 | `shell.saveBoardPicture` | a board's picture | `{saved: boolean}`: the save panel as a sheet, false when canceled. `failed` when it could not be drawn or written |
 | `shell.copyBoardPicture` | a board's picture | `{copied: true}`: its file and its image data are on the general pasteboard |
+| `shell.readyBoardPDF` | a board's PDF (below), or `null` | `{pages, bytes}` once it is made; `null` for `null`, which lets go of the one that waits |
+| `shell.saveBoardPDF` | a board's PDF | `{saved: boolean}`: the save panel as a sheet, false when canceled. `failed` when it could not be made or written, `busy` when it was stopped |
+| `shell.stopBoardPDF` | `{}` | `null`: the one that is being made is given up, also when it was to be saved |
 | `shell.dragBoardPicture` | `{picture, grab?: {x, y}}` | `{operation: "copy" \| "none"}` when the drag ends; `none` when the button came up before the picture was made |
 | `shell.openFile` | `{itemId: string}` | `{opened: true}` once the original is handed to its default app; `failed` when the system refused, `unavailable` when there is no file. The card's menu says "Could not open the file." |
 | `shell.defaultApp` | `{itemId: string}` | `{name: string \| null}`: the display name (without ".app") of the app the Mac opens the original with, null when there is none |
@@ -195,6 +198,25 @@ with everything that is on the board, and takes a snapshot of the page once it a
 One board is drawn at a time, for at most 30 s when a program asked and two minutes when the person did, and a person's comes before a program's. The web view goes with its board. One that is given up tells its asker at once and is kept until WebKit has answered whatever it was asked, since a view let go of before that takes the app down when its process ends. The next board begins beside it. While two are finishing none begins, and after a minute of that a board is refused as busy.
 
 **Out of the app.** The page names a picture as `{id, frameId?, scale, background, name, version}`: `boards.picture`'s own parameters, the file's name without its extension (the page's text, cleaned as other names are, "Names") and `version`, another string for every change of the board. The host keeps one picture ready. The page asks for it with `shell.readyBoardPicture` as the pointer comes near the preview, since a drag must begin while the button is down and drawing takes up to a few seconds; Copy, Save and a drag with the same six fields use that one. Another picture asked for ends the drawing of the one before, unless something is being done with it. A picture that was handed out lies in the process's folder of dragged files until the app quits. `busy` and `failed` carry the core's plain sentence, for the log; without a library these are `unavailable`.
+
+## A board's PDF
+
+`boards.pdf` is drawn by the same page in the same kind of web view, in line with the pictures (`Easel+Pages.swift`). The shell calls
+
+```ts
+(await window.squurlPicture).pagesOf(board: string /* JSON, BoardSheet */): string /* JSON: each page's title */
+(await window.squurlPicture).layPage(at: number): Promise<string> // { width, height, links: { url, x, y, w, h }[] }
+```
+
+and has WebKit write each page as a PDF of its own (`createPDF`) once it is laid out: one px of the page is a point. The interface decides which pages there are and in which order, by the code Present uses (`pagesOf` in `packages/canvas`). No side is longer than 14,400, past which WebKit begins another page: a longer frame is drawn smaller.
+
+WebKit puts a picture into a PDF whole, with what a crop leaves out and with what a camera wrote into its file. So the page first puts in the place of every picture a canvas with the part that shows, at the pixels it needs (`cutPictures`). Words over a picture are drawn once for each layer of their soft shade, and found as often, so the shade goes through a filter that makes a mere picture of it.
+
+`PDFBinder` makes one file of the pages, on no thread of the app's own and without PDFKit (docs/adr/0015): it takes them apart as text, gives their objects new numbers, packs the pictures as JPEG and writes the outline, the links and the file's details. The addresses are checked as `shell.openExternal` checks them. It reads only what macOS has written until now and refuses anything else, so a macOS that writes PDFs otherwise makes `PDFBinderTests` fail and the person read "could not be drawn".
+
+A page has 60 s; the whole has no limit but `BOARD_PDF_PAGES_MAX`, since the person sees how far it is and can stop it.
+
+**Out of the app.** The page names a PDF as `{id, background, name, version}`, as it does a picture. One is kept ready, made as the pointer comes near Save or by Save itself. The event `shell.boardPDFDrawn` `{done, of}` says how many of its pages are drawn. Closing the panel lets go of one that nobody saves; one that is being saved goes on.
 
 ## Timing guidance from the spike
 

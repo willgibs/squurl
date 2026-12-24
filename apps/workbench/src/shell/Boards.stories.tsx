@@ -14,6 +14,8 @@ import type {
 } from "@squurl/api/types";
 import {
   App,
+  type BoardPDFOut,
+  type BoardPDFWanted,
   type BoardPictureOut,
   type BoardPictureWanted,
   type HostFiles,
@@ -53,6 +55,10 @@ declare global {
       presenting: boolean[];
       /** With the Mac's way out: what was asked of a board's picture, in its order. */
       pictures: { what: keyof BoardPictureOut; picture: BoardPictureWanted | null }[];
+      /** The same of a PDF. */
+      pdfs: { what: "ready" | "save" | "stop"; pdf: BoardPDFWanted | null }[];
+      /** Says how far the PDF is, as the Mac app does. */
+      drawn?: (drawn: { done: number; of: number }) => void;
       /** What each of those waits for, and what it answers: false for a save given up, an error. */
       drawing?: Promise<boolean>;
       /** The Mac's save panel: open until this is answered, false when it was given up. */
@@ -108,6 +114,41 @@ const standInPicture: BoardPictureOut = (() => {
       (await ask("save", picture)) && ((await window.__boards?.askingWhere) ?? true),
     copy: async (picture) => void (await ask("copy", picture)),
     dragOut: async (picture) => ((await ask("dragOut", picture)) ? "copy" : "none"),
+  };
+})();
+
+/** Says what it was asked and makes nothing; it waits for `drawing` as a picture does. */
+const standInPDF: BoardPDFOut = (() => {
+  let give: (() => void) | undefined;
+  const make = async () => {
+    const stopped = new Promise<never>((_, fail) => {
+      give = () => fail(new Error("something else was asked for"));
+    });
+    await Promise.race([window.__boards?.drawing, stopped]);
+  };
+  const note = (what: "ready" | "save" | "stop", pdf: BoardPDFWanted | null) =>
+    void window.__boards?.pdfs.push({ what, pdf });
+  return {
+    ready: async (pdf) => {
+      note("ready", pdf);
+      if (!pdf) return null;
+      await make();
+      return { pages: 1, bytes: 9_340_000 };
+    },
+    save: async (pdf) => {
+      note("save", pdf);
+      if (!((await window.__boards?.askingWhere) ?? true)) return false;
+      await make();
+      return true;
+    },
+    stop: async () => {
+      note("stop", null);
+      give?.();
+    },
+    onDrawn: (listener) => {
+      if (window.__boards) window.__boards.drawn = listener;
+      return () => {};
+    },
   };
 })();
 
@@ -233,6 +274,7 @@ function BoardsStory({
         ? {
             intake: { drop: carried, paste: carried, choose: async () => ({ paths: [] }) },
             boardPicture: standInPicture,
+            boardPDF: standInPDF,
             windowControls: true,
             hideWindowButtons: (hidden: boolean) =>
               void window.__boards?.buttonsHidden.push(hidden),
@@ -267,6 +309,7 @@ function BoardsStory({
       again,
       released: 0,
       pictures: [],
+      pdfs: [],
       buttonsHidden: [],
       presenting: [],
     };

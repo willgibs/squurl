@@ -10,7 +10,7 @@ A board's data is the most expensive part to change later: it is saved in librar
 
 ## Decision
 
-**Boards is in 1.0:** a free canvas with items, words, colors, arrows and frames; tidy rows, columns and grids; the library in a panel beside the board; a picture of the board; and an agent that can build one. There are no sticky notes: words sit on the board itself. Rotation, groups, locks, arrows that follow what they point at, a pencil, shapes, a board's own background, PDF and copying a board wait. Each can be added without changing what is here.
+**Boards is in 1.0:** a free canvas with items, words, colors, arrows and frames; tidy rows, columns and grids; the library in a panel beside the board; a picture of the board; and an agent that can build one. There are no sticky notes: words sit on the board itself. Rotation, groups, locks, arrows that follow what they point at, a pencil, shapes, a board's own background and copying a board wait. Each can be added without changing what is here.
 
 **A thing on a board is a box and one of five kinds,** each in a field of its own rather than named by a tag. A client that meets a kind it does not know still has a whole thing it can move, order and remove; a tagged union would make the entire board unreadable to it. A new kind sent to an older core arrives as a thing without a kind and is refused, not half kept. For the same reason an arrow is the diagonal of its box: moving is the same for every kind.
 

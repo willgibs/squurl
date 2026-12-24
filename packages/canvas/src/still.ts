@@ -10,6 +10,8 @@ import { styleWords } from "./text.ts";
 export interface StillWanted {
   /** This frame alone, as a page: what it holds, cut at its edges, without the frame's own look. */
   frameId?: NodeID | undefined;
+  /** This part of the board alone, as a page, whatever is given to be on it. */
+  box?: Box | null | undefined;
   /** Pixels in the picture for one of the board's. */
   scale: number;
   /** No side of the picture is longer; it is drawn smaller instead. */
@@ -52,9 +54,9 @@ export function shownOn(nodes: Iterable<BoardNode>, frameId?: NodeID): BoardNode
 export function still(all: Iterable<BoardNode>, want: StillWanted): Still | null {
   const known = [...all];
   const nodes = shownOn(known, want.frameId);
-  const around = want.frameId
-    ? alone(known.find((n) => n.id === want.frameId))
-    : withRoom(nodes, want.tall);
+  const page = want.box ?? known.find((n) => n.id === want.frameId);
+  const isPage = !!want.box || want.frameId !== undefined;
+  const around = isPage ? alone(page) : withRoom(nodes, want.tall);
   if (!around) return null;
   let { scale } = want;
   let b = around(scale);
@@ -70,14 +72,14 @@ export function still(all: Iterable<BoardNode>, want: StillWanted): Still | null
   const side = (v: number) => Math.min(want.maxSide, Math.max(1, Math.round(v * scale)));
   const [width, height] = [side(b.w), side(b.h)];
   // Even and a little over, so that a screen with two pixels to a point can give every one of them.
-  const page = (pixels: number) => Math.ceil(pixels / density / 2 + 1) * 2;
+  const even = (pixels: number) => Math.ceil(pixels / density / 2 + 1) * 2;
   // On whole px, so that what stands on them on the board does in the picture. A frame's edge is
   // the picture's, wherever it stands.
-  const at = want.frameId ? (v: number) => -v * zoom : (v: number) => Math.round(-v * zoom);
+  const at = isPage ? (v: number) => -v * zoom : (v: number) => Math.round(-v * zoom);
   return {
     nodes,
     viewport: { zoom, x: at(b.x), y: at(b.y) },
-    size: { w: page(width), h: page(height) },
+    size: { w: even(width), h: even(height) },
     density,
     width,
     height,
@@ -88,8 +90,8 @@ export function still(all: Iterable<BoardNode>, want: StillWanted): Still | null
 /** The part of the board a picture of it at a scale shows. */
 type Around = (scale: number) => Box;
 
-function alone(frame: BoardNode | undefined): Around | null {
-  return frame ? () => frame : null;
+function alone(page: Box | undefined): Around | null {
+  return page ? () => page : null;
 }
 
 function withRoom(nodes: readonly BoardNode[], tall?: ReadonlyMap<NodeID, number>): Around | null {

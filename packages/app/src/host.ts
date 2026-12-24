@@ -1,6 +1,14 @@
 // What the host offers the interface besides the core. The Mac app fills it from the bridge's
 // shell commands; a browser gets the safe fallbacks. The app never touches window.squurlBridge.
-import type { BoardBackground, BoardID, Item, ItemID, NodeID, RGB24 } from "@squurl/api/types";
+import type {
+  BoardBackground,
+  BoardID,
+  BoardPageBackground,
+  Item,
+  ItemID,
+  NodeID,
+  RGB24,
+} from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
 import type { SettingsPage } from "@squurl/ui";
 import type { PageAsk } from "./shell/pdfPages.ts";
@@ -171,6 +179,8 @@ export interface HostServices {
   dragOut?(saves: DragOutSaves): Promise<"copy" | "none">;
   /** A board's picture out of the app (the Mac app; absent in a browser, which cannot draw one). */
   boardPicture?: BoardPictureOut;
+  /** A board as a PDF, a page for each frame. Where there is none only pictures are offered. */
+  boardPDF?: BoardPDFOut;
   /** Shows an item's original file in Finder. Rejects when there is no file to show. */
   reveal?(id: ItemID): Promise<void>;
   /** Shows the originals of several items in one Finder window. Rejects when one has no file. */
@@ -361,6 +371,31 @@ export interface BoardPictureOut {
    * held, as fractions of its size. "copy" when something took it.
    */
   dragOut(picture: BoardPictureWanted, grab: { x: number; y: number }): Promise<"copy" | "none">;
+}
+
+/** A board as a PDF: what `boards.pdf` takes, and what the file is called. */
+export interface BoardPDFWanted {
+  id: BoardID;
+  background: BoardPageBackground;
+  /** Without its extension. */
+  name: string;
+  /** Another one for every change of the board, as a picture has it. */
+  version: string;
+}
+
+/**
+ * What becomes of a board's PDF. The host makes it once and keeps it for both; each rejects with a
+ * plain sentence when it cannot be made or put there.
+ */
+export interface BoardPDFOut {
+  /** Makes it ahead and says how large it is; null lets go of it. */
+  ready(pdf: BoardPDFWanted | null): Promise<{ pages: number; bytes: number } | null>;
+  /** Asks where and saves it there. False when the person decided against it. */
+  save(pdf: BoardPDFWanted): Promise<boolean>;
+  /** Gives up the one that is being made: whoever waits for it is told so. */
+  stop(): Promise<void>;
+  /** Hears of every page that is drawn; returns the unsubscribe. */
+  onDrawn(listener: (drawn: { done: number; of: number }) => void): () => void;
 }
 
 /** How the app looks: light, dark, or as the Mac is set ("system"). */

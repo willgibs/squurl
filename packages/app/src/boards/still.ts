@@ -47,6 +47,9 @@ export function setGround(el: HTMLElement, background: BoardBackground, frame: b
 export const itemsAtRest = (items: Iterable<BoardItem>): BoardItem[] =>
   [...items].map(({ trashedAt: _, ...item }) => item);
 
+/** The longest side a page of a PDF can have, in points: a board's px is one, or less of it. */
+export const PAGE_LONGEST = 14_400;
+
 /** Files loaded at once. */
 const AT_ONCE = 24;
 
@@ -79,31 +82,17 @@ export async function layStill(
   if (!laid) return null;
 
   const items = itemsAtRest(board.items);
+  const missing = new Set(board.missing);
   const byID = new Map(items.map((i) => [i.id, i]));
   const records = new Map(board.records.map((r) => [r.id, r]));
-  const missing = new Set(board.missing);
-  const needs = new Map<ItemID, number>();
-  for (const n of laid.nodes) {
-    const id = n.item?.itemId;
-    if (id) needs.set(id, Math.max(needs.get(id) ?? 0, pixelsFor(n, byID.get(id), laid.scale)));
-  }
-  // Kept until the board is drawn: an address the page has shown is there at once the next time.
-  const loaded = new Map<ItemID, HTMLImageElement>();
-  const waiting = [...needs];
-  const loader = async () => {
-    for (let next = waiting.shift(); next; next = waiting.shift()) {
-      const [id, pixels] = next;
+  const loaded = await loadPictures(
+    laid.nodes,
+    (n) => pixelsFor(n, n.item?.itemId && byID.get(n.item.itemId), laid.scale),
+    (id, pixels) => {
       const record = records.get(id);
-      if (!record) continue;
-      for (const address of addressesOf(record, pixels, missing.has(id), mediaUrl)) {
-        const img = await load(address);
-        if (!img) continue;
-        loaded.set(id, img);
-        break;
-      }
-    }
-  };
-  await Promise.all(Array.from({ length: AT_ONCE }, loader));
+      return record ? addressesOf(record, pixels, missing.has(id), mediaUrl) : [];
+    },
+  );
 
   const drawing = boardDrawing({
     records: { get: (id) => records.get(id), subscribe: () => () => {} },
@@ -126,6 +115,38 @@ export async function layStill(
   await picture.inked();
   const { size: page, density, width, height, scale } = laid;
   return { page, density, ratio: window.devicePixelRatio || 1, width, height, scale };
+}
+
+/**
+ * The picture of each item among `nodes`, once it has come: kept until the board is drawn, since an
+ * address the page has shown is there at once the next time. Each from the first of its `addresses`
+ * that shows something, for as many pixels as the largest of its places takes.
+ */
+export async function loadPictures(
+  nodes: readonly BoardNode[],
+  pixelsOf: (n: BoardNode) => number,
+  addresses: (id: ItemID, pixels: number) => string[],
+): Promise<Map<ItemID, HTMLImageElement>> {
+  const needs = new Map<ItemID, number>();
+  for (const n of nodes) {
+    const id = n.item?.itemId;
+    if (id) needs.set(id, Math.max(needs.get(id) ?? 0, pixelsOf(n)));
+  }
+  const loaded = new Map<ItemID, HTMLImageElement>();
+  const waiting = [...needs];
+  const loader = async () => {
+    for (let next = waiting.shift(); next; next = waiting.shift()) {
+      const [id, pixels] = next;
+      for (const address of addresses(id, pixels)) {
+        const img = await load(address);
+        if (!img) continue;
+        loaded.set(id, img);
+        break;
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: AT_ONCE }, loader));
+  return loaded;
 }
 
 /**

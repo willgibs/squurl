@@ -9,9 +9,28 @@ import UniformTypeIdentifiers
 public typealias BoardPictureMaker =
     @Sendable (API.BoardsPictureParams) async throws -> (drawn: DrawnBoard, file: URL)
 
+/// The same for a board as a PDF (`Core.pdfForApp`), which says how far it is.
+public typealias BoardPDFMaker =
+    @Sendable (API.BoardsPdfParams, @escaping @Sendable (PagesDrawn) -> Void) async throws -> (
+        drawn: DrawnPages, file: URL
+    )
+
+/// A file made of a board, as the page asks for it.
+protocol BoardFileWanted: Decodable, Equatable, Sendable {
+    associatedtype Params: Sendable
+    associatedtype Drawn: Sendable
+    /// The ending of its name, which says what it is.
+    static var ending: String { get }
+    var name: String { get }
+    /// What the core is asked. Throws for what no page of ours sends.
+    func params() throws -> Params
+}
+
 extension ShellPayload {
     /// The picture of a board the page asks for (BRIDGE.md, "A board's picture").
-    struct BoardPicture: Decodable, Equatable {
+    struct BoardPicture: BoardFileWanted {
+        typealias Drawn = DrawnBoard
+        static let ending = "png"
         var id: String
         var frameId: String?
         var scale: Double
@@ -35,47 +54,73 @@ extension ShellPayload {
         }
     }
 
+    /// The PDF of a board the page asks for (BRIDGE.md, "A board's PDF").
+    struct BoardPDF: BoardFileWanted {
+        typealias Drawn = DrawnPages
+        static let ending = "pdf"
+        var id: String
+        var background: String
+        var name: String
+        var version: String
+
+        func params() throws -> API.BoardsPdfParams {
+            guard let id = BoardID(id),
+                let background = API.BoardPageBackground(rawValue: background)
+            else { throw BridgeError.badRequest("not a PDF of a board") }
+            return API.BoardsPdfParams(id: id, background: background)
+        }
+    }
+
     struct BoardPictureDrag: Decodable {
         var picture: BoardPicture
         var grab: DragOut.Grab?
     }
 }
 
-/// The picture of the board whose panel is open, made once and used for everything done with it:
-/// drawing takes from a quarter of a second to a few, and a drag has to begin while the button is
+/// The picture or the PDF of the board whose panel is open, made once and used for everything done with
+/// it: drawing takes from a quarter of a second to a few, and a drag has to begin while the button is
 /// down. The page asks for it as the pointer comes near (`ready`); what else is asked for then has it.
 ///
 /// The files are this process's, under the board's name, and go at quit with the other files handed
 /// out: the clipboard or another app may still read one long after the panel has closed.
 @MainActor
-final class BoardPictureDesk {
+final class BoardDesk<Wanted: BoardFileWanted> {
+    typealias Maker = @Sendable (Wanted.Params) async throws -> (drawn: Wanted.Drawn, file: URL)
     struct Made: Sendable {
         var file: URL
-        var width: Int
-        var height: Int
+        var drawn: Wanted.Drawn
     }
-    private final class Job {
-        let picture: ShellPayload.BoardPicture
+    final class Job {
+        let wanted: Wanted
         let task: Task<Made, any Error>
-        /// Someone does something with it: it is finished and kept, whatever is asked for next.
-        var needed = false
+        /// So many do something with it: then it is finished and kept, whatever is asked for next.
+        fileprivate(set) var uses = 0
 
-        init(picture: ShellPayload.BoardPicture, task: Task<Made, any Error>) {
-            self.picture = picture
+        init(wanted: Wanted, task: Task<Made, any Error>) {
+            self.wanted = wanted
             self.task = task
         }
     }
 
     let root: URL
-    var make: BoardPictureMaker?
+    var make: Maker?
     private var job: Job?
 
     init(root: URL) { self.root = root }
 
-    /// The picture, from the desk or drawn now. `keep`: its file is going to be handed out.
-    func picture(_ wanted: ShellPayload.BoardPicture, keep: Bool) async throws -> Made {
+    /// The file, from the desk or made now. `keep`: it is going to be handed out.
+    func file(_ wanted: Wanted, keep: Bool) async throws -> Made {
+        try await made(by: begin(wanted, keep: keep))
+    }
+
+    /// The same without waiting for it: `made` does.
+    func begin(_ wanted: Wanted, keep: Bool) throws -> Job {
         let job = try job(for: wanted)
-        if keep { job.needed = true }
+        if keep { job.uses += 1 }
+        return job
+    }
+
+    func made(by job: Job) async throws -> Made {
         do { return try await job.task.value } catch {
             // The next to ask tries again.
             if self.job === job { self.job = nil }
@@ -83,20 +128,27 @@ final class BoardPictureDesk {
         }
     }
 
-    /// The panel has closed: nothing more is made for it, and what nobody took goes.
-    func clear() {
-        guard let job else { return }
+    /// The panel has closed: nothing more is made for it, and what nobody took goes. With `all` also
+    /// what someone waits for, who is told that it will not come.
+    func clear(all: Bool = false) {
+        guard let job, all || job.uses == 0 else {
+            job = nil
+            return
+        }
         self.job = nil
-        guard !job.needed else { return }
+        job.uses = 0
         job.task.cancel()
         Task {
-            guard let made = try? await job.task.value, !job.needed else { return }
+            guard let made = try? await job.task.value, job.uses == 0 else { return }
             try? FileManager.default.removeItem(at: made.file.deletingLastPathComponent())
         }
     }
 
-    private func job(for wanted: ShellPayload.BoardPicture) throws -> Job {
-        if let job, job.picture == wanted { return job }
+    /// Nothing was done with it after all.
+    func unneeded(_ job: Job) { job.uses = max(0, job.uses - 1) }
+
+    private func job(for wanted: Wanted) throws -> Job {
+        if let job, job.wanted == wanted { return job }
         guard let make else { throw BridgeError.unavailable("no library to draw from") }
         let params = try wanted.params()
         clear()
@@ -111,14 +163,14 @@ final class BoardPictureDesk {
                     attributes: [.posixPermissions: 0o700])
                 let named = folder.appending(path: name, directoryHint: .notDirectory)
                 try FileManager.default.moveItem(at: file, to: named)
-                return Made(file: named, width: drawn.width, height: drawn.height)
+                return Made(file: named, drawn: drawn)
             } catch {
                 try? FileManager.default.removeItem(at: file)
                 try? FileManager.default.removeItem(at: folder)
                 throw error
             }
         }
-        let job = Job(picture: wanted, task: task)
+        let job = Job(wanted: wanted, task: task)
         self.job = job
         return job
     }
@@ -126,7 +178,7 @@ final class BoardPictureDesk {
     /// The board's name, which is the person's text, as a file's name: "Board" when nothing of it can
     /// be seen there. A letter under a heap of accents counts as one with them, and is cut as one.
     static func fileName(_ name: String) -> String {
-        OutgoingName(name, else: "Board", ext: "png").text()
+        OutgoingName(name, else: "Board", ext: Wanted.ending).text()
     }
 
     private static func bridgeError(_ error: any Error) -> BridgeError {
@@ -135,13 +187,16 @@ final class BoardPictureDesk {
         case let error as BoardPictureError:
             return error.error.code == .libraryLocked
                 ? .busy(error.error.message) : .failed(error.error.message)
-        case is CancellationError: return .busy("another picture was asked for")
-        default: return .failed("the picture could not be made")
+        case is CancellationError: return .busy("something else was asked for")
+        default: return .failed("the \(Wanted.ending) could not be made")
         }
     }
 }
 
-/// Where the person wants the picture: the system's save panel, as a sheet of the window. Tests put a
+typealias BoardPictureDesk = BoardDesk<ShellPayload.BoardPicture>
+typealias BoardPDFDesk = BoardDesk<ShellPayload.BoardPDF>
+
+/// Where the person wants the file: the system's save panel, as a sheet of the window. Tests put a
 /// stand-in in its place, so none opens a panel.
 @MainActor
 enum BoardPictureSheet {
@@ -149,7 +204,8 @@ enum BoardPictureSheet {
         guard let window else { throw BridgeError.unavailable("the interface has no window") }
         guard window.attachedSheet == nil else { throw BridgeError.busy("a panel is already open") }
         let panel = NSSavePanel()
-        panel.allowedContentTypes = [.png]
+        let ending = (name as NSString).pathExtension
+        panel.allowedContentTypes = [UTType(filenameExtension: ending) ?? .data]
         panel.canCreateDirectories = true
         panel.nameFieldStringValue = name
         return await panel.beginSheetModal(for: window) == .OK ? panel.url : nil
@@ -170,6 +226,16 @@ extension NativeCommands {
         bridge.register("shell.dragBoardPicture") { [weak self] in
             try await self?.dragBoardPicture($0) ?? "null"
         }
+        bridge.register("shell.readyBoardPDF") { [weak self] in
+            try await self?.readyBoardPDF($0) ?? "null"
+        }
+        bridge.register("shell.saveBoardPDF") { [weak self] in
+            try await self?.saveBoardPDF($0) ?? "null"
+        }
+        bridge.register("shell.stopBoardPDF") { [weak self] _ in
+            self?.boardPDFs.clear(all: true)
+            return "null"
+        }
     }
 
     // MARK: shell.readyBoardPicture
@@ -182,8 +248,8 @@ extension NativeCommands {
             boardPictures.clear()
             return "null"
         }
-        let made = try await boardPictures.picture(wanted, keep: false)
-        return ShellPayload.encode(["width": made.width, "height": made.height])
+        let made = try await boardPictures.file(wanted, keep: false)
+        return ShellPayload.encode(["width": made.drawn.width, "height": made.drawn.height])
     }
 
     // MARK: shell.saveBoardPicture
@@ -191,17 +257,20 @@ extension NativeCommands {
     /// Asks where, and puts the picture there; it is drawn while the person decides.
     func saveBoardPicture(_ payload: String) async throws -> String {
         let wanted = try ShellPayload.decode(ShellPayload.BoardPicture.self, payload)
-        _ = try wanted.params()
-        async let drawn = boardPictures.picture(wanted, keep: true)
-        guard
-            let place = try await askWhere(
-                BoardPictureDesk.fileName(wanted.name), boardPictureWindow)
-        else {
-            _ = try? await drawn
-            return ShellPayload.encode(["saved": false])
+        return ShellPayload.encode(["saved": try await save(wanted, from: boardPictures)])
+    }
+
+    /// False when the person decided against it.
+    private func save<Wanted>(_ wanted: Wanted, from desk: BoardDesk<Wanted>) async throws -> Bool {
+        let job = try desk.begin(wanted, keep: true)
+        let name = BoardDesk<Wanted>.fileName(wanted.name)
+        guard let place = try await askWhere(name, boardPictureWindow) else {
+            // It stays for as long as the panel does: they may want it after all.
+            desk.unneeded(job)
+            return false
         }
-        try await Self.put(drawn.file, at: place)
-        return ShellPayload.encode(["saved": true])
+        try await Self.put(desk.made(by: job).file, at: place)
+        return true
     }
 
     /// A copy beside its place first, so that a file already there is whole until the new one is.
@@ -215,7 +284,7 @@ extension NativeCommands {
             let copy = beside.appending(path: place.lastPathComponent)
             try files.copyItem(at: file, to: copy)
             _ = try files.replaceItemAt(place, withItemAt: copy)
-        } catch { throw BridgeError.failed("the picture could not be written there") }
+        } catch { throw BridgeError.failed("the file could not be written there") }
     }
 
     // MARK: shell.copyBoardPicture
@@ -223,7 +292,7 @@ extension NativeCommands {
     /// The picture's file and its data on the general pasteboard, as `shell.copyPicture` does it.
     func copyBoardPicture(_ payload: String) async throws -> String {
         let wanted = try ShellPayload.decode(ShellPayload.BoardPicture.self, payload)
-        let made = try await boardPictures.picture(wanted, keep: true)
+        let made = try await boardPictures.file(wanted, keep: true)
         guard effects.copy(files: [made.file]) else {
             throw BridgeError.failed("nothing was copied")
         }
@@ -237,12 +306,29 @@ extension NativeCommands {
     func dragBoardPicture(_ payload: String) async throws -> String {
         let request = try ShellPayload.decode(ShellPayload.BoardPictureDrag.self, payload)
         return try await dragOut {
-            let made = try await boardPictures.picture(request.picture, keep: true)
+            let made = try await boardPictures.file(request.picture, keep: true)
             return Dragged(
                 writers: { [made.file as NSURL] },
                 pieces: [DragPicture.Piece(thumbnail: Self.small(made.file))],
                 count: 1, grab: request.grab)
         }
+    }
+
+    // MARK: shell.readyBoardPDF, shell.saveBoardPDF
+
+    /// Makes the PDF now and says how many pages it has and how large it is; `null` lets go of it.
+    func readyBoardPDF(_ payload: String) async throws -> String {
+        guard let wanted = try ShellPayload.decode(ShellPayload.BoardPDF?.self, payload) else {
+            boardPDFs.clear()
+            return "null"
+        }
+        let made = try await boardPDFs.file(wanted, keep: false)
+        return ShellPayload.encode(["pages": made.drawn.pages, "bytes": made.drawn.bytes])
+    }
+
+    func saveBoardPDF(_ payload: String) async throws -> String {
+        let wanted = try ShellPayload.decode(ShellPayload.BoardPDF.self, payload)
+        return ShellPayload.encode(["saved": try await save(wanted, from: boardPDFs)])
     }
 
     /// The picture as large as it is held, not as large as it is.

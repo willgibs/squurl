@@ -255,7 +255,7 @@ function SavedPages({ size, show }: Setup): ReactElement {
     const client = createCoreClient(inProcessTransport(library.connect()));
     const host = {
       ...storyHost({ mediaUrl }, true, { "grid.cardSize": JSON.stringify(size) }),
-      // As in the Mac app, so that Export Picture shows the pages in what would come out.
+      // As in the Mac app, so that Export shows the pages in what would come out.
       ...(show === "board" && { boardPicture: drawsNothing }),
     };
     return { library, client, host };

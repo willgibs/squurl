@@ -54,6 +54,7 @@ enum Routes {
             Route.make(C.BoardsAddItems.self, BoardHandlers.addItems),
             Route.make(C.BoardsArrange.self, BoardHandlers.arrange),
             Route.make(C.BoardsPicture.self, BoardHandlers.picture),
+            Route.make(C.BoardsPdf.self, BoardHandlers.pdf),
             Route.make(C.HistoryList.self, Handlers.historyList),
             Route.make(C.HistoryUndo.self, Handlers.historyUndo),
             Route.make(C.SyncChanges.self, Handlers.syncChanges),
@@ -66,7 +67,7 @@ enum Routes {
     /// which keeps their scenarios waiting: a name leaves both when its route arrives, and the
     /// conformance run fails until it has.
     static let notYet: Set<String> = [
-        "moves.look", "moves.start", "moves.stop", "moves.list", "moves.files", "boards.pdf",
+        "moves.look", "moves.start", "moves.stop", "moves.list", "moves.files",
     ]
 }
 

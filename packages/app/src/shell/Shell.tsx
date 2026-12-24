@@ -1339,6 +1339,7 @@ export function Shell({
               <BoardAgents agents={agents} onOpenPage={openFromAgents} back={back} />
             )}
             picture={boardPicture}
+            pdf={host.boardPDF}
             hideWindowButtons={host.hideWindowButtons}
             presentingBoard={host.presentingBoard}
             toast={toast}

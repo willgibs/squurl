@@ -16,6 +16,11 @@ final class PaintingArtist: BoardArtist {
         self.paint = paint
     }
 
+    func drawPages(
+        _ sheet: BoardSheet, title: String, to file: URL,
+        drawn: @escaping @Sendable (PagesDrawn) -> Void
+    ) async throws -> DrawnPages { throw BoardArtistError.failed("makes no PDF") }
+
     func draw(_ sheet: BoardSheet, to file: URL, person: Bool) async throws -> DrawnBoard {
         sheets.withLock { $0.append(sheet) }
         if let error = error.withLock({ $0 }) { throw error }

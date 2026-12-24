@@ -12,6 +12,8 @@ import { type AppProps, Shell } from "./shell/Shell.tsx";
 export {
   type AnyAppState,
   type Appearance,
+  type BoardPDFOut,
+  type BoardPDFWanted,
   type BoardPictureOut,
   type BoardPictureWanted,
   browserHost,
