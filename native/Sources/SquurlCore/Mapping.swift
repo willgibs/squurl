@@ -209,13 +209,15 @@ extension ItemSort {
 /// Query cursors: `<epoch>.<core>.<query>.<sort keys>.<item id>`, the keys joined by `~`
 /// (`nearest_color` has three: the distance in tenths, the share and the added time, both
 /// negated; `best_match` two: how well the words fit and the added time negated; `by_color` two: the
-/// palette's place and the added time negated; every other order one). The filter and sort stay in
+/// palette's place and the added time negated; what comes closest six; every other order one). The filter and sort stay in
 /// memory under the query number (a filter's text can be longer than a cursor may be), so a
 /// cursor from another process or another feed epoch expires.
 final class QueryCursors: Sendable {
     struct Query: Sendable, Hashable {
         var filter: API.ItemFilter
         var sort: API.ItemSort
+        /// Its words together found nothing: the pages list what comes closest.
+        var closest = false
     }
 
     private struct State {
@@ -259,6 +261,7 @@ final class QueryCursors: Sendable {
         }
         let count =
             switch query.sort {
+            case _ where query.closest: LibraryStore.closestKeys
             case .nearestColor: 3
             case .bestMatch, .byColor: 2
             case .newest, .oldest, .mostViewed: 1

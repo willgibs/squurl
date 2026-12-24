@@ -108,6 +108,7 @@ extension PageCursor {
 /// An item with a palette: its layout row, what the orders read, and its stored colors in
 /// ingest's order (the hex and the weight only; the stored Lab is never read).
 struct PaletteItem {
+    var rid: Int64
     var row: LayoutRow
     var addedAt: Int64
     var viewCount: Int64
@@ -127,8 +128,8 @@ extension LibraryStore {
         let matching = try matching(db, filter)
         let sql = """
             SELECT i.id, i.width, i.height, i.placeholder, i.added_at, i.view_count, c.hex, c.weight,
-                   i.is_page
-            FROM (SELECT id, \(Self.layoutSize), \(Self.isPage), placeholder, added_at,
+                   i.is_page, i.rid
+            FROM (SELECT rid, id, \(Self.layoutSize), \(Self.isPage), placeholder, added_at,
                          view_count
                   FROM \(matching.source)
                   WHERE \(matching.clause) AND EXISTS (
@@ -175,7 +176,8 @@ extension LibraryStore {
                 isPage: sqlite3_column_int64(handle, 8) != 0)
             items.append(
                 PaletteItem(
-                    row: row, addedAt: sqlite3_column_int64(handle, 4),
+                    rid: sqlite3_column_int64(handle, 9), row: row,
+                    addedAt: sqlite3_column_int64(handle, 4),
                     viewCount: sqlite3_column_int64(handle, 5), colors: color.map { [$0] } ?? []))
         }
         return items
