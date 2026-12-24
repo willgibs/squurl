@@ -14,7 +14,8 @@
       "!**/dist",
       "!**/*.md",
       "!THIRD-PARTY-NOTICES.json",
-      "!scripts/notices"
+      "!scripts/notices",
+      "!apps/workbench/src/shell/media/svg"
     ]
   },
   "formatter": {
