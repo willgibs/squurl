@@ -99,6 +99,9 @@ describe("who opens a PDF", () => {
       "Sources/SquurlShell/Native/BoardPictureCommands.swift",
       "Sources/SquurlShell/Native/NativeCommands.swift",
       "Sources/SquurlShellChecks/Pictures/ShellPicturesSheets.swift",
+      // A check, no part of the app: the JPEG it drew itself, and those cut by their first bytes out
+      // of the PDF that Squurl has just written.
+      "Sources/SquurlShellChecks/Smoke/ShellSmoke+BoardPDF.swift",
       "Sources/SquurlShellChecks/Smoke/ShellSmoke+BoardPicture.swift",
     ]);
   });

@@ -118,18 +118,21 @@ actor PDFBinder {
 
     /// The value as it stands in this file: what it names is copied first.
     private func copy(
-        _ value: PDFValue, of printed: PrintedPDF, _ copied: inout [Int: Int]
+        _ value: PDFValue, of printed: PrintedPDF, _ copied: inout [Int: Int], depth: Int = 0
     ) throws -> PDFValue {
+        guard depth < PrintedPDF.deepest else { throw PrintedPDF.Trouble.unknown("too deep") }
         switch value {
         case .plain: return value
         case .array(let values):
             var new: [PDFValue] = []
-            for value in values { new.append(try copy(value, of: printed, &copied)) }
+            for value in values {
+                new.append(try copy(value, of: printed, &copied, depth: depth + 1))
+            }
             return .array(new)
         case .dictionary(let entries):
             var new: [(String, PDFValue)] = []
             for (name, value) in entries {
-                new.append((name, try copy(value, of: printed, &copied)))
+                new.append((name, try copy(value, of: printed, &copied, depth: depth + 1)))
             }
             return .dictionary(new)
         case .reference(let old):
@@ -140,7 +143,7 @@ actor PDFBinder {
             }
             try Task.checkCancellation()
             copied[old] = 0
-            let object = try printed.object(old)
+            let object = try printed.object(old, depth: depth)
             var entries = object.value
             var stream = object.stream
             if entries["Subtype"] == .plain("/Image"), let whole = stream {
@@ -151,7 +154,7 @@ actor PDFBinder {
                 }
             }
             if let stream { entries["Length"] = .plain("\(stream.count)") }
-            var bytes = try copy(entries, of: printed, &copied).bytes
+            var bytes = try copy(entries, of: printed, &copied, depth: depth + 1).bytes
             if let stream {
                 bytes += Data("\nstream\n".utf8) + stream + Data("\nendstream".utf8)
             }
