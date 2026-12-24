@@ -1510,10 +1510,11 @@ button.sq-focus-pages-sign:focus-visible {
   background: var(--sq-fill-control-on-glass);
   font: inherit;
   font-variant-numeric: inherit;
+  text-align: center;
   color: inherit;
+  /* The number chosen and the caret show the focus: a ring would crowd the words beside it. */
   outline: none;
   caret-color: var(--sq-accent);
-  box-shadow: var(--sq-focus-ring);
 }
 .sq-focus-pages[data-room="less"] .sq-focus-pages-word {
   display: none;
