@@ -18,7 +18,9 @@ public protocol CoreSessionOpener: Sendable {
 /// service's directives to live connections (`docs/protocols/socket.md`).
 ///
 /// Wiring: create it, start the `SocketServer` with it as both hooks and `connectionChanged` as
-/// `onChange`, `attach` the server, and pass `apply` as the service's `directive` hook.
+/// `onChange`, and `attach` the server. Creating it sets the service's own hooks: a server cannot
+/// start without a join, so nobody connects before a pairing request is heard and a revoke is
+/// carried.
 public final class ServiceJoin: SocketAuthenticator, SocketSessionProvider {
     public struct Timing: Sendable {
         /// How long an unpaired connection may take to send `pair`.
@@ -54,12 +56,22 @@ public final class ServiceJoin: SocketAuthenticator, SocketSessionProvider {
         var open: [ObjectIdentifier: Live] = [:]
     }
 
-    public init(service: ClientService, opener: any CoreSessionOpener, timing: Timing = Timing()) {
+    /// `interface` hears the events that are the interface's alone (`client.presence` and the
+    /// pairing events), in the order they happened. It runs in a hook: hand the event on and return.
+    public init(
+        service: ClientService, opener: any CoreSessionOpener, timing: Timing = Timing(),
+        interface: @escaping @Sendable (API.Event) -> Void
+    ) {
         self.service = service
         self.opener = opener
         self.timing = timing
         batches = Batches(idle: timing.batchIdle, now: timing.now)
         budgets = RequestBudgets(now: timing.now)
+        service.setHooks(
+            ServiceHooks(
+                directive: { self.apply($0) },
+                presence: { interface(.clientPresence($0)) },
+                pairing: interface))
     }
 
     /// The server whose connections directives reach. Set once, after `SocketServer.start`.
@@ -241,8 +253,8 @@ public final class ServiceJoin: SocketAuthenticator, SocketSessionProvider {
 
     // MARK: Directives
 
-    /// Carries a service directive to live connections. Pass it as the service's `directive`
-    /// hook. Every request is checked again anyway, so a late or reordered directive never
+    /// Carries a service directive to live connections: the service's `directive` hook. Every
+    /// request is checked again anyway, so a late or reordered directive never
     /// widens access.
     public func apply(_ directive: SessionDirective) {
         let server = state.withLock { $0.server }
