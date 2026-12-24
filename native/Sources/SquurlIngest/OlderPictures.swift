@@ -5,9 +5,12 @@ import SquurlModels
 
 extension IngestPipeline {
     /// How a picture with a clear ground is to look, from its smallest preview; nil for every other.
-    /// Most previews say in their header that they are opaque, and are not decoded.
+    /// Most previews say in their header that they are opaque, and are not decoded. Nil as well for one
+    /// that iCloud has taken off this Mac: reading it would download it.
     func clearAppearance(of id: ItemID) async -> Appearance? {
-        guard let preview = layout.existing(id, .thumb256) else { return nil }
+        guard let preview = layout.existing(id, .thumb256), !store.isAway(preview) else {
+            return nil
+        }
         return try? await IngestExecutor.run(limit: limit) {
             guard let (source, _) = MediaProbe.imageSource(preview),
                 let header = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
