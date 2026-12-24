@@ -434,6 +434,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let limit = ShellPictures.watchdogSeconds
         DispatchQueue.global().asyncAfter(deadline: .now() + .seconds(limit)) {
             print("pictures: FAIL timed out after \(limit) s while \(ShellPictures.currentStep)")
+            ShellPictures.gaveUp(in: folder)
             exit(2)
         }
         Task {

@@ -189,8 +189,11 @@ launch() {
   fi
 }
 launch
-# Squurl quit and opened again on the same library: what was made is there as it was.
-[ "$status" -ne 0 ] || launch SQUURL_PICTURES_AGAIN=1
+# Squurl quit and opened again on the same library: what was made is there as it was. Also after a
+# run that left pictures out, but not after one that was stopped before its sheets.
+if [ -z "$pid" ] && [ -s "$out/ids.json" ] && [ -s "$out/sheet-01.png" ]; then
+  launch SQUURL_PICTURES_AGAIN=1
+fi
 grep "^pictures:" "$sandbox.log" || true
 for need in MISSING.txt sheet-01.png; do
   [ -s "$out/$need" ] || { echo "pictures: FAIL no $need"; status=1; }
