@@ -47,12 +47,12 @@ import {
   CARD_SIZE_LABELS,
   CARD_SIZES,
   type CardSize,
-  CLOSEST_LABEL,
   KINDS,
   MODES,
   type Mode,
   ORDER_LABELS,
   ORDERS,
+  type SearchOrder,
   type ViewOrder,
 } from "./views.ts";
 
@@ -77,8 +77,8 @@ export interface ShellToolbarProps {
   onOrder(order: ViewOrder): void;
   /** A "Like" chip is on: "Most Alike" stands first in the Order. */
   alike?: boolean;
-  /** A Color chip is on (and no "Like" chip): "Closest Color" stands first in the Order. */
-  closest?: boolean;
+  /** The orders the search brings, which stand first in the Order: "Closest Color", "Best Match". */
+  searchOrders?: readonly SearchOrder[];
   kinds: readonly ItemKind[];
   onKinds(kinds: readonly ItemKind[]): void;
   /** The chip's remove button: every kind again. */
@@ -234,16 +234,7 @@ export const ShellToolbar = memo(function ShellToolbar(p: ShellToolbarProps): Re
                         {ALIKE_LABEL}
                       </MenuItem>
                     ) : null}
-                    {p.closest ? (
-                      <MenuItem
-                        icon={tick(p.order === "nearest_color")}
-                        checked={p.order === "nearest_color"}
-                        onClick={() => p.onOrder("nearest_color")}
-                      >
-                        {CLOSEST_LABEL}
-                      </MenuItem>
-                    ) : null}
-                    {ORDERS.map((o) => (
+                    {[...(p.searchOrders ?? []), ...ORDERS].map((o) => (
                       <MenuItem
                         key={o}
                         icon={tick(o === p.order)}

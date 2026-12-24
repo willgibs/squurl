@@ -1,6 +1,6 @@
 // The rail's rows as Core API queries, and the words the library's views say about them.
 import type { CollectionID, ItemFilter, ItemKind, ItemSort, RGB24, TagID } from "@squurl/api/types";
-import { type Condition, colorOf, likeOf, type ViewQuery } from "@squurl/data";
+import { type Condition, colorOf, holdsWords, likeOf, type ViewQuery } from "@squurl/data";
 
 export type FixedView = "all" | "inbox" | "hidden" | "trash";
 /** `tag:` is the library narrowed to one tag (opened from the command palette). */
@@ -52,7 +52,12 @@ export const FOOT_VIEWS: { id: FixedView; label: string }[] = [
  * waits until the contract counts views (1.1.0): no command of 1.0.0 records one.
  */
 export const ORDERS = ["newest", "oldest"] as const satisfies readonly ItemSort[];
-export const ORDER_LABELS: Record<(typeof ORDERS)[number], string> = {
+/** The orders that belong to a search, which brings them (`searchOrders`). */
+export const SEARCH_ORDERS = ["nearest_color", "best_match"] as const satisfies readonly ItemSort[];
+export type SearchOrder = (typeof SEARCH_ORDERS)[number];
+export const ORDER_LABELS: Record<(typeof ORDERS)[number] | SearchOrder, string> = {
+  nearest_color: "Closest Color",
+  best_match: "Best Match",
   newest: "Newest First",
   oldest: "Oldest First",
 };
@@ -60,24 +65,41 @@ export const ORDER_LABELS: Record<(typeof ORDERS)[number], string> = {
 /** Under a "Like" chip the Order holds "Most Alike" first. */
 export type ViewOrder = ItemSort | "alike";
 export const ALIKE_LABEL = "Most Alike";
-/** Under a Color chip (and no "Like" chip) the Order holds "Closest Color" first. */
-export const CLOSEST_LABEL = "Closest Color";
+/**
+ * The orders a search brings, which the Order holds above the window's own, the one it starts in
+ * first. A Color chip brings "Closest Color", which tells more of its finds apart than words do;
+ * words bring "Best Match". Under a "Like" chip "Most Alike" rules, and neither is there.
+ */
+export function searchOrders(chips: readonly Condition[], text: string): readonly SearchOrder[] {
+  if (likeOf(chips) !== null) return [];
+  const orders: SearchOrder[] = [];
+  if (colorOf(chips) !== null) orders.push("nearest_color");
+  // As `queryFor` sends them.
+  if (holdsWords(text.trim())) orders.push("best_match");
+  return orders;
+}
 
-/** An order chosen in the View menu under a Color chip: it holds for that color only. */
-export interface ColorSort {
-  color: RGB24;
+/** An order chosen in the View menu under a search: for that color only, or while it has words. */
+export interface ChosenSort {
+  color: RGB24 | null;
   sort: ItemSort;
 }
 
 /**
- * The order a Color chip sends, or null when the window's stored order stands: no Color chip, or
- * a "Like" chip too ("Most Alike" rules). Nearest first unless another order was chosen under this
- * same color; the stored order is never touched.
+ * The order a search sends, or null when the window's stored order stands. It starts in its own
+ * first order unless another was chosen under it; the stored order is never touched.
  */
-export function colorOrder(chips: readonly Condition[], chosen: ColorSort | null): ItemSort | null {
-  const color = likeOf(chips) === null ? colorOf(chips) : null;
-  if (color === null) return null;
-  return chosen?.color === color ? chosen.sort : "nearest_color";
+export function searchOrder(
+  chips: readonly Condition[],
+  text: string,
+  chosen: ChosenSort | null,
+): ItemSort | null {
+  const orders = searchOrders(chips, text);
+  const [first] = orders;
+  if (!first) return null;
+  // Best Match chosen beside a color goes with the words: the core refuses it without them.
+  const stands = [...ORDERS, ...orders].some((o) => o === chosen?.sort);
+  return chosen && stands && chosen.color === colorOf(chips) ? chosen.sort : first;
 }
 
 /** The View menu's kinds, in its order: the menu's label and the word a sentence uses. */

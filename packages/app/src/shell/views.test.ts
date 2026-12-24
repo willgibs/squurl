@@ -3,7 +3,6 @@ import type { CollectionID, ItemID, ItemKind as Kind, TagID } from "@squurl/api/
 import { describe, expect, it } from "vitest";
 import {
   collectionView,
-  colorOrder,
   columnsFor,
   FIXED_VIEWS,
   FOOT_VIEWS,
@@ -14,6 +13,8 @@ import {
   ORDERS,
   placeName,
   queryFor,
+  searchOrder,
+  searchOrders,
   tagView,
   type ViewId,
   viewLine,
@@ -24,11 +25,16 @@ const SERIF = tagView("tag_serif" as TagID);
 
 describe("the View menu's choices", () => {
   it("are two of the contract's orders, and its kinds, each once", () => {
-    // nearest_color orders only a search by color (the color chip), never the whole window;
+    // nearest_color and best_match order only a search that brings them, never the whole window;
     // most_viewed waits until views are counted (no command of 1.0.0 records one).
     expect([...ORDERS]).toEqual(["newest", "oldest"]);
     expect(ORDERS.every((o) => ItemSort.options.includes(o))).toBe(true);
-    expect(ORDER_LABELS).toEqual({ newest: "Newest First", oldest: "Oldest First" });
+    expect(ORDER_LABELS).toEqual({
+      nearest_color: "Closest Color",
+      best_match: "Best Match",
+      newest: "Newest First",
+      oldest: "Oldest First",
+    });
     expect(KINDS.map((k) => k.id)).toEqual(ItemKind.options);
   });
 
@@ -115,20 +121,44 @@ describe("what the window says", () => {
   });
 });
 
-describe("the order under a Color chip", () => {
+describe("the order a search brings", () => {
   const color = { type: "color", color: 0xf05a28 } as const;
   const like = { type: "like", id: "it_1" as ItemID } as const;
-  it("sends nearest_color with a Color chip and nothing without one", () => {
-    expect(colorOrder([color], null)).toBe("nearest_color");
-    expect(colorOrder([{ type: "untagged" }], null)).toBeNull();
-    expect(colorOrder([], { color: 0xf05a28, sort: "oldest" })).toBeNull();
+  const tagged = { type: "untagged" } as const;
+
+  it("is the closest color with a Color chip, the best match with words, and none without", () => {
+    expect(searchOrder([color], "", null)).toBe("nearest_color");
+    expect(searchOrder([], "poster", null)).toBe("best_match");
+    expect(searchOrder([tagged], "poster", null)).toBe("best_match");
+    expect(searchOrder([tagged], "", null)).toBeNull();
+    // White space is no words: the core would refuse to order by it.
+    for (const text of ["", " ", "\u0085", "\ufeff"]) expect(searchOrders([], text)).toEqual([]);
   });
-  it("keeps another order chosen under that color, and only that color", () => {
-    expect(colorOrder([color], { color: 0xf05a28, sort: "oldest" })).toBe("oldest");
-    expect(colorOrder([color], { color: 0x2e3fa8, sort: "oldest" })).toBe("nearest_color");
+
+  it("starts in the closest color with both, and offers the best match after it", () => {
+    expect(searchOrders([color], "poster")).toEqual(["nearest_color", "best_match"]);
+    expect(searchOrder([color], "poster", null)).toBe("nearest_color");
+    expect(searchOrder([color], "poster", { color: 0xf05a28, sort: "best_match" })).toBe(
+      "best_match",
+    );
   });
+
+  it("goes back to the closest color when the words that brought the best match are gone", () => {
+    const chosen = { color: 0xf05a28, sort: "best_match" } as const;
+    expect(searchOrder([color], "poster", chosen)).toBe("best_match");
+    expect(searchOrder([color], "", chosen)).toBe("nearest_color");
+  });
+
+  it("keeps another order chosen under that color, or while there are words, and no longer", () => {
+    expect(searchOrder([color], "", { color: 0xf05a28, sort: "oldest" })).toBe("oldest");
+    expect(searchOrder([color], "", { color: 0x2e3fa8, sort: "oldest" })).toBe("nearest_color");
+    expect(searchOrder([], "poster", { color: null, sort: "newest" })).toBe("newest");
+    expect(searchOrder([color], "poster", { color: null, sort: "newest" })).toBe("nearest_color");
+    expect(searchOrder([], "", { color: null, sort: "oldest" })).toBeNull();
+  });
+
   it("leaves the order to Most alike under a Like chip", () => {
-    expect(colorOrder([like, color], null)).toBeNull();
+    expect(searchOrders([like, color], "poster")).toEqual([]);
   });
 });
 

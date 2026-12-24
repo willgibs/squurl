@@ -104,7 +104,9 @@ import Testing
             ])
         #expect(link.commands == ["items.query", "items.get"])
         #expect(
-            link.sent.withLock { $0[0].params } == ["filter": ["text": "swiss poster"], "limit": 2])
+            link.sent.withLock { $0[0].params } == [
+                "filter": ["text": "swiss poster"], "limit": 2, "sort": "best_match",
+            ])
         #expect(
             link.sent.withLock { $0[1].params } == [
                 "ids": [.string(Self.item1), .string(Self.item2)]

@@ -54,7 +54,7 @@ describe("PaletteSearch", () => {
     expect(calls).toEqual([]);
     await vi.advanceTimersByTimeAsync(150);
     expect(calls.map((c) => c.command)).toEqual(["items.query", "items.get"]);
-    expect(calls[0]?.params).toEqual({ filter: { text: "pos" }, sort: "newest", limit: 5 });
+    expect(calls[0]?.params).toEqual({ filter: { text: "pos" }, sort: "best_match", limit: 5 });
     expect(s.getSnapshot().text).toBe("pos");
     expect(titlesOf(s)?.sort()).toEqual(["Poster one", "Poster two"]);
     expect(s.getSnapshot().total).toBe(2);
@@ -168,7 +168,7 @@ describe("PaletteSearch and the life of a query", () => {
     expect(queries).toHaveLength(1);
     // A first page of 5 with no cursor: the core keeps nothing the palette must release, and the
     // palette never continues a query, so it can never meet CURSOR_EXPIRED itself.
-    expect(queries[0]?.params).toEqual({ filter: { text: word }, sort: "newest", limit: 5 });
+    expect(queries[0]?.params).toEqual({ filter: { text: word }, sort: "best_match", limit: 5 });
     expect(calls.some((c) => (c.params as { cursor?: string } | undefined)?.cursor)).toBe(false);
   });
 

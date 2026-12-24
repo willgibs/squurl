@@ -59,6 +59,7 @@ test("every page item is described once the page has loaded, enabled exactly whe
     "view.search": "Find…:true",
     "order.alike": "Most Alike:false",
     "order.nearest_color": "Closest Color:false",
+    "order.best_match": "Best Match:false",
     "order.newest": "Newest First:true:checked",
     "order.oldest": "Oldest First:true",
     "kinds.all": "All Kinds:true:checked",

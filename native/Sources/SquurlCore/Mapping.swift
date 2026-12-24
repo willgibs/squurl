@@ -173,18 +173,19 @@ extension ItemFilter {
 extension ItemSort {
     init(_ sort: API.ItemSort) {
         switch sort {
-        // Best match is refused before it gets here (`Handlers.itemsQuery`).
-        case .newest, .bestMatch: self = .newest
+        case .newest: self = .newest
         case .oldest: self = .oldest
         case .mostViewed: self = .mostViewed
         case .nearestColor: self = .nearestColor
+        case .bestMatch: self = .bestMatch
         }
     }
 }
 
 /// Query cursors: `<epoch>.<core>.<query>.<sort keys>.<item id>`, the keys joined by `~`
 /// (`nearest_color` has three: the distance in tenths, the share and the added time, both
-/// negated; every other order one). The filter and sort stay in
+/// negated; `best_match` two: how well the words fit and the added time negated; every other
+/// order one). The filter and sort stay in
 /// memory under the query number (a filter's text can be longer than a cursor may be), so a
 /// cursor from another process or another feed epoch expires.
 final class QueryCursors: Sendable {
@@ -232,9 +233,13 @@ final class QueryCursors: Sendable {
         let keys = parts[3].split(separator: "~", omittingEmptySubsequences: false).map {
             Int64($0)
         }
-        guard keys.count == (query.sort == .nearestColor ? 3 : 1), !keys.contains(nil) else {
-            return nil
-        }
+        let count =
+            switch query.sort {
+            case .nearestColor: 3
+            case .bestMatch: 2
+            case .newest, .oldest, .mostViewed: 1
+            }
+        guard keys.count == count, !keys.contains(nil) else { return nil }
         return (id, query, PageCursor(sortKeys: keys.compactMap(\.self), id: String(parts[4])))
     }
 }

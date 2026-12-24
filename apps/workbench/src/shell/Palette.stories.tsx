@@ -57,7 +57,11 @@ function PaletteStory({ items = 60 }: { items?: number }): ReactElement {
       call: (command, params) =>
         (real.call as (c: string, p?: unknown) => Promise<unknown>)(command, params),
       titles: async (text) => {
-        const res = await real.call("items.query", { filter: { text }, sort: "newest", limit: 5 });
+        const res = await real.call("items.query", {
+          filter: { text },
+          sort: "best_match",
+          limit: 5,
+        });
         const got = await real.call("items.get", { ids: res.rows.map((r) => r[0]) });
         const byId = new Map(got.items.map((i) => [i.id, i.title ?? ""]));
         return res.rows.map((r) => byId.get(r[0]) ?? "");

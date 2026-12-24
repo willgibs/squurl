@@ -145,16 +145,25 @@ enum ReadTools {
         return out
     }
 
+    /// Whether the text is a filter at all; white space alone is none, and `best_match` refuses it.
+    private static func asksForWords(_ text: String?) -> Bool {
+        !(text ?? "").unicodeScalars.allSatisfy(\.properties.isWhitespace)
+    }
+
     /// Said when a `tag` condition names no tag.
     static let noSuchTag = "No tag has that name; found 0 items."
+
+    /// Not the contract's sentence for `ItemSort`: what this tool does without a sort is its own.
+    static let sortDescription =
+        "Left out: nearest_color with a color, else best_match with text, else newest. nearest_color: the closest match to color first; needs color. best_match: the items that fit the words of text best first; needs text. For each word, title, note and tags come before author, source, file name and address, and those before words read in the picture or the PDF; in each, a whole word before the beginning of one. Then newest."
 
     static let searchItems = Tool(
         name: "search_items", title: "Search items",
         description:
-            "Find saved items by words, tag names, collections, kind, date or place (scope: library, unsorted, hidden, trash, all). Every condition given must hold: an item must carry every tag named and be in every collection given. Returns one page of short summaries, newest first by default; for the next page pass the returned cursor (and the same limit; other filters are ignored then), until the cursor is null on the last page. Use get_items for full records and view_image to look at them. \(dataNotice)",
+            "Find saved items by words, tag names, collections, kind, date or place (scope: library, unsorted, hidden, trash, all). All given conditions must hold: every tag named and every collection given. Returns one page of short summaries, sorted by nearest_color with a color, else best_match with text, else newest; for the next page pass the returned cursor (and the same limit; other filters are ignored then), until the cursor is null. Use get_items for full records and view_image to look at them. \(dataNotice)",
         inputSchema: Schema.object(
             conditions.merging([
-                "sort": Schema.contract("ItemSort"),
+                "sort": Schema.described(Schema.contract("ItemSort"), sortDescription),
                 "limit": Schema.integer(min: 1, max: 100, default: 30),
                 "cursor": Schema.described(
                     Schema.contract("Cursor"),
@@ -175,7 +184,11 @@ enum ReadTools {
                     summary: noSuchTag, structured: ["total": 0, "items": [], "cursor": .null])
             }
             params["filter"] = .object(filter)
-            if let sort = args["sort"] { params["sort"] = sort }
+            if let sort = args["sort"] {
+                params["sort"] = sort
+            } else if asksForWords(args.string("text")), filter["color"] == nil {
+                params["sort"] = "best_match"
+            }
         }
         let page = try await context.call("items.query", .object(params))
         let ids = (page["rows"]?.array ?? []).compactMap { $0.array?.first }

@@ -68,6 +68,7 @@ import Testing
             rows(menu.items[3].submenu) == [
                 "# Order", "Most Alike · pageCommand: · order.alike",
                 "Closest Color · pageCommand: · order.nearest_color",
+                "Best Match · pageCommand: · order.best_match",
                 "Newest First · pageCommand: · order.newest",
                 "Oldest First · pageCommand: · order.oldest", "-",
                 "# Show", "All Kinds · pageCommand: · kinds.all",
@@ -108,12 +109,13 @@ import Testing
             let ours = item.action.map { MainMenu.Actions.shared.responds(to: $0) } ?? false
             #expect((item.target === MainMenu.Actions.shared) == ours, "\(item.title)")
         }
-        // Shown only sometimes: Restart to Update, Most Alike, Closest Color, Window › Squurl.
-        // Never shown, there for its key: Full Screen.
+        // Shown only sometimes: Restart to Update, Most Alike, Closest Color, Best Match, Window ›
+        // Squurl. Never shown, there for its key: Full Screen.
         let hidden = menu.items.flatMap { $0.submenu?.items ?? [] }.filter(\.isHidden)
         #expect(
             hidden.map { $0.isSeparatorItem ? "-" : $0.title } == [
-                "Restart to Update", "Most Alike", "Closest Color", "Full Screen", "Squurl", "-",
+                "Restart to Update", "Most Alike", "Closest Color", "Best Match", "Full Screen",
+                "Squurl", "-",
             ])
     }
 
@@ -454,6 +456,13 @@ import Testing
         #expect(!closest.isHidden && closest.state == .on)
         try describe(["order.nearest_color"], enabled: false)
         #expect(closest.isHidden)
+        // And Best Match, while a search has words.
+        let best = try #require(pageItems(menu).first { $0.title == "Best Match" })
+        #expect(best.isHidden)
+        try describe(["order.best_match"], checked: ["order.best_match"])
+        #expect(!best.isHidden && best.state == .on)
+        try describe(["order.best_match"], enabled: false)
+        #expect(best.isHidden)
     }
 
     /// The app's items carry a symbol as the system's do; the system's items are left to it, and

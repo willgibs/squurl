@@ -1,8 +1,9 @@
 import WebKit
 
 /// What the interface shows follows the real core: a tag renamed while an item that carries it is
-/// inspected and while a search finds it by that tag, and a save made while the grid's read fails.
-/// Nothing else happens meanwhile, so no later change can hide a missed one.
+/// inspected and while a search finds it by that tag, a search with words in the order of how well
+/// they fit, and a save made while the grid's read fails. Nothing else happens meanwhile, so no
+/// later change can hide a missed one.
 extension ShellSmoke {
     /// One limit for all of the check's waits together, short so that the run's worst case and its
     /// watchdog need no new room; each ends within a second or two.
@@ -22,6 +23,10 @@ extension ShellSmoke {
         check(
             "a tag renamed under a search that found an item by it: the item leaves the grid",
             live["searched"] as? String == "found, then gone", text("searched") + note)
+        check(
+            "a search for car lists car, then cards, then carved; Newest First is the menu's; a new title moves its item",
+            live["fits"] as? String == "car cards carved; cards carved car; carved car cards",
+            text("fits") + note)
         check(
             "a save made while the grid's read fails shows with nothing else happening",
             live["refused"] as? Int == 1 && live["caughtUp"] as? Bool == true,
@@ -89,6 +94,29 @@ extension ShellSmoke {
         await rpc("tags.rename", { id: tag.id, name: "posters" });
         const gone = await until(() => !holds(id), "gone from the search", share);
         out.searched = `${found ? "found" : "not found"}, then ${gone ? "gone" : "still there"}`;
+
+        // Words start in Best Match. Saved so that the newest is not what a person means.
+        const titled = {};
+        for (const title of ["car", "carved", "cards"]) {
+          const note = { kind: "note", text: `Smoke ${title}`, title };
+          titled[(await rpc("items.add", { inputs: [note] })).outcomes[0].id] = title;
+        }
+        const listed = () => Array.from({ length: rows()?.count ?? 0 }, (_, i) => titled[rows().idAt(i)])
+          .filter(Boolean).join(" ");
+        const lists = async (want, name) => {
+          await until(() => listed() === want, name, share);
+          return listed();
+        };
+        type("car");
+        const fits = [await lists("car cards carved", "the best match first")];
+        menu("order.newest");
+        fits.push(await lists("cards carved car", "the newest first"));
+        menu("order.best_match");
+        await lists("car cards carved", "the best match again");
+        const carved = Object.keys(titled).find((id) => titled[id] === "carved");
+        await rpc("items.update", { id: carved, title: "The car, carved" });
+        fits.push(await lists("carved car cards", "the renamed one first"));
+        out.fits = fits.join("; ");
         type("");
         field().blur();
         await until(() => holds(id), "the library after the search");

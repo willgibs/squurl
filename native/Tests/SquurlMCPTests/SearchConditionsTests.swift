@@ -49,6 +49,29 @@ import Testing
                 ])
     }
 
+    /// An agent reads the first page, so words start in the order of how well an item fits them. The
+    /// core is asked for it by name: what it answers without a sort is the newest first.
+    @Test(
+        arguments: [
+            (["text": "grid"], "best_match"),
+            (["text": "grid", "tag": "Swiss"], "best_match"),
+            (["text": "!!!"], "best_match"),
+            (["text": "grid", "sort": "newest"], "newest"),
+            // A color brings its own order, and white space is no search with words.
+            (["text": "grid", "color": 255], nil),
+            (["text": " \n"], nil),
+            ([:], nil),
+        ] as [([String: JSON], String?)])
+    func wordsStartInBestMatch(_ args: [String: JSON], _ sort: String?) async throws {
+        let link = Self.link()
+        let h = Harness(link: { _ in link })
+        let result = await h.call("search_items", .object(args))
+        #expect(!result.isError, "\(result.json.serialized())")
+        let query = try #require(
+            link.sent.withLock { $0 }.first { $0.command == "items.query" })
+        #expect(query.params["sort"]?.string == sort)
+    }
+
     @Test func aNameThatNamesNoTagFindsNothing() async {
         let link = Self.link()
         let h = Harness(link: { _ in link })

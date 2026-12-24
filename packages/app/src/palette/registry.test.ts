@@ -129,7 +129,7 @@ describe("windowCommands", () => {
       toggleInspector: vi.fn(),
       order: () => "newest",
       alike: () => false,
-      closest: () => false,
+      searchOrders: () => [],
       setOrder: vi.fn(),
       kinds: () => ["gif"],
       setKinds: vi.fn(),
@@ -155,6 +155,7 @@ describe("windowCommands", () => {
     expect(vi.mocked(a.setOrder).mock.calls).toEqual([
       ["alike"],
       ["nearest_color"],
+      ["best_match"],
       ["newest"],
       ["oldest"],
     ]);
@@ -178,21 +179,36 @@ describe("windowCommands", () => {
     expect(can(actions(), "order.alike")).toBe(false);
     expect(can(actions({ alike: () => true }), "order.alike")).toBe(true);
     expect(can(actions(), "order.nearest_color")).toBe(false);
-    expect(can(actions({ closest: () => true }), "order.nearest_color")).toBe(true);
+    expect(can(actions({ searchOrders: () => ["nearest_color"] }), "order.nearest_color")).toBe(
+      true,
+    );
     expect(
-      can(actions({ closest: () => true, inLibrary: () => false }), "order.nearest_color"),
+      can(
+        actions({ searchOrders: () => ["nearest_color"], inLibrary: () => false }),
+        "order.nearest_color",
+      ),
     ).toBe(false);
     expect(can(actions({ inLibrary: () => false }), "kinds.image")).toBe(false);
     expect(can(actions({ inspector: "none" }), "focus.inspector")).toBe(false);
     expect(can(actions({ inLibrary: () => false }), "collection.new")).toBe(true);
   });
 
+  it("offers Best Match while the search brings it", () => {
+    expect(can(actions(), "order.best_match")).toBe(false);
+    expect(can(actions({ searchOrders: () => ["nearest_color"] }), "order.best_match")).toBe(false);
+    const a = actions({ searchOrders: () => ["nearest_color", "best_match"] });
+    expect(can(a, "order.best_match")).toBe(true);
+    byId(a, "order.best_match").run();
+    expect(a.setOrder).toHaveBeenCalledWith("best_match");
+  });
+
   it("lists Closest color with the Order's rows, after Most alike, and sets it", () => {
-    const a = actions({ closest: () => true });
+    const a = actions({ searchOrders: () => ["nearest_color"] });
     const orders = windowCommands(a).filter((c) => c.id.startsWith("order."));
     expect(orders.map((c) => c.label)).toEqual([
       "Order: Most Alike",
       "Order: Closest Color",
+      "Order: Best Match",
       "Order: Newest First",
       "Order: Oldest First",
     ]);

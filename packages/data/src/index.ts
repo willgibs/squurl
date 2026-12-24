@@ -127,6 +127,7 @@ export {
   scopesFor,
 } from "./pairing.ts";
 export {
+  holdsWords,
   matchByName,
   type PaletteSaves,
   PaletteSearch,

@@ -97,6 +97,19 @@ const sameRows = (a: readonly ViewRow[], b: readonly ViewRow[]): boolean =>
   a.length === b.length && a.every((row, i) => sameRow(row, b[i] as ViewRow));
 
 /**
+ * The rows of a page whose saves are not in `had`, which they join. Where the order follows what can
+ * change (the best match, the closest color), a save changed between two pages can come again on the
+ * later one. The read that its change brings puts it in its place.
+ */
+function notHad(page: readonly ViewRow[], had: Set<ItemID>): ViewRow[] {
+  return page.filter(([id]) => {
+    if (had.has(id)) return false;
+    had.add(id);
+    return true;
+  });
+}
+
+/**
  * What is read from a save's own file: its size, kind and colors (`media.ready`), then its palette
  * and words (`analysis.ready`). It is not in the change feed, and events for it come in bursts.
  */
@@ -108,7 +121,8 @@ const FROM_FILES: ReadonlySet<ChangeEntity> = new Set(["item_media", "item_color
  * - `kinds`: a save's kind is taken from its name until its file is read.
  * - `picture`: so is whether it has a picture of its own.
  * - `color`: found by the palette, and ordered by it (`nearest_color` exists only beside a color).
- * - `text`: finds the words in a picture and what it shows, which come with `item_text` alone.
+ * - `text`: finds the words in a picture and what it shows, and orders by them (`best_match`, which
+ *   exists only beside words); they come with `item_text` alone.
  * Everything else is a person's or an app's doing and in the change feed: where a save is filed, its
  * tags, its batch, and what the other orders go by (`addedAt`, `viewCount`). The size, which changes
  * how a row is laid out, orders and filters nothing.
@@ -153,6 +167,8 @@ export class ItemQuery {
   private base: ViewRow[] = [];
   private baseTotal = 0;
   private loaded = false;
+  /** The saves on the pages of the first load so far. */
+  private had = new Set<ItemID>();
   /** A refresh was asked for that no read has answered yet: a failed one keeps it set. */
   private wanted = false;
   private running: Promise<void> | null = null;
@@ -203,13 +219,15 @@ export class ItemQuery {
       // The grid starts over (a retry or a remount): nothing is emitted until it has every page.
       this.generation++;
       this.loaded = false;
+      this.had = new Set();
     }
     let res: Pick<ItemsQueryResult, "total" | "cursor">;
     let rows: readonly ViewRow[];
     try {
       const answer = await this.fetchPage(cursor);
       res = answer;
-      rows = rowsOf(answer);
+      signal.throwIfAborted();
+      rows = notHad(rowsOf(answer), this.had);
     } catch (error) {
       // The core was replaced, or its feed restarted, between two pages: it knows none of the
       // cursors given out before. Everything is read again and the load ends with what is left.
@@ -235,6 +253,7 @@ export class ItemQuery {
     const page = { total: this.total, rows: this.shown(rows), nextCursor: res.cursor };
     if (res.cursor === null) {
       this.loaded = true;
+      this.had.clear();
       // Earlier pages were handed over with other removals: say the rows again as they are now.
       if (this.unsaid) this.emit();
       this.readRowsSoon();
@@ -496,11 +515,12 @@ export class ItemQuery {
     for (let attempt = 0; ; attempt++) {
       try {
         const rows: ViewRow[] = [];
+        const had = new Set<ItemID>();
         let total = 0;
         let cursor: string | null = null;
         do {
           const res: ItemsQueryResult = await this.fetchPage(cursor);
-          for (const row of rowsOf(res)) rows.push(row);
+          for (const row of notHad(rowsOf(res), had)) rows.push(row);
           total = res.total;
           cursor = res.cursor;
         } while (cursor !== null && !this.disposed);

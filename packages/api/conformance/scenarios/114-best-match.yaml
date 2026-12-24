@@ -5,7 +5,6 @@ description: >-
   beginning of one, then the newest. It needs words, is never the order when sort is left out, and
   paging through it is exact.
 layer: core
-mockOnly: true
 covers: [items.query]
 steps:
   - call: items.add

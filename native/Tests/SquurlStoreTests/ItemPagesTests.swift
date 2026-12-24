@@ -96,7 +96,8 @@ import Testing
         }
         let ordered = matches.sorted { a, b in
             switch sort {
-            case .newest, .nearestColor:
+            // Without a color, and without words, as newest.
+            case .newest, .nearestColor, .bestMatch:
                 (a.addedAt, a.id.rawValue) > (b.addedAt, b.id.rawValue)
             case .oldest: (a.addedAt, a.id.rawValue) < (b.addedAt, b.id.rawValue)
             case .mostViewed: (a.views, a.id.rawValue) > (b.views, b.id.rawValue)
@@ -113,7 +114,7 @@ import Testing
         for scope in [ItemFilter.Scope.library, .unsorted, .hidden, .trash, .all] {
             for collections in parts {
                 for tags in parts {
-                    for sort in [ItemSort.newest, .oldest, .mostViewed] {
+                    for sort in [ItemSort.newest, .oldest, .mostViewed, .bestMatch] {
                         var filter = ItemFilter(
                             scope: scope, collections: Set(collections.map(Self.collection)),
                             tags: Set(tags.map(Self.tag)))

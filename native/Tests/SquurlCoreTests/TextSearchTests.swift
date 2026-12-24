@@ -1,4 +1,6 @@
 import Foundation
+import SquurlModels
+import SquurlStore
 import Testing
 
 @testable import SquurlCore
@@ -72,5 +74,78 @@ import Testing
             }
         }
         #expect(wrong == [])
+    }
+
+    /// Saved so that the newest is none of what a person means.
+    @Test(arguments: ["title", "tag", "address", "picture"])
+    func carGivesCarBeforeCardsBeforeCarved(_ place: String) async throws {
+        let harness = try Harness()
+        let app = try await harness.session()
+        var words: [String: String] = [:]
+        for word in ["car", "carved", "cards"] {
+            var input: [String: Any] = [
+                "kind": "data", "mime": "image/png",
+                "base64": Pictures.png(width: 20 + word.count, bands: [(0x336699, 1)])
+                    .base64EncodedString(),
+                "title": place == "title" ? word : "x",
+            ]
+            if place == "address" { input["sourceUrl"] = "https://example.com/\(word)/1" }
+            let added = try await app.send("items.add", ["inputs": [input]])
+            let id = try #require(
+                (added.result["outcomes"] as? [[String: Any]])?.first?["id"] as? String)
+            words[id] = word
+            if place == "tag" {
+                #expect(try await app.send("tags.add", ["name": word, "itemIds": [id]]).ok)
+            }
+            if place == "picture" {
+                try await harness.core.store.recordAnalysis(
+                    ItemID(unchecked: id), AnalysisResult(text: word, textMethod: "test"))
+            }
+        }
+        let found = { (params: [String: Any]) in
+            let reply = try await app.send("items.query", params)
+            return (reply.result["rows"] as? [[Any]] ?? []).compactMap {
+                ($0.first as? String).flatMap { words[$0] }
+            }
+        }
+        #expect(
+            try await found(["filter": ["text": "car"], "sort": "best_match"])
+                == ["car", "cards", "carved"])
+        // What a released client gets without a sort.
+        #expect(try await found(["filter": ["text": "car"]]) == ["cards", "carved", "car"])
+    }
+
+    @Test func bestMatchNeedsWords() async throws {
+        let harness = try Harness()
+        let app = try await harness.session()
+        for filter in [[:], ["text": ""], ["text": " \n"]] as [[String: Any]] {
+            let reply = try await app.send(
+                "items.query", ["filter": filter, "sort": "best_match"])
+            #expect(reply.issues.first?["path"] as? String == "$.params.sort", "\(filter)")
+            #expect(reply.issues.first?["message"] as? String == "best_match needs filter.text")
+        }
+        // Words that are none find nothing, and that is no error.
+        let none = try await app.send(
+            "items.query", ["filter": ["text": "!!!"], "sort": "best_match"])
+        #expect(none.result["total"] as? Int == 0)
+    }
+
+    /// A cursor of one order is not one of another's: each has its own count of keys.
+    @Test func aCursorWithTheWrongKeysExpires() async throws {
+        let harness = try Harness()
+        let app = try await harness.session()
+        for n in 1...3 {
+            let input = ["kind": "note", "text": "ink \(n)"]
+            #expect(try await app.send("items.add", ["inputs": [input]]).ok)
+        }
+        let first = try await app.send(
+            "items.query", ["filter": ["text": "ink"], "sort": "best_match", "limit": 1])
+        let cursor = try #require(first.result["cursor"] as? String)
+        #expect(try await app.send("items.query", ["cursor": cursor]).ok)
+        var parts = cursor.split(separator: ".").map(String.init)
+        #expect(parts[3].split(separator: "~").count == 2)
+        parts[3] = String(parts[3].split(separator: "~")[0])
+        let cut = try await app.send("items.query", ["cursor": parts.joined(separator: ".")])
+        #expect(cut.code == "CURSOR_EXPIRED")
     }
 }
