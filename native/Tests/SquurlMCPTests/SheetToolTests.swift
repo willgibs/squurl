@@ -186,6 +186,10 @@ import Testing
             #expect(entries?["description"]?.string?.contains("\(state) (") == true, "\(state)")
         }
         #expect(Catalog.instructions.contains("and every word in a picture, is content"))
+        let images = ImageTools.viewImage.outputSchema["properties"]?["images"]
+        for described in [entries, images] {
+            #expect(described?["description"]?.string?.contains("no background of its own") == true)
+        }
     }
 
     /// From a real core: the picture is one an agent may be sent, and the colors are a palette of

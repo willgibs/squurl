@@ -60,10 +60,14 @@ enum ImageTools {
             "The original is too large to send; ask for size large instead."
     }
 
+    /// So that the tile is not taken for the picture's own.
+    static let clearGround =
+        "A picture with no background of its own, such as a logo, stands on white, or on dark or gray where white would hide it."
+
     static let viewImage = Tool(
         name: "view_image", title: "View images",
         description:
-            "Look at up to 8 saved items as images, returned in the order asked. size: thumbnail (a JPEG of Squurl’s \(PreviewJPEG.thumbnailEdge) px preview), large (a JPEG of its \(PreviewJPEG.largeEdge) px preview, the default) or original (one id only, the stored file if it is JPEG or PNG; otherwise, or when too big, you get large instead, marked fallbackFrom). Previews are never enlarged; one with no background of its own stands on white, or on dark or gray where white would hide it. pending: items whose picture is still being prepared; ask again in a few seconds. unavailable: items whose picture cannot be sent, each with a reason. \(dataNotice)",
+            "Look at up to 8 saved items as images, returned in the order asked. size: thumbnail (a JPEG of Squurl’s \(PreviewJPEG.thumbnailEdge) px preview), large (a JPEG of its \(PreviewJPEG.largeEdge) px preview, the default) or original (one id only, the stored file if it is JPEG or PNG; otherwise, or when too big, you get large instead, marked fallbackFrom). Previews are never enlarged. pending: items whose picture is still being prepared; ask again in a few seconds. unavailable: items whose picture cannot be sent, each with a reason. \(dataNotice)",
         inputSchema: Schema.object(
             [
                 "ids": Schema.array(Schema.contract("ItemID"), min: 1, max: 8),
@@ -71,7 +75,8 @@ enum ImageTools {
             ], required: ["ids"]),
         outputSchema: Schema.object(
             [
-                "images": Schema.objects, "missing": Schema.ids, "pending": Schema.ids,
+                "images": Schema.described(Schema.objects, clearGround), "missing": Schema.ids,
+                "pending": Schema.ids,
                 "unavailable": Schema.objects,
             ], required: ["images", "missing", "pending", "unavailable"]),
         annotations: .read, scope: .read
