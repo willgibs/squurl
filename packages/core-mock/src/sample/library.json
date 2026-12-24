@@ -180,12 +180,12 @@
       "collections": ["Spaces"],
       "tags": ["interior", "books", "lamp", "night"],
       "palette": [
-        { "color": 1448479, "share": 289 },
-        { "color": 3154204, "share": 189 },
-        { "color": 3750974, "share": 182 },
-        { "color": 5190694, "share": 145 },
-        { "color": 6971736, "share": 119 },
-        { "color": 10323565, "share": 76 }
+        { "color": 1448479, "share": 336 },
+        { "color": 3154204, "share": 219 },
+        { "color": 3750974, "share": 211 },
+        { "color": 6971736, "share": 138 },
+        { "color": 10323565, "share": 88 },
+        { "color": 9754544, "share": 8 }
       ],
       "labels": ["bookshelf"]
     },
@@ -578,7 +578,7 @@
       "tags": ["brand", "color", "collection", "print"],
       "palette": [
         { "color": 15591388, "share": 725 },
-        { "color": 15115168, "share": 62 },
+        { "color": 14774647, "share": 62 },
         { "color": 11182486, "share": 59 },
         { "color": 13546716, "share": 57 },
         { "color": 13545587, "share": 51 },
@@ -619,12 +619,12 @@
       "collections": ["Components"],
       "tags": ["components", "data", "dashboard", "light"],
       "palette": [
-        { "color": 15856625, "share": 858 },
+        { "color": 15856625, "share": 865 },
         { "color": 7651238, "share": 48 },
-        { "color": 16173015, "share": 34 },
-        { "color": 12372216, "share": 32 },
-        { "color": 6187622, "share": 14 },
-        { "color": 15913597, "share": 14 }
+        { "color": 16173015, "share": 35 },
+        { "color": 12372216, "share": 33 },
+        { "color": 15913597, "share": 13 },
+        { "color": 2774245, "share": 6 }
       ],
       "text": "Orders\n1,284\nVisitors\n38.2k\nBudget\n72% used\nFocus hours\n26 this week\nPrice against size\n44 homes\nCoffee, two roasts\nAda and Rosa\nEnergy mix\n61% renewable\nRank, before and after\nUp three\n46\n47\n40(\n41\n34\n31\n25\n18\nRoom score\nGood\nNights by city\n312\nExchange\n1.0842\nWhere it goes\nThree paths\nParis\nLisbon\nOslo\n77\nQuito\nKyoto",
       "languages": ["en"],
@@ -681,12 +681,12 @@
       "collections": ["Spaces"],
       "tags": ["architecture", "landscape", "minimal", "reflection"],
       "palette": [
-        { "color": 14849912, "share": 213 },
-        { "color": 11040115, "share": 204 },
-        { "color": 12485230, "share": 190 },
-        { "color": 9201532, "share": 145 },
-        { "color": 7626377, "share": 129 },
-        { "color": 5526674, "share": 119 }
+        { "color": 14849912, "share": 246 },
+        { "color": 11040115, "share": 235 },
+        { "color": 12485230, "share": 218 },
+        { "color": 7626377, "share": 149 },
+        { "color": 5526674, "share": 136 },
+        { "color": 15223092, "share": 16 }
       ]
     },
     {
@@ -744,7 +744,7 @@
         { "color": 10145958, "share": 34 },
         { "color": 15653516, "share": 23 },
         { "color": 15052700, "share": 19 },
-        { "color": 7575770, "share": 14 }
+        { "color": 2905299, "share": 14 }
       ],
       "text": "Harbor lines\nTrams and ferries\nEvery ten minutes\nHeronry\nNorth Light\nSkylark\nBoathouse\nLibrary\nOld Pier\nFern Gate\nObservatory\nGull Point\nTea Rooms\nNet Loft\nGlasshouse\nBaths\nBeacon\nTar Lane\nExchange\nOrchard\nRopewalk\nMews\nMarket\nSalt Yard\nWindmill\nLantern Hill\nSluice\nMarsh End\nMoss Side\nOuter Buoy\nFerry\nShingle\nQuay Steps Customs\nSlipway\nLow Meadow\nSouth Light\n→ Tide\nHeron\n• Moss\nCoral\n• Ink",
       "languages": ["en"],
@@ -761,12 +761,12 @@
       "collections": ["Materials"],
       "tags": ["material", "stone", "collection", "interior"],
       "palette": [
-        { "color": 15261130, "share": 511 },
-        { "color": 7172454, "share": 206 },
-        { "color": 12170409, "share": 109 },
-        { "color": 13739855, "share": 70 },
-        { "color": 14922674, "share": 55 },
-        { "color": 10266822, "share": 49 }
+        { "color": 15261130, "share": 534 },
+        { "color": 7172454, "share": 215 },
+        { "color": 12170409, "share": 114 },
+        { "color": 13739855, "share": 73 },
+        { "color": 10266822, "share": 51 },
+        { "color": 15102860, "share": 13 }
       ]
     },
     {
@@ -784,7 +784,7 @@
         { "color": 3421236, "share": 195 },
         { "color": 7171178, "share": 74 },
         { "color": 861725, "share": 42 },
-        { "color": 2118465, "share": 30 },
+        { "color": 3905659, "share": 30 },
         { "color": 10921121, "share": 25 }
       ],
       "text": "orsund\nWatches\nMovement\nService\nVisit\nNothing\nto charge\nSeventeen jewels, because steel on\nsteel wears out and ruby does not.\nBalance\nTrain\nBridges\nThe dial, in\none green\n39 mm, steel\nGlass\nSapphire, both sides\n200 m\n72 h\nBook a visit",
@@ -802,12 +802,12 @@
       "collections": ["Spaces"],
       "tags": ["interior", "lamp", "night", "blue"],
       "palette": [
-        { "color": 2502491, "share": 275 },
-        { "color": 262917, "share": 217 },
-        { "color": 4734813, "share": 175 },
-        { "color": 2498872, "share": 114 },
-        { "color": 5058609, "share": 114 },
-        { "color": 15973793, "share": 105 }
+        { "color": 2502491, "share": 295 },
+        { "color": 262917, "share": 233 },
+        { "color": 4734813, "share": 188 },
+        { "color": 2498872, "share": 122 },
+        { "color": 15973793, "share": 113 },
+        { "color": 14183479, "share": 49 }
       ],
       "labels": ["lamp", "light"]
     },
@@ -842,9 +842,10 @@
       "collections": ["Interfaces"],
       "tags": ["interface", "watch", "product", "blue"],
       "palette": [
-        { "color": 9410466, "share": 836 },
-        { "color": 1514274, "share": 92 },
-        { "color": 4474191, "share": 72 }
+        { "color": 9410466, "share": 826 },
+        { "color": 1514274, "share": 90 },
+        { "color": 4474191, "share": 71 },
+        { "color": 6653138, "share": 13 }
       ],
       "text": "High at 4:18\n2:36\n3.4 m",
       "languages": ["en"],
@@ -1023,10 +1024,11 @@
       "collections": ["Components"],
       "tags": ["components", "design system", "dark", "monochrome"],
       "palette": [
-        { "color": 1315606, "share": 904 },
+        { "color": 1315606, "share": 900 },
         { "color": 3092274, "share": 51 },
         { "color": 5328978, "share": 32 },
-        { "color": 9672091, "share": 13 }
+        { "color": 9672091, "share": 13 },
+        { "color": 7574215, "share": 4 }
       ],
       "text": "Quiet\nQ\nseal\nesc\ncontrols\nQ\nSearch everything\n* Seasonal, saved\n2\n68\n白\nSearch by date\nD\nSearch by place\nContinue\nPreview\nCancel\nGain\n+6.2 dB\nReduce motion\nFollow system\nSlate 7\noklch(0.63 0.08 262)\nOn black\n6.0 to 1\nNight light\nRoom tone, north wall\nOn white\n3.5 to 1\nField recording\n0:42\n/ 1:36\nName this board\nFebruary\n2027\nQ\nW\nE\nWinter references\nM\nW\nF\nS\n17/40\nA\nS\nD\nF\nG\n1\n2\n3\n4\n5\n6\n7\nZ\nX\nC\nV\nB\nGrid\nList\nCanvas\nTimeline\nHold to peek\n8\n9\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\nExposure\n+0.70\nUploading 14 files\n64%\n22\n23\n24\n25\n26\n27\n28\nContrast\n24\nBoard shared\nUndo\nFive days\nWed 10 to Sun 14",
       "languages": ["en"],
@@ -1043,12 +1045,12 @@
       "collections": ["Print", "Letters"],
       "tags": ["print", "magazine", "editorial", "architecture"],
       "palette": [
-        { "color": 3431485, "share": 314 },
-        { "color": 15390130, "share": 249 },
-        { "color": 13021839, "share": 164 },
-        { "color": 7374182, "share": 136 },
-        { "color": 1324836, "share": 79 },
-        { "color": 4667932, "share": 58 }
+        { "color": 3431485, "share": 328 },
+        { "color": 15390130, "share": 260 },
+        { "color": 13021839, "share": 171 },
+        { "color": 7374182, "share": 142 },
+        { "color": 1324836, "share": 83 },
+        { "color": 14324529, "share": 16 }
       ],
       "text": "Issue 12\nBuildings, and how we move through them\nWinter\nRisers\nSix floors,\nA stairwell in deep green\nno lift\nThe case for landings\nHandrails worth holding",
       "languages": ["en"]
@@ -1148,9 +1150,10 @@
       "collections": ["Interfaces", "Components"],
       "tags": ["interface", "timeline", "desktop app", "dark"],
       "palette": [
-        { "color": 1052688, "share": 927 },
+        { "color": 1052688, "share": 922 },
         { "color": 2693138, "share": 38 },
-        { "color": 2500133, "share": 35 }
+        { "color": 2500133, "share": 35 },
+        { "color": 16735004, "share": 5 }
       ],
       "text": "kurvan\nDrawer, open\n360 ms\nCopy curve\nEvery 28 ms\nProgress\n0.12, 1\nOC\ncubic-bezier (0.22,\n0\n0.12, 1)\nDuration\nDelay\nPeak speed\n360 ms\n40 ms\n2.9x\nSaved curves\n١٢\nLinear\nEase\nArrive\nLeave\nSwing\nSettle\nTime\n360 ms\n100\n200\n300\n400\n500\n600\n700\n800\n900\n1000\nBackdrop, opacity\nDrawer, position\nDrawer, shadow\nTitle, opacity\nList, stagger\nButton, scale",
       "languages": ["en"],
@@ -1234,7 +1237,7 @@
         { "color": 2502987, "share": 210 },
         { "color": 8555941, "share": 113 },
         { "color": 11122125, "share": 110 },
-        { "color": 5726328, "share": 89 },
+        { "color": 5402794, "share": 89 },
         { "color": 396830, "share": 46 }
       ],
       "text": "Still\nFrequencies\nSlow music in\n12 to 15 May\nlarge rooms\nThe Old Turbine Hall",
@@ -1250,12 +1253,12 @@
       "sourceTitle": "Squurl sample library",
       "tags": ["product", "stone", "still life", "black and white"],
       "palette": [
-        { "color": 1777694, "share": 358 },
-        { "color": 13026752, "share": 180 },
-        { "color": 11053476, "share": 155 },
-        { "color": 8949127, "share": 139 },
-        { "color": 6909801, "share": 100 },
-        { "color": 4606021, "share": 68 }
+        { "color": 1777694, "share": 413 },
+        { "color": 13026752, "share": 208 },
+        { "color": 11053476, "share": 179 },
+        { "color": 6909801, "share": 116 },
+        { "color": 4606021, "share": 78 },
+        { "color": 1327408, "share": 6 }
       ],
       "labels": ["chess", "games"]
     },
@@ -1553,12 +1556,12 @@
       "collections": ["Interfaces"],
       "tags": ["interface", "mobile", "travel", "pool"],
       "palette": [
-        { "color": 15462385, "share": 359 },
-        { "color": 11716576, "share": 241 },
-        { "color": 8557478, "share": 202 },
-        { "color": 12501956, "share": 112 },
-        { "color": 10673371, "share": 51 },
-        { "color": 3159617, "share": 35 }
+        { "color": 15462385, "share": 401 },
+        { "color": 11716576, "share": 270 },
+        { "color": 8557478, "share": 226 },
+        { "color": 10673371, "share": 57 },
+        { "color": 3159617, "share": 39 },
+        { "color": 1723600, "share": 7 }
       ],
       "text": "9:41\n9:41\n9:41\nSomewhere\nFour nights\nquiet\nin April\nF\nS\nQ Where to?\nAny week\n2\n3\n4\n5\nFor you\nLakes\nCoast\nCity\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n25\n26\n27\n28\n29\n30\nCasa Onze\n* 4.93\nCasa Onze\n13 to 17 April\nWhite walls, warm stone and a pool that\n2 guests\ncatches the light from eleven until late.\nLake Hut 9\n$214\nBoat access, 4 guests\n$168 × 4 nights\n$672\n2\n74 m?\n16:00\nCleaning\n$40\nRooms\nInside\nCheck-in\n$168 a night\nReserve\nPay deposit\n$712",
       "languages": ["en"],
@@ -1578,7 +1581,7 @@
         { "color": 13618633, "share": 849 },
         { "color": 10922413, "share": 85 },
         { "color": 2370357, "share": 36 },
-        { "color": 6976917, "share": 15 },
+        { "color": 2834553, "share": 15 },
         { "color": 6315610, "share": 15 }
       ],
       "labels": ["pen", "tool"]
@@ -1767,12 +1770,12 @@
       "collections": ["Print"],
       "tags": ["print", "editorial", "grid", "neutral"],
       "palette": [
-        { "color": 4404784, "share": 372 },
-        { "color": 13551293, "share": 234 },
-        { "color": 8542783, "share": 171 },
-        { "color": 11512225, "share": 120 },
-        { "color": 8617852, "share": 72 },
-        { "color": 10583137, "share": 31 }
+        { "color": 4404784, "share": 420 },
+        { "color": 13551293, "share": 263 },
+        { "color": 8542783, "share": 192 },
+        { "color": 8617852, "share": 82 },
+        { "color": 10583137, "share": 35 },
+        { "color": 13000756, "share": 8 }
       ],
       "text": "The Weir\nThursday\nNo. 1,204\nHe still reads the river twice a day\nThree bridges, one river, eleven dots\nFerry runs late",
       "languages": ["en"],
@@ -2029,10 +2032,11 @@
       "collections": ["Products"],
       "tags": ["product", "radio", "black", "industrial design"],
       "palette": [
-        { "color": 2434601, "share": 357 },
-        { "color": 855311, "share": 345 },
+        { "color": 2434601, "share": 355 },
+        { "color": 855311, "share": 344 },
         { "color": 3747881, "share": 173 },
-        { "color": 5198423, "share": 125 }
+        { "color": 5198423, "share": 125 },
+        { "color": 13389851, "share": 3 }
       ],
       "text": "halden\nTR-7\nFM 97.8\nSTEREO",
       "languages": ["en"],
@@ -2049,12 +2053,12 @@
       "collections": ["Components"],
       "tags": ["components", "ui kit", "violet", "light"],
       "palette": [
-        { "color": 15723247, "share": 403 },
-        { "color": 10988989, "share": 283 },
-        { "color": 8879034, "share": 101 },
-        { "color": 5780676, "share": 87 },
-        { "color": 4344934, "share": 66 },
-        { "color": 15715662, "share": 60 }
+        { "color": 15723247, "share": 407 },
+        { "color": 10988989, "share": 286 },
+        { "color": 8879034, "share": 102 },
+        { "color": 5780676, "share": 88 },
+        { "color": 15715662, "share": 61 },
+        { "color": 16735632, "share": 56 }
       ],
       "text": "Pool\nSteps\n26°\nWarm enough\nsince Sunday\n8,204\nTuesday\nClear until evening\n24° at two\n18\n10\n12\n14\n16\n20\n22\n19°\n22°\n24°\n23°\n17°\n15°\nPrint proofs\n10:00, studio\nLunch with Ada\n12:30, the harbor\nType review\n15:00\nNext bus\nNight Garden\nHollow Pines\n4 min",
       "languages": ["en"]
@@ -2091,9 +2095,10 @@
       "collections": ["Interfaces"],
       "tags": ["interface", "developer tools", "data", "dark"],
       "palette": [
-        { "color": 987415, "share": 904 },
-        { "color": 3752540, "share": 67 },
+        { "color": 987415, "share": 892 },
+        { "color": 3752540, "share": 65 },
         { "color": 4141610, "share": 17 },
+        { "color": 7900353, "share": 14 },
         { "color": 4803411, "share": 12 }
       ],
       "text": "plumb\nOverview\nTraces\nQueries\nAlerts\nproduction\nlast 24 h\nResponse time, all requests\n95th\n99th\nRequests\nErrors\n184 ms median\n412 ms\n1.24 s\n21 M\n0.02%\n16:00\n20:00\n00:00\n04:00\n08:00\n12:00\nnow\nTrace 7f3a91c2\n•\nEdge\n•\nApp\nDatabase\n•\nCache\n•\nExternal\nSlowest step\n50\n100\n150\n200\n250\n300\n350\n400\nWait for lock\n412 ms\nTwo writers held the items table while this read queued\nGET /library\nbehind them.\nauth.verify\n31 ms\nHeld by\nitems. reorder\nsession.read\n6 ms\nWaited\n151 ms\nlibrary.load\n318 ms\nSeen in\n3.1% of traces\nboards.list\n38 ms\nitems.page\n204 ms\nselect id, palette from items\nwait for lock\n151 ms\nwhere\nboard = $1\norder by position limit 60\nscan 11,204 rows\n46 ms\npalette.lookup\n14 ms\nOpen guery\nCompare\nthumb.sign\n48 ms\nrender\n44 ms\nstream\n30",
@@ -2151,12 +2156,12 @@
       "collections": ["Identity"],
       "tags": ["brand", "stationery", "identity", "neutral"],
       "palette": [
-        { "color": 12232084, "share": 304 },
-        { "color": 14407117, "share": 298 },
-        { "color": 4604989, "share": 160 },
-        { "color": 9340272, "share": 110 },
-        { "color": 7366237, "share": 70 },
-        { "color": 2500648, "share": 58 }
+        { "color": 12232084, "share": 329 },
+        { "color": 14407117, "share": 323 },
+        { "color": 4604989, "share": 173 },
+        { "color": 7366237, "share": 76 },
+        { "color": 2500648, "share": 63 },
+        { "color": 13463625, "share": 36 }
       ],
       "text": "Harrow Weir\nLandscape architects\n4 Sluice Lane\nOdile Marsh\nPartner\nInes Calder\nThe Long House\nLow Meadow\nField notes\n2026",
       "languages": ["en"]
@@ -2208,12 +2213,12 @@
       "collections": ["Components"],
       "tags": ["components", "design system", "ui kit", "engineering"],
       "palette": [
-        { "color": 15395044, "share": 825 },
-        { "color": 13419457, "share": 59 },
-        { "color": 1711135, "share": 41 },
-        { "color": 6513767, "share": 40 },
+        { "color": 15395044, "share": 849 },
+        { "color": 13419457, "share": 61 },
+        { "color": 1711135, "share": 42 },
         { "color": 9539984, "share": 20 },
-        { "color": 2371157, "share": 15 }
+        { "color": 2371157, "share": 15 },
+        { "color": 12202281, "share": 13 }
       ],
       "text": "Button, every state\nOne height, four kinds, six states. If you need a seventh, it is probably a link.\nContrast, label on fill\n156\nI 10\nPrimary\n17.8 to 1\nAa\nSecondary\n17.8 to 1\n40\n+\nNew collection\nAa\nQuiet, hover\n13.0 to 1\nAa\nDanger\n6.5 to 1\n1\nAa\nFocus ring on page\n5.2 to 1\n16\n18\n8\nlabel\n16\nRest\nHover\nPressed\nFocus\nDisabled\nBusy\nPress, in milliseconds\nPrimary\nPublish\nPublish\nPublish\nPublish\nPublish\nSecondary\nPreview\nPreview\nPreview\nPreview\nPreview\n100\n200\n300\n400\nQuiet\nCancel\nCancel\nCancel\nCancel\nCancel\nDown in 60, held, back in 160. It shrinks to 97% and nothing\nbeside it moves.\nDanger\nDelete\nDelete\nDelete\nDelete\nDelete\nSmallest target\n44 by 44",
       "languages": ["en"],
@@ -2312,12 +2317,12 @@
       "collections": ["Products"],
       "tags": ["product", "watch", "brass", "engineering"],
       "palette": [
-        { "color": 723467, "share": 462 },
-        { "color": 5198425, "share": 163 },
-        { "color": 2895153, "share": 141 },
-        { "color": 8421766, "share": 132 },
-        { "color": 12960444, "share": 52 },
-        { "color": 4140054, "share": 50 }
+        { "color": 723467, "share": 529 },
+        { "color": 5198425, "share": 187 },
+        { "color": 2895153, "share": 161 },
+        { "color": 12960444, "share": 60 },
+        { "color": 4140054, "share": 57 },
+        { "color": 11081763, "share": 6 }
       ]
     },
     {
@@ -2331,10 +2336,11 @@
       "collections": ["Letters"],
       "tags": ["type", "specimen", "serif", "neutral"],
       "palette": [
-        { "color": 10919308, "share": 726 },
-        { "color": 8090727, "share": 169 },
-        { "color": 4933439, "share": 78 },
-        { "color": 10251348, "share": 27 }
+        { "color": 10919308, "share": 718 },
+        { "color": 8090727, "share": 168 },
+        { "color": 4933439, "share": 77 },
+        { "color": 10251348, "share": 26 },
+        { "color": 9386268, "share": 11 }
       ],
       "text": "Fraunces\nOne word, nine weights\nThin\n100\nunderstated\nExtralight\n200\nunderstated\nLight\n300\nunderstated\nRegular\n400\nunderstated\nMedium\n500\nunderstated\nSemibold\n600\nunderstated\nBold\n700\nunderstated\nExtrabold\n800\nunderstated\nBlack\n900\nunderstated\nSet at 144 optical size\nThe sixth is the one we used",
       "languages": ["en"]
@@ -2369,12 +2375,12 @@
       "collections": ["Spaces", "Spirals"],
       "tags": ["architecture", "stairs", "green", "minimal"],
       "palette": [
-        { "color": 15455152, "share": 412 },
-        { "color": 3037753, "share": 281 },
-        { "color": 13350289, "share": 130 },
-        { "color": 5995098, "share": 86 },
-        { "color": 4799007, "share": 46 },
-        { "color": 8219198, "share": 45 }
+        { "color": 15455152, "share": 426 },
+        { "color": 3037753, "share": 290 },
+        { "color": 13350289, "share": 134 },
+        { "color": 5995098, "share": 89 },
+        { "color": 8219198, "share": 47 },
+        { "color": 14521651, "share": 14 }
       ]
     }
   ],
