@@ -83,10 +83,14 @@ export async function readFacts(home: typeof choices = choices) {
     const { items } = await core.call("items.get", { ids: [...ids] });
     return ids.flatMap((id) => items.find((i) => i.id === id) ?? []);
   };
-  const find = async (filter: { color?: RGB24; text?: string; collectionIds?: [string] }) => {
+  const find = async (
+    filter: { color?: RGB24; text?: string; collectionIds?: [string] },
+    sort?: "best_match",
+  ) => {
     const { rows } = await core.call("items.query", {
       limit: 500,
       filter: filter as Record<string, never>,
+      ...(sort && { sort }),
     });
     return read(rows.map(([id]) => id));
   };
@@ -105,8 +109,9 @@ export async function readFacts(home: typeof choices = choices) {
   const starts = colors.get(start)?.length ?? 0;
   look(starts >= LEAST_FOUND, `the color ${home.color} finds ${starts} pictures (home.color)`);
 
-  // By word. One of the answers has it only in what the Mac read from its picture.
-  const found = await find({ text: home.word });
+  // By word, in the order the window gives it. One of the answers has the word only in what the
+  // Mac read from its picture.
+  const found = await find({ text: home.word }, "best_match");
   const ids = found.map((i) => i.id);
   const { matches } =
     ids.length > 0 ? await core.call("items.matches", { ids, text: home.word }) : { matches: [] };

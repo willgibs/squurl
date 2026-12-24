@@ -17,7 +17,7 @@ interface Answers {
 const NEXT: Record<Way, Way> = { color: "word", word: "like", like: "color" };
 const ORDER: Record<Way, string> = {
   color: "Closest color first",
-  word: "Newest first",
+  word: "Best match first",
   like: "Most alike first",
 };
 const TURN_MS = 6500;

@@ -94,8 +94,10 @@ for (const [name, contextOptions] of [
 
       await page.locator("[data-way=word]").focus();
       await page.keyboard.press("Enter");
-      await expect(order as NonNullable<typeof order>).toHaveText("Newest first");
-      await expect(heard as NonNullable<typeof heard>).toHaveText(/^\d+ items\. Newest first\.$/);
+      await expect(order as NonNullable<typeof order>).toHaveText("Best match first");
+      await expect(heard as NonNullable<typeof heard>).toHaveText(
+        /^\d+ items\. Best match first\.$/,
+      );
       expect(await shown()).not.toEqual(colors);
 
       await page.locator(".three [data-way=like]").click();
