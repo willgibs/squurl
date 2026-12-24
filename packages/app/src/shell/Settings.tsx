@@ -68,6 +68,7 @@ import {
 } from "react";
 import type { HostServices, SettingsControls } from "../host.ts";
 import { openAddress } from "./address.ts";
+import { ACTIVITY_KEPT } from "./agentDid.ts";
 import { useActivity, useClients } from "./agentStores.ts";
 import { useAppearance } from "./appearance.ts";
 import { backupLine } from "./backupWords.ts";
@@ -75,7 +76,7 @@ import { folderLine, LIMIT_TIP, MAX_FOLDERS, phoneLines } from "./capture.ts";
 import { copyText as copyToClipboard } from "./clipboard.ts";
 import { tagName } from "./labels.ts";
 import { sizeWords, storageAgainMs } from "./librarySize.ts";
-import { ACTIVITY_KEPT, PLACE_TEXT, PLACE_TITLE } from "./messages.ts";
+import { PLACE_TEXT, PLACE_TITLE } from "./messages.ts";
 import { usePairingSnapshot } from "./pairingStore.ts";
 import { allVersionsUrl, RELEASE_NOTES } from "./releaseNotes.ts";
 import { stopWatchingAll } from "./resetFollowUp.ts";

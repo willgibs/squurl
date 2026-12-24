@@ -3,9 +3,9 @@
 import type { Board, ItemID } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
 import { deleteForever, emptyTrash, type ItemQuery, PartialChangeError } from "@squurl/data";
-import { deletedForever, errorText, notAllDeleted, plural } from "./messages.ts";
+import { errorText, plural } from "./messages.ts";
 import type { TrashAsk } from "./Trash.tsx";
-import { deletingText } from "./trashWords.ts";
+import { deletedForever, deletingText, notAllDeleted } from "./trashWords.ts";
 import type { Toast } from "./useUndoLog.ts";
 
 /** A deletion done sooner than this shows nothing but its toast. */

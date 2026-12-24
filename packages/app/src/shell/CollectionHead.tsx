@@ -20,8 +20,6 @@ import { collectionView } from "./views.ts";
 
 /** Between the head's foot and the first cards. */
 const HEAD_GAP = 22;
-/** The grid's top inset before the head is measured: a name of one line over one row of facts. */
-export const HEAD_ROOM = 156;
 /** Collections inside it shown at once; the rest wait behind one button. */
 const INSIDE_FIRST = 12;
 

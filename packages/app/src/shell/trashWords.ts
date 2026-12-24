@@ -1,4 +1,4 @@
-// The Trash's questions in words. The toasts that follow them are in messages.ts.
+// The Trash's questions, and the toasts that follow them, in words.
 
 import { cleanUntrustedText } from "@squurl/ui";
 import { plural } from "./messages.ts";
@@ -35,4 +35,26 @@ export const CANNOT_UNDO = "This cannot be undone.";
 export function deletingText(all: boolean, left = 0): string {
   const what = all ? "Emptying the Trash" : "Deleting forever";
   return left > 0 ? `${what}: ${plural(left, "item")} left.` : `${what}.`;
+}
+
+/** The toast after a deletion forever (w9): it offers no Undo. */
+export function deletedForever(items: number, boards = 0): string {
+  if (boards === 0) return `Deleted ${plural(items, "item")} forever`;
+  const both = items > 0 ? `${plural(items, "item")} and ` : "";
+  return `Deleted ${both}${plural(boards, "board")} forever`;
+}
+
+/**
+ * The toast after a deletion forever that stopped before its end. A large one goes in parts, so
+ * some of it is gone: what the Trash still holds is said, or only that there is a rest.
+ */
+export function notAllDeleted(left?: { items: number; boards: number }): string {
+  const what = "Not everything could be deleted";
+  if (!left || left.items + left.boards === 0) return `${what}: the rest is still in the Trash`;
+  const all = [
+    ...(left.items > 0 ? [plural(left.items, "item")] : []),
+    ...(left.boards > 0 ? [plural(left.boards, "board")] : []),
+  ];
+  const verb = left.items + left.boards === 1 ? "is" : "are";
+  return `${what}: ${all.join(" and ")} ${verb} still in the Trash`;
 }

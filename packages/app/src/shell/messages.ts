@@ -1,10 +1,11 @@
-// What the shell says in toasts and the Trash's questions, kept apart so the wording is tested
-// without a DOM.
+// What the shell says in toasts, kept apart so the wording is tested without a DOM. What only a part
+// says (parts.ts) stands in a file of its own (trashWords.ts, agentDid.ts, playWords.ts): this one
+// comes whole with the first screen.
 import type { CommandName } from "@squurl/api/commands";
-import { ACTIVITY_KEEP_DAYS, TRASH_DAYS_BEFORE_DELETION as TRASH_DAYS } from "@squurl/api/limits";
+import { TRASH_DAYS_BEFORE_DELETION as TRASH_DAYS } from "@squurl/api/limits";
 import type { ClientStamp } from "@squurl/api/types";
 import { type AddReport, isAgentClient } from "@squurl/data";
-import { changeWords, cleanUntrustedText, timeOfDay } from "@squurl/ui";
+import { cleanUntrustedText, timeOfDay } from "@squurl/ui";
 
 /** The most things a board holds (the contract's `BOARD_NODES_MAX`; messages.test.ts compares them). */
 export const BOARD_THINGS_MOST = 5000;
@@ -213,28 +214,6 @@ export function trashedByLine(by: ClientStamp | undefined): string | null {
   return `${agentName(by.clientName ?? "")} moved this`;
 }
 
-/** The toast after a deletion forever (w9): it offers no Undo. */
-export function deletedForever(items: number, boards = 0): string {
-  if (boards === 0) return `Deleted ${plural(items, "item")} forever`;
-  const both = items > 0 ? `${plural(items, "item")} and ` : "";
-  return `Deleted ${both}${plural(boards, "board")} forever`;
-}
-
-/**
- * The toast after a deletion forever that stopped before its end. A large one goes in parts, so
- * some of it is gone: what the Trash still holds is said, or only that there is a rest.
- */
-export function notAllDeleted(left?: { items: number; boards: number }): string {
-  const what = "Not everything could be deleted";
-  if (!left || left.items + left.boards === 0) return `${what}: the rest is still in the Trash`;
-  const all = [
-    ...(left.items > 0 ? [plural(left.items, "item")] : []),
-    ...(left.boards > 0 ? [plural(left.boards, "board")] : []),
-  ];
-  const verb = left.items + left.boards === 1 ? "is" : "are";
-  return `${what}: ${all.join(" and ")} ${verb} still in the Trash`;
-}
-
 // ------------------------------------------------- an agent at work (round 12, board 1, option A)
 
 /** What an app's command is doing, said in the agent capsule ("Claude Desktop is tagging"). */
@@ -326,12 +305,6 @@ export function agentsConnected(apps: readonly { name: string }[]): string {
 /** The agents button's tooltip while agents are paused (w5). */
 export const AGENTS_PAUSED = "Agents are paused";
 
-/** How long ago, as "Just now" says it (w6): "now", then whole minutes. */
-export function agentAgo(ms: number): string {
-  const min = Math.floor(Math.max(0, ms) / 60_000);
-  return min < 1 ? "now" : `${min.toLocaleString()} min ago`;
-}
-
 /** A collection's dot in the rail (w7, w8): its name for a screen reader. */
 export const collectionDot = (name: string, working: boolean): string =>
   working ? `${agentName(name)} is working here` : `Changed by ${agentName(name)}`;
@@ -339,26 +312,6 @@ export const collectionDot = (name: string, working: boolean): string =>
 /** Said once when a collection gains its dot. */
 export const collectionChanged = (name: string, collection: string): string =>
   `${agentName(name)} changed ${FSI}${collection}${PDI}`;
-
-/** How long ago, inside a sentence: "just now", "1 minute ago", whole minutes, then hours. */
-export function addedAgo(ms: number): string {
-  const min = Math.floor(Math.max(0, ms) / 60_000);
-  if (min < 1) return "just now";
-  if (min === 1) return "1 minute ago";
-  if (min < 60) return `${min.toLocaleString()} minutes ago`;
-  const hours = Math.floor(min / 60);
-  return hours === 1 ? "1 hour ago" : `${hours.toLocaleString()} hours ago`;
-}
-
-/** The line inside a collection an app added to (w9). */
-export const collectionAdded = (name: string, items: number, ago: string): string =>
-  `${agentName(name)} added ${plural(items, "item")} here ${ago}.`;
-
-/** The same line while the "From" chip shows this session (round 14, w11): what it holds. */
-export const collectionAddedThese = (name: string, items: number, ago: string): string =>
-  items === 1
-    ? `${agentName(name)} added this item ${ago}.`
-    : `${agentName(name)} added these ${items} items ${ago}.`;
 
 /** The "From" chip's tooltip (round 14, w11): "The 12 items Claude Desktop added at 2:20 PM". */
 export const batchChipTip = (
@@ -369,29 +322,6 @@ export const batchChipTip = (
   locale?: string,
 ): string =>
   `The ${items === 1 ? "item" : `${items} items`} ${agentName(name)} added at ${timeOfDay(at, timeZone, locale)}`;
-
-/** The popover's foot (w6): shown because the contract keeps activity this long. */
-export const ACTIVITY_KEPT = `Kept on this Mac for ${ACTIVITY_KEEP_DAYS} days`;
-
-type Said = {
-  command: string;
-  summary?: string | undefined;
-  /** A row of reads (a flag) or a history change that is one (its counts). */
-  read?: boolean | { calls: number; items: number } | undefined;
-};
-/**
- * A row's words in "Just now": the words the Agents page's feed shows for the same activity (its
- * `changeWords`, with the history's summary once read), else those of the event itself. A read
- * with no sentence has no words, never "Changed your library".
- */
-export const agentRowWords = (row: Said, change?: Said): string => {
-  const said = change ?? row;
-  return changeWords({
-    command: said.command,
-    summary: said.summary,
-    read: said.read ? { calls: 1, items: 0 } : undefined,
-  });
-};
 
 /** The reading note's first line (board R12-2, w9): the pictures to read since it appeared. */
 export const readingTitle = (total: number): string => `Reading ${total.toLocaleString()} pictures`;
@@ -417,20 +347,6 @@ export function shownVersion(version: string): string {
 /** The card at the foot of the rail while the app runs from a temporary place (R11-4, w4). */
 export const PLACE_TITLE = "Move Squurl to Applications";
 export const PLACE_TEXT = "It is running from a temporary place, so browsers cannot reach it.";
-
-/** The focused view's one line for a video the web view cannot play (lane FV1, decision 1). */
-export const CANNOT_PLAY = "This video cannot be played here.";
-
-/**
- * The words of the button under it, as the card's menu names its row (decision 2): the default
- * app's name once the host answers it, "Open in Default App" until then or when it has none, and
- * null when the host cannot open a file (in a browser), so there is no button.
- */
-export function openFileWords(canOpen: boolean, app: string | null | undefined): string | null {
-  if (!canOpen) return null;
-  const name = app ? cleanUntrustedText(app, 120) : "";
-  return name ? `Open in ${name}` : "Open in Default App";
-}
 
 // ------------------------------------------------------- a missing file (lane MF1)
 

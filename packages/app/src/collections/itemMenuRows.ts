@@ -5,6 +5,7 @@ import type { Collection, Item } from "@squurl/api/types";
 import { hasPicture } from "@squurl/data";
 import { foundOnPage, linkAddress } from "../shell/address.ts";
 import { FILE_MISSING, FILES_MISSING, plural } from "../shell/messages.ts";
+import { hasFile } from "./hasFile.ts";
 import { displayName } from "./names.ts";
 
 export type RowId =
@@ -67,11 +68,6 @@ export interface MenuCase {
    * counted in `files`), null while unknown. */
   fileMissing?: boolean;
   missing?: number | null;
-}
-
-/** A save kept as a file (a picture, a GIF, a video, a document), not a link, post or note. */
-export function hasFile(item: Item | undefined): boolean {
-  return item !== undefined && item.kind !== "url" && item.kind !== "post" && item.kind !== "note";
 }
 
 const QUICK_LOOK: Row = { id: "quickLook", text: "Quick Look", shortcut: "Space" };

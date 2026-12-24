@@ -21,9 +21,9 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { takePlaying } from "../alive.ts";
-import { CANNOT_PLAY, openFileWords } from "./messages.ts";
 import { clock, clockOf, playbackKey, repeats, SEEK_STEP, seekTo } from "./playback.ts";
 import type { PlayerFile, PlayerKind } from "./player.ts";
+import { CANNOT_PLAY, openFileWords } from "./playWords.ts";
 import type { Rect } from "./zoom.ts";
 
 export interface PlayerHandle {

@@ -2,8 +2,7 @@ import { describe, expect, test } from "vitest";
 import { idleWords } from "./agentsIdle.ts";
 import { FSI, PDI } from "./messages.ts";
 
-const words = (access: boolean, paired: string[] | null) =>
-  idleWords({ access, paired, history: false });
+const words = (access: boolean, paired: string[] | null) => idleWords({ access, paired });
 
 describe("the agents popover with no app connected", () => {
   test("agents are off, whoever is paired", () => {

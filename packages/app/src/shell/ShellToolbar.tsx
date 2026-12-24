@@ -7,11 +7,6 @@ import {
   Icon,
   IconButton,
   Menu,
-  MenuContent,
-  MenuGroup,
-  MenuGroupLabel,
-  MenuItem,
-  MenuSeparator,
   MenuTrigger,
   ModeSwitcher,
   Popover,
@@ -20,7 +15,7 @@ import {
   ToolbarActions,
   Tooltip,
 } from "@squurl/ui";
-import { Check, LayoutGrid, Plus } from "lucide-react";
+import { LayoutGrid, Plus } from "lucide-react";
 import {
   memo,
   type ReactElement,
@@ -32,40 +27,21 @@ import {
   useRef,
   useState,
 } from "react";
+import { usePart } from "../lazy.ts";
 import { onResize } from "../resize.ts";
 import { AgentWords, useAtWork } from "./AgentAtWork.tsx";
 import type { AgentsPanelProps } from "./AgentsPanel.tsx";
 import type { AgentsAtWork } from "./AgentsPopover.tsx";
 import { AgentsPopoverContent } from "./AgentsPopover.tsx";
-import { type BoardsViewChoices, BoardsViewMenu } from "./BoardsViewMenu.tsx";
-import { type CollectionsViewChoices, CollectionsViewMenu } from "./CollectionsViewMenu.tsx";
 import { focusIsFree } from "./focus.ts";
-import { KIND_ICONS } from "./kindIcons.ts";
 import { AGENTS_PAUSED, agentsConnected, agentsWorking } from "./messages.ts";
+import { smallPart } from "./parts.ts";
 import { SearchCapsule, type SearchConditions } from "./SearchCapsule.tsx";
 import { type ToolbarFold, toolbarFold } from "./toolbarFold.ts";
-import {
-  ALIKE_LABEL,
-  ALIKE_ORDERS,
-  CARD_SIZE_LABELS,
-  CARD_SIZES,
-  type CardSize,
-  KINDS,
-  MODES,
-  type Mode,
-  ORDER_LABELS,
-  ORDERS,
-  type SearchOrder,
-  type ViewOrder,
-} from "./views.ts";
+import type { ViewChoices } from "./ViewMenus.tsx";
+import { MODES, type Mode } from "./views.ts";
 
 const PLACES = MODES.map((m) => ({ ...m, href: `#${m.id}` }));
-
-const tick = (on: boolean): ReactElement => (
-  <span className="sq-menu-check" aria-hidden="true">
-    {on ? <Icon icon={Check} size={14} /> : null}
-  </span>
-);
 
 export interface ShellToolbarProps {
   mode: Mode;
@@ -73,15 +49,8 @@ export interface ShellToolbarProps {
   search: string;
   onSearch(text: string): void;
   searchRef: Ref<HTMLInputElement>;
-  size: CardSize;
-  onSize(size: CardSize): void;
-  /** The library's order and the kinds it shows: one choice for the whole window. */
-  order: ViewOrder;
-  onOrder(order: ViewOrder): void;
-  /** A "Like" chip is on: "Most Alike" stands first in the Order. */
-  alike?: boolean;
-  /** The orders the search brings, which stand first in the Order: "Closest Color", "Best Match". */
-  searchOrders?: readonly SearchOrder[];
+  /** What the View menu chooses on the page that shows; null for no menu. */
+  view: ViewChoices | null;
   kinds: readonly ItemKind[];
   onKinds(kinds: readonly ItemKind[]): void;
   /** The chip's remove button: every kind again. */
@@ -90,12 +59,8 @@ export interface ShellToolbarProps {
   onAdd?: (() => void) | undefined;
   /** The one primary action of a mode that makes its own things (New Collection), in Add's place. */
   create?: { label: string; run(): void } | undefined;
-  /** Search, and the View menu's kinds and orders, apply to the library only. */
+  /** The search is the library's only. */
   libraryControls: boolean;
-  /** On the Collections page, what its own View menu chooses. */
-  collectionsView?: CollectionsViewChoices | undefined;
-  /** The same on the Boards page. */
-  boardsView?: BoardsViewChoices | undefined;
   /**
    * The start shows: the capsule holds Add alone, with the agents button once an app is connected.
    * The places and the search keep their room, hidden (start.css).
@@ -115,6 +80,20 @@ export interface ShellToolbarProps {
   conditions: SearchConditions;
   /** No library is open: the places, search, View and Add take no click and no focus. */
   closed?: boolean | undefined;
+}
+
+/** The View button; what it opens is a part, and a press before that is here is kept (`Menu`). */
+function ViewMenu({ view }: { view: ViewChoices }): ReactElement {
+  const [open, setOpen] = useState(false);
+  const Content = usePart(smallPart, open)?.ViewMenuContent;
+  return (
+    <Menu open={open} onOpenChange={setOpen}>
+      <MenuTrigger render={<IconButton label="View" />}>
+        <Icon icon={LayoutGrid} />
+      </MenuTrigger>
+      {Content ? <Content view={view} /> : null}
+    </Menu>
+  );
 }
 
 /** What needs a library, made inert and drawn disabled while none is open. */
@@ -216,88 +195,7 @@ export const ShellToolbar = memo(function ShellToolbar(p: ShellToolbarProps): Re
         <AgentsEnd agents={p.agents} onOpenPage={p.onOpenAgents} addOnly={p.addOnly === true}>
           <Shut closed={closed}>
             <span ref={probeRef} hidden />
-            {p.libraryControls && !p.addOnly ? (
-              <Menu>
-                <MenuTrigger render={<IconButton label="View" />}>
-                  <Icon icon={LayoutGrid} />
-                </MenuTrigger>
-                <MenuContent align="end" className="sq-shell-view-menu">
-                  <MenuGroup>
-                    <MenuGroupLabel>Order</MenuGroupLabel>
-                    {p.alike ? (
-                      <MenuItem
-                        icon={tick(p.order === "alike")}
-                        checked={p.order === "alike"}
-                        onClick={() => p.onOrder("alike")}
-                      >
-                        {ALIKE_LABEL}
-                      </MenuItem>
-                    ) : null}
-                    {[...(p.searchOrders ?? []), ...(p.alike ? ALIKE_ORDERS : ORDERS)].map((o) => (
-                      <MenuItem
-                        key={o}
-                        icon={tick(o === p.order)}
-                        checked={o === p.order}
-                        onClick={() => p.onOrder(o)}
-                      >
-                        {ORDER_LABELS[o]}
-                      </MenuItem>
-                    ))}
-                  </MenuGroup>
-                  <MenuSeparator />
-                  <MenuGroup>
-                    <MenuGroupLabel>Show</MenuGroupLabel>
-                    <MenuItem
-                      multiple
-                      icon={tick(p.kinds.length === 0)}
-                      checked={p.kinds.length === 0}
-                      onClick={() => p.kinds.length > 0 && p.onKinds([])}
-                    >
-                      All Kinds
-                    </MenuItem>
-                    {KINDS.map((k) => {
-                      const on = p.kinds.includes(k.id);
-                      return (
-                        <MenuItem
-                          key={k.id}
-                          multiple
-                          icon={
-                            <>
-                              {tick(on)}
-                              <Icon icon={KIND_ICONS[k.id]} />
-                            </>
-                          }
-                          checked={on}
-                          onClick={() =>
-                            p.onKinds(on ? p.kinds.filter((x) => x !== k.id) : [...p.kinds, k.id])
-                          }
-                        >
-                          {k.label}
-                        </MenuItem>
-                      );
-                    })}
-                  </MenuGroup>
-                  <MenuSeparator />
-                  <MenuGroup>
-                    <MenuGroupLabel>Card size</MenuGroupLabel>
-                    {CARD_SIZES.map((s) => (
-                      <MenuItem
-                        key={s}
-                        icon={tick(s === p.size)}
-                        checked={s === p.size}
-                        onClick={() => p.onSize(s)}
-                      >
-                        {CARD_SIZE_LABELS[s]}
-                      </MenuItem>
-                    ))}
-                  </MenuGroup>
-                </MenuContent>
-              </Menu>
-            ) : p.collectionsView ? (
-              <CollectionsViewMenu {...p.collectionsView} size={p.size} onSize={p.onSize} />
-            ) : p.boardsView ? (
-              <BoardsViewMenu {...p.boardsView} />
-            ) : null}
+            {p.view && !p.addOnly ? <ViewMenu key={p.view.of} view={p.view} /> : null}
           </Shut>
           {p.create || p.onAdd ? (
             <Shut closed={closed}>

@@ -1,18 +1,13 @@
-// What the toolbar's agents button knows about agent apps (round 12, board 1, option A) and the popover a
-// click on it opens (w6): the apps connected now, what agent apps did since this window opened
-// with Undo on a change, Pause all (Resume all while paused), and the way to the Agents page. While no
-// app is connected it says so, and leads to where one is connected and to what they did before.
+// What the toolbar's agents button knows about agent apps (round 12, board 1, option A): the apps
+// connected now, who works, and whether agents are paused. What the popover a click on it opens
+// says besides, what they did and its Undo, is the popover's own (AgentsPanel.tsx), with its part.
 //
-// Who is connected and pausing come from the clients store; who works and the rows from the
-// events this window receives (AgentWatch); a row's words, a change's undone state and its undo
-// from the activity store, as the Agents page's feed has them, read while the popover is open. An
-// undo made here is the person's own change: it goes on the shell's undo log (no toast), as the
-// feed's does. A change of state (an app starts working, agents are paused) is announced once.
-import type { ActivityID, UndoTarget } from "@squurl/api/types";
+// Who is connected and pausing come from the clients store; who works from the events this window
+// receives (AgentWatch). A change of state (an app starts working, agents are paused) is announced
+// once.
+import type { UndoTarget } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
 import {
-  type ActivityChange,
-  type ActivityStore,
   type AgentAtWork,
   type AgentClock,
   AgentWatch,
@@ -20,7 +15,6 @@ import {
   type ClientsSnapshot,
   ClientsStore,
   isAgentClient,
-  undoRefusal,
 } from "@squurl/data";
 import { cleanUntrustedText } from "@squurl/ui";
 import {
@@ -33,23 +27,12 @@ import {
 } from "react";
 import { usePart } from "../lazy.ts";
 import type { AgentsPanelProps } from "./AgentsPanel.tsx";
-import { useActivity } from "./agentStores.ts";
-import { AGENTS_PAUSED, agentAgo, agentName, agentRowWords, agentsWorking } from "./messages.ts";
+import { AGENTS_PAUSED, agentsWorking } from "./messages.ts";
 import { smallPart } from "./parts.ts";
 
 export interface AgentsAtWorkOptions {
   /** Time for "how long ago" and the five seconds after a command (stories pass their own). */
   clock?: AgentClock | undefined;
-}
-
-/** One thing agent apps did, ready to show. */
-export interface AgentDone {
-  key: string;
-  words: string;
-  /** "<App> · 2 min ago". */
-  who: string;
-  /** A change and its undo; null for a batch of reads only. */
-  change: { id: ActivityID; undone?: "you" | "app" | undefined; pending: boolean } | null;
 }
 
 export interface AgentsAtWork {
@@ -60,13 +43,10 @@ export interface AgentsAtWork {
     access: boolean;
     /** The paired apps' names; null until they are known. */
     paired: readonly string[] | null;
-    /** Activity holds something; known once the popover is open. */
-    history: boolean;
   };
   /** Paired apps with a live connection, in the order they were paired. */
   connected: readonly { id: string; name: string; working: boolean }[];
   working: readonly AgentAtWork[];
-  rows: readonly AgentDone[];
   /** A pause or a resume on its way. */
   pausing: boolean;
   resuming: boolean;
@@ -74,9 +54,14 @@ export interface AgentsAtWork {
   setOpen(open: boolean): void;
   pause(): void;
   resume(): void;
-  undo(id: ActivityID): void;
   /** Who works, from the events this window receives: the collections' marks follow it. */
   watch: AgentWatch | null;
+  /** For the popover: the person's own library, and where an undo made there goes. */
+  client: CoreClient;
+  /** What takes an undo back: the shell's undo log. */
+  onUndone(back: UndoTarget): void;
+  /** A refusal, said once. */
+  notice(text: string): void;
 }
 
 const noop = () => () => {};
@@ -118,10 +103,8 @@ export function useAgentsAtWork(
   client: CoreClient,
   options: AgentsAtWorkOptions & {
     announce: (text: string) => void;
-    /** What takes an undo made here back: the shell's undo log. */
-    onUndone: (back: UndoTarget) => void;
-    /** A refusal, said once. */
-    notice: (text: string) => void;
+    onUndone: AgentsAtWork["onUndone"];
+    notice: AgentsAtWork["notice"];
   },
 ): AgentsAtWork {
   const { clock, announce, onUndone, notice } = options;
@@ -142,14 +125,6 @@ export function useAgentsAtWork(
     () => watch?.getSnapshot() ?? NOTHING,
   );
   const [open, setOpen] = useState(false);
-  const activity = useActivity(client, open);
-  // "How long ago" moves on while the popover is open.
-  const [, setTick] = useState(0);
-  useEffect(() => {
-    if (!open) return;
-    const t = setInterval(() => setTick((n) => n + 1), 30_000);
-    return () => clearInterval(t);
-  }, [open]);
 
   const ready = clients.snap?.status === "ready";
   const paused = clients.snap?.agentsPaused ?? false;
@@ -185,40 +160,6 @@ export function useAgentsAtWork(
     else if ([...ids].some((id) => !was.ids.has(id))) announce(agentsWorking(working));
   });
 
-  const changes = new Map<string, ActivityChange>();
-  for (const s of activity.snap?.sessions ?? []) for (const c of s.changes) changes.set(c.id, c);
-  const now = watch?.now() ?? Date.now();
-  const rows: AgentDone[] = [];
-  for (const r of snap.rows) {
-    const c = r.activityId ? changes.get(r.activityId) : undefined;
-    // A read has no words of its own: it waits for the history's, as the feed shows it.
-    if (r.read && !c && !r.summary) continue;
-    rows.push({
-      key: r.key,
-      words: agentRowWords(r, c),
-      who: `${agentName(r.clientName)} · ${agentAgo(now - r.at)}`,
-      change:
-        r.activityId && !r.read
-          ? {
-              id: r.activityId,
-              undone: c?.undone,
-              pending: activity.snap?.undoing.has(`activity:${r.activityId}`) ?? false,
-            }
-          : null,
-    });
-  }
-  // A read changes nothing, so no `changes` event reads the history again: each read that arrives
-  // while the popover is open does, for its words (and its count, as reads of a kind merge).
-  const history = activity.store;
-  const readsSeen = snap.rows.flatMap((r) => (r.read ? [`${r.key}@${r.at}`] : [])).join(" ");
-  const asked = useRef<{ store: ActivityStore | null; seen: string }>({ store: null, seen: "" });
-  useEffect(() => {
-    const was = asked.current;
-    asked.current = { store: history, seen: readsSeen };
-    // A new store reads the history as it starts.
-    if (history && was.store === history && was.seen !== readsSeen) void history.refresh();
-  }, [history, readsSeen]);
-
   const store = clients.store;
   const changing = clients.snap?.changing.agentsPaused;
   const setPaused = useCallback(
@@ -231,47 +172,24 @@ export function useAgentsAtWork(
     },
     [store, notice],
   );
-  // The feed's undo: one per change at a time; a refusal leaves the row as it was.
-  const sending = useRef(new Set<string>());
-  const undo = useCallback(
-    (id: ActivityID) => {
-      const key = `activity:${id}`;
-      if (!history || sending.current.has(key)) return;
-      sending.current.add(key);
-      history
-        .undo({ kind: "activity", id })
-        .finally(() => sending.current.delete(key))
-        .then(
-          (back) => {
-            if (back) onUndone(back);
-          },
-          (e: unknown) => {
-            const why = undoRefusal(e) ?? cleanUntrustedText(message(e), 200);
-            notice(`Could not undo. ${why}`.trim());
-          },
-        );
-    },
-    [history, onUndone, notice],
-  );
-
   return {
     state,
     idle: {
       access: !ready || clients.snap?.agentAccess === true,
       paired: ready ? paired.map((c) => c.name) : null,
-      history: rows.length > 0 || (activity.snap?.sessions.length ?? 0) > 0,
     },
     connected,
     working,
-    rows,
     pausing: changing === true,
     resuming: changing === false,
     open,
     setOpen,
     pause: () => setPaused(true),
     resume: () => setPaused(false),
-    undo,
     watch,
+    client,
+    onUndone,
+    notice,
   };
 }
 

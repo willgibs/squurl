@@ -8,8 +8,8 @@ import { type CSSProperties, type ReactElement, useEffect, useState } from "reac
 import type { FocusPage } from "./focusPage.ts";
 import { AddressLink } from "./InspectorSource.tsx";
 import { cleanName } from "./labels.ts";
-import { openFileWords } from "./messages.ts";
 import { NoteField } from "./NoteField.tsx";
+import { openFileWords } from "./playWords.ts";
 
 /** The host's verbs for a file; each is absent where the host has none (a browser). */
 export interface PageFile {
