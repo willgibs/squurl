@@ -12,7 +12,7 @@ export interface CommandInfo {
 }
 
 /** Command namespaces; `boards` is reserved and has no commands yet. */
-export const namespaces = ["app", "library", "items", "collections", "tags", "boards", "moves", "history", "sync", "clients", "inbox", "extension"] as const;
+export const namespaces = ["app", "library", "items", "collections", "tags", "details", "boards", "moves", "history", "sync", "clients", "inbox", "extension"] as const;
 
 /** Every command's name. What only needs those reads this: a page's bundle then leaves the table out. */
 export const commandNames = [
@@ -48,6 +48,9 @@ export const commandNames = [
   "tags.rename",
   "tags.update",
   "tags.delete",
+  "details.add",
+  "details.update",
+  "details.remove",
   "boards.list",
   "boards.get",
   "boards.create",
@@ -169,7 +172,7 @@ export const commandTable = {
   },
   "items.matches": {
     name: "items.matches",
-    summary: "Say, for up to 200 items, in which of their texts the words of a search match (title, note, author, file name, source, a link's own address, tag names, the text read in the picture, what the picture shows, the words on a PDF's pages), with the place in the picture's text where a word matched, and the page of a PDF to open. Lists apart ids that do not exist.",
+    summary: "Say, for up to 200 items, in which of their texts the words of a search match (title, note, author, file name, source, a link's own address, tag names, the text read in the picture, what the picture shows, the words on a PDF's pages, the words of its details), with the place in the picture's text where a word matched, the page of a PDF to open, and the detail that matched. Lists apart ids that do not exist.",
     scope: "read",
     mutates: false,
     mcp: false,
@@ -349,6 +352,30 @@ export const commandTable = {
     scope: "organize",
     mutates: true,
     mcp: true,
+    layer: "core",
+  },
+  "details.add": {
+    name: "details.add",
+    summary: "Point at a part of an item's picture, with words or none: a frame in fractions of the picture as it is seen, from its top left corner. An item holds at most 50 details, with 20000 characters of words in all of them together. items.get returns them with the item.",
+    scope: "organize",
+    mutates: true,
+    mcp: false,
+    layer: "core",
+  },
+  "details.update": {
+    name: "details.update",
+    summary: "Change where a detail is or its words.",
+    scope: "organize",
+    mutates: true,
+    mcp: false,
+    layer: "core",
+  },
+  "details.remove": {
+    name: "details.remove",
+    summary: "Remove a detail from its item. The picture is untouched; undoable.",
+    scope: "organize",
+    mutates: true,
+    mcp: false,
     layer: "core",
   },
   "boards.list": {
@@ -733,6 +760,9 @@ export interface CommandMap {
   "tags.rename": { params: T.TagsRenameParams; result: T.TagsRenameResult };
   "tags.update": { params: T.TagsUpdateParams; result: T.TagsUpdateResult };
   "tags.delete": { params: T.TagsDeleteParams; result: T.TagsDeleteResult };
+  "details.add": { params: T.DetailsAddParams; result: T.DetailsAddResult };
+  "details.update": { params: T.DetailsUpdateParams; result: T.DetailsUpdateResult };
+  "details.remove": { params: T.DetailsRemoveParams; result: T.DetailsRemoveResult };
   "boards.list": { params: T.BoardsListParams; result: T.BoardsListResult };
   "boards.get": { params: T.BoardsGetParams; result: T.BoardsGetResult };
   "boards.create": { params: T.BoardsCreateParams; result: T.BoardsCreateResult };

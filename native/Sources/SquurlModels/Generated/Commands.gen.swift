@@ -105,6 +105,10 @@ extension API {
         public static let boardPdfPagesMax = 300
         /// The longest side of a picture a link carries, in pixels (LINK_PICTURE_MAX_SIDE).
         public static let linkPictureMaxSide = 4096
+        /// The most details on one item (DETAILS_MAX).
+        public static let detailsMax = 50
+        /// The most code points in the words of all the details of one item (DETAILS_WORDS_MAX).
+        public static let detailsWordsMax = 20000
     }
 
     /// The command table. Routing, scope checks and the MCP shim derive from it.
@@ -172,7 +176,7 @@ extension API {
             public static let info = CommandInfo(name: "items.pageText", scope: .read, mutates: false, mcp: true, layer: .core)
         }
 
-        /// Say, for up to 200 items, in which of their texts the words of a search match (title, note, author, file name, source, a link's own address, tag names, the text read in the picture, what the picture shows, the words on a PDF's pages), with the place in the picture's text where a word matched, and the page of a PDF to open. Lists apart ids that do not exist.
+        /// Say, for up to 200 items, in which of their texts the words of a search match (title, note, author, file name, source, a link's own address, tag names, the text read in the picture, what the picture shows, the words on a PDF's pages, the words of its details), with the place in the picture's text where a word matched, the page of a PDF to open, and the detail that matched. Lists apart ids that do not exist.
         public enum ItemsMatches: APICommand {
             public typealias Params = API.ItemsMatchesParams
             public typealias Result = API.ItemsMatchesResult
@@ -331,6 +335,27 @@ extension API {
             public typealias Params = API.TagsDeleteParams
             public typealias Result = API.TagsDeleteResult
             public static let info = CommandInfo(name: "tags.delete", scope: .organize, mutates: true, mcp: true, layer: .core)
+        }
+
+        /// Point at a part of an item's picture, with words or none: a frame in fractions of the picture as it is seen, from its top left corner. An item holds at most 50 details, with 20000 characters of words in all of them together. items.get returns them with the item.
+        public enum DetailsAdd: APICommand {
+            public typealias Params = API.DetailsAddParams
+            public typealias Result = API.DetailsAddResult
+            public static let info = CommandInfo(name: "details.add", scope: .organize, mutates: true, mcp: false, layer: .core)
+        }
+
+        /// Change where a detail is or its words.
+        public enum DetailsUpdate: APICommand {
+            public typealias Params = API.DetailsUpdateParams
+            public typealias Result = API.DetailsUpdateResult
+            public static let info = CommandInfo(name: "details.update", scope: .organize, mutates: true, mcp: false, layer: .core)
+        }
+
+        /// Remove a detail from its item. The picture is untouched; undoable.
+        public enum DetailsRemove: APICommand {
+            public typealias Params = API.DetailsRemoveParams
+            public typealias Result = API.DetailsRemoveResult
+            public static let info = CommandInfo(name: "details.remove", scope: .organize, mutates: true, mcp: false, layer: .core)
         }
 
         /// List the boards, the one changed last first, or the ones in the Trash; optionally only those that hold any of the given items.
@@ -668,6 +693,9 @@ extension API {
             TagsRename.info,
             TagsUpdate.info,
             TagsDelete.info,
+            DetailsAdd.info,
+            DetailsUpdate.info,
+            DetailsRemove.info,
             BoardsList.info,
             BoardsGet.info,
             BoardsCreate.info,

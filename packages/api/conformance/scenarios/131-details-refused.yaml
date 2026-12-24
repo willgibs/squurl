@@ -1,0 +1,223 @@
+name: details-refused
+description: >-
+  A detail needs an item with a picture and a frame inside it, a page only on a PDF that has it and a
+  moment only on a video that lasts so long. An item holds fifty, with 20,000 characters in all, also
+  after an undo.
+covers: [details.add, details.update, details.remove, history.undo]
+steps:
+  - call: items.add
+    params:
+      inputs:
+        - kind: data
+          mime: video/mp4
+          base64: AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAAMybW9vdgAAAGxtdmhkAAAAAAAAAAAAAAAAAAAD6AAAAMgAAQAAAQAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAl10cmFrAAAAXHRraGQAAAADAAAAAAAAAAAAAAABAAAAAAAAAMgAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAACAAAAAQAAAAAAAkZWR0cwAAABxlbHN0AAAAAAAAAAEAAADIAAAAAAABAAAAAAHVbWRpYQAAACBtZGhkAAAAAAAAAAAAAAAAAAAoAAAACABVxAAAAAAALWhkbHIAAAAAAAAAAHZpZGUAAAAAAAAAAAAAAABWaWRlb0hhbmRsZXIAAAABgG1pbmYAAAAUdm1oZAAAAAEAAAAAAAAAAAAAACRkaW5mAAAAHGRyZWYAAAAAAAAAAQAAAAx1cmwgAAAAAQAAAUBzdGJsAAAAwHN0c2QAAAAAAAAAAQAAALBhdmMxAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAACAAEABIAAAASAAAAAAAAAABFExhdmM2MS4zLjEwMCBsaWJ4MjY0AAAAAAAAAAAAAAAAGP//AAAANmF2Y0MBZAAK/+EAGWdkAAqscgRLsBEAAAMAAQAAAwAUDxIlhGABAAZo6EOPLIv9+PgAAAAAEHBhc3AAAAABAAAAAQAAABRidHJ0AAAAAAAABhgAAAYYAAAAGHN0dHMAAAAAAAAAAQAAAAIAAAQAAAAAFHN0c3MAAAAAAAAAAQAAAAEAAAAcc3RzYwAAAAAAAAABAAAAAQAAAAIAAAABAAAAHHN0c3oAAAAAAAAAAAAAAAIAAAAaAAAADQAAABRzdGNvAAAAAAAAAAEAAANiAAAAYXVkdGEAAABZbWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAbWRpcmFwcGwAAAAAAAAAAAAAAAAsaWxzdAAAACSpdG9vAAAAHGRhdGEAAAABAAAAAExhdmY2MS4xLjEwMAAAAAhmcmVlAAAAL21kYXQAAAAWZYiBAAd//uOr+BTI/gdBJrZI4EtGPQAAAAlBmggtiG///rg=
+    save: { film: result.outcomes.0.id }
+  - await: media.ready
+    within: 120000
+    expect: { event: { itemIds: { $contains: "${film}" }, variants: { $contains: large } } }
+  - call: items.add
+    params:
+      inputs:
+        - kind: data
+          mime: application/pdf
+          fileName: brand.pdf
+          base64: JVBERi0xLjQKMSAwIG9iajw8L1R5cGUvQ2F0YWxvZy9QYWdlcyAyIDAgUj4+IGVuZG9iagoyIDAgb2JqPDwvVHlwZS9QYWdlcy9LaWRzWzQgMCBSIDYgMCBSIDggMCBSIDEwIDAgUl0vQ291bnQgND4+IGVuZG9iagozIDAgb2JqPDwvVHlwZS9Gb250L1N1YnR5cGUvVHlwZTEvQmFzZUZvbnQvSGVsdmV0aWNhPj4gZW5kb2JqCjQgMCBvYmo8PC9UeXBlL1BhZ2UvUGFyZW50IDIgMCBSL01lZGlhQm94WzAgMCA2MTIgNzkyXS9SZXNvdXJjZXM8PC9Gb250PDwvRiAzIDAgUj4+Pj4vQ29udGVudHMgNSAwIFI+PiBlbmRvYmoKNSAwIG9iajw8L0xlbmd0aCA2OD4+c3RyZWFtCkJUIC9GIDE4IFRmIDcyIDcwMiBUZCAyNCBUTCAoT3JjaGFyZCBQcmVzcykgVGogVCogKEJyYW5kIGJvb2spIFRqIEVUCmVuZHN0cmVhbSBlbmRvYmoKNiAwIG9iajw8L1R5cGUvUGFnZS9QYXJlbnQgMiAwIFIvTWVkaWFCb3hbMCAwIDYxMiA3OTJdL1Jlc291cmNlczw8L0ZvbnQ8PC9GIDMgMCBSPj4+Pi9Db250ZW50cyA3IDAgUj4+IGVuZG9iago3IDAgb2JqPDwvTGVuZ3RoIDY1Pj5zdHJlYW0KQlQgL0YgMTggVGYgNzIgNzAyIFRkIDI0IFRMIChDb2xvcnM6IGJyaWNrLCBrZWxwIGFuZCBzdHJhdykgVGogRVQKZW5kc3RyZWFtIGVuZG9iago4IDAgb2JqPDwvVHlwZS9QYWdlL1BhcmVudCAyIDAgUi9NZWRpYUJveFswIDAgNTk1IDg0Ml0vUm90YXRlIDkwL1Jlc291cmNlczw8L0ZvbnQ8PC9GIDMgMCBSPj4+Pi9Db250ZW50cyA5IDAgUj4+IGVuZG9iago5IDAgb2JqPDwvTGVuZ3RoIDYxPj5zdHJlYW0KQlQgL0YgMTggVGYgNzIgNzUyIFRkIDI0IFRMIChBIGtlbHAgcG9zdGVyIG9uIGl0cyBzaWRlKSBUaiBFVAplbmRzdHJlYW0gZW5kb2JqCjEwIDAgb2JqPDwvVHlwZS9QYWdlL1BhcmVudCAyIDAgUi9NZWRpYUJveFswIDAgMzAwIDMwMF0vUmVzb3VyY2VzPDwvRm9udDw8L0YgMyAwIFI+Pj4+L0NvbnRlbnRzIDExIDAgUj4+IGVuZG9iagoxMSAwIG9iajw8L0xlbmd0aCAwPj5zdHJlYW0KCmVuZHN0cmVhbSBlbmRvYmoKeHJlZgowIDEyCjAwMDAwMDAwMDAgNjU1MzUgZiAKMDAwMDAwMDAwOSAwMDAwMCBuIAowMDAwMDAwMDUzIDAwMDAwIG4gCjAwMDAwMDAxMjIgMDAwMDAgbiAKMDAwMDAwMDE4NCAwMDAwMCBuIAowMDAwMDAwMjk0IDAwMDAwIG4gCjAwMDAwMDA0MDggMDAwMDAgbiAKMDAwMDAwMDUxOCAwMDAwMCBuIAowMDAwMDAwNjI5IDAwMDAwIG4gCjAwMDAwMDA3NDkgMDAwMDAgbiAKMDAwMDAwMDg1NiAwMDAwMCBuIAowMDAwMDAwOTY4IDAwMDAwIG4gCnRyYWlsZXI8PC9TaXplIDEyL1Jvb3QgMSAwIFI+PgpzdGFydHhyZWYKMTAxNAolJUVPRgo=
+    save: { book: result.outcomes.0.id }
+  - await: analysis.ready
+    within: 120000
+    expect: { event: { itemIds: { $contains: "${book}" } } }
+  - call: items.add
+    params:
+      inputs:
+        - {
+            kind: data,
+            mime: image/png,
+            base64: iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAIAAAA2iEnWAAAAEUlEQVR4nGOwiq+xiq9hQKEAQrQGf77G3PgAAAAASUVORK5CYII=,
+          }
+        - {
+            kind: data,
+            mime: image/png,
+            base64: iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAIAAADwyuo0AAAAEElEQVR4nGM4YaMBRwzIHAB++glhzkZgJwAAAABJRU5ErkJggg==,
+          }
+        - { kind: note, text: Words alone }
+        - { kind: url, url: "https://example.com/bare" }
+    save:
+      one: result.outcomes.0.id
+      two: result.outcomes.1.id
+      note: result.outcomes.2.id
+      link: result.outcomes.3.id
+  - call: details.add
+    params:
+      { itemId: itm_00000000000000000000000000, place: &whole { x: 0, y: 0, width: 1, height: 1 } }
+    expect: { error: { code: NOT_FOUND } }
+  - call: details.add
+    params: { itemId: "${note}", place: *whole }
+    expect: { error: { code: CONFLICT, details: { reason: no_picture } } }
+  - call: details.add
+    params: { itemId: "${link}", place: *whole }
+    expect: { error: { code: CONFLICT, details: { reason: no_picture } } }
+  - call: details.add
+    note: a frame has a size
+    params: { itemId: "${one}", place: { x: 0.5, y: 0.5, width: 0, height: 0.5 } }
+    expect: { error: { code: INVALID, issues: [{ path: $.params.place.width }] } }
+  - call: details.add
+    note: and stays inside the picture
+    params: { itemId: "${one}", place: { x: 0.7, y: 0.9, width: 0.4, height: 0.2 } }
+    expect:
+      error:
+        code: INVALID
+        issues: [{ path: $.params.place.width }, { path: $.params.place.height }]
+  - call: details.add
+    params: { itemId: "${one}", place: { x: -0.1, y: 0, width: 0.4, height: 0.2 } }
+    expect: { error: { code: INVALID, issues: [{ path: $.params.place.x }] } }
+  - call: details.add
+    note: nothing of it is left once it stands at the very edge
+    params: { itemId: "${one}", place: { x: 1, y: 0, width: 0.000001, height: 0.2 } }
+    expect: { error: { code: INVALID, issues: [{ path: $.params.place.width }] } }
+  - call: details.add
+    note: an edge that only rounding pushed out is brought in
+    params: { itemId: "${one}", place: { x: 0.3333335, y: 0, width: 0.6666665, height: 1 } }
+    expect: { result: { detail: { place: { x: 0.333334, width: 0.666666 } } } }
+    save: { edge: result.detail.id }
+  - call: details.add
+    params: { itemId: "${one}", place: { x: 0, y: 0, width: 1, height: 1, page: 1 } }
+    expect: { error: { code: INVALID, issues: [{ path: $.params.place.page }] } }
+  - call: details.add
+    params: { itemId: "${one}", place: { x: 0, y: 0, width: 1, height: 1, at: 0 } }
+    expect: { error: { code: INVALID, issues: [{ path: $.params.place.at }] } }
+  - call: details.add
+    note: on a PDF the page is always said
+    params: { itemId: "${book}", place: *whole }
+    expect: { result: { detail: { place: { page: 1, at: { $absent: true } } } } }
+    save: { page: result.detail.id }
+  - call: details.update
+    params: { id: "${page}", place: { x: 0, y: 0, width: 1, height: 1, page: 4 } }
+    expect: { result: { detail: { place: { page: 4 } } } }
+  - call: details.update
+    note: it has four
+    params: { id: "${page}", place: { x: 0, y: 0, width: 1, height: 1, page: 5 } }
+    expect: { error: { code: INVALID, issues: [{ path: $.params.place.page }] } }
+  - call: details.add
+    params: { itemId: "${film}", place: { x: 0, y: 0, width: 1, height: 1, at: 0.1004 } }
+    expect: { result: { detail: { place: { at: 0.1, page: { $absent: true } } } } }
+  - call: details.add
+    note: without a moment it is of the still
+    params: { itemId: "${film}", place: *whole }
+    expect: { result: { detail: { place: { at: { $absent: true } } } } }
+  - call: details.add
+    params: { itemId: "${one}", place: *whole, words: { $long: 2001 } }
+    expect: { error: { code: INVALID, issues: [{ path: $.params.words }] } }
+  # Ten details of 2,000 characters are as many words as one item takes.
+  - &worded
+    call: details.add
+    params:
+      {
+        itemId: "${two}",
+        place: { x: 0, y: 0, width: 1, height: 1 },
+        words: { $long: 2000, of: "x🪜" },
+      }
+    expect: { result: { activityId: { $type: string } } }
+    save: { worded: result.detail.id }
+  - *worded
+  - *worded
+  - *worded
+  - *worded
+  - *worded
+  - *worded
+  - *worded
+  - *worded
+  - *worded
+  - call: details.add
+    params: { itemId: "${two}", place: *whole, words: x }
+    expect:
+      error: { code: CONFLICT, details: { reason: details_full, of: words, limit: 20000 } }
+  - call: details.update
+    params: { id: "${worded}", words: Short }
+    expect: { result: { detail: { words: Short } } }
+    save: { shortened: result.activityId }
+  - call: details.add
+    params: { itemId: "${two}", place: *whole, words: There is room again }
+    save: { room: result.activityId }
+  - call: history.undo
+    note: an undo does not bring back more than fits
+    params: { target: { kind: activity, id: "${shortened}" } }
+    expect:
+      error: { code: CONFLICT, details: { reason: details_full, of: words, limit: 20000 } }
+  - call: history.undo
+    params: { target: { kind: activity, id: "${room}" } }
+  - call: history.undo
+    params: { target: { kind: activity, id: "${shortened}" } }
+    expect: { result: { undone: ["${shortened}"] } }
+  # Details without words fill the first item, which has one already.
+  - &bare
+    call: details.add
+    params: { itemId: "${one}", place: { x: 0, y: 0, width: 1, height: 1 } }
+    expect: { result: { activityId: { $type: string } } }
+  - *bare
+  - *bare
+  - *bare
+  - *bare
+  - *bare
+  - *bare
+  - *bare
+  - *bare
+  - *bare
+  - *bare
+  - *bare
+  - *bare
+  - *bare
+  - *bare
+  - *bare
+  - *bare
+  - *bare
+  - *bare
+  - *bare
+  - *bare
+  - *bare
+  - *bare
+  - *bare
+  - *bare
+  - *bare
+  - *bare
+  - *bare
+  - *bare
+  - *bare
+  - *bare
+  - *bare
+  - *bare
+  - *bare
+  - *bare
+  - *bare
+  - *bare
+  - *bare
+  - *bare
+  - *bare
+  - *bare
+  - *bare
+  - *bare
+  - *bare
+  - *bare
+  - *bare
+  - *bare
+  - *bare
+  - *bare
+  - call: items.get
+    params: { ids: ["${one}"] }
+    expect: { result: { items: [{ details: { $len: 50 } }] } }
+  - call: details.add
+    params: { itemId: "${one}", place: *whole }
+    expect:
+      error: { code: CONFLICT, details: { reason: details_full, of: details, limit: 50 } }
+  - call: details.update
+    note: one that is there can still be changed
+    params: { id: "${edge}", words: At the edge }
+    expect: { result: { detail: { words: At the edge } } }
+  - call: details.remove
+    params: { id: "${edge}" }
+    save: { removed: result.activityId }
+  - call: details.add
+    params: { itemId: "${one}", place: *whole }
+  - call: history.undo
+    params: { target: { kind: activity, id: "${removed}" } }
+    expect:
+      error: { code: CONFLICT, details: { reason: details_full, of: details, limit: 50 } }

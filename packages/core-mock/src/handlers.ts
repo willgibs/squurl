@@ -57,6 +57,7 @@ import {
 import { boardHandlers, checkRoom } from "./boards.ts";
 import { CLOSEST_KEYS, closest } from "./closest.ts";
 import { colorMatch, libraryColors } from "./color.ts";
+import { checkDetails, detailHandlers, detailMatch, detailsOf, detailView } from "./details.ts";
 import { fakeFetch } from "./fetch.ts";
 import { base64Bytes, contentHash, textBytes } from "./ids.ts";
 import type { Context, MockLibrary } from "./library.ts";
@@ -132,6 +133,7 @@ function itemView(lib: MockLibrary, row: ItemRow): Item {
   } = row;
   const amount = textAmount(row);
   const pages = lib.pages.of(row)?.sizes.length;
+  const details = detailsOf(lib, row.id);
   return {
     ...rest,
     ...layoutSize(row),
@@ -146,6 +148,7 @@ function itemView(lib: MockLibrary, row: ItemRow): Item {
     ...(pages ? { pageCount: pages } : {}),
     tags,
     collectionIds,
+    ...(details.length > 0 ? { details: details.map(detailView) } : {}),
   };
 }
 
@@ -255,7 +258,7 @@ function matches(
 
 /**
  * An item's searchable texts in the groups `best_match` goes by: what a person writes of it, what
- * came with it, and what was read in its picture or its PDF.
+ * came with it or is said of a part of it, and what was read in its picture or its PDF.
  */
 function searchTexts(lib: MockLibrary, row: ItemRow): (string | undefined)[][] {
   const tagNames = lib.tables.item_tag
@@ -264,7 +267,14 @@ function searchTexts(lib: MockLibrary, row: ItemRow): (string | undefined)[][] {
   const read = lib.analysis.searchText(row.id);
   return [
     [row.title, row.note, ...tagNames],
-    [row.author, row.fileName, row.sourceTitle, row.sourceUrl, row.url],
+    [
+      row.author,
+      row.fileName,
+      row.sourceTitle,
+      row.sourceUrl,
+      row.url,
+      ...detailsOf(lib, row.id).map((d) => d.words),
+    ],
     [read, ...lib.analysis.searchLabels(row.id), ...lib.pages.words(row)],
   ];
 }
@@ -1060,6 +1070,7 @@ function dependentsOf(lib: MockLibrary, target: ActivityRow): { entity: Entity; 
       for (const m of lib.tables.collection_item.forItem(id))
         add("collection_item", `${m.collectionId}/${id}`);
       for (const t of lib.tables.item_tag.forItem(id)) add("item_tag", `${id}/${t.tagId}`);
+      for (const d of lib.tables.item_detail.forItem(id)) add("item_detail", `${id}/${d.id}`);
       for (const [k, r] of lib.tables.external_ref) if (r.itemId === id) add("external_ref", k);
     } else if (op.entity === "collection") {
       for (const [k] of lib.tables.collection_item.forOwner(id)) add("collection_item", k);
@@ -1318,6 +1329,7 @@ function historyUndo(ctx: Context, p: ParamsOf<"history.undo">): ResultOf<"histo
   }
   try {
     checkRoom(lib, tx.ops);
+    checkDetails(lib, tx.ops);
   } catch (error) {
     tx.rollback();
     throw error;
@@ -1654,6 +1666,7 @@ export const handlers: Handlers = {
       }
       const tags = lib.tables.item_tag.forItem(row.id);
       const read = lib.analysis.searchText(row.id);
+      const details = detailsOf(lib, row.id);
       const texts: [MatchField, (string | undefined)[]][] = [
         ["title", [row.title]],
         ["note", [row.note]],
@@ -1665,6 +1678,7 @@ export const handlers: Handlers = {
         ["imageText", [read]],
         ["label", lib.analysis.searchLabels(row.id)],
         ["pageText", lib.pages.words(row)],
+        ["detail", details.map((d) => d.words)],
       ];
       const match: ItemMatch = { id, fields: [] };
       for (const [field, own] of texts) {
@@ -1674,6 +1688,8 @@ export const handlers: Handlers = {
         if (read && at) match.imageTextSnippet = snippet(read, at);
         const page = field === "pageText" ? pageToOpen(query, lib.pages.words(row)) : undefined;
         if (page) match.page = page;
+        const detail = field === "detail" ? detailMatch(query, details) : undefined;
+        if (detail) match.detail = detail;
       }
       result.matches.push(match);
     }
@@ -2071,6 +2087,7 @@ export const handlers: Handlers = {
     };
   },
 
+  ...detailHandlers,
   ...boardHandlers,
   "history.undo": historyUndo,
   "sync.changes": syncChanges,

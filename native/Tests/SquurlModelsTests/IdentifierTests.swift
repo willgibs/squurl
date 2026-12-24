@@ -13,9 +13,9 @@ import Testing
     #expect(ItemID("itm_") == nil)
     let prefixes = [
         ItemID.prefix, CollectionID.prefix, TagID.prefix, BoardID.prefix, NodeID.prefix,
-        ClientID.prefix, ActivityID.prefix,
+        ClientID.prefix, ActivityID.prefix, DetailID.prefix,
     ]
-    #expect(prefixes == ["itm", "col", "tag", "brd", "nod", "cli", "act"])
+    #expect(prefixes == ["itm", "col", "tag", "brd", "nod", "cli", "act", "det"])
 }
 
 @Test func idsSortByCreationTimeAndStayMonotonicWithinAMillisecond() throws {

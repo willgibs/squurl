@@ -25,7 +25,7 @@ export const MOCK_PALETTE_KEYWORD = "Squurl palette";
 const LABELS_MAX = 12;
 const LABEL_MAX = 64;
 
-const isPdf = (row: ItemRow): boolean => row.mime === "application/pdf";
+export const isPdf = (row: ItemRow): boolean => row.mime === "application/pdf";
 
 /**
  * Kinds with a still picture of their own; a link has one when it carries its page's (`isPage`), a

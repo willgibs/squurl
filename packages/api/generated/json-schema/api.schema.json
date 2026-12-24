@@ -2104,7 +2104,8 @@
         "board",
         "board_node",
         "external_ref",
-        "client"
+        "client",
+        "item_detail"
       ],
       "type": "string"
     },
@@ -3042,6 +3043,191 @@
       "minLength": 1,
       "type": "string"
     },
+    "DetailID": {
+      "description": "A detail of an item's picture: \"det_\" and a 26-character ULID.",
+      "pattern": "^det_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "det"
+    },
+    "DetailMatch": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/DetailID"
+        },
+        "snippet": {
+          "maxLength": 120,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "snippet"
+      ],
+      "type": "object"
+    },
+    "DetailPlace": {
+      "description": "Where a detail is: a frame on the picture as it is seen now (turned as it is shown, with its clear ground), in fractions of its width and height from the top left corner, kept to six decimals. When the item's file is replaced, the same fractions are of the new picture.",
+      "properties": {
+        "at": {
+          "minimum": 0,
+          "type": "number"
+        },
+        "height": {
+          "maximum": 1,
+          "minimum": 0.000001,
+          "type": "number"
+        },
+        "page": {
+          "maximum": 10000,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "width": {
+          "maximum": 1,
+          "minimum": 0.000001,
+          "type": "number"
+        },
+        "x": {
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number"
+        },
+        "y": {
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "width",
+        "height"
+      ],
+      "type": "object"
+    },
+    "DetailsAddParams": {
+      "properties": {
+        "itemId": {
+          "$ref": "#/$defs/ItemID"
+        },
+        "place": {
+          "$ref": "#/$defs/DetailPlace"
+        },
+        "words": {
+          "maxLength": 2000,
+          "type": "string"
+        }
+      },
+      "required": [
+        "itemId",
+        "place"
+      ],
+      "type": "object"
+    },
+    "DetailsAddResult": {
+      "properties": {
+        "activityId": {
+          "$ref": "#/$defs/ActivityID"
+        },
+        "detail": {
+          "$ref": "#/$defs/ItemDetail"
+        },
+        "itemId": {
+          "$ref": "#/$defs/ItemID"
+        }
+      },
+      "required": [
+        "itemId",
+        "detail",
+        "activityId"
+      ],
+      "type": "object"
+    },
+    "DetailsRemoveParams": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/DetailID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "DetailsRemoveResult": {
+      "properties": {
+        "activityId": {
+          "$ref": "#/$defs/ActivityID"
+        },
+        "itemId": {
+          "$ref": "#/$defs/ItemID"
+        }
+      },
+      "required": [
+        "itemId",
+        "activityId"
+      ],
+      "type": "object"
+    },
+    "DetailsUpdateParams": {
+      "description": "A patch: a missing key keeps the value, a value sets it, and null clears the words. Empty words are stored as cleared.",
+      "properties": {
+        "expectedRev": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "id": {
+          "$ref": "#/$defs/DetailID"
+        },
+        "place": {
+          "$ref": "#/$defs/DetailPlace"
+        },
+        "words": {
+          "anyOf": [
+            {
+              "maxLength": 2000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "DetailsUpdateResult": {
+      "properties": {
+        "activityId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ActivityID"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "detail": {
+          "$ref": "#/$defs/ItemDetail"
+        },
+        "itemId": {
+          "$ref": "#/$defs/ItemID"
+        }
+      },
+      "required": [
+        "itemId",
+        "detail",
+        "activityId"
+      ],
+      "type": "object"
+    },
     "ErrorCode": {
       "description": "INVALID: params failed validation (see issues). UNKNOWN_COMMAND: no such command. NOT_FOUND: a record named by id does not exist. CONFLICT: the change cannot apply to the current state (see details.reason). SCOPE_DENIED: the client may not do this: it lacks a scope the call needs, or details.reason says why (not_own_activity, not_own_batch, force_not_allowed, command_not_allowed). ACCESS_DENIED: the app-level service refuses the client itself; details.reason is not_paired, paused (retryable), revoked, denied or agents_off. CURSOR_EXPIRED: the cursor cannot be honored; start again without one. LIBRARY_LOCKED: the library is busy (migrating, restoring) or open elsewhere; retry. APP_NOT_RUNNING: Squurl is not open; raised by transports. FETCH_FAILED: only in an items.add outcome, for a url input with expect media that could not be stored as media; details.reason is blocked_address, unreachable, timed_out, http_status (with details.status), too_large, not_media or too_many_redirects, and retryable is true for unreachable, timed_out and the statuses 408, 429 and 5xx, except for an http address, which is fetched over https and never retryable. RATE_LIMITED: an agent or the command line sent requests faster than the service allows (a burst of 120, then 10 a second per client) or, with details.reason board_changes, has changed as many things on boards as it may for now; retry after details.retryAfterMs. INTERNAL: a bug.",
       "enum": [
@@ -3581,6 +3767,13 @@
         "color": {
           "$ref": "#/$defs/RGB24"
         },
+        "details": {
+          "items": {
+            "$ref": "#/$defs/ItemDetail"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
         "duration": {
           "minimum": 0,
           "type": "number"
@@ -3701,6 +3894,44 @@
       ],
       "type": "object"
     },
+    "ItemDetail": {
+      "description": "A part of an item's picture somebody pointed at, and what they said of it.",
+      "properties": {
+        "createdAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "id": {
+          "$ref": "#/$defs/DetailID"
+        },
+        "madeBy": {
+          "$ref": "#/$defs/ClientStamp"
+        },
+        "place": {
+          "$ref": "#/$defs/DetailPlace"
+        },
+        "rev": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "updatedAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "words": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "place",
+        "madeBy",
+        "createdAt",
+        "updatedAt",
+        "rev"
+      ],
+      "type": "object"
+    },
     "ItemFilter": {
       "properties": {
         "addedAfter": {
@@ -3788,11 +4019,13 @@
     },
     "ItemMatch": {
       "properties": {
+        "detail": {
+          "$ref": "#/$defs/DetailMatch"
+        },
         "fields": {
           "items": {
             "$ref": "#/$defs/MatchField"
           },
-          "maxItems": 10,
           "type": "array"
         },
         "id": {
@@ -4933,7 +5166,7 @@
       "type": "object"
     },
     "MatchField": {
-      "description": "One of an item's texts: source is the source's title and address, url a link's own address, tag the names of its tags, imageText the text read from its picture, label what its picture shows, pageText the words on a PDF's pages (contract 1.1.0).",
+      "description": "One of an item's texts: source is the source's title and address, url a link's own address, tag the names of its tags, imageText the text read from its picture, label what its picture shows, pageText the words on a PDF's pages, detail the words of its details (both contract 1.1.0).",
       "enum": [
         "title",
         "note",
@@ -4944,7 +5177,8 @@
         "tag",
         "imageText",
         "label",
-        "pageText"
+        "pageText",
+        "detail"
       ],
       "type": "string"
     },
@@ -5835,7 +6069,7 @@
           "items": {
             "$ref": "#/$defs/ChangeEntity"
           },
-          "maxItems": 12,
+          "maxItems": 13,
           "type": "array"
         },
         "excludeOwn": {

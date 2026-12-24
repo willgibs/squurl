@@ -1,0 +1,22 @@
+{
+  "$defs": {
+    "DetailID": {
+      "description": "A detail of an item's picture: \"det_\" and a 26-character ULID.",
+      "pattern": "^det_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "det"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Remove a detail from its item. The picture is untouched; undoable.",
+  "properties": {
+    "id": {
+      "$ref": "#/$defs/DetailID"
+    }
+  },
+  "required": [
+    "id"
+  ],
+  "title": "details.remove",
+  "type": "object"
+}

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ItemDetail } from "./details.ts";
 import { ApiError } from "./envelope.ts";
 import { ClientStamp } from "./history.ts";
 import {
@@ -34,6 +35,7 @@ import {
   BatchID,
   CollectionID,
   Cursor,
+  DetailID,
   HttpUrl,
   ItemID,
   MAX_IDS,
@@ -175,6 +177,13 @@ export const Item = named(
     rev: z.int().nonnegative(),
     tags: z.array(ItemTag),
     collectionIds: z.array(CollectionID),
+    /**
+     * The parts of its picture somebody pointed at, in the order they were made; absent when there
+     * are none (contract 1.1.0). details.add says how many there can be; an answer sets no bound, so
+     * that a client of today reads what a later core allows. A detail has a revision of its own: making, changing or removing
+     * one leaves the item's rev and updatedAt as they are, as a tag does.
+     */
+    details: z.array(ItemDetail).min(1).optional(),
   }),
 );
 
@@ -221,8 +230,8 @@ export const ItemFilter = named(
     kinds: z.array(ItemKind).max(7).optional(),
     /**
      * Words to find: an item matches when every word starts some word of its title, note, author,
-     * file name, source title and address, a link's own url, the names of its tags, text read
-     * from its picture, or what its picture shows, in any order, with case folded and accents
+     * file name, source title and address, a link's own url, the names of its tags, the words of
+     * its details, text read from its picture, or what its picture shows, in any order, with case folded and accents
      * ignored in Latin, Greek, Cyrillic, Arabic and Hebrew; in Chinese, Japanese, Thai, Lao,
      * Khmer and Myanmar, characters typed together must stand together. Nothing is query syntax.
      * Empty or white space only: no filter. Other text with no words (punctuation) matches
@@ -899,10 +908,11 @@ export const MatchField = named(
     "imageText",
     "label",
     "pageText",
+    "detail",
   ]),
   {
     description:
-      "One of an item's texts: source is the source's title and address, url a link's own address, tag the names of its tags, imageText the text read from its picture, label what its picture shows, pageText the words on a PDF's pages (contract 1.1.0).",
+      "One of an item's texts: source is the source's title and address, url a link's own address, tag the names of its tags, imageText the text read from its picture, label what its picture shows, pageText the words on a PDF's pages, detail the words of its details (both contract 1.1.0).",
   },
 );
 
@@ -916,6 +926,15 @@ export const PageMatch = named(
   }),
 );
 
+export const DetailMatch = named(
+  "DetailMatch",
+  z.object({
+    id: DetailID,
+    /** The first place in the detail's words where a word matched, cut as imageTextSnippet is. */
+    snippet: z.string().min(1).max(120),
+  }),
+);
+
 export const ItemMatch = named(
   "ItemMatch",
   z.object({
@@ -925,7 +944,7 @@ export const ItemMatch = named(
      * in the order of MatchField. Empty when none matched, and for every item when the text has
      * no words.
      */
-    fields: z.array(MatchField).max(10),
+    fields: z.array(MatchField),
     /**
      * Only when fields holds imageText: the first place in the picture's text where a word
      * matched, as the matched word or phrase with up to 40 characters before and after it, cut at word
@@ -938,6 +957,12 @@ export const ItemMatch = named(
      * the first page that holds every word of the text, or the first that holds any.
      */
     page: PageMatch.optional(),
+    /**
+     * Only when fields holds detail: which of its details, and its words (contract 1.1.0). It is
+     * the first, in the order of Item.details, that holds every word of the text, or the first
+     * that holds any.
+     */
+    detail: DetailMatch.optional(),
   }),
 );
 
