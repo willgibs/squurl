@@ -393,16 +393,19 @@ enum BoardTools {
         return try await context.call("boards.applyOps", .object(params))
     }
 
-    /// How often a place is worked out again because someone else changed the board meanwhile.
-    static let tries = 8
+    /// How long is waited, each time someone else changed the board while a place was worked out,
+    /// before it is worked out again. Someone else was done each time, so whoever has only a few
+    /// things to do is through before these three seconds are.
+    static let waits: [Duration] = [25, 50, 100, 200, 400, 800, 1600].map { .milliseconds($0) }
 
     /// Reads the board, works out operations from what is there, and does them only if nothing has
-    /// changed since; otherwise it reads again. So nothing lands on what the person, or another
-    /// agent, put there in between.
+    /// changed since; otherwise it waits a moment and reads again. So nothing lands on what the
+    /// person, or another agent, put there in between.
     private static func place(
         on board: JSON, _ context: Context, _ plan: (BoardPlaces) throws -> [JSON]
     ) async throws -> JSON {
-        for _ in 0..<tries {
+        var waits = waits
+        while true {
             let found = try await context.call("boards.get", ["id": board])
             let ops = try plan(BoardPlaces(nodes: found["nodes"]?.array ?? []))
             guard !ops.isEmpty else { return ["board": found["board"] ?? .null] }
@@ -412,10 +415,10 @@ enum BoardTools {
             } catch let error as ToolError
                 where error.details?["reason"]?.string == "stale_rev"
             {
-                continue
+                guard !waits.isEmpty else { throw ToolError.boardBusy }
+                await context.configuration.sleep(waits.removeFirst())
             }
         }
-        throw ToolError.boardBusy
     }
 
     /// Refuses a place past the edge of what a board can hold, naming what was sent.

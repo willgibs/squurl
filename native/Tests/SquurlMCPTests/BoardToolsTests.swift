@@ -573,12 +573,19 @@ final class PaintingArtist: BoardArtist {
                 BoardID(id.string!)!, command: "boards.applyOps"
             ) { draft in draft.add(Self.swatch(Double(n) * 400, 0)) }
         }
+        let slept = Mutex<[Duration]>([])
         let refused = await Self.edit(
-            Harness(link: { _ in racing }),
+            Harness(
+                link: { _ in racing },
+                configure: { c in c.sleep = { d in slept.withLock { $0.append(d) } } }),
             ["action": "write", "id": id, "words": [["text": "Never"]]])
         #expect(refused.structured["error"]?["details"]?["reason"] == "stale_rev")
         #expect(refused.structured["error"]?["retryable"] == true)
-        #expect(sent.withLock { $0 } == BoardTools.tries)
+        // Not eight times in a row at once: that is over before others have done their part.
+        #expect(sent.withLock { $0 } == 8)
+        let waits = slept.withLock { $0 }
+        #expect(waits.count == 7 && waits == waits.sorted())
+        #expect(waits.reduce(.zero, +) > .seconds(3))
         let words = await agent.call("get_board", ["id": id]).structured["nodes"]?.array?
             .filter { $0["text"] != nil }
         #expect(words?.isEmpty == true)
