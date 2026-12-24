@@ -79,6 +79,7 @@ import {
 import {
   fitView,
   movable,
+  movableAcross,
   moveBy,
   moveByOverview,
   overflows,
@@ -650,7 +651,9 @@ export function FocusStage(props: FocusStageProps): ReactElement {
           PageDown: [0, -page],
         };
         const m = moves[e.key];
-        if (!m) return false;
+        // A tall picture opens at the width that fits: beside it there is nothing to move to, and
+        // ← and → go to the save before and the next one, as on any other.
+        if (!m || (m[0] !== 0 && !movableAcross(L.v, L.n, L.s))) return false;
         show(moveBy(L.v, m[0], m[1], L.n, L.s));
         return true;
       },

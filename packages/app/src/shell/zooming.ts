@@ -54,9 +54,12 @@ export function moveBy(v: View, dx: number, dy: number, n: Size, s: Stage): View
 
 /** The picture is larger than the stage less its margins on some axis, so it can be moved. */
 export function movable(v: View, n: Size, s: Stage): boolean {
-  const m = usable(n);
-  const a = fitArea(s);
-  return m.w * v.k > a.w + 0.5 || m.h * v.k > a.h + 0.5;
+  return movableAcross(v, n, s) || usable(n).h * v.k > fitArea(s).h + 0.5;
+}
+
+/** The picture is wider than the stage less its margins: ← and → have something to move. */
+export function movableAcross(v: View, n: Size, s: Stage): boolean {
+  return usable(n).w * v.k > fitArea(s).w + 0.5;
 }
 
 /** Part of the picture lies outside the stage: the overview shows. */
