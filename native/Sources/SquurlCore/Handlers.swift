@@ -123,6 +123,7 @@ enum Handlers {
                 case .nearestColor where filter.color == nil: "nearest_color needs filter.color"
                 case .bestMatch where !ItemFilter(filter).asksForWords:
                     "best_match needs filter.text"
+                case .byColor: "by_color is not answered yet"
                 default: nil
                 }
             if let missing {

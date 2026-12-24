@@ -18,6 +18,9 @@ export const MOCK_TEXT_KEYWORD = "Squurl text";
 /** The tEXt keyword the mock reads a picture's labels from, comma-separated. */
 export const MOCK_LABELS_KEYWORD = "Squurl labels";
 
+/** The tEXt keyword the mock reads a picture's palette from. */
+export const MOCK_PALETTE_KEYWORD = "Squurl palette";
+
 /** At most this many labels on one item, each at most LABEL_MAX code points (the contract's). */
 const LABELS_MAX = 12;
 const LABEL_MAX = 64;
@@ -45,7 +48,7 @@ interface Reading {
   labels: string[];
   /** A PNG's pixels: two files with the same pixels get the same palette, as on the Swift core. */
   pixels?: string;
-  /** A palette given with the item (MockOptions.library), in place of the rule's. */
+  /** A palette given with the item (MockOptions.library, `pngPalette`), in place of the rule's. */
   palette?: PaletteEntry[];
   /** Its distance to other items, measured by the Swift core and given with the library. */
   apart?: ReadonlyMap<ItemID, number>;
@@ -166,6 +169,20 @@ export function pngLabels(bytes: Uint8Array): string[] {
     .map((label) => Array.from(removeInvisible(label)).slice(0, LABEL_MAX).join("").trim())
     .filter((label) => label.length > 0)
     .slice(0, LABELS_MAX);
+}
+
+/**
+ * The palette of a PNG's `Squurl palette` tEXt chunk (`BA6C73 900, 101010 100`: a color and its
+ * share in thousandths), or undefined when it has none. With it a scenario gives the mock the
+ * palette the Swift core finds in the pixels. A test affordance of the mock only, like `pngText`.
+ */
+export function pngPalette(bytes: Uint8Array): PaletteEntry[] | undefined {
+  const entries = pngChunk(bytes, MOCK_PALETTE_KEYWORD).matchAll(/([0-9A-F]{6}) (\d{1,4})/g);
+  const palette = [...entries].map(([, color, share]) => ({
+    color: Number.parseInt(color as string, 16),
+    share: Number(share),
+  }));
+  return palette.length ? palette : undefined;
 }
 
 /**
@@ -301,7 +318,12 @@ export class MockAnalysis {
     const state = row.width > 0 && row.height > 0 ? "pending" : "failed";
     const pixels = bytes ? pngPixels(bytes) : "";
     const labels = bytes ? pngLabels(bytes) : [];
-    this.readings.set(row.id, { ...reading(state, text, text ? ["en"] : [], labels), pixels });
+    const palette = bytes && pngPalette(bytes);
+    this.readings.set(row.id, {
+      ...reading(state, text, text ? ["en"] : [], labels),
+      pixels,
+      ...(palette ? { palette } : {}),
+    });
     if (state === "pending" && !this.manual && this.timer === undefined) {
       this.timer = setTimeout(() => this.finish(), 0);
     }

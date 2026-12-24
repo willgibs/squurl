@@ -134,6 +134,7 @@ test("pictures of a color: library.colors is a core read agents may call; the co
     "most_viewed",
     "nearest_color",
     "best_match",
+    "by_color",
   ]);
   expect([COLOR_MATCH_MIN_SHARE, COLOR_MATCH_DISTANCE, LIBRARY_COLORS_MAX]).toEqual([50, 14.4, 12]);
   const swift = readFileSync(

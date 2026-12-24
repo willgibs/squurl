@@ -145,8 +145,8 @@ describe("the table", () => {
     expect(ORDER.fallback).toBe("newest");
     for (const order of ItemSort.options) {
       // nearest_color and best_match are never the library's order: they need a color, or words, to
-      // go by. A stored most_viewed reads as newest until views are counted, and is kept as it was
-      // (never written).
+      // go by. A stored most_viewed reads as newest until views are counted, and by_color until the
+      // window offers it; each is kept as it was (never written).
       const kept = order === "oldest" ? order : "newest";
       expect(readPreference(ORDER, JSON.stringify(order))).toBe(kept);
     }

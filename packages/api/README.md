@@ -4,8 +4,9 @@ The Core API contract. The Zod schemas in `src/` are the single source of truth;
 generated from them or tested against them. The contract's version is `API_VERSION` in `src/index.ts`.
 It was frozen at 1.0.0 and has only grown since: 1.1.0 adds boards (see "Boards"), the
 pages of a PDF (see "The pages of a PDF") and how much text a note holds (`textAmount` and
-`textAmounts`, see "Windowed queries"), lets a link carry a picture of its page (see "Links"), orders a search by how well it fits (see
-"Best match") and draws many items on one picture (see "Contact sheets").
+`textAmounts`, see "Windowed queries"), lets a link carry a picture of its page (see "Links"), orders
+a search by how well it fits (see "Best match") and any query by color (see "By color"), and draws
+many items on one picture (see "Contact sheets").
 
 ## Versions
 
@@ -638,6 +639,43 @@ the items with an entry of 50 or more in it, once each. Bins with `items` of 0 a
 equal weights go in bin order. Nothing is stored: palettes are read as they are.
 `conformance/color-pairs.json` holds pairs with their rounded distance and colors with their bin,
 which both cores' unit tests read.
+
+**By color.** `ItemSort` `by_color` (since 1.1.0) lays items out like a paint maker's card. It goes
+with every filter and changes no result; with `filter.color` the color only filters. It is never the
+order when `sort` is left out. An item's place is a whole number worked out from its `palette`
+alone, the smallest first; equal places follow `newest` (added time, then id, both descending), and
+paging skips and repeats nothing while the library stays the same. An item with no palette, or an
+empty one (a note, a file, a link without a picture, a picture not read yet or not readable), has
+the place 10010, after every picture. Every number below is whole; `round` is `floor(x + 0.5)`.
+
+1. Each entry's color is read through OKLab, as `library.colors` reads it: `light` =
+   `round(1000 L)`, `strong` = `round(1000 √(a² + b²))`, `yellow` = `round(1000 b)`, `hue` =
+   `floor` of its hue in degrees (0 to 359).
+2. Its `pull`, how much it draws the eye, is `max(0, strong - plain) × min(200, max(0, light -
+   120)) × round(10 × share^0.7)`. `plain` is the strength at which a color still passes for gray,
+   wood, skin or paper: 20 at a `hue` under 25 or from 110 on; 70 at a `hue` of 50 to 109 with
+   `light` over 620; 45 otherwise.
+3. For each entry with a `pull` above 0, add up over all entries `pull × max(0, 45 - apart)`, with
+   `apart` the degrees between the two hues the short way round. The hue of the entry with the
+   largest sum stands out (among equal sums, the first in the palette).
+4. The picture's `light` and `yellow` are the entries', weighted by share: `floor(Σ value × share /
+   Σ share)`.
+5. The picture is quiet when that largest sum is under 67,500,000, or when its `light` is 650 or
+   more and the entries with a `pull` whose hue is less than 45 degrees from the one that stands out
+   have shares of less than 100 together (a touch of color on a light page). A quiet picture is of
+   family 8 (browns to creams) when its `yellow` is 14 or more, else of family 9 (whites to blacks).
+   Any other is of the family its hue is in: 0 pink (345 to 17), 1 red (18 to 47), 2 orange (48 to
+   77), 3 yellow (78 to 111), 4 green (112 to 164), 5 teal (165 to 214), 6 blue (215 to 274), 7
+   violet (275 to 344).
+6. The place is `family × 1001`, plus `1000 - light` in the families 0, 2, 4, 6 and 9 (light to
+   dark) and `light` in the others (dark to light), so that each family of color ends as light as
+   the next begins, and creams come before whites.
+
+What stands out is seldom what covers most: an orange chair on black is orange, a black window with
+one thin orange line is black. The lightness is the whole picture's, because that is what one card
+has beside another. No color lies nearer than 0.00000002 to an edge where step 1 rounds, so the
+arithmetic of the machine does not matter. `conformance/color-order.json` holds palettes with their
+place, which both cores' unit tests read.
 
 **Clients and pairing** (`docs/protocols/socket.md`). The registry is app-wide, not per library.
 A record is `active` or `revoked`; the person may delete a revoked one (`clients.remove`, CONFLICT

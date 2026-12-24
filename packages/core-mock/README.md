@@ -54,3 +54,7 @@ pixels.
   stops at the end), always moves forward, stops at `IEND`, and the mock keeps at most the
   contract's 20,000 code points of the text (cut at a line end), with its whole length for
   `imageTextLength`.
+- **A test's own palette.** In the same way a `tEXt` chunk whose keyword is `Squurl palette` gives a
+  new PNG its palette, `BA6C73 900, 101010 100`: a color and its share in thousandths each. A
+  scenario writes there what the Swift core finds in the pixels, so both cores answer from one
+  palette.
