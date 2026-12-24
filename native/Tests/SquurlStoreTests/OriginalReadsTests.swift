@@ -664,6 +664,24 @@ import Testing
         #expect(try await found(store, "dulse") == [id])
     }
 
+    /// What ingest gave up on since is tried again at a start, and a PDF is not counted and read anew
+    /// each time because its words cannot be read.
+    @Test(arguments: ["ingest.probe", "ingest.small", "ingest.large", "ingest.pages"])
+    func whatFailedSinceIsTriedAgainButForTheWordsOfAPDF(_ step: String) async throws {
+        let dir = try TempDir()
+        let store = try makeStore(dir)
+        let (id, file) = try await saved(store, first)
+        let (untouched, _) = try await saved(store, Data("another".utf8), "b.png")
+        try edited.write(to: file)
+        #expect(try await store.checkOriginal(id, .whileOpen) == .replaced)
+        for item in [id, untouched] {
+            try await store.enqueue([JobSpec(kind: step, itemID: item)])
+            let job = try #require(try await store.claimJobs(prefix: "ingest.", limit: 1).first)
+            try await store.failJob(job.id, error: "no")
+        }
+        #expect(try await store.failedSinceReplaced() == (step == "ingest.pages" ? [] : [id]))
+    }
+
     /// The same content under a new date, written by the library itself: nothing to compare.
     @Test func anOriginalThatWasPutBackIsNotedAsItIsNow() async throws {
         let dir = try TempDir()

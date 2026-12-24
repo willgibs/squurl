@@ -405,7 +405,7 @@ extension LibraryStore {
 
     /// The items whose original other content took the place of and that ingest then gave up on. They
     /// were sound before, and the reason may have passed: a full disk, a busy Mac, a file that was
-    /// away or gave no permission.
+    /// away or gave no permission. Not those of whose PDF only the words are missing.
     public func failedSinceReplaced() async throws -> [ItemID] {
         try await pool.read { db in
             try String.fetchAll(
@@ -414,6 +414,7 @@ extension LibraryStore {
                     SELECT DISTINCT j.item_id FROM jobs j
                     JOIN original_reads r ON r.item_id = j.item_id AND r.turn > 0
                     WHERE j.state = 'failed' AND j.kind LIKE 'ingest.%'
+                      AND j.kind <> 'ingest.pages'
                     """)
         }.map(ItemID.init(unchecked:))
     }
