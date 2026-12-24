@@ -939,6 +939,47 @@ final class LoopbackServer: Sendable {
         #expect(fetchFolder(h).isEmpty)
     }
 
+    /// Asking whether a download may begin and beginning it are one step: its session closed at the
+    /// last moment before, or the core stopped, it is never begun, not begun and cancelled.
+    @Test func noDownloadBeginsBeforeItHasAsked() async throws {
+        let quiet = ScriptedTransport { _, _ in throw FetchFailure.unreachable }
+        let h = try Harness(fetcher: MediaFetcher(transport: quiet))
+        let steps = Mutex<[String]>([])
+        let atAsking = Mutex<(@Sendable () -> Void)?>(nil)
+        let core = h.core
+        core.atDownload.withLock {
+            $0 = { [unowned core] step in
+                steps.withLock { $0.append("\(step)\(core.downloadsHeld ? ", held" : "")") }
+                if step == .asks { atAsking.withLock { $0 }?() }
+            }
+        }
+        let inputs = try APICoders.decoder().decode(
+            [API.AddInput].self,
+            from: Data(#"[{"kind":"url","url":"https://cdn.example/a","expect":"media"}]"#.utf8))
+        func ask(_ session: UUID) async -> Bool {
+            steps.withLock { $0 = [] }
+            let answers = await core.download(inputs, guarded: true, session: session)
+            guard case .failure? = answers[0] else { return false }
+            return answers.count == 1
+        }
+
+        let open = UUID()
+        #expect(await ask(open))
+        #expect(steps.withLock { $0 } == ["asks", "begun, held"])
+        #expect(quiet.urls.count == 1)
+
+        // Closed after the request has come, just before it asks.
+        atAsking.withLock { $0 = { [unowned core] in core.closeDownloads(session: open) } }
+        #expect(await ask(open))
+        #expect(steps.withLock { $0 } == ["asks"])
+        atAsking.withLock { $0 = nil }
+
+        await core.stop()
+        #expect(await ask(UUID()))
+        #expect(steps.withLock { $0 } == ["asks"])
+        #expect(quiet.urls.count == 1 && core.downloadsRunning == 0)
+    }
+
     @Test func aWriteFailureIsAnInternalOutcome() async throws {
         let full = ScriptedTransport { _, _ in throw FetchFailure.storage }
         let h = try Harness(fetcher: MediaFetcher(transport: full))

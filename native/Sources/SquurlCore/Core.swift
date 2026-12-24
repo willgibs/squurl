@@ -73,6 +73,15 @@ public final class Core: Sendable {
         var closed: Set<UUID> = []
         var stopped = false
     }
+    /// The places in `download` a test looks at.
+    enum DownloadStep: Sendable {
+        /// It is about to ask whether its session is open and the core runs.
+        case asks
+        /// Its task has just been made.
+        case begun
+    }
+    /// Test seam: run at each of them.
+    let atDownload = Mutex<(@Sendable (DownloadStep) -> Void)?>(nil)
 
     public init(
         store: LibraryStore, ingest configuration: IngestConfiguration = IngestConfiguration(),
@@ -311,7 +320,7 @@ public final class Core: Sendable {
         guard !wanted.isEmpty else { return [:] }
         let directory = fetchDirectory
         let fetcher = fetcher
-        let task = Task {
+        let work: @Sendable () async -> [Int: Result<FetchedMedia, FetchFailure>] = {
             await withTaskGroup(of: (Int, Result<FetchedMedia, FetchFailure>).self) { group in
                 for (index, url) in wanted {
                     group.addTask {
@@ -326,12 +335,23 @@ public final class Core: Sendable {
             }
         }
         let id = UUID()
-        let accepted = downloads.withLock { d -> Bool in
-            guard !d.stopped, !d.closed.contains(session) else { return false }
+        let atStep = atDownload.withLock { $0 }
+        atStep?(.asks)
+        // Asked, begun and entered under the one lock that closing takes: a task that was begun
+        // first and cancelled then may have gone to the address by that time, and one that is
+        // entered later would be missed by a closing in between.
+        let started = downloads.withLock {
+            d -> Task<[Int: Result<FetchedMedia, FetchFailure>], Never>? in
+            guard !d.stopped, !d.closed.contains(session) else { return nil }
+            let task = Task(operation: work)
+            atStep?(.begun)
             d.running[session, default: [:]][id] = task
-            return true
+            return task
         }
-        if !accepted { task.cancel() }
+        guard let task = started else {
+            // What a download that is cancelled answers.
+            return Dictionary(uniqueKeysWithValues: wanted.map { ($0.0, .failure(.timedOut)) })
+        }
         let results = await withTaskCancellationHandler {
             await task.value
         } onCancel: {
@@ -353,6 +373,9 @@ public final class Core: Sendable {
         for task in tasks { task.cancel() }
         fetcher.forget(session: session)
     }
+
+    /// Whether somebody is asking or changing what runs just now, for tests.
+    var downloadsHeld: Bool { downloads.withLockIfAvailable { _ in true } == nil }
 
     /// Downloads in flight, for tests.
     var downloadsRunning: Int {
