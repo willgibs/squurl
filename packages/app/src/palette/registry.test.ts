@@ -158,6 +158,7 @@ describe("windowCommands", () => {
       ["best_match"],
       ["newest"],
       ["oldest"],
+      ["by_color"],
     ]);
     // All kinds clears them; a kind turns on or off, as the View menu's rows do.
     expect(vi.mocked(a.setKinds).mock.calls.slice(0, 3)).toEqual([[[]], [["gif", "image"]], [[]]]);
@@ -193,6 +194,15 @@ describe("windowCommands", () => {
     expect(can(actions({ inLibrary: () => false }), "collection.new")).toBe(true);
   });
 
+  it("offers By Color in every view of the library, but not among pictures like one", () => {
+    expect(can(actions(), "order.by_color")).toBe(true);
+    expect(can(actions({ searchOrders: () => ["best_match"] }), "order.by_color")).toBe(true);
+    expect(can(actions({ inLibrary: () => false }), "order.by_color")).toBe(false);
+    const alike = actions({ alike: () => true });
+    expect(can(alike, "order.by_color")).toBe(false);
+    expect(can(alike, "order.oldest")).toBe(true);
+  });
+
   it("offers Best Match while the search brings it", () => {
     expect(can(actions(), "order.best_match")).toBe(false);
     expect(can(actions({ searchOrders: () => ["nearest_color"] }), "order.best_match")).toBe(false);
@@ -211,6 +221,7 @@ describe("windowCommands", () => {
       "Order: Best Match",
       "Order: Newest First",
       "Order: Oldest First",
+      "Order: By Color",
     ]);
     byId(a, "order.nearest_color").run();
     expect(a.setOrder).toHaveBeenCalledWith("nearest_color");

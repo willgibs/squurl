@@ -69,14 +69,18 @@ export function useLibraryRows(o: {
   useEffect(() => {
     if (!items) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    // The grid does not have the rows in their newest order yet.
+    let moved = false;
     const apply = () => {
       timer = undefined;
       const ctl = grid.current?.controller;
       if (!ctl) return;
       // Still laying out the first load: try again shortly with the latest rows.
-      if (!ctl.replaceRows(items.rows(), items.total)) timer = setTimeout(apply, 100);
+      if (ctl.replaceRows(items.rows(), items.total, moved)) moved = false;
+      else timer = setTimeout(apply, 100);
     };
-    const off = items.subscribe((_rows, _total, only) => {
+    const off = items.subscribe((_rows, _total, only, reordered) => {
+      if (reordered) moved = true;
       // A few rows in their places, unless the grid still waits for every row.
       if (only && timer === undefined && grid.current?.controller.changeRows(only)) return;
       clearTimeout(timer);

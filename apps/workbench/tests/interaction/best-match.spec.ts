@@ -51,14 +51,14 @@ test("words start in Best Match; Newest First is one click away and the window's
   await open(page);
   const before = await stored(page);
   await openView(page);
-  await expect(orders(page)).toHaveText(["Newest First", "Oldest First"]);
+  await expect(orders(page)).toHaveText(["Newest First", "Oldest First", "By Color"]);
   await page.keyboard.press("Escape");
   await expect(view(page)).toHaveAttribute("aria-expanded", "false");
 
   await input(page).fill("carq");
   await expect.poll(() => shown(page)).toEqual(["Carq", "Carqds", "Carqved"]);
   await openView(page);
-  await expect(orders(page)).toHaveText(["Best Match", "Newest First", "Oldest First"]);
+  await expect(orders(page)).toHaveText(["Best Match", "Newest First", "Oldest First", "By Color"]);
   await expect(order(page, "Best Match")).toHaveAttribute("aria-checked", "true");
   await order(page, "Newest First").click();
   await expect.poll(() => shown(page)).toEqual(["Carqds", "Carqved", "Carq"]);
@@ -103,6 +103,7 @@ test("with a Color chip too, Closest Color rules and Best Match stands after it"
     "Best Match",
     "Newest First",
     "Oldest First",
+    "By Color",
   ]);
   await expect(order(page, "Closest Color")).toHaveAttribute("aria-checked", "true");
   await order(page, "Best Match").click();
@@ -115,6 +116,11 @@ test("with a Color chip too, Closest Color rules and Best Match stands after it"
   await input(page).fill("");
   await expect.poll(async () => (await shown(page)).length).toBeGreaterThan(0);
   await openView(page);
-  await expect(orders(page)).toHaveText(["Closest Color", "Newest First", "Oldest First"]);
+  await expect(orders(page)).toHaveText([
+    "Closest Color",
+    "Newest First",
+    "Oldest First",
+    "By Color",
+  ]);
   await expect(order(page, "Closest Color")).toHaveAttribute("aria-checked", "true");
 });

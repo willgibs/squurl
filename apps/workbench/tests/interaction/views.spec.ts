@@ -183,15 +183,12 @@ test("the View menu by keyboard: arrows move, Return ticks a kind and keeps it o
   await viewButton(page).focus();
   await page.keyboard.press("Enter");
   await expect(order(page, "Newest First")).toBeFocused();
-  for (let i = 0; i < 5; i++) await page.keyboard.press("ArrowDown");
+  for (let i = 0; i < 6; i++) await page.keyboard.press("ArrowDown");
   await expect(kind(page, "Videos")).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(kind(page, "Videos")).toHaveAttribute("aria-checked", "true");
   await expect(menu(page)).toBeVisible();
-  await page.keyboard.press("ArrowUp");
-  await page.keyboard.press("ArrowUp");
-  await page.keyboard.press("ArrowUp");
-  await page.keyboard.press("ArrowUp");
+  for (let i = 0; i < 5; i++) await page.keyboard.press("ArrowUp");
   await expect(order(page, "Oldest First")).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(menu(page)).toBeHidden();
@@ -545,7 +542,7 @@ test("the Order holds Newest first and Oldest first; a stored Most viewed reads 
   await viewButton(page).click();
   await expect(
     menu(page).getByRole("group", { name: "Order" }).getByRole("menuitemradio"),
-  ).toHaveText(["Newest First", "Oldest First"]);
+  ).toHaveText(["Newest First", "Oldest First", "By Color"]);
   await expect(order(page, "Newest First")).toHaveAttribute("aria-checked", "true");
   await page.keyboard.press("Escape");
   await card(page, 0).hover();

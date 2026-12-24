@@ -92,6 +92,11 @@ const RECORD_RETRY_MS = 1000;
 /** A failed layout page is retried this many times: after 1, 2, 4, 8 and 16 s at the default wait. */
 const PAGE_RETRIES = 5;
 
+/** In another order: how far off a card that comes on screen starts, px. */
+const SETTLE_FROM = 40;
+/** And how long one that goes off screen fades where it stands, ms. */
+const LEAVE_MS = 140;
+
 /** Large is one column at the narrowest window (looks pass, fault 6). */
 export const MIN_COLUMNS = 1;
 export const MAX_GRID_COLUMNS = 8;
@@ -125,6 +130,11 @@ interface Flight {
 interface PendingRelayout {
   /** Screen-relative rectangles (y relative to the viewport's top in layout coords). */
   from: Map<number, Rect>;
+  /**
+   * The rows went into another order: whether a card stood further on in the old one than where it
+   * is now. Only cards on screen before and after fly; from many screens away it would be a rush.
+   */
+  cameFromBelow?: (idx: number) => boolean;
   /** Cards that come in (`enter`), in place of a relayout's own spring. */
   entrance?: Entrance;
 }
@@ -558,8 +568,13 @@ export class GridController<Id, R> {
    * saves show; otherwise the focused card on screen, or the first card in view, keeps its place.
    * Selection and focus follow their ids, and mounted cards that survive glide to their new
    * place with the relayout spring. A no-op while pages are loading.
+   *
+   * `reordered`: the same items in another order. The focused card on screen keeps its place and
+   * the rest is arranged round it; without one the grid shows the top of the new order. Cards on
+   * screen before and after glide to their places, those that go fade where they stand, and those
+   * that come settle in from a little way off, on the side they come from.
    */
-  replaceRows(rows: readonly LayoutRow<Id>[], total = rows.length): boolean {
+  replaceRows(rows: readonly LayoutRow<Id>[], total = rows.length, reordered = false): boolean {
     if (!this.source || this.loading) return false;
     if (total === this.total && this.sameShapes(rows)) {
       // Only colors changed (a picture was read): nothing moves, nor stops what is moving.
@@ -593,7 +608,10 @@ export class GridController<Id, R> {
     const onFocus =
       focusId !== null && next.has(focusId) && this.inView(old, oldViewTop, this.focusIdx);
     let anchor: Anchor<Id> | null = null;
-    if (this.scrollTop > 0) {
+    if (reordered) {
+      this.held = null;
+      if (onFocus) anchor = this.anchorAt(old, oldViewTop, this.focusIdx);
+    } else if (this.scrollTop > 0) {
       // How far most of the cards here went in the order: one that a change sent elsewhere in it
       // does not take the view along.
       const moved = (i: number) => (next.get(idAt(i)) ?? Number.NaN) - i;
@@ -617,6 +635,8 @@ export class GridController<Id, R> {
     }
 
     // 3. New rows and layout.
+    const was = new Map<Id, number>();
+    if (reordered && animate) for (const [i, row] of this.rows.rows.entries()) was.set(row[0], i);
     this.rows.clear();
     this.rows.append(rows);
     this.total = Math.max(total, rows.length);
@@ -628,6 +648,7 @@ export class GridController<Id, R> {
       this.plain,
     );
     this.mapping = scrollMapping(this.docHeight(), this.viewportH, this.opts.maxScrollHeight);
+    if (reordered && !anchor) this.scrollTop = 0;
     this.holdPlace(anchor);
     // The focus says for itself which card the next change holds.
     if (onFocus) this.held = null;
@@ -662,8 +683,9 @@ export class GridController<Id, R> {
       if (i >= 0) from.set(i, r);
     }
     clearTimeout(this.transientTimer);
-    this.transientPins = new Set();
-    this.pendingRelayout = animate ? { from } : null;
+    this.transientPins = new Set(reordered ? from.keys() : []);
+    const cameFromBelow = (idx: number) => (was.get(idAt(idx)) ?? 0) > idx;
+    this.pendingRelayout = animate ? { from, ...(reordered ? { cameFromBelow } : {}) } : null;
     this.callbacks.onProgress?.(this.rows.count, this.total);
     const source = this.source;
     this.updateWindow(true);
@@ -1196,6 +1218,7 @@ export class GridController<Id, R> {
     const L = this.layout;
     this.fades = [];
     let longest = 0;
+    const onScreen = (r: Rect) => r.y + r.h > 0 && r.y < this.viewportH;
     for (const idx of this.visible) {
       const el = this.els.get(idx);
       if (!el) continue;
@@ -1206,7 +1229,29 @@ export class GridController<Id, R> {
         w: L.rects[r + 2] as number,
         h: L.rects[r + 3] as number,
       };
-      const f = p.from.get(idx);
+      let f = p.from.get(idx);
+      if (p.cameFromBelow) {
+        const was = f !== undefined && onScreen(f);
+        const is = onScreen({ ...to, y: to.y - this.viewTop });
+        if (f && was && !is) {
+          const at = `translate(${this.domX(f.x)}px, ${this.domY(f.y + this.viewTop)}px) scale(${f.w / to.w}, ${f.h / to.h})`;
+          el.animate(
+            [
+              { transform: at, opacity: 1 },
+              { transform: at, opacity: 0 },
+            ],
+            // Once it ends the card is at its own place, off screen.
+            { duration: LEAVE_MS, easing: "ease-out" },
+          );
+          longest = Math.max(longest, LEAVE_MS);
+        }
+        if (!is) continue;
+        if (!was) {
+          const off = p.cameFromBelow(idx) ? SETTLE_FROM : -SETTLE_FROM;
+          f = { ...to, y: to.y - this.viewTop + off };
+          el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: "ease-out" });
+        }
+      }
       if (!f || fade) {
         const duration = this.opts.reducedMotion ? 120 : 200; // --sq-dur-reduced
         const shown = el.animate([{ opacity: 0 }, { opacity: 1 }], {
@@ -1235,7 +1280,7 @@ export class GridController<Id, R> {
         },
         () => {},
       );
-      longest = delay + ease.duration;
+      longest = Math.max(longest, delay + ease.duration);
     }
     const pins = this.transientPins;
     this.transientTimer = window.setTimeout(() => {

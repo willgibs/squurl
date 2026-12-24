@@ -366,6 +366,17 @@ features:
       - native/Tests/SquurlMCPTests/SearchConditionsTests.swift
       - packages/app/src/shell/views.test.ts
       - apps/workbench/tests/interaction/best-match.spec.ts
+  - id: library.by-color
+    area: library
+    does: "By Color in the View menu, the menu bar and the palette lays the library, a collection or a search out by the color that stands out in each picture: pinks and reds to violets, then browns to creams, then whites to blacks."
+    tests:
+      - packages/api/conformance/scenarios/116-by-color.yaml
+      - packages/core-mock/src/color-order.test.ts
+      - native/Tests/SquurlCoreTests/ColorOrderTests.swift
+      - native/Tests/SquurlStoreTests/ByColorTests.swift
+      - packages/data/src/byColor.test.ts
+      - packages/app/src/shell/views.test.ts
+      - apps/workbench/tests/interaction/by-color.spec.ts
   - id: search.color
     area: search
     does: "Pick a color and find the pictures that hold it, the closest first."

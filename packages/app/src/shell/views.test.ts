@@ -24,16 +24,17 @@ const TYPOGRAPHY = collectionView("col_typography" as CollectionID);
 const SERIF = tagView("tag_serif" as TagID);
 
 describe("the View menu's choices", () => {
-  it("are two of the contract's orders, and its kinds, each once", () => {
+  it("are three of the contract's orders, and its kinds, each once", () => {
     // nearest_color and best_match order only a search that brings them, never the whole window;
     // most_viewed waits until views are counted (no command of 1.0.0 records one).
-    expect([...ORDERS]).toEqual(["newest", "oldest"]);
+    expect([...ORDERS]).toEqual(["newest", "oldest", "by_color"]);
     expect(ORDERS.every((o) => ItemSort.options.includes(o))).toBe(true);
     expect(ORDER_LABELS).toEqual({
       nearest_color: "Closest Color",
       best_match: "Best Match",
       newest: "Newest First",
       oldest: "Oldest First",
+      by_color: "By Color",
     });
     expect(KINDS.map((k) => k.id)).toEqual(ItemKind.options);
   });
