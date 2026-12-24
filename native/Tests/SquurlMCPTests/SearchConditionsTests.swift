@@ -72,6 +72,58 @@ import Testing
         #expect(query.params["sort"]?.string == sort)
     }
 
+    /// Items that only come closest are never told as found: the count is 0 and the sentence says it.
+    @Test(
+        arguments: [
+            (
+                ["words": 2, "most": 1, "missing": ["login"], "colors": []], 0,
+                "No item has all of these words. Nothing mentions “login”. These are not matches, only the 3 items that come closest, the closest first; returning 1. Pass the cursor for more."
+            ),
+            (
+                ["words": 2, "most": 1, "missing": [], "colors": ["red"]], 0,
+                "No item has all of these words. These are not matches, only the 3 items that come closest, the closest first; returning 1. Pass the cursor for more."
+            ),
+            (
+                ["words": 2, "most": 2, "missing": [], "colors": ["red"]], 3,
+                "Found 3 items, reading “red” as color; returning 1. Pass the cursor for more."
+            ),
+            (
+                ["words": 1, "most": 1, "missing": [], "colors": []], 3,
+                "Found 3 items, though none has exactly these words; returning 1. Pass the cursor for more."
+            ),
+            (.null, 3, "Found 3 items; returning 1. Pass the cursor for more."),
+        ] as [(JSON, Int, String)])
+    func whatComesClosestIsToldApart(_ closest: JSON, _ total: Int, _ says: String) async throws {
+        let id: JSON = "itm_01JD3V00000000000000000001"
+        let link = FakeLink { command, _ in
+            command == "items.query"
+                ? [
+                    "total": 3, "rows": [[id, 10, 10, .null]], "cursor": "next",
+                    "closest": closest,
+                ]
+                : ["items": [["id": id, "kind": "image", "title": "Lamp"]], "missing": []]
+        }
+        let h = Harness(link: { _ in link })
+        let result = await h.call("search_items", ["text": "red lamp"])
+        #expect(!result.isError && result.schemaIssues.isEmpty, "\(result.schemaIssues)")
+        #expect(result.summary == says)
+        #expect(result.structured["total"] == .int(total))
+        #expect(result.structured["closest"] ?? .null == closest)
+        let query = try #require(link.sent.withLock { $0 }.first { $0.command == "items.query" })
+        #expect(query.params["closest"] == true)
+    }
+
+    @Test func onlyWordsAreAskedForWhatComesClosest() async throws {
+        for args: JSON in [[:], ["text": " "], ["color": 255]] {
+            let link = Self.link()
+            let h = Harness(link: { _ in link })
+            _ = await h.call("search_items", args)
+            let query = try #require(
+                link.sent.withLock { $0 }.first { $0.command == "items.query" })
+            #expect(query.params["closest"] == nil)
+        }
+    }
+
     @Test func aNameThatNamesNoTagFindsNothing() async {
         let link = Self.link()
         let h = Harness(link: { _ in link })

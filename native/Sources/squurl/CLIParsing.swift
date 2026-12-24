@@ -129,6 +129,13 @@ struct Search: AsyncParsableCommand {
     @Option(name: .long, help: "At most this many items (1 to 5000). Default 50.")
     var limit = 50
 
+    @Flag(
+        name: .long,
+        help:
+            "When no item has every word, read color words as colors, or list the items that come closest. A line on stderr says so."
+    )
+    var closest = false
+
     @OptionGroup var global: GlobalOptions
 
     /// Every `ItemScope` in the contract, in its order: "library, unsorted, … or all".
@@ -163,7 +170,7 @@ struct Search: AsyncParsableCommand {
     func run() async throws {
         let request = CLI.SearchRequest(
             text: text, collections: collection, tags: tag, kinds: kind, scope: scope,
-            color: color.flatMap(Search.rgb), limit: limit)
+            color: color.flatMap(Search.rgb), limit: limit, closest: closest)
         throw ExitCode(await global.cli().search(request))
     }
 }

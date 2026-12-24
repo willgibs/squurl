@@ -233,6 +233,7 @@ extension CLI {
         var scope: String?
         var color: Int?
         var limit = 50
+        var closest = false
     }
 
     /// `items.query`, then `items.get` for the records: one tab-separated line per item.
@@ -244,20 +245,46 @@ extension CLI {
                 scope: request.scope)
             if let text = request.text, !text.isEmpty { filter["text"] = text }
             if let color = request.color { filter["color"] = color }
-            let page = try await call("items.query", ["filter": filter, "limit": request.limit])
+            var params: [String: Any] = ["filter": filter, "limit": request.limit]
+            if request.closest { params["closest"] = true }
+            let page = try await call("items.query", params)
             let ids = (page["rows"] as? [[Any]] ?? []).compactMap { $0.first as? String }
             let records = try await records(ids)
             let items = ids.compactMap { records[$0] }
+            let closest = page["closest"] as? [String: Any]
             if output.json {
-                printJSON([
+                var result: [String: Any] = [
                     "total": page["total"] ?? items.count, "items": items,
                     "cursor": page["cursor"] ?? NSNull(),
-                ])
+                ]
+                result["closest"] = closest
+                printJSON(result)
                 return 0
             }
+            if let closest, !output.quiet { output.err(Self.closestLine(closest)) }
             for item in items { say(Self.fields(item).joined(separator: "\t")) }
             return 0
         }
+    }
+
+    /// What the items are when no item has every word: on stderr, apart from their lines.
+    static func closestLine(_ closest: [String: Any]) -> String {
+        func number(_ key: String) -> Int? { (closest[key] as? NSNumber)?.intValue }
+        func words(_ key: String) -> [String] {
+            (closest[key] as? [String] ?? []).map { "“\(Terminal.clean($0))”" }
+        }
+        guard number("most") == number("words") else {
+            let missing = words("missing")
+            let says =
+                missing.isEmpty
+                ? "No item has all the words."
+                : "Nothing mentions \(missing.joined(separator: " or "))."
+            return "\(says) These come closest."
+        }
+        let colors = words("colors")
+        return colors.isEmpty
+            ? "No item has exactly these words."
+            : "Read as \(colors.count == 1 ? "a color" : "colors"): \(colors.joined(separator: ", "))."
     }
 
     // MARK: colors

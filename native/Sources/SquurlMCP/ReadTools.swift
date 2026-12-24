@@ -176,7 +176,7 @@ enum ReadTools {
     static let searchItems = Tool(
         name: "search_items", title: "Search items",
         description:
-            "Find saved items by words, tag names, collections, kind, date or place (scope: library, unsorted, hidden, trash, all). All given conditions must hold: every tag named and every collection given. Returns one page of short summaries, sorted by nearest_color with a color, else best_match with text, else newest; for the next page pass the returned cursor (and the same limit; other filters are ignored then), until the cursor is null. Use get_items for full records, view_sheet to look at them. \(dataNotice)",
+            "Find saved items by words, tag names, collections, kind, date or place. All given conditions must hold. When no item has every word of text, closest says whether color words were read as colors or the items only come closest and are not matches. Returns a page of short summaries, sorted by nearest_color with a color, else best_match with text, else newest; for the next page pass the cursor and the same limit, until the cursor is null. get_items has full records, view_sheet shows them. \(dataNotice)",
         inputSchema: Schema.object(
             conditions.merging([
                 "sort": Schema.described(Schema.contract("ItemSort"), sortDescription),
@@ -186,7 +186,13 @@ enum ReadTools {
                     "The cursor from the previous page; the other filters are then ignored."),
             ]) { _, new in new }),
         outputSchema: Schema.object(
-            ["total": Schema.count, "items": Schema.objects, "cursor": Schema.nullableID],
+            [
+                "total": Schema.described(
+                    Schema.count,
+                    "How many items match, on all pages. 0 when the items only come closest."),
+                "items": Schema.objects, "cursor": Schema.nullableID,
+                "closest": Schema.described(Schema.anyObject, closestDescription),
+            ],
             required: ["total", "items", "cursor"]),
         annotations: .read, scope: .read
     ) { context, args in
@@ -201,6 +207,7 @@ enum ReadTools {
             }
             params["filter"] = .object(filter)
             if let sort = order(args) { params["sort"] = sort }
+            if asksForWords(args.string("text")) { params["closest"] = true }
         }
         let page = try await context.call("items.query", .object(params))
         let ids = (page["rows"]?.array ?? []).compactMap { $0.array?.first }
@@ -208,12 +215,45 @@ enum ReadTools {
         let total = page["total"]?.int ?? 0
         let cursor = page["cursor"] ?? .null
         let more = cursor.isNull ? "" : " Pass the cursor for more."
+        var structured: [String: JSON] = [
+            "total": .int(total), "items": .array(items.map(ItemRecords.summary)),
+            "cursor": cursor,
+        ]
+        guard let closest = page["closest"], !closest.isNull else {
+            return ToolOutput(
+                summary: "Found \(counted(total, "item")); returning \(items.count).\(more)",
+                structured: .object(structured))
+        }
+        structured["closest"] = closest
+        guard closest["most"] == closest["words"] else {
+            structured["total"] = 0
+            return ToolOutput(
+                summary:
+                    "No item has all of these words.\(missing(closest)) These are not matches, only the \(counted(total, "item")) that come closest, the closest first; returning \(items.count).\(more)",
+                structured: .object(structured))
+        }
+        let colors = quoted(closest["colors"])
+        let taken =
+            colors.isEmpty
+            ? "though none has exactly these words"
+            : "reading \(colors.joined(separator: ", ")) as color"
         return ToolOutput(
-            summary: "Found \(counted(total, "item")); returning \(items.count).\(more)",
-            structured: [
-                "total": .int(total), "items": .array(items.map(ItemRecords.summary)),
-                "cursor": cursor,
-            ])
+            summary:
+                "Found \(counted(total, "item")), \(taken); returning \(items.count).\(more)",
+            structured: .object(structured))
+    }
+
+    private static let closestDescription =
+        "Only when no item has every word of text as it is. words: how many words were looked for (a word like the or with is not); most: how many of them the first item has; missing: the words no item has; colors: the words read as colors. When most is words, the items have them all; otherwise they only come closest."
+
+    private static func quoted(_ words: JSON?) -> [String] {
+        (words?.array ?? []).compactMap(\.string).map { "“\($0)”" }
+    }
+
+    /// Which words nothing has, as a sentence.
+    private static func missing(_ closest: JSON) -> String {
+        let words = quoted(closest["missing"])
+        return words.isEmpty ? "" : " Nothing mentions \(words.joined(separator: " or "))."
     }
 
     static let getItems = Tool(
