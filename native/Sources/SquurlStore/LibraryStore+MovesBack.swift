@@ -107,6 +107,9 @@ struct MovedThings {
             for one in hung {
                 try check(db, one["place"], one["id"], rev: one["rev"], on: "items", id)
             }
+            if try Self.isEdited(db, id, since: row.row["sha256"] ?? .null) {
+                throw StoreError.undoChanged(table: "items", id: id, column: "original_path")
+            }
             if let (collection, rev) = covers[id] {
                 try check(db, "cover", collection, rev: rev, on: "collections", collection)
             }
@@ -157,6 +160,19 @@ struct MovedThings {
         if !force {
             throw StoreError.undoDependsOnLater("\(place) \(id) was added later by another client")
         }
+    }
+
+    /// Whether an item's original holds something else than it was brought in with: it was edited
+    /// outside Squurl, and the library has the only copy.
+    private static func isEdited(
+        _ db: Database, _ id: String, since digest: SQLValue
+    ) throws -> Bool {
+        try Bool.fetchOne(
+            db.cachedStatement(
+                sql: """
+                    SELECT EXISTS (SELECT 1 FROM original_reads
+                                   WHERE item_id = ? AND turn > 0 AND sha256 IS NOT ?)
+                    """), arguments: [id, digest.databaseValue]) ?? false
     }
 
     static func isThere(_ db: Database, _ table: String, _ id: String) throws -> Bool {
