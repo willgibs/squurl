@@ -57,3 +57,4 @@
 - `usePaletteCommands` re-registers only on id or label change: any new closure field of `PaletteCommand` (as `checked`) must be read through `latest`, as `available` and `run` are, or it goes stale.
 - A page key the menu bar also has (⌘Z, ⌘A, ⌘⌫) reaches the menu item unless the page calls `preventDefault()`; inside a menu or popover the page takes them and does nothing (useShellKeys.ts).
 - NSMenuItem symbols can be compared in a test by `tiffRepresentation` against `NSImage(systemSymbolName:)`; NSImage keeps no public symbol name.
+- `Intl.Segmenter` says `isWordLike: false` of a number in the Mac's WebKit, and `true` in Node, Chromium and Playwright's WebKit: no test in a browser shows the difference. `/System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc` runs a script in the engine the app has.
