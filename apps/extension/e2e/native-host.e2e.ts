@@ -147,6 +147,9 @@ test("the development key pins the id; only activeTab, contextMenus, nativeMessa
     "storage",
   ]);
   expect(manifest.action?.default_popup).toBe("popup.html");
+  // One more may be asked for, inside a press on Capture Whole Page, and is not there before.
+  expect(manifest.optional_permissions).toEqual(["scripting"]);
+  expect(await worker.evaluate(() => typeof chrome.scripting)).toBe("undefined");
   expect(manifest.host_permissions ?? []).toEqual([]);
   expect(manifest.content_scripts ?? []).toEqual([]);
   expect(manifest.externally_connectable).toBeUndefined();

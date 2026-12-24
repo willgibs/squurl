@@ -20,3 +20,6 @@
 - `just extension-real` is the only gate that runs the extension against the real native host.
 - The app's version is two or three numbers, held by three rules that change together: `APP_VERSION_PATTERN`, the site's `Version`, `AppVersion.swift`.
 - Someone who deletes a browser without turning the extension off in it keeps the `extension` client: `credentials/extension.token` stays in the support folder, and only the native host reads it. Settings still lists that browser as on, and turning it off there takes the client and the token away. The launch does not guess, since a data folder on a disk that is not there looks the same.
+- `captureVisibleTab` takes the window at its real density, whatever Playwright emulates: use `viewport: null` with `--force-device-scale-factor` and `--window-size`, and take the density from the picture's width.
+- `chrome.permissions.request` for `scripting` shows no question and needs a real press, so a test presses the panel through the DevTools protocol (`Panel` in `e2e/whole-page.e2e.ts`). Once given back, `chrome.scripting` stays as a name in a worker that had it, and its calls throw at once instead of rejecting.
+- At a fractional zoom `clientWidth`, `clientHeight` and `scrollHeight` are rounded: scroll to the end by asking for more than there is, and never test for `top + height === scrollHeight`.

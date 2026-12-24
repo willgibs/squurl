@@ -23,6 +23,9 @@ export const BETWEEN_PICTURES_MS = 520;
 const MOVING_MS = 10_000;
 /** Below this, a PNG of it all weighs little enough to keep every edge as it is. */
 const PNG_BYTES = 10_000_000;
+/** Else a JPEG, first at the only quality at which the browser keeps the color of every pixel: at
+ * any other, small type in a color goes dark and has a halo. */
+const JPEG_QUALITIES = [1, JPEG_QUALITY / 100];
 
 export type WholeFailure =
   | "capture_refused" // the browser gave no picture, or let nothing run there (the Web Store)
@@ -229,8 +232,12 @@ async function draw(read: Read, sharp: number, rows: number): Promise<OffscreenC
     // Whole pixels of the strip: its box, and its place under the ones before.
     const left = Math.round(box.left * density);
     const top = Math.round(box.top * density);
-    const wide = Math.min(Math.floor(box.width * density + 0.01), bitmap.width - left);
-    const fills = Math.abs(box.height - box.windowHeight) < 0.01;
+    // The page rounds its own width and height, the picture has them to the pixel.
+    const across = box.left === 0 && box.width === box.windowWidth;
+    const wide = across
+      ? bitmap.width
+      : Math.min(Math.floor(box.width * density + 0.01), bitmap.width - left);
+    const fills = box.top === 0 && box.height === box.windowHeight;
     const tall = fills
       ? bitmap.height
       : Math.min(Math.floor(box.height * density), bitmap.height - top);
@@ -270,7 +277,7 @@ export async function join(read: Read): Promise<{ picture: Picture; extent: Exte
   for (let turn = 0; turn < 12; turn += 1) {
     const rows = Math.min(MAX_SIDE, Math.max(1, Math.round(end * sharp)));
     const canvas = await draw({ ...read, end }, sharp, rows);
-    const types: [Picture["mime"], number?][] = [["image/jpeg", JPEG_QUALITY / 100]];
+    const types: [Picture["mime"], number?][] = JPEG_QUALITIES.map((q) => ["image/jpeg", q]);
     if (weight * (sharp / box.density) ** 2 <= PNG_BYTES) types.unshift(["image/png"]);
     for (const [type, quality] of types) {
       const blob = await canvas.convertToBlob({ type, ...(quality !== undefined && { quality }) });

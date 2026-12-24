@@ -465,8 +465,10 @@ export function Privacy(): ReactElement {
         <p className="doc-p">
           It sees a page only when you use it there: when you right-click and choose Save to Squurl,
           or open its panel. When you save the page itself, it also takes a picture of what the tab
-          shows, unless you turn that off in its panel. What you save goes to Squurl on this Mac and
-          nowhere else. It does not read your history or any other page.
+          shows, unless you turn that off in its panel. It runs nothing in a page, except when you
+          press Capture Whole Page: then it scrolls that page to its end and back. What you save
+          goes to Squurl on this Mac and nowhere else. It does not read your history or any other
+          page.
         </p>
       </Section>
       <Section id="agents" title="Agents" fragment={<AllowAgents />}>

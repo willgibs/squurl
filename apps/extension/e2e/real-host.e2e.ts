@@ -28,6 +28,7 @@ import type { AddressInfo } from "node:net";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  type Browser,
   type BrowserContext,
   chromium,
   expect,
@@ -240,6 +241,48 @@ async function clickIcon(url: string): Promise<void> {
   await cdp.detach();
 }
 
+/** A real press on a button of the open panel, which lets the extension ask for its permission. */
+async function pressInPanel(words: string): Promise<void> {
+  const cdp = await (context.browser() as Browser).newBrowserCDPSession();
+  const shown = async () =>
+    (
+      (await cdp.send("Target.getTargets", { filter: [{}] })) as {
+        targetInfos: { type: string; url: string; targetId: string }[];
+      }
+    ).targetInfos.find((t) => t.type === "page" && t.url.endsWith("/popup.html"))?.targetId;
+  await expect.poll(shown).toBeDefined();
+  const { sessionId } = await cdp.send("Target.attachToTarget", {
+    targetId: (await shown()) as string,
+    flatten: false,
+  });
+  const waiting = new Map<number, (result: { result?: { value?: unknown } }) => void>();
+  cdp.on("Target.receivedMessageFromTarget", ({ message }) => {
+    const { id, result } = JSON.parse(message);
+    waiting.get(id)?.(result ?? {});
+  });
+  const send = (method: string, params: object) =>
+    new Promise<{ result?: { value?: unknown } }>((done) => {
+      const id = waiting.size + 1;
+      waiting.set(id, done);
+      const message = JSON.stringify({ id, method, params });
+      void cdp.send("Target.sendMessageToTarget", { sessionId, message });
+    });
+  const find = `(() => { const b = [...document.querySelectorAll("button:enabled")].find((b) => b.textContent.trim() === ${JSON.stringify(words)})?.getBoundingClientRect(); return b && b.width > 0 ? [b.x + 20, b.y + 10] : null; })()`;
+  let at: unknown = null;
+  await expect
+    .poll(async () => {
+      at = (await send("Runtime.evaluate", { expression: find, returnByValue: true })).result
+        ?.value;
+      return at;
+    })
+    .not.toBeNull();
+  const [x, y] = at as [number, number];
+  for (const type of ["mousePressed", "mouseReleased"]) {
+    await send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
+  }
+  await cdp.detach();
+}
+
 /** A plain web page on this machine, for the popup's rows. */
 let web: Server | undefined;
 let webUrl = "";
@@ -338,7 +381,7 @@ test.beforeAll(async () => {
     // would keep one item, with the first capture's source).
     const path = (request.url ?? "/").replace(/[^a-z/-]/g, "");
     response.end(
-      `<!doctype html><title>${WEB_TITLE}</title><body style="margin:0;background:#c2582b"><h1>Specimens ${path}</h1>`,
+      `<!doctype html><title>${WEB_TITLE}</title><body style="margin:0;background:#c2582b${path.endsWith("/tall") ? ";height:5000px" : ""}"><h1>Specimens ${path}</h1>`,
     );
   });
   await new Promise<void>((done) => web?.listen(0, "127.0.0.1", done));
@@ -511,6 +554,33 @@ test("(e) the popup's icon grants activeTab, and a capture is saved and read bac
     title: WEB_TITLE,
   });
   expect(captured.width).toBeGreaterThan(0);
+  await page.close();
+});
+
+test("(e) a whole page, pressed in the panel, is one tall picture in the library", async () => {
+  const url = `${webUrl}/whole/tall`;
+  const page = await openWebPage("/whole/tall");
+  const [height, whole] = await page.evaluate(
+    () => [innerHeight, document.documentElement.scrollHeight] as const,
+  );
+  await clickIcon(url);
+  await pressInPanel("Capture Whole Page");
+  await expect
+    .poll(async () => (await lastSave(dev))?.["kind"] === "whole", { timeout: 30_000 })
+    .toBe(true);
+  await expect.poll(async () => (await lastSave(dev))["phase"], { timeout: 30_000 }).toBe("saved");
+  const item = (await itemOf(await lastSave(dev))) as Item & { title?: string };
+  expect(item).toMatchObject({
+    kind: "image",
+    mime: "image/png",
+    sourceUrl: url,
+    title: WEB_TITLE,
+    height: whole,
+  });
+  expect(whole).toBeGreaterThan(height * 5);
+  expect(
+    await dev.evaluate(() => chrome.permissions.contains({ permissions: ["scripting"] })),
+  ).toBe(false);
   await page.close();
 });
 

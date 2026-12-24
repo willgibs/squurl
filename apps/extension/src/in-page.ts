@@ -264,11 +264,13 @@ export function inPage(step: number, at: number): number[] | Promise<number[]> {
     const most = () => target.scrollHeight - target.clientHeight;
     const atEnd = () => target.scrollTop >= most() - 1;
     const bring = async () => {
-      const top = Math.max(0, Math.min(at + reading.shift, most()));
-      if (Math.abs(target.scrollTop - top) > 0.6) {
-        target.scrollTo({ top, behavior: "instant" });
-        await frames();
-      }
+      const want = Math.max(0, at + reading.shift);
+      // The page's own heights are rounded, so for its end the browser finds the last fraction.
+      const top = want >= most() - 1 ? target.scrollHeight : want;
+      const before = target.scrollTop;
+      if (Math.abs(before - top) <= 0.6) return;
+      target.scrollTo({ top, behavior: "instant" });
+      if (target.scrollTop !== before) await frames();
     };
     if (reading.first) styles(reading);
     await bring();
