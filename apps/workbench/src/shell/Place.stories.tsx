@@ -63,10 +63,12 @@ function PlaceStory({
     void (async () => {
       for (const name of MORE) await env.client.call("collections.create", { name });
       setReady(true);
-      // Scrolls the list to its end once every row is drawn; the screenshot waits for it.
+      // Scrolls the list to its end once every row is drawn, and the card under it, which comes with
+      // a later part and takes its room from the list; the screenshot waits for it.
       for (;;) {
         const list = document.querySelector<HTMLElement>(".sq-shell-rail-list");
-        if (list && document.querySelectorAll(".sq-shell-rail-list .sq-rail-row").length >= 32) {
+        const rows = document.querySelectorAll(".sq-shell-rail-list .sq-rail-row").length;
+        if (list && rows >= 32 && document.querySelector(".sq-shell-place")) {
           list.scrollTop = list.scrollHeight;
           break;
         }
