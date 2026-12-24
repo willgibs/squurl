@@ -8,7 +8,7 @@
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "Stop a move that is coming in: what has come in stays. One that is not is put away, and moves.list no longer has it. Only the app and the command line. One move. Fails with NOT_FOUND when moves.list does not have it.",
+  "description": "Stop a move that is coming in: what has come in stays. One that is not is put away, and moves.list no longer has it. Refused CONFLICT taking_back while the move is taken back. Only the app and the command line. One move. Fails with NOT_FOUND when moves.list does not have it.",
   "properties": {
     "id": {
       "$ref": "#/$defs/MoveID"

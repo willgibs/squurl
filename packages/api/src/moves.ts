@@ -5,16 +5,16 @@ import { MOVE_NAMES_MAX, MOVE_PATHS_MAX } from "./limits.ts";
 import { BatchID, CollectionID, ItemID, MoveID, Timestamp } from "./primitives.ts";
 import { named } from "./registry.ts";
 
-export { MOVE_FILES_MAX, MOVE_NAMES_MAX, MOVE_PATHS_MAX } from "./limits.ts";
+export { MOVE_FILES_MAX, MOVE_NAMES_MAX, MOVE_PATHS_MAX, MOVE_WHOLE_MAX } from "./limits.ts";
 
 const Count = z.int().nonnegative();
 
 export const MoveState = named(
   "MoveState",
-  z.enum(["looking", "ready", "moving", "ended", "cut_short"]),
+  z.enum(["looking", "ready", "moving", "taking_back", "ended", "cut_short"]),
   {
     description:
-      "looking: the folders are being counted. ready: counted, and nothing is copied. moving: the files are coming in. ended: none comes any more (end says why). cut_short: Squurl ended while they came in; moves.start goes on.",
+      "looking: the folders are being counted. ready: counted, and nothing is copied. moving: the files are coming in. taking_back: history.undo was asked for, and what the move brought is going, a part at a time (back says how far); it always comes to its end, after a quit too. ended: none comes any more (end says why). cut_short: Squurl ended while they came in; moves.start goes on.",
   },
 );
 
@@ -89,12 +89,25 @@ export const MoveProgress = named(
   }),
 );
 
+export const MoveBack = named(
+  "MoveBack",
+  z.object({
+    /** The items the move had brought in that were there when the undo was asked for. */
+    total: Count,
+    /** How many of them it is through with: gone, or found changed. */
+    done: Count,
+    /** Items and collections somebody changed while it ran: they stay. */
+    stayed: Count,
+  }),
+  { description: "How far the taking back of a move is." },
+);
+
 export const MoveEnd = named(
   "MoveEnd",
-  z.enum(["done", "stopped", "no_room", "folder_gone", "failed"]),
+  z.enum(["done", "stopped", "no_room", "folder_gone", "failed", "taken_back"]),
   {
     description:
-      "done: every file was looked at. stopped: moves.stop ended it. no_room: the disk filled up. folder_gone: the folder or its disk went away. failed: the library could not be written to. What had come in by then stays, whole.",
+      "done: every file was looked at. stopped: moves.stop ended it. no_room: the disk filled up. folder_gone: the folder or its disk went away. failed: the library could not be written to. In all of these what had come in stays, whole. taken_back: history.undo took back what it had brought.",
   },
 );
 
@@ -116,6 +129,8 @@ export const Move = named(
     /** Set while the move is ready and moves.start would be refused. */
     blocked: MoveBlock.optional(),
     progress: MoveProgress,
+    /** Set while it is taken back, and when it has been. */
+    back: MoveBack.optional(),
     /** Everything it adds and changes is in this batch: history.undo takes it all back. */
     batchId: BatchID,
     startedAt: Timestamp.optional(),

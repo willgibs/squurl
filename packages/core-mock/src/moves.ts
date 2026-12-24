@@ -3,7 +3,7 @@
 // with neither, its path. Everything here goes a step at a time, as the real core tells it: a look is
 // answered before it is counted, and what comes in comes in parts.
 import type { ParamsOf, ResultOf } from "@squurl/api/commands";
-import { MOVE_FILES_MAX, MOVE_NAMES_MAX } from "@squurl/api/limits";
+import { MOVE_FILES_MAX, MOVE_NAMES_MAX, MOVE_WHOLE_MAX } from "@squurl/api/limits";
 import type {
   BatchID,
   CollectionID,
@@ -93,6 +93,8 @@ export class MockMoves {
   private disk: MockFile[] = [];
   private root = MOCK_GIVEN;
   private kept: Kept[] = [];
+  /** What came in, by its batch: a move that was put away can still be taken back. */
+  private readonly came = new Map<BatchID, Kept>();
 
   constructor(
     private readonly lib: MockLibrary,
@@ -179,8 +181,8 @@ export class MockMoves {
     const { move } = kept;
     const refuse = (reason: string, message: string) =>
       new MockError("CONFLICT", message, { reason });
-    if (this.kept.some((k) => k.move.state === "moving"))
-      throw refuse("move_running", "Another folder is still coming in.");
+    if (this.kept.some((k) => k.move.state === "moving" || k.move.state === "taking_back"))
+      throw refuse("move_running", "Another folder is still coming in, or being taken back.");
     if (move.blocked) throw refuse(move.blocked, "This folder cannot be brought in.");
     if (move.state !== "ready" && move.state !== "cut_short")
       throw refuse("not_ready", "This move cannot start.");
@@ -196,6 +198,8 @@ export class MockMoves {
   stop(client: MockClient, p: ParamsOf<"moves.stop">): ResultOf<"moves.stop"> {
     this.personOnly(client);
     const kept = this.find(p.id);
+    if (kept.move.state === "taking_back")
+      throw new MockError("CONFLICT", "This move is being taken back.", { reason: "taking_back" });
     if (kept.move.state === "moving") this.end(kept, "stopped");
     else this.putAway(kept);
     return { move: structuredClone(kept.move) };
@@ -210,6 +214,38 @@ export class MockMoves {
     this.personOnly(client);
     const files = this.find(p.id)[p.group];
     return { files: files.slice(0, MOVE_NAMES_MAX), truncated: files.length > MOVE_NAMES_MAX };
+  }
+
+  /**
+   * `history.undo` took back what a batch brought in, `total` items. The mock does it in one go, and
+   * tells it as the real core does: one of more than MOVE_WHOLE_MAX is on its way first.
+   */
+  tookBack(batchId: BatchID, total: number, touched: number): void {
+    let kept = this.kept.find((k) => k.move.batchId === batchId);
+    if (touched > MOVE_WHOLE_MAX) {
+      kept ??= this.came.get(batchId);
+      if (kept && !this.kept.includes(kept)) this.kept.unshift(kept);
+      if (kept) {
+        const { end: _e, endedAt: _a, ...move } = kept.move;
+        kept.move = { ...move, state: "taking_back", back: { total, done: 0, stayed: 0 } };
+        this.tell(kept);
+      }
+    }
+    if (!kept) return;
+    kept.move.back = { total, done: total, stayed: 0 };
+    this.end(kept, "taken_back");
+  }
+
+  /** What an undo had taken back is there again: the move that says it went is put away. */
+  broughtBack(batchId: BatchID): void {
+    const kept = this.kept.find((k) => k.move.batchId === batchId && k.move.end === "taken_back");
+    if (kept) this.putAway(kept);
+  }
+
+  /** Nothing more comes in for a batch that is to be taken back. */
+  stopFor(batchId: BatchID): void {
+    const kept = this.kept.find((k) => k.move.batchId === batchId && k.move.state === "moving");
+    if (kept) this.end(kept, "stopped");
   }
 
   /** Takes a move that is held one step further. */
@@ -322,6 +358,7 @@ export class MockMoves {
     const start = Date.parse(move.startedAt as string);
     const files = kept.files.slice(kept.next, kept.next + PART);
     const items: ItemID[] = [];
+    this.came.set(move.batchId, kept);
     this.lib.write(client, "moves.start", move.batchId, sentence.broughtIn, (tx) => {
       let changed = 0;
       files.forEach((found, i) => {

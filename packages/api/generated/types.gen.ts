@@ -23,8 +23,8 @@ export interface Activity {
   cannotUndo?: ActivityCannotUndo | undefined;
 }
 
-export type ActivityCannotUndo = "deleted_forever" | "needs_deleted_item" | "needs_deleted_board";
-export const ActivityCannotUndoValues = ["deleted_forever", "needs_deleted_item", "needs_deleted_board"] as const;
+export type ActivityCannotUndo = "deleted_forever" | "needs_deleted_item" | "needs_deleted_board" | "bring_in_again";
+export const ActivityCannotUndoValues = ["deleted_forever", "needs_deleted_item", "needs_deleted_board", "bring_in_again"] as const;
 
 /** One entry in the activity log: "act_" and a 26-character ULID. */
 export type ActivityID = string & z.$brand<"ActivityID">;
@@ -1352,10 +1352,18 @@ export interface Move {
   room?: MoveRoom | undefined;
   blocked?: MoveBlock | undefined;
   progress: MoveProgress;
+  back?: MoveBack | undefined;
   batchId: BatchID;
   startedAt?: Timestamp | undefined;
   endedAt?: Timestamp | undefined;
   end?: MoveEnd | undefined;
+}
+
+/** How far the taking back of a move is. */
+export interface MoveBack {
+  total: number;
+  done: number;
+  stayed: number;
 }
 
 /** Why a move that is ready cannot start. nothing_found: there is no picture, video or PDF. too_many_files: there are more than MOVE_FILES_MAX, and the counting stopped there. no_room: the library's disk has not enough room (room says how much). */
@@ -1369,9 +1377,9 @@ export interface MoveChangedEvent {
   move?: Move | undefined;
 }
 
-/** done: every file was looked at. stopped: moves.stop ended it. no_room: the disk filled up. folder_gone: the folder or its disk went away. failed: the library could not be written to. What had come in by then stays, whole. */
-export type MoveEnd = "done" | "stopped" | "no_room" | "folder_gone" | "failed";
-export const MoveEndValues = ["done", "stopped", "no_room", "folder_gone", "failed"] as const;
+/** done: every file was looked at. stopped: moves.stop ended it. no_room: the disk filled up. folder_gone: the folder or its disk went away. failed: the library could not be written to. In all of these what had come in stays, whole. taken_back: history.undo took back what it had brought. */
+export type MoveEnd = "done" | "stopped" | "no_room" | "folder_gone" | "failed" | "taken_back";
+export const MoveEndValues = ["done", "stopped", "no_room", "folder_gone", "failed", "taken_back"] as const;
 
 export interface MoveFile {
   name: string;
@@ -1427,9 +1435,9 @@ export interface MoveRoom {
   free: number;
 }
 
-/** looking: the folders are being counted. ready: counted, and nothing is copied. moving: the files are coming in. ended: none comes any more (end says why). cut_short: Squurl ended while they came in; moves.start goes on. */
-export type MoveState = "looking" | "ready" | "moving" | "ended" | "cut_short";
-export const MoveStateValues = ["looking", "ready", "moving", "ended", "cut_short"] as const;
+/** looking: the folders are being counted. ready: counted, and nothing is copied. moving: the files are coming in. taking_back: history.undo was asked for, and what the move brought is going, a part at a time (back says how far); it always comes to its end, after a quit too. ended: none comes any more (end says why). cut_short: Squurl ended while they came in; moves.start goes on. */
+export type MoveState = "looking" | "ready" | "moving" | "taking_back" | "ended" | "cut_short";
+export const MoveStateValues = ["looking", "ready", "moving", "taking_back", "ended", "cut_short"] as const;
 
 export interface MovesFilesParams {
   id: MoveID;

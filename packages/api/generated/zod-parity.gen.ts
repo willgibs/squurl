@@ -203,6 +203,7 @@ export type MatchFieldOk = Assert<Same<T.MatchField, z.infer<typeof S.MatchField
 export type MediaFileOk = Assert<Same<T.MediaFile, z.infer<typeof S.MediaFile>>>;
 export type MediaVariantOk = Assert<Same<T.MediaVariant, z.infer<typeof S.MediaVariant>>>;
 export type MoveOk = Assert<Same<T.Move, z.infer<typeof S.Move>>>;
+export type MoveBackOk = Assert<Same<T.MoveBack, z.infer<typeof S.MoveBack>>>;
 export type MoveBlockOk = Assert<Same<T.MoveBlock, z.infer<typeof S.MoveBlock>>>;
 export type MoveEndOk = Assert<Same<T.MoveEnd, z.infer<typeof S.MoveEnd>>>;
 export type MoveFileOk = Assert<Same<T.MoveFile, z.infer<typeof S.MoveFile>>>;

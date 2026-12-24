@@ -119,11 +119,12 @@ export const Activity = named(
      * Set when history.undo cannot take this activity back, with the CONFLICT reason it answers.
      * deleted_forever: it deleted items or boards forever. needs_deleted_item: it changed an item,
      * or put one on a board, that has since been deleted forever. needs_deleted_board: it changed
-     * a board that has.
+     * a board that has. bring_in_again: it took back a large move (contract 1.1.0); the folder can
+     * be brought in again.
      */
     cannotUndo: named(
       "ActivityCannotUndo",
-      z.enum(["deleted_forever", "needs_deleted_item", "needs_deleted_board"]),
+      z.enum(["deleted_forever", "needs_deleted_item", "needs_deleted_board", "bring_in_again"]),
     ).optional(),
   }),
 );

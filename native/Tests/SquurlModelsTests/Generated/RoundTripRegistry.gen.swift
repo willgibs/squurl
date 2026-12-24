@@ -161,6 +161,7 @@ func withAPIType<R>(named name: String, _ body: (any APIPayload.Type) throws -> 
     case "LinkPictureInput": return try body(API.LinkPictureInput.self)
     case "MediaFile": return try body(API.MediaFile.self)
     case "Move": return try body(API.Move.self)
+    case "MoveBack": return try body(API.MoveBack.self)
     case "MoveFile": return try body(API.MoveFile.self)
     case "MoveFound": return try body(API.MoveFound.self)
     case "MoveLeftOut": return try body(API.MoveLeftOut.self)

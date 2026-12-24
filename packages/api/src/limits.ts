@@ -271,3 +271,9 @@ export const MOVE_PATHS_MAX = 10_000;
 
 /** The most files `moves.files` names of a group. */
 export const MOVE_NAMES_MAX = 1000;
+
+/**
+ * A move that touched more items than this is taken back in parts, so that other changes need not
+ * wait for it, and cannot be done again.
+ */
+export const MOVE_WHOLE_MAX = 300;

@@ -4,6 +4,7 @@ import { commandsByName } from "@squurl/api";
 import { colorPlace } from "@squurl/api/color-order";
 import type { CommandName, ParamsOf, ResultOf } from "@squurl/api/commands";
 import {
+  MOVE_WHOLE_MAX,
   PAGE_SIZES_MAX,
   SHEET_ITEMS_MAX,
   SHEET_NAME_MAX,
@@ -717,6 +718,16 @@ function itemsAdd(ctx: Context, p: ParamsOf<"items.add">): ResultOf<"items.add">
   return { outcomes, activityId };
 }
 
+/** The first item, collection or board among the conflicts of an undo (`entity/id`), by its id. */
+function changedOf(conflicts: readonly string[]): Record<string, string> {
+  for (const conflict of conflicts) {
+    const id = /\b(itm|col|brd)_[0-9A-Z]{26}/.exec(conflict);
+    if (id)
+      return { [{ itm: "itemId", col: "collectionId", brd: "boardId" }[id[1] as "itm"]]: id[0] };
+  }
+  return {};
+}
+
 /** How a move adds a file: as `items.add` does, with its own dates. */
 export function bringing(lib: MockLibrary): Bringing {
   const keyOf = (key: string) => `moved:${key}`;
@@ -1028,6 +1039,37 @@ function dependentsOf(lib: MockLibrary, target: ActivityRow): { entity: Entity; 
   return out;
 }
 
+/**
+ * What was hung since on the things a move made, by anything but its own batch: a tag or a place on a
+ * board given to an item of its, an item or a collection put into a collection of its. `on` names the
+ * thing, as an undo's conflict does.
+ */
+function hungOn(
+  lib: MockLibrary,
+  target: ActivityRow,
+  rows: readonly { entity: Entity; key: string }[],
+): { row: { entity: Entity; key: string }; on: string }[] {
+  const made = new Set(target.ops.filter((op) => !op.before && op.after).map((op) => op.key));
+  const within = [...lib.tables.collection.values()]
+    .filter((c) => c.parentId && made.has(c.parentId))
+    .map((c) => ({ row: { entity: "collection" as const, key: c.id }, on: c.parentId as string }));
+  const hung = rows.map((row) => {
+    const node = row.entity === "board_node" ? lib.tables.board_node.get(row.key) : undefined;
+    const ref = row.entity === "external_ref" ? lib.tables.external_ref.get(row.key) : undefined;
+    const names = [node?.itemId, ref?.itemId, ...row.key.split("/")];
+    // An item of the move's says more than the collection it is in.
+    const on = names.filter((n) => n && made.has(n)).sort((a) => (a?.startsWith("itm") ? -1 : 1));
+    return { row, on: on[0] ?? row.key };
+  });
+  const own = lib.tables.activities.filter((a) => a.batchId === target.batchId);
+  return [...within, ...hung].filter(
+    ({ row }) =>
+      !own.some((a) =>
+        a.ops.some((op) => op.entity === row.entity && op.key === row.key && op.after),
+      ),
+  );
+}
+
 /** The activity that last wrote a row, if any (seeded rows have none). */
 function creatorOf(lib: MockLibrary, entity: Entity, key: string): ActivityRow | undefined {
   const acts = lib.tables.activities;
@@ -1136,7 +1178,9 @@ function historyUndo(ctx: Context, p: ParamsOf<"history.undo">): ResultOf<"histo
       "CONFLICT",
       blocked.cannotUndo === "deleted_forever"
         ? `${blocked.id} deleted items forever; it cannot be undone`
-        : `${blocked.id} changed ${blocked.cannotUndo === "needs_deleted_board" ? "a board" : "an item"} that has since been deleted forever`,
+        : blocked.cannotUndo === "bring_in_again"
+          ? `${blocked.id} took back a large move; bring the folder in again`
+          : `${blocked.id} changed ${blocked.cannotUndo === "needs_deleted_board" ? "a board" : "an item"} that has since been deleted forever`,
       { reason: blocked.cannotUndo, activityId: blocked.id },
     );
   }
@@ -1162,7 +1206,7 @@ function historyUndo(ctx: Context, p: ParamsOf<"history.undo">): ResultOf<"histo
       throw new MockError(
         "CONFLICT",
         `records changed since ${target.id}: ${conflicts.slice(0, 5).join(", ")}`,
-        { reason: "changed_since", activityId: target.id },
+        { reason: "changed_since", activityId: target.id, ...changedOf(conflicts) },
       );
     }
     const dependents = dependentsOf(lib, target);
@@ -1176,6 +1220,20 @@ function historyUndo(ctx: Context, p: ParamsOf<"history.undo">): ResultOf<"histo
       const by = creatorOf(lib, d.entity, d.key);
       return by && by.clientId !== target.clientId && by.batchId !== target.batchId;
     });
+    // What hangs on a thing a move brought is somebody's work on it, the mover's own too: a large
+    // move cannot be done again, and that would be lost.
+    const hung =
+      target.command === "moves.start"
+        ? hungOn(lib, target, [...dependents, ...places]).filter((h) => !foreign.includes(h.row))
+        : [];
+    if (hung[0]) {
+      tx.rollback();
+      throw new MockError("CONFLICT", `${hung[0].row.key} was added since ${target.id}`, {
+        reason: "changed_since",
+        activityId: target.id,
+        ...changedOf([hung[0].on]),
+      });
+    }
     if (foreign.length > 0 && !p.force) {
       tx.rollback();
       throw new MockError(
@@ -1245,6 +1303,10 @@ function historyUndo(ctx: Context, p: ParamsOf<"history.undo">): ResultOf<"histo
   }
   const undone: ActivityID[] = [];
   const created: ActivityID[] = [];
+  const moved = targets.filter((a) => a.command === "moves.start");
+  const touched = moved.reduce((n, a) => n + (a.touched?.items ?? 0), 0);
+  const isLarge = p.target.kind === "batch" && touched > MOVE_WHOLE_MAX;
+  if (p.target.kind === "batch" && moved.length > 0) lib.moves.stopFor(p.target.id);
   for (const { target, from, to, boards } of ranges) {
     if (from === to) continue;
     const ops = tx.ops.slice(from, to);
@@ -1263,6 +1325,7 @@ function historyUndo(ctx: Context, p: ParamsOf<"history.undo">): ResultOf<"histo
       undoes: target.id,
       undoesCommand: target.command,
       ...(target.summary === undefined ? {} : { undoesSummary: target.summary }),
+      ...(isLarge && target.command === "moves.start" ? { cannotUndo: "bring_in_again" } : {}),
     };
     lib.record(activity, boards);
     target.undoneBy = activity.id;
@@ -1279,6 +1342,12 @@ function historyUndo(ctx: Context, p: ParamsOf<"history.undo">): ResultOf<"histo
     }
     undone.push(target.id);
     created.push(activity.id);
+    const redone = activities.find((a) => a.id === target.undoes);
+    if (redone?.command === "moves.start") lib.moves.broughtBack(redone.batchId);
+  }
+  if (p.target.kind === "batch" && moved.length > 0) {
+    const gone = moved.flatMap((a) => a.ops).filter((op) => op.entity === "item" && !op.before);
+    lib.moves.tookBack(p.target.id, gone.length, touched);
   }
   return { undone, activityIds: created };
 }

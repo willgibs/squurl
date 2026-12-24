@@ -82,7 +82,8 @@
       "enum": [
         "deleted_forever",
         "needs_deleted_item",
-        "needs_deleted_board"
+        "needs_deleted_board",
+        "bring_in_again"
       ],
       "type": "string"
     },

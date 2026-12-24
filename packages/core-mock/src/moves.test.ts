@@ -1,5 +1,5 @@
 // What a scenario cannot show of a move on the mock: a stop in the middle, and a move held for a story.
-import type { Event, MoveID } from "@squurl/api/types";
+import type { ActivityID, Event, MoveID } from "@squurl/api/types";
 import { expect, test } from "vitest";
 import { createMockCore, MOCK_GIVEN, type MockFile } from "./index.ts";
 
@@ -33,6 +33,40 @@ test("a stop keeps the parts that came in, and one undo takes them back", async 
   await core.call("history.undo", { target: { kind: "batch", id: batchId } });
   expect((await core.call("items.query", {})).total).toBe(0);
   expect((await core.call("collections.list", {})).collections).toEqual([]);
+});
+
+test("a large move goes back in parts, says so, and cannot be done again", async () => {
+  const { core, heard, id, batchId, now } = await ready(many(320));
+  await core.call("moves.start", { id });
+  await expect.poll(async () => (await now())?.state).toBe("ended");
+  // Put away, it is listed again while it goes.
+  await core.call("moves.stop", { id });
+  heard.length = 0;
+  const { activityIds } = await core.call("history.undo", {
+    target: { kind: "batch", id: batchId },
+  });
+  const states = heard.flatMap((e) => (e.event === "move.changed" ? [e.move?.state] : []));
+  expect(states).toEqual(["taking_back", "ended"]);
+  const back = { total: 319, done: 319, stayed: 0 };
+  expect(await now()).toMatchObject({ id, state: "ended", end: "taken_back", back });
+  const redo = { target: { kind: "activity", id: activityIds[0] as ActivityID } } as const;
+  await expect(core.call("history.undo", redo)).rejects.toMatchObject({
+    code: "CONFLICT",
+    error: { details: { reason: "bring_in_again" } },
+  });
+  const { activities } = await core.call("history.list", { limit: 1 });
+  expect(activities[0]).toMatchObject({ command: "history.undo", cannotUndo: "bring_in_again" });
+});
+
+test("an undo of a move that is still coming in stops it first", async () => {
+  const { core, id, batchId, now } = await ready(many(250));
+  core.library.moves.held = true;
+  await core.call("moves.start", { id });
+  core.library.moves.step();
+  await core.call("history.undo", { target: { kind: "batch", id: batchId } });
+  core.library.moves.step();
+  expect(await now()).toMatchObject({ state: "ended", end: "taken_back" });
+  expect((await core.call("items.query", {})).total).toBe(0);
 });
 
 test("a file that cannot be added is counted and named, and the rest comes in", async () => {
