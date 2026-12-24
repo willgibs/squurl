@@ -16,8 +16,8 @@ import Testing
 /// the same as the first page of the library, which stops at its last row.
 @Suite struct QueryWorkTests {
     /// Something the store does, and the statements in it whose work may grow with the library,
-    /// each named by a piece of its SQL, with the reason. A statement run while holding the writer,
-    /// which every save waits for, may not.
+    /// each named by a piece of its SQL, with the reason: as the library does, and no faster. A
+    /// statement run while holding the writer, which every save waits for, may not grow at all.
     struct Work: Sendable {
         var name: String
         var grows: [String: String] = [:]
@@ -181,7 +181,8 @@ import Testing
                     let named = work.grows.keys.first(where: { sql.contains($0) })
                 {
                     reasons[named] = nil
-                    continue
+                    // One list read again for each row of another takes nine times the steps.
+                    if steps <= before * 4 + 200 { continue }
                 }
                 let plan = try await large.plan(of: sql)
                 Issue.record(
@@ -195,6 +196,101 @@ import Testing
             #expect(
                 reasons.isEmpty,
                 "\(work.name): no longer grows, so its reason can go: \(reasons.keys.sorted())")
+        }
+    }
+
+    static let bigTag = TagID(unchecked: "tag_01K70000000000000000000002")
+    static let batch = BatchID(unchecked: "bat_01K70000000000000000000009")
+
+    /// The conditions that name items by a list of their own or walk the library for them, each
+    /// with a good part of it.
+    static let lists: [(name: String, filter: ItemFilter)] = [
+        ("a collection", ItemFilter(collections: [Library.large])),
+        ("a tag", ItemFilter(tags: [bigTag])),
+        ("a collection and a tag", ItemFilter(collections: [Library.large], tags: [bigTag])),
+        ("a small collection", ItemFilter(collections: [Library.small])),
+        ("a small collection and a tag", ItemFilter(collections: [Library.small], tags: [bigTag])),
+        ("a batch", ItemFilter(batch: batch)),
+        ("a batch in a collection", ItemFilter(collections: [Library.large], batch: batch)),
+        ("the Inbox", ItemFilter(scope: .unsorted)),
+        ("the Trash", ItemFilter(scope: .trash)),
+        ("no tag", ItemFilter(untagged: true)),
+        ("a kind", ItemFilter(kinds: [.image])),
+        ("a picture", ItemFilter(picture: true)),
+        ("a date", ItemFilter(addedAfter: Date(timeIntervalSince1970: 0))),
+    ]
+
+    /// Words beside another condition: what the words found is read once, and so is the other list.
+    /// Either read again for each item of the other takes the one times the other. So together they
+    /// may take a few times what the two take apart, and each apart so many steps a picture.
+    @Test func wordsBesideAnotherListAreReadOnce() async throws {
+        let pictures = 4_000
+        let library = try await Library(pictures: pictures)
+        try await library.store.pool.write { db in
+            try db.execute(
+                sql: """
+                    INSERT INTO tags (id, name, created_at, rev) VALUES (:tag, 'often', 0, 0);
+                    INSERT INTO item_tags (item_id, tag_id, origin, added_at, rev)
+                    SELECT id, :tag, 'user', 0, 0 FROM items WHERE rid % 2 = 0;
+                    INSERT INTO activity (id, batch_id, client_id, kind, at, forward, inverse, rev)
+                    SELECT 'act_01K79999999999999999999999', :batch, :client, 'items.add', 0,
+                           json_array(json_group_array(
+                               json_object('table', 'items', 'key', json_object('id', id)))),
+                           '[]', 0
+                    FROM items WHERE rid % 4 = 0;
+                    UPDATE items SET trashed_at = 1 WHERE rid % 7 = 0;
+                    INSERT INTO models (id, name, version, dims, created_at, rev)
+                    VALUES ('m', 'm', '1', 1, 0, 0);
+                    INSERT INTO embeddings (item_id, model_id, vector, created_at, rev)
+                    SELECT id, 'm', x'00', 0, 0 FROM items;
+                    INSERT INTO page_text (rid, item_id, page, text)
+                    SELECT rid * :apart + 1, id, 1, 'poster' FROM items WHERE rid % 8 = 0;
+                    """,
+                arguments: [
+                    "tag": Self.bigTag.rawValue, "batch": Self.batch.rawValue,
+                    "client": library.store.appClientID.rawValue, "apart": Schema.pagesApart,
+                ])
+        }
+        let asked: [(name: String, run: @Sendable (LibraryStore, ItemFilter) async throws -> Int)] =
+            [
+                ("newest", { try await $0.queryLayout($1).total }),
+                ("oldest", { try await $0.queryLayout($1, sort: .oldest).total }),
+                ("most viewed", { try await $0.queryLayout($1, sort: .mostViewed).total }),
+                (
+                    "alike",
+                    {
+                        let start = ItemID(unchecked: "itm_none")
+                        return try await $0.nearest(to: start, method: "m", filter: $1, limit: 50) {
+                            _ in 1
+                        }.rows.count
+                    }
+                ),
+            ]
+        for (order, run) in asked {
+            func steps(_ filter: ItemFilter) async throws -> Int {
+                try await library.steps(
+                    of: Work("") {
+                        let found = try await run($0, filter)
+                        #expect(found > 0)
+                    }
+                ).values.reduce(0, +)
+            }
+            // Every picture has the first, and a good many a number that begins with the second.
+            for words in ["poster", "poster 1"] {
+                let alone = try await steps(ItemFilter(text: words))
+                #expect(alone < 150 * pictures, "\(words), \(order): \(alone) steps")
+                for (name, filter) in Self.lists {
+                    let list = try await steps(filter)
+                    #expect(list < 150 * pictures, "\(name), \(order): \(list) steps")
+                    var both = filter
+                    both.text = words
+                    let together = try await steps(both)
+                    #expect(
+                        together < 4 * (alone + list),
+                        "\(words) in \(name), \(order): \(together) steps, \(alone) and \(list) apart"
+                    )
+                }
+            }
         }
     }
 }
