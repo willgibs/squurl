@@ -113,6 +113,7 @@ final class PDFChild: Sendable {
         status: Int32, bytes: Data
     ) {
         let question = ask.bytes
+        let limit = tool.limit(ask, limit)
         let before = processorTime
         let sent = question.withUnsafeBytes { write(line, $0.baseAddress, $0.count) }
         do throws(Silence) {
