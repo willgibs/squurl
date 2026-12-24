@@ -73,6 +73,19 @@ import Testing
         // The badge shows from two saves on and widens the picture's box.
         #expect(widths[2]! > widths[1]!)
     }
+
+    /// A white logo on nothing: on its tile, as on its card.
+    @Test func aLogoKeepsItsTile() throws {
+        let logo = URL(filePath: #filePath).deletingLastPathComponent()
+            .appending(path: "../../../apps/workbench/src/shell/media/clear/logo-white.png")
+        let piece = DragPicture.Piece(thumbnail: NSImage(contentsOf: logo.standardizedFileURL))
+        let drawn = DragPicture.draw([piece], count: 1, grab: .zero, dark: false)
+        let rep = try #require(drawn.image.representations.first as? NSBitmapImageRep)
+        // At the top left of the picture, past the shadow's room, where the logo is clear.
+        let place = try #require(rep.colorAt(x: 2 * (22 + 12), y: 2 * (10 + 12)))
+        #expect(place.alphaComponent == 1)
+        #expect(abs(place.redComponent - 0x2C / 255) < 0.03, "\(place)")
+    }
 }
 
 /// The badge's colors are the tokens' own: tokens.css is the one source.

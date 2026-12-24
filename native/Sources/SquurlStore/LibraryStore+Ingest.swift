@@ -252,8 +252,7 @@ extension LibraryStore {
         _ id: ItemID, placeholder: UInt32, palette: [PaletteColor], of path: String? = nil,
         turn: Int? = nil
     ) async throws -> Bool {
-        let colors = Array(palette.prefix(8))
-        return try await systemWrite { db in
+        try await systemWrite { db in
             let failed =
                 try Bool.fetchOne(
                     db, sql: "SELECT ingest_state = 'failed' FROM items WHERE id = ?",
@@ -275,19 +274,23 @@ extension LibraryStore {
                     sql: "DELETE FROM item_analysis WHERE item_id = ? AND state = 'failed'",
                     arguments: [id.rawValue])
             }
-            try db.execute(
-                sql: "DELETE FROM item_colors WHERE item_id = ?", arguments: [id.rawValue])
-            for (index, color) in colors.enumerated() {
-                try db.execute(
-                    sql: """
-                        INSERT INTO item_colors (item_id, idx, hex, l, a, b, weight, rev)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, 0)
-                        """,
-                    arguments: [
-                        id.rawValue, index, color.hex, color.l, color.a, color.b, color.weight,
-                    ])
-            }
+            try Self.setColors(palette, of: id, db)
             return true
+        }
+    }
+
+    /// Up to eight colors of an item, in the place of those it had.
+    static func setColors(_ palette: [PaletteColor], of id: ItemID, _ db: Database) throws {
+        try db.execute(sql: "DELETE FROM item_colors WHERE item_id = ?", arguments: [id.rawValue])
+        for (index, color) in palette.prefix(8).enumerated() {
+            try db.execute(
+                sql: """
+                    INSERT INTO item_colors (item_id, idx, hex, l, a, b, weight, rev)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, 0)
+                    """,
+                arguments: [
+                    id.rawValue, index, color.hex, color.l, color.a, color.b, color.weight,
+                ])
         }
     }
 
