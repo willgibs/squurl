@@ -1,11 +1,12 @@
-// Writes the two fixture libraries with PDFs in them, through the real store and ingest:
+// Writes the three fixture libraries with PDFs in them, through the real store and ingest:
 //   node native/Tests/Fixtures/libraries/pdfs-2026-12/make.mjs
 // after `swift build --package-path native --product squurl` (a debug build: `squurl rpc --stdio
 // --library` is a development host). SQUURL_BIN names another build of it, and the folder to write
 // is the argument: `pdfs-unread-2026-12` was written that way by the last build that read no pages.
+// For `reads-2026-12` one original is edited as another app would, and read anew by the build.
 // Everything is drawn here; nothing is downloaded. See README.md beside this file.
 import { spawn, spawnSync } from "node:child_process";
-import { mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -14,7 +15,8 @@ import { deflateSync } from "node:zlib";
 const here = fileURLToPath(new URL(".", import.meta.url));
 const repo = join(here, "../../../../..");
 const squurl = process.env.SQUURL_BIN ?? join(repo, "native/.build/debug/squurl");
-const folder = join(here, "..", process.argv[2] ?? "pdfs-2026-12");
+const name = process.argv[2] ?? "pdfs-2026-12";
+const folder = join(here, "..", name);
 const target = join(folder, "Fixture.squurllibrary");
 
 /** A small PNG, a diagonal blend of two colors. */
@@ -188,6 +190,22 @@ try {
   await core.call("items.hide", { ids: [note] });
   await core.call("items.trash", { ids: [old] });
   await core.idle();
+  const replaced = [];
+  if (name.startsWith("reads-")) {
+    const originals = readdirSync(join(library, "originals"), { recursive: true });
+    const original = originals.find((path) => path.includes(riso));
+    writeFileSync(join(library, "originals", original), png(52, [30, 120, 70], [230, 200, 90]));
+    const isRead = async () => {
+      const [item] = (await core.call("items.get", { ids: [riso] })).items;
+      return item.width === 52 && item.analysis === "done";
+    };
+    for (let n = 0; !(await isRead()); n++) {
+      if (n === 300) throw new Error("the edited original was not read anew");
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    await core.idle();
+    replaced.push({ id: riso, side: 52 });
+  }
   const { board, nodes } = await core.call("boards.get", { id: wall.board.id });
   const boards = [{ id: board.id, name: board.name, trashed: false, nodes }];
   await core.close();
@@ -217,6 +235,8 @@ try {
     ],
     // The activity that took a picture away, and the link that gets it back.
     takenAway: { activity: removal.activityId, id: taken, side: 56 },
+    // Originals that hold other content than they were saved with.
+    ...(replaced.length && { replaced }),
     migrations: sql(db, "SELECT identifier FROM grdb_migrations ORDER BY rowid").split("\n"),
   };
   // Checkpointed and empty, so the database alone is the library (SQLite makes them again).

@@ -14,6 +14,8 @@ public struct StoredOriginal: Sendable, Hashable {
 public enum OriginalNow: Sendable, Hashable {
     /// A file with this SHA-256 (hex).
     case holds(String)
+    /// It was written to while it was read.
+    case changing
     /// Nothing is at its path.
     case missing
     /// Something is there that cannot be read as the item's file (a folder, a link, no
@@ -63,35 +65,37 @@ extension LibraryStore {
 
     // MARK: What an original holds now
 
-    /// Reads an item's original, the whole file. When it no longer holds the bytes its row names
-    /// (it was edited or replaced outside Squurl), the row takes the SHA-256 it has now, so the
-    /// item is matched by what it holds and not by what it was saved with. Nil for an item
-    /// without a file or no longer there. A system write (see `systemWrite`).
+    /// Reads an item's original, the whole file, also one that has to come back from iCloud for it.
+    /// When it no longer holds what the library knows of it (it was edited or replaced outside
+    /// Squurl), the row takes the SHA-256 it has now, so the item is matched by what it holds and not
+    /// by what it was saved with, and what was read from the earlier one goes (`settle`). Nil for an
+    /// item without a file or no longer there. A system write (see `systemWrite`).
     @discardableResult
     public func readOriginal(_ id: ItemID) async throws -> OriginalNow? {
+        let (package, isAway) = (self.package, self.isAway)
+        guard let known = try await pool.read({ try KnownOriginal.of(id, $0) }) else { return nil }
+        let held = try await Self.fileWork {
+            Self.held(at: known.path, package, downloads: true, isAway: isAway)
+        }
+        let check = try await settle(id, known, held, .whileOpen)
+        return switch held {
+        case .holds(let digest, _): check == .changing ? .changing : .holds(digest)
+        case .missing: .missing
+        case .changing: .changing
+        case .away, .unreadable: .unreadable
+        }
+    }
+
+    /// Whether an original that iCloud has taken off the Mac holds what has this SHA-256, as far as
+    /// can be told without bringing it back: its size and date are those it had when it held that.
+    func holdsUnread(_ id: ItemID, _ digest: String) async throws -> Bool {
         let package = self.package
-        let row = try await pool.read { db -> (path: String, digest: String?, isPicture: Bool)? in
-            guard
-                let row = try Row.fetchOne(
-                    db,
-                    sql: "SELECT kind, original_path, content_key, sha256 FROM items WHERE id = ?",
-                    arguments: [id.rawValue]), let path = row["original_path"] as String?
-            else { return nil }
-            return (path, row["sha256"], Self.isAddress(row))
-        }
-        guard let (path, known, isPicture) = row else { return nil }
-        let now = try await Self.fileWork { Self.original(at: path, package) }
-        // A link is matched by its address. Matched by its picture as well, the same picture saved
-        // as an image would be "already here", as the link.
-        guard case .holds(let digest) = now, digest != known, !isPicture else { return now }
-        try await systemWrite { db in
-            // `sha256` is unique: a save of bytes another one already answers for has none.
-            let value = try Self.isTaken(db, digest) ? nil : digest
-            try db.execute(
-                sql: "UPDATE items SET sha256 = ? WHERE id = ? AND sha256 IS ?",
-                arguments: [value, id.rawValue, known])
-        }
-        return now
+        guard let known = try await pool.read({ try KnownOriginal.of(id, $0) }),
+            let read = known.read, known.held == digest,
+            let url = Self.insidePackage(known.path, package),
+            let look = withoutDownloading({ FileLook.at(url.path) }).map({ isAway(url.path, $0) })
+        else { return false }
+        return look.isAway && read.mark.isStill(look.mark)
     }
 
     /// Reads what lies at an item's `original_path`: never through a link, never outside the

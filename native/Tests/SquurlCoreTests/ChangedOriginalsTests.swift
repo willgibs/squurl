@@ -1,0 +1,338 @@
+import Foundation
+import SquurlIngest
+import SquurlModels
+import Synchronization
+import Testing
+
+@testable import SquurlCore
+@testable import SquurlStore
+
+/// Reads of a picture how wide it is, as its words, its label and its vector, and keeps count.
+private final class WidthReader: PictureAnalyzing {
+    private let widths = Mutex<[Int]>([])
+    /// A reading that has begun waits here while it is shut.
+    let shut = Mutex(false)
+
+    var method: String { "width/v1" }
+    var read: [Int] { widths.withLock { $0 } }
+
+    func analyze(_ pictures: [URL]) async throws -> PictureOutcome {
+        guard let first = pictures.first,
+            let size = await MediaProbe.imageHeaderSize(first, limit: .seconds(300))
+        else { return .failed("no picture") }
+        widths.withLock { $0.append(size.width) }
+        while shut.withLock({ $0 }) { try await Task.sleep(for: .milliseconds(10)) }
+        return .done(
+            AnalysisResult(
+                text: "wide\(size.width)", textMethod: method, vector: Data([UInt8(size.width)]),
+                vectorMethod: method, vectorDimensions: 1, labels: ["label\(size.width)"]))
+    }
+}
+
+/// An original that another app edits: what was read of the earlier picture goes, and the new one is
+/// read as a new save is, whether Squurl was open or closed.
+@Suite struct ChangedOriginalsTests {
+    private func harness(
+        _ reader: WidthReader, _ pace: OriginalsPace = .test(), reopening: TempDir? = nil
+    ) throws -> Harness {
+        try Harness(
+            analysis: AnalysisConfiguration(
+                analyzer: reader, errorWait: .milliseconds(50), pauseReason: { nil }),
+            originals: pace, reopening: reopening)
+    }
+
+    private func picture(_ width: Int) -> Data {
+        Pictures.png(width: width, height: 40, bands: [(UInt32(width) * 0x010203, 1)])
+    }
+
+    private func found(_ text: String, _ app: Session) async throws -> [String] {
+        let reply = try await app.send("items.query", ["filter": ["text": text]])
+        return (reply.result["rows"] as? [[Any]] ?? []).compactMap { $0.first as? String }
+    }
+
+    private func eventually(_ holds: () async throws -> Bool) async throws -> Bool {
+        let end = ContinuousClock.now + .seconds(60)
+        while ContinuousClock.now < end {
+            if try await holds() { return true }
+            try await Task.sleep(for: .milliseconds(30))
+        }
+        return false
+    }
+
+    /// Adds pictures of these widths and waits until each is found by its words.
+    private func add(_ widths: [Int], _ h: Harness, _ app: Session) async throws -> [String] {
+        let ids = try await OriginalsWatcherTests.add(widths.map(picture), h, app)
+        for (id, width) in zip(ids, widths) {
+            #expect(try await eventually { try await found("wide\(width)", app) == [id] })
+        }
+        return ids
+    }
+
+    private func item(_ id: String, _ app: Session) async throws -> [String: Any] {
+        let reply = try await app.send("items.get", ["ids": [id]])
+        return try #require((reply.result["items"] as? [[String: Any]])?.first)
+    }
+
+    private func thumbnailWidth(_ id: String, _ app: Session) async throws -> Int? {
+        let reply = try await app.send("items.media", ["ids": [id], "variant": "thumbnail"])
+        return (reply.result["media"] as? [[String: Any]])?.first?["width"] as? Int
+    }
+
+    @Test func aPictureEditedInAnotherAppIsReadAnew() async throws {
+        let reader = WidthReader()
+        let h = try harness(reader)
+        try await h.core.start()
+        let app = try await h.session()
+        let ids = try await add([64, 72], h, app)
+        #expect(try await app.send("items.update", ["id": ids[0], "title": "Mine"]).ok)
+        let store = h.core.store
+        try picture(120).write(to: try await OriginalsWatcherTests.original(ids[0], h))
+        #expect(try await eventually { try await found("wide120", app) == [ids[0]] })
+        #expect(try await found("wide64", app).isEmpty)
+        #expect(try await found("label64", app).isEmpty)
+        #expect(try await found("label120", app) == [ids[0]])
+        #expect(
+            try await store.storedVector(of: ItemID(unchecked: ids[0]))?.bytes == Data([120]))
+        #expect(try await thumbnailWidth(ids[0], app) == 120)
+        let edited = try await item(ids[0], app)
+        #expect(edited["title"] as? String == "Mine" && edited["width"] as? Int == 120)
+        #expect(edited["analysis"] as? String == "done")
+        #expect(reader.read == [64, 72, 120] || reader.read == [72, 64, 120], "\(reader.read)")
+        await h.core.stop()
+    }
+
+    /// An editor that saves again and again, some of it half written, then comes to rest.
+    @Test func manySavesInARowAreReadAFewTimesAndTheLastOneStays() async throws {
+        let reader = WidthReader()
+        var pace = OriginalsPace.test()
+        (pace.still, pace.apart) = (.milliseconds(150), .seconds(3))
+        let h = try harness(reader, pace)
+        try await h.core.start()
+        let app = try await h.session()
+        let id = try await add([64], h, app)[0]
+        let file = try await OriginalsWatcherTests.original(id, h)
+        for width in 100..<110 {
+            let bytes = picture(width)
+            try bytes.prefix(bytes.count / 2).write(to: file)
+            try await Task.sleep(for: .milliseconds(50))
+            try bytes.write(to: file)
+            // Still for long enough each time.
+            try await Task.sleep(for: .milliseconds(700))
+        }
+        #expect(try await eventually { try await found("wide109", app) == [id] })
+        #expect(await h.core.waitUntilIngestIdle())
+        #expect(try await thumbnailWidth(id, app) == 109)
+        #expect(reader.read.count <= 5, "\(reader.read)")
+        await h.core.stop()
+    }
+
+    /// What is written half and stays so for a while is no picture. It is shown as a new save would
+    /// be, not as the picture that is gone, and is whole again once the rest has come.
+    @Test func aFileThatStayedHalfWrittenIsMendedWhenTheRestComes() async throws {
+        let reader = WidthReader()
+        let h = try harness(reader)
+        try await h.core.start()
+        let app = try await h.session()
+        let id = try await add([64], h, app)[0]
+        let file = try await OriginalsWatcherTests.original(id, h)
+        try Data("not a picture yet".utf8).write(to: file)
+        #expect(
+            try await eventually {
+                try await h.core.store.ingestTarget(ItemID(unchecked: id))?.state == .failed
+            })
+        #expect(try await eventually { try await thumbnailWidth(id, app) == nil })
+        #expect(try await found("wide64", app).isEmpty)
+        try picture(120).write(to: file)
+        // A reading of the half one may open the whole one, so its words can come before it is noticed.
+        #expect(try await eventually { try await thumbnailWidth(id, app) == 120 })
+        #expect(try await eventually { try await found("wide120", app) == [id] })
+        await h.core.stop()
+    }
+
+    /// The reading of the earlier picture ends after another has taken its place.
+    @Test func aReadingThatWasUnderWayIsNotKept() async throws {
+        let reader = WidthReader()
+        let h = try harness(reader)
+        try await h.core.start()
+        let app = try await h.session()
+        reader.shut.withLock { $0 = true }
+        let id = try await OriginalsWatcherTests.add([picture(64)], h, app)[0]
+        #expect(try await eventually { reader.read == [64] })
+        try picture(120).write(to: try await OriginalsWatcherTests.original(id, h))
+        #expect(
+            try await eventually {
+                try await h.core.store.ingestTarget(ItemID(unchecked: id))?.turn == 1
+            })
+        #expect(await h.core.waitUntilIngestIdle())
+        reader.shut.withLock { $0 = false }
+        #expect(try await eventually { try await found("wide120", app) == [id] })
+        #expect(try await found("wide64", app).isEmpty)
+        #expect(reader.read == [64, 120])
+        await h.core.stop()
+    }
+
+    @Test func aPictureEditedWhileSquurlWasClosedIsReadAnewAtTheNextStart() async throws {
+        let before = try harness(WidthReader())
+        try await before.core.start()
+        var app = try await before.session()
+        let ids = try await add([64, 72, 80], before, app)
+        let files = [
+            try await OriginalsWatcherTests.original(ids[0], before),
+            try await OriginalsWatcherTests.original(ids[1], before),
+        ]
+        await before.core.stop()
+        try await before.core.store.close()
+        try picture(120).write(to: files[0])
+        // Touched, by a backup or a copy.
+        try FileManager.default.setAttributes(
+            [.modificationDate: Date(timeIntervalSinceNow: 90)], ofItemAtPath: files[1].path)
+
+        let reader = WidthReader()
+        let h = try harness(reader, .test(launch: .milliseconds(50)), reopening: before.dir)
+        try await h.core.start()
+        app = try await h.session()
+        #expect(try await eventually { try await found("wide120", app) == [ids[0]] })
+        #expect(try await found("wide64", app).isEmpty)
+        #expect(try await thumbnailWidth(ids[0], app) == 120)
+        #expect(try await found("wide72", app) == [ids[1]])
+        #expect(
+            try await eventually {
+                try await h.core.store.lookAtOriginals(after: nil) == .init()
+            }, "the new date is noted")
+        #expect(reader.read == [120], "nothing else was read: \(reader.read)")
+        await h.core.stop()
+    }
+
+    /// An earlier version made new previews of it and kept the words of the picture before.
+    @Test func wordsThatMayBeOfAnEarlierPictureAreReadAnewOnce() async throws {
+        let before = try harness(WidthReader())
+        try await before.core.start()
+        var app = try await before.session()
+        let ids = try await add([64, 72], before, app)
+        let store = before.core.store
+        try await store.pool.write { db in
+            try db.execute(
+                sql: """
+                    DELETE FROM original_reads;
+                    UPDATE item_text SET text = 'wide99' WHERE item_id = ? AND source = 'ocr';
+                    """, arguments: [ids[0]])
+        }
+        try FileManager.default.setAttributes(
+            [.modificationDate: Date(timeIntervalSinceNow: 90)],
+            ofItemAtPath: try await OriginalsWatcherTests.original(ids[0], before).path)
+        await before.core.stop()
+        try await store.close()
+
+        let reader = WidthReader()
+        let h = try harness(reader, .test(launch: .milliseconds(50)), reopening: before.dir)
+        try await h.core.start()
+        app = try await h.session()
+        #expect(try await eventually { try await found("wide64", app) == [ids[0]] })
+        #expect(try await found("wide99", app).isEmpty)
+        #expect(reader.read == [64], "\(reader.read)")
+        await h.core.stop()
+    }
+
+    /// Squurl ended just after the change was noted: the next start makes every preview anew.
+    @Test func whatWasNotedIsFinishedWithoutBeingAskedFor() async throws {
+        let h = try harness(WidthReader())
+        try await h.core.ingest.start()
+        let app = try await h.session()
+        let id = try await OriginalsWatcherTests.add([picture(64)], h, app)[0]
+        try picture(120).write(to: try await OriginalsWatcherTests.original(id, h))
+        #expect(
+            try await h.core.store.checkOriginal(ItemID(unchecked: id), .whileOpen) == .replaced)
+        let locator = MediaLocator(store: h.core.store)
+        for variant in [MediaVariant.thumb256, .thumb768, .thumb1536] {
+            #expect(
+                try await eventually {
+                    let file = try #require(await locator.locate(ItemID(unchecked: id), variant))
+                    return await MediaProbe.imageHeaderSize(file, limit: .seconds(300))?.width
+                        == 120
+                }, "\(variant)")
+        }
+        await h.core.stop()
+    }
+
+    /// A copy of a library in which every file has a new date, larger than what is read at once.
+    @Test func aLibraryWhoseDatesAllMovedIsComparedInQuietAndKeepsEverything() async throws {
+        let before = try harness(WidthReader())
+        try await before.core.start()
+        var app = try await before.session()
+        let widths = Array(30..<54)
+        let ids = try await add(widths, before, app)
+        for id in ids {
+            try FileManager.default.setAttributes(
+                [.modificationDate: Date(timeIntervalSinceNow: 90)],
+                ofItemAtPath: try await OriginalsWatcherTests.original(id, before).path)
+        }
+        // As from before the table was there, for half of them.
+        try await before.core.store.pool.write { db in
+            try db.execute(
+                sql: "DELETE FROM original_reads WHERE item_id IN (SELECT id FROM items LIMIT 22)")
+        }
+        await before.core.stop()
+        try await before.core.store.close()
+
+        let reader = WidthReader()
+        var pace = OriginalsPace.test(launch: .zero)
+        (pace.step, pace.atOnce) = (5, 3)
+        let atWork = Sent<Bool>()
+        atWork.add(true)
+        let h = try Harness(
+            analysis: AnalysisConfiguration(
+                analyzer: reader, errorWait: .milliseconds(50), pauseReason: { nil }),
+            pause: { atWork.isEmpty ? nil : .lowPower }, originals: pace, reopening: before.dir)
+        try await h.core.start()
+        app = try await h.session()
+        let left = {
+            let looked = try await h.core.store.lookAtOriginals(after: nil)
+            return looked.redated.count + looked.laterThanWords.count
+        }
+        #expect(try await eventually { try await left() == widths.count - pace.atOnce })
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(try await left() == widths.count - pace.atOnce, "the rest waits for quiet")
+        _ = atWork.take()
+        #expect(
+            try await eventually {
+                try await h.core.store.lookAtOriginals(after: nil) == .init()
+            })
+        #expect(reader.read.isEmpty, "\(reader.read)")
+        for (id, width) in zip(ids, widths) {
+            #expect(try await found("wide\(width)", app) == [id])
+        }
+        await h.core.stop()
+    }
+
+    /// iCloud takes the contents of a file off the Mac while Squurl is open, after it was edited on
+    /// another one.
+    @Test func aFileThatIsInICloudWaitsUntilItIsBack() async throws {
+        let reader = WidthReader()
+        let h = try harness(reader)
+        try await h.core.start()
+        let app = try await h.session()
+        let id = try await add([64], h, app)[0]
+        let file = try await OriginalsWatcherTests.original(id, h)
+        h.core.store.givenAway.withLock { $0 = { $0.hasSuffix(file.lastPathComponent) } }
+        try picture(120).write(to: file)
+        try await Task.sleep(for: .seconds(2))
+        #expect(reader.read == [64])
+        #expect(try await found("wide64", app) == [id])
+        h.core.store.givenAway.withLock { $0 = nil }
+        // Its contents come back: the same file under the same name, told as written to.
+        try picture(120).write(to: file)
+        #expect(try await eventually { try await found("wide120", app) == [id] })
+        await h.core.stop()
+    }
+
+    @Test func stoppingDoesNotWaitForTheLook() async throws {
+        var pace = OriginalsPace.test(launch: .seconds(3600))
+        pace.still = .seconds(3600)
+        let h = try harness(WidthReader(), pace)
+        try await h.core.start()
+        h.core.settling.note(.generate())
+        let began = ContinuousClock.now
+        await h.core.stop()
+        #expect(ContinuousClock.now - began < .seconds(600))
+    }
+}

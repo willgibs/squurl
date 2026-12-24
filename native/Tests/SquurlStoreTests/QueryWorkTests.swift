@@ -123,6 +123,17 @@ import Testing
             let backlog = try await $0.analysisBacklog()
             #expect(backlog.next == nil)
         },
+        Work("a step of the look at every original") {
+            let looked = try await $0.lookAtOriginals(after: Library.id(500), limit: 200)
+            #expect(looked.last == Library.id(700))
+        },
+        Work("an original that other content took the place of") {
+            let id = Library.id(41)
+            let store = $0
+            let known = try #require(try await store.pool.read { try KnownOriginal.of(id, $0) })
+            let held = LibraryStore.HeldNow.holds("other", FileMark(byteSize: 1, modified: 1))
+            #expect(try await store.settle(id, known, held, .whileOpen) == .replaced)
+        },
         Work("adding a note") {
             _ = try await $0.addItems([NewItem(.note("Dyed with indigo, by hand"))])
         },

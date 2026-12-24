@@ -76,8 +76,10 @@ public enum StoredImageText: Sendable, Hashable {
 public struct AnalysisCandidate: Sendable, Hashable {
     public var id: ItemID
     public var kind: ItemKind
-    /// What its row names its picture's file by; a result is stored only while it still does.
+    /// What its row names its picture's file by, and how often other content had taken its place; a
+    /// result is stored only while both are still so.
     public var originalPath: String?
+    public var turn: Int
 }
 
 /// The pictures the analysis queue has left to read, by their rows (`items.rid`), the newest last.
@@ -95,9 +97,14 @@ public struct AnalysisBacklog: Sendable, Hashable {
     }
 
     private var rows: [Need: [Int64]] = [:]
+    /// Those among `.reading` whose picture took another's place: a search has lost them until they
+    /// are read, so they go before the rest.
+    private var urgent: Set<Int64> = []
 
-    /// The next picture: the newest of the first need that has any.
+    /// The next picture: one that took another's place, else the newest of the first need that has
+    /// any.
     public var next: (row: Int64, need: Need)? {
+        if let row = urgent.max() { return (row, .reading) }
         for need in Need.allCases {
             if let row = rows[need]?.last { return (row, need) }
         }
@@ -106,11 +113,13 @@ public struct AnalysisBacklog: Sendable, Hashable {
 
     public func count(_ need: Need) -> Int { rows[need]?.count ?? 0 }
 
-    public mutating func insert(_ row: Int64, _ need: Need) {
+    public mutating func insert(_ row: Int64, _ need: Need, urgent isUrgent: Bool = false) {
         Self.insert(row, into: &rows[need, default: []])
+        if isUrgent, need == .reading { urgent.insert(row) }
     }
 
     public mutating func remove(_ row: Int64, _ need: Need) {
+        if need == .reading { urgent.remove(row) }
         if rows[need]?.last == row {
             rows[need]?.removeLast()
         } else {
@@ -187,16 +196,21 @@ extension LibraryStore {
         }
     }
 
-    /// The rows of those among `ids` whose picture was never read and ingest has finished with.
-    public func unreadRows(among ids: [ItemID]) async throws -> [Int64] {
+    /// The rows of those among `ids` whose picture was never read and ingest has finished with, and
+    /// whether it took another's place.
+    public func unreadRows(among ids: [ItemID]) async throws -> [(row: Int64, replaced: Bool)] {
         try await pool.read { db in
             let statement = try db.cachedStatement(
                 sql: """
-                    SELECT rid FROM items WHERE id = ? AND \(Self.analysable)
+                    SELECT rid, \(Self.turn) > 0 AS replaced FROM items
+                    WHERE id = ? AND \(Self.analysable)
                       AND ingest_state IN ('ready', 'failed')
                       AND NOT EXISTS (SELECT 1 FROM item_analysis a WHERE a.item_id = items.id)
                     """)
-            return try ids.compactMap { try Int64.fetchOne(statement, arguments: [$0.rawValue]) }
+            return try ids.compactMap {
+                try Row.fetchOne(statement, arguments: [$0.rawValue])
+                    .map { ($0["rid"], $0["replaced"]) }
+            }
         }
     }
 
@@ -209,13 +223,14 @@ extension LibraryStore {
             try Row.fetchOne(
                 db,
                 sql: """
-                    SELECT id, kind, original_path FROM items LEFT JOIN item_analysis a ON a.item_id = items.id
+                    SELECT id, kind, original_path, \(Self.turn) AS turn
+                    FROM items LEFT JOIN item_analysis a ON a.item_id = items.id
                     WHERE rid = ? AND \(Self.analysable) AND \(Self.analysisNeed) = ?
                     """, arguments: [row, need.rawValue]
             ).map {
                 AnalysisCandidate(
                     id: ItemID(unchecked: $0["id"]), kind: ItemKind(rawValue: $0["kind"]) ?? .image,
-                    originalPath: $0["original_path"])
+                    originalPath: $0["original_path"], turn: $0["turn"])
             }
         }
     }
@@ -229,9 +244,9 @@ extension LibraryStore {
     /// `rev` as they are. A system write. False when the item has gone, its reading is not
     /// `done`, or it has labels already.
     @discardableResult
-    public func recordLabels(_ id: ItemID, _ labels: [String], of path: String? = nil) async throws
-        -> Bool
-    {
+    public func recordLabels(
+        _ id: ItemID, _ labels: [String], of path: String? = nil, turn: Int? = nil
+    ) async throws -> Bool {
         try await systemWrite { db -> Bool in
             guard
                 try Bool.fetchOne(
@@ -240,7 +255,7 @@ extension LibraryStore {
                         SELECT EXISTS (SELECT 1 FROM item_analysis WHERE item_id = ? AND state = 'done')
                           AND NOT EXISTS (SELECT 1 FROM item_text WHERE item_id = ? AND source = ?)
                         """, arguments: [id.rawValue, id.rawValue, Self.labelsSource]) ?? false,
-                try Self.analysisTargetExists(db, id, path)
+                try Self.analysisTargetExists(db, id, path, turn)
             else { return false }
             try Self.insertLabels(db, id, labels, at: Date().millis)
             return true
@@ -274,13 +289,14 @@ extension LibraryStore {
 
     /// Stores what one pass found: its text and its labels (indexed for search through
     /// `item_text`), its vector and its suggested tags, each with its method. A system write (see `systemWrite`).
-    /// False when the item has gone meanwhile, or names another picture than `path`.
+    /// False when the item has gone meanwhile, names another picture than `path`, or has other
+    /// content in its place since `turn`.
     @discardableResult
-    public func recordAnalysis(_ id: ItemID, _ result: AnalysisResult, of path: String? = nil)
-        async throws -> Bool
-    {
+    public func recordAnalysis(
+        _ id: ItemID, _ result: AnalysisResult, of path: String? = nil, turn: Int? = nil
+    ) async throws -> Bool {
         try await systemWrite { db -> Bool in
-            guard try Self.analysisTargetExists(db, id, path) else { return false }
+            guard try Self.analysisTargetExists(db, id, path, turn) else { return false }
             let now = Date().millis
             let length = result.text.unicodeScalars.count
             try db.execute(
@@ -327,10 +343,10 @@ extension LibraryStore {
     /// again, at a later launch; any other failure is not tried again by this method.
     @discardableResult
     public func recordAnalysisFailure(
-        _ id: ItemID, method: String, reason: String, of path: String? = nil
+        _ id: ItemID, method: String, reason: String, of path: String? = nil, turn: Int? = nil
     ) async throws -> Bool {
         try await systemWrite { db -> Bool in
-            guard try Self.analysisTargetExists(db, id, path) else { return false }
+            guard try Self.analysisTargetExists(db, id, path, turn) else { return false }
             try db.execute(
                 sql: """
                     INSERT OR REPLACE INTO item_analysis
@@ -342,15 +358,16 @@ extension LibraryStore {
         }
     }
 
-    private static func analysisTargetExists(_ db: Database, _ id: ItemID, _ path: String?) throws
-        -> Bool
-    {
+    private static func analysisTargetExists(
+        _ db: Database, _ id: ItemID, _ path: String?, _ turn: Int?
+    ) throws -> Bool {
         try Bool.fetchOne(
             db,
             sql: """
                 SELECT EXISTS (SELECT 1 FROM items
-                               WHERE id = ?1 AND (?2 IS NULL OR original_path = ?2))
-                """, arguments: [id.rawValue, path]) ?? false
+                               WHERE id = ?1 AND (?2 IS NULL OR original_path = ?2)
+                                 AND (?3 IS NULL OR \(Self.turn) = ?3))
+                """, arguments: [id.rawValue, path, turn]) ?? false
     }
 
     /// The stored vector of an item and its method, for later lanes and tests.

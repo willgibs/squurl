@@ -419,17 +419,20 @@ public actor IngestWorker {
             if outcome.next.isEmpty { await announceIdleIfDrained() }
             if !outcome.next.isEmpty { gate.wake() }
         } catch {
+            let failure = error as? IngestPipeline.Failure
+            let error = failure?.error ?? error
             // Stopped mid-job: whatever error the decoder raised on its way out, the job goes
             // back in the queue uncounted instead of failing the item.
             if error is CancellationError || Task.isCancelled {
                 try? await store.releaseJob(job.id)
                 return
             }
-            await handleFailure(job, error)
+            await handleFailure(job, error, turn: failure?.turn)
         }
     }
 
-    private func handleFailure(_ job: JobRecord, _ error: any Error) async {
+    /// `turn`: which content of the original the step was at work on.
+    func handleFailure(_ job: JobRecord, _ error: any Error, turn: Int?) async {
         let permanent = (error as? IngestError)?.isPermanent ?? false
         let message = String(describing: error)
         guard let id = job.itemID else {
@@ -457,7 +460,16 @@ public actor IngestWorker {
             return
         }
         if job.kind != IngestPipeline.Step.large.rawValue {
-            try? await store.setIngestState(id, .failed)
+            // Other content has come since, and its own step could not be queued behind this one.
+            let isStill = try? await store.setIngestState(id, .failed, turn: turn)
+            if turn != nil, isStill == false {
+                try? await store.retryJob(job.id, error: message, delay: 0)
+                gate.wake()
+                await announceIdleIfDrained()
+                return
+            }
+            // Told as other media, so that whoever shows them asks again.
+            if permanent, await pipeline.dropPreviews(ofUnreadable: id) { hub.send(.metadata(id)) }
         }
         try? await store.failJob(job.id, error: message)
         hub.send(.failed(id, reason: message))

@@ -69,6 +69,11 @@ struct DerivedLayout: Sendable {
         }
     }
 
+    /// Removes one variant of an item, whatever its extension.
+    func remove(_ id: ItemID, _ variant: MediaVariant) {
+        removeStale(id, variant, keeping: "")
+    }
+
     /// Removes every derived file of an item (the folder itself, never following a link).
     func remove(_ id: ItemID) {
         guard let folder = folder(for: id), Self.isBelow(folder, root: root) else { return }

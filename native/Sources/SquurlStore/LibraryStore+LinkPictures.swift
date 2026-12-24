@@ -154,7 +154,7 @@ extension LibraryStore {
             guard link == id else { return .failed }
             columns["updated_at"] = .int(tx.now)
             try tx.update("items", key: key, set: columns)
-            try strikeOut(tx.db, file.path)
+            try named(tx.db, file, by: id)
             return .added
         }
     }
@@ -272,15 +272,8 @@ extension WriteTx {
                 sql: "UPDATE items SET \(column) = ? WHERE id = ?",
                 arguments: [(LibraryStore.noPicture[column] ?? .null).databaseValue, id])
         }
-        for sql in [
-            "DELETE FROM item_colors WHERE item_id = ?",
-            "DELETE FROM item_text WHERE item_id = ? AND source IN ('ocr', 'ai')",
-            "DELETE FROM item_analysis WHERE item_id = ?",
-            "DELETE FROM embeddings WHERE item_id = ?",
-            // Not the line of a step that is at work on the old one: it is what a next start takes
-            // up when Squurl ends before that step has cleared away what it wrote.
-            "DELETE FROM jobs WHERE item_id = ? AND kind LIKE 'ingest.%' AND state != 'running'",
-        ] { try db.execute(sql: sql, arguments: [id]) }
+        try LibraryStore.forgetWhatWasRead(db, id)
+        try db.execute(sql: "DELETE FROM original_reads WHERE item_id = ?", arguments: [id])
         if case .text(let path) = old {
             try db.execute(
                 sql: "INSERT OR REPLACE INTO left_pictures (path, item_id, since) VALUES (?, ?, ?)",

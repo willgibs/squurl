@@ -234,7 +234,9 @@ final class AnalysisWorker: Sendable {
         }
         guard var backlog else { return try await store.analysisBacklog() }
         guard !new.isEmpty else { return backlog }
-        for row in try await store.unreadRows(among: new) { backlog.insert(row, .reading) }
+        for (row, replaced) in try await store.unreadRows(among: new) {
+            backlog.insert(row, .reading, urgent: replaced)
+        }
         return backlog
     }
 
@@ -269,13 +271,16 @@ final class AnalysisWorker: Sendable {
         try Task.checkCancellation()
         switch outcome {
         case .done(let result):
-            if try await store.recordAnalysis(item.id, result, of: item.originalPath) {
+            if try await store.recordAnalysis(
+                item.id, result, of: item.originalPath, turn: item.turn)
+            {
                 finished(item.id)
             }
             return result.labels == nil ? .labelsLeft : .whole
         case .failed(let reason):
             if try await store.recordAnalysisFailure(
-                item.id, method: analyzer.method, reason: reason, of: item.originalPath)
+                item.id, method: analyzer.method, reason: reason, of: item.originalPath,
+                turn: item.turn)
             {
                 finished(item.id)
             }
@@ -302,7 +307,9 @@ final class AnalysisWorker: Sendable {
             labels = []
         }
         try Task.checkCancellation()
-        if try await store.recordLabels(item.id, labels, of: item.originalPath) {
+        if try await store.recordLabels(
+            item.id, labels, of: item.originalPath, turn: item.turn)
+        {
             finished(item.id)
         }
     }
