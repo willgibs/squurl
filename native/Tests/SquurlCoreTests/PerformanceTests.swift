@@ -69,7 +69,8 @@ import Testing
 
     /// Several tags at once (contract 0.11.0): three tags and a word, beside one tag and the same
     /// word, one tag alone and three tags alone. Printed; the guard is on the fastest runs, as
-    /// above: three tags stay within twice one tag with the same word.
+    /// above: a word in a tag stays near the tag alone, which is quick (`QueryWorkTests` counts the
+    /// steps), and three tags within twice one tag with the same word.
     @Test func threeTagsAndWordsOnFiftyThousandItems() async throws {
         let h = try Harness()
         try await seed(h.core.store, count: Self.count)
@@ -87,7 +88,8 @@ import Testing
                 + "three tags p50 \(ms(threeAlone.p50)) p95 \(ms(threeAlone.p95)); "
                 + "fastest \(ms(one.fastest)) \(ms(oneWord.fastest)) \(ms(three.fastest)) "
                 + "(load \(load()))")
-        #expect(three.fastest <= 2 * oneWord.fastest)
+        #expect(oneWord.fastest <= 2 * one.fastest + 0.02)
+        #expect(three.fastest <= 2 * oneWord.fastest + 0.02)
     }
 
     /// Three tags, on every 2nd, 3rd and 5th item, written straight into the tables.

@@ -400,7 +400,7 @@ extension LibraryStore {
             // A walk through the library in order finds the first rows of a large part sooner than
             // reading the part whole; what all of them come to is read from the part either way.
             let start = try Self.smallestPart(db, filter)
-            let every = Self.matching(filter, from: start?.part)
+            let every = Self.matching(filter, from: Self.wholeRead(filter, start))
             var matching = Self.matching(filter, from: start.flatMap { $0.isSmall ? $0.part : nil })
             if let cursor {
                 matching.clause +=
@@ -546,7 +546,16 @@ extension LibraryStore {
 
     /// The items `filter` admits, for a read of all of them.
     static func matching(_ db: Database, _ filter: ItemFilter) throws -> Matching {
-        matching(filter, from: try smallestPart(db, filter)?.part)
+        matching(filter, from: wholeRead(filter, try smallestPart(db, filter)))
+    }
+
+    /// The part a read of everything `filter` admits starts from. Words name their items
+    /// themselves, which are read sooner than a large part.
+    private static func wholeRead(
+        _ filter: ItemFilter, _ start: (part: NamedPart, isSmall: Bool)?
+    ) -> NamedPart? {
+        guard let start, start.isSmall || !filter.asksForWords else { return nil }
+        return start.part
     }
 
     /// The same, where SQLite starts from the items of `start`, so that reading a collection costs
@@ -589,12 +598,14 @@ extension LibraryStore {
         if let text = filter.text {
             if let phrases = Self.ftsPhrases(text) {
                 let found = Self.searchClause(phrases)
-                parts.append(found.sql)
+                // Where another list names the items (the part, a batch), the `+` has each of them
+                // asked whether the words found it. Without it SQLite tries every item the words
+                // found for each item of that list.
+                parts.append(start == nil && filter.batch == nil ? found.sql : "+\(found.sql)")
                 arguments += found.arguments
-            } else if !text.unicodeScalars.allSatisfy(\.properties.isWhitespace) {
+            } else if filter.asksForWords {
                 // Only punctuation: nothing can contain it as a word. Matching everything
-                // instead would turn a search into no filter at all. White space is judged per
-                // scalar: a Character is white space when only its first scalar is.
+                // instead would turn a search into no filter at all.
                 parts.append("0")
             }
         }

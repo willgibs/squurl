@@ -225,6 +225,14 @@ public struct ItemFilter: Hashable, Sendable {
     }
 }
 
+extension ItemFilter {
+    /// Whether `text` is a filter at all: empty text and white space alone are none. White space is
+    /// judged per scalar: a Character is white space when only its first scalar is.
+    public var asksForWords: Bool {
+        !(text ?? "").unicodeScalars.allSatisfy(\.properties.isWhitespace)
+    }
+}
+
 /// Sort order for a windowed query. Every order ends with the id, so pages are stable.
 ///
 /// `mostViewed` keys on a count that changes as items are viewed: an item whose count changes

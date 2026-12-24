@@ -54,8 +54,9 @@ extension LibraryStore {
     /// `filter` admits, never `id` itself. One statement walks every candidate's stored vector
     /// and hands its bytes to `distance` where SQLite holds them (no copy per row), keeping only
     /// the nearest `limit` as it goes: an exact search, no index. Which items are candidates is
-    /// the same query `queryLayout` runs; a color narrows them to the palettes that match it,
-    /// measured first in the same snapshot. One snapshot.
+    /// the same query `queryLayout` runs, and it is read first: from the vectors SQLite would try
+    /// every item that words found for each of them. A color narrows them to the palettes that
+    /// match it, measured first in the same snapshot. One snapshot.
     public func nearest(
         to id: ItemID, method: String, filter: ItemFilter, limit: Int,
         distance: @escaping @Sendable (UnsafeRawBufferPointer) -> Float?
@@ -65,7 +66,7 @@ extension LibraryStore {
             let matching = try Self.matching(db, filter)
             let walk = """
                 SELECT items.rid, e.vector, items.id FROM \(matching.source)
-                JOIN embeddings e ON e.item_id = items.id
+                CROSS JOIN embeddings e ON e.item_id = items.id
                 WHERE \(matching.clause) AND items.id <> ? AND e.model_id = ?
                 """
             let unread = """
