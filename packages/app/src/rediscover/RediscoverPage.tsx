@@ -2,7 +2,7 @@
 // while there is nothing to show. The stage covers it while the day goes on.
 import { isPage } from "@squurl/api/page-card";
 import type { Item, ItemID } from "@squurl/api/types";
-import { countWord, type RediscoverEnd } from "@squurl/data";
+import { countWord, type RediscoverEnd, tileOf } from "@squurl/data";
 import { Button } from "@squurl/ui";
 import {
   type CSSProperties,
@@ -174,7 +174,12 @@ function End(p: RediscoverPageProps & { end: RediscoverEnd }): ReactElement {
                     onClick={() => place.openFromEnd(item.id)}
                   >
                     {src ? (
-                      <img src={src} alt="" draggable={false} />
+                      <img
+                        src={src}
+                        alt=""
+                        draggable={false}
+                        style={{ backgroundColor: tileOf(item.color) }}
+                      />
                     ) : (
                       // As its card in the grid.
                       <span className="sq-grid-words">

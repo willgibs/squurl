@@ -43,6 +43,8 @@ export interface PictureOptions {
   /** The item's file cannot be found: its picture is drawn faded and gray. */
   missing?(item: BoardItem): boolean;
   mark?(item: BoardItem): HTMLElement | null;
+  /** The tile behind a picture whose own ground is clear, as CSS: it stays, as faded as the picture. */
+  tile?(item: BoardItem): string | undefined;
   /** The first picture at `src` did not load, so only the item's color shows. */
   failed?(item: BoardItem, src: string): void;
 }
@@ -113,6 +115,7 @@ export function pictures(opts: PictureOptions): DrawItem {
         known = item;
         const color = item?.color === undefined ? "" : hex(item.color);
         el.style.setProperty("--sq-place-color", color || null);
+        el.style.setProperty("--sq-place-tile", (item && opts.tile?.(item)) ?? null);
         el.toggleAttribute("data-trashed", item?.trashedAt !== undefined);
         el.toggleAttribute("data-missing", item !== undefined && (opts.missing?.(item) ?? false));
         mark = item ? (opts.mark?.(item) ?? null) : null;

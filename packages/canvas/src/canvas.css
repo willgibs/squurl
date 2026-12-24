@@ -356,7 +356,8 @@
 
 .sq-node__face[data-trashed],
 .sq-node__face[data-missing] {
-  background: transparent;
+  /* The board shows through a faded picture, and through the tile of one with a clear ground. */
+  background: color-mix(in srgb, var(--sq-place-tile, transparent) 40%, transparent);
 }
 
 .sq-picture {
@@ -683,6 +684,9 @@
 .sq-board[data-presenting] .sq-node__face .sq-picture[data-loaded] {
   opacity: 1;
   filter: none;
+}
+.sq-board[data-presenting] .sq-node__face:is([data-trashed], [data-missing]) {
+  background: var(--sq-place-tile, transparent);
 }
 .sq-board[data-presenting] .sq-node--empty {
   visibility: hidden;

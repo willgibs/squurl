@@ -1,5 +1,6 @@
 import { isPage } from "@squurl/api/page-card";
 import type { Item, ItemID } from "@squurl/api/types";
+import { tileOf } from "@squurl/data";
 import {
   type ReactElement,
   type ReactNode,
@@ -96,6 +97,14 @@ export function StageLayer(p: StageLayerProps): ReactElement {
   useLayoutEffect(() => {
     if (id) morph.current?.image?.toggleAttribute("data-webpage", webpage);
   }, [id, webpage, morph]);
+  // The tile a logo has on its card comes along with it.
+  const tile = tileOf(item?.color);
+  useLayoutEffect(() => {
+    const img = id ? morph.current?.image : null;
+    if (!img) return;
+    img.toggleAttribute("data-tile", tile !== undefined);
+    img.style.setProperty("--sq-tile-color", tile ?? null);
+  }, [id, tile, morph]);
 
   // The picture failed for good: the focus address and then the card's. Its file may have gone, so
   // that is asked again. Looked at once the event is over: by then the morph's own handler has

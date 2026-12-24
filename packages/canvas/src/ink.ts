@@ -149,7 +149,7 @@ export function groundsOf(n: BoardNode, doc: BoardDoc, sampleOf: SampleOf): Grou
   return [picture, asBoard({ x: n.x, y: n.y + high, w: n.w, h: foot })];
 }
 
-const hexOf = (rgb: number) => `#${rgb.toString(16).padStart(6, "0")}`;
+export const hexOf = (rgb: number) => `#${rgb.toString(16).padStart(6, "0")}`;
 
 /** Where words run in their box: a short line in a wide one leaves a part of it bare. */
 export function runOf(n: BoardNode, h: number): Box {

@@ -16,7 +16,7 @@ import {
   shadeOf,
 } from "./arrow.ts";
 import { boxToScreen, intersects, type Size, type Viewport } from "./geometry.ts";
-import type { Ink, Stroke } from "./ink.ts";
+import { hexOf, type Ink, type Stroke } from "./ink.ts";
 import type { BoardDoc, BoardItem, BoardNode, Box, NodeID } from "./model.ts";
 
 /** More things than this in view are drawn from far; with fewer than NEAR, once the view is still,
@@ -55,7 +55,13 @@ class Sheets {
    * Keeps a copy of the part of a picture that shows, its corners rounded as on the board. `foot`:
    * how much of the thing's height is no picture; what shows above it is the picture's top.
    */
-  add(key: string, img: HTMLImageElement, n: BoardNode, foot = 0): void {
+  add(
+    key: string,
+    img: HTMLImageElement,
+    n: BoardNode,
+    foot: number,
+    color: number | undefined,
+  ): void {
     const across = Math.floor(SHEET / this.cell);
     if (!this.#sheet || this.#next === across * across) {
       const sheet = document.createElement("canvas");
@@ -84,6 +90,11 @@ class Sheets {
     g.roundRect(x, y, w, h, foot > 0 ? [10 * k, 10 * k, 0, 0] : 10 * k);
     g.clip();
     g.imageSmoothingQuality = "high";
+    // What is clear in it shows its color, as from near.
+    if (color !== undefined) {
+      g.fillStyle = hexOf(color);
+      g.fillRect(x, y, w, h);
+    }
     g.drawImage(img, sx, sy, sw, sh, x, y, w, h);
     g.restore();
     this.slots.set(key, { sheet: g.canvas, x, y, w, h });
@@ -207,7 +218,7 @@ export class FarLayer {
         g.drawImage(slot.sheet, slot.x, slot.y, slot.w, slot.h, b.x, b.y, b.w, b.h - foot);
       } else {
         const color = item?.color;
-        const fill = color === undefined ? inks.fill : `#${color.toString(16).padStart(6, "0")}`;
+        const fill = color === undefined ? inks.fill : hexOf(color);
         this.#plain(g, { ...b, h: b.h - foot }, fill, 10 * v.zoom, null);
       }
       if (!this.#sheets?.slots.has(key)) wanted.push({ n, key });
@@ -225,7 +236,7 @@ export class FarLayer {
     if (!item || item.width === 0 || this.#small(item) === null) return null;
     const c = n.item?.crop;
     const shape = Math.round((n.w / Math.max(n.h, 1)) * 50);
-    return `${item.id}/${shape}/${c ? [c.x, c.y, c.w, c.h].map((f) => f.toFixed(3)).join() : ""}`;
+    return `${item.id}/${item.color ?? ""}/${shape}/${c ? [c.x, c.y, c.w, c.h].map((f) => f.toFixed(3)).join() : ""}`;
   }
   #slot(key: string): Slot | undefined {
     return this.#sheets?.slots.get(key) ?? this.#before?.slots.get(key);
@@ -271,7 +282,8 @@ export class FarLayer {
         .decode()
         .then(
           () => {
-            if (this.#sheets === sheets) sheets.add(key, img, n, isPage(item) ? pageFoot(n) : 0);
+            if (this.#sheets === sheets)
+              sheets.add(key, img, n, isPage(item) ? pageFoot(n) : 0, item.color);
           },
           () => this.#failed.add(key),
         )

@@ -1377,6 +1377,14 @@ button.sq-first-days-way:hover {
   border-radius: 0;
   box-shadow: 0 0 0 0.5px var(--sq-line-outline);
 }
+/* A logo on its tile, which is the card it has in the grid and not the edge of a file. */
+.sq-shell .sq-morph-image[data-tile] {
+  background: var(--sq-tile-color);
+  box-shadow: none;
+}
+.sq-shell .sq-morph-image[data-tile]:not([data-held]) {
+  border-radius: var(--sq-radius-card);
+}
 .sq-shell .sq-morph-image[data-webpage] {
   box-shadow: 0 0 0 0.5px var(--sq-line-outline);
 }

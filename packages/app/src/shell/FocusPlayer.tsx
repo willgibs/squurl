@@ -42,6 +42,8 @@ export interface FocusPlayerProps {
    * where the stage itself begins. */
   room: { start: number; left: number; right: number; bottom: number };
   pixels: boolean;
+  /** The tile behind a picture whose own ground is clear, so that its still does not show through. */
+  tile?: string | undefined;
   /** The morph is still flying: the media shows once it has landed. */
   busy(): boolean;
   /** The picture that flies: a video taken from its card goes with it. */
@@ -445,7 +447,9 @@ export function FocusPlayer(props: FocusPlayerProps): ReactElement | null {
   return (
     <>
       <div ref={layer} className="sq-focus-media-layer" aria-hidden="true">
-        {kind === "video" ? null : <canvas ref={canvas} className="sq-focus-media" />}
+        {kind === "video" ? null : (
+          <canvas ref={canvas} className="sq-focus-media" style={{ backgroundColor: props.tile }} />
+        )}
       </div>
       {controls && props.controls ? createPortal(controls, props.controls) : null}
       {panel && props.controls ? createPortal(panel, props.controls) : null}

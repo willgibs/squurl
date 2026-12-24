@@ -736,6 +736,10 @@ body:has(.sq-board-page[data-library][data-beside]) .sq-toast-viewport {
 .sq-node__face[data-words][data-trashed] > .sq-grid-words {
   opacity: 0.4;
 }
+/* What moves in a thing's place hides the still under it, also where it is clear itself. */
+.sq-board-moving {
+  background-color: inherit;
+}
 /* A saved page: the grid's card, whole, at whatever size the thing has. */
 .sq-node__face[data-page] {
   background: var(--sq-plain-card-fill);
