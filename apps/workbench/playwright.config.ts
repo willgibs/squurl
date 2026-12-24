@@ -42,7 +42,11 @@ export default defineConfig({
   expect: {
     toHaveScreenshot: SCREENSHOT,
   },
-  use: { baseURL: `http://127.0.0.1:${port}`, trace: "off" },
+  // On GitHub nobody can run a failed test again and look, so each leaves its trace: a seventh more time.
+  use: {
+    baseURL: `http://127.0.0.1:${port}`,
+    trace: process.env.CI ? "retain-on-failure" : "off",
+  },
   webServer: {
     command: "node scripts/serve.mjs",
     url: `http://127.0.0.1:${port}/index.json`,
@@ -60,6 +64,8 @@ export default defineConfig({
               ...devices["Desktop Safari"],
               viewport: { width: 400, height: 300 },
               deviceScaleFactor: 2,
+              // A picture that differs is kept beside the one it should be: no trace says more.
+              trace: "off",
               // Dates and numbers follow the person's locale and time zone: pinned so a picture
               // does not depend on the machine that takes it.
               locale: "en-US",
