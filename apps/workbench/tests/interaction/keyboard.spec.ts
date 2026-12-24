@@ -506,10 +506,12 @@ test("a key just before a click does not leave the ring on the card clicked", as
   await page.mouse.up();
 });
 
-// Each opens the samples in a new grid, which must know that the pointer came last.
+// Each opens the samples in a new grid, which must know that the pointer came last. Their core is
+// slow, as on a busy Mac: the grid stands before it has a card, and the first one takes the focus.
 for (const from of ["the start", "the palette"] as const) {
   test(`samples opened by the pointer from ${from} show no focus ring`, async ({ page }) => {
     await shell(page, "app-first-launch--empty");
+    await page.evaluate(() => window.__firstLaunch?.holdSamples?.());
     if (from === "the start") {
       await page.getByRole("button", { name: "Try the Sample Library" }).click();
     } else {
@@ -519,6 +521,9 @@ for (const from of ["the start", "the palette"] as const) {
       await page.keyboard.type("sample");
       await palette.getByRole("option", { name: "Try the Sample Library" }).click();
     }
+    await expect(page.getByRole("note", { name: "Sample library" })).toBeVisible();
+    await expect(page.locator(".sq-shell-start")).toHaveCount(0);
+    await page.evaluate(() => window.__firstLaunch?.releaseSamples?.());
     await expect(page.locator(".sq-grid-card:focus")).toHaveCount(1);
     expect(await cardRing(page.locator(".sq-grid-card:focus"))).not.toMatch(/inset/);
   });

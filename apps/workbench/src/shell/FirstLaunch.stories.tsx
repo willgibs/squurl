@@ -41,6 +41,9 @@ declare global {
       sayPlace?: () => void;
       /** The extension's Show in Squurl, as the Mac host sends it (`onShowItem`). */
       showItem?: (id: ItemID, open?: boolean) => void;
+      /** The samples' core keeps its lists of saves back until `releaseSamples`, as on a busy Mac. */
+      holdSamples?: () => void;
+      releaseSamples?: () => void;
     };
   }
 }
@@ -178,6 +181,12 @@ function FirstLaunchStory({
       for (const say of unsaid.splice(0)) say();
     };
     hooks.sayPlace = () => sayPlace();
+    let samplesMay: Promise<void> | undefined;
+    hooks.holdSamples = () => {
+      samplesMay = new Promise((may) => {
+        hooks.releaseSamples = may;
+      });
+    };
     window.__firstLaunch = hooks;
     const sampleLibrary = (): SampleSession => {
       const library = works
@@ -189,7 +198,10 @@ function FirstLaunchStory({
       const core = inProcessTransport(library.connect());
       let ended = false;
       const transport: Transport = {
-        send: (request) => (ended ? new Promise(() => {}) : core.send(request)),
+        send: async (request) => {
+          if (request.command === "items.query") await samplesMay;
+          return ended ? new Promise(() => {}) : core.send(request);
+        },
         subscribe: (handler) =>
           core.subscribe((event) => {
             if (!ended) handler(event);

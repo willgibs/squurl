@@ -486,11 +486,7 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
       setHidden: (id) => ctl.setHidden(id),
       retry: () => ctl.retry(),
       startAt: (id) => ctl.startAt(id),
-      focus: () => {
-        const stop = ctl.tabStop();
-        if (stop >= 0) ctl.setFocus(stop, { scroll: true, domFocus: true });
-        else scrollerRef.current?.focus();
-      },
+      focus: () => ctl.focus(),
       showsWords: (id) => {
         const rec = ctl.records?.get(id);
         const words = rec !== undefined ? propsRef.current.wordsOf?.(rec) : null;
