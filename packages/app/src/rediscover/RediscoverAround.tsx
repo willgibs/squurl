@@ -2,7 +2,7 @@
 // the top right, which leave with the stage's own when nobody moves (rediscover.css).
 import { isPage } from "@squurl/api/page-card";
 import type { Item, ItemID } from "@squurl/api/types";
-import { hasPicture, type RediscoverSave } from "@squurl/data";
+import { hasPicture, type RediscoverSave, tileOf } from "@squurl/data";
 import { Button } from "@squurl/ui";
 import { type ReactElement, useLayoutEffect, useRef, useState } from "react";
 import { onResize } from "../resize.ts";
@@ -102,6 +102,7 @@ export function RediscoverAround(p: RediscoverAroundProps): ReactElement | null 
             src={picture}
             alt=""
             draggable={false}
+            style={{ backgroundColor: tileOf(from?.color) }}
           />
         ) : null}
         <div key={save.id} className="sq-rediscover-said">

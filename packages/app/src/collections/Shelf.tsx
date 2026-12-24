@@ -2,7 +2,7 @@
 // the window's edge. Only the pictures in view have elements. A trackpad moves the shelf sideways
 // and the page up and down; a mouse has the button at the shelf's edge, and the keys ← and →.
 import type { Collection, CollectionID, Item, ItemID } from "@squurl/api/types";
-import type { CollectionMark, Shelf as ShelfItems } from "@squurl/data";
+import { type CollectionMark, type Shelf as ShelfItems, tileOf } from "@squurl/data";
 import { SPRING_RELAYOUT, springEasing } from "@squurl/tokens";
 import { Glass, Icon, IconButton } from "@squurl/ui";
 import { ChevronLeft, ChevronRight, Ellipsis } from "lucide-react";
@@ -373,6 +373,7 @@ const Picture = memo(function Picture(p: PictureProps): ReactElement {
           alt=""
           decoding="async"
           draggable={false}
+          style={page.page ? { backgroundColor: tileOf(record?.color) } : undefined}
           data-loaded={shelves.wasDrawn(src) ? "" : undefined}
           onLoad={(e) => {
             shelves.markDrawn(src);

@@ -5,7 +5,7 @@ import { BOARD_NEW_ITEM_AREA } from "@squurl/api/board-layout";
 import { isPage } from "@squurl/api/page-card";
 import type { BoardItem, Item, ItemID, NodeID } from "@squurl/api/types";
 import { type DrawItem, type ItemFace, type ItemPlace, pictures } from "@squurl/canvas";
-import type { ItemRecords } from "@squurl/data";
+import { type ItemRecords, tileOf } from "@squurl/data";
 import { Icon } from "@squurl/ui";
 import { FileQuestion, Trash2 } from "lucide-react";
 import type { ReactElement } from "react";
@@ -108,6 +108,7 @@ export function boardDrawing(o: BoardDrawingOptions): BoardDrawing {
       if (left) return chip("trash", left);
       return o.isMissing(item.id) ? chip("missing") : null;
     },
+    tile: (item) => tileOf(item.color),
     failed: (item, address) => broke(item.id, address),
   });
   const hasPicture = (rec: Item) => {
@@ -175,7 +176,13 @@ export function boardDrawing(o: BoardDrawingOptions): BoardDrawing {
             className="sq-board-webpage"
             style={{ width: place.w / k, height: place.h / k, transform: `scale(${k})` }}
           >
-            <img src={address} alt="" draggable={false} onError={() => broke(rec.id, address)} />
+            <img
+              src={address}
+              alt=""
+              draggable={false}
+              style={{ backgroundColor: tileOf(rec.color) }}
+              onError={() => broke(rec.id, address)}
+            />
             <PageFoot item={rec} size={WORDS_SIZE} />
           </div>,
         );
