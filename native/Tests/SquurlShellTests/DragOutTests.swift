@@ -1,17 +1,26 @@
 import AppKit
 import Foundation
+import SquurlStore
 import Testing
 import WebKit
 
 @testable import SquurlShell
 
-/// Files by item id and variant; anything else has none.
+/// Files by item id and variant, and what their items are called; anything else has none.
 final class MapResolver: MediaResolver, @unchecked Sendable {
     private let lock = NSLock()
     private var calls = 0
     let files: [String: URL]
+    let names: [String: OriginalNames]
 
-    init(_ files: [String: URL]) { self.files = files }
+    init(_ files: [String: URL], names: [String: OriginalNames] = [:]) {
+        self.files = files
+        self.names = names
+    }
+
+    func names(of ids: [String]) async -> [String: OriginalNames] {
+        names.filter { ids.contains($0.key) }
+    }
 
     var count: Int { lock.withLock { calls } }
 
@@ -58,10 +67,15 @@ final class FakeDragSource: DragOutSource {
         try dir.write("lib/originals/harbor-festival-poster--a1.png", Data([1, 2, 3]))
         try dir.write("lib/originals/grid-study--b2.jpg", Data([4, 5]))
         let lib = dir.url.appending(path: "lib/originals")
-        resolver = MapResolver([
-            "a1/original": lib.appending(path: "harbor-festival-poster--a1.png"),
-            "b2/original": lib.appending(path: "grid-study--b2.jpg"),
-        ])
+        resolver = MapResolver(
+            [
+                "a1/original": lib.appending(path: "harbor-festival-poster--a1.png"),
+                "b2/original": lib.appending(path: "grid-study--b2.jpg"),
+            ],
+            names: [
+                "a1": OriginalNames(title: "Harbor Festival poster", fileName: "scan 4.png"),
+                "b2": OriginalNames(fileName: "Grid study.jpg"),
+            ])
         native = NativeCommands(
             webView: ShellWebView(frame: .zero, configuration: WKWebViewConfiguration()),
             resolver: resolver, effects: FakeHostEffects())
@@ -69,23 +83,15 @@ final class FakeDragSource: DragOutSource {
         native.dragFiles = DragOutFiles(root: dir.url.appending(path: "out"))
     }
 
-    func payload(
-        items: [(String, String?, String?)] = [("a1", nil, nil)], links: String = "[]",
-        notes: String = "[]"
-    ) -> String {
-        let list = items.map { id, fileName, title in
-            var fields = [#""id":"\#(id)","variant":"original""#]
-            if let fileName { fields.append(#""fileName":"\#(fileName)""#) }
-            if let title { fields.append(#""title":"\#(title)""#) }
-            return "{\(fields.joined(separator: ","))}"
-        }
+    func payload(items: [String] = ["a1"], links: String = "[]", notes: String = "[]") -> String {
+        let list = items.map { #"{"id":"\#($0)","variant":"original"}"# }
         return #"{"items":[\#(list.joined(separator: ","))],"links":\#(links),"notes":\#(notes)}"#
     }
 
     @Test func carriesFilesAsNamedClonesLinksAsAddressesNotesAsText() async throws {
         let answer = try await native.beginFileDrag(
             payload(
-                items: [("a1", nil, "Harbor Festival poster"), ("b2", "Grid study.jpg", "x")],
+                items: ["a1", "b2"],
                 links:
                     #"[{"url":"https://example.com/a","title":"Example"},{"url":"http://example.com/b"}]"#,
                 notes: #"["Notes on poster type"]"#))
@@ -155,7 +161,7 @@ final class FakeDragSource: DragOutSource {
 
     @Test func aFileOutsideTheLibraryIsRefused() async throws {
         await #expect(throws: BridgeError.badRequest("no file for elsewhere/original")) {
-            _ = try await native.beginFileDrag(payload(items: [("elsewhere", nil, nil)]))
+            _ = try await native.beginFileDrag(payload(items: ["elsewhere"]))
         }
         #expect(source.begun.isEmpty)
     }
@@ -195,7 +201,7 @@ final class FakeDragSource: DragOutSource {
 
     @Test func aPressedLinkInAMixedDragIsCarriedAndAPressedOutOfRangeIsRefused() async throws {
         let links = #"[{"url":"https://example.com/a"},{"url":"https://example.com/b"}]"#
-        let mixed = payload(items: [("a1", nil, nil), ("b2", nil, nil)], links: links)
+        let mixed = payload(items: ["a1", "b2"], links: links)
         let pressed = { (p: String) in String(mixed.dropLast()) + #","pressed":\#(p)}"# }
         _ = try await native.beginFileDrag(pressed(#"{"kind":"links","index":0}"#))
         #expect(source.begun.first?.count == 4)
@@ -209,157 +215,96 @@ final class FakeDragSource: DragOutSource {
 }
 
 @MainActor @Suite struct DragOutFileTests {
-    let stored = URL(filePath: "/library/originals/2026/12/harbor-festival-poster--01JX.png")
+    /// A folder with a library's files, and the copies made of them in another.
+    let dir: TempDir
+    var out: URL { dir.url.appending(path: "out") }
 
-    @Test func aFileIsNamedByItsFileNameElseItsTitleElseAsStored() {
-        #expect(
-            DragOutFiles.name(fileName: "Poster.png", title: "T", stored: stored) == "Poster.png")
-        #expect(
-            DragOutFiles.name(fileName: nil, title: "Harbor Festival poster", stored: stored)
-                == "Harbor Festival poster.png")
-        #expect(
-            DragOutFiles.name(fileName: " ", title: nil, stored: stored) == stored.lastPathComponent
-        )
-    }
+    init() throws { dir = try TempDir() }
 
-    @Test func separatorsColonsAndControlCharactersGo() {
-        #expect(
-            DragOutFiles.name(fileName: "a/b:c\u{0}d\nе.png", title: nil, stored: stored)
-                == "abcdе.png")
-        #expect(
-            DragOutFiles.name(fileName: nil, title: "../../etc/passwd", stored: stored)
-                == "etcpasswd.png")
-    }
-
-    @Test func dotsCannotLeaveTheFolderOrHideTheFile() {
-        #expect(
-            DragOutFiles.name(fileName: "..", title: "", stored: stored) == stored.lastPathComponent
-        )
-        #expect(
-            DragOutFiles.name(fileName: "../..", title: "..", stored: stored)
-                == stored.lastPathComponent)
-        #expect(
-            DragOutFiles.name(fileName: ".hidden.png", title: nil, stored: stored) == "hidden.png")
-        #expect(
-            DragOutFiles.name(fileName: nil, title: ". . .profile", stored: stored)
-                == "profile.png")
-    }
-
-    @Test func anEmptyNameFallsBackToTheStoredOne() {
-        #expect(
-            DragOutFiles.name(fileName: "", title: "", stored: stored) == stored.lastPathComponent)
-        #expect(
-            DragOutFiles.name(fileName: "\u{1}\u{7f}", title: " \n", stored: stored)
-                == stored.lastPathComponent)
-    }
-
-    @Test func theExtensionIsTheStoredFilesOwnNeverThePages() {
-        #expect(
-            DragOutFiles.name(fileName: "Poster.exe", title: nil, stored: stored) == "Poster.png")
-        #expect(
-            DragOutFiles.name(fileName: "Poster.PNG", title: nil, stored: stored) == "Poster.png")
-        #expect(DragOutFiles.name(fileName: "Poster", title: nil, stored: stored) == "Poster.png")
-        #expect(
-            DragOutFiles.name(fileName: nil, title: "Report.app", stored: stored)
-                == "Report.app.png")
-        let bare = URL(filePath: "/library/originals/2026/12/readme--01JX")
-        #expect(DragOutFiles.name(fileName: "readme.sh", title: nil, stored: bare) == "readme")
-    }
-
-    @Test func aNameIsCutTo255BytesKeepingTheStoredExtension() {
-        let name = DragOutFiles.name(
-            fileName: String(repeating: "é", count: 200) + ".jpeg", title: nil, stored: stored)
-        #expect(name.utf8.count <= 255)
-        #expect(name.hasSuffix("é.png"))
-    }
-
-    @Test func directionOverridesAndInvisibleCharactersGo() {
-        // A right-to-left override would show "evil.exe.png" as "evilgnp.exe.png" in Finder.
-        #expect(
-            DragOutFiles.name(fileName: "evil\u{202E}gnp.exe", title: nil, stored: stored)
-                == "evilgnp.png")
-        #expect(
-            DragOutFiles.name(
-                fileName: nil, title: "\u{200B}\u{FEFF}Grid\u{2066} study\u{200D}", stored: stored)
-                == "Grid study.png")
-        #expect(
-            DragOutFiles.name(fileName: "\u{200B}\u{202E}", title: nil, stored: stored)
-                == stored.lastPathComponent)
-    }
-
-    @Test func aNameOfOnlyDotsFallsBackToTheStoredOne() {
-        #expect(
-            DragOutFiles.name(fileName: "...", title: ". .", stored: stored)
-                == stored.lastPathComponent)
-    }
-
-    @Test func aLongMultibyteNameIsCutOnACharacterBoundary() {
-        // Four bytes a character, and a character of two scalars: no cut lands inside either.
-        for unit in ["𝔸", "e\u{301}", "👍🏽"] {
-            let name = DragOutFiles.name(
-                fileName: nil, title: String(repeating: unit, count: 100), stored: stored)
-            #expect(name.utf8.count <= 255)
-            #expect(name.hasSuffix(".png"))
-            let base = String(name.dropLast(4))
-            #expect(base.allSatisfy { String($0) == unit })
-            #expect(String(decoding: Array(name.utf8), as: UTF8.self) == name)
+    func copies(_ items: [(stored: String, item: OriginalNames?)]) throws -> [URL] {
+        let files = try items.map { stored, item in
+            try dir.write("lib/\(stored)", Data(stored.utf8))
+            return (stored: dir.url.appending(path: "lib/\(stored)"), item: item)
         }
+        return DragOutFiles(root: out).copies(files)
     }
 
-    @Test func clashesTakeTwoThenThree() throws {
-        let dir = try TempDir()
-        try dir.write("lib/a--1.jpg", Data([1]))
-        try dir.write("lib/b--2.jpg", Data([2]))
-        try dir.write("lib/c--3.jpg", Data([3]))
-        let lib = dir.url.appending(path: "lib")
-        let files = DragOutFiles(root: dir.url.appending(path: "out"))
-        let copies = files.copies([
-            (lib.appending(path: "a--1.jpg"), nil, "Grid study"),
-            (lib.appending(path: "b--2.jpg"), "grid study.jpg", nil),
-            (lib.appending(path: "c--3.jpg"), nil, "Grid study"),
+    @Test func filesOfOneNameAllArriveNumbered() throws {
+        let stored = ["a--1.jpg", "b--2.jpg", "c--3.jpg", "d--4.jpg", "e--5.png", "f--6.jpg"]
+        let titles = [
+            "Teal chair", "teal chair", "Teal chair 2", "Teal chair", "Teal chair", "Teal chair",
+        ]
+        let made = try copies(zip(stored, titles).map { ($0, OriginalNames(title: $1)) })
+        #expect(
+            made.map(\.lastPathComponent) == [
+                "Teal chair.jpg", "teal chair 2.jpg", "Teal chair 2 2.jpg", "Teal chair 3.jpg",
+                "Teal chair.png", "Teal chair 4.jpg",
+            ])
+        #expect(try made.map { try Data(contentsOf: $0) } == stored.map { Data($0.utf8) })
+    }
+
+    /// The number has its place in a name that fills all the room there is.
+    @Test func longNamesAreNumberedToo() throws {
+        let title = String(repeating: "Radio tuning ", count: 40)
+        let made = try copies(
+            ["a--1.jpg", "b--2.jpg", "c--3.jpg"].map { ($0, .init(title: title)) })
+        let names = made.map(\.lastPathComponent)
+        #expect(names.allSatisfy { $0.utf8.count <= 255 && $0.hasPrefix("Radio tuning Radio") })
+        #expect(names[1].hasSuffix(" 2.jpg") && names[2].hasSuffix(" 3.jpg"))
+        #expect(Set(names).count == 3)
+    }
+
+    /// The file system folds more letters than case has.
+    @Test func namesTheFileSystemTakesForOneBothArrive() throws {
+        let made = try copies([
+            ("a--1.jpg", .init(title: "Straße")), ("b--2.jpg", .init(title: "STRASSE")),
+            ("c--3.jpg", .init(title: "Caf\u{e9}")),
+            ("d--4.jpg", .init(fileName: "Cafe\u{301}.jpg")),
         ])
         #expect(
-            copies.map(\.lastPathComponent) == [
-                "Grid study.jpg", "grid study 2.jpg", "Grid study 3.jpg",
+            made.map(\.lastPathComponent) == [
+                "Straße.jpg", "STRASSE 2.jpg", "Caf\u{e9}.jpg", "Cafe\u{301} 2.jpg",
             ])
-        #expect(try copies.map { try Data(contentsOf: $0) } == [Data([1]), Data([2]), Data([3])])
-        let folder = copies[0].deletingLastPathComponent().path(percentEncoded: false)
+        #expect(
+            try made.map { String(decoding: try Data(contentsOf: $0), as: UTF8.self) }
+                == ["a--1.jpg", "b--2.jpg", "c--3.jpg", "d--4.jpg"])
+    }
+
+    @Test func fiveHundredOfOneNameAreMadeAtOnce() throws {
+        let made = try copies((1...500).map { ("n--\($0).jpg", OriginalNames(title: "Untitled")) })
+        #expect(Set(made.map(\.lastPathComponent)).count == 500)
+        #expect(made.last?.lastPathComponent == "Untitled 500.jpg")
+    }
+
+    @Test func theFolderIsThePersonsAloneAndGoes() throws {
+        let made = try copies([("a--1.jpg", nil)])
+        #expect(made.map(\.lastPathComponent) == ["a--1.jpg"])
+        let folder = made[0].deletingLastPathComponent().path(percentEncoded: false)
         let mode =
             try FileManager.default.attributesOfItem(atPath: folder)[.posixPermissions] as? Int
         #expect(mode == 0o700)
-        files.removeAll()
-        #expect(
-            !FileManager.default.fileExists(
-                atPath: dir.url.appending(path: "out").path(percentEncoded: false)))
+        DragOutFiles(root: out).removeAll()
+        #expect(!FileManager.default.fileExists(atPath: out.path(percentEncoded: false)))
     }
 
-    @Test func noNameFromThePagePlacesAFileOutsideTheDragsFolder() throws {
-        let dir = try TempDir()
-        try dir.write("lib/a--1.jpg", Data([1]))
-        try dir.write("lib/b--2.jpg", Data([2]))
-        let lib = dir.url.appending(path: "lib")
-        let out = dir.url.appending(path: "out")
-        let copies = DragOutFiles(root: out).copies([
-            (lib.appending(path: "a--1.jpg"), "../../escape.sh", nil),
-            (lib.appending(path: "b--2.jpg"), "..", "/tmp/../x"),
+    @Test func noNamePlacesAFileOutsideItsFolder() throws {
+        let made = try copies([
+            ("a--1.jpg", .init(fileName: "../../escape.sh")),
+            ("b--2.jpg", .init(title: "/tmp/../x")),
+            ("c--3.jpg", .init(title: "..", fileName: "/")),
         ])
-        #expect(copies.map(\.lastPathComponent) == ["escape.jpg", "tmp..x.jpg"])
-        for copy in copies {
+        #expect(made.map(\.lastPathComponent) == ["escape.jpg", "tmp .. x.jpg", "c--3.jpg"])
+        for copy in made {
             let parent = copy.deletingLastPathComponent().deletingLastPathComponent()
             #expect(parent.standardizedFileURL.path == out.standardizedFileURL.path)
         }
     }
 
     @Test func aFileThatCannotBeClonedGoesAsStored() throws {
-        let dir = try TempDir()
-        try dir.write("lib/a--1.jpg", Data([1]))
         // The copies' folder cannot be made: a file stands where it would go.
         try dir.write("out", Data([0]))
-        let original = dir.url.appending(path: "lib/a--1.jpg")
-        let copies = DragOutFiles(root: dir.url.appending(path: "out")).copies([
-            (original, nil, "Grid")
-        ])
-        #expect(copies == [original])
+        let made = try copies([("a--1.jpg", .init(title: "Grid"))])
+        #expect(made == [dir.url.appending(path: "lib/a--1.jpg")])
     }
 
     @Test func theFolderIsInsideThePastedFilesRemovedAtQuit() {

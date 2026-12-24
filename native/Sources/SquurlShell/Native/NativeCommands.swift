@@ -2,6 +2,7 @@ import AppKit
 import OSLog
 import Quartz
 import SquurlModels
+import SquurlStore
 import UniformTypeIdentifiers
 import WebKit
 
@@ -84,13 +85,18 @@ final class NativeCommands {
     private var dragActive = false
     /// Where a drag out begins; a stand-in in every test, so none begins a session.
     var dragSource: (any DragOutSource)?
-    /// The named copies a drag out hands over.
+    /// The named copies that a drag, a copy or the share sheet hands over.
     var dragFiles = DragOutFiles(root: DragOutFiles.defaultRoot())
     /// The picture of a board that is on its way out.
     var boardPictures = BoardPictureDesk(root: DragOutFiles.defaultRoot())
     /// Asks where a picture is to be saved; a stand-in in every test.
     var askWhere: @MainActor (String, NSWindow?) async throws -> URL? = BoardPictureSheet.ask
     var boardPictureWindow: NSWindow? { webView?.window }
+    /// Shows the share picker beside a place in the view; a stand-in in every test.
+    var showShareSheet: @MainActor ([Any], NSRect, NSView) -> Void = { items, place, view in
+        NSSharingServicePicker(items: items).show(
+            relativeTo: place, of: view, preferredEdge: .minY)
+    }
     private(set) var isSampling = false
     /// Called once the colour sampler has closed, so a deferred quit can go ahead.
     var onSamplingEnded: (() -> Void)?
@@ -179,7 +185,7 @@ final class NativeCommands {
     // MARK: shell.beginFileDrag
 
     /// Hands saves dragged out of the window to the system (BRIDGE.md): files as clones of their
-    /// originals under the saves' names, links as addresses, notes as text, under a picture drawn
+    /// originals under the saves' titles, links as addresses, notes as text, under a picture drawn
     /// as the page's stack. Begins from the mouse event the web view last saw, with the button
     /// still down; replies when the session ends with the operation, `copy` or `none`.
     func beginFileDrag(_ payload: String) async throws -> String {
@@ -198,7 +204,8 @@ final class NativeCommands {
             items: request.items.count, links: links.count, notes: notes.count,
             pressed: try DragOutEntry.pressed(request))
         return try await dragOut {
-            let stored = try await resolveFiles(request.items.map(\.ref))
+            let stored = try await resolveFiles(request.items)
+            let files = await named(request.items, stored)
             // A link or a note shows the system's icon for its type; a file its thumbnail, else its icon.
             var pieces: [DragPicture.Piece] = []
             for entry in shown {
@@ -223,9 +230,7 @@ final class NativeCommands {
             }
             return Dragged(
                 writers: {
-                    let files = self.dragFiles.copies(
-                        zip(request.items, stored).map { ($1, $0.fileName, $0.title) })
-                    return files.map { $0 as NSURL }
+                    self.dragFiles.copies(files).map { $0 as NSURL }
                         + zip(addresses, links).map { DragOutWriter.link($0, title: $1.title) }
                         + notes.map { $0 as NSString }
                 },
@@ -354,7 +359,8 @@ final class NativeCommands {
         }
         var objects: [Any] = []
         if let items = request.items, !items.isEmpty {
-            objects += try await resolveFiles(items).map { $0 as NSURL }
+            let files = await named(items, try await resolveFiles(items))
+            objects += dragFiles.copies(files).map { $0 as NSURL }
         }
         for string in request.urls ?? [] {
             guard let url = URL(string: string), ["http", "https"].contains(url.scheme ?? "") else {
@@ -366,14 +372,22 @@ final class NativeCommands {
         guard !objects.isEmpty else { throw BridgeError.badRequest("nothing to share") }
         let webView = try requireWebView()
         let point = webView.viewPoint(fromPage: CGPoint(x: request.x, y: request.y))
-        let picker = NSSharingServicePicker(items: objects)
-        picker.show(
-            relativeTo: NSRect(x: point.x, y: point.y, width: 1, height: 1), of: webView,
-            preferredEdge: .minY)
+        showShareSheet(objects, NSRect(x: point.x, y: point.y, width: 1, height: 1), webView)
         return ShellPayload.encode(["shown": true])
     }
 
     // MARK: Helpers
+
+    /// The files `refs` were found at, each with what its item is called.
+    func named(_ refs: [MediaRef], _ stored: [URL]) async -> [(stored: URL, item: OriginalNames?)] {
+        let names = await resolver.names(of: refs.map(\.id))
+        return zip(refs, stored).map { ref, file in
+            var item = names[ref.id]
+            // What the original is, a preview of it is not.
+            if ref.variant != "original" { item?.mime = nil }
+            return (file, item)
+        }
+    }
 
     private func resolveFiles(_ refs: [MediaRef]) async throws -> [URL] {
         guard refs.count <= Self.maxItems else {

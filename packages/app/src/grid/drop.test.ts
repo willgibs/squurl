@@ -46,12 +46,7 @@ describe("dragOutSaves", () => {
   it("carries each save as its own kind, in order", () => {
     const ids = ["a", "b", "c", "d", "e", "f", "unloaded"] as ItemID[];
     expect(dragOutSaves(ids, (id) => records.get(id))).toEqual({
-      items: [
-        { id: "a", fileName: "Grid study.jpg", title: "Grid" },
-        { id: "e" },
-        { id: "f" },
-        { id: "unloaded" },
-      ],
+      items: [{ id: "a" }, { id: "e" }, { id: "f" }, { id: "unloaded" }],
       links: [{ url: "https://example.com/", title: "Example" }, { url: "https://example.com/p" }],
       notes: ["Notes on poster type"],
     });

@@ -388,7 +388,7 @@ test.describe("with a host that drags out", () => {
     await expect.poll(() => outCalls(page)).toBe(1);
     // Each goes by its id alone, as an original: the shell, which reads files, refuses what has none.
     const call = (await page.evaluate(() => window.__dragOut?.calls[0])) as {
-      items: { id: string; fileName?: string; title?: string }[];
+      items: { id: string }[];
       links: unknown[];
       notes: unknown[];
     };

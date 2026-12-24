@@ -35,6 +35,13 @@ public struct MediaLocator: Sendable {
         }
     }
 
+    /// What the originals of `items` are called; malformed ids and those that are not there have no
+    /// entry.
+    public func names(of items: [String]) async -> [String: OriginalNames] {
+        let names = (try? await store.originalNames(of: items.compactMap { ItemID($0) })) ?? [:]
+        return Dictionary(uniqueKeysWithValues: names.map { ($0.rawValue, $1) })
+    }
+
     /// Whether `url`, with symlinks resolved, is a regular file below `root`.
     static func isInside(_ url: URL, root: URL) -> Bool {
         DerivedLayout.resolvedInside(url, root: root) != nil

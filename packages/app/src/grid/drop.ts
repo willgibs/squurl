@@ -38,10 +38,10 @@ export function pastViewport(
 }
 
 /**
- * What a drag out carries for some saves: a picture, a video or a file as its original, a saved
- * page or link as its address (with its title), a note as its text. A save whose record the page
- * does not hold goes as its original. The pressed save, when given, is drawn on top outside
- * (`pressed`); without it the last save of each list is.
+ * What a drag out carries for some saves: a picture, a video or a file as its original (the host
+ * knows what it is called), a saved page or link as its address (with its title), a note as its
+ * text. A save whose record the page does not hold goes as its original. The pressed save, when
+ * given, is drawn on top outside (`pressed`); without it the last save of each list is.
  */
 export function dragOutSaves(
   ids: readonly ItemID[],
@@ -61,11 +61,7 @@ export function dragOutSaves(
       out.notes.push(r.note ?? "");
       mark("notes", id);
     } else {
-      out.items.push({
-        id,
-        ...(r?.fileName ? { fileName: r.fileName } : {}),
-        ...(r?.title ? { title: r.title } : {}),
-      });
+      out.items.push({ id });
       mark("items", id);
     }
   }
