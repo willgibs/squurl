@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # `just bench-boards [boards] [what] [rounds]`: how large boards feel in the real app on the real
-# core (ShellBoardsBench.swift): opening, panning, zooming, dragging, leaving; the medians of three
+# core (ShellBoardsBench.swift): opening, panning, zooming, dragging, leaving, presenting; the medians of three
 # rounds, their spread, and the Mac's load beside each.
 #   boards  `<kind>-<things>`, with commas between: photos, notes (and links), texts, pages (saved
 #           pages) or mix (all of them, with frames and arrows). Default: mix-500,mix-5000 (about a

@@ -388,6 +388,39 @@ import WebKit
           return { answer: round(answer), landed: round(landed), ...moved };
         };
 
+        /**
+         * The board opened again and presented by its own button: the way to the first stop, to the
+         * next three, to the last, back and there again. At each it stands still for a moment, as
+         * for someone who looks; a way is timed with the moment after it, when pictures sharpen.
+         */
+        const show = async ({ board }) => {
+          await enter({ board });
+          const press = (key) => window.dispatchEvent(
+            new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+          const shown = () => document.querySelector(".sq-board-show");
+          const way = async (act) => {
+            await sleep(1200);
+            act();
+            const took = await frames(1900);
+            await until(() => done(root()), "the stop at rest", 20000);
+            return took;
+          };
+          const out = {};
+          out.begin = await way(() => page().querySelector('button[aria-label="Present"]').click());
+          if (!shown()) throw new Error("the board was not presented");
+          const next = [];
+          for (let i = 0; i < 3; i++) next.push(await way(() => press("ArrowRight")));
+          out.next = next.sort((a, b) => b.longest - a.longest)[0];
+          out.last = await way(() => press("End"));
+          out.first = await way(() => press("Home"));
+          out.again = await way(() => press("End"));
+          press("Escape");
+          await until(() => !shown(), "the show ended");
+          await settled();
+          await leave();
+          return out;
+        };
+
         const measure = async ({ board }) => {
           const { nodes } = await rpc("boards.get", { id: ids[board] });
           const out = await enter({ board });
@@ -431,6 +464,7 @@ import WebKit
           root().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
           await settled();
           out.leave = await leave();
+          out.show = await show({ board });
           return out;
         };
 
