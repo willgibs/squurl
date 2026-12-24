@@ -29,12 +29,25 @@ extension ShellSmoke {
             "a shortcut chosen in Settings is taken", keys.held == .suggestion,
             "\((chosen["keys"] as? [String] ?? []).joined(separator: " "))")
 
+        // What a person types right after the key, the first time before there is a page: as the
+        // window gets it from the system, handed to the panel itself.
         var openings: [String] = []
-        for _ in 0..<3 {
+        for text in ["amber", "blue", "cyan"] {
             keys.press()
+            try press(text, in: panel)
             try await until { panel.state == .open }
             let took = panel.lastOpening.map { "\($0.took / .milliseconds(1)) ms" } ?? "?"
             openings.append(panel.lastOpening?.cold == true ? "\(took) with its page made" : took)
+            var typed = ""
+            let end = ContinuousClock.now + .milliseconds(ceilingMilliseconds)
+            while typed != text, let page = panel.made?.webView, ContinuousClock.now < end {
+                typed =
+                    try await evaluate(
+                        page,
+                        "return JSON.stringify({ typed: document.querySelector('.sq-any-input').value });",
+                        [:])["typed"] as? String ?? ""
+            }
+            check("what is typed right after the key is in the field", typed == text, typed)
             keys.press()
             check("the same key puts it away", panel.state == .away, "\(panel.state)")
         }
@@ -59,6 +72,7 @@ extension ShellSmoke {
         check(
             "the panel's page cannot change the library", refused["said"] as? String == "forbidden",
             "\(refused)")
+        try await checkHidden(host, page, check)
         let copies = effects.board.changeCount
         _ = try await evaluate(
             page,
@@ -79,6 +93,76 @@ extension ShellSmoke {
         check("the panel's page is let go of", panel.made == nil, "")
         shortcut.registrar.release()
     }
+
+    /// A hidden item is not to be had by the panel's page in any way it has: not by a question, not by
+    /// its id, not its picture by its address, not a copy.
+    private static func checkHidden(
+        _ host: ShellHost, _ page: WKWebView, _ check: (String, Bool, String) -> Void
+    ) async throws {
+        let id =
+            try await evaluate(
+                page,
+                "return JSON.stringify({ id: document.querySelector('.sq-any-tile').id.slice(7) });",
+                [:])["id"] as? String ?? ""
+        let reach = """
+            const ask = (command, params) => window.squurlBridge.request("core.request",
+              JSON.stringify({ v: 1, id: "h", command, params })).then(JSON.parse);
+            const loads = await fetch(`squurl-media://media/${id}/thumb768`).then((r) => r.ok, () => false);
+            const got = (await ask("items.get", { ids: [id] })).result.items.length;
+            const all = await ask("items.query", { filter: { scope: "all" }, limit: 10 })
+              .then(() => "answered", (e) => e.code);
+            const library = (await ask("items.query", { filter: {}, limit: 200 })).result.rows;
+            return JSON.stringify({ loads, got, all, listed: library.some((r) => r[0] === id) });
+            """
+        func hide(_ command: String) async throws {
+            _ = try await evaluate(
+                in: host,
+                """
+                return window.squurlBridge.request("core.request",
+                  JSON.stringify({ v: 1, id: "h", command, params: { ids: [id] } }));
+                """, ["id": id, "command": command])
+        }
+        let before = try await evaluate(page, reach, ["id": id])
+        try await hide("items.hide")
+        let after = try await evaluate(page, reach, ["id": id])
+        let again = try await evaluate(
+            page,
+            """
+            const loads = await fetch(`squurl-media://media/${id}/thumb768`).then((r) => r.ok, () => false);
+            const copied = await window.squurlBridge.request("shell.copyPicture", JSON.stringify({ itemIds: [id] }))
+              .then(() => true, () => false);
+            return JSON.stringify({ loads, copied });
+            """, ["id": id])
+        try await hide("items.unhide")
+        check(
+            "the panel's page has no way to a hidden item",
+            before["loads"] as? Bool == true && before["got"] as? Int == 1
+                && before["listed"] as? Bool == true && after["got"] as? Int == 0
+                && after["listed"] as? Bool == false && after["all"] as? String == "forbidden"
+                && again["loads"] as? Bool == false && again["copied"] as? Bool == false,
+            "before \(before), hidden \(after), \(again)")
+    }
+
+    /// The events a keyboard makes, given to the panel alone: the system hears of none.
+    private static func press(_ text: String, in panel: AnyAppController) throws {
+        guard let window = panel.made?.panel else { return }
+        for letter in text {
+            for kind in [NSEvent.EventType.keyDown, .keyUp] {
+                guard
+                    let event = NSEvent.keyEvent(
+                        with: kind, location: .zero, modifierFlags: [],
+                        timestamp: ProcessInfo.processInfo.systemUptime,
+                        windowNumber: window.windowNumber, context: nil,
+                        characters: String(letter), charactersIgnoringModifiers: String(letter),
+                        isARepeat: false, keyCode: codes[letter] ?? 0)
+                else { continue }
+                window.sendEvent(event)
+            }
+        }
+    }
+    private static let codes: [Character: UInt16] = [
+        "a": 0, "m": 46, "b": 11, "e": 14, "r": 15, "l": 37, "u": 32, "c": 8, "y": 16, "n": 45,
+    ]
 
     private static func until(_ done: () -> Bool) async throws {
         let end = ContinuousClock.now + .milliseconds(ceilingMilliseconds)

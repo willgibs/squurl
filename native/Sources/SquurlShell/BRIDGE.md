@@ -209,10 +209,11 @@ A small panel over the app the person is in (`AnyApp/`). It is off until they ch
 - `shell.setAnyAppShortcut` `{shortcut: {code, modifiers} | null}`: `code` is `KeyboardEvent.code`, `modifiers` any of `control`, `option`, `shift`, `command`. A refused one (`key`, `modifier`, `apps`, `system`, `refused`) leaves the one before.
 - `shell.pauseAnyAppShortcut` `{on}`: while the person presses a new one, the old one opens nothing. A page that goes ends it.
 
-**The panel** has a web view and a bridge of its own, on the interface's page at `#any-app`. That bridge knows only what is listed here, with `shell.copyText`, `shell.copyPicture`, `shell.beginFileDrag` and `shell.loadPreferences`; its `core.request` is a session of its own that takes only `library.info`, `collections.list`, `tags.list`, `items.query` and `items.get`, and rejects anything else with `forbidden`.
+**The panel** has a web view and a bridge of its own, on the interface's page at `#any-app`. That bridge knows only what is listed here, with `shell.copyText`, `shell.copyPicture`, `shell.beginFileDrag` and `shell.loadPreferences`; its `core.request` is a session of its own that takes only `library.info`, `collections.list`, `tags.list`, `items.query` and `items.get`, and rejects anything else with `forbidden`. It answers for the library alone (`PanelSession`): a question may name no scope but `library` and `unsorted`, `items.get` leaves out what is hidden or in the Trash, and `squurl-media://`, a copy and a drag have only the files of items it was given. Of the preferences it gets what was opened last.
 
 - `shell.anyAppOpened` (event, `null`): the key was pressed. The page starts anew and says `shell.anyAppDrawn` once that is drawn; the panel, up and clear until then, is shown (after 400 ms in any case, 2 s when its page had to be made).
 - `shell.anyAppReady` `{}`: the page hears events from here on. A press that came before is told now.
+- `shell.anyAppTakesKeys` `{}`: the field is empty and has the caret. The panel has the keyboard from the press on, before there is a page, and keeps what is typed until this; then it hands the keys over in order, as the events they were. Escape is never kept: it puts the panel away.
 - `shell.anyAppHeight` `{height}`: the glass is this tall, from the same top. The page stays 440 px tall and is cut there.
 - `shell.anyAppCopied` `{}`: the keyboard goes back to the app underneath at once, and the panel goes half a second later.
 - `shell.anyAppShow` `{itemId}`: the panel goes, the window comes forward, and `shell.showItem` opens the item.
@@ -220,4 +221,6 @@ A small panel over the app the person is in (`AnyApp/`). It is off until they ch
 
 Once a drag has left the glass the panel is clear and lets the pointer through, so that what is under it can take the drop. Taken, the panel goes; given up, it comes back as it was.
 
-A test, `just smoke` and `just pictures` never take a key and never show the panel: the two things that could (`SystemShortcuts`, `PersonsStage`) can be made only in a copy a person started (`PersonsCopy`), and `AnyAppTests` holds that.
+No state is without a way out. The panel goes by itself when the keyboard goes elsewhere, at a press beside the glass, when its display is gone or the screen is locked, a second and a half after the button came up in a drag whose end is not told, and when Squurl begins to quit, which also gives the key back.
+
+A test, `just smoke` and `just pictures` never take a key and never show the panel: the two things that could (`SystemShortcuts`, `PersonsStage`) can be made only in a copy a person started (`PersonsCopy`), and `AnyAppTests` holds that. Such a copy was started by the system, as Finder, the Dock and `open` have it do, and with no word on its command line. One started by its path, from a script, a terminal or Xcode, says that macOS did not give it the shortcut; to try the panel by hand, `open -n --env SQUURL_SUPPORT=<folder> <the Debug app>`.
