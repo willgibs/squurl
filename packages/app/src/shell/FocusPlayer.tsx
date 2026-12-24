@@ -29,6 +29,9 @@ import type { Rect } from "./zoom.ts";
 export interface PlayerHandle {
   /** A playback key (P, M, Shift-arrows): true when the player took it. */
   key(e: KeyboardEvent): boolean;
+  /** What shows the frame that is seen; "still" for a picture that does not move, null while none
+   * is, and false where it cannot be played. */
+  frame(): HTMLVideoElement | HTMLCanvasElement | "still" | null | false;
 }
 
 export interface FocusPlayerProps {
@@ -150,6 +153,8 @@ export function FocusPlayer(props: FocusPlayerProps): ReactElement | null {
     v.className = "sq-focus-media";
     v.playsInline = true;
     v.preload = "auto";
+    // The app serves files from an address of their own; a color is picked from its frames.
+    if (!on) v.crossOrigin = "anonymous";
     // Moved within one task, a video that plays goes on playing.
     layer.current?.append(v);
     if (on) goWith(v, latest.current.picture());
@@ -351,6 +356,11 @@ export function FocusPlayer(props: FocusPlayerProps): ReactElement | null {
   useImperativeHandle(
     props.ref,
     (): PlayerHandle => ({
+      frame() {
+        if (failed) return gif.current?.still ? "still" : false;
+        const el = kind === "video" ? video.current : canvas.current;
+        return el?.hasAttribute("data-shown") ? el : null;
+      },
       key(e) {
         if (!active) return false;
         const k = playbackKey(e, kind);
@@ -657,6 +667,8 @@ function Sound(p: {
 /** An animated picture's frames, decoded by the platform and drawn in turn. */
 class Loop {
   playing = false;
+  /** It has one frame, which its picture shows. */
+  still = false;
   private decoder: ImageDecoder | null = null;
   private frames = 0;
   private repeats = 0;
@@ -681,7 +693,8 @@ class Loop {
       this.decoder = d;
       await d.completed;
       const track = d.tracks.selectedTrack;
-      if (this.closed || !track || !track.animated || track.frameCount < 2) return false;
+      this.still = !!track && (!track.animated || track.frameCount < 2);
+      if (this.closed || !track || this.still) return false;
       this.frames = track.frameCount;
       this.repeats = track.repetitionCount;
       await this.draw(0);

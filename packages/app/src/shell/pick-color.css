@@ -1,0 +1,82 @@
+/* The lens a color is picked with from the open picture (PickColor.tsx). It is placed by a transform:
+   the middle of its top edge stands where that says. */
+.sq-pick {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 3;
+  width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+  animation: sq-fade-in var(--sq-dur-hover-in) var(--sq-ease-standard);
+}
+.sq-pick[hidden],
+.sq-pick-cross[hidden] {
+  display: none;
+}
+/* Under the pointer, the lens is still the nearer one. */
+.sq-pick[data-below] {
+  flex-direction: column-reverse;
+}
+.sq-shell .sq-pick-value {
+  box-sizing: border-box;
+  height: 24px;
+  padding: 4px 10px;
+  font: var(--sq-type-caption);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--sq-text-on-glass);
+}
+/* The ring is the color itself, and the hairlines keep it apart from a picture of the same. */
+.sq-pick-lens {
+  position: relative;
+  flex: none;
+  width: 109px;
+  height: 109px;
+  border-radius: 50%;
+  background: linear-gradient(var(--sq-picked), var(--sq-picked)), var(--sq-ground);
+  box-shadow:
+    0 0 0 0.5px rgb(0 0 0 / 0.35),
+    var(--sq-glass-lift);
+}
+.sq-pick-lens > canvas {
+  position: absolute;
+  inset: 5px;
+  width: 99px;
+  height: 99px;
+  border-radius: 50%;
+  background: var(--sq-ground);
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.9);
+  image-rendering: pixelated;
+}
+/* Around the one pixel whose color it is. */
+.sq-pick-lens > i {
+  position: absolute;
+  inset: 50px;
+  border-radius: 1px;
+  box-shadow:
+    0 0 0 1.5px #fff,
+    0 0 0 2.5px rgb(0 0 0 / 0.55);
+}
+.sq-morph[data-picking] .sq-focus-stage {
+  cursor: crosshair;
+}
+/* Where it is while the keys move it, as there is no pointer there. */
+.sq-pick-cross {
+  position: absolute;
+  top: -9px;
+  left: -9px;
+  z-index: 3;
+  width: 18px;
+  height: 18px;
+  background:
+    linear-gradient(#fff, #fff) 50% 0 / 1.5px 6px no-repeat,
+    linear-gradient(#fff, #fff) 50% 100% / 1.5px 6px no-repeat,
+    linear-gradient(#fff, #fff) 0 50% / 6px 1.5px no-repeat,
+    linear-gradient(#fff, #fff) 100% 50% / 6px 1.5px no-repeat;
+  filter: drop-shadow(0 0 1px #000);
+  pointer-events: none;
+}

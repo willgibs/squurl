@@ -5,8 +5,16 @@
 // passes under it (the stage marks the view `data-under`). It scrolls as one, facts included.
 import type { Collection, Item, ItemID, RGB24, Tag as TagRecord } from "@squurl/api/types";
 import type { ImageTextStore } from "@squurl/data";
-import { type ReactElement, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  type ReactElement,
+  type RefObject,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { useDraft, useGrow } from "./draft.ts";
+import type { FocusStageHandle } from "./FocusStage.tsx";
 import { leaveField } from "./focus.ts";
 import type { FocusPage } from "./focusPage.ts";
 import { InspectorFacts } from "./InspectorFacts.tsx";
@@ -50,6 +58,8 @@ export interface InspectorProps {
   page?: FocusPage["kind"] | undefined;
   /** A color's "Show Items of This Color" (round 14): the grid under that Color chip. */
   onShowColor?: ((color: RGB24) => void) | undefined;
+  /** The stage beside it, whose lens picks any color from the picture; absent, no word of it. */
+  stage?: RefObject<FocusStageHandle | null> | undefined;
 }
 
 export function Inspector({
@@ -68,6 +78,7 @@ export function Inspector({
   shown,
   page,
   onShowColor,
+  stage,
 }: InspectorProps): ReactElement {
   const palette = item ? shownPalette(item) : null;
   // A page says its own name: a title shows here only when the item has one, or when asked for.
@@ -131,7 +142,12 @@ export function Inspector({
               title={titled ? undefined : () => setTitling(true)}
             />
             {palette ? (
-              <InspectorPalette itemId={item.id} palette={palette} onShowColor={onShowColor} />
+              <InspectorPalette
+                itemId={item.id}
+                palette={palette}
+                onShowColor={onShowColor}
+                stage={stage}
+              />
             ) : item.analysis === "pending" ? (
               <PaletteWaiting />
             ) : null}

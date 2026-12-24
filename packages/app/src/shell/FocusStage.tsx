@@ -56,6 +56,7 @@ import {
   pageWords,
   usePdf,
 } from "./PdfPages.tsx";
+import { type Drawn, PickColor, type PickHandle, type Shown } from "./PickColor.tsx";
 import { sizeOf } from "./pdfPages.ts";
 import { playerOf } from "./player.ts";
 import type { Frame } from "./useStage.ts";
@@ -118,6 +119,12 @@ const ZOOM_RIGHT = 24 + 74 + 12;
 export interface FocusStageHandle {
   /** A key pressed in the focused view (outside a text field): true when the stage took it. */
   key(e: KeyboardEvent): boolean;
+  /** Whether a color can be picked from what shows. */
+  canPick(): boolean;
+  /** Starts the lens that picks one. */
+  pick(): void;
+  /** A key while that lens is there: true when the lens took it. */
+  pickKey(e: KeyboardEvent): boolean;
 }
 
 /** What the stage needs of the morph layer. */
@@ -185,6 +192,29 @@ function placed(held: View | null, n: Size, s: Stage): Rect {
   const r = viewRect(clampView(held, n, s), n);
   return { ...r, x: Math.round(r.x), y: Math.round(r.y) };
 }
+
+/** The page at a point of the window, or the one shown, and the sharpest picture of it that is drawn
+ * at a point: a page has its card's, its own and one of the part looked at closely. */
+function pageShown(layer: Element | null | undefined, p?: Point): Shown | null {
+  const all = [...(layer?.querySelectorAll<HTMLElement>(".sq-pdf-page") ?? [])];
+  const page = p
+    ? all.find((el) => inside(p, rectOf(el)))
+    : all.find((el) => el.hasAttribute("data-shown"));
+  if (!page) return null;
+  return {
+    rect: rectOf(page),
+    at(q) {
+      const el = [...page.querySelectorAll("img")]
+        .reverse()
+        .find((img) => img.complete && img.naturalWidth > 0 && inside(q, rectOf(img)));
+      return el ? { el, rect: rectOf(el) } : null;
+    },
+  };
+}
+const rectOf = (el: Element): Rect => {
+  const { x, y, width: w, height: h } = el.getBoundingClientRect();
+  return { x, y, w, h };
+};
 
 const windowSize = (): Size => ({ w: window.innerWidth, h: window.innerHeight });
 const near = (a: number, b: number) => Math.abs(a - b) <= 1e-3 * b;
@@ -527,6 +557,8 @@ export function FocusStage(props: FocusStageProps): ReactElement {
   } | null>(null);
   const onPointerDown = (e: ReactPointerEvent) => {
     if (e.button !== 0) return;
+    drag.current = null;
+    if (lens.current?.over()) return;
     const L = latest.current;
     const p = { x: e.clientX, y: e.clientY };
     const on = inside(p, viewRect(L.v, L.n)) && movable(L.v, L.n, L.s);
@@ -560,7 +592,7 @@ export function FocusStage(props: FocusStageProps): ReactElement {
   const onClick = (e: ReactMouseEvent) => {
     const moved = drag.current?.moved ?? false;
     drag.current = null;
-    if (moved) return;
+    if (moved || lens.current?.click(e)) return;
     const L = latest.current;
     // Beside a page it is all ground: the picture's place holds nothing.
     if (L.props.page || !inside({ x: e.clientX, y: e.clientY }, viewRect(L.v, L.n)))
@@ -568,6 +600,7 @@ export function FocusStage(props: FocusStageProps): ReactElement {
   };
   // Double-click toggles Fit and 100% at that point.
   const onDoubleClick = (e: ReactMouseEvent) => {
+    if (lens.current?.over()) return;
     const L = latest.current;
     const p = { x: e.clientX, y: e.clientY };
     if (!inside(p, viewRect(L.v, L.n))) return;
@@ -607,11 +640,45 @@ export function FocusStage(props: FocusStageProps): ReactElement {
     return () => img?.removeAttribute("data-page");
   });
 
+  // ------------------------------------------------------------ picking a color
+
+  const lens = useRef<PickHandle>(null);
+  /** What shows on the stage. Never the still of what moves: its colors are not those seen. */
+  const shown = (p?: Point): Shown | null | false => {
+    const L = latest.current;
+    const pic = L.props.picture();
+    if (L.props.missing || L.props.page) return false;
+    if (isUp.current) return pageShown(surface.current?.closest(".sq-morph"), p);
+    if (L.doc || !pic || pic.busy) return null;
+    let el: Drawn | null = pic.image;
+    const kind = L.props.item?.kind;
+    if (kind === "video" || kind === "gif") {
+      const frame = player.current ? player.current.frame() : false;
+      if (!frame) return frame;
+      if (frame !== "still") el = frame;
+    }
+    if (!el || (el instanceof HTMLImageElement && !(el.complete && el.naturalWidth))) return null;
+    const drawn = { el, rect: placed(L.held, L.n, L.s) };
+    return { rect: drawn.rect, at: () => drawn };
+  };
+  const seenIn = (): Rect => {
+    const r = stageRect(latest.current.s);
+    return { x: r.x + 1, y: r.y + 1, w: r.w - 2, h: r.h - 2 };
+  };
+  const pan = (dx: number, dy: number): void => {
+    const L = latest.current;
+    if (L.doc) pages.current?.wheel(-dx, -dy);
+    else show(moveBy(L.v, dx, dy, L.n, L.s));
+  };
+
   // --------------------------------------------------------------------- keys
 
   useImperativeHandle(
     props.ref,
     (): FocusStageHandle => ({
+      canPick: () => lens.current?.can() ?? false,
+      pick: () => lens.current?.start(),
+      pickKey: (e) => lens.current?.key(e) ?? false,
       key(e) {
         const L = latest.current;
         if (player.current?.key(e)) return true;
@@ -1089,6 +1156,14 @@ export function FocusStage(props: FocusStageProps): ReactElement {
       {frame || !props.onDismiss ? null : (
         <FocusCorner inspector={props.inspectorSwitch} onClose={props.onDismiss} hold={hold} />
       )}
+      <PickColor
+        ref={lens}
+        itemKey={props.itemKey}
+        shown={shown}
+        room={seenIn}
+        pan={pan}
+        announce={props.announce}
+      />
     </>
   );
 }

@@ -86,6 +86,8 @@ function play(card: HTMLElement, at: Point): void {
   if (!src || !still || !isThere(still) || stillMotion() || !under()) return;
   gone?.();
   const media = mime.startsWith("video/") ? document.createElement("video") : new Image();
+  // The focused view goes on with it, where a color is picked from its frames (PickColor.tsx).
+  if (media instanceof HTMLVideoElement) media.crossOrigin = "anonymous";
   media.className = "sq-alive";
   media.style.scale = still.style.scale;
   media.setAttribute("aria-hidden", "true");

@@ -619,6 +619,8 @@ enum ShellSmoke {
 
             begin("playing a saved video on its card")
             try await checkMoving(host, check)
+            begin("picking a color from what is open")
+            try await checkPickedColors(host, check)
 
             begin("Squurl from any app")
             try await checkAnyApp(host, effects: effects, check)
