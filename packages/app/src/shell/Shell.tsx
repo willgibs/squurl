@@ -1520,6 +1520,7 @@ export function Shell({
               const ctl = grid.current?.controller;
               if (ctl && ctl.focusIdx >= 0) open(ctl.rows.idAt(ctl.focusIdx));
             },
+            settings: openSettings,
             samples: () => (samples.session ? "open" : samples.offered ? "closed" : null),
             toggleSamples: () => (samples.session ? samples.leave() : samples.open()),
           }}

@@ -123,6 +123,9 @@ export interface ClientsStoreOptions {
   workingMs?: number;
 }
 
+/** The stores that read from one core. It says nothing when access changes: they tell each other. */
+const readers = new WeakMap<CoreClient, Set<ClientsStore>>();
+
 export class ClientsStore {
   private server: Server = EMPTY;
   private status: ClientsSnapshot["status"] = "loading";
@@ -176,6 +179,8 @@ export class ClientsStore {
 
   /** Subscribes to events (before the first read, so nothing is missed) and reads the list. */
   async start(): Promise<void> {
+    const all = readers.get(this.client) ?? new Set();
+    readers.set(this.client, all.add(this));
     this.unsubscribe = this.client.subscribe((event) => {
       if (event.event === "client.presence") {
         const known = this.server.clients.some((c) => c.id === event.clientId);
@@ -325,7 +330,7 @@ export class ClientsStore {
         this.inFlight.delete(key);
         this.mark(what, false);
         this.emit();
-        void this.refresh();
+        for (const store of new Set(readers.get(this.client)).add(this)) void store.refresh();
       }
     })();
     this.inFlight.set(key, done);
@@ -387,6 +392,7 @@ export class ClientsStore {
   dispose(): void {
     this.loads++;
     this.disposed = true;
+    readers.get(this.client)?.delete(this);
     this.unsubscribe?.();
     this.unsubscribe = null;
     this.offReconnect?.();

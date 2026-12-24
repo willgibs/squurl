@@ -43,6 +43,7 @@ describe("shellCommands", () => {
     hasFocused: () => false,
     rediscover: () => {},
     inRediscover: () => false,
+    settings: vi.fn(),
     ...over,
   });
   const available = (a: ShellCommandActions) =>

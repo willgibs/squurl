@@ -645,6 +645,20 @@ describe("ClientsStore", () => {
     expect(levelOf(["read", "add", "organize", "canvas"])).toBe("organize");
     expect(levelOf([])).toBe("read");
   });
+
+  it("a change by one store is read by every other of the same core, until it is disposed", async () => {
+    const { store, real } = setup({ agentAccess: false });
+    const other = new ClientsStore(store.client);
+    const gone = new ClientsStore(store.client);
+    const apart = new ClientsStore(real);
+    await Promise.all([store, other, gone, apart].map((s) => s.start()));
+    gone.dispose();
+    await store.setAgentAccess(true);
+    await vi.waitFor(() => expect(other.getSnapshot().agentAccess).toBe(true));
+    expect(gone.getSnapshot().agentAccess).toBe(false);
+    expect(apart.getSnapshot().agentAccess).toBe(false);
+    for (const s of [store, other, apart]) s.dispose();
+  });
 });
 
 describe("setupText", () => {

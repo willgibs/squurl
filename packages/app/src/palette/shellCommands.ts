@@ -2,6 +2,7 @@
 // commands the menu bar needs from the start (builtins.ts); these come with the palette.
 
 import {
+  Bot,
   EyeOff,
   FolderInput,
   GalleryVerticalEnd,
@@ -17,6 +18,7 @@ import {
   Proportions,
   Redo2,
   Search,
+  Settings,
   SquareCheck,
   Trash2,
   Undo2,
@@ -57,6 +59,8 @@ export interface ShellCommandActions {
   /** The grid's keyboard-focused item opens in the focused view; `hasFocused` says if there is one. */
   openFocused(): void;
   hasFocused(): boolean;
+  /** Settings, on its first page or on Agents. */
+  settings(page: "general" | "agents"): void;
   /** The sample library at run time: "open" while it shows; null where it cannot open. */
   samples?(): "open" | "closed" | null;
   toggleSamples?(): void;
@@ -201,6 +205,24 @@ export function shellCommands(a: ShellCommandActions): PaletteCommand[] {
         order: 80 + i,
       }),
     ),
+    {
+      id: "settings.open",
+      label: "Settings",
+      keywords: ["preferences", "options"],
+      shortcut: ["⌘", ","],
+      icon: Settings,
+      run: () => a.settings("general"),
+      order: 300,
+    },
+    {
+      // The way to them while the toolbar has no agents button.
+      id: "settings.agents",
+      label: "Settings: Agents",
+      keywords: ["connect", "app", "mcp", "claude", "cursor", "ai", "turn on"],
+      icon: Bot,
+      run: () => a.settings("agents"),
+      order: 301,
+    },
   ];
 }
 

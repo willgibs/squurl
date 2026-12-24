@@ -37,6 +37,8 @@ export interface AgentsAtWorkOptions {
 
 export interface AgentsAtWork {
   state: "idle" | "connected" | "working" | "paused";
+  /** Agents are on or an app is paired, as far as is known: until then the toolbar says nothing. */
+  inUse: boolean;
   /** For the idle state, what stands behind it. */
   idle: {
     /** Agents may connect at all; taken as so until it is known. */
@@ -174,6 +176,7 @@ export function useAgentsAtWork(
   );
   return {
     state,
+    inUse: state !== "idle" || (ready && (clients.snap?.agentAccess === true || paired.length > 0)),
     idle: {
       access: !ready || clients.snap?.agentAccess === true,
       paired: ready ? paired.map((c) => c.name) : null,
