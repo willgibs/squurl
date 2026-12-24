@@ -7,6 +7,11 @@ import UniformTypeIdentifiers
 /// Pictures made in the test, never downloaded or copied: vertical bands of flat colour (each
 /// a share of the width) and, optionally, black words drawn on the first band.
 enum Pictures {
+    /// How a collection saved as a file begins, as `CollectionFile` knows one without its ending.
+    static let collectionFile =
+        Data([0x50, 0x4B, 3, 4]) + Data(count: 22) + Data([11, 0, 0, 0])
+        + Data("squurl.json{}".utf8)
+
     static func png(
         width: Int = 600, height: Int = 400,
         bands: [(rgb: UInt32, share: Double)] = [(0xFFFFFF, 1)], words: [String] = [],

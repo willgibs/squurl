@@ -5,7 +5,7 @@ Read `BRAND.md` first. These are the masters; do not edit the SVGs. If the mark,
 | Path | What |
 |---|---|
 | `mark/` | The solid S (`currentColor`, light and dark) and `halftone/`, the three dot cuts. |
-| `icon/` | The app icon's tiles (halftone and solid, dark and light) and `layers/`, the ground and the mark apart. |
+| `icon/` | The app icon's tiles (halftone and solid, dark and light) and `layers/`, the ground and the mark apart. `collection-file.svg` is the icon of a collection saved as a file, and `collection-file-small.svg` the same at 16 and 32 px. |
 | `wordmark/` | The wordmark (`currentColor`, light and dark). Never retyped. |
 | `type/` | Hanken Grotesk, variable, upright, with its license. |
 | `tokens/` | The brand's colors and rules as data. The interface's own tokens are in `packages/tokens`. |

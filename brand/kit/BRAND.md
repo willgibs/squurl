@@ -62,6 +62,7 @@ Hanken Grotesk is a variable font under the SIL Open Font License. Self-host it 
 | The Mac app's icon | The halftone **display** cut, flat, on the graphite tile. macOS draws one file at every size; this cut keeps its shape down to 16 px. |
 | The site, where the app icon is shown large | `icon/app-icon.svg` |
 | The extension, favicons, the touch icon, any tile under 64 px | `icon/app-icon-solid.svg` |
+| A collection saved as a file (`.squurl`), in Finder | `icon/collection-file.svg`: a page of pictures in the kit's neutrals, without the mark. **Provisional.** |
 | Settings > About | The solid mark on the tile |
 | The empty library's start | The solid mark, in the text color |
 | The site's header and footer | The wordmark alone |

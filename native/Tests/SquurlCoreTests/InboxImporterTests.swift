@@ -432,6 +432,57 @@ private final class Signal: Sendable {
         }
     }
 
+    /// Refused in the queue as it is live, and its entry stays where the Inbox shows it.
+    @Test func aCollectionSavedAsAFileFailsAndTheRestImports() async throws {
+        let h = try Harness()
+        let inbox = importer(h)
+        let id = try inbox.spool.write(imageDraft(Pictures.collectionFile, note: "survivor"))
+        try await inbox.start()
+        await inbox.scan()
+        let entry = try #require(try inbox.failed().entries.first)
+        #expect(entry.id == id && entry.inputs.map(\.index) == [0])
+        #expect(entry.inputs.first?.error.details?["reason"] == .string("collection_file"))
+        #expect(try await itemCount(try await h.session()) == 1)
+        await h.core.stop()
+    }
+
+    /// By path, as the app and the command line add: by the ending, also of what a link leads to,
+    /// by the bytes, and nothing is said of a file the caller may not read.
+    @Test func aCollectionSavedAsAFileIsRefusedByPath() async throws {
+        let h = try Harness()
+        let inside = h.dir.url.appending(path: "inside")
+        try FileManager.default.createDirectory(at: inside, withIntermediateDirectories: true)
+        func put(_ name: String, _ bytes: Data) throws -> String {
+            let file = inside.appending(path: name)
+            try bytes.write(to: file)
+            return file.path
+        }
+        let named = try put("Smart ring.Squurl", Data("anything".utf8))
+        let asPicture = try put("ring.png", Pictures.collectionFile)
+        let zip = try put("Fonts.zip", Data([0x50, 0x4B, 3, 4]) + Data(count: 100))
+        let link = inside.appending(path: "ring").path
+        try FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: named)
+        let outside = h.dir.url.appending(path: "outside.squurl")
+        try Pictures.collectionFile.write(to: outside)
+        let session = try await h.core.openSession(
+            id: .generate(), name: "terminal", kind: .cli, scopes: [.read, .add],
+            options: SessionOptions(fileRoots: [inside]))
+        let paths = [named, asPicture, link, outside.path, zip]
+        let reply = try await session.send(
+            "items.add", ["inputs": paths.map { ["kind": "file", "path": $0] }])
+        let errors = (reply.result["outcomes"] as? [[String: Any]] ?? []).map {
+            $0["error"] as? [String: Any]
+        }
+        let reasons = errors.map { ($0?["details"] as? [String: Any])?["reason"] as? String }
+        let refused = "collection_file"
+        #expect(reasons == [refused, refused, refused, nil, nil])
+        #expect(
+            errors.map { $0?["code"] as? String }
+                == ["INVALID", "INVALID", "INVALID", "SCOPE_DENIED", nil])
+        #expect(try await itemCount(try await h.session()) == 1)
+        await h.core.stop()
+    }
+
     @Test func fileRootsBindEvenAppKindSessions() async throws {
         let h = try Harness()
         let inside = h.dir.url.appending(path: "watched")
