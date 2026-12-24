@@ -131,14 +131,16 @@ export const Item = named(
     palette: z.array(PaletteEntry).max(6).optional(),
     /**
      * Present on every item with a still picture of its own (an image, a GIF's first frame, a
-     * video's poster frame, a link or post with a preview picture); absent on items that are
-     * never analyzed (notes, files, links without a picture). An analysis.ready event names the
-     * item when it leaves pending. Derived: not in the change feed, never changes rev.
+     * video's poster frame, a PDF's first page since contract 1.1.0, a link or post with a preview
+     * picture); absent on items that are never analyzed (notes, other files, a PDF behind a
+     * password, links without a picture). An analysis.ready event names the item when it leaves
+     * pending. Derived: not in the change feed, never changes rev.
      */
     analysis: AnalysisState.optional(),
     /**
      * Code points of the text read from the picture, present when analysis is done; 0 when it
-     * holds no text. items.imageText returns the text itself.
+     * holds no text, and always 0 for a PDF, whose words are on its pages (items.pageText).
+     * items.imageText returns the text itself.
      */
     imageTextLength: z.int().nonnegative().optional(),
     /**
@@ -233,8 +235,8 @@ export const ItemFilter = named(
     addedBefore: Timestamp.optional(),
     /**
      * true: only items with a still picture of their own, which are the ones that carry
-     * `analysis` (an image, a GIF, a video, a link or a post with a picture). false: only the
-     * others. (Contract 1.1.0.)
+     * `analysis` (an image, a GIF, a video, a PDF whose first page can be shown, a link or a post
+     * with a picture). false: only the others. (Contract 1.1.0.)
      */
     picture: z.boolean().optional(),
     /**
@@ -829,7 +831,7 @@ export const ItemsPageTextResult = named(
   z.object({
     /** The pages that hold words, in the order asked for. */
     texts: z.array(PageText).max(PAGE_TEXT_PAGES_MAX),
-    /** Pages with no words of their own: a scan, a picture, an empty page. */
+    /** Pages with no words of their own: a scan, a picture, an empty page, one macOS cannot read. */
     none: z.array(z.int().min(1).max(PDF_PAGES_MAX)),
     /** Not read yet; an analysis.ready event names the item when all its pages are. */
     pending: z.array(z.int().min(1).max(PDF_PAGES_MAX)),
