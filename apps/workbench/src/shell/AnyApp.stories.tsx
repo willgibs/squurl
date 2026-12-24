@@ -202,17 +202,27 @@ export default {
 } satisfies Meta<typeof Desk>;
 type Story = StoryObj<typeof Desk>;
 
+// Many large pictures make a large comparison picture, so of those that differ little one is kept.
 export const Opened: Story = { args: {} };
-export const OpenedOverWhite: Story = { args: { over: "white" } };
-export const Found: Story = { args: { type: "vase", keys: ["ArrowDown", "ArrowRight"] } };
-export const FoundOverPicture: Story = { args: { type: "vase", over: "picture" } };
+export const OpenedOverWhite: Story = { args: { over: "white" }, tags: ["no-snap"] };
+export const Found: Story = {
+  args: { type: "vase", keys: ["ArrowDown", "ArrowRight"] },
+  tags: ["no-snap"],
+};
+export const FoundOverPicture: Story = {
+  args: { type: "vase", over: "picture" },
+  tags: ["no-snap"],
+};
 export const One: Story = { args: { type: "amphora", over: "editor" } };
 export const None: Story = { args: { type: "zeppelin" } };
-export const LongTitle: Story = { args: { long: true, type: "capriccio" } };
+export const LongTitle: Story = { args: { long: true, type: "capriccio" }, tags: ["no-snap"] };
 export const WordsAmongPictures: Story = { args: { words: true, type: "vase" } };
-export const RecentWords: Story = { args: { words: true } };
-export const AColor: Story = { args: { type: "teal" } };
-export const Copied: Story = { args: { type: "vase", keys: ["ArrowDown", "ArrowRight", "Enter"] } };
+export const RecentWords: Story = { args: { words: true }, tags: ["no-snap"] };
+export const AColor: Story = { args: { type: "teal" }, tags: ["no-snap"] };
+export const Copied: Story = {
+  args: { type: "vase", keys: ["ArrowDown", "ArrowRight", "Enter"] },
+  tags: ["no-snap"],
+};
 export const Large: Story = { args: { type: "vase", keys: ["ArrowDown", "ArrowRight", " "] } };
 export const LargeNote: Story = {
   args: { words: true, type: "meiping", keys: ["ArrowDown", " "] },
