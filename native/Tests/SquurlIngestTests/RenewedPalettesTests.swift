@@ -149,6 +149,47 @@ import Testing
         try? await h.store.close()
     }
 
+    /// A newer Squurl had the library, went by a later rule and is not through: it goes on from there
+    /// when it has the library again, and this one neither starts over nor writes that down.
+    @Test func whatANewerVersionHasBegunIsLeftToIt() async throws {
+        let h = try Harness()
+        let ids = try await Self.older(h, [Self.radio(), Self.radio(0x2B_6C_E0)])
+        let before = try await h.store.storedPalettes(before: nil, limit: 10)
+        let theirs = LibraryStore.PalettesRenewed(rule: IngestWorker.palettesRule + 1, last: ids[1])
+        try await h.store.renewPalettes([], theirs)
+        let asked = Mutex(false)
+        let worker = Self.worker(h.store) {
+            asked.withLock { $0 = true }
+            return true
+        }
+        try await worker.start()
+        try await Task.sleep(for: .milliseconds(300))
+        await worker.stop()
+        #expect(!asked.withLock { $0 }, "nothing is even waited for")
+        #expect(try await h.store.palettesRenewed() == theirs)
+        #expect(try await h.store.storedPalettes(before: nil, limit: 10) == before)
+        try? await h.store.close()
+    }
+
+    @Test func aPreviewThatICloudTookIsNotBroughtBack() async throws {
+        let h = try Harness()
+        let ids = try await Self.older(h, [Self.radio(), Self.radio(0x2B_6C_E0)])
+        let before = try await h.store.storedPalettes(before: nil, limit: 10)
+        // All of the first picture's, and of the second the one that is read when it is there.
+        h.store.givenAway.withLock {
+            $0 = { $0.contains("\(ids[0].rawValue)/") || $0.contains("/thumb768.") }
+        }
+        let worker = Self.worker(h.store)
+        try await worker.start()
+        try await Self.waitUntilDone(h.store)
+        await worker.stop()
+        let after = try await h.store.storedPalettes(before: nil, limit: 10)
+        #expect(after.map(\.id) == [ids[1], ids[0]])
+        #expect(after.last == before.last, "nothing of it is on this Mac")
+        #expect(after.first?.colors.count == (before.first?.colors.count ?? 0) + 1)
+        try? await h.store.close()
+    }
+
     @Test func aPaletteThatChangedMeanwhileStays() async throws {
         let h = try Harness()
         let id = try await Self.older(h, [Self.radio()])[0]
