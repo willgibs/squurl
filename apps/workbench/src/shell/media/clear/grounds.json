@@ -1,7 +1,7 @@
 {
   "app-icon": null,
   "badge-holes": "light",
-  "cutout-vase": "dark",
+  "cutout-vase": "light",
   "icon-line-black": "light",
   "icon-line-white": "dark",
   "logo-black": "light",
@@ -13,5 +13,5 @@
   "logo-yellow": "dark",
   "photo-hair-edge": null,
   "photo-round-corners": null,
-  "window-shadow": "dark"
+  "window-shadow": "light"
 }
