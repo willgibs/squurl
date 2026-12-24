@@ -3,7 +3,7 @@ import Foundation
 /// An SVG that would keep WebKit busy for hours costs its own picture and nothing else: not the
 /// window, not the pictures saved after it.
 extension ShellSmoke {
-    /// Its helper has ten seconds, twice, and a busy Mac three times that.
+    /// Its helper has four seconds, then ten, and on a busy Mac ten more, twice.
     private static let harmfulMilliseconds = 120_000
 
     static func checkHarmfulSVG(_ host: ShellHost, _ check: (String, Bool, String) -> Void)

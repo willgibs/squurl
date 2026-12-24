@@ -196,13 +196,19 @@ public actor IngestWorker {
         progress.wake()
     }
 
-    /// An SVG that was given up on is tried once more in each run when the person opens it.
+    /// An SVG that was given up on is tried once more in each run when the person opens it, and one that
+    /// still waits is the next.
     public func drawOnceMore(_ id: ItemID) async throws {
-        guard let target = try await store.ingestTarget(id), target.state == .failed,
-            let url = target.originalURL, MediaProbe.isNamedSVG(url),
+        guard let target = try await store.ingestTarget(id) else { return }
+        if target.state == .pending {
+            try await store.drawNext(id)
+            return gate.wake()
+        }
+        guard target.state == .failed, let url = target.originalURL, MediaProbe.isNamedSVG(url),
             triedAgain.insert(id).inserted
         else { return }
-        var spec = IngestPipeline.spec(.drawing, id, payload: .init(force: true))
+        var spec = IngestPipeline.spec(
+            .drawing, id, payload: .init(force: true, again: true, once: true))
         spec.priority = 40
         try await store.enqueue([spec], replacingQueued: true)
         gate.wake()
@@ -314,6 +320,7 @@ public actor IngestWorker {
         try await store.recoverRunningJobs(
             prefix: SquurlIngest.jobPrefix, maxAttempts: configuration.maxAttempts)
         try await store.retryParkedPDFs()
+        try await store.drawWaitingOnce()
         let seen = written.count
         try await reconcile()
         guard generation == mine, stopping == nil else { return }
@@ -491,7 +498,12 @@ public actor IngestWorker {
     private func drawOlderSVGs() async {
         let ids = (try? await store.undrawnSVGs()) ?? []
         guard !ids.isEmpty, !Task.isCancelled else { return }
-        try? await store.enqueue(ids.map { IngestPipeline.spec(.drawing, $0) })
+        try? await store.enqueue(
+            ids.map { id in
+                var spec = IngestPipeline.spec(.drawing, id, payload: .init(once: true))
+                spec.priority = 1
+                return spec
+            })
         gate.wake()
     }
 
@@ -556,7 +568,8 @@ public actor IngestWorker {
             try? await store.failJob(job.id, error: message)
             return
         }
-        if !permanent, job.attempts < configuration.maxAttempts {
+        let isOnlyTry = IngestPipeline.payload(job).once == true
+        if !permanent, !isOnlyTry, job.attempts < configuration.maxAttempts {
             let index = min(job.attempts, configuration.retryDelays.count) - 1
             try? await store.retryJob(
                 job.id, error: message, delay: configuration.retryDelays[max(0, index)])

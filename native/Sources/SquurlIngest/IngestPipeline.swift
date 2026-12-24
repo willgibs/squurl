@@ -53,13 +53,18 @@ struct IngestPipeline: Sendable {
         /// How often other content had taken the original's place when the step that queued this one
         /// ran: what it handed on is of that content.
         var turn: Int?
-        /// An SVG that brought its helper down once: this time a fresh one judges it.
+        /// An SVG that was not drawn at its first, short try: this time a fresh helper judges it.
         var again: Bool?
+        /// An SVG that has this one try in this run: it waited when Squurl started, or the person who
+        /// opened it had it tried again.
+        var once: Bool?
     }
 
     /// How many pages' words are read in one go, and how long one that waits for quiet waits.
     static let pagesAtOnce = 50
     static let quietWait: TimeInterval = 30
+    /// How long the first try to draw an SVG may take.
+    static let firstDrawingLimit: Duration = .seconds(4)
 
     struct Outcome: Sendable {
         var events: [IngestEvent] = []
@@ -104,11 +109,14 @@ struct IngestPipeline: Sendable {
             priority: step.priority)
     }
 
+    static func payload(_ job: JobRecord) -> Payload {
+        job.payload.flatMap { try? JSONDecoder().decode(Payload.self, from: Data($0.utf8)) }
+            ?? Payload()
+    }
+
     func run(_ job: JobRecord) async throws -> Outcome {
         guard let step = Step(rawValue: job.kind), let id = job.itemID else { return Outcome() }
-        var payload =
-            job.payload.flatMap { try? JSONDecoder().decode(Payload.self, from: Data($0.utf8)) }
-            ?? Payload()
+        var payload = Self.payload(job)
         // The item may have been deleted since the job was queued.
         guard let target = try await store.ingestTarget(id) else { return Outcome() }
         // Taken up at a start after the link's picture was taken away.
@@ -241,9 +249,11 @@ struct IngestPipeline: Sendable {
 
     // MARK: SVGs
 
-    /// An SVG drawn by the helper, which says its size as well. One that is not drawn is tried again
-    /// after all others that wait, by a fresh helper. What that one says is remembered as of any file
-    /// that cannot be read: by the job that failed, for as long as the file holds the same.
+    /// An SVG drawn by the helper, which says its size as well. The first try is short, so that some that
+    /// come to no end do not hold up the others: an ordinary one takes a tenth of a second, and three on
+    /// a Mac with ten times too much to do. One that is not drawn is tried again after all others that
+    /// wait, by a fresh helper and with all the time there is. What that one says is remembered as of any
+    /// file that cannot be read: by the job that failed, for as long as the file holds the same.
     private func drawing(_ id: ItemID, _ target: IngestTarget, _ url: URL, _ payload: Payload)
         async throws -> Outcome?
     {
@@ -255,21 +265,22 @@ struct IngestPipeline: Sendable {
             guard try await store.setIngestState(id, .ready, turn: target.turn) else { return nil }
             return Outcome(events: [.appearance(id)])
         }
+        let isLast = payload.again == true
         let look: SVGLook
         do {
             look = try await drawings.ask(
-                .look(longEdge: 1536), of: url, limit: drawingLimit,
-                by: payload.again == true ? .fresh : .either)
-        } catch PDFTrouble.noHelper(let why) {
-            throw PDFTrouble.noHelper(why)
+                .look(longEdge: 1536), of: url,
+                limit: isLast ? drawingLimit : min(drawingLimit, Self.firstDrawingLimit),
+                by: isLast ? .fresh : .either)
         } catch  where error is PDFTrouble || error is IngestError {
-            guard payload.again == true else {
+            guard isLast else {
                 var later = payload
                 later.again = true
                 var spec = Self.spec(.drawing, id, payload: later)
-                spec.priority = 1
+                spec.priority = 0
                 return Outcome(next: [spec])
             }
+            if case PDFTrouble.noHelper = error { throw error }
             throw error is IngestError
                 ? error : IngestError.unreadable("this SVG brings the program down that draws them")
         }
