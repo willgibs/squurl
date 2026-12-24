@@ -25,6 +25,7 @@ import {
   removeCondition,
   removeLabel,
   type Search,
+  saidColor,
   searchWords,
   sortConditions,
   typedForm,
@@ -424,5 +425,26 @@ describe("a color (round 14, R14-1 A)", () => {
     expect(removeLabel(a, "Claude Desktop")).toBe("From: Claude Desktop. Remove");
     expect(removeCondition(list, b).map((c) => c.type)).toEqual(["tag", "collection"]);
     expect(batchOf([tag])).toBeNull();
+  });
+});
+
+describe("a color said in plain words", () => {
+  const said = (words: string) => saidColor(words, []);
+  it("finds the first, and what is left without it", () => {
+    expect(said("Teal")).toEqual({ color: 0x128c84, name: "Teal", words: "" });
+    expect(said("old  green packaging red")).toEqual({
+      color: 0x43a047,
+      name: "Green",
+      words: "old packaging red",
+    });
+    expect(said("#2f7d4f poster")).toEqual({ color: 0x2f7d4f, name: "2F7D4F", words: "poster" });
+  });
+  it("takes no part of a word, and no digits without #", () => {
+    for (const words of ["", "greenhouse", "facade", "2F7D4F", "#2f7d4", "#teal", "te al"])
+      expect(said(words), words).toBeNull();
+  });
+  it("leaves the words alone when the search has a color", () => {
+    expect(saidColor("teal", [{ type: "color", color: 1 }])).toBeNull();
+    expect(saidColor("teal", [{ type: "untagged" }])).not.toBeNull();
   });
 });
