@@ -278,13 +278,20 @@ public enum ShellSmoke {
 
     /// The run's last check, made as the app quits.
     public static func unseenCheck() -> (name: String, ok: Bool, detail: String) {
-        let why = noticed ?? UnseenWindow.noticed()
+        // Put back at once or not: it was on a screen, clear, for as long as that took.
+        let moves = UnseenWindow.moves
+        let why =
+            noticed ?? UnseenWindow.noticed() ?? moves.first(where: \.onScreen).map(\.line)
         let raised = host?.window?.level == UnseenWindow.uncovered
         return (
             "the run could not be noticed: no Dock icon, never active, its window clear, past the "
                 + "screens, no mouse",
             why == nil,
-            why ?? "from its start to its quit" + (raised ? "; covered, so above the menu bar" : "")
+            ([
+                why ?? "from its start to its quit"
+                    + (raised ? "; covered, so above the menu bar" : "")
+            ]
+                + moves.map(\.line)).joined(separator: "; ")
         )
     }
 

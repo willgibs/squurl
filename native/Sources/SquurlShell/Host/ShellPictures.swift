@@ -101,6 +101,7 @@ public enum ShellPictures {
             "pictures: wrote \(walk.taken.count) pictures and \(sheets) contact sheets;"
                 + " \(walk.missing.count) lines in MISSING.txt")
         print("pictures: \(walk.times)")
+        sayMoves()
         if walk.undrawn > 0 { print("pictures: FAIL \(walk.undrawn) pictures were not drawn") }
         return failed == nil && walk.undrawn == 0 && !walk.taken.isEmpty
     }
@@ -206,7 +207,12 @@ public enum ShellPictures {
         print(
             "pictures: wrote \(walk.taken.count) pictures after a second launch;"
                 + " \(walk.missing.count) lines in MISSING.txt")
+        sayMoves()
         return walk.missing.isEmpty
+    }
+
+    private static func sayMoves() {
+        for move in UnseenWindow.moves { print("pictures: \(move.line)") }
     }
 
     /// Deletes the library's copy of `source` (found by its bytes), as a file lost from the
@@ -371,10 +377,6 @@ public enum ShellPictures {
 
         /// Whether the window is where its page runs, waiting for that while the run has patience.
         private mutating func onScreen() async -> Bool {
-            // The screens may have changed since it was put past them.
-            if window.frame.origin != UnseenWindow.corner(of: NSScreen.screens.map(\.frame)) {
-                UnseenWindow.hide(window)
-            }
             let from = ContinuousClock.now
             while UnseenWindow.isCovered(window) {
                 let waited = ContinuousClock.now - from

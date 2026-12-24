@@ -8,8 +8,10 @@
 #   what    feel (default); picture: each board drawn as a picture; memory: what opening a board
 #           takes and what leaving it gives back, read from outside as `just bench` does.
 # It uses the Release app as it is built and shows nothing: the window is ordered in where no one
-# sees it and the app never takes the focus (UnseenWindow). The library is made once, in a temporary
-# folder; with SQUURL_BENCH_BOARDS_LIBRARY=<folder> it is kept there and used again.
+# sees it and the app never takes the focus (UnseenWindow). A run whose window was moved fails, also
+# when it was put back at once: screens that change spoil the times of its frames. The library is
+# made once, in a temporary folder; with SQUURL_BENCH_BOARDS_LIBRARY=<folder> it is kept there and
+# used again.
 # It judges nothing and prints when the Mac is too busy for its numbers to count.
 set -euo pipefail
 if [ -z "${SQUURL_SLOT_HELD:-}" ]; then exec scripts/slot "$0" "$@"; fi
@@ -31,6 +33,12 @@ helper=native/.build/release/squurl-bench
 for need in "$bin" "$helper"; do
   [ -x "$need" ] || { echo "bench-boards: $need is missing; run 'just build' first" >&2; exit 1; }
 done
+# The app that will be opened, not the source beside it: one built before its window was kept in
+# place (UnseenKeeper) could leave it lying on a screen.
+grep -qa UnseenKeeper "$bin" || {
+  echo "bench-boards: REFUSED: this app does not put its unseen window back when macOS moves it; rebase on main and run 'just build'" >&2
+  exit 64
+}
 
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/squurl-boards.XXXXXX")"
 pid=""
