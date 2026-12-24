@@ -532,6 +532,7 @@ export class SwiftEmitter {
       boardBytesAtOnce: number;
       boardBytesPerDay: number;
       boardPictureMaxSide: number;
+      boardPdfPagesMax: number;
       linkPictureMaxSide: number;
     },
     apiVersion: string,
@@ -603,6 +604,8 @@ export class SwiftEmitter {
       `    public static let boardBytesPerDay = ${limits.boardBytesPerDay}`,
       "    /// The longest side of a board's picture, in pixels (BOARD_PICTURE_MAX_SIDE).",
       `    public static let boardPictureMaxSide = ${limits.boardPictureMaxSide}`,
+      "    /// The most pages a board's PDF has (BOARD_PDF_PAGES_MAX).",
+      `    public static let boardPdfPagesMax = ${limits.boardPdfPagesMax}`,
       "    /// The longest side of a picture a link carries, in pixels (LINK_PICTURE_MAX_SIDE).",
       `    public static let linkPictureMaxSide = ${limits.linkPictureMaxSide}`,
       "}",

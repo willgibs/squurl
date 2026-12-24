@@ -15,6 +15,8 @@ import {
   BoardsGetResult,
   BoardsListParams,
   BoardsListResult,
+  BoardsPdfParams,
+  BoardsPdfResult,
   BoardsPictureParams,
   BoardsPictureResult,
   BoardsStateResult,
@@ -639,6 +641,17 @@ export const commands = [
     scope: "read",
     mutates: false,
     mcp: true,
+    layer: "core",
+  }),
+  command({
+    name: "boards.pdf",
+    summary:
+      "Draw a board as a PDF, a page for each frame in the order Present shows them, and say how many pages and bytes it has. The file itself goes where the person puts it, through the app. Refused CONFLICT board_empty or board_too_large. Only the app.",
+    params: BoardsPdfParams,
+    result: BoardsPdfResult,
+    scope: "read",
+    mutates: false,
+    mcp: false,
     layer: "core",
   }),
   // Folders of pictures. Only the app and the command line: it reads the person's disk.

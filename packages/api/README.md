@@ -122,14 +122,14 @@ collection saved as one file, which only a newer Squurl opens, and the watched f
 under "Folders Squurl watches"), UNKNOWN_COMMAND, NOT_FOUND,
 CONFLICT (`details.reason`: `stale_rev`, `nesting`, `name_taken`, `already_undone`,
 `changed_since`, `depends_on_later`, `siblings_changed` (a `collections.reorder` whose `ids` are
-not exactly that level's collections), `node_exists`, `board_full`, `in_trash` and `board_empty`
-(see "Boards"), `move_running`, `not_ready`, `nothing_found`, `too_many_files`, `no_room` and
+not exactly that level's collections), `node_exists`, `board_full`, `in_trash`, `board_empty` and
+`board_too_large` (see "Boards"), `move_running`, `not_ready`, `nothing_found`, `too_many_files`, `no_room` and
 `folder_gone` (see "Bringing in folders"), and from the service `label_taken`, `revoked`, `not_revoked`,
 `registry_unavailable`, `already_watched` and `newer_settings`),
 SCOPE_DENIED (`details.reason`: `not_own_activity`, `not_own_batch` (a `batchId` another client
 already wrote in; a batch belongs to the client that first wrote in it), `force_not_allowed`,
 `command_not_allowed`, `person_only` (a `moves` command from a client that is neither the app nor the
-command line), `boards_not_allowed` (the person allowed this client before the levels named
+command line), `app_only` (`boards.pdf` from any client but the app), `boards_not_allowed` (the person allowed this client before the levels named
 boards, and has not agreed to them since), or none for a missing scope, which `details.scope`
 names), CURSOR_EXPIRED, LIBRARY_LOCKED (retryable; `details.reason: "busy"`
 when a socket session has 64 requests unanswered), APP_NOT_RUNNING (raised by transports,
@@ -1110,6 +1110,18 @@ The file lies inside the library's package and `path` names it to `agent` and `c
 in `items.media`. It is there to be read at once, not to be kept: it goes after ten minutes, when
 newer ones take its place, and when the library closes. Time Machine is told to leave it out, but a
 service that syncs the library's folder copies it like any other file there.
+
+**A board's PDF.** `boards.pdf` draws a board to be handed to someone (contract 1.1.0): a page for each
+frame with something in it, in the order Present shows them and holding what it shows there. A page
+has its frame's shape, a point for each of the board's px; one longer than 14,400 is drawn smaller. A
+board without such frames is one page with everything on it. What lies outside every frame is on no
+page. Items in the Trash and hidden ones are shown like any other, as in the picture. Words are text,
+in `background` light or dark. `pages` says how many there are, `bytes` how large the file is.
+
+An empty board is CONFLICT `board_empty`; one with more than `BOARD_PDF_PAGES_MAX` (300) pages is
+CONFLICT `board_too_large`, with `details.pages` and `details.most`. Only clients of kind `app` may
+use it: any other gets SCOPE_DENIED `app_only`, whatever its scopes, and it is not in MCP. The answer
+names no file: the app hands the PDF to the person, who says where it goes.
 
 ## Bringing in folders
 

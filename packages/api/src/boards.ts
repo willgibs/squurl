@@ -28,6 +28,7 @@ export {
   BOARD_COORD_MAX,
   BOARD_EVENT_NODES_MAX,
   BOARD_NODES_MAX,
+  BOARD_PDF_PAGES_MAX,
   BOARD_PICTURE_MAX_SIDE,
   BOARD_PREVIEW_MAX,
   BOARD_TEXT_MAX,
@@ -592,5 +593,30 @@ export const BoardsPictureResult = named(
      * they are programs on this Mac that read the file themselves.
      */
     path: z.string().min(1).max(4096).optional(),
+  }),
+);
+
+// The PDF of a board ---------------------------------------------------------
+
+export const BoardPageBackground = named("BoardPageBackground", z.enum(["light", "dark"]), {
+  description: "The scheme the pages of a board are drawn in. A page always has a ground.",
+});
+
+export const BoardsPdfParams = named(
+  "BoardsPdfParams",
+  z.object({
+    id: BoardID,
+    /** Default light. */
+    background: BoardPageBackground.optional(),
+  }),
+);
+
+export const BoardsPdfResult = named(
+  "BoardsPdfResult",
+  z.object({
+    /** One for each frame with something in it; 1 for a board without such frames. */
+    pages: z.int().min(1),
+    /** The size of the PDF. */
+    bytes: z.int().min(1),
   }),
 );

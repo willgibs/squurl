@@ -58,6 +58,8 @@ extension API {
         public static let boardBytesPerDay = 40000000
         /// The longest side of a board's picture, in pixels (BOARD_PICTURE_MAX_SIDE).
         public static let boardPictureMaxSide = 8192
+        /// The most pages a board's PDF has (BOARD_PDF_PAGES_MAX).
+        public static let boardPdfPagesMax = 300
         /// The longest side of a picture a link carries, in pixels (LINK_PICTURE_MAX_SIDE).
         public static let linkPictureMaxSide = 4096
     }
@@ -365,6 +367,13 @@ extension API {
             public static let info = CommandInfo(name: "boards.picture", scope: .read, mutates: false, mcp: true, layer: .core)
         }
 
+        /// Draw a board as a PDF, a page for each frame in the order Present shows them, and say how many pages and bytes it has. The file itself goes where the person puts it, through the app. Refused CONFLICT board_empty or board_too_large. Only the app.
+        public enum BoardsPdf: APICommand {
+            public typealias Params = API.BoardsPdfParams
+            public typealias Result = API.BoardsPdfResult
+            public static let info = CommandInfo(name: "boards.pdf", scope: .read, mutates: false, mcp: false, layer: .core)
+        }
+
         /// Count what whole folders hold before they are brought in; nothing is copied. The answer comes at once, still looking: move.changed events and moves.list say how far it is. Refused INVALID not_a_folder, disk_root, home_folder or inside_library. Only the app and the command line.
         public enum MovesLook: APICommand {
             public typealias Params = API.MovesLookParams
@@ -627,6 +636,7 @@ extension API {
             BoardsAddItems.info,
             BoardsArrange.info,
             BoardsPicture.info,
+            BoardsPdf.info,
             MovesLook.info,
             MovesStart.info,
             MovesStop.info,
