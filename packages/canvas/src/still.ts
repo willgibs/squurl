@@ -109,13 +109,24 @@ function withRoom(nodes: readonly BoardNode[], tall?: ReadonlyMap<NodeID, number
 }
 
 /** How tall the words are drawn, measured in `host`, which must be in the page. */
-export function wordHeights(host: HTMLElement, nodes: Iterable<BoardNode>): Map<NodeID, number> {
+export const wordHeights = (host: HTMLElement, nodes: Iterable<BoardNode>): Map<NodeID, number> =>
+  measured(host, nodes, "height");
+
+/** How far the words go, in a box that may be wider: that of the longest line, at most the box's. */
+export const wordWidths = (host: HTMLElement, nodes: Iterable<BoardNode>): Map<NodeID, number> =>
+  measured(host, nodes, "width");
+
+function measured(
+  host: HTMLElement,
+  nodes: Iterable<BoardNode>,
+  side: "width" | "height",
+): Map<NodeID, number> {
   const root = div("sq-board sq-board--still");
   root.style.visibility = "hidden";
   const drawn = [...nodes].flatMap((n) => {
     if (!n.text) return [];
     const el = div("sq-node sq-node--text");
-    el.style.width = `${n.w}px`;
+    el.style[side === "width" ? "maxWidth" : "width"] = `${n.w}px`;
     const words = div("sq-node__words");
     styleWords(words, n.text);
     words.textContent = n.text.text;
@@ -124,7 +135,8 @@ export function wordHeights(host: HTMLElement, nodes: Iterable<BoardNode>): Map<
   });
   root.append(...drawn.map(([, el]) => el));
   host.append(root);
-  const tall = new Map(drawn.map(([id, el]) => [id, Math.ceil(el.offsetHeight)]));
+  const read = (el: HTMLElement) => (side === "width" ? el.offsetWidth : el.offsetHeight);
+  const found = new Map(drawn.map(([id, el]) => [id, Math.ceil(read(el))]));
   root.remove();
-  return tall;
+  return found;
 }

@@ -97,6 +97,7 @@ import {
   type Stage,
   type Tool,
 } from "./stage.ts";
+import { wordWidths } from "./still.ts";
 import { SIZES } from "./text.ts";
 import { inFrame, Typing, type TypingHost } from "./typing.ts";
 
@@ -237,6 +238,8 @@ export class BoardView {
   readonly #typing: Typing;
   /** Showing the board to someone. The board takes no key and no pointer meanwhile. */
   readonly presenting: Presenting;
+  /** How far the words of texts go that were asked about. */
+  readonly #wide = new WeakMap<BoardNode, number>();
 
   // What is drawn: the engine's board, with what a gesture, typing or cropping lays over it.
   #shown: BoardDoc;
@@ -355,6 +358,13 @@ export class BoardView {
       nameOf: (n) => {
         const item = this.#engine.doc.itemOf(n);
         return item && opts.name?.(item);
+      },
+      wide: (texts) => {
+        // Asked again with each change to the board: a text is another one when it changes.
+        const fresh = texts.filter((n) => !this.#wide.has(n));
+        const found = fresh.length > 0 ? wordWidths(root, fresh) : null;
+        for (const n of fresh) this.#wide.set(n, found?.get(n.id) ?? n.w);
+        return new Map(texts.map((n) => [n.id, this.#wide.get(n) ?? n.w]));
       },
       elementOf: (id) => this.#layer.mounted.get(id)?.el,
       wake: () => this.#wake(),
@@ -1041,6 +1051,7 @@ export class BoardView {
     if (this.#camera.pull(held ?? null, now, dt)) this.#moved = true;
     if (this.#gesture && (this.#moved || this.#gesture.settling)) this.#runGesture();
     this.#render(now);
+    this.presenting.drawn();
     if (this.#gesture?.settling) this.#wake();
     this.#opts.onFrame?.(performance.now() - t0);
   };

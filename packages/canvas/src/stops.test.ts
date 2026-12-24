@@ -88,6 +88,67 @@ describe("the stops of a board with frames", () => {
   });
 });
 
+describe("what stands along a very long frame", () => {
+  const long = frame("long", 0, 0, 4000, 300);
+  const own = (over: Partial<BoardNode>, id: string) =>
+    thing(id, { y: 20, w: 200, h: 200, ...over, frameId: "long" });
+  const along = (nodes: BoardNode[], o = {}) =>
+    stopsOf(BoardDoc.of(nodes, [item("i-a")]), boxOf, o).stops[0]?.along?.map((s) => [
+      s.id,
+      s.kind,
+      s.box.x,
+      s.box.w,
+    ]);
+
+  it("is said of no other frame", () => {
+    expect(along(page("a", 0, 0, 1000, 400))).toBeUndefined();
+  });
+  it("tells pictures and colors from words and arrows", () => {
+    const nodes = [
+      long,
+      own({ x: 0, item: { itemId: iid("i-a") } }, "a"),
+      own({ x: 300 }, "color"),
+      own({ x: 600, text: words("Said") }, "said"),
+      own({ x: 900, h: 40, arrow: { start: "top_left", bend: 0 } }, "arrow"),
+      // The place of an item that was deleted.
+      own({ x: 1200, item: { itemId: iid("i-gone") } }, "gone"),
+    ];
+    expect(along(nodes)?.map(([id, kind]) => [id, kind])).toEqual([
+      ["a", "picture"],
+      ["color", "picture"],
+      ["said", "other"],
+      ["arrow", "line"],
+    ]);
+  });
+  it("takes words for as wide as they are, on their side of a wider box", () => {
+    const said = (id: string, x: number, align: "left" | "center" | "right") =>
+      own({ x, w: 900, text: { ...words("Said"), align } }, id);
+    const nodes = [
+      long,
+      own({ x: 0 }, "color"),
+      said("l", 1000, "left"),
+      said("c", 2000, "center"),
+      said("r", 3000, "right"),
+    ];
+    const wide = (texts: readonly BoardNode[]) => new Map(texts.map((n) => [n.id, 100]));
+    expect(along(nodes, { wide })?.slice(1)).toEqual([
+      ["l", "other", 1000, 100],
+      ["c", "other", 2400, 100],
+      ["r", "other", 3800, 100],
+    ]);
+  });
+  it("leaves out what a frame in it holds, and all of it where that is everything", () => {
+    const inner = [0, 1000].flatMap((x, i) => page(`f${i}`, x, 20, 400, 200));
+    expect(along([long, ...inner])).toBeUndefined();
+    expect(along([long, ...inner, own({ x: 2000, text: words("Said") }, "said")])).toBeUndefined();
+    expect(along([long, ...inner, own({ x: 2000 }, "color")])?.map(([id]) => id)).toEqual([
+      "color",
+      "f0",
+      "f1",
+    ]);
+  });
+});
+
 describe("the stops of a board without frames", () => {
   const nodes = [
     picture("low", 0, 400),

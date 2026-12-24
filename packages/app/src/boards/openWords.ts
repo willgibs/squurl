@@ -73,8 +73,14 @@ export const thingsOn = (board: Pick<Board, "nodeCount">): string =>
 export const SHOW_HELP = "The right arrow key goes on, the left one back. Escape stops presenting.";
 
 /** What a screen reader says of each stop as a board is presented. */
-export const showStop = (title: string | null, at: number, of: number): string =>
-  `${title ?? "Untitled frame"}, ${at} of ${of}`;
+export const showStop = (
+  title: string | null,
+  at: number,
+  of: number,
+  /** Along a very long frame, which goes on being the same one of so many. */
+  part?: { at: number; of: number },
+): string =>
+  `${title ?? "Untitled frame"}, ${at} of ${of}${part ? `, part ${part.at} of ${part.of}` : ""}`;
 
 /** The same once more, for a step past either end. */
 export const showEnd = (stop: string, last: boolean): string =>

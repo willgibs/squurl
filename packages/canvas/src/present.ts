@@ -4,17 +4,24 @@
  * frame's own color closes over everything around it, so that the frame is the whole window. What
  * runs out over the frame's edge runs on over the mat, to the window's.
  *
+ * A frame so long that it is small as a whole is then gone along in steps (along.ts). It stays the
+ * room meanwhile: the mat stays closed, and of what is in it only what belongs to a step is shown.
+ *
  * Nothing of it is on the board. Whoever presents has the keys and the pointer (the host's); what
  * others change meanwhile is followed, and a stop that is gone is passed over.
  */
 
 import { duration, lerp, prefersReducedMotion } from "@squurl/tokens";
+import { type Step, type Walk, walkAlong } from "./along.ts";
 import { type Camera, sameView } from "./camera.ts";
+import { along, flightTime } from "./flight.ts";
 import {
   boxToScreen,
+  center,
   clamp,
   fitBox,
   type Insets,
+  intersects,
   MAX_ZOOM,
   type Size,
   sameBox,
@@ -25,7 +32,9 @@ import {
   type BoardDoc,
   type BoardNode,
   type Box,
+  boxOf,
   canCrop,
+  canPlay,
   type NodeID,
   type Point,
 } from "./model.ts";
@@ -41,6 +50,10 @@ export interface PresentingState {
   title: string | null;
   /** What is seen there, as it is read. */
   things: readonly NodeID[];
+  /** Where it is along a very long frame: 0 at the whole of it, then the step, from 1. */
+  step: number;
+  /** How many steps there are along it: 0 for a stop that is shown whole and no more. */
+  steps: number;
   /** The camera has come down. */
   there: boolean;
 }
@@ -53,6 +66,8 @@ export interface PresentHost {
   doc(): BoardDoc;
   boxOf(n: BoardNode): Box;
   nameOf(n: BoardNode): string | undefined;
+  /** How far the words of these texts go, in the board's px. */
+  wide(texts: readonly BoardNode[]): ReadonlyMap<NodeID, number>;
   /** Another frame is to be drawn. */
   wake(): void;
   /** `state` is another one. */
@@ -73,6 +88,12 @@ const CARD_MOST = 3;
 /** At either end the camera leans this far, in px, and comes back. */
 const LEAN = 28;
 const LEAN_MS = 420;
+/** The corners of a picture (`--sq-radius-card`), in the board's px. */
+const CORNER = 10;
+/** Past anything on the mat, in px. */
+const FAR_OFF = 1e5;
+/** So many that play are seen past the frame's edge at most; the others as pictures of them. */
+const GAPS_MOST = 8;
 /** What the next stop holds is made ready while this one is looked at, up to so many things. */
 const AHEAD_MOST = 120;
 
@@ -84,8 +105,14 @@ interface Hole {
   over: readonly NodeID[];
 }
 
+/** A stop, and how far along it. */
+interface Place {
+  stop: Stop;
+  step: number;
+}
+
 /** The curtain on its way: down from how far it is, then `change`, then up. */
-interface Cut {
+interface Curtain {
   t0: number;
   from: number;
   change: (() => void) | null;
@@ -105,28 +132,36 @@ export class Presenting {
   #by: StopsBy = "frames";
   #stops: readonly Stop[] = [];
   #at = -1;
+  /** Along a very long frame: 0 at the whole of it, then the step, from 1. */
+  #step = 0;
+  /** The steps along each stop, in a window of this size. */
+  #walks: { size: Size | null; of: WeakMap<Stop, Walk | null> } = { size: null, of: new WeakMap() };
   #state: PresentingState | null = null;
   /** Where the person was looking before, and once it is over the view it goes back to. */
   #before: { at: Viewport; fitted: boolean } | null = null;
   #back: Viewport | null = null;
   /** The mat: what it was closed around as the camera set off, how far, and what it goes to. */
-  #from: { hole: Hole | null; closed: number } = { hole: null, closed: 0 };
+  #from: { hole: Hole | null; closed: number } = OPEN;
   #to: Hole | null = null;
   #closed = 0;
+  /** It goes from one step to the next of the frame that is shown: the mat stays closed. */
+  #along = false;
   #drawn = "";
   /** What the sides show running out over them, and whether it was taken once all was sharp. */
   #laid: { hole: Hole; sharp: boolean } | null = null;
   /** Under Reduce Motion: the curtain falls, the view is another one, and it rises. */
-  #cut: Cut | null = null;
+  #falls: Curtain | null = null;
   /** The element of the frame or the picture that is shown. */
   #page: HTMLElement | undefined;
-  /** Hidden for as long as the stop is shown that they only reach into. */
+  /** Hidden for as long as a stop is shown that they only reach into, or a step without them. */
   readonly #away = new Set<HTMLElement>();
+  /** What is to be hidden where it is, once worked out. */
+  #others: readonly NodeID[] | null = null;
   /** The camera moves about one stop, and the mat stays as it is. */
   #steady = false;
   #ahead: Ahead | null = null;
-  /** The stop the camera comes from, which is in sight for the first of its way. */
-  #leaving: Stop | null = null;
+  /** Where the camera comes from, which is in sight for the first of its way. */
+  #leaving: Place | null = null;
 
   constructor(host: PresentHost) {
     this.#host = host;
@@ -144,13 +179,17 @@ export class Presenting {
   get #stop(): Stop | undefined {
     return this.#stops[this.#at];
   }
+  get #place(): Place | null {
+    const stop = this.#stop;
+    return stop ? { stop, step: this.#step } : null;
+  }
 
   /** Begins at the first stop where any of `from` is seen, else at the first. False with none. */
   start(from: Iterable<NodeID> = []): boolean {
     if (this.on) return true;
     const { camera, root } = this.#host;
     const doc = this.#host.doc();
-    const { by, stops } = stopsOf(doc, this.#host.boxOf);
+    const { by, stops } = stopsOf(doc, this.#host.boxOf, { wide: this.#host.wide });
     if (stops.length === 0) return false;
     this.#by = by;
     this.#stops = stops;
@@ -168,16 +207,28 @@ export class Presenting {
     return true;
   }
 
-  /** False at an end, where it stays. */
+  /**
+   * On to the next stop, or along a long one first, and back the same way. False at an end, where
+   * it stays.
+   */
   step(step: PresentStep): boolean {
-    if (!this.on) return false;
+    const stop = this.#stop;
+    if (!stop) return false;
+    const by = { next: 1, back: -1, first: 0, last: 0 }[step];
+    const further = this.#step + by;
+    if (by !== 0 && further >= 0 && further <= this.#stepsOf(stop).length) {
+      this.#go(this.#at, further);
+      return true;
+    }
     const last = this.#stops.length - 1;
     const to = { next: this.#at + 1, back: this.#at - 1, first: 0, last }[step];
-    if (to < 0 || to > last) {
+    const next = this.#stops[to];
+    if (!next) {
       this.#lean(step === "next" ? 1 : -1);
       return false;
     }
-    if (to !== this.#at || this.closer) this.#go(to);
+    if (to !== this.#at || this.#step > 0 || this.closer)
+      this.#go(to, step === "back" ? this.#stepsOf(next).length : 0);
     return true;
   }
 
@@ -185,9 +236,10 @@ export class Presenting {
   end(): void {
     if (!this.on) return;
     const { camera, root } = this.#host;
-    this.#leaving = this.#stop ?? null;
+    this.#leaving = this.#place;
     this.#ahead = null;
     this.#at = -1;
+    this.#step = 0;
     this.#stops = [];
     this.#setState(null);
     root.inert = false;
@@ -213,10 +265,13 @@ export class Presenting {
     if (!this.on) return;
     const was = this.#stops;
     const now = this.#stop as Stop;
+    const here = this.#stepAt(now, this.#step);
+    const view = this.#viewOf(now, this.#step);
     this.#ahead = null;
     const { by, stops } = stopsOf(this.#host.doc(), this.#host.boxOf, {
       by: this.#by,
       keep: now.id,
+      wide: this.#host.wide,
     });
     this.#by = by;
     this.#stops = stops;
@@ -228,9 +283,14 @@ export class Presenting {
     const at = find(now.id);
     if (at !== -1) {
       this.#at = at;
-      const { box, over } = stops[at] as Stop;
-      if (!sameBox(box, now.box)) this.#go(at);
+      const stop = stops[at] as Stop;
+      const { box, over } = stop;
+      // Along a long frame it stays where it was, whatever number that has now.
+      const step = here ? this.#nearest(stop, here) : 0;
+      if (!sameBox(box, now.box) || !sameView(view, this.#viewOf(stop, step))) this.#go(at, step);
       else {
+        this.#step = step;
+        this.#others = null;
         // The mat stays as it is, with what is new in what runs out over it.
         if (this.#to) this.#to = { ...this.#to, over };
         this.#drawn = "";
@@ -248,9 +308,57 @@ export class Presenting {
   resized(): void {
     const stop = this.#stop;
     if (!stop) return;
+    // What stood in the middle still does, in a window with room for more or less beside it.
+    const here = this.#walks.of.get(stop)?.steps[this.#step - 1];
+    this.#step = here ? this.#nearest(stop, here) : 0;
+    this.#others = null;
     this.#ahead = null;
-    this.#host.camera.look(this.#fit(stop), false);
-    this.#from = { hole: null, closed: 0 };
+    this.#host.camera.look(this.#viewOf(stop, this.#step), false);
+    this.#from = OPEN;
+    this.#say();
+  }
+
+  // --- along a very long frame ---
+
+  #walkOf(stop: Stop): Walk | null {
+    if (!stop.along) return null;
+    const { size } = this.#host.camera;
+    if (this.#walks.size !== size) this.#walks = { size, of: new WeakMap() };
+    let walk = this.#walks.of.get(stop);
+    if (walk === undefined) {
+      walk = walkAlong(stop.box, stop.along, size);
+      this.#walks.of.set(stop, walk);
+    }
+    return walk;
+  }
+  #stepsOf(stop: Stop): readonly Step[] {
+    return this.#walkOf(stop)?.steps ?? [];
+  }
+  #stepAt(stop: Stop, step: number): Step | undefined {
+    return this.#stepsOf(stop)[step - 1];
+  }
+  /** The step whose middle is nearest to that of another one, which was there before. */
+  #nearest(stop: Stop, { box }: Step): number {
+    const at = center(box);
+    const off = this.#stepsOf(stop).map((s) => {
+      const c = center(s.box);
+      return Math.hypot(c.x - at.x, c.y - at.y);
+    });
+    return off.indexOf(Math.min(...off)) + 1;
+  }
+  /** What is seen there, as it is read: at a step also what a frame in it holds. */
+  #thingsAt(stop: Stop, step: number): readonly NodeID[] {
+    const s = this.#stepAt(stop, step);
+    if (!s) return stop.things;
+    const doc = this.#host.doc();
+    const seen = new Set(s.things);
+    return stop.things.filter((id) => {
+      const frame = doc.get(id)?.frameId;
+      return seen.has(id) || (frame !== undefined && seen.has(frame));
+    });
+  }
+  #viewOf(stop: Stop, step: number): Viewport {
+    return this.#stepAt(stop, step)?.view ?? this.#fit(stop);
   }
 
   // --- a closer look ---
@@ -258,7 +366,8 @@ export class Presenting {
   /** Part of the stop fills the window, for what is too small to read. */
   get closer(): boolean {
     const stop = this.#stop;
-    return stop !== undefined && this.#host.camera.soon.zoom > this.#fit(stop).zoom * 1.001;
+    if (!stop) return false;
+    return this.#host.camera.soon.zoom > this.#viewOf(stop, this.#step).zoom * 1.001;
   }
   /** Nearer to the point `at`, or further, never further than the whole of the stop. */
   zoomBy(times: number, at: Point = this.#middle, animate = false): void {
@@ -271,7 +380,7 @@ export class Presenting {
     if (this.closer) this.#look({ ...v, x: v.x + dx, y: v.y + dy }, false);
   }
   whole(): void {
-    if (this.closer) this.#go(this.#at);
+    if (this.closer) this.#go(this.#at, this.#step);
   }
   get #middle(): Point {
     const { size } = this.#host.camera;
@@ -283,56 +392,104 @@ export class Presenting {
     // Not while it is on its way to another stop.
     if (!stop || !this.#state?.there) return;
     this.#steady = true;
-    const fit = this.#fit(stop);
+    const fit = this.#viewOf(stop, this.#step);
+    const { box } = this.#stepAt(stop, this.#step) ?? stop;
     if (v.zoom <= fit.zoom * 1.001) camera.look(fit, animate);
-    else camera.look(held(v, stop.box, camera.size, fit), animate);
+    else camera.look(held(v, box, camera.size, fit), animate);
   }
 
   // --- the way ---
 
-  #go(to: number): void {
+  #go(to: number, step = 0): void {
     const { camera } = this.#host;
-    this.#leaving = this.#stop ?? null;
+    const [was, before] = [this.#at, this.#step];
+    this.#leaving = this.#place;
     this.#at = to;
+    this.#step = step;
     this.#ahead = null;
     const stop = this.#stop as Stop;
-    const hole: Hole | null =
-      stop.kind === "board"
-        ? null
-        : { box: stop.box, ground: stop.kind === "frame" ? "page" : "board", over: stop.over };
-    const view = this.#fit(stop);
-    this.#leave(hole);
+    const { box, over } = stop;
+    const view = this.#viewOf(stop, step);
+    const closed = this.#closing;
+    // It is closed around it, and stays so.
+    const inside = to === was && before + step > 0 && closed !== null && sameBox(closed.box, box);
+    const leave = () => {
+      if (inside) this.#leave(closed, true);
+      else if (stop.kind === "board") this.#leave(null);
+      else this.#leave({ box, ground: stop.kind === "frame" ? "page" : "board", over });
+    };
     if (prefersReducedMotion()) {
       this.#drop(() => {
+        leave();
         camera.look(view, false);
-        this.#from = { hole: null, closed: 0 };
+        this.#from = OPEN;
       });
+      this.#say();
+      return;
+    }
+    leave();
+    if (inside && before > 0 && step > 0) {
+      // Straight on, as the eye goes along a shelf: lifted, it would leave the frame.
+      const way = along(camera.at, view, camera.size);
+      camera.fly(view, way, flightTime(way));
     } else camera.fly(view);
     this.#say();
   }
 
-  /** The mat opens as the camera sets off, to close around `hole`. */
-  #leave(hole: Hole | null): void {
-    const now = this.#host.camera.share < CLOSE_FROM ? this.#from.hole : this.#to;
-    this.#from = { hole: now, closed: this.#closed };
-    this.#to = hole;
-    this.#steady = false;
-    this.#setPage(undefined);
-    this.#putBack(new Set());
+  /** The first of a way: what is seen is still what was shown before. */
+  get #opening(): boolean {
+    return this.#host.camera.share < CLOSE_FROM && !this.#steady;
+  }
+  /** What the mat is closed around, or was last. */
+  get #closing(): Hole | null {
+    return this.#opening && !this.#along ? this.#from.hole : this.#to;
   }
 
-  /** What only reaches into the stop goes as the mat closes around it. */
-  #clear(): void {
-    const { id, kind } = this.#stop ?? {};
+  /** The mat opens as the camera sets off, to close around `hole`; `inside`, it stays closed. */
+  #leave(hole: Hole | null, inside = false): void {
+    this.#from = { hole: this.#closing, closed: this.#closed };
+    this.#to = hole;
+    this.#along = inside;
+    this.#steady = false;
+    const { stop } = this.#leaving ?? {};
+    this.#others = null;
+    if (!inside) this.#setPage(undefined);
+    // Still in it: what only reaches into it stays away.
+    this.#putBack(this.#elementsOf(inside && stop ? stop.besides : []));
+  }
+
+  /**
+   * What only reaches into the stop goes as the mat closes around it, and along a long frame what is
+   * part of another step. Again whenever things may have been put in the page.
+   */
+  drawn(): void {
+    const stop = this.#stop;
+    if (!stop || this.#falls?.change || this.#opening) return;
     // A frame's corners go once the mat is there to be them.
-    if (id && (kind === "item" || this.#closed === 1)) this.#setPage(this.#host.elementOf(id));
-    const others = (this.#stop?.besides ?? []).flatMap((id) => this.#host.elementOf(id) ?? []);
-    if (others.length === 0 && this.#away.size === 0) return;
-    this.#putBack(new Set(others));
+    if (stop.id && (stop.kind === "item" || this.#closed === 1))
+      this.#setPage(this.#host.elementOf(stop.id));
+    this.#others ??= [...stop.besides, ...this.#leftOut(stop, this.#step)];
+    if (this.#others.length === 0 && this.#away.size === 0) return;
+    const others = this.#elementsOf(this.#others);
+    this.#putBack(others);
     for (const el of others) {
+      if (this.#away.has(el)) continue;
       el.dataset.beside = "";
       this.#away.add(el);
     }
+  }
+  /** What of a long frame is not seen at a step. */
+  #leftOut(stop: Stop, step: number): readonly NodeID[] {
+    const s = this.#stepAt(stop, step);
+    if (!s) return [];
+    const seen = new Set([...s.things, ...this.#thingsAt(stop, step)]);
+    const all = [...stop.things, ...(stop.along ?? []).map((t) => t.id)];
+    return all.filter((id) => !seen.has(id));
+  }
+  /** The elements of things, and the pictures of them on the mat. */
+  #elementsOf(ids: readonly NodeID[]): Set<HTMLElement> {
+    const all = [(id: NodeID) => this.#host.elementOf(id), ...this.#sides.map((s) => s.pictureOf)];
+    return new Set(ids.flatMap((id) => all.flatMap((of) => of(id) ?? [])));
   }
   #putBack(but: ReadonlySet<HTMLElement>): void {
     for (const el of this.#away) {
@@ -347,9 +504,10 @@ export class Presenting {
     if (prefersReducedMotion() || camera.share < 1 || this.closer) return;
     const at = { ...camera.at };
     this.#steady = true;
+    const side = this.#stop && this.#step > 0 && this.#walkOf(this.#stop)?.down ? "y" : "x";
     camera.fly(
       at,
-      { length: 0, at: (k) => ({ ...at, x: at.x - dir * LEAN * Math.sin(Math.PI * k) }) },
+      { length: 0, at: (k) => ({ ...at, [side]: at[side] - dir * LEAN * Math.sin(Math.PI * k) }) },
       LEAN_MS,
     );
   }
@@ -372,19 +530,22 @@ export class Presenting {
 
   /** One frame, after the camera's own. */
   frame(now: number): void {
-    if (this.#cut) this.#curtains(this.#cut, now);
+    if (this.#falls) this.#curtains(this.#falls, now);
     // Behind the curtain as it falls everything is as it was.
-    if (this.#cut?.change || (!this.on && !this.#back)) return;
+    if (this.#falls?.change || (!this.on && !this.#back)) return;
     const { camera } = this.#host;
     const { share } = camera;
-    const opening = share < CLOSE_FROM && !this.#steady;
-    if (opening) this.#closed = this.#from.closed * Math.max(0, 1 - share / OPEN_BY);
+    const opening = this.#opening;
+    const opens = Math.max(0, 1 - share / OPEN_BY);
+    const closes = soft((share - CLOSE_FROM) / (1 - CLOSE_FROM));
+    if (this.#along) this.#closed = opening ? lerp(this.#from.closed, 1, share / CLOSE_FROM) : 1;
+    else if (opening) this.#closed = this.#from.closed * opens;
     else if (!this.#to) this.#closed = 0;
-    else if (!this.#steady) this.#closed = soft((share - CLOSE_FROM) / (1 - CLOSE_FROM));
-    this.#draw(opening ? this.#from.hole : this.#to);
-    if (!opening) this.#clear();
-    if (share < 1 || this.#cut) return;
+    else if (!this.#steady) this.#closed = closes;
+    this.#draw(this.#closing);
+    if (share < 1 || this.#falls) return;
     this.#steady = false;
+    this.#along = false;
     if (this.#leaving) {
       this.#leaving = null;
       this.#ahead = null;
@@ -442,31 +603,43 @@ export class Presenting {
       if (ground.style.opacity !== opacity) ground.style.opacity = opacity;
   }
 
-  /** Lays what runs out over the hole on the sides: pictures of the things, exactly over them. */
+  /**
+   * Lays what runs out over the hole on the sides: pictures of the things, exactly over them. A
+   * picture of one that plays would stand still: for that one the sides leave a gap, and it is seen
+   * itself.
+   */
   #lay(hole: Hole | null, sharp: boolean): void {
     this.#laid = hole && { hole, sharp };
-    const things = (hole?.over ?? []).flatMap((id) => this.#host.elementOf(id) ?? []);
+    const doc = this.#host.doc();
+    let playing = 0;
+    const things = (hole?.over ?? []).flatMap((id): Over[] => {
+      const [el, n] = [this.#host.elementOf(id), doc.get(id)];
+      if (!el || !n) return [];
+      const plays = canPlay(doc.itemOf(n)) && playing < GAPS_MOST;
+      if (plays) playing += 1;
+      return [{ id, el, box: boxOf(n), plays }];
+    });
     for (const side of this.#sides) side.lay(things);
   }
 
   #drop(change: () => void): void {
-    const from = this.#cut ? Number(this.#curtain.style.opacity) : 0;
-    this.#cut = { t0: -1, from, change };
+    const from = this.#falls ? Number(this.#curtain.style.opacity) : 0;
+    this.#falls = { t0: -1, from, change };
     this.mat.toggleAttribute("data-cut", true);
     this.#host.wake();
   }
-  #curtains(cut: Cut, now: number): void {
+  #curtains(cut: Curtain, now: number): void {
     if (cut.t0 < 0) cut.t0 = now;
     const k = Math.min(1, (now - cut.t0) / duration.reduced);
     this.#curtain.style.opacity = String(cut.change ? lerp(cut.from, 1, k) : 1 - k);
     if (k >= 1 && !cut.change) {
-      this.#cut = null;
+      this.#falls = null;
       this.mat.toggleAttribute("data-cut", false);
       return;
     }
     if (k >= 1) {
       cut.change?.();
-      this.#cut = { t0: -1, from: 1, change: null };
+      this.#falls = { t0: -1, from: 1, change: null };
     }
     this.#host.wake();
   }
@@ -476,25 +649,40 @@ export class Presenting {
    * the one that is left held, for as long as it can be seen.
    */
   get ahead(): Ahead | null {
-    const stop = this.#stop;
-    if (!stop && !this.#leaving) return null;
+    const place = this.#place;
+    if (!place && !this.#leaving) return null;
     if (this.#ahead) return this.#ahead;
     const zooms = new Map<NodeID, number>();
-    for (const s of [stop, stop && this.#stops[this.#at + 1], this.#leaving]) {
-      if (!s || s.things.length > AHEAD_MOST) continue;
-      const { zoom } = this.#fit(s);
-      for (const id of s.things) zooms.set(id, Math.max(zoom, zooms.get(id) ?? 0));
+    for (const p of [place, place && this.#after(place), this.#leaving]) {
+      const things = p ? this.#thingsAt(p.stop, p.step) : [];
+      if (!p || things.length > AHEAD_MOST) continue;
+      const { zoom } = this.#viewOf(p.stop, p.step);
+      for (const id of things) zooms.set(id, Math.max(zoom, zooms.get(id) ?? 0));
     }
     this.#ahead = { ids: new Set(zooms.keys()), zoomOf: (id) => zooms.get(id) };
     return this.#ahead;
+  }
+
+  /** Where the next step goes. */
+  #after({ stop, step }: Place): Place | null {
+    if (step < this.#stepsOf(stop).length) return { stop, step: step + 1 };
+    const next = this.#stops[this.#at + 1];
+    return next ? { stop: next, step: 0 } : null;
   }
 
   #say(): void {
     const stop = this.#stop as Stop;
     const doc = this.#host.doc();
     const title = titleOf(stop, doc, (n) => this.#host.nameOf(n));
-    const there = this.#host.camera.share >= 1 && !this.#cut;
-    this.#setState({ at: this.#at + 1, of: this.#stops.length, title, things: stop.things, there });
+    this.#setState({
+      at: this.#at + 1,
+      of: this.#stops.length,
+      title,
+      things: this.#thingsAt(stop, this.#step),
+      step: this.#step,
+      steps: this.#stepsOf(stop).length,
+      there: this.#host.camera.share >= 1 && !this.#falls,
+    });
   }
   #setState(next: PresentingState | null): void {
     const now = this.#state;
@@ -504,6 +692,8 @@ export class Presenting {
       next.at === now.at &&
       next.of === now.of &&
       next.title === now.title &&
+      next.step === now.step &&
+      next.steps === now.steps &&
       next.there === now.there &&
       next.things.join() === now.things.join()
     )
@@ -513,14 +703,28 @@ export class Presenting {
   }
 }
 
+/** The mat, closed around nothing. */
+const OPEN = { hole: null, closed: 0 };
+
 const all = (v: number): Insets => ({ top: v, right: v, bottom: v, left: v });
 const soft = (k: number) => k * k * (3 - 2 * k);
+
+/** What runs out over the frame's edge. */
+interface Over {
+  id: NodeID;
+  el: HTMLElement;
+  box: Box;
+  plays: boolean;
+}
 
 /** One side of the mat: its ground, and over it what runs out of the frame there. */
 class Side {
   readonly root = div("sq-board__mat-side");
   readonly ground = div("sq-board__mat-ground");
   readonly #things = div("sq-board__mat-things");
+  #pictures: ReadonlyMap<NodeID, HTMLElement> = new Map();
+  /** Where the ground is left out, for what is seen itself there. */
+  #gaps: readonly Box[] = [];
 
   constructor() {
     this.root.append(this.ground, this.#things);
@@ -532,20 +736,62 @@ class Side {
     style.width = `${b.w}px`;
     style.height = `${b.h}px`;
     this.#things.style.transform = `translate(${v.x - b.x}px, ${v.y - b.y}px) scale(${v.zoom})`;
+    const from = { zoom: v.zoom, x: v.x - b.x, y: v.y - b.y };
+    const gaps = this.#gaps.map((g) => boxToScreen(from, g));
+    const clip = without(gaps, CORNER * v.zoom);
+    if (clip || this.ground.style.clipPath) this.ground.style.clipPath = clip;
   }
 
-  lay(things: readonly HTMLElement[]): void {
-    this.#things.replaceChildren(
-      ...things.flatMap((el) => {
-        // One that plays would stand still here: it ends at the edge.
-        if (el.querySelector(".sq-board-moving")) return [];
+  pictureOf = (id: NodeID): HTMLElement | undefined => this.#pictures.get(id);
+
+  lay(things: readonly Over[]): void {
+    this.#gaps = things.filter((t) => t.plays).map((t) => t.box);
+    this.#pictures = new Map(
+      things.map(({ id, el, box, plays }, i) => {
         const copy = el.cloneNode(true) as HTMLElement;
         for (const name of ["id", "role", "data-node-id", "aria-label"]) copy.removeAttribute(name);
         for (const img of copy.querySelectorAll("img")) img.decoding = "sync";
-        return [copy];
+        // Only its shadow is laid here.
+        if (plays) copy.replaceChildren();
+        // Nor does what lies under one that plays lie over it here.
+        const above = things.slice(i + 1).filter((t) => t.plays && intersects(t.box, box));
+        const gaps = above.map((t) => ({ ...t.box, x: t.box.x - box.x, y: t.box.y - box.y }));
+        copy.style.clipPath = without(gaps, CORNER);
+        return [id, copy] as const;
       }),
     );
+    this.#things.replaceChildren(...this.#pictures.values());
   }
+}
+
+/** Everything but these boxes, as a path to clip by: "" for no gap. */
+function without(gaps: readonly Box[], corner: number): string {
+  if (gaps.length === 0) return "";
+  const path = ({ x, y, w, h }: Box, most: number) => {
+    const r = Math.min(most, w / 2, h / 2);
+    const turn = (dx: number, dy: number) => `a${r} ${r} 0 0 1 ${dx} ${dy}`;
+    const [across, down] = [w - 2 * r, h - 2 * r];
+    const there = `M${x + r} ${y}h${across}${turn(r, r)}v${down}${turn(-r, r)}`;
+    return `${there}h${-across}${turn(-r, -r)}v${-down}${turn(r, -r)}z`;
+  };
+  // Whether a spot is left out goes by how many of these hold it, odd or even: where two gaps lie
+  // over each other, what they share counts once more.
+  const cuts: { box: Box; r: number }[] = [];
+  for (const box of gaps) {
+    const shared = cuts.flatMap((c) => (intersects(c.box, box) ? [both(c.box, box)] : []));
+    cuts.push({ box, r: corner }, ...shared.map((b) => ({ box: b, r: 0 })));
+  }
+  const all = `M${-FAR_OFF} ${-FAR_OFF}h${2 * FAR_OFF}v${2 * FAR_OFF}h${-2 * FAR_OFF}z`;
+  return `path(evenodd, "${all}${cuts.map((c) => path(c.box, c.r)).join("")}")`;
+}
+function both(a: Box, b: Box): Box {
+  const [x, y] = [Math.max(a.x, b.x), Math.max(a.y, b.y)];
+  return {
+    x,
+    y,
+    w: Math.min(a.x + a.w, b.x + b.w) - x,
+    h: Math.min(a.y + a.h, b.y + b.h) - y,
+  };
 }
 
 /** Keeps what is looked at closer over the window: no way past the edges of the stop. */

@@ -697,7 +697,7 @@
   visibility: hidden;
 }
 
-/* What reaches into the frame that is shown and belongs beside it. */
+/* What reaches into the frame that is shown and belongs beside it, or to another step along it. */
 .sq-node[data-beside] {
   opacity: 0;
   transition: opacity var(--sq-dur-image-fade) var(--sq-ease-standard);

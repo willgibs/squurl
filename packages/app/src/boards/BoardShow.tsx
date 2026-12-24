@@ -232,7 +232,14 @@ function Show(p: BoardShowProps & { state: PresentingState }): ReactElement {
     const item = n && doc.itemOf(n);
     return n && !n.arrow ? [[id, nameOf(n, item && drawing.name(item))] as const] : [];
   });
-  const said = showStop(state.title, state.at, state.of);
+  const { step: part, steps: parts } = state;
+  const said = showStop(
+    state.title,
+    state.at,
+    state.of,
+    part > 0 ? { at: part, of: parts } : undefined,
+  );
+  const [atFirst, atLast] = [state.at === 1 && part === 0, state.at === state.of && part === parts];
   const button = (label: string, keys: string[], icon: typeof X, act: () => void, off = false) => (
     <Tooltip content={label} keys={keys}>
       <IconButton label={label} tone="on-glass" aria-disabled={off || undefined} onClick={act}>
@@ -285,11 +292,11 @@ function Show(p: BoardShowProps & { state: PresentingState }): ReactElement {
         ))}
       </ul>
       <Glass className="sq-board-capsule sq-board-show-bar" role="group" aria-label="Presenting">
-        {button("Previous", ["←"], ChevronLeft, () => step("back"), state.at === 1)}
+        {button("Previous", ["←"], ChevronLeft, () => step("back"), atFirst)}
         <span className="sq-board-show-count" aria-hidden="true">
           {state.at} of {state.of}
         </span>
-        {button("Next", ["→"], ChevronRight, () => step("next"), state.at === state.of)}
+        {button("Next", ["→"], ChevronRight, () => step("next"), atLast)}
         <span className="sq-divider-v" aria-hidden="true" />
         {button("Stop Presenting", ["Esc"], X, () => show.end())}
       </Glass>

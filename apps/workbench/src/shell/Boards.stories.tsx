@@ -771,6 +771,56 @@ export const PresentAwkward: Story = {
     }),
   },
 };
+/** Between two pages a strip far wider than high, and a column far higher than wide. */
+export const PresentLong: Story = {
+  args: {
+    boards: "names",
+    open: "A",
+    initial: page,
+    mac: true,
+    prepare: onEmpty((ids) => {
+      const pic = (i: number, x: number, y: number, w: number, h: number): Node => ({
+        x,
+        y,
+        w,
+        h,
+        item: { itemId: ids[i] as ItemID },
+      });
+      const caption = (n: number, x: number, y: number): Node =>
+        say(`Plate ${n}`, x, y, 240, { size: "s", muted: true });
+      /** One after another, `gap` apart: where each begins. */
+      const starts = (sides: readonly number[], first: number, gap: number) =>
+        sides.map((_, i) => sides.slice(0, i).reduce((at, side) => at + side + gap, first));
+      const across = [540, 270, 500, 500, 250, 470, 480, 500, 560, 250, 480, 500];
+      const down = [300, 320, 330, 540, 560, 600, 500];
+      const strip = [0, 900] as const;
+      const column = [0, 1700] as const;
+      const [lefts, tops] = [starts(across, 60, 60), starts(down, 130, 90)];
+      return [
+        frame(1, "Before", 0, 0, 1200, 750),
+        ...inside(1, [0, 0], [pic(1, 80, 80, 520, 580), say("What came before", 680, 80, 420)]),
+        frame(2, "The strip", ...strip, 6080, 600),
+        ...inside(2, strip, [
+          say("From the first print to the last", 60, 40, 900, { size: "l", face: "serif" }),
+          ...across.flatMap((w, i) => [
+            pic(i + 2, lefts[i] as number, 130, w, 380),
+            caption(i + 1, lefts[i] as number, 526),
+          ]),
+        ]),
+        frame(3, "The column", ...column, 520, 3900),
+        ...inside(3, column, [
+          say("Top to bottom", 40, 40, 440, { size: "l", face: "serif" }),
+          ...down.flatMap((h, i) => [
+            pic(20 + i * 3, 40, tops[i] as number, 440, h),
+            caption(i + 13, 40, (tops[i] as number) + h + 12),
+          ]),
+        ]),
+        frame(4, "After", 900, 1700, 1200, 750),
+        ...inside(4, [900, 1700], [say("What comes after", 80, 80, 900, { size: "l" })]),
+      ];
+    }),
+  },
+};
 /** Sixty frames with eight things each. */
 export const PresentMany: Story = {
   args: {

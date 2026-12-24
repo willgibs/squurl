@@ -86,6 +86,15 @@ export function flight(from: Viewport, to: Viewport, size: Size): Flight {
   };
 }
 
+/** Straight from one view to another, at an even height: along something long. */
+export function along(from: Viewport, to: Viewport, size: Size): Flight {
+  const [a, b] = [lookOf(from, size), lookOf(to, size)];
+  return {
+    length: Math.hypot(b.x - a.x, b.y - a.y) / Math.max(a.across, b.across),
+    at: (share) => (share <= 0 ? from : share >= 1 ? to : between(from, to, share, size)),
+  };
+}
+
 /** Between two views of about the same place: how one way is left for another without a jolt. */
 export function between(a: Viewport, b: Viewport, share: number, size: Size): Viewport {
   const [p, q] = [lookOf(a, size), lookOf(b, size)];
