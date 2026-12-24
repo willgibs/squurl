@@ -43,6 +43,8 @@ actor FolderMoves {
     var kept: [Kept] = []
     /// The moves that are being taken back (FolderMoves+Back.swift), by their batch.
     var goingBack: [BatchID: Task<[UndoStep]?, any Error>] = [:]
+    /// The large ones among them that are being looked through, and not yet shown as going back.
+    var lookedThrough: Set<BatchID> = []
     /// The library closes: a move that is being taken back goes on at the next start.
     var isClosing = false
     private var isLoaded = false
@@ -90,8 +92,9 @@ actor FolderMoves {
 
     func start(_ id: API.MoveID, by caller: API.CallerInfo) async throws -> API.Move {
         try await load()
+        try await goOnWithWhatFailed()
         guard let at = index(id) else { throw CoreError.notFound("move", id.rawValue) }
-        guard !kept.contains(where: { [.moving, .takingBack].contains($0.move.state) }) else {
+        guard !isBusy else {
             throw Self.refused(
                 "move_running", "another folder is still coming in, or being taken back")
         }

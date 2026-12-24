@@ -1301,24 +1301,28 @@ whole move back, the collections it made too, also of one that was cut short; on
 
 It is refused `changed_since` when anything it brought was changed since, and here also when somebody
 hung something on it: a tag, a detail or a place on a board given to one of its items, an item or a
-collection put into a collection it made (`depends_on_later` when another client did, as ever). The
-error's `details` name the item or the collection.
+collection put into a collection it made (`depends_on_later` when another client did, as ever), or
+edited the file of one of them outside Squurl. What did a small move again is undone by the same rule.
+The error's `details` name the item or the collection.
 
 A move that touched more than `MOVE_WHOLE_MAX` (300) items goes back in parts, so that other changes
 need not wait for it. All of it is looked through first, and a refusal changes nothing. Then it is
 `taking_back`, `back` says how far, and `history.undo` answers when it has come to its end. What
 somebody changes meanwhile stays, with the collection it is in, and is counted in `back.stayed`. When
-Squurl ends in the middle, the next start finishes it by itself. Meanwhile `moves.stop` of it is
-CONFLICT `taking_back`, and `moves.start` of another `move_running`. A move that is no longer listed
-is listed again while it is taken back.
+Squurl ends in the middle, the next start finishes it by itself; not when the library was put back
+since to a copy made in between, whose items stay until the person says so again. Meanwhile
+`moves.stop` of it is CONFLICT `taking_back`, and `moves.start` of any move `move_running`, which holds
+from the look on. One that could not go on (`failed`, for a full disk say) goes on when its undo is
+asked for again, before another move starts, or at the next start. A move that is no longer listed is
+listed again while it is taken back.
 
 That answer can take tens of seconds, and minutes on a slow Mac. The undo goes on when its client goes
 away or gives up waiting; asked for the same batch meanwhile, `history.undo` starts no second one and
 answers with the first. When Squurl closes before it is through, the answer is CONFLICT
 `taking_back`: it is no failure, and the rest goes at the next start.
 
-A small move can be done again for a day, not for `ACTIVITY_KEEP_DAYS`: then its activities and the
-files it had copied go, to give the room back. One that went back in parts cannot be done again
+A small move can be done again for a day after its last undo, not for `ACTIVITY_KEEP_DAYS`: then its
+activities and the files it had copied go, to give the room back. One that went back in parts cannot be done again
 (CONFLICT `bring_in_again`, which its undo has as `cannotUndo`): the folder can be brought in again,
 and the room comes back at once. In both cases later when a copy of the database made in between
 still shows them.

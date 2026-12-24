@@ -39,6 +39,13 @@ extension FolderMoves {
             }
             _ = try? await stop(id)
         }
+        let known = try await store.moveNotes().first { $0.batch == batch }
+        // One that could not go on for a full disk, say: it was looked through then, however little
+        // of it is left.
+        if let known, known.state == .goingBack {
+            try allows(LibraryStore.moveCommand)
+            return try await goBack(known)
+        }
         let most = API.Limits.moveWholeMax
         guard let size = try await store.movedSize(of: batch, upTo: most) else {
             guard coming != nil else { return nil }
@@ -46,9 +53,8 @@ extension FolderMoves {
             return []
         }
         guard size.touched > most else { return nil }
-        let known = try await store.moveNotes().first { $0.batch == batch }
-        // One that could not go on for a full disk, say: it was looked through then.
-        if let known, known.state == .goingBack { return try await goBack(known) }
+        lookedThrough.insert(batch)
+        defer { lookedThrough.remove(batch) }
 
         let look = try await store.lookThroughMove(batch, force: force, allows: allows)
         var note = known ?? Self.note(without: batch, context)
@@ -80,6 +86,21 @@ extension FolderMoves {
             return try await self.goBack(note)
         }
         show(note)
+    }
+
+    /// Before another move starts: one whose taking back could not go on, for a full disk say. The
+    /// other would find there what is still to go, and lose it at the next start.
+    func goOnWithWhatFailed() async throws {
+        for note in try await store.moveNotes()
+        where note.state == .goingBack && goingBack[note.batch] == nil { goOnTakingBack(note) }
+    }
+
+    /// Whether a move comes in, goes back, or is looked through for that.
+    var isBusy: Bool {
+        !lookedThrough.isEmpty
+            || kept.contains {
+                [.moving, .takingBack].contains($0.move.state) || goingBack[$0.move.batchId] != nil
+            }
     }
 
     /// `parts`: those it takes back, when they are known.
