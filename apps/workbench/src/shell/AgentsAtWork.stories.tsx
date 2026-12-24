@@ -308,8 +308,17 @@ export const PopoverPaused: Story = {
 };
 /** No app is connected, nor was one ever paired: that, and the way to connect one. */
 export const PopoverNoApps: Story = { args: { open: "bare" } };
-/** Agents are off, as a new library has them. */
-export const PopoverOff: Story = { args: { off: true, open: "bare" } };
+/** Agents were turned off after an app had been paired. */
+export const PopoverOff: Story = {
+  args: {
+    off: true,
+    connected: ["Claude Desktop"],
+    drive: async (d) => d.close("Claude Desktop"),
+    open: "bare",
+  },
+};
+/** Agents are off, as a new library has them: nothing in the toolbar says a word of them. */
+export const Off: Story = { args: { off: true } };
 /** A paired app that is not running, with a long name, before it did anything. */
 export const PopoverNotConnected: Story = {
   args: { connected: [LONG], drive: async (d) => d.close(LONG), open: "bare" },

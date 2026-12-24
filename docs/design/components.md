@@ -71,7 +71,7 @@ input[type="search"]::-webkit-search-cancel-button { -webkit-appearance: none; a
 .divider-v { width: 0.5px; height: 20px; margin: 0 4px; background: var(--line-in-capsule); }
 ```
 
-The agent button in the actions capsule shows a 16 px line icon in `--icon-default`, like its neighbors. While an agent works it becomes the agent capsule (§11).
+The agent button in the actions capsule shows a 16 px line icon in `--icon-default`, like its neighbors. While an agent works it becomes the agent capsule (§11). It stands there once agents are on or an app is paired: a library without them has nothing to press it for, and Settings, the menu bar and the command palette (Settings: Agents) lead there.
 
 The four squares are a board's sign and nothing else's: the mode, a board, New Board. All pictures are two pictures, one behind the other, and View is its sliders.
 

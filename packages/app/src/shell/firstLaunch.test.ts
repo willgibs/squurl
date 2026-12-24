@@ -112,6 +112,7 @@ describe("the palette's sample library command", () => {
       hasFocused: () => false,
       rediscover: () => {},
       inRediscover: () => false,
+      settings: none,
       samples: () => samples,
       toggleSamples: () => ran.push("toggle"),
     });

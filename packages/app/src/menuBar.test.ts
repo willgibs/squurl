@@ -58,6 +58,7 @@ function registered(): Set<string> {
     hasFocused: no,
     rediscover: () => {},
     inRediscover: () => false,
+    settings: none,
   });
   const window = windowCommands({
     inLibrary: () => true,

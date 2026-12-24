@@ -192,7 +192,12 @@ export const ShellToolbar = memo(function ShellToolbar(p: ShellToolbarProps): Re
         ) : null
       }
       end={
-        <AgentsEnd agents={p.agents} onOpenPage={p.onOpenAgents} addOnly={p.addOnly === true}>
+        <AgentsEnd
+          agents={p.agents}
+          onOpenPage={p.onOpenAgents}
+          addOnly={p.addOnly === true}
+          viewed={p.view !== null && !p.addOnly}
+        >
           <Shut closed={closed}>
             <span ref={probeRef} hidden />
             {p.view && !p.addOnly ? <ViewMenu key={p.view.of} view={p.view} /> : null}
@@ -237,8 +242,9 @@ const SEARCH_LEAST = 200;
 const NAME_LEAST = 48;
 
 /**
- * The actions capsule with the agents button: plain while idle; an ink dot while an app is
- * connected; the pause mark while agents are paused. While an app works the button leaves the
+ * The actions capsule with the agents button, which stands there once agents are on or an app is
+ * paired (Settings and the palette lead there until then): plain while idle; an ink dot while an
+ * app is connected; the pause mark while agents are paused. While an app works the button leaves the
  * capsule for the agent capsule beside it, and the search capsule gives up the width. A click on
  * the button, or on the agent capsule's words, opens the popover, placed under the end of the
  * toolbar so it stays put as the capsule comes and goes.
@@ -247,11 +253,14 @@ function AgentsEnd({
   agents: a,
   onOpenPage,
   addOnly,
+  viewed,
   children,
 }: {
   agents: AgentsAtWork;
   onOpenPage: AgentsPanelProps["onOpenPage"];
   addOnly: boolean;
+  /** The View menu is there. */
+  viewed: boolean;
   /** The View menu (or nothing), then the one ink button. */
   children: [ReactNode, ReactNode];
 }): ReactElement {
@@ -330,7 +339,7 @@ function AgentsEnd({
   }, [shown, measure]);
   const folded = shown && fit.folded;
   // The agents button is in the capsule, not standing beside it as the agent capsule.
-  const agentsIn = (!shown || folded) && !(addOnly && a.state === "idle");
+  const agentsIn = (!shown || folded) && (addOnly ? a.state !== "idle" : a.inUse);
   // What it opened goes with it.
   const { open, setOpen } = a;
   useEffect(() => {
@@ -397,10 +406,10 @@ function AgentsEnd({
               </PopoverTrigger>
             </Tooltip>
           )}
-          {/* No primary action (the Trash has no Add): no divider before it either. */}
+          {/* A divider only between two: the Trash has no Add, and a page may have nothing before it. */}
           {children[1] ? (
             <>
-              {addOnly && !agentsIn ? null : <Divider />}
+              {viewed || agentsIn ? <Divider /> : null}
               {children[1]}
             </>
           ) : null}

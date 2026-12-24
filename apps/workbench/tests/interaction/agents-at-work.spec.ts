@@ -279,6 +279,23 @@ test("with agents off the popover says that, and only Settings turns them on", a
   expect(await calls(page, "clients.setAccess")).toHaveLength(0);
 });
 
+test("a library without agents has no button for them; it comes as they are turned on, and by Settings until then", async ({
+  page,
+}) => {
+  await openStory(page, "app-agents-at-work--off");
+  await expect(page.locator(".sq-grid-card").first()).toBeVisible();
+  await expect(agentsButton(page)).toHaveCount(0);
+  // The palette knows the way.
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.keyboard.type("agents");
+  await page.getByRole("option", { name: /^Settings: Agents/ }).click();
+  const settings = page.getByRole("dialog", { name: "Settings" });
+  await settings.getByRole("button", { name: "Turn On Agents" }).click();
+  await page.keyboard.press("Escape");
+  await expect(settings).toHaveCount(0);
+  await expect(agentsButton(page)).toHaveAccessibleName("Agents: none working");
+});
+
 test("once its app has quit, what an agent did can still be undone, and Activity opens", async ({
   page,
 }) => {
