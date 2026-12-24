@@ -2,6 +2,13 @@ import { expect, type Page, test } from "@playwright/test";
 import type { ItemFilter, ItemSort } from "@squurl/api/types";
 import { openStory } from "../helpers/story.ts";
 
+declare global {
+  interface Window {
+    /** Test hook: whether a color was offered since it was set. */
+    __offers?: number;
+  }
+}
+
 // Color as a search condition (round 14, R14-1 A) on the mock core: the popover's ways in, the
 // chip, Recent, the typed form, the sampler through a fake host only, and "Closest Color".
 
@@ -283,4 +290,108 @@ test("the palette's count follows a color read, and a picture trashed, while it 
     id,
   );
   await expect(run).toHaveText(/^Show 0 items/);
+});
+
+const offer = (page: Page) => page.locator(".sq-shell-suggest [role='option']");
+
+test("a color's plain name is offered, and Return still searches for the word", async ({
+  page,
+}) => {
+  await open(page, "in-words");
+  await input(page).fill("orange");
+  await expect(offer(page)).toHaveCount(1);
+  await expect(offer(page)).toHaveAccessibleName("Color Orange");
+  await expect(offer(page)).toHaveText("Color Orange");
+  await expect(offer(page)).toHaveAttribute("aria-selected", "false");
+  // The word finds what has the tag of that name; Return changes nothing in that.
+  const word = await answer(page, { text: "orange" }, "best_match");
+  expect(word.length).toBeGreaterThan(0);
+  await expect.poll(async () => (await shown(page)).toSorted()).toEqual(word.toSorted());
+  await page.keyboard.press("Enter");
+  await expect(offer(page)).toHaveCount(0);
+  await expect(chip(page)).toHaveCount(0);
+  await expect(input(page)).toHaveValue("orange");
+  expect((await shown(page)).toSorted()).toEqual(word.toSorted());
+  // An arrow key goes back to it, and then Return takes it.
+  await page.keyboard.press("ArrowDown");
+  await expect(offer(page)).toHaveAttribute("aria-selected", "true");
+  await expect(offer(page)).toHaveText("Color Orange↵");
+  await expect(input(page)).toHaveAttribute("aria-activedescendant", /-0$/);
+  await page.keyboard.press("Enter");
+  await expect(chip(page)).toHaveText("Color F28C28");
+  await expect(input(page)).toHaveValue("");
+  await expect(input(page)).toBeFocused();
+  await expect(offer(page)).toHaveCount(0);
+  const near = await answer(page, { color: 0xf28c28 }, "nearest_color");
+  await expect.poll(() => shown(page)).toEqual(near);
+  // A search has one color: a second word for one is a word.
+  await input(page).fill("teal");
+  await page.waitForTimeout(600);
+  await expect(offer(page)).toHaveCount(0);
+});
+
+test("the words beside a color stay words", async ({ page }) => {
+  await open(page, "in-words");
+  await input(page).fill("green packaging");
+  await expect(offer(page)).toHaveAccessibleName("Color Green packaging");
+  await offer(page).click();
+  await expect(chip(page)).toHaveText("Color 43A047");
+  await expect(input(page)).toHaveValue("packaging ");
+  await expect(input(page)).toBeFocused();
+});
+
+test("Return after six digits with # takes the color, and Escape makes them words", async ({
+  page,
+}) => {
+  await open(page, "in-words");
+  // At once, as one who pastes it does.
+  await input(page).fill("#2F7D4F");
+  await page.keyboard.press("Enter");
+  await expect(chip(page)).toHaveText("Color 2F7D4F");
+  await expect(input(page)).toHaveValue("");
+
+  await open(page, "in-words");
+  await input(page).fill("#2F7D4F poster");
+  await expect(offer(page)).toHaveText("Color 2F7D4Fposter↵");
+  await expect(offer(page)).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("Escape");
+  await expect(offer(page)).toHaveCount(0);
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(600);
+  await expect(offer(page)).toHaveCount(0);
+  await expect(chip(page)).toHaveCount(0);
+  await expect(input(page)).toHaveValue("#2F7D4F poster");
+});
+
+test("a word on its way to another offers no color, and Escape keeps the words", async ({
+  page,
+}) => {
+  await open(page, "in-words");
+  await input(page).click();
+  const width = (await page.locator(".sq-search").boundingBox())?.width;
+  // Typed without a rest, "red" is passed through.
+  await page.evaluate(() => {
+    window.__offers = 0;
+    new MutationObserver(() => {
+      if (document.querySelector(".sq-shell-suggest-said")) window.__offers = 1;
+    }).observe(document.body, { childList: true, subtree: true });
+  });
+  await page.keyboard.type("redesign");
+  await page.waitForTimeout(600);
+  expect(await page.evaluate(() => window.__offers)).toBe(0);
+  await input(page).fill("teal");
+  await expect(offer(page)).toHaveCount(1);
+  // The pointer resting on it is no choice either.
+  await offer(page).hover();
+  await expect(offer(page)).toHaveAttribute("aria-selected", "false");
+  // The field does not grow for it, as it does for a list that was asked for.
+  expect((await page.locator(".sq-search").boundingBox())?.width).toBeLessThan(width ?? 0);
+  await page.keyboard.press("Escape");
+  await expect(offer(page)).toHaveCount(0);
+  await expect(input(page)).toHaveValue("teal");
+  // Said no to once: more words beside it do not bring it back.
+  await page.keyboard.type(" box");
+  await page.waitForTimeout(600);
+  await expect(offer(page)).toHaveCount(0);
+  await expect(chip(page)).toHaveCount(0);
 });

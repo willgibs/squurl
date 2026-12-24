@@ -408,8 +408,9 @@ features:
       - apps/workbench/tests/interaction/color-strip.spec.ts
   - id: search.color
     area: search
-    does: "Pick a color and find the pictures that hold it, the closest first."
+    does: "Pick a color and find the pictures that hold it, the closest first. A color's plain name, or # and six digits, among the words of a search is offered as one."
     tests:
+      - packages/data/src/conditions.test.ts
       - native/Tests/SquurlIngestTests/ColourTests.swift
       - packages/api/conformance/scenarios/76-color-condition.yaml
       - packages/api/conformance/scenarios/77-color-order.yaml
