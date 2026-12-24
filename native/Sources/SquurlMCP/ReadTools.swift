@@ -153,13 +153,17 @@ enum ReadTools {
     /// Said when a `tag` condition names no tag.
     static let noSuchTag = "No tag has that name; found 0 items."
 
+    /// Not the contract's sentence for `ItemSort`: what this tool does without a sort is its own.
+    static let sortDescription =
+        "Left out: nearest_color with a color, else best_match with text, else newest. nearest_color: the closest match to color first; needs color. best_match: the items that fit the words of text best first; needs text. For each word, title, note and tags come before author, source, file name and address, and those before words read in the picture or the PDF; in each, a whole word before the beginning of one. Then newest."
+
     static let searchItems = Tool(
         name: "search_items", title: "Search items",
         description:
-            "Find saved items by words, tag names, collections, kind, date or place (scope: library, unsorted, hidden, trash, all). All given conditions must hold: every tag named and every collection given. Returns one page of short summaries, sorted by best_match with text, nearest_color with a color, else newest; for the next page pass the returned cursor (and the same limit; other filters are ignored then), until the cursor is null. Use get_items for full records and view_image to look at them. \(dataNotice)",
+            "Find saved items by words, tag names, collections, kind, date or place (scope: library, unsorted, hidden, trash, all). All given conditions must hold: every tag named and every collection given. Returns one page of short summaries, sorted by nearest_color with a color, else best_match with text, else newest; for the next page pass the returned cursor (and the same limit; other filters are ignored then), until the cursor is null. Use get_items for full records and view_image to look at them. \(dataNotice)",
         inputSchema: Schema.object(
             conditions.merging([
-                "sort": Schema.contract("ItemSort"),
+                "sort": Schema.described(Schema.contract("ItemSort"), sortDescription),
                 "limit": Schema.integer(min: 1, max: 100, default: 30),
                 "cursor": Schema.described(
                     Schema.contract("Cursor"),

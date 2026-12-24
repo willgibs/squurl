@@ -72,6 +72,18 @@ import Testing
         #expect(get.contains("the picture’s palette, labels and analysis state"), "\(get)")
     }
 
+    /// Which order rules where text and a color are both given, and what the tool does without a
+    /// sort, where the core would answer the newest first (`SearchConditionsTests`).
+    @Test func theOrderOfASearchIsStated() throws {
+        let search = try #require(Catalog.toolsByName["search_items"])
+        let order = "nearest_color with a color, else best_match with text, else newest"
+        #expect(search.description.contains(order), "\(search.description)")
+        let sort = try #require(
+            search.inputSchema["properties"]?["sort"]?["description"]?.string)
+        #expect(sort.hasPrefix("Left out: \(order)."), "\(sort)")
+        #expect(!sort.contains("filter."), "names what this tool does not take: \(sort)")
+    }
+
     @Test func pagingCollectionsAndLimitsAreStated() throws {
         let search = Self.words(try #require(Catalog.toolsByName["search_items"]))
         #expect(search.contains("cursor is null"), "the last page is not explained: \(search)")
