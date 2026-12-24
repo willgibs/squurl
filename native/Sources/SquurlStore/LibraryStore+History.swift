@@ -359,7 +359,8 @@ extension LibraryStore {
                     ?? ActivityJournals.read(db, of: target.rawValue)
             else { throw StoreError.notFound(target.rawValue) }
             try Self.checkUnchanged(db, journal.inserted, of: target)
-            if row["kind"] == Self.moveKind {
+            // Also what did a move again: it is undone as the move is.
+            if try Self.commandUndone(db, row) == Self.moveKind {
                 try MovedThings(row, journal.inserted, force: force).check(db)
             }
             let inverse = journal.inverse

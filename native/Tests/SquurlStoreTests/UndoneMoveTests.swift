@@ -160,6 +160,26 @@ import Testing
         #expect(FileManager.default.fileExists(atPath: move.file.path))
     }
 
+    /// Edited outside Squurl, its original is somebody's work, and nowhere else.
+    @Test func aPictureThatWasEditedSinceIsAChange() async throws {
+        let (dir, clock) = (try TempDir(), TestClock())
+        let store = try makeStore(dir, clock: clock)
+        let move = try await moved(store, dir, clock)
+        let id = try #require(try await store.queryLayout(ItemFilter(), limit: 1).rows.first).id
+        try Data("a picture, and a circle on it".utf8).write(to: move.file)
+        #expect(try await store.checkOriginal(id, .whileOpen) == .replaced)
+        await #expect(throws: StoreError.self) { try await store.undo(batch: move.batch) }
+        await #expect(throws: StoreError.self) {
+            _ = try await store.lookThroughMove(move.batch, force: true)
+        }
+        #expect(FileManager.default.fileExists(atPath: move.file.path))
+        // As it was: nothing of anybody's is in it.
+        try Data("a picture".utf8).write(to: move.file)
+        #expect(try await store.checkOriginal(id, .whileOpen) == .replaced)
+        try await store.undo(batch: move.batch)
+        #expect(try await store.counts().library == 0)
+    }
+
     /// The library is put back to a day on which the move was undone, though it had been done again
     /// since: the copy made of what that replaced still shows its pictures, and can be put back too.
     @Test func whatARestoreReplacedKeepsTheFiles() async throws {

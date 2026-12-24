@@ -478,6 +478,28 @@ import Testing
         #expect(try await h.core.store.counts().library == 0)
     }
 
+    /// Undone, done again, and undone once more, as Command-Z does it: by the batch of what is there.
+    @Test func whatSomebodyAddedSinceItWasDoneAgainKeepsItToo() async throws {
+        let h = try Harness()
+        let app = try await h.session()
+        let root = try Given.fill(h.dir, Given.many(3))
+        let move = try await Self.bring(h, root.appending(path: "Years"), by: app)
+        func batch(of undo: Reply) async throws -> BatchID {
+            let id = try #require((undo.result["activityIds"] as? [String])?.first)
+            return try #require(try await h.core.store.activityRecord(.init(unchecked: id))).batchID
+        }
+        let undo = try await batch(of: Self.undo(app, move.batchId))
+        let redo = try await batch(of: Self.undo(app, undo))
+        let id = try #require(try await Self.items(h).first)
+        let tagged = try await app.send("tags.add", ["name": "teal", "itemIds": [id]])
+        #expect(try await Self.undo(app, redo).reason == "changed_since")
+        #expect(try await Self.items(h).count == 3)
+        let activity = try #require(tagged.result["activityId"] as? String)
+        #expect(try await Self.undo(app, activity: activity).ok)
+        #expect(try await Self.undo(app, redo).ok)
+        #expect(try await Self.items(h).isEmpty)
+    }
+
     @Test func aSmallOneCanBeDoneAgain() async throws {
         let h = try Harness()
         let app = try await h.session()
