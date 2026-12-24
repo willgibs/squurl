@@ -231,7 +231,7 @@ final class CoreLinkAdapter: CoreLink {
         self.scopes = scopes
         session = try await core.openSession(
             id: self.clientID, name: "Test Agent", kind: .agent, scopes: scopes)
-        root = ImageReader.realPath(core.store.package.root.path) ?? core.store.package.root.path
+        root = PlainFile.realPath(core.store.package.root.path) ?? core.store.package.root.path
         self.now = Mutex(now)
     }
 

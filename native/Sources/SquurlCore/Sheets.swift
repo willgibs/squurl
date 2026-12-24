@@ -232,9 +232,10 @@ extension Core {
         -> (shows: [API.SheetShows], picture: API.SheetPicture?)
     {
         guard !places.isEmpty else { return ([], nil) }
+        let artist = SheetArtist(previewsIn: store.package.derivedURL)
         do {
             let sheet = try await whileAllowed {
-                try await SheetArtist().draw(places, side: side, numbers: numbers)
+                try await artist.draw(places, side: side, numbers: numbers)
             }
             var path: String?
             if forReader {

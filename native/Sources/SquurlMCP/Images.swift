@@ -1,10 +1,8 @@
-import Darwin
 import Foundation
 import SquurlModels
 
-/// Reads a media file the core named, defensively: the path must resolve inside the open
-/// library, the file is opened without following links, must be a regular file under a size
-/// limit. Originals are sent as they are, JPEG or PNG only; previews go through `PreviewJPEG`.
+/// Reads a media file the core named, defensively (`PlainFile`): the path must resolve inside the
+/// open library, to a regular file under a size limit. Originals are sent as they are, JPEG or PNG only; previews go through `PreviewJPEG`.
 /// Paths never leave this type.
 enum ImageReader {
     static let maxOriginalBytes = 5 * 1024 * 1024
@@ -15,12 +13,6 @@ enum ImageReader {
         case unsupportedFormat
         case tooLarge
         /// Outside the library, not a regular file, gone, or unreadable.
-        case unreadable
-    }
-
-    enum Bytes: Sendable, Hashable {
-        case data(Data)
-        case tooLarge
         case unreadable
     }
 
@@ -35,37 +27,8 @@ enum ImageReader {
         }
     }
 
-    static func bytes(path: String, libraryRoot: String, limit: Int) -> Bytes {
-        guard let root = realPath(libraryRoot), let resolved = realPath(path),
-            isInside(resolved, root)
-        else { return .unreadable }
-        let fd = open(resolved, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
-        guard fd >= 0 else { return .unreadable }
-        defer { close(fd) }
-        var info = stat()
-        guard fstat(fd, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG else { return .unreadable }
-        // The file actually opened must still be inside the library (a swap in between).
-        var buffer = [CChar](repeating: 0, count: Int(MAXPATHLEN))
-        guard fcntl(fd, F_GETPATH, &buffer) == 0,
-            isInside(
-                String(
-                    decoding: buffer.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self
-                ), root)
-        else { return .unreadable }
-        guard info.st_size <= off_t(limit) else { return .tooLarge }
-        var bytes = [UInt8](repeating: 0, count: Int(info.st_size) + 1)
-        var total = 0
-        while total < bytes.count {
-            let n = bytes.withUnsafeMutableBytes { raw in
-                Darwin.read(fd, raw.baseAddress! + total, raw.count - total)
-            }
-            if n < 0, errno == EINTR { continue }
-            guard n >= 0 else { return .unreadable }
-            if n == 0 { break }
-            total += n
-        }
-        guard total <= limit else { return .tooLarge }
-        return .data(Data(bytes.prefix(total)))
+    static func bytes(path: String, libraryRoot: String, limit: Int) -> PlainFile.Bytes {
+        PlainFile.read(path, inside: libraryRoot, limit: limit)
     }
 
     /// `image/jpeg` or `image/png` from the bytes themselves; nil for anything else.
@@ -75,17 +38,6 @@ enum ImageReader {
             return "image/png"
         }
         return nil
-    }
-
-    static func realPath(_ path: String) -> String? {
-        guard let resolved = Darwin.realpath(path, nil) else { return nil }
-        defer { free(resolved) }
-        return String(cString: resolved)
-    }
-
-    static func isInside(_ path: String, _ root: String) -> Bool {
-        let base = root.hasSuffix("/") ? root : root + "/"
-        return path.hasPrefix(base)
     }
 }
 
@@ -111,7 +63,7 @@ enum ImageTools {
     static let viewImage = Tool(
         name: "view_image", title: "View images",
         description:
-            "Look at up to 8 saved items as images, returned in the order asked. size: thumbnail (a JPEG of Squurl’s \(PreviewJPEG.thumbnailEdge) px preview), large (a JPEG of its \(PreviewJPEG.largeEdge) px preview, the default) or original (one id only, the stored file if it is JPEG or PNG; otherwise, or when too big, you get large instead, marked fallbackFrom). Previews are never enlarged. pending: items whose picture is still being prepared; ask again in a few seconds. unavailable: items whose picture cannot be sent, each with a reason. \(dataNotice)",
+            "Look at up to 8 saved items as images, returned in the order asked. size: thumbnail (a JPEG of Squurl’s \(PreviewJPEG.thumbnailEdge) px preview), large (a JPEG of its \(PreviewJPEG.largeEdge) px preview, the default) or original (one id only, the stored file if it is JPEG or PNG; otherwise, or when too big, you get large instead, marked fallbackFrom). Previews are never enlarged; one with no background of its own stands on white, or on dark or gray where white would hide it. pending: items whose picture is still being prepared; ask again in a few seconds. unavailable: items whose picture cannot be sent, each with a reason. \(dataNotice)",
         inputSchema: Schema.object(
             [
                 "ids": Schema.array(Schema.contract("ItemID"), min: 1, max: 8),

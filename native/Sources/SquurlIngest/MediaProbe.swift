@@ -185,6 +185,16 @@ public enum MediaProbe {
         return (source, type)
     }
 
+    /// The same for bytes that were read already.
+    static func imageSource(_ bytes: Data) -> (source: CGImageSource, type: String)? {
+        let options = [kCGImageSourceShouldCache: false] as CFDictionary
+        guard !bytes.starts(with: Data("%PDF-".utf8)),
+            let source = CGImageSourceCreateWithData(bytes as CFData, options),
+            let type = CGImageSourceGetType(source) as String?, type != UTType.pdf.identifier
+        else { return nil }
+        return (source, type)
+    }
+
     /// Nil when the bytes are not an image ImageIO knows.
     private static func image(_ url: URL, size: Int64) throws -> ProbeResult? {
         let options = [kCGImageSourceShouldCache: false] as CFDictionary

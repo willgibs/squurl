@@ -6,7 +6,7 @@ import SquurlModels
 import Synchronization
 
 /// Turns a stored preview (HEIC, PNG, JPEG, a still of an animation) into the JPEG an agent
-/// receives: sRGB, transparency flattened onto white, never enlarged, in memory only.
+/// receives: sRGB, a clear ground filled (`ClearGround`), never enlarged, in memory only.
 enum PreviewJPEG {
     /// The long edge of the core's preview files (`MediaVariant.thumb256` and `.thumb1536` in
     /// SquurlIngest, which this module cannot import; `PreviewTests` holds them equal).
@@ -116,7 +116,8 @@ enum PreviewJPEG {
         return .failure(.tooLarge)
     }
 
-    /// Drawn into sRGB on white: wide-gamut colors are converted, transparency is filled.
+    /// Drawn into sRGB: wide-gamut colors are converted, and what is clear is filled with the tile the
+    /// picture shows on, white for most.
     static func flattened(_ image: CGImage) -> CGImage? {
         guard let srgb = CGColorSpace(name: CGColorSpace.sRGB),
             let context = CGContext(
@@ -124,7 +125,7 @@ enum PreviewJPEG {
                 bytesPerRow: 0, space: srgb, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
         else { return nil }
         let rect = CGRect(x: 0, y: 0, width: image.width, height: image.height)
-        context.setFillColor(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1))
+        context.setFillColor(ClearGround.tile(behind: image))
         context.fill(rect)
         context.draw(image, in: rect)
         return context.makeImage()

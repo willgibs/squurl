@@ -60,9 +60,13 @@ public struct SheetArtist: Sendable {
     /// The preview read first, for a picture's shape, and enough for a full sheet's places.
     static let smallEdge = 256
     /// Reads one preview, no larger than the edge given. Tests put a slow one in its place.
-    var reads: @Sendable (URL, Int) throws -> CGImage = { try SheetArtist.preview($0, edge: $1) }
+    var reads: @Sendable (URL, Int) throws -> CGImage
+    var threads = SheetThreads.shared
 
-    public init() {}
+    /// `folder`: where the previews lie. Nothing outside it is read.
+    public init(previewsIn folder: URL) {
+        reads = { try SheetArtist.preview($0, in: folder, edge: $1) }
+    }
 
     public func draw(_ places: [SheetPlace], side: Int, numbers: Bool) async throws -> DrawnSheet {
         let end = ContinuousClock.now + all
@@ -104,9 +108,7 @@ public struct SheetArtist: Sendable {
         }
         let drawing = SheetDrawing(
             places: places, pictures: pictures, shows: shows, layout: layout, numbers: numbers)
-        let jpeg = try await IngestExecutor.run(limit: all, qos: .userInitiated) {
-            try drawing.jpeg()
-        }
+        let jpeg = try await threads.run(nil, limit: all) { try drawing.jpeg() }
         return DrawnSheet(
             jpeg: jpeg, width: Int(layout.size.width), height: Int(layout.size.height), shows: shows
         )
@@ -122,15 +124,15 @@ public struct SheetArtist: Sendable {
     private enum Preview: Sendable {
         case image(CGImage)
         case broken
-        /// Not come to in the time there is.
-        case notBegun
+        /// Not come to, or not done, in the time there is.
+        case notYet
 
         var image: CGImage? { if case .image(let image) = self { image } else { nil } }
         var shows: API.SheetShows {
             switch self {
             case .image: .picture
             case .broken: .unavailable
-            case .notBegun: .pending
+            case .notYet: .pending
             }
         }
     }
@@ -138,7 +140,7 @@ public struct SheetArtist: Sendable {
     private func read(_ wanted: [Wanted?], until end: ContinuousClock.Instant) async throws
         -> [Preview]
     {
-        var read = [Preview](repeating: .notBegun, count: wanted.count)
+        var read = [Preview](repeating: .notYet, count: wanted.count)
         var stalled = 0
         try await withThrowingTaskGroup(of: (Int, Preview, late: Bool).self) { group in
             var waiting = wanted.enumerated().makeIterator()
@@ -147,19 +149,21 @@ public struct SheetArtist: Sendable {
                     let (index, next) = waiting.next()
                 {
                     guard let next else { continue }
-                    let (each, reads) = (each, reads)
+                    let (each, reads, threads) = (each, reads, threads)
                     group.addTask {
                         do {
-                            let image = try await IngestExecutor.run(
-                                limit: each, qos: .userInitiated
-                            ) {
+                            let image = try await threads.run(next.file, limit: each) {
                                 try reads(next.file, next.edge)
                             }
                             return (index, .image(image), late: false)
                         } catch let error as CancellationError {
                             throw error
                         } catch IngestError.timedOut {
-                            return (index, .broken, late: true)
+                            // A busy Mac may be all it is. Asked for again while this one is
+                            // still out, it is `stillHeld`, and so `broken`.
+                            return (index, .notYet, late: true)
+                        } catch SheetThreads.Refusal.tooManyLost {
+                            return (index, .notYet, late: false)
                         } catch {
                             return (index, .broken, late: false)
                         }
@@ -182,19 +186,20 @@ public struct SheetArtist: Sendable {
     static let fileMax = 8 * 1024 * 1024
     static let edgeMax = 4096
 
-    /// Reads a whole preview, no larger than `edge`. Only a plain file: opening anything else could
-    /// wait without end.
-    static func preview(_ file: URL, edge: Int) throws -> CGImage {
-        let values = try file.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
-        guard values.isRegularFile == true, let size = values.fileSize, size <= fileMax,
-            let (source, type) = MediaProbe.imageSource(file),
-            WholePicture.holds(try Data(contentsOf: file), type: type),
+    /// Reads a whole preview, no larger than `edge`, from the bytes of one opening of its file.
+    static func preview(_ file: URL, in folder: URL, edge: Int) throws -> CGImage {
+        guard
+            case .data(let bytes) = PlainFile.read(
+                file.path(percentEncoded: false), inside: folder.path(percentEncoded: false),
+                limit: fileMax),
+            let (source, type) = MediaProbe.imageSource(bytes),
+            WholePicture.holds(bytes, type: type),
             let claims = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
             let width = claims[kCGImagePropertyPixelWidth] as? Int,
             let height = claims[kCGImagePropertyPixelHeight] as? Int,
             max(width, height) <= edgeMax
         else { throw IngestError.unreadable("not a whole preview") }
-        return try Rendering.thumbnail(of: file, maxPixel: edge)
+        return try Rendering.thumbnail(source, type: type, maxPixel: edge)
     }
 }
 
@@ -226,7 +231,6 @@ private struct SheetDrawing: Sendable {
         context.fill(CGRect(x: 0, y: 0, width: width, height: height))
         context.interpolationQuality = .high
         for index in places.indices {
-            try Task.checkCancellation()
             let cell = layout.cells[index]
             // Core Graphics counts from the bottom. Whole pixels keep the edges sharp.
             let place = CGRect(
@@ -249,7 +253,7 @@ private struct SheetDrawing: Sendable {
         switch shows[index] {
         case .picture:
             guard let picture = pictures[index] else { return }
-            context.setFillColor(Self.paper)
+            context.setFillColor(ClearGround.tile(behind: picture))
             context.fill(cell)
             let size = CGSize(width: picture.width, height: picture.height)
             var whole = SheetLayout.whole(size, filling: cell.size)
@@ -392,8 +396,11 @@ private struct SheetDrawing: Sendable {
             rest.map(CTLineCreateWithAttributedString).flatMap {
                 CTLineCreateTruncatedLine($0, Double(box.width), .end, more)
             } ?? last
+        // Cut it is another width than it was: words that keep to the right still do.
+        let origin = origins[lines.count - 1]
+        let side: CGFloat = centered ? 0.5 : origin.x > 0.5 ? 1 : 0
         context.textPosition = CGPoint(
-            x: box.minX + origins[lines.count - 1].x, y: box.minY + origins[lines.count - 1].y)
+            x: box.minX + CTLineGetPenOffsetForFlush(cut, side, box.width), y: box.minY + origin.y)
         CTLineDraw(cut, context)
     }
 

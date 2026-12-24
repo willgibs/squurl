@@ -14,8 +14,13 @@ enum Rendering {
     /// Decodes the first frame no larger than `maxPixel` on its long edge, never upscaled,
     /// with orientation applied. Blocking.
     static func thumbnail(of url: URL, maxPixel: Int) throws -> CGImage {
+        guard let (source, type) = MediaProbe.imageSource(url)
+        else { throw IngestError.unreadable("image header is damaged") }
+        return try thumbnail(source, type: type, maxPixel: maxPixel)
+    }
+
+    static func thumbnail(_ source: CGImageSource, type: String, maxPixel: Int) throws -> CGImage {
         guard
-            let (source, type) = MediaProbe.imageSource(url),
             let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil)
                 as? [CFString: Any],
             let width = properties[kCGImagePropertyPixelWidth] as? Int,
@@ -214,6 +219,8 @@ enum IngestExecutor {
     ) async throws -> T {
         try await race(limit: limit) { once in
             queue.async(qos: qos, flags: .enforceQoS) {
+                // What waited for a thread until its caller had gone is not begun.
+                guard !once.isDecided else { return }
                 once.resume(with: Result { try autoreleasepool { try body() } })
             }
             return nil
@@ -276,6 +283,11 @@ final class Once<T: Sendable>: Sendable {
         }
         if early { continuation.resume(throwing: CancellationError()) }
         return !early
+    }
+
+    /// Whether the outcome is there already, so that nobody waits any longer.
+    var isDecided: Bool {
+        state.withLock { if case .done = $0.0 { true } else { false } }
     }
 
     /// Called when the outcome is decided before the work ends (to cancel async work).
