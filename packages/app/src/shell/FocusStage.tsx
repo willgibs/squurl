@@ -2,6 +2,7 @@
 // the corner overview, next and previous, and controls that recede. The picture is the morph's own
 // image; the stage only moves it with a transform (FocusMorph.setView), never with layout.
 import type { Item, ItemID } from "@squurl/api/types";
+import { tileOf } from "@squurl/data";
 import {
   Button,
   Glass,
@@ -818,6 +819,7 @@ export function FocusStage(props: FocusStageProps): ReactElement {
           kind={plays.kind}
           src={plays.src}
           mime={plays.mime}
+          tile={tileOf(item?.color)}
           base={openingRect(n, s)}
           at={at}
           room={{
@@ -1026,6 +1028,7 @@ export function FocusStage(props: FocusStageProps): ReactElement {
               {overviewSrc ? (
                 <img
                   className="sq-focus-overview-image"
+                  style={{ backgroundColor: tileOf(item?.color) }}
                   src={overviewSrc}
                   alt=""
                   draggable={false}

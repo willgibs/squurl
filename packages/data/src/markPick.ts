@@ -2,6 +2,7 @@
 // the color of paper, which old prints, pages and photographs of plain things share. The marks of
 // collections and of boards both choose by it.
 import type { Item, ItemKind, RGB24 } from "@squurl/api/types";
+import { tileOf } from "./clearGround.ts";
 
 /** What is a picture itself; every other kind holds one of something else, a page or a sheet. */
 export const PICTURE_KINDS: readonly ItemKind[] = ["image", "gif", "video"];
@@ -30,8 +31,9 @@ function colored(color: RGB24): number {
   return Math.max(0, strong - gray) * (light < 0.2 ? 0.3 : 1);
 }
 
-/** Nearly white, cream included, or nearly black. */
+/** Nearly white, cream included, or nearly black, or the tile behind a logo, which is not its color. */
 export function blank(color: RGB24): boolean {
+  if (tileOf(color)) return true;
   const [light, strong] = seen(color);
   return light > 0.87 ? strong < 0.05 : light < 0.28 && strong < 0.04;
 }

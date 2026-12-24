@@ -42,6 +42,7 @@ export type { Place } from "./alike.ts";
 export { BOARD_COVER_MOST, BOARDS_GAP_MS, type BoardsSnapshot, BoardsStore } from "./boards.ts";
 export { type BrowsersSnapshot, BrowsersStore } from "./browsers.ts";
 export { countWord, type NamedLine } from "./chain.ts";
+export { tileOf } from "./clearGround.ts";
 export {
   boardsOf,
   type ClientChange,

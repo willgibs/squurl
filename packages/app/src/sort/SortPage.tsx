@@ -4,6 +4,7 @@
 // the places it goes are the rail's rows (Rail.tsx).
 import type { Item, ItemID } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
+import { tileOf } from "@squurl/data";
 import { Button, Glass, Icon, IconButton, Kbd, Tooltip } from "@squurl/ui";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import {
@@ -221,7 +222,12 @@ function Passed({
                 {plain ? (
                   <div className="sq-grid-words">{words?.render(w, ROW_HEIGHT, false)}</div>
                 ) : (
-                  <img src={src} alt="" draggable={false} />
+                  <img
+                    src={src}
+                    alt=""
+                    draggable={false}
+                    style={{ backgroundColor: tileOf(item.color) }}
+                  />
                 )}
                 {page.foot}
               </div>

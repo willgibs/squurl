@@ -1,6 +1,7 @@
 // The React view of the grid. State lives in GridController; this renders the
 // mounted window, wires native input to the controller, and calls
 // `afterCommit()` after every commit so writes land in the same frame.
+import { tileOf } from "@squurl/data";
 import { modalOpen } from "@squurl/ui";
 import {
   type CSSProperties,
@@ -258,9 +259,9 @@ function CardImpl<Id, R>(p: CardProps<Id, R>): ReactElement {
         transform: `translate(${p.x}px, ${p.y}px)`,
         width: p.w,
         height: p.h,
-        // A missing file's faded picture shows the window behind it, not the placeholder color;
-        // words sit on the placeholder fill whatever color the row carries (lane KC1).
-        backgroundColor: (!p.foot && !p.missing && !p.wordsCard && p.color) || undefined,
+        // A missing file's faded picture shows the window behind it, not the placeholder color, or
+        // its tile as faded; words sit on the placeholder fill whatever color the row carries.
+        backgroundColor: p.foot || p.wordsCard ? undefined : groundOf(p),
         ...(p.foot
           ? ({
               "--sq-card-foot-height": `${p.foot}px`,
@@ -360,6 +361,13 @@ function CardImpl<Id, R>(p: CardProps<Id, R>): ReactElement {
       ) : null}
     </div>
   );
+}
+
+/** What a card's picture stands on, and is laid out in before it has loaded. */
+function groundOf({ color, missing }: { color: string; missing: boolean }): string | undefined {
+  if (!missing) return color || undefined;
+  const tile = tileOf(color);
+  return tile && `color-mix(in srgb, ${tile} 40%, transparent)`;
 }
 
 const Card = memo(CardImpl) as typeof CardImpl;
