@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import ImageIO
+import SquurlModels
 
 /// Loads a saved picture, the original or a thumbnail ingest made of it. Either is treated as
 /// untrusted: its declared size is checked before any decode, and it is read through ImageIO's
@@ -43,7 +44,7 @@ public enum ImageInput {
         ]
         guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
         else { throw AnalysisFailure(.unreadableImage, "could not decode") }
-        return image
+        return try bounded(image)
     }
 
     /// Whether the first kilobyte names a PDF, which may have a little junk before it.
@@ -57,14 +58,17 @@ public enum ImageInput {
         return count > 0 && Data(head.prefix(count)).range(of: Data("%PDF-".utf8)) != nil
     }
 
-    /// Returns the image unchanged when it fits `maxEdge`, otherwise a downscaled sRGB copy.
+    /// Returns the image unchanged when it fits `maxEdge` and has no clear ground, otherwise an sRGB
+    /// copy, scaled down and on its tile: Vision takes what is clear for black, so every black logo was
+    /// a black picture to it, without a word and like every other.
     public static func bounded(_ image: CGImage) throws(AnalysisFailure) -> CGImage {
         let long = max(image.width, image.height)
         guard image.width > 0, image.height > 0 else {
             throw AnalysisFailure(.unreadableImage, "empty image")
         }
-        guard long > maxEdge else { return image }
-        let scale = Double(maxEdge) / Double(long)
+        let tile = ClearGround.behind(image)
+        guard long > maxEdge || tile != nil else { return image }
+        let scale = min(1, Double(maxEdge) / Double(long))
         let width = max(1, Int((Double(image.width) * scale).rounded()))
         let height = max(1, Int((Double(image.height) * scale).rounded()))
         guard let space = CGColorSpace(name: CGColorSpace.sRGB),
@@ -72,8 +76,13 @@ public enum ImageInput {
                 data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
                 space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
         else { throw AnalysisFailure(.unreadableImage, "could not allocate \(width)x\(height)") }
+        let whole = CGRect(x: 0, y: 0, width: width, height: height)
+        if let tile {
+            context.setFillColor(tile.color)
+            context.fill(whole)
+        }
         context.interpolationQuality = .high
-        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        context.draw(image, in: whole)
         guard let scaled = context.makeImage() else {
             throw AnalysisFailure(.unreadableImage, "could not downscale")
         }
