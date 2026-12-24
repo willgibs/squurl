@@ -263,12 +263,15 @@ test("the window's first screen is the same before and after the code comes in",
   const view = toolbar.getByRole("button", { name: "View" });
   const spoken = await toolbar.ariaSnapshot();
   expect(spoken).toContain('button "View"');
+  // The selection's bar is a part too, and stands unseen at the foot until something is selected.
   const looks = () =>
     page.evaluate(() =>
-      [...document.querySelectorAll(".sq-shell button")].map((b) => {
-        const { x, y, width, height } = b.getBoundingClientRect();
-        return [x, y, width, height].map((n) => Math.round(n * 10) / 10).join(" ");
-      }),
+      [...document.querySelectorAll(".sq-shell button")]
+        .filter((b) => b.checkVisibility({ opacityProperty: true, visibilityProperty: true }))
+        .map((b) => {
+          const { x, y, width, height } = b.getBoundingClientRect();
+          return [x, y, width, height].map((n) => Math.round(n * 10) / 10).join(" ");
+        }),
     );
   const stood = await looks();
   await view.focus();

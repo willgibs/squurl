@@ -1,4 +1,5 @@
-// What opens from the first screen and is small: the Collections page, the toolbar's popovers, the
+// What opens from the first screen and is small: the Collections page, the head of a collection's
+// own page and of the Trash with the line of an agent that added to it, the toolbar's menus, the
 // words found inside a picture and what asks for them, the ways in at a new library's foot, the end
 // of More Like This, and the questions with the dialog they stand in. One chunk (./parts.ts),
 // because each file more is a request more where the demo runs.
@@ -8,6 +9,8 @@ export { NewCollectionDialog } from "../collections/NewCollectionDialog.tsx";
 export { Shelves } from "../collections/shelves.ts";
 export { AgentsPanel } from "./AgentsPanel.tsx";
 export { offerAnyApp } from "./anyAppOffer.ts";
+export { CollectionHead } from "./CollectionHead.tsx";
+export { CollectionLineContent } from "./CollectionLine.tsx";
 export { ColorPopover } from "./ColorPopover.tsx";
 export { ColorStrip } from "./ColorStrip.tsx";
 export { closestLine } from "./closestWords.ts";
@@ -23,3 +26,5 @@ export { PictureCaption } from "./PictureCaption.tsx";
 export { SearchList } from "./SearchList.tsx";
 export { ShelfFlight } from "./shelfFlight.ts";
 export { TrashQuestion } from "./Trash.tsx";
+export { TrashHead } from "./TrashHead.tsx";
+export { ViewMenuContent } from "./ViewMenus.tsx";

@@ -24,12 +24,11 @@ import { usePart } from "../lazy.ts";
 import { playsOf } from "../plays.ts";
 import { onResize } from "../resize.ts";
 import { SORT_LABEL } from "../sort/words.ts";
-import { CollectionHead, HEAD_ROOM } from "./CollectionHead.tsx";
-import { CollectionLineContent, type CollectionLineView } from "./CollectionMark.tsx";
+import type { CollectionLineView } from "./CollectionMark.tsx";
 import { cardWordsOf, noteHeightOf, PAGE_RULE, plainHeight } from "./cardWords.tsx";
 import { type GridStatus, waitingForRows } from "./firstFrame.ts";
 import { whichEmpty } from "./firstLaunch.ts";
-import { GAP, PAD } from "./gridRoom.ts";
+import { GAP, HEAD_ROOM, PAD } from "./gridRoom.ts";
 import { onlyFirstReturn } from "./keys.ts";
 import { itemLabel } from "./labels.ts";
 import type { MediaOf } from "./media.ts";
@@ -52,7 +51,6 @@ import {
   NoResults,
   ViewLine,
 } from "./States.tsx";
-import { TrashHead } from "./TrashHead.tsx";
 import type { DragOut } from "./useDragOut.ts";
 import type { LibraryRows } from "./useLibraryRows.ts";
 import type { LibraryView } from "./useLibraryView.ts";
@@ -243,17 +241,19 @@ export function LibraryPage(p: LibraryPageProps): ReactElement {
   const byColor = at.query?.sort === "by_color" && !closest;
   const LikeEndLine = usePart(smallPart, likeLine !== null)?.LikeEndLine;
   const ColorStrip = usePart(smallPart, byColor)?.ColorStrip;
+  const headed = collection !== null || withBoards;
+  const Heads = usePart(smallPart, headed);
   // A collection's name, and the line under it, take the room they measure; so do the boards in
   // the Trash.
   const [headRoom, setHeadRoom] = useState(HEAD_ROOM);
   const options = {
     ...(line ? LINED_GRID_OPTIONS : GRID_OPTIONS),
-    ...(collection || withBoards ? { paddingTop: headRoom } : {}),
+    ...(headed ? { paddingTop: headRoom } : {}),
     ...(p.pageRetryMs === undefined ? {} : { pageRetryMs: p.pageRetryMs }),
   };
 
   // A new grid for each form of what stands over it, and for each swap of the samples.
-  const gridKey = `${collection || withBoards ? "headed" : ownLine ? "lined" : "plain"}:${p.generation}`;
+  const gridKey = `${headed ? "headed" : ownLine ? "lined" : "plain"}:${p.generation}`;
   const says = deleting ? (
     <span className="sq-shell-deleting">{deleting}</span>
   ) : nearLine ? (
@@ -275,8 +275,8 @@ export function LibraryPage(p: LibraryPageProps): ReactElement {
   return (
     <>
       {/* Before the grid, so a screen reader meets the line before the cards it describes. */}
-      {collection ? (
-        <CollectionHead
+      {headed && !Heads ? null : collection && Heads ? (
+        <Heads.CollectionHead
           key={collection.id}
           c={collection}
           collections={p.collections}
@@ -293,7 +293,7 @@ export function LibraryPage(p: LibraryPageProps): ReactElement {
           {nearLine ? (
             says
           ) : agentLine ? (
-            <CollectionLineContent
+            <Heads.CollectionLineContent
               line={agentLine}
               only={
                 agentLine.batch !== undefined && batchOf(search.chips) === agentLine.batch.batchId
@@ -301,11 +301,11 @@ export function LibraryPage(p: LibraryPageProps): ReactElement {
               onShowOnly={search.add}
             />
           ) : null}
-        </CollectionHead>
-      ) : line && lineShown && withBoards ? (
-        <TrashHead area={area} onRoom={setHeadRoom} line={says} action={emptyTrash}>
+        </Heads.CollectionHead>
+      ) : line && lineShown && withBoards && Heads ? (
+        <Heads.TrashHead area={area} onRoom={setHeadRoom} line={says} action={emptyTrash}>
           {trashedBoards}
-        </TrashHead>
+        </Heads.TrashHead>
       ) : line && lineShown ? (
         <ViewLine
           key={view}

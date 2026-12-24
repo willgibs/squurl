@@ -49,10 +49,9 @@ import { useFocusBack } from "../boards/focusBack.ts";
 import { leftAt, lookAgain } from "../boards/lookedAt.ts";
 import { fromCards, useBoards } from "../boards/useBoards.ts";
 import { CollectionPicturesContext, useKeptPicks } from "../collections/CollectionPicture.tsx";
-import { ItemMenu, type ItemMenuActions, useCollections } from "../collections/index.ts";
+import { type ItemMenuActions, useCardMenu, useCollections } from "../collections/index.ts";
 import { displayName } from "../collections/names.ts";
-import { DragStack, type GridHandle } from "../grid/index.ts";
-import { TrashMenu } from "../grid/TrashMenu.tsx";
+import type { GridHandle } from "../grid/index.ts";
 import { browserHost, connectHost, type FirstScreen, type HostServices } from "../host.ts";
 import { usePart, usePreload } from "../lazy.ts";
 import { type MenuItemTurn, openInTitle, useMenuBar, viewChecks } from "../menuBar.ts";
@@ -85,6 +84,7 @@ import { AT_ONCE, errorText, foundWords } from "./messages.ts";
 import { usePairingStore } from "./pairingStore.ts";
 import {
   boardPart,
+  chosenPart,
   pairingPromptPart,
   rediscoverPart,
   SHELL_PARTS,
@@ -95,7 +95,7 @@ import {
 import { Rail } from "./Rail.tsx";
 import { RailToggle } from "./RailToggle.tsx";
 import { useReadingNote } from "./ReadingNote.tsx";
-import { type BarAction, SelectionBar } from "./SelectionBar.tsx";
+import type { BarAction } from "./SelectionBar.tsx";
 import type { SettingsProps } from "./Settings.tsx";
 import { SettingsPart } from "./SettingsPart.tsx";
 import { ShellToolbar } from "./ShellToolbar.tsx";
@@ -133,6 +133,7 @@ import { useTrash } from "./useTrash.tsx";
 import { useUndoLog } from "./useUndoLog.ts";
 import { useUpdateNotice } from "./useUpdateNotice.ts";
 import { useWholeWindow } from "./useWholeWindow.ts";
+import type { ViewChoices } from "./ViewMenus.tsx";
 import { collectionOf, collectionView, type Mode, tagOf, tagView, type ViewId } from "./views.ts";
 
 /** Where the shell starts; for stories, tests and deep links. */
@@ -298,6 +299,8 @@ export function Shell({
   // The parts the first screen does not draw, fetched just after it.
   const [drawn, setDrawn] = useState(false);
   const partsHere = usePreload(SHELL_PARTS, drawn);
+  // Something can be chosen as soon as there are cards.
+  const Chosen = usePart(chosenPart, drawn);
   const start = useStart({
     view: at,
     rows,
@@ -334,6 +337,8 @@ export function Shell({
   const selection = useSelection(grid, client);
   const act = useItemActions({ client, items: rows.items, toast });
   const selectedIds = selection.ids;
+  const libraryMenu = useCardMenu(grid, mode === "library" && !inTrash);
+  const trashMenu = useCardMenu(grid, inTrash);
   const actOnSelection = useCallback(
     async (action: BarAction) => void (await act(action, selectedIds())),
     [act, selectedIds],
@@ -362,10 +367,6 @@ export function Shell({
   });
   const collectionsPage = useCollections({ client, store, toast, showCollections });
   const { startCreate, sort: shelfOrder, setSort: setShelfOrder } = collectionsPage;
-  const collectionsView = useMemo(
-    () => ({ sort: shelfOrder, onSort: setShelfOrder }),
-    [shelfOrder, setShelfOrder],
-  );
   // The saves a new collection is being named for.
   const [newFor, setNewFor] = useState<ItemID[]>([]);
   const newCollectionForSelection = useCallback(() => setNewFor(selectedIds()), [selectedIds]);
@@ -459,10 +460,6 @@ export function Shell({
   const tidyBoard = useRef<(() => void) | null>(null);
   const [lookedAt, setLookedAt] = usePreference(PREFERENCES.boardsLookedAt);
   const [boardOrder, setBoardOrder] = usePreference(PREFERENCES.boardOrder);
-  const boardsView = useMemo(
-    () => ({ sort: boardOrder, onSort: setBoardOrder }),
-    [boardOrder, setBoardOrder],
-  );
   const showBoards = useCallback(() => go({ mode: "boards" }), [go]);
   const { shown, close } = stage;
   const lookingBack = rediscover.on;
@@ -1171,6 +1168,28 @@ export function Shell({
       ),
   };
 
+  const sizes = { size, onSize: setSize };
+  const viewChoices: Record<Mode, () => ViewChoices | null> = {
+    library: () => ({
+      of: "library",
+      order: at.order,
+      onOrder: at.setOrder,
+      alike: at.alike,
+      searchOrders: at.orders,
+      kinds,
+      onKinds: setKinds,
+      ...sizes,
+    }),
+    collections: () =>
+      collections.length > 0
+        ? { of: "collections", sort: shelfOrder, onSort: setShelfOrder, ...sizes }
+        : null,
+    boards: () =>
+      boardList.boards.length > 1
+        ? { of: "boards", sort: boardOrder, onSort: setBoardOrder }
+        : null,
+  };
+
   const page = (
     <ToastProvider
       toastManager={toasts}
@@ -1227,12 +1246,7 @@ export function Shell({
             search={words}
             onSearch={search.setWords}
             searchRef={searchField}
-            size={size}
-            onSize={setSize}
-            order={at.order}
-            onOrder={at.setOrder}
-            alike={at.alike}
-            searchOrders={at.orders}
+            view={viewChoices[mode]()}
             kinds={kinds}
             onKinds={setKinds}
             onClearKinds={clearKinds}
@@ -1246,10 +1260,6 @@ export function Shell({
                   ? { label: "New Board", run: newBoard }
                   : undefined
             }
-            boardsView={mode === "boards" && boardList.boards.length > 1 ? boardsView : undefined}
-            collectionsView={
-              mode === "collections" && collections.length > 0 ? collectionsView : undefined
-            }
             tag={tagId ? (tag ? tagName(tag) : "Tag") : null}
             onClearTag={clearTag}
             agents={boards.open ? { ...agents, open: false } : agents}
@@ -1258,8 +1268,8 @@ export function Shell({
             closed={!!libraryError}
           />
         </div>
-        {mode === "library" ? (
-          <SelectionBar
+        {mode === "library" && Chosen ? (
+          <Chosen.SelectionBar
             count={selection.count}
             place={placeOf(view)}
             collections={collections}
@@ -1274,18 +1284,20 @@ export function Shell({
             blocked={stage.id !== null || sorting || rediscover.on || at.board !== null}
           />
         ) : null}
-        {inTrash ? (
-          <TrashMenu
+        {inTrash && Chosen ? (
+          <Chosen.TrashMenu
             grid={grid}
+            menu={trashMenu}
             selected={selection.count}
             onRestore={() => void actOnSelection({ kind: "restore" })}
             onDeleteForever={() => trash.askDelete()}
             onOpen={open}
           />
         ) : null}
-        {mode === "library" && !inTrash ? (
-          <ItemMenu
+        {mode === "library" && !inTrash && Chosen ? (
+          <Chosen.ItemMenu
             grid={grid}
+            menu={libraryMenu}
             collections={collections}
             inCollection={openCollection}
             selected={selection.count}
@@ -1304,7 +1316,7 @@ export function Shell({
             onClose={() => setNewFor([])}
           />
         ) : null}
-        <DragStack ref={dragOut.stack} />
+        {Chosen ? <Chosen.DragStack ref={dragOut.stack} /> : null}
         {rediscover.on && RediscoverPart ? (
           <RediscoverPart.RediscoverPage
             place={rediscover}

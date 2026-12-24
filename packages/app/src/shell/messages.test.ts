@@ -3,29 +3,27 @@ import { ACTIVITY_KEEP_DAYS, TRASH_DAYS_BEFORE_DELETION } from "@squurl/api/limi
 import type { ClientKind, ClientStamp } from "@squurl/api/types";
 import { changeWords } from "@squurl/ui";
 import { describe, expect, it, vi } from "vitest";
+import {
+  ACTIVITY_KEPT,
+  addedAgo,
+  agentAgo,
+  agentRowWords,
+  collectionAdded,
+  collectionAddedThese,
+} from "./agentDid.ts";
 import { byteWords, fileWords } from "./details.ts";
 import * as m from "./messages.ts";
 import {
-  ACTIVITY_KEPT,
   AGENTS_PAUSED,
-  addedAgo,
-  agentAgo,
   agentIsVerb,
   agentName,
-  agentRowWords,
   agentsConnected,
   agentsWorking,
   agentVerb,
   batchChipTip,
-  CANNOT_PLAY,
-  collectionAdded,
-  collectionAddedThese,
   collectionDot,
   daysLeft,
-  deletedForever,
   failureMessage,
-  notAllDeleted,
-  openFileWords,
   READ_ALL,
   readingDone,
   readingTitle,
@@ -33,6 +31,7 @@ import {
   TRASH_LINE,
   trashedByLine,
 } from "./messages.ts";
+import { CANNOT_PLAY, openFileWords } from "./playWords.ts";
 import {
   ACTIVITY_KEPT_LINE,
   aboutVersion,
@@ -43,7 +42,13 @@ import {
   licenseText,
   TRASH_KEPT_LINE,
 } from "./settingsWords.ts";
-import { deleteForeverTitle, deletingText, emptyTrashText } from "./trashWords.ts";
+import {
+  deletedForever,
+  deleteForeverTitle,
+  deletingText,
+  emptyTrashText,
+  notAllDeleted,
+} from "./trashWords.ts";
 
 describe("itemsShown", () => {
   it("counts what a collection's page shows, and what a search found of it", () => {

@@ -24,6 +24,9 @@ export const sortPart = lazyPart(() => import("../sort/index.ts"));
 /** The Collections page, the toolbar's popovers, and the questions. */
 export const smallPart = lazyPart(() => import("./small.ts"));
 
+/** What is done to chosen saves: the bar at the window's foot, a card's menus, and the drag. */
+export const chosenPart = lazyPart(() => import("./chosen.ts"));
+
 /** The Boards page, an open board, the pictures of boards, and the engine under them. */
 export const boardPart = lazyPart(() => import("../boards/part.ts"));
 
@@ -33,6 +36,7 @@ const alivePart = lazyPart(() => import("../alive.ts").then((m) => m.bringAlive(
 /** All of them, what a person is likeliest to ask for first: the menus, popovers, hints and toasts. */
 export const SHELL_PARTS = [
   popupPart,
+  chosenPart,
   palettePart,
   settingsPart,
   pairingPromptPart,

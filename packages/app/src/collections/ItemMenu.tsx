@@ -1,5 +1,5 @@
-// The context menu on a card (right-click, Shift+F10 or the menu key). It acts on the grid's
-// selection, so it goes through the shell's actions.
+// The context menu on a card (cardMenu.ts says where it opens). It acts on the grid's selection, so
+// it goes through the shell's actions.
 import type { Collection, CollectionID, Item, ItemID } from "@squurl/api/types";
 import {
   Icon,
@@ -12,21 +12,14 @@ import {
   MenuSubmenu,
 } from "@squurl/ui";
 import { Check } from "lucide-react";
-import {
-  Fragment,
-  type ReactElement,
-  type RefObject,
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+import { Fragment, type ReactElement, useEffect, useEffectEvent, useRef, useState } from "react";
 import { type AddToBoardChoices, AddToBoardRows } from "../boards/AddToBoard.tsx";
-import type { GridHandle } from "../grid/index.ts";
 import { foundOnPage, linkAddress, openAddress } from "../shell/address.ts";
 import { copyText } from "../shell/clipboard.ts";
 import { plural } from "../shell/messages.ts";
-import { hasFile, menuRows, type RowId } from "./itemMenuRows.ts";
+import type { CardMenu, Grid } from "./cardMenu.ts";
+import { hasFile } from "./hasFile.ts";
+import { menuRows, type RowId } from "./itemMenuRows.ts";
 import { displayName } from "./names.ts";
 
 /** What the menu and a drop ask the shell to do with the selection. */
@@ -42,22 +35,6 @@ export type ItemAction =
   | { kind: "unhide" }
   | { kind: "removePicture" }
   | { kind: "trash" };
-
-type Grid = RefObject<GridHandle<ItemID, Item> | null>;
-
-const CARD = ".sq-shell-grid [role='option'][data-idx]";
-
-/**
- * Makes sure the card the menu opens on is in the selection (it alone, if it was not), and
- * returns that card's item.
- */
-function selectFor(grid: Grid, card: HTMLElement): Item | undefined {
-  const ctl = grid.current?.controller;
-  const idx = Number(card.dataset.idx);
-  if (!ctl || !(idx >= 0) || idx >= ctl.rows.count) return undefined;
-  if (!ctl.selection.has(ctl.rows.idAt(idx))) ctl.click(idx, { toggle: false, shift: false });
-  return ctl.record(idx);
-}
 
 /** What the menu's rows do that is not a collection action; the Shell gives them. */
 export interface ItemMenuActions {
@@ -86,6 +63,7 @@ export interface ItemMenuActions {
 
 export interface ItemMenuProps {
   grid: Grid;
+  menu: CardMenu;
   collections: readonly Collection[];
   /** The collection the grid is showing, if it is showing one. */
   inCollection: Collection | null;
@@ -139,73 +117,50 @@ function rowPoint(): { x: number; y: number } {
 }
 
 export function ItemMenu(p: ItemMenuProps): ReactElement {
-  const [anchor, setAnchor] = useState<Element | { getBoundingClientRect(): DOMRect } | null>(null);
   // The item the menu opened on: a link or post among one selected item gets the link's actions.
-  const [target, setTarget] = useState<Item | undefined>(undefined);
+  const { anchor, item: target, opening, close } = p.menu;
   const [counts, setCounts] = useState<Counts | null>(null);
   const [appName, setAppName] = useState<string | null>(null);
   // A row that moves focus elsewhere (Open, Rename…) keeps the menu from giving it to the grid.
   const keepFocus = useRef(false);
-  // Each opening's number: an answer for an earlier opening does not reach this one's rows.
-  const openings = useRef(0);
   const { grid, actions } = p;
 
   // Each opening reads what the rows need: the selection's records, the default app's name.
-  const opened = useCallback(
-    (item: Item | undefined) => {
-      const opening = ++openings.current;
-      const current = () => opening === openings.current;
-      setTarget(item);
-      setCounts(null);
-      const mime = item?.mime;
-      setAppName(mime ? (appNames.get(mime) ?? null) : null);
-      if (!actions) return;
-      const ids = actions.selectedIds();
-      if (ids.length > 1) {
-        void actions.records(ids).then((records) => {
-          if (current()) setCounts(countsOf(records, ids, actions.isMissing));
-        });
-      } else if (item && hasFile(item) && actions.defaultApp && actions.openFile) {
-        const key = item.mime ?? "";
-        if (mime && appNames.has(mime)) return;
-        void actions
-          .defaultApp(item.id)
-          .then((name) => {
-            if (key) appNames.set(key, name);
-            if (current()) setAppName(name);
-          })
-          .catch(() => {});
-      }
-    },
-    [actions],
-  );
-
+  const [rowsOf, setRowsOf] = useState(0);
+  if (rowsOf !== opening) {
+    setRowsOf(opening);
+    setCounts(null);
+    setAppName((target?.mime && appNames.get(target.mime)) || null);
+  }
+  const read = useEffectEvent((current: () => boolean) => {
+    if (!actions) return;
+    const ids = actions.selectedIds();
+    const mime = target?.mime;
+    if (ids.length > 1) {
+      void actions.records(ids).then((records) => {
+        if (current()) setCounts(countsOf(records, ids, actions.isMissing));
+      });
+    } else if (target && hasFile(target) && actions.defaultApp && actions.openFile) {
+      if (mime && appNames.has(mime)) return;
+      void actions
+        .defaultApp(target.id)
+        .then((name) => {
+          if (mime) appNames.set(mime, name);
+          if (current()) setAppName(name);
+        })
+        .catch(() => {});
+    }
+  });
   useEffect(() => {
-    const onContext = (e: MouseEvent) => {
-      const card = (e.target as HTMLElement | null)?.closest?.<HTMLElement>(CARD);
-      if (!card) return;
-      e.preventDefault();
-      opened(selectFor(grid, card));
-      const { clientX: x, clientY: y } = e;
-      setAnchor({ getBoundingClientRect: () => new DOMRect(x, y, 0, 0) });
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (!(e.key === "ContextMenu" || (e.shiftKey && e.key === "F10"))) return;
-      const card = (e.target as HTMLElement | null)?.closest?.<HTMLElement>(CARD);
-      if (!card) return;
-      e.preventDefault();
-      opened(selectFor(grid, card));
-      setAnchor(card);
-    };
-    document.addEventListener("contextmenu", onContext);
-    document.addEventListener("keydown", onKey);
+    if (opening === 0) return;
+    // An answer for an earlier opening does not reach this one's rows.
+    let current = true;
+    read(() => current);
     return () => {
-      document.removeEventListener("contextmenu", onContext);
-      document.removeEventListener("keydown", onKey);
+      current = false;
     };
-  }, [grid, opened]);
+  }, [opening]);
 
-  const close = useCallback(() => setAnchor(null), []);
   const act = (a: ItemAction) => {
     close();
     p.onAction(a);
