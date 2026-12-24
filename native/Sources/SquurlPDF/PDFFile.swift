@@ -16,6 +16,9 @@ final class PDFFile {
     /// Opened when it is first needed: the count and the sizes come without PDFKit, which takes as
     /// long to load as all else a small PDF needs.
     private lazy var document = PDFDocument(data: bytes)
+    /// The one words are read from, and how many pages of it were.
+    private var reading: (document: PDFDocument, pages: Int)?
+    private static let pagesOfOne = 5
 
     init(_ bytes: Data) { self.bytes = bytes }
 
@@ -95,19 +98,19 @@ final class PDFFile {
 
     /// The words the pages themselves hold, one entry for each page. PDFKit keeps all it has read of
     /// a page for as long as its document is open, 20 MB and more of a dense one, so the document is
-    /// opened anew every few pages: a book of such pages is not to end at the memory limit.
+    /// opened anew every few pages, also when they are asked for one by one: a book of such pages is
+    /// not to end at the memory limit.
     private func words(_ pages: ClosedRange<Int>) -> Data? {
         var all = Data()
-        for first in stride(from: pages.lowerBound, through: pages.upperBound, by: 5) {
+        for number in pages {
             let isRead = autoreleasepool {
-                guard let document = PDFDocument(data: bytes), !document.isLocked else {
-                    return false
+                if reading.map({ $0.pages >= Self.pagesOfOne }) ?? true {
+                    reading = nil
+                    reading = PDFDocument(data: bytes).map { ($0, 0) }
                 }
-                for number in first...min(first + 4, pages.upperBound) {
-                    autoreleasepool {
-                        all += PageWords.cleaned(document.page(at: number - 1)?.string ?? "").bytes
-                    }
-                }
+                guard let document = reading?.document, !document.isLocked else { return false }
+                all += PageWords.cleaned(document.page(at: number - 1)?.string ?? "").bytes
+                reading?.pages += 1
                 return true
             }
             guard isRead else { return nil }

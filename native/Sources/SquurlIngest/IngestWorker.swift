@@ -172,12 +172,14 @@ public actor IngestWorker {
     }
 
     /// What was given up on for good, tried once more in each run when the person opens the PDF:
-    /// whether it is one at all, its first picture, or its words. Another version of Squurl or macOS
+    /// whether it is one at all, its first picture, or the words of its pages or of one of them. Another version of Squurl or macOS
     /// may do better, and nobody else can take such a verdict back.
     public func readPDFOnceMore(_ id: ItemID, _ known: PDFPages) async throws {
         let unread = known.state == .unreadable
         let failed = try await store.ingestTarget(id)?.state == .failed
-        guard known.mayOpen, unread || failed || known.gaveUpOnWords,
+        guard known.mayOpen, !triedAgain.contains(id) else { return }
+        let passedOver = try await !store.unreadPages(id).isEmpty && known.textDone
+        guard unread || failed || known.gaveUpOnWords || passedOver,
             triedAgain.insert(id).inserted
         else { return }
         if unread || failed { return try await readPDF(id) }

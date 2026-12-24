@@ -146,7 +146,7 @@ final class PDFChild: Sendable {
     }
 
     /// How long it has had a processor to itself, all its threads together.
-    private var processorTime: Duration {
+    var processorTime: Duration {
         var usage = rusage_info_v2()
         let got = withUnsafeMutablePointer(to: &usage) {
             $0.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) {
