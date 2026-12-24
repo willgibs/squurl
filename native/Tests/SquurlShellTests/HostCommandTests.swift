@@ -124,26 +124,43 @@ func json(_ object: [String: Any]) -> String {
     }
 }
 
+/// A text given to a test. The log names a long one by how it begins and its length: at a line of
+/// 100,000 characters GitHub's log leaves out the rest of the run.
+private struct GivenText: ExpressibleByStringLiteral, CustomTestStringConvertible, Sendable {
+    let text: String
+    init(_ text: String) { self.text = text }
+    init(stringLiteral text: String) { self.text = text }
+    var testDescription: String {
+        text.count > 100
+            ? "\(String(text.prefix(20)).debugDescription)… (\(text.count) characters)"
+            : text.debugDescription
+    }
+}
+
 @MainActor @Suite struct CopyTextTests {
-    @Test(arguments: [
-        "a", "https://example.com/a", "line one\nline two", "tab\there", "zero\u{200B}width",
-        "right\u{202E}left", "emoji 👩\u{200D}👩\u{200D}👧", "\u{0}\u{7}\u{1B}[31m",
-        String(repeating: "x", count: 5_000),
-        String(repeating: "x", count: HostInput.maxText),
-        String(repeating: "é", count: HostInput.maxText),
-    ])
-    func copiesPlainTextAsGiven(_ text: String) throws {
+    @Test(
+        arguments: [
+            "a", "https://example.com/a", "line one\nline two", "tab\there", "zero\u{200B}width",
+            "right\u{202E}left", "emoji 👩\u{200D}👩\u{200D}👧", "\u{0}\u{7}\u{1B}[31m",
+            GivenText(String(repeating: "x", count: 5_000)),
+            GivenText(String(repeating: "x", count: HostInput.maxText)),
+            GivenText(String(repeating: "é", count: HostInput.maxText)),
+        ] as [GivenText])
+    fileprivate func copiesPlainTextAsGiven(_ given: GivenText) throws {
+        let text = given.text
         let (native, effects) = hostCommands()
         _ = try native.copyText(json(["text": text]))
         #expect(effects.copied == [text])
     }
 
-    @Test(arguments: [
-        "", String(repeating: "x", count: HostInput.maxText + 1),
-        // Counted in UTF-16 units, as the page counts: 50,001 two-unit characters is too long.
-        String(repeating: "😀", count: HostInput.maxText / 2 + 1),
-    ])
-    func refusesEmptyOrTooLong(_ text: String) {
+    @Test(
+        arguments: [
+            "", GivenText(String(repeating: "x", count: HostInput.maxText + 1)),
+            // Counted in UTF-16 units, as the page counts: 50,001 two-unit characters is too long.
+            GivenText(String(repeating: "😀", count: HostInput.maxText / 2 + 1)),
+        ] as [GivenText])
+    fileprivate func refusesEmptyOrTooLong(_ given: GivenText) {
+        let text = given.text
         let (native, effects) = hostCommands()
         #expect(throws: BridgeError.self) { try native.copyText(json(["text": text])) }
         #expect(effects.copied.isEmpty)
@@ -417,15 +434,17 @@ func json(_ object: [String: Any]) -> String {
         #expect(AppAppearance.system.appearance == nil)
     }
 
-    @Test(arguments: [
-        #"{"appearance":""}"#, #"{"appearance":"Dark"}"#, #"{"appearance":1}"#,
-        #"{"appearance":"sepia"}"#, #"{"appearance":null}"#, "{}", "[]", "not json",
-        #"{"appearance":"dark "}"#, #"{"appearance":{}}"#, #"{"appearance":[]}"#,
-        #"{"appearance":"dark\u0000"}"#, #"{"appearance":"\u202edark"}"#,
-        #"{"appearance":"dark\n"}"#,
-        #"{"appearance":""# + String(repeating: "d", count: 100_000) + #""}"#,
-    ])
-    func refusesAnyOtherAndChangesNothing(_ payload: String) async throws {
+    @Test(
+        arguments: [
+            #"{"appearance":""}"#, #"{"appearance":"Dark"}"#, #"{"appearance":1}"#,
+            #"{"appearance":"sepia"}"#, #"{"appearance":null}"#, "{}", "[]", "not json",
+            #"{"appearance":"dark "}"#, #"{"appearance":{}}"#, #"{"appearance":[]}"#,
+            #"{"appearance":"dark\u0000"}"#, #"{"appearance":"\u202edark"}"#,
+            #"{"appearance":"dark\n"}"#,
+            GivenText(#"{"appearance":""# + String(repeating: "d", count: 100_000) + #""}"#),
+        ] as [GivenText])
+    fileprivate func refusesAnyOtherAndChangesNothing(_ given: GivenText) async throws {
+        let payload = given.text
         let (native, bridge, chosen) = commands()
         defer { withExtendedLifetime(native) {} }
         let reply = await bridge.handle(body(payload))
