@@ -1,7 +1,8 @@
 // How the checks of scripts/checks.ts run on GitHub's Macs (.github/workflows/checks.yml), and how a
 // run is read back. Both halves are here because they agree on names: a job is named after the
 // checks it holds ("ui-snap + site-test") and runs each in a step named
-// `just <check>`.
+// `just <check>`. A check too long for one machine is held in parts, each its recipe with a word more
+// ("ui-test webkit"), and is read back as one: only all of its parts together are a pass.
 //
 //   <checks, one per line> | node scripts/checks-github.ts jobs
 //     the jobs as JSON, for the workflow's matrix
@@ -16,20 +17,30 @@ import { CHECKS, type Check } from "./checks.ts";
  * where few and long is better than many and short: each job has to win a machine (at most five at
  * once, and at times none for a quarter of an hour) and spends its first minutes setting up.
  */
-const MACHINES: readonly (readonly Check[])[] = [
+const MACHINES: readonly (readonly Held[])[] = [
   ["swift"],
   ["smoke"],
-  ["ui-test"],
+  ["ui-test webkit"],
+  ["ui-test chromium"],
   ["ui-snap", "site-test", "extension-real", "test-scripts"],
 ];
 
+/** A whole check, or one part of it. */
+type Held = Check | `${Check} ${string}`;
+
+export const checkOf = (held: string): string => held.split(" ")[0] ?? "";
+/** The parts a check is run in; none for one that is run whole. */
+const partsOf = (check: Check): Held[] =>
+  MACHINES.flat().filter((held) => held !== check && checkOf(held) === check);
+
 export interface MatrixJob {
   name: string;
-  checks: Check[];
+  /** What each step runs: `just <this>`. */
+  checks: Held[];
 }
 
 export function jobsFor(needed: readonly string[]): MatrixJob[] {
-  return MACHINES.map((held) => held.filter((c) => needed.includes(c)))
+  return MACHINES.map((held) => held.filter((h) => needed.includes(checkOf(h))))
     .filter((checks) => checks.length > 0)
     .map((checks) => ({ name: checks.join(" + "), checks }));
 }
@@ -69,8 +80,8 @@ export interface Result {
   detail: string;
 }
 
-function stateIn(job: Job, check: Check): { state: State; detail: string } {
-  const step = job.steps.find((s) => s.name === `just ${check}`);
+function stateIn(job: Job, held: Held): { state: State; detail: string } {
+  const step = job.steps.find((s) => s.name === `just ${held}`);
   // The step's own answer, whatever became of the job around it.
   if (step?.conclusion === "success") return { state: "passed", detail: "" };
   if (step?.conclusion === "failure") return { state: "failed", detail: "" };
@@ -88,6 +99,26 @@ function stateIn(job: Job, check: Check): { state: State; detail: string } {
   };
 }
 
+/** What a run says of one thing its jobs may hold, and undefined when none was to hold it. */
+function said(
+  jobs: readonly Job[],
+  held: Held,
+): { state: State; why: string; url: string } | undefined {
+  const attempts = jobs
+    .filter((job) => job.name.split(" + ").includes(held))
+    .sort((a, b) => b.run_attempt - a.run_attempt);
+  const [newest] = attempts;
+  if (!newest) return undefined;
+  const job = attempts.find((it) => stateIn(it, held).state === "failed") ?? newest;
+  const { state, detail } = stateIn(job, held);
+  const again =
+    job === newest ? "" : `on attempt ${job.run_attempt}, which a later one does not undo`;
+  return { state, why: detail || again, url: job.html_url };
+}
+
+/** Of parts that differ, the first of these is the check's: a pass is what is left when all passed. */
+const DECIDES: readonly State[] = ["failed", "running", "waiting", "not-run", "passed"];
+
 /**
  * What a run says of each check it was asked for. A failure stands even when the job was started
  * again and then passed: the files are the same, so the second answer only says the test is
@@ -95,17 +126,22 @@ function stateIn(job: Job, check: Check): { state: State; detail: string } {
  */
 export function results(jobs: readonly Job[]): Result[] {
   return CHECKS.flatMap((check) => {
-    const attempts = jobs
-      .filter((job) => job.name.split(" + ").includes(check))
-      .sort((a, b) => b.run_attempt - a.run_attempt);
-    const [newest] = attempts;
-    if (!newest) return [];
-    const failed = attempts.find((job) => stateIn(job, check).state === "failed");
-    const job = failed ?? newest;
-    const { state, detail } = stateIn(job, check);
-    const again =
-      job === newest ? "" : `on attempt ${job.run_attempt}, which a later one does not undo`;
-    return [{ check, state, detail: [detail || again, job.html_url].filter(Boolean).join(": ") }];
+    const whole = said(jobs, check);
+    if (whole) {
+      const { state, why, url } = whole;
+      return [{ check, state, detail: [why, url].filter(Boolean).join(": ") }];
+    }
+    const parts = partsOf(check).map((part) => ({ part, it: said(jobs, part) }));
+    if (!parts.some(({ it }) => it)) return [];
+    const each = parts.map(({ part, it }) => ({
+      state: it?.state ?? ("not-run" as const),
+      detail: it
+        ? `${it.why ? `${it.why}, ` : ""}in ${part}: ${it.url}`
+        : `the run had no job for ${part}`,
+    }));
+    const state = DECIDES.find((s) => each.some((it) => it.state === s)) ?? "not-run";
+    const detail = each.filter((it) => it.state === state).map((it) => it.detail);
+    return [{ check, state, detail: detail.join("; ") }];
   });
 }
 

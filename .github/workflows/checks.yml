@@ -173,14 +173,26 @@ jobs:
         if: ${{ !cancelled() && steps.ready.outcome == 'success' && contains(matrix.job.checks, 'smoke') }}
         timeout-minutes: 25
         run: .github/watch.sh just smoke
-      - name: just ui-test
-        if: ${{ !cancelled() && steps.ready.outcome == 'success' && contains(matrix.job.checks, 'ui-test') }}
+      # WORKBENCH_MINUTES ends the tests themselves first: they still say what failed and what never ran,
+      # which a step that is cut off does not.
+      - name: just ui-test webkit
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' && contains(matrix.job.checks, 'ui-test webkit') }}
         timeout-minutes: 50
-        run: just ui-test
+        run: just ui-test webkit
+        env:
+          WORKBENCH_MINUTES: 45
+      - name: just ui-test chromium
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' && contains(matrix.job.checks, 'ui-test chromium') }}
+        timeout-minutes: 50
+        run: just ui-test chromium
+        env:
+          WORKBENCH_MINUTES: 45
       - name: just ui-snap
         if: ${{ !cancelled() && steps.ready.outcome == 'success' && contains(matrix.job.checks, 'ui-snap') }}
         timeout-minutes: 40
         run: just ui-snap
+        env:
+          WORKBENCH_MINUTES: 35
       - name: just site-test
         if: ${{ !cancelled() && steps.ready.outcome == 'success' && contains(matrix.job.checks, 'site-test') }}
         timeout-minutes: 15
@@ -200,8 +212,9 @@ jobs:
           path: native/.build
           key: ${{ steps.cache.outputs.for }}-${{ steps.cache.outputs.day }}
 
+      # Also when the job itself ran out of time, which counts as cancelled.
       - uses: actions/upload-artifact@v4
-        if: failure()
+        if: failure() || cancelled()
         with:
           name: failed pictures and traces (${{ strategy.job-index }})
           path: |

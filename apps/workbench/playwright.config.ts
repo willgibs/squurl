@@ -35,7 +35,10 @@ export default defineConfig({
   // GitHub's Macs have three cores, and one page with its browser keeps more than one of them busy:
   // three at a time doubled every test's own time, and tests with real deadlines missed them.
   ...(process.env.CI ? { workers: 2 } : {}),
-  reporter: [["list"]],
+  // A run with a limit ends itself, and says what failed and how many never ran; one that is stopped
+  // from outside says neither. So each failure is told at once as well.
+  globalTimeout: Number(process.env.WORKBENCH_MINUTES ?? 0) * 60_000,
+  reporter: [["list", { printFailuresInline: true }]],
   expect: {
     toHaveScreenshot: SCREENSHOT,
   },
