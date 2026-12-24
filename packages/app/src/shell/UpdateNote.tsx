@@ -1,7 +1,6 @@
 import { Button } from "@squurl/ui";
 import { type ReactElement, useId } from "react";
 import type { UpdateNoteView } from "./updates.ts";
-import { useFootFocus } from "./useFootFocus.ts";
 
 /**
  * The note at the foot of the rail when an update is ready, or could not be installed (round 18,
@@ -11,17 +10,10 @@ import { useFootFocus } from "./useFootFocus.ts";
  */
 export function UpdateNote({ note }: { note: UpdateNoteView }): ReactElement {
   const id = useId();
-  const { card, focused } = useFootFocus();
   const button = (label: string, press: () => void) => (
     <Button
       size="sm"
       aria-describedby={`${id}-title ${id}-text`}
-      onFocus={() => {
-        focused.current = true;
-      }}
-      onBlur={(e) => {
-        if (e.relatedTarget) focused.current = false;
-      }}
       onClick={(e) => {
         // A double click acts once: its second click is not another.
         if (e.detail <= 1) press();
@@ -35,7 +27,7 @@ export function UpdateNote({ note }: { note: UpdateNoteView }): ReactElement {
     </Button>
   );
   return (
-    <div ref={card} className="sq-shell-place sq-shell-update">
+    <div className="sq-shell-place sq-shell-update">
       <p id={`${id}-title`} className="sq-shell-place-title">
         {note.title}
       </p>

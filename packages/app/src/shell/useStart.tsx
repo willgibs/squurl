@@ -20,6 +20,7 @@ import {
 import { flushSync } from "react-dom";
 import type { GridHandle, Rect } from "../grid/index.ts";
 import type { HostServices, SampleSession } from "../host.ts";
+import { focusIsFree } from "./focus.ts";
 import { focusGridAfter } from "./gridFocus.ts";
 import { isStart, narrowed } from "./LibraryPage.tsx";
 import type { MediaOf } from "./media.ts";
@@ -250,9 +251,7 @@ export function useStart(o: {
   useLayoutEffect(() => {
     if (now !== "here" || !back) return;
     const frame = requestAnimationFrame(() => {
-      const a = document.activeElement;
-      if (!a || a === document.body || (whole && a.closest(LEAVING)))
-        layer.current?.focus({ preventScroll: true });
+      if (focusIsFree(whole ? LEAVING : undefined)) layer.current?.focus({ preventScroll: true });
     });
     return () => cancelAnimationFrame(frame);
   }, [now, back, whole]);

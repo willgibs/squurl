@@ -4,7 +4,8 @@
 - Base UI 1.9 modal focus guards hand focus on a frame late and the page behind is only `aria-hidden`: a modal popup takes `holdTabInside` (Dialog.tsx) as its ref.
 - Two Base UI roots are not one floating tree: a synthetic Escape reaches every root listening on the document, and `useDismiss` stops an Escape a later panel needed. Close popups through `actionsRef`.
 - A menu unmounted in the same render that closes it gives no focus back in WebKit: keep it mounted with `open={false}`. A dialog without a Base UI trigger names its opener in `finalFocus`.
-- A focused control that unmounts or becomes `disabled` drops focus to the body: use `aria-disabled` for a control waiting on the core, and send focus to `[data-sq-focus-home]`.
+- A focused control that unmounts, hides or becomes `disabled` drops focus to the body. In the app's window one rule catches it (`packages/app/src/shell/focusKept.ts`): two frames later the focus goes to the row beside it, the popover it was in, or what the keys act on. Name a place only where a better one exists, within those two frames. Use `aria-disabled` for a control waiting on the core. To ask whether nothing has the focus, use `focusIsFree`.
+- What the browsers say as the focused control goes: `focusout` in both for inert, hidden, `display: none`, `visibility` (also at the end of its transition) and disabled; for a control taken out of the page Chromium says it, WebKit nothing.
 - Setting `inert` on an ancestor of the focused element drops focus at once in Chromium, before layout effects.
 - A single-select ToggleGroup lets the pressed item unpress and never reports a value of "": guard it and use a sentinel.
 - `flushSync` from an effect is deferred; hand the choice to `queueMicrotask`.

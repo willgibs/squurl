@@ -69,11 +69,9 @@ export function useCollectionMarks(
     onUndone: (back: UndoTarget) => void;
     /** A refusal, said once. */
     notice: (text: string) => void;
-    /** The line goes with focus on its Undo: where focus goes instead. */
-    onFocusLeaving: () => void;
   },
 ): CollectionMarksView {
-  const { current, collections, announce, onUndone, notice, onFocusLeaving } = options;
+  const { current, collections, announce, onUndone, notice } = options;
   const [store, setStore] = useState<CollectionMarks | null>(null);
   useEffect(() => {
     if (!watch) return;
@@ -151,12 +149,11 @@ export function useCollectionMarks(
         const why = undoRefusal(refused) ?? cleanUntrustedText(message(refused), 200);
         notice(`Could not undo. ${why}`.trim());
       } else if (opened.current === at) {
-        if (document.activeElement?.closest(".sq-shell-view-line")) onFocusLeaving();
         at.shown = false;
         setTick((n) => n + 1);
       }
     });
-  }, [history, ids, onUndone, notice, onFocusLeaving]);
+  }, [history, ids, onUndone, notice]);
 
   const now = watch?.now() ?? Date.now();
   return {

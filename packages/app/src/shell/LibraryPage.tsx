@@ -176,8 +176,6 @@ export interface LibraryPageProps {
   /** Hands over what says the page a PDF was found by. */
   onFoundOn(foundOn: (id: ItemID) => number | undefined): void;
   onDragStart: DragOut["onStart"];
-  /** Moves the focus to the grid as what held it goes. */
-  focusGrid(): void;
   /** Sorts the Inbox, one save at a time. */
   onSort(): void;
   onRediscover(): void;
@@ -286,11 +284,7 @@ export function LibraryPage(p: LibraryPageProps): ReactElement {
               only={
                 agentLine.batch !== undefined && batchOf(search.chips) === agentLine.batch.batchId
               }
-              onShowOnly={(batch) => {
-                // The button goes with the chip: focus goes to the grid, as after Undo.
-                if (document.activeElement?.closest(".sq-shell-view-line")) p.focusGrid();
-                search.add(batch);
-              }}
+              onShowOnly={search.add}
             />
           ) : null}
         </CollectionHead>

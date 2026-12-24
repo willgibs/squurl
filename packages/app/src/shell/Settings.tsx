@@ -106,6 +106,8 @@ import type { Undoable } from "./useUndoLog.ts";
 
 export { StayingNote } from "./StayingNote.tsx";
 
+import { focusIsFree } from "./focus.ts";
+
 /** The Connect panel says a refused copy in its own line: no toast as well. */
 const copySayingItself = (text: string) => copyToClipboard(text, { saysItself: true });
 
@@ -275,8 +277,6 @@ export interface SettingsProps {
    * the page lists what clients.list says and "Review Request" does nothing.
    */
   pairing?: PairingStore | null;
-  /** Closing could not give the focus back to what had it (it is gone): it goes here. */
-  onFocusLost?: () => void;
   /** Open from the start (stories and tests). */
   initialOpen?: boolean;
   /** Clock and time zone for "last used" (stories pin both). */
@@ -319,7 +319,6 @@ export function Settings({
   client,
   host,
   pairing = null,
-  onFocusLost,
   initialOpen = false,
   now,
   timeZone,
@@ -494,8 +493,7 @@ export function Settings({
   // focus to the page body. Bring it back to the heading, never to a control that grants access.
   useEffect(() => {
     if (!open) return;
-    const a = document.activeElement;
-    if ((a === null || a === document.body) && !modalOpen("consent")) heading.current?.focus();
+    if (focusIsFree() && !modalOpen("consent")) heading.current?.focus();
   });
 
   if (!mounted) return null;
@@ -671,16 +669,7 @@ export function Settings({
     <SettingsSurface
       open={open}
       onClose={hide}
-      onClosed={() => {
-        setMounted(false);
-        // What opened it has gone meanwhile (the start, as a first save came from the browser). The
-        // focus is let go only once the dialog is out of the page.
-        if (returnTo.current?.isConnected !== false) return;
-        requestAnimationFrame(() => {
-          const at = document.activeElement;
-          if (!at || at === document.body) onFocusLost?.();
-        });
-      }}
+      onClosed={() => setMounted(false)}
       initialFocus={heading}
       finalFocus={() => (returnTo.current?.isConnected ? returnTo.current : null)}
       settling={

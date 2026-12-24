@@ -37,6 +37,7 @@ import {
   useCallback,
   useEffect,
   useEffectEvent,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -71,8 +72,10 @@ import { useAppearance } from "./appearance.ts";
 import { useCollectionMarks } from "./CollectionMark.tsx";
 import { FocusInspector } from "./FocusInspector.tsx";
 import { firstScreen, useFirstFrame } from "./firstFrame.ts";
+import { focusIsFree } from "./focus.ts";
+import type { FocusKeeper } from "./focusKept.ts";
 import { focusGridAfter } from "./gridFocus.ts";
-import { useLibrary } from "./hooks.ts";
+import { useEvent, useLibrary } from "./hooks.ts";
 import { pictureRoom } from "./inspectorPlace.ts";
 import { isTextField } from "./keys.ts";
 import { LibraryPage, narrowed, useColumns } from "./LibraryPage.tsx";
@@ -433,6 +436,26 @@ export function Shell({
     [boardList.items, boardDrawing, boardRecords],
   );
   const boardView = useRef<BoardView | null>(null);
+  // The focus is never lost (focusKept.ts). Where it goes when what had it has left, and nothing
+  // stands beside it: to what the keys act on, from the front to the back, else to the page.
+  const focusHome = useEvent(() => {
+    if (at.board) boardView.current?.root.focus({ preventScroll: true });
+    else if (stage.shown()) stage.morph.current?.focus();
+    else if (mode === "library" && rows.status.total > 0 && !start.showing)
+      grid.current?.focus(true);
+    // Cards, an error or nothing: it is asked again once one of them is there.
+    else if (mode !== "library" || rows.status.state !== "loading") return area.current;
+    return null;
+  });
+  const keepFocus = usePart(smallPart, partsHere)?.keepFocus;
+  const keeper = useRef<FocusKeeper | null>(null);
+  useEffect(() => {
+    const kept = keepFocus?.(focusHome) ?? null;
+    keeper.current = kept;
+    return () => kept?.stop();
+  }, [keepFocus, focusHome]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs as the page changes.
+  useEffect(() => keeper.current?.turned(), [mode]);
   const tidyBoard = useRef<(() => void) | null>(null);
   const [lookedAt, setLookedAt] = usePreference(PREFERENCES.boardsLookedAt);
   const [boardOrder, setBoardOrder] = usePreference(PREFERENCES.boardOrder);
@@ -619,7 +642,6 @@ export function Shell({
     area,
     onBrowser: () => openSettings("browser"),
     onFolder: () => openSettings("capture"),
-    onClosed: () => focusGridAfter(grid),
   });
   const reveal = useReveal({ view: at, grid, samples, open: showSave });
   const { openSave, onLoaded, showOwn: showOwnNow } = reveal;
@@ -715,13 +737,12 @@ export function Shell({
     go({ view: "all", search: NO_SEARCH });
   });
   useEffect(() => onSwap(() => startAgain()), [onSwap]);
-  // A control that went with the swap (the start's Try, the palette's grid) leaves the focus in
-  // the window: on the new grid, unless the rail's foot already took it.
-  useEffect(() => {
+  // The samples opened or left with nothing in the focus (by the pointer, from the palette): the new
+  // grid takes it, and so it does from a control that went with the swap (Try, Leave).
+  useLayoutEffect(() => {
     if (generation === 0) return;
     const frame = requestAnimationFrame(() => {
-      const a = document.activeElement;
-      if (!a || a === document.body) focusGrid();
+      if (focusIsFree()) focusGrid();
     });
     return () => cancelAnimationFrame(frame);
   }, [generation, focusGrid]);
@@ -743,14 +764,12 @@ export function Shell({
     onUndone: record,
     notice,
   });
-  const focusGridAsItGoes = useCallback(() => focusGridAfter(grid), []);
   const changed = useCollectionMarks(real, agents.watch, {
     current: mode === "library" ? openId : null,
     collections,
     announce,
     onUndone: record,
     notice,
-    onFocusLeaving: focusGridAsItGoes,
   });
   const settingsChanged = useCallback<NonNullable<SettingsProps["onChanged"]>>(
     (undoable, said) => {
@@ -1113,7 +1132,6 @@ export function Shell({
         onLoaded={onGridLoaded}
         onOpen={open}
         onDragStart={dragOut.onStart}
-        focusGrid={focusGridAsItGoes}
         onSort={sort.open}
         onRediscover={openRediscover}
       />
@@ -1446,7 +1464,6 @@ export function Shell({
           host={settings.host}
           pairing={pairing}
           onChanged={settingsChanged}
-          onFocusLost={focusGrid}
           library={samples.session ? null : store}
           itemCount={realCounts ? realCounts.itemCount : (snap?.info?.itemCount ?? null)}
           inboxCount={realCounts ? realCounts.inboxCount : (snap?.inboxCount ?? null)}

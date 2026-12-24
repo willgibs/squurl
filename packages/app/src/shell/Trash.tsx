@@ -3,7 +3,7 @@
 // pressed: a double click or a held Return acts once.
 
 import type { ItemID } from "@squurl/api/types";
-import { Button, Dialog, DialogClose, DialogContent } from "@squurl/ui";
+import { Button, Dialog, DialogClose, DialogContent, swallowHeldReturn } from "@squurl/ui";
 import { type ReactElement, useEffect, useRef } from "react";
 import { onlyFirstReturn } from "./keys.ts";
 import {
@@ -17,25 +17,6 @@ import {
 export type TrashAsk =
   | { kind: "delete"; ids: readonly ItemID[]; title?: string }
   | { kind: "empty"; count: number; boards: number };
-
-/**
- * Once the action has gone, a Return still held repeats into whatever takes focus next (a card
- * would open): those repeats are dropped until the key comes up.
- */
-function dropHeldReturn(): void {
-  const drop = (e: globalThis.KeyboardEvent) => {
-    if (e.key !== "Enter" || !e.repeat) return;
-    e.preventDefault();
-    e.stopImmediatePropagation();
-  };
-  const up = (e: globalThis.KeyboardEvent) => {
-    if (e.key !== "Enter") return;
-    window.removeEventListener("keydown", drop, true);
-    window.removeEventListener("keyup", up, true);
-  };
-  window.addEventListener("keydown", drop, true);
-  window.addEventListener("keyup", up, true);
-}
 
 export interface TrashQuestionProps {
   /** The open question; null when none is open. */
@@ -102,7 +83,7 @@ export function TrashQuestion({
               variant="ink"
               onKeyDown={(e) => {
                 onlyFirstReturn(e);
-                if (e.key === "Enter" && !e.repeat) dropHeldReturn();
+                if (e.key === "Enter" && !e.repeat) swallowHeldReturn();
               }}
               onClick={confirm}
             >

@@ -14,6 +14,7 @@ import {
 } from "react";
 import { CollectionPicture } from "../collections/CollectionPicture.tsx";
 import { displayName, fullName, typedName } from "../collections/names.ts";
+import { focusIsFree } from "../shell/focus.ts";
 import { marked, type PickOption, usePickList } from "../shell/PickList.tsx";
 import { PickListBox } from "../shell/PickListBox.tsx";
 import { railOrder } from "../shell/Rail.tsx";
@@ -313,8 +314,7 @@ function useFieldFocus(field: { current: HTMLInputElement | null }): void {
   useEffect(
     () => () => {
       requestAnimationFrame(() => {
-        const a = document.activeElement;
-        if (a && a !== document.body) return;
+        if (!focusIsFree()) return;
         document.querySelector<HTMLElement>(".sq-morph[data-open]")?.focus({ preventScroll: true });
       });
     },

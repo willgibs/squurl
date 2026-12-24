@@ -550,12 +550,14 @@ export class GridController<Id, R> {
 
   /**
    * Gives the grid the focus: its Tab stop, or the first card to come while its page is still on
-   * its way. An empty grid takes it itself.
+   * its way. An empty grid takes it itself. With `inSight` nothing scrolls: a card that is out of
+   * view leaves it to the first one that is not.
    */
-  focus(): void {
-    const stop = this.tabStop();
+  focus(inSight = false): void {
+    const away = inSight && this.focusIdx >= 0 && !this.seen(this.focusIdx);
+    const stop = away ? this.firstOnScreen() : this.tabStop();
     if (stop >= 0) {
-      this.setFocus(stop, { scroll: true, domFocus: true });
+      this.setFocus(stop, { scroll: !inSight, domFocus: true });
       return;
     }
     this.firstTakesFocus = this.loading || !this.source;

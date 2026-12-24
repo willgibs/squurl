@@ -42,6 +42,7 @@ import {
   PdfPanel,
 } from "./FocusPage.tsx";
 import { FocusPlayer, type PlayerHandle } from "./FocusPlayer.tsx";
+import { focusIsFree } from "./focus.ts";
 import type { FocusPage } from "./focusPage.ts";
 import { glideFrom, type Places, placesOn } from "./glide.ts";
 import { BESIDE_FROM } from "./inspectorPlace.ts";
@@ -760,8 +761,7 @@ export function FocusStage(props: FocusStageProps): ReactElement {
     const was = lastFocus.current;
     if (!was || was.isConnected) return;
     lastFocus.current = null;
-    const a = document.activeElement;
-    if (a && a !== document.body) return;
+    if (!focusIsFree()) return;
     const side = was.dataset.side;
     const to = side
       ? controls.current?.querySelectorAll<HTMLElement>(".sq-focus-counter button")[

@@ -23,6 +23,7 @@ import {
 } from "react";
 import { fullName } from "../collections/names.ts";
 import type { BoardPictureOut, HostServices } from "../host.ts";
+import { focusIsFree } from "../shell/focus.ts";
 import { BOARD_THINGS_MOST } from "../shell/messages.ts";
 import type { BoardIntake } from "../shell/useIntake.tsx";
 import type { Toast } from "../shell/useUndoLog.ts";
@@ -295,9 +296,7 @@ export function BoardPage(p: BoardPageProps): ReactElement {
     if (!wasCovered.current || !view) return;
     wasCovered.current = false;
     const frame = requestAnimationFrame(() => {
-      const a = document.activeElement;
-      if (!a || a === document.body || a.closest(".sq-morph"))
-        view.root.focus({ preventScroll: true });
+      if (focusIsFree(".sq-morph")) view.root.focus({ preventScroll: true });
     });
     return () => cancelAnimationFrame(frame);
   }, [covered, view]);

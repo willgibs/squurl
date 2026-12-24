@@ -41,6 +41,12 @@ export function modalOpen(
   return upAt(level, root).length > 0;
 }
 
+/** The modal surface that is up, the one in front where there are several. */
+export function topModal(): HTMLElement | null {
+  const up = upAt("surface", document).at(-1);
+  return up instanceof HTMLElement ? up : null;
+}
+
 /**
  * The modal elements at `level` that are up: not inside anything inert or hidden. The palette
  * stays mounted while closed, inert, so being in the page is not being open.

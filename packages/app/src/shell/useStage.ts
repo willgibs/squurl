@@ -10,6 +10,7 @@ import { type FocusMorphHandle, type GridHandle, neighbor } from "../grid/index.
 import type { MorphHost } from "../grid/morph.ts";
 import { isSvg, isUndrawn } from "./details.ts";
 import type { FocusStageHandle } from "./FocusStage.tsx";
+import { focusIsFree } from "./focus.ts";
 import { pageOf } from "./focusPage.ts";
 import { itemLabel } from "./labels.ts";
 import type { MediaOf } from "./media.ts";
@@ -268,8 +269,7 @@ export function useStage(o: {
   );
   const close = useCallback(() => {
     waiting.current = null;
-    const a = document.activeElement;
-    giveBack.current = !a || a === document.body || !!a.closest(".sq-morph");
+    giveBack.current = focusIsFree(".sq-morph");
     morph.current?.close();
     const open = showing.current !== null;
     showing.current = null;
