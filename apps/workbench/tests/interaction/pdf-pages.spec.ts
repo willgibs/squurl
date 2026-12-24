@@ -470,13 +470,36 @@ test("a page that does not draw says so, and the others are read", async ({ page
   await expect(shown(page)).toHaveAccessibleName(
     "Page 2 of 4, Torn pamphlet. This page cannot be shown here",
   );
-  // Looked at closely it says the same, and the pages after it come.
+  // Looked at closely it says the same at once, and the pages after it come.
   await page.keyboard.press("Meta+=");
   await expect(failed).toBeAttached();
   await page.keyboard.press("Meta+0");
   await page.keyboard.press("ArrowDown");
   await atRest(page, 3, 4);
   await expect(failed).toHaveCount(0);
+});
+
+test("a page that is late is asked for again, and nothing is said of it", async ({ page }) => {
+  let asked = 0;
+  await page.route("**/torn/2.svg", async (route) => {
+    asked += 1;
+    if (asked < 3) return route.fulfill({ status: 503, body: "" });
+    await route.fulfill({
+      contentType: "image/svg+xml",
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="612" height="792"/>',
+    });
+  });
+  const said: number[] = [];
+  await read(page, "Torn pamphlet");
+  await page.keyboard.press("ArrowDown");
+  await expect(sign(page)).toHaveText("Page 2 of 4");
+  await expect(async () => {
+    said.push(await shown(page).locator(".sq-pdf-failed").count());
+    await expect(shown(page).locator("div:first-of-type > img")).toBeAttached({ timeout: 1 });
+  }).toPass({ intervals: [50] });
+  expect(asked).toBe(3);
+  expect(Math.max(...said)).toBe(0);
+  await expect(shown(page).locator(".sq-pdf-failed")).toHaveCount(0);
 });
 
 test("zoomed in, the page gone to is as large", async ({ page }) => {

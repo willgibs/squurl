@@ -34,7 +34,7 @@ interface Pdf {
   uncounted?: boolean;
   /** Damaged, or set aside after a crash. */
   broken?: boolean;
-  /** Pages that do not draw. */
+  /** Pages that do not draw: nothing is at their address, unless a test puts something there. */
   torn?: readonly number[];
   /** Just added: it has no picture and no pages until `__pdfArrive`. */
   arriving?: boolean;
@@ -117,7 +117,7 @@ function PdfStory({ items = 14, board = false }: Setup): ReactElement {
           "width" in ask ? `w${ask.width}` : `z${ask.scale}.${ask.x}.${ask.y}.${ask.w}.${ask.h}`;
         window.__pdfAsks ??= [];
         window.__pdfAsks.push(`${page} ${what}`);
-        return pdf.torn?.includes(page) ? "data:image/jpeg;base64," : draw(pdf, page, ask);
+        return pdf.torn?.includes(page) ? `/torn/${page}.svg` : draw(pdf, page, ask);
       },
       setMenuItems: (items) => {
         menu.items = items;
