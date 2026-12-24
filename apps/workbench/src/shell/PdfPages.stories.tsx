@@ -36,6 +36,8 @@ interface Pdf {
   broken?: boolean;
   /** Pages that do not draw: nothing is at their address, unless a test puts something there. */
   torn?: readonly number[];
+  /** Its card has no picture yet, though it has an address: nothing is there. */
+  bare?: boolean;
   /** Just added: it has no picture and no pages until `__pdfArrive`. */
   arriving?: boolean;
 }
@@ -59,6 +61,7 @@ const PDFS: Pdf[] = [
   { title: "Arriving zine", pages: many(6), arriving: true },
   { title: "Broken leaflet", pages: many(1), broken: true },
   { title: "Torn pamphlet", pages: many(4), torn: [2, 4] },
+  { title: "Bare pamphlet", pages: many(3), torn: [1], bare: true },
   { title: "Uncounted report", pages: many(1), uncounted: true },
 ];
 
@@ -106,6 +109,7 @@ function PdfStory({ items = 14, board = false }: Setup): ReactElement {
     const host: HostServices = {
       mediaUrl: (item) => {
         const pdf = pdfOf(item);
+        if (pdf?.bare) return "/bare/card.svg";
         return pdf && !pdf.locked && !(pdf.arriving && !item.pageCount)
           ? draw(pdf, 1, { width: 768 })
           : undefined;

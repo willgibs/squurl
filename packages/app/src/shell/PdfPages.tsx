@@ -552,9 +552,12 @@ function PdfPage(p: {
     for (const side of ["left", "top", "width", "height"] as const)
       img.style[side] = `${part[side]}%`;
   });
-  // The first page still has the card's picture when it does not draw, any other the one before.
+  // The first page still has the card's picture when it does not draw, any other the one before. A
+  // PDF that was just added has an address for its card's picture, and nothing there yet.
+  const [bare, setBare] = useState<string>();
+  const cover = p.cover === bare ? undefined : p.cover;
   const [failed, setFailed] = useState(false);
-  const empty = failed && !p.cover;
+  const empty = failed && !cover;
   useArrival(whole, src, (how) => {
     if (how !== "late") setFailed(how === "failed" && !whole.current?.firstChild);
     // One that is late counts as come: its neighbors are not to wait for it.
@@ -572,7 +575,16 @@ function PdfPage(p: {
         ? { role: "img", "aria-label": empty ? `${p.label}. ${NOT_SHOWN}` : p.label }
         : { "aria-hidden": true })}
     >
-      {p.cover ? <img className="sq-pdf-picture" src={p.cover} alt="" draggable={false} /> : null}
+      {cover ? (
+        <img
+          className="sq-pdf-picture"
+          src={cover}
+          alt=""
+          draggable={false}
+          // The web view would put its question mark there.
+          onError={() => setBare(cover)}
+        />
+      ) : null}
       <div ref={whole} />
       <div ref={close} />
       {empty ? <p className="sq-pdf-failed">{NOT_SHOWN}</p> : null}

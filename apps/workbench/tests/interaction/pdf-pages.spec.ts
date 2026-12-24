@@ -32,7 +32,7 @@ async function atRest(page: Page, n: number, of = 12) {
   await expect(sign(page)).toHaveText(`Page ${n} of ${of}`);
   await expect(shown(page)).toHaveAttribute("data-page", String(n));
   await expect.poll(async () => Math.round((await shown(page).boundingBox())?.y ?? 0)).toBe(64);
-  await expect(shown(page).locator("div:first-of-type > img")).toBeAttached();
+  await expect(shown(page).locator(":scope > div:first-of-type > img")).toBeAttached();
 }
 
 test("down goes deeper into a save, across goes to the next one", async ({ page }) => {
@@ -117,7 +117,7 @@ test("looked at closely, only the part on screen is asked for, once nothing move
         new KeyboardEvent("keydown", { key, metaKey: true, bubbles: true }),
       );
   });
-  const part = shown(page).locator("div:nth-of-type(2) > img");
+  const part = shown(page).locator(":scope > div:nth-of-type(2) > img");
   await expect(part).toBeAttached();
   const close = (await asks(page)).filter((a) => a.includes(" z"));
   expect(close.length).toBeLessThanOrEqual(2);
@@ -479,6 +479,22 @@ test("a page that does not draw says so, and the others are read", async ({ page
   await expect(failed).toHaveCount(0);
 });
 
+test("a card without its picture yet leaves nothing broken under the first page", async ({
+  page,
+}) => {
+  const cover = shown(page).locator(":scope > img");
+  await read(page, "Bare pamphlet");
+  await expect(sign(page)).toHaveText("Page 1 of 3");
+  await expect(cover).toHaveCount(0);
+  // Nor does it stand for a page that does not draw.
+  await expect(shown(page).locator(".sq-pdf-failed")).toHaveText("This page cannot be shown here");
+  await page.keyboard.press("ArrowDown");
+  await atRest(page, 2, 3);
+  // A card's picture that is there stays, and the page needs no words.
+  await read(page);
+  await expect(cover).toHaveCount(1);
+});
+
 test("a page that is late is asked for again, and nothing is said of it", async ({ page }) => {
   let asked = 0;
   await page.route("**/torn/2.svg", async (route) => {
@@ -495,7 +511,9 @@ test("a page that is late is asked for again, and nothing is said of it", async 
   await expect(sign(page)).toHaveText("Page 2 of 4");
   await expect(async () => {
     said.push(await shown(page).locator(".sq-pdf-failed").count());
-    await expect(shown(page).locator("div:first-of-type > img")).toBeAttached({ timeout: 1 });
+    await expect(shown(page).locator(":scope > div:first-of-type > img")).toBeAttached({
+      timeout: 1,
+    });
   }).toPass({ intervals: [50] });
   expect(asked).toBe(3);
   expect(Math.max(...said)).toBe(0);
