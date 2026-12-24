@@ -240,6 +240,37 @@ export function parseColor(text: string): RGB24 | null {
   return parseHex(text) ?? COLOR_WORDS.find(([w]) => w === word)?.[1] ?? null;
 }
 
+/** A color said in plain words, and the words that are left without it. */
+export interface SaidColor {
+  color: RGB24;
+  /** As it was said: "Teal", or six hex digits. */
+  name: string;
+  words: string;
+}
+
+/**
+ * The first color said among plain words ("green packaging", "#2f7d4f"): one of `COLOR_WORDS`, or
+ * six hex digits after "#", since without it "facade" would be one. Null when the conditions have a
+ * color already: a search has one. The window's search and the panel over other apps read words by
+ * this alone; what they do with it is theirs.
+ */
+export function saidColor(words: string, conditions: readonly Condition[]): SaidColor | null {
+  if (colorOf(conditions) !== null) return null;
+  for (const m of words.matchAll(/\S+/g)) {
+    const word = m[0].toLowerCase();
+    const isHex = word.startsWith("#");
+    const color = isHex || COLOR_WORDS.some(([w]) => w === word) ? parseColor(word) : null;
+    if (color === null) continue;
+    const left = `${words.slice(0, m.index)} ${words.slice(m.index + m[0].length)}`;
+    return {
+      color,
+      name: isHex ? colorHex(color) : word.charAt(0).toUpperCase() + word.slice(1),
+      words: left.replace(/\s+/g, " ").trim(),
+    };
+  }
+  return null;
+}
+
 /**
  * The value of a typed `color:` that can be read neither as a color, nor as the start of one
  * (hex digits or a word), so it stays words and finds nothing: the empty result says what works.

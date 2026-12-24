@@ -1,18 +1,18 @@
 // What typed words ask for in the panel over another app. There are no chips to choose here and
 // Return copies, so the window's typed forms (`tag:`, `in:`, `kind:`, `added:`, `color:`,
 // `untagged`) are read as they stand, wherever they stand, and the words around them are searched.
-import type { RGB24 } from "@squurl/api/types";
 import {
   addCondition,
   type Catalog,
   type Choice,
-  COLOR_WORDS,
   type Condition,
   choices,
   colorBegun,
   FORM_TEXT,
   type Form,
   parseColor,
+  type SaidColor,
+  saidColor,
 } from "@squurl/data";
 
 export interface Asked {
@@ -23,9 +23,9 @@ export interface Asked {
   read: readonly Choice[];
   /**
    * A color said in plain words ("green packaging", "#2f7d4f"): its pictures follow what the words
-   * themselves find, `words` being then what is left without it.
+   * themselves find.
    */
-  color: { color: RGB24; name: string; words: string } | null;
+  color: SaidColor | null;
 }
 
 const AT_WORD = /(^|\s)(?=\S)/g;
@@ -79,23 +79,6 @@ function namedBy(
   return first ? { choice: first, end: rest.length } : null;
 }
 
-/** A color in plain words: six hex digits after "#", or one of the words `color:` knows. */
-function plainColor(words: string): Asked["color"] {
-  for (const m of words.matchAll(/\S+/g)) {
-    const word = m[0].toLowerCase();
-    const color = /^#[0-9a-f]{6}$/.test(word)
-      ? parseColor(word)
-      : (COLOR_WORDS.find(([w]) => w === word)?.[1] ?? null);
-    if (color === null) continue;
-    const left = `${words.slice(0, m.index)} ${words.slice(m.index + m[0].length)}`;
-    const name = word.startsWith("#")
-      ? word.slice(1).toUpperCase()
-      : word.charAt(0).toUpperCase() + word.slice(1);
-    return { color, name, words: left.replace(/\s+/g, " ").trim() };
-  }
-  return null;
-}
-
 export function readWords(text: string, catalog: Catalog): Asked {
   const found = forms(text);
   let words = text.slice(0, found[0]?.at ?? text.length);
@@ -124,6 +107,5 @@ export function readWords(text: string, catalog: Catalog): Asked {
     }
   }
   words = words.replace(/\s+/g, " ").trim();
-  const color = conditions.some((c) => c.type === "color") ? null : plainColor(words);
-  return { words, conditions, read, color };
+  return { words, conditions, read, color: saidColor(words, conditions) };
 }
