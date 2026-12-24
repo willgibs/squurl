@@ -39,6 +39,7 @@ import {
   isAboutBoards,
   labelFrom,
   MockService,
+  type QueuedSave,
   revokedMessage,
 } from "./service.ts";
 import { type ActivityRow, MockError, Tables, Tx } from "./store.ts";
@@ -278,6 +279,11 @@ export class MockLibrary {
     this.copyIfDue();
     // Opening the library runs the thirty-day rules.
     this.expire();
+  }
+
+  /** Puts saves of the extension in the Inbox, as its native host does (`MockService.queue`). */
+  queue(saves: readonly QueuedSave[]): void {
+    this.service.queue(saves);
   }
 
   /** Moves the mock clock forward (tests: thirty days pass without waiting). */

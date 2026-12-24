@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
 import type {
+  BrowserId,
   ClientKind,
   RequestEnvelope,
   ResponseEnvelope,
@@ -36,11 +37,27 @@ export interface ClientSpec {
   later?: boolean;
 }
 
+/**
+ * A save the extension made while Squurl did not answer, as its native host queues it
+ * (docs/protocols/inbox-spool.md): one `items.add`.
+ */
+export interface QueuedSave {
+  /** The browser it was made in, when the native host could tell. */
+  browser?: BrowserId;
+  /** When it was made. Default: now. */
+  at?: string;
+  /** The params of its `items.add`: notes and links (no step writes a file beside an entry). */
+  params: unknown;
+}
+
 /** Which layers a scenario needs; `squurl rpc --stdio` has only the core. */
 export type ScenarioLayer = "core" | "service";
 
 export interface Step {
-  /** A command name. A step has `call`, `await`, `disconnect`, `connect` or `advanceDays`. */
+  /**
+   * A command name. A step has `call`, `await`, `disconnect`, `connect`, `queue` or
+   * `advanceDays`.
+   */
   call?: string;
   /**
    * An event name: wait until the client has received an event of this name, not matched by an
@@ -59,6 +76,11 @@ export interface Step {
    * pending client's request is up), or the ACCESS_DENIED error its refusal becomes.
    */
   connect?: string;
+  /**
+   * Saves the extension's native host puts in the Inbox, one entry each, in this order. The step
+   * ends when the entries are there, not when they are imported.
+   */
+  queue?: QueuedSave[] | Record<string, unknown>;
   /**
    * The core's injected clock moves forward this many days (fractions allowed). Like a day
    * passing with the library open, the core runs its daily check before its next request.
@@ -115,6 +137,8 @@ export interface Session {
   disconnect(client: string): Promise<void>;
   /** Connects a `later` client: how its handshake (and, when pending, its request) ended. */
   connect?(client: string): Promise<ResponseEnvelope>;
+  /** Puts saves in the Inbox (`queue` steps). */
+  queue?(saves: readonly QueuedSave[]): Promise<void>;
   /** Moves the core's injected clock forward (`advanceDays` steps). */
   advanceClock?(ms: number): Promise<void>;
   /** The home folder the core under test sees, when it is not the runner's own. */
@@ -155,11 +179,12 @@ export function loadScenarios(dir = SCENARIO_DIR): Scenario[] {
           step.await,
           step.disconnect,
           step.connect,
+          step.queue,
           step.advanceDays,
         ].filter((a) => a !== undefined);
         if (actions.length !== 1) {
           throw new Error(
-            `${f}: step ${i + 1} needs exactly one of call, await, disconnect, connect or advanceDays`,
+            `${f}: step ${i + 1} needs exactly one of call, await, disconnect, connect, queue or advanceDays`,
           );
         }
         // Only a client declared `later` can connect, and only once: a typo fails here.
@@ -188,11 +213,13 @@ export function scenarioLayer(s: Scenario): ScenarioLayer {
   return s.layer ?? "core";
 }
 
-/** The layer a scenario needs at least: service when it calls a service command or client state. */
+/** The layer a scenario needs at least: service for a service command, client state or the Inbox. */
 export function requiredLayer(s: Scenario): ScenarioLayer {
   const service =
-    s.steps.some((step) => commandsByName.get(step.call ?? "")?.layer === "service") ||
-    Object.values(s.clients ?? {}).some((c) => (c.state ?? "paired") !== "paired" || c.later);
+    s.steps.some(
+      (step) =>
+        step.queue !== undefined || commandsByName.get(step.call ?? "")?.layer === "service",
+    ) || Object.values(s.clients ?? {}).some((c) => (c.state ?? "paired") !== "paired" || c.later);
   return service ? "service" : "core";
 }
 
@@ -420,7 +447,9 @@ export async function runScenario(scenario: Scenario, adapter: Adapter): Promise
             ? `connect ${step.connect}`
             : step.advanceDays !== undefined
               ? `advanceDays ${step.advanceDays}`
-              : `disconnect ${step.disconnect}`);
+              : step.queue !== undefined
+                ? "queue"
+                : `disconnect ${step.disconnect}`);
       const where = `step ${index + 1} (${what}${step.note ? `: ${step.note}` : ""})`;
       const as = step.as ?? "app";
       if (!clients[as]) {
@@ -433,6 +462,15 @@ export async function runScenario(scenario: Scenario, adapter: Adapter): Promise
           break;
         }
         await session.advanceClock(step.advanceDays * 86_400_000);
+        continue;
+      }
+      if (step.queue !== undefined) {
+        const saves = interpolate(step.queue, vars);
+        if (!session.queue || !Array.isArray(saves) || saves.length === 0) {
+          failures.push(`${where}: this core has no Inbox, or there is no save to queue`);
+          break;
+        }
+        await session.queue(saves as QueuedSave[]);
         continue;
       }
       if (step.disconnect !== undefined) {
@@ -487,7 +525,7 @@ export async function runScenario(scenario: Scenario, adapter: Adapter): Promise
         }
         response = await session.connect(step.connect);
       } else if (step.call === undefined) {
-        failures.push(`${where}: a step needs call, await, disconnect or connect`);
+        failures.push(`${where}: a step needs call, await, disconnect, connect or queue`);
         break;
       } else {
         const deadline = Date.now() + (step.within ?? 0);

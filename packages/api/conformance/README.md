@@ -21,7 +21,7 @@ Every scenario opens one fresh, empty library. The client `app` always exists (k
 ## Layers
 
 - `core`: runs against any core, including `squurl rpc --stdio`, which has only the per-library core.
-- `service`: needs the app-level service: a service command, a client that is not `paired`, or a `later` client. A scenario that needs it but says `core` is wrong; `requiredLayer` in `runner.ts` computes it. `run.ts` skips service scenarios over stdio and plays them over the socket.
+- `service`: needs the app-level service: a service command, a `queue` step, a client that is not `paired`, or a `later` client. A scenario that needs it but says `core` is wrong; `requiredLayer` in `runner.ts` computes it. `run.ts` skips service scenarios over stdio and plays them over the socket.
 
 ## Clients
 
@@ -36,7 +36,7 @@ Every scenario opens one fresh, empty library. The client `app` always exists (k
 
 ## Steps
 
-A step has exactly one of `call`, `await`, `disconnect`, `connect`, `advanceDays` (the loader refuses a step with none or two).
+A step has exactly one of `call`, `await`, `disconnect`, `connect`, `queue`, `advanceDays` (the loader refuses a step with none or two).
 
 | Field | Meaning |
 |---|---|
@@ -48,6 +48,7 @@ A step has exactly one of `call`, `await`, `disconnect`, `connect`, `advanceDays
 | `within` | for `await`: milliseconds to wait (default 20000). For a `call`: it is sent again until its answer is the one in `expect.result`, for at most this long, for what more than one event leads up to. |
 | `disconnect` | a client key (not `app`): its connection closes, as when its program quits. Nothing reconnects it unless a later step sends as it. |
 | `connect` | a `later` client: it connects now. The answer is an envelope: ok with `result: { handshake }` (`welcome`, `unpaired`, or `pairing` once a pending client's request is up), or the ACCESS_DENIED error its refusal becomes. |
+| `queue` | saves the extension made while Squurl did not answer, as its native host puts them in the Inbox: a list of `{ params, browser?, at? }`, each one `items.add` with notes or links, the browser it was made in and when (default now). The step ends when the entries are there, not when they are imported: ask for what follows with `within`. |
 | `advanceDays` | the core's injected clock moves forward this many days (fractions allowed): the mock's clock, or the file `squurl rpc --stdio --fake-clock` reads. As when a day passes with the library open, the core runs its daily check (the thirty-day rules) before its next request. |
 | `expect` | `result` (the ok result must match), `error` (the reply must be an error that matches), or `event` (for `await`). With neither `result` nor `error` the step must simply succeed. |
 | `save` | `name: path`: keep a value for later steps, read from the response (`result.outcomes.0.id`), or from `{ event }` for `await` (`event.data.x`). A missing path fails a `call` or `connect` step; for `await` the variable is left unset, and a later step that uses it fails. |
@@ -64,7 +65,7 @@ An `expect` pattern matches when every key it lists matches (other keys are igno
 ## Running
 
 - The mock: `pnpm test` (Vitest, `packages/core-mock/src/conformance.test.ts`); one scenario with `pnpm exec vitest run packages/core-mock -t "part of the name"`.
-- The real core: `swift build --package-path native --product squurl`, then `node packages/api/conformance/run.ts --stdio native/.build/debug/squurl [part of the name]`. It plays the core scenarios over stdio, then all scenarios over the socket, and fails if the filter matches nothing. `just test` runs all of it. Heavy commands go through `scripts/slot`.
+- The real core: `swift build --package-path native --product squurl`, then `node packages/api/conformance/run.ts --stdio native/.build/debug/squurl [part of the name]`. It plays the core scenarios over stdio, then all scenarios over the socket, served by the service the app itself runs (`ServiceComposition` in `native/Sources/SquurlService`), and fails if the filter matches nothing. `just test` runs all of it. Heavy commands go through `scripts/slot`.
 
 ## A new scenario
 

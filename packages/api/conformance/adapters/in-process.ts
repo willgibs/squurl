@@ -1,12 +1,14 @@
 // Runs scenarios against a core in the same process, such as the mock core:
 //   inProcessAdapter("mock", () => new MockLibrary({ items: 0 }))
 import type { Event, ResponseEnvelope } from "../../generated/types.gen.ts";
-import type { Adapter, ClientSpec } from "../runner.ts";
+import type { Adapter, ClientSpec, QueuedSave } from "../runner.ts";
 
 /** A library that hands out one connection per client (MockLibrary satisfies this). */
 export interface ConnectableCore {
   /** Moves the core's clock forward (MockLibrary's injected clock), for `advanceDays`. */
   advanceClock?(ms: number): void;
+  /** Puts saves of the extension in the Inbox, for `queue`. */
+  queue?(saves: readonly QueuedSave[]): void;
   /** The home folder the core sees (`${home}`), when it is not the runner's own. */
   readonly home?: string;
   /** The library's package as the core sees it (`${library}`). */
@@ -73,6 +75,10 @@ export function inProcessAdapter(name: string, fresh: () => ConnectableCore): Ad
           const connection = connections.get(client);
           if (!connection?.close) throw new Error(`${client} cannot disconnect`);
           connection.close();
+        },
+        async queue(saves) {
+          if (!core.queue) throw new Error(`${name} has no Inbox`);
+          core.queue(saves);
         },
         async advanceClock(ms) {
           if (!core.advanceClock) throw new Error(`${name} has no injected clock`);

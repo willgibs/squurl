@@ -1,0 +1,31 @@
+name: client presence
+description: The app hears when a client's sessions open and close, with how many are open. A client the person has just allowed is there at once, and one that is revoked is gone.
+layer: service
+clients:
+  bot: { kind: agent, name: Helper bot, label: bot }
+  term: { kind: cli, name: Terminal tool, state: pending, later: true }
+steps:
+  - call: clients.list
+    expect: { result: { clients: [{ label: bot, sessions: 1 }] } }
+    save: { bot: result.clients.0.id }
+  - await: client.presence
+    expect:
+      event: { clientId: "${bot}", name: Helper bot, kind: agent, connected: true, sessions: 1 }
+  - disconnect: bot
+  - await: client.presence
+    expect:
+      event: { clientId: "${bot}", name: Helper bot, kind: agent, connected: false, sessions: 0 }
+  - connect: term
+    expect: { result: { handshake: pairing } }
+  - call: clients.list
+    save: { asked: result.pending.0.requestId }
+  - call: clients.answerPairing
+    params: { requestId: "${asked}", allow: true }
+    save: { term: result.client.id }
+  - await: client.presence
+    expect:
+      event: { clientId: "${term}", name: Terminal tool, kind: cli, connected: true, sessions: 1 }
+  - call: clients.revoke
+    params: { id: "${term}" }
+  - await: client.presence
+    expect: { event: { clientId: "${term}", kind: cli, connected: false, sessions: 0 } }

@@ -1,0 +1,50 @@
+name: inbox save
+description: A save the extension queued is imported as the extension once Squurl finds it, without being asked, and the browser's last save is when it was made. With the extension off it fails not_paired and is kept; turned on again, a retry imports it.
+layer: service
+covers: [inbox.failed, inbox.retry, extension.browsers]
+steps:
+  - queue:
+      - browser: chrome
+        at: "2026-11-30T09:14:00.000Z"
+        params: { inputs: [{ kind: note, text: saved with the extension off }] }
+  - call: inbox.failed
+    within: 20000
+    expect:
+      result:
+        entries:
+          - {
+              source: extension,
+              reason: not_paired,
+              createdAt: "2026-11-30T09:14:00.000Z",
+              inputs: [],
+            }
+    save: { failed: result.entries.0.id }
+  - call: items.query
+    expect: { result: { total: 0 } }
+  - call: extension.browsers
+    expect: { result: { browsers: [{ id: chrome, lastSaveAt: { $absent: true } }] } }
+  - call: extension.setBrowser
+    params: { id: chrome, enabled: true }
+  - call: inbox.retry
+    params: { id: "${failed}" }
+    expect: { result: { status: queued } }
+  - call: extension.browsers
+    within: 20000
+    expect: { result: { browsers: [{ id: chrome, lastSaveAt: "2026-11-30T09:14:00.000Z" }] } }
+  - call: inbox.failed
+    expect: { result: { entries: [] } }
+  - queue:
+      - browser: chrome
+        at: "2026-12-01T18:30:00.000Z"
+        params: { inputs: [{ kind: note, text: saved with the extension on }] }
+  - call: extension.browsers
+    within: 20000
+    expect: { result: { browsers: [{ id: chrome, lastSaveAt: "2026-12-01T18:30:00.000Z" }] } }
+  - call: items.query
+    expect: { result: { total: 2 } }
+  - call: history.list
+    params: { limit: 1 }
+    expect:
+      result:
+        activities:
+          - { command: items.add, clientKind: extension, clientName: Browser extension }
