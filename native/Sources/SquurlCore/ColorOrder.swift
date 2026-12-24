@@ -5,7 +5,7 @@ import SquurlStore
 /// The order `by_color` (contract 1.1.0; packages/api/README.md, "By color"): a picture's place
 /// among all, a whole number worked out from its palette alone. Every step after `read` is in whole
 /// numbers, and no color lies near an edge of `read`'s rounding, so this and the mock core
-/// (packages/core-mock/src/color-order.ts) give one answer.
+/// give one answer.
 enum ColorOrder {
     /// Where each family of hues begins, in degrees: pink (which goes on past 360 to the next), red,
     /// orange, yellow, green, teal, blue, violet.
