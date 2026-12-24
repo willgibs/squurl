@@ -43,6 +43,8 @@ interface Paths {
   links?: { url: string; title?: string }[];
   /** `shell.takeDrop` only, above zero only: the promised files that never arrived. */
   missing?: number;
+  /** Only when there are any: the paths that are collections saved as one file. */
+  collections?: string[];
 }
 
 /**
@@ -51,7 +53,7 @@ interface Paths {
  */
 export function macIntake(bridge: SquurlBridge): HostIntake {
   const ask = async (command: string): Promise<HostFiles> => {
-    const { paths, release, source, links, missing } = JSON.parse(
+    const { paths, release, source, links, missing, collections } = JSON.parse(
       await bridge.request(command, "{}"),
     ) as Paths;
     return {
@@ -59,6 +61,7 @@ export function macIntake(bridge: SquurlBridge): HostIntake {
       ...(source ? { source } : {}),
       ...(links?.length ? { links } : {}),
       ...(typeof missing === "number" && missing > 0 ? { missing } : {}),
+      ...(collections?.length ? { collections } : {}),
       done: () => {
         if (release) {
           void bridge.request("shell.releasePasted", JSON.stringify({ release })).catch(() => {});

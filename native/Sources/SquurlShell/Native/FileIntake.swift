@@ -1,5 +1,6 @@
 import AppKit
 import OSLog
+import SquurlStore
 import UniformTypeIdentifiers
 
 /// Files coming in: the page adds them with `items.add` file inputs (the app session may add by
@@ -88,7 +89,7 @@ final class FileIntake {
             try await self?.chooseFolder() ?? Self.folder(nil)
         }
         bridge.register("shell.pasteFiles") { [weak self] _ in
-            try self?.pasteFiles() ?? Self.paths([])
+            try await self?.pasteFiles() ?? Self.paths([])
         }
         bridge.register("shell.releasePasted") { [weak self] payload in
             try self?.releasePasted(payload)
@@ -100,11 +101,37 @@ final class FileIntake {
         ShellPayload.encode(reply(files, release: release))
     }
 
-    nonisolated static func reply(_ files: [URL], release: String?) -> [String: Any] {
-        [
+    nonisolated static func reply(_ files: [URL], release: String?, collections: [URL] = [])
+        -> [String: Any]
+    {
+        var reply: [String: Any] = [
             "paths": files.prefix(maxFiles).map { $0.path(percentEncoded: false) },
             "release": release ?? NSNull(),
         ]
+        if !collections.isEmpty {
+            reply["collections"] = collections.map { $0.path(percentEncoded: false) }
+        }
+        return reply
+    }
+
+    /// `paths`, with those that are collections saved as a file said beside them.
+    static func answer(_ files: [URL], release: String? = nil) async -> String {
+        let collections = await collections(in: files)
+        return ShellPayload.encode(reply(files, release: release, collections: collections))
+    }
+
+    /// The collections saved as a file among `files`, which the page could not tell from any other
+    /// file once a mail program has renamed one. Off the main thread: a file can lie on a slow disk.
+    nonisolated static func collections(in files: [URL]) async -> [URL] {
+        let files = Array(files.prefix(maxFiles))
+        return await Task.detached(priority: .userInitiated) {
+            CollectionFile.found(in: files) { name in
+                guard let type = UTType(filenameExtension: (name as NSString).pathExtension) else {
+                    return true
+                }
+                return !type.conforms(to: .image) && !type.conforms(to: .audiovisualContent)
+            }
+        }.value
     }
 
     // MARK: shell.takeDrop
@@ -118,9 +145,11 @@ final class FileIntake {
         var links: [DropLink] = []
         /// Promised files that did not arrive; in the answer only when above zero.
         var missing = 0
+        /// Those of `files` that are collections saved as a file; in the answer only when there are.
+        var collections: [URL] = []
 
         var json: String {
-            var reply = FileIntake.reply(files, release: release)
+            var reply = FileIntake.reply(files, release: release, collections: collections)
             reply["source"] = source?.json ?? NSNull()
             reply["links"] = links.map(\.json)
             if missing > 0 { reply["missing"] = missing }
@@ -227,11 +256,12 @@ final class FileIntake {
         // The age is the page's ask, not the end of the wait for promised files (up to
         // `promiseWait`, longer than `dropMaxAge`): a slow promise is still answered.
         let fresh = now() - drop.uptime <= Self.dropMaxAge
-        let taken = await drop.taken.value
+        var taken = await drop.taken.value
         guard fresh else {
             if let token = taken.release { pasted.release(token) }
             return Self.paths([])
         }
+        taken.collections = await Self.collections(in: taken.files)
         return taken.json
     }
 
@@ -284,9 +314,9 @@ final class FileIntake {
 
     // MARK: shell.pasteFiles
 
-    func pasteFiles() throws -> String {
+    func pasteFiles() async throws -> String {
         switch PasteboardContent.read(pasteboard) {
-        case .files(let files): return Self.paths(files)
+        case .files(let files): return await Self.answer(files)
         case .picture(let data, let ext):
             let (file, token) = try pasted.keep(data, ext: ext)
             return Self.paths([file], release: token)

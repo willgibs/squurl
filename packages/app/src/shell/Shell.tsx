@@ -98,6 +98,7 @@ import { ShellToolbar } from "./ShellToolbar.tsx";
 import { StageLayer } from "./StageLayer.tsx";
 import { ErrorState, PageComing } from "./States.tsx";
 import { showItemView } from "./show-item.ts";
+import { useUpdateState } from "./updates.ts";
 import { useAnyAppOffer } from "./useAnyAppOffer.ts";
 import { useAppPlace } from "./useAppPlace.ts";
 import { useArrivalNotices } from "./useArrivalNotices.ts";
@@ -771,6 +772,16 @@ export function Shell({
     announce,
     openWhatsNew: settings.openWhatsNew,
   });
+  const { updates } = host;
+  const phase = useUpdateState(host)?.phase;
+  // Settings, General says what the check found. A frame later, once what asked for it has closed.
+  const lookForUpdate =
+    updates && (phase === "idle" || phase === "failed")
+      ? () => {
+          void updates.check().catch(() => {});
+          requestAnimationFrame(() => openSettings("general"));
+        }
+      : undefined;
 
   // ---------------------------------------------------- the search, everywhere
 
@@ -1376,7 +1387,7 @@ export function Shell({
             onRediscover={openRediscover}
           />
         ) : null}
-        <IntakeLayer intake={intake} starting={start.showing} />
+        <IntakeLayer intake={intake} starting={start.showing} onUpdate={lookForUpdate} />
         <ShellPalette
           client={client}
           store={store}

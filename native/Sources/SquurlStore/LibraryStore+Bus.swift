@@ -302,6 +302,9 @@ extension LibraryStore {
                         id: id, row: row, contentKey: key, file: nil, skippedCopy: false,
                         picture: picture))
             case .data(let data, let mime, let fileName):
+                if CollectionFile.isOne(name: fileName, head: data) {
+                    return .failure(.collectionFile)
+                }
                 let digest = Self.sha256(data)
                 let type = UTType(mimeType: mime)
                 let nameExt = fileName.map { ($0 as NSString).pathExtension.lowercased() } ?? ""
@@ -341,6 +344,10 @@ extension LibraryStore {
                 }
                 if let roots = item.fileRoots, !file.isInside(roots) {
                     return .failure(.outsideFileRoots(url.lastPathComponent))
+                }
+                let head = CollectionFile.head(of: file.descriptor)
+                if CollectionFile.isOne(name: url.lastPathComponent, head: head) {
+                    return .failure(.collectionFile)
                 }
                 let source = URL(fileURLWithPath: file.path)
                 let digest = try await Self.fileWork { try file.sha256() }

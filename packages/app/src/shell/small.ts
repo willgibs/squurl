@@ -14,6 +14,7 @@ export { answerTrash } from "./deleting.ts";
 export { FirstDays } from "./FirstDays.tsx";
 export { LikeEndLine } from "./LikeEnd.tsx";
 export { pictureCaption } from "./matchCaption.ts";
+export { NewerCollection } from "./NewerCollection.tsx";
 export { OpenCopyQuestion } from "./OpenCopyQuestion.tsx";
 export { PictureCaption } from "./PictureCaption.tsx";
 export { ShelfFlight } from "./shelfFlight.ts";

@@ -52,6 +52,8 @@ public enum StoreError: Error, Hashable, Sendable {
     case batchOfAnotherClient(String)
     /// A file input lies outside the folders the caller may add from (its name is attached).
     case outsideFileRoots(String)
+    /// The file is a collection saved as one file, which this Squurl does not open (`CollectionFile`).
+    case collectionFile
     /// Another store (in this or another process) has the library open.
     case libraryLocked
     /// A change-feed cursor from another epoch (the library was restored since). Discard local
@@ -84,6 +86,7 @@ extension StoreError: CustomStringConvertible {
         case .noRoomForCopy(let bytes): return "noRoomForCopy(\(bytes))"
         case .nestingTooDeep: return "nestingTooDeep"
         case .siblingsChanged: return "siblingsChanged"
+        case .collectionFile: return "collectionFile"
         case .libraryLocked: return "libraryLocked"
         case .cursorExpired: return "cursorExpired"
         case .closed: return "closed"
