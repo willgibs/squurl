@@ -101,8 +101,7 @@ public actor IngestWorker {
     private var starting = false
     private var stopping: Task<Void, Never>?
     private var pause: IngestPauseReason?
-    /// PDFs and SVGs whose verdict was looked at again in this run (`readPDFOnceMore`,
-    /// `drawOnceMore`).
+    /// PDFs and SVGs that were tried again in this run because the person opened them.
     private var triedAgain: Set<ItemID> = []
     /// PDFs a program asked for (`readPDFNext`), the first one first.
     private var asked: [ItemID] = []
@@ -167,50 +166,53 @@ public actor IngestWorker {
     }
 
     /// Reads a PDF whose pages the person asked for, before anything else that waits: one saved
-    /// before pages were read, or one that was set aside and is tried again.
+    /// before pages were read, or one that was set aside and is tried again. One that was given up on
+    /// for a passing reason is tried once more in each run.
     public func readPDF(_ id: ItemID) async throws {
+        if try await store.tryNext(id) { return gate.wake() }
         // One that was just added has its turn already.
         guard try await store.ingestTarget(id)?.state != .pending else { return }
-        var spec = try await pagesSpec(id, .init())
-        spec.priority = 40
-        try await store.enqueue([spec], replacingQueued: true)
-        gate.wake()
-        progress.wake()
+        if try await store.isParked(id), !triedAgain.insert(id).inserted { return }
+        try await readNext(id)
     }
 
-    /// What was given up on for good, tried once more in each run when the person opens the PDF:
-    /// whether it is one at all, its first picture, or the words of its pages or of one of them.
-    /// Another version of Squurl or macOS may do better, and nobody else can take such a verdict back.
+    /// What was given up on, tried once more in each run when the person opens the PDF: whether it is
+    /// one at all, its first picture, or the words of its pages or of one of them. Another version of
+    /// Squurl or macOS may do better, and nobody else can take such a verdict back. One that still
+    /// waits is the next.
     public func readPDFOnceMore(_ id: ItemID, _ known: PDFPages) async throws {
+        if try await store.tryNext(id) { return gate.wake() }
         let unread = known.state == .unreadable
         let failed = try await store.ingestTarget(id)?.state == .failed
         guard known.mayOpen, !triedAgain.contains(id) else { return }
+        let parked = try await store.isParked(id)
         let passedOver = try await !store.unreadPages(id).isEmpty && known.textDone
-        guard unread || failed || known.gaveUpOnWords || passedOver,
+        guard unread || failed || parked || known.gaveUpOnWords || passedOver,
             triedAgain.insert(id).inserted
         else { return }
-        if unread || failed { return try await readPDF(id) }
+        if unread || failed || parked { return try await readNext(id) }
         try await store.resumePageTexts(id)
-        var spec = IngestPipeline.spec(.pages, id)
-        spec.priority = 40
-        try await store.enqueue([spec], replacingQueued: true)
-        gate.wake()
-        progress.wake()
+        try await tryNow(IngestPipeline.spec(.pages, id, payload: .init(once: true)))
+    }
+
+    private func readNext(_ id: ItemID) async throws {
+        try await tryNow(pagesSpec(id, .init(once: true)))
     }
 
     /// An SVG that was given up on is tried once more in each run when the person opens it, and one that
     /// still waits is the next.
     public func drawOnceMore(_ id: ItemID) async throws {
-        guard let target = try await store.ingestTarget(id) else { return }
-        if target.state == .pending {
-            try await store.drawNext(id)
-            return gate.wake()
-        }
-        guard target.state == .failed, let url = target.originalURL, MediaProbe.isNamedSVG(url),
-            triedAgain.insert(id).inserted
+        if try await store.tryNext(id) { return gate.wake() }
+        guard let target = try await store.ingestTarget(id), target.state == .failed,
+            let url = target.originalURL, MediaProbe.isNamedSVG(url), triedAgain.insert(id).inserted
         else { return }
-        var spec = IngestPipeline.spec(
-            .drawing, id, payload: .init(force: true, again: true, once: true))
+        try await tryNow(
+            IngestPipeline.spec(.drawing, id, payload: .init(force: true, again: true, once: true)))
+    }
+
+    /// Queues what the person who opened it waits for, before all others.
+    private func tryNow(_ spec: JobSpec) async throws {
+        var spec = spec
         spec.priority = 40
         try await store.enqueue([spec], replacingQueued: true)
         gate.wake()
@@ -234,7 +236,7 @@ public actor IngestWorker {
         let failed = try await store.ingestTarget(id)?.state == .failed
         let known = try await store.pdfPages(id)?.pages != nil
         guard failed || known else { return IngestPipeline.spec(.pages, id, payload: payload) }
-        return IngestPipeline.spec(.pdf, id, payload: .init(force: failed))
+        return IngestPipeline.spec(.pdf, id, payload: .init(force: failed, once: payload.once))
     }
 
     /// Rebuilds derived files and colours for the given items from their originals.
@@ -321,8 +323,7 @@ public actor IngestWorker {
         pipeline.layout.clearTemporaries()
         try await store.recoverRunningJobs(
             prefix: SquurlIngest.jobPrefix, maxAttempts: configuration.maxAttempts)
-        try await store.retryParkedPDFs()
-        try await store.drawWaitingOnce()
+        try await store.tryWaitingOnce()
         let seen = written.count
         try await reconcile()
         guard generation == mine, stopping == nil else { return }
@@ -447,7 +448,7 @@ public actor IngestWorker {
                 continue
             }
             asked.removeAll { $0 == id }
-            if let spec = try? await pagesSpec(id, .init(calm: true)) {
+            if let spec = try? await pagesSpec(id, .init(calm: true, once: true)) {
                 try? await store.enqueue([spec])
             }
             gate.wake()
@@ -501,11 +502,7 @@ public actor IngestWorker {
         let ids = (try? await store.undrawnSVGs()) ?? []
         guard !ids.isEmpty, !Task.isCancelled else { return }
         try? await store.enqueue(
-            ids.map { id in
-                var spec = IngestPipeline.spec(.drawing, id, payload: .init(once: true))
-                spec.priority = 1
-                return spec
-            })
+            ids.map { IngestPipeline.spec(.drawing, $0, payload: .init(once: true)) })
         gate.wake()
     }
 

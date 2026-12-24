@@ -356,7 +356,7 @@ extension PagePicture {
         for pdf in [id, other] {
             #expect(try await h.store.ingestTarget(pdf)?.state == .ready)
             #expect(try await h.store.pdfPages(pdf)?.pages?.textDone == true)
-            #expect(try await !h.store.isParkedPDF(pdf))
+            #expect(try await !h.store.isParked(pdf))
         }
         await again.finish()
     }
@@ -459,7 +459,7 @@ extension PagePicture {
         await without.stop()
         let pages = try #require(try await store.pdfPages(id)?.pages)
         #expect(pages.state == .ready && !pages.textDone)
-        #expect(try await store.isParkedPDF(id))
+        #expect(try await store.isParked(id))
 
         h = Harness(scratch: h.scratch, store: store)
         try await h.worker.start()

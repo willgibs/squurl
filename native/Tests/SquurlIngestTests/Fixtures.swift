@@ -376,6 +376,29 @@ struct Harness {
     }
 }
 
+/// How many tries PDFs and SVGs have had, where each of them fails.
+final class Tries: Sendable {
+    private let count = Mutex(0)
+
+    init(of worker: IngestWorker) {
+        worker.observe { [self] event in
+            switch event {
+            // The last is what is said of words that did not come.
+            case .retrying, .failed, .pages: count.withLock { $0 += 1 }
+            default: break
+            }
+        }
+    }
+
+    /// Since it was last asked.
+    func taken() -> Int {
+        count.withLock { count in
+            defer { count = 0 }
+            return count
+        }
+    }
+}
+
 /// Collects worker events as they arrive.
 final class EventLog: Sendable {
     private final class Storage: Sendable {

@@ -66,7 +66,7 @@ struct StandIn {
         try await h.worker.start()
         #expect(await h.worker.waitUntilIdle())
         #expect(try await h.store.pdfPages(id)?.pages == nil)
-        #expect(try await h.store.isParkedPDF(id))
+        #expect(try await h.store.isParked(id))
         await h.finish()
     }
 
@@ -200,7 +200,7 @@ struct StandIn {
         #expect(try await h.store.ingestTarget(id)?.state == .ready)
         let pages = try #require(try await h.store.pdfPages(id)?.pages)
         #expect(pages.state == .ready && pages.count == 50 && !pages.textDone)
-        #expect(try await h.store.isParkedPDF(id))
+        #expect(try await h.store.isParked(id))
         await h.finish()
     }
 

@@ -234,7 +234,7 @@ import Testing
         #expect(try await h.store.ingestTarget(logo)?.state == .ready)
         // It is remembered: the next start leaves it alone.
         await h.worker.stop()
-        try await h.store.retryParkedPDFs()
+        try await h.store.tryWaitingOnce()
         #expect(try await !h.store.hasJobsLeft(prefix: SquurlIngest.jobPrefix))
         // The person who opens it has it tried once more, and once only.
         try await h.worker.drawOnceMore(slow)

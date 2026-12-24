@@ -104,6 +104,8 @@ extension LibraryStore {
 
     /// The jobs that wait for a helper to read a PDF, and that no more than so many of them run.
     private static let pdfKinds = "('ingest.pdf', 'ingest.pages')"
+    /// Those and the ones that wait for the helper that draws SVGs.
+    private static let helperKinds = "('ingest.pdf', 'ingest.pages', 'ingest.drawing')"
     private static let pdfIsFree = """
         (kind NOT IN \(pdfKinds) OR (SELECT COUNT(*) FROM jobs p
             WHERE p.state = 'running' AND p.kind IN \(pdfKinds)) < ?4)
@@ -237,59 +239,62 @@ extension LibraryStore {
 
     /// What the error of a parked job begins with when it says nothing of the file.
     public static let passing = "passing: "
-    /// Squurl stopped while it ran says nothing of a PDF either: none can end more than its helper.
-    private static let parkedPDF = """
-        state = 'failed' AND (kind IN \(pdfKinds) OR kind = 'ingest.drawing')
+    /// Squurl stopped while it ran says nothing of the file either: none can end more than its helper.
+    private static let parked = """
+        state = 'failed' AND kind IN \(helperKinds)
             AND (last_error LIKE '\(passing)%' OR last_error = '\(stopped)')
         """
     private static let stopped = "stopped while running"
 
-    /// Queues the PDFs and the SVGs again that were given up on for a reason that may have passed.
-    public func retryParkedPDFs() async throws {
+    /// Every PDF and SVG that waits for its helper, for a start: it was given up on in an earlier run
+    /// for a reason that may have passed, or that run ended before its turn. It has one try now, after
+    /// all that is saved in this run (`IngestPipeline.Payload.once`), so that one that never comes to
+    /// an end costs little at a start. Waiting at a start is what says that it was there before, so
+    /// nothing is counted or kept for it. Among themselves they go in the order of
+    /// `IngestPipeline.Step.waitingPriority`.
+    public func tryWaitingOnce() async throws {
         let now = clock().millis
+        // One that says nothing has what the worker takes it for.
+        let payload = #"iif(json_valid(payload), payload, '{"force":false}')"#
         try await pool.write { db in
             try db.execute(
                 sql: """
-                    UPDATE jobs SET state = 'queued', attempts = 0, last_error = NULL,
-                        run_after = 0, updated_at = ?
-                    WHERE \(Self.parkedPDF)
+                    UPDATE jobs SET state = 'queued', attempts = 0, last_error = NULL, run_after = 0,
+                        updated_at = ?, payload = json_set(\(payload), '$.once', json('true')),
+                        priority = CASE WHEN json_extract(\(payload), '$.again') THEN 0
+                            WHEN kind = 'ingest.pdf' THEN 2 ELSE 1 END
+                    WHERE (state = 'queued' AND kind IN \(Self.helperKinds)) OR (\(Self.parked))
                     """, arguments: [now])
         }
     }
 
-    /// Every SVG that waits to be drawn, for a start: it was not to be had in an earlier run, or that
-    /// run ended before its turn. It has one try now, after all that is saved in this run
-    /// (`IngestPipeline.Payload.once`), so that one that never comes to an end costs little at a start.
-    public func drawWaitingOnce() async throws {
-        let now = clock().millis
-        try await pool.write { db in
+    /// Puts a PDF or an SVG that waits for its helper before all others. False when it does not wait,
+    /// or waits for quiet: whoever cannot wait for that queues it anew.
+    public func tryNext(_ id: ItemID) async throws -> Bool {
+        let waits = """
+            state = 'queued' AND kind IN \(Self.helperKinds) AND item_id = ?
+                AND json_extract(payload, '$.calm') IS NOT 1
+            """
+        let found = try await pool.read { db in
+            try Bool.fetchOne(
+                db, sql: "SELECT EXISTS (SELECT 1 FROM jobs WHERE \(waits))",
+                arguments: [id.rawValue]) ?? false
+        }
+        guard found else { return false }
+        return try await pool.write { db in
             try db.execute(
-                sql: """
-                    UPDATE jobs SET attempts = 0, run_after = 0, updated_at = ?,
-                        payload = json_set(payload, '$.once', json('true')),
-                        priority = iif(json_extract(payload, '$.again'), 0, 1)
-                    WHERE state = 'queued' AND kind = 'ingest.drawing'
-                    """, arguments: [now])
+                sql: "UPDATE jobs SET priority = 40, run_after = 0 WHERE \(waits)",
+                arguments: [id.rawValue])
+            return db.changesCount > 0
         }
     }
 
-    /// Puts an SVG that waits to be drawn before all others.
-    public func drawNext(_ id: ItemID) async throws {
-        try await pool.write { db in
-            try db.execute(
-                sql: """
-                    UPDATE jobs SET priority = 40, run_after = 0
-                    WHERE state = 'queued' AND kind = 'ingest.drawing' AND item_id = ?
-                    """, arguments: [id.rawValue])
-        }
-    }
-
-    /// Whether this PDF was given up on for a reason that may have passed.
-    public func isParkedPDF(_ id: ItemID) async throws -> Bool {
+    /// Whether this PDF or SVG was given up on for a reason that may have passed.
+    public func isParked(_ id: ItemID) async throws -> Bool {
         try await pool.read { db in
             try Bool.fetchOne(
                 db,
-                sql: "SELECT EXISTS (SELECT 1 FROM jobs WHERE item_id = ? AND \(Self.parkedPDF))",
+                sql: "SELECT EXISTS (SELECT 1 FROM jobs WHERE item_id = ? AND \(Self.parked))",
                 arguments: [id.rawValue]) ?? false
         }
     }

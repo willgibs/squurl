@@ -33,9 +33,6 @@ enum PDFHandlers {
                 try await call.core.pages.count(params.id)
                 known = try await call.store.pdfPages(params.id)?.pages
                 if known?.mayOpen != false { try await call.core.ingest.readPDF(params.id) }
-            } else if known?.state == .ready, try await call.store.isParkedPDF(params.id) {
-                // Its pages are known, and its words or its first picture did not come at the time.
-                try await call.core.ingest.readPDF(params.id)
             } else if let known {
                 try await call.core.ingest.readPDFOnceMore(params.id, known)
             }

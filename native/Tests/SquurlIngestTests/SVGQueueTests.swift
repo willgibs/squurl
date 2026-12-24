@@ -1,7 +1,6 @@
 import Foundation
 import SquurlModels
 import SquurlStore
-import Synchronization
 import Testing
 
 @testable import SquurlIngest
@@ -16,30 +15,10 @@ import Testing
         return url
     }
 
-    /// How many tries the SVGs have had, each of which fails: there is no helper.
-    private final class Tries: Sendable {
-        private let count = Mutex(0)
-        func listen(to worker: IngestWorker) {
-            worker.observe { [self] event in
-                switch event {
-                case .retrying, .failed: count.withLock { $0 += 1 }
-                default: break
-                }
-            }
-        }
-        func taken() -> Int {
-            count.withLock { count in
-                defer { count = 0 }
-                return count
-            }
-        }
-    }
-
     @Test func oneThatWaitsWhenSquurlStartsHasOneTryInThatRun() async throws {
         let none = PDFTool(helper: nil, word: SVGWire.word, greeting: SVGWire.greeting)
         let h = try Harness(drawings: none)
-        let tries = Tries()
-        tries.listen(to: h.worker)
+        let tries = Tries(of: h.worker)
         try await h.worker.start()
         let id = try await h.worker.add(file: try file("a.svg", SVGTests.Drawing.logo)).itemID
         #expect(await h.worker.waitUntilIdle())
@@ -69,7 +48,7 @@ import Testing
         }
         let (old, older, new) = (ids[0], ids[1], ids[2])
         try await h.store.enqueue([old, older].map { IngestPipeline.spec(.drawing, $0) })
-        try await h.store.drawWaitingOnce()
+        try await h.store.tryWaitingOnce()
         try await h.store.enqueue([IngestPipeline.spec(.drawing, new)])
         func next() async throws -> JobRecord {
             let jobs = try await h.store.claimJobs(
