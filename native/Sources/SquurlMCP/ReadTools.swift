@@ -219,7 +219,7 @@ enum ReadTools {
     static let getItems = Tool(
         name: "get_items", title: "Get items",
         description:
-            "Fetch full records (title, note, a link’s own url, the source it was found on, author, tags, collections, size, dates, the picture’s palette, labels and analysis state) for up to 100 items by id. Set withImageText to also get the text Squurl read in each picture on this Mac. \(dataNotice)",
+            "Fetch full records (title, note, a link’s own url, the source it was found on, author, tags, collections, size, dates, the picture’s palette, labels and analysis state) for up to 100 items by id. Set withImageText to also get the text Squurl read in each picture on this Mac. The words of a PDF are on its pages: read_pdf returns them. \(dataNotice)",
         inputSchema: Schema.object(
             [
                 "ids": Schema.array(Schema.contract("ItemID"), min: 1, max: 100),
@@ -236,11 +236,14 @@ enum ReadTools {
         var items = (result["items"]?.array ?? []).map(ItemRecords.named)
         let missing = result["missing"]?.array ?? []
         var note = ""
+        if items.contains(where: ItemRecords.isPDF) {
+            note = " The words of a PDF are on its pages: read them with read_pdf."
+        }
         if args.bool("withImageText") == true, !items.isEmpty {
             do {
                 items = try await ImageTexts.add(to: items, context)
             } catch let error as ToolError where error.code == "UNKNOWN_COMMAND" {
-                note = " Text in pictures is not available from this version of Squurl."
+                note += " Text in pictures is not available from this version of Squurl."
             }
         }
         return ToolOutput(
@@ -492,13 +495,18 @@ enum ItemRecords {
         return .object(out)
     }
 
-    /// The record with the name a person sees on its card as `name`, when anything names it.
+    /// The record with the name a person sees on its card as `name`, when anything names it. That no
+    /// text was read from the picture of a PDF's page is left out: an agent would take it that the PDF
+    /// has none.
     static func named(_ item: JSON) -> JSON {
+        guard var fields = item.object else { return item }
         let name = ItemNames.name(item)
-        guard !name.isEmpty, var fields = item.object else { return item }
-        fields["name"] = .string(name)
+        if !name.isEmpty { fields["name"] = .string(name) }
+        if isPDF(item) { fields["imageTextLength"] = nil }
         return .object(fields)
     }
+
+    static func isPDF(_ item: JSON) -> Bool { item["mime"]?.string == "application/pdf" }
 }
 
 /// The text read in items' pictures, for `get_items` with `withImageText`. The text is library
