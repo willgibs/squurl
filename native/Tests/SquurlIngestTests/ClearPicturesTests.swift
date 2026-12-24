@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import GRDB
+import ImageIO
 import SquurlModels
 import Testing
 import UniformTypeIdentifiers
@@ -59,6 +60,27 @@ import UniformTypeIdentifiers
         #expect(try await Self.isWhiteOnDark(h.store, icon))
         let average = try #require(try await Self.colors(h.store, photo).0)
         #expect(!ClearGround.allCases.map(\.rgb).contains(average))
+        await h.finish()
+    }
+
+    /// Of every kind of file the window takes that can be clear, each as another app would write it.
+    @Test func aLogoInAnyKindOfFileGetsItsTile() async throws {
+        let h = try Harness()
+        let psd = try #require(UTType("com.adobe.photoshop-image"))
+        for (name, tile) in [("icon-line-white", ClearGround.dark), ("icon-line-black", .light)] {
+            let source = try #require(CGImageSourceCreateWithURL(Self.file(name) as CFURL, nil))
+            let picture = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
+            for type in [UTType.tiff, .icns, .heic, psd] {
+                let ending = try #require(type.preferredFilenameExtension)
+                let file = try Fixtures.write(
+                    picture, to: h.scratch.file("\(name).\(ending)"), type: type)
+                #expect(GivenFile.look(at: file) == .shown, "\(ending)")
+                let id = try await h.worker.add(file: file).itemID
+                try await h.worker.start()
+                #expect(await h.worker.waitUntilIdle())
+                #expect(try await Self.colors(h.store, id).0 == tile.rgb, "\(name), \(ending)")
+            }
+        }
         await h.finish()
     }
 
