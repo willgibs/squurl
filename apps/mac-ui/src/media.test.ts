@@ -24,13 +24,20 @@ test("the focused view shows the large thumbnail when the original cannot be sho
 test("a picture on a board is the large thumbnail, whatever its file is", () => {
   for (const mime of ["image/png", "image/HEIC", "image/vnd.adobe.photoshop"])
     expect(macMediaUrl(item(mime), "board")).toBe("squurl-media://media/itm_01/thumb1536");
-  expect(macMediaUrl(item("image/svg+xml"), "board")).toBe("squurl-media://media/itm_01/original");
   expect(macMediaUrl(item("video/mp4"), "board")).toBe("squurl-media://media/itm_01/poster");
 });
 
-test("SVG has no thumbnails, so cards and the focused view use the original", () => {
-  expect(macMediaUrl(item("image/svg+xml"), "card")).toBe("squurl-media://media/itm_01/original");
-  expect(macMediaUrl(item("image/svg+xml"), "focus")).toBe("squurl-media://media/itm_01/original");
+test("an SVG is never asked for itself: its previews are, once it has some", () => {
+  const drawn = { ...item("image/svg+xml"), color: 0xffffff } as Item;
+  const uses = ["mark", "card", "board", "focus", "play"] as const;
+  expect(uses.map((use) => macMediaUrl(drawn, use)?.split("/").at(-1))).toEqual([
+    "thumb256",
+    "thumb768",
+    "thumb1536",
+    "thumb1536",
+    "thumb1536",
+  ]);
+  for (const use of uses) expect(macMediaUrl(item("image/svg+xml"), use)).toBeUndefined();
 });
 
 test("a picture of a kind that has no media type still has its thumbnails", () => {
@@ -42,7 +49,6 @@ test("a picture of a kind that has no media type still has its thumbnails", () =
 test("a mark takes the smallest thumbnail there is", () => {
   for (const mime of ["image/png", "image/gif", "video/mp4", "application/pdf"])
     expect(macMediaUrl(item(mime), "mark")).toBe("squurl-media://media/itm_01/thumb256");
-  expect(macMediaUrl(item("image/svg+xml"), "mark")).toBe("squurl-media://media/itm_01/original");
   expect(macMediaUrl(item(undefined), "mark")).toBeUndefined();
 });
 

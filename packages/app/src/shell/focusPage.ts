@@ -4,7 +4,7 @@
 import type { Item } from "@squurl/api/types";
 import { cleanUntrustedText } from "@squurl/ui";
 import { addressParts } from "./address.ts";
-import { factWords, typeWord } from "./details.ts";
+import { factWords, isUndrawn, typeWord } from "./details.ts";
 import { cleanName, itemLabel, itemName } from "./labels.ts";
 
 /** What the focused view draws in place of a picture. */
@@ -33,12 +33,14 @@ const pages = new WeakMap<Item, FocusPage | null>();
 /**
  * The page the focused view shows for `item`, or null where it shows the picture. `words` is
  * whether the save has no picture to show: its card is a words card (KC1's rule), or the focused
- * picture failed for good. A note is always a page; an image, a GIF or a video never is.
+ * picture failed for good. A note is always a page; a GIF or a video never is, and of images only an
+ * SVG that is not drawn.
  */
 export function pageOf(item: Item, words: boolean): FocusPage | null {
   if (item.kind === "note") return pageText(item);
   if (!words) return null;
-  if (item.kind === "url" || item.kind === "post" || item.kind === "file") return pageText(item);
+  if (item.kind === "url" || item.kind === "post" || item.kind === "file" || isUndrawn(item))
+    return pageText(item);
   return null;
 }
 
@@ -72,7 +74,7 @@ function compute(item: Item): FocusPage | null {
       title: title || (url ? "" : itemName(item) || itemLabel(item)),
     };
   }
-  if (item.kind === "file") {
+  if (item.kind === "file" || isUndrawn(item)) {
     return {
       kind: "file",
       name: itemName(item) || itemLabel(item),

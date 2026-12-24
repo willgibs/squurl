@@ -11,7 +11,7 @@ import { ArrowUpRight, FileQuestion } from "lucide-react";
 import { type CSSProperties, Fragment, type ReactElement } from "react";
 import type { GridWords, PageRule } from "../grid/index.ts";
 import { addressParts, middle, siteOf } from "./address.ts";
-import { byteWords, typeWord } from "./details.ts";
+import { byteWords, isUndrawn, typeWord } from "./details.ts";
 import { cleanName, itemLabel, itemName } from "./labels.ts";
 import { CARD_FILE_MISSING } from "./messages.ts";
 import type { CardSize } from "./views.ts";
@@ -61,7 +61,7 @@ function compute(item: Item): CardText | null {
     if (!text) return { kind: "note", title: "", text: title || itemLabel(item), amount };
     return { kind: "note", title, text, amount };
   }
-  if (!FALLBACK.has(item.kind)) return null;
+  if (!FALLBACK.has(item.kind) && !isUndrawn(item)) return null;
   if (item.kind === "url" || item.kind === "post") {
     const url = item.url ?? "";
     const kind = item.kind === "url" ? "Link" : "Post";

@@ -157,6 +157,11 @@ public struct OpeningLibraryMediaResolver: MediaResolver {
         return await host.mediaResolver.resolve(ref)
     }
 
+    public func stored(_ ref: MediaRef) async -> URL? {
+        guard let host = try? await library.value else { return nil }
+        return await host.mediaResolver.stored(ref)
+    }
+
     public func page(_ ref: MediaRef) async -> PagePicture {
         guard let host = try? await library.value else { return .missing }
         return await host.mediaResolver.page(ref)
@@ -190,6 +195,11 @@ public struct LibraryMediaResolver: MediaResolver {
     public func libraryFolder() async -> URL? { library }
 
     public func resolve(_ ref: MediaRef) async -> URL? {
+        guard let file = await stored(ref), !MediaProbe.isNamedSVG(file) else { return nil }
+        return file
+    }
+
+    public func stored(_ ref: MediaRef) async -> URL? {
         guard ref.isValid else { return nil }
         return await locator.locate(item: ref.id, variant: ref.variant)
     }

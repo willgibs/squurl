@@ -97,6 +97,9 @@ final class PanelMedia: MediaResolver {
     func resolve(_ ref: MediaRef) async -> URL? {
         isGiven(ref) ? await library.resolve(ref) : nil
     }
+    func stored(_ ref: MediaRef) async -> URL? {
+        isGiven(ref) ? await library.stored(ref) : nil
+    }
     func page(_ ref: MediaRef) async -> PagePicture {
         isGiven(ref) ? await library.page(ref) : .missing
     }

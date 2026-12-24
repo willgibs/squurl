@@ -263,11 +263,13 @@ describe("which picture stands for a collection", () => {
     expect(core.queries()).toBe(1);
   });
 
-  it("takes a PDF's page and a drawing, which has no thumbnail and no color", async () => {
+  it("takes a PDF's page, and an SVG once it is drawn", async () => {
     const pdf = item({ kind: "file", mime: "application/pdf" });
     expect((await shown([pdf])).picture).toBe(pdf);
-    const svg = waiting({ mime: "image/svg+xml", width: 0, height: 0 });
+    const svg = item({ mime: "image/svg+xml" });
     expect((await shown([svg])).picture).toBe(svg);
+    const undrawn = waiting({ mime: "image/svg+xml", width: 0, height: 0 });
+    expect((await shown([undrawn])).picture).toBe("words");
   });
 
   it("is none for an empty collection, and says so of one that holds only links and notes", async () => {

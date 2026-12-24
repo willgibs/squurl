@@ -5,9 +5,12 @@ import WebKit
 /// Turns an item id plus a variant into a file on disk. The store implements this later; the
 /// shell only needs the answer.
 public protocol MediaResolver: Sendable {
-    /// The file for `ref`, or nil if there is none. Must never return a file the library does
-    /// not own.
+    /// The file for `ref` that Squurl's own views may draw, or nil if there is none. Must never
+    /// return a file the library does not own, nor the original of an SVG.
     func resolve(_ ref: MediaRef) async -> URL?
+    /// The file for `ref` to be handed on, whatever it is: to Finder, Quick Look, another app or a
+    /// drag. Never to a view of Squurl's.
+    func stored(_ ref: MediaRef) async -> URL?
     /// The JPEG of a PDF's page for a variant that names one (`page.…`, BRIDGE.md), drawn now and in
     /// no file.
     func page(_ ref: MediaRef) async -> PagePicture
@@ -17,6 +20,7 @@ public protocol MediaResolver: Sendable {
 }
 
 extension MediaResolver {
+    public func stored(_ ref: MediaRef) async -> URL? { await resolve(ref) }
     public func libraryFolder() async -> URL? { nil }
     public func page(_ ref: MediaRef) async -> PagePicture { .missing }
 }

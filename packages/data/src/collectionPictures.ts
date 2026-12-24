@@ -31,9 +31,6 @@ const SOME = 0.002;
 export const STAYS_FROM = 5;
 /** Picks kept between launches: a preference holds 16 KB, and one takes 68 bytes of it. */
 export const PICKS_MOST = 200;
-/** Shown as the file it is: it never gets a thumbnail, a color or a size. */
-const DRAWING = "image/svg+xml";
-
 /** What is known of a collection: not read yet; its picture; none, for it holds nothing or only
  * items without one (notes, links). */
 export type CollectionPicture = Item | "empty" | "words" | undefined;
@@ -45,7 +42,7 @@ export function standsFor(item: Item, id: CollectionID): boolean {
     item.hiddenAt === undefined &&
     item.collectionIds.includes(id) &&
     // The core says a color once it has made the smallest thumbnail, which it reads after that.
-    (item.color !== undefined || item.analysis === "done" || item.mime === DRAWING)
+    (item.color !== undefined || item.analysis === "done")
   );
 }
 
@@ -53,8 +50,7 @@ export function standsFor(item: Item, id: CollectionID): boolean {
 export type Picks = readonly (readonly [CollectionID, ItemID])[];
 
 /** What there is to know of its colors is known. */
-const isRead = (item: Item) =>
-  item.analysis === "done" || item.analysis === "failed" || item.mime === DRAWING;
+const isRead = (item: Item) => item.analysis === "done" || item.analysis === "failed";
 
 export class CollectionPictures {
   private collections = new Map<CollectionID, Collection>();

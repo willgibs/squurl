@@ -26,6 +26,11 @@ describe("pageOf: which saves open as a page", () => {
     expect(pageOf(item("file", { fileName: "a.zip" }), false)).toBe(null);
     expect(pageOf(item("file", { fileName: "a.zip" }), true)?.kind).toBe("file");
   });
+  it("opens an SVG as a file while it is not drawn, and as the picture it is after", () => {
+    const svg = { mime: "image/svg+xml", fileName: "logo.svg", width: 0, height: 0 };
+    expect(pageOf(item("image", svg), true)).toMatchObject({ kind: "file", type: "SVG" });
+    expect(pageOf(item("image", { ...svg, color: 0xffffff }), true)).toBe(null);
+  });
   it("never opens an image, a GIF or a video as a page", () => {
     for (const k of ["image", "gif", "video"] as const) {
       expect(pageOf(item(k), true)).toBe(null);
