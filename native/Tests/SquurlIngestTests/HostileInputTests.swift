@@ -84,13 +84,14 @@ import UniformTypeIdentifiers
         try Data("<html><body><script>alert(1)</script></body></html>".utf8).write(to: html)
         let empty = scratch.file("empty")
         try Data().write(to: empty)
+        #expect(MediaProbe.isSVG(svg) && !MediaProbe.isSVG(html))
         for url in [svg, html, empty] {
             #expect(
                 try await MediaProbe.probe(url).mediaClass == .other, "\(url.lastPathComponent)")
         }
         let h = try Harness()
         defer { Task { await h.finish() } }
-        let id = try await h.worker.add(file: svg).itemID
+        let id = try await h.worker.add(file: html).itemID
         try await h.worker.start()
         #expect(await h.worker.waitUntilIdle())
         #expect(try await h.store.ingestTarget(id)?.state == .noPreview)

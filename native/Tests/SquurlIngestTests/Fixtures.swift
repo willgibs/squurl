@@ -335,7 +335,8 @@ struct Harness {
     init(
         pause: @escaping @Sendable () -> IngestPauseReason? = { nil }, concurrency: Int = 3,
         maxAttempts: Int = 3, pausedPoll: Duration = .milliseconds(20),
-        pdfs: PDFTool = .standard, decodeLimit: Duration? = nil,
+        pdfs: PDFTool = .standard, drawings: PDFTool = .drawing,
+        drawingLimit: Duration = .seconds(10), decodeLimit: Duration? = nil,
         log: @escaping @Sendable (String) -> Void = { _ in }
     ) throws {
         scratch = try Scratch()
@@ -345,6 +346,8 @@ struct Harness {
             errorWait: .milliseconds(20), pausedPoll: pausedPoll,
             reconcileInterval: .milliseconds(200), pauseReason: pause)
         (configuration.pdfs, configuration.log) = (pdfs, log)
+        (configuration.drawings, configuration.drawingLimit) = (drawings, drawingLimit)
+        configuration.tilesStart = .zero
         if let decodeLimit { configuration.decodeLimit = decodeLimit }
         worker = IngestWorker(store: store, configuration: configuration)
     }
@@ -362,7 +365,9 @@ struct Harness {
 
     /// The steps, to be run one by one.
     var pipeline: IngestPipeline {
-        IngestPipeline(store: store, reader: PDFReader(.standard, calm: true, rest: .seconds(5)))
+        IngestPipeline(
+            store: store, reader: PDFReader(.standard, calm: true, rest: .seconds(5)),
+            drawings: SVGReader(.drawing, calm: true, rest: .seconds(5)))
     }
 
     func finish() async {

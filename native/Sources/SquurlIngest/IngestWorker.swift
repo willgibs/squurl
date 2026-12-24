@@ -25,6 +25,9 @@ public struct IngestConfiguration: Sendable {
     public var headerProbeLimit: Duration
     /// Reads the PDFs, in a process of its own.
     public var pdfs = PDFTool.standard
+    /// Draws the SVGs, in another, and the longest it may take for one.
+    public var drawings = PDFTool.drawing
+    public var drawingLimit: Duration = .seconds(10)
     /// Hears what a person never does, such as a helper that did not start.
     public var log: @Sendable (String) -> Void = { _ in }
     /// Non-nil pauses all work. The default watches thermal state and Low Power Mode.
@@ -98,7 +101,8 @@ public actor IngestWorker {
     private var starting = false
     private var stopping: Task<Void, Never>?
     private var pause: IngestPauseReason?
-    /// PDFs whose verdict was looked at again in this run (`readPDFOnceMore`).
+    /// PDFs and SVGs whose verdict was looked at again in this run (`readPDFOnceMore`,
+    /// `drawOnceMore`).
     private var triedAgain: Set<ItemID> = []
     /// PDFs a program asked for (`readPDFNext`), the first one first.
     private var asked: [ItemID] = []
@@ -110,7 +114,10 @@ public actor IngestWorker {
             store: store,
             reader: PDFReader(
                 configuration.pdfs, calm: true, rest: .seconds(5), log: configuration.log),
-            limit: configuration.decodeLimit, isQuiet: configuration.isQuiet)
+            drawings: SVGReader(
+                configuration.drawings, calm: true, rest: .seconds(5), log: configuration.log),
+            drawingLimit: configuration.drawingLimit, limit: configuration.decodeLimit,
+            isQuiet: configuration.isQuiet)
         self.conditions = MachineWatch(gate)
         store.onWrite { [written] in written.wake() }
     }
@@ -183,6 +190,19 @@ public actor IngestWorker {
         if unread || failed { return try await readPDF(id) }
         try await store.resumePageTexts(id)
         var spec = IngestPipeline.spec(.pages, id)
+        spec.priority = 40
+        try await store.enqueue([spec], replacingQueued: true)
+        gate.wake()
+        progress.wake()
+    }
+
+    /// An SVG that was given up on is tried once more in each run when the person opens it.
+    public func drawOnceMore(_ id: ItemID) async throws {
+        guard let target = try await store.ingestTarget(id), target.state == .failed,
+            let url = target.originalURL, MediaProbe.isNamedSVG(url),
+            triedAgain.insert(id).inserted
+        else { return }
+        var spec = IngestPipeline.spec(.drawing, id, payload: .init(force: true))
         spec.priority = 40
         try await store.enqueue([spec], replacingQueued: true)
         gate.wake()
@@ -298,7 +318,10 @@ public actor IngestWorker {
         try await reconcile()
         guard generation == mine, stopping == nil else { return }
         for _ in 0..<configuration.concurrency {
-            tasks.append(Task(priority: .utility) { [self] in await workLoop() })
+            tasks.append(Task(priority: .utility) { [self] in await workLoop(drawings: false) })
+        }
+        for _ in 0..<Self.drawingWorkers {
+            tasks.append(Task(priority: .utility) { [self] in await workLoop(drawings: true) })
         }
         tasks.append(Task(priority: .utility) { [self] in await reconcileLoop(after: seen) })
         tasks.append(Task(priority: .utility) { [self] in await backlogLoop() })
@@ -318,11 +341,12 @@ public actor IngestWorker {
         generation += 1
         let running = tasks
         tasks = []
-        let reader = pipeline.reader
+        let (reader, drawings) = (pipeline.reader, pipeline.drawings)
         let task = Task {
             for task in running { task.cancel() }
             for task in running { await task.value }
             reader.close()
+            drawings.close()
         }
         stopping = task
         await task.value
@@ -332,7 +356,13 @@ public actor IngestWorker {
 
     // MARK: Loops
 
-    private func workLoop() async {
+    /// They stand in line for one helper, which draws one SVG at a time. To make the previews of one
+    /// takes more than twice as long as to draw it: with three the helper is never idle.
+    static let drawingWorkers = 3
+
+    /// `drawings`: sees to SVGs and does nothing else. One can take ten seconds, and no picture and no
+    /// PDF is to wait behind it.
+    private func workLoop(drawings: Bool) async {
         // One is left for pictures, which wait for nobody. Not more: to make a PDF's thumbnails takes as
         // long as to read it, so fewer would leave the helper idle.
         let pdfs = max(1, configuration.concurrency - 1)
@@ -342,17 +372,19 @@ public actor IngestWorker {
                 if let reason = configuration.pauseReason() {
                     setPause(reason)
                     // With nothing held back there is nothing to look out for.
-                    let held = try await store.untilNextJob(prefix: SquurlIngest.jobPrefix) != nil
+                    let held =
+                        try await store.untilNextJob(
+                            prefix: SquurlIngest.jobPrefix, drawings: drawings) != nil
                     await gate.wait(after: seen, atMost: held ? configuration.pausedPoll : nil)
                     continue
                 }
                 setPause(nil)
                 let claimed = try await store.claimJobs(
-                    prefix: SquurlIngest.jobPrefix, limit: 1, pdfs: pdfs)
+                    prefix: SquurlIngest.jobPrefix, limit: 1, pdfs: pdfs, drawings: drawings)
                 guard let job = claimed.first else {
                     // Until the next delayed job is due, if there is one.
                     let due = try await store.untilNextJob(
-                        prefix: SquurlIngest.jobPrefix, pdfs: pdfs)
+                        prefix: SquurlIngest.jobPrefix, pdfs: pdfs, drawings: drawings)
                     await gate.wait(
                         after: seen, atMost: due.map { .seconds(max(0, $0)) + .milliseconds(5) })
                     continue
@@ -427,6 +459,7 @@ public actor IngestWorker {
     /// library's life; one that was not finished is begun again, and finds what was done.
     private func tileOlderPictures() async {
         try? await Task.sleep(for: configuration.tilesStart)
+        await drawOlderSVGs()
         do {
             guard try await store.tilesRule() < Self.tilesRule else { return }
             var before: ItemID?
@@ -451,6 +484,15 @@ public actor IngestWorker {
         } catch {
             // The app quits, or the store is busy: at the next start.
         }
+    }
+
+    /// Queues the SVGs an earlier version kept without a picture. Each is drawn or given up on, and is
+    /// none of them any more after that.
+    private func drawOlderSVGs() async {
+        let ids = (try? await store.undrawnSVGs()) ?? []
+        guard !ids.isEmpty, !Task.isCancelled else { return }
+        try? await store.enqueue(ids.map { IngestPipeline.spec(.drawing, $0) })
+        gate.wake()
     }
 
     /// The one asked for longest ago that is still unread, else the newest unread one.

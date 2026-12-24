@@ -68,7 +68,7 @@ public struct PageAsk: Hashable, Sendable {
 
 /// What there is to show of a page.
 public enum PagePicture: Sendable, Equatable {
-    /// A whole JPEG.
+    /// A whole JPEG; of an SVG a PNG, since it can be clear.
     case drawn(Data)
     /// There is none: no such page, a PDF that is locked, unreadable or set aside, or a page that
     /// cannot be drawn.
@@ -78,12 +78,13 @@ public enum PagePicture: Sendable, Equatable {
     case notNow
 }
 
-/// Counts and draws the pages of saved PDFs when they are looked at. Nothing is written to the disk:
+/// Counts and draws the pages of saved PDFs when they are looked at, and SVGs, which are one page here. Nothing is written to the disk:
 /// finished pictures are kept in memory up to `room`, and the helper that drew the last one stays
 /// for a moment, since the next page is most likely of the same PDF.
 public actor PageArtist {
     private let store: LibraryStore
     private let reader: PDFReader
+    private let drawings: SVGReader
     private let limit: Duration
     private let room: Int
     private let rest: Duration
@@ -117,21 +118,26 @@ public actor PageArtist {
     }
 
     public init(
-        store: LibraryStore, tool: PDFTool = .standard, limit: Duration = .seconds(20),
+        store: LibraryStore, tool: PDFTool = .standard, drawing: PDFTool = .drawing,
+        limit: Duration = .seconds(20),
         room: Int = 64_000_000, log: @escaping @Sendable (String) -> Void = { _ in }
     ) {
         self.init(
             store: store,
-            reader: PDFReader(tool, calm: false, rest: .seconds(30), log: log), limit: limit,
+            reader: PDFReader(tool, calm: false, rest: .seconds(30), log: log),
+            drawings: SVGReader(drawing, calm: false, rest: .seconds(30), log: log), limit: limit,
             room: room)
     }
 
     init(
-        store: LibraryStore, reader: PDFReader, limit: Duration = .seconds(20),
+        store: LibraryStore, reader: PDFReader,
+        drawings: SVGReader = SVGReader(.drawing, calm: false, rest: .seconds(30)),
+        limit: Duration = .seconds(20),
         room: Int = 64_000_000, rest: Duration = .seconds(30)
     ) {
         self.store = store
         self.reader = reader
+        self.drawings = drawings
         self.limit = limit
         self.room = room
         self.rest = rest
@@ -144,10 +150,17 @@ public actor PageArtist {
 
     /// Throws what passes: it says nothing of the page.
     private func found(_ ask: PageAsk) async throws -> PagePicture {
-        guard let known = try await store.pdfPages(ask.id), known.isPDF else { return .missing }
-        guard let pages = known.pages, pages.state != .again else { return .notNow }
-        guard pages.state == .ready, ask.page <= pages.count,
-            let original = try await store.originalFileURL(for: ask.id),
+        guard let known = try await store.pdfPages(ask.id) else { return .missing }
+        if known.isPDF {
+            guard let pages = known.pages, pages.state != .again else { return .notNow }
+            guard pages.state == .ready, ask.page <= pages.count else { return .missing }
+        } else {
+            // One that did not get its pictures is not tried here.
+            guard ask.page == 1, let target = try await store.ingestTarget(ask.id),
+                target.state == .ready, let url = target.originalURL, MediaProbe.isSVG(url)
+            else { return .missing }
+        }
+        guard let original = try await store.originalFileURL(for: ask.id),
             let url = DerivedLayout.resolvedInside(original, root: store.package.originalsURL)
         else { return .missing }
         guard let file = PDFIdentity(url) else { return .notNow }
@@ -161,7 +174,7 @@ public actor PageArtist {
         let page = Page(number: ask.page, file: file)
         if failed[page]?.isOver == true { return .missing }
         do {
-            let data = try await drawn(ask, url)
+            let data = try await known.isPDF ? drawn(ask, url) : drawnSVG(ask, url)
             keep(data, key)
             failed[page] = nil
             return .drawn(data)
@@ -190,6 +203,11 @@ public actor PageArtist {
         }
     }
 
+    /// Nothing comes in the place of one that is too much: its picture is there, from farther away.
+    private func drawnSVG(_ ask: PageAsk, _ url: URL) async throws -> Data {
+        try await drawings.ask(.page(ask.shape), of: url, limit: min(limit, .seconds(10)))
+    }
+
     /// Counts the pages of a PDF nothing is known of yet, for the person who opened it: at once, and
     /// also while the queue stands still (Low Power Mode, heat). Its words wait for the queue.
     /// Without a helper to ask, nothing is known of it still.
@@ -212,11 +230,15 @@ public actor PageArtist {
     /// behind its wall.
     public var helper: (pid: pid_t, walled: Bool)? { reader.helper.map { ($0.pid, $0.walled) } }
 
-    /// Lets go of everything, the helper too, for a library that closes.
+    /// The one that has an SVG in hand.
+    public var drawingHelper: pid_t? { drawings.helper?.pid }
+
+    /// Lets go of everything, the helpers too, for a library that closes.
     public func close() {
         closing?.cancel()
         letGo()
         reader.close()
+        drawings.close()
     }
 
     private func keep(_ data: Data, _ key: Key) {

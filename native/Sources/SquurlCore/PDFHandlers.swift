@@ -16,7 +16,11 @@ enum PDFHandlers {
         guard let found = try await call.store.pdfPages(params.id) else {
             throw CoreError.notFound("item", params.id.rawValue)
         }
-        guard found.isPDF else { return nothing(.none) }
+        guard found.isPDF else {
+            // Nor has an SVG any; the person who opens one that could not be drawn has it tried again.
+            if call.caller.kind == .app { try await call.core.ingest.drawOnceMore(params.id) }
+            return nothing(.none)
+        }
         var known = found.pages
         if call.caller.kind == .app {
             // One that brought its helper down is read once more when the person asks for it (and

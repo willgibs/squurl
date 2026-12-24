@@ -11,9 +11,14 @@ import Synchronization
 public final class PDFTool: Sendable {
     /// The one everything uses.
     public static let standard = PDFTool()
+    /// The same program, started to draw SVGs (`SVGReader`). It stands behind no wall of ours: it
+    /// starts processes of WebKit's, and those that see the file have one of macOS's.
+    public static let drawing = PDFTool(word: SVGWire.word, greeting: SVGWire.greeting)
 
     private let helper: URL?
     private let fence: String
+    private let word: String
+    let greeting: Data
     /// How long the helper may take to start. On a busy Mac that is much more than the 20 ms it
     /// needs.
     let startLimit: Duration
@@ -31,8 +36,10 @@ public final class PDFTool: Sendable {
     init(
         helper: URL? = PDFTool.find(), fence: String = "/usr/bin/sandbox-exec",
         startLimit: Duration = .seconds(30), ownShare: Double = 0.5,
-        limit: @escaping @Sendable (PDFAsk, Duration) -> Duration = { $1 }
+        limit: @escaping @Sendable (PDFAsk, Duration) -> Duration = { $1 },
+        word: String = PDFWire.word, greeting: Data = PDFWire.greeting
     ) {
+        (self.word, self.greeting) = (word, greeting)
         (self.startLimit, self.ownShare, self.limit) = (startLimit, ownShare, limit)
         // As the wall knows it: Foundation would leave the "/private" off that macOS runs a
         // downloaded app from.
@@ -70,7 +77,7 @@ public final class PDFTool: Sendable {
         guard let helper, FileManager.default.isExecutableFile(atPath: helper.path) else {
             throw .noHelper("the program that reads PDFs is missing")
         }
-        let own = [helper.path, PDFWire.word, role.rawValue, String(megabytes)]
+        let own = [helper.path, word, role.rawValue, String(megabytes)]
         guard walled else { return Start(program: helper.path, arguments: own) }
         let fonts = FileManager.default.homeDirectoryForCurrentUser.appending(path: "Library/Fonts")
         return Start(

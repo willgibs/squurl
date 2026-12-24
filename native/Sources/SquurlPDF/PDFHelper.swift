@@ -99,7 +99,7 @@ public enum PDFHelper {
     }
 
     /// Ends when nobody listens any more.
-    private static func answer(_ status: Int32, _ bytes: Data) {
+    static func answer(_ status: Int32, _ bytes: Data) {
         var head = Data()
         head.add(Int(status), bytes.count)
         for part in [head, bytes] {
@@ -119,7 +119,7 @@ public enum PDFHelper {
 
     /// A PDF that makes macOS fall over ends this process as an exit does. On a stack of its own:
     /// what is used up is often the stack.
-    private static func endPlainly() {
+    static func endPlainly() {
         var none = rlimit(rlim_cur: 0, rlim_max: 0)
         setrlimit(RLIMIT_CORE, &none)
         signal(SIGPIPE, SIG_IGN)
