@@ -15,6 +15,7 @@ import type {
 } from "@squurl/api/types";
 import { type CoreClient, CoreError } from "@squurl/core-client";
 import { PartialChangeError } from "./actions.ts";
+import { Calm } from "./calm.ts";
 import type { ItemChange } from "./library.ts";
 import { chunk, LIMITS } from "./limits.ts";
 import { type Clock, systemClock } from "./reading.ts";
@@ -27,14 +28,6 @@ import { type Clock, systemClock } from "./reading.ts";
 export const REFRESH_RETRY_MS = 1000;
 export const REFRESH_RETRY_MOST_MS = 30_000;
 
-/**
- * While files are being read the core says so several times a second. A view whose answer that can
- * decide reads its pages again at once, and then no sooner than this after the last read has ended:
- * the read at the end of the wait shows the final state. A read that takes long (a large library)
- * is waited for ten times as long, up to the most, so that it keeps the core busy a tenth of the time.
- */
-export const CALM_MS = 1000;
-export const CALM_MOST_MS = 5000;
 /**
  * How long a save named by an event waits for the grid to ask for its record, whose answer holds its
  * row too. Those the grid does not ask for (they are off screen) are then read together.
@@ -180,10 +173,8 @@ export class ItemQuery {
   private cancelDue: (() => void) | null = null;
   /** Where each save stands in `base`; made when first asked for, and good until rows move. */
   private places: Map<ItemID, number> | null = null;
-  /** When the last read of every page ended, how long it took, and the calm one that waits. */
-  private readAt = Number.NEGATIVE_INFINITY;
-  private readTook = 0;
-  private cancelCalm: (() => void) | null = null;
+  /** When every page is read again for what others do. */
+  private readonly calm: Calm;
   private readonly pageSize: number;
   private readonly clock: Clock;
   /** Counts first-page loads, so a refresh that overlaps a reload is not applied. */
@@ -196,6 +187,7 @@ export class ItemQuery {
   ) {
     this.pageSize = options.pageSize ?? LIMITS.pageSize;
     this.clock = options.clock ?? systemClock;
+    this.calm = new Calm(this.clock, () => void this.refresh());
   }
 
   /** True once the first load has every page. */
@@ -312,31 +304,17 @@ export class ItemQuery {
   /**
    * Something changed in the library: reads again what that can have altered here, and no more. A
    * change in the feed, or a gap in which any may have been missed, can alter which saves these
-   * are: every page is read. What was read from the files of saves the event names alters their
-   * own rows only, so those saves are read; where it can decide the answer, or some are not named,
-   * it is every page again, calmly.
+   * are: every page is read, at once for what this window did or missed, calmly for what others do.
+   * What was read from the files of saves the event names alters their own rows only, so those
+   * saves are read; where it can decide the answer, or some are not named, it is every page, calmly.
    */
-  changed(change: Pick<ItemChange, "itemIds" | "truncated" | "entities">): void {
+  changed(change: Pick<ItemChange, "itemIds" | "truncated" | "entities" | "atOnce">): void {
     const { entities } = change;
     if (!this.affectedBy(entities)) return;
-    if (!entities.every((e) => FROM_FILES.has(e))) void this.refresh();
-    else if (change.truncated || this.decidedBy(entities)) this.refreshCalmly();
-    else this.addDue(change.itemIds);
-  }
-
-  private refreshCalmly(): void {
-    if (this.cancelCalm || this.disposed) return;
-    const now = this.clock.now();
-    const calm = Math.min(Math.max(CALM_MS, 10 * this.readTook), CALM_MOST_MS);
-    const wait = (this.running ? now : this.readAt) + calm - now;
-    if (wait <= 0) {
-      void this.refresh();
-      return;
-    }
-    this.cancelCalm = this.clock.after(wait, () => {
-      this.cancelCalm = null;
-      void this.refresh();
-    });
+    const files = entities.every((e) => FROM_FILES.has(e));
+    if (files && !change.truncated && !this.decidedBy(entities)) this.addDue(change.itemIds);
+    else if (change.atOnce) void this.refresh();
+    else this.calm.ask();
   }
 
   private addDue(ids: readonly ItemID[]): void {
@@ -366,7 +344,7 @@ export class ItemQuery {
       if (ids.length === 0) return;
       // So many that every page is fewer calls (a small library, or a great import).
       if (ids.length / LIMITS.getIds > Math.ceil(this.base.length / this.pageSize)) {
-        this.refreshCalmly();
+        this.calm.ask();
       } else void this.readRecords(ids, ids).catch(() => {});
     });
   }
@@ -479,11 +457,9 @@ export class ItemQuery {
     const seq = ++this.refreshSeq;
     const generation = this.generation;
     // It answers what was asked for before it: the calm read and the rows that wait.
-    this.cancelCalm?.();
-    this.cancelCalm = null;
+    const ended = this.calm.begin();
     const answered = [...this.due];
     this.due.clear();
-    const from = this.clock.now();
     let fresh: { rows: ViewRow[]; total: number };
     try {
       fresh = await this.fetchAll();
@@ -491,8 +467,7 @@ export class ItemQuery {
       for (const id of answered) this.due.add(id);
       return false;
     } finally {
-      this.readAt = this.clock.now();
-      this.readTook = this.readAt - from;
+      ended();
     }
     this.failures = 0;
     if (this.disposed) return true;
@@ -570,7 +545,8 @@ export class ItemQuery {
 
   dispose(): void {
     this.disposed = true;
-    for (const cancel of [this.cancelRetry, this.cancelCalm, this.cancelDue]) cancel?.();
+    this.calm.stop();
+    for (const cancel of [this.cancelRetry, this.cancelDue]) cancel?.();
     this.listeners.clear();
   }
 }

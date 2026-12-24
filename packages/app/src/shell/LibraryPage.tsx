@@ -14,6 +14,7 @@ import {
 } from "react";
 import { fullName } from "../collections/names.ts";
 import { type GridHandle, MasonryGrid } from "../grid/index.ts";
+import { usePart } from "../lazy.ts";
 import { onResize } from "../resize.ts";
 import { SORT_LABEL } from "../sort/words.ts";
 import { CollectionHead, HEAD_ROOM } from "./CollectionHead.tsx";
@@ -23,7 +24,6 @@ import { type GridStatus, waitingForRows } from "./firstFrame.ts";
 import { whichEmpty } from "./firstLaunch.ts";
 import { GAP, PAD } from "./gridRoom.ts";
 import { onlyFirstReturn } from "./keys.ts";
-import { LikeEndLine } from "./LikeEnd.tsx";
 import { itemLabel } from "./labels.ts";
 import type { MediaOf } from "./media.ts";
 import {
@@ -35,6 +35,7 @@ import {
   TRASH_LINE,
   trashedByLine,
 } from "./messages.ts";
+import { smallPart } from "./parts.ts";
 import {
   EmptyState,
   ErrorState,
@@ -225,6 +226,7 @@ export function LibraryPage(p: LibraryPageProps): ReactElement {
     at.like && likeAnswer && status.state === "ready" && !error
       ? likeEnd(likeAnswer.asked, likeAnswer.got, likeAnswer.state, reading)
       : null;
+  const LikeEndLine = usePart(smallPart, likeLine !== null)?.LikeEndLine;
   // A collection's name, and the line under it, take the room they measure; so do the boards in
   // the Trash.
   const [headRoom, setHeadRoom] = useState(HEAD_ROOM);
@@ -341,7 +343,9 @@ export function LibraryPage(p: LibraryPageProps): ReactElement {
         {...(inTrash ? {} : { onItemDragStart: p.onDragStart })}
       />
       {p.firstDays}
-      {likeLine ? <LikeEndLine end={likeLine} area={area} onMore={at.setLikeLimit} /> : null}
+      {likeLine && LikeEndLine ? (
+        <LikeEndLine end={likeLine} area={area} onMore={at.setLikeLimit} />
+      ) : null}
       {error ? (
         <ErrorState {...remedies} message={errorText(error)} />
       ) : waitingForRows(status) ? (

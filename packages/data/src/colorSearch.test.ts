@@ -2,8 +2,9 @@ import type { AddInput, ItemFilter, ItemID } from "@squurl/api/types";
 import { type CoreClient, createCoreClient, inProcessTransport } from "@squurl/core-client";
 import { MockLibrary } from "@squurl/core-mock";
 import { describe, expect, it, vi } from "vitest";
+import { CALM_MS } from "./calm.ts";
 import { affectsQuery, ItemCount, ItemQuery, LibraryStore } from "./index.ts";
-import { CALM_MS, filesDecide } from "./query.ts";
+import { filesDecide } from "./query.ts";
 
 // A picture is found by its colors once it has been read, some time after its save. What is open
 // by then, the grid's rows and the palette's count, has to notice.
